@@ -24,12 +24,12 @@
 
 ## Tick-synchrone Chore-Aktionen
 
-- Pakettypen, Formatter und Receiver beim Pluginstart auf allen Peers in derselben Reihenfolge registrieren.
+- Für neue, auf allen Peers erforderliche Protokolle die stabilen APIShared-Kanäle verwenden. Formatter und Receiver beim Pluginstart auf allen Peers unabhängig von Feature-Einstellungen registrieren. Die Reihenfolge darf bei stabilen Kanälen abweichen. [Auswahl und Migration](../APIShared/docs/THIRD_PARTY_GUIDE.md#stable-network-channels).
 - Simulationsmutation nicht vorab lokal anwenden: der Chore liefert auch an den Sender, nur der gemeinsame Receiver führt sie auf allen Peers im selben Tick aus.
 - Payloads mit stabilen globalen Objekt-IDs und explizitem Zielzustand statt lokaler Slots oder Toggles.
 - Keine rohen oder widersprüchlich gerahmten Chore-106-Daten; kein Reflection-Zugriff auf interne Sendemethoden; kein direkter Aufruf nativer Wrapper aus `BulkChoreDetours`.
-- Senden mit `GameNetworkAPI.SendPacketToAllEx2(packet, packetId, viaChore: true)`; die Methode serialisiert und stellt die 2-Byte-Packet-ID selbst voran (kein manuelles Präfix).
-- Fallback-Falle: Bei `GameGlobalsManager.Instance.ChoreManagerVA == 0` oder Payload > 1200 Byte fällt der Aufruf auf den nicht tick-synchronen Steam-Pfad zurück. Für fail-closed Mutationen vorher prüfen: Packet-Hook und Registrierung initialisiert, `GameNetworkAPI.Serialize(packet)` gelingt, `sizeof(short) + serializedBody.Length <= 1200`, `ChoreManagerVA != 0`. Das Paket zwischen Vorabserialisierung und Senden nicht mehr verändern.
+- Stabile Chores über `channel.Send(packet)` auf Unity senden und `MaximumBodyBytes` beachten. Der Kanal prüft das Backend und nutzt ausschließlich die Chore-Queue.
+- Legacy-Pakettypen in derselben Reihenfolge auf allen Peers registrieren. Bei direkten Extender-Sends die 2-Byte-Packet-ID durch `GameNetworkAPI.SendPacketToAllEx2(packet, packetId, viaChore: true)` hinzufügen lassen. Bei `ChoreManagerVA == 0` oder Payload > 1200 Byte kann der Extender auf Steam ausweichen. Legacy-Sends deshalb über `ChoreTransport.TrySend` oder mit denselben Vorprüfungen absichern und das Paket nach Vorabserialisierung nicht mehr verändern.
 - Den Send-Aufruf in `try`/`catch`; Exceptions mit ms-Zeitstempel loggen und als Sendefehler behandeln (kein Steam-Fallback). Normale Rückkehr bestätigt nur Vorbedingungen und Einreihen in die native `void`-Queue, nicht Zustellung oder Ausführung auf allen Peers.
 
 ## Modsettings im Multiplayer

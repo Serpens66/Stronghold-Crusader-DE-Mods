@@ -1,18 +1,17 @@
+using APIShared;
+using APIShared.Lobby;
+using APIShared.Networking;
 using BepInEx.Logging;
 using CrusaderDE;
-using MessagePack;
 using MonoMod.RuntimeDetour;
 using Noesis;
-using R3;
-using SHCDESE.API;
-using SHCDESE.API.Components.Network;
-using SHCDESE.EventAPI;
-using SHCDESE.EventAPI.Network;
 using Steamworks;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Reflection;
+using System.Threading;
 
 namespace BugfixesAndQoL
 {
@@ -49,7 +48,7 @@ namespace BugfixesAndQoL
 
         private readonly ManualLogSource log;
         private readonly BugfixesAndQoLViewModel settings;
-        private readonly List<IDisposable> subscriptions = new List<IDisposable>();
+        private readonly MultiplayerAivSyncRuntime aivSync;
         private readonly List<Button> injectedButtons = new List<Button>();
         private readonly HashSet<UserControl> injectedPages = new HashSet<UserControl>();
         private Hook frontendOpenCustomTrailHook;
@@ -66,14 +65,23 @@ namespace BugfixesAndQoL
         private StartSkirmishGameDelegate startSkirmishGameOriginal;
         private HUD_IngameMenu.RestartSkirmishMapInfo customTrailSetupRestartInfo;
         private FileHeader customTrailSetupHeader;
-        private short packetId;
+        private StableMessageChannel<TrailCustomizationPacket> channel;
+        private uint launchAttempt;
+        private const int LaunchAckTimeoutSeconds = 10;
+        private Platform_Multiplayer.MPLobby launchLobby;
+        private CoopTrailLaunchAttempt currentLaunch;
+        private string launchFailureKey;
+        private Timer launchTimeout;
+        private bool resumingLaunch;
         private bool initialized;
         private bool providerStateFailureLogged;
 
-        public TrailCustomizationFeature(ManualLogSource log, BugfixesAndQoLViewModel settings)
+        public TrailCustomizationFeature(ManualLogSource log, BugfixesAndQoLViewModel settings,
+            MultiplayerAivSyncRuntime aivSync)
         {
             this.log = log ?? throw new ArgumentNullException(nameof(log));
             this.settings = settings ?? throw new ArgumentNullException(nameof(settings));
+            this.aivSync = aivSync ?? throw new ArgumentNullException(nameof(aivSync));
         }
 
         public void Initialize()
@@ -82,10 +90,19 @@ namespace BugfixesAndQoL
                 return;
 
             TrailCustomizationLaunchOriginApi.Initialize(log);
-            R3PacketEventHook<TrailCustomizationPacket> packetHook =
-                GameNetworkAPI.Instance.GetPacketEventFor<TrailCustomizationPacket>();
-            packetId = packetHook.GetPacketId();
-            subscriptions.Add(packetHook.GetBaseHook().Observable.Subscribe(OnPacket));
+            var api = ApiShared.ForMod(BugfixesAndQoLPlugin.PluginGuid);
+            channel = api.Network
+                .RegisterStableMessage<TrailCustomizationPacket>("coop-trail-customization",
+                    TrailCustomizationPacket.CurrentProtocolVersion, OnPacket,
+                    new MessageChannelOptions<TrailCustomizationPacket> { MaximumBodyBytes = 64 });
+            launchTimeout = new Timer(_ => Shared.UnityMainThreadDispatch.TryEnqueue(CheckCoopLaunchTimeout), null,
+                Timeout.Infinite, Timeout.Infinite);
+            if (!api.TryGetLobbyState(out var lobbies, out var lobbyDiagnostic) ||
+                !lobbies.TryRegisterObserver("coop-trail-launch", OnLobbyStateChanged, out lobbyDiagnostic))
+                Shared.DebugLogHelper.LogError(log, "Could not observe the Coop Trail launch lobby: " + lobbyDiagnostic);
+            if (!LobbyLaunchStatus.TryRegisterProvider(BugfixesAndQoLPlugin.PluginGuid, "coop-trail-launch",
+                ProvideCoopLaunchStatus, out string diagnostic))
+                Shared.DebugLogHelper.LogError(log, "Could not register Coop Trail launch status: " + diagnostic);
 
             frontendOpenCustomTrailHook = InstallHook(
                 typeof(FrontendMenus).GetMethod(
@@ -172,6 +189,7 @@ namespace BugfixesAndQoL
         // StartSkirmishGameHook would apply it to the next plain skirmish start.
         private void ClearCustomTrailLaunch()
         {
+            ClearLaunchAttempt("trail-context-cleared");
             TrailCustomizationLaunchOriginApi.Clear();
             customTrailSetupRestartInfo = null;
             customTrailSetupHeader = null;
@@ -221,15 +239,10 @@ namespace BugfixesAndQoL
             if (TryEditOnlineCoopDraft(self, command))
                 return;
 
-            if (IsStartCommand(command) &&
+            if (!resumingLaunch && IsStartCommand(command) && IsEffectiveEnabled() &&
                 TrailCustomizationLaunchOriginApi.Origin == TrailCustomizationLaunchOriginKind.CustomizedCoopTrail &&
-                !self.singlePlayerCoop && self.currentLobby != null && self.currentLobby.isHost)
-            {
-                Broadcast(
-                    TrailCustomizationLaunchOriginApi.TrailId,
-                    TrailCustomizationLaunchOriginApi.MissionId,
-                    launch: true);
-            }
+                !self.singlePlayerCoop && self.currentLobby?.isHost == true &&
+                BeginCoopLaunch(self.currentLobby, command)) return;
             if (settings.EnableMod && FRONT_Multiplayer.coopGame && self?.currentLobby?.isHost == true)
             {
                 if (string.Equals(command, "Settings_Autosave", StringComparison.Ordinal) &&
@@ -519,6 +532,7 @@ namespace BugfixesAndQoL
             if (self?.currentLobby == null || trailId < 0 || trailId > 3 || missionId < 1 || missionId > 10)
                 throw new InvalidDataException("The Coop Trail setup transition is invalid.");
 
+            ClearLaunchAttempt("trail-setup-changed");
             SetSelectedCoopMission(trailId, missionId);
             TrailCustomizationLaunchOriginApi.SetCustomizedCoopTrail(trailId, missionId);
             try
@@ -527,7 +541,7 @@ namespace BugfixesAndQoL
                 if (self.singlePlayerCoop)
                     Shared.CoopAiStartPlanFactory.PrepareDirectPartner(self.currentLobby, self.AIVs, FRONT_Multiplayer.coopGame);
                 if (notifyClients)
-                    Broadcast(trailId, missionId, launch: false);
+                    BroadcastSetup(self.currentLobby, trailId, missionId);
 
                 if (self.singlePlayerCoop)
                 {
@@ -576,68 +590,190 @@ namespace BugfixesAndQoL
                 Shared.DebugLogHelper.LogDebugLimited(log, "BugfixesAndQoL/TrailCustomizationFeature/OpenCoopTrailSetup", $"Opened standalone Coop Trail setup trail={trailId + 1}, mission={missionId}, source={source}.");
         }
 
-        private void Broadcast(int trailId, int missionId, bool launch)
+        private bool BeginCoopLaunch(Platform_Multiplayer.MPLobby lobby, string command)
         {
-            var packet = new TrailCustomizationPacket
+            if (!TryGetCoopPeer(lobby, out ulong peer))
+            {
+                ClearLaunchAttempt("no-current-partner");
+                return false;
+            }
+            if (!ReferenceEquals(lobby, Platform_Multiplayer.Instance?.activeLobby) || !IsLocalLobbyOwner(lobby))
+            {
+                ClearLaunchAttempt("lobby-owner-changed");
+                return true;
+            }
+            if (aivSync.IsLaunchPending(lobby)) return true;
+
+            CheckCoopLaunchTimeout();
+            if (currentLaunch != null && launchFailureKey == null && IsCurrentLaunch(lobby)) return true;
+            ClearLaunchAttempt("replaced-by-new-start");
+            aivSync.RetireLaunchFailure(lobby);
+            launchAttempt = launchAttempt == uint.MaxValue ? 1 : launchAttempt + 1;
+            var request = CreatePacket(lobby, TrailCustomizationLaunchOriginApi.TrailId,
+                TrailCustomizationLaunchOriginApi.MissionId);
+            request.Launch = true;
+            request.LaunchAttempt = launchAttempt;
+            launchLobby = lobby;
+            currentLaunch = new CoopTrailLaunchAttempt(request, peer, lobby.coopTrailID, lobby.coopSelectedMission,
+                command, Stopwatch.GetTimestamp() + LaunchAckTimeoutSeconds * Stopwatch.Frequency);
+            var result = channel.SendToSteamPeer(request, peer);
+            if (!result.Submitted)
+            {
+                FailLaunchAttempt("BugfixesAndQoL.CoopLaunchSendFailed", result.Reason);
+                return true;
+            }
+            // Vanilla can consume GO in the same Unity update that enqueues this message.
+            // Continue the original button command only after the client applies the origin.
+            ArmLaunchTimeout();
+            Shared.DebugLogHelper.LogInfo(log, "COOP_TRAIL_LAUNCH_WAITING " + DescribeLaunchAttempt());
+            LobbyLaunchStatus.RequestRefresh();
+            return true;
+        }
+
+        private void OnLobbyStateChanged(LobbyStateSnapshot snapshot)
+        {
+            if (Shared.UnityMainThreadDispatch.IsMainThread) CheckCoopLaunchTimeout();
+            else Shared.UnityMainThreadDispatch.TryEnqueue(CheckCoopLaunchTimeout);
+        }
+
+        private void CheckCoopLaunchTimeout()
+        {
+            if (currentLaunch == null) return;
+            if (!IsCurrentLaunch(Platform_Multiplayer.Instance?.activeLobby))
+            {
+                ClearLaunchAttempt("lobby-selection-or-partner-changed");
+                return;
+            }
+            if (launchFailureKey != null) return;
+            if (currentLaunch.HasExpired(Stopwatch.GetTimestamp()))
+                FailLaunchAttempt("BugfixesAndQoL.CoopLaunchTimeout", "Client confirmation was not received within 10 seconds.");
+            else ArmLaunchTimeout();
+        }
+
+        private void ArmLaunchTimeout() => launchTimeout.Change(Math.Max(1,
+            (int)Math.Ceiling((currentLaunch.Deadline - Stopwatch.GetTimestamp()) * 1000.0 / Stopwatch.Frequency)), Timeout.Infinite);
+
+        private bool IsCurrentLaunch(Platform_Multiplayer.MPLobby lobby) =>
+            lobby != null && ReferenceEquals(lobby, launchLobby) && lobby.isHost && IsLocalLobbyOwner(lobby) &&
+            string.IsNullOrEmpty(lobby.startGame) && TryGetCoopPeer(lobby, out ulong peer) && IsEffectiveEnabled() &&
+            TrailCustomizationLaunchOriginApi.Origin == TrailCustomizationLaunchOriginKind.CustomizedCoopTrail &&
+            currentLaunch.MatchesSelection(lobby.id.m_SteamID, peer, lobby.coopTrailID, lobby.coopSelectedMission,
+                TrailCustomizationLaunchOriginApi.TrailId, TrailCustomizationLaunchOriginApi.MissionId);
+
+        private IEnumerable<LobbyLaunchStatusItem> ProvideCoopLaunchStatus(LobbyLaunchStatusQuery query)
+        {
+            if (currentLaunch == null || !query.IsHost || !ReferenceEquals(query.Lobby?.currentLobby, launchLobby) ||
+                query.LobbyId != currentLaunch.Request.LobbyId || launchLobby.coopTrailID != currentLaunch.LobbyTrail ||
+                launchLobby.coopSelectedMission != currentLaunch.LobbyMission) yield break;
+
+            yield return new LobbyLaunchStatusItem(SerpLocalization.Get(launchFailureKey ?? "BugfixesAndQoL.CoopLaunchWaiting"),
+                launchFailureKey == null ? LobbyLaunchStatusKind.Loading : LobbyLaunchStatusKind.Blocking,
+                DescribeLaunchAttempt());
+        }
+
+        private string DescribeLaunchAttempt() => $"lobby={currentLaunch.Request.LobbyId} " +
+            $"attempt={currentLaunch.Request.LaunchAttempt} peer={currentLaunch.Peer} " +
+            $"trail={currentLaunch.Request.TrailId} mission={currentLaunch.Request.MissionId}";
+
+        private void ClearLaunchAttempt(string reason)
+        {
+            if (currentLaunch == null) return;
+            Shared.DebugLogHelper.LogInfo(log, $"COOP_TRAIL_LAUNCH_RETIRED {DescribeLaunchAttempt()} reason={reason}");
+            currentLaunch = null;
+            launchLobby = null;
+            launchFailureKey = null;
+            launchTimeout.Change(Timeout.Infinite, Timeout.Infinite);
+            LobbyLaunchStatus.RequestRefresh();
+        }
+
+        private void FailLaunchAttempt(string key, string detail)
+        {
+            launchFailureKey = key;
+            launchTimeout.Change(Timeout.Infinite, Timeout.Infinite);
+            Shared.DebugLogHelper.LogError(log, $"COOP_TRAIL_LAUNCH_FAILED {DescribeLaunchAttempt()} reason={detail}");
+            LobbyLaunchStatus.RequestRefresh();
+        }
+
+        private static bool TryGetCoopPeer(Platform_Multiplayer.MPLobby lobby, out ulong peer)
+        {
+            peer = 0;
+            if (lobby.id.m_SteamID == 0 || lobby.members == null) return false;
+            foreach (var member in lobby.members)
+            {
+                if (member == null || member.IsSelf() || member.SkirmishMember || member.dummyToBeKicked) continue;
+                if (peer != 0) return false;
+                peer = member.id.m_SteamID;
+            }
+            return peer != 0;
+        }
+
+        private static bool IsLocalLobbyOwner(Platform_Multiplayer.MPLobby lobby)
+        {
+            CSteamID owner = SteamMatchmaking.GetLobbyOwner(lobby.id);
+            return owner.m_SteamID != 0 && owner == SteamUser.GetSteamID();
+        }
+
+        private void BroadcastSetup(Platform_Multiplayer.MPLobby lobby, int trailId, int missionId)
+        {
+            if (lobby == null || !ReferenceEquals(lobby, Platform_Multiplayer.Instance?.activeLobby) ||
+                lobby.id.m_SteamID == 0) return;
+            var result = channel.SendToLobby(CreatePacket(lobby, trailId, missionId));
+            if (!result.Submitted) ReportSendFailure(result);
+        }
+
+        private static TrailCustomizationPacket CreatePacket(Platform_Multiplayer.MPLobby lobby, int trailId, int missionId) =>
+            new TrailCustomizationPacket
             {
                 ProtocolVersion = TrailCustomizationPacket.CurrentProtocolVersion,
                 TrailId = trailId,
                 MissionId = missionId,
-                Launch = launch,
+                LobbyId = lobby.id.m_SteamID,
             };
-            byte[] bytes = MessagePackSerializer.Serialize(packet);
-            GameNetworkAPI.SendPacketToAllLobby(new Platform_Multiplayer.MPData
-            {
-                packetType = packetId,
-                data = bytes,
-                dataLength = bytes.Length,
-                dataOffset = 0,
-            });
-        }
 
-        private void OnPacket(ReceiveCustomPacketEventArgs<TrailCustomizationPacket> args)
-        {
-            TrailCustomizationPacket source = args?.Packet;
-            if (source == null || !args.SenderSteamId.HasValue)
-                return;
-            var packet = new TrailCustomizationPacket
-            {
-                ProtocolVersion = source.ProtocolVersion,
-                TrailId = source.TrailId,
-                MissionId = source.MissionId,
-                Launch = source.Launch
-            };
-            ulong senderSteamId = args.SenderSteamId.Value.m_SteamID;
-            Shared.UnityMainThreadDispatch.TryRunInlineOrEnqueue(
-                () => ProcessPacket(packet, new CSteamID(senderSteamId)));
-        }
+        private void ReportSendFailure(NetworkSendResult result) =>
+            Shared.DebugLogHelper.LogErrorLimited(log, "BugfixesAndQoL/TrailCustomizationFeature/Send",
+                "Could not send Coop Trail customization: " + result.Reason);
+
+        private void OnPacket(NetworkMessage<TrailCustomizationPacket> message) =>
+            ProcessPacket(message.Packet, new CSteamID(message.SenderSteamId));
 
         private void ProcessPacket(TrailCustomizationPacket packet, CSteamID senderSteamId)
         {
             try
             {
-                CSteamID? host = GameNetworkAPI.GetHostSteamId();
-                if (!host.HasValue || senderSteamId != host.Value)
-                {
-                    Shared.DebugLogHelper.LogErrorLimited(log, "BugfixesAndQoL/TrailCustomizationFeature/ProcessPacket.rejected-trail-customization-packet", "Rejected Trail customization packet from a sender that is not the lobby host.");
-                    return;
-                }
-                if (packet == null || packet.ProtocolVersion != TrailCustomizationPacket.CurrentProtocolVersion ||
-                    packet.TrailId < 0 || packet.TrailId > 3 || packet.MissionId < 1 || packet.MissionId > 10)
+                var activeLobby = Platform_Multiplayer.Instance?.activeLobby;
+                if (packet == null || !packet.IsValidForLobby(activeLobby?.id.m_SteamID ?? 0))
                 {
                     Shared.DebugLogHelper.LogErrorLimited(log, "BugfixesAndQoL/TrailCustomizationFeature/ProcessPacket.rejected-invalid-trail-customization", "Rejected invalid Trail customization packet.");
                     return;
                 }
-                FRONT_Multiplayer self = MainViewModel.Instance?.FRONTMultiplayer;
-                if (!IsEffectiveEnabled() || self?.currentLobby == null || self.currentLobby.isHost ||
+                FRONT_Multiplayer self = MainViewModel.viewModelLoaded ? MainViewModel.Instance?.FRONTMultiplayer : null;
+                if (!initialized || !IsEffectiveEnabled() || self?.currentLobby == null ||
+                    !ReferenceEquals(self.currentLobby, activeLobby) ||
                     self.singlePlayerCoop || !self.currentLobby.coopTrailGame)
                 {
-                    Shared.DebugLogHelper.LogWarningLimited(log, "BugfixesAndQoL/TrailCustomizationFeature/ProcessPacket.ignored-trail-customization-packet", "Ignored Trail customization packet outside an active client Coop lobby.");
+                    Shared.DebugLogHelper.LogWarningLimited(log, "BugfixesAndQoL/TrailCustomizationFeature/ProcessPacket.ignored-trail-customization-packet", "Ignored Trail customization packet outside the active Coop lobby.");
+                    return;
+                }
+                if (packet.LaunchAck)
+                {
+                    ConfirmCoopLaunch(self, packet, senderSteamId.m_SteamID);
+                    return;
+                }
+                CSteamID host = SteamMatchmaking.GetLobbyOwner(activeLobby.id);
+                if (activeLobby.isHost || host.m_SteamID == 0 || senderSteamId != host)
+                {
+                    Shared.DebugLogHelper.LogErrorLimited(log, "BugfixesAndQoL/TrailCustomizationFeature/ProcessPacket.rejected-trail-customization-packet", "Rejected Trail customization packet from a sender that is not the lobby host.");
                     return;
                 }
                 if (packet.Launch)
                 {
                     TrailCustomizationLaunchOriginApi.SetCustomizedCoopTrail(packet.TrailId, packet.MissionId);
+                    var acknowledgement = CreatePacket(activeLobby, packet.TrailId, packet.MissionId);
+                    acknowledgement.Launch = acknowledgement.LaunchAck = true;
+                    acknowledgement.LaunchAttempt = packet.LaunchAttempt;
+                    var result = channel.SendToSteamPeer(acknowledgement, host.m_SteamID);
+                    if (!result.Submitted) ReportSendFailure(result);
                     return;
                 }
                 OpenCoopTrailSetup(self, packet.TrailId, packet.MissionId, false, "authenticated host packet");
@@ -647,6 +783,20 @@ namespace BugfixesAndQoL
                 TrailCustomizationLaunchOriginApi.Clear();
                 Shared.DebugLogHelper.LogErrorLimited(log, "BugfixesAndQoL/TrailCustomizationFeature/ProcessPacket.could-not-apply-trail", "Could not apply Trail customization packet: " + exception);
             }
+        }
+
+        private void ConfirmCoopLaunch(FRONT_Multiplayer self, TrailCustomizationPacket packet, ulong sender)
+        {
+            var lobby = self.currentLobby;
+            CheckCoopLaunchTimeout();
+            if (currentLaunch == null || launchFailureKey != null || !IsCurrentLaunch(lobby) ||
+                !currentLaunch.TryConfirm(packet, sender, Stopwatch.GetTimestamp())) return;
+
+            string command = currentLaunch.Command;
+            ClearLaunchAttempt("partner-confirmed");
+            resumingLaunch = true;
+            try { self.ButtonClicked(command); }
+            finally { resumingLaunch = false; }
         }
 
         private static void SetSelectedCoopMission(int trailId, int missionId)

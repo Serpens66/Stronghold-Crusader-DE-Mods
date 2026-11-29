@@ -157,7 +157,7 @@ namespace BugfixesAndQoL
             lordUnitHudRegistration = new LordUnitHudRegistration(log, settings, troopHudMiddleClickCameraFeature);
             gatehouseDistanceOriginRegistration = new GatehouseDistanceOriginRegistration(log, settings);
             tunnelPlacementDistanceFeature = new TunnelPlacementDistanceFeature(log, settings);
-            trailCustomizationFeature = new TrailCustomizationFeature(log, settings);
+            trailCustomizationFeature = new TrailCustomizationFeature(log, settings, multiplayerAivSyncRuntime);
             coopCustomLordSelectionFeature = new CoopCustomLordSelectionFeature(log, settings);
             EnsureBriefingNoStartingGoldFixRegistration();
             InitializeBuildingAndEconomyFeatures();

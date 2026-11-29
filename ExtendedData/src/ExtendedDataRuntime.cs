@@ -1787,7 +1787,7 @@ namespace ExtendedData
             lastAttemptFailure = reason ?? string.Empty;
             lastAttemptScope = LaunchScope(self);
             lastAttemptRevision = System.Threading.Interlocked.Read(ref readinessInputRevision);
-            // APIShared logs the attempt in full and announces it once in an active Steam lobby.
+            // APIShared logs the full reason and combines the entry with active lobby statuses.
             try
             {
                 APIShared.Lobby.LobbyLaunchStatus.ReportAttempt(ExtendedDataPlugin.PluginGuid,

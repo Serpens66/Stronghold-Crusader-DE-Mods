@@ -225,6 +225,9 @@
     <Compile Include="..\..\BugfixesAndQoL\src\UnitOrders\SiegeAmmoRestockPacket.cs">
       <Link>SiegeAmmoRestockPacket.cs</Link>
     </Compile>
+    <Compile Include="..\..\APIShared\src\Networking\StablePacketEnvelope.cs"><Link>StablePacketEnvelope.cs</Link></Compile>
+    <Compile Include="..\..\APIShared\src\Networking\ChoreSendPolicy.cs"><Link>ChoreSendPolicy.cs</Link></Compile>
+    <Compile Include="..\..\APIShared\src\Networking\NetworkPacketContracts.cs"><Link>NetworkPacketContracts.cs</Link></Compile>
     <Compile Include="..\..\BugfixesAndQoL\src\UnitOrders\SiegeAmmoRestockPolicy.cs">
       <Link>SiegeAmmoRestockPolicy.cs</Link>
     </Compile>

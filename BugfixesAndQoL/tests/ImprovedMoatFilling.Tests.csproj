@@ -42,6 +42,9 @@
     <Reference Include="RedBird.X64"><HintPath>$(ExtenderDir)\RedBird.X64.dll</HintPath><Private>true</Private></Reference>
     <Reference Include="Microsoft.Extensions.Logging.Abstractions"><HintPath>$(ExtenderDir)\Microsoft.Extensions.Logging.Abstractions.dll</HintPath><Private>true</Private></Reference>
     <Reference Include="System.Memory"><HintPath>$(ExtenderDir)\System.Memory.dll</HintPath><Private>true</Private></Reference>
+    <Reference Include="System.Buffers"><HintPath>$(ExtenderDir)\System.Buffers.dll</HintPath><Private>true</Private></Reference>
+    <Reference Include="MessagePack"><HintPath>$(ExtenderDir)\MessagePack.dll</HintPath><Private>true</Private></Reference>
+    <Reference Include="MessagePack.Annotations"><HintPath>$(ExtenderDir)\MessagePack.Annotations.dll</HintPath><Private>true</Private></Reference>
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Program.cs" />
@@ -68,11 +71,14 @@
     <Compile Include="..\src\Lobby\SaveDeletionPolicy.cs"><Link>SaveDeletionPolicy.cs</Link></Compile>
     <Compile Include="..\src\Lobby\CoopCustomLordSelectionPolicy.cs"><Link>CoopCustomLordSelectionPolicy.cs</Link></Compile>
     <Compile Include="..\src\Multiplayer\MultiplayerAivSyncPolicy.cs"><Link>MultiplayerAivSyncPolicy.cs</Link></Compile>
+    <Compile Include="..\src\Multiplayer\MultiplayerAivSyncProtocol.cs"><Link>MultiplayerAivSyncProtocol.cs</Link></Compile>
+    <Compile Include="..\src\Multiplayer\MultiplayerAivSyncPacket.cs"><Link>MultiplayerAivSyncPacket.cs</Link></Compile>
     <Compile Include="..\src\Buildings\SingleBuildingPauseOverrideStore.cs"><Link>SingleBuildingPauseOverrideStore.cs</Link></Compile>
     <Compile Include="..\src\Buildings\SingleBuildingPausePolicy.cs"><Link>SingleBuildingPausePolicy.cs</Link></Compile>
     <Compile Include="..\src\Buildings\SingleBuildingPauseUiIlContract.cs"><Link>SingleBuildingPauseUiIlContract.cs</Link></Compile>
     <Compile Include="..\src\AI\Economy\TemporaryGateBlockagePolicy.cs"><Link>TemporaryGateBlockagePolicy.cs</Link></Compile>
     <Compile Include="..\src\Lobby\TrailCustomizationProviderHostApi.cs"><Link>TrailCustomizationProviderHostApi.cs</Link></Compile>
+    <Compile Include="..\src\Lobby\TrailCustomizationPacket.cs"><Link>TrailCustomizationPacket.cs</Link></Compile>
     <Compile Include="..\src\Buildings\TunnelPlacementDistancePolicy.cs"><Link>TunnelPlacementDistancePolicy.cs</Link></Compile>
     <Compile Include="..\src\CameraDisplay\StartupUiReadinessGuardPolicy.cs"><Link>StartupUiReadinessGuardPolicy.cs</Link></Compile>
     <Compile Include="..\src\CameraDisplay\StartupUiReadinessGuardIlContract.cs"><Link>StartupUiReadinessGuardIlContract.cs</Link></Compile>

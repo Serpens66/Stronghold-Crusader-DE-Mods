@@ -266,12 +266,8 @@ namespace BugfixesAndQoL
                 // The remaining legacy packet IDs must be assigned before optional
                 // feature initialization or persisted settings can vary between peers.
                 APIShared.ApiShared.ForMod(PluginGuid).Network.ReservePacketTypes(
-                    typeof(TrailCustomizationPacket),
                     typeof(QuarryPileRelocationPacket),
-                    typeof(SingleBuildingPausePacket),
-                    typeof(MultiplayerAivSyncPacket),
-                    typeof(MultiplayerGameSpeedChangePacket),
-                    typeof(SiegeAmmoRestockPacket));
+                    typeof(MultiplayerGameSpeedChangePacket));
             }
             catch (Exception error)
             {

@@ -1,12 +1,12 @@
 using APIShared.GameModes;
+using APIShared.Lobby;
+using APIShared.Networking;
 using BepInEx.Logging;
 using CrusaderDE;
 using MonoMod.RuntimeDetour;
 using Noesis;
 using R3;
 using SHCDESE.API;
-using SHCDESE.EventAPI;
-using SHCDESE.EventAPI.Network;
 using Steamworks;
 using System;
 using System.Collections.Generic;
@@ -14,7 +14,6 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Linq;
 using System.Reflection;
-using System.Runtime.InteropServices;
 
 namespace BugfixesAndQoL
 {
@@ -33,13 +32,13 @@ namespace BugfixesAndQoL
         private delegate void FrontendUpdateDelegate(FRONT_Multiplayer self);
 
         private const int TimeoutSeconds = 60;
+        private const string ChannelId = "multiplayer-aiv-sync";
         private readonly ManualLogSource log;
         private readonly BugfixesAndQoLViewModel settings;
         private readonly Dictionary<ulong, byte[]> incomingChunks = new Dictionary<ulong, byte[]>();
         private readonly HashSet<ulong> expectedAcks = new HashSet<ulong>();
         private readonly HashSet<ulong> receivedAcks = new HashSet<ulong>();
-        private R3PacketEventHook<MultiplayerAivSyncPacket> packetHook;
-        private IDisposable packetSubscription;
+        private StableMessageChannel<MultiplayerAivSyncPacket> channel;
         private Hook hostStartHook;
         private Hook startGameHook;
         private Hook loadMapHook;
@@ -68,6 +67,11 @@ namespace BugfixesAndQoL
         private bool transferInProgress;
         private bool bypassHostStartHook;
         private bool initialized;
+        private Platform_Multiplayer.MPLobby statusLobby;
+        private string statusFailure;
+        private int failureTrail;
+        private int failureMission;
+        private readonly HashSet<ulong> failurePeers = new HashSet<ulong>();
 
         public MultiplayerAivSyncRuntime(ManualLogSource log, BugfixesAndQoLViewModel settings)
         {
@@ -93,16 +97,35 @@ namespace BugfixesAndQoL
         public Visibility SyncStatusVisibility =>
             string.IsNullOrEmpty(SyncStatusText) ? Visibility.Collapsed : Visibility.Visible;
 
+        internal bool IsLaunchPending(Platform_Multiplayer.MPLobby lobby) =>
+            transferInProgress && ReferenceEquals(lobby, statusLobby);
+
+        internal void RetireLaunchFailure(Platform_Multiplayer.MPLobby lobby)
+        {
+            if (statusFailure != null && ReferenceEquals(lobby, statusLobby) && ClearLaunchStatus())
+                LobbyLaunchStatus.RequestRefresh();
+        }
+
         public void Initialize()
         {
             if (initialized)
                 return;
 
+            if (!LobbyLaunchStatus.TryRegisterProvider(BugfixesAndQoLPlugin.PluginGuid, ChannelId,
+                ProvideLaunchStatus, out string diagnostic))
+                Shared.DebugLogHelper.LogError(log, "Could not register AIV launch status: " + diagnostic);
+
             Shared.MissionEvents.Loading.Subscribe(OnMissionLoading);
             Shared.MissionEvents.Started.Subscribe(notification => missionManifest.RecordStart(notification.Context.SessionId));
             Shared.MissionEvents.Ended.Subscribe(OnMissionEnded);
-            packetHook = GameNetworkAPI.Instance.GetPacketEventFor<MultiplayerAivSyncPacket>();
-            packetSubscription = packetHook.GetBaseHook().Observable.Subscribe(OnPacketReceived);
+            channel = APIShared.ApiShared.ForMod(BugfixesAndQoLPlugin.PluginGuid).Network
+                .RegisterStableMessage<MultiplayerAivSyncPacket>(ChannelId, MultiplayerAivSyncProtocol.ProtocolVersion,
+                    message =>
+                    {
+                        if (initialized) ProcessPacket(message.Packet, message.SenderSteamId);
+                    },
+                    new MessageChannelOptions<MultiplayerAivSyncPacket>
+                    { MaximumBodyBytes = MultiplayerAivSyncProtocol.MaximumPacketBodyBytes });
 
             Hook installedHostStart = null;
             Hook installedStartGame = null;
@@ -151,20 +174,19 @@ namespace BugfixesAndQoL
                 installedLoadMap?.Dispose();
                 installedStartGame?.Dispose();
                 installedHostStart?.Dispose();
-                packetSubscription?.Dispose();
-                packetSubscription = null;
                 throw;
             }
 
             if (Shared.DebugLogHelper.DiagnosticsEnabled)
                 Shared.DebugLogHelper.LogDebug(
                     log,
-                    $"Bugfixes and QoL multiplayer AIV sync initialized: packetId={packetHook.GetPacketId()}, " +
+                    $"Bugfixes and QoL multiplayer AIV sync initialized: channel={ChannelId}, " +
                     $"protocol={MultiplayerAivSyncProtocol.ProtocolVersion}.");
         }
 
         private void HostStartGameHook(Platform_Multiplayer self)
         {
+            if (!transferInProgress && ClearLaunchStatus()) LobbyLaunchStatus.RequestRefresh();
             FRONT_Multiplayer selectionFrontend = MainViewModel.viewModelLoaded
                 ? MainViewModel.Instance?.FRONTMultiplayer : null;
             if (self?.activeLobby?.isHost == true &&
@@ -242,6 +264,13 @@ namespace BugfixesAndQoL
             rosterFingerprint = BuildRosterFingerprint(platform.activeLobby);
             sourceFingerprint = BuildSelectionFingerprint(frontend, platform.activeLobby);
             transferInProgress = expectedAcks.Count > 0;
+            if (transferInProgress)
+            {
+                statusLobby = platform.activeLobby;
+                statusFailure = null;
+                Shared.DebugLogHelper.LogInfo(log, "AIV_LAUNCH_WAITING " + DescribeLaunchStatus());
+                LobbyLaunchStatus.RequestRefresh();
+            }
 
             if (Shared.DebugLogHelper.DiagnosticsEnabled)
                 Shared.DebugLogHelper.LogDebugLimited(log, "BugfixesAndQoL/MultiplayerAivSyncRuntime/BeginHostTransfer", $"Bugfixes and QoL AIV sync generation prepared: generation={generation}, lobby={manifest.LobbyId}, " +
@@ -289,30 +318,6 @@ namespace BugfixesAndQoL
                     });
                 }
             }
-        }
-
-        private void OnPacketReceived(ReceiveCustomPacketEventArgs<MultiplayerAivSyncPacket> args)
-        {
-            MultiplayerAivSyncPacket source = args?.Packet;
-            if (source == null || !args.SenderSteamId.HasValue)
-                return;
-            var packet = new MultiplayerAivSyncPacket
-            {
-                ProtocolVersion = source.ProtocolVersion,
-                Kind = source.Kind,
-                LobbyId = source.LobbyId,
-                Generation = source.Generation,
-                VanillaChecksum = source.VanillaChecksum,
-                ManifestHash = source.ManifestHash,
-                UncompressedLength = source.UncompressedLength,
-                CompressedLength = source.CompressedLength,
-                ChunkIndex = source.ChunkIndex,
-                ChunkCount = source.ChunkCount,
-                DataBase64 = source.DataBase64,
-                Message = source.Message
-            };
-            ulong sender = args.SenderSteamId.Value.m_SteamID;
-            Shared.UnityMainThreadDispatch.TryEnqueue(() => ProcessPacket(packet, sender));
         }
 
         private void ProcessPacket(MultiplayerAivSyncPacket packet, ulong sender)
@@ -513,7 +518,8 @@ namespace BugfixesAndQoL
                 FailTransfer("BugfixesAndQoL.AivSyncFailed", reason);
                 return;
             }
-            receivedAcks.Add(sender);
+            if (!receivedAcks.Add(sender)) return;
+            Shared.DebugLogHelper.LogInfo(log, $"AIV_LAUNCH_ACK peer={sender} {DescribeLaunchStatus()}");
             SyncStatusText = SerpLocalization.Get(
                 "BugfixesAndQoL.AivSyncProgress",
                 "Received", receivedAcks.Count,
@@ -545,12 +551,19 @@ namespace BugfixesAndQoL
                 FRONT_Multiplayer selectionFrontend = MainViewModel.viewModelLoaded
                     ? MainViewModel.Instance?.FRONTMultiplayer : null;
                 if (!AiSelectionSafety.TryPrepareLobby(selectionFrontend, log, settings,
-                    "synchronized host start", allowRepair: false)) return;
+                    "synchronized host start", allowRepair: false))
+                {
+                    FailTransfer("BugfixesAndQoL.AivSyncFailed", "The AI lobby selection no longer passed the start check.");
+                    return;
+                }
                 hostStartTrampoline(platform);
+                if (statusLobby != null)
+                    Shared.DebugLogHelper.LogInfo(log, "AIV_LAUNCH_CONTINUED " + DescribeLaunchStatus());
             }
             finally
             {
                 bypassHostStartHook = false;
+                if (statusFailure == null && ClearLaunchStatus()) LobbyLaunchStatus.RequestRefresh();
             }
         }
 
@@ -762,7 +775,11 @@ namespace BugfixesAndQoL
                 }
             }
             if (!transferInProgress)
+            {
+                if (statusFailure != null && !IsCurrentLaunchFailure(self?.currentLobby) && ClearLaunchStatus())
+                    LobbyLaunchStatus.RequestRefresh();
                 return;
+            }
             try
             {
                 Platform_Multiplayer platform = Platform_Multiplayer.Instance;
@@ -854,33 +871,9 @@ namespace BugfixesAndQoL
 
         private void SendReliable(CSteamID target, MultiplayerAivSyncPacket packet)
         {
-            byte[] body = GameNetworkAPI.Serialize(packet);
-            var envelope = new Platform_Multiplayer.MPData
-            {
-                packetType = packetHook.GetPacketId(),
-                dataLength = body.Length,
-                data = body,
-                dataOffset = 0
-            };
-            byte[] raw = envelope.ToBytes();
-            SteamNetworkingIdentity identity = default(SteamNetworkingIdentity);
-            identity.SetSteamID(target);
-            GCHandle handle = GCHandle.Alloc(raw, GCHandleType.Pinned);
-            try
-            {
-                EResult result = SteamNetworkingMessages.SendMessageToUser(
-                    ref identity,
-                    handle.AddrOfPinnedObject(),
-                    (uint)raw.Length,
-                    40,
-                    2);
-                if (result != EResult.k_EResultOK)
-                    throw new InvalidOperationException($"Steam AIV transfer to {target.m_SteamID} failed: {result}.");
-            }
-            finally
-            {
-                handle.Free();
-            }
+            NetworkSendResult result = channel.SendToSteamPeer(packet, target.m_SteamID);
+            if (!result.Submitted)
+                throw new InvalidOperationException($"Steam AIV transfer to {target.m_SteamID} failed: {result.Reason}");
         }
 
         private void Reject(CSteamID owner, MultiplayerAivSyncPacket source, string reason)
@@ -985,13 +978,73 @@ namespace BugfixesAndQoL
 
         private void FailTransfer(string localeKey, string reason)
         {
+            if (statusLobby == null)
+            {
+                var lobby = Platform_Multiplayer.Instance?.activeLobby;
+                if (lobby?.isHost == true) statusLobby = lobby;
+            }
+            string detail = DescribeLaunchStatus() + " reason=" + (reason ?? string.Empty);
+            if (ReferenceEquals(statusLobby, Platform_Multiplayer.Instance?.activeLobby) && statusLobby?.isHost == true)
+            {
+                failureTrail = statusLobby.coopTrailID;
+                failureMission = statusLobby.coopSelectedMission;
+                failurePeers.Clear();
+                if (statusLobby.members != null)
+                    foreach (var member in statusLobby.members)
+                        if (IsStatusHuman(member)) failurePeers.Add(member.id.m_SteamID);
+                statusFailure = detail;
+                LobbyLaunchStatus.RequestRefresh();
+            }
+            else if (ClearLaunchStatus()) LobbyLaunchStatus.RequestRefresh();
             transferInProgress = false;
             confirmedManifest = null;
             expectedAcks.Clear();
             receivedAcks.Clear();
             activeManifestHash = string.Empty;
             SyncStatusText = SerpLocalization.Get(localeKey, "Reason", reason ?? string.Empty);
-            Shared.DebugLogHelper.LogErrorLimited(log, "BugfixesAndQoL/MultiplayerAivSyncRuntime/FailTransfer", $"Bugfixes and QoL AIV synchronization blocked game start: {reason}");
+            Shared.DebugLogHelper.LogError(log, "AIV_LAUNCH_FAILED " + detail);
+        }
+
+        private IEnumerable<LobbyLaunchStatusItem> ProvideLaunchStatus(LobbyLaunchStatusQuery query)
+        {
+            if (statusLobby == null || !query.IsHost || query.LobbyId != statusLobby.id.m_SteamID ||
+                !ReferenceEquals(query.Lobby?.currentLobby, statusLobby)) yield break;
+            if (transferInProgress)
+                yield return new LobbyLaunchStatusItem(SerpLocalization.Get("BugfixesAndQoL.AivSyncLobbyWaiting"),
+                    LobbyLaunchStatusKind.Loading, DescribeLaunchStatus());
+            else if (statusFailure != null && IsCurrentLaunchFailure(query.Lobby.currentLobby))
+                yield return new LobbyLaunchStatusItem(SerpLocalization.Get("BugfixesAndQoL.AivSyncLobbyBlocked"),
+                    LobbyLaunchStatusKind.Blocking, statusFailure);
+        }
+
+        private bool IsCurrentLaunchFailure(Platform_Multiplayer.MPLobby lobby)
+        {
+            if (lobby == null || !ReferenceEquals(lobby, statusLobby) || !lobby.isHost ||
+                lobby.coopTrailID != failureTrail || lobby.coopSelectedMission != failureMission || lobby.members == null)
+                return false;
+            int peerCount = 0;
+            foreach (var member in lobby.members)
+            {
+                if (!IsStatusHuman(member)) continue;
+                if (!failurePeers.Contains(member.id.m_SteamID)) return false;
+                peerCount++;
+            }
+            return peerCount == failurePeers.Count;
+        }
+
+        private static bool IsStatusHuman(Platform_Multiplayer.MPLobbyMember member) =>
+            member != null && !member.dummyToBeKicked && (!member.SkirmishMember || member.SkirmishHumanMember);
+
+        private string DescribeLaunchStatus() => $"lobby={statusLobby?.id.m_SteamID ?? 0} generation={generation} " +
+            $"expected={string.Join(",", expectedAcks.OrderBy(id => id))} received={string.Join(",", receivedAcks.OrderBy(id => id))}";
+
+        private bool ClearLaunchStatus()
+        {
+            if (statusLobby == null) return false;
+            statusLobby = null;
+            statusFailure = null;
+            failurePeers.Clear();
+            return true;
         }
 
         private void ClearPendingClientManifest(bool clearConfirmed)

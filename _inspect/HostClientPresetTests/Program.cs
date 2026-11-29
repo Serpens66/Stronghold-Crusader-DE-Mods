@@ -155,6 +155,13 @@ internal static class Program
                 Console.WriteLine("PASS: retained surrender preference, host authority, packet contracts and lobby policy.");
                 return 0;
             }
+            if (args != null && args.Length == 1 && args[0] == "hud-chore-routes")
+            {
+                TestBugfixesChoreSender();
+                TestSiegeAmmoRestockPolicyAndPacket();
+                Console.WriteLine("PASS: HUD Chore route contracts, siege ammunition policy and maximum wire frame.");
+                return 0;
+            }
             if (args != null && args.Length == 1 && args[0] == "plague-height") { PlagueHeightPresetTests.Run(); return 0; }
             if (args != null && args.Length == 1 && args[0] == "castle-rotation")
             {
@@ -3598,10 +3605,7 @@ internal static class Program
         string[] senderFiles =
         {
             "MultiplayerGameSpeedRuntime.cs",
-            "QuarryPileRelocationRuntime.cs",
-            "SiegeAmmoRestockFeature.cs",
-            "SingleBuildingPauseHook.cs",
-            "SurrenderFeature.cs"
+            "QuarryPileRelocationRuntime.cs"
         };
         foreach (string fileName in senderFiles)
         {
@@ -3611,6 +3615,26 @@ internal static class Program
             Check(!source.Contains("ChoreNetworkTransport") && !source.Contains("SendRawBlob"),
                 fileName + " retains the removed raw Chore transport");
         }
+        string surrender = File.ReadAllText(Path.Combine(workspaceRoot, "BugfixesAndQoL", "src", "Multiplayer", "SurrenderFeature.cs"));
+        Check(surrender.Contains("RegisterStableChore<SurrenderExecutionPacket>") &&
+              surrender.Contains("executionChannel.Send(packet)") && !surrender.Contains("SendRawBlob"),
+            "surrender execution must stay on the stable Chore sender contract");
+        foreach (string fileName in new[] { "SiegeAmmoRestockFeature.cs", "SingleBuildingPauseHook.cs" })
+        {
+            string source = File.ReadAllText(Directory.GetFiles(Path.Combine(workspaceRoot, "BugfixesAndQoL", "src"), fileName, SearchOption.AllDirectories).Single());
+            Check(source.Contains("RegisterStableAuthenticatedChore<") && source.Contains(".Send(packet)") &&
+                  source.Contains("packet.PlayerId != message.SenderPlayerId") && !source.Contains("GetPacketEventFor<"),
+                fileName + " must bind the acting player to the stable Chore issuer before applying state");
+        }
+        // The reset must enter the multiplayer queue before the engine's type toggle.
+        // This source boundary constrains submission order, independently of native execution timing.
+        string pause = File.ReadAllText(Path.Combine(workspaceRoot, "BugfixesAndQoL", "src", "Buildings", "SingleBuildingPauseHook.cs"));
+        int typeToggle = pause.IndexOf("private unsafe void ToggleSelectedBuildingTypeMultiplayer(", StringComparison.Ordinal);
+        int submitReset = pause.IndexOf("if (!TrySendPauseChore(", typeToggle, StringComparison.Ordinal);
+        int vanillaToggle = pause.IndexOf("buttonTrampoline(self, parameter);", typeToggle, StringComparison.Ordinal);
+        Check(submitReset > typeToggle && vanillaToggle > submitReset &&
+            pause.Substring(submitReset, vanillaToggle - submitReset).Contains("ResetBuildingTypeAction"),
+            "single-building overrides must enqueue their reset before the Vanilla type toggle");
         string climbSender = File.ReadAllText(Path.Combine(workspaceRoot, "Pathfinding", "src", "Assassins", "AssassinClimbRuntime.cs"));
         // API boundary guard only; Pathfinding's actual send/receive behavior is covered by its runtime fixtures.
         Check(climbSender.Contains(".RegisterStableAuthenticatedChore<AssassinClimbStatePacket>("),
@@ -3734,7 +3758,7 @@ internal static class Program
 
         var packet = new SiegeAmmoRestockPacket
         {
-            ProtocolVersion = 1,
+            ProtocolVersion = SiegeAmmoRestockPacket.CurrentProtocolVersion,
             PlayerId = 3,
             OperationId = 77,
             Modifier = (int)SiegeAmmoRestockModifier.Control,
@@ -3750,6 +3774,22 @@ internal static class Program
               decoded.BaseAmmunitionAmount == packet.BaseAmmunitionAmount &&
               decoded.GlobalUnitIds.SequenceEqual(packet.GlobalUnitIds),
             "siege-ammunition packet formatter lost fields");
+
+        packet.PlayerId = 8;
+        packet.OperationId = int.MinValue;
+        packet.BaseStoneCost = packet.BaseAmmunitionAmount = ushort.MaxValue;
+        packet.GlobalUnitIds = Enumerable.Range(int.MaxValue - SiegeAmmoRestockPolicy.MaximumTargetCount + 1,
+            SiegeAmmoRestockPolicy.MaximumTargetCount).ToArray();
+        byte[] fullBody = MessagePackSerializer.Serialize(packet);
+        var route = new APIShared.Networking.StablePacketKey("BugfixesAndQoL_Serp", SiegeAmmoRestockPacket.RouteId,
+            APIShared.Networking.StablePacketTransport.AuthenticatedChore, SiegeAmmoRestockPacket.CurrentProtocolVersion);
+        var envelope = new APIShared.Networking.StablePacketEnvelope(route, fullBody);
+        byte[] capturedFrame = null;
+        var result = APIShared.Networking.ChoreSendPolicy.SendSerializedOnce(envelope, 1004, true,
+            value => MessagePackSerializer.Serialize(value), frame => { capturedFrame = frame; return true; },
+            APIShared.Networking.ChoreSendPolicy.MaximumPayloadBytes);
+        Check(result.Submitted && capturedFrame != null && capturedFrame.Length <= 1200,
+            "128 maximum-width siege-ammunition target IDs must fit the stable Chore frame");
 
         packet.GlobalUnitIds = Enumerable.Range(1, SiegeAmmoRestockPolicy.MaximumTargetCount + 1).ToArray();
         bool oversizedRejected = false;

@@ -580,11 +580,11 @@ namespace BugfixesAndQoL
             string siegeAmmo = File.ReadAllText(Path.Combine("src", "UnitOrders/SiegeAmmoRestockFeature.cs"));
             string project = File.ReadAllText("BugfixesAndQoL.csproj");
 
-            Check(aiv.Contains("new MultiplayerAivSyncPacket") &&
-                    aiv.Contains("UnityMainThreadDispatch.TryEnqueue(() => ProcessPacket(packet, sender))") &&
-                    aiv.IndexOf("private void ProcessPacket(", StringComparison.Ordinal) >
-                    aiv.IndexOf("private void OnPacketReceived(", StringComparison.Ordinal),
-                "AIV Steam packets are copied and deferred before lobby/runtime access");
+            Check(aiv.Contains("RegisterStableMessage<MultiplayerAivSyncPacket>") &&
+                    aiv.Contains("ProcessPacket(message.Packet, message.SenderSteamId)") &&
+                    aiv.Contains("channel.SendToSteamPeer(packet, target.m_SteamID)") &&
+                    !aiv.Contains("GetPacketEventFor<MultiplayerAivSyncPacket>"),
+                "AIV uses the verified sender and Unity-thread dispatch of the stable Steam channel");
             Check(gameSpeed.Contains("bool directDelivery = args.SenderSteamId.HasValue") &&
                     gameSpeed.Contains("mismatched transport") &&
                     gameSpeed.Contains("MultiplayerTimeControlRosterPolicy.IsActiveHumanSender(") &&
@@ -597,10 +597,10 @@ namespace BugfixesAndQoL
                     surrender.Contains("request.SessionGeneration == Interlocked.Read(ref presentationGeneration)") &&
                     surrender.Contains("ProcessRequest(request, new CSteamID(message.SenderSteamId))"),
                 "surrender requests are deferred with copied payload and session validation");
-            Check(trail.Contains("TryRunInlineOrEnqueue") &&
-                    trail.Contains("new TrailCustomizationPacket") &&
-                    trail.Contains("ProcessPacket(packet, new CSteamID(senderSteamId))"),
-                "Trail lobby packets preserve main-thread ordering with copied payloads");
+            Check(trail.Contains("RegisterStableMessage<TrailCustomizationPacket>") &&
+                    trail.Contains("ProcessPacket(message.Packet, new CSteamID(message.SenderSteamId))") &&
+                    trail.Contains("packet.IsValidForLobby(activeLobby?.id.m_SteamID ?? 0)"),
+                "Trail lobby packets dispatch on Unity with the Steam sender and recheck the active lobby");
             Check(singlePause.Contains("RefreshSelectedBuildingTypeVisibility") &&
                     singlePause.Contains("selectedSleepingSnapshot") &&
                     singlePause.Contains("UnityMainThreadDispatch.TryEnqueue"),
@@ -3091,6 +3091,39 @@ namespace BugfixesAndQoL
 
         private static void TestCustomCoopAivSyncPolicy()
         {
+            const ulong owner = 2001;
+            const ulong peer = 2002;
+            Check(MultiplayerAivSyncPolicy.CanAcceptHostPacket(false, owner, owner) &&
+                  !MultiplayerAivSyncPolicy.CanAcceptHostPacket(false, peer, owner) &&
+                  !MultiplayerAivSyncPolicy.CanAcceptHostPacket(true, owner, owner),
+                "only the current lobby owner's Steam message opens an AIV transfer on a client");
+            Check(MultiplayerAivSyncPolicy.IsCurrentResponse(true, true, true, 9, 9, "hash", "hash", "roster", "roster") &&
+                  !MultiplayerAivSyncPolicy.IsCurrentResponse(true, true, false, 9, 9, "hash", "hash", "roster", "roster") &&
+                  !MultiplayerAivSyncPolicy.IsCurrentResponse(true, true, true, 8, 9, "hash", "hash", "roster", "roster"),
+                "AIV acknowledgements need an expected peer and the current transfer generation");
+
+            byte[] chunk = new byte[MultiplayerAivSyncProtocol.MaximumChunkBytes];
+            chunk[0] = 42;
+            chunk[chunk.Length - 1] = 81;
+            var packet = new MultiplayerAivSyncPacket
+            {
+                ProtocolVersion = MultiplayerAivSyncProtocol.ProtocolVersion,
+                Kind = (int)MultiplayerAivSyncPacketKind.Chunk,
+                LobbyId = ulong.MaxValue,
+                Generation = int.MaxValue,
+                ManifestHash = new string('a', 64),
+                ChunkIndex = 1,
+                ChunkCount = 2,
+                DataBase64 = Convert.ToBase64String(chunk)
+            };
+            byte[] body = MessagePack.MessagePackSerializer.Serialize(packet);
+            var decoded = MessagePack.MessagePackSerializer.Deserialize<MultiplayerAivSyncPacket>(body);
+            Check(body.Length <= MultiplayerAivSyncProtocol.MaximumPacketBodyBytes &&
+                  decoded.LobbyId == packet.LobbyId && decoded.Generation == packet.Generation &&
+                  decoded.ManifestHash == packet.ManifestHash && decoded.ChunkIndex == packet.ChunkIndex &&
+                  decoded.ChunkCount == packet.ChunkCount && Convert.FromBase64String(decoded.DataBase64).SequenceEqual(chunk),
+                "full-size AIV chunks and transfer metadata survive MessagePack within the stable channel budget");
+
             Check(
                 MultiplayerAivSyncPolicy.CanUseConfirmedManifest(true, 1, true, true, 17, 17) &&
                 MultiplayerAivSyncPolicy.CanUseConfirmedManifest(true, 1, false, true, 17, 17) &&
@@ -3960,6 +3993,57 @@ namespace BugfixesAndQoL
 
         private static void TestTrailCustomizationOwnership()
         {
+            const ulong coopLobby = 109775241024298811UL;
+            foreach (bool launch in new[] { false, true })
+            {
+                var packet = new TrailCustomizationPacket
+                {
+                    ProtocolVersion = TrailCustomizationPacket.CurrentProtocolVersion,
+                    LobbyId = coopLobby,
+                    TrailId = 3,
+                    MissionId = 10,
+                    Launch = launch,
+                    LaunchAttempt = launch ? uint.MaxValue : 0,
+                };
+                var bytes = MessagePack.MessagePackSerializer.Serialize(packet);
+                var received = MessagePack.MessagePackSerializer.Deserialize<TrailCustomizationPacket>(bytes);
+                Check(bytes.Length <= 64 && received.IsValidForLobby(coopLobby) && received.Launch == launch &&
+                    received.TrailId == 3 && received.MissionId == 10,
+                    "Coop setup and launch keep their full Steam lobby identity and mission through the formatter");
+                Check(!received.IsValidForLobby(coopLobby + 1) && !received.IsValidForLobby(0),
+                    "a different lobby or a closed lobby cannot consume the queued Coop packet");
+                if (launch)
+                {
+                    Check(!received.Acknowledges(packet), "a launch request does not acknowledge itself");
+                    received.LaunchAck = true;
+                    byte[] ackBytes = MessagePack.MessagePackSerializer.Serialize(received);
+                    var acknowledgement = MessagePack.MessagePackSerializer.Deserialize<TrailCustomizationPacket>(ackBytes);
+                    Check(ackBytes.Length <= 64 && acknowledgement.Acknowledges(packet),
+                        "only a matching Coop launch acknowledgement can continue the pending start");
+                    const ulong partner = 51;
+                    var pending = new CoopTrailLaunchAttempt(packet, partner, 3, 10, "COOP_START", 1000);
+                    Check(pending.MatchesSelection(coopLobby, partner, 3, 10, 3, 10) &&
+                        !pending.MatchesSelection(coopLobby + 1, partner, 3, 10, 3, 10) &&
+                        !pending.MatchesSelection(coopLobby, partner + 1, 3, 10, 3, 10) &&
+                        !pending.MatchesSelection(coopLobby, partner, 3, 9, 3, 10) &&
+                        !pending.MatchesSelection(coopLobby, partner, 3, 10, 3, 9),
+                        "the same launch is reused only for the current lobby, partner and mission");
+                    Check(!pending.TryConfirm(null, partner, 999) && !pending.TryConfirm(acknowledgement, partner + 1, 999) &&
+                        !pending.HasExpired(999) && pending.HasExpired(1000) &&
+                        !pending.TryConfirm(acknowledgement, partner, 1000),
+                        "a missing, foreign or late confirmation cannot continue the start");
+                    Check(pending.TryConfirm(acknowledgement, partner, 999) && pending.Command == "COOP_START" &&
+                        !pending.TryConfirm(acknowledgement, partner, 999),
+                        "a timely matching confirmation releases the original command exactly once");
+                    acknowledgement.LaunchAttempt--;
+                    Check(!acknowledgement.Acknowledges(packet), "an older acknowledgement cannot continue a newer Coop start");
+                    acknowledgement.LaunchAttempt = packet.LaunchAttempt;
+                    acknowledgement.MissionId--;
+                    Check(!acknowledgement.Acknowledges(packet), "a confirmation for another Trail mission cannot continue the start");
+                }
+                received.ProtocolVersion--;
+                Check(!received.IsValidForLobby(coopLobby), "a legacy Coop packet cannot designate an active lobby");
+            }
             int refreshCalls = 0;
             Check(!TrailCustomizationProviderHostApi.RegisterProvider(
                     "ExtendedData_Serp",
@@ -4029,8 +4113,8 @@ namespace BugfixesAndQoL
                     feature.Contains("foreach (UIElement child in host.Children)") &&
                     feature.Contains("TryCustomizeCustomTrail(out bool providerActive)") &&
                     feature.Contains("TryCustomizeCoopTrail(out bool providerActive)") &&
-                    feature.Contains("senderSteamId != host.Value") &&
-                    feature.Contains("ProcessPacket(packet, new CSteamID(senderSteamId))") &&
+                    feature.Contains("senderSteamId != host") &&
+                    feature.Contains("ProcessPacket(message.Packet, new CSteamID(message.SenderSteamId))") &&
                     feature.Contains("TrailCustomizationLaunchOriginApi.Clear();") &&
                     feature.Contains("throw;"),
                 "Trail customization owns idempotent buttons and authenticated provider-aware transitions");
