@@ -123,7 +123,6 @@ internal static class Program
             ("aligns native rotation to the live Keep footprint", AlignsNativeRotationToLiveKeepFootprint),
             ("resolves rotated BuildStructure origins", ResolvesRotatedBuildStructureOrigins),
             ("preserves compound storage placement order", PreservesCompoundStoragePlacementOrder),
-            ("coalesces synchronization-context packet dispatch in FIFO order", CoalescesSynchronizationContextPacketDispatch),
             ("invalidates stale multiplayer loading warnings", InvalidatesStaleMultiplayerLoadingWarnings),
             ("verifies the audited native Keep hook site", VerifiesAuditedKeepHookSite),
             ("preserves native Keep arguments and rejects unknown directions", PreservesNativeKeepArguments),
@@ -976,37 +975,6 @@ internal static class Program
             "the replacement loading generation was rejected");
     }
 
-    private static void CoalescesSynchronizationContextPacketDispatch()
-    {
-        var context = new ManualSynchronizationContext();
-        var received = new List<int>();
-        CoalescedSynchronizationContextQueue<int> queue = null;
-        queue = new CoalescedSynchronizationContextQueue<int>(
-            context,
-            value =>
-            {
-                received.Add(value);
-                if (value == 1)
-                    queue.Enqueue(3);
-            });
-
-        queue.Enqueue(1);
-        queue.Enqueue(2);
-        Equal(1, context.PendingCount);
-        Equal(0, received.Count);
-
-        context.RunOne();
-        Assert(received.SequenceEqual([1, 2, 3]),
-            "queued packet dispatch was not deferred and FIFO");
-        Equal(0, context.PendingCount);
-
-        queue.Enqueue(4);
-        Equal(1, context.PendingCount);
-        context.RunOne();
-        Assert(received.SequenceEqual([1, 2, 3, 4]),
-            "queue did not schedule a new drain after becoming idle");
-    }
-
     private static void PreservesNativeKeepArguments()
     {
         foreach (int original in new[] { 0, 2, 4, 6, 15 })
@@ -1275,24 +1243,6 @@ internal static class Program
             "misaligned AIV table address was accepted");
         Assert(!AivImportCompatibilityPolicy.IsTableRangeInsideModule(table, module, requiredLength - 1),
             "truncated AIV table range was accepted");
-    }
-
-    private sealed class ManualSynchronizationContext : SynchronizationContext
-    {
-        private readonly Queue<(SendOrPostCallback Callback, object State)> callbacks = new();
-
-        public int PendingCount => callbacks.Count;
-
-        public override void Post(SendOrPostCallback callback, object state)
-        {
-            callbacks.Enqueue((callback, state));
-        }
-
-        public void RunOne()
-        {
-            (SendOrPostCallback callback, object state) = callbacks.Dequeue();
-            callback(state);
-        }
     }
 
     private static int RvaToRawOffset(byte[] image, int rva)

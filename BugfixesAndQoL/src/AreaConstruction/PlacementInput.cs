@@ -50,7 +50,8 @@ namespace BugfixesAndQoL.AreaConstruction
         private Tile start, end;
         private eMappers tool;
         private int actor, scale;
-        private bool editor, captured, dragging, faulted, quarryBlock;
+        private bool editor, captured, faulted, quarryBlock;
+        private volatile bool dragging;
         private long nextQuote;
         private int cancellation, appliedCancellation;
 
@@ -255,11 +256,15 @@ namespace BugfixesAndQoL.AreaConstruction
         private static bool AllowCursor(int __0, int __4, bool __6)
         {
             var runtime = Volatile.Read(ref instance);
-            if (runtime == null || !__6 || !Shared.UnityMainThreadDispatch.IsMainThread || !runtime.dragging)
+            if (runtime == null || !__6 || !runtime.dragging)
                 return true;
+
+            // Vanilla calls this preview on the simulation thread with the engine monitor held.
+            // Leave cancellation cleanup to the input path.
             lock (runtime.engine)
-                return !runtime.ApplyLocalActivation() || !runtime.dragging ||
-                    !PlacementVariants.SameSelection(runtime.tool, (eMappers)__0) || runtime.actor != __4;
+                return !runtime.dragging || !AreaConstructionFeature.LocalEnabled ||
+                    Volatile.Read(ref runtime.cancellation) != runtime.appliedCancellation ||
+                    runtime.actor != __4 || !PlacementVariants.SameSelection(runtime.tool, (eMappers)__0);
         }
 
         private static void AfterInput(EditorDirector __instance)

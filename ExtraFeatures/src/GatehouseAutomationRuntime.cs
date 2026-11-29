@@ -2,6 +2,7 @@ using APIShared.GameModes;
 // Feature: Reachability-aware and per-building manual gatehouse automation.
 using APIShared;
 using APIShared.Buildings;
+using APIShared.Networking;
 using APIShared.Presentation;
 using APIShared.Simulation;
 using BepInEx.Logging;
@@ -15,7 +16,6 @@ using SHCDESE.API.Components.Network;
 using SHCDESE.API.Components.SaveData;
 using SHCDESE.EventAPI;
 using SHCDESE.EventAPI.Buildings;
-using SHCDESE.EventAPI.Network;
 using SHCDESE.Interop;
 using SHCDESE.Interop.Enums;
 using SHCDESE.NoesisUtil;
@@ -58,8 +58,7 @@ namespace ExtraFeatures
         private HashSet<int> manualOnlyGateGlobalIds = new HashSet<int>();
         private readonly List<GatehouseMapLocator> pendingMapLocators = new List<GatehouseMapLocator>();
         private IDisposable gatehouseQuerySubscription;
-        private R3PacketEventHook<GatehouseAutomationPacket> packetHook;
-        private IDisposable packetSubscription;
+        private StableChoreChannel<GatehouseAutomationPacket> packetChannel;
         private IGatehouseTimingCapability timingCapability;
         private bool automationReady;
         private bool timingReadinessRegistered;
@@ -151,11 +150,11 @@ namespace ExtraFeatures
             if (networkInitialized)
                 return;
 
-            packetHook = GameNetworkAPI.Instance.GetPacketEventFor<GatehouseAutomationPacket>();
-            packetSubscription = packetHook.GetBaseHook().Observable.Subscribe(OnPacketReceived);
+            packetChannel = ApiShared.ForMod(ExtraFeaturesPlugin.PluginGuid).Network
+                .RegisterStableChore<GatehouseAutomationPacket>("gatehouse-automation", ChoreProtocolVersion, OnPacketReceived);
             networkInitialized = true;
             if (Shared.DebugLogHelper.DiagnosticsEnabled)
-                LogInfo($"gatehouse Chore packet registered eagerly: packetId={packetHook.GetPacketId()}, protocolVersion={ChoreProtocolVersion}.");
+                LogInfo($"gatehouse stable Chore route registered: protocolVersion={ChoreProtocolVersion}.");
         }
 
         public void ApplySettings()
@@ -568,32 +567,23 @@ namespace ExtraFeatures
                 BuildingGlobalId = globalId,
                 AutomaticEnabled = automaticEnabled
             };
-            short packetId = packetHook?.GetPacketId() ?? (short)0;
-            if (!APIShared.Networking.ChoreTransport.TrySend(
-                    packet,
-                    packetId,
-                    networkInitialized && packetHook != null,
-                    out byte[] body,
-                    out string rejectionReason))
+            NetworkSendResult result = packetChannel.Send(packet);
+            if (!result.Submitted)
             {
-                LogError($"gatehouse Chore was not queued; no local change was applied: operationId={operationId}, globalId={globalId}, reason={rejectionReason}.");
+                LogError($"gatehouse Chore was not queued; no local change was applied: operationId={operationId}, globalId={globalId}, reason={result.Reason}.");
                 return false;
             }
 
             if (Shared.DebugLogHelper.DiagnosticsEnabled)
-                LogInfo($"gatehouse Chore queued: operationId={operationId}, globalId={globalId}, automaticEnabled={automaticEnabled}, payloadBytes={sizeof(short) + body.Length}.");
+                LogInfo($"gatehouse Chore queued: operationId={operationId}, globalId={globalId}, automaticEnabled={automaticEnabled}, bodyBytes={result.BodyBytes}.");
             return true;
         }
 
-        private void OnPacketReceived(ReceiveCustomPacketEventArgs<GatehouseAutomationPacket> args)
+        private void OnPacketReceived(GatehouseAutomationPacket packet)
         {
-            if (!APIShared.Networking.ChoreTransport.IsChoreDelivery(args))
-                return;
-
             if (!Shared.GameplayModActivationGate.IsAllowed)
                 return;
 
-            GatehouseAutomationPacket packet = args?.Packet;
             if (packet == null || packet.ProtocolVersion != ChoreProtocolVersion ||
                 packet.PlayerId <= 0 || packet.BuildingGlobalId <= 0)
             {
@@ -1134,8 +1124,7 @@ namespace ExtraFeatures
         }
 
         private bool IsChoreTransportReady() =>
-            APIShared.Networking.ChoreTransport.IsAvailable(
-                networkInitialized && packetHook != null);
+            networkInitialized && packetChannel?.IsAvailable == true;
 
         private int NextOperationId()
         {

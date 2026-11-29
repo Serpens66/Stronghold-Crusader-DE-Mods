@@ -534,7 +534,7 @@ namespace RandomEvents
             {
                 PrngState0 = BitConverter.ToUInt64(seed, 0),
                 PrngState1 = BitConverter.ToUInt64(seed, 8),
-                NextDueAbsoluteMonth = checked(startAbsoluteMonth + configuration.IntervalMonths),
+                NextDueAbsoluteMonth = configuration.Schedule.NextAfter(startAbsoluteMonth, startAbsoluteMonth),
                 StartAbsoluteMonth = startAbsoluteMonth,
                 SharedCooldownUntilAbsoluteMonths = new int[EventKindCount],
                 IndividualCooldownUntilAbsoluteMonths = new int[(GamePlayerManagerAPI.MAX_PLAYERS + 1) * EventKindCount],
@@ -557,7 +557,9 @@ namespace RandomEvents
             return new RandomEventsConfigurationSnapshot
             {
                 Enabled = Shared.GameplayModActivationGate.IsEnabled(settings.EnableMod),
-                IntervalMonths = Math.Max(1, Math.Min(90, settings.IntervalMonths)),
+                Schedule = new RandomEventsSchedule(settings.IntervalMonths, settings.SeparateIntervals,
+                    settings.PositiveIntervalMonths, settings.NegativeIntervalMonths),
+                LimitMode = (RandomEventLimitMode)settings.EventLimitModeIndex,
                 CooldownMonths = Math.Max(0, Math.Min(90, settings.CooldownMonths)),
                 MultiplayerMode = Math.Max(0, Math.Min(1, settings.MultiplayerEventModeIndex)),
                 IncludeAIPlayers = settings.IncludeAIPlayers,
@@ -574,65 +576,7 @@ namespace RandomEvents
                 return false;
 
             string prngBefore = RandomEventsDiagnostics.FormatPrng(state.PrngState0, state.PrngState1);
-            SavedPrng prng = new SavedPrng(state.PrngState0, state.PrngState1);
-            List<int> directKinds = new List<int>();
-            List<int> directStrengths = new List<int>();
-            List<int> directTargetPlayerIds = new List<int>();
-            bool suppressPeaceTimeEvents = IsPeaceTimeActiveOrUnknown();
-
-            if (state.MultiplayerMode == (int)MultiplayerEventMode.SharedEvents)
-            {
-                // One roll and one strength are shared by every eligible living player.
-                foreach (RandomEventDefinition definition in RandomEventDefinitions.All)
-                {
-                    if (suppressPeaceTimeEvents && RandomEventDefinitions.IsPeaceTimeRestricted(definition.Kind))
-                        continue;
-                    if (!IsEventOffCooldown(definition.Kind, -1, state.NextDueAbsoluteMonth))
-                        continue;
-
-                    int roll = prng.Next(100);
-                    if (roll >= state.Chances[(int)definition.Kind])
-                        continue;
-
-                    int strength = RollStrength(definition.StrengthKind, ref prng);
-                    foreach (int targetPlayerId in targetPlayerIds)
-                    {
-                        directKinds.Add((int)definition.Kind);
-                        directStrengths.Add(strength);
-                        directTargetPlayerIds.Add(targetPlayerId);
-                    }
-                }
-            }
-            else
-            {
-                // Every player consumes a separate chance and strength roll, but the host records
-                // the resulting global action order so no peer may advance either PRNG differently.
-                foreach (int targetPlayerId in targetPlayerIds)
-                {
-                    foreach (RandomEventDefinition definition in RandomEventDefinitions.All)
-                    {
-                        if (suppressPeaceTimeEvents && RandomEventDefinitions.IsPeaceTimeRestricted(definition.Kind))
-                            continue;
-                        if (!IsEventOffCooldown(definition.Kind, targetPlayerId, state.NextDueAbsoluteMonth))
-                            continue;
-
-                        int roll = prng.Next(100);
-                        if (roll >= state.Chances[(int)definition.Kind])
-                            continue;
-
-                        directKinds.Add((int)definition.Kind);
-                        directStrengths.Add(RollStrength(definition.StrengthKind, ref prng));
-                        directTargetPlayerIds.Add(targetPlayerId);
-                    }
-                }
-            }
-
-            state.PrngState0 = prng.State0;
-            state.PrngState1 = prng.State1;
-            state.PreparedDirectKinds = directKinds.ToArray();
-            state.PreparedDirectStrengths = directStrengths.ToArray();
-            state.PreparedDirectTargetPlayerIds = directTargetPlayerIds.ToArray();
-            state.BatchPrepared = true;
+            RandomEventsBatchRoll.Prepare(state, targetPlayerIds, IsPeaceTimeActiveOrUnknown(), signpostRegistry.CanSelectSignposts);
             string actionDigest = RandomEventsDiagnostics.GetActionDigest(
                 state.PreparedDirectKinds,
                 state.PreparedDirectStrengths,
@@ -641,19 +585,11 @@ namespace RandomEvents
                 LogDebug(
                     $"Random Events batch prepared: mode={(MultiplayerEventMode)state.MultiplayerMode}, " +
                     $"includeAIPlayers={state.IncludeAIPlayers}, dueAbsoluteMonth={state.NextDueAbsoluteMonth}, " +
-                    $"actions={directKinds.Count}, targetPlayers=[{string.Join(",", targetPlayerIds)}], " +
+                    $"actions={state.PreparedDirectKinds.Length}, targetPlayers=[{string.Join(",", targetPlayerIds)}], " +
                     $"prngBefore={prngBefore}, prngAfter={RandomEventsDiagnostics.FormatPrng(state.PrngState0, state.PrngState1)}, " +
                     $"actionDigest={actionDigest}, actionOrder={RandomEventsDiagnostics.DescribeActions(state.PreparedDirectKinds, state.PreparedDirectStrengths, state.PreparedDirectTargetPlayerIds)}, " +
                     $"stateDigest={RandomEventsDiagnostics.GetStateDigest(state)}.");
             return true;
-        }
-
-        private int RollStrength(RandomEventStrengthKind kind, ref SavedPrng prng)
-        {
-            if (kind == RandomEventStrengthKind.None)
-                return 0;
-            int index = (int)kind - 1;
-            return prng.NextInclusive(state.StrengthMinimums[index], state.StrengthMaximums[index]);
         }
 
         private bool IsPeaceTimeActiveOrUnknown()
@@ -998,7 +934,7 @@ namespace RandomEvents
             RandomEventsConfigurationSnapshot configuration = CaptureConfiguration();
             byte[] localConfigurationDigest = configuration.GetDigest();
             if (packet == null || packet.OperationId <= 0 || (packet.PrngState0 | packet.PrngState1) == 0 ||
-                packet.NextDueAbsoluteMonth < packet.StartAbsoluteMonth ||
+                !configuration.Schedule.IsScheduledMonth(packet.StartAbsoluteMonth, packet.NextDueAbsoluteMonth) ||
                 !RandomEventsDiagnostics.BytesEqual(packet.ConfigurationDigest, localConfigurationDigest))
             {
                 mapActive = false;
@@ -1179,10 +1115,7 @@ namespace RandomEvents
                 PreparedDirectStrengths = (int[])state.PreparedDirectStrengths.Clone(),
                 PreparedDirectTargetPlayerIds = (int[])state.PreparedDirectTargetPlayerIds.Clone()
             };
-            state.BatchPrepared = false;
-            state.PreparedDirectKinds = Array.Empty<int>();
-            state.PreparedDirectStrengths = Array.Empty<int>();
-            state.PreparedDirectTargetPlayerIds = Array.Empty<int>();
+            state.ClearPreparedBatch();
         }
 
         private void RestoreDeferredPreparedBatch()
@@ -1297,12 +1230,9 @@ namespace RandomEvents
             bool suppressPeaceTimeEvents = IsPeaceTimeActiveOrUnknown();
 
             // Clear first so a save callback during a Vanilla action cannot persist an executable duplicate.
-            state.BatchPrepared = false;
-            state.PreparedDirectKinds = Array.Empty<int>();
-            state.PreparedDirectStrengths = Array.Empty<int>();
-            state.PreparedDirectTargetPlayerIds = Array.Empty<int>();
+            state.ClearPreparedBatch();
             // Advance before dispatch so a failing action cannot execute the whole batch again.
-            state.NextDueAbsoluteMonth = checked(due + state.IntervalMonths);
+            state.NextDueAbsoluteMonth = state.Schedule.NextAfter(state.StartAbsoluteMonth, due);
 
             for (int index = 0; index < directKinds.Length; index++)
             {
@@ -1386,25 +1316,6 @@ namespace RandomEvents
             viewModel.HUDMPChatMessages.recieveIngameChat(
                 playerName + ": ", announcement.TargetPlayerId, "Event: " + eventName);
             return true;
-        }
-
-        private bool IsEventOffCooldown(
-            RandomEventKind kind,
-            int targetPlayerId,
-            int scheduledAbsoluteMonth)
-        {
-            if (state.CooldownMonths == 0)
-                return true;
-
-            int kindIndex = (int)kind;
-            if (state.MultiplayerMode == (int)MultiplayerEventMode.SharedEvents)
-                return scheduledAbsoluteMonth >= state.SharedCooldownUntilAbsoluteMonths[kindIndex];
-
-            if (targetPlayerId < 1 || targetPlayerId > GamePlayerManagerAPI.MAX_PLAYERS)
-                return false;
-
-            int playerEventIndex = targetPlayerId * EventKindCount + kindIndex;
-            return scheduledAbsoluteMonth >= state.IndividualCooldownUntilAbsoluteMonths[playerEventIndex];
         }
 
         private void StartEventCooldown(
@@ -1500,10 +1411,11 @@ namespace RandomEvents
                 return false;
             }
 
+            int nextDue = configuration.Schedule.ResumeAt(loaded.StartAbsoluteMonth, loaded.NextDueAbsoluteMonth, currentAbsoluteMonth);
             restored = new RandomEventsRuntimeState
             {
                 PrngState0 = loaded.PrngState0, PrngState1 = loaded.PrngState1,
-                NextDueAbsoluteMonth = loaded.NextDueAbsoluteMonth, StartAbsoluteMonth = loaded.StartAbsoluteMonth,
+                NextDueAbsoluteMonth = nextDue, StartAbsoluteMonth = loaded.StartAbsoluteMonth,
                 SharedCooldownUntilAbsoluteMonths = (int[])loaded.SharedCooldownUntilAbsoluteMonths.Clone(),
                 IndividualCooldownUntilAbsoluteMonths = (int[])loaded.IndividualCooldownUntilAbsoluteMonths.Clone(),
                 BatchPrepared = loaded.BatchPrepared,
@@ -1514,6 +1426,10 @@ namespace RandomEvents
                 SignpostBuildingIds = (int[])loaded.SignpostBuildingIds.Clone()
             };
             configuration.ApplyTo(restored);
+            // Current settings can be selected when loading. A prepared batch belongs to its
+            // original month and can only be replayed if it fits the effective settings.
+            if (restored.BatchPrepared && !RandomEventsBatchValidator.CanRestorePreparedBatch(restored, loaded.NextDueAbsoluteMonth))
+                restored.ClearPreparedBatch();
             if (configuration.MultiplayerMode == (int)MultiplayerEventMode.SharedEvents)
                 restored.IndividualCooldownUntilAbsoluteMonths = new int[(GamePlayerManagerAPI.MAX_PLAYERS + 1) * EventKindCount];
             else

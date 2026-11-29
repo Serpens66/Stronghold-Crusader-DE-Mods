@@ -496,7 +496,6 @@ internal static class RuntimeReceiptTests
 
 internal static class LoadWireTests
 {
-    private const short PacketId = 137;
     private const ulong Session = 109775241157299357;
     private const string Operation = "59064f03768c4d5b99a19bec606e218d";
     private static int checks;
@@ -513,16 +512,16 @@ internal static class LoadWireTests
     }
 
     private static LoadWire Message(LoadMessageKind kind, int control = 0) => new LoadWire {
-        Control = control, PacketId = PacketId,
+        Control = control,
         Packet = new LoadPacket { Kind = kind, Session = Session,
             Operation = control == 0 ? Operation : "", LobbyId = kind == LoadMessageKind.Lobby ? 7654321UL : 0 }
     };
 
     // Build malformed frames independently of the production formatter. MessagePack's
     // primitive object-array encoding exercises the actual formatter's reader path.
-    private static byte[] Raw(int version = 1, int control = 0, int id = PacketId, int kind = 1,
+    private static byte[] Raw(int version = LoadWire.WireVersion, int control = 0, int kind = 1,
         ulong session = Session, string operation = Operation, ulong lobby = 0)
-        => MessagePackSerializer.Serialize(new object[] { version, control, id, kind, session, operation, lobby });
+        => MessagePackSerializer.Serialize(new object[] { version, control, kind, session, operation, lobby });
 
     private static LoadWire Decode(byte[] bytes) => MessagePackSerializer.Deserialize<LoadWire>(bytes);
 
@@ -534,7 +533,6 @@ internal static class LoadWireTests
         InvalidReaderInput();
         InvalidWriterInput();
         Copies();
-        Framing();
         Console.WriteLine("LoadWire: " + checks + " checks passed.");
     }
 
@@ -543,7 +541,7 @@ internal static class LoadWireTests
         byte[] bytes = MessagePackSerializer.Serialize(source);
         Check(bytes.Length > 0 && bytes.Length <= LoadWire.MaximumBytes, "Wire size exceeds the transport contract.");
         LoadWire result = Decode(bytes);
-        Check(result.Control == source.Control && result.PacketId == source.PacketId &&
+        Check(result.Control == source.Control &&
             result.Packet.Kind == source.Packet.Kind && result.Packet.Session == source.Packet.Session &&
             result.Packet.Operation == source.Packet.Operation && result.Packet.LobbyId == source.Packet.LobbyId,
             "Actual MessagePack round trip changed the load packet.");
@@ -554,9 +552,10 @@ internal static class LoadWireTests
     {
         var invalid = new List<byte[]> {
             new byte[0], new byte[] { 0xc0 }, new byte[] { 0xc1 },
-            MessagePackSerializer.Serialize(new object[6]), MessagePackSerializer.Serialize(new object[8]),
-            Raw(version: 0), Raw(version: 2), Raw(control: -1), Raw(control: 3),
-            Raw(id: 0), Raw(id: -1), Raw(id: short.MaxValue + 1), Raw(kind: 0), Raw(kind: int.MaxValue),
+            MessagePackSerializer.Serialize(new object[5]), MessagePackSerializer.Serialize(new object[7]),
+            MessagePackSerializer.Serialize(new object[] { 1, 0, 137, 1, Session, Operation, 0UL }),
+            Raw(version: 0), Raw(version: 1), Raw(version: 3), Raw(control: -1), Raw(control: 3),
+            Raw(kind: 0), Raw(kind: int.MaxValue),
             Raw(session: 0), Raw(operation: null), Raw(operation: ""), Raw(operation: new string('a', 33)),
             Raw(operation: new string('a', 4096)), Raw(operation: new string('z', 32)), Raw(lobby: 1),
             Raw(kind: (int)LoadMessageKind.Lobby), Raw(control: 1),
@@ -579,7 +578,6 @@ internal static class LoadWireTests
         Reject(() => MessagePackSerializer.Serialize<LoadWire>(null), "Null wire serialized.");
         var invalid = new List<LoadWire>();
         var value = Message(LoadMessageKind.Stop); value.Packet = null; invalid.Add(value);
-        value = Message(LoadMessageKind.Stop); value.PacketId = 0; invalid.Add(value);
         value = Message(LoadMessageKind.Stop); value.Control = 3; invalid.Add(value);
         value = Message(LoadMessageKind.Stop); value.Packet.Session = 0; invalid.Add(value);
         value = Message(LoadMessageKind.Stop); value.Packet.Operation = null; invalid.Add(value);
@@ -597,26 +595,13 @@ internal static class LoadWireTests
         var source = Message(LoadMessageKind.Lobby);
         var copy = source.Copy();
         Check(!ReferenceEquals(copy, source) && !ReferenceEquals(copy.Packet, source.Packet), "Copy aliases mutable packet.");
-        copy.Control = 2; copy.PacketId = 42; copy.Packet.Kind = LoadMessageKind.Abort;
+        copy.Control = 2; copy.Packet.Kind = LoadMessageKind.Abort;
         copy.Packet.Session = 1; copy.Packet.Operation = "changed"; copy.Packet.LobbyId = 1;
-        Check(source.Control == 0 && source.PacketId == PacketId && source.Packet.Kind == LoadMessageKind.Lobby &&
+        Check(source.Control == 0 && source.Packet.Kind == LoadMessageKind.Lobby &&
             source.Packet.Session == Session && source.Packet.Operation == Operation && source.Packet.LobbyId == 7654321,
             "Mutating copied envelope changed source.");
-        var empty = new LoadWire { Control = 1, PacketId = PacketId };
+        var empty = new LoadWire { Control = 1 };
         Check(empty.Copy().Packet == null, "Null-packet copy invented payload.");
     }
 
-    private static void Framing()
-    {
-        byte[] body = MessagePackSerializer.Serialize(Message(LoadMessageKind.Lobby));
-        var frame = new byte[6 + body.Length];
-        Buffer.BlockCopy(BitConverter.GetBytes(PacketId), 0, frame, 0, 2);
-        Buffer.BlockCopy(BitConverter.GetBytes(body.Length), 0, frame, 2, 4);
-        Buffer.BlockCopy(body, 0, frame, 6, body.Length);
-        byte[] extracted = LobbyBridge.ExtractControl(frame, PacketId);
-        Check(extracted != null && Decode(extracted).Packet.LobbyId == 7654321, "Real wire rejected by transport framing.");
-        Check(LobbyBridge.ExtractControl(frame, (short)(PacketId + 1)) == null, "Foreign transport packet accepted.");
-        Buffer.BlockCopy(BitConverter.GetBytes(body.Length - 1), 0, frame, 2, 4);
-        Check(LobbyBridge.ExtractControl(frame, PacketId) == null, "Mismatching transport length accepted.");
-    }
 }

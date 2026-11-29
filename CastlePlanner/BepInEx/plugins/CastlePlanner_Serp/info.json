@@ -1015,7 +1015,7 @@
   "Dependencies": [
     {
       "GUID": "APIShared_Serp",
-      "MinimumVersion": "0.70.0"
+      "MinimumVersion": "0.79.4"
     }
   ]
 }

@@ -2,9 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
-using System.Runtime.InteropServices;
+using APIShared.Networking;
 using CrusaderDE;
-using SHCDESE.API;
 using Steamworks;
 
 namespace BugfixesAndQoL.Multiplayer.SaveLoading
@@ -19,7 +18,6 @@ namespace BugfixesAndQoL.Multiplayer.SaveLoading
         // This is the audited CreateLobby UI protocol value, not ELobbyType's numeric value.
         private const int VanillaPrivateLobbyMode = 4;
         private static FieldInfo chat, pendingExit, loading, ready, locked, setup, selectedHeader, startTime, mapValid, closing;
-        private static MethodInfo raw;
         private static Action<Platform_Multiplayer, string, int> sendSaveCrc;
         internal static MethodInfo CreationResultMethod { get; private set; }
 
@@ -35,9 +33,6 @@ namespace BugfixesAndQoL.Multiplayer.SaveLoading
             setup = Field(typeof(FRONT_Multiplayer), "MPsetupData", typeof(EngineInterface.MultiplayerSetupData));
             selectedHeader = Field(typeof(FRONT_Multiplayer), "selectedMPHeader", typeof(FileHeader));
             startTime = Field(typeof(FRONT_Multiplayer), "startGameTime", typeof(DateTime));
-            raw = typeof(GameNetworkAPI).GetMethod("HandleRawPacket", Instance, null,
-                new[] { typeof(short), typeof(byte[]), typeof(CSteamID?) }, null);
-            if (raw == null || raw.ReturnType != typeof(bool)) throw new MissingMethodException("GameNetworkAPI.HandleRawPacket contract");
             var saveCrc = typeof(Platform_Multiplayer).GetMethod("SendSaveCRC", Instance, null,
                 new[] { typeof(string), typeof(int) }, null);
             if (saveCrc == null || saveCrc.IsStatic || saveCrc.ReturnType != typeof(void))
@@ -263,40 +258,10 @@ namespace BugfixesAndQoL.Multiplayer.SaveLoading
                 front.currentLobby.CountHumanPlayers() - 1);
         }
 
-        internal static byte[] ExtractControl(byte[] bytes, short packetId)
-        {
-            if (packetId <= 0 || bytes == null || bytes.Length < 7 || bytes.Length > 1024 ||
-                BitConverter.ToInt16(bytes, 0) != packetId) return null;
-            int length = BitConverter.ToInt32(bytes, 2);
-            if (length <= 0 || length != bytes.Length - 6) return null;
-            var body = new byte[length];
-            Buffer.BlockCopy(bytes, 6, body, 0, length);
-            return body;
-        }
-
-        internal static void DrainControl(short packetId)
+        internal static void DrainControl(ModNetworkClient network)
         {
             RequireParked();
-            if (Platform_Multiplayer.Instance.activeLobby != null) return;
-            var pointers = new IntPtr[64];
-            int count = SteamNetworkingMessages.ReceiveMessagesOnChannel(2, pointers, pointers.Length);
-            try
-            {
-                for (int index = 0; index < count; index++)
-                {
-                    var message = Marshal.PtrToStructure<SteamNetworkingMessage_t>(pointers[index]);
-                    if (message.m_cbSize < 7 || message.m_cbSize > 1024) continue;
-                    var bytes = new byte[message.m_cbSize];
-                    Marshal.Copy(message.m_pData, bytes, 0, bytes.Length);
-                    byte[] body = ExtractControl(bytes, packetId);
-                    if (body != null) raw.Invoke(GameNetworkAPI.Instance, new object[] {
-                        packetId, body, (CSteamID?)message.m_identityPeer.GetSteamID() });
-                }
-            }
-            finally
-            {
-                for (int index = 0; index < count; index++) SteamNetworkingMessage_t.Release(pointers[index]);
-            }
+            network.DrainParkedStableMessages();
         }
 
         internal static void RecoverAfterCommitted(ulong[] peers)

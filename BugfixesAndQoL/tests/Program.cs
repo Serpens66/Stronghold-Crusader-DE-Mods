@@ -592,9 +592,10 @@ namespace BugfixesAndQoL
                     gameSpeed.Contains("OnScreenText.Instance?.addOSTEntry"),
                 "game-speed direct and Chore transports retain distinct thread contracts");
             Check(surrender.Contains("new SurrenderRequestPacket") &&
-                    surrender.Contains("ProcessRequest(request, new CSteamID(senderSteamId))") &&
-                    surrender.Contains("sessionSnapshot") &&
-                    surrender.Contains("UnityMainThreadDispatch.TryEnqueue(() =>"),
+                    surrender.Contains("RegisterStableMessage<SurrenderRequestPacket>") &&
+                    surrender.Contains("SessionGeneration = Interlocked.Read(ref presentationGeneration)") &&
+                    surrender.Contains("request.SessionGeneration == Interlocked.Read(ref presentationGeneration)") &&
+                    surrender.Contains("ProcessRequest(request, new CSteamID(message.SenderSteamId))"),
                 "surrender requests are deferred with copied payload and session validation");
             Check(trail.Contains("TryRunInlineOrEnqueue") &&
                     trail.Contains("new TrailCustomizationPacket") &&

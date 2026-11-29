@@ -48,6 +48,7 @@ namespace BugfixesAndQoL
         private AbruptHostMigrationFix abruptHostMigrationFix;
         private ResyncHostKickFeature resyncHostKickFeature;
         private SurrenderFeature surrenderFeature;
+        private bool surrenderPresentationAttempted;
         private LordUnitControlsFeature lordUnitControlsFeature;
         private LordControlGroupNativePatch lordControlGroupNativePatch;
         private ControlGroupDisbandCleanupRuntime controlGroupDisbandCleanupRuntime;
@@ -280,12 +281,18 @@ namespace BugfixesAndQoL
             ForeignTroopHudRuntime.Initialize(log, settings, selectedUnitHealthFeature, troopHudMiddleClickCameraFeature);
         }
 
+        private SurrenderFeature EnsureSurrenderRuntime() =>
+            surrenderFeature ?? (surrenderFeature = new SurrenderFeature(log, settings));
+
+        public void InitializeSurrenderNetwork() => EnsureSurrenderRuntime().InitializeNetwork();
+
         public void InitializeSurrenderFeature()
         {
-            if (surrenderFeature == null)
+            var surrender = EnsureSurrenderRuntime();
+            if (!surrenderPresentationAttempted)
             {
-                surrenderFeature = new SurrenderFeature(log, settings);
-                surrenderFeature.Initialize();
+                surrenderPresentationAttempted = true;
+                surrender.Initialize();
             }
 
             if (lordUnitControlsFeature == null)
@@ -293,7 +300,7 @@ namespace BugfixesAndQoL
                 lordUnitControlsFeature = new LordUnitControlsFeature(
                     log,
                     settings,
-                    surrenderFeature,
+                    surrender,
                     lordUnitHudRegistration,
                     () => lordMixedDisbandContractValidated);
                 lordUnitControlsFeature.RefreshSetting();
@@ -317,6 +324,8 @@ namespace BugfixesAndQoL
             nativeRegion = context.Region;
             fixedLayoutHashValidated = isFixedLayoutHashValidated;
             nativeLibraryAvailable = true;
+            TryInitializePersistentFeature("Attack Here command mode",
+                () => AttackHereModeFix.Install(context, isFixedLayoutHashValidated, log));
             TryInitializePersistentFeature(
                 "Keep-flag rotation fix",
                 () => EnsureKeepFlagRotationRuntime(context, isFixedLayoutHashValidated));
@@ -498,6 +507,7 @@ namespace BugfixesAndQoL
 
         public void ApplySettings()
         {
+            AttackHereModeFix.SetEnabled(settings.EnableMod && settings.EnableClientFeatures);
             TryApplyFeature("trapped-unit rescue", () => EnsureTrappedUnitRescueFeature().ApplySettings());
             TryApplyFeature("AI market pending demand", () => AI.Market.MarketDemandFeature.ApplySettings(settings));
             TryApplyFeature("AI sell threshold safety", ApplyAiSellThresholdFix);

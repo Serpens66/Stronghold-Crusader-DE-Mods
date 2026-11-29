@@ -1,10 +1,10 @@
 using APIShared.ModSettings;
+using APIShared.Networking;
 using APIShared;
 using BepInEx.Logging;
 using CrusaderDE;
 using ExtendedData.Core;
 using ICSharpCode.SharpZipLib.Zip;
-using MessagePack;
 using MonoMod.RuntimeDetour;
 using Noesis;
 using R3;
@@ -14,7 +14,6 @@ using SHCDESE.API.Components.Archive;
 using SHCDESE.API.Components.SaveData;
 using SHCDESE.API.Components.Network;
 using SHCDESE.EventAPI;
-using SHCDESE.EventAPI.Network;
 using Steamworks;
 using System;
 using System.Collections.Generic;
@@ -33,6 +32,7 @@ namespace ExtendedData
         internal const string SaveDataIdentifier = "ExtendedData-MapModSettings";
         internal const string ArchiveEntryName = "_SE_ModData_" + SaveDataIdentifier + ".msgpack";
         private const int MaxPayloadBytes = 8 * 1024 * 1024;
+        private const int MaxNetworkBodyBytes = 1024 * 1024;
 
         private delegate void SaveSaveGameOrMapDelegate(
             EditorDirector self,
@@ -83,7 +83,10 @@ namespace ExtendedData
         private ModSettingsDefinition activeDocument;
         private readonly CoopSettingsDraftState mapDraft = new CoopSettingsDraftState();
         private Dictionary<string, Dictionary<string, byte[]>> workingSnapshots;
-        private short packetId;
+        private StableMessageChannel<MapModSettingsPacket> packetChannel;
+        private object packetLobby;
+        private object packetEpoch = new object();
+        private bool packetDeliveryEnabled;
         private bool saveHandlerRegistered;
         private ulong? lastLobbyId;
         private string lastRosterSignature = string.Empty;
@@ -178,10 +181,17 @@ namespace ExtendedData
                 }
             });
 
-            R3PacketEventHook<MapModSettingsPacket> packetHook =
-                GameNetworkAPI.Instance.GetPacketEventFor<MapModSettingsPacket>();
-            packetId = packetHook.GetPacketId();
-            subscriptions.Add(packetHook.GetBaseHook().Observable.Subscribe(OnMapSettingsPacket));
+            packetChannel = ApiShared.ForMod(ExtendedDataPlugin.PluginGuid).Network.RegisterStableMessage<MapModSettingsPacket>(
+                "map-mod-settings", MapModSettingsPacket.CurrentProtocolVersion, OnMapSettingsPacket,
+                new MessageChannelOptions<MapModSettingsPacket>
+                {
+                    MaximumBodyBytes = MaxNetworkBodyBytes,
+                    Snapshot = packet =>
+                    {
+                        packet.ReceiveEpoch = System.Threading.Volatile.Read(ref packetEpoch);
+                        return packet;
+                    },
+                });
             settingsCoordinator.LobbyOpened += OnLobbyOpened;
 
             subscriptions.Add(GameplaySessionLifecycle.SubscribeStarted(log, context =>
@@ -196,6 +206,7 @@ namespace ExtendedData
             subscriptions.Add(MissionEvents.Initialization.Subscribe(HandleMissionInitialization));
 
             RegisterLobbyObserver();
+            packetDeliveryEnabled = true;
             Shared.DevDiag.Log(() => "Map mod-settings coordinator initialized.");
         }
 
@@ -245,6 +256,7 @@ namespace ExtendedData
 
         public void Dispose()
         {
+            packetDeliveryEnabled = false;
             activation = ExtendedDataFeatureActivation.Disabled;
             ClearMapEditorSaveDecision();
             settingsCoordinator.LobbyOpened -= OnLobbyOpened;
@@ -732,22 +744,11 @@ namespace ExtendedData
                 $"hasDraft={mapDraft.HasDraft}, snapshotMods={workingSnapshots?.Count ?? 0}, " +
                 $"missionActive={mapMissionActive}, launchInProgress={launchInProgress}; personalStorage=unchanged.");
 
-        private void OnMapSettingsPacket(ReceiveCustomPacketEventArgs<MapModSettingsPacket> args)
+        private void OnMapSettingsPacket(NetworkMessage<MapModSettingsPacket> message)
         {
-            MapModSettingsPacket source = args?.Packet;
-            if (source == null || !args.SenderSteamId.HasValue)
-                return;
-            var packet = new MapModSettingsPacket
-            {
-                ProtocolVersion = source.ProtocolVersion,
-                Apply = source.Apply,
-                MapFileName = source.MapFileName,
-                MapCrc = source.MapCrc,
-                Json = source.Json,
-            };
-            ulong sender = args.SenderSteamId.Value.m_SteamID;
-            UnityMainThreadDispatch.TryRunInlineOrEnqueue(
-                () => ProcessMapSettingsPacket(packet, new CSteamID(sender)));
+            if (!packetDeliveryEnabled || !ReferenceEquals(message.Packet.ReceiveEpoch, packetEpoch) ||
+                !ReferenceEquals(packetLobby, Platform_Multiplayer.Instance?.activeLobby)) return;
+            ProcessMapSettingsPacket(message.Packet, new CSteamID(message.SenderSteamId));
         }
 
         private void ProcessMapSettingsPacket(MapModSettingsPacket packet, CSteamID sender)
@@ -848,7 +849,7 @@ namespace ExtendedData
             uint? mapCrc = null)
         {
             FRONT_Multiplayer lobby = GetReadyLobby();
-            if (!IsHostLobby(lobby))
+            if (!packetDeliveryEnabled || !IsHostLobby(lobby))
                 return;
             var packet = new MapModSettingsPacket
             {
@@ -862,15 +863,12 @@ namespace ExtendedData
                     : mapCrc ?? unchecked((uint)EditorDirector.getIntFromString(lobby.currentLobby.crc)),
                 Json = apply ? activeJson : string.Empty,
             };
-            byte[] bytes = MessagePackSerializer.Serialize(packet);
-            GameNetworkAPI.SendPacketToAllLobby(new Platform_Multiplayer.MPData
-            {
-                packetType = packetId,
-                data = bytes,
-                dataLength = bytes.Length,
-                dataOffset = 0,
-            });
-            Shared.DevDiag.Log(() => "Broadcast Map mod-settings " + (apply ? "apply" : "clear") + ".");
+            var sent = packetChannel.SendToLobby(packet);
+            if (!sent.Submitted)
+                Shared.DebugLogHelper.LogErrorLimited(log, "map-mod-settings/send",
+                    "Could not broadcast Map mod settings: " + sent.Reason);
+            Shared.DevDiag.Log(() => "Broadcast Map mod-settings " + (apply ? "apply" : "clear") +
+                "; submitted=" + sent.Submitted + ".");
         }
 
         private void RegisterLobbyObserver()
@@ -893,6 +891,12 @@ namespace ExtendedData
 
         private void OnLobbyStateChanged(LobbyStateSnapshot snapshot)
         {
+            object lobby = Platform_Multiplayer.Instance?.activeLobby;
+            if (!ReferenceEquals(packetLobby, lobby))
+            {
+                packetLobby = lobby;
+                System.Threading.Volatile.Write(ref packetEpoch, new object());
+            }
             string roster = snapshot == null
                 ? string.Empty
                 : string.Join(",", snapshot.Players.OrderBy(item => item.Key).Select(item => item.Key + ":" + item.Value));

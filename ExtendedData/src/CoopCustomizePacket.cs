@@ -11,6 +11,7 @@ namespace ExtendedData
         [Key(1)] public int TrailId;
         [Key(2)] public int MissionId;
         [Key(3)] public bool Launch;
+        [IgnoreMember] internal object ReceiveEpoch;
     }
 
     public sealed class CoopCustomizePacketFormatter : IMessagePackFormatter<CoopCustomizePacket>

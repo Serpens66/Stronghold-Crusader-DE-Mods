@@ -61,6 +61,7 @@
     <Compile Include="src\RandomEventsChorePacket.cs" />
 
     <Compile Include="src\RandomEventsCalendar.cs" />
+    <Compile Include="src\RandomEventsBatchRoll.cs" />
     <Compile Include="src\RandomEventsBatchValidator.cs" />
     <Compile Include="src\RandomEventsCooldownCodec.cs" />
     <Compile Include="src\RandomEventsDiagnostics.cs" />

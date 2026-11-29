@@ -43,6 +43,7 @@
     <Compile Include="..\src\LordDataSyncDiagnostics.cs" Link="LordDataSyncDiagnostics.cs" />
     <Compile Include="..\src\LordSnapshotSlotSelection.cs" Link="LordSnapshotSlotSelection.cs" />
     <Compile Include="..\src\BuiltInCustomizeOriginPacket.cs" Link="BuiltInCustomizeOriginPacket.cs" />
+    <Compile Include="..\src\CoopCustomizePacket.cs" Link="CoopCustomizePacket.cs" />
     <Compile Include="..\src\MapModSettingsPacket.cs" Link="MapModSettingsPacket.cs" />
     <Compile Include="..\src\MissionPresetLifecycleState.cs" Link="MissionPresetLifecycleState.cs" />
     <Reference Include="APIShared">

@@ -20,8 +20,8 @@ namespace BugfixesAndQoL.AreaDemolition
         private readonly ManualLogSource log;
         private readonly IMissionPlayStateReadinessCapability readiness;
         private readonly IMissionLifecycleCapability lifecycle;
-        private readonly AuthenticatedChoreChannel<DemolitionSimulationPacket> simulation;
-        private readonly MessageChannel<DemolitionControlPacket> control;
+        private readonly StableAuthenticatedChoreChannel<DemolitionSimulationPacket> simulation;
+        private readonly StableMessageChannel<DemolitionControlPacket> control;
         private readonly NativeProofLedger ledger = new NativeProofLedger();
         private readonly Dictionary<string, ProtocolPeer[]> vectors = new Dictionary<string, ProtocolPeer[]>(StringComparer.Ordinal);
         private readonly Dictionary<ulong, string> echoes = new Dictionary<ulong, string>();
@@ -53,9 +53,9 @@ namespace BugfixesAndQoL.AreaDemolition
         {
             this.api=api; this.native=native; this.log=log;
             // Wire identities exist on every BFQoL peer, before optional native/UI setup.
-            simulation=api.Network.RegisterAuthenticatedChore<DemolitionSimulationPacket>("area-demolition.simulation", ReceiveSimulation,
+            simulation=api.Network.RegisterStableAuthenticatedChore<DemolitionSimulationPacket>("area-demolition.simulation", ProtocolPolicy.Version, ReceiveSimulation,
                 new AuthenticatedChoreChannelOptions<DemolitionSimulationPacket> { MaximumPayloadBytes=1200, ValidatePayload=ValidateSimulation, Diagnostic=d => Report(d.Reason) });
-            control=api.Network.RegisterMessage<DemolitionControlPacket>("area-demolition.control", ReceiveControl,
+            control=api.Network.RegisterStableMessage<DemolitionControlPacket>("area-demolition.control", ProtocolPolicy.Version, ReceiveControl,
                 new MessageChannelOptions<DemolitionControlPacket> { MaximumBodyBytes=4096, Validate=m => ValidateControl(m.Packet), Diagnostic=d => Report(d.Reason) });
             if (!api.TryGetMissionPlayStateReadiness(out readiness, out var diagnostic)) throw new InvalidOperationException(diagnostic.Reason);
             if (!api.TryGetMissionLifecycle(out lifecycle, out diagnostic)) throw new InvalidOperationException(diagnostic.Reason);
@@ -299,7 +299,7 @@ namespace BugfixesAndQoL.AreaDemolition
             {
                 var targets=batches[batchIndex];
                 var packet=new DemolitionSimulationPacket {Kind=(byte)SimulationPacketKind.ApplyBatch,Token=token,Nonce=nonce,Operation=operation,Batch=batchIndex,Payload=ProtocolPolicy.PackTargets(targets),Digest=ProtocolPolicy.TargetHash(targets)};
-                if(GameNetworkAPI.Serialize(packet).Length+2>1200) throw new InvalidOperationException("A linked demolition batch exceeds the native transport limit.");
+                if(GameNetworkAPI.Serialize(packet).Length>simulation.MaximumBodyBytes) throw new InvalidOperationException("A linked demolition batch exceeds the native transport limit.");
                 executionAcks.Clear(); inflight=packet;
                 inflightDispatch=new GameplayDispatchTicket(generation,operation,batchIndex);
                 QueueSimulation(packet,inflightDispatch);

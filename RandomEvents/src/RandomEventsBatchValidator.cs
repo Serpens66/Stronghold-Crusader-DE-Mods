@@ -29,9 +29,34 @@ namespace RandomEvents
                 return false;
             }
 
-            int count = packet.EventKinds?.Length ?? -1;
+            return ValidateActions(state, packet.DueAbsoluteMonth, packet.EventKinds, packet.EventStrengths, packet.TargetPlayerIds, out failure);
+        }
+
+        internal static bool CanRestorePreparedBatch(RandomEventsRuntimeState state, int savedDue)
+        {
+            if (savedDue != state.NextDueAbsoluteMonth ||
+                !ValidateActions(state, savedDue, state.PreparedDirectKinds, state.PreparedDirectStrengths,
+                    state.PreparedDirectTargetPlayerIds, out _))
+                return false;
+
+            foreach (int kind in state.PreparedDirectKinds)
+                if (state.Chances[kind] == 0)
+                    return false;
+            return true;
+        }
+
+        private static bool ValidateActions(RandomEventsRuntimeState state, int due, int[] kinds, int[] strengths, int[] targets, out string failure)
+        {
+            failure = string.Empty;
+            if (!state.Schedule.IsScheduledMonth(state.StartAbsoluteMonth, due))
+            {
+                failure = "batch is outside the event schedule";
+                return false;
+            }
+
+            int count = kinds?.Length ?? -1;
             if (count < 0 || count > MaximumActionCount ||
-                packet.EventStrengths?.Length != count || packet.TargetPlayerIds?.Length != count)
+                strengths?.Length != count || targets?.Length != count)
             {
                 failure = $"action arrays have invalid lengths (count={count}, maximum={MaximumActionCount})";
                 return false;
@@ -39,10 +64,12 @@ namespace RandomEvents
 
             var seenActions = new HashSet<int>();
             var sharedStrengths = new Dictionary<int, int>();
+            var limitedScopes = new HashSet<int>();
+            bool sharedEvents = state.MultiplayerMode == (int)MultiplayerEventMode.SharedEvents;
             for (int index = 0; index < count; index++)
             {
-                int kindIndex = packet.EventKinds[index];
-                int targetPlayerId = packet.TargetPlayerIds[index];
+                int kindIndex = kinds[index];
+                int targetPlayerId = targets[index];
                 if (kindIndex < 0 || kindIndex >= RandomEventDefinitions.All.Length ||
                     targetPlayerId < 1 || targetPlayerId > GamePlayerManagerAPI.MAX_PLAYERS)
                 {
@@ -56,6 +83,19 @@ namespace RandomEvents
                     failure = $"event catalog entry {kindIndex} is not indexed by its event kind";
                     return false;
                 }
+                if (!state.Schedule.IsDue(definition.IsPositive, state.StartAbsoluteMonth, due))
+                {
+                    failure = $"event kind {kindIndex} is not due this month";
+                    return false;
+                }
+
+                bool firstOfKind = !sharedEvents || !sharedStrengths.ContainsKey(kindIndex);
+                if (firstOfKind && RandomEventsBatchRoll.IsLimited(state.LimitMode, definition) &&
+                    !limitedScopes.Add(sharedEvents ? 0 : targetPlayerId))
+                {
+                    failure = "batch exceeds the event limit";
+                    return false;
+                }
 
                 int actionKey = checked(kindIndex * (GamePlayerManagerAPI.MAX_PLAYERS + 1) + targetPlayerId);
                 if (!seenActions.Add(actionKey))
@@ -64,14 +104,14 @@ namespace RandomEvents
                     return false;
                 }
 
-                int strength = packet.EventStrengths[index];
+                int strength = strengths[index];
                 if (!ValidateStrength(definition, strength, out failure))
                 {
                     failure = $"action {index}: {failure}";
                     return false;
                 }
 
-                if (state.MultiplayerMode == (int)MultiplayerEventMode.SharedEvents)
+                if (sharedEvents)
                 {
                     if (sharedStrengths.TryGetValue(kindIndex, out int sharedStrength) && sharedStrength != strength)
                     {

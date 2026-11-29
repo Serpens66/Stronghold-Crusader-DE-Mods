@@ -225,6 +225,35 @@ class AnalyzerTests(unittest.TestCase):
             self.assertEqual(result["events"][0]["addressMappings"][0]["name"], map_record()["name"])
             self.assertTrue(any("inconsistency rejected" in item for item in result["limitations"]))
 
+    def test_linux_process_end_does_not_imply_windows_exit_or_exception(self):
+        with tempfile.TemporaryDirectory(prefix="cd-analyzer-") as work:
+            path = pathlib.Path(work)
+            (path / "linux-observation.json").write_text(
+                '{"SchemaVersion":1,"State":"process-ended","PID":21}', encoding="utf-8")
+            session = path / "session"
+            session.mkdir()
+            (session / "emergency.bin").write_bytes(native_blob())
+            (session / "startup-network.log").write_text(
+                "Dynamically registered packet type 'Example' with ID: 1122\n", encoding="utf-8")
+            results = {row["kind"]: row for row in analyze.analyze_path(path)}
+            self.assertEqual(results["linux-observation"]["processObservation"]["State"], "process-ended")
+            self.assertFalse(results["linux-observation"]["linuxCrashMetadataPresent"])
+            self.assertIsNone(results["emergency"]["terminationEvidence"]["collectorExitObserved"])
+            self.assertEqual(results["emergency"]["terminationEvidence"]["nativeExceptionCount"], 0)
+            self.assertEqual(results["emergency"]["packetRegistrations"], [{"id": 1122, "type": "Example"}])
+
+    def test_incomplete_game_snapshot_preserves_linux_observation(self):
+        with tempfile.TemporaryDirectory(prefix="cd-analyzer-") as work:
+            path = pathlib.Path(work)
+            (path / "linux-observation.json").write_text(
+                '{"SchemaVersion":1,"State":"process-ended","PID":21}', encoding="utf-8")
+            session = path / "session"
+            session.mkdir()
+            (session / "emergency.bin").write_bytes(b"partly copied capture")
+            results = {row["kind"]: row for row in analyze.analyze_path(path)}
+            self.assertIn("unreadable-evidence", results)
+            self.assertEqual(results["linux-observation"]["processObservation"]["PID"], 21)
+
     def test_conflicting_ring_archive_identity_rejected(self):
         one, two = map_record(), map_record(qpc=301)
         with self.assertRaises(analyze.FormatError):

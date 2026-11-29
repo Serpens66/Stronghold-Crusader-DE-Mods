@@ -12,6 +12,7 @@ namespace ExtendedData
         [Key(0)] public int ProtocolVersion;
         [Key(1)] public int TrailType;
         [Key(2)] public int MissionId;
+        [IgnoreMember] internal object ReceiveEpoch;
 
         internal static bool IsValid(BuiltInCustomizeOriginPacket packet)
         {

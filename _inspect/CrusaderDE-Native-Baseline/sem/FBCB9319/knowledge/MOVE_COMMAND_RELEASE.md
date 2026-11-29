@@ -336,3 +336,28 @@ life from health, animation or AliveState alone. Filtering those original stable
 identities under the engine lock requires no new death-event hooks or path probes.
 The neutral-run/exact-restore input contract above applies only before acceptance;
 restoration after cancellation, acceptance or gesture replacement is invalid.
+
+## 2026-11-29: Attack Here exits by target type
+
+The installed native DLL, `CURRENT.json` and the semantic dataset identify SHA-256
+`FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`.
+HUD and hotkey actions call managed `EngineInterface.GameAction` under its engine lock.
+`DLL_GameAction` (`0x81870`) passes Attack Here as mode argument 5 to `0x90510`.
+For the ordinary path, `0x90729` and `0x90733` write 5 back to the saved and
+current dwords (`0x67E8414`, `0x67E8410`), even when already armed. The separate
+special-selection checks run first. Stop reaches `0x905BA` with UnitStop `0x1F`
+and queues Chore `0x24` via `0x199B50`, with no mode write.
+
+The release dispatcher (`0x8C5F0`) queues a forced building order with the
+building slot and global ID at `0x8FA2C` (`0x199C00`), or an order with the packed
+wall tile at `0x8FC03` (`0x199B70`). Both calls stage Chore `0x24`. Their feedback
+paths leave mode 5 armed. The accepted ground path queues AttackTilePosition
+via `0x199C30`, resets both dwords to 1 and restores cursor image 0 and resource
+`0x6B` (`0x60AD548`, `0x60AD54C`). Rejected clicks do not take those accepted
+order branches. The receiving executor `0x12BF0` -> `0x199C70` -> `0x11E960`
+handles the unit orders independently of the two cursor-mode dwords.
+
+Vanilla in-game report from the user confirms the reset for free-ground attacks
+by ranged units and catapults, and the retained target mode after attacks on
+buildings and walls. Melee cannot target free ground. The native command queue,
+mode writes and cursor stores are confirmed by disassembly.

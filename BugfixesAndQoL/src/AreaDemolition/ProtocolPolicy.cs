@@ -45,8 +45,8 @@ namespace BugfixesAndQoL.AreaDemolition
 
     internal static class ProtocolPolicy
     {
-        // Version 6 binds ReadyProof and ProofAck to a positive outgoing proof attempt.
-        internal const int Version = 6, MaximumPeers = 32, TargetBytes = 31;
+        // Version 7 keeps complete linked groups within the stable Chore envelope.
+        internal const int Version = 7, MaximumPeers = 32, TargetBytes = 31;
         internal static string NewNonce()
         { var bytes = new byte[16]; using (var random = RandomNumberGenerator.Create()) random.GetBytes(bytes); return Hex(bytes); }
         internal static bool IsNonce(string value) => IsHex(value, 32);

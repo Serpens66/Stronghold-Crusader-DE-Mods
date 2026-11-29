@@ -79,7 +79,7 @@ namespace Pathfinding
         private readonly AssassinClimbButtonViewModel buttonViewModel;
         private readonly bool[] climbingAllowed = new bool[GamePlayerManagerAPI.MAX_PLAYERS + 1];
         private readonly int[] lastOperationIds = new int[GamePlayerManagerAPI.MAX_PLAYERS + 1];
-        private APIShared.Networking.AuthenticatedChoreChannel<AssassinClimbStatePacket> climbChannel;
+        private APIShared.Networking.StableAuthenticatedChoreChannel<AssassinClimbStatePacket> climbChannel;
         private SessionSaveRecordSlot<AssassinClimbSaveState> saveSlot;
         private bool initialized;
         private bool networkInitialized;
@@ -161,7 +161,7 @@ namespace Pathfinding
                 return;
 
             climbChannel = APIShared.ApiShared.ForMod(PathfindingPlugin.PluginGuid).Network
-                .RegisterAuthenticatedChore<AssassinClimbStatePacket>("assassin-climb-state", OnPacketReceived,
+                .RegisterStableAuthenticatedChore<AssassinClimbStatePacket>("assassin-climb-state", 1, OnPacketReceived,
                     new APIShared.Networking.AuthenticatedChoreChannelOptions<AssassinClimbStatePacket>
                     {
                         ValidatePayload = IsValidClimbPacket,

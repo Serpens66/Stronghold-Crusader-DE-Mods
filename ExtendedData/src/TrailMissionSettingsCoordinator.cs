@@ -1,11 +1,11 @@
 using APIShared.GameModes;
 using APIShared.ModSettings;
+using APIShared.Networking;
 using APIShared;
 using BepInEx.Bootstrap;
 using BepInEx.Logging;
 using ExtendedData.Core;
 using CrusaderDE;
-using MessagePack;
 using MonoMod.RuntimeDetour;
 using Noesis;
 using R3;
@@ -14,7 +14,6 @@ using SHCDESE.API;
 using SHCDESE.API.Components.ModManager;
 using SHCDESE.API.Components.Network;
 using SHCDESE.EventAPI;
-using SHCDESE.EventAPI.Network;
 using Steamworks;
 using System;
 using System.Collections;
@@ -221,8 +220,9 @@ namespace ExtendedData
             private PendingUploadDecision pendingUploadDecision;
             private string coopPackageDisplayName = string.Empty;
             private int coopPackageMissionCount;
-            private short coopCustomizePacketId;
-            private short builtInCustomizeOriginPacketId;
+            private StableMessageChannel<CoopCustomizePacket> coopCustomizeChannel;
+            private StableMessageChannel<BuiltInCustomizeOriginPacket> builtInCustomizeOriginChannel;
+            private bool packetDeliveryEnabled;
 
             public event Action CoopPackagesChanged;
             internal event Action CoopPackageExported;
@@ -393,14 +393,29 @@ namespace ExtendedData
                     Shared.DebugLogHelper.LogWarningLimited(log, "ExtendedData/TrailMissionSettingsCoordinator/Initialize", "Extended Data upload checkbox binding failed; additional files remain enabled: " + exception);
                 }
                 CaptureVanillaCoopTrailTitles();
-                R3PacketEventHook<CoopCustomizePacket> packetHook =
-                    GameNetworkAPI.Instance.GetPacketEventFor<CoopCustomizePacket>();
-                coopCustomizePacketId = packetHook.GetPacketId();
-                hooks.Add(packetHook.GetBaseHook().Observable.Subscribe(OnCoopCustomizePacket));
-                R3PacketEventHook<BuiltInCustomizeOriginPacket> builtInOriginPacketHook =
-                    GameNetworkAPI.Instance.GetPacketEventFor<BuiltInCustomizeOriginPacket>();
-                builtInCustomizeOriginPacketId = builtInOriginPacketHook.GetPacketId();
-                hooks.Add(builtInOriginPacketHook.GetBaseHook().Observable.Subscribe(OnBuiltInCustomizeOriginPacket));
+                var network = ApiShared.ForMod(ExtendedDataPlugin.PluginGuid).Network;
+                coopCustomizeChannel = network.RegisterStableMessage<CoopCustomizePacket>(
+                    "coop-customize", CoopCustomizeProtocolVersion, OnCoopCustomizePacket,
+                    new MessageChannelOptions<CoopCustomizePacket>
+                    {
+                        MaximumBodyBytes = 128,
+                        Snapshot = packet =>
+                        {
+                            packet.ReceiveEpoch = System.Threading.Volatile.Read(ref coopPacketEpoch);
+                            return packet;
+                        },
+                    });
+                builtInCustomizeOriginChannel = network.RegisterStableMessage<BuiltInCustomizeOriginPacket>(
+                    "builtin-customize-origin", BuiltInCustomizeOriginPacket.CurrentProtocolVersion, OnBuiltInCustomizeOriginPacket,
+                    new MessageChannelOptions<BuiltInCustomizeOriginPacket>
+                    {
+                        MaximumBodyBytes = 128,
+                        Snapshot = packet =>
+                        {
+                            packet.ReceiveEpoch = System.Threading.Volatile.Read(ref coopPacketEpoch);
+                            return packet;
+                        },
+                    });
                 saveCustomTrailMapOriginal = InstallHook(
                     typeof(EditorDirector).GetMethod(nameof(EditorDirector.SaveCustomTrailMap)),
                     (SaveCustomTrailMapDelegate)SaveCustomTrailMapHook);
@@ -488,11 +503,13 @@ namespace ExtendedData
 
                 EnsureCoopCustomizeButtons();
                 EnsureTrailMakerCoopCheckbox(FRONT_ManageTrail.Instance);
+                packetDeliveryEnabled = true;
                 Shared.DevDiag.Log(() => "Trail mission-settings coordinator initialized.");
             }
 
             public void Dispose()
             {
+                packetDeliveryEnabled = false;
                 activation = ExtendedDataFeatureActivation.Disabled;
                 ModSettingsWorkingSourceRegistry.Unregister(this);
                 SetCoopPackagePresentation(null, 0);
@@ -3482,6 +3499,7 @@ namespace ExtendedData
 
             private void BroadcastBuiltInCustomizeOrigin(FRONT_Multiplayer self)
             {
+                if (!packetDeliveryEnabled) return;
                 ExtendedDataLaunchOriginKind origin = ExtendedDataLaunchOriginApi.Origin;
                 if ((origin != ExtendedDataLaunchOriginKind.CustomizedVanillaTrail &&
                      origin != ExtendedDataLaunchOriginKind.CustomizedSandsOfTime) ||
@@ -3504,16 +3522,12 @@ namespace ExtendedData
                     return;
                 }
 
-                byte[] bytes = MessagePackSerializer.Serialize(packet);
-                GameNetworkAPI.SendPacketToAllLobby(new Platform_Multiplayer.MPData
-                {
-                    packetType = builtInCustomizeOriginPacketId,
-                    data = bytes,
-                    dataLength = bytes.Length,
-                    dataOffset = 0,
-                });
+                var sent = builtInCustomizeOriginChannel.SendToLobby(packet);
+                if (!sent.Submitted)
+                    Shared.DebugLogHelper.LogErrorLimited(log, "builtin-customize-origin/send",
+                        "Could not broadcast Built-in Customize launch origin: " + sent.Reason);
                 Shared.DevDiag.Log(() => $"Broadcast Built-in Customize launch origin: trailType={packet.TrailType}, " +
-                        $"missionIndex={packet.MissionId}, packetId={builtInCustomizeOriginPacketId}.");
+                        $"missionIndex={packet.MissionId}, submitted={sent.Submitted}.");
             }
 
             internal void BroadcastCoopLaunch(int trailId, int missionId)
@@ -3523,6 +3537,7 @@ namespace ExtendedData
 
             private void BroadcastCoopTransition(int trailId, int missionId, bool launch)
             {
+                if (!packetDeliveryEnabled) return;
                 var packet = new CoopCustomizePacket
                 {
                     ProtocolVersion = CoopCustomizeProtocolVersion,
@@ -3530,38 +3545,19 @@ namespace ExtendedData
                     MissionId = missionId,
                     Launch = launch,
                 };
-                byte[] bytes = MessagePackSerializer.Serialize(packet);
-                GameNetworkAPI.SendPacketToAllLobby(new Platform_Multiplayer.MPData
-                {
-                    packetType = coopCustomizePacketId,
-                    data = bytes,
-                    dataLength = bytes.Length,
-                    dataOffset = 0,
-                });
+                var sent = coopCustomizeChannel.SendToLobby(packet);
+                if (!sent.Submitted)
+                    Shared.DebugLogHelper.LogErrorLimited(log, "coop-customize/send",
+                        "Could not broadcast Coop Trail transition: " + sent.Reason);
                 Shared.DevDiag.Log(() => $"Broadcast Coop Trail {(launch ? "launch" : "setup")} transition " +
-                        $"trail={trailId + 1}, mission={missionId}, packetId={coopCustomizePacketId}.");
+                        $"trail={trailId + 1}, mission={missionId}, submitted={sent.Submitted}.");
             }
 
-            private void OnCoopCustomizePacket(ReceiveCustomPacketEventArgs<CoopCustomizePacket> args)
+            private void OnCoopCustomizePacket(NetworkMessage<CoopCustomizePacket> message)
             {
-                CoopCustomizePacket source = args?.Packet;
-                if (source == null || !args.SenderSteamId.HasValue)
-                    return;
-                var packet = new CoopCustomizePacket
-                {
-                    ProtocolVersion = source.ProtocolVersion,
-                    TrailId = source.TrailId,
-                    MissionId = source.MissionId,
-                    Launch = source.Launch
-                };
-                ulong senderSteamId = args.SenderSteamId.Value.m_SteamID;
-                object epoch = System.Threading.Volatile.Read(ref coopPacketEpoch);
-                APIShared.ApiShared.ForMod(ExtendedDataPlugin.PluginGuid).Network.TryPostPresentation(
-                    () => {
-                        if (!ReferenceEquals(epoch, coopPacketEpoch) ||
-                            !ReferenceEquals(coopPacketLobby, Platform_Multiplayer.Instance?.activeLobby)) return;
-                        ProcessCoopCustomizePacket(packet, new CSteamID(senderSteamId));
-                    });
+                if (!packetDeliveryEnabled || !ReferenceEquals(message.Packet.ReceiveEpoch, coopPacketEpoch) ||
+                    !ReferenceEquals(coopPacketLobby, Platform_Multiplayer.Instance?.activeLobby)) return;
+                ProcessCoopCustomizePacket(message.Packet, new CSteamID(message.SenderSteamId));
             }
 
             private void ProcessCoopCustomizePacket(CoopCustomizePacket packet, CSteamID senderSteamId)
@@ -3609,26 +3605,11 @@ namespace ExtendedData
                 }
             }
 
-            private void OnBuiltInCustomizeOriginPacket(
-                ReceiveCustomPacketEventArgs<BuiltInCustomizeOriginPacket> args)
+            private void OnBuiltInCustomizeOriginPacket(NetworkMessage<BuiltInCustomizeOriginPacket> message)
             {
-                BuiltInCustomizeOriginPacket source = args?.Packet;
-                if (source == null || !args.SenderSteamId.HasValue)
-                    return;
-                var packet = new BuiltInCustomizeOriginPacket
-                {
-                    ProtocolVersion = source.ProtocolVersion,
-                    TrailType = source.TrailType,
-                    MissionId = source.MissionId
-                };
-                ulong senderSteamId = args.SenderSteamId.Value.m_SteamID;
-                object epoch = System.Threading.Volatile.Read(ref coopPacketEpoch);
-                APIShared.ApiShared.ForMod(ExtendedDataPlugin.PluginGuid).Network.TryPostPresentation(
-                    () => {
-                        if (!ReferenceEquals(epoch, coopPacketEpoch) ||
-                            !ReferenceEquals(coopPacketLobby, Platform_Multiplayer.Instance?.activeLobby)) return;
-                        ProcessBuiltInCustomizeOriginPacket(packet, new CSteamID(senderSteamId));
-                    });
+                if (!packetDeliveryEnabled || !ReferenceEquals(message.Packet.ReceiveEpoch, coopPacketEpoch) ||
+                    !ReferenceEquals(coopPacketLobby, Platform_Multiplayer.Instance?.activeLobby)) return;
+                ProcessBuiltInCustomizeOriginPacket(message.Packet, new CSteamID(message.SenderSteamId));
             }
 
             private void ProcessBuiltInCustomizeOriginPacket(

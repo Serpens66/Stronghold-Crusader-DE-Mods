@@ -32,8 +32,8 @@ namespace BugfixesAndQoL.AreaConstruction
         private readonly Action<bool> setFrameDemand;
         private readonly Action requestFrame;
         private readonly IMissionPlayStateReadinessCapability readiness;
-        private readonly MessageChannel<QuarryControlPacket> control;
-        private readonly AuthenticatedChoreChannel<QuarrySimulationPacket> simulation;
+        private readonly StableMessageChannel<QuarryControlPacket> control;
+        private readonly StableAuthenticatedChoreChannel<QuarrySimulationPacket> simulation;
         private readonly Dictionary<ulong, string> nonces = new Dictionary<ulong, string>();
         private readonly Dictionary<ulong, string> advertised = new Dictionary<ulong, string>();
         private readonly Dictionary<ulong, string> challenges = new Dictionary<ulong, string>();
@@ -71,16 +71,16 @@ namespace BugfixesAndQoL.AreaConstruction
             if (!api.TryGetMissionPlayStateReadiness(out readiness, out var diagnostic) ||
                 !api.TryGetMissionLifecycle(out var lifecycle, out diagnostic))
                 throw new InvalidOperationException(diagnostic.Reason);
-            simulation = api.Network.RegisterAuthenticatedChore<QuarrySimulationPacket>(
-                "area-construction.quarry.simulation", ReceiveSimulation,
+            simulation = api.Network.RegisterStableAuthenticatedChore<QuarrySimulationPacket>(
+                "area-construction.quarry.simulation", Protocol, ReceiveSimulation,
                 new AuthenticatedChoreChannelOptions<QuarrySimulationPacket>
                 {
                     MaximumPayloadBytes = 1200,
                     ValidatePayload = ValidateSimulation,
                     Diagnostic = diagnostic => Report(diagnostic.Reason)
                 });
-            control = api.Network.RegisterMessage<QuarryControlPacket>(
-                "area-construction.quarry.control", ReceiveControl,
+            control = api.Network.RegisterStableMessage<QuarryControlPacket>(
+                "area-construction.quarry.control", Protocol, ReceiveControl,
                 new MessageChannelOptions<QuarryControlPacket>
                 {
                     MaximumBodyBytes = 512,

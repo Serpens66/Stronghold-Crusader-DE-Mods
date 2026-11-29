@@ -3,7 +3,7 @@
   "Author": "Serpens66",
   "Name": "Random Events",
   "Description": "Runs configurable Vanilla scenario events in skirmishes, Trail missions, and multiplayer games.",
-  "Version": "1.0.61",
+  "Version": "1.0.62",
   "Website": "https://github.com/Serpens66/Stronghold-Crusader-DE-Mods/tree/main",
   "MinimumScriptExtenderVersion": "2.14.0",
   "MaximumScriptExtenderVersion": "",
@@ -16,6 +16,13 @@
   "Manifest": 1,
   "NetworkMode": 1,
   "SerpChangelog": [
+    {
+      "Version": "1.0.62",
+      "Changes": [
+        "Added optional separate roll intervals for positive and negative events.",
+        "Added a one-event limit per roll round for all events or one category. Eligible events are rolled in random order, and individual multiplayer rolls apply the limit per player."
+      ]
+    },
     {
       "Version": "1.0.61",
       "Changes": [

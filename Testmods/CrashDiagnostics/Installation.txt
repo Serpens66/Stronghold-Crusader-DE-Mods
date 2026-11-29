@@ -1,32 +1,27 @@
-CrashDiagnostics 0.1.1 - Kurzanleitung
+Crash Diagnostics 0.1.3
 
-Installation
-1. Spiel schliessen.
-2. Den BepInEx-Ordner aus dem ZIP ins Spielverzeichnis entpacken.
-3. Spiel wie gewohnt starten, Save laden und normal weiterspielen.
-   Unter Linux weiterhin ueber Steam/Proton starten.
+Installieren
+1. Spiel schließen und das Paket entpacken.
+2. Den Ordner BepInEx ins Spielverzeichnis kopieren. In Steam findest du es
+   über Rechtsklick aufs Spiel → Verwalten → Lokale Dateien durchsuchen.
+3. Linux: „Stronghold Crusader mit Diagnose starten“ im entpackten Paket öffnen.
+   Wenn der Dateimanager fragt, „Als Programm ausführen“ wählen.
+   Windows: Das Spiel wie gewohnt über Steam starten.
 
-Die Installation beim abstuerzenden Client reicht; beim Host ist sie optional.
-Gedacht fuer Serps Mods 1.0.37 mit APIShared 0.53.0 und Script Extender 2.14.3.
+Für den Vergleich der Netzwerkpakete sollten beide Spieler die Diagnose installieren.
+Das Paket ist für Serps Mods 1.0.40 mit APIShared 0.73.4 gedacht.
 
-Einmal pruefen, ob die Diagnose laeuft
-In BepInEx/LogOutput.log nach READY status=7 oder READY status=15 suchen.
-READY status=3 ist ebenfalls nutzbar, erfasst aber weniger Details.
-Nach dem Laden sollen auch POST_STARTUP_RENDER und MISSION_TICK vorhanden sein.
-Fehlt etwas, bitte die LogOutput.log schicken. Linux/Proton ist noch ungetestet.
+Mitschnitt schicken
+• Linux: Nach Spielende öffnet sich der Diagnoseordner. Schick Diagnose.zip.
+  Bei einem Freeze die Startdatei erneut öffnen, Diagnose-Spiel-laeuft.zip
+  abwarten und das Spiel erst danach beenden. Schick dann beide ZIPs.
+• Windows: Nach Spielende ein paar Sekunden warten. Den neuesten Ordner unter
+  BepInEx/CrashDiagnostics als ZIP packen und schicken.
+• Schreib kurz dazu, was du zuletzt gemacht hast und was dann passiert ist.
+  Fehlt das Archiv, schick den Diagnoseordner oder BepInEx/LogOutput.log.
 
-Nach einem Crash
-1. Warten, bis das Spiel beendet ist, dann noch ein paar Sekunden warten.
-2. Unter BepInEx/CrashDiagnostics den neuesten Sitzungsordner komplett zippen
-   und schicken, auch wenn darin keine report.txt liegt.
-3. Kurz dazuschreiben: Windows-Host oder Linux-Client, letzte Aktion vor dem Crash.
-   Player.log vor dem naechsten Spielstart ebenfalls sichern, falls vorhanden.
-
-Wichtig
-- Vor dem fuenften Spielstart alte Sitzungsordner sichern und danach entfernen.
-  Sonst ist der Speicherplatz fuer neue Diagnosesitzungen belegt.
-- Die Daten koennen Spielernamen, Chat, Dateipfade und Speicherfragmente enthalten.
-  Es wird nichts automatisch hochgeladen.
-
-Entfernen
-Spiel schliessen und BepInEx/plugins/CrashDiagnostics_Serp loeschen.
+Für normales Spielen unter Linux wieder direkt in Steam starten. Zum Entfernen
+das Spiel schließen und BepInEx/plugins/CrashDiagnostics_Serp löschen.
+Nach vier Diagnose-Starts alte Mitschnitte sichern und aus BepInEx/CrashDiagnostics
+verschieben, damit Platz für neue ist. Die Dateien werden nur lokal gespeichert
+und können persönliche Logdaten und Speicherfragmente enthalten.

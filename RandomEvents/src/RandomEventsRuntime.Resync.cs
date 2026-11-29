@@ -84,7 +84,7 @@ namespace RandomEvents
             int next = reader.ReadInt32();
             byte bandits = reader.ReadByte();
             if (state == null || !multiplayerInitializationReceived || start != state.StartAbsoluteMonth ||
-                state.IntervalMonths <= 0 || next < start || bandits > 1)
+                state.Schedule.IntervalMonths <= 0 || !state.Schedule.IsScheduledMonth(start, next) || bandits > 1)
                 throw new InvalidDataException("Invalid Random Events repair timeline.");
 
             int[] shared = ReadRepairCooldowns(reader, RandomEventsCooldownCodec.EventCount);

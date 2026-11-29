@@ -72,14 +72,16 @@ A missing parent therefore still protects its surviving decoration or reserved p
 A newly linked/unapproved child cannot be authorized by another component's presence.
 No final whole-selection identity gate cancels otherwise admissible targets.
 
-Internal protocol6 keeps the31-byte target record and unchanged packet envelope:
+Protocol 7 keeps the 31-byte target record:
 byte0 packs Kind in bits0..2 and Group in bits3..6 (bit7 reserved/zero); byte1 is
 the packet-local dependency component ID, bounded by target count. Remaining fields
 are unchanged. Dependency membership is copied, serialized and included in target
 digests. The capability fingerprint includes frozen-components-v1 and the current
 storage/readiness/dispatch contracts; older protocol peers are rejected. Canonical
-packet order,32-target cap and full wire limit remain.
-No new APIShared interfaces or native commands are introduced.
+packet order, 32-target cap and full wire limit remain. The stable APIShared Chore
+route includes the protocol version. Its simulation body stores token, nonce and
+digest as fixed-size binary values to keep entire linked batches within the wire
+limit. Native commands are unchanged.
 
 Readiness proof attempts use a separate positive monotonic counter in the existing
 ReadyProof.Operation field; ProofAck.Operation echoes it. Reset this counter only

@@ -37,6 +37,7 @@ namespace RandomEvents
         }
 
         public bool IsAvailable => slotsAddress != IntPtr.Zero;
+        public bool CanSelectSignposts => IsAvailable && (!eligibilityConfigured || eligibleBuildingIds.Count > 0);
         public string UnavailableReason => unavailableReason;
 
         public void ResetMapState()

@@ -1,5 +1,6 @@
 using APIShared.Commands;
 using APIShared.GameModes;
+using APIShared.Networking;
 using Shared;
 using BepInEx.Logging;
 using CrusaderDE;
@@ -8,7 +9,6 @@ using R3;
 using SHCDESE.API;
 using SHCDESE.EventAPI;
 using SHCDESE.EventAPI.MapLoader;
-using SHCDESE.EventAPI.Network;
 using SHCDESE.Interop.Enums;
 using SHCDESE.Interop;
 using Steamworks;
@@ -20,7 +20,6 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Linq;
 using System.Reflection;
-using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Input;
 using UnityEngine;
@@ -52,18 +51,6 @@ namespace CastlePlanner
             SpawnMap
         }
 
-        private sealed class QueuedPacket
-        {
-            public QueuedPacket(FreeCastlePacket packet, ulong senderSteamId)
-            {
-                Packet = packet;
-                SenderSteamId = senderSteamId;
-            }
-
-            public FreeCastlePacket Packet { get; }
-            public ulong SenderSteamId { get; }
-        }
-
         private readonly ManualLogSource log;
         private readonly CastlePlannerSettingsViewModel settings;
         private readonly HashSet<int> roster = new HashSet<int>();
@@ -82,10 +69,8 @@ namespace CastlePlanner
             new MultiplayerLoadingWarningGate();
         private readonly FreeCastleIdentityReadiness identityReadiness = new FreeCastleIdentityReadiness();
 
-        private R3PacketEventHook<FreeCastlePacket> packetHook;
-        private CoalescedSynchronizationContextQueue<QueuedPacket> packetDispatchQueue;
+        private StableMessageChannel<FreeCastlePacket> packetChannel;
         private SynchronizationContext unitySynchronizationContext;
-        private IDisposable packetSubscription;
         private IDisposable mapStartSubscription;
         private IDisposable mapReadySubscription;
         private IDisposable mapUnloadSubscription;
@@ -276,12 +261,9 @@ namespace CastlePlanner
                 !identityReadiness.TryBindPlayStateReadiness(playStateReadiness, OnMissionPlayStateReady, out readinessDiagnostic))
                 throw new InvalidOperationException("Castle-preview PlayState readiness unavailable: " + readinessDiagnostic?.Reason);
 
-            packetDispatchQueue =
-                new CoalescedSynchronizationContextQueue<QueuedPacket>(
-                    unitySynchronizationContext,
-                    DispatchQueuedPacket);
-            packetHook = GameNetworkAPI.Instance.GetPacketEventFor<FreeCastlePacket>();
-            packetSubscription = packetHook.GetBaseHook().Observable.Subscribe(OnPacket);
+            packetChannel = APIShared.ApiShared.ForMod(CastlePlannerPlugin.PluginGuid).Network
+                .RegisterStableMessage<FreeCastlePacket>("free-castle-preview", FreeCastleProtocol.ProtocolVersion,
+                    DispatchPacket, new MessageChannelOptions<FreeCastlePacket> { Snapshot = ClonePacket });
             // SaveLifecycle: NewMapOnly - preview pause must surround a newly committed launch.
             mapStartSubscription = Shared.MissionEvents.NativeStart.Subscribe(OnStartMap);
             mapReadySubscription = Shared.MissionEvents.Started.Subscribe(OnMissionReady);
@@ -332,7 +314,7 @@ namespace CastlePlanner
             if (Shared.DebugLogHelper.DiagnosticsEnabled)
                 Shared.DebugLogHelper.LogDebug(
                     log,
-                    $"Free-castle preview initialized: packetId={packetHook.GetPacketId()}, " +
+                    $"Free-castle preview initialized: protocol={FreeCastleProtocol.ProtocolVersion}, " +
                     $"defaultTimeout={FreeCastleProtocol.DefaultPreviewTimeoutSeconds}s, " +
                     $"timeoutRange={FreeCastleProtocol.MinimumPreviewTimeoutSeconds}-" +
                     $"{FreeCastleProtocol.MaximumPreviewTimeoutSeconds}s, " +
@@ -805,39 +787,21 @@ namespace CastlePlanner
             CommitRestart();
         }
 
-        private void OnPacket(ReceiveCustomPacketEventArgs<FreeCastlePacket> args)
-        {
-            FreeCastlePacket packet = args?.Packet;
-            if (packet == null || !args.SenderSteamId.HasValue)
-                return;
-            ulong sender = args.SenderSteamId.Value.m_SteamID;
-            var queued = new QueuedPacket(ClonePacket(packet), sender);
-            try
-            {
-                packetDispatchQueue.Enqueue(queued);
-            }
-            catch
-            {
-                // Raw packet callbacks may run on a Timer worker. Logging here would
-                // reintroduce an off-main BepInEx call after dispatch itself failed.
-            }
-        }
-
-        private void DispatchQueuedPacket(QueuedPacket queued)
+        private void DispatchPacket(NetworkMessage<FreeCastlePacket> message)
         {
             if (!IsOnUnityMainThread)
             {
-                Shared.DebugLogHelper.LogErrorLimited(log, "CastlePlanner/FreeCastlePreviewRuntime/DispatchQueuedPacket.packet-dispatch-rejected-outside", "Free-castle packet dispatch was rejected outside Unity's main thread.");
+                Shared.DebugLogHelper.LogErrorLimited(log, "CastlePlanner/FreeCastlePreviewRuntime/DispatchPacket.packet-dispatch-rejected-outside", "Free-castle packet dispatch was rejected outside Unity's main thread.");
                 return;
             }
 
             try
             {
-                ProcessQueuedPacket(queued.Packet, queued.SenderSteamId);
+                ProcessQueuedPacket(message.Packet, message.SenderSteamId);
             }
             catch (Exception ex)
             {
-                Shared.DebugLogHelper.LogErrorLimited(log, "CastlePlanner/FreeCastlePreviewRuntime/DispatchQueuedPacket.main-thread-packet-dispatch", $"Free-castle main-thread packet dispatch failed: {ex}");
+                Shared.DebugLogHelper.LogErrorLimited(log, "CastlePlanner/FreeCastlePreviewRuntime/DispatchPacket.main-thread-packet-dispatch", $"Free-castle main-thread packet dispatch failed: {ex}");
                 if (IsPreviewPendingOrActive)
                     FailBeforeCommit(ex.GetBaseException().Message);
             }
@@ -1597,27 +1561,11 @@ namespace CastlePlanner
 
         private void SendReliable(CSteamID target, FreeCastlePacket packet)
         {
-            byte[] body = GameNetworkAPI.Serialize(packet);
-            var envelope = new Platform_Multiplayer.MPData
-            {
-                packetType = packetHook.GetPacketId(), dataLength = body.Length,
-                data = body, dataOffset = 0
-            };
-            byte[] raw = envelope.ToBytes();
-            SteamNetworkingIdentity identity = default(SteamNetworkingIdentity);
-            identity.SetSteamID(target);
-            GCHandle handle = GCHandle.Alloc(raw, GCHandleType.Pinned);
-            try
-            {
-                EResult result = SteamNetworkingMessages.SendMessageToUser(
-                    ref identity, handle.AddrOfPinnedObject(), (uint)raw.Length, 40, 2);
-                if (result != EResult.k_EResultOK)
-                    throw new InvalidOperationException($"Reliable castle packet failed: target={target.m_SteamID}, result={result}.");
-            }
-            finally
-            {
-                handle.Free();
-            }
+            if (packetChannel == null)
+                throw new InvalidOperationException("Castle preview channel is unavailable.");
+            NetworkSendResult result = packetChannel.SendToSteamPeer(packet, target.m_SteamID);
+            if (!result.Submitted)
+                throw new InvalidOperationException($"Reliable castle packet failed: target={target.m_SteamID}, reason={result.Reason}.");
         }
 
         private static bool IsFeatureModeAllowed() =>

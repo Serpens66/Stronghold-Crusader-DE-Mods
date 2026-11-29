@@ -1367,3 +1367,9 @@ and remaps humans, and owns the final synchronized simulation start. The mapped
 save header selects cooperative refresh. See the current native baseline's
 LOBBY_SAVE_LOADING audit, the production-linked tests/MultiplayerSaveLoading.Tests
 fixtures and docs/MultiplayerSaveLoadingTesting.md. No new direct RVA access exists.
+## Attack Here target mode (2026-11-29)
+
+Reference SHA-256 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`.
+`AttackHereModeCode` owns four exclusive inline spans. The hook at `0x90729` (20 bytes, continuation `0x9073D`) runs after ordinary mode-5 admission. When toggling off, it jumps to the original zero-result epilogue at `0x9075B`. The hook at `0x905BA` (17 bytes, continuation `0x905CB`) replays the call to `0x199B50` before changing the cursor. Building and wall hooks at `0x8FA31` (16 bytes) and `0x8FC08` (18 bytes) follow the accepted calls to `0x199C00` and `0x199B70`. The building replay retains the targets `0x8FA41` and `0x8F9DE`. Wall feedback continues through `0x11C490` and then `0x8FC1A`.
+
+Only mode 5 is reset. The native stores match the accepted ground branch: `0x67E8414` and `0x67E8410` are 32-bit saved and current modes and become 1. Cursor image `0x60AD548` becomes 0 and resource `0x60AD54C` becomes `0x6B`. Selection, Chore arguments and unit records remain Vanilla. No pattern fallback is used because four control-flow contracts and their shared cursor layout must be verified together. Re-audit incoming targets, displaced instructions, RIP-relative operands, conditional branches, both command buttons and actual backend relocation on a new native hash. Run `tests/AttackHereMode.Tests` with the canonical DLL path. Unknown hash or reference/live mismatch disables only this fix.

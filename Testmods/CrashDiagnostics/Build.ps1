@@ -3,7 +3,9 @@ param(
     [switch]$DevDiag,
     [switch]$VerifyOnly,
     [string]$GameDir = 'E:\ProgrammeE\Steam\steamapps\common\Stronghold Crusader Definitive Edition',
-    [string]$MSBuild = 'C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\MSBuild\Current\Bin\MSBuild.exe'
+    [string]$MSBuild = 'C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\MSBuild\Current\Bin\MSBuild.exe',
+    [string]$Go = 'go',
+    [string]$Python = 'D:\CDesktopLink\Portable\Python\WinPy64\python\python.exe'
 )
 $ErrorActionPreference = 'Stop'
 $workspace = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
@@ -12,14 +14,14 @@ $workspace = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 . (Join-Path $workspace 'Shared/Tools/BuildCache/MsvcToolchain.ps1')
 . (Join-Path $workspace 'Shared/Tools/ApiSharedRepository/MainSource.Common.ps1')
 $selected = Join-Path $workspace '.work/c/apishared-main.selection.json'
-$proofPath = Join-Path $workspace '.release-output/APIShared/cache/v0.53.0/APIShared-v0.53.0.provenance.json'
+$proofPath = Join-Path $workspace '.release-output/APIShared/cache/v0.73.4/APIShared-v0.73.4.provenance.json'
 if (-not (Test-Path -LiteralPath $selected) -or -not (Test-Path -LiteralPath $proofPath)) {
-    throw 'The verified APIShared 0.53.0 main release cache is required. Prepare it through the canonical release SDK workflow; this driver never changes/rebuilds the SDK.'
+    throw 'The verified APIShared 0.73.4 main release cache is required. Prepare it through the canonical release SDK workflow; this driver never changes/rebuilds the SDK.'
 }
 $selection = Assert-ApiMainSelection $workspace $selected
 $proof = Get-Content -LiteralPath $proofPath -Raw | ConvertFrom-Json
 $sdk = Join-Path (Split-Path -Parent $proofPath) 'audit/BepInEx/plugins/APIShared_Serp'
-$envNames = @('SHCDE_API_SHARED_MAIN_SELECTION','SHCDE_API_SHARED_RELEASE_PROOF','SHCDE_API_SHARED_RELEASE_PROOF_SHA256','SHCDE_API_SHARED_DIR','SHCDE_BRANCH_API_ROOT','SHCDE_BRANCH_API_COMMIT','SHCDE_DEVDIAG','INCLUDE','LIB')
+$envNames = @('SHCDE_API_SHARED_MAIN_SELECTION','SHCDE_API_SHARED_RELEASE_PROOF','SHCDE_API_SHARED_RELEASE_PROOF_SHA256','SHCDE_API_SHARED_DIR','SHCDE_BRANCH_API_ROOT','SHCDE_BRANCH_API_COMMIT','SHCDE_DEVDIAG','INCLUDE','LIB','GOOS','GOARCH','CGO_ENABLED','GOTOOLCHAIN','GOPROXY')
 $saved = @{}
 foreach ($name in $envNames) { $saved[$name] = [Environment]::GetEnvironmentVariable($name,'Process') }
 $started = [DateTime]::UtcNow
@@ -42,7 +44,7 @@ try {
     if ($VerifyOnly) { return }
     if ($DevDiag -and ((& git -C $workspace branch --show-current) -join '').Trim() -ceq 'main') { throw 'Diagnostic builds must not be built from the main working branch. Release SDK references remain main.' }
     $inputFiles = @(Get-ChildItem -LiteralPath $PSScriptRoot -Recurse -File | Where-Object {
-        $_.FullName -notmatch '[\\/](obj|bin|BepInEx|__pycache__)[\\/]' -and $_.Extension -in @('.cs','.csproj','.cpp','.h','.ps1','.bat','.json','.txt','.md','.py')
+        $_.FullName -notmatch '[\\/](obj|bin|BepInEx|__pycache__)[\\/]' -and $_.Extension -in @('.cs','.csproj','.cpp','.h','.ps1','.bat','.json','.txt','.md','.py','.go')
     } | ForEach-Object { $_.FullName })
     $inputFiles += @('Shared/Runtime/Persistence/DependencyFreeJson.cs','Shared/Runtime/Diagnostics/DevDiag.cs','Directory.Build.targets','Shared/Tools/BuildCache/MsvcToolchain.ps1') | ForEach-Object { Join-Path $workspace $_ }
     $inputHashes = @($inputFiles | Sort-Object -Unique | ForEach-Object { [ordered]@{Path=$_.Substring($workspace.Length+1).Replace('\','/');Sha256=(Get-Sha256Hex -Path $_)} })
@@ -64,6 +66,25 @@ try {
     $mode = if ($DevDiag) { 'diagnostic' } else { 'normal' }
     $normalOutput = Join-Path $obj 'normal'
     if ($DevDiag) {
+        if ($env:SHCDE_CRASHDIAGNOSTICS_GO) { $Go = $env:SHCDE_CRASHDIAGNOSTICS_GO }
+        $launcherSources = Join-Path $PSScriptRoot 'launcher'
+        $evidenceSource = Join-Path $launcherSources 'evidence.go'
+        $evidenceTest = Join-Path $launcherSources 'evidence_test.go'
+        $env:GOOS = 'windows'
+        $env:GOARCH = 'amd64'
+        $env:CGO_ENABLED = '0'
+        $env:GOTOOLCHAIN = 'local'
+        $env:GOPROXY = 'off'
+        & $Go test $evidenceSource $evidenceTest
+        if ($LASTEXITCODE) { throw 'Linux launcher evidence tests failed.' }
+        $env:GOOS = 'linux'
+        & $Go test -c -o (Join-Path $obj 'launcher-linux.test') (Join-Path $launcherSources 'main_linux.go') (Join-Path $launcherSources 'main_linux_test.go') $evidenceSource $evidenceTest
+        if ($LASTEXITCODE) { throw 'Linux launcher process tests did not compile.' }
+        $launcher = Join-Path $obj 'Stronghold Crusader mit Diagnose starten'
+        & $Go build -trimpath -buildvcs=false -o $launcher (Join-Path $launcherSources 'main_linux.go') $evidenceSource
+        if ($LASTEXITCODE) { throw 'Linux x86-64 launcher compilation failed.' }
+        & $Python -B (Join-Path $PSScriptRoot 'tools/test_analyze.py')
+        if ($LASTEXITCODE) { throw 'Offline analyzer tests failed.' }
         [void][IO.Directory]::CreateDirectory($normalOutput)
         & $MSBuild (Join-Path $PSScriptRoot 'CrashDiagnostics.csproj') /t:Rebuild /nologo /verbosity:minimal /p:Configuration=Release "/p:GameDir=$GameDir" "/p:ApiSharedDir=$sdk" "/p:OutputPath=$normalOutput/" "/p:IntermediateOutputPath=$obj/managed-normal/" /p:SerpDevDiagnostics=false
         if ($LASTEXITCODE) { throw 'Normal no-op compilation failed.' }
@@ -103,11 +124,12 @@ try {
     Get-ChildItem -LiteralPath $staging -File | Where-Object { $_.Extension -in @('.dll','.exe','.pdb') -or $_.Name -in @('info.json','Installation.txt') } | Copy-Item -Destination $output
     $files = @(Get-ChildItem -LiteralPath $output -File | ForEach-Object { [ordered]@{Path=$_.Name;Size=$_.Length;Sha256=(Get-Sha256Hex -Path $_.FullName)} })
     $record = [ordered]@{SchemaVersion=1;Result='passed';Mode=$mode;StartedUtc=$started.ToString('o');CompletedUtc=[DateTime]::UtcNow.ToString('o');SourceHead=((& git -C $workspace rev-parse HEAD)-join '').Trim();SourceBranch=((& git -C $workspace branch --show-current)-join '').Trim();ReleaseSdkCommit=$selection.Commit;ReleaseSdkVersion=$proof.Version;ReleaseSdkProofSha256=(Get-Sha256Hex -Path $proofPath);NativeToolchain=$nativeToolchain;Inputs=$inputHashes;Installation='not installed';Proton='unverified pilot';Multiplayer='not run';Files=$files}
-    [IO.File]::WriteAllText((Join-Path $obj 'build.json'),(($record | ConvertTo-Json -Depth 8)-replace '\r?\n',"`r`n")+"`r`n",[Text.UTF8Encoding]::new($false))
     if ($DevDiag) {
         Add-Type -AssemblyName System.IO.Compression
         Add-Type -AssemblyName System.IO.Compression.FileSystem
-        $archive = Join-Path $PSScriptRoot 'CrashDiagnostics-diagnostic-0.1.1.zip'
+        $version = (Get-Content -Encoding utf8 -Raw -LiteralPath (Join-Path $PSScriptRoot 'info.json') | ConvertFrom-Json).Version
+        $archive = Join-Path $PSScriptRoot "CrashDiagnostics-diagnostic-$version.zip"
+        $linuxArchive = Join-Path $PSScriptRoot "CrashDiagnostics-diagnostic-$version-linux.tar.gz"
         $zipStage = Join-Path $obj 'zip'
         if (Test-Path -LiteralPath $zipStage) {
             if ((Get-Item -LiteralPath $zipStage).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Linked ZIP staging.' }
@@ -116,10 +138,17 @@ try {
         $zipPlugin = Join-Path $zipStage 'BepInEx/plugins/CrashDiagnostics_Serp'
         [void][IO.Directory]::CreateDirectory($zipPlugin)
         Get-ChildItem -LiteralPath $output -File | Copy-Item -Destination $zipPlugin
+        Copy-Item -LiteralPath (Join-Path $output 'Installation.txt') -Destination (Join-Path $zipStage 'Startanleitung.txt')
         if (Test-Path -LiteralPath $archive) { Remove-Item -LiteralPath $archive -Force }
         [IO.Compression.ZipFile]::CreateFromDirectory($zipStage,$archive)
+        & $Python -B (Join-Path $PSScriptRoot 'launcher/pack.py') $zipStage $launcher $linuxArchive
+        if ($LASTEXITCODE) { throw 'Linux diagnostic archive creation or verification failed.' }
+        $record['LinuxArchiveSha256'] = Get-Sha256Hex -Path $linuxArchive
+        $record['LinuxLauncherSha256'] = Get-Sha256Hex -Path $launcher
         Write-Host "Diagnostic pilot ZIP: $archive"
+        Write-Host "Diagnostic Linux package: $linuxArchive"
     }
+    [IO.File]::WriteAllText((Join-Path $obj 'build.json'),(($record | ConvertTo-Json -Depth 8)-replace '\r?\n',"`r`n")+"`r`n",[Text.UTF8Encoding]::new($false))
     Write-Host "PASS: CrashDiagnostics $mode build; released SDK/mod installation unchanged."
 } catch {
     [void][IO.Directory]::CreateDirectory($obj)

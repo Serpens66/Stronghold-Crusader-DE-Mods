@@ -8,8 +8,8 @@
     <OutputType>Library</OutputType>
     <RootNamespace>BugfixesAndQoL</RootNamespace>
     <AssemblyName>BugfixesAndQoL</AssemblyName>
-    <AssemblyVersion>1.0.250.0</AssemblyVersion>
-    <FileVersion>1.0.250.0</FileVersion>
+    <AssemblyVersion>1.0.251.0</AssemblyVersion>
+    <FileVersion>1.0.251.0</FileVersion>
     <TargetFrameworkVersion>v4.8.1</TargetFrameworkVersion>
     <LangVersion>latest</LangVersion>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
@@ -404,6 +404,8 @@
     <Compile Include="src\Hud\TimerCountdownViewModel.cs" />
     <Compile Include="src\Hud\TimerCountdownFeature.cs" />
     <Compile Include="src\Hud\TroopHudMiddleClickCameraFeature.cs" />
+    <Compile Include="src\Hud\AttackHereModeCode.cs" />
+    <Compile Include="src\Hud\AttackHereModeFix.cs" />
     <Compile Include="src\Lobby\TrailCustomizationFeature.cs" />
     <Compile Include="src\Lobby\TrailCustomizationLaunchOriginApi.cs" />
     <Compile Include="src\Lobby\TrailCustomizationOriginRegistration.cs" />

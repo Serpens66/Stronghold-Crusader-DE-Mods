@@ -15,6 +15,7 @@ namespace UiAcceptance
             RuntimeAiSteps.Register();
             RuntimeAiUiSteps.Register();
             RelaySteps.Register();
+            AttackHereSteps.Register();
             HuntSteps.Register();
             ArcherStartSteps.Register();
             HuntAiCastleSteps.Register();

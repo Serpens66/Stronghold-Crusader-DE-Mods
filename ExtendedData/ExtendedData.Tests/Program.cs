@@ -1583,12 +1583,13 @@ static void TestBuiltInCustomizeOriginPacketRoundtrip()
         ProtocolVersion = ExtendedData.BuiltInCustomizeOriginPacket.CurrentProtocolVersion,
         TrailType = ExtendedData.ExtendedDataLaunchOriginApi.LastSandsOfTimeTrailType,
         MissionId = 4,
+        ReceiveEpoch = new object(),
     };
     byte[] bytes = MessagePack.MessagePackSerializer.Serialize(expected);
     ExtendedData.BuiltInCustomizeOriginPacket actual =
         MessagePack.MessagePackSerializer.Deserialize<ExtendedData.BuiltInCustomizeOriginPacket>(bytes);
     Assert(actual != null && actual.ProtocolVersion == expected.ProtocolVersion &&
-        actual.TrailType == expected.TrailType && actual.MissionId == expected.MissionId,
+        actual.TrailType == expected.TrailType && actual.MissionId == expected.MissionId && actual.ReceiveEpoch == null,
         "Built-in Customize origin packet changed during MessagePack roundtrip");
     Assert(ExtendedData.BuiltInCustomizeOriginPacket.IsValid(actual),
         "valid Built-in Customize origin packet was rejected");
@@ -1621,13 +1622,24 @@ static void TestMapModSettingsPacketRoundtrip()
         MapFileName = "Workshop_Test.map",
         MapCrc = 0xDEADBEEFu,
         Json = ModSettingsJson.Serialize(ModSettingsDefinition.CreateModDefaults()),
+        ReceiveEpoch = new object(),
     };
     byte[] bytes = MessagePack.MessagePackSerializer.Serialize(expected);
     MapModSettingsPacket actual = MessagePack.MessagePackSerializer.Deserialize<MapModSettingsPacket>(bytes);
     Assert(actual != null && actual.ProtocolVersion == expected.ProtocolVersion &&
         actual.Apply == expected.Apply && actual.MapFileName == expected.MapFileName &&
-        actual.MapCrc == expected.MapCrc && actual.Json == expected.Json,
+        actual.MapCrc == expected.MapCrc && actual.Json == expected.Json && actual.ReceiveEpoch == null,
         "Map mod-settings packet changed during MessagePack roundtrip");
+
+    var transition = new ExtendedData.CoopCustomizePacket
+    {
+        ProtocolVersion = 2, TrailId = 1, MissionId = 4, Launch = true, ReceiveEpoch = new object(),
+    };
+    var decoded = MessagePack.MessagePackSerializer.Deserialize<ExtendedData.CoopCustomizePacket>(
+        MessagePack.MessagePackSerializer.Serialize(transition));
+    Assert(decoded != null && decoded.ProtocolVersion == transition.ProtocolVersion && decoded.TrailId == transition.TrailId &&
+        decoded.MissionId == transition.MissionId && decoded.Launch == transition.Launch && decoded.ReceiveEpoch == null,
+        "Coop Customize packet changed during MessagePack roundtrip");
 }
 
 static void TestCustomizedLaunchOriginRoundtrip()

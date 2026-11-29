@@ -3613,7 +3613,7 @@ internal static class Program
         }
         string climbSender = File.ReadAllText(Path.Combine(workspaceRoot, "Pathfinding", "src", "Assassins", "AssassinClimbRuntime.cs"));
         // API boundary guard only; Pathfinding's actual send/receive behavior is covered by its runtime fixtures.
-        Check(climbSender.Contains(".RegisterAuthenticatedChore<AssassinClimbStatePacket>("),
+        Check(climbSender.Contains(".RegisterStableAuthenticatedChore<AssassinClimbStatePacket>("),
             "AssassinClimbRuntime.cs does not register the authenticated Chore contract");
         Check(!climbSender.Contains("ChoreNetworkTransport") && !climbSender.Contains("SendRawBlob"),
             "AssassinClimbRuntime.cs retains the removed raw Chore transport");
@@ -3631,21 +3631,21 @@ internal static class Program
         string workspaceRoot = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", ".."));
         // The knight runtime is one partial class spread over KnightDismountRuntime*.cs.
         string extraSource = Path.Combine(workspaceRoot, "ExtraFeatures", "src");
-        foreach (string pattern in new[] { "GatehouseAutomationRuntime.cs", "KnightDismountRuntime*.cs" })
-        {
-            string source = string.Join("\n", Directory.GetFiles(extraSource, pattern).Select(File.ReadAllText));
-            Check(source.Length > 0 && source.Contains("APIShared.Networking.ChoreTransport.TrySend("),
-                pattern + " does not use the fail-closed Chore sender contract");
-            Check(!source.Contains("ChoreNetworkTransport") && !source.Contains("SendRawBlob"),
-                pattern + " retains the removed raw Chore transport");
-        }
-
         string knight = string.Join("\n", Directory.GetFiles(extraSource, "KnightDismountRuntime*.cs").Select(File.ReadAllText));
+        string gatehouse = File.ReadAllText(Path.Combine(extraSource, "GatehouseAutomationRuntime.cs"));
+        Check(knight.Contains("APIShared.Networking.ChoreTransport.TrySend("),
+            "Knight command/save interception does not use the fail-closed Chore sender contract");
+        Check(gatehouse.Contains(".RegisterStableChore<GatehouseAutomationPacket>(") &&
+              gatehouse.Contains("packetChannel.Send(packet)") &&
+              !gatehouse.Contains(".GetPacketEventFor<GatehouseAutomationPacket>()"),
+            "Gatehouse toggles do not use the order-independent Chore channel");
+        foreach (string source in new[] { knight, gatehouse })
+            Check(!source.Contains("ChoreNetworkTransport") && !source.Contains("SendRawBlob"),
+                "ExtraFeatures retains a raw Chore transport");
         Check(knight.Contains("APIShared.LocalSelectionSnapshot selection") && knight.Contains("selection[i].UnitId") &&
               knight.Contains("i < selection.Count") &&
               !knight.Contains("return GamePlayerManagerAPI.Instance.GetSelectedChimps();"),
             "ExtraFeatures selected-unit wrapper does not project UnitId values in order");
-        string gatehouse = File.ReadAllText(Path.Combine(workspaceRoot, "ExtraFeatures", "src", "GatehouseAutomationRuntime.cs"));
         Check(gatehouse.Contains("TryValidateGameId(") && gatehouse.Contains("int eventUnitId = args.UnitId;") &&
               !gatehouse.Contains("TryConvertSpanIndexToGameId") && !gatehouse.Contains("unitSpanIndex"),
             "ExtraFeatures Gatehouse query still applies the obsolete pre-1.45 index conversion");

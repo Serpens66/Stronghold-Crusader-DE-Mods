@@ -6,13 +6,13 @@ namespace CrashDiagnostics
 {
     [BepInPlugin(PluginGuid, PluginName, PluginVersion)]
     [BepInDependency("000shcdese", "2.14.3")]
-    [BepInDependency("APIShared_Serp", "0.53.0")]
+    [BepInDependency("APIShared_Serp", "0.73.4")]
     [BepInDependency("fixes", BepInDependency.DependencyFlags.SoftDependency)]
     public sealed partial class CrashDiagnosticsPlugin : BaseUnityPlugin
     {
         public const string PluginGuid = "CrashDiagnostics_Serp";
         public const string PluginName = "Crash Diagnostics";
-        public const string PluginVersion = "0.1.1";
+        public const string PluginVersion = "0.1.3";
 
         private void Awake()
         {

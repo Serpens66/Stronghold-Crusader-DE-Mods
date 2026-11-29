@@ -162,14 +162,14 @@ namespace RandomEvents
             int strengthKindCount = Enum.GetValues(typeof(RandomEventStrengthKind)).Length - 1;
             var withoutAI = new RandomEventsConfigurationSnapshot
             {
-                Enabled = true, IntervalMonths = 1, CooldownMonths = 0,
+                Enabled = true, Schedule = new RandomEventsSchedule(1, false, 6, 12), CooldownMonths = 0,
                 MultiplayerMode = (int)MultiplayerEventMode.SharedEvents, IncludeAIPlayers = false,
                 Chances = new int[eventCount], StrengthMinimums = new int[strengthKindCount],
                 StrengthMaximums = new int[strengthKindCount]
             };
             var withAI = new RandomEventsConfigurationSnapshot
             {
-                Enabled = withoutAI.Enabled, IntervalMonths = withoutAI.IntervalMonths,
+                Enabled = withoutAI.Enabled, Schedule = withoutAI.Schedule,
                 CooldownMonths = withoutAI.CooldownMonths, MultiplayerMode = withoutAI.MultiplayerMode,
                 IncludeAIPlayers = true, Chances = (int[])withoutAI.Chances.Clone(),
                 StrengthMinimums = (int[])withoutAI.StrengthMinimums.Clone(),

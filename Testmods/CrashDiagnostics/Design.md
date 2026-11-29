@@ -4,7 +4,7 @@ This is a temporary diagnostic testmod, not a gameplay fix or a normal release.
 The managed runtime is compiled only by `build.bat /devdiag /nopause /noinstall`.
 An ordinary build has no active native capture, subscriptions or collector launch.
 The driver defaults to no installation and references the verified published
-APIShared 0.53.0 SDK selected from main. It does not rebuild that SDK or the modpack.
+APIShared 0.73.4 SDK selected from main. It does not rebuild that SDK or the modpack.
 
 ## Lifetime and ownership
 
@@ -50,8 +50,9 @@ shared-memory ABI1 and fixed-width trail journals are unchanged. The analyzer al
 reads historical fixed-width MAPS1 captures. Malformed optional journals are marked
 unavailable without discarding independently valid emergency captures.
 The code-map journal reserves 32 MiB for method names/images/lifetime invalidations
-and 8 MiB for generic buffers/chunk creation (40 MiB total); the trail journal is
-limited to 8 MiB. Saturating the generic bucket does not stop method-name capture.
+and 8 MiB for generic buffers/chunk creation (40 MiB total). The trail journal
+retains the current and previous 4 MiB segments without resetting its sequence cursor.
+Saturating the generic bucket does not stop method-name capture.
 Policy omissions and actual producer/ring gaps are reported separately.
 
 An exception slot contains the original EXCEPTION_RECORD and CONTEXT, a copied
@@ -85,6 +86,19 @@ list, file, payload and archive limit has an explicit incomplete/capped diagnost
 Collector log capture keeps recent bounded segments. Complete heaps and saves are
 not collected. OS power loss, fail-fast, exhausted stacks and collector failure may
 prevent complete evidence; generic native capture does not promise those cases.
+
+The collector separately retains the BepInEx startup header, plug-in load lines
+and Script Extender dynamic registration lines. This bounded evidence only includes
+observed registrations and cannot establish that all packet types were registered.
+
+The Linux starter runs outside Wine and asks the existing Steam client to launch
+the game through its registered URI. It monitors a verified Linux process identity
+and archives a matching diagnostic session. Existing Proton logs and readable
+per-process crash evidence are optional. A second invocation requests a live
+snapshot and opens the current folder. The shutdown archive can establish that the
+observed Linux process disappeared, while Windows exit status and exception records
+remain independent evidence. There is no debugger attach, privilege escalation,
+configuration write or process termination in the starter.
 
 ## Validation and packaging
 

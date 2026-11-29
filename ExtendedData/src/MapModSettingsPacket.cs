@@ -14,6 +14,7 @@ namespace ExtendedData
         [Key(2)] public string MapFileName;
         [Key(3)] public uint MapCrc;
         [Key(4)] public string Json;
+        [IgnoreMember] internal object ReceiveEpoch;
     }
 
     public sealed class MapModSettingsPacketFormatter : IMessagePackFormatter<MapModSettingsPacket>

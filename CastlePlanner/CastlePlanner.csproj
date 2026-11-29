@@ -252,7 +252,6 @@
     <Compile Include="src\CastleRotationOptions.cs" />
     <Compile Include="src\KeepDirectionReader.cs" />
     <Compile Include="src\CastleSpawnContentPolicy.cs" />
-    <Compile Include="src\CoalescedSynchronizationContextQueue.cs" />
     <Compile Include="src\SupplementalPrefabSpawner.cs" />
     <Compile Include="src\SupplementalPrefabVisualPolicy.cs" />
     <Compile Include="src\SupplementalPlacementPolicy.cs" />

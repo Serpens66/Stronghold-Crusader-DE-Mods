@@ -48,7 +48,7 @@ static class NetworkContractTests
             var wire = Packet(operation, 8, int.MaxValue, tiles: packed);
             byte[] encoded = MessagePack.MessagePackSerializer.Serialize(wire);
             var decoded = MessagePack.MessagePackSerializer.Deserialize<PitchLineNetworkPacket>(encoded);
-            Check(encoded.Length + sizeof(short) <= 512, "maximum wire body fits configured Chore budget");
+            Check(encoded.Length <= 412, "maximum wire body leaves 100 bytes for the stable route within the 512-byte Chore budget");
             Check(decoded.Version == wire.Version && decoded.Operation == operation &&
                 decoded.Actor == 8 && decoded.RequestId == int.MaxValue && decoded.PackedTiles.Count == count,
                 "all operations preserve header and count");
@@ -79,7 +79,8 @@ static class NetworkContractTests
         bool common = true;
         var native = new NativePlacement();
         var network = new PitchLineNetwork(api, () => common, new BepInEx.Logging.ManualLogSource());
-        var channel = (AuthenticatedChoreChannel<PitchLineNetworkPacket>)api.Network.Channel;
+        var channel = (StableAuthenticatedChoreChannel<PitchLineNetworkPacket>)api.Network.Channel;
+        Check(api.Network.ProtocolVersion == Packet().Version, "route uses the pitch line wire protocol version");
         network.SetNative(native);
         var mission = new MissionContext();
         network.SetMission(mission);
@@ -264,9 +265,10 @@ namespace APIShared.Networking
     internal sealed class ModNetworkClient
     {
         internal object Channel = null!;
-        internal AuthenticatedChoreChannel<T> RegisterAuthenticatedChore<T>(string id, Action<AuthenticatedChoreMessage<T>> receive,
+        internal ushort ProtocolVersion;
+        internal StableAuthenticatedChoreChannel<T> RegisterStableAuthenticatedChore<T>(string id, ushort protocolVersion, Action<AuthenticatedChoreMessage<T>> receive,
             AuthenticatedChoreChannelOptions<T> options) where T : class
-        { var value = new AuthenticatedChoreChannel<T>(receive, options); Channel = value; return value; }
+        { var value = new StableAuthenticatedChoreChannel<T>(receive, options); Channel = value; ProtocolVersion = protocolVersion; return value; }
     }
     internal sealed class AuthenticatedChoreChannelOptions<T> where T : class
     {
@@ -275,11 +277,11 @@ namespace APIShared.Networking
         internal Func<T, bool> ValidatePayload = null!;
         internal Action<NetworkPacketDiagnostic> Diagnostic = null!;
     }
-    internal sealed class AuthenticatedChoreChannel<T> where T : class
+    internal sealed class StableAuthenticatedChoreChannel<T> where T : class
     {
         private readonly Action<AuthenticatedChoreMessage<T>> receive;
         private readonly AuthenticatedChoreChannelOptions<T> options;
-        internal AuthenticatedChoreChannel(Action<AuthenticatedChoreMessage<T>> receive, AuthenticatedChoreChannelOptions<T> options)
+        internal StableAuthenticatedChoreChannel(Action<AuthenticatedChoreMessage<T>> receive, AuthenticatedChoreChannelOptions<T> options)
         { this.receive = receive; this.options = options; }
         internal bool IsAvailable = true;
         internal int Sends;

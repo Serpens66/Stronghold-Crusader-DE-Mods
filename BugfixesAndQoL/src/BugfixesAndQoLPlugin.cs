@@ -12,7 +12,7 @@ using System.Reflection;
 namespace BugfixesAndQoL
 {
     [BepInDependency(ScriptExtenderGuid, "2.14.4")]
-    [BepInDependency(ApiSharedGuid, "0.79.0")]
+    [BepInDependency(ApiSharedGuid, "0.79.4")]
     [BepInDependency("ActiveAIVDetector_Serp", BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency("ExtraFeatures_Serp", BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(LegacySomeSettingsGuid, BepInDependency.DependencyFlags.SoftDependency)]
@@ -41,7 +41,7 @@ namespace BugfixesAndQoL
 
         public const string PluginGuid = "BugfixesAndQoL_Serp";
         public const string PluginName = "Bugfixes and QoL";
-        public const string PluginVersion = "1.0.250";
+        public const string PluginVersion = "1.0.251";
 
         private static DisplayResolutionPersistenceHook displayResolutionPersistenceHook;
         private static DamagedHealthBarsRuntime damagedHealthBarsRuntime;
@@ -261,6 +261,24 @@ namespace BugfixesAndQoL
             if (!APIShared.Maps.MapLoadPolicy.TryRegister(PluginGuid, LongMapFileNames.Decide, out string mapPolicyReason) ||
                 !string.IsNullOrEmpty(mapPolicyReason))
                 Shared.DebugLogHelper.LogErrorLimited(Logger, "BugfixesAndQoL.MapLoadPolicy", mapPolicyReason);
+            try
+            {
+                // The remaining legacy packet IDs must be assigned before optional
+                // feature initialization or persisted settings can vary between peers.
+                APIShared.ApiShared.ForMod(PluginGuid).Network.ReservePacketTypes(
+                    typeof(TrailCustomizationPacket),
+                    typeof(QuarryPileRelocationPacket),
+                    typeof(SingleBuildingPausePacket),
+                    typeof(MultiplayerAivSyncPacket),
+                    typeof(MultiplayerGameSpeedChangePacket),
+                    typeof(SiegeAmmoRestockPacket));
+            }
+            catch (Exception error)
+            {
+                Shared.DebugLogHelper.LogErrorLimited(Logger, "BugfixesAndQoL/network-reservation",
+                    "Bugfixes and QoL packet reservation failed; gameplay runtime stopped: " + error);
+                return false;
+            }
             // Register even when local controls or the optional native adapter are unavailable.
             AreaDemolition.AreaDemolitionFeature.RegisterNetwork();
             AreaConstruction.AreaConstructionFeature.RegisterNetwork();
@@ -268,6 +286,7 @@ namespace BugfixesAndQoL
             try
             {
                 runtime.InitializeNetwork();
+                runtime.InitializeSurrenderNetwork();
                 GameXAMLManagerAPI.Instance.RegisterBinding(
                     "BugfixesAndQoLAivSyncStatusHost",
                     runtime.MultiplayerAivSyncUi);

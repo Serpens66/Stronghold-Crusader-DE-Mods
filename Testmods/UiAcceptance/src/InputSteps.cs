@@ -71,16 +71,17 @@ namespace UiAcceptance
         // clears it for that pass, as a real click on the map would; otherwise the result depends on where the user's
         // cursor happens to be, and on a hidden desktop it always counts as over the UI.
         private static int clickX = -1, clickY = -1, clickState;
+        private static bool rightClick;
         private static (int X, int Y, int Mapper, int Owner)? buildingHover;
         private static bool patched;
         internal static int BuildingHoverCalls { get; private set; }
         internal static int BuildingHoverStatus { get; private set; }
         private static IEnumerable<Wait> MapClick(Step step) => ClickTile(step.Int(0), step.Int(1));
 
-        internal static IEnumerable<Wait> ClickTile(int x, int y)
+        internal static IEnumerable<Wait> ClickTile(int x, int y, bool rightButton = false)
         {
             EnsureMapInput();
-            clickX = x; clickY = y;
+            clickX = x; clickY = y; rightClick = rightButton;
             clickState = 1;
             // At high speed the engine can read down and up between two frames: wait until it left the down state.
             yield return new Until("engine read the button-down", () => clickState != 1);
@@ -127,10 +128,15 @@ namespace UiAcceptance
             mouseOverX = clickX; mouseOverY = clickY;
         }
 
-        private static void AfterMouseState(ref int __result)
+        private static void AfterMouseState(ref int __result, ref bool rightDown, ref bool rightUp)
         {
             if (clickX < 0 || clickState == 0) return;
-            __result = clickState;
+            __result = rightClick ? 0 : clickState;
+            if (rightClick)
+            {
+                rightDown = clickState == 1;
+                rightUp = clickState == 3;
+            }
             clickState = clickState == 1 ? 3 : 0;
         }
 
