@@ -19,7 +19,7 @@ namespace SkinTest
         public const string PluginVersion = "0.1.2";
 
         // SHCDE destroys the BepInEx component during normal startup. These static
-        // roots intentionally keep the visual runtime and hook alive for the process.
+        // roots keep the visual runtime alive for its process-wide PaintEvents subscriptions.
         private static ManualLogSource persistentLog;
         private static SwordsmanSkinRuntime runtime;
         private static bool librarySubscriptionInstalled;
@@ -56,7 +56,7 @@ namespace SkinTest
             }
             // APIShared registrations are process-lifetime publications. They happen only after
             // the successfully initialized runtime has been rooted and can no longer be rolled back.
-            runtime.RegisterBuildingTilePaint();
+            runtime.RegisterWorldPaints();
             runtime.RegisterTroopHudWithApiShared();
         }
 

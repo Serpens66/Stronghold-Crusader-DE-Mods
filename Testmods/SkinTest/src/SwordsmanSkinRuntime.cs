@@ -1,7 +1,6 @@
 using APIShared;
 using APIShared.Presentation;
 using BepInEx.Logging;
-using MonoMod.RuntimeDetour;
 using R3;
 using SHCDESE.API;
 using SHCDESE.API.Components.Sprite;
@@ -31,27 +30,9 @@ namespace SkinTest
         private const string CastleAnimAtlasPath = "Assets/CrusaderRoundTowerAnimations/atlas.png";
         private const string CastleAnimManifestPath = "Assets/CrusaderRoundTowerAnimations/atlas.json";
         private const string UiAssetRoot = "Assets/CrusaderUI/";
-        private delegate void SetBodySpriteDelegate(SpriteRenderer renderer, int file, int image, int colour,
-            bool alternateFrame, int chopFeet, int transparency);
-        private delegate void AddUpdateBuildingAnimDelegate(GameMap gameMap, int objectId, int x, int y,
-            int tileX, int tileY, int animLayer, int file, int image, int colour, int transparency,
-            int layerDelay, bool hasSubSpecial, int halfPixelX, int halfPixelY);
-        private delegate void AddUpdateWallFillinDelegate(GameMap gameMap, int objectId, int x, int y,
-            float heightAboveGround, int image, int xOffset);
         private delegate bool TryGetExtenderSpriteMaterials(int spriteId, out Material[] materials, out SpriteMaterialMode mode);
 
         private readonly ManualLogSource log;
-        // These dictionaries are private in the real game assembly, despite publicized references.
-        private static readonly FieldInfo buildingAnimsField = ResolveGameMapField<BuildingAnim>("buildingAnims");
-        private static readonly FieldInfo wallFillinsField = ResolveGameMapField<WallFillin>("wallFillins");
-
-        private static FieldInfo ResolveGameMapField<T>(string name)
-        {
-            FieldInfo field = typeof(GameMap).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic);
-            if (field == null || field.FieldType != typeof(Dictionary<int, T>))
-                throw new MissingFieldException(nameof(GameMap), name + " : Dictionary<Int32, " + typeof(T).Name + ">");
-            return field;
-        }
         private readonly Dictionary<SpriteRenderer, int> unitByRenderer =
             new Dictionary<SpriteRenderer, int>(ReferenceComparer<SpriteRenderer>.Instance);
         private readonly Dictionary<int, CachedCulture> cultureByPlayer = new Dictionary<int, CachedCulture>();
@@ -64,12 +45,6 @@ namespace SkinTest
         private Texture2D maskTexture;
         private Texture2D castleTexture;
         private Texture2D castleAnimTexture;
-        private Hook hook;
-        private Hook buildingAnimHook;
-        private Hook wallFillinHook;
-        private SetBodySpriteDelegate trampoline;
-        private AddUpdateBuildingAnimDelegate buildingAnimTrampoline;
-        private AddUpdateWallFillinDelegate wallFillinTrampoline;
         private TryGetExtenderSpriteMaterials tryGetExtenderSpriteMaterials;
         private Sprite[] castleSprites;
         private Sprite[] castleAnimSprites;
@@ -100,7 +75,6 @@ namespace SkinTest
             {
                 LoadAssets();
                 BindExtenderSpriteCheck();
-                InstallHook();
                 subscriptions.Add(UnitR3EventHooks.OnUnitUnityVisualSpawn.Observable.Subscribe(OnUnitVisualSpawn));
                 subscriptions.Add(UnitR3EventHooks.OnUnitUnityVisualInterpolate.Observable.Subscribe(OnUnitVisualInterpolate));
                 subscriptions.Add(UnitR3EventHooks.OnUnitUnityVisualRemove.Observable.Subscribe(OnUnitVisualRemove));
@@ -213,31 +187,33 @@ namespace SkinTest
             towerHudBytes[1] = ReadAssetBytes(assets, UiAssetRoot + "UIBuildingsK010.png");
         }
 
-        private void InstallHook()
+        public void RegisterWorldPaints()
         {
-            MethodInfo method = typeof(SpriteMapping).GetMethod(nameof(SpriteMapping.SetBodySprite),
-                BindingFlags.Public | BindingFlags.Static, null,
-                new[] { typeof(SpriteRenderer), typeof(int), typeof(int), typeof(int), typeof(bool), typeof(int), typeof(int) }, null)
-                ?? throw new MissingMethodException(nameof(SpriteMapping), nameof(SpriteMapping.SetBodySprite));
-            hook = new Hook(method, (SetBodySpriteDelegate)SetBodySpriteHook);
-            trampoline = hook.GenerateTrampoline<SetBodySpriteDelegate>();
-            MethodInfo buildingAnimMethod = typeof(GameMap).GetMethod(nameof(GameMap.addUpdateBuildingAnim),
-                BindingFlags.Public | BindingFlags.Instance, null,
-                new[] { typeof(int), typeof(int), typeof(int), typeof(int), typeof(int), typeof(int), typeof(int),
-                    typeof(int), typeof(int), typeof(int), typeof(int), typeof(bool), typeof(int), typeof(int) }, null)
-                ?? throw new MissingMethodException(nameof(GameMap), nameof(GameMap.addUpdateBuildingAnim));
-            buildingAnimHook = new Hook(buildingAnimMethod, (AddUpdateBuildingAnimDelegate)AddUpdateBuildingAnimHook);
-            buildingAnimTrampoline = buildingAnimHook.GenerateTrampoline<AddUpdateBuildingAnimDelegate>();
-            MethodInfo wallFillinMethod = typeof(GameMap).GetMethod(nameof(GameMap.addUpdateWallFillin),
-                BindingFlags.Public | BindingFlags.Instance, null,
-                new[] { typeof(int), typeof(int), typeof(int), typeof(float), typeof(int), typeof(int) }, null)
-                ?? throw new MissingMethodException(nameof(GameMap), nameof(GameMap.addUpdateWallFillin));
-            wallFillinHook = new Hook(wallFillinMethod, (AddUpdateWallFillinDelegate)AddUpdateWallFillinHook);
-            wallFillinTrampoline = wallFillinHook.GenerateTrampoline<AddUpdateWallFillinDelegate>();
-            LogInfo("Managed swordsman, castle-animation and wall-fillin hooks installed after the existing hook chains.");
+            if (!PaintEvents.TryRegisterBodySprite(SkinTestPlugin.PluginGuid, "swordsman-body",
+                AfterBodyPaint, out string reason, order: -100, files: new[] { (int)ExtenderGM.GM_BODY_SWORDSMAN }))
+                WarnOnce("swordsman-body-registration", $"APIShared swordsman body paint unavailable: {reason}");
+
+            RegisterBuildingTilePaint();
+
+            // Older compatible APIShared packages still have body, tile and HUD services.
+            if (typeof(LayerPaint).GetProperty(nameof(LayerPaint.Visual)) == null)
+            {
+                WarnOnce("tower-layer-context-unavailable", "APIShared does not expose castle animation renderers.");
+                return;
+            }
+            RegisterTowerLayer(PaintLayer.BuildingAnim, "round-tower-animation");
+            RegisterTowerLayer(PaintLayer.WallFillin, "round-tower-wall-fillin");
         }
 
-        public void RegisterBuildingTilePaint()
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private void RegisterTowerLayer(PaintLayer layer, string id)
+        {
+            if (!PaintEvents.TryRegisterLayer(layer, SkinTestPlugin.PluginGuid, id, AfterTowerLayerPaint,
+                out string reason, order: -100, files: new[] { (int)ExtenderGM.GM_CASTLE_ANIMS }))
+                WarnOnce(id + "-registration", $"APIShared round-tower layer paint unavailable: {reason}");
+        }
+
+        private void RegisterBuildingTilePaint()
         {
             try
             {
@@ -356,21 +332,19 @@ namespace SkinTest
                 unitByRenderer.Remove(renderer);
         }
 
-        private void SetBodySpriteHook(SpriteRenderer renderer, int file, int image, int colour,
-            bool alternateFrame, int chopFeet, int transparency)
+        private void AfterBodyPaint(ref BodySpritePaint paint)
         {
-            // Vanilla and every earlier managed hook run first. SkinTest only replaces their untouched swordsman result.
-            trampoline(renderer, file, image, colour, alternateFrame, chopFeet, transparency);
+            SpriteRenderer renderer = paint.Renderer;
+            if (renderer == null || paint.IsClaimed)
+                return;
+            int image = paint.Image;
+            bool alternateFrame = paint.AlternateFrame;
             try
             {
                 int unitId = 0;
-                bool rendererBound = !ReferenceEquals(renderer, null) && unitByRenderer.TryGetValue(renderer, out unitId);
+                bool rendererBound = unitByRenderer.TryGetValue(renderer, out unitId);
                 LogOnce("set-body-sprite-confirmed",
-                    $"SetBodySprite detour confirmed: file={(ExtenderGM)file}, image={image}, alternate={alternateFrame}, rendererBound={rendererBound}, unitId={(rendererBound ? unitId : 0)}.");
-                if (renderer == null)
-                    return;
-                if (file != (int)ExtenderGM.GM_BODY_SWORDSMAN)
-                    return;
+                    $"SetBodySprite paint confirmed: file={(ExtenderGM)paint.File}, image={image}, alternate={alternateFrame}, rendererBound={rendererBound}, unitId={(rendererBound ? unitId : 0)}.");
 
                 int frameIndex = SkinSelectionPolicy.ToAtlasFrameIndex(image);
                 LogOnce("swordsman-callback",
@@ -436,9 +410,13 @@ namespace SkinTest
                     return;
                 }
 
-                renderer.sprite = choice == SkinFrameChoice.Alternate ? alternateSprites[frameIndex] : normalSprites[frameIndex];
-                renderer.sharedMaterial = materials[ChopMaterialIndex(chopFeet)];
-                // renderer.color already contains Vanilla's player colour and transparency from the trampoline.
+                Sprite chosenSprite = choice == SkinFrameChoice.Alternate ? alternateSprites[frameIndex] : normalSprites[frameIndex];
+                Material chosenMaterial = materials[ChopMaterialIndex(paint.ChopFeet)];
+                if (!paint.TryClaim())
+                    return;
+                renderer.sprite = chosenSprite;
+                renderer.sharedMaterial = chosenMaterial;
+                // The body paint has already applied Vanilla's player colour and transparency.
                 LogOnce("skin-applied",
                     $"SH1DE skin applied: unitId={unitId}, ownerPlayerId={ownerPlayerId}, lordUnitId={lordUnitId}, source={cultureSource}, value={cultureValue}, lordGM={lordMaterial}, image={image}, frameIndex={frameIndex}, alternate={choice == SkinFrameChoice.Alternate}.");
             }
@@ -448,43 +426,18 @@ namespace SkinTest
             }
         }
 
-        private void AddUpdateBuildingAnimHook(GameMap gameMap, int objectId, int x, int y, int tileX,
-            int tileY, int animLayer, int file, int image, int colour, int transparency, int layerDelay,
-            bool hasSubSpecial, int halfPixelX, int halfPixelY)
+        private void AfterTowerLayerPaint(ref LayerPaint paint)
         {
-            buildingAnimTrampoline(gameMap, objectId, x, y, tileX, tileY, animLayer, file, image,
-                colour, transparency, layerDelay, hasSubSpecial, halfPixelX, halfPixelY);
-            if (file != (int)ExtenderGM.GM_CASTLE_ANIMS || gameMap == null)
+            if (paint.IsClaimed || paint.Visual == null)
                 return;
             try
             {
-                if (buildingAnimsField.GetValue(gameMap) is Dictionary<int, BuildingAnim> animations &&
-                    animations.TryGetValue(objectId, out BuildingAnim visual))
-                    TryReplaceRoundTowerAnimation(visual, visual.sprRenderer, gameMap, x, y, image);
+                TryReplaceRoundTowerAnimation(ref paint);
             }
             catch (Exception ex)
             {
-                WarnOnce("castle-building-anim-hook-error",
-                    $"Round-tower building animation replacement failed closed: {ex}");
-            }
-        }
-
-        private void AddUpdateWallFillinHook(GameMap gameMap, int objectId, int x, int y,
-            float heightAboveGround, int image, int xOffset)
-        {
-            wallFillinTrampoline(gameMap, objectId, x, y, heightAboveGround, image, xOffset);
-            if (gameMap == null)
-                return;
-            try
-            {
-                if (wallFillinsField.GetValue(gameMap) is Dictionary<int, WallFillin> fillins &&
-                    fillins.TryGetValue(objectId, out WallFillin visual))
-                    TryReplaceRoundTowerAnimation(visual, visual.sprRenderer, gameMap, x, y, image);
-            }
-            catch (Exception ex)
-            {
-                WarnOnce("castle-wall-fillin-hook-error",
-                    $"Round-tower wall-fillin replacement failed closed: {ex}");
+                WarnOnce("castle-layer-paint-error:" + paint.Layer,
+                    $"Round-tower layer replacement failed closed: {ex}");
             }
         }
 
@@ -535,14 +488,17 @@ namespace SkinTest
                 lordMaterial, source, value);
         }
 
-        private void TryReplaceRoundTowerAnimation(GameSprite visual, SpriteRenderer renderer, GameMap gameMap, int x, int y, int image)
+        private void TryReplaceRoundTowerAnimation(ref LayerPaint paint)
         {
+            GameSprite visual = paint.Visual;
+            SpriteRenderer renderer = paint.Renderer;
             if (renderer == null)
                 return;
+            int image = paint.Image;
             towerSpriteWrites.TryGetValue(visual, out TowerSpriteWrite previous);
             Sprite current = renderer.sprite;
             Sprite replacement = image > 0 && image < castleAnimSprites.Length ? castleAnimSprites[image] : null;
-            CastleAnimContext context = replacement == null ? null : ResolveRoundTowerAnimationContextSafely(gameMap, x, y, image);
+            CastleAnimContext context = replacement == null ? null : ResolveRoundTowerAnimationContextSafely(paint.Map, paint.X, paint.Y, image);
 
             if (previous != null)
             {
@@ -551,8 +507,13 @@ namespace SkinTest
                 if (SkinSelectionPolicy.OwnsSpriteWrite(renderer, current, image, previous.Renderer, previous.Replacement, previous.Image))
                 {
                     if (context?.Culture == LordCulture.European)
+                    {
+                        paint.TryClaim();
                         return;
+                    }
+                    // Restore our own previous write and leave the vanilla result available for later callbacks.
                     renderer.sprite = previous.Original;
+                    current = previous.Original;
                 }
                 towerSpriteWrites.Remove(visual);
             }
@@ -566,6 +527,8 @@ namespace SkinTest
                     $"An earlier mod replaced the expected castle animation sprite; SkinTest leaves it untouched: image={image}, expected={DescribeSprite(expected)}, actual={DescribeSprite(renderer.sprite)}.");
                 return;
             }
+            if (!paint.TryClaim())
+                return;
             towerSpriteWrites.Add(visual, new TowerSpriteWrite(renderer, current, replacement, image));
             renderer.sprite = replacement;
             LogOnce("tower-animation-skin-applied",
@@ -1034,7 +997,6 @@ namespace SkinTest
             for (int index = subscriptions.Count - 1; index >= 0; index--)
                 try { subscriptions[index]?.Dispose(); } catch { }
             subscriptions.Clear();
-            ReleaseHook();
             unitByRenderer.Clear();
             cultureByPlayer.Clear();
             towerSpriteWrites = new ConditionalWeakTable<GameSprite, TowerSpriteWrite>();
@@ -1056,7 +1018,7 @@ namespace SkinTest
             colourTexture = null;
             castleTexture = null;
             castleAnimTexture = null;
-            LogInfo("Hook, bindings and private graphics resources released.");
+            LogInfo("Candidate bindings and private graphics resources released.");
         }
 
         private readonly struct CachedCulture
@@ -1109,25 +1071,6 @@ namespace SkinTest
                 Replacement = replacement;
                 Image = image;
             }
-        }
-
-        private void ReleaseHook()
-        {
-            ReleaseSingleHook(ref wallFillinHook);
-            wallFillinTrampoline = null;
-            ReleaseSingleHook(ref buildingAnimHook);
-            buildingAnimTrampoline = null;
-            ReleaseSingleHook(ref hook);
-            trampoline = null;
-        }
-
-        private static void ReleaseSingleHook(ref Hook hookField)
-        {
-            Hook current = hookField;
-            hookField = null;
-            if (current == null) return;
-            try { current.Undo(); } catch { }
-            try { current.Dispose(); } catch { }
         }
 
         private static void DestroyAll<T>(T[] values) where T : UnityEngine.Object

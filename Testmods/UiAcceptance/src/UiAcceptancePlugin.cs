@@ -54,6 +54,9 @@ namespace UiAcceptance
                 Scenario scenario = Scenario.Read(path);
                 if (!scenario.Enabled) { AcceptLog.Info("Scenario disabled: " + path); return; }
                 AcceptLog.RunId = string.IsNullOrEmpty(label.Value) ? scenario.Series : label.Value;
+                if (scenario.Steps.Exists(step => step.Do == LordVariantSteps.VerifyStep ||
+                    step.Do == LordVariantPerfSteps.MeasureStep))
+                    LordVariantSteps.ConfigureStartup(Path.GetDirectoryName(Info.Location));
                 Harmony = new Harmony(Guid);
                 Steps.RegisterAll();
                 var api = ApiShared.ForMod(Guid);

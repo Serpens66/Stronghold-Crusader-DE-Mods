@@ -1,0 +1,24 @@
+{
+  "enabled": true,
+  "series": "SP-lord-variant-overrides",
+  "role": "sp",
+  "quitWhenDone": true,
+  "steps": [
+    { "id": "menu", "do": "WaitMainMenu", "timeoutMs": 90000, "stopOnFail": true, "allowErrors": true },
+    { "id": "no-random-events", "do": "ExpectPlugin", "args": ["RandomEvents_Serp", "absent"], "stopOnFail": true },
+    { "id": "skirmish", "do": "Skirmish.Open", "timeoutMs": 15000, "stopOnFail": true },
+    { "id": "map", "do": "Lobby.SelectMap", "args": ["4spielerkarte.map"], "timeoutMs": 15000, "stopOnFail": true },
+    { "id": "ai", "do": "Lobby.AddCustomAi", "args": ["DoNothing"], "timeoutMs": 15000, "stopOnFail": true },
+    { "id": "positions", "do": "Lobby.StartPositions", "args": ["0", "2"], "stopOnFail": true },
+    { "id": "zero-peace", "do": "Paired.NoPeaceTime", "stopOnFail": true },
+    { "id": "play", "do": "Lobby.Play", "timeoutMs": 45000, "stopOnFail": true },
+    { "id": "briefing", "do": "AiMilitary.ResumeBriefing", "timeoutMs": 15000, "stopOnFail": true },
+    { "id": "unpause", "do": "Pause", "args": ["off"], "stopOnFail": true },
+    { "id": "speed", "do": "Speed", "args": ["40"], "stopOnFail": true },
+    { "id": "native-ticks", "do": "WaitTicks", "args": ["100"], "timeoutMs": 25000, "stopOnFail": true },
+    { "id": "variants", "do": "LordVariants.Verify", "timeoutMs": 60000, "stopOnFail": true },
+    { "id": "save", "do": "LordVariants.Save", "timeoutMs": 30000, "stopOnFail": true },
+    { "id": "quit", "do": "QuitToMenu", "timeoutMs": 45000, "stopOnFail": true },
+    { "id": "reload", "do": "LordVariants.Reload", "timeoutMs": 60000, "stopOnFail": true }
+  ]
+}

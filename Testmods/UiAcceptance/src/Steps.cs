@@ -29,6 +29,8 @@ namespace UiAcceptance
             GateAutomationSteps.Register();
             ObserveSteps.Register();
             SkinVisualSteps.Register();
+            LordVariantSteps.Register();
+            LordVariantPerfSteps.Register();
         }
     }
 }

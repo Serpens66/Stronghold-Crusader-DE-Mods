@@ -439,7 +439,7 @@ internal static class Program
             "Runtime disposal must remain available only for failed initialization rollback.");
         Check(Regex.Matches(plugin, @"\.Dispose\s*\(").Count == 1,
             "The plugin may dispose only the unpublished failed initialization candidate.");
-        foreach (string registration in new[] { "runtime.RegisterBuildingTilePaint();", "runtime.RegisterTroopHudWithApiShared();" })
+        foreach (string registration in new[] { "runtime.RegisterWorldPaints();", "runtime.RegisterTroopHudWithApiShared();" })
         {
             int index = plugin.IndexOf(registration, StringComparison.Ordinal);
             Check(index > plugin.IndexOf("runtime = candidate;", StringComparison.Ordinal) &&
@@ -484,11 +484,15 @@ internal static class Program
               runtime.Contains("local-settings-culture-error:"),
             "AI, local game-state and local settings fallbacks require separate diagnostic failure paths.");
         Check(!Regex.IsMatch(runtime, @"r_GameMaterialIndex\s*="), "The visual mod must not write r_GameMaterialIndex.");
-        Check(runtime.IndexOf("trampoline(renderer", StringComparison.Ordinal) < runtime.IndexOf("renderer.sprite =", StringComparison.Ordinal),
-            "Vanilla and the existing hook chain must run before replacement.");
+        Match bodyPaint = Regex.Match(runtime,
+            @"private void AfterBodyPaint[\s\S]*?\n\s*}\r?\n\r?\n\s*private void AfterTowerLayerPaint");
+        Check(runtime.Contains("PaintEvents.TryRegisterBodySprite") && bodyPaint.Success &&
+              bodyPaint.Value.Contains("paint.IsClaimed") &&
+              Regex.IsMatch(bodyPaint.Value, @"if \(!paint.TryClaim\(\)\)\s+return;\s+renderer.sprite = chosenSprite;\s+renderer.sharedMaterial = chosenMaterial;"),
+            "The shared body paint must respect earlier claims and claim before writing its sprite and material.");
         Check(project.Contains("Assets\\**\\*") && !Directory.Exists(Path.Combine(root, "Override")),
             "Assets must remain private and must not install a global Override/Atlas replacement.");
-        Check(runtime.Contains("SetBodySprite detour confirmed") &&
+        Check(runtime.Contains("SetBodySprite paint confirmed") &&
               runtime.Contains("int unitId = 0;") &&
               runtime.Contains("int frameIndex = SkinSelectionPolicy.ToAtlasFrameIndex(image);") &&
               runtime.Contains("Swordsman SetBodySprite callback") &&
@@ -504,7 +508,7 @@ internal static class Program
               runtime.Contains("expected={DescribeSprite(expected)}") && runtime.Contains("actual={DescribeSprite(renderer.sprite)}"),
             "Swordsman sprite lookup, replacement and conflict diagnostics must use the zero-based atlas frame index.");
         Check(runtime.Contains("unitByRenderer[args.SpriteRenderer] = args.UnitId") &&
-              runtime.Contains("SetBodySprite detour confirmed") && runtime.Contains("Early culture resolved before lord spawn"),
+              runtime.Contains("SetBodySprite paint confirmed") && runtime.Contains("Early culture resolved before lord spawn"),
             "The renderer must be bound before the first early-culture sprite decision.");
         Check(!runtime.Contains("UpdateUITroopSprites") && !runtime.Contains("UpdateTroopSpritesDelegate") &&
               !runtime.Contains("troopHudHook") && !runtime.Contains("troopHudTrampoline") &&
@@ -568,12 +572,14 @@ internal static class Program
               buildingPaint.Value.Contains("BuildingAccess.TryGetById(buildingId") &&
               buildingPaint.Value.Contains("STRUCT_TOWER5_DESTROYED") && buildingPaint.Value.Contains("SH1DE round-tower skin applied"),
             "Round-tower replacement, one-based building resolution or diagnostics are incomplete.");
-        Check(runtime.Contains("AddUpdateBuildingAnimHook") && runtime.Contains("AddUpdateWallFillinHook") &&
+        Check(runtime.Contains("PaintEvents.TryRegisterLayer") &&
+              runtime.Contains("RegisterTowerLayer(PaintLayer.BuildingAnim") &&
+              runtime.Contains("RegisterTowerLayer(PaintLayer.WallFillin") &&
               !runtime.Contains("castleAnimContexts") &&
               runtime.Contains("GetGMSprite(GameGM.GM_CASTLE_ANIMS, image, false)") &&
               runtime.Contains("SH1DE round-tower animation applied") &&
               runtime.Contains("new Sprite[139]") && runtime.Contains("\"anim_castle \", 122, 138"),
-            "Round-tower castle-animation hooks, direct indices or diagnostics are incomplete.");
+            "Round-tower layer registrations, direct indices or diagnostics are incomplete.");
         Check(prepareAssets.Contains("atlas_path = metadata_root / \"AllTileSprites.png\"") &&
               !prepareAssets.Contains("atlas_path = sprites / \"anims1Sprites.png\"") &&
               prepareAssets.Contains("CASTLE_ANIM_SOURCE_TEXTURE_PATH_ID = 26"),
@@ -583,12 +589,15 @@ internal static class Program
         Check(castleAnimReplacement.Success && castleAnimReplacement.Value.Contains("renderer.sprite = replacement") &&
               castleAnimReplacement.Value.Contains("renderer.sprite = previous.Original") &&
               castleAnimReplacement.Value.Contains("towerSpriteWrites.TryGetValue(visual") &&
+              castleAnimReplacement.Value.Contains("paint.Visual") &&
+              castleAnimReplacement.Value.Contains("paint.Renderer") &&
+              Regex.IsMatch(castleAnimReplacement.Value, @"if \(!paint.TryClaim\(\)\)\s+return;\s+towerSpriteWrites.Add") &&
               !castleAnimReplacement.Value.Contains("sharedMaterial") &&
               !castleAnimReplacement.Value.Contains("renderer.color"),
             "Castle animations must replace only the sprite and preserve Vanilla plain material, colour and transparency.");
-        Check(Regex.IsMatch(runtime, @"buildingAnimTrampoline\(gameMap[\s\S]*?TryReplaceRoundTowerAnimation\(visual, visual.sprRenderer") &&
-              Regex.IsMatch(runtime, @"wallFillinTrampoline\(gameMap[\s\S]*?TryReplaceRoundTowerAnimation\(visual, visual.sprRenderer"),
-            "Existing building-animation and wall-fillin hook chains must run before post replacement.");
+        Check(runtime.Contains("if (paint.IsClaimed || paint.Visual == null)") &&
+              !runtime.Contains("new Hook(") && !project.Contains("MonoMod.RuntimeDetour"),
+            "Layer paints must preserve existing claims and use the shared broker's renderer lease.");
         Check(runtime.Contains("!tryGetExtenderSpriteMaterials(current.GetInstanceID()") &&
               runtime.Contains("query.CreateDelegate(") &&
               runtime.Contains("IsUntouchedSprite(renderer.sprite, expected)") &&

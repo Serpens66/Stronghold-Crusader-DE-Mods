@@ -1,0 +1,16 @@
+{
+  "GUID": "AutomationProbeAcceptance_Serp",
+  "Author": "Serpens66",
+  "Name": "Automation Probe Acceptance",
+  "Description": "Request-only acceptance of local skirmish, sprite inspection and screenshot capture.",
+  "Version": "0.1.0",
+  "MinimumScriptExtenderVersion": "2.14.0",
+  "Dependencies": [
+    {
+      "GUID": "APIShared_Serp",
+      "MinimumVersion": "0.79.2"
+    }
+  ],
+  "Manifest": 1,
+  "NetworkMode": 1
+}
