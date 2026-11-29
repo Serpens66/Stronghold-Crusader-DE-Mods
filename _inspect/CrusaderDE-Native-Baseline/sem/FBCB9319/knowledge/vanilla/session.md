@@ -341,3 +341,7 @@ Managed facts refer to `Assembly-CSharp.dll` SHA-256 BC8B6A39... (full value in 
 - [FIXES_COMPATIBILITY](../FIXES_COMPATIBILITY.md): external component (Fixes); Vanilla facts on Bad Things, siege tents, PCL, trade-post registration.
 - [UU_IMGUI_SHUTDOWN](../UU_IMGUI_SHUTDOWN.md): external component (UU-ImGUI); Vanilla exit path and crash handler RVAs.
 - Secondary: [NativeEventNotes](../../../../../../Findings/NativeEventNotes.md) (RandomEvents notes, German).
+
+## Calendar duration
+
+- A regular calendar month is 800 simulation ticks: 0xD1AD0 supplies one week pulse per 200 active steps, and 0xCE330 advances month after four weeks, wrapping year after twelve months. At gamespeed 40 the managed timer targets 40 simulation ticks/s, hence 20 seconds per full month. Pauses, network waits, slowdown or calendar-stop flags can extend real time; editor modes 1/6 bypass this calendar path. [confirmed, static; native FBCB9319, 2026-11-29] ([VANILLA_PEACE_TIME](../VANILLA_PEACE_TIME.md#calendar-month-and-real-time-2026-11-29-vanilla-facts))
