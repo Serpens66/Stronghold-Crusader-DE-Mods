@@ -3,19 +3,28 @@
     "Author":  "Serpens66",
     "Name":  "Serps Mods - Fully Customizable Collection",
     "Description":  "APIShared must be subscribed separately in the Steam Workshop! / APIShared muss separat im Steam Workshop abonniert werden!\n\nMultiplayer: all players need the same versions of this modpack and APIShared. / Mehrspieler: Alle Spieler brauchen dieselbe Version dieses Modpacks und von APIShared.\n\nAll included mods can be freely configured in the in-game Mod Settings.\n\nIncluded mods:\n- Bugfixes and QoL\n- Pathfinding\n- Building Costs\n- Building Limit\n- Extra Features\n- Random Events\n- CastlePlanner\n- Start Conditions\n- Unit Costs\n- Unit Limit\n- Extended Data\n- Spectator\n- Improved Hunters",
-    "Version":  "1.0.40",
+    "Version":  "1.0.41",
     "Website":  "https://github.com/Serpens66/Stronghold-Crusader-DE-Mods",
     "MinimumScriptExtenderVersion":  "2.3.0",
     "MaximumScriptExtenderVersion":  "",
     "Dependencies":  [
                          {
                              "GUID":  "APIShared_Serp",
-                             "MinimumVersion":  "0.73.4"
+                             "MinimumVersion":  "0.74.0"
                          }
                      ],
     "Manifest":  1,
     "NetworkMode":  1,
     "SerpChangelog":  [
+                          {
+                              "Version":  "1.0.41",
+                              "Changes":  [
+                                              "Save Trail Maker missions with edited AI Lords and carry saved castles, gameplay settings and matching optional media into Trail exports.",
+                                              "Fix AI castle storage placement, reduce idle overhead in area construction, and let spectators open an AI blueprint with their configured CastlePlanner shortcut.",
+                                              "Discard prepared Random Events that no longer match the active settings when loading a save.",
+                                              "Requires APIShared 0.74.0 or newer. APIShared adds Steam game ownership checks for client asset mods. All multiplayer participants need matching modpack and APIShared versions."
+                              ]
+                          },
                           {
                               "Version":  "1.0.40",
                               "Changes":  [

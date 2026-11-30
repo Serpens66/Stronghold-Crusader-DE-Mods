@@ -1,11 +1,12 @@
 using System.Text;
 using APIShared.Maps;
+using ExtendedData;
 using ExtendedData.Core;
 
 internal static class TrailAuthoringSetupTests
 {
-    private const string AuthoredSetup = "-12,1,5,2,3,4,5,123,25,1,Schloss,";
-    private const string NeutralSetup = "-12,1,40,2,3,4,5,0,25,1,Schloss,";
+    private const string AuthoredSetup = "-12,1,5,2,3,0,5,123,25,1,Schloss,";
+    private const string NeutralSetup = "-12,1,40,2,3,0,5,0,25,1,Schloss,";
 
     internal static void Run()
     {
@@ -23,6 +24,12 @@ internal static class TrailAuthoringSetupTests
                 throw new Exception("Exporting an already neutral Trail changed it.");
         }
 
+        // In the versioned setup, the fifth option is the explicit AutoTrade permission.
+        byte[] allowed = Container(60, "-12,1,5,2,3,1,5,123,25,1,Schloss,");
+        if (!TrailAuthoringSetup.Neutralize(allowed, 40)
+            .SequenceEqual(Container(60, "-12,1,40,2,3,1,5,0,25,1,Schloss,")))
+            throw new Exception("Exporting a Trail with AutoTrade allowed changed the match option.");
+
         try
         {
             TrailAuthoringSetup.Neutralize(Container(60, "-12,1,90"), 40);
@@ -38,6 +45,102 @@ internal static class TrailAuthoringSetupTests
 
         TestBundledCoopAssets();
         TestExportPublicationRollback();
+    }
+
+    internal static void SaveMakerMissionKeepsConsistentPair()
+    {
+        DirectoryInfo fixture = Directory.CreateTempSubdirectory("ExtendedDataMakerSave-");
+        string target = Path.Combine(fixture.FullName, "Trail_Mission_2.trail");
+        string sidecar = TrailLordRequirements.SidecarPath(target);
+        try
+        {
+            byte[] oldMission = MakerOutput(AuthoredSetup);
+            byte[] newMission = MakerOutput(NeutralSetup, appendArchive: true);
+            var edited = new TrailLordSlot
+            {
+                PlayerId = 5, LordType = -1, LordName = "Lord Bessy", ConfigName = "bessy",
+                ConfigChecksum = "13", AivChecksums = new[] { "17", "19" },
+                ModLordJson = "{\"test.mod\":{\"value\":1}}",
+            };
+            File.WriteAllBytes(target, oldMission);
+            TrailLordRequirements.Create(target, new[] { edited }).Write(target);
+            byte[] oldSidecar = File.ReadAllBytes(sidecar);
+
+            edited.ConfigChecksum = "81";
+            edited.ModLordJson = "{\"test.mod\":{\"value\":2}}";
+            try
+            {
+                TrailAuthoringSetup.SaveMakerMission(target, _ => { }, new[] { edited });
+                throw new Exception("A failed Vanilla write was treated as a successful save.");
+            }
+            catch (IOException) { }
+            CheckPreviousPair();
+
+            var layout = TrailContainer.ReadLayout(newMission);
+            int directoryEnd = layout.DirectoryTagOffset + (int)layout.DirectoryTag;
+            int archiveStart = directoryEnd + 3;
+            byte[] zipMasksShortWrite = newMission.Take(archiveStart - 1).Concat(newMission.Skip(archiveStart)).ToArray();
+            byte[] zipFillsShortWrite = zipMasksShortWrite.ToArray();
+            BitConverter.GetBytes(zipFillsShortWrite.Length - directoryEnd)
+                .CopyTo(zipFillsShortWrite, layout.DirectoryTagOffset + sizeof(int));
+            foreach (byte[] shortWrite in new[]
+            {
+                newMission.Take(layout.DirectoryTagOffset + sizeof(int)).ToArray(),
+                newMission.Take(directoryEnd - 1).ToArray(),
+                newMission.Take(directoryEnd + 2).ToArray(),
+                newMission.Take(archiveStart + 8).ToArray(),
+                zipMasksShortWrite,
+                zipFillsShortWrite
+            })
+            {
+                // The earlier preamble-only check accepted all of these incomplete outputs.
+                try
+                {
+                    TrailAuthoringSetup.SaveMakerMission(target, stage => File.WriteAllBytes(stage, shortWrite), new[] { edited });
+                    throw new Exception("A truncated Vanilla write replaced the previous Trail.");
+                }
+                catch (InvalidDataException) { }
+                CheckPreviousPair();
+            }
+
+            using (File.Open(sidecar, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                try
+                {
+                    TrailAuthoringSetup.SaveMakerMission(target, stage => File.WriteAllBytes(stage, newMission), new[] { edited });
+                    throw new Exception("A save with a locked sidecar reported success.");
+                }
+                catch (IOException) { }
+            }
+            CheckPreviousPair();
+
+            foreach (byte[] complete in new[]
+            {
+                newMission,
+                MakerOutput(NeutralSetup, appendArchive: true, emptyArchive: true),
+                MakerOutput(NeutralSetup)
+            })
+            {
+                TrailAuthoringSetup.SaveMakerMission(target, stage => File.WriteAllBytes(stage, complete), new[] { edited });
+                var saved = TrailLordRequirements.Read(target).Slots.Single();
+                if (!File.ReadAllBytes(target).SequenceEqual(complete) || saved.ConfigChecksum != "81" ||
+                    saved.ModLordJson != edited.ModLordJson || Directory.GetFiles(fixture.FullName).Length != 2)
+                    throw new Exception("A successful retry did not publish only the new bound pair.");
+            }
+
+            void CheckPreviousPair()
+            {
+                if (!File.ReadAllBytes(target).SequenceEqual(oldMission) ||
+                    !File.ReadAllBytes(sidecar).SequenceEqual(oldSidecar) || Directory.GetFiles(fixture.FullName).Length != 2)
+                    throw new Exception("The failed save changed the old pair or left temporary files.");
+            }
+        }
+        finally
+        {
+            File.Delete(sidecar);
+            File.Delete(target);
+            fixture.Delete();
+        }
     }
 
     private static void TestBundledCoopAssets()
@@ -124,6 +227,29 @@ internal static class TrailAuthoringSetupTests
                 destination.Delete();
             }
         }
+    }
+
+    private static byte[] MakerOutput(string setup, bool appendArchive = false, bool emptyArchive = false)
+    {
+        // Current writer layout with a short stand-in payload and optional appended ZIP.
+        const int directorySize = 4036;
+        byte[] preamble = Container(60, setup);
+        int tagOffset = TrailContainer.ReadLayout(preamble).DirectoryTagOffset;
+        using var output = new MemoryStream();
+        using var writer = new BinaryWriter(output);
+        writer.Write(preamble, 0, tagOffset);
+        writer.Write(directorySize);
+        writer.Write(3);
+        writer.Write(new byte[directorySize - 2 * sizeof(int)]);
+        writer.Write(new byte[] { 1, 2, 3 });
+        if (appendArchive)
+        {
+            using var archiveBytes = new MemoryStream();
+            using (var zip = new System.IO.Compression.ZipArchive(archiveBytes, System.IO.Compression.ZipArchiveMode.Create, leaveOpen: true))
+                if (!emptyArchive) zip.CreateEntry("mod-settings.json");
+            writer.Write(archiveBytes.ToArray());
+        }
+        return output.ToArray();
     }
 
     private static byte[] Container(byte restartVersion, string setup)

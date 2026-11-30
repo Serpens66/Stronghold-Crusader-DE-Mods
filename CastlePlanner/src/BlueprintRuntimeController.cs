@@ -130,7 +130,7 @@ namespace CastlePlanner
 
             initialized = true;
             if (!settings.TryRegisterBlueprintKeybind(
-                () => layout != null && EffectiveBlueprintMode && mapActive && CanUseGameplayHotkeys(),
+                () => (layout != null || HasSpectatorIdentity) && EffectiveBlueprintMode && mapActive && CanUseGameplayHotkeys(),
                 ToggleBlueprint, out string keybindReason))
                 Shared.DebugLogHelper.LogErrorLimited(log, "CastlePlanner/BlueprintKeybind", "Blueprint keybind registration failed: " + keybindReason);
             RefreshHud();

@@ -221,9 +221,7 @@ string extracted = "using APIShared; using Iced.Intel; using static Iced.Intel.A
     "using System.Runtime.InteropServices; namespace EngineHarness { " +
     "internal sealed unsafe partial class FriendlyMoatMovementRuntime {\n" +
     string.Join("\n", selected.Select(m => BalancedDirectives(m.ToFullString()))) + "\n} }";
-string installedExtender = Path.Combine(
-    @"E:\ProgrammeE\Steam\steamapps\common\Stronghold Crusader Definitive Edition",
-    "BepInEx", "plugins", "000shcdese");
+string installedExtender = ExtenderEnumFixture.ExtenderDirectory;
 var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES"))
     .Split(Path.PathSeparator).Select(p => MetadataReference.CreateFromFile(p)).Concat(new[] {
         MetadataReference.CreateFromFile(Path.Combine(installedExtender,"Iced.dll")),
@@ -416,34 +414,9 @@ void ValidateDetailedDiagnostics()
 
 
 
-(string Minimum, string Maximum) ReadExtenderRange()
-{
-    string manifest = File.ReadAllText(Path.Combine(root, "Pathfinding", "info.json"));
-    string Read(string property)
-    {
-        string marker = "\"" + property + "\"";
-        int propertyIndex = manifest.IndexOf(marker, StringComparison.Ordinal);
-        if (propertyIndex < 0) return string.Empty;
-        int colon = manifest.IndexOf(':', propertyIndex + marker.Length);
-        int openingQuote = colon < 0 ? -1 : manifest.IndexOf('"', colon + 1);
-        int closingQuote = openingQuote < 0 ? -1 : manifest.IndexOf('"', openingQuote + 1);
-        return closingQuote < 0 ? string.Empty : manifest.Substring(openingQuote + 1, closingQuote - openingQuote - 1);
-    }
-    return (Read("MinimumScriptExtenderVersion"), Read("MaximumScriptExtenderVersion"));
-}
-
-bool IsExtenderVersionAllowed(string actual, string minimum, string maximum)
-{
-    if (minimum.Length == 0 && maximum.Length == 0) return true;
-    if (!Version.TryParse(actual, out Version parsed)) return false;
-    if (minimum.Length != 0 && (!Version.TryParse(minimum, out Version min) || parsed < min)) return false;
-    if (maximum.Length != 0 && (!Version.TryParse(maximum, out Version max) || parsed > max)) return false;
-    return true;
-}
-
 void ValidateSelectionMetadata()
 {
-    string file=@"E:\ProgrammeE\Steam\steamapps\common\Stronghold Crusader Definitive Edition\Stronghold Crusader Definitive Edition_Data\Managed\Assembly-CSharp.dll";
+    string file = Path.Combine(ExtenderEnumFixture.GameDirectory, "Stronghold Crusader Definitive Edition_Data", "Managed", "Assembly-CSharp.dll");
     using var stream=File.OpenRead(file);
     using var pe=new System.Reflection.PortableExecutable.PEReader(stream);
     var metadata=System.Reflection.Metadata.PEReaderExtensions.GetMetadataReader(pe);

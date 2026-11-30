@@ -41,6 +41,7 @@ setlocal EnableExtensions
 set "PROJECT_DIR=%~dp0"
 set "MSBUILD=C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\MSBuild\Current\Bin\MSBuild.exe"
 set "GAME_DIR=E:\ProgrammeE\Steam\steamapps\common\Stronghold Crusader Definitive Edition"
+if defined SHCDE_GAME_DIR set "GAME_DIR=%SHCDE_GAME_DIR%"
 set "EXTENDER_DIR=%GAME_DIR%\BepInEx\plugins\000shcdese"
 if defined SHCDESE_EXTENDER_DIR set "EXTENDER_DIR=%SHCDESE_EXTENDER_DIR%"
 set "API_SHARED_DIR=%~dp0..\APIShared\BepInEx\plugins\APIShared_Serp"
@@ -81,6 +82,8 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%PROJECT_DIR%native\Bui
 if not "%ERRORLEVEL%"=="0" goto failed
 if "%NO_TESTS%"=="1" goto compile_projects
 rem The anchor integration test loads the real native core.
+set "SHCDE_GAME_DIR=%GAME_DIR%"
+set "SHCDESE_EXTENDER_DIR=%EXTENDER_DIR%"
 set "MOAT_TEST_API_SHARED_DLL=%API_SHARED_DIR%\APIShared.dll"
 set "MOAT_TEST_ANCHOR_DIR=%PROJECT_DIR%obj\native-anchor"
 echo [%date% %time%] Run tests

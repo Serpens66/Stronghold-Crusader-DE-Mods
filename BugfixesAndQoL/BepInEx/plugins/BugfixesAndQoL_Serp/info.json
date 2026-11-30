@@ -3,7 +3,7 @@
   "Author": "Serpens66",
   "Name": "Bugfixes and QoL",
   "Description": "Bug fixes and quality-of-life improvements for Stronghold Crusader Definitive Edition.",
-  "Version": "1.0.243",
+  "Version": "1.0.244",
   "Website": "https://github.com/Serpens66/Stronghold-Crusader-DE-Mods/tree/main",
   "MinimumScriptExtenderVersion": "2.14.4",
   "MaximumScriptExtenderVersion": "",
@@ -16,6 +16,13 @@
   "Manifest": 1,
   "NetworkMode": 1,
   "SerpChangelog": [
+    {
+      "Version": "1.0.244",
+      "Changes": [
+        "Continue placing later storage buildings in a prebuilt AI castle when the game explicitly rejects one storage placement.",
+        "Reduce idle overhead in area construction while keeping active drags, pending placement requests and cancellation responsive."
+      ]
+    },
     {
       "Version": "1.0.243",
       "Changes": [

@@ -21,6 +21,37 @@ namespace RandomEvents
                 failure = "packet header is invalid";
                 return false;
             }
+            return ValidateActions(state, packet.EventKinds, packet.EventStrengths, packet.TargetPlayerIds, out failure);
+        }
+
+        internal static bool CanRestorePreparedBatch(RandomEventsRuntimeState state)
+        {
+            if (!ValidateActions(state, state.PreparedDirectKinds, state.PreparedDirectStrengths,
+                state.PreparedDirectTargetPlayerIds, out _))
+                return false;
+
+            // Only restore actions that could still be rolled with the selected settings.
+            for (int actionIndex = 0; actionIndex < state.PreparedDirectKinds.Length; actionIndex++)
+            {
+                int kind = state.PreparedDirectKinds[actionIndex];
+                if (state.Chances[kind] == 0)
+                    return false;
+                var strengthKind = RandomEventDefinitions.All[kind].StrengthKind;
+                if (strengthKind == RandomEventStrengthKind.None)
+                    continue;
+
+                int rangeIndex = (int)strengthKind - 1;
+                int strength = state.PreparedDirectStrengths[actionIndex];
+                if (strength < state.StrengthMinimums[rangeIndex] || strength > state.StrengthMaximums[rangeIndex])
+                    return false;
+            }
+            return true;
+        }
+
+        private static bool ValidateActions(RandomEventsRuntimeState state, int[] kinds, int[] strengths,
+            int[] targets, out string failure)
+        {
+            failure = string.Empty;
             if (state == null ||
                 (state.MultiplayerMode != (int)MultiplayerEventMode.SharedEvents &&
                  state.MultiplayerMode != (int)MultiplayerEventMode.IndividualRolls))
@@ -29,9 +60,9 @@ namespace RandomEvents
                 return false;
             }
 
-            int count = packet.EventKinds?.Length ?? -1;
+            int count = kinds?.Length ?? -1;
             if (count < 0 || count > MaximumActionCount ||
-                packet.EventStrengths?.Length != count || packet.TargetPlayerIds?.Length != count)
+                strengths?.Length != count || targets?.Length != count)
             {
                 failure = $"action arrays have invalid lengths (count={count}, maximum={MaximumActionCount})";
                 return false;
@@ -41,8 +72,8 @@ namespace RandomEvents
             var sharedStrengths = new Dictionary<int, int>();
             for (int index = 0; index < count; index++)
             {
-                int kindIndex = packet.EventKinds[index];
-                int targetPlayerId = packet.TargetPlayerIds[index];
+                int kindIndex = kinds[index];
+                int targetPlayerId = targets[index];
                 if (kindIndex < 0 || kindIndex >= RandomEventDefinitions.All.Length ||
                     targetPlayerId < 1 || targetPlayerId > GamePlayerManagerAPI.MAX_PLAYERS)
                 {
@@ -64,7 +95,7 @@ namespace RandomEvents
                     return false;
                 }
 
-                int strength = packet.EventStrengths[index];
+                int strength = strengths[index];
                 if (!ValidateStrength(definition, strength, out failure))
                 {
                     failure = $"action {index}: {failure}";

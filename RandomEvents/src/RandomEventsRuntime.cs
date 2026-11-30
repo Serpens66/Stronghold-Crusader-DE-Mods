@@ -1514,6 +1514,14 @@ namespace RandomEvents
                 SignpostBuildingIds = (int[])loaded.SignpostBuildingIds.Clone()
             };
             configuration.ApplyTo(restored);
+            // A loaded batch must still be valid under the selected settings.
+            if (restored.BatchPrepared && !RandomEventsBatchValidator.CanRestorePreparedBatch(restored))
+            {
+                restored.BatchPrepared = false;
+                restored.PreparedDirectKinds = Array.Empty<int>();
+                restored.PreparedDirectStrengths = Array.Empty<int>();
+                restored.PreparedDirectTargetPlayerIds = Array.Empty<int>();
+            }
             if (configuration.MultiplayerMode == (int)MultiplayerEventMode.SharedEvents)
                 restored.IndividualCooldownUntilAbsoluteMonths = new int[(GamePlayerManagerAPI.MAX_PLAYERS + 1) * EventKindCount];
             else

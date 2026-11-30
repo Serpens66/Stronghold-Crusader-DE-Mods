@@ -30,8 +30,12 @@ internal static class Program
                 string assemblyPath = Path.GetFullPath(args[1]);
                 string game = Environment.GetEnvironmentVariable("CASTLE_PLANNER_GAME_DIR") ??
                     @"E:\ProgrammeE\Steam\steamapps\common\Stronghold Crusader Definitive Edition";
-                string[] roots = { Path.GetDirectoryName(assemblyPath), Path.Combine(game, "BepInEx", "core"),
-                    Path.Combine(game, "BepInEx", "plugins", "000shcdese"), Path.Combine(game, "BepInEx", "plugins", "APIShared_Serp"),
+                string api = Environment.GetEnvironmentVariable("API_SHARED_DIR") ??
+                    Path.Combine(game, "BepInEx", "plugins", "APIShared_Serp");
+                string extender = Environment.GetEnvironmentVariable("CASTLE_PLANNER_EXTENDER_DIR") ??
+                    Path.Combine(game, "BepInEx", "plugins", "000shcdese");
+                string[] roots = { api, Path.GetDirectoryName(assemblyPath), Path.Combine(game, "BepInEx", "core"),
+                    extender,
                     Path.Combine(game, "Stronghold Crusader Definitive Edition_Data", "Managed") };
                 ResolveEventHandler resolve = (sender, request) =>
                 {

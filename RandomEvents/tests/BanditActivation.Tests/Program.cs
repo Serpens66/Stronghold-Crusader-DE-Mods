@@ -18,7 +18,7 @@ var gate = CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root, "Share
 // A real omitted-unit regression: execute the entire production activation method
 // and limiter. Only game lookups/orders are simulated; counters expose log-only rereads.
 string fixture = """
-using System;using System.IO;using System.Linq;using System.Collections.Generic;using System.Diagnostics;using System.Runtime.InteropServices;using SHCDESE.API;using SHCDESE.Interop;
+using System;using System.IO;using System.Linq;using System.Collections.Generic;using System.Diagnostics;using System.Runtime.InteropServices;using SHCDESE.API;using SHCDESE.Interop;using RandomEvents;
 public enum AliveState{NeedsInit=1,IsAlive=2,Dead=0}public enum eStructs{Ordinary,Excluded}enum TribeStance{Aggressive}enum TribeMoveType{DefaultInSync}
 struct GamePlayerResources{public int r_LordUnitId;}
 namespace SHCDESE.Interop{public struct GameBuilding{public uint r_GlobalId;public AliveState r_AliveState;public int r_PlayerIdOwner;public eStructs r_BuildingType;}}
@@ -31,17 +31,28 @@ unsafe class GameTribeManagerAPI{public static GameTribeManagerAPI Instance=new(
 namespace APIShared{enum UnitLookupFailure{None,Unavailable}unsafe static class UnitAccess{public static GameUnit* Units=(GameUnit*)Marshal.AllocHGlobal(sizeof(GameUnit)*32);public static int Reads,LifeReads;public static bool TryGetById(int id,out GameUnit* p,out UnitLookupFailure failure)=>TryGetById(GameUnitManagerAPI.Instance,id,out p,out failure);public static bool TryGetById(GameUnitManagerAPI manager,int id,out GameUnit* p,out UnitLookupFailure failure){Reads++;p=id==4?null:Units+id;failure=p==null?UnitLookupFailure.Unavailable:UnitLookupFailure.None;return p!=null;}public static bool IsReallyAlive(GameUnit* p){LifeReads++;return p->Alive;}}}
 static class BanditTargetEligibility{public static bool IsEligibleStructureType(eStructs type)=>type!=eStructs.Excluded;}
 static class RandomEventsCooldownCodec{public const int EventCount=15,FullIndividualLength=135;}
-sealed class RandomEventsRuntimeState
+namespace RandomEvents
 {
- public int StartAbsoluteMonth=1,NextDueAbsoluteMonth=2,IntervalMonths=1;
- public int[] SharedCooldownUntilAbsoluteMonths=new int[15],IndividualCooldownUntilAbsoluteMonths=new int[135];
+sealed class RandomEventsBatchChorePacket
+{
+ public int ProtocolVersion, OperationId, DueAbsoluteMonth;
+ public ulong PrngState0, PrngState1;
+ public int[] EventKinds, EventStrengths, TargetPlayerIds;
+}
 }
 namespace Shared{static class DebugLogHelper{public static bool DiagnosticsEnabled=>false;}__GATE__}
 public unsafe class Fixture{
  private long currentSessionId=17;private long now;
  private Shared.LogRateGate banditActivationLogGate;
  private List<string> lines=new();private List<bool> warnings=new();
- private readonly RandomEventsRuntimeState state=new();
+ private readonly RandomEventsRuntimeState state = new()
+ {
+  StartAbsoluteMonth = 1,
+  NextDueAbsoluteMonth = 2,
+  IntervalMonths = 1,
+  SharedCooldownUntilAbsoluteMonths = new int[RandomEventsCooldownCodec.EventCount],
+  IndividualCooldownUntilAbsoluteMonths = new int[RandomEventsCooldownCodec.FullIndividualLength]
+ };
  private bool banditEventsEnabled=true,multiplayerInitializationReceived=true,multiplayerInitializationConfirmed=true;
  private List<PendingBanditGroup> pendingBanditGroups=new();
  public Fixture(){banditActivationLogGate=new Shared.LogRateGate(()=>now,1,16);}
@@ -66,6 +77,55 @@ public unsafe class Fixture{
   int reads=APIShared.UnitAccess.Reads;GameBuildingManagerAPI.Instance.P->r_GlobalId=51;f.ActivatePendingBanditGroup(pending);
   Check(f.lines.Count==4&&f.lines[3].Contains("reason=target-identity-changed")&&f.lines[3].Contains("expectedGlobal=50, actualGlobal=51")&&APIShared.UnitAccess.Reads==reads,"Target rejection lost observed identity or queried unrelated units");
   RepairContinuation();
+  PreparedBatch();
+ }
+ private static void PreparedBatch()
+ {
+  int theft = (int)RandomEventKind.GranaryTheft;
+  int rangeIndex = (int)RandomEventStrengthKind.GranaryTheft - 1;
+  int rangeCount = Enum.GetValues<RandomEventStrengthKind>().Length - 1;
+  var saved = new RandomEventsRuntimeState
+  {
+   StartAbsoluteMonth = 10,
+   NextDueAbsoluteMonth = 14,
+   Chances = new int[RandomEventDefinitions.All.Length],
+   StrengthMinimums = new int[rangeCount],
+   StrengthMaximums = new int[rangeCount],
+   PreparedDirectKinds = new[] { theft },
+   PreparedDirectStrengths = new[] { 100 },
+   PreparedDirectTargetPlayerIds = new[] { 1 }
+  };
+  saved.Chances[theft] = 50;
+  saved.StrengthMinimums[rangeIndex] = 1;
+  saved.StrengthMaximums[rangeIndex] = 100;
+  Check(RandomEventsBatchValidator.CanRestorePreparedBatch(saved), "An eligible prepared batch was discarded.");
+
+  saved.StrengthMaximums[rangeIndex] = 1;
+  Check(!RandomEventsBatchValidator.CanRestorePreparedBatch(saved), "A prepared 100% theft was kept at current strength 1%.");
+  var packet = new RandomEventsBatchChorePacket
+  {
+   ProtocolVersion = 2, OperationId = 1, PrngState0 = 1, DueAbsoluteMonth = saved.NextDueAbsoluteMonth,
+   EventKinds = saved.PreparedDirectKinds, EventStrengths = saved.PreparedDirectStrengths, TargetPlayerIds = saved.PreparedDirectTargetPlayerIds
+  };
+  Check(RandomEventsBatchValidator.Validate(packet, packet.ProtocolVersion, saved, out _), "Restore strength limits changed Chore validation.");
+  saved.PreparedDirectStrengths[0] = 1;
+  Check(RandomEventsBatchValidator.CanRestorePreparedBatch(saved), "A prepared strength on the configured boundary was discarded.");
+
+  saved.StrengthMinimums[rangeIndex] = saved.StrengthMaximums[rangeIndex] = 2;
+  Check(!RandomEventsBatchValidator.CanRestorePreparedBatch(saved), "A prepared strength below the configured minimum was accepted.");
+  saved.PreparedDirectStrengths[0] = 2;
+  saved.Chances[theft] = 0;
+  Check(!RandomEventsBatchValidator.CanRestorePreparedBatch(saved), "A saved action for a disabled event was accepted.");
+  saved.Chances[theft] = 50;
+  saved.PreparedDirectTargetPlayerIds[0] = 0;
+  Check(!RandomEventsBatchValidator.CanRestorePreparedBatch(saved), "An invalid saved target was accepted.");
+  saved.PreparedDirectTargetPlayerIds[0] = 1;
+
+  // Strengthless events have an encoded zero and do not consult the configured strength ranges.
+  saved.PreparedDirectKinds[0] = (int)RandomEventKind.Fair;
+  saved.PreparedDirectStrengths[0] = 0;
+  saved.Chances[(int)RandomEventKind.Fair] = 50;
+  Check(RandomEventsBatchValidator.CanRestorePreparedBatch(saved), "An enabled strengthless event was discarded.");
  }
  private static void RepairContinuation()
  {
@@ -95,7 +155,14 @@ public unsafe class Fixture{
 """;
 fixture = fixture.Replace("__MEMBERS__", string.Join("\n", members.Concat(repairMembers).Select(m => m.ToFullString()))).Replace("__GATE__", gate.ToFullString());
 var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(p => MetadataReference.CreateFromFile(p));
-var compilation = CSharpCompilation.Create("BanditFixture", new[] { CSharpSyntaxTree.ParseText(fixture), CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root, "APIShared/src/Buildings/BuildingAccess.cs"))) }, references,
+var sources = new[]
+{
+    "APIShared/src/Buildings/BuildingAccess.cs",
+    "RandomEvents/src/RandomEventsBatchValidator.cs",
+    "RandomEvents/src/RandomEventDefinitions.cs",
+    "RandomEvents/src/RandomEventsState.cs"
+}.Select(path => CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root, path))));
+var compilation = CSharpCompilation.Create("BanditFixture", sources.Prepend(CSharpSyntaxTree.ParseText(fixture)), references,
     new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, allowUnsafe: true));
 using var output = new MemoryStream();
 var result = compilation.Emit(output);
@@ -103,3 +170,5 @@ if (!result.Success) throw new Exception(string.Join("\n", result.Diagnostics.Wh
 try { Assembly.Load(output.ToArray()).GetType("Fixture")!.GetMethod("Run")!.Invoke(null, null); }
 catch (TargetInvocationException e) { throw e.InnerException ?? e; }
 Console.WriteLine("PASS: production bandit activation and repair preparation; shared deadline and cooldown, invalid and replaced records, bounded groups and unchanged world-query counts.");
+
+Console.WriteLine("PASS: Random Events restores eligible batches and rejects incompatible strengths, disabled events and invalid targets.");
