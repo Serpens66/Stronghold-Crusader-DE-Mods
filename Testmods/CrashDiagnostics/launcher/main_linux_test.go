@@ -127,6 +127,11 @@ func TestObservedProcessNormalAndAbruptExit(t *testing.T) {
 			if err != nil || processEnded(found[0].Start, start, state, false) {
 				t.Fatal("live process was classified as ended")
 			}
+			var helpers map[int]memberMemory
+			sample := sampleMemory(found[0], "", true, &helpers)
+			if sample.Game.RSS == nil || sample.Available == nil {
+				t.Fatal("the living process and system have no measurable memory data")
+			}
 			if abrupt {
 				if err := child.Process.Kill(); err != nil {
 					t.Fatal(err)

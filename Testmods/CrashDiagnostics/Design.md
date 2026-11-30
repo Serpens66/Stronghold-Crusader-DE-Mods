@@ -91,14 +91,36 @@ The collector separately retains the BepInEx startup header, plug-in load lines
 and Script Extender dynamic registration lines. This bounded evidence only includes
 observed registrations and cannot establish that all packet types were registered.
 
-The Linux starter runs outside Wine and asks the existing Steam client to launch
-the game through its registered URI. It monitors a verified Linux process identity
-and archives a matching diagnostic session. Existing Proton logs and readable
-per-process crash evidence are optional. A second invocation requests a live
-snapshot and opens the current folder. The shutdown archive can establish that the
-observed Linux process disappeared, while Windows exit status and exception records
-remain independent evidence. There is no debugger attach, privilege escalation,
-configuration write or process termination in the starter.
+The Linux starter monitors the verified game process outside Wine and requests
+launch through the existing Steam client. It samples /proc and the verified
+Steam cgroup v2 scope. Speicher-aktuell.jsonl is chronological and uses KiB and
+Unix UTC seconds. Speicher-Verlauf.jsonl records window extrema. The file
+memory.journal is the preallocated recovery source. Its fixed slots hold padded
+JSON records. Offsets are defined in launcher/memory.go. Empty slots contain
+zero bytes, and the current range is also written before archive creation.
+The first, largest and latest growth observations have independent slots.
+
+The Linux archive budgets reserve 16 MiB for the journal and keep optional
+attachments within 8 MiB. The final archive and its temporary file are each
+capped at 32 MiB. The live archive is capped at 16 MiB. The two owned directories
+under the Linux data directory are reused, preserving the youngest completed
+archive until a successor exists. Legacy directories are outside this rotation.
+Optional attachments stop below 1 GiB available. The core is reserved before
+launch while leaving 128 MiB available. A failed export retains the journal.
+Systemd's journal, kernel messages, and coredump metadata are independent
+evidence. Process disappearance alone does not establish a crash or exit code.
+
+Under Wine the optional managed diagnostic build takes Mono, Unity and GC
+measurements on the static render callback every five seconds. It reuses one
+1 MiB file. Its first record scopes the file to the game PID and start time.
+The remaining 2047 padded CSV records are circular. Order them by UTC when
+reading a wrapped file. The APIShared dispatcher measurement is the count of
+all pending work in that dispatcher. AIV, Coop draft and save/load ownership
+counters are optional read-only measurements from the testmod. A value of -1
+means the measurement was unavailable.
+The Linux starter can run without this plugin. The Windows native-capture
+collector has its own existing disk budgets. There is no debugger attach,
+privilege escalation, Steam configuration write or process termination.
 
 ## Validation and packaging
 

@@ -3,11 +3,13 @@ package main
 import (
 	"archive/zip"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -25,14 +27,25 @@ type process struct {
 }
 
 type observation struct {
-	SchemaVersion     int
-	StartedUTC        time.Time
-	ObservedUTC       time.Time
-	State             string
-	PID               int
-	ProcessStartTicks string
-	Session           string
-	Notes             []string
+	SchemaVersion      int
+	StartedUTC         time.Time
+	ObservedUTC        time.Time
+	State              string
+	PID                int
+	ProcessStartTicks  string
+	BootID             string
+	Scope              string
+	Role               string
+	ManagedShutdown    bool
+	LatestDiagnostic   string
+	LogEvidenceOmitted int
+	Session            string
+	Notes              []string
+}
+
+func existsRegular(path string) bool {
+	info, err := os.Lstat(path)
+	return err == nil && info.Mode().IsRegular()
 }
 
 func processStat(data string) (state, start string, ok bool) {
@@ -148,15 +161,38 @@ type attachment struct {
 }
 
 func zipEvidence(destination string, files []attachment) ([]string, error) {
+	return zipEvidenceBounded(destination, files, 32*mib, nil)
+}
+
+type boundedWriter struct {
+	writer io.Writer
+	left   int64
+}
+
+func (w *boundedWriter) Write(data []byte) (int, error) {
+	if int64(len(data)) > w.left {
+		return 0, fmt.Errorf("archive output limit reached")
+	}
+	n, err := w.writer.Write(data)
+	w.left -= int64(n)
+	return n, err
+}
+
+func zipEvidenceBounded(destination string, files []attachment, limit int64, core func(*zip.Writer) error) ([]string, error) {
 	tmp, err := os.CreateTemp(filepath.Dir(destination), ".zip-*")
 	if err != nil {
 		return nil, err
 	}
 	defer os.Remove(tmp.Name())
 	defer tmp.Close()
-	archive := zip.NewWriter(tmp)
+	archive := zip.NewWriter(&boundedWriter{tmp, limit})
+	if core != nil {
+		if err := core(archive); err != nil {
+			return nil, err
+		}
+	}
 	var notes []string
-	remaining := int64(192 * mib)
+	remaining := int64(8 * mib)
 	for _, candidate := range files {
 		info, err := os.Lstat(candidate.path)
 		if err != nil || !info.Mode().IsRegular() {
@@ -165,12 +201,12 @@ func zipEvidence(destination string, files []attachment) ([]string, error) {
 		}
 		length := info.Size()
 		if length > candidate.max && !candidate.tail {
-			notes = append(notes, candidate.name+": Dateigroessenlimit erreicht")
+			notes = append(notes, fmt.Sprintf("%s: %d Bytes, Dateigroessenlimit erreicht (%s)", candidate.name, length, candidate.path))
 			continue
 		}
 		count := min(length, candidate.max, remaining)
-		if count < min(length, candidate.max) {
-			notes = append(notes, candidate.name+": Archivlimit erreicht")
+		if count == 0 && length > 0 || count < min(length, candidate.max) && !candidate.tail {
+			notes = append(notes, fmt.Sprintf("%s: %d Bytes, Archivlimit erreicht (%s)", candidate.name, length, candidate.path))
 			continue
 		}
 		source, err := os.Open(candidate.path)
@@ -207,6 +243,9 @@ func zipEvidence(destination string, files []attachment) ([]string, error) {
 		return nil, err
 	}
 	if err := archive.Close(); err != nil {
+		return nil, err
+	}
+	if err := tmp.Sync(); err != nil {
 		return nil, err
 	}
 	if err := tmp.Close(); err != nil {
@@ -256,4 +295,93 @@ func sessionFiles(session string) []attachment {
 		return nil
 	})
 	return files
+}
+
+func nextRunDirectory(root string, now time.Time) (string, error) {
+	// Only the two explicitly owned slots are candidates for reclamation.
+	type slot struct {
+		path     string
+		time     time.Time
+		finished bool
+	}
+	var used []slot
+	var available string
+	for i := 1; i <= 2; i++ {
+		path := filepath.Join(root, fmt.Sprintf("Aufnahme-%d", i))
+		info, err := os.Lstat(path)
+		if errors.Is(err, os.ErrNotExist) {
+			available = path
+			continue
+		}
+		if err != nil {
+			return "", err
+		}
+		if !info.IsDir() {
+			return "", errors.New("Ungueltiger Diagnoseordner")
+		}
+		marker, err := readSmall(filepath.Join(path, ".launcher-owned"), 128)
+		if err != nil {
+			return "", fmt.Errorf("Diagnoseordner ohne Besitznachweis: %s", path)
+		}
+		created, err := time.Parse(time.RFC3339Nano, string(marker))
+		if err != nil {
+			return "", err
+		}
+		archive, err := os.Lstat(filepath.Join(path, "Diagnose.zip"))
+		used = append(used, slot{path, created, err == nil && archive.Mode().IsRegular()})
+	}
+	if available == "" {
+		slices.SortFunc(used, func(a, b slot) int {
+			if a.finished != b.finished {
+				if a.finished {
+					return 1
+				}
+				return -1
+			}
+			return a.time.Compare(b.time)
+		})
+		available = used[0].path
+		if err := removeOwnedRun(available); err != nil {
+			return "", err
+		}
+	}
+	if err := os.Mkdir(available, 0700); err != nil {
+		return "", err
+	}
+	if err := os.WriteFile(filepath.Join(available, ".launcher-owned"), []byte(now.Format(time.RFC3339Nano)), 0600); err != nil {
+		_ = os.Remove(available)
+		return "", err
+	}
+	return available, nil
+}
+
+func removeOwnedRun(path string) error {
+	dir, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	entries, err := dir.ReadDir(64)
+	dir.Close()
+	if err != nil && err != io.EOF {
+		return err
+	}
+	if len(entries) == 64 {
+		return fmt.Errorf("Unerwartete Dateien in %s", path)
+	}
+	for _, entry := range entries {
+		name := entry.Name()
+		if !entry.Type().IsRegular() {
+			return fmt.Errorf("Unbekannter Eintrag in %s: %s", path, name)
+		}
+		switch name {
+		case ".launcher-owned", ".snapshot-request", "memory.journal", "linux-observation.json",
+			"linux-crash.txt", "linux-kernel.txt", "linux-oomd.txt", "Bei-einem-Freeze.txt", "Aufnahmefehler.txt",
+			"Diagnose.zip", "Diagnose-Spiel-laeuft.zip", "Diagnose-unvollstaendig.zip":
+		default:
+			if !strings.HasPrefix(name, ".status-") && !strings.HasPrefix(name, ".zip-") {
+				return fmt.Errorf("Unbekannte Datei in %s: %s", path, name)
+			}
+		}
+	}
+	return os.RemoveAll(path)
 }
