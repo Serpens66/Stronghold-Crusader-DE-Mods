@@ -16,8 +16,11 @@ internal static class Program
         {
             string workspace = Path.GetFullPath(args.Length == 0 ? Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "..") : args[0]);
             string game = args.Length > 1 ? args[1] : @"E:\ProgrammeE\Steam\steamapps\common\Stronghold Crusader Definitive Edition";
-            string[] paths = { Path.Combine(workspace, "APIShared", "BepInEx", "plugins", "APIShared_Serp"),
-                Path.Combine(game, "BepInEx", "plugins", "000shcdese"), Path.Combine(game, "BepInEx", "core"),
+            string api = args.Length > 2 ? args[2] :
+                Path.Combine(workspace, "APIShared", "BepInEx", "plugins", "APIShared_Serp");
+            string extender = args.Length > 3 ? args[3] : Path.Combine(game, "BepInEx", "plugins", "000shcdese");
+            string[] paths = { api,
+                extender, Path.Combine(game, "BepInEx", "core"),
                 Path.Combine(game, "Stronghold Crusader Definitive Edition_Data", "Managed") };
             AppDomain.CurrentDomain.AssemblyResolve += (_, e) => {
                 string file = new AssemblyName(e.Name).Name + ".dll";

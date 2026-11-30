@@ -40,6 +40,9 @@ if not "%ERRORLEVEL%"=="0" exit /b 1
 setlocal EnableExtensions EnableDelayedExpansion
 
 set "PROJECT_DIR=%~dp0"
+set "API_SHARED_DIR=%PROJECT_DIR%..\APIShared\BepInEx\plugins\APIShared_Serp"
+if defined SHCDE_BRANCH_API_PACKAGE set "API_SHARED_DIR=%SHCDE_BRANCH_API_PACKAGE%"
+if defined SHCDE_API_SHARED_DIR set "API_SHARED_DIR=%SHCDE_API_SHARED_DIR%"
 set "NO_INSTALL=0"
 if defined SHCDE_PREPARE_ONLY set "NO_INSTALL=%SHCDE_PREPARE_ONLY%"
 for %%A in (%*) do if /I "%%~A"=="/noinstall" set "NO_INSTALL=1"
@@ -112,8 +115,17 @@ echo.
 
 pushd "%PROJECT_DIR%"
 echo [%date% %time%] Compile projects
-"%MSBUILD%" BuildingCosts.csproj /p:Configuration=Debug /p:GameDir="%GAME_DIR%" /p:ExtenderDir="%EXTENDER_DIR%" %SHCDE_BRANCH_MSBUILD_API%
+"%MSBUILD%" BuildingCosts.csproj /p:Configuration=Debug /p:GameDir="%GAME_DIR%" /p:ExtenderDir="%EXTENDER_DIR%" /p:ApiSharedDir="%API_SHARED_DIR%"
 set "BUILD_EXIT_CODE=%ERRORLEVEL%"
+if "%BUILD_EXIT_CODE%"=="0" (
+  echo [%date% %time%] Compile BuildingCosts settings tests
+  "%MSBUILD%" tests\HumanCostSettings.Tests.csproj /p:Configuration=Release /p:ExtenderDir="%EXTENDER_DIR%" /nologo /verbosity:minimal
+  if errorlevel 1 set "BUILD_EXIT_CODE=1"
+)
+if "%BUILD_EXIT_CODE%"=="0" (
+  "%PROJECT_DIR%tests\bin\HumanCostSettings.Tests.exe" "%PROJECT_DIR%.." "%GAME_DIR%" "%API_SHARED_DIR%" "%EXTENDER_DIR%"
+  if errorlevel 1 set "BUILD_EXIT_CODE=1"
+)
 popd
 
 echo.

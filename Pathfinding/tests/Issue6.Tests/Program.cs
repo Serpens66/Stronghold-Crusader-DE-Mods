@@ -19,18 +19,8 @@ string Read(string path)
     if(process.ExitCode!=0)throw new Exception("Cannot load release baseline");return source;
 }
 CompilationUnitSyntax Parse(string text) => CSharpSyntaxTree.ParseText(text).GetCompilationUnitRoot();
-string extenderDirectory = Environment.GetEnvironmentVariable("SHCDESE_EXTENDER_DIR") ??
-    @"E:\ProgrammeE\Steam\steamapps\common\Stronghold Crusader Definitive Edition\BepInEx\plugins\000shcdese";
-var extender = Assembly.LoadFrom(Path.Combine(extenderDirectory, "SHCDESE.dll"));
-string EnumSource(string name)
-{
-    var type = extender.GetType("SHCDESE.Interop." + name) ?? extender.GetType("SHCDESE.Interop.Enums." + name, true);
-    string fields = string.Join(",", type.GetFields(BindingFlags.Public | BindingFlags.Static)
-        .Select(f => f.Name + "=" + Convert.ToInt64(f.GetRawConstantValue())));
-    return "public enum " + name + " : " + Enum.GetUnderlyingType(type).FullName + " {" + fields + "}";
-}
-string enums = "using System; namespace SHCDESE.Interop {" + EnumSource("eGoods") + EnumSource("eChimps") + "}"
-    + "namespace SHCDESE.Interop.Enums {" + EnumSource("TribePatrolMode") + EnumSource("TribeMoveType") + "}";
+string enums = ExtenderEnumFixture.Read("SHCDESE.Interop.eGoods", "SHCDESE.Interop.eChimps",
+    "SHCDESE.Interop.Enums.TribePatrolMode", "SHCDESE.Interop.Enums.TribeMoveType");
 var queueTree = Parse(Read("Pathfinding/src/CommandQueue/ExtendedShiftCommandQueueRuntime.cs"));
 string[] names = { "HandleMoveChore", "HandleTargetOrderChore", "ShouldMarkOutgoingMultiplayerOrder", "OnMoveOrderCore",
     "AppendMovementWaypointCore", "TryEnqueueSynchronizedCommand", "CancelQueueForPatrol", "MaintainMultiplayerQueue" };

@@ -3,7 +3,7 @@
   "Author": "Serpens66",
   "Name": "Random Events",
   "Description": "Runs configurable Vanilla scenario events in skirmishes, Trail missions, and multiplayer games.",
-  "Version": "1.0.61",
+  "Version": "1.0.62",
   "Website": "https://github.com/Serpens66/Stronghold-Crusader-DE-Mods/tree/main",
   "MinimumScriptExtenderVersion": "2.14.0",
   "MaximumScriptExtenderVersion": "",
@@ -16,6 +16,12 @@
   "Manifest": 1,
   "NetworkMode": 1,
   "SerpChangelog": [
+    {
+      "Version": "1.0.62",
+      "Changes": [
+        "When loading a save, discard prepared direct events whose type or strength no longer matches the active Random Events settings."
+      ]
+    },
     {
       "Version": "1.0.61",
       "Changes": [

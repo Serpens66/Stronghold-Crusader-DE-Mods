@@ -142,6 +142,7 @@ if not "%ERRORLEVEL%"=="0" (
   goto build_failed
 )
 set "CASTLE_PLANNER_GAME_DIR=%GAME_DIR%"
+set "CASTLE_PLANNER_EXTENDER_DIR=%EXTENDER_DIR%"
 "%PROJECT_DIR%AIVPlacement.Tests\bin\Release\net10.0\CastlePlanner.AIVPlacement.Tests.exe"
 if not "%ERRORLEVEL%"=="0" (
   set "BUILD_EXIT_CODE=1"

@@ -3,7 +3,7 @@
   "Author": "Serpens66",
   "Name": "Extended Data",
   "Description": "Adds portable Custom and Coop Trail data plus complete Script Extender Custom Lord Workshop packages.",
-  "Version": "1.0.31",
+  "Version": "1.0.32",
   "Website": "https://github.com/Serpens66/Stronghold-Crusader-DE-Mods/tree/main",
   "MinimumScriptExtenderVersion": "2.4.0",
   "MaximumScriptExtenderVersion": "",
@@ -16,6 +16,14 @@
   "Manifest": 1,
   "NetworkMode": 1,
   "SerpChangelog": [
+    {
+      "Version": "1.0.32",
+      "Changes": [
+        "Save edited AI Lord configurations and castle selections in the Trail Maker. If the game writes an incomplete mission, keep the previous mission and its Lord data.",
+        "Keep saved Lord settings in Custom and Coop Trail exports. Recover missing data from an unambiguous installed Lord package and confirm before exporting when the saved Lord cannot be matched.",
+        "Include matching Lord images when optional media is enabled at export time, even if it was disabled when the Trail was saved."
+      ]
+    },
     {
       "Version": "1.0.31",
       "Changes": [

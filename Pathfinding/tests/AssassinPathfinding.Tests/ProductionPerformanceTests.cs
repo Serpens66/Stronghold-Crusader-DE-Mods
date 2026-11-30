@@ -19,13 +19,7 @@ internal static partial class Program
                 if (File.Exists(snapshot)) return File.ReadAllText(snapshot);
             }
             string saved = Path.Combine(root, "Pathfinding/tests/AssassinPathfinding.Tests/Fixtures/before", Path.GetFileName(relative) + ".txt");
-            string source = before && File.Exists(saved) ? saved : Path.Combine(root, relative);
-            // The external Extender checkout remains in the coordinator, outside release worktrees.
-            string coordinator = Environment.GetEnvironmentVariable("SHCDE_MODPACK_COORDINATOR");
-            if (relative.StartsWith("shcde-script-extender/", StringComparison.Ordinal) &&
-                !File.Exists(source) && !string.IsNullOrWhiteSpace(coordinator))
-                source = Path.Combine(coordinator, relative);
-            return File.ReadAllText(source);
+            return File.ReadAllText(before && File.Exists(saved) ? saved : Path.Combine(root, relative));
         }
         var parseOptions = development ? CSharpParseOptions.Default.WithPreprocessorSymbols("SERP_DEVDIAG") : CSharpParseOptions.Default;
         var runtime = CSharpSyntaxTree.ParseText(Read("Pathfinding/src/Assassins/AssassinPathfindingRuntime.cs"), parseOptions)
@@ -173,13 +167,12 @@ internal static partial class Program
             "Pathfinding/src/Assassins/AssassinPathfindingRuntime.CacheKeys.cs", "Pathfinding/src/Assassins/AssassinAStarPolicy.cs",
             "Pathfinding/src/Assassins/AssassinClimbCostPolicy.cs", "Pathfinding/src/Assassins/AssassinClimbTransitionPolicy.cs",
             "Pathfinding/src/Assassins/AssassinRouteEncoding.cs", "Pathfinding/src/Assassins/AssassinNativeSearch.cs",
-            "shcde-script-extender/src/SHCDESE.BepInEx/Interop/EStructs.cs",
-            "shcde-script-extender/src/SHCDESE.BepInEx/Interop/Enums/TileProperty.cs",
             // Real development-diagnostics facade: without SERP_DEVDIAG every call compiles away.
             "Shared/Runtime/Diagnostics/DevDiag.cs" };
         // The policy byte-mask view lives with Pathfinding's gate policy publication (not compiled here).
         const string maskSource = "namespace Pathfinding.GateRouting { internal interface IAssassinDirectionMaskSource { byte[] DirectionMask { get; } } }";
         var trees = files.Select(f => CSharpSyntaxTree.ParseText(Read(f), parseOptions)).Append(CSharpSyntaxTree.ParseText(fixture, parseOptions))
+            .Append(CSharpSyntaxTree.ParseText(ExtenderEnumFixture.Read("SHCDESE.Interop.eStructs", "SHCDESE.Interop.Enums.TilePropertyFlag"), parseOptions))
             .Append(CSharpSyntaxTree.ParseText(maskSource, parseOptions))
             .Append(CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root, "APIShared/src/Buildings/BuildingAccess.cs"))
                 .Replace("using SHCDESE.API;", "")
