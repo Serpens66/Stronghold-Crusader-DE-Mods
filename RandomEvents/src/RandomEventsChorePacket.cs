@@ -19,6 +19,8 @@ namespace RandomEvents
         [Key(6)] public int StartAbsoluteMonth;
         [Key(7)] public int CooldownEncoding;
         [Key(8)] public int[] CooldownData = Array.Empty<int>();
+        [Key(9)] public int PositiveStartDelayMonths;
+        [Key(10)] public int NegativeStartDelayMonths;
     }
 
     [MessagePackObject, MessagePackFormatter(typeof(RandomEventsBatchChorePacketFormatter))]
@@ -43,7 +45,7 @@ namespace RandomEvents
 
     public sealed class RandomEventsInitializationChorePacketFormatter : IMessagePackFormatter<RandomEventsInitializationChorePacket>
     {
-        private const int FieldCount = 9;
+        private const int FieldCount = 11;
         public void Serialize(ref MessagePackWriter writer, RandomEventsInitializationChorePacket value, MessagePackSerializerOptions options)
         {
             if (value == null) { writer.WriteNil(); return; }
@@ -54,6 +56,8 @@ namespace RandomEvents
             writer.Write(value.NextDueAbsoluteMonth); writer.Write(value.StartAbsoluteMonth);
             writer.Write(value.CooldownEncoding);
             RandomEventsMessagePack.WriteIntArray(ref writer, value.CooldownData);
+            writer.Write(value.PositiveStartDelayMonths);
+            writer.Write(value.NegativeStartDelayMonths);
         }
 
         public RandomEventsInitializationChorePacket Deserialize(ref MessagePackReader reader, MessagePackSerializerOptions options)
@@ -67,7 +71,9 @@ namespace RandomEvents
                 PrngState0 = reader.ReadUInt64(), PrngState1 = reader.ReadUInt64(),
                 NextDueAbsoluteMonth = reader.ReadInt32(), StartAbsoluteMonth = reader.ReadInt32(),
                 CooldownEncoding = reader.ReadInt32(),
-                CooldownData = RandomEventsMessagePack.ReadIntArray(ref reader, RandomEventsCooldownCodec.MaximumPayloadLength)
+                CooldownData = RandomEventsMessagePack.ReadIntArray(ref reader, RandomEventsCooldownCodec.MaximumPayloadLength),
+                PositiveStartDelayMonths = reader.ReadInt32(),
+                NegativeStartDelayMonths = reader.ReadInt32()
             };
         }
     }

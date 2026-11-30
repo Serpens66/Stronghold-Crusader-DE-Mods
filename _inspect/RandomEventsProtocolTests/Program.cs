@@ -20,6 +20,7 @@ namespace RandomEvents
 
             TestCalendar();
             TestEventSchedule();
+            TestStartDelays();
             TestBatchRollLimits();
             TestSaveState();
             TestSaveRestoreLifecycle();
@@ -52,6 +53,9 @@ namespace RandomEvents
             second.Schedule = first.Schedule;
             second.LimitMode = RandomEventLimitMode.All;
             Assert(!first.GetDigest().SequenceEqual(second.GetDigest()), "limit mode must enter the multiplayer digest");
+            second = CreateConfiguration();
+            second.StartDelayMonths = 12;
+            Assert(!first.GetDigest().SequenceEqual(second.GetDigest()), "new-game delays must enter the multiplayer configuration digest");
         }
 
         private static void TestCooldowns()
@@ -204,6 +208,76 @@ namespace RandomEvents
                 schedule.IsDue(true, start, next) && schedule.IsDue(false, start, next),
                 "save cursor and resync schedule validation retain the overlapping round");
             Assert(schedule.NextAfter(start, next) == 118, "restored overlap is followed by one positive-only round");
+        }
+
+        private static void TestStartDelays()
+        {
+            const int start = 100;
+            var current = CreateConfiguration();
+            current.StartDelayMonths = 12;
+            var combined = current.ScheduleForStart(isLoadedSave: false);
+            Assert(combined.FirstDue(start) == 115 && combined.NextAfter(start, 115) == 118 &&
+                combined.NextAfter(start, 118) == 121 && !combined.IsScheduledMonth(start, 112),
+                "combined start delay shifts only the first round and rejects dates during the delay");
+            Assert(current.ScheduleForStart(isLoadedSave: true).FirstDue(start) == 103,
+                "a loaded game without a RandomEvents record must not start a new delay");
+
+            current.Schedule = new RandomEventsSchedule(3, true, 3, 6);
+            current.PositiveStartDelayMonths = 12;
+            current.NegativeStartDelayMonths = 9;
+            var split = current.ScheduleForStart(isLoadedSave: false);
+            Assert(split.FirstDue(start) == 115 && !split.IsScheduledMonth(start, 112) &&
+                split.IsDue(true, start, 115) && split.IsDue(false, start, 115), "both delayed schedules first meet in month 15");
+            Assert(split.NextAfter(start, 115) == 118 && !split.IsDue(false, start, 118) &&
+                split.NextAfter(start, 118) == 121 && split.IsDue(false, start, 121), "split schedules advance independently after a shared round");
+
+            var saved = new RandomEventsSaveState
+            {
+                StartAbsoluteMonth = start, NextDueAbsoluteMonth = 115, PrngState0 = 11, PrngState1 = 12,
+                SharedCooldownUntilAbsoluteMonths = new int[15], IndividualCooldownUntilAbsoluteMonths = new int[135],
+                PositiveStartDelayMonths = split.PositiveStartDelay, NegativeStartDelayMonths = split.NegativeStartDelay
+            };
+            var loaded = MessagePackSerializer.Deserialize<RandomEventsSaveState>(MessagePackSerializer.Serialize(saved));
+            current.PositiveStartDelayMonths = 61;
+            current.NegativeStartDelayMonths = 70;
+            var restored = current.Schedule.WithStartDelays(loaded.PositiveStartDelayMonths, loaded.NegativeStartDelayMonths);
+            Assert(restored.ResumeAt(start, loaded.NextDueAbsoluteMonth, 106) == 115 &&
+                restored.ResumeAt(start, 115, 115) == 115 &&
+                restored.ResumeAt(start, 118, 115) == 118, "load before, at and after the first round retains the original delays");
+            var changedInterval = new RandomEventsSchedule(3, true, 2, 6).WithStartDelays(
+                loaded.PositiveStartDelayMonths, loaded.NegativeStartDelayMonths);
+            Assert(changedInterval.ResumeAt(start, loaded.NextDueAbsoluteMonth, 106) == 114,
+                "current intervals take effect on the saved delay basis");
+
+            var init = new RandomEventsInitializationChorePacket
+            {
+                ProtocolVersion = 3, OperationId = 1, StartAbsoluteMonth = start, NextDueAbsoluteMonth = 115,
+                ConfigurationDigest = current.GetDigest(),
+                PositiveStartDelayMonths = split.PositiveStartDelay, NegativeStartDelayMonths = split.NegativeStartDelay
+            };
+            var received = MessagePackSerializer.Deserialize<RandomEventsInitializationChorePacket>(MessagePackSerializer.Serialize(init));
+            var peer = current.Schedule.WithStartDelays(received.PositiveStartDelayMonths, received.NegativeStartDelayMonths);
+            Assert(peer.IsScheduledMonth(received.StartAbsoluteMonth, received.NextDueAbsoluteMonth) &&
+                !peer.IsScheduledMonth(start, 112) && peer.NextAfter(start, 115) == split.NextAfter(start, 115),
+                "peer and repair-date validation use offsets from the init packet");
+
+            saved.NextDueAbsoluteMonth = start + 180;
+            saved.PositiveStartDelayMonths = 90;
+            saved.NegativeStartDelayMonths = 90;
+            Assert(RandomEventsSaveStateValidation.CheckDate(saved, start) == null &&
+                new RandomEventsSchedule(90, false, 90, 90, 90, 90).FirstDue(start) == start + 180,
+                "a save during the longest delay must keep a valid first date");
+            saved.NextDueAbsoluteMonth++;
+            Assert(RandomEventsSaveStateValidation.CheckDate(saved, start) == "event-date", "a date beyond the maximum delay and interval is invalid");
+            saved.PositiveStartDelayMonths++;
+            Assert(RandomEventsSaveStateValidation.CheckStructure(saved, 15, 8) == "start-delay", "an out-of-range stored delay is invalid");
+
+            saved.SchemaVersion = RandomEventsSaveState.LegacySchemaVersion;
+            saved.NextDueAbsoluteMonth = start + 3;
+            var legacy = MessagePackSerializer.Deserialize<RandomEventsSaveState>(MessagePackSerializer.Serialize(saved));
+            Assert(RandomEventsSaveStateValidation.CheckStructure(legacy, 15, 8) == null &&
+                legacy.PositiveStartDelayMonths == 0 && legacy.NegativeStartDelayMonths == 0 &&
+                legacy.NextDueAbsoluteMonth == start + 3, "legacy saves retain their next date and have zero applied delay");
         }
 
         private static void TestBatchRollLimits()

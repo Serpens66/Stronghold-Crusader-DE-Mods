@@ -57,6 +57,8 @@ namespace UiAcceptance
                 if (scenario.Steps.Exists(step => step.Do == LordVariantSteps.VerifyStep ||
                     step.Do == LordVariantPerfSteps.MeasureStep))
                     LordVariantSteps.ConfigureStartup(Path.GetDirectoryName(Info.Location));
+                if (scenario.Steps.Exists(step => step.Do == AttackHereSteps.FixtureStep))
+                    AttackHereStopQueue.ConfigureStartup();
                 Harmony = new Harmony(Guid);
                 Steps.RegisterAll();
                 var api = ApiShared.ForMod(Guid);

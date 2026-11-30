@@ -20,6 +20,9 @@ namespace RandomEvents
         private bool separateIntervals;
         private int positiveIntervalMonths = DefaultInterval;
         private int negativeIntervalMonths = DefaultNegativeInterval;
+        private int startDelayMonths;
+        private int positiveStartDelayMonths;
+        private int negativeStartDelayMonths;
         private int eventLimitModeIndex;
         private int cooldownMonths = 12;
         private readonly int[] chances = new int[RandomEventDefinitions.All.Length];
@@ -53,6 +56,12 @@ namespace RandomEvents
         public string SeparateIntervalsHelpText => SerpLocalization.Get("RandomEvents.SeparateIntervalsHelp");
         public string PositiveIntervalText => SerpLocalization.Get("RandomEvents.PositiveInterval");
         public string NegativeIntervalText => SerpLocalization.Get("RandomEvents.NegativeInterval");
+        public string StartDelayText => SerpLocalization.Get("RandomEvents.StartDelay");
+        public string PositiveStartDelayText => SerpLocalization.Get("RandomEvents.PositiveStartDelay");
+        public string NegativeStartDelayText => SerpLocalization.Get("RandomEvents.NegativeStartDelay");
+        public string StartDelayHelpText => SerpLocalization.Get("RandomEvents.StartDelayHelp");
+        public string PositiveStartDelayHelpText => SerpLocalization.Get("RandomEvents.PositiveStartDelayScope") + " " + StartDelayHelpText;
+        public string NegativeStartDelayHelpText => SerpLocalization.Get("RandomEvents.NegativeStartDelayScope") + " " + StartDelayHelpText;
         public string EventLimitText => SerpLocalization.Get("RandomEvents.EventLimit");
         public string LimitAllText => SerpLocalization.Get("RandomEvents.LimitAll");
         public string LimitNegativeText => SerpLocalization.Get("RandomEvents.LimitNegative");
@@ -107,6 +116,9 @@ namespace RandomEvents
         public string IntervalMonthsValueText { get => FormatLocalizedValue("RandomEvents.MonthsValueFormat", IntervalMonths); set => SetIntValueText(value, parsed => IntervalMonths = parsed, nameof(IntervalMonthsValueText)); }
         public string PositiveIntervalMonthsValueText { get => FormatLocalizedValue("RandomEvents.MonthsValueFormat", PositiveIntervalMonths); set => SetIntValueText(value, parsed => PositiveIntervalMonths = parsed, nameof(PositiveIntervalMonthsValueText)); }
         public string NegativeIntervalMonthsValueText { get => FormatLocalizedValue("RandomEvents.MonthsValueFormat", NegativeIntervalMonths); set => SetIntValueText(value, parsed => NegativeIntervalMonths = parsed, nameof(NegativeIntervalMonthsValueText)); }
+        public string StartDelayMonthsValueText { get => FormatLocalizedValue("RandomEvents.MonthsValueFormat", StartDelayMonths); set => SetIntValueText(value, parsed => StartDelayMonths = parsed, nameof(StartDelayMonthsValueText)); }
+        public string PositiveStartDelayMonthsValueText { get => FormatLocalizedValue("RandomEvents.MonthsValueFormat", PositiveStartDelayMonths); set => SetIntValueText(value, parsed => PositiveStartDelayMonths = parsed, nameof(PositiveStartDelayMonthsValueText)); }
+        public string NegativeStartDelayMonthsValueText { get => FormatLocalizedValue("RandomEvents.MonthsValueFormat", NegativeStartDelayMonths); set => SetIntValueText(value, parsed => NegativeStartDelayMonths = parsed, nameof(NegativeStartDelayMonthsValueText)); }
         public string CooldownMonthsValueText { get => FormatLocalizedValue("RandomEvents.MonthsValueFormat", CooldownMonths); set => SetIntValueText(value, parsed => CooldownMonths = parsed, nameof(CooldownMonthsValueText)); }
         public string FairChanceValueText { get => FormatPercent(FairChance); set => SetIntValueText(value, parsed => FairChance = parsed, nameof(FairChanceValueText)); }
         public string PlagueChanceValueText { get => FormatPercent(PlagueChance); set => SetIntValueText(value, parsed => PlagueChance = parsed, nameof(PlagueChanceValueText)); }
@@ -141,6 +153,9 @@ namespace RandomEvents
         [SyncHostOnly] public bool SeparateIntervals { get => separateIntervals; set => Set(ref separateIntervals, value, nameof(SeparateIntervals)); }
         [SyncHostOnly] public int PositiveIntervalMonths { get => positiveIntervalMonths; set => SetClamped(ref positiveIntervalMonths, value, 1, 90, nameof(PositiveIntervalMonths)); }
         [SyncHostOnly] public int NegativeIntervalMonths { get => negativeIntervalMonths; set => SetClamped(ref negativeIntervalMonths, value, 1, 90, nameof(NegativeIntervalMonths)); }
+        [SyncHostOnly] public int StartDelayMonths { get => startDelayMonths; set => SetClamped(ref startDelayMonths, value, 0, RandomEventsSchedule.MaximumStartDelay, nameof(StartDelayMonths)); }
+        [SyncHostOnly] public int PositiveStartDelayMonths { get => positiveStartDelayMonths; set => SetClamped(ref positiveStartDelayMonths, value, 0, RandomEventsSchedule.MaximumStartDelay, nameof(PositiveStartDelayMonths)); }
+        [SyncHostOnly] public int NegativeStartDelayMonths { get => negativeStartDelayMonths; set => SetClamped(ref negativeStartDelayMonths, value, 0, RandomEventsSchedule.MaximumStartDelay, nameof(NegativeStartDelayMonths)); }
         [SyncHostOnly] public int EventLimitModeIndex
         {
             get => eventLimitModeIndex;
@@ -158,6 +173,9 @@ namespace RandomEvents
             AddMissingDefault(snapshot, nameof(SeparateIntervals), false);
             AddMissingDefault(snapshot, nameof(PositiveIntervalMonths), DefaultInterval);
             AddMissingDefault(snapshot, nameof(NegativeIntervalMonths), DefaultNegativeInterval);
+            AddMissingDefault(snapshot, nameof(StartDelayMonths), 0);
+            AddMissingDefault(snapshot, nameof(PositiveStartDelayMonths), 0);
+            AddMissingDefault(snapshot, nameof(NegativeStartDelayMonths), 0);
             AddMissingDefault(snapshot, nameof(EventLimitModeIndex), (int)RandomEventLimitMode.None);
             return snapshot;
         }
@@ -254,6 +272,9 @@ namespace RandomEvents
             SeparateIntervals = false;
             PositiveIntervalMonths = DefaultInterval;
             NegativeIntervalMonths = DefaultNegativeInterval;
+            StartDelayMonths = 0;
+            PositiveStartDelayMonths = 0;
+            NegativeStartDelayMonths = 0;
             EventLimitModeIndex = (int)RandomEventLimitMode.None;
             CooldownMonths = 12;
             MultiplayerEventModeIndex = (int)MultiplayerEventMode.SharedEvents;
@@ -370,6 +391,9 @@ namespace RandomEvents
                 case nameof(IntervalMonths): return nameof(IntervalMonthsValueText);
                 case nameof(PositiveIntervalMonths): return nameof(PositiveIntervalMonthsValueText);
                 case nameof(NegativeIntervalMonths): return nameof(NegativeIntervalMonthsValueText);
+                case nameof(StartDelayMonths): return nameof(StartDelayMonthsValueText);
+                case nameof(PositiveStartDelayMonths): return nameof(PositiveStartDelayMonthsValueText);
+                case nameof(NegativeStartDelayMonths): return nameof(NegativeStartDelayMonthsValueText);
                 case nameof(CooldownMonths): return nameof(CooldownMonthsValueText);
                 case nameof(PlagueMin): return nameof(PlagueMinValueText);
                 case nameof(PlagueMax): return nameof(PlagueMaxValueText);

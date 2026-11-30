@@ -459,6 +459,7 @@ foreach ($entry in $settings.GetEnumerator()) {
     if ($entry.Key -eq 'RandomEvents') {
         foreach ($requiredValueBinding in @(
             'IntervalMonthsValueText', 'PositiveIntervalMonthsValueText', 'NegativeIntervalMonthsValueText', 'CooldownMonthsValueText',
+            'StartDelayMonthsValueText', 'PositiveStartDelayMonthsValueText', 'NegativeStartDelayMonthsValueText',
             'FairChanceValueText', 'FireChanceValueText',
             'LionMinValueText', 'BanditMinValueText', 'ArcherMinValueText', 'TheftMinValueText')) {
             if (-not $text.Contains($requiredValueBinding)) {

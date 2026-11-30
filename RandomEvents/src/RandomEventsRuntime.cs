@@ -33,7 +33,7 @@ namespace RandomEvents
         private const int ScaledStrengthMonthsPerPeriod = 3;
         private static int EventKindCount => RandomEventDefinitions.All.Length;
         private const int BanditGroupActivationDelayTicks = 20;
-        private const int ChoreProtocolVersion = 2;
+        private const int ChoreProtocolVersion = 3;
         private const int MultiplayerStartupDelayMilliseconds = 5000;
         private const int MultiplayerStartupMinimumTicks = 30;
         private const int PeaceTimeActiveFlagRva = 0x38722DC;
@@ -530,17 +530,18 @@ namespace RandomEvents
 
             // The native calendar has no elapsed-month counter, so persist this absolute baseline with the map.
             int startAbsoluteMonth = GetCurrentAbsoluteMonth();
+            RandomEventsSchedule schedule = configuration.ScheduleForStart(startState.IsLoadedSave);
             var result = new RandomEventsRuntimeState
             {
                 PrngState0 = BitConverter.ToUInt64(seed, 0),
                 PrngState1 = BitConverter.ToUInt64(seed, 8),
-                NextDueAbsoluteMonth = configuration.Schedule.NextAfter(startAbsoluteMonth, startAbsoluteMonth),
+                NextDueAbsoluteMonth = schedule.FirstDue(startAbsoluteMonth),
                 StartAbsoluteMonth = startAbsoluteMonth,
                 SharedCooldownUntilAbsoluteMonths = new int[EventKindCount],
                 IndividualCooldownUntilAbsoluteMonths = new int[(GamePlayerManagerAPI.MAX_PLAYERS + 1) * EventKindCount],
                 SignpostsInitialized = !RandomEventDefinitions.RequiresSignposts(configuration.Chances)
             };
-            configuration.ApplyTo(result);
+            configuration.ApplyTo(result, schedule);
             return result;
         }
 
@@ -559,6 +560,9 @@ namespace RandomEvents
                 Enabled = Shared.GameplayModActivationGate.IsEnabled(settings.EnableMod),
                 Schedule = new RandomEventsSchedule(settings.IntervalMonths, settings.SeparateIntervals,
                     settings.PositiveIntervalMonths, settings.NegativeIntervalMonths),
+                StartDelayMonths = settings.StartDelayMonths,
+                PositiveStartDelayMonths = settings.PositiveStartDelayMonths,
+                NegativeStartDelayMonths = settings.NegativeStartDelayMonths,
                 LimitMode = (RandomEventLimitMode)settings.EventLimitModeIndex,
                 CooldownMonths = Math.Max(0, Math.Min(90, settings.CooldownMonths)),
                 MultiplayerMode = Math.Max(0, Math.Min(1, settings.MultiplayerEventModeIndex)),
@@ -693,6 +697,8 @@ namespace RandomEvents
                     ConfigurationDigest = (byte[])state.ConfigurationDigest.Clone(),
                     PrngState0 = state.PrngState0, PrngState1 = state.PrngState1,
                     NextDueAbsoluteMonth = state.NextDueAbsoluteMonth, StartAbsoluteMonth = state.StartAbsoluteMonth,
+                    PositiveStartDelayMonths = state.Schedule.PositiveStartDelay,
+                    NegativeStartDelayMonths = state.Schedule.NegativeStartDelay,
                     CooldownEncoding = (int)cooldown.Encoding, CooldownData = (int[])cooldown.Data.Clone()
                 };
                 byte[] body = RandomEventsDiagnostics.SerializeAndVerify(packet);
@@ -934,11 +940,21 @@ namespace RandomEvents
             RandomEventsConfigurationSnapshot configuration = CaptureConfiguration();
             byte[] localConfigurationDigest = configuration.GetDigest();
             if (packet == null || packet.OperationId <= 0 || (packet.PrngState0 | packet.PrngState1) == 0 ||
-                !configuration.Schedule.IsScheduledMonth(packet.StartAbsoluteMonth, packet.NextDueAbsoluteMonth) ||
+                !RandomEventsSchedule.IsValidStartDelay(packet.PositiveStartDelayMonths) ||
+                !RandomEventsSchedule.IsValidStartDelay(packet.NegativeStartDelayMonths) ||
                 !RandomEventsDiagnostics.BytesEqual(packet.ConfigurationDigest, localConfigurationDigest))
             {
                 mapActive = false;
                 LogError($"Random Events rejected initialization: operationId={packet?.OperationId}, hostConfigurationDigest={RandomEventsDiagnostics.ToHex(packet?.ConfigurationDigest)}, localConfigurationDigest={RandomEventsDiagnostics.ToHex(localConfigurationDigest)}.");
+                return;
+            }
+
+            RandomEventsSchedule schedule = configuration.Schedule.WithStartDelays(
+                packet.PositiveStartDelayMonths, packet.NegativeStartDelayMonths);
+            if (!schedule.IsScheduledMonth(packet.StartAbsoluteMonth, packet.NextDueAbsoluteMonth))
+            {
+                mapActive = false;
+                LogError($"Random Events rejected an initialization date outside the event schedule: operationId={packet.OperationId}.");
                 return;
             }
 
@@ -973,7 +989,7 @@ namespace RandomEvents
                     SignpostsInitialized = !RandomEventDefinitions.RequiresSignposts(configuration.Chances),
                     SignpostBuildingIds = new[] { -1, -1, -1, -1 }
                 };
-                configuration.ApplyTo(state);
+                configuration.ApplyTo(state, schedule);
             }
             mapActive = state.EffectiveEnabled;
             isRealMultiplayer = true;
@@ -1411,7 +1427,9 @@ namespace RandomEvents
                 return false;
             }
 
-            int nextDue = configuration.Schedule.ResumeAt(loaded.StartAbsoluteMonth, loaded.NextDueAbsoluteMonth, currentAbsoluteMonth);
+            RandomEventsSchedule schedule = configuration.Schedule.WithStartDelays(
+                loaded.PositiveStartDelayMonths, loaded.NegativeStartDelayMonths);
+            int nextDue = schedule.ResumeAt(loaded.StartAbsoluteMonth, loaded.NextDueAbsoluteMonth, currentAbsoluteMonth);
             restored = new RandomEventsRuntimeState
             {
                 PrngState0 = loaded.PrngState0, PrngState1 = loaded.PrngState1,
@@ -1425,7 +1443,7 @@ namespace RandomEvents
                 SignpostsInitialized = loaded.SignpostsInitialized,
                 SignpostBuildingIds = (int[])loaded.SignpostBuildingIds.Clone()
             };
-            configuration.ApplyTo(restored);
+            configuration.ApplyTo(restored, schedule);
             // Current settings can be selected when loading. A prepared batch belongs to its
             // original month and can only be replayed if it fits the effective settings.
             if (restored.BatchPrepared && !RandomEventsBatchValidator.CanRestorePreparedBatch(restored, loaded.NextDueAbsoluteMonth))
@@ -1442,6 +1460,8 @@ namespace RandomEvents
         {
             PrngState0 = source.PrngState0, PrngState1 = source.PrngState1,
             NextDueAbsoluteMonth = source.NextDueAbsoluteMonth, StartAbsoluteMonth = source.StartAbsoluteMonth,
+            PositiveStartDelayMonths = source.Schedule.PositiveStartDelay,
+            NegativeStartDelayMonths = source.Schedule.NegativeStartDelay,
             SharedCooldownUntilAbsoluteMonths = (int[])source.SharedCooldownUntilAbsoluteMonths.Clone(),
             IndividualCooldownUntilAbsoluteMonths = (int[])source.IndividualCooldownUntilAbsoluteMonths.Clone(),
             BatchPrepared = source.BatchPrepared,

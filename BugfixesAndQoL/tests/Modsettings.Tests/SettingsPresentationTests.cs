@@ -252,6 +252,23 @@ internal static partial class Program
             marketRow.ParentNode.Attributes?["Visibility"]?.Value == "{Binding SettingsPresentation.HostAi.FixesVisibility}" &&
             SearchAttribute(marketRow, "Key") == "bugfixes.enable-ai-market-overbuy-fix",
             "AI overbuy correction is discoverable as a recommended AI fix");
+        const string raidTunnelersOption = "EnableAiRaidTunnelers";
+        object raidTunnelersFix = options.Single(o => (string)Get(o, "PropertyName") == raidTunnelersOption);
+        var raidTunnelersEditor = editors.Single(e => e.Property == raidTunnelersOption);
+        XmlNode raidTunnelersRow = Ancestors(raidTunnelersEditor.Node).First(a => SearchAttribute(a, "Key") != null);
+        Check(Get(raidTunnelersFix, "Category").ToString() == "Fixes" && (string)Get(raidTunnelersFix, "Symbol") == "★" &&
+            raidTunnelersRow.ParentNode.Attributes?["Visibility"]?.Value == "{Binding SettingsPresentation.HostAi.FixesVisibility}" &&
+            SearchAttribute(raidTunnelersRow, "Key") == "bugfixes.enable-ai-raid-tunnelers" &&
+            raidTunnelersEditor.Node.SelectSingleNode("ancestor::*[@IsEnabled='{Binding CanEditHostSettings}']") != null,
+            "AI raid tunnelers are a recommended host AI fix with a unique search identity");
+        PropertyInfo raidTunnelersProperty = modelType.GetProperty(raidTunnelersOption);
+        Check(raidTunnelersProperty.GetCustomAttributesData().Any(a => a.AttributeType.Name == "SyncHostOnlyAttribute"),
+            "AI raid tunnelers are host synchronized");
+        var raidTunnelersReset = Instructions(modelType.GetMethod("ResetToDefault", All));
+        Check(raidTunnelersReset.Select((instruction, index) => new { instruction, index }).Any(item =>
+            Equals(item.instruction.Item2, raidTunnelersProperty.GetSetMethod()) && item.index > 0 &&
+            raidTunnelersReset[item.index - 1].Item1 == OpCodes.Ldc_I4_1),
+            "compiled reset enables AI raid tunnelers through the synchronized setter");
         const string outpostOption = "EnableAiOutpostRetargetFix";
         object outpostFix = options.Single(o => (string)Get(o, "PropertyName") == outpostOption);
         var outpostEditor = editors.Single(e => e.Property == outpostOption);

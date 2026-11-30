@@ -135,3 +135,28 @@ Confirmed machine behavior: command 9 in 0x11E960 writes the stored building ide
 The 2026-10-19 00:16:09.435 warning reports session 1, tick 3013, tribe 4314/1082933, target 108/253223, freshness=searchCompletionNotObserved, validation=notEvaluatedWithoutFreshness and vanillaPreserved=true. It establishes that no completion was associated with this command frame. The log does not retain the command-time unit eligibility or branch state, so the exact bypass or other cause of the missing observation cannot be determined retrospectively. It does not establish an unreachable target or a defect in the observer. Classification remains Unknown and no speculative retry is added.
 
 The current LogRepeated helper ignored its warning argument and always emitted a warning, including this caller's explicit false argument. The correction routes false through the existing opt-in Debug path and true through the existing runtime-health warning path. Per-reason/session suppression, search association, classifier, native hooks and all gameplay decisions remain unchanged. Regression tests reproduce the previous incorrect severity and cover Debug without MOD_FAILURE, diagnostics without a Debug listener, repetition bounds and a fresh session. Synthetic checks do not establish new in-game or multiplayer coverage.
+
+## 2026-11-30: Tunneler raid admission and building attack
+
+Verified against the installed FBCB9319…31E2 image. The army recruiter 0x40740
+accepts AIC harassment type 5 through 0x1819D0. The unit enters the type-specific
+recruit group via 0x117000. Classifier 0x292F0 writes unit role 2, then calls
+0x2B780. Its table at 0x2CEF80 compares the current and pending type, has 28 rows
+and contains no type 5. A miss returns 0 without membership assignment. The raid
+controller 0x3E200 enumerates slots 180–185 and therefore cannot command the
+stranded recruit group. Swordsmen map to slot 184.
+
+For ordinary command 9, both native type dispatch tables at 0x121FD0 and
+0x122060 route type 5 to the same destinations (0x11FEAC and 0x1200A8) as
+spearmen and swordsmen. With a valid approach, 0x1201F4 publishes the movement
+and target and enters 0x65. Tunneler update 0x12E400 can then use state 0x6B
+and 0x7EB00 for above-ground building damage. The separate siege controller
+0x2B340 dispatches slot 14 into the tunnel job. Explicit command 21 uses the
+tunnel pipeline; it is distinct from ordinary command 9.
+
+On route failure 0x196280 can call 0x199CD0. With a structure tile and positive
+exit predicate 0xE9D90, 0x199D2A..0x199D3D writes zero to unit +0x986 and
+state 0x6E to unit +0x918 (manager-row offsets). 0x6E runs tunnel completion
+logic for type 5, potentially ending the unit after its counter advances.
+The writes do not themselves create a new entrance. The normal building damage,
+explicit tunnel command and structural-failure transition are distinct branches.

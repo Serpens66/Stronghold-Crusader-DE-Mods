@@ -1,4 +1,5 @@
 using APIShared.ModSettings;
+using APIShared.Units.AiMilitary;
 // Feature: Plugin bootstrap for the Bugfixes and QoL mod.
 using BepInEx;
 using BepInEx.Bootstrap;
@@ -12,7 +13,7 @@ using System.Reflection;
 namespace BugfixesAndQoL
 {
     [BepInDependency(ScriptExtenderGuid, "2.14.4")]
-    [BepInDependency(ApiSharedGuid, "0.79.4")]
+    [BepInDependency(ApiSharedGuid, "0.79.5")]
     [BepInDependency("ActiveAIVDetector_Serp", BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency("ExtraFeatures_Serp", BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(LegacySomeSettingsGuid, BepInDependency.DependencyFlags.SoftDependency)]
@@ -106,6 +107,7 @@ namespace BugfixesAndQoL
                 SteamInviteBlacklistStore.GetDefaultPath(), SteamInviteBlacklistStore.GetLegacyPath(),
                 message => Shared.DebugLogHelper.LogWarningLimited(Logger, "invite-blacklist-storage", message));
             Settings = new BugfixesAndQoLViewModel(legacySomeSettingsLoaded, steamInviteBlacklist, Logger);
+            RegisterRaidTunnelers(Settings, Logger);
             Multiplayer.SaveLoading.IngameSaveLoadFeature.InitializeEarly(Logger, Settings);
             try { wallDeposits = new WallDeposits.DepositRestorationRuntime(Settings, Logger); }
             catch (Exception ex)
@@ -160,6 +162,13 @@ namespace BugfixesAndQoL
             }
             runtime = new BugfixesAndQoLRuntime(Logger, Settings);
             CrusaderLibrary.Instance.LibraryLoaded += OnCrusaderLibraryLoaded;
+        }
+
+        private static void RegisterRaidTunnelers(BugfixesAndQoLViewModel settings, BepInEx.Logging.ManualLogSource log)
+        {
+            if (!AiRaidAdmission.TryRegister(PluginGuid, "raid-tunnelers", SHCDESE.Interop.eChimps.CHIMP_TYPE_TUNNELER,
+                    AiRaidProfile.Melee, () => settings.EnableMod && settings.EnableAiRaidTunnelers, out string reason))
+                Shared.DebugLogHelper.LogError(log, "AI raid tunneler registration failed: " + reason);
         }
 
         // Optional integration for CastlePlanner's file-free built-in AIV preview.

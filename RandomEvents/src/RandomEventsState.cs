@@ -8,6 +8,9 @@ namespace RandomEvents
     {
         public bool Enabled;
         public RandomEventsSchedule Schedule;
+        public int StartDelayMonths;
+        public int PositiveStartDelayMonths;
+        public int NegativeStartDelayMonths;
         public RandomEventLimitMode LimitMode;
         public int CooldownMonths;
         public int MultiplayerMode;
@@ -27,6 +30,9 @@ namespace RandomEvents
                 writer.Write(Schedule.SeparateIntervals);
                 writer.Write(Schedule.PositiveMonths);
                 writer.Write(Schedule.NegativeMonths);
+                writer.Write(StartDelayMonths);
+                writer.Write(PositiveStartDelayMonths);
+                writer.Write(NegativeStartDelayMonths);
                 writer.Write((int)LimitMode);
                 writer.Write(CooldownMonths);
                 writer.Write(MultiplayerMode);
@@ -39,10 +45,18 @@ namespace RandomEvents
             }
         }
 
-        public void ApplyTo(RandomEventsRuntimeState state)
+        internal RandomEventsSchedule ScheduleForStart(bool isLoadedSave)
+        {
+            if (isLoadedSave) return Schedule;
+            return Schedule.SeparateIntervals
+                ? Schedule.WithStartDelays(PositiveStartDelayMonths, NegativeStartDelayMonths)
+                : Schedule.WithStartDelays(StartDelayMonths, StartDelayMonths);
+        }
+
+        public void ApplyTo(RandomEventsRuntimeState state, RandomEventsSchedule? appliedSchedule = null)
         {
             state.EffectiveEnabled = Enabled;
-            state.Schedule = Schedule;
+            state.Schedule = appliedSchedule ?? Schedule;
             state.LimitMode = LimitMode;
             state.CooldownMonths = CooldownMonths;
             state.MultiplayerMode = MultiplayerMode;

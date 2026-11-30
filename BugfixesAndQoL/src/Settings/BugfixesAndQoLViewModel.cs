@@ -95,6 +95,7 @@ namespace BugfixesAndQoL
         private bool enableAiDefensePatrolFix = true;
         private bool enableAiOutpostRetargetFix = true;
         private bool enableAiRaidRetargetFix = true;
+        private bool enableAiRaidTunnelers = true;
         private bool enableMoatTerrainRestoration = true;
         private bool enableWallDepositRestoration = true;
         private bool alignExistingCrenelsInEditor;
@@ -475,6 +476,8 @@ namespace BugfixesAndQoL
         public string EnableAiSellThresholdFixText => SerpLocalization.Get("BugfixesAndQoL.EnableAiSellThresholdFix");
         public string EnableAiSellThresholdFixHelpText => SerpLocalization.Get("BugfixesAndQoL.EnableAiSellThresholdFixHelp");
         public string EnableAiStoneReserveFixHelpText => SerpLocalization.Get(SerpLocalization.EnableAiStoneReserveFixHelp);
+        public string EnableAiRaidTunnelersText => SerpLocalization.Get("BugfixesAndQoL.EnableAiRaidTunnelers");
+        public string EnableAiRaidTunnelersHelpText => SerpLocalization.Get("BugfixesAndQoL.EnableAiRaidTunnelersHelp");
         public string EnableAiRaidRetargetFixText => SerpLocalization.Get("BugfixesAndQoL.EnableAiRaidRetargetFix");
         public string EnableAiRaidRetargetFixHelpText => SerpLocalization.Get("BugfixesAndQoL.EnableAiRaidRetargetFixHelp");
         public string EnableAiDefensePatrolFixText => SerpLocalization.Get("BugfixesAndQoL.EnableAiDefensePatrolFix");
@@ -1263,6 +1266,13 @@ namespace BugfixesAndQoL
         }
 
         [SyncHostOnly]
+        public bool EnableAiRaidTunnelers
+        {
+            get => enableAiRaidTunnelers;
+            set => SetSetting(ref enableAiRaidTunnelers, value, nameof(EnableAiRaidTunnelers));
+        }
+
+        [SyncHostOnly]
         public bool EnableAiRaidRetargetFix
         {
             get => enableAiRaidRetargetFix;
@@ -1820,6 +1830,7 @@ namespace BugfixesAndQoL
                 EnableAiDefensePatrolFix = true;
                 EnableAiOutpostRetargetFix = true;
                 EnableAiRaidRetargetFix = true;
+                EnableAiRaidTunnelers = true;
                 EnableMoatTerrainRestoration = true;
                 EnableWallDepositRestoration = true;
                 EnableCrenelCheckerboard = true;

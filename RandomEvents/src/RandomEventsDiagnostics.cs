@@ -30,7 +30,8 @@ namespace RandomEvents
             {
                 ProtocolVersion = protocolVersion, OperationId = 1, ConfigurationDigest = digest,
                 PrngState0 = 0x0123456789ABCDEFUL, PrngState1 = 0xFEDCBA9876543210UL,
-                NextDueAbsoluteMonth = 12346, StartAbsoluteMonth = 12345,
+                NextDueAbsoluteMonth = 12436, StartAbsoluteMonth = 12345,
+                PositiveStartDelayMonths = 90, NegativeStartDelayMonths = 90,
                 CooldownEncoding = (int)RandomEventsCooldownEncoding.None
             };
             var shared = CloneInitialization(initialization);
@@ -212,6 +213,7 @@ namespace RandomEvents
                 WriteByteArray(writer, state.ConfigurationDigest);
                 writer.Write(state.PrngState0); writer.Write(state.PrngState1);
                 writer.Write(state.NextDueAbsoluteMonth); writer.Write(state.StartAbsoluteMonth);
+                writer.Write(state.Schedule.PositiveStartDelay); writer.Write(state.Schedule.NegativeStartDelay);
                 WriteIntArray(writer, state.SharedCooldownUntilAbsoluteMonths);
                 WriteIntArray(writer, state.IndividualCooldownUntilAbsoluteMonths);
                 writer.Write(state.BatchPrepared);
@@ -281,6 +283,7 @@ namespace RandomEvents
             a != null && b != null && a.ProtocolVersion == b.ProtocolVersion && a.OperationId == b.OperationId &&
             BytesEqual(a.ConfigurationDigest, b.ConfigurationDigest) && a.PrngState0 == b.PrngState0 && a.PrngState1 == b.PrngState1 &&
             a.NextDueAbsoluteMonth == b.NextDueAbsoluteMonth && a.StartAbsoluteMonth == b.StartAbsoluteMonth &&
+            a.PositiveStartDelayMonths == b.PositiveStartDelayMonths && a.NegativeStartDelayMonths == b.NegativeStartDelayMonths &&
             a.CooldownEncoding == b.CooldownEncoding && ArraysEqual(a.CooldownData, b.CooldownData);
         private static bool SameBatch(RandomEventsBatchChorePacket a, RandomEventsBatchChorePacket b) =>
             a != null && b != null && a.ProtocolVersion == b.ProtocolVersion && a.OperationId == b.OperationId &&
@@ -291,7 +294,8 @@ namespace RandomEvents
         {
             ProtocolVersion = value.ProtocolVersion, OperationId = value.OperationId, ConfigurationDigest = (byte[])value.ConfigurationDigest.Clone(),
             PrngState0 = value.PrngState0, PrngState1 = value.PrngState1, NextDueAbsoluteMonth = value.NextDueAbsoluteMonth,
-            StartAbsoluteMonth = value.StartAbsoluteMonth, CooldownEncoding = value.CooldownEncoding, CooldownData = (int[])value.CooldownData.Clone()
+            StartAbsoluteMonth = value.StartAbsoluteMonth, CooldownEncoding = value.CooldownEncoding, CooldownData = (int[])value.CooldownData.Clone(),
+            PositiveStartDelayMonths = value.PositiveStartDelayMonths, NegativeStartDelayMonths = value.NegativeStartDelayMonths
         };
         private static void AddResult(string name, byte[] body, ICollection<string> results)
         {

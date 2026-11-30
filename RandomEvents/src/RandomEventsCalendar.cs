@@ -20,18 +20,35 @@ namespace RandomEvents
 
     internal readonly struct RandomEventsSchedule
     {
-        internal RandomEventsSchedule(int intervalMonths, bool separateIntervals, int positiveMonths, int negativeMonths)
+        internal const int MaximumStartDelay = 90;
+        internal const int MaximumInterval = 90;
+
+        internal RandomEventsSchedule(int intervalMonths, bool separateIntervals, int positiveMonths, int negativeMonths,
+            int positiveStartDelay = 0, int negativeStartDelay = 0)
         {
             IntervalMonths = intervalMonths;
             SeparateIntervals = separateIntervals;
             PositiveMonths = positiveMonths;
             NegativeMonths = negativeMonths;
+            PositiveStartDelay = positiveStartDelay;
+            NegativeStartDelay = negativeStartDelay;
         }
 
         internal int IntervalMonths { get; }
         internal bool SeparateIntervals { get; }
         internal int PositiveMonths { get; }
         internal int NegativeMonths { get; }
+        internal int PositiveStartDelay { get; }
+        internal int NegativeStartDelay { get; }
+
+        internal static bool IsValidStartDelay(int value) => value >= 0 && value <= MaximumStartDelay;
+
+        internal RandomEventsSchedule WithStartDelays(int positive, int negative) =>
+            new RandomEventsSchedule(IntervalMonths, SeparateIntervals, PositiveMonths, NegativeMonths, positive, negative);
+
+        internal int FirstDue(int start) => SeparateIntervals
+            ? NextAfter(start, start)
+            : checked(start + PositiveStartDelay + IntervalMonths);
 
         internal int NextAfter(int start, int month)
         {
@@ -39,15 +56,28 @@ namespace RandomEvents
                 return checked(month + IntervalMonths);
 
             int elapsed = Math.Max(0, month - start);
-            int delay = Math.Min(PositiveMonths - elapsed % PositiveMonths, NegativeMonths - elapsed % NegativeMonths);
-            return checked(start + elapsed + delay);
+            long next = Math.Min(NextElapsed(elapsed, PositiveStartDelay, PositiveMonths),
+                NextElapsed(elapsed, NegativeStartDelay, NegativeMonths));
+            return checked((int)(start + next));
         }
 
-        internal bool IsDue(bool positive, int start, int month) =>
-            !SeparateIntervals || (month > start && (month - start) % (positive ? PositiveMonths : NegativeMonths) == 0);
+        private static long NextElapsed(int elapsed, int delay, int interval)
+        {
+            int sinceDelay = Math.Max(0, elapsed - delay);
+            return (long)delay + sinceDelay + interval - sinceDelay % interval;
+        }
+
+        internal bool IsDue(bool positive, int start, int month)
+        {
+            if (!SeparateIntervals) return true;
+            int interval = positive ? PositiveMonths : NegativeMonths;
+            long sinceDelay = (long)month - start - (positive ? PositiveStartDelay : NegativeStartDelay);
+            return sinceDelay >= interval && sinceDelay % interval == 0;
+        }
 
         internal bool IsScheduledMonth(int start, int month) =>
-            start >= 0 && (SeparateIntervals ? IsDue(true, start, month) || IsDue(false, start, month) : month >= start);
+            start >= 0 && (SeparateIntervals ? IsDue(true, start, month) || IsDue(false, start, month)
+                : (long)month - start > Math.Min(PositiveStartDelay, NegativeStartDelay));
 
         internal int ResumeAt(int start, int savedDue, int currentMonth)
         {

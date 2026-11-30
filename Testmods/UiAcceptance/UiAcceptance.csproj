@@ -22,6 +22,10 @@
     <Reference Include="APIShared"><HintPath>$(ApiSharedDir)/APIShared.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="System.Memory"><HintPath>$(ExtenderDir)/System.Memory.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="RedBird.Core"><HintPath>$(ExtenderDir)/RedBird.Core.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Iced"><HintPath>$(ExtenderDir)/Iced.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="RedBird.Abstractions"><HintPath>$(ExtenderDir)/RedBird.Abstractions.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="RedBird.X64"><HintPath>$(ExtenderDir)/RedBird.X64.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="RedBird.Backends.NativeX64"><HintPath>$(ExtenderDir)/RedBird.Backends.NativeX64.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="SHCDESE"><HintPath>$(ExtenderDir)/SHCDESE.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="R3"><HintPath>$(ExtenderDir)/R3.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityEngine"><HintPath>$(ManagedDir)/UnityEngine.dll</HintPath><Private>false</Private></Reference>
@@ -36,6 +40,12 @@
     <Compile Include="src/**/*.cs" />
     <Compile Include="Properties/AssemblyInfo.cs" />
     <Compile Include="../../Shared/Runtime/Persistence/DependencyFreeJson.cs"><Link>Shared/Runtime/Persistence/DependencyFreeJson.cs</Link></Compile>
+    <Compile Include="../../Shared/Runtime/Native/AuditedEntryDetour.cs"><Link>Shared/Runtime/Native/AuditedEntryDetour.cs</Link></Compile>
+    <Compile Include="../../Shared/Runtime/Native/NativePatchGuard.cs"><Link>Shared/Runtime/Native/NativePatchGuard.cs</Link></Compile>
+    <Compile Include="../../Shared/Runtime/Native/CommittedMemory.cs"><Link>Shared/Runtime/Native/CommittedMemory.cs</Link></Compile>
+    <Compile Include="../../Shared/Runtime/Diagnostics/DebugLogHelper.cs"><Link>Shared/Runtime/Diagnostics/DebugLogHelper.cs</Link></Compile>
+    <Compile Include="../../Shared/Runtime/Diagnostics/CrashBreadcrumbDiagnostics.cs"><Link>Shared/Runtime/Diagnostics/CrashBreadcrumbDiagnostics.cs</Link></Compile>
+    <Compile Include="../../Shared/Runtime/Diagnostics/CrashBreadcrumbRecorder.cs"><Link>Shared/Runtime/Diagnostics/CrashBreadcrumbRecorder.cs</Link></Compile>
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)/Microsoft.CSharp.targets" />
 </Project>

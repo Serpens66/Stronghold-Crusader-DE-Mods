@@ -1,6 +1,7 @@
 using MessagePack;
 using MessagePack.Formatters;
 using System;
+using System.IO;
 
 namespace RandomEvents
 {
@@ -8,7 +9,8 @@ namespace RandomEvents
     [MessagePackFormatter(typeof(RandomEventsSaveStateFormatter))]
     public sealed class RandomEventsSaveState
     {
-        public const int CurrentSchemaVersion = 1;
+        internal const int LegacySchemaVersion = 1;
+        public const int CurrentSchemaVersion = 2;
         [Key(0)] public int SchemaVersion = CurrentSchemaVersion;
         [Key(1)] public ulong PrngState0;
         [Key(2)] public ulong PrngState1;
@@ -22,16 +24,22 @@ namespace RandomEvents
         [Key(10)] public int[] PreparedDirectTargetPlayerIds = Array.Empty<int>();
         [Key(11)] public bool SignpostsInitialized;
         [Key(12)] public int[] SignpostBuildingIds = new[] { -1, -1, -1, -1 };
+        [Key(13)] public int PositiveStartDelayMonths;
+        [Key(14)] public int NegativeStartDelayMonths;
     }
 
     public sealed class RandomEventsSaveStateFormatter : IMessagePackFormatter<RandomEventsSaveState>
     {
-        private const int FieldCount = 13;
+        private const int LegacyFieldCount = 13;
+        private const int FieldCount = 15;
 
         public void Serialize(ref MessagePackWriter writer, RandomEventsSaveState value, MessagePackSerializerOptions options)
         {
             if (value == null) { writer.WriteNil(); return; }
-            writer.WriteArrayHeader(FieldCount);
+            bool legacy = value.SchemaVersion == RandomEventsSaveState.LegacySchemaVersion;
+            if (!legacy && value.SchemaVersion != RandomEventsSaveState.CurrentSchemaVersion)
+                throw new InvalidDataException("Unsupported Random Events save schema.");
+            writer.WriteArrayHeader(legacy ? LegacyFieldCount : FieldCount);
             writer.Write(value.SchemaVersion);
             writer.Write(value.PrngState0);
             writer.Write(value.PrngState1);
@@ -45,15 +53,24 @@ namespace RandomEvents
             RandomEventsMessagePack.WriteIntArray(ref writer, value.PreparedDirectTargetPlayerIds);
             writer.Write(value.SignpostsInitialized);
             RandomEventsMessagePack.WriteIntArray(ref writer, value.SignpostBuildingIds);
+            if (!legacy)
+            {
+                writer.Write(value.PositiveStartDelayMonths);
+                writer.Write(value.NegativeStartDelayMonths);
+            }
         }
 
         public RandomEventsSaveState Deserialize(ref MessagePackReader reader, MessagePackSerializerOptions options)
         {
             if (reader.TryReadNil()) return null;
-            RandomEventsMessagePack.RequireFieldCount(ref reader, FieldCount, "save state");
+            int fields = reader.ReadArrayHeader();
+            int schemaVersion = reader.ReadInt32();
+            bool legacy = schemaVersion == RandomEventsSaveState.LegacySchemaVersion;
+            if (legacy ? fields != LegacyFieldCount : schemaVersion != RandomEventsSaveState.CurrentSchemaVersion || fields != FieldCount)
+                throw new InvalidDataException("Unsupported Random Events save schema or field count.");
             return new RandomEventsSaveState
             {
-                SchemaVersion = reader.ReadInt32(),
+                SchemaVersion = schemaVersion,
                 PrngState0 = reader.ReadUInt64(),
                 PrngState1 = reader.ReadUInt64(),
                 NextDueAbsoluteMonth = reader.ReadInt32(),
@@ -65,7 +82,9 @@ namespace RandomEvents
                 PreparedDirectStrengths = RandomEventsMessagePack.ReadIntArray(ref reader, RandomEventsBatchValidator.MaximumActionCount),
                 PreparedDirectTargetPlayerIds = RandomEventsMessagePack.ReadIntArray(ref reader, RandomEventsBatchValidator.MaximumActionCount),
                 SignpostsInitialized = reader.ReadBoolean(),
-                SignpostBuildingIds = RandomEventsMessagePack.ReadIntArray(ref reader, 4)
+                SignpostBuildingIds = RandomEventsMessagePack.ReadIntArray(ref reader, 4),
+                PositiveStartDelayMonths = legacy ? 0 : reader.ReadInt32(),
+                NegativeStartDelayMonths = legacy ? 0 : reader.ReadInt32()
             };
         }
     }
@@ -78,6 +97,7 @@ namespace RandomEvents
         private RandomEventsSaveState loaded;
 
         internal bool MapStartPending { get; private set; }
+        internal bool IsLoadedSave { get; private set; }
         internal bool LoadedStateAvailable => loaded != null;
         internal RandomEventsSaveState LoadedState => loaded;
 
@@ -86,6 +106,7 @@ namespace RandomEvents
         internal void BeginSession(bool isLoadedSave)
         {
             if (!isLoadedSave) loaded = null;
+            IsLoadedSave = isLoadedSave;
             MapStartPending = true;
         }
 
@@ -96,6 +117,7 @@ namespace RandomEvents
         internal void Reset()
         {
             MapStartPending = false;
+            IsLoadedSave = false;
             loaded = null;
         }
     }
@@ -105,7 +127,10 @@ namespace RandomEvents
         internal static string CheckStructure(RandomEventsSaveState value, int eventCount, int playerCount)
         {
             if (value == null) return "missing-payload";
-            if (value.SchemaVersion != RandomEventsSaveState.CurrentSchemaVersion) return "schema-version";
+            if (value.SchemaVersion != RandomEventsSaveState.LegacySchemaVersion &&
+                value.SchemaVersion != RandomEventsSaveState.CurrentSchemaVersion) return "schema-version";
+            if (!RandomEventsSchedule.IsValidStartDelay(value.PositiveStartDelayMonths) ||
+                !RandomEventsSchedule.IsValidStartDelay(value.NegativeStartDelayMonths)) return "start-delay";
             if (value.PreparedDirectKinds == null || value.PreparedDirectStrengths == null ||
                 value.PreparedDirectTargetPlayerIds == null ||
                 value.PreparedDirectKinds.Length != value.PreparedDirectStrengths.Length ||
@@ -123,9 +148,14 @@ namespace RandomEvents
 
         internal static string CheckDate(RandomEventsSaveState value, int currentAbsoluteMonth)
         {
+            long latestDue = Math.Max((long)currentAbsoluteMonth,
+                (long)value.StartAbsoluteMonth + Math.Max(value.PositiveStartDelayMonths, value.NegativeStartDelayMonths))
+                + RandomEventsSchedule.MaximumInterval;
             if (value.StartAbsoluteMonth >= 0 && value.StartAbsoluteMonth <= currentAbsoluteMonth &&
                 value.NextDueAbsoluteMonth >= currentAbsoluteMonth &&
-                value.NextDueAbsoluteMonth <= checked(currentAbsoluteMonth + 90)) return null;
+                (long)value.NextDueAbsoluteMonth - value.StartAbsoluteMonth >
+                    Math.Min(value.PositiveStartDelayMonths, value.NegativeStartDelayMonths) &&
+                value.NextDueAbsoluteMonth <= latestDue) return null;
             return "event-date";
         }
     }

@@ -38,6 +38,7 @@
     {"id":"fixed-classic","do":"AttackHere.Matrix","args":["fixed"],"timeoutMs":45000,"stopOnFail":false},
     {"id":"fixed-right","do":"Relay.Controls","args":["right"],"stopOnFail":true},
     {"id":"fixed-modern","do":"AttackHere.Matrix","args":["fixed"],"timeoutMs":45000,"stopOnFail":false},
+    {"id":"injected-stop","do":"AttackHere.RejectInjectedStop","timeoutMs":5000,"stopOnFail":true},
     {"id":"fixed-restore","do":"Relay.Controls","args":["restore"],"stopOnFail":true},
     {"id":"fixed-back","do":"QuitToMenu","timeoutMs":30000,"stopOnFail":true},
     {"id":"editor","do":"Editor.Start","timeoutMs":90000,"stopOnFail":true},

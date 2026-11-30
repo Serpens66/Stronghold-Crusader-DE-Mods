@@ -88,3 +88,19 @@ AI and resume-state words), unit+98E (public+332, the Miller's storage target fr
 1377C0/138162/138290 path), and the existing public production-building/tile/cargo fields.
 The final diagnostic timeout includes the last observed identity, state, cargo, marker,
 target, stock changes and last capacity snapshot. No production assertion is weakened.
+
+## Attack Here Stop queue observation (2026-11-30)
+
+Reference SHA-256 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`.
+`AttackHereStopQueue` observes `0x23990` (`void(manager, byte opcode)`) at its entry.
+The RedBird Indirect detour displaces two five-byte stack stores and resumes at
+`0x2399A`. For opcode `0x24`, the test reads the staged 32-bit tribe and command
+at `0x86C132C` and `0x86C1330`. The Vanilla Stop branch at `0x905BA` calls
+`0x199B50`, which writes these fields before entering the queue. The runtime test
+also reads the current and saved targeting modes at `0x67E8410` and `0x67E8414`.
+
+On a new native hash, re-audit the entry, ABI, Chore payload fields and targeting
+modes together. The test reports an initialization or integrity failure if its
+contract differs. It checks for zero queued stops on toggle, one on the Stop
+button, and later execution for the same tribe. The injected-stop step must
+reject the extra Stop in the toggle's queue-count assertion.

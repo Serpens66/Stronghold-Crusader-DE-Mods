@@ -20,6 +20,7 @@
       "Version": "1.0.62",
       "Changes": [
         "Added optional separate roll intervals for positive and negative events.",
+        "Added an optional quiet period at the start of a new game. The first roll comes after the delay plus one full interval, with separate delays available for positive and negative events.",
         "Added a one-event limit per roll round for all events or one category. Eligible events are rolled in random order, and individual multiplayer rolls apply the limit per player."
       ]
     },

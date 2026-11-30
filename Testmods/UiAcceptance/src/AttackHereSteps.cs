@@ -18,6 +18,7 @@ namespace UiAcceptance
 {
     internal static unsafe class AttackHereSteps
     {
+        internal const string FixtureStep = "AttackHere.Fixture";
         // FBCB9319 Attack Here audit. Only observe the mode here. The game supplies every transition.
         private const int CommandMode = 0x67E8410, SavedMode = 0x67E8414;
         private const int MoveMode = 1, ArmedMode = 5;
@@ -30,7 +31,9 @@ namespace UiAcceptance
         private static int selected, owner, enemy;
         private static int buildingId, wallTileId;
         private static IDisposable orderObserver;
-        private static readonly List<(TribeAICommand Command, int Target)> Orders = new List<(TribeAICommand, int)>();
+        private static readonly List<(TribeAICommand Command, int Target, int Tribe)> Orders =
+            new List<(TribeAICommand, int, int)>();
+        private static int lastWallTribe = -1;
         // The Extender names 0x23 Unknown35. This is the forced wall order in the Attack Here audit.
         private const TribeAICommand ForcedWallOrder = TribeAICommand.Unknown35;
         private static int hotkeyFrame = -1;
@@ -39,12 +42,15 @@ namespace UiAcceptance
 
         internal static void Register()
         {
-            Runner.Register("AttackHere.Fixture", Fixture);
+            Runner.Register(FixtureStep, Fixture);
             Runner.Register("AttackHere.Matrix", Matrix);
+            Runner.Register("AttackHere.RejectInjectedStop", RejectInjectedStop);
         }
 
         private static IEnumerable<Wait> Fixture(Step step)
         {
+            AttackHereStopQueue.RequireReady();
+            lastWallTribe = -1;
             PrepareFixture();
             yield return new Until("fixture troops, building and wall ready", IsFixtureReady);
             if (orderObserver == null)
@@ -166,18 +172,69 @@ namespace UiAcceptance
                 foreach (var wait in InputSteps.ClickTile(wall.X, wall.Y, !classic)) yield return wait;
                 ExpectMode(fixedMode ? MoveMode : ArmedMode);
                 yield return new Until("accepted wall order", () => SawOrder(ForcedWallOrder, wallTileId));
+                int tribe = lastWallTribe = WallOrderTribe();
 
                 if (fixedMode) Arm();
-                ClearOrders();
-                foreach (var wait in PressHotkey(Enums.KeyFunctions.AttackHere)) yield return wait;
+                foreach (var wait in CheckToggle(tribe, injectStop: false)) yield return wait;
                 ExpectMode(fixedMode ? MoveMode : ArmedMode);
-                Runner.Require(!SawOrder(TribeAICommand.UnitStop), "switching the cursor stopped the unit");
                 if (fixedMode) Arm();
-                MainViewModel.Instance.ButtonUnitStopCommand.Execute(null);
-                yield return new Until("Vanilla stop order", () => SawOrder(TribeAICommand.UnitStop));
+                ClearOrders();
+                int start = AttackHereStopQueue.Begin(tribe);
+                try
+                {
+                    MainViewModel.Instance.ButtonUnitStopCommand.Execute(null);
+                    RequireStopCount("Stop button", AttackHereStopQueue.End(start), 1);
+                }
+                finally { AttackHereStopQueue.Cancel(); }
+                yield return new Until("Vanilla stop executed for the selected tribe",
+                    () => SawOrder(TribeAICommand.UnitStop, tribe: tribe));
                 ExpectMode(fixedMode ? MoveMode : ArmedMode);
             }
         }
+
+        private static IEnumerable<Wait> CheckToggle(int tribe, bool injectStop)
+        {
+            int start = AttackHereStopQueue.Begin(tribe);
+            try
+            {
+                foreach (var wait in PressHotkey(Enums.KeyFunctions.AttackHere)) yield return wait;
+                if (injectStop)
+                {
+                    ExpectMode(MoveMode);
+                    MainViewModel.Instance.ButtonUnitStopCommand.Execute(null);
+                }
+                RequireStopCount("Attack Here toggle", AttackHereStopQueue.End(start), 0);
+            }
+            finally { AttackHereStopQueue.Cancel(); }
+        }
+
+        private static IEnumerable<Wait> RejectInjectedStop(Step step)
+        {
+            Runner.Require(lastWallTribe >= 0 && IsSelected(), "injected stop requires the previous selected tribe");
+            Arm();
+            ExpectMode(ArmedMode);
+            using (var check = CheckToggle(lastWallTribe, injectStop: true).GetEnumerator())
+            {
+                while (true)
+                {
+                    bool pending;
+                    try { pending = check.MoveNext(); }
+                    catch (StepFailure error) when (error.Message == StopCountMessage("Attack Here toggle", 1, 0))
+                    {
+                        AcceptLog.Info("ATTACK_HERE_INJECTED_STOP_REJECTED " + error.Message);
+                        yield break;
+                    }
+                    Runner.Require(pending, "queue assertion passed despite the injected stop");
+                    yield return check.Current;
+                }
+            }
+        }
+
+        private static void RequireStopCount(string action, int actual, int expected) =>
+            Runner.Require(actual == expected, StopCountMessage(action, actual, expected));
+
+        private static string StopCountMessage(string action, int actual, int expected) =>
+            $"{action} queued {actual} stop commands for the selected tribe, expected {expected}";
 
         private static void Arm() => MainViewModel.Instance.ButtonUnitAttackHereCommand.Execute(null);
 
@@ -218,14 +275,20 @@ namespace UiAcceptance
         private static void ObserveOrder(TribeIssueOrderWithTargetEventArgs args)
         {
             if (args.Phase != EventHookPhase.Post) return;
-            lock (Orders) Orders.Add((args.AICommand, args.TargetValue1));
+            lock (Orders) Orders.Add((args.AICommand, args.TargetValue1, args.TribeId));
         }
 
         private static void ClearOrders() { lock (Orders) Orders.Clear(); }
 
-        private static bool SawOrder(TribeAICommand command, int? target = null)
+        private static bool SawOrder(TribeAICommand command, int? target = null, int? tribe = null)
         {
-            lock (Orders) return Orders.Exists(order => order.Command == command && (!target.HasValue || order.Target == target.Value));
+            lock (Orders) return Orders.Exists(order => order.Command == command &&
+                (!target.HasValue || order.Target == target.Value) && (!tribe.HasValue || order.Tribe == tribe.Value));
+        }
+
+        private static int WallOrderTribe()
+        {
+            lock (Orders) return Orders.First(order => order.Command == ForcedWallOrder && order.Target == wallTileId).Tribe;
         }
 
         private static GameUnit* FindUnit(int id)

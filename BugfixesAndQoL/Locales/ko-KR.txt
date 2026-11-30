@@ -352,6 +352,8 @@ BugfixesAndQoL.DamagedHealthBarsClearHelp=Remove the assigned shortcut for toggl
 
 BugfixesAndQoL.EnableAiRaidRetargetFix=Skip inaccessible AI raid targets (Performance Heavy)
 BugfixesAndQoL.EnableAiRaidRetargetFixHelp=Melee raiding groups try another building when Vanilla finds no usable attack position. Vanilla building priorities remain unchanged; reachable granaries remain valid targets. Searching for replacement targets can add pathfinding work, especially when many raiding groups repeatedly encounter inaccessible buildings.
+BugfixesAndQoL.EnableAiRaidTunnelers=Let AI tunnelers join raids
+BugfixesAndQoL.EnableAiRaidTunnelersHelp=When an AI lord is configured to recruit tunnelers for raids, new tunneler recruits join the melee group and attack above ground. Siege tunnelers still dig tunnels.
 BugfixesAndQoL.RemoveAIKeepRangeLimit=Do not limit AI keep build range
 BugfixesAndQoL.RemoveAIKeepRangeLimitHelp=Removes only the own/allied Keep distance check for all AI construction paths. Human players retain their normal range, including an optional ExtraFeatures override. Terrain, occupancy, enemy proximity and all other building requirements still apply.
 BugfixesAndQoL.EnableGatehouseLivingCaptureFix=Gatehouse capture: ignore dead units
@@ -529,6 +531,7 @@ BugfixesAndQoL.SettingsRework.Reason.EnableCenteredGatehouseDistanceFix=Uses the
 BugfixesAndQoL.SettingsRework.Reason.EnableFairSiegeAmmoRestock=Uses one shared ammunition package for all selected catapults and trebuchets and distributes it evenly without reducing existing ammunition.
 BugfixesAndQoL.SettingsRework.Reason.EnableAssassinCapturedGateProtectionFix=Prevents AI Assassins from attacking stone gatehouses captured by themselves or an ally.
 BugfixesAndQoL.SettingsRework.Reason.EnableAiRaidRetargetFix=Melee raiding groups try another building when Vanilla finds no usable attack position.
+BugfixesAndQoL.SettingsRework.Reason.EnableAiRaidTunnelers=AI tunnelers join melee raids when their lord recruits them for that role.
 CoopAi.StartBlocked=Coop start blocked
 CoopAi.Error.InvalidSlot=The Coop AI player slot {Player} is invalid or assigned more than once.
 CoopAi.Error.InvalidLordType=The Coop AI in player slot {Player} has no valid Lord type.

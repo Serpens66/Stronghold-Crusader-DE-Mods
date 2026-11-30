@@ -2338,6 +2338,12 @@ internal static class Program
               !combatResumeRuntimeSource.Contains("EnableImprovedAssassinPathfinding"),
             "Assassin combat resume is not initialized independently from improved pathfinding");
 
+        Check(normalizedBugfixesViewModelSource.Contains(
+                "[SyncHostOnly]\n        public bool EnableAiRaidTunnelers") &&
+              bugfixesViewModelSource.Contains("private bool enableAiRaidTunnelers = true;") &&
+              bugfixesViewModelSource.Contains("EnableAiRaidTunnelers = true;"),
+            "AI raid tunnelers are not default-enabled, resettable and host-managed");
+
         string[] movedBooleanSettings =
         {
             "EnableAiRaidRetargetFix",
