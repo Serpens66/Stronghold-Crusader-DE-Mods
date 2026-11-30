@@ -23,7 +23,7 @@
                                               "Fix AI castle storage placement, reduce idle overhead in area construction, and let spectators open an AI blueprint with their configured CastlePlanner shortcut.",
                                               "Discard prepared Random Events that no longer match the active settings when loading a save.",
                                               "Requires APIShared 0.74.0 or newer. APIShared adds Steam game ownership checks for client asset mods. All multiplayer participants need matching modpack and APIShared versions."
-                              ]
+                                          ]
                           },
                           {
                               "Version":  "1.0.40",
