@@ -3,11 +3,11 @@
   "Author": "Serpens66",
   "Name": "Construction Costs Test",
   "Description": "Explicit-request-only local construction, refund and owned-save acceptance through public automation.",
-  "Version": "0.1.0",
+  "Version": "0.1.1",
   "MinimumScriptExtenderVersion": "2.14.3",
   "Dependencies": [
-    { "GUID": "APIShared_Serp", "MinimumVersion": "0.56.0" },
-    { "GUID": "BuildingCosts_Serp" }
+    { "GUID": "APIShared_Serp", "MinimumVersion": "0.81.0" },
+    { "GUID": "BuildingCosts_Serp", "MinimumVersion": "1.0.123" }
   ],
   "Manifest": 1,
   "NetworkMode": 1

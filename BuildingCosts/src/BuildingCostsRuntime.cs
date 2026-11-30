@@ -13,6 +13,7 @@ using SHCDESE.Interop;
 using System;
 using System.Collections.Generic;
 using System.Reflection;
+using System.Threading;
 
 namespace BuildingCosts
 {
@@ -21,7 +22,6 @@ namespace BuildingCosts
         private readonly ManualLogSource log;
         private readonly BuildingCostsLobbyViewModel settings;
         private readonly List<IDisposable> subscriptions = new List<IDisposable>();
-        private readonly Dictionary<ConstructionCostTarget, CostMaterialMask> overriddenCostMaterials = new Dictionary<ConstructionCostTarget, CostMaterialMask>();
         private bool settingsChangedSubscribed;
         private bool hooksSubscribed;
         private bool libraryInitialized;
@@ -37,19 +37,12 @@ namespace BuildingCosts
         private IReadOnlyList<TooltipLine> tooltipLines = Array.Empty<TooltipLine>();
         private IBuildingRepairCapability repairCapability;
         private HumanConstructionCostRegistration humanCosts;
+        private ConstructionCostModifierHandle baseCosts;
+        private bool baseCostsEnabled;
+        private int baseCostsUnityThread;
+        private int baseCostUpdate;
 
         private static readonly Dictionary<eMappers, BuildingCostDefinition> BuildingCostDefinitions = CreateBuildingCostDefinitions();
-
-        [Flags]
-        private enum CostMaterialMask
-        {
-            None = 0,
-            Wood = 1,
-            Stone = 2,
-            Iron = 4,
-            Pitch = 8,
-            Gold = 16
-        }
 
         public BuildingCostsRuntime(ManualLogSource log, BuildingCostsLobbyViewModel settings)
         {
@@ -71,7 +64,7 @@ namespace BuildingCosts
 
             try
             {
-                subscriptions.Add(Shared.GameplaySessionLifecycle.SubscribeStarted(log, OnSessionStarted, ResetTooltipCache));
+                subscriptions.Add(Shared.GameplaySessionLifecycle.SubscribeStarted(log, OnSessionStarted, OnSessionEnded));
             }
             catch (Exception ex)
             {
@@ -99,6 +92,7 @@ namespace BuildingCosts
             if (libraryInitialized)
                 return;
 
+            baseCostsUnityThread = Thread.CurrentThread.ManagedThreadId;
             SubscribeSettingsChanges();
             TryRunFeature("human construction registration", EnsureHumanRegistration);
             if (!EffectsEnabled)
@@ -186,7 +180,7 @@ namespace BuildingCosts
                 {
                     try
                     {
-                        RestoreDefaultBuildingCosts();
+                        UpdateBaseBuildingCosts(active: false);
                     }
                     finally
                     {
@@ -241,7 +235,7 @@ namespace BuildingCosts
             }
             else
             {
-                try { RestoreDefaultBuildingCosts(); }
+                try { UpdateBaseBuildingCosts(active: false); }
                 finally { DeactivateHooks(); }
             }
         }
@@ -285,201 +279,96 @@ namespace BuildingCosts
 
         private void ApplyBuildingCosts()
         {
-            Dictionary<eMappers, BuildingCostValues> parsedCosts = settings.ParseBuildingCosts();
-            int changedMaterials = 0;
+            UpdateBaseBuildingCosts(active: true);
+            ApplyHumanCosts();
+        }
 
-            foreach (KeyValuePair<eMappers, BuildingCostValues> entry in parsedCosts)
+        private void UpdateBaseBuildingCosts(bool active)
+        {
+            // Lifecycle notifications use the publisher's thread. A later setting or mission
+            // transition supersedes any queued work, including cleanup of an earlier mission.
+            int update = Interlocked.Increment(ref baseCostUpdate);
+            if (Thread.CurrentThread.ManagedThreadId == baseCostsUnityThread)
+            {
+                ApplyBaseBuildingCostUpdate(active, update);
+                return;
+            }
+            UnityMainThreadDispatcher.EnqueueStatic(() => ApplyBaseBuildingCostUpdate(active, update));
+        }
+
+        private void ApplyBaseBuildingCostUpdate(bool active, int update)
+        {
+            if (update != Volatile.Read(ref baseCostUpdate))
+                return;
+            if (active && EffectsEnabled)
+                TryRunFeature("base building costs", ApplyBaseBuildingCosts);
+            else if (baseCosts != null)
+                TryRunFeature("release base building costs", ReleaseBaseBuildingCosts);
+        }
+
+        private void ApplyBaseBuildingCosts()
+        {
+            if (baseCosts == null &&
+                !ConstructionCostModifiers.TryRegister(BuildingCostsPlugin.PluginGuid, "BaseBuildCosts", out baseCosts, out string reason))
+                throw new InvalidOperationException(reason);
+
+            var costs = new Dictionary<ConstructionCostTarget, IReadOnlyDictionary<eGoods, int>>();
+            foreach (var entry in settings.ParseBuildingCosts())
             {
                 if (!BuildingCostDefinitions.TryGetValue(entry.Key, out BuildingCostDefinition definition))
                 {
-                    {
-                        if (Shared.DebugLogHelper.DiagnosticsEnabled)
-                            LogDebug("BuildingCosts/BuildingCostsRuntime/ApplyBuildingCosts.cost-mapper-not-supported", "Building cost mapper is not supported:", entry.Key);
-                    }
+                    if (Shared.DebugLogHelper.DiagnosticsEnabled)
+                        LogDebug("BuildingCosts/BuildingCostsRuntime/ApplyBuildingCosts.cost-mapper-not-supported", "Building cost mapper is not supported:", entry.Key);
                     continue;
                 }
 
-                try
+                var target = ConstructionCostTarget.FromMapper(definition.Mapper);
+                if (!ConstructionCosts.CanSetCurrent(target))
                 {
-                    changedMaterials += ApplyStructureCosts(ConstructionCostTarget.FromMapper(definition.Mapper), entry.Value);
+                    Shared.DebugLogHelper.LogWarningLimited(log, "BuildingCosts/unsupported-base-cost",
+                        "Skipping unsupported construction cost target:", definition.Mapper);
+                    continue;
                 }
-                catch (Exception ex)
-                {
-                    Shared.DebugLogHelper.LogErrorLimited(log, "BuildingCosts/ApplyBuildingCosts.target", "Could not apply building costs; remaining targets continue:", definition.Mapper, ex);
-                }
+
+                var amounts = new Dictionary<eGoods, int>();
+                AddConfiguredCost(amounts, eGoods.STORED_WOOD_PLANKS, entry.Value.Wood);
+                AddConfiguredCost(amounts, eGoods.STORED_STONE_BLOCKS, entry.Value.Stone);
+                AddConfiguredCost(amounts, eGoods.STORED_IRON_INGOTS, entry.Value.Iron);
+                AddConfiguredCost(amounts, eGoods.STORED_PITCH_RAW, entry.Value.Pitch);
+                AddConfiguredCost(amounts, eGoods.STORED_GOLD, entry.Value.Gold);
+                // Several settings names can name the same cost row. Preserve the existing last-entry precedence.
+                if (amounts.Count == 0)
+                    costs.Remove(target);
+                else
+                    costs[target] = amounts;
             }
 
+            if (!baseCostsEnabled)
             {
-                if (Shared.DebugLogHelper.DiagnosticsEnabled)
-                    LogDebug("BuildingCosts/BuildingCostsRuntime/ApplyBuildingCosts.applied-cost-materials", "Applied building cost materials:", changedMaterials);
+                if (!baseCosts.TrySetEnabled(true, out string enableReason))
+                    throw new InvalidOperationException(enableReason);
+                baseCostsEnabled = true;
             }
-            ApplyHumanCosts();
-            ResetTooltipCache();
+            if (!baseCosts.TrySetCosts(costs, out string applyReason))
+                throw new InvalidOperationException(applyReason);
         }
 
-        private void RestoreDefaultBuildingCosts()
+        private static void AddConfiguredCost(Dictionary<eGoods, int> costs, eGoods good, int value)
         {
-            int restoredMaterials = 0;
-            var failedRestores = new Dictionary<ConstructionCostTarget, CostMaterialMask>();
-            foreach (KeyValuePair<ConstructionCostTarget, CostMaterialMask> entry in overriddenCostMaterials)
-            {
-                try
-                {
-                    ConstructionCostTarget structure = entry.Key;
-                    CostMaterialMask materials = entry.Value;
-                    ConstructionCostValues cost = ReadDefault(structure);
-
-                    if ((materials & CostMaterialMask.Wood) != 0)
-                    {
-                        WriteCost(structure, eGoods.STORED_WOOD_PLANKS, cost.Wood);
-                        restoredMaterials++;
-                    }
-
-                    if ((materials & CostMaterialMask.Stone) != 0)
-                    {
-                        WriteCost(structure, eGoods.STORED_STONE_BLOCKS, cost.Stone);
-                        restoredMaterials++;
-                    }
-
-                    if ((materials & CostMaterialMask.Iron) != 0)
-                    {
-                        WriteCost(structure, eGoods.STORED_IRON_INGOTS, cost.Iron);
-                        restoredMaterials++;
-                    }
-
-                    if ((materials & CostMaterialMask.Pitch) != 0)
-                    {
-                        WriteCost(structure, eGoods.STORED_PITCH_RAW, cost.Pitch);
-                        restoredMaterials++;
-                    }
-
-                    if ((materials & CostMaterialMask.Gold) != 0)
-                    {
-                        WriteCost(structure, eGoods.STORED_GOLD, cost.Gold);
-                        restoredMaterials++;
-                    }
-                }
-                catch (Exception ex)
-                {
-                    failedRestores[entry.Key] = entry.Value;
-                    Shared.DebugLogHelper.LogErrorLimited(log, "BuildingCosts/BuildingCostsRuntime/RestoreDefaultBuildingCosts.could-not-restore-remaining", "Could not restore building costs; remaining structures continue:", entry.Key, ex);
-                }
-            }
-
-            overriddenCostMaterials.Clear();
-            foreach (KeyValuePair<ConstructionCostTarget, CostMaterialMask> failed in failedRestores)
-                overriddenCostMaterials[failed.Key] = failed.Value;
-            {
-                if (Shared.DebugLogHelper.DiagnosticsEnabled)
-                    LogDebug("BuildingCosts/BuildingCostsRuntime/RestoreDefaultBuildingCosts.restored-default-cost-materials", "Restored default building cost materials:", restoredMaterials);
-            }
-            ResetTooltipCache();
+            if (value >= 0)
+                costs.Add(good, value);
         }
 
-        private int ApplyStructureCosts(ConstructionCostTarget structure, BuildingCostValues values)
+        private void OnSessionEnded()
         {
-            int changed = 0;
-            overriddenCostMaterials.TryGetValue(structure, out CostMaterialMask overriddenMaterials);
-            CostMaterialMask restoreMaterials = CostMaterialMask.None;
+            try { UpdateBaseBuildingCosts(active: false); }
+            finally { ResetTooltipCache(); }
+        }
 
-            if (values.Wood == -1)
-            {
-                restoreMaterials |= overriddenMaterials & CostMaterialMask.Wood;
-            }
-            else
-            {
-                WriteCost(structure, eGoods.STORED_WOOD_PLANKS, values.Wood);
-                overriddenMaterials |= CostMaterialMask.Wood;
-                changed++;
-            }
-
-            if (values.Stone == -1)
-            {
-                restoreMaterials |= overriddenMaterials & CostMaterialMask.Stone;
-            }
-            else
-            {
-                WriteCost(structure, eGoods.STORED_STONE_BLOCKS, values.Stone);
-                overriddenMaterials |= CostMaterialMask.Stone;
-                changed++;
-            }
-
-            if (values.Iron == -1)
-            {
-                restoreMaterials |= overriddenMaterials & CostMaterialMask.Iron;
-            }
-            else
-            {
-                WriteCost(structure, eGoods.STORED_IRON_INGOTS, values.Iron);
-                overriddenMaterials |= CostMaterialMask.Iron;
-                changed++;
-            }
-
-            if (values.Pitch == -1)
-            {
-                restoreMaterials |= overriddenMaterials & CostMaterialMask.Pitch;
-            }
-            else
-            {
-                WriteCost(structure, eGoods.STORED_PITCH_RAW, values.Pitch);
-                overriddenMaterials |= CostMaterialMask.Pitch;
-                changed++;
-            }
-
-            if (values.Gold == -1)
-            {
-                restoreMaterials |= overriddenMaterials & CostMaterialMask.Gold;
-            }
-            else
-            {
-                WriteCost(structure, eGoods.STORED_GOLD, values.Gold);
-                overriddenMaterials |= CostMaterialMask.Gold;
-                changed++;
-            }
-
-            if (restoreMaterials != CostMaterialMask.None)
-            {
-                ConstructionCostValues defaultCost = ReadDefault(structure);
-
-                if ((restoreMaterials & CostMaterialMask.Wood) != 0)
-                {
-                    WriteCost(structure, eGoods.STORED_WOOD_PLANKS, defaultCost.Wood);
-                    changed++;
-                }
-
-                if ((restoreMaterials & CostMaterialMask.Stone) != 0)
-                {
-                    WriteCost(structure, eGoods.STORED_STONE_BLOCKS, defaultCost.Stone);
-                    changed++;
-                }
-
-                if ((restoreMaterials & CostMaterialMask.Iron) != 0)
-                {
-                    WriteCost(structure, eGoods.STORED_IRON_INGOTS, defaultCost.Iron);
-                    changed++;
-                }
-
-                if ((restoreMaterials & CostMaterialMask.Pitch) != 0)
-                {
-                    WriteCost(structure, eGoods.STORED_PITCH_RAW, defaultCost.Pitch);
-                    changed++;
-                }
-
-                if ((restoreMaterials & CostMaterialMask.Gold) != 0)
-                {
-                    WriteCost(structure, eGoods.STORED_GOLD, defaultCost.Gold);
-                    changed++;
-                }
-
-                overriddenMaterials &= ~restoreMaterials;
-            }
-
-            if (overriddenMaterials == CostMaterialMask.None)
-                overriddenCostMaterials.Remove(structure);
-            else
-                overriddenCostMaterials[structure] = overriddenMaterials;
-
-            return changed;
+        private void ReleaseBaseBuildingCosts()
+        {
+            if (baseCosts != null && !baseCosts.TrySetCosts(null, out string reason))
+                throw new InvalidOperationException(reason);
         }
 
         private void UpdateBuildingCostTooltip(TooltipContext context)
@@ -1043,12 +932,6 @@ namespace BuildingCosts
             if (!ConstructionCosts.TryGetDefault(target, out var costs, out string reason))
                 throw new InvalidOperationException(reason);
             return costs;
-        }
-
-        private static void WriteCost(ConstructionCostTarget target, eGoods good, int amount)
-        {
-            if (!ConstructionCosts.TrySetCurrent(target, good, amount, out string reason))
-                throw new InvalidOperationException(reason);
         }
 
         private void EnsureHumanRegistration()

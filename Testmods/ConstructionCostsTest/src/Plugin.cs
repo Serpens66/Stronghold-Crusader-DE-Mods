@@ -6,10 +6,10 @@ using BepInEx.Logging;
 
 namespace ConstructionCostsTest
 {
-    [BepInPlugin(Guid, "Construction Costs Test", "0.1.0")]
+    [BepInPlugin(Guid, "Construction Costs Test", "0.1.1")]
     [BepInDependency("000shcdese", "2.14.3")]
-    [BepInDependency("APIShared_Serp", "0.56.0")]
-    [BepInDependency("BuildingCosts_Serp")]
+    [BepInDependency("APIShared_Serp", "0.81.0")]
+    [BepInDependency("BuildingCosts_Serp", "1.0.123")]
     [BepInDependency("ExtraFeatures_Serp", BepInDependency.DependencyFlags.SoftDependency)]
     public sealed class Plugin : BaseUnityPlugin
     {

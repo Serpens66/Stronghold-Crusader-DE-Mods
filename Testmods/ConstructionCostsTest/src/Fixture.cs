@@ -33,9 +33,14 @@ namespace ConstructionCostsTest
         private ConstructionCostTarget tower = ConstructionCostTarget.FromMapper(eMappers.MAPPER_TOWER4);
         private static readonly eGoods[] NativeGoods = { eGoods.STORED_WOOD_PLANKS, eGoods.STORED_STONE_BLOCKS, eGoods.STORED_IRON_INGOTS, eGoods.STORED_PITCH_RAW, eGoods.STORED_GOLD };
         internal Fixture(string map, string scenario, Guid runId, Action<string> log) { this.map = map; this.scenario = scenario; this.runId = runId; this.log = log; }
-        internal static bool Owns(string value) => value == "costs" || value == "costs-extra-refund" || value == "costs-tooltip" || value == "costs-freebuild-undo" || value == "costs-refund70" || value == "costs-callbacks" || value == "costs-stock-boundary";
+        internal static bool Owns(string value) => value == "costs" || value == "costs-extra-refund" || value == "costs-tooltip" || value == "costs-freebuild-undo" || value == "costs-refund70" || value == "costs-callbacks" || value == "costs-stock-boundary" || value == "costs-registered-base";
         internal IEnumerable<AutomationStep> Steps()
         {
+            if (scenario == "costs-registered-base")
+            {
+                foreach (var step in RegisteredBaseSteps()) yield return step;
+                yield break;
+            }
             yield return new AutomationStep("typed-contract-and-registration", TimeSpan.FromSeconds(30), Register);
             if (scenario == "costs-freebuild-undo")
             {
@@ -135,6 +140,10 @@ namespace ConstructionCostsTest
         private IEnumerable<AutomationWait> Start(AutomationRun run)
         {
             foreach (var wait in run.StartSkirmish(map, new[] { AILords.SK_RAT })) yield return wait;
+            foreach (var wait in WaitForPlayableSkirmish(run)) yield return wait;
+        }
+        private static IEnumerable<AutomationWait> WaitForPlayableSkirmish(AutomationRun run)
+        {
             yield return run.WaitForPlayState(run.CurrentMission);
             if (MainViewModel.Instance.Show_HUD_Briefing) MainViewModel.Instance.ButtonBriefingResumeCommand.Execute(null);
             yield return AutomationWait.Until("briefing closed", () => !MainViewModel.Instance.Show_HUD_Briefing);

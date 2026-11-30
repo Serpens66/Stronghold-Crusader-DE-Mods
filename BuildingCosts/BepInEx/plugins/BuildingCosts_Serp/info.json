@@ -3,7 +3,7 @@
   "Author": "Serpens66",
   "Name": "Building Costs",
   "Description": "Lets you change construction costs for buildings in Stronghold Crusader Definitive Edition.",
-  "Version": "1.0.122",
+  "Version": "1.0.123",
   "Website": "https://github.com/Serpens66/Stronghold-Crusader-DE-Mods/tree/main",
   "MinimumScriptExtenderVersion": "2.3.0",
   "MaximumScriptExtenderVersion": "",
@@ -11,7 +11,7 @@
   "NetworkMode": 1,
   "SerpChangelog": [
     {
-      "Version": "1.0.122",
+      "Version": "1.0.123",
       "Changes": [
         "Remove the unbuildable Large Wooden Gatehouse from both cost tables."
       ]
@@ -256,7 +256,7 @@
   "Dependencies": [
     {
       "GUID": "APIShared_Serp",
-      "MinimumVersion": "0.56.0"
+      "MinimumVersion": "0.81.0"
     }
   ]
 }
