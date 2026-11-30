@@ -3,19 +3,34 @@
   "Author": "Serpens66",
   "Name": "Bugfixes and QoL",
   "Description": "Bug fixes and quality-of-life improvements for Stronghold Crusader Definitive Edition.",
-  "Version": "1.0.250",
+  "Version": "1.0.252",
   "Website": "https://github.com/Serpens66/Stronghold-Crusader-DE-Mods/tree/main",
   "MinimumScriptExtenderVersion": "2.14.4",
   "MaximumScriptExtenderVersion": "",
   "Dependencies": [
     {
       "GUID": "APIShared_Serp",
-      "MinimumVersion": "0.79.0"
+      "MinimumVersion": "0.79.6"
     }
   ],
   "Manifest": 1,
   "NetworkMode": 1,
   "SerpChangelog": [
+    {
+      "Version": "1.0.252",
+      "Changes": [
+        "AI Engage groups can attack walls with a clear direct ground route when their assault finds no enemy unit target.",
+        "AI melee Engage groups can pick another building when they find no attack point for the stored target in the final siege phase.",
+        "Synchronize confirmed Engage building failures in multiplayer and preserve approved target rejections across save and resync.",
+        "Share the AI raid attack-point observer through APIShared 0.79.6."
+      ]
+    },
+    {
+      "Version": "1.0.251",
+      "Changes": [
+        "Keep multiplayer surrender, automatic ally deliveries, in-game save loading, quarry placement, area demolition, and pitch or moat lines synchronized when mod network registrations occur in a different order."
+      ]
+    },
     {
       "Version": "1.0.250",
       "Changes": [

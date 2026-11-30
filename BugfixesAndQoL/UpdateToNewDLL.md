@@ -164,6 +164,40 @@ Runtime validates installed interop sizes and field offsets and logs manager all
 
 Automated tests execute the emitted stub in private buffers, check both paths, both resource sources, signed bounds, pauses, invalid/recycled workshops, registers, TEST flags and read-only game memory. They also decode the same installed X64InlineHook backend and compare unique signatures with the canonical DLL. In-game first arrival, return from a fear-factor break and host/client synchronization remain manual acceptance tests.
 
+## AI melee raid retarget fix and the shared observer
+
+The current raid consumer registers with APIShared's read-only `MeleeAttackPointEvents`. APIShared owns `[0x11FFA7,0x11FFB8)`, the live `0x123090` call and the actual command invocation boundary. The observer validates the audited image and the effective native order before supplying a result. Historical native and backend evidence for this range remains in the sections below.
+
+BugfixesAndQoL checks the configured host feature, gameplay session, raid storage role and group Global-ID, current target Global-ID and melee composition. Command 9 is the actionable path. A failed native search for the exact order queues a retry for a simulation tick. A missing, ambiguous or unmatched result leaves the current order in place. While issuing a replacement, the same session, raid group and building identities must match exactly one effective command. Disable and mission retirement clear pending retries and rejections, and invalidate a retry already in progress. No local native observation hook or raw attack scratch reads remain in this consumer.
+
+The raid candidate list, original rank/tie policy, four-attack per-tick retry cap and 300-tick rejection were carried forward. The current raw access and layout inventory in the historical section still applies to those fields and tables. Shared native execution tests belong to APIShared. The consumer build tests the actual runtime against the selected APIShared assembly and the installed Extender layout.
+
+In real multiplayer, the optional Raid agreement requires a ready consumer and the common repair boundaries on every peer. Repair start clears pending local evidence and fences Raid retries until native repair completes.
+
+The BugfixesAndQoL manifest and BepInEx dependency both require APIShared 0.79.6, the first version on this branch to expose the observer.
+
+## AI Engage Units building retargeting
+
+The feature applies to the final siege phase and the live SiegeShock storage group. It defaults on in supported play modes, including an editor simulation if the same native siege state is present. Multiplayer requires the peers to agree that the matching native and transport features are available. The native command counter and sender in 0x23990 are local. The admitted host validates the original local Chore receipt, then its authenticated stable Chore publishes the failed target on all peers, including the host. Each peer uses the rejection at native selection after the shared receipt. A later host migration does not transfer the original admission authority.
+
+The semantic target ledger is bounded and versioned. For a single-player save, a settled unique failure for the same cached target is saved even if the next selector has not run yet. Multiplayer persists only common rejections. Save and resync verify group and building identities and the native failure tick. Raw restore applies saved evidence before the first native selection. Multiplayer repair drops unpublished local evidence, imports the host's common ledger and rejects reports from before the repair cutoff.
+
+The host defers publication within the evidence lifetime if Unity cannot queue the callback or the transport explicitly rejects submission before native enqueue. An ambiguous transmission failure is reported once through the normal log limiter and is not resubmitted. Before the final multiplayer roster is bound, incoming reports cannot modify the restored target ledger. Vanilla discards its pending Chore queue on save load. An original attack or a multiplayer failure report that had not executed before the save does not supply shared rejection evidence on restore.
+
+The audited image is FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2. The native entry at 0x30E90 binds only a queued Chore 36 with the exact tribe, target, queue sequence and scheduled tick written by the original. The shared effective-order observer must attest to one matching result and find no melee attack point. Multiple matching originals in the same Chore are ambiguous. A missing or unknown result leaves selection unchanged. The group identity includes its owner, Global-ID, siege attempt and victim.
+
+A rejection is applied during a later native producer call. The branch at 0x30F0C can bypass the still-valid cached-target return for the rejected exact building. The filters at 0x2C673 and 0x2C7A0 use the original return addresses 0x30F63 and 0x30F7F to restrict suppression to the current phase-6 selector call. The scope exists only while the producer's original runs. Native ordering, random draws, staging and command submission remain in the original functions. At most eight targets per group are retained for up to 600 map ticks. Live building identity, ownership, health and fire state are rechecked before applying a rejection.
+
+On an update, audit the full producer, both native candidate loops and their call sites, queue layout and Chore 36's payload before updating the bound image. Keep the partial-publication fallback dormant and check all live spans for competing patches. The known Fixes Engage preference modifies unit-task generation, which is separate from the four building-selector sites. Phase 4 and 5 group wall fallback is a separate native path.
+
+In the isolated live comparison, the native fast path kept the blocked farm in the target cache for the next review at tick 122108. With the fix, the same group and siege attempt submitted a native Chore for 1809/1381538 on that review while the same farm remained alive with health 99 and no fire. The new target yielded an attack point and three successful native movement returns. See the testmod's TESTING-ENGAGE.md for the separate Vanilla and fixed scenarios.
+
+## AI Engage Units wall fallback
+
+In native siege phases 4 and 5, a zero return from the actual 0x111AF0 call for a SiegeShock member can start one fallback move. The 14-byte relay at 0x122DEA preserves the original call and its result. APIShared's strategic dispatch observation at 0x122B40 scopes the work and limits it to four effective route attempts per original group pass. The fallback preserves native wall scoring and reservations, checks the current wall owner and reachable stand, and uses the real effective movement broker. The exact requested and published destination and the packed route endpoint must agree before the wall target is committed.
+
+This path uses a read-only proof of an ordinary straight ground route through the effective direction masks and path policies. The proof keeps the extra movement call on the audited straight route path instead of allowing a speculative global reconstruction. The move observer restores its native journal if the effective route is refused. Direct native callsites and layouts to audit after a game update are documented in the matching AI_ENGAGE_TARGET_SELECTION baseline. Multiplayer uses the same native dispatch on both peers under the wall feature agreement and stays inactive during repair.
+
 ## AI melee raid retarget fix (1.0.174 integration)
 
 Owner: `AiRaidRetargetFixRuntime`, default-on synchronized host setting `EnableAiRaidRetargetFix`. The main switch AND this setting control every simulation participant, never only the host. Ordinary `[SyncHostOnly]` registration, reflection-based host presets and the existing settings-change callback are used. Reset restores true. UI resides in the existing host AI section; German/English strings and the established English fallback in all other locales are included.

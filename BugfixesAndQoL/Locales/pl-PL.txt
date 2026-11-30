@@ -350,6 +350,8 @@ BugfixesAndQoL.DamagedHealthBarsOff=No key
 BugfixesAndQoL.DamagedHealthBarsCaptureHelp=Click, then press the shortcut you want to use for toggling damaged-object health bars.
 BugfixesAndQoL.DamagedHealthBarsClearHelp=Remove the assigned shortcut for toggling damaged-object health bars.
 
+BugfixesAndQoL.EnableAiEngageTargetFix=Keep AI Engage groups attacking reachable targets
+BugfixesAndQoL.EnableAiEngageTargetFixHelp=Engage groups try a wall with a clear direct ground route if they find no enemy unit during the assault. In the final siege phase, melee groups can switch buildings if they find no attack point.
 BugfixesAndQoL.EnableAiRaidRetargetFix=Skip inaccessible AI raid targets (Performance Heavy)
 BugfixesAndQoL.EnableAiRaidRetargetFixHelp=Melee raiding groups try another building when Vanilla finds no usable attack position. Vanilla building priorities remain unchanged; reachable granaries remain valid targets. Searching for replacement targets can add pathfinding work, especially when many raiding groups repeatedly encounter inaccessible buildings.
 BugfixesAndQoL.EnableAiRaidTunnelers=Let AI tunnelers join raids
@@ -492,6 +494,7 @@ BugfixesAndQoL.SettingsRework.Reason.EnableSurrenderAndStatistics=Adds a Surrend
 BugfixesAndQoL.SettingsRework.Reason.EnableRandomOpponentSelectionEnhancements=Adds source filters and keeps random opponent selection accessible.
 BugfixesAndQoL.SettingsRework.Reason.EnableAiStoneReserveFix=Preserves stone for the most expensive castle building that has not completed its first build before the AI sells stone.
 BugfixesAndQoL.SettingsRework.Reason.EnableAiDefensePatrolFix=Makes newly recruited AI defenders refill the configured wall-defense count before assigning further units to the outer patrol.
+BugfixesAndQoL.SettingsRework.Reason.EnableAiEngageTargetFix=Keeps Engage groups attacking when their unit or building target search fails.
 BugfixesAndQoL.SettingsRework.Reason.EnableAiOutpostRetargetFix=Keeps AI outpost troops attacking remaining enemies after their target is defeated.
 BugfixesAndQoL.SettingsRework.Reason.EnableAiWallTargetingFix=Allows multiple AI attackers to target the same reachable wall segment at once instead of leaving surplus units waiting.
 BugfixesAndQoL.SettingsRework.Reason.EnablePrebuiltAiWorkshopBothFix=Corrects Bow, Crossbow, Mace, Sword, Spear, and Pike choices for AI workshops in complete starting castles when the Lord configuration is set to Both.

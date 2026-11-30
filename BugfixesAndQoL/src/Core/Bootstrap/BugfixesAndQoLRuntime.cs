@@ -96,6 +96,11 @@ namespace BugfixesAndQoL
         private static GatehouseLivingCapture.CaptureRuntime processGatehouseLivingCaptureRuntime;
         private static bool gatehouseLivingCaptureInitializationAttempted;
         private static AiRaidRetargetFixRuntime processAiRaidRetargetFixRuntime;
+        private static AiEngagePhaseSixFixRuntime processAiEngageFixRuntime;
+        private static AiEngageWallFixRuntime processAiEngageWall;
+        private static volatile bool engageWallAgreed;
+        private static bool engageWallWorldAllowed;
+        private static IDisposable engageWallLifecycle;
         private static AiOutpostRetargetFix processAiOutpostRetargetFix;
         private static APIShared.Economy.AiMarketSellRegistration processAiSellThresholdPolicy;
         private static bool aiRaidRetargetInitializationAttempted;
@@ -307,6 +312,10 @@ namespace BugfixesAndQoL
             }
         }
 
+        internal static void RegisterEngageWallAgreement() =>
+            APIShared.Multiplayer.SimulationAgreement.Register(BugfixesAndQoLPlugin.PluginGuid, "engage-walls-v1", false,
+                () => processAiEngageWall?.CheckIntegrity() == true, enabled => engageWallAgreed = enabled);
+
         public void InitializeNative(CrusaderLibraryLoadContext context, bool isFixedLayoutHashValidated)
         {
             if (context == null)
@@ -452,7 +461,34 @@ namespace BugfixesAndQoL
                     return;
                 }
                 processAiRaidRetargetFixRuntime = new AiRaidRetargetFixRuntime(log);
-                processAiRaidRetargetFixRuntime.Initialize(context, settings.EnableMod && settings.EnableAiRaidRetargetFix);
+                processAiRaidRetargetFixRuntime.Initialize(settings.EnableMod && settings.EnableAiRaidRetargetFix);
+            });
+            TryInitializePersistentFeature("AI engage target fix", () =>
+            {
+                if (processAiEngageFixRuntime != null) return;
+                processAiEngageFixRuntime = new AiEngagePhaseSixFixRuntime(log);
+                processAiEngageFixRuntime.Initialize(context, settings.EnableMod && settings.EnableAiEngageTargetFix);
+            });
+            TryInitializePersistentFeature("AI engage wall fallback", () =>
+            {
+                if (processAiEngageWall != null || !isFixedLayoutHashValidated) return;
+                var wall = new AiEngageWallFixRuntime(log);
+                processAiEngageWall = wall;
+                wall.Initialize(context);
+                engageWallLifecycle = Shared.GameplaySessionLifecycle.SubscribeStarted(log, mission =>
+                {
+                    bool ready = wall.CheckIntegrity();
+                    bool multiplayer = mission.Mode.IsRealMultiplayer;
+                    engageWallWorldAllowed = ready && mission.Mode.Kind != APIShared.GameModes.GameModeKind.Unknown &&
+                        !mission.Mode.HasConflictingCustomizedOrigin && (!multiplayer || engageWallAgreed);
+                    if (multiplayer && engageWallAgreed && !engageWallWorldAllowed)
+                        APIShared.Multiplayer.SimulationAgreement.ReportFault("The agreed AI Engage wall fallback could not start.");
+                    wall.SetEnabled(engageWallWorldAllowed && settings.EnableMod && settings.EnableAiEngageTargetFix);
+                }, () =>
+                {
+                    engageWallWorldAllowed = false;
+                    wall.SetEnabled(false);
+                });
             });
             TryInitializePersistentFeature("AI market pending demand", () =>
                 AI.Market.MarketDemandFeature.Initialize(context, log, settings));
@@ -522,6 +558,10 @@ namespace BugfixesAndQoL
             processAiOutpostRetargetFix?.SetEnabled(settings.EnableMod && settings.EnableAiOutpostRetargetFix);
             TryApplyFeature("AI melee raid retarget fix", () => processAiRaidRetargetFixRuntime?.SetEnabled(
                 settings.EnableMod && settings.EnableAiRaidRetargetFix));
+            TryApplyFeature("AI engage target fix", () => processAiEngageFixRuntime?.SetEnabled(
+                settings.EnableMod && settings.EnableAiEngageTargetFix));
+            TryApplyFeature("AI engage wall fallback", () => processAiEngageWall?.SetEnabled(
+                engageWallWorldAllowed && settings.EnableMod && settings.EnableAiEngageTargetFix));
             processNativeTannerFade?.SetEnabled(
                 settings.EnableMod && settings.EnableTanneryAnimationFix);
             TryApplyFeature(

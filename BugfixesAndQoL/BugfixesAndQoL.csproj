@@ -8,8 +8,8 @@
     <OutputType>Library</OutputType>
     <RootNamespace>BugfixesAndQoL</RootNamespace>
     <AssemblyName>BugfixesAndQoL</AssemblyName>
-    <AssemblyVersion>1.0.251.0</AssemblyVersion>
-    <FileVersion>1.0.251.0</FileVersion>
+    <AssemblyVersion>1.0.252.0</AssemblyVersion>
+    <FileVersion>1.0.252.0</FileVersion>
     <TargetFrameworkVersion>v4.8.1</TargetFrameworkVersion>
     <LangVersion>latest</LangVersion>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
@@ -139,9 +139,7 @@
     <Compile Include="src\Core\Common\LocalSelectionSnapshot.cs" />
     <Compile Include="src\AI\Raid\AiRaidRetargetFixRuntime.cs" />
     <Compile Include="src\AI\Raid\RaidActivationState.cs" />
-    <Compile Include="src\AI\Raid\RaidAttackFieldEvaluation.cs" />
-    <Compile Include="src\AI\Raid\RaidSearchEvidence.cs" />
-    <Compile Include="src\AI\Raid\RaidSearchObserver.cs" />
+    <Compile Include="src\AI\Engage\*.cs" />
 
     <Compile Include="..\Shared\Runtime\Persistence\AtomicFileReplacement.cs"><Link>Shared\Runtime\Persistence\AtomicFileReplacement.cs</Link></Compile>
     <Compile Include="..\Shared\Runtime\Diagnostics\CrashBreadcrumbDiagnostics.cs"><Link>Shared\Runtime\Diagnostics\CrashBreadcrumbDiagnostics.cs</Link></Compile>

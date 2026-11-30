@@ -1,29 +1,27 @@
+using APIShared.Multiplayer;
+using APIShared.Units.AiMilitary;
 using BepInEx.Logging;
 using SHCDESE.API;
-using SHCDESE.EventAPI;
-using SHCDESE.API.LowLevel;
-using R3;
-using SHCDESE.EventAPI.Tribes;
 using SHCDESE.Interop;
 using SHCDESE.Interop.Enums;
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Threading;
-using static BugfixesAndQoL.RaidAttackFieldEvaluation;
 
 namespace BugfixesAndQoL
 {
     internal sealed unsafe class AiRaidRetargetFixRuntime
     {
-        private bool simulationTickRegistered;
+        private bool simulationTickRegistered, repairRegistered, repairInProgress;
+        private static AiRaidRetargetFixRuntime participant;
+        private static volatile bool multiplayerAgreed;
         private const int MaxPlayers = 8;
         private const int RaidGroupCount = 6;
         private const int RetargetCounterOffset = 0x2B78;
         private const int RemainingCounterOffset = 0x390C;
         private const int TargetBuildingIdOffset = 0x622;
         private const int TargetGlobalIdOffset = 0x626;
-        private const int AttackCandidateListOffset = 0x1B344;
         private const int NativeRaidCandidateCapacity = 100;
         private const int NativePlayerResourceStride = 0x583C;
         private const int NativeResourcePointerBias = 0x5C;
@@ -43,20 +41,21 @@ namespace BugfixesAndQoL
 
         private readonly ManualLogSource log;
         private readonly RaidActivationState activation = new RaidActivationState();
-        private readonly Dictionary<int, Stack<AttackCandidateCapture>> pendingAttackCandidates = new Dictionary<int, Stack<AttackCandidateCapture>>();
         private readonly object attackCaptureLock = new object();
         private readonly Dictionary<RaidGroupKey, RaidRetry> pendingRaidRetries = new Dictionary<RaidGroupKey, RaidRetry>();
         private readonly Dictionary<RaidGroupKey, Dictionary<ulong, int>> rejectedRaidTargets = new Dictionary<RaidGroupKey, Dictionary<ulong, int>>();
         private readonly HashSet<string> warningReasons = new HashSet<string>();
-        private IDisposable sessionSubscription, orderSubscription;
-        private long sessionId, attackSequence, observationEpoch;
+        private IDisposable sessionSubscription;
+        private long sessionId, observationEpoch;
         private int? nextRejectionCleanupTick;
         private bool initialized, sessionStarted, firstTickLogged, searchConfirmed, firstRetryLogged, issuingFallback;
         private volatile bool active;
-        private int lastTick = -1, fallbackTribeId, fallbackBuildingId;
+        private int lastTick = -1, fallbackBuildingId;
+        private RaidGroupKey fallbackGroup;
         private uint fallbackBuildingGlobalId;
-        private AttackResult fallbackResult;
-        private string fallbackDetails, fallbackSummary;
+        private MeleeAttackPointResult fallbackResult;
+        private int fallbackObservationCount;
+        private string fallbackDetails;
         private int attackCommandCount, validCount, negativeCount, unknownCount, retryCount, selectedCount, abortedCount, suppressedMessageCount;
 
         internal AiRaidRetargetFixRuntime(ManualLogSource log)
@@ -65,21 +64,18 @@ namespace BugfixesAndQoL
             ValidateLayout();
         }
 
-        internal void Initialize(CrusaderLibraryLoadContext context, bool enabled)
+        internal static void RegisterAgreement() =>
+            SimulationAgreement.Register(BugfixesAndQoLPlugin.PluginGuid, "ai-raid-retarget-v2", false,
+                () => Volatile.Read(ref participant)?.ReadyForMultiplayer == true, enabled => multiplayerAgreed = enabled);
+
+        private bool ReadyForMultiplayer => repairRegistered && MultiplayerResyncEvents.CheckIntegrity();
+
+        internal void Initialize(bool enabled)
         {
             lock (attackCaptureLock) activation.Requested = enabled;
-            RaidSearchObserver.Install(context, log, OnSearchObserved);
-            bool available;
-            lock (attackCaptureLock)
-            {
-                activation.Available = RaidSearchObserver.IsAvailable;
-                available = activation.Available;
-            }
-            if (!available) { Info("AI_RAID_READY: available=False; Vanilla preserved."); return; }
-            IDisposable pendingSession = null, pendingOrder = null;
+            IDisposable pendingSession = null;
             try
             {
-                pendingOrder = TribeR3EventHooks.OnTribeIssueOrderWithTarget.Observable.Subscribe(OnTribeOrder);
                 pendingSession = Shared.GameplaySessionLifecycle.SubscribeStarted(log, OnSessionStarted, OnSessionEnded);
                 if (!simulationTickRegistered)
                 {
@@ -87,29 +83,33 @@ namespace BugfixesAndQoL
                         throw new InvalidOperationException("Native simulation ticks unavailable: " + tickReason);
                     simulationTickRegistered = true;
                 }
-                CompleteInitialization(pendingOrder, pendingSession);
+                if (!MeleeAttackPointEvents.TryRegister(BugfixesAndQoLPlugin.PluginGuid, "ai-raid-retarget",
+                    WantsAttackPointObservation, OnAttackPointObserved, out string searchReason))
+                    throw new InvalidOperationException("Shared melee attack observation unavailable: " + searchReason);
+                repairRegistered = MultiplayerResyncEvents.TryRegister(BugfixesAndQoLPlugin.PluginGuid, "ai-raid-retarget-v2",
+                    SuspendForRepair, ResumeAfterRepair, out string repairReason);
+                if (!repairRegistered) Warn("AI_RAID_MP_INACTIVE: " + repairReason);
+                CompleteInitialization(pendingSession);
+                Volatile.Write(ref participant, this);
             }
-            catch (System.Exception ex)
+            catch (Exception ex)
             {
-                // Only event candidates not yet published by this runtime are rolled back.
                 FailInitialization();
-
                 pendingSession?.Dispose();
-                pendingOrder?.Dispose();
                 Warn("AI_RAID_INACTIVE: event initialization failed; Vanilla preserved: " + ex);
             }
             Info($"AI_RAID_READY: available={activation.Available && initialized}, requested={enabled}, publisher=APIShared.SimulationTickEvents,roles=6,tribeTarget=0x622/0x626,candidates=resource+0x35BC/0x3684,bias=-0x5C.");
         }
 
-        private void CompleteInitialization(IDisposable pendingOrder, IDisposable pendingSession)
+        private void CompleteInitialization(IDisposable pendingSession)
         {
             lock (attackCaptureLock)
             {
-                orderSubscription = pendingOrder;
                 sessionSubscription = pendingSession;
+                activation.Available = true;
                 initialized = true;
                 // A cached APIShared start may already have supplied the session.
-                active = activation.Active;
+                active = activation.Active && !repairInProgress;
             }
         }
 
@@ -130,7 +130,7 @@ namespace BugfixesAndQoL
             {
                 bool wasActive = active;
                 activation.Requested = enabled;
-                active = initialized && activation.Active;
+                active = initialized && activation.Active && !repairInProgress;
                 if (wasActive != active) ClearObservations();
             }
         }
@@ -143,11 +143,30 @@ namespace BugfixesAndQoL
                 sessionId = session.SessionId;
                 sessionStarted = true;
                 // IsReplay is cached lifecycle delivery, not a game replay; it must not disable this persistent feature.
-                activation.SessionAllowed = !session.IsEditor;
-                active = initialized && activation.Active;
+                activation.SessionAllowed = !session.IsEditor && (!session.Mode.IsRealMultiplayer || multiplayerAgreed);
+                active = initialized && activation.Active && !repairInProgress;
                 warningReasons.Clear();
                 firstRetryLogged = false;
                 attackCommandCount = validCount = negativeCount = unknownCount = retryCount = selectedCount = abortedCount = suppressedMessageCount = 0;
+            }
+        }
+
+        private void SuspendForRepair()
+        {
+            lock (attackCaptureLock)
+            {
+                repairInProgress = true;
+                active = false;
+                ClearObservations();
+            }
+        }
+
+        private void ResumeAfterRepair()
+        {
+            lock (attackCaptureLock)
+            {
+                repairInProgress = false;
+                active = initialized && activation.Active;
             }
         }
 
@@ -157,6 +176,7 @@ namespace BugfixesAndQoL
             {
                 if (sessionStarted) LogSummary("end");
                 sessionStarted = false;
+                repairInProgress = false;
                 activation.SessionAllowed = false;
                 active = false;
                 ClearObservations();
@@ -187,146 +207,69 @@ namespace BugfixesAndQoL
                 }
             }
         }
-        internal void OnTribeOrder(TribeIssueOrderWithTargetEventArgs args)
+        internal bool WantsAttackPointObservation(int tribeId) =>
+            active && TryIdentifyRaidGroup(tribeId, out _, out _, out _);
+
+        internal void OnAttackPointObserved(MeleeAttackPointObservation observation)
         {
             if (!active) return;
-            try
+            lock (attackCaptureLock)
             {
-                // All target commands form nesting barriers. Only building
-                // attack commands are evaluated or emitted below.
-                lock (attackCaptureLock)
-                {
-                    if (!active) return;
-                    LogAttackCandidates(args);
-                }
-            }
-            catch (Exception ex)
-            {
-                lock (attackCaptureLock)
-                {
-                    if (!active) return;
-                    pendingAttackCandidates.Remove(Thread.CurrentThread.ManagedThreadId);
-                    LogRepeated($"orderError:{ex.GetType().Name}",
-                        $"AI_RAID_TRIBE_ORDER_ERROR: session={sessionId}, tick={lastTick}, error={ex}.", true);
-                }
-            }
-        }
-        private void LogAttackCandidates(TribeIssueOrderWithTargetEventArgs args)
-        {
-            var tribes = GameTribeManagerAPI.Instance;
-            GameTribe* tribe = null;
-            bool tribeAlive = args.TribeId > 0 && tribes.IsValidId(args.TribeId) &&
-                tribes.TryGetTribeById(args.TribeId, out tribe) && tribe != null &&
-                tribe->r_AliveState == AliveState.IsAlive;
-            // An invalid ID still needs a neutral frame: its Post must not
-            // consume an outer command. No candidate buffer is read for it.
-            uint tribeGlobalId = tribeAlive ? tribe->r_GlobalId : 0;
-            bool raid = TryIdentifyRaidGroup(args.TribeId,
-                out int raidPlayer, out int raidGroup, out uint raidGlobalId) &&
-                raidGlobalId == tribeGlobalId;
-            if (!raid) { raidPlayer = tribeAlive ? tribe->r_PlayerIdOwner : 0; raidGroup = -1; }
-            int threadId = Thread.CurrentThread.ManagedThreadId;
-            bool buildingCommand = args.AICommand == TribeAICommand.AttackBuilding ||
-                args.AICommand == TribeAICommand.ForceAttackBuilding;
-            uint targetGlobalId = unchecked((uint)args.TargetValue2);
-            AttackCandidateSnapshot snapshot = buildingCommand && tribeAlive ? ReadAttackCandidateSnapshot() :
-                new AttackCandidateSnapshot(false, -1, Array.Empty<CandidateRecord>());
-            AttackCandidateCapture pre = null;
-            bool pairMatches = false;
-            string contentComparison = "preCallUnproven";
+                if (!active || observation.SessionId != sessionId) return;
+                if (!TryIdentifyRaidGroup(observation.TribeId, out int raidPlayer, out int raidGroup,
+                        out uint raidGlobalId) || raidGlobalId != observation.TribeGlobalId)
+                    return;
 
-            if (args.Phase == EventHookPhase.Pre)
-            {
-                PushCommandFrame(threadId, args, tribeGlobalId, snapshot,
-                    buildingCommand && tribeAlive ? GamePathingManagerAPI.Instance.GetPathfindingContextView().Address : IntPtr.Zero,
-                    raidPlayer, raidGroup);
-            }
-            else if (args.Phase == EventHookPhase.Post &&
-                pendingAttackCandidates.TryGetValue(threadId,
-                    out Stack<AttackCandidateCapture> postStack) && postStack.Count != 0)
-            {
-                pre = TakePostFrame(postStack);
-                if (postStack.Count == 0) pendingAttackCandidates.Remove(threadId);
-                if (pre == null) return;
-                pairMatches = pre.Evidence.Session == sessionId && pre.Evidence.Epoch == observationEpoch &&
-                    pre.Evidence.TribeId == args.TribeId && pre.TribeGlobalId == tribeGlobalId &&
-                    pre.Command == args.AICommand && pre.BuildingId == args.TargetValue1 &&
-                    pre.BuildingGlobalId == targetGlobalId && pre.Evidence.ThreadId == threadId &&
-                    pre.Evidence.PlayerId == raidPlayer && pre.Evidence.RaidRole == raidGroup &&
-                    (!buildingCommand || pre.Evidence.Context ==
-                        GamePathingManagerAPI.Instance.GetPathfindingContextView().Address);
-                contentComparison = pre.Snapshot.SameRecords(snapshot) ? "identical" : "changed";
-            }
-            else if (args.Phase == EventHookPhase.Post)
-            {
-                contentComparison = "missingPre";
-            }
-
-            // All commands retain their Pre/Post nesting barriers, but only raid
-            // groups are classified or logged after their frame is consumed.
-            if (args.Phase != EventHookPhase.Post || !buildingCommand || !raid) return;
-            var tiles = GameTileManagerAPI.Instance;
-            string freshness = pre == null ? "missingPre" : pre.Evidence.GetFreshness(pairMatches, snapshot);
-            // Both original and replacement commands use this one classifier.
-            // No observed search means no correction, even if scratch content changed.
-            AttackResult result = Evaluate(snapshot, pairMatches, freshness, args.ReturnValue,
-                targetGlobalId != 0 && ReadBuildingGlobalId(args.TargetValue1) == targetGlobalId,
-                args.TargetValue1, tiles.GetStructureLayer().Length, GetBuildingAtTile, IsCardinalPair,
-                out string validation);
-            string searchDetails = pre == null
-                ? "searchObserved=False,searchAssociation=missingPre,decision=[unavailable]"
-                : pre.Evidence.Describe(pairMatches, snapshot);
-            if (raid && issuingFallback)
-            {
-                if (args.TribeId == fallbackTribeId &&
-                    args.TargetValue1 == fallbackBuildingId &&
-                    targetGlobalId == fallbackBuildingGlobalId)
+                MeleeAttackPointResult result = observation.Result;
+                var key = new RaidGroupKey(raidPlayer, raidGroup, observation.TribeId, raidGlobalId);
+                if (issuingFallback)
                 {
-                    fallbackResult = result;
-                    CandidateRecord first = snapshot.Records.Length == 0 ? default : snapshot.Records[0];
-                    fallbackSummary = $"search={freshness},validation={validation},sequence={pre?.Evidence.Sequence}," +
-                        $"content={contentComparison},first={first.ApproachTile}/{first.BuildingTile}/{first.Score}";
-                    fallbackDetails = $"freshness={freshness},contentComparison={contentComparison},prePostMatch={pairMatches}," +
-                        $"validation={validation},return={args.ReturnValue},{snapshot.DescribeCompact()}," +
-                        $"{searchDetails},result={result}";
+                    CaptureFallbackOutcome(key, observation);
+                    return;
                 }
-                return;
-            }
-            attackCommandCount++;
-            if (result == AttackResult.AttackPoint) validCount++;
-            else if (result == AttackResult.NoAttackPoint) negativeCount++;
-            else unknownCount++;
-            if (args.AICommand != TribeAICommand.AttackBuilding) return;
-            RaidGroupKey raidKey = new RaidGroupKey(raidPlayer, raidGroup,
-                args.TribeId, tribeGlobalId);
-            string eligibilityReason = "notChecked";
-            bool eligible = result == AttackResult.NoAttackPoint &&
-                TryIsMeleeRaidGroup(args.TribeId, tribeGlobalId, out eligibilityReason);
-            if (eligible &&
-                APIShared.BuildingAccess.TryGetById(args.TargetValue1,
-                    out GameBuilding* failedBuilding, out _) && failedBuilding != null &&
-                failedBuilding->r_GlobalId == targetGlobalId &&
-                TryGetPriorityTable(out int priorityTableRva, out _))
-            {
-                RememberRejectedTarget(raidKey, args.TargetValue1, targetGlobalId);
-                if (pendingRaidRetries.TryGetValue(raidKey, out RaidRetry prior))
-                    LogRetry(prior, "superseded", 0, 0);
-                pendingRaidRetries[raidKey] = new RaidRetry(raidPlayer, raidGroup,
-                    args.TribeId, tribeGlobalId, failedBuilding->r_PlayerIdOwner,
-                    args.TargetValue1, targetGlobalId, priorityTableRva, lastTick);
-            }
-            else if (result == AttackResult.Unknown && Shared.DebugLogHelper.DiagnosticsEnabled &&
-                ShouldLogRepeated($"uncertain:{freshness}:{validation}"))
-                Info(
-                    $"AI_RAID_UNCERTAIN: session={sessionId}, tick={lastTick}, " +
-                    $"tribe={args.TribeId}/{tribeGlobalId}, target={args.TargetValue1}/{targetGlobalId}, " +
-                    $"freshness={freshness}, validation={validation}; vanillaPreserved=true.");
-            else if (result == AttackResult.NoAttackPoint)
-            {
-                string reason = eligible ? "priorityOrBuildingUnavailable" : eligibilityReason;
+
+                if (result != MeleeAttackPointResult.Unknown && !searchConfirmed)
+                {
+                    searchConfirmed = true;
+                    Info($"AI_RAID_SEARCH_CONFIRMED: session={sessionId},tick={lastTick}," +
+                        $"sequence={observation.InvocationId},tribe={observation.TribeId}/{observation.TribeGlobalId}," +
+                        $"target={observation.BuildingId}/{observation.BuildingGlobalId};observer=APIShared.");
+                }
+
+                attackCommandCount++;
+                if (result == MeleeAttackPointResult.AttackPoint) validCount++;
+                else if (result == MeleeAttackPointResult.NoAttackPoint) negativeCount++;
+                else unknownCount++;
+                if (observation.Command != TribeAICommand.AttackBuilding) return;
+                if (result == MeleeAttackPointResult.Unknown)
+                {
+                    if (Shared.DebugLogHelper.DiagnosticsEnabled && ShouldLogRepeated("uncertain:sharedObservation"))
+                        Info($"AI_RAID_UNCERTAIN: session={sessionId}, tick={lastTick}, " +
+                            $"tribe={observation.TribeId}/{raidGlobalId}, target={observation.BuildingId}/{observation.BuildingGlobalId}; vanillaPreserved=true.");
+                    return;
+                }
+                if (result != MeleeAttackPointResult.NoAttackPoint) return;
+
+                if (TryIsMeleeRaidGroup(observation.TribeId, raidGlobalId, out string reason))
+                {
+                    if (APIShared.BuildingAccess.TryGetById(GameBuildingManagerAPI.Instance, observation.BuildingId, out GameBuilding* failedBuilding, out _) &&
+                        failedBuilding != null && failedBuilding->r_AliveState == AliveState.IsAlive &&
+                        failedBuilding->r_GlobalId == observation.BuildingGlobalId &&
+                        TryGetPriorityTable(out int priorityTableRva, out _))
+                    {
+                        RememberRejectedTarget(key, observation.BuildingId, observation.BuildingGlobalId);
+                        if (pendingRaidRetries.TryGetValue(key, out RaidRetry prior))
+                            LogRetry(prior, "superseded", 0, 0);
+                        pendingRaidRetries[key] = new RaidRetry(raidPlayer, raidGroup, observation.TribeId,
+                            raidGlobalId, failedBuilding->r_PlayerIdOwner, observation.BuildingId,
+                            observation.BuildingGlobalId, priorityTableRva, lastTick);
+                        return;
+                    }
+                    reason = "priorityOrBuildingUnavailable";
+                }
                 if (!ShouldLogRepeated("composition:" + reason)) return;
                 string message = $"AI_RAID_SKIPPED: session={sessionId}, tick={lastTick}, player={raidPlayer}, role={raidGroup}, " +
-                    $"tribe={args.TribeId}/{tribeGlobalId}, target={args.TargetValue1}/{targetGlobalId}, " +
+                    $"tribe={observation.TribeId}/{raidGlobalId}, target={observation.BuildingId}/{observation.BuildingGlobalId}, " +
                     $"reason={reason}; action=preserve-vanilla; correctionApplied=false.";
                 if (reason.StartsWith("knownExcludedUnit:", StringComparison.Ordinal) ||
                     reason.StartsWith("buildingCapableSiegeUnit:", StringComparison.Ordinal) || reason == "noMeleeAttackers")
@@ -334,100 +277,18 @@ namespace BugfixesAndQoL
                 else Warn(message);
             }
         }
-        internal void OnSearchObserved(int tribeId, int buildingId, IntPtr context)
-        {
-            if (!active) return;
-            lock (attackCaptureLock)
-            {
-                if (!active) return;
-                int threadId = Thread.CurrentThread.ManagedThreadId;
-                if (!pendingAttackCandidates.TryGetValue(threadId, out Stack<AttackCandidateCapture> stack) ||
-                    PeekSearchFrame(stack) == null)
-                {
-                    LogRepeated("searchUnscoped", $"AI_RAID_SEARCH_UNSCOPED: session={sessionId}," +
-                        $"tick={lastTick},thread={threadId},tribe={tribeId},target={buildingId};" +
-                        "association=missingActiveCommand.", true);
-                    return;
-                }
-                AttackCandidateCapture capture = stack.Peek();
-                if (capture.Command != TribeAICommand.AttackBuilding &&
-                    capture.Command != TribeAICommand.ForceAttackBuilding)
-                {
-                    return;
-                }
-                uint tribeGlobalId = 0;
-                int playerId = 0, raidRole = -1;
-                var tribes = GameTribeManagerAPI.Instance;
-                if (tribes.IsValidId(tribeId) && tribes.TryGetTribeById(tribeId, out GameTribe* tribe) &&
-                    tribe != null && tribe->r_AliveState == AliveState.IsAlive)
-                {
-                    tribeGlobalId = tribe->r_GlobalId;
-                    playerId = tribe->r_PlayerIdOwner;
-                    if (TryIdentifyRaidGroup(tribeId, out int raidPlayer, out int role, out uint global) &&
-                        global == tribeGlobalId) { playerId = raidPlayer; raidRole = role; }
-                }
-                capture.Evidence.Observe(sessionId, observationEpoch, threadId, tribeId, tribeGlobalId,
-                    buildingId, ReadBuildingGlobalId(buildingId) ?? 0, context,
-                    Read(context, AttackCandidateListOffset), playerId, raidRole);
-                if (!searchConfirmed && capture.Evidence.Association == "matchedNativeConsumerReturn")
-                {
-                    searchConfirmed = true;
-                    Info($"AI_RAID_SEARCH_CONFIRMED: session={sessionId},tick={lastTick}," +
-                        $"sequence={capture.Evidence.Sequence},thread={threadId},tribe={tribeId}/{tribeGlobalId}," +
-                        $"target={buildingId}/{capture.BuildingGlobalId},rva=0x11FFA7;observer=readOnly,classification=authoritative.");
-                }
-            }
-        }
-        private void PushCommandFrame(int threadId, TribeIssueOrderWithTargetEventArgs args,
-            uint tribeGlobalId, AttackCandidateSnapshot snapshot, IntPtr context,
-            int raidPlayer, int raidGroup)
-        {
-            uint targetGlobalId = unchecked((uint)args.TargetValue2);
-            if (!pendingAttackCandidates.TryGetValue(threadId,
-                    out Stack<AttackCandidateCapture> stack))
-            {
-                stack = new Stack<AttackCandidateCapture>();
-                pendingAttackCandidates.Add(threadId, stack);
-            }
-            if (stack.Count != 0 && stack.Peek().Tick != lastTick)
-            {
-                var incomplete = new List<string>();
-                int skipped = 0;
-                foreach (AttackCandidateCapture frame in stack)
-                {
-                    // The final flag belongs to the old publisher invocation. Skipped
-                    // originals intentionally have no Post, even across a tick boundary.
-                    if (frame.PreEvent.SkipOriginalFunction) { skipped++; continue; }
-                    incomplete.Add($"tick={frame.Tick}, tribe={frame.Evidence.TribeId}/{frame.TribeGlobalId}, " +
-                        $"sequence={frame.Evidence.Sequence}, command={frame.Command}, " +
-                        $"target={frame.BuildingId}/{frame.BuildingGlobalId}");
-                }
-                if (incomplete.Count != 0)
-                    LogRepeated("unpaired",
-                        $"AI_RAID_ATTACK_UNPAIRED: session={sessionId}, discardedPreCalls={incomplete.Count}, " +
-                        $"regularlySkippedCalls={skipped}, calls=[{string.Join("; ", incomplete)}].", true);
-                stack.Clear();
-            }
-            stack.Push(new AttackCandidateCapture(args, lastTick, tribeGlobalId,
-                args.AICommand, args.TargetValue1, targetGlobalId, snapshot,
-                new RaidSearchEvidence(sessionId, observationEpoch,
-                    Interlocked.Increment(ref attackSequence), threadId, args.TribeId,
-                    tribeGlobalId, args.TargetValue1, targetGlobalId,
-                    context,
-                    raidPlayer, raidGroup)));
-        }
 
-        // The Extender emits no Post for skipped calls. Do not prune at Pre:
-        // an outer subscriber may still change its skip flag afterwards.
-        private static AttackCandidateCapture PeekSearchFrame(Stack<AttackCandidateCapture> stack)
+        private void CaptureFallbackOutcome(RaidGroupKey key, MeleeAttackPointObservation observation)
         {
-            while (stack.Count != 0 && stack.Peek().PreEvent.SkipOriginalFunction) stack.Pop();
-            return stack.Count != 0 ? stack.Peek() : null;
-        }
+            if (observation.Command != TribeAICommand.AttackBuilding || !fallbackGroup.Equals(key) ||
+                observation.BuildingId != fallbackBuildingId || observation.BuildingGlobalId != fallbackBuildingGlobalId)
+                return;
 
-        private static AttackCandidateCapture TakePostFrame(Stack<AttackCandidateCapture> stack)
-        {
-            return PeekSearchFrame(stack) != null ? stack.Pop() : null;
+            fallbackObservationCount++;
+            fallbackResult = fallbackObservationCount == 1 ? observation.Result : MeleeAttackPointResult.Unknown;
+            fallbackDetails = fallbackObservationCount == 1
+                ? $"invocation={observation.InvocationId},result={observation.Result}"
+                : "multipleObservedInvocations";
         }
 
         private void PruneExpiredRejectedTargets()
@@ -460,25 +321,8 @@ namespace BugfixesAndQoL
                 }
             }
         }
-        private static AttackCandidateSnapshot ReadAttackCandidateSnapshot()
-        {
-            IntPtr context = GamePathingManagerAPI.Instance.GetPathfindingContextView().Address;
-            return Read(context, AttackCandidateListOffset);
-        }
 
-        private static bool IsCardinalPair(int approachTile, int buildingTile)
-        {
-            var tiles = GameTileManagerAPI.Instance;
-            var stand = tiles.GetTileVectorFromId(approachTile);
-            var target = tiles.GetTileVectorFromId(buildingTile);
-            return Math.Abs((int)stand.X - target.X) + Math.Abs((int)stand.Y - target.Y) == 1 &&
-                tiles.GetTileId(stand.X, stand.Y) == approachTile;
-        }
-
-        private static int GetBuildingAtTile(int tileId) =>
-            GameTileManagerAPI.Instance.GetTileBuildingId(tileId);
-
-        private static bool TryIsMeleeRaidGroup(int tribeId, uint tribeGlobalId,
+        internal static bool TryIsMeleeRaidGroup(int tribeId, uint tribeGlobalId,
             out string reason)
         {
             reason = "tribeUnavailable";
@@ -585,6 +429,7 @@ namespace BugfixesAndQoL
             if (pendingRaidRetries.Count == 0) return;
             var queued = new List<RaidRetry>(pendingRaidRetries.Values);
             pendingRaidRetries.Clear();
+            long retryEpoch = observationEpoch;
             foreach (RaidRetry retry in queued)
             {
                 if (!TryIdentifyRaidGroup(retry.TribeId, out int player, out int group,
@@ -624,12 +469,11 @@ namespace BugfixesAndQoL
                     if (IsRejectedTarget(retry.Key, candidate.Id, candidate.GlobalId) ||
                         !IsLiveBuildingIdentity(candidate.Id, candidate.GlobalId,
                             retry.TargetPlayerId)) continue;
-                    fallbackResult = AttackResult.Unknown;
-                    fallbackSummary = null;
-                    fallbackDetails = "freshness=missingPost,validation=notEvaluated," +
-                        "entryCount=unavailable,terminatorAt=unavailable,firstPair=unavailable";
+                    fallbackResult = MeleeAttackPointResult.Unknown;
+                    fallbackObservationCount = 0;
+                    fallbackDetails = "noObservedInvocation";
                     issuingFallback = true;
-                    fallbackTribeId = retry.TribeId;
+                    fallbackGroup = retry.Key;
                     fallbackBuildingId = candidate.Id;
                     fallbackBuildingGlobalId = candidate.GlobalId;
                     bool commandIssued;
@@ -641,29 +485,36 @@ namespace BugfixesAndQoL
                     finally
                     {
                         issuingFallback = false;
-                        fallbackTribeId = 0;
+                        fallbackGroup = default;
                         fallbackBuildingId = 0;
                         fallbackBuildingGlobalId = 0;
+                    }
+                    if (retryEpoch != observationEpoch) return;
+                    if (!IsCurrentRaidGroup(retry.Key) || tribe->r_AliveState != AliveState.IsAlive)
+                    {
+                        LogRetry(retry, "groupChangedDuringFallback", 0, 0);
+                        finished = true;
+                        break;
                     }
                     bool storedCandidate = *(ushort*)(tribeBytes + TargetBuildingIdOffset) == candidate.Id &&
                         *(uint*)(tribeBytes + TargetGlobalIdOffset) == candidate.GlobalId;
                     if (!commandIssued)
                     {
-                        fallbackResult = AttackResult.Unknown;
+                        fallbackResult = MeleeAttackPointResult.Unknown;
                         fallbackDetails += ",commandNotIssued=true";
                     }
                     if (!storedCandidate)
                     {
-                        fallbackResult = AttackResult.Unknown;
+                        fallbackResult = MeleeAttackPointResult.Unknown;
                         fallbackDetails += ",storedTargetMismatch=true";
                     }
                     issued++;
-                    string code = fallbackResult == AttackResult.AttackPoint ? "A" :
-                        fallbackResult == AttackResult.NoAttackPoint ? "N" : "U";
+                    string code = fallbackResult == MeleeAttackPointResult.AttackPoint ? "A" :
+                        fallbackResult == MeleeAttackPointResult.NoAttackPoint ? "N" : "U";
                     retry.Attempts.Add($"{candidate.Id}/{candidate.GlobalId}/{candidate.Type}:{code}" +
                         (commandIssued ? "" : "!i") + (storedCandidate ? "" : "!s") +
-                        (fallbackResult == AttackResult.Unknown ? $"{{{fallbackDetails}}}" : $"{{{fallbackSummary}}}"));
-                    if (!commandIssued || fallbackResult == AttackResult.Unknown)
+                        $"{{{fallbackDetails}}}");
+                    if (!commandIssued || fallbackResult == MeleeAttackPointResult.Unknown)
                     {
                         LogRetry(retry, "uncertain;vanillaPreserved", 0, 0,
                             *(ushort*)(tribeBytes + TargetBuildingIdOffset),
@@ -671,7 +522,7 @@ namespace BugfixesAndQoL
                         finished = true; // Preserve the command outcome when the scratch result is uncertain.
                         break;
                     }
-                    if (fallbackResult == AttackResult.AttackPoint)
+                    if (fallbackResult == MeleeAttackPointResult.AttackPoint)
                     {
                         LogRetry(retry, "selected", candidate.Id, candidate.GlobalId);
                         finished = true;
@@ -833,15 +684,6 @@ namespace BugfixesAndQoL
             return false;
         }
 
-        private static uint? ReadBuildingGlobalId(int buildingId)
-        {
-            var buildings = GameBuildingManagerAPI.Instance;
-            if (!APIShared.BuildingAccess.TryGetById(buildings, buildingId, out GameBuilding* building, out _) ||
-                building == null || building->r_AliveState != AliveState.IsAlive)
-                return null;
-            return building->r_GlobalId;
-        }
-
         private static void ValidateLayout()
         {
             if ((int)AITribeStorageRole16.HarassmentCombat0 != 180 ||
@@ -887,7 +729,7 @@ namespace BugfixesAndQoL
                 {
                     string reasonKey = outcome.StartsWith("candidateListUncertain:", StringComparison.Ordinal)
                         ? "candidateList:" + outcome.Split(':')[1].Split(';')[0]
-                        : "retry:" + DetailReason(fallbackDetails, "freshness=") + ":" + DetailReason(fallbackDetails, "validation=");
+                        : "retry:uncertainObservation";
                     if (!ShouldLogRepeated(reasonKey)) return;
                     string message = $"AI_RAID_RETRY_ABORT: session={sessionId}, tick={lastTick}, player={retry.PlayerId}, role={retry.Group}, tribe={retry.TribeId}/{retry.TribeGlobalId}, " +
                         $"original={retry.OriginalFailedId}/{retry.OriginalFailedGlobalId}, targetPlayerExpected={retry.TargetPlayerId}, " +
@@ -896,13 +738,6 @@ namespace BugfixesAndQoL
                     else Warn(message);
                 }
             }
-        }
-
-        private static string DetailReason(string details, string prefix)
-        {
-            foreach (string part in (details ?? "").Split(','))
-                if (part.StartsWith(prefix, StringComparison.Ordinal)) return part.Substring(prefix.Length);
-            return "unavailable";
         }
 
         private void LogRepeated(string key, string message, bool warning)
@@ -933,16 +768,17 @@ namespace BugfixesAndQoL
 
         private void ClearObservations()
         {
-            // Caller owns the command lock. No published hook or subscription is removed.
-            pendingAttackCandidates.Clear();
+            // Late command completions must not continue a retry in a retired activation.
             observationEpoch++;
             pendingRaidRetries.Clear();
             rejectedRaidTargets.Clear();
             issuingFallback = false;
-            fallbackTribeId = fallbackBuildingId = 0;
+            fallbackGroup = default;
+            fallbackBuildingId = 0;
             fallbackBuildingGlobalId = 0;
-            fallbackResult = AttackResult.Unknown;
-            fallbackDetails = fallbackSummary = null;
+            fallbackResult = MeleeAttackPointResult.Unknown;
+            fallbackObservationCount = 0;
+            fallbackDetails = null;
             lastTick = -1;
             nextRejectionCleanupTick = null;
         }
@@ -950,31 +786,6 @@ namespace BugfixesAndQoL
         private void Info(string value, [System.Runtime.CompilerServices.CallerFilePath] string callerFile = "", [System.Runtime.CompilerServices.CallerLineNumber] int callerLine = 0) { try { if (Shared.DebugLogHelper.DiagnosticsEnabled)
                                                                                                                                                                                                     Shared.DebugLogHelper.LogDebugLimited(log, callerFile + ":" + callerLine, value); } catch { } }
         private void Warn(string value, [System.Runtime.CompilerServices.CallerFilePath] string callerFile = "", [System.Runtime.CompilerServices.CallerLineNumber] int callerLine = 0) { try { Shared.DebugLogHelper.LogWarningLimited(log, callerFile + ":" + callerLine, value); } catch { } }
-        private sealed class AttackCandidateCapture
-        {
-            internal readonly TribeIssueOrderWithTargetEventArgs PreEvent;
-            internal readonly int Tick;
-            internal readonly uint TribeGlobalId;
-            internal readonly TribeAICommand Command;
-            internal readonly int BuildingId;
-            internal readonly uint BuildingGlobalId;
-            internal readonly AttackCandidateSnapshot Snapshot;
-            internal readonly RaidSearchEvidence Evidence;
-
-            internal AttackCandidateCapture(TribeIssueOrderWithTargetEventArgs preEvent,
-                int tick, uint tribeGlobalId, TribeAICommand command,
-                int buildingId, uint buildingGlobalId, AttackCandidateSnapshot snapshot, RaidSearchEvidence evidence)
-            {
-                PreEvent = preEvent;
-                Tick = tick;
-                TribeGlobalId = tribeGlobalId;
-                Command = command;
-                BuildingId = buildingId;
-                BuildingGlobalId = buildingGlobalId;
-                Snapshot = snapshot;
-                Evidence = evidence;
-            }
-        }
 
         private readonly struct RaidGroupKey : IEquatable<RaidGroupKey>
         {

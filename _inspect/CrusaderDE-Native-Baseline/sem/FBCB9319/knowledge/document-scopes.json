@@ -20,6 +20,7 @@
     "untaggedReason": "Their exact bytes are pinned by validators that do not resolve Git history; their scope is recorded only here and in CURRENT.md."
   },
   "documents": [
+    {"file":"AI_ENGAGE_TARGET_SELECTION.md","scope":"vanilla","components":["CrusaderDE.dll","Castle & CPU Lord Editor"]},
     {"file":"UNITY_ASSET_PIPELINE.md","scope":"mod","components":["Unity","Script Extender","BugfixesAndQoL","CastlePlanner"],"note":"Dated AssetBundle runtime evidence and editor workflows for mod assets, tests and authoring."},
     {"file":"EXTREME_TROOPS.md","scope":"vanilla+integration","components":["CrusaderDE.dll","Assembly-CSharp.dll"],"integrationSections":["Mod options"],"note":"Hash-bound direct reference inventory and static effect audit."},
     {"file":"WALL_COSTS_REFUNDS.md","scope":"vanilla","components":["CrusaderDE.dll","Assembly-CSharp.dll"]},

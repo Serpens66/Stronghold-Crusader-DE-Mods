@@ -95,6 +95,7 @@ namespace BugfixesAndQoL
         private bool enableAiDefensePatrolFix = true;
         private bool enableAiOutpostRetargetFix = true;
         private bool enableAiRaidRetargetFix = true;
+        private bool enableAiEngageTargetFix = true;
         private bool enableAiRaidTunnelers = true;
         private bool enableMoatTerrainRestoration = true;
         private bool enableWallDepositRestoration = true;
@@ -480,6 +481,8 @@ namespace BugfixesAndQoL
         public string EnableAiRaidTunnelersHelpText => SerpLocalization.Get("BugfixesAndQoL.EnableAiRaidTunnelersHelp");
         public string EnableAiRaidRetargetFixText => SerpLocalization.Get("BugfixesAndQoL.EnableAiRaidRetargetFix");
         public string EnableAiRaidRetargetFixHelpText => SerpLocalization.Get("BugfixesAndQoL.EnableAiRaidRetargetFixHelp");
+        public string EnableAiEngageTargetFixText => SerpLocalization.Get("BugfixesAndQoL.EnableAiEngageTargetFix");
+        public string EnableAiEngageTargetFixHelpText => SerpLocalization.Get("BugfixesAndQoL.EnableAiEngageTargetFixHelp");
         public string EnableAiDefensePatrolFixText => SerpLocalization.Get("BugfixesAndQoL.EnableAiDefensePatrolFix");
         public string EnableAiOutpostRetargetFixText => SerpLocalization.Get("BugfixesAndQoL.EnableAiOutpostRetargetFix");
         public string EnableAiDefensePatrolFixHelpText => SerpLocalization.Get("BugfixesAndQoL.EnableAiDefensePatrolFixHelp");
@@ -1273,6 +1276,13 @@ namespace BugfixesAndQoL
         }
 
         [SyncHostOnly]
+        public bool EnableAiEngageTargetFix
+        {
+            get => enableAiEngageTargetFix;
+            set => SetSetting(ref enableAiEngageTargetFix, value, nameof(EnableAiEngageTargetFix));
+        }
+
+        [SyncHostOnly]
         public bool EnableAiRaidRetargetFix
         {
             get => enableAiRaidRetargetFix;
@@ -1830,6 +1840,7 @@ namespace BugfixesAndQoL
                 EnableAiDefensePatrolFix = true;
                 EnableAiOutpostRetargetFix = true;
                 EnableAiRaidRetargetFix = true;
+                EnableAiEngageTargetFix = true;
                 EnableAiRaidTunnelers = true;
                 EnableMoatTerrainRestoration = true;
                 EnableWallDepositRestoration = true;
