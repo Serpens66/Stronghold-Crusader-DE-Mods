@@ -246,10 +246,13 @@ internal static class TrailRuntimeRegressionTests
         lord.configs[0].checksum = 55;
         lord.aivs[0] = Castle("castle", 44, 2, root);
         const string editedExtra = "{\"test.mod\":{\"value\":2}}";
-        const string metadata = "{\"LocalizedDisplayName\":{\"de-DE\":\"Bessy\"}}";
+        const string metadata = "{\"LocalizedDisplayName\":{\"de-DE\":\"Bessy\"},\"FacePath\":\"face\"}";
         File.WriteAllText(extra, editedExtra);
         File.WriteAllText(fixesFile, editedFixes);
-        File.WriteAllText(Path.Combine(root, "lordmeta.json"), metadata);
+        string metadataPath = Path.Combine(root, "lordmeta.json");
+        string facePath = Path.Combine(root, "Override", "face.png");
+        File.WriteAllText(metadataPath, metadata);
+        File.WriteAllBytes(facePath, new byte[] { 1, 2, 3 });
         TrailLordPackageRuntime.RefreshMakerSelection(restart);
 
         var current = restart.aivs[4];
@@ -274,8 +277,45 @@ internal static class TrailRuntimeRegressionTests
         File.Delete(extra);
         File.Delete(fixesFile);
         var exported = TrailLordRequirementSource.ReadForExport(trail, restart, null).Single();
-        Check(exported.ModLordJson == editedExtra && exported.FixesJson == edited.FixesJson,
-            "export pulled unsaved changes from the live installation");
+        Check(exported.ModLordJson == editedExtra && exported.FixesJson == edited.FixesJson &&
+            exported.Presentation.MediaId == null,
+            "media-off export changed saved values or pulled unsaved changes from the live installation");
+        var lateMedia = TrailLordRequirementSource.ReadForExport(trail, restart, null, includeMedia: true).Single();
+        Check(lateMedia.Presentation.MediaId != null && lateMedia.Presentation.MediaHashes.ContainsKey("face.png") &&
+            lateMedia.Presentation.MetadataJson == metadata && lateMedia.ModLordJson == editedExtra,
+            "enabling media after saving did not use matching installed media and preserve saved extras");
+        string mediaId = lateMedia.Presentation.MediaId;
+        TrailLordMediaStore.Stage(new[] { lateMedia.Presentation }, fixture.Root);
+        string embeddedFace = Path.Combine(fixture.Root, "LordMedia", mediaId, "Override", "face.png");
+        Check(File.ReadAllBytes(embeddedFace).SequenceEqual(new byte[] { 1, 2, 3 }), "late media was not exportable");
+
+        File.WriteAllText(metadataPath, "{}");
+        var changedMedia = TrailLordRequirementSource.ReadForExport(trail, restart, null, includeMedia: true).Single();
+        Check(changedMedia.Presentation.MetadataJson == metadata && changedMedia.Presentation.MediaId == null,
+            "late media from changed metadata replaced saved presentation");
+        File.WriteAllText(metadataPath, metadata);
+        File.Delete(facePath);
+        var missingMedia = TrailLordRequirementSource.ReadForExport(trail, restart, null, includeMedia: true).Single();
+        Check(missingMedia.Presentation.MetadataJson == metadata && missingMedia.Presentation.MediaId == null,
+            "unavailable optional media discarded saved metadata or stopped export");
+        TrailLordRequirements.Create(trail, new[] { lateMedia }).Write(trail);
+        var embeddedMedia = TrailLordRequirementSource.ReadForExport(trail, restart, null, includeMedia: true).Single();
+        Check(embeddedMedia.Presentation.MediaId == mediaId && embeddedMedia.Presentation.MetadataJson == metadata,
+            "the verified embedded copy was lost when local media disappeared");
+        File.Delete(embeddedFace);
+        File.WriteAllBytes(facePath, new byte[] { 7, 8, 9 });
+        var differentBytes = TrailLordRequirementSource.ReadForExport(trail, restart, null, includeMedia: true).Single();
+        Check(differentBytes.Presentation.MediaId == null && differentBytes.Presentation.MetadataJson == metadata,
+            "a matching installed metadata document replaced the known media with different bytes");
+        File.WriteAllBytes(facePath, new byte[] { 1, 2, 3 });
+        Check(TrailLordRequirementSource.ReadForExport(trail, restart, null, includeMedia: true).Single().Presentation.MediaId == mediaId,
+            "missing embedded media could not be reconstructed from identical installed bytes");
+
+        edited.Presentation = null;
+        TrailLordRequirements.Create(trail, new[] { edited }).Write(trail);
+        var older = TrailLordRequirementSource.ReadForExport(trail, restart, null).Single();
+        Check(older.Presentation?.MetadataJson == metadata && older.ModLordJson == editedExtra,
+            "older requirements without presentation did not recover metadata from the exact installed AIC");
         var removed = TrailLordRequirementSource.CaptureForSave(trail, restart, null, out _).Single();
         Check(removed.ModLordJson == null && removed.FixesJson == null && removed.Presentation?.MetadataJson == metadata,
             "deleting an extra value from the selected package did not take effect on save");
@@ -326,19 +366,73 @@ internal static class TrailRuntimeRegressionTests
         Check(TrailLordRequirementSource.ReadForExport(trail, restart, null).Single().PackageDigest == stored.PackageDigest,
             "export rejected a legacy re-save of the same Lord or lost its known dependency");
         restart.aivs[4].lordName = "Replacement";
-        Check(TrailLordRequirementSource.ReadForExport(trail, restart, null).Single().EmbeddedValuesOnly,
-            "the legacy sidecar donated data to a different Lord");
+        Reject<TrailLordAuthoringUnavailableException>(() => TrailLordRequirementSource.ReadForExport(trail, restart, null));
         restart.aivs[4].lordName = "Lord Bessy";
+        current.lordConfig.checksum = 99;
+        var changedAic = ExportGap(trail, restart);
+        var changedExport = TrailLordRequirementSource.ReadForExport(trail, restart, null, approvals: new[] { changedAic }).Single();
+        Check(changedExport.EmbeddedValuesOnly && changedExport.ModLordJson == null && !changedExport.RequiresInstalledPackage,
+            "an unbound sidecar supplied stale gameplay extras for a different AIC");
+        current.lordConfig.checksum = 11;
 
         string sidecar = TrailLordRequirements.SidecarPath(trail);
         File.Delete(sidecar);
-        var legacy = TrailLordRequirementSource.ReadForExport(trail, restart, null).Single();
+        lord.configs[0].checksum = 11;
+        CustomisationFileManager.Instance.CustomLords.Add(lord);
+        CustomisationFileManager.Instance.CustomLords.Add(duplicate); // Same name, but a different saved AIC checksum.
+        var recovered = TrailLordRequirementSource.ReadForExport(trail, restart, null).Single();
+        Check(recovered.ConfigChecksum == "11" && recovered.ModLordJson == stored.ModLordJson &&
+            recovered.RequiresInstalledPackage && recovered.PackageDigest == stored.PackageDigest &&
+            recovered.AivChecksums.SequenceEqual(new[] { "791", "22" }),
+            "legacy export did not recover the exact AIC's required package while preserving the mixed AIV order");
+        duplicate.configs[0].checksum = 11;
+        Reject<TrailLordAuthoringUnavailableException>(() => TrailLordRequirementSource.ReadForExport(trail, restart, null));
+
+        CustomisationFileManager.Instance.CustomLords.Clear();
+        var approval = ExportGap(trail, restart);
+        File.AppendAllText(trail, " replaced before confirmation");
+        Reject<TrailLordAuthoringUnavailableException>(
+            () => TrailLordRequirementSource.ReadForExport(trail, restart, null, approvals: new[] { approval }));
+        approval = ExportGap(trail, restart);
+        var legacy = TrailLordRequirementSource.ReadForExport(trail, restart, null, approvals: new[] { approval }).Single();
         Check(legacy.EmbeddedValuesOnly && legacy.ConfigChecksum == "11" && legacy.ModLordJson == null &&
             !legacy.RequiresInstalledPackage && legacy.AivChecksums.SequenceEqual(new[] { "791", "22" }),
-            "legacy export did not retain exactly the embedded data without an installation");
+            "explicitly approved legacy export did not retain exactly the embedded data");
+
+        TrailLordRequirements.Create(trail, new[] { legacy }).Write(trail);
+        CustomisationFileManager.Instance.CustomLords.Add(lord);
+        Check(TrailLordRequirementSource.ReadForExport(trail, restart, null).Single().EmbeddedValuesOnly,
+            "export replaced an explicit embedded-only record bound to this mission");
+        File.AppendAllText(trail, " invalidated the explicit embedded-only record");
+        Check(TrailLordRequirementSource.ReadForExport(trail, restart, null).Single().RequiresInstalledPackage,
+            "an unbound embedded-only record bypassed exact legacy recovery");
+
+        var fixesPlugin = new Fixes.Boostrap.Plugin();
+        Chainloader.PluginInfos["fixes"] = new FakePluginInfo { Instance = fixesPlugin };
+        fixesPlugin.CustomLordPreferences["RAT"] = new Fixes.Config.CustomLordPreferencesEntry { Value = 31 };
+        current.lordConfig.lordData.opponent_type = (int)SHCDESE.Interop.AILords.SK_RAT;
+        TrailLordRequirements.Create(trail, new[] { saved }).Write(trail);
+        var migrated = TrailLordRequirementSource.ReadForExport(trail, restart, null).Single();
+        var fixes = new FixesLordPreferencesBridge();
+        Check(migrated.FixesSources?.Single().CustomName == "RAT" &&
+            migrated.FixesSources.Single().Json == fixes.Normalize("{\"Value\":31}") &&
+            migrated.FixesJson == saved.FixesJson && migrated.ModLordJson == saved.ModLordJson,
+            "older requirements did not preserve the export author's inherited Fixes values");
+        saved.FixesSources = migrated.FixesSources;
+        TrailLordRequirements.Create(trail, new[] { saved }).Write(trail);
+        fixesPlugin.CustomLordPreferences["RAT"].Value = 91;
+        Check(TrailLordRequirementSource.ReadForExport(trail, restart, null).Single().FixesSources.Single().Json ==
+            fixes.Normalize("{\"Value\":31}"), "migration replaced recorded inherited Fixes values");
 
         File.WriteAllText(sidecar, "{");
         Reject<InvalidDataException>(() => TrailLordRequirementSource.ReadForExport(trail, restart, null));
+    }
+
+    private static TrailLordAuthoringUnavailableException ExportGap(string trail, HUD_IngameMenu.RestartSkirmishMapInfo restart)
+    {
+        try { TrailLordRequirementSource.ReadForExport(trail, restart, null); }
+        catch (TrailLordAuthoringUnavailableException gap) { return gap; }
+        throw new Exception("Export proceeded without recovering or explicitly approving the missing Lord extras.");
     }
 
     private static HUD_IngameMenu.RestartSkirmishMapInfo BessySelection(ulong checksum,

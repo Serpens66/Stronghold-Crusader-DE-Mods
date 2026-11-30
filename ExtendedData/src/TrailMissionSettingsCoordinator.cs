@@ -2010,12 +2010,13 @@ namespace ExtendedData
                     exportOriginal(self, destination);
                     return;
                 }
-                ExportTrail(self, destination);
+                ExportTrail(self, destination, new List<TrailLordAuthoringUnavailableException>());
             }
 
             // Every mission's Lord requirements and the Coop package are prepared before any destination
             // file is replaced. The Coop package and its editable Maker sources are published together.
-            private void ExportTrail(FRONT_ManageTrail self, string destination)
+            private void ExportTrail(FRONT_ManageTrail self, string destination,
+                List<TrailLordAuthoringUnavailableException> approvals)
             {
                 string makerRoot = ConfigSettings.GetUserTrailMakerPath();
                 bool exportCoop = IsMakerCoopEnabled();
@@ -2023,15 +2024,17 @@ namespace ExtendedData
                 CoopTrailPackageExporter.PreparedPackage prepared = null;
                 try
                 {
+                    // The catalog's watcher does not cover Workshop Lord packages.
+                    CustomisationFileManager.Instance.BuildFileLists();
                     if (exportCoop)
                         prepared = new CoopTrailPackageExporter().Prepare(
                             makerRoot,
                             destination,
                             ReadModSettingsForExport,
                             (trail, restart, aiPlayerIds) => ResolveMakerRequirements(trail, restart, aiPlayerIds,
-                                makerRequirements));
+                                makerRequirements, approvals));
                     // Also Maker missions beyond the 40 Coop missions keep bound requirements.
-                    PrepareMakerRequirements(makerRoot, makerRequirements, exportCoop);
+                    PrepareMakerRequirements(makerRoot, makerRequirements, exportCoop, approvals);
                     long mediaBytes = TrailLordMediaStore.ByteCount(makerRequirements.Values.SelectMany(x => x).Select(x => x.Presentation));
                     if (lordMediaExportCheckbox != null) lordMediaExportCheckbox.Content = SerpLocalization.Get("ExtendedData.EmbedLordMedia") + " (" + (mediaBytes / 1048576.0).ToString("0.0", CultureInfo.CurrentCulture) + " MiB)";
                 }
@@ -2039,8 +2042,14 @@ namespace ExtendedData
                 {
                     // A later Maker mission can fail after the Coop package was already staged.
                     prepared?.Dispose();
-                    Shared.DebugLogHelper.LogErrorLimited(log, "ExtendedData/TrailMissionSettingsCoordinator/ExportTrail.prepare-trail-export", "Could not prepare Trail export: " + exception);
-                    ShowExportFailure(exception);
+                    TrailLordAuthoringUnavailableException gap = FindAuthoringGap(exception);
+                    if (gap != null)
+                        OfferEmbeddedValuesOnlyExport(self, destination, approvals, exception as CoopMissionExportException, gap);
+                    else
+                    {
+                        Shared.DebugLogHelper.LogErrorLimited(log, "ExtendedData/TrailMissionSettingsCoordinator/ExportTrail.prepare-trail-export", "Could not prepare Trail export: " + exception);
+                        ShowExportFailure(exception);
+                    }
                     return;
                 }
 
@@ -2107,14 +2116,11 @@ namespace ExtendedData
 
             private IReadOnlyList<TrailLordSlot> ResolveMakerRequirements(string trailPath,
                 HUD_IngameMenu.RestartSkirmishMapInfo restart, ISet<int> includedPlayerIds,
-                Dictionary<string, IReadOnlyList<TrailLordSlot>> resolved)
+                Dictionary<string, IReadOnlyList<TrailLordSlot>> resolved,
+                IReadOnlyCollection<TrailLordAuthoringUnavailableException> approvals)
             {
                 IReadOnlyList<TrailLordSlot> slots = TrailLordRequirementSource.ReadForExport(
-                    trailPath, restart, includedPlayerIds);
-                bool includeMedia = IsMakerMediaEnabled();
-                foreach (var slot in slots)
-                    slot.Presentation = TrailLordMediaStore.SelectMedia(slot.Presentation,
-                        includeMedia && slot.Presentation?.MediaId != null);
+                    trailPath, restart, includedPlayerIds, IsMakerMediaEnabled(), approvals);
                 resolved[IOPath.GetFullPath(trailPath)] = slots;
                 return slots;
             }
@@ -2122,7 +2128,8 @@ namespace ExtendedData
             // Maker missions keep their original player IDs. Coop Maker sources describe only the slots
             // that remain AI after the first two occupied slots become host and guest.
             private void PrepareMakerRequirements(string makerRoot,
-                Dictionary<string, IReadOnlyList<TrailLordSlot>> resolved, bool coopMakerSource)
+                Dictionary<string, IReadOnlyList<TrailLordSlot>> resolved, bool coopMakerSource,
+                IReadOnlyCollection<TrailLordAuthoringUnavailableException> approvals)
             {
                 foreach (string trail in MakerTrailsInExportOrder(makerRoot))
                 {
@@ -2136,7 +2143,7 @@ namespace ExtendedData
                         ? CoopTrailSlotSelection.GetAiPlayerIds(
                             CoopTrailSlotSelection.GetActiveSlots(header.restartSkirmishInfo.lordTypes))
                         : null;
-                    ResolveMakerRequirements(trail, header.restartSkirmishInfo, includedPlayerIds, resolved);
+                    ResolveMakerRequirements(trail, header.restartSkirmishInfo, includedPlayerIds, resolved, approvals);
                 }
             }
 
@@ -2148,6 +2155,47 @@ namespace ExtendedData
                     string sourceTrail = IOPath.Combine(makerRoot, FRONT_ManageTrail.GetMakerFileName(sourceIndex) + ".trail");
                     if (File.Exists(sourceTrail))
                         yield return sourceTrail;
+                }
+            }
+
+            private static TrailLordAuthoringUnavailableException FindAuthoringGap(Exception exception)
+            {
+                for (Exception current = exception; current != null; current = current.InnerException)
+                    if (current is TrailLordAuthoringUnavailableException gap)
+                        return gap;
+                return null;
+            }
+
+            private void OfferEmbeddedValuesOnlyExport(FRONT_ManageTrail self, string destination,
+                List<TrailLordAuthoringUnavailableException> approvals,
+                CoopMissionExportException missionFailure, TrailLordAuthoringUnavailableException gap)
+            {
+                try
+                {
+                    string message = SerpLocalization.Get("ExtendedData.ExportEmbeddedOnlyQuestion")
+                        .Replace("{File}", IOPath.GetFileName(gap.TrailPath))
+                        .Replace("{Mission}", missionFailure?.Ordinal.ToString() ?? "-")
+                        .Replace("{Lord}", gap.LordName)
+                        .Replace("{Player}", gap.PlayerId.ToString())
+                        .Replace("{Reason}", gap.Message);
+                    HUD_ConfirmationPopup.ShowConfirmationMessage(
+                        SerpLocalization.Get("ExtendedData.ExportEmbeddedOnlyTitle"),
+                        () =>
+                        {
+                            if (!EditorEnabled) return;
+                            approvals.Add(gap);
+                            ExportTrail(self, destination, approvals);
+                            MapFileManager.Instance.RescanCustomTrailsFolder();
+                        },
+                        delegate { },
+                        message,
+                        MPConf: true,
+                        tall: true);
+                }
+                catch (Exception exception)
+                {
+                    Shared.DebugLogHelper.LogErrorLimited(log, "ExtendedData/TrailMissionSettingsCoordinator/OfferEmbeddedValuesOnlyExport", "Could not show the embedded-data export decision: " + exception);
+                    ShowExportFailure(exception);
                 }
             }
 

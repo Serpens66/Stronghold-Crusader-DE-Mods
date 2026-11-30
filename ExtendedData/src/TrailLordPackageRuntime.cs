@@ -57,7 +57,7 @@ namespace ExtendedData
         }
 
         internal static TrailLordSlot CaptureSlot(FRONT_Multiplayer.MPAIVInfo info, int playerId,
-            FixesLordPreferencesBridge fixes, Candidate source)
+            FixesLordPreferencesBridge fixes, Candidate source, bool presentationOptional = false)
         {
             LordPackageFileState package = LordPackageFingerprint.Capture(source.Config.path, source.Config.name);
             if (!package.GameplayPaths.Any(path => SameName(path, source.Config.name + ".lordjson")))
@@ -73,7 +73,9 @@ namespace ExtendedData
             else if (fixesJson != null && !(Shared.DependencyFreeJson.Parse(fixesJson) is Dictionary<string, object>))
                 throw new InvalidDataException("Expected a Fixes preference object: " + preferences);
             var slot = SavedIdentity(info, playerId);
-            slot.Presentation = TrailLordMediaStore.Capture(source.Name, source.Config.path);
+            slot.Presentation = presentationOptional
+                ? TrailLordMediaStore.CaptureOrFallback(source.Name, source.Config.path, out _)
+                : TrailLordMediaStore.Capture(source.Name, source.Config.path);
             slot.RequiresInstalledPackage = package.HasUnsupportedGameplayFiles;
             slot.PackageDigest = package.HasUnsupportedGameplayFiles ? package.Digest : null;
             slot.ModLordJson = sidecar == null ? null :
@@ -85,11 +87,11 @@ namespace ExtendedData
             return slot;
         }
 
-        internal static Candidate FindMakerSource(FRONT_Multiplayer.MPAIVInfo info)
+        internal static Candidate FindMakerSource(FRONT_Multiplayer.MPAIVInfo info, bool requireSavedAic = false)
         {
             string name = TrailLordSourceSelector.ResolveLordName(info.lordName,
                 info.lordType, ConfigSettings.extendedLordPaths);
-            Candidate[] candidates = MakerCandidates(info, name);
+            Candidate[] candidates = MakerCandidates(info, name, requireSavedAic);
             if (!string.IsNullOrWhiteSpace(info.lordConfig.path))
             {
                 string selected = Path.GetFullPath(info.lordConfig.path).TrimEnd('\\', '/');
@@ -144,7 +146,8 @@ namespace ExtendedData
             }
         }
 
-        private static Candidate[] MakerCandidates(FRONT_Multiplayer.MPAIVInfo info, string name)
+        private static Candidate[] MakerCandidates(FRONT_Multiplayer.MPAIVInfo info, string name,
+            bool requireSavedAic = false)
         {
             var manager = CustomisationFileManager.Instance;
             bool named = !string.IsNullOrWhiteSpace(info.lordName);
@@ -154,7 +157,9 @@ namespace ExtendedData
                 : manager.getLordLordList(info.lordType) ?? Enumerable.Empty<CustomisationFileManager.CustomLordConfig>();
             return configs.Where(config => config != null && !string.IsNullOrWhiteSpace(config.path) &&
                 SameName(config.name, info.lordConfig.name) &&
-                (named || config.lordType == info.lordType))
+                (named || config.lordType == info.lordType) &&
+                (!requireSavedAic || (config.lordType == info.lordConfig.lordType &&
+                    config.checksum == info.lordConfig.checksum)))
                 .GroupBy(config => Path.GetFullPath(config.path).TrimEnd('\\', '/'), StringComparer.OrdinalIgnoreCase)
                 .Select(group => new Candidate { Name = name, Config = group.First() }).ToArray();
         }

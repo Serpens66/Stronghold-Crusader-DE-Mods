@@ -39,7 +39,7 @@ namespace ExtendedData
         {
             var result = new TrailLordRequirements
             {
-                MissionDigest = Hash(File.ReadAllBytes(missionPath)),
+                MissionDigest = GetMissionDigest(missionPath),
                 Slots = (slots ?? Enumerable.Empty<TrailLordSlot>()).OrderBy(item => item.PlayerId).ToArray(),
             };
             Validate(result);
@@ -58,7 +58,7 @@ namespace ExtendedData
 
         public void Write(string missionPath)
         {
-            if (!string.Equals(MissionDigest, Hash(File.ReadAllBytes(missionPath)), StringComparison.Ordinal))
+            if (!string.Equals(MissionDigest, GetMissionDigest(missionPath), StringComparison.Ordinal))
                 throw new InvalidDataException("Lord requirements refer to another mission.");
             Validate(this);
             bool embeddedOnly = Slots.Any(slot => slot.EmbeddedValuesOnly);
@@ -154,7 +154,7 @@ namespace ExtendedData
             }).ToArray();
             var result = new TrailLordRequirements { MissionDigest = root["missionDigest"] as string, Slots = slots };
             Validate(result);
-            boundToMission = string.Equals(result.MissionDigest, Hash(File.ReadAllBytes(missionPath)), StringComparison.Ordinal);
+            boundToMission = string.Equals(result.MissionDigest, GetMissionDigest(missionPath), StringComparison.Ordinal);
             return result;
         }
 
@@ -194,10 +194,11 @@ namespace ExtendedData
         private static Dictionary<string, object> Object(object value) =>
             value as Dictionary<string, object> ?? throw new InvalidDataException("Expected a JSON object.");
 
-        private static string Hash(byte[] bytes)
+        internal static string GetMissionDigest(string missionPath)
         {
+            using (var input = File.OpenRead(missionPath))
             using (SHA256 sha = SHA256.Create())
-                return BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", "");
+                return BitConverter.ToString(sha.ComputeHash(input)).Replace("-", "");
         }
     }
 }

@@ -39,9 +39,21 @@ namespace RandomEvents
                     state.PreparedDirectTargetPlayerIds, out _))
                 return false;
 
-            foreach (int kind in state.PreparedDirectKinds)
+            // Only restore actions that could still be rolled with the selected settings.
+            for (int actionIndex = 0; actionIndex < state.PreparedDirectKinds.Length; actionIndex++)
+            {
+                int kind = state.PreparedDirectKinds[actionIndex];
                 if (state.Chances[kind] == 0)
                     return false;
+                var strengthKind = RandomEventDefinitions.All[kind].StrengthKind;
+                if (strengthKind == RandomEventStrengthKind.None)
+                    continue;
+
+                int rangeIndex = (int)strengthKind - 1;
+                int strength = state.PreparedDirectStrengths[actionIndex];
+                if (strength < state.StrengthMinimums[rangeIndex] || strength > state.StrengthMaximums[rangeIndex])
+                    return false;
+            }
             return true;
         }
 
