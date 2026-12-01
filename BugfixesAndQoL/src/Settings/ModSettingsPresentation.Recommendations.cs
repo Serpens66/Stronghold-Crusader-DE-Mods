@@ -102,6 +102,7 @@ namespace BugfixesAndQoL
             options["PreventAIPause"].SetApprovedRecommendation(SettingsRecommendationKind.Recommended, "BugfixesAndQoL.SettingsRework.Reason.PreventAIPause");
             options["PreventEmergencyDemolition"].SetApprovedRecommendation(SettingsRecommendationKind.Recommended, "BugfixesAndQoL.SettingsRework.Reason.PreventEmergencyDemolition");
             options["PreventHovelDeletion"].SetApprovedRecommendation(SettingsRecommendationKind.Recommended, "BugfixesAndQoL.SettingsRework.Reason.PreventHovelDeletion");
+            options["AllowAiStablesWithoutAccess"].SetApprovedRecommendation(SettingsRecommendationKind.Recommended, "BugfixesAndQoL.SettingsRework.Reason.AllowAiStablesWithoutAccess");
             options["InaccessibleAIBuildingDemolitionProtection"].SetApprovedRecommendation(SettingsRecommendationKind.Recommended, "BugfixesAndQoL.SettingsRework.Reason.InaccessibleAIBuildingDemolitionProtection");
             options["RememberAiAivSettings"].SetApprovedRecommendation(SettingsRecommendationKind.Preference, "BugfixesAndQoL.SettingsRework.Reason.RememberAiAivSettings");
             options["EnableAIQuarryPileTowardsKeep"].SetApprovedRecommendation(SettingsRecommendationKind.Preference, "BugfixesAndQoL.SettingsRework.Reason.EnableAIQuarryPileTowardsKeep");

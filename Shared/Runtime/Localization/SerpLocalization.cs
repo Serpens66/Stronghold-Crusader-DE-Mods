@@ -189,6 +189,8 @@ public static class SerpLocalization
     public const string PreventEmergencyDemolition = "BugfixesAndQoL.PreventEmergencyDemolition";
     public const string PreventEmergencyDemolitionHelp = "BugfixesAndQoL.PreventEmergencyDemolitionHelp";
     public const string PreventHovelDeletion = "BugfixesAndQoL.PreventHovelDeletion";
+    public const string AllowAiStablesWithoutAccess = "BugfixesAndQoL.AllowAiStablesWithoutAccess";
+    public const string AllowAiStablesWithoutAccessHelp = "BugfixesAndQoL.AllowAiStablesWithoutAccessHelp";
     public const string InaccessibleAIBuildingDemolitionProtection = "BugfixesAndQoL.InaccessibleAIBuildingDemolitionProtection";
     public const string InaccessibleAIBuildingDemolitionProtectionHelp = "BugfixesAndQoL.InaccessibleAIBuildingDemolitionProtectionHelp";
     public const string InaccessibleAIBuildingDemolitionModeVanilla = "BugfixesAndQoL.InaccessibleAIBuildingDemolitionModeVanilla";
@@ -730,6 +732,8 @@ public static class SerpLocalization
         { PreventEmergencyDemolitionHelp, "Skips the AI emergency resource-recovery demolition block, which can otherwise remove useful buildings under pressure." },
         { PreventHovelDeletion, "Prevent AI hovel deletion" },
         { PreventHovelDeletionHelp, "Blocks direct deletes of living AI-owned hovels while still allowing normal destruction by damage." },
+        { AllowAiStablesWithoutAccess, "Allow AI stables in inaccessible areas" },
+        { AllowAiStablesWithoutAccessHelp, "AI lords can build and keep stables without a route to the keep." },
         { InaccessibleAIBuildingDemolitionProtection, "Demolition of unreachable AI buildings" },
         { InaccessibleAIBuildingDemolitionProtectionHelp, "Controls only demolitions caused by Vanilla classifying an AI building as unreachable. Vanilla does not intervene. Improved reachability check treats all living own and allied gatehouses and their associated drawbridges as passable regardless of their current state; Vanilla may demolish only if the building is still unreachable. Always prevent blocks every demolition for unreachability. Other demolition reasons remain unchanged." },
         { InaccessibleAIBuildingDemolitionModeVanilla, "Vanilla" },

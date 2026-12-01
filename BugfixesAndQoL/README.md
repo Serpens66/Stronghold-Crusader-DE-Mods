@@ -120,6 +120,9 @@ Preplaced buildings on maps belonging to an AI can wrongly delay an AI's castle 
 ### Fix AI tower rebuilding
 When an AI tries to rebuild a tower from its castle plan, its own tower ruin can block the placement forever. The fix safely removes only the matching ruin owned by that AI; human, enemy, unrelated, and non-tower ruins remain untouched. (vanilla was only able to remove ruins within close range to the keep)
 
+### Allow AI stables in inaccessible areas
+AI lords can build, rebuild and keep stables without a route to their keep. This also applies when starting a match with completed castles. The host can toggle this option under **Host Options → AI, castle building and economy protection → Fixes**. It is on by default.
+
 ### Better AI overbuild rules
 Stockpiles, markets, granaries, and armouries can clear ordinary obstacles while an AI builds its castle, matching the special placement behavior already used by hovels and recruitment buildings. Protected buildings and their reserved yards are preserved where AI castles overlap. If one AI demolishes a building that another AI immediately rebuilds, the repeated conflict is detected and further demolition is stopped without blocking the first legitimate overbuild attempt.
 
@@ -362,6 +365,6 @@ Adds "Customize" Button to custom and coop trails. Allows to use custom AI as Al
 
 ## Compatibility
 
-This mod requires **Script Extender 2.14.4 or newer** and **APIShared 0.73.2 or newer**. Subscribe to APIShared separately when using the Steam modpack.
+This mod requires **Script Extender 2.14.4 or newer** and **APIShared 0.82.0 or newer**. Subscribe to APIShared separately when using the Steam modpack.
 
 All multiplayer participants need matching modpack and APIShared versions. Gameplay timing follows the match's simulation time, keeping movement and other timed features consistent between players with different frame rates.

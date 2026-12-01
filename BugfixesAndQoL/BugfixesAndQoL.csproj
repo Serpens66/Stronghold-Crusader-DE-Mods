@@ -8,8 +8,8 @@
     <OutputType>Library</OutputType>
     <RootNamespace>BugfixesAndQoL</RootNamespace>
     <AssemblyName>BugfixesAndQoL</AssemblyName>
-    <AssemblyVersion>1.0.252.0</AssemblyVersion>
-    <FileVersion>1.0.252.0</FileVersion>
+    <AssemblyVersion>1.0.253.0</AssemblyVersion>
+    <FileVersion>1.0.253.0</FileVersion>
     <TargetFrameworkVersion>v4.8.1</TargetFrameworkVersion>
     <LangVersion>latest</LangVersion>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
@@ -172,6 +172,7 @@
     <Compile Include="src\AI\Prebuilt\AIPreplacedBuildingFixRuntime.cs" />
     <Compile Include="src\AI\Prebuilt\AiWoodBuildCallScope.cs" />
     <Compile Include="src\AI\Economy\AIEconomyProtectionHook.cs" />
+    <Compile Include="src\AI\Economy\AiStableAccessRuntime.cs" />
     <Compile Include="src\AI\Economy\AIEmergencyDemolitionHook.cs" />
     <Compile Include="src\AI\Economy\AIEmergencyDemolitionNativeContract.cs" />
     <Compile Include="src\AI\Economy\AIEmergencyDemolitionDispatch.cs" />

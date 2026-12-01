@@ -150,6 +150,7 @@ namespace BugfixesAndQoL
         private bool preventAIPause = true;
         private bool preventEmergencyDemolition = true;
         private bool preventHovelDeletion = true;
+        private bool allowAiStablesWithoutAccess = true;
         private int inaccessibleAIBuildingDemolitionProtection =
             TemporaryGateBlockagePolicy.ImprovedReachabilityMode;
         private MultiplayerTimeControlPermission enableMultiplayerGameSpeedChanges =
@@ -454,6 +455,8 @@ namespace BugfixesAndQoL
         public string PreventEmergencyDemolitionHelpText => SerpLocalization.Get(SerpLocalization.PreventEmergencyDemolitionHelp);
         public string PreventHovelDeletionText => SerpLocalization.Get(SerpLocalization.PreventHovelDeletion);
         public string PreventHovelDeletionHelpText => SerpLocalization.Get(SerpLocalization.PreventHovelDeletionHelp);
+        public string AllowAiStablesWithoutAccessText => SerpLocalization.Get(SerpLocalization.AllowAiStablesWithoutAccess);
+        public string AllowAiStablesWithoutAccessHelpText => SerpLocalization.Get(SerpLocalization.AllowAiStablesWithoutAccessHelp);
         public string InaccessibleAIBuildingDemolitionProtectionText => SerpLocalization.Get(SerpLocalization.InaccessibleAIBuildingDemolitionProtection);
         public string InaccessibleAIBuildingDemolitionProtectionHelpText => SerpLocalization.Get(SerpLocalization.InaccessibleAIBuildingDemolitionProtectionHelp);
         public string InaccessibleAIBuildingDemolitionProtectionValueText
@@ -1583,6 +1586,13 @@ namespace BugfixesAndQoL
         }
 
         [SyncHostOnly]
+        public bool AllowAiStablesWithoutAccess
+        {
+            get => allowAiStablesWithoutAccess;
+            set => SetSetting(ref allowAiStablesWithoutAccess, value, nameof(AllowAiStablesWithoutAccess));
+        }
+
+        [SyncHostOnly]
         public int InaccessibleAIBuildingDemolitionProtection
         {
             get => inaccessibleAIBuildingDemolitionProtection;
@@ -1880,6 +1890,7 @@ namespace BugfixesAndQoL
                 PreventAIPause = true;
                 PreventEmergencyDemolition = true;
                 PreventHovelDeletion = true;
+                AllowAiStablesWithoutAccess = true;
                 InaccessibleAIBuildingDemolitionProtection =
                     TemporaryGateBlockagePolicy.ImprovedReachabilityMode;
                 EnableLordReturnTeleportFix = true;

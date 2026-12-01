@@ -476,8 +476,7 @@ namespace BugfixesAndQoL
                 AIBuildingAccessDiagnostic diagnostic =
                     AIBuildingAccessDiagnostic.Unavailable(int.MinValue, "classification-not-required");
                 if (mode == TemporaryGateBlockagePolicy.ImprovedReachabilityMode &&
-                    vanillaResult == TemporaryGateBlockagePolicy.DisconnectedEntranceResult &&
-                    building->r_BuildingType != eStructs.STRUCT_STABLES)
+                    vanillaResult == TemporaryGateBlockagePolicy.DisconnectedEntranceResult)
                 {
                     classificationAvailable = temporaryAccessClassifier.TryClassify(
                         buildingId,
@@ -488,7 +487,6 @@ namespace BugfixesAndQoL
                 int effectiveResult = TemporaryGateBlockagePolicy.ResolveAccessibilityResult(
                     mode,
                     isLivingAiBuilding,
-                    building->r_BuildingType,
                     vanillaResult,
                     classificationAvailable,
                     diagnostic.IsReachableUnderImprovedCheck);
@@ -536,13 +534,9 @@ namespace BugfixesAndQoL
 
             string classification = classificationAvailable
                 ? diagnostic.Kind.ToString()
-                : effectiveResult != vanillaResult &&
-                    building->r_BuildingType == eStructs.STRUCT_STABLES
-                    ? "ExplicitStableException"
-                    : mode == TemporaryGateBlockagePolicy.AlwaysPreventMode &&
-                        effectiveResult != vanillaResult
-                        ? "AlwaysPreventMode"
-                        : "UnavailableFailOpen";
+                : mode == TemporaryGateBlockagePolicy.AlwaysPreventMode && effectiveResult != vanillaResult
+                    ? "AlwaysPreventMode"
+                    : "UnavailableFailOpen";
             string summary = string.IsNullOrEmpty(diagnostic.Details)
                 ? "failureReason=classification-data-unavailable"
                 : diagnostic.Details;

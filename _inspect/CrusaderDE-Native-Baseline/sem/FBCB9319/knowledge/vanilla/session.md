@@ -4,6 +4,8 @@ Native hash FBCB9319 (full hash in ../../../../CURRENT.json). Summary state 2026
 
 Managed facts refer to `Assembly-CSharp.dll` SHA-256 BC8B6A39... (full value in the audit documents). Binding working rules for code reacting to mission start/end, saves, editor and timeline: [AGENTS/mission-lifecycle.md](../../../../../../AGENTS/mission-lifecycle.md) (not repeated here).
 
+The multiplayer loading screen uses Vanilla's `CancelConnecting` action before the simulation runs. `stopGameSim` only performs cleanup after `Director.SimRunning` becomes true. [Confirmed managed and XAML] [Mission lifecycle audit](../MISSION_LIFECYCLE.md#multiplayer-loading-before-the-simulation-starts-vanilla-facts)
+
 ## Overview
 
 - A game session is entered through managed roots (EditorDirector, FRONT_StandaloneMission, FRONT_Multiplayer, HUD_Tutorial, Platform_Multiplayer) that call a small set of confirmed native exports: preinitializers (`DLL_PreInitMap_Multiplayer` 0x86270, `DLL_PreInitMap_Editor` 0x85E90), the map loader `DLL_LoadMapToPlay` 0x84AC0 and the save loader `DLL_LoadSaveGame` 0x853F0.

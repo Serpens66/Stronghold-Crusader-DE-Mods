@@ -129,8 +129,12 @@ advances to the next player ID, it can set the prebuilt-player bit and call
 `(G_1887EE2F8 && (G_1887EE2F4 || (G_188574B90 != 99 && G_1887EE2F0))) ||
 specialStartMode || forcedFixedCandidate`. The special-mode flag comes from
 the start-path local mode 4 branch; the fixed-candidate flag is set for a
-selector above 999. Exact managed provenance of the three globals remains
-open, so `advopt_pre_build` alone must not be claimed to cover those modes.
+selector above 999. The live managed `TransferDataToStructure` layout and
+native setup transfer `0x81050 -> 0x26370` map indices 22 and 23
+(`advanced_options`, `advanced_skirmish_options`) to `G_1887EE2F0` and
+`G_1887EE2F4`. Index 24 (`advopt_pre_build`) supplies `G_1887EE2F8` when
+either advanced-options flag is enabled. Both flags zero clears `G_1887EE2F8`.
+The startup path preserves these values across the map load before testing them.
 
 `0x55F50` (`VA 0x180055F50`) computes the inclusive last frame as
 `percentage * preparedLastFrame / 100` and calls `0x51790` for zero-based

@@ -97,6 +97,7 @@ namespace BugfixesAndQoL
         public SettingsOptionPresentation PreventAIPause => options["PreventAIPause"];
         public SettingsOptionPresentation PreventEmergencyDemolition => options["PreventEmergencyDemolition"];
         public SettingsOptionPresentation PreventHovelDeletion => options["PreventHovelDeletion"];
+        public SettingsOptionPresentation AllowAiStablesWithoutAccess => options["AllowAiStablesWithoutAccess"];
         public SettingsOptionPresentation InaccessibleAIBuildingDemolitionProtection => options["InaccessibleAIBuildingDemolitionProtection"];
         public SettingsOptionPresentation RememberAiAivSettings => options["RememberAiAivSettings"];
         public SettingsOptionPresentation EnableAIQuarryPileTowardsKeep => options["EnableAIQuarryPileTowardsKeep"];
@@ -229,6 +230,7 @@ namespace BugfixesAndQoL
             AddOption("PreventAIPause", "bugfixes.prevent-ai-pause", SettingsCategory.Fixes, HostAi);
             AddOption("PreventEmergencyDemolition", "bugfixes.prevent-emergency-demolition", SettingsCategory.Fixes, HostAi);
             AddOption("PreventHovelDeletion", "bugfixes.prevent-hovel-deletion", SettingsCategory.Fixes, HostAi);
+            AddOption("AllowAiStablesWithoutAccess", "bugfixes.allow-ai-stables-without-access", SettingsCategory.Fixes, HostAi);
             AddOption("InaccessibleAIBuildingDemolitionProtection", "bugfixes.inaccessible-ai-building-protection", SettingsCategory.Fixes, HostAi);
             AddOption("RemoveAIKeepRangeLimit", "bugfixes.remove-ai-keep-range-limit", SettingsCategory.Fixes, HostAi);
             AddOption("RememberAiAivSettings", "bugfixes.remember-ai-aiv-settings", SettingsCategory.Qol, HostAi);

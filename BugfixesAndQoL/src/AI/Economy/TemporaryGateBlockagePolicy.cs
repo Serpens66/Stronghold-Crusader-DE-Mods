@@ -86,7 +86,6 @@ namespace BugfixesAndQoL
         internal static int ResolveAccessibilityResult(
             int mode,
             bool isLivingAiBuilding,
-            eStructs buildingType,
             int vanillaResult,
             bool classificationAvailable,
             bool reachableViaFriendlyPortals)
@@ -102,10 +101,6 @@ namespace BugfixesAndQoL
                 return AccessibleResult;
             if (mode != ImprovedReachabilityMode)
                 return vanillaResult;
-
-            // Stables create horses without requiring a worker route to the keep.
-            if (buildingType == eStructs.STRUCT_STABLES)
-                return AccessibleResult;
 
             return vanillaResult == DisconnectedEntranceResult &&
                    classificationAvailable && reachableViaFriendlyPortals

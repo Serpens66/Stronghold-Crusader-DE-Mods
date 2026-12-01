@@ -5105,35 +5105,30 @@ namespace BugfixesAndQoL
         {
             const int improved = TemporaryGateBlockagePolicy.ImprovedReachabilityMode;
             Check(TemporaryGateBlockagePolicy.ResolveAccessibilityResult(
-                    TemporaryGateBlockagePolicy.VanillaMode, true, eStructs.STRUCT_STABLES,
+                    TemporaryGateBlockagePolicy.VanillaMode, true,
                     0, true, true) == 0 &&
                 TemporaryGateBlockagePolicy.ResolveAccessibilityResult(
-                    improved, true, eStructs.STRUCT_WOODCUTTERS_HUT,
+                    improved, true,
                     1, true, true) == 1,
                 "AI accessibility policy preserves Vanilla mode and accessible results");
             Check(TemporaryGateBlockagePolicy.ResolveAccessibilityResult(
-                    improved, true, eStructs.STRUCT_STABLES, 0, false, false) == 1 &&
+                    improved, true, 2, true, true) == 1 &&
                 TemporaryGateBlockagePolicy.ResolveAccessibilityResult(
-                    improved, true, eStructs.STRUCT_STABLES, 2, false, false) == 1,
-                "AI accessibility policy exempts stables for both inaccessible results");
-            Check(TemporaryGateBlockagePolicy.ResolveAccessibilityResult(
-                    improved, true, eStructs.STRUCT_WOODCUTTERS_HUT, 2, true, true) == 1 &&
+                    improved, true, 2, true, false) == 2 &&
                 TemporaryGateBlockagePolicy.ResolveAccessibilityResult(
-                    improved, true, eStructs.STRUCT_WOODCUTTERS_HUT, 2, true, false) == 2 &&
+                    improved, true, 2, false, true) == 2 &&
                 TemporaryGateBlockagePolicy.ResolveAccessibilityResult(
-                    improved, true, eStructs.STRUCT_WOODCUTTERS_HUT, 2, false, true) == 2 &&
-                TemporaryGateBlockagePolicy.ResolveAccessibilityResult(
-                    improved, true, eStructs.STRUCT_WOODCUTTERS_HUT, 0, true, true) == 0,
+                    improved, true, 0, true, true) == 0,
                 "improved AI accessibility only relaxes result 2 with a proven friendly portal route");
             Check(TemporaryGateBlockagePolicy.ResolveAccessibilityResult(
                     TemporaryGateBlockagePolicy.AlwaysPreventMode, true,
-                    eStructs.STRUCT_WOODCUTTERS_HUT, 0, false, false) == 1 &&
+                    0, false, false) == 1 &&
                 TemporaryGateBlockagePolicy.ResolveAccessibilityResult(
                     TemporaryGateBlockagePolicy.AlwaysPreventMode, true,
-                    eStructs.STRUCT_WOODCUTTERS_HUT, 2, false, false) == 1 &&
+                    2, false, false) == 1 &&
                 TemporaryGateBlockagePolicy.ResolveAccessibilityResult(
                     TemporaryGateBlockagePolicy.AlwaysPreventMode, false,
-                    eStructs.STRUCT_STABLES, 2, true, true) == 2,
+                    2, true, true) == 2,
                 "always-prevent remains scoped to living AI buildings and results 0/2");
 
             var portals = new List<PclPortalConnection>

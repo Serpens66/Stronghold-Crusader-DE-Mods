@@ -1,0 +1,14 @@
+{
+  "GUID": "AiBuildingAccessTest_Serp",
+  "Author": "Serpens66",
+  "Name": "AI Building Access Test",
+  "Description": "Explicit-request-only local acceptance of AI stable rebuilding, first placement and completed castles.",
+  "Version": "0.1.0",
+  "MinimumScriptExtenderVersion": "2.14.4",
+  "Dependencies": [
+    { "GUID": "APIShared_Serp", "MinimumVersion": "0.82.0" },
+    { "GUID": "BugfixesAndQoL_Serp" }
+  ],
+  "Manifest": 1,
+  "NetworkMode": 1
+}

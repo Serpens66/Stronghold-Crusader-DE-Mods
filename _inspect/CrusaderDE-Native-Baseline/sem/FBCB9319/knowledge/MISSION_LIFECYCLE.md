@@ -22,6 +22,21 @@ Interactive roots: EditorDirector creation/editor load/campaign/trail/custom tra
 
 `MainViewModel.GoToScreen` and direct `FatControler.NewScene` are observed after their actual screen state changes. Options bypass scene replacement. HUD win/lose presentation is not departure. The Extender's HUD exit hook publishes a synthetic Unload Pre with a null pointer; this is logical retirement even without a native Unload Post. An editor flag can survive departure and is not session evidence.
 
+## Multiplayer loading before the simulation starts [Vanilla facts]
+
+The audited managed assembly enters the game scene and enables `Show_MP_LoadingBlack`
+inside `Platform_Multiplayer.StartGame` and `StartSave` before the native map call.
+The multiplayer frontend records `MPGameLoading=true` and hides its lobby panels
+after those methods return. Vanilla starts the simulation thread later through
+its start handshake. `EditorDirector.stopGameSim` performs its entire cleanup
+only while `Director.SimRunning` is true.
+
+The loading screen exposes a delayed disconnect action. Its XAML invokes
+`MultiplayerMenuCommand` with `CancelConnecting`. `MainViewModel` delegates to
+`FRONT_Multiplayer.ButtonClicked`, which calls the frontend lobby cleanup and
+enters `FrontEnd`. This is the managed exit available while the simulation has
+yet to start. Confirmed statically in the managed assembly and shipped XAML.
+
 ## Public and Shared contract [mod integration]
 
 `IMissionLifecycleCapability` supersedes the editor-specific API completely. Context and notifications are immutable; process-local attempt IDs are monotonic. Initialization phases never replay. Only a current, fully managed-ready session replays. End includes last captured context, last reached phase, reason and whether Start occurred. Observer and diagnostic exceptions are isolated; Vanilla delegates execute once. Unpublished failed hook candidates are rolled back; published services remain process-rooted.
