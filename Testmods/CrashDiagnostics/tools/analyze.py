@@ -193,6 +193,13 @@ def crash_log(blob: Blob) -> dict:
         "An ordinary BepInEx log without a crash block supplies context only."]}
 
 
+def has_journal_evidence(path: pathlib.Path) -> bool:
+    try:
+        return path.is_file() and path.stat().st_size > 0
+    except OSError:
+        return False
+
+
 def analyze_file(path: pathlib.Path) -> dict:
     blob = load(path)
     if blob.data.startswith(b"MDMP"):
@@ -204,6 +211,7 @@ def analyze_file(path: pathlib.Path) -> dict:
         result = {"kind": "linux-observation", "processObservation": status,
                   "linuxCrashMetadataPresent": (path.parent / "linux-crash.txt").is_file(),
                   "linuxKernelEvidencePresent": (path.parent / "linux-kernel.txt").is_file(),
+                  "linuxOOMDEvidencePresent": has_journal_evidence(path.parent / "linux-oomd.txt"),
                   "limitations": ["Linux process disappearance does not establish the exit code, signal, or cause."]}
     elif path.suffix.lower() in (".log", ".txt"):
         result = crash_log(blob)
@@ -714,7 +722,8 @@ def text_report(results: list[dict]) -> str:
             lines.append("  mappings=" + json.dumps(result.get("addressMappings", []), ensure_ascii=False))
         if "faultCode" in result:
             lines.append("  fault code=" + json.dumps(result["faultCode"], ensure_ascii=False))
-        for key in ("terminationEvidence", "processObservation", "linuxCrashMetadataPresent", "linuxKernelEvidencePresent"):
+        for key in ("terminationEvidence", "processObservation", "linuxCrashMetadataPresent", "linuxKernelEvidencePresent",
+                    "linuxOOMDEvidencePresent"):
             if key in result:
                 lines.append(f"  {key}=" + json.dumps(result[key], ensure_ascii=False))
         if "packetRegistrations" in result:

@@ -1,5 +1,4 @@
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
@@ -25,7 +24,6 @@ namespace CrashDiagnostics
         private string memoryMission = "0,unknown,unknown";
         private string reportedMemoryMission;
         private bool memorySourcesResolved;
-        private ICollection dispatchQueue;
 
         private void InitializeMemoryTrace()
         {
@@ -45,7 +43,7 @@ namespace CrashDiagnostics
                 }
                 catch
                 {
-                    file.Dispose();
+                    DisposeMemoryFile(file, false);
                     throw;
                 }
             }
@@ -92,7 +90,7 @@ namespace CrashDiagnostics
                     Profiler.GetTotalAllocatedMemoryLong(), Profiler.GetTotalReservedMemoryLong(),
                     GC.CollectionCount(0), GC.MaxGeneration >= 1 ? GC.CollectionCount(1) : 0,
                     GC.MaxGeneration >= 2 ? GC.CollectionCount(2) : 0,
-                    dispatchQueue?.Count ?? -1,
+                    -1,
                     mission);
                 WriteMemoryLine(file, values + CaptureMemoryOwners());
                 if (memorySlot == MemoryRecordCount - 1) memorySlot = 0;
@@ -101,8 +99,8 @@ namespace CrashDiagnostics
             catch (Exception error)
             {
                 memoryTrace = null;
-                file.Dispose();
-                ReportFailure("memory trace", error);
+                ReportMemoryFailure("memory trace", error);
+                DisposeMemoryFile(file, false);
             }
         }
 
@@ -176,10 +174,7 @@ namespace CrashDiagnostics
             var assembly = typeof(ApiShared).Assembly;
             try
             {
-                // This optional testmod inspects internal state only. It never wraps dispatch
-                // or reads queued callbacks, and older SDKs can simply omit these measurements.
-                var dispatch = assembly.GetType("APIShared.Internal.UnityMainThreadDispatch");
-                dispatchQueue = dispatch?.GetField("Queue", StaticInternal)?.GetValue(null) as ICollection;
+                // Older SDKs can omit the stable routing snapshot.
                 var routes = assembly.GetType("APIShared.Networking.StablePacketRuntime")?
                     .GetMethod("CaptureAgreementKeys", StaticInternal)?.Invoke(null, null) as string[];
                 if (routes == null)
@@ -206,11 +201,34 @@ namespace CrashDiagnostics
 
         private void FinishMemoryTrace()
         {
-            Log("MEMORY_MANAGED_SHUTDOWN");
-            memoryDue = 0;
-            SampleMemoryTrace();
-            memoryTrace?.Dispose();
-            memoryTrace = null;
+            try
+            {
+                Log("MEMORY_MANAGED_SHUTDOWN");
+                memoryDue = 0;
+                SampleMemoryTrace();
+            }
+            catch (Exception error) { ReportMemoryFailure("memory trace shutdown", error); }
+            finally
+            {
+                var file = memoryTrace;
+                memoryTrace = null;
+                DisposeMemoryFile(file, true);
+            }
+        }
+
+        private void DisposeMemoryFile(FileStream file, bool report)
+        {
+            try { file?.Dispose(); }
+            catch (Exception error)
+            {
+                if (report) ReportMemoryFailure("memory trace close", error);
+            }
+        }
+
+        private void ReportMemoryFailure(string part, Exception error)
+        {
+            try { ReportFailure(part, error); }
+            catch { /* A failing logger must not leak into Unity's event publisher. */ }
         }
     }
 }

@@ -1,4 +1,4 @@
-Crash Diagnostics 0.1.3
+Crash Diagnostics 0.1.4
 
 Linux
 1. Spiel schließen und das Paket entpacken.
@@ -14,16 +14,19 @@ BepInEx aus dem Paket ins Spielverzeichnis kopieren. In Steam findest du es
 über Rechtsklick aufs Spiel → Verwalten → Lokale Dateien durchsuchen.
 Kopiere ein Archiv heraus, wenn du es behalten willst. Der Starter verwendet
 seine Aufnahmeordner für spätere Läufe erneut.
+Wenn beim nächsten Start eine ältere Aufnahme ohne fertiges ZIP geöffnet wird,
+verschiebe ihren Ordner an einen sicheren Ort und starte die Diagnose erneut.
 
 Windows
 Den Ordner BepInEx ins Spielverzeichnis kopieren und normal über Steam starten.
 Nach Spielende den neuesten Ordner unter BepInEx/CrashDiagnostics als ZIP schicken.
+Wenn die Diagnose unter Windows wegen ihres Speicherbudgets keinen neuen Lauf
+anlegt, alte Mitschnitte aus BepInEx/CrashDiagnostics verschieben.
 
 Schreib kurz dazu, was du zuletzt gemacht hast und was passiert ist.
 Fehlt das Archiv, schick den Diagnoseordner oder BepInEx/LogOutput.log.
 
 Für normales Spielen unter Linux wieder direkt in Steam starten. Zum Entfernen
 das Spiel schließen und BepInEx/plugins/CrashDiagnostics_Serp löschen.
-Nach vier Diagnose-Starts alte Mitschnitte sichern und aus BepInEx/CrashDiagnostics
-verschieben, damit Platz für neue ist. Die Dateien werden nur lokal gespeichert
-und können persönliche Logdaten und Speicherfragmente enthalten.
+Die Dateien werden lokal gespeichert und können persönliche Logdaten und
+Speicherfragmente enthalten.

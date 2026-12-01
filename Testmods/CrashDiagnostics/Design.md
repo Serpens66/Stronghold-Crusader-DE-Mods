@@ -103,8 +103,10 @@ The first, largest and latest growth observations have independent slots.
 The Linux archive budgets reserve 16 MiB for the journal and keep optional
 attachments within 8 MiB. The final archive and its temporary file are each
 capped at 32 MiB. The live archive is capped at 16 MiB. The two owned directories
-under the Linux data directory are reused, preserving the youngest completed
-archive until a successor exists. Legacy directories are outside this rotation.
+under the Linux data directory are reused, preserving the newest completed
+archive and any newer unexported recording. If both slots are needed for this
+evidence, the starter opens the newer folder and asks the player to move it
+before the next diagnosis. Legacy directories are outside this rotation.
 Optional attachments stop below 1 GiB available. The core is reserved before
 launch while leaving 128 MiB available. A failed export retains the journal.
 Systemd's journal, kernel messages, and coredump metadata are independent
@@ -114,10 +116,10 @@ Under Wine the optional managed diagnostic build takes Mono, Unity and GC
 measurements on the static render callback every five seconds. It reuses one
 1 MiB file. Its first record scopes the file to the game PID and start time.
 The remaining 2047 padded CSV records are circular. Order them by UTC when
-reading a wrapped file. The APIShared dispatcher measurement is the count of
-all pending work in that dispatcher. AIV, Coop draft and save/load ownership
-counters are optional read-only measurements from the testmod. A value of -1
-means the measurement was unavailable.
+reading a wrapped file. AIV, Coop draft and save/load ownership counters are
+optional read-only measurements from the testmod. A value of -1 means the
+measurement was unavailable. The legacy dispatcher column is always -1 because
+observing the queue count can preserve dequeued references on Unity Mono.
 The Linux starter can run without this plugin. The Windows native-capture
 collector has its own existing disk budgets. There is no debugger attach,
 privilege escalation, Steam configuration write or process termination.

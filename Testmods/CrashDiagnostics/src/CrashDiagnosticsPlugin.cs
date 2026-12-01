@@ -12,7 +12,7 @@ namespace CrashDiagnostics
     {
         public const string PluginGuid = "CrashDiagnostics_Serp";
         public const string PluginName = "Crash Diagnostics";
-        public const string PluginVersion = "0.1.3";
+        public const string PluginVersion = "0.1.4";
 
         private void Awake()
         {

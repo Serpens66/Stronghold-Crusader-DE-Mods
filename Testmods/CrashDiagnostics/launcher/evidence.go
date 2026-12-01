@@ -2,6 +2,7 @@ package main
 
 import (
 	"archive/zip"
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -46,6 +47,11 @@ type observation struct {
 func existsRegular(path string) bool {
 	info, err := os.Lstat(path)
 	return err == nil && info.Mode().IsRegular()
+}
+
+func kernelPIDPattern(pid int) string {
+	id := strconv.Itoa(pid)
+	return "Killed process " + id + " \\(|(^|[[:space:],])pid=" + id + "([[:space:],]|$)|\\[" + id + "\\]: (segfault|trap)"
 }
 
 func processStat(data string) (state, start string, ok bool) {
@@ -158,6 +164,36 @@ type attachment struct {
 	path, name string
 	max        int64
 	tail       bool
+	snapshot   []byte
+}
+
+type recoveryRequired struct{ dir string }
+
+func (e *recoveryRequired) Error() string {
+	return fmt.Sprintf("Die neueste Diagnose hat kein fertiges ZIP. Verschiebe diesen Aufnahmeordner vor einem neuen Diagnosestart an einen sicheren Ort: %s", e.dir)
+}
+
+func hasUnexportedEvidence(path string) bool {
+	for _, name := range []string{"Diagnose-unvollstaendig.zip", "Diagnose-Spiel-laeuft.zip", "linux-crash.txt", "linux-kernel.txt", "linux-oomd.txt"} {
+		if existsRegular(filepath.Join(path, name)) {
+			return true
+		}
+	}
+	if data, err := readSmall(filepath.Join(path, "linux-observation.json"), 64*1024); err == nil {
+		var run observation
+		if json.Unmarshal(data, &run) == nil && run.PID > 0 {
+			return true
+		}
+	}
+	// A zero-filled reservation alone is not a recorded run.
+	journal, err := os.Open(filepath.Join(path, "memory.journal"))
+	if err != nil {
+		return !errors.Is(err, os.ErrNotExist)
+	}
+	defer journal.Close()
+	var first [1]byte
+	_, err = io.ReadFull(journal, first[:])
+	return err != nil || first[0] != 0
 }
 
 func zipEvidence(destination string, files []attachment) ([]string, error) {
@@ -194,12 +230,17 @@ func zipEvidenceBounded(destination string, files []attachment, limit int64, cor
 	var notes []string
 	remaining := int64(8 * mib)
 	for _, candidate := range files {
-		info, err := os.Lstat(candidate.path)
-		if err != nil || !info.Mode().IsRegular() {
-			notes = append(notes, candidate.name+": nicht lesbar oder keine regulaere Datei")
-			continue
+		var err error
+		length := int64(len(candidate.snapshot))
+		var modified time.Time
+		if candidate.snapshot == nil {
+			info, err := os.Lstat(candidate.path)
+			if err != nil || !info.Mode().IsRegular() {
+				notes = append(notes, candidate.name+": nicht lesbar oder keine regulaere Datei")
+				continue
+			}
+			length, modified = info.Size(), info.ModTime()
 		}
-		length := info.Size()
 		if length > candidate.max && !candidate.tail {
 			notes = append(notes, fmt.Sprintf("%s: %d Bytes, Dateigroessenlimit erreicht (%s)", candidate.name, length, candidate.path))
 			continue
@@ -209,10 +250,17 @@ func zipEvidenceBounded(destination string, files []attachment, limit int64, cor
 			notes = append(notes, fmt.Sprintf("%s: %d Bytes, Archivlimit erreicht (%s)", candidate.name, length, candidate.path))
 			continue
 		}
-		source, err := os.Open(candidate.path)
-		if err != nil {
-			notes = append(notes, candidate.name+": nicht lesbar")
-			continue
+		var source io.ReadSeeker
+		var file *os.File
+		if candidate.snapshot != nil {
+			source = bytes.NewReader(candidate.snapshot)
+		} else {
+			file, err = os.Open(candidate.path)
+			if err != nil {
+				notes = append(notes, candidate.name+": nicht lesbar")
+				continue
+			}
+			source = file
 		}
 		if length > count {
 			_, err = source.Seek(length-count, io.SeekStart)
@@ -220,16 +268,22 @@ func zipEvidenceBounded(destination string, files []attachment, limit int64, cor
 		}
 		if err == nil {
 			header := &zip.FileHeader{Name: candidate.name, Method: zip.Deflate}
-			header.SetModTime(info.ModTime())
+			if !modified.IsZero() {
+				header.SetModTime(modified)
+			}
 			var entry io.Writer
 			entry, err = archive.CreateHeader(header)
 			if err != nil {
-				source.Close()
+				if file != nil {
+					file.Close()
+				}
 				return nil, err
 			}
 			_, err = io.CopyN(entry, source, count)
 		}
-		source.Close()
+		if file != nil {
+			file.Close()
+		}
 		if err != nil {
 			notes = append(notes, candidate.name+": Datei aenderte sich waehrend der Aufnahme oder konnte nicht vollstaendig gelesen werden")
 		}
@@ -283,13 +337,13 @@ func sessionFiles(session string) []attachment {
 		case "session.json", "inventory.json", "observer-status.json", "images.json", "native-sites.json",
 			"collector.log", "collector-status.txt", "report.txt", "startup-network.log",
 			"emergency.bin", "trail.bin", "trail.previous.bin", "code-maps.bin":
-			files = append(files, attachment{path, "session/" + rel, 48 * mib, false})
+			files = append(files, attachment{path: path, name: "session/" + rel, max: 48 * mib})
 		default:
 			parent := strings.Split(rel, "/")[0]
 			ext := strings.ToLower(filepath.Ext(rel))
 			if strings.Count(rel, "/") == 1 && (parent == "logs" || parent == "extender" || parent == "breadcrumbs") &&
 				(ext == ".log" || ext == ".txt" || ext == ".dmp") {
-				files = append(files, attachment{path, "session/" + rel, 24 * mib, false})
+				files = append(files, attachment{path: path, name: "session/" + rel, max: 24 * mib})
 			}
 		}
 		return nil
@@ -341,6 +395,9 @@ func nextRunDirectory(root string, now time.Time) (string, error) {
 			return a.time.Compare(b.time)
 		})
 		available = used[0].path
+		if !used[0].finished && used[1].finished && used[0].time.After(used[1].time) && hasUnexportedEvidence(available) {
+			return "", &recoveryRequired{available}
+		}
 		if err := removeOwnedRun(available); err != nil {
 			return "", err
 		}

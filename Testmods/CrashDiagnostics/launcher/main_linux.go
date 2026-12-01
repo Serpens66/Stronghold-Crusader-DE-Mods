@@ -206,7 +206,7 @@ func freshAttachments(home string, install installation, since, observedUntil, c
 		info, err := os.Lstat(path)
 		if err == nil && info.Mode().IsRegular() && !info.ModTime().Before(since) && !info.ModTime().After(until) {
 			seen[path] = true
-			files = append(files, attachment{path, name, limit, tail})
+			files = append(files, attachment{path: path, name: name, max: limit, tail: tail})
 		}
 	}
 	for i, file := range proton {
@@ -277,30 +277,48 @@ func collectCoreMetadata(dir string, run observation) bool {
 }
 
 func collectKernelMessages(dir string, run observation) bool {
+	if run.PID <= 0 {
+		return false
+	}
+	pattern := kernelPIDPattern(run.PID)
+	match := regexp.MustCompile(pattern)
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "journalctl", "--no-pager", "--boot", "--dmesg",
 		"--since=@"+strconv.FormatInt(run.StartedUTC.Unix(), 10),
-		"--until=@"+strconv.FormatInt(run.ObservedUTC.Unix()+1, 10))
+		"--until=@"+strconv.FormatInt(run.ObservedUTC.Unix()+1, 10),
+		"--grep="+pattern, "--reverse", "--lines=256")
 	pipe, err := cmd.StdoutPipe()
 	if err != nil || cmd.Start() != nil {
 		return false
 	}
-	pid := strconv.Itoa(run.PID)
-	scanner := bufio.NewScanner(io.LimitReader(pipe, 4*mib))
-	var matched []string
+	bounded := &io.LimitedReader{R: pipe, N: 512 * 1024}
+	scanner := bufio.NewScanner(bounded)
+	var matched strings.Builder
+	const limit = 256 * 1024
+	const truncated = "\nWeitere Kernelmeldungen wurden durch das Aufnahmelimit ausgelassen.\n"
+	capped := false
 	for scanner.Scan() {
 		line := scanner.Text()
-		if strings.Contains(line, "Killed process "+pid+" (") || strings.Contains(line, "pid="+pid+",") ||
-			strings.Contains(line, "["+pid+"]: segfault") || strings.Contains(line, "["+pid+"]: trap") {
-			matched = append(matched, line)
+		if !match.MatchString(line) {
+			continue
 		}
+		if matched.Len()+len(line)+1 > limit-len(truncated) {
+			capped = true
+			break
+		}
+		matched.WriteString(line)
+		matched.WriteByte('\n')
 	}
 	pipe.Close()
-	if cmd.Wait() != nil || scanner.Err() != nil || len(matched) == 0 {
+	waitErr := cmd.Wait()
+	if matched.Len() == 0 {
 		return false
 	}
-	return os.WriteFile(filepath.Join(dir, "linux-kernel.txt"), []byte(strings.Join(matched, "\n")+"\n"), 0600) == nil
+	if capped || bounded.N == 0 || waitErr != nil || scanner.Err() != nil {
+		matched.WriteString(truncated)
+	}
+	return os.WriteFile(filepath.Join(dir, "linux-kernel.txt"), []byte(matched.String()), 0600) == nil
 }
 
 func collectOOMMessages(dir string, run observation) bool {
@@ -333,7 +351,7 @@ func collectOOMMessages(dir string, run observation) bool {
 		os.WriteFile(filepath.Join(dir, "linux-oomd.txt"), []byte(matched.String()), 0600) == nil
 }
 
-func capture(home, dir string, install installation, run observation, processLog string, journal *memoryJournal, gameLog *gameLogEvidence) error {
+func capture(home, dir string, install installation, run observation, processLog string, journal *memoryJournal, gameLog *gameLogEvidence, traceBefore memoryTraceStart) error {
 	session, windowsPID := findSession(filepath.Join(install.game, "BepInEx", "CrashDiagnostics"), run.StartedUTC, run.ObservedUTC)
 	run.Session = filepath.Base(session)
 	if session == "" {
@@ -341,7 +359,9 @@ func capture(home, dir string, install installation, run observation, processLog
 		run.Notes = append(run.Notes, "Keine eindeutig zugeordnete CrashDiagnostics-Sitzung gefunden.")
 	}
 	if gameLog != nil {
-		gameLog.read()
+		if !gameLog.readForCapture() {
+			run.Notes = append(run.Notes, "BepInEx-Log ist am Ende unvollstaendig gelesen. Ungepruefte Zeilen wurden ausgelassen.")
+		}
 		if windowsPID == 0 {
 			windowsPID = gameLog.windowsPID
 		}
@@ -351,24 +371,31 @@ func capture(home, dir string, install installation, run observation, processLog
 			run.Notes = append(run.Notes, "Kein eindeutig neuer BepInEx-Start im beobachteten Log.")
 		}
 	}
-	files := []attachment{{filepath.Join(dir, "linux-observation.json"), "linux-observation.json", 64 * 1024, false}}
+	files := []attachment{{path: filepath.Join(dir, "linux-observation.json"), name: "linux-observation.json", max: 64 * 1024}}
 	memoryTrace := filepath.Join(install.game, "BepInEx", "CrashDiagnostics.Memory.csv")
-	if matchesMemoryTrace(memoryTrace, windowsPID, run) {
-		files = append(files, attachment{memoryTrace, "windows/Speicher-Mono-Unity.csv", mib, false})
+	trace := captureMemoryTrace(memoryTrace, traceBefore, windowsPID, run)
+	if len(trace) == 0 && existsRegular(memoryTrace) {
+		run.Notes = append(run.Notes, "Mono-/Unity-Speicherdatei konnte diesem Lauf nicht sicher zugeordnet werden.")
 	}
 	if run.State == "process-ended" {
-		if collectCoreMetadata(dir, run) {
-			files = append(files, attachment{filepath.Join(dir, "linux-crash.txt"), "linux-crash.txt", 256 * 1024, false})
+		hasCore := collectCoreMetadata(dir, run)
+		hasKernel := collectKernelMessages(dir, run)
+		hasOOM := collectOOMMessages(dir, run)
+		if hasCore {
+			files = append(files, attachment{path: filepath.Join(dir, "linux-crash.txt"), name: "linux-crash.txt", max: 256 * 1024})
 		} else {
-			run.Notes = append(run.Notes, "Kein lesbarer Linux-Crashdatensatz fuer diesen PID und Zeitraum. Ursache des Prozessendes offen.")
+			run.Notes = append(run.Notes, "Kein lesbarer Linux-Coredump-Datensatz fuer diesen PID und Zeitraum.")
 		}
-		if collectKernelMessages(dir, run) {
-			files = append(files, attachment{filepath.Join(dir, "linux-kernel.txt"), "linux-kernel.txt", 256 * 1024, false})
+		if hasKernel {
+			files = append(files, attachment{path: filepath.Join(dir, "linux-kernel.txt"), name: "linux-kernel.txt", max: 256 * 1024})
 		}
-		if collectOOMMessages(dir, run) {
-			files = append(files, attachment{filepath.Join(dir, "linux-oomd.txt"), "linux-oomd.txt", 128 * 1024, false})
+		if hasOOM {
+			files = append(files, attachment{path: filepath.Join(dir, "linux-oomd.txt"), name: "linux-oomd.txt", max: 128 * 1024})
 		} else {
 			run.Notes = append(run.Notes, "Keine lesbare passende systemd-oomd-Meldung; fehlende Journalrechte oder Treffer sind moeglich.")
+		}
+		if !hasCore && !hasKernel && !hasOOM && !run.ManagedShutdown {
+			run.Notes = append(run.Notes, "Keine Belege fuer die Ursache des Linux-Prozessendes gefunden.")
 		}
 	}
 	crashFilesUntil := run.ObservedUTC
@@ -379,9 +406,13 @@ func capture(home, dir string, install installation, run observation, processLog
 	var all []attachment
 	if run.State != "process-running" && freeBytes(dir) >= optionalFree {
 		all = freshAttachments(home, install, run.StartedUTC, run.ObservedUTC, crashFilesUntil, windowsPID, session, processLog)
-		bepLog := filepath.Join(install.game, "BepInEx", "LogOutput.log")
-		if gameLog != nil && gameLog.sawHeader && existsRegular(bepLog) {
-			all = append([]attachment{{bepLog, "windows/LogOutput-tail.log", 2 * mib, true}}, all...)
+		if gameLog != nil && gameLog.sawHeader {
+			logTail := gameLog.tail()
+			if len(logTail) == 0 {
+				run.Notes = append(run.Notes, "BepInEx-Logauszug konnte dem beobachteten Start nicht sicher zugeordnet werden.")
+			} else {
+				all = append(all, attachment{name: "windows/LogOutput-tail.log", max: 2 * mib, tail: true, snapshot: logTail})
+			}
 		}
 		slices.SortStableFunc(all, func(a, b attachment) int {
 			priority := func(name string) int {
@@ -416,7 +447,7 @@ func capture(home, dir string, install installation, run observation, processLog
 		for _, name := range []string{"startup-network.log", "inventory.json", "session.json"} {
 			path := filepath.Join(session, name)
 			if info, err := os.Lstat(path); err == nil && info.Mode().IsRegular() {
-				files = append(files, attachment{path, "windows/" + name, 512 * 1024, false})
+				files = append(files, attachment{path: path, name: "windows/" + name, max: 512 * 1024})
 			}
 		}
 	}
@@ -432,7 +463,18 @@ func capture(home, dir string, install installation, run observation, processLog
 			return err
 		}
 		if gameLog != nil {
-			return gameLog.export(archive)
+			if err := gameLog.export(archive); err != nil {
+				return err
+			}
+		}
+		if len(trace) != 0 {
+			entry, err := archive.Create("windows/Speicher-Mono-Unity.csv")
+			if err != nil {
+				return err
+			}
+			if _, err := entry.Write(trace); err != nil {
+				return err
+			}
 		}
 		return nil
 	})
@@ -446,7 +488,12 @@ func minTime(a, b time.Time) time.Time {
 	return b
 }
 
-func observe(home, dir string, installs []installation, run observation, journal *memoryJournal, logStarts map[string]logStart) error {
+type gameEvidenceStart struct {
+	log   logStart
+	trace memoryTraceStart
+}
+
+func observe(home, dir string, installs []installation, run observation, journal *memoryJournal, starts map[string]gameEvidenceStart) error {
 	deadline := time.Now().Add(3 * time.Minute)
 	var game process
 	for time.Now().Before(deadline) {
@@ -480,7 +527,8 @@ func observe(home, dir string, installs []installation, run observation, journal
 		run.BootID = strings.TrimSpace(string(bootID))
 	}
 	processLog := processProtonLog(game)
-	gameLog := &gameLogEvidence{path: filepath.Join(install.game, "BepInEx", "LogOutput.log"), store: journal.file, start: logStarts[install.game]}
+	baseline := starts[install.game]
+	gameLog := &gameLogEvidence{path: filepath.Join(install.game, "BepInEx", "LogOutput.log"), store: journal.file, start: baseline.log}
 	if err := journal.writeStatus(dir, run); err != nil {
 		return err
 	}
@@ -495,13 +543,13 @@ func observe(home, dir string, installs []installation, run observation, journal
 				return err
 			}
 			time.Sleep(3 * time.Second) // Give Wine-side collectors time to flush.
-			return capture(home, dir, install, run, processLog, journal, gameLog)
+			return capture(home, dir, install, run, processLog, journal, gameLog, baseline.trace)
 		}
 		if err != nil {
 			run.State, run.ObservedUTC = "process-observation-lost", time.Now().UTC()
 			_ = journal.writeStatus(dir, run)
 			run.Notes = append(run.Notes, fmt.Sprintf("Spielprozess ist nicht mehr beobachtbar: %v", err))
-			return capture(home, dir, install, run, processLog, journal, gameLog)
+			return capture(home, dir, install, run, processLog, journal, gameLog, baseline.trace)
 		}
 		now := time.Now()
 		if !now.Before(nextSample) {
@@ -533,7 +581,7 @@ func observe(home, dir string, installs []installation, run observation, journal
 		}
 		if os.Remove(request) == nil {
 			run.ObservedUTC = time.Now().UTC()
-			if err := capture(home, dir, install, run, processLog, journal, gameLog); err != nil {
+			if err := capture(home, dir, install, run, processLog, journal, gameLog, baseline.trace); err != nil {
 				_ = os.WriteFile(filepath.Join(dir, "Aufnahmefehler.txt"), []byte(err.Error()+"\n"), 0600)
 			}
 		}
@@ -593,6 +641,10 @@ func launch() error {
 	}
 	dir, err := nextRunDirectory(root, run.StartedUTC)
 	if err != nil {
+		var recovery *recoveryRequired
+		if errors.As(err, &recovery) {
+			_ = openTarget(recovery.dir)
+		}
 		return err
 	}
 	journal, err := reserveMemoryJournal(dir)
@@ -612,13 +664,16 @@ func launch() error {
 	if err := journal.writeStatus(dir, run); err != nil {
 		return err
 	}
-	logStarts := make(map[string]logStart)
+	starts := make(map[string]gameEvidenceStart)
 	for _, install := range installs {
-		logStarts[install.game] = rememberLog(filepath.Join(install.game, "BepInEx", "LogOutput.log"))
+		starts[install.game] = gameEvidenceStart{
+			rememberLog(filepath.Join(install.game, "BepInEx", "LogOutput.log")),
+			rememberMemoryTrace(filepath.Join(install.game, "BepInEx", "CrashDiagnostics.Memory.csv")),
+		}
 	}
 	err = openTarget("steam://rungameid/" + appID)
 	if err == nil {
-		err = observe(home, dir, installs, run, journal, logStarts)
+		err = observe(home, dir, installs, run, journal, starts)
 	}
 	if err != nil {
 		errorFile := filepath.Join(dir, "Aufnahmefehler.txt")
@@ -626,8 +681,8 @@ func launch() error {
 		status := filepath.Join(dir, "linux-observation.json")
 		if freeBytes(dir) >= minimumFree+8*mib {
 			_, _ = zipEvidenceBounded(filepath.Join(dir, "Diagnose-unvollstaendig.zip"), []attachment{
-				{status, "linux-observation.json", 64 * 1024, false},
-				{errorFile, "Aufnahmefehler.txt", 64 * 1024, false},
+				{path: status, name: "linux-observation.json", max: 64 * 1024},
+				{path: errorFile, name: "Aufnahmefehler.txt", max: 64 * 1024},
 			}, 8*mib, journal.zipCore)
 		}
 	}

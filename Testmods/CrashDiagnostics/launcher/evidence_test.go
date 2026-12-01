@@ -9,6 +9,30 @@ import (
 	"time"
 )
 
+func TestLogSnapshotYieldsBudgetToCrashDump(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "Diagnose.zip")
+	notes, err := zipEvidence(path, []attachment{
+		{name: "windows/crash.dmp", max: 7 * mib, snapshot: make([]byte, 7*mib)},
+		{name: "windows/LogOutput-tail.log", max: 2 * mib, tail: true, snapshot: make([]byte, 2*mib)},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	archive, err := zip.OpenReader(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer archive.Close()
+	sizes := make(map[string]uint64)
+	for _, file := range archive.File {
+		sizes[file.Name] = file.UncompressedSize64
+	}
+	if sizes["windows/crash.dmp"] != 7*mib || sizes["windows/LogOutput-tail.log"] != mib || len(notes) != 1 {
+		t.Fatalf("the log consumed part of the dump's budget: %v, %v", sizes, notes)
+	}
+}
+
 func TestProcStatAndVDF(t *testing.T) {
 	fields := append([]string{"S"}, make([]string, 18)...)
 	for i := 1; i < len(fields); i++ {
@@ -76,8 +100,8 @@ func TestSessionIdentityAndCapture(t *testing.T) {
 			t.Fatal(err)
 		}
 		output := filepath.Join(root, "snapshot.zip")
-		files := append([]attachment{{status, "linux-observation.json", 3000, false}}, sessionFiles(current)...)
-		files = append(files, attachment{filepath.Join(root, "missing"), "missing.dmp", 12, false})
+		files := append([]attachment{{path: status, name: "linux-observation.json", max: 3000}}, sessionFiles(current)...)
+		files = append(files, attachment{path: filepath.Join(root, "missing"), name: "missing.dmp", max: 12})
 		notes, err := zipEvidence(output, files)
 		if err != nil || len(notes) != 1 || !strings.Contains(notes[0], "missing.dmp") {
 			t.Fatalf("snapshot evidence: %v %v", notes, err)

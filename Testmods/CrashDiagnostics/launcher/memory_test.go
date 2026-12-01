@@ -3,8 +3,11 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -80,6 +83,150 @@ func TestArchiveLimitPreservesPreviousExport(t *testing.T) {
 	entries, err := os.ReadDir(filepath.Dir(path))
 	if err != nil || len(entries) != 1 {
 		t.Fatalf("temporary archive was left behind: %v %v", entries, err)
+	}
+}
+
+func TestRotationPreservesNewestUnexportedEvidence(t *testing.T) {
+	root := t.TempDir()
+	now := time.Now()
+	old, err := nextRunDirectory(root, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	archive := filepath.Join(old, "Diagnose.zip")
+	if err := os.WriteFile(archive, []byte("complete"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	recent, err := nextRunDirectory(root, now.Add(time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw := filepath.Join(recent, "memory.journal")
+	if err := os.WriteFile(raw, []byte("{recorded data}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	_, err = nextRunDirectory(root, now.Add(2*time.Minute))
+	var recovery *recoveryRequired
+	if !errors.As(err, &recovery) || recovery.dir != recent || !existsRegular(raw) || !existsRegular(archive) {
+		t.Fatalf("the newest unexported recording and prior archive must both survive: %v", err)
+	}
+}
+
+func TestLogEvidencePinsFirstRun(t *testing.T) {
+	const header = "[Message:   BepInEx] BepInEx 5 - Stronghold Crusader Definitive Edition\n"
+	const original = header + "GAME PROCESS ID: 42\n"
+	const following = header + "GAME PROCESS ID: 43\n[Info   :Crash Diagnostics] MEMORY_MANAGED_SHUTDOWN\n"
+	for _, mode := range []string{"append", "truncate", "same-suffix"} {
+		t.Run(mode, func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, "LogOutput.log")
+			originalRun := original
+			if mode == "same-suffix" {
+				originalRun += strings.Repeat("x", 128) + "\n"
+			}
+			if err := os.WriteFile(path, []byte(originalRun), 0600); err != nil {
+				t.Fatal(err)
+			}
+			store, err := os.Create(filepath.Join(dir, "journal"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer store.Close()
+			probe := gameLogEvidence{path: path, store: store}
+			probe.read()
+			source := following
+			if mode == "append" {
+				source = original + following
+			}
+			if mode == "same-suffix" {
+				source = strings.Replace(originalRun, "42", "43", 1) + "[Info   :Crash Diagnostics] MEMORY_MANAGED_SHUTDOWN\n"
+			}
+			if err := os.WriteFile(path, []byte(source), 0600); err != nil {
+				t.Fatal(err)
+			}
+			probe.read()
+			if probe.windowsPID != 42 || probe.managedShutdown {
+				t.Fatalf("a new launch changed the original evidence: pid=%d shutdown=%v", probe.windowsPID, probe.managedShutdown)
+			}
+			want := original
+			if mode != "append" {
+				want = ""
+			}
+			if string(probe.tail()) != want {
+				t.Fatal("BepInEx tail contains data from the wrong launch")
+			}
+		})
+	}
+}
+
+func TestMemoryTraceWithoutBepInExPID(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "CrashDiagnostics.Memory.csv")
+	now := time.Now().UTC()
+	run := observation{StartedUTC: now, ObservedUTC: now.Add(time.Minute)}
+	absent := rememberMemoryTrace(path)
+	writeTrace := func(at time.Time) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(fmt.Sprintf("%-255s\n", "pid=42,started="+at.Format(time.RFC3339Nano)+",utc,mono")), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeTrace(now.Add(time.Second))
+	if captureMemoryTrace(path, absent, 0, run) == nil {
+		t.Fatal("fresh trace discarded when disk logging is disabled")
+	}
+	previous := rememberMemoryTrace(path)
+	if captureMemoryTrace(path, previous, 0, run) != nil {
+		t.Fatal("reused an unchanged trace")
+	}
+	if captureMemoryTrace(path, memoryTraceStart{}, 0, run) != nil {
+		t.Fatal("accepted a trace without a baseline or verified PID")
+	}
+	if captureMemoryTrace(path, absent, 43, run) != nil {
+		t.Fatal("accepted a conflicting PID")
+	}
+	writeTrace(run.ObservedUTC.Add(time.Second))
+	if captureMemoryTrace(path, absent, 0, run) != nil {
+		t.Fatal("accepted a trace from the next launch")
+	}
+}
+
+func TestFinalLogDrainIncludesCrashAfterRegularReadLimit(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "LogOutput.log")
+	const header = "[Message:   BepInEx] BepInEx 5 - Stronghold Crusader Definitive Edition\n"
+	const crash = "[Error   :Game] crash before exit\n"
+	data := header + strings.Repeat(strings.Repeat("x", 1023)+"\n", 768) + crash
+	if err := os.WriteFile(path, []byte(data), 0600); err != nil {
+		t.Fatal(err)
+	}
+	store, err := os.Create(filepath.Join(dir, "journal"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	probe := gameLogEvidence{path: path, store: store}
+	probe.read()
+	if bytes.HasSuffix(probe.tail(), []byte(crash)) {
+		t.Fatal("fixture did not exceed the periodic limit")
+	}
+	if !probe.readForCapture() || !bytes.HasSuffix(probe.tail(), []byte(crash)) {
+		t.Fatal("terminal crash line was not included after the final drain")
+	}
+}
+
+func TestKernelPatternMatchesOnlySelectedPID(t *testing.T) {
+	match := regexp.MustCompile(kernelPIDPattern(42))
+	for line, expected := range map[string]bool{
+		"kernel: Out of memory: Killed process 42 (game.exe)": true,
+		"kernel: oom-kill:task=game.exe,pid=42,uid=1000":      true,
+		"kernel: game.exe[42]: segfault at 0":                 true,
+		"kernel: Killed process 142 (other.exe)":              false,
+		"kernel: notpid=42, unrelated":                        false,
+		"kernel: task=other,pid=420,uid=1000":                 false,
+	} {
+		if match.MatchString(line) != expected {
+			t.Errorf("wrong match: %s", line)
+		}
 	}
 }
 

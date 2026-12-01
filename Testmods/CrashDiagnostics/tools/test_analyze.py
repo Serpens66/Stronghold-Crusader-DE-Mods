@@ -254,6 +254,22 @@ class AnalyzerTests(unittest.TestCase):
             self.assertIn("unreadable-evidence", results)
             self.assertEqual(results["linux-observation"]["processObservation"]["PID"], 21)
 
+    def test_linux_oomd_evidence_is_reported_independently(self):
+        with tempfile.TemporaryDirectory(prefix="cd-analyzer-") as work:
+            path = pathlib.Path(work)
+            status = path / "linux-observation.json"
+            status.write_text('{"SchemaVersion":1,"State":"process-ended","PID":21}', encoding="utf-8")
+            oomd = path / "linux-oomd.txt"
+            self.assertFalse(analyze.analyze_file(status)["linuxOOMDEvidencePresent"])
+            oomd.touch()
+            self.assertFalse(analyze.analyze_file(status)["linuxOOMDEvidencePresent"])
+            oomd.write_text("systemd-oomd: Killed /user.slice/app-steam-app3024040-21.scope\n", encoding="utf-8")
+            result = analyze.analyze_file(status)
+            self.assertTrue(result["linuxOOMDEvidencePresent"])
+            self.assertFalse(result["linuxCrashMetadataPresent"])
+            self.assertFalse(result["linuxKernelEvidencePresent"])
+            self.assertIn("linuxOOMDEvidencePresent=true", analyze.text_report([result]))
+
     def test_conflicting_ring_archive_identity_rejected(self):
         one, two = map_record(), map_record(qpc=301)
         with self.assertRaises(analyze.FormatError):
