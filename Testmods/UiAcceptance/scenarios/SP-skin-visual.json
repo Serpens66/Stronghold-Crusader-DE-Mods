@@ -18,6 +18,7 @@
     { "id": "peace-active", "do": "Hunt.ExpectPeace", "stopOnFail": true },
     { "id": "native-ticks", "do": "WaitTicks", "args": ["100"], "timeoutMs": 25000, "stopOnFail": true },
     { "id": "world", "do": "Skin.World", "timeoutMs": 30000, "stopOnFail": true },
-    { "id": "preview", "do": "Skin.Preview", "timeoutMs": 20000, "stopOnFail": true }
+    { "id": "preview", "do": "Skin.Preview", "timeoutMs": 20000, "stopOnFail": true },
+    { "id": "interpolation", "do": "Skin.InterpolationRetention", "args": ["retain"], "timeoutMs": 20000, "stopOnFail": true }
   ]
 }

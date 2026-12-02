@@ -3,20 +3,19 @@
   "Author": "Serpens66",
   "Name": "Prebuilt AI Storage Test",
   "Version": "0.1.0",
-  "Description": "Explicit request only, reproduces the Close Encounters Snake2 storage start.",
+  "Description": "Explicit-request-only acceptance of the Close Encounters Snake2 storage start and effective placement validation.",
   "MinimumScriptExtenderVersion": "2.14.4",
   "Dependencies": [
     {
       "GUID": "APIShared_Serp",
-      "MinimumVersion": "0.73.2"
+      "MinimumVersion": "0.82.0"
     },
     {
       "GUID": "BugfixesAndQoL_Serp",
       "MinimumVersion": "1.0.243"
     },
     {
-      "GUID": "ExtendedData_Serp",
-      "MinimumVersion": "0.0.0"
+      "GUID": "ExtendedData_Serp"
     }
   ],
   "Manifest": 1,

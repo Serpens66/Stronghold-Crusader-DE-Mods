@@ -86,7 +86,7 @@ namespace ConstructionCostsTest
             bool insideRaw = false;
             int rawPre = 0, rawPost = 0, rawLater = 0, paid = 0, before = 0, charged = 0;
             string failure = null;
-            ProjectileSpawnEventArgs captured = null;
+            BrazierSpawn? captured = null;
             brazierSlot = 0;
             using (ProjectileR3EventHooks.OnProjectileSpawn.Observable.Subscribe(args => {
                 if (insideRaw || args.PlayerSourceId != owner || args.ProjectileType != ProjectileType.Brazier) return;
@@ -95,9 +95,10 @@ namespace ConstructionCostsTest
                     if (args.Phase == EventHookPhase.Pre)
                     {
                         before = GamePlayerManagerAPI.Instance.GetGoodAmount(owner, eGoods.STORED_GOLD);
-                        captured = args;
+                        var inputs = new BrazierSpawn(args);
+                        captured = inputs;
                         insideRaw = true;
-                        try { rawPre = RawBrazier(args); } finally { insideRaw = false; }
+                        try { rawPre = inputs.Spawn(); } finally { insideRaw = false; }
                         if (GamePlayerManagerAPI.Instance.GetGoodAmount(owner, eGoods.STORED_GOLD) != before)
                             failure = "Raw Brazier in Pre was charged";
                     }
@@ -107,7 +108,7 @@ namespace ConstructionCostsTest
                         charged = before - GamePlayerManagerAPI.Instance.GetGoodAmount(owner, eGoods.STORED_GOLD);
                         int balance = GamePlayerManagerAPI.Instance.GetGoodAmount(owner, eGoods.STORED_GOLD);
                         insideRaw = true;
-                        try { rawPost = RawBrazier(args); } finally { insideRaw = false; }
+                        try { rawPost = new BrazierSpawn(args).Spawn(); } finally { insideRaw = false; }
                         if (GamePlayerManagerAPI.Instance.GetGoodAmount(owner, eGoods.STORED_GOLD) != balance)
                             failure = "Raw Brazier in Post was charged";
                     }
@@ -132,21 +133,41 @@ namespace ConstructionCostsTest
                 ReadBrazierIdentity();
                 Require(HasReceipt(new ConstructionObjectIdentity(ConstructionObjectKind.Decoration, paid, brazierGlobal)), "Receipt must belong to the actual paid projectile");
                 int balance = GamePlayerManagerAPI.Instance.GetGoodAmount(owner, eGoods.STORED_GOLD);
-                rawLater = RawBrazier(captured);
-                Require(rawLater >= 25 && rawLater != paid && GamePlayerManagerAPI.Instance.GetGoodAmount(owner, eGoods.STORED_GOLD) == balance && ReceiptCount() == 1,
+                rawLater = captured.Value.Spawn();
+                Require(rawLater >= 25 && rawLater != paid && rawLater != rawPre && rawLater != rawPost &&
+                    GamePlayerManagerAPI.Instance.GetGoodAmount(owner, eGoods.STORED_GOLD) == balance && ReceiptCount() == 1,
                     "A later raw spawn after the real command must remain free and must not acquire a receipt");
                 log("PASS Brazier callback rawPre=" + rawPre + " rawPost=" + rawPost + " rawLater=" + rawLater + " paid=" + paid + ":" + brazierGlobal + " actualCharge=" + charged + " receipts=1");
                 return true;
             });
         }
 
-        private static int RawBrazier(ProjectileSpawnEventArgs args)
+        // The Extender reuses the event object, including across Pre and Post.
+        private readonly struct BrazierSpawn
         {
-            long slot = GameProjectileManagerAPI.Instance.CreateProjectile(args.SourceUnitId, args.PlayerSourceId,
-                args.SourceWorldTileX, args.SourceWorldTileY, args.SourceElevation,
-                args.TargetWorldTileX, args.TargetWorldTileY, args.TargetElevation, ProjectileType.Brazier, args.AttackedUnitId);
-            Require(slot >= 25 && slot <= int.MaxValue, "Public raw projectile API refused fixture Brazier");
-            return (int)slot;
+            private readonly int sourceUnitId, sourcePlayerId, attackedUnitId;
+            private readonly int sourceX, sourceY, sourceElevation, targetX, targetY, targetElevation;
+
+            internal BrazierSpawn(ProjectileSpawnEventArgs args)
+            {
+                sourceUnitId = args.SourceUnitId;
+                sourcePlayerId = args.PlayerSourceId;
+                attackedUnitId = args.AttackedUnitId;
+                sourceX = args.SourceWorldTileX;
+                sourceY = args.SourceWorldTileY;
+                sourceElevation = args.SourceElevation;
+                targetX = args.TargetWorldTileX;
+                targetY = args.TargetWorldTileY;
+                targetElevation = args.TargetElevation;
+            }
+
+            internal int Spawn()
+            {
+                long slot = GameProjectileManagerAPI.Instance.CreateProjectile(sourceUnitId, sourcePlayerId,
+                    sourceX, sourceY, sourceElevation, targetX, targetY, targetElevation, ProjectileType.Brazier, attackedUnitId);
+                Require(slot >= 25 && slot <= int.MaxValue, "Public raw projectile API refused fixture Brazier");
+                return (int)slot;
+            }
         }
 
         private bool HasReceipt(ConstructionObjectIdentity identity)

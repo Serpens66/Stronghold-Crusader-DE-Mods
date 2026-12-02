@@ -264,3 +264,20 @@ Mod integration (BugfixesAndQoL, contract for a reimplementation):
 Static cross-check against the installed native FBCB9319...2831E2 and managed BC8B6A39...D789 hashes. Manual placement (0x6F230) and AIV placement (0x6CB20) set the wall flag and store the zero-based player in the low three bits of WallOwnerGrid. A raw zero denotes player 1 on a valid wall tile. The same byte on ground does not establish wall ownership.
 
 The filler branch in 0x65830 at 0x6621D runs on a tile without the wall bit and derives a filler from neighbouring geometry. Its writes to WallOwnerGrid clear or set bit 3 and preserve the player bits. The visual pass 0x41D60 reads the filler flag and derived image/height and calls 0x1A2B60, which emits a type-7 record with position, image, height and horizontal offset, without a player ID. GameMap.processTestMap converts its position to the current tilemap rotation and creates or updates the visual with addUpdateWallFillin; a type-7 record with zero in slot 3 removes it. A wall's stored owner and this generated filler are distinct. No new in-game run was used for this cross-check.
+
+### Corner-pair and rotation mapping [Vanilla facts]
+
+Static follow-up on the same installed hashes. The filler branch's cardinal
+mask accepts `0x28` (E+S, kind 1), `0x0A` (W+S, kind 2), `0x82` (W+N, kind 3)
+and `0xA0` (E+N, kind 4). The mask comes from the native wall-neighbour query
+with stockpile-related cells excluded. The branch also applies the known
+centre, diagonal and stair restrictions. For North/East/South/West quarter
+turns 0/1/2/3, the slot is `(kind + 3 - quarterTurns) & 3`. Slots 0–3
+write the display-bit/frame pairs `0x40/47`, `0x200/46`, `0x80/49` and
+`0x100/48`. Managed `EngineInterface.SetMapRotation` passes the game
+direction enum minus one to native, giving the native values 0/2/4/6.
+
+The type-7 publisher at 0x1A2B60 suppresses unchanged filler records using
+the frame, height and horizontal offset. A change to a contributing wall's
+owner alone does not appear in that draw record. A map read can therefore
+confirm current geometry and ownership separately from the draw entry.

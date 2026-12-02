@@ -10,7 +10,8 @@ param(
     [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9][A-Za-z0-9_.-]{0,95}$')][string]$Scenario,
     [Parameter(Mandatory)][string]$OutputDirectory,
     [ValidateRange(1,86400)][int]$TimeoutSeconds = 300,
-    [switch]$HiddenDesktop
+    [switch]$HiddenDesktop,
+    [switch]$WithoutApiBootstrap
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot '../Paths/WorkPaths.ps1')
@@ -19,6 +20,9 @@ $ErrorActionPreference = 'Stop'
 
 if ([bool]$ApiPluginPackage -ne [bool]$ApiPatcherPackage -or $ModGuid -ieq 'APIShared_Serp') {
     throw 'Supply both APIShared package paths together. The test mod must be a separate plugin.'
+}
+if ($WithoutApiBootstrap -and -not $ApiPluginPackage) {
+    throw 'WithoutApiBootstrap requires a complete temporary APIShared package.'
 }
 if ($ModGuid.EndsWith('.') -or $ModGuid -match '^(CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])(?:\.|$)') {
     throw 'The mod GUID cannot be used as a Windows directory name.'
@@ -281,6 +285,14 @@ try {
         Set-InGameTestPackage $api $apiDestination (Join-Path $rollback 'api') $swaps -Directory
         Set-InGameTestPackage $patcher $patcherDestination (Join-Path $rollback 'bootstrap') $swaps
         Assert-InGameTestApiPair $apiDestination $patcherDestination
+        if ($WithoutApiBootstrap) {
+            # The configuration snapshot above restores this documented startup flag.
+            [IO.Directory]::CreateDirectory($config) | Out-Null
+            $disabledFlag = Join-Path $config 'APIShared.DependencyBootstrap.disabled'
+            if (-not [IO.File]::Exists($disabledFlag)) {
+                [IO.File]::Open($disabledFlag, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write).Dispose()
+            }
+        }
     }
     Set-InGameTestPackage $mod $modDestination (Join-Path $rollback 'mod') $swaps -Directory
     if (Get-TestGame) { throw 'The game started before the test could be armed.' }

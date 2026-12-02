@@ -1,0 +1,13 @@
+{
+  "GUID": "AutoTradeTest_Serp",
+  "Author": "Serpens66",
+  "Name": "AutoTrade Test",
+  "Description": "Explicit-request-only local acceptance of the player-specific Script Extender AutoTrade setter.",
+  "Version": "0.1.0",
+  "MinimumScriptExtenderVersion": "2.15.0",
+  "Dependencies": [
+    { "GUID": "APIShared_Serp", "MinimumVersion": "0.81.0" }
+  ],
+  "Manifest": 1,
+  "NetworkMode": 1
+}

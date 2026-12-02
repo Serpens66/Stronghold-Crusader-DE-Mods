@@ -6,8 +6,11 @@ using APIShared;
 using APIShared.Presentation;
 using BepInEx.Bootstrap;
 using CrusaderDE;
+using R3;
 using SHCDESE.API;
 using SHCDESE.API.Components.Sprite;
+using SHCDESE.EventAPI;
+using SHCDESE.EventAPI.Units;
 using SHCDESE.Interop;
 using SHCDESE.Interop.Enums;
 using UnityEngine;
@@ -34,6 +37,7 @@ namespace UiAcceptance
             Runner.Register("Skin.Override", Override);
             Runner.Register("Skin.Preview", Preview);
             Runner.Register("Skin.AnimationLease", AnimationLease);
+            Runner.Register("Skin.InterpolationRetention", InterpolationRetention);
         }
 
         private static IEnumerable<Wait> Configure(Step step)
@@ -73,6 +77,56 @@ namespace UiAcceptance
                 " zoom=" + PerfectPixelWithZoom.instance.getZoom());
             GameSteps.CaptureScreenshot("skin-world");
         }
+
+        private static IEnumerable<Wait> InterpolationRetention(Step step)
+        {
+            string mode = step.Arg(0, "retain");
+            Runner.Require(mode == "retain" || mode == "pool", "expected the retain or pool interpolation mode");
+            Runner.Require(session == UiAcceptancePlugin.LastContext?.SessionId, "the sprite fixture is no longer active");
+            GamePlayerManagerAPI.Instance.SetScreenCenterToTilePosition(new TilePosition(towerX, towerY));
+            Chimp chimp = null;
+            yield return new Until("visible fixture swordsman", () => (chimp = ReadUnit(swordsmanId)) != null &&
+                chimp.sprRenderer != null && chimp.sprRenderer.enabled && chimp.sprRenderer.gameObject.activeInHierarchy &&
+                IsSkinSprite(chimp.sprRenderer.sprite));
+
+            int firstFrame = -1;
+            UnitUnityVisualInterpolateEventArgs first = null;
+            UnitUnityVisualInterpolateEventArgs later = null;
+            using (UnitR3EventHooks.OnUnitUnityVisualInterpolate.Observable.Subscribe(args =>
+            {
+                if (!ReferenceEquals(args.Chimp, chimp) || args.Phase != EventHookPhase.Pre) return;
+                if (first == null)
+                {
+                    first = args;
+                    firstFrame = Time.frameCount;
+                }
+                else if (later == null && Time.frameCount != firstFrame) later = args;
+            }))
+            {
+                yield return new Until("swordsman interpolation in two rendered frames", () => later != null);
+                if (mode == "retain")
+                    Runner.Require(!ReferenceEquals(first, later) && ReferenceEquals(first.Chimp, chimp) &&
+                        ReferenceEquals(later.Chimp, chimp) && first.Phase == EventHookPhase.Pre,
+                        "retained notification changed after the next frame");
+                else Runner.Require(first.Chimp == null && later.Chimp == null,
+                    "the stock pool must clear both notifications after dispatch");
+            }
+
+            bool removed = false;
+            using (UnitR3EventHooks.OnUnitUnityVisualRemove.Observable.Subscribe(args =>
+            {
+                if (ReferenceEquals(args.Chimp, chimp)) removed = true;
+            }))
+            {
+                lock (HuntSteps.Engine())
+                    Runner.Require(TryRemoveUnit(swordsmanId), "fixture swordsman could not be marked for deletion");
+                yield return new Until("swordsman removal notification and visual cleanup", () => removed && ReadUnit(swordsmanId) == null);
+            }
+            AcceptLog.Info("SKIN_INTERPOLATION mode=" + mode + " id=" + swordsmanId + " firstFrame=" + firstFrame + " removed=true");
+        }
+
+        private static unsafe bool TryRemoveUnit(int id) =>
+            APIShared.UnitAccess.TryGetById(id, out GameUnit* _, out _) && GameUnitManagerAPI.Instance.DeleteUnitSafe(id);
 
         private static IEnumerable<Wait> Override(Step step)
         {

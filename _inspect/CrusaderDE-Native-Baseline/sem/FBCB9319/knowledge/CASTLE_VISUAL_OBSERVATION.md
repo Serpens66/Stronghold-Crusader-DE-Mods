@@ -209,3 +209,21 @@ Existing identity, nesting, raw-return, terrain and rotation checks remain.
 Existing saves keep their persisted wrong variation; this is a future-spawn fix.
 Gameplay confirmation, especially the rapid alternate-image hover symptom,
 requires a newly spawned castle rather than reloading the old defective save.
+
+## 2026-12-02 — Sprite draw arguments and GM slots [Vanilla facts]
+
+Static cross-check against the installed managed hash
+`BC8B6A395F01D48557DB413600C8DD8D1FDFD3ABDF97BFBBB68A3C56B04FD789`.
+`SpriteMapping.getChevronImage` and the `GM_GOODS` arm of
+`setGenericBuildingTileGraphic` pass the image directly to the primary GM lookup.
+The body method instead subtracts one for its ordinary animation and actor
+cases, including `GM_WINDMILL_ANIMS`. Other body cases pass the image unchanged
+or clamp a flying actor frame. The float fallback can change the GM file, and
+debug/open tile paths can fetch named sprites.
+
+`spriteLoader.addGMFile` loads the numbered resource into the same group-local
+slot for the audited occupied groups, except that `tile_sea_shore` starts with
+offset 2167 in the same `GM_NEW_SEA` table as `tile_sea_new_01`. The tile paint
+method also remaps lighting variants of each of those groups inside its own
+slot range. `anim_windmill` uses dash-format names `anim_windmill-<slot>`,
+with an optional `x` suffix for the alternate row.

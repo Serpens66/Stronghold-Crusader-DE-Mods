@@ -31,6 +31,8 @@ namespace UiAcceptance
             SkinVisualSteps.Register();
             LordVariantSteps.Register();
             LordVariantPerfSteps.Register();
+            LordVariantWorldSteps.Register();
+            LordVariantTeamColourSteps.Register();
         }
     }
 }

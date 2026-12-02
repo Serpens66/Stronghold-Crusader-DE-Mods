@@ -486,9 +486,6 @@ local function DoAddStartTroops()
         end
       end
     else
-      
-      Player_SetAutoTrade(eGoods.STORED_WOOD_PLANKS,true,20,200)
-      
       -- Player_GetSkirmishDefaultUnitsAmount currently crashes
       if MultiplyStartTroops["Human"] and MultiplyStartTroops["Human"]>0 then
         for unitType,_ in pairs(troopsechimps) do

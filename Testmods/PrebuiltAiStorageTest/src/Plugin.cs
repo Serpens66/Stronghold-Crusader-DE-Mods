@@ -28,12 +28,13 @@ namespace PrebuiltAiStorageTest
 {
     [BepInPlugin(Guid, "Prebuilt AI Storage Test", "0.1.0")]
     [BepInDependency("000shcdese", "2.14.4")]
-    [BepInDependency("APIShared_Serp", "0.73.2")]
+    [BepInDependency("APIShared_Serp", "0.82.0")]
     [BepInDependency("BugfixesAndQoL_Serp", "1.0.243")]
     [BepInDependency("ExtendedData_Serp")]
     public sealed class Plugin : BaseUnityPlugin
     {
         public const string Guid = "PrebuiltAiStorageTest_Serp";
+        private const string PlacementSnapshots = "skirmish-placement-snapshots";
 
         private void Awake()
         {
@@ -42,13 +43,15 @@ namespace PrebuiltAiStorageTest
             string[] lines = File.ReadAllLines(request);
             if (lines.Length != 2 ||
                 (lines[1] != "close-snake2" && lines[1] != "skirmish-snake2" &&
-                 lines[1] != "skirmish-snake2-speed200" && lines[1] != "snake2-aiv-toggle") ||
+                 lines[1] != "skirmish-snake2-speed200" && lines[1] != "snake2-aiv-toggle" &&
+                 lines[1] != PlacementSnapshots) ||
                 !System.Guid.TryParseExact(lines[0], "N", out var id)) return;
             var api = ApiShared.ForMod(Guid);
             var log = Logger;
             api.WhenReady(_ => api.Ui.TryPost(() =>
             {
-                var fixture = new Fixture(log, lines[1] != "close-snake2", lines[1] == "skirmish-snake2-speed200");
+                var fixture = new Fixture(log, lines[1] != "close-snake2", lines[1] == "skirmish-snake2-speed200",
+                    lines[1] == PlacementSnapshots);
                 File.Delete(request);
                 Func<AutomationRun, IEnumerable<AutomationWait>> scenario =
                     lines[1] == "snake2-aiv-toggle" ? fixture.RunAivToggle : fixture.Run;
@@ -60,7 +63,7 @@ namespace PrebuiltAiStorageTest
 
     // The automation runner owns the fixture for the test lifetime. The R3
     // subscriptions are scoped to the mission launched by this scenario.
-    internal sealed class Fixture
+    internal sealed partial class Fixture
     {
         private const string PackageId = "2d5aa95f-a56c-42be-8f3c-867d47a76811";
         private const string PackageFingerprint = "771ea4e2c74a92478b518968693b1b6791df87792615fd47a90c1ab1b49ec65a";
@@ -74,6 +77,7 @@ namespace PrebuiltAiStorageTest
         private readonly ManualLogSource log;
         private readonly bool skirmish;
         private readonly bool speedObservation;
+        private readonly bool checkPlacementSnapshots;
         private const int RequestedSpeed = 200;
         private const int ObservationSeconds = 30;
         private volatile bool speedConfirmed;
@@ -88,8 +92,13 @@ namespace PrebuiltAiStorageTest
         private int? firstTick;
         private string captureFailure;
 
-        internal Fixture(ManualLogSource log, bool skirmish, bool speedObservation)
-        { this.log = log; this.skirmish = skirmish; this.speedObservation = speedObservation; }
+        internal Fixture(ManualLogSource log, bool skirmish, bool speedObservation, bool checkPlacementSnapshots)
+        {
+            this.log = log;
+            this.skirmish = skirmish;
+            this.speedObservation = speedObservation;
+            this.checkPlacementSnapshots = checkPlacementSnapshots;
+        }
 
         internal IEnumerable<AutomationWait> Run(AutomationRun run)
         {
@@ -444,8 +453,17 @@ namespace PrebuiltAiStorageTest
                 b.r_AliveState == AliveState.IsAlive), "Initialized armory seed is missing.");
             Require(!existing.Any(b => b.r_TilePositionXBegin == 399 && b.r_TilePositionYBegin == 521),
                 "Later armory has already been built.");
-            GameBuildingManagerAPI.Instance.CreatePrefab(Owner, 399, 521, eMappers.MAPPER_ARMOURY,
-                BuildingScales.GetScale(eMappers.MAPPER_ARMOURY), 15, true, false);
+            if (checkPlacementSnapshots)
+            {
+                CheckArmoryPlacementSnapshot(399, 521, 400, veto: true);
+                CheckArmoryPlacementSnapshot(399, 521, 399, veto: true);
+                CheckArmoryPlacementSnapshot(399, 521, 399, veto: false);
+            }
+            else
+            {
+                GameBuildingManagerAPI.Instance.CreatePrefab(Owner, 399, 521, eMappers.MAPPER_ARMOURY,
+                    BuildingScales.GetScale(eMappers.MAPPER_ARMOURY), 15, true, false);
+            }
             controlBuilt = Buildings(eStructs.STRUCT_ARMOURY)
                 .Any(b => b.r_TilePositionXBegin == 399 && b.r_TilePositionYBegin == 521);
             Log("armory-control tile=399/521 free=true bypassPlacementRules=false spawned=" + controlBuilt);

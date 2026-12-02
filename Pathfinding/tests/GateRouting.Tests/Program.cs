@@ -381,8 +381,9 @@ namespace Pathfinding.GateRouting
                 EnemyGatePathfindingNativeDefinition.AuditedScriptExtenderCommit ==
                     "5908e1f12437deb7ef5f5b1dc2d64e301178fba3",
                 "Script Extender 2.14.1 provenance is pinned to the audited commit");
-            Assert(EnemyGatePathfindingNativeDefinition.AuditedRedBirdVersion ==
-                typeof(X64InlineHook).Assembly.GetName().Version.ToString(),
+            string backendVersion = typeof(X64InlineHook).Assembly.GetName().Version.ToString();
+            Assert(backendVersion == EnemyGatePathfindingNativeDefinition.AuditedRedBirdVersion ||
+                backendVersion == EnemyGatePathfindingNativeDefinition.AuditedRedBird215Version,
                 "installed RedBird audit version is documented without replacing byte contracts");
 
             string pluginSource = MigrationSources.Read(
