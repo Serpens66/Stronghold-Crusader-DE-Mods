@@ -258,3 +258,9 @@ Mod integration (BugfixesAndQoL, contract for a reimplementation):
 - **Save data:** APIShared `VersionedSaveData` (`BugfixesAndQoL.Crenels`, saves and maps, simulation-relevant), storing managed tile identities only; heights follow from the map.
 - **Performance (testmod measurement, same algorithm):** 18,000 managed crenels on an 800x800 editor map under catapult fire: mod time per tick at most about 1.4 ms with the height rule (0.14 ms without), about 94k hook calls of at most 0.31 ms each, a 100-crenel build command at most 14-26 ms, one normalization at most 1.13 ms; an idle tick costs one volatile read. The cost of restoring a save with many managed crenels was not measured. *(observed)*
 - **Not changed (Vanilla):** the X shape (centre with four diagonal crenels) and the zigzag cap line of diagonal rows without plain walls.
+
+## 2026-12-02 — Wall ownership and generated corner fillers [Vanilla facts]
+
+Static cross-check against the installed native FBCB9319...2831E2 and managed BC8B6A39...D789 hashes. Manual placement (0x6F230) and AIV placement (0x6CB20) set the wall flag and store the zero-based player in the low three bits of WallOwnerGrid. A raw zero denotes player 1 on a valid wall tile. The same byte on ground does not establish wall ownership.
+
+The filler branch in 0x65830 at 0x6621D runs on a tile without the wall bit and derives a filler from neighbouring geometry. Its writes to WallOwnerGrid clear or set bit 3 and preserve the player bits. The visual pass 0x41D60 reads the filler flag and derived image/height and calls 0x1A2B60, which emits a type-7 record with position, image, height and horizontal offset, without a player ID. GameMap.processTestMap converts its position to the current tilemap rotation and creates or updates the visual with addUpdateWallFillin; a type-7 record with zero in slot 3 removes it. A wall's stored owner and this generated filler are distinct. No new in-game run was used for this cross-check.

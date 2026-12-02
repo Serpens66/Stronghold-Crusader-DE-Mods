@@ -362,3 +362,7 @@ Placement validation at `0x77E60` receives byte `1` from map-action hover and
 byte `0` from both build execution and internal quarry-pile or statue location
 searches. The build body forwards its player, tile, mapper and size and can
 exit on the validator's blocked state before spawning or charging. [Call contexts](../CONSTRUCTION_COST_TABLES.md#placement-validator-call-contexts-2026-11-28-vanilla-facts)
+
+### Wall ownership and rendered corner fillers
+
+- A real wall tile has a stored player. Read the owner byte only after confirming the wall flag and decode the lower three bits plus 1. Generated fillers on ground between wall tiles are separate visuals. The filler branch preserves the low ownership bits of the ground cell and changes bit 3, while the type-7 draw record carries no owner. [Wall ownership and filler audit](../CRENELATED_WALLS.md#2026-12-02--wall-ownership-and-generated-corner-fillers-vanilla-facts)

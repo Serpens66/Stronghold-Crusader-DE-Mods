@@ -1,0 +1,13 @@
+{
+  "GUID": "WallDiagnose_Serp",
+  "Author": "Serpens66",
+  "Name": "WallDiagnose",
+  "Version": "0.1.0",
+  "Description": "Read-only startup diagnostics for the walls in player 1's AI castle layout.",
+  "MinimumScriptExtenderVersion": "2.14.6",
+  "Dependencies": [
+    { "GUID": "APIShared_Serp", "MinimumVersion": "0.80.0" }
+  ],
+  "Manifest": 1,
+  "NetworkMode": 0
+}
