@@ -45,14 +45,13 @@ function Test-WorkshopRetentionFile([string]$Relative,[string]$Key,[string]$Layo
     $map=if($Key -ceq 'APIShared'){'APIShared.map'}else{'SerpsMods.map'}
     if($Relative -cin @($map,'preview.png',($map+'.sha256'))){return $true}
     return $Key -ceq 'SerpsMods' -and $Layout -ceq 'loose' -and
-        ($Relative -ceq 'apishared-workshop.json' -or ($Relative.StartsWith('Payload/BepInEx/plugins/SerpsMods_Serp/',[StringComparison]::Ordinal) -and $Relative -notmatch '/(?i:config|LobbyModSettings)(/|$)'))
+        ($Relative -ceq 'apishared-workshop.json' -or ((Test-SerpsWorkshopPayloadPath $Relative) -and $Relative.Split('/').Length -ge 5))
 }
 function Test-WorkshopRetentionDirectory([string]$Relative,[string]$Key,[string]$Layout) {
     Assert-WorkshopRetentionRelative $Relative
     if($Key -cne 'SerpsMods' -or $Layout -cne 'loose'){return $false}
-    $root='Payload/BepInEx/plugins/SerpsMods_Serp'
-    return $Relative -cin @('Payload','Payload/BepInEx','Payload/BepInEx/plugins',$root) -or
-        ($Relative.StartsWith($root+'/',[StringComparison]::Ordinal) -and $Relative -notmatch '/(?i:config|LobbyModSettings)(/|$)')
+    return $Relative -cin @('Payload','Payload/BepInEx','Payload/BepInEx/plugins') -or
+        (Test-SerpsWorkshopPayloadPath $Relative)
 }
 function Get-WorkshopOutputBackupInventory([string]$Directory,$Target) {
     $tree=Get-WorkshopRetentionTree $Directory
@@ -63,12 +62,22 @@ function Get-WorkshopOutputBackupInventory([string]$Directory,$Target) {
     [void]$expected.Add($map);[void]$expected.Add('preview.png')
     if($Target.Key -ceq 'SerpsMods' -and [IO.File]::Exists($declarationPath)){
         $layout='loose';$manifest=[IO.File]::ReadAllText($declarationPath)|ConvertFrom-Json
-        if($manifest.SchemaVersion -ne 1 -or $manifest.PackageId -cne $Target.Guid -or $manifest.Version -cne $info.Version -or $manifest.Bootstrap.Guid -cne $info.GUID -or $manifest.Bootstrap.MapFile -cne $map -or $manifest.Bootstrap.Version -cne $manifest.Version -or @($manifest.Roots).Count -ne 1 -or $manifest.Roots[0] -cne 'BepInEx/plugins/SerpsMods_Serp'){throw 'Backup declaration/map identity mismatch.'}
+        if($manifest.SchemaVersion -ne 1 -or $manifest.PackageId -cne $Target.Guid -or $manifest.Version -cne $info.Version -or $manifest.Bootstrap.Guid -cne $info.GUID -or $manifest.Bootstrap.MapFile -cne $map -or $manifest.Bootstrap.Version -cne $manifest.Version -or $manifest.Roots -cnotcontains 'BepInEx/plugins/SerpsMods_Serp'){throw 'Backup declaration/map identity mismatch.'}
+        $roots=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+        foreach($root in $manifest.Roots){
+            $relative='Payload/'+$root
+            Assert-WorkshopRetentionRelative $relative
+            if($relative.Split('/').Length -ne 4 -or -not (Test-SerpsWorkshopPayloadPath $relative) -or -not $roots.Add($relative)){throw 'Invalid or duplicate backup payload root.'}
+        }
         [void]$expected.Add('apishared-workshop.json')
         $actual=@{};foreach($file in $tree.Files){$actual[$file.Path]=$file}
         foreach($file in $manifest.Files){
             $relative='Payload/'+[string]$file.Path
-            if(-not (Test-WorkshopRetentionFile $relative $Target.Key $layout) -or -not $expected.Add($relative) -or -not $actual.ContainsKey($relative) -or $actual[$relative].Sha256 -cne [string]$file.Sha256 -or $actual[$relative].Size -ne $file.Size){throw ('Backup payload inventory mismatch: '+$relative)}
+            $containingRoot=($relative.Split('/') | Select-Object -First 4) -join '/'
+            if(-not $roots.Contains($containingRoot) -or -not (Test-WorkshopRetentionFile $relative $Target.Key $layout) -or -not $expected.Add($relative) -or -not $actual.ContainsKey($relative) -or $actual[$relative].Sha256 -cne [string]$file.Sha256 -or $actual[$relative].Size -ne $file.Size){throw ('Backup payload inventory mismatch: '+$relative)}
+        }
+        foreach($directory in $tree.Directories){
+            if($directory.StartsWith('Payload/BepInEx/plugins/',[StringComparison]::Ordinal) -and -not $roots.Contains((($directory.Split('/') | Select-Object -First 4) -join '/'))){throw ('Undeclared backup payload root: '+$directory)}
         }
     }elseif($info.GUID -cne $Target.Guid){throw 'Backup map belongs to another package.'}
     $checksum=Join-Path $Directory ($map+'.sha256')

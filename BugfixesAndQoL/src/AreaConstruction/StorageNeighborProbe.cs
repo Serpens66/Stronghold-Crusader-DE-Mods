@@ -1,6 +1,7 @@
 using System;
 using System.Runtime.InteropServices;
 using System.Threading;
+using APIShared.Buildings;
 using BepInEx.Logging;
 using R3;
 using SHCDESE.API.LowLevel;
@@ -97,57 +98,38 @@ namespace BugfixesAndQoL.AreaConstruction
                 return;
 
             if (args.Phase == EventHookPhase.Pre)
-            {
-                if (++active.PlacementDepth == 1)
-                    active.Placement = args;
-            }
+                active.PlacementDepth++;
             else if (args.Phase == EventHookPhase.Post && active.PlacementDepth > 0)
-            {
-                if (--active.PlacementDepth == 0)
-                {
-                    active.Placement = null;
-                    active.Adjacency = null;
-                }
-            }
+                active.PlacementDepth--;
         }
 
         private void ObserveNeighbor(IsGameBuildingAdjacentToOtherEventArgs args)
         {
-            if (active.Owner != this || active.Used || active.PlacementDepth != 1 || !IsIntact ||
-                !Matches(args) || !CurrentPlacementMatches() || Marshal.ReadInt32(image, NativeMouseStateRva) != 0)
+            if (args.Phase != EventHookPhase.Post || active.Owner != this || active.Used ||
+                active.PlacementDepth != 1 || !IsIntact ||
+                !Matches(args.PlayerId, args.TileX, args.TileY, args.PotentialRange, args.Building) ||
+                !CurrentPlacementMatches() || Marshal.ReadInt32(image, NativeMouseStateRva) != 0 ||
+                !PlacementValidation.TryGetAdjacency(args, out var effective))
                 return;
 
-            if (args.Phase == EventHookPhase.Pre)
-            {
-                active.Adjacency = args;
-                return;
-            }
-
-            if (args.Phase != EventHookPhase.Post)
-                return;
-
-            // Pre is still mutable while other subscribers run. Recheck its
-            // final arguments. A skipped original has no Post in the Extender.
-            var original = active.Adjacency;
             active.Used = true;
-            active.Adjacency = null;
-            if (args.ReturnValue == 0 && original != null && !original.SkipOriginalFunction && Matches(original))
+            if (args.ReturnValue == 0 && !effective.SkipOriginalFunction &&
+                Matches(effective.PlayerId, effective.TileX, effective.TileY, effective.PotentialRange, effective.Building))
                 args.ReturnValue = 1;
             // The surrounding placement wrapper still applies its own vetoes.
         }
 
         private static bool CurrentPlacementMatches()
         {
-            var args = active.Placement;
-            return args != null && args.PlayerId == active.Actor && args.TileX == active.X && args.TileY == active.Y &&
+            return PlacementValidation.TryGetActivePlacement(out var args) &&
+                args.PlayerId == active.Actor && args.TileX == active.X && args.TileY == active.Y &&
                 args.Unknown1 == active.Scale && args.Unknown2 == 1 &&
                 args.Mappers.ConvertToEStructs() == active.Structure &&
                 !(args.CustomValidationRules && args.ForceBlockPlacementState);
         }
 
-        private static bool Matches(IsGameBuildingAdjacentToOtherEventArgs args) =>
-            args.PlayerId == active.Actor && args.TileX == active.X && args.TileY == active.Y &&
-            args.PotentialRange == active.Scale && args.Building == active.Structure;
+        private static bool Matches(int actor, int x, int y, int range, eStructs structure) =>
+            actor == active.Actor && x == active.X && y == active.Y && range == active.Scale && structure == active.Structure;
 
         private static void RequireReference(ReadOnlySpan<byte> snapshot, int rva, byte[] expected)
         {
@@ -185,8 +167,6 @@ namespace BugfixesAndQoL.AreaConstruction
             internal readonly eStructs Structure;
             internal int PlacementDepth;
             internal bool Used;
-            internal BuildingPlacementValidationEventArgs Placement;
-            internal IsGameBuildingAdjacentToOtherEventArgs Adjacency;
 
             internal DraftNeighbor(StorageNeighborProbe owner, int actor, int x, int y, int scale, eStructs structure) : this()
             {

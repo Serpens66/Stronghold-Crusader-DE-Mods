@@ -6,11 +6,11 @@ Our mods use a separate `Locales` folder for their translations. To make your tr
 
 ## Which file should I translate?
 
-In Steam, right-click the game and choose **Manage > Browse local files**. For an individually installed mod, open:
+In Steam, right-click the game and choose **Manage > Browse local files**. Individual mods and mods included in **Serps Mods** 1.0.42 or later use this location.
 
     BepInEx/plugins/<ModName>_Serp/Locales/
 
-For a mod included in **Serps Mods**, open its folder inside the pack instead:
+Older versions of **Serps Mods** store the included mods here.
 
     BepInEx/plugins/SerpsMods_Serp/Mods/<ModName>_Serp/Locales/
 

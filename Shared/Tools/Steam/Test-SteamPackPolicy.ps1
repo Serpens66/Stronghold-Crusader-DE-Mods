@@ -282,9 +282,12 @@ try {
         $activationChecks++
     }
     Write-Host "PASS: $activationChecks activation attribute-list, property ownership, role and actual configured-mod checks."
-    $zipPackage = Join-Path $testRoot 'zip-stage\SerpsMods_Serp'
-    [void](New-Item -ItemType Directory -Path (Join-Path $zipPackage 'Mods\Example_Serp') -Force)
-    [IO.File]::WriteAllText((Join-Path $zipPackage 'SerpsModsHost.dll'), 'host')
+    $zipPackage = Join-Path $testRoot 'zip-stage\Payload'
+    $hostRoot = Join-Path $zipPackage 'BepInEx/plugins/SerpsMods_Serp'
+    $childRoot = Join-Path $zipPackage 'BepInEx/plugins/Example_Serp'
+    [void][IO.Directory]::CreateDirectory($hostRoot)
+    [void][IO.Directory]::CreateDirectory($childRoot)
+    [IO.File]::WriteAllText((Join-Path $hostRoot 'SerpsModsHost.dll'), 'host')
     & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $workspace 'SerpsModsHost/tools/Test-HostInstallation.ps1')
     Assert-True ($LASTEXITCODE -eq 0) 'host installation must preserve settings and independently installed infrastructure'
     $localApi = Join-Path $testRoot 'local-api.dll'
@@ -301,14 +304,14 @@ try {
     try { Assert-SteamApiSharedBinary -LocalDll (Join-Path $testRoot 'missing.dll') -PublishedDll $publishedApi }
     catch { $missingApiRejected = $true }
     Assert-True $missingApiRejected 'a missing local APIShared DLL must block staging'
-    [IO.File]::WriteAllText((Join-Path $zipPackage 'Mods\Example_Serp\Example.dll'), 'example')
+    [IO.File]::WriteAllText((Join-Path $childRoot 'Example.dll'), 'example')
     $zipPath = Join-Path $testRoot 'SerpsMods-v9.8.7.zip'
     $zipRecord = New-SteamPackReleaseZip -PackageDirectory $zipPackage -DestinationPath $zipPath
     Assert-True ($zipRecord.File -ceq 'SerpsMods-v9.8.7.zip') 'the release ZIP must retain its versioned filename'
-    Assert-True ($zipRecord.RootDirectory -ceq 'SerpsMods_Serp') 'the release ZIP must contain the pack directory as its single root'
+    Assert-True ($zipRecord.RootDirectory -ceq 'Payload') 'the release ZIP must group the installable BepInEx tree under Payload'
     Assert-True ($zipRecord.Sha256 -ceq (Get-TestFileSha256 $zipPath)) 'the release ZIP record must contain the archive SHA-256'
     Assert-True ($zipRecord.Files.Count -eq 2) 'the release ZIP audit must record every staged pack file'
-    Assert-True (@($zipRecord.Files | Where-Object { [string]$_.Path -ceq 'SerpsMods_Serp/Mods/Example_Serp/Example.dll' }).Count -eq 1) 'the release ZIP must preserve nested pack paths below its root directory'
+    Assert-True (@($zipRecord.Files | Where-Object { [string]$_.Path -ceq 'Payload/BepInEx/plugins/Example_Serp/Example.dll' }).Count -eq 1) 'the release ZIP must carry the child as a direct plugin beside the host'
 
     $validRoot = Join-Path $testRoot 'valid\Patches'
     $invalidRoot = Join-Path $testRoot 'invalid\Patches'
@@ -345,8 +348,6 @@ try {
 
 Assert-True ($createScriptText.Contains("State = 'External'; RelativePath = ''")) 'APIShared must be recorded as an external prerequisite'
 Assert-True ($createScriptText.Contains('EXTERNAL-V1|')) 'old bundled content signatures must not be reused'
-Assert-True ($createScriptText.Contains('Get-LegacyApiSharedFiles -History $uploadHistory')) 'migration evidence must cover confirmed historical deliveries'
-Assert-True ($createScriptText.Contains('New-ApiWorkshopInventory -Directory $hostStage -LegacyFiles $legacyApiSharedFiles')) 'the final host payload must ship its historical migration inventory'
 Assert-True ($createScriptText.Contains("-Arguments @('/nopause','/noinstall','/syncpackage') -FailureCode 4")) 'compatibility builds must not install and must audit the mirrored built package'
 Assert-True ($createScriptText.IndexOf("Fail-Pack 2 'Prepare APIShared first") -lt $createScriptText.IndexOf('foreach ($mod in @($mods | Where-Object NeedsSourceEdit)) { Set-ModCompatibility')) 'missing APIShared releases must fail before consumer source changes'
 foreach ($modName in $configuredMods) {

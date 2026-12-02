@@ -214,6 +214,10 @@ static class Fixture
         hookField.SetValue(runtime, hook);
         validate.Invoke(runtime, addresses);
         hook.Enable();
+        if (!hook.IsInstalled || Read32(seam, 2) != 0 || Read64(seam, 6) != hook.StubAddress.ToInt64() ||
+            Marshal.ReadByte((IntPtr)seam) != 0xFF || Marshal.ReadByte((IntPtr)seam, 1) != 0x25 ||
+            Marshal.ReadByte((IntPtr)seam, 14) != 0x90 || Marshal.ReadByte((IntPtr)seam, 15) != 0x90)
+            throw new Exception("Published pitch/moat jump and padding differ from the production contract.");
         var run = Marshal.GetDelegateForFunctionPointer<RunStub>((IntPtr)code);
 
         void Reset()

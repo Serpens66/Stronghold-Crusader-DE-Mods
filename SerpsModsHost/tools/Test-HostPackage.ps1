@@ -12,8 +12,8 @@ $pack = [IO.File]::ReadAllText((Join-Path $PackageDirectory 'serps-modpack.json'
 if ($info -isnot [pscustomobject] -or $pack -isnot [pscustomobject]) {
     throw 'Host info and pack manifest must be JSON objects.'
 }
-if ($pack.SchemaVersion -isnot [int] -or $pack.SchemaVersion -ne 2) {
-    throw 'Host pack manifest must use schema 2.'
+if ($pack.SchemaVersion -isnot [int] -or $pack.SchemaVersion -ne 3) {
+    throw 'Host pack manifest must use schema 3.'
 }
 if ($info.GUID -cne 'SerpsMods_Serp' -or $pack.PackGuid -cne 'SerpsMods_Serp') {
     throw 'Host info and pack manifest must identify SerpsMods_Serp.'

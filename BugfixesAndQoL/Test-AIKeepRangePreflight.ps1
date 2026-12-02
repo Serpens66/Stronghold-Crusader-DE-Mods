@@ -10,7 +10,9 @@ $source = $runtime + $contract + $decision
 # runtime RedBird pin: ValidateDetour before/after Enable and the offline backend tests cover the contract;
 # the audited RedBird version is gated here at build time instead, so players are never locked out.
 $redBirdDir = if ($ExtenderDir) { $ExtenderDir } else { 'E:\ProgrammeE\Steam\steamapps\common\Stronghold Crusader Definitive Edition\BepInEx\plugins\000shcdese' }
-if ([Reflection.AssemblyName]::GetAssemblyName((Join-Path $redBirdDir 'RedBird.Backends.NativeX64.dll')).Version -ne [version]'1.5.0.0') {
+$backendVersion = [Reflection.AssemblyName]::GetAssemblyName((Join-Path $redBirdDir 'RedBird.Backends.NativeX64.dll')).Version.ToString()
+# Both versions passed the Indirect/10 and callable-trampoline fixture on the audited entry.
+if ($backendVersion -notin @('1.5.0.0', '1.6.0.0')) {
     throw 'Unreviewed RedBird NativeX64 backend: re-audit AI keep range (Indirect/10, trampoline, continuation) and update this gate.'
 }
 if ($source -match 'ProbeBackend|AllocHGlobal|FreeHGlobal|VirtualFree|NativeMemoryManager' -or
