@@ -51,6 +51,7 @@ namespace UiAcceptance
             private readonly long[] runTimes = new long[2048];
             private int runs;
             internal int Calls, FullProbes, EngineFullProbes;
+            internal NativeHoverCounts Native;
 
             internal void RecordRun(long elapsed)
             {

@@ -493,7 +493,14 @@ bypassing the prior permission veto. This produced false accepted cursor
 feedback; 195E30 stages Chore17 before its own feedback/type checks. The later
 formation fallback fix protected execution but did not protect this UI path.
 
-The existing six-site adapter now passes its RVA and, only at 8F325, R15D.
+The existing six-site adapter passes its RVA and, only at 8F325, R15D and R14D.
+On FBCB9319, 8F127 calls 18D460 with first ID 1 and 8F12C stores the result
+in R14. The incoming branches to 8F325 retain it, including after the loop
+back through 8F100 for the player keep door. The fifth Win64 argument carries
+this ID (zero is a native result) for the matching native unit manager.
+The replaced full scan ends by writing max(1, nextUnitId) to the current-unit
+scratch at 0x9302C4. The callback preserves that write via the bound executing
+unit pointer. The other sites and an unbound scratch retain their own lookup.
 The callback clears pending cursor state and retains a zero result when that
 native ground permission is zero. Nonzero original/Extender results remain
 full-width and authoritative. The other five sites are attack queries and

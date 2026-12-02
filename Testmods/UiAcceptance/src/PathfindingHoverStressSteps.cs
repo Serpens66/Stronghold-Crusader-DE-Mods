@@ -25,6 +25,7 @@ namespace UiAcceptance
             Runner.Register("PathfindingHover.ExtremeTroops", ExtremeTroops);
             Runner.Register("PathfindingHover.Stress800", Stress800);
             Runner.Register("PathfindingHover.MeasureStress", MeasureStress);
+            RegisterNativeHoverSteps();
         }
 
         private static IEnumerable<Wait> ExtremeTroops(Step step)
@@ -208,7 +209,7 @@ namespace UiAcceptance
             string cohort = step.Arg(0);
             Runner.Require(stressAssassins != null, "stress roster not prepared");
             bool mixed = cohort != "assassins";
-            int[] selection = mixed ? new[] { soldierId }.Concat(stressAssassins).ToArray() : stressAssassins;
+            int[] selection = cohort == "portal" ? new[] { portalSoldier } : mixed ? new[] { soldierId }.Concat(stressAssassins).ToArray() : stressAssassins;
             var ids = new HashSet<int>(selection);
             Runner.Require(ids.Count == selection.Length, "stress fixture unit IDs are not unique");
             int representative = mixed ? soldierId : selection[0];
@@ -217,9 +218,10 @@ namespace UiAcceptance
             yield return new Until("all stress units selected", () =>
                 Volatile.Read(ref UiAcceptancePlugin.Ticks) >= selectedAt + 4 && StressSelectionMatches(ids, out _));
 
-            var target = cohort == "ground" ? stressGround : keepTile;
-            int expectedBuilding = cohort == "ground" ? 0 : keepId;
-            var observed = new HoverMeasurement();
+            var target = cohort == "portal" ? portalGround : cohort == "ground" ? stressGround : keepTile;
+            int expectedBuilding = cohort == "ground" || cohort == "portal" ? 0 : keepId;
+            var observed = new HoverMeasurement { Native = traceNativeHover ? new NativeHoverCounts() : null };
+            long[] gateBefore = traceNativeHover ? GateHoverCounters() : null;
             var frames = new long[10000];
             int frameCount = 0, lastFrame = -1;
             long lastStamp = 0;
@@ -237,6 +239,7 @@ namespace UiAcceptance
                 int start = Volatile.Read(ref UiAcceptancePlugin.Ticks);
                 Runner.Require(StressSelectionMatches(ids, out long fingerprint), "stress selection changed before measurement");
                 AcceptLog.Info($"PATHFINDING_HOVER800_BEGIN cohort={cohort} tick={start} target={target} building={expectedBuilding} selected={ids.Count} orderHash={fingerprint:X16}");
+                // The first sample begins after the native cursor publishes this target.
                 Volatile.Write(ref measurement, observed);
                 yield return new Until("stationary stress hover measured", () =>
                 {
@@ -260,10 +263,11 @@ namespace UiAcceptance
                     AcceptLog.Info($"PATHFINDING_HOVER800_END cohort={cohort} tick={Volatile.Read(ref UiAcceptancePlugin.Ticks)} target={target} building={expectedBuilding} feedback={feedback}");
                 }
                 observed.Log("800-" + cohort);
+                observed.Native?.Log(cohort, gateBefore);
                 Runner.Require(frameCount > 1, "stress scenario did not capture Unity frame intervals");
                 double elapsedSeconds = frames.Take(frameCount).Sum() / (double)Stopwatch.Frequency;
                 string timing = HoverMeasurement.ReportTimes(frames, frameCount, "frame");
-                AcceptLog.Info(FormattableString.Invariant($"PATHFINDING_HOVER800_FRAMES cohort={cohort} selected={ids.Count} frames={frameCount} meanFps={frameCount / elapsedSeconds:F2} {timing}"));
+                AcceptLog.Info(FormattableString.Invariant($"PATHFINDING_HOVER800_FRAMES cohort={cohort} selected={ids.Count} frames={frameCount} sampleWindow=after-target-publication meanFps={frameCount / elapsedSeconds:F2} {timing}"));
                 if (cohort == "mixed")
                     foreach (Wait wait in DirectStressSamples(ids, representative)) yield return wait;
             }
