@@ -192,7 +192,8 @@ namespace Pathfinding.UnitCommands
         }
 
         internal long ObserveCursorTilePairFallbackSelection(
-            IntPtr selectionState, long vanillaResult, int callSiteRva, int nativeGroundPermission)
+            IntPtr selectionState, long vanillaResult, int callSiteRva, int nativeGroundPermission,
+            int nativeRepresentative)
         {
             pendingAttackCursorPair = null;
             if (vanillaResult != 0)
@@ -210,8 +211,12 @@ namespace Pathfinding.UnitCommands
             {
                 bool hasVanillaDiggerSelection = selectionCanDigMoat(selectionState) != 0;
 
-                int unitId = getRepresentativeSelectedUnit(selectionState, 1);
+                bool reuseRepresentative = callSiteRva == 0x8F325 && selectionState == (IntPtr)nativeUnitManager &&
+                    nativeRepresentative >= 0 && nativeExecutingUnitId != null;
+                int unitId = reuseRepresentative ? nativeRepresentative : getRepresentativeSelectedUnit(selectionState, 1);
                 int nextUnitId = *(int*)nativeUnitManager;
+                if (reuseRepresentative)
+                    *nativeExecutingUnitId = Math.Max(1, nextUnitId); // Final scratch write of 18D460(manager, 1).
                 int targetX = *cursorTargetX;
                 int targetY = *cursorTargetY;
                 int playerId = -1;

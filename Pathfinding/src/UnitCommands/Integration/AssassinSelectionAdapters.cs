@@ -13,7 +13,8 @@ namespace Pathfinding.UnitCommands
     {
         [UnmanagedFunctionPointer(CallingConvention.Winapi)]
         internal delegate long SelectionResultDelegate(
-            IntPtr selectionState, long originalResult, int callSiteRva, int nativeGroundPermission);
+            IntPtr selectionState, long originalResult, int callSiteRva, int nativeGroundPermission,
+            int nativeRepresentative);
 
         internal SelectionResultDelegate selectionResultCallback;
         internal readonly HookHandle<X64InlineHook>[] selectionCallHooks =
@@ -50,6 +51,8 @@ namespace Pathfinding.UnitCommands
                 0x8B,0xD8,0x44,0x8B,0xF8,0x48,0x8B,0xCE,0xE8,0xA3,0x1F,
                 0x0F,0x00,0x85,0xC0,0x75,0x05,0x8B,0xD8,0x44,0x8B,0xF8 },
                 "ground cursor native selection and target permission producers");
+            ValidateExactBytes(memory, 0x8F127, new byte[] { 0xE8, 0x34, 0xE3, 0x0F, 0x00, 0x4C, 0x63, 0xF0 },
+                "ground cursor representative in R14");
             selectionResultCallback = ObserveCursorTilePairFallbackSelection;
             ulong callback = unchecked((ulong)Marshal.GetFunctionPointerForDelegate(
                 selectionResultCallback).ToInt64());
@@ -131,9 +134,16 @@ namespace Pathfinding.UnitCommands
             // and target veto (198C40). The original Win64 callee preserves R15.
             // Other sites have different register contracts and are attack queries.
             if (callSiteRva == 0x8F325)
+            {
                 asm.mov(r9d, r15d);
+                // The original result is already in RDX. Use its old slot for argument five.
+                asm.mov(__dword_ptr[rsp + 0x20], r14d);
+            }
             else
+            {
                 asm.mov(r9d, 1);
+                asm.mov(__dword_ptr[rsp + 0x20], -1);
+            }
             asm.mov(rax, callback);
             asm.call(rax);
             asm.mov(__qword_ptr[rsp + 0x20], rax);

@@ -1922,9 +1922,11 @@ private bool StagePreparedRouteWithDiagnostics(IntPtr context, RouteCacheKey key
                 return true;
             }
 
-            Dictionary<int, AssassinRequestInfo> index = GetRequestIndex(command);
-            if (!index.TryGetValue(GetCoordinateIndex(startX, startY), out AssassinRequestInfo info) ||
-                info.Ambiguous || info.PlayerId <= 0)
+            AssassinRequestInfo info;
+            bool found = command == null
+                ? TryFindRequestAt(startX, startY, out info)
+                : GetRequestIndex(command).TryGetValue(GetCoordinateIndex(startX, startY), out info);
+            if (!found || info.Ambiguous || info.PlayerId <= 0)
             {
                 return false;
             }
@@ -1943,21 +1945,36 @@ private bool StagePreparedRouteWithDiagnostics(IntPtr context, RouteCacheKey key
 
         private Dictionary<int, AssassinRequestInfo> GetRequestIndex(AssassinCommandScope command)
         {
-            if (command != null)
+            if (command.RequestIndex == null)
             {
-                if (command.RequestIndex == null)
-                {
-                    long started = (PerformanceDiagnosticsEnabled ? Stopwatch.GetTimestamp() : 0);
-                    command.RequestIndex = BuildRequestIndex();
-                    if (PerformanceDiagnosticsEnabled) command.RecordRequestIndex((PerformanceDiagnosticsEnabled ? Stopwatch.GetTimestamp() : 0) - started);
-                }
-                return command.RequestIndex;
+                long started = (PerformanceDiagnosticsEnabled ? Stopwatch.GetTimestamp() : 0);
+                command.RequestIndex = BuildRequestIndex();
+                if (PerformanceDiagnosticsEnabled) command.RecordRequestIndex((PerformanceDiagnosticsEnabled ? Stopwatch.GetTimestamp() : 0) - started);
             }
-
-            // Without a native unit-position revision, tick-wide reuse would be unsafe:
-            // units may move sequentially inside the same simulation tick.
-            return BuildRequestIndex();
+            return command.RequestIndex;
         }
+
+        private static bool TryFindRequestAt(int x, int y, out AssassinRequestInfo info)
+        {
+            // Unit positions can change during one simulation tick. Read this coordinate
+            // from the live unit span without constructing an index for unrelated starts.
+            info = default;
+            bool found = false;
+            Span<GameUnit> units = GameUnitManagerAPI.Instance.GetUnitsAsSpan();
+            for (int i = 0; i < units.Length; i++)
+            {
+                ref GameUnit candidate = ref units[i];
+                if (candidate.r_CurrentTilePositionX != x || candidate.r_CurrentTilePositionY != y ||
+                    !IsLiveAssassin(in candidate)) continue;
+
+                info = MergeRequestInfo(info, found, in candidate);
+                found = true;
+            }
+            return found;
+        }
+
+        private static bool IsLiveAssassin(in GameUnit candidate) =>
+            UnitAccess.IsReallyAlive(in candidate) && candidate.r_UnitChimp == eChimps.CHIMP_TYPE_ARAB_ASSASIN;
 
         private static Dictionary<int, AssassinRequestInfo> BuildRequestIndex()
         {
@@ -1966,35 +1983,31 @@ private bool StagePreparedRouteWithDiagnostics(IntPtr context, RouteCacheKey key
             for (int spanIndex = 0; spanIndex < units.Length; spanIndex++)
             {
                 ref GameUnit candidate = ref units[spanIndex];
-                if (!UnitAccess.IsReallyAlive(in candidate) ||
-                    candidate.r_UnitChimp != eChimps.CHIMP_TYPE_ARAB_ASSASIN)
-                {
+                if (!IsLiveAssassin(in candidate))
                     continue;
-                }
 
                 int x = candidate.r_CurrentTilePositionX;
                 int y = candidate.r_CurrentTilePositionY;
                 if ((uint)x >= MapWidth || (uint)y >= MapWidth)
                     continue;
                 int coordinate = GetCoordinateIndex(x, y);
-                int candidatePlayer = candidate.r_ControllableForPlayerId;
-                int gatePlayer = AssassinGateRoutePolicy.ReadControlPlayer(
-                    candidate.r_ControllableForPlayerId);
-                int candidateDelay = candidate.r_CurrentSpeed;
-                if (!index.TryGetValue(coordinate, out AssassinRequestInfo existing))
-                {
-                    index.Add(coordinate, new AssassinRequestInfo(
-                        candidatePlayer, candidateDelay, ambiguous: false, gatePlayer, gateAmbiguous: false));
-                    continue;
-                }
-
-                bool ambiguous = existing.Ambiguous || existing.PlayerId != candidatePlayer;
-                int slowestDelay = Math.Max(existing.SpeedDelay, candidateDelay);
-                index[coordinate] = new AssassinRequestInfo(
-                    existing.PlayerId, slowestDelay, ambiguous, existing.GatePlayerId,
-                    existing.GateAmbiguous || existing.GatePlayerId != gatePlayer);
+                bool found = index.TryGetValue(coordinate, out AssassinRequestInfo existing);
+                index[coordinate] = MergeRequestInfo(existing, found, in candidate);
             }
             return index;
+        }
+
+        private static AssassinRequestInfo MergeRequestInfo(AssassinRequestInfo existing, bool found, in GameUnit candidate)
+        {
+            int candidatePlayer = candidate.r_ControllableForPlayerId;
+            int gatePlayer = AssassinGateRoutePolicy.ReadControlPlayer(candidatePlayer);
+            int candidateDelay = candidate.r_CurrentSpeed;
+            if (!found)
+                return new AssassinRequestInfo(candidatePlayer, candidateDelay, ambiguous: false, gatePlayer, gateAmbiguous: false);
+
+            return new AssassinRequestInfo(existing.PlayerId, Math.Max(existing.SpeedDelay, candidateDelay),
+                existing.Ambiguous || existing.PlayerId != candidatePlayer, existing.GatePlayerId,
+                existing.GateAmbiguous || existing.GatePlayerId != gatePlayer);
         }
 
         private bool IsValidCoordinate(int x, int y)

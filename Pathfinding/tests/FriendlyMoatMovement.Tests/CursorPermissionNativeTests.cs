@@ -11,7 +11,7 @@ using static Iced.Intel.AssemblerRegisters;
 internal static class CursorPermissionNativeTests
 {
     [UnmanagedFunctionPointer(CallingConvention.Winapi)]
-    private delegate long Decision(IntPtr selection, long original, int site, int permission);
+    private delegate long Decision(IntPtr selection, long original, int site, int permission, int representative);
     [UnmanagedFunctionPointer(CallingConvention.Winapi)]
     private delegate long Entry();
     private static readonly List<object> roots = new();
@@ -41,8 +41,8 @@ internal static class CursorPermissionNativeTests
         using var pe = new PEReader(native);
         var producers = methods.Single(m => m.Identifier.Text == "AddSelectionCallAdapters")
             .DescendantNodes().OfType<InvocationExpressionSyntax>()
-            .Where(i => i.Expression.ToString() == "ValidateExactBytes").Take(2).ToArray();
-        if (producers.Length != 2) throw new Exception("Missing cursor permission producer validation");
+            .Where(i => i.Expression.ToString() == "ValidateExactBytes").Take(3).ToArray();
+        if (producers.Length != 3) throw new Exception("Missing cursor register producer validation");
         foreach (var producer in producers)
         {
             int rva = (int)((LiteralExpressionSyntax)producer.ArgumentList.Arguments[1].Expression).Token.Value!;
@@ -63,15 +63,17 @@ internal static class CursorPermissionNativeTests
         int executions = 0;
         foreach (int site in new[] { 0x8D724, 0x8E2B8, 0x8E550, 0x8F325, 0xB7161, 0xB7321 })
         foreach (int permission in new[] { 0, 1 })
+        foreach (int representative in new[] { 0, 2713 })
         foreach (long originalResult in new[] { 0L, 7L, 0x100000001L, -1L })
         {
             var original = ExecutableFunction.Create(a => { a.mov(rax, unchecked((ulong)originalResult)); a.ret(); });
             int calls = 0;
-            Decision decision = (selection, observedResult, observedSite, observedPermission) =>
+            Decision decision = (selection, observedResult, observedSite, observedPermission, observedRepresentative) =>
             {
                 calls++;
                 if (selection != new IntPtr(123) || observedResult != originalResult || observedSite != site ||
-                    observedPermission != (site == 0x8F325 ? permission : 1))
+                    observedPermission != (site == 0x8F325 ? permission : 1) ||
+                    observedRepresentative != (site == 0x8F325 ? representative : -1))
                     throw new Exception("Production adapter corrupted Win64 decision arguments");
                 return observedResult;
             };
@@ -79,16 +81,16 @@ internal static class CursorPermissionNativeTests
             var call = Instruction.CreateBranch(Code.Call_rel32_64, original.Address);
             var fixture = ExecutableFunction.Create(a =>
             {
-                // Match the aligned native callsite, preserving the caller's R15.
-                a.push(r15); a.mov(r15d, permission); a.mov(rcx, 123);
+                a.push(r14); a.push(r15); a.sub(rsp, 8);
+                a.mov(r14d, representative); a.mov(r15d, permission); a.mov(rcx, 123);
                 emit(a, new[] { call }, callback, site);
-                a.pop(r15); a.ret();
+                a.add(rsp, 8); a.pop(r15); a.pop(r14); a.ret();
             });
             roots.Add(original); roots.Add(decision); roots.Add(fixture);
             if (fixture.GetDelegate<Entry>()() != originalResult || calls != 1)
                 throw new Exception("Production selection adapter changed result width or call count");
             executions++;
         }
-        Console.WriteLine($"PASS: native ground permission producers and {executions} executed production Win64 adapters; six sites, R15D, full-width results.");
+        Console.WriteLine($"PASS: native ground permission producers and {executions} executed production Win64 adapters; six sites, R15D and R14D, full-width results.");
     }
 }
