@@ -1,5 +1,6 @@
 using Pathfinding;
 using System;
+using Pathfinding.UnitCommands;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 namespace CommandFixture
@@ -20,7 +21,8 @@ namespace CommandFixture
         internal ushort r_NextTilePositionX2, r_NextTilePositionY2;
         internal ushort r_MovementSubstep;
         internal ushort r_PathPlanStateBitFlags;
-        internal ushort N000000DB;
+        internal ushort N000000DB, N000000D8;
+        internal int r_AIState;
     }
     internal struct GameTribe { internal int r_PlayerIdOwner, r_LeaderUnitId, r_UnitsInGroup; }
     internal unsafe sealed class GameTribeManagerAPI
@@ -62,6 +64,7 @@ namespace CommandFixture
     internal unsafe sealed partial class FormationRuntime
     {
         internal bool Prepared;
+        internal bool IsDispatching => Prepared;
         internal bool HasPreparedFormation(TribeIssueOrderMoveHereEventArgs args)=>Prepared;
         internal Action<TribeIssueOrderMoveHereEventArgs> Observe;
         internal void OnTribeIssueOrderMoveHere(TribeIssueOrderMoveHereEventArgs args) => Observe?.Invoke(args);
@@ -87,6 +90,8 @@ namespace CommandFixture
             internal void InvalidateFastMoatTile(int tile)=>TileInvalidations++;
             internal void InvalidateFastMoatDirections()=>DirectionInvalidations++;
             internal void LogAndResetFastMoatMetrics()=>Resets++;
+            internal ManualRegionAdmission MoatVerdict;
+            internal ManualRegionAdmission ClassifyManualMoatRoute(PlanScope plan, GameUnit* unit, ref int remaining, ref bool refreshed) => MoatVerdict;
         }
         private MoveCommandScope activeMoveCommand;
         private AttackCommandScope activeAttackCommand;
@@ -106,7 +111,14 @@ namespace CommandFixture
         private sealed class AttackApproachDiagnosticScope {}
         private sealed class BuildingApproachPerformanceScope {}
         private sealed class BuildingConsumerPerformanceScope {}
-        private sealed class PlanScope {}
+        private sealed class PlanScope
+        {
+            internal PlanScope() {}
+            internal PlanScope(int id,int x,int y) {}
+            internal int PlayerId;
+            internal uint UnitGlobalId;
+            internal bool IdentityBound;
+        }
         private sealed class UnitMoveFrame {internal bool Stale;}
         private UnitMoveFrame GetCurrentUnitMoveFrame(){if(unitMoveFrame?.Stale==true)unitMoveFrame=null;return unitMoveFrame;}
         private sealed class MoveCommandScope
@@ -407,3 +419,8 @@ namespace APIShared
     }
 }
 
+
+namespace APIShared.Pathfinding
+{
+    internal static class RouteTileRules { internal static long Version; }
+}

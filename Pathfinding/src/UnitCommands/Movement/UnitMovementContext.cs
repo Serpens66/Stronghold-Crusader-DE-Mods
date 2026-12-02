@@ -140,12 +140,16 @@ namespace Pathfinding.UnitCommands
                 if (inherited != null && !liveWorkHandoff && (inherited.TargetX != frame.Args.TileX ||
                     inherited.TargetY != frame.Args.TileY))
                     inherited = null;
+                PlanScope admitted = FindManualMoatPlan(unitId, frame.Args.TileX, frame.Args.TileY);
+                bool useAdmittedRoute = admitted != null && GetReusableQualifiedRoute(admitted, unit) != null;
+                if (useAdmittedRoute) inherited = admitted;
                 frame.InheritedPlan = inherited;
                 frame.Plan = CopyMovementPlan(inherited, unitId, frame.Args.TileX, frame.Args.TileY);
                 // A previous call's mode/qualification never authorizes a new call.
                 frame.Plan.ModeObserved = false;
                 frame.Plan.NativeGroundPrecheck = false;
-                frame.Plan.FriendlyRouteQualified = false;
+                frame.Plan.FriendlyRouteQualified = useAdmittedRoute;
+                frame.Plan.ManualMoatAdmission = useAdmittedRoute;
                 GetNativeMovementStart(unit, out int startX, out int startY);
                 frame.Plan.UnitGlobalId = unit->r_GlobalId;
                 frame.Plan.IdentityBound = true;

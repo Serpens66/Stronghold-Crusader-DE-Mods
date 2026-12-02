@@ -292,6 +292,7 @@ namespace Pathfinding.UnitCommands
             public bool ModeObserved { get; set; }
             public bool VanillaModeDetected { get; set; }
             public bool FriendlyRouteQualified { get; set; }
+            public bool ManualMoatAdmission { get; set; }
             public bool OwnerRouteProbeCompleted { get; set; }
             public bool AttackMovementQualified { get; set; }
             public bool PostCombatRepath { get; set; }

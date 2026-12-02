@@ -363,6 +363,49 @@ namespace Pathfinding.Engine
             }
         }
 
+        internal override ManualRegionAdmission ClassifyManualMoatRoute(PlanScope plan, GameUnit* unit, ref int remaining, ref bool refreshed)
+        {
+            GetNativeMovementStart(unit, out int x, out int y);
+            if ((uint)x >= MapWidth || (uint)y >= MapWidth) return ManualRegionAdmission.Unknown;
+            int start = y * MapWidth + x, target = plan.TargetY * MapWidth + plan.TargetX;
+            RouteSurfaceClass surface = runtime.ResolveMovementSurface(unit);
+            FastRoutingState state = GetFastRouting(false);
+            if (remaining <= 0) return ManualRegionAdmission.Unknown;
+            if (!refreshed)
+            {
+                // In scheduler mode a field may already be warm before the rule journal starts.
+                if (routeTileRuleCursor < 0)
+                    foreach (var map in state.Maps.Values) map.MarkAll();
+                ReadRouteTileRuleChanges();
+                RefreshFastRouting(state);
+                refreshed = true;
+            }
+            remaining--; // Count the lookup even when the reverse field already contains the answer.
+            using (FastFieldLease lease = state.Pool.Acquire(new FastFieldKey(plan.PlayerId, target, false, surface: surface)))
+            {
+                if (lease == null) return ManualRegionAdmission.Unknown;
+                var field = lease.Field;
+                long before = field.Work;
+                FastRouteStatus status = AdvanceFastField(lease, start, remaining);
+                remaining -= (int)(field.Work - before);
+                if (status == FastRouteStatus.NoRoute) return ManualRegionAdmission.Excluded;
+                if (status != FastRouteStatus.Found) return ManualRegionAdmission.Unknown;
+                int distance = field.Distance(start);
+                if (distance > remaining) return ManualRegionAdmission.Unknown;
+                remaining -= distance;
+                var bytes = new byte[(distance + 1) / 2];
+                if (field.WritePacked(start, bytes, out int count) != FastRouteStatus.Found ||
+                    !TryFinishFastEncoded(plan.PlayerId, start, target, bytes, count, false, field.Expanded,
+                        out WeightedMoatRouteSummary summary, out WeightedMoatEncodedRoute route, surface: surface) ||
+                    summary.MoatEdges == 0)
+                    return ManualRegionAdmission.Unknown;
+                plan.QualifiedRoute = new QualifiedMovementRoute(x, y, plan.TargetX, plan.TargetY, plan.PlayerId,
+                    runtime.mapEpoch, CaptureCurrentGameTick(), runtime.placementRevision, route, summary, default, false,
+                    surface, GetMovementSurfaceRevision(surface));
+                return ManualRegionAdmission.Reachable;
+            }
+        }
+
         internal override bool TryFindFastRequiredRoute(PlanScope plan, bool reserved, bool evaluateMissing, out RouteProbeSummary summary)
         {
             long started = StartFastMeasurement();

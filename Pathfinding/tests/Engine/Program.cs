@@ -289,6 +289,7 @@ var compilation = CSharpCompilation.Create("Assembly-CSharp", new[] {
     CSharpSyntaxTree.ParseText(RuntimeSource("MoatSearchKernel.cs")),
     CSharpSyntaxTree.ParseText(RuntimeSource("WeightedGridSearchKernel.cs")),
     CSharpSyntaxTree.ParseText(RuntimeSource("MoatCandidateField.cs")),
+    CSharpSyntaxTree.ParseText("namespace EngineHarness {" + CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root, "Pathfinding/src/UnitCommands/Runtime/ManualRegionAdmissionBatch.cs"))).GetRoot().DescendantNodes().OfType<EnumDeclarationSyntax>().Single(n => n.Identifier.Text == "ManualRegionAdmission") + "}"),
     CSharpSyntaxTree.ParseText("namespace EngineHarness {" + CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root, "Pathfinding/src/UnitCommands/Runtime/UnitCommandContracts.cs"))).GetRoot().DescendantNodes().OfType<InterfaceDeclarationSyntax>().Single(n => n.Identifier.Text == "IMoatSearchKernel") + "}"),
     CSharpSyntaxTree.ParseText(RuntimeSource("IFastRouteField.cs")),
     CSharpSyntaxTree.ParseText(RuntimeSource("FastRouteField.cs")),
