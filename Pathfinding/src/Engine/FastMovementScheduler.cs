@@ -687,6 +687,13 @@ namespace Pathfinding.Engine
 
         private bool DispatchFastCommand(FastPendingCommand command)
         {
+            // Validate again before rebinding units. The delayed command may predate a new rule.
+            if (!command.IsWaypoint && runtime.EngineEnabled &&
+                RouteTileRules.GetEffect(command.X, command.Y, command.Player, out _) == RouteTileEffect.Forbidden)
+            {
+                fastCommands.Remove(command);
+                return true;
+            }
             command.Members.RemoveAll(member => !TryGetFastMember(member, command.Player, out _));
             if (command.Members.Count == 0) { fastCommands.Remove(command); return true; }
             var groups = new SortedDictionary<int, List<FastUnitIdentity>>();
@@ -712,7 +719,7 @@ namespace Pathfinding.Engine
                         if (tribe != group.Key) RestoreNativeWaypointQueue(tribe, inheritedQueue);
                         originalFastAppend(runtime.nativeTribeManager, tribe, (ushort)command.X, (ushort)command.Y, command.MoveFlags, (short)command.Patrol);
                     }
-                    else originalFastPlayerMove((IntPtr)runtime.nativeUnitManager, tribe, command.X, command.Y, command.Patrol, command.MoveFlags);
+                    else runtime.DispatchPlayerMove((IntPtr)runtime.nativeUnitManager, tribe, command.X, command.Y, command.Patrol, command.MoveFlags);
                     foreach (FastUnitIdentity member in group.Value) command.Members.Remove(member);
                 }
                 fastMaximumQueueWaitTicks = Math.Max(fastMaximumQueueWaitTicks,

@@ -41,6 +41,7 @@ namespace CommandFixture
                 void Setup(int count, int outside)
                 {
                     manualAdmissionReady = true; ManualCommandsEnabled = true; TraversalEnabled = false; disposed = false;
+                    Traversal = new MaintenanceProvider();
                     unitMoveFrame = null; activePlan = pendingPlan = null; activeAttackCommand = null;
                     activeDirectFillCommand = null; activeMoatWorkSelection = null; manualAdmission = null;
                     completedMoatTiles.Clear(); Array.Clear(pathRegionGrid);
@@ -229,14 +230,38 @@ namespace CommandFixture
                         case 2: activeMoatWorkSelection=new();break;
                         case 3: completedMoatTiles.Add((int)units[1].r_CurrentPositionTileId);break;
                         case 4: units[1].r_UnitChimp=73;break;
-                        case 5: TraversalEnabled=true;units[1].Digger=true;break;
+                        case 5: TraversalEnabled=true;units[1].Digger=true;
+                            manualPlayerMove=new ManualPlayerMoveFrame{Valid=true,Tribe=1};break;
                         case 6: tileFlags[units[1].r_CurrentPositionTileId]=0x100;break;
                     }
                     outer=BeginManualGroupAdmission(new());
                     Check(manualAdmission==null || !manualAdmission.Supported,"special routes retain existing providers");
-                    Check(queries==0 && probes==0,"special routes get no preparatory search");
-                    EndManualGroupAdmission(outer); tileFlags[units[1].r_CurrentPositionTileId]=0;
+                    Check(queries==(variant==5 ? 1 : 0) && probes==0,"unknown moat proof preserves the original and special routes are not probed");
+                    EndManualGroupAdmission(outer); manualPlayerMove=default; tileFlags[units[1].r_CurrentPositionTileId]=0;
                 }
+                Setup(3,2);
+                TraversalEnabled=true; units[2].Digger=true;
+                Traversal.MoatVerdict=ManualRegionAdmission.Reachable;
+                manualPlayerMove=new ManualPlayerMoveFrame{Valid=true,Tribe=1};
+                outer=BeginManualGroupAdmission(new());
+                Check(manualAdmission.Mixed && manualAdmission.Reachable==2 && manualAdmission.IsExcluded(1,units[1].r_GlobalId) &&
+                    !manualAdmission.IsExcluded(2,units[2].r_GlobalId) && !manualAdmission.IsExcluded(3,units[3].r_GlobalId),
+                    "one dry region answer still partitions a proven digger, blocked non-digger and shore member");
+                Check(queries==1 && probes==0,"friendly proof does not poison the dry region cache or run a native full probe");
+                Check(IsMixedManualGroup(1,20,20),"the matching player move can enter the native per-unit path");
+                APIShared.Pathfinding.RouteTileRules.Version++;
+                Check(!IsMixedManualGroup(1,20,20),"a new route-rule revision invalidates the resolved group");
+                EndManualGroupAdmission(outer);
+
+                Setup(3,0);
+                TraversalEnabled=true; units[2].Digger=true; units[3].N000000DB=0;
+                manualPlayerMove=new ManualPlayerMoveFrame{Valid=true,Tribe=1};
+                outer=BeginManualGroupAdmission(new());
+                Check(!manualAdmission.Mixed && manualAdmission.Reachable==2 && manualAdmission.Excluded==1,
+                    "an immobile member alone does not force the mixed traversal path");
+                EndManualGroupAdmission(outer);
+
+                manualPlayerMove=default;
                 Setup(2,1); outer=BeginManualGroupAdmission(new());var parentBatch=manualAdmission;
                 activeAttackCommand=new();var nestedParent=BeginManualGroupAdmission(new());
                 Check(manualAdmission==null,"irrelevant nested command cannot borrow its parent's mask");

@@ -191,6 +191,8 @@ namespace EngineHarness
         private bool disposed, targetedRouteProbeBusy, weightedShadowBusy;
         private int mapEpoch = 1;
         private PlanScope activePlan, pendingPlan;
+        private PlanScope FindManualMoatPlan(int id, int x, int y) => null;
+        internal void DispatchPlayerMove(IntPtr manager, int tribe, int x, int y, int patrol, int flags) { }
         private UnitMoveFrame unitMoveFrame;
         private MoveCommandScope activeMoveCommand;
         private AttackCommandScope activeAttackCommand;

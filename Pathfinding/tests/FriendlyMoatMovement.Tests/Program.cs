@@ -29,7 +29,7 @@ var ground=CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfi
 var region=CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfinding/src/UnitCommands/Attack/UnitCommandPathRuntime.RegionFallback.cs")), options);
 var recovery=CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfinding/src/UnitCommands/Runtime/ManualGroupAdmission.cs")), options);
 var admissionNames = new HashSet<string> { "BeginManualGroupAdmission", "EndManualGroupAdmission", "IsMixedManualGroup", "QueryManualGroupRegion",
-    "AddManualAdmissionMember", "QueryGroupRegionPreservingState", "QueryPreviewGroupRegion", "CapturePreviewFormationAdmission",
+    "AddManualAdmissionMember", "ClassifyManualMoatMember", "FindManualMoatPlan", "QueryGroupRegionPreservingState", "QueryPreviewGroupRegion", "CapturePreviewFormationAdmission",
     "FilterFormationMembers", "ApplyDefaultGroupDestination", "PrepareDefaultGroupDestinations", "TryRejectPreparedFormationWithoutSlots", "RejectPreparedMove", "manualAdmissionReady", "manualAdmissionPool", "manualAdmission", "manualAdmissionGeneration", "AdmitFormationMembers", "manualPlayerMove", "ManualPlayerMoveFrame" };
 names.Add("moveAdmissionParents");
 names.Add("queueDefersMove");
