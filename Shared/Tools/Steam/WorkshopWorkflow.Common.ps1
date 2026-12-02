@@ -159,6 +159,11 @@ function Test-SerpsWorkshopPayloadPath([string]$Relative) {
         $Relative -notmatch '/(config|LobbyModSettings|APIShared_Serp|000shcdese|SerpsModsWorkshopBootstrap_Serp)(/|$)'
 }
 
+function Get-SerpsKeepPath([string]$Line) {
+    $path = (($Line.Split('#')[0].Trim() -split '\s+', 2)[0]).Replace('\','/')
+    return $path.TrimEnd('/')
+}
+
 # Translate only the pack's own records and legacy keep entries, on the copied staging tree.
 function Set-SerpsWorkshopSourceLayout([string]$HostDirectory) {
     Assert-ApiWorkshopUnlinkedTree $HostDirectory
@@ -171,6 +176,7 @@ function Set-SerpsWorkshopSourceLayout([string]$HostDirectory) {
 
     $hostKeepPath = Join-Path $HostDirectory 'apishared-keep.txt'
     $hostKeep = [IO.File]::ReadAllLines($hostKeepPath)
+    $movedKeeps = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     $paths = [Collections.Generic.List[string]]::new()
     $migrations = [Collections.Generic.List[object]]::new()
     $guids = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
@@ -188,17 +194,31 @@ function Set-SerpsWorkshopSourceLayout([string]$HostDirectory) {
         }
         $paths.Add($relative)
         $migrations.Add([ordered]@{Source='BepInEx/plugins/'+$info.GUID+'/'+$relative;Target='BepInEx/plugins/'+$guid})
-        $legacyEntries = @($hostKeep | Where-Object { $_.StartsWith($relative+'/',[StringComparison]::OrdinalIgnoreCase) } |
-            ForEach-Object { $_.Substring($relative.Length+1) })
+        $legacyEntries = @(foreach ($line in $hostKeep) {
+            if ((Get-SerpsKeepPath $line).StartsWith($relative+'/', [StringComparison]::OrdinalIgnoreCase)) {
+                [void]$movedKeeps.Add($line)
+                $line.TrimStart().Substring($relative.Length+1)
+            }
+        })
         if ($legacyEntries.Count) {
             $childKeep = Join-Path $child 'apishared-keep.txt'
-            $existing = if ([IO.File]::Exists($childKeep)) { [IO.File]::ReadAllLines($childKeep) }
-            $lines = @(@($existing) + $legacyEntries | Where-Object { $null -ne $_ } | Select-Object -Unique)
-            [IO.File]::WriteAllText($childKeep, ($lines -join "`r`n")+"`r`n", [Text.UTF8Encoding]::new($false))
+            $lines = [Collections.Generic.List[string]]::new()
+            $knownPaths = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+            if ([IO.File]::Exists($childKeep)) {
+                foreach ($line in [IO.File]::ReadAllLines($childKeep)) {
+                    $lines.Add($line)
+                    [void]$knownPaths.Add((Get-SerpsKeepPath $line))
+                }
+            }
+            # A matching rule maintained by the child owns the persistence and reset options.
+            foreach ($line in $legacyEntries) {
+                if ($knownPaths.Add((Get-SerpsKeepPath $line))) { $lines.Add($line) }
+            }
+            [IO.File]::WriteAllLines($childKeep, $lines.ToArray(), [Text.UTF8Encoding]::new($false))
         }
         $record.Files = @(Get-WorkshopRecords $child)
     }
-    $hostLines = @($hostKeep | Where-Object { -not $_.StartsWith('Mods/',[StringComparison]::OrdinalIgnoreCase) })
+    $hostLines = @($hostKeep | Where-Object { -not $movedKeeps.Contains($_) })
     [IO.File]::WriteAllText($hostKeepPath, ($hostLines -join "`r`n")+"`r`n", [Text.UTF8Encoding]::new($false))
     $info | Add-Member -NotePropertyName APISharedExtractMods -NotePropertyValue $paths.ToArray()
     Write-SteamWorkshopJson $infoPath $info

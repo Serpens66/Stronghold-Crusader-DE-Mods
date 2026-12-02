@@ -180,15 +180,15 @@ $nestedHost = Join-Path $fixture 'nested-host'
 Write-SteamWorkshopJson (Join-Path $nestedHost 'info.json') @{GUID='SerpsMods_Serp'}
 Write-SteamWorkshopJson (Join-Path $nestedHost 'serps-modpack.json') @{SchemaVersion=3;PackGuid='SerpsMods_Serp';Mods=@(@{Guid='Child_Serp';RelativePath='Child_Serp';State='Active';Files=@()})}
 Write-SteamWorkshopJson (Join-Path $nestedHost 'Mods/Child_Serp/info.json') @{GUID='Child_Serp'}
-[IO.File]::WriteAllLines((Join-Path $nestedHost 'apishared-keep.txt'),@('LobbyModSettings/','Mods/Child_Serp/LobbyModSettings/','Mods/Child_Serp/RuntimeData/'))
-[IO.File]::WriteAllLines((Join-Path $nestedHost 'Mods/Child_Serp/apishared-keep.txt'),@('ExistingData/','LobbyModSettings/'))
+[IO.File]::WriteAllLines((Join-Path $nestedHost 'apishared-keep.txt'),@('LobbyModSettings/','Mods/Child_Serp/LobbyModSettings/','  Mods\Child_Serp\RuntimeData/ persist','Mods/Unlisted/Settings/'))
+[IO.File]::WriteAllLines((Join-Path $nestedHost 'Mods/Child_Serp/apishared-keep.txt'),@('ExistingData/','lobbymodsettings/ persist'))
 $layout = Set-SerpsWorkshopSourceLayout $nestedHost
 $stagedInfo = [IO.File]::ReadAllText((Join-Path $nestedHost 'info.json')) | ConvertFrom-Json
 Check ($stagedInfo.APISharedExtractMods.Count -eq 1 -and $stagedInfo.APISharedExtractMods[0] -ceq 'Mods/Child_Serp') 'Only declared child records should opt in to extraction.'
 Check ($layout.Migrations.Count -eq 1 -and $layout.Migrations[0].Source -ceq 'BepInEx/plugins/SerpsMods_Serp/Mods/Child_Serp' -and $layout.Migrations[0].Target -ceq 'BepInEx/plugins/Child_Serp') 'Nested Workshop migration paths do not match the extracted root.'
 $childKeeps = [IO.File]::ReadAllLines((Join-Path $nestedHost 'Mods/Child_Serp/apishared-keep.txt'))
 $hostKeeps = [IO.File]::ReadAllLines((Join-Path $nestedHost 'apishared-keep.txt'))
-Check ($childKeeps.Count -eq 3 -and $childKeeps -ccontains 'ExistingData/' -and $childKeeps -ccontains 'RuntimeData/' -and $childKeeps -ccontains 'LobbyModSettings/' -and $hostKeeps.Count -eq 1 -and $hostKeeps[0] -ceq 'LobbyModSettings/') 'Legacy player-data keep paths must transfer to the extracted child without being recreated inside the host.'
+Check ($childKeeps.Count -eq 3 -and $childKeeps -ccontains 'ExistingData/' -and $childKeeps -ccontains 'RuntimeData/ persist' -and $childKeeps -ccontains 'lobbymodsettings/ persist' -and $hostKeeps.Count -eq 2 -and $hostKeeps[0] -ceq 'LobbyModSettings/' -and $hostKeeps[1] -ceq 'Mods/Unlisted/Settings/') 'Legacy keep entries must move with their options, respecting existing child rules and leaving unrelated host entries in place.'
 Check (@($layout.PackRecords[0].Files | Where-Object Path -CEQ 'apishared-keep.txt').Count -eq 1) 'Pack manifest omitted the generated child keep file.'
 $ast=[Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'Create-SteamModPack.ps1'),[ref]$null,[ref]$null)
 $function=$ast.Find({param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq 'Get-HostContentSignature'},$true)

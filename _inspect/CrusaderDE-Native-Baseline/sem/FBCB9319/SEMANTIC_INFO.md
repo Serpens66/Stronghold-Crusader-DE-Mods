@@ -2,11 +2,12 @@
 
 ## Identity and scope
 
-- Created: 2026-09-01; Script Extender knowledge refreshed for 2.14.3 on 2026-10-27, Europe/Berlin
+- Created: 2026-09-01; Script Extender knowledge refreshed for 2.15.0 on 2026-12-02, Europe/Berlin
 - Current native DLL SHA-256: `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`
 - Current `Assembly-CSharp.dll` SHA-256: `BC8B6A395F01D48557DB413600C8DD8D1FDFD3ABDF97BFBBB68A3C56B04FD789`
 - Historical native DLL SHA-256: `17F8DD4A92FF6125BD6A3A70ABC80C727682E489696C218D146A7EA6D2F88BF4`
-- Script Extender commit: `4014ca67c96974a5e6d697665baf5351cbfebde6` (`v2.14.3`), Git tree `372b43a9e9d614075c3b827d3df2a2346ec356fa`
+- Script Extender commit: `40cf03c117abe9f89b07afb2d9040fd5c365b522` (`v2.15.0`), Git tree `1fcb7c6353b27ba6109b930e86a6df56c2873561`
+- The installed official 2.15.0 build on 2026-12-02 identified source commit `2e92390b5a508a7fad8f2649e6f77cd6fbfe6689` and assembly SHA-256 `E4E4694D948EEE7B6704CF9ED7A45C52239D03B63FDDE5924E4A111279C5F132`. Only the changelog differs from the release tag. The generated Ghidra headers, game P/Invoke prototypes and labels were unchanged by this refresh.
 - PE image base for both native DLLs: `0x180000000`
 - PDB GUID and missing Jenkins PDB path are documented in the parent `SCAN_INFO.md`.
 
@@ -59,6 +60,15 @@ The tracked `knowledge` directory is the human-audited layer between raw/semanti
 - Confirmed curated labels: 3
 
 The function claims cover AI sleep synchronization, emergency and targeted demolition, AIV build/placement, AI market prices, plague creation/update/healer selection, Monk movement, quarry placement candidates and gatehouse automation. The market buy/sell helpers and targeted AI hovel deletion currently meet the stricter `confirmed` semantic threshold; the remaining reconstructed names stay `probable`.
+
+The 2026-12-02 refresh rechecked both market price models and their function
+contracts. The original audit at Git `3774e925f` is an exact byte prefix of the
+current text. The cited lines match. Both complete helper bodies match the
+installed PE and their existing function hashes. The refreshed Iced-verified
+packets reconstruct the same read associations as the preceding index and
+still satisfy the documented no-call and no-write contracts.
+[`audited-models.json`](../../tools/semantic/audited-models.json)
+· [Market audit](knowledge/MARKET_PRICE_QUERIES.md)
 
 The additional Chore layer is self-contained under `knowledge`: 43 opcode records, 8 packet/scheduling/safety contracts, 2 normalized runtime observations and 6 hashed evidence records. Its compact peer traces retain 77 non-redundant original log lines plus full-source hashes and line numbers; repeated equivalent Opcode-111 probe lines are intentionally omitted. Current-build semantics are promoted only where the `FBCB...1E2` handler, producer, payload or version evidence supports them.
 

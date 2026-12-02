@@ -1,0 +1,31 @@
+{
+  "X64InlineHook": {
+    "backend": "RedBird.X64",
+    "minimum": 14,
+    "assembly": {
+      "path": "E:\\ProgrammeE\\Steam\\steamapps\\common\\Stronghold Crusader Definitive Edition\\BepInEx\\plugins\\000shcdese\\RedBird.X64.dll",
+      "sha256": "415D256BC79A1A8394775D0A8A4086A723487937A35FB47AEB709D6EC2BF0169"
+    },
+    "evidence": "49DA58E58A603592BAAC6ADC6C6BEE395537298A0D6E0BC486EF42CA6E418C04",
+    "selection": "instruction-rounded"
+  },
+  "NativeDetour": {
+    "backend": "RedBird.Backends.NativeX64",
+    "schemes": {
+      "Indirect": 6,
+      "Absolute": 14,
+      "PushRet": 12,
+      "PushRetRedZoneSafe": 23
+    },
+    "assembly": {
+      "path": "E:\\ProgrammeE\\Steam\\steamapps\\common\\Stronghold Crusader Definitive Edition\\BepInEx\\plugins\\000shcdese\\RedBird.Backends.NativeX64.dll",
+      "sha256": "9A29E3E87C8EF60D26D3B5039C15C14B222D9AFBBD77247F53502EC0E86B30B4"
+    },
+    "evidence": [
+      "631385130091965E3959ECB9F8AB5245A3471B7F8721C29F8D73EC8B52E015E3",
+      "8C0D9F14D4E94A47405D9BB3A46AE2E14FF8A94595D318616B529BF508B93A7B"
+    ],
+    "selection": "instruction-rounded-self-branch-widening",
+    "followJumps": false
+  }
+}

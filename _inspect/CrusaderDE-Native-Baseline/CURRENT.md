@@ -38,7 +38,7 @@ Semantic reverse-engineering baseline:
 
 - [Semantic overview and validation](./sem/FBCB9319/SEMANTIC_INFO.md)
 - [Semantic Ghidra project](./sem/FBCB9319/ghidra/CrusaderDE-Semantic.gpr)
-- [SQLite database manifest](./sem/FBCB9319/DATABASE_INFO.json); the 148 MB SQLite/FTS5 file is reproducible, retained locally and intentionally excluded from Git
+- The reproducible SQLite/FTS5 file is retained locally and excluded from Git. [SQLite database manifest](./sem/FBCB9319/DATABASE_INFO.json)
 - [Semantic decompiler export](./sem/FBCB9319/exports/semantic-decompiled-functions.c)
 - [Managed-to-native records](./sem/FBCB9319/managed/BC8B6A39/managed-native-links.jsonl)
 - [XAML index](./sem/FBCB9319/resources/xaml-index.jsonl)
@@ -75,10 +75,10 @@ If the local database is absent after a fresh clone, rebuild it from the tracked
 
 The Analysis stage adds hash-bound instruction facts, conservative liveness, selected High P-code, feature dossiers and installed-backend hook checks. See [operation and limitations](./tools/semantic/ANALYSIS.md). Queries: `instructions`, `flow`, `trace`, `global`, `feature`, `hookcheck`, `coverage`. The current database manifest selects the published schema-6 analysis generation; failed flows and unresolved audit boundaries remain explicit.
 
-Published coverage (generation `g72CA4AA9715C`, 2026-10-27, Script Extender 2.14.3 knowledge): 4,478 native functions, 436,211 independently verified instructions, 2,752 complete selected High P-code flows and 99 existing audit dossiers. Three decompiler failures remain explicit; 1,723 functions have no selected deep flow. [Acceptance record](./sem/FBCB9319/analysis/g72CA4AA9715C/acceptance.json) confirms fresh Windows PowerShell queries, unchanged reference projects and exact schema-6 analysis reconstruction.
+Generation `gA47C2D5DE1CB` was refreshed for Script Extender 2.15.0 and RedBird 1.6.0 on 2026-12-02. It covers 4,478 native functions, 436,211 verified instructions, 2,806 complete selected High P-code flows and 150 audit dossiers. Three decompiler failures remain explicit. Another 1,669 functions have no selected deep flow. [Coverage](./sem/FBCB9319/analysis/gA47C2D5DE1CB/coverage.json) · [Backend evidence](./sem/FBCB9319/analysis/gA47C2D5DE1CB/backends.json)
 
-Additional offline queries: `slice`, `memory`, `switch`, `summary`, `type` and `changes`. They expose bounded value slices, 79,169 reconstructed memory accesses, 932 recovered layouts and 3,818 historical function comparisons. Reconstruction and audited contracts remain separate; partial flows, aliasing and decompiler diagnostics are explicit. See [usage and limits](./tools/semantic/ANALYSIS.md).
+The `slice`, `memory`, `switch`, `summary`, `type` and `changes` queries expose bounded value slices, 79,775 reconstructed memory accesses, 932 recovered layouts and 3,818 historical function comparisons. Reconstruction and audited contracts remain separate. Partial flows, aliasing and decompiler diagnostics are explicit. [Usage and limits](./tools/semantic/ANALYSIS.md)
 
-Mod sources are mutable integration snapshots. Later edits do not invalidate Vanilla machine facts or block feature and summary queries. Hook checks retain machine evidence but report incomplete current ownership when the source inventory has changed. A newly installed Script Extender assembly is reported the same way and needs `Build-SemanticBaseline.ps1 UpdateForScriptExtender`, not a new analysis generation. Concurrent baseline knowledge is preserved by publication guards.
+Mod sources are mutable integration snapshots. Later edits can leave current hook ownership unverified while the Vanilla machine facts and feature queries remain available. Use `Build-SemanticBaseline.ps1 UpdateForScriptExtender` to refresh Extender source provenance. When Iced or RedBird changes, `Analysis` refreshes the installed backend evidence used by `hookcheck`. Publication guards preserve concurrent baseline knowledge.
 
-Known deviation (2026-11-27): five audit documents were repaired from repeated UTF-8/cp1252 mis-encoding (`DRAWBRIDGE_AI_DECISIONS.md` line 41 shrank from 14 million characters back to its original 556; line counts unchanged). The published generation still holds their old hashes and reports them as "audit changed" until the next generation. Older analysis generations and large raw captures were removed from the working tree the same day; tracked parts remain in Git history (last complete in commit `67f4de243`).
+The current analysis includes the audit text repaired on 2026-11-27. Earlier tracked generations and their acceptance records remain in Git history.
