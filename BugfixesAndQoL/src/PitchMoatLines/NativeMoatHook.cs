@@ -3,8 +3,6 @@ using System.IO;
 using System.Runtime.InteropServices;
 using APIShared.NativeSites;
 using BepInEx;
-using Iced.Intel;
-using RedBird.X64.Hooks;
 using SHCDESE.API.LowLevel;
 
 namespace BugfixesAndQoL.PitchMoatLines
@@ -14,17 +12,14 @@ namespace BugfixesAndQoL.PitchMoatLines
         private const string OwnerGuid = BugfixesAndQoLPlugin.PluginGuid;
         private const string SiteName = "pitch-moat-line-native";
         private const string NativeHash = "FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2";
-        private const string InlineBackendHash = "E085B83B2B87B5D2142C980090D8D9EC616A90A443BD125C17B41E0BB47A44EB";
-        private const string AssemblerHash = "CC915D1C2E7BE60933C5B129842CA3D08D1FE3CDA6C6D6ADE8824DCDDE16191F";
 
         private static void VerifyImage(CrusaderLibraryLoadContext context)
         {
             string nativeFile = Path.Combine(Paths.GameRootPath,
                 "Stronghold Crusader Definitive Edition_Data", "Plugins", "x86_64", "CrusaderDE.dll");
-            if (Shared.DebugLogHelper.GetFileSha256(nativeFile) != NativeHash ||
-                Shared.DebugLogHelper.GetFileSha256(typeof(X64InlineHook).Assembly.Location) != InlineBackendHash ||
-                Shared.DebugLogHelper.GetFileSha256(typeof(Assembler).Assembly.Location) != AssemblerHash)
-                throw new InvalidOperationException("Unreviewed game or RedBird/Iced image.");
+            // The overlap detour checks the active backend's span, generated code and published jump.
+            if (Shared.DebugLogHelper.GetFileSha256(nativeFile) != NativeHash)
+                throw new InvalidOperationException("Unreviewed native game image.");
             if (context.ModuleHandle == IntPtr.Zero || context.Memory.Length <= 0x88E3D7C ||
                 !NativeSiteRegistry.IsImageBound)
                 throw new InvalidOperationException("The loaded native image or its site registry is unavailable.");

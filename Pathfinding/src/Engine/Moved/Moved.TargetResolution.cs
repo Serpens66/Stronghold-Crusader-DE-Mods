@@ -31,14 +31,10 @@ namespace Pathfinding.Engine
             AttackCursorPairScope scope,
             out bool normalReachable,
             out bool friendlyMoatSeparated,
-            out int approachX,
-            out int approachY,
             out RouteProbeSummary summary)
         {
             normalReachable = false;
             friendlyMoatSeparated = false;
-            approachX = -1;
-            approachY = -1;
             summary = default;
             if (scope == null || scope.BuildingId <= 0 ||
                 !APIShared.BuildingAccess.TryGetById(
@@ -62,6 +58,9 @@ namespace Pathfinding.Engine
             RouteProbeSummary observed = new RouteProbeSummary(scope.PlayerId);
             bool reachableWithMoat = false;
             bool candidateObserved = false;
+            long run = SimulationRunScope.Current;
+            bool useBuildingSearch = run != 0 && buildingPreviewLeftState != null && buildingPreviewRightUp != null;
+            if (useBuildingSearch) buildingPreviewCandidates.Clear();
             GamePlayerManagerAPI playerApi = GamePlayerManagerAPI.Instance;
             IntPtr tileManager = GameTileManagerAPI.Instance.GetTileManager();
             if (tileManager == IntPtr.Zero || !playerApi.IsPlayerIdValid(scope.PlayerId))
@@ -100,6 +99,21 @@ namespace Pathfinding.Engine
                         (runtime.tileFlags[tileId] & CursorSpecialStructureTileFlagMask) != 0)
                         continue;
                     candidateObserved = true;
+                    if (useBuildingSearch)
+                    {
+                        if (IsSamePositiveGroundRegion(scope.StartTileId, tileId))
+                        {
+                            summary = new RouteProbeSummary(scope.PlayerId) {
+                                StartRegion = runtime.pathRegionGrid[scope.StartTileId],
+                                TargetRegion = runtime.pathRegionGrid[tileId],
+                                RouteFound = true, ReachedWithoutMoat = true, AttackProbeEvaluated = true
+                            };
+                            normalReachable = true;
+                            return true;
+                        }
+                        buildingPreviewCandidates.Add(cell);
+                        continue;
+                    }
                     if (!runtime.ProbeCursorConnectivity(scope.PlayerId, scope.StartTileId, tileId,
                         out RouteProbeSummary candidate)) continue;
                     bool withoutMoat = candidate.ReachedWithoutMoat;
@@ -107,12 +121,15 @@ namespace Pathfinding.Engine
                     observed.MergeObservations(candidate);
                     normalReachable |= withoutMoat;
                     reachableWithMoat |= withMoat;
-                    if ((withoutMoat || withMoat) && approachX < 0)
-                    {
-                        approachX = x;
-                        approachY = y;
-                    }
                 }
+            }
+
+            if (useBuildingSearch && candidateObserved)
+            {
+                summary = ProbeBuildingPreview(scope, run);
+                normalReachable = summary.ReachedWithoutMoat;
+                friendlyMoatSeparated = summary.ReachedWithMoat;
+                return true;
             }
 
             friendlyMoatSeparated = reachableWithMoat && !normalReachable &&

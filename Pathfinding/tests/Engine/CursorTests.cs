@@ -147,7 +147,8 @@ namespace EngineHarness
             player.Cursor=cursor; *(int*)nativeUnitManager=1025;
             EngineInterface.Selection=new[]{1,0}; units[1].r_UnitSelected=1;
             long nativeSelectionResult=0;
-            getRepresentativeSelectedUnit=(_,kind)=>EngineInterface.Selection.Length==0?0:EngineInterface.Selection[0];
+            int representativeScans=0;
+            getRepresentativeSelectedUnit=(_,kind)=>{ representativeScans++; return EngineInterface.Selection.Length==0?0:EngineInterface.Selection[0]; };
             selectionCanDigMoat=_=>{
                 for(int i=0;i<EngineInterface.Selection.Length;i+=2)
                     if(CanDigMoat(units+EngineInterface.Selection[i])) return 1;
@@ -158,12 +159,32 @@ namespace EngineHarness
             int Hover(int pairTarget=1017)
             {
                 pendingAttackCursorPair=null;
-                long gate=ObserveCursorTilePairFallbackSelection((IntPtr)nativeUnitManager, nativeSelectionResult,0x8F325,1);
+                long gate=ObserveCursorTilePairFallbackSelection((IntPtr)nativeUnitManager, nativeSelectionResult,0x8F325,1,-1);
                 return gate==0?0:AllowAttackCursorTilePairThroughCompletedMoat(nativePathManager,pairTarget,1010,1);
             }
             try
             {
                 Check(Hover()==1 && nativeCalls==0,"complete selection -> scope -> pair -> native positive cursor branch without a ground detour");
+                int scans=representativeScans;
+                int executingId=1;
+                int* savedExecutingId=nativeExecutingUnitId;
+                nativeExecutingUnitId=&executingId;
+                try
+                {
+                    Check(ObserveCursorTilePairFallbackSelection((IntPtr)nativeUnitManager,0,0x8F325,1,1)==1 &&
+                        representativeScans==scans && pendingAttackCursorPair?.UnitId==1 && executingId==1025,
+                        "ground hover reuses the representative and preserves the native scan's scratch result");
+                    executingId=1;
+                    EngineInterface.Selection=Array.Empty<int>();
+                    Check(ObserveCursorTilePairFallbackSelection((IntPtr)nativeUnitManager,0,0x8F325,1,0)==0 &&
+                        representativeScans==scans && pendingAttackCursorPair==null && executingId==1025,
+                        "native zero representative preserves scratch without authorizing a fallback");
+                }
+                finally
+                {
+                    EngineInterface.Selection=new[]{1,0};
+                    nativeExecutingUnitId=savedExecutingId;
+                }
                 int savedType=units[1].r_UnitChimp;
                 bool savedManual=manualCommandsEnabled, savedTraversal=nativeTraversalDisabled;
                 try
@@ -178,18 +199,18 @@ namespace EngineHarness
                         // not inferred from these fixture types or path reachability.
                         pendingAttackCursorPair=new AttackCursorPairScope(1,1,1,10,10,1010,17,10,1017,CursorPairFallbackKind.DirectTile);
                         int beforeCalls=nativeCalls;
-                        Check(ObserveCursorTilePairFallbackSelection((IntPtr)nativeUnitManager,0,0x8F325,0)==0 &&
+                        Check(ObserveCursorTilePairFallbackSelection((IntPtr)nativeUnitManager,0,0x8F325,0,-1)==0 &&
                             pendingAttackCursorPair==null && nativeCalls==beforeCalls,
                             "native stationary/state/target veto cannot seed cursor or command feedback, with either provider setting");
                         foreach(long positive in new long[]{1,7,0x100000001L,-1})
-                            Check(ObserveCursorTilePairFallbackSelection((IntPtr)nativeUnitManager,positive,0x8F325,0)==positive &&
+                            Check(ObserveCursorTilePairFallbackSelection((IntPtr)nativeUnitManager,positive,0x8F325,0,-1)==positive &&
                                 pendingAttackCursorPair==null,"original positive/full-width override remains authoritative even with R15D zero");
                     }
                 }
                 finally { units[1].r_UnitChimp=savedType; manualCommandsEnabled=savedManual; nativeTraversalDisabled=savedTraversal; }
                 Check(Hover()==1,"allowed ground witness still repairs the route after rejected selections");
                 foreach(int attackSite in new[]{0x8D724,0x8E2B8,0x8E550,0xB7161,0xB7321})
-                    Check(ObserveCursorTilePairFallbackSelection((IntPtr)nativeUnitManager,0,attackSite,0)==1,
+                    Check(ObserveCursorTilePairFallbackSelection((IntPtr)nativeUnitManager,0,attackSite,0,-1)==1,
                         "other call sites do not interpret R15D as a ground permission or forbid attacks");
                 Check(GamePlayerManagerAPI.Instance.GetSelectedChimps()[0].UnitId==1,
                     "the selected-unit projection preserves the 1-based unit ID");
@@ -258,7 +279,7 @@ namespace EngineHarness
                 *cursorTargetX=18;
                 movementTargetAvailability[10*800+17]=0;
                 Check(Hover()==1,"unit attack uses physical target region despite sprite offset and occupied target");
-                ObserveCursorTilePairFallbackSelection((IntPtr)nativeUnitManager, nativeSelectionResult,0x8F325,1);
+                ObserveCursorTilePairFallbackSelection((IntPtr)nativeUnitManager, nativeSelectionResult,0x8F325,1,-1);
                 var bound=pendingAttackCursorPair;
                 units[1001].r_GlobalId++;
                 Check(!TryProbeUnitApproachCursorRoute(bound,out _,out _,out _),"reused attack target ID rejected");
@@ -277,10 +298,10 @@ namespace EngineHarness
                 Check(Hover()==7 && nativeCalls==1,"native special selection without diggers retains original pair behavior");
                 foreach(long result in new long[]{1,7,0x100000001L,-1})
                 {
-                    Check(ObserveCursorTilePairFallbackSelection((IntPtr)nativeUnitManager,result,0x8F325,1)==result && pendingAttackCursorPair==null,
+                    Check(ObserveCursorTilePairFallbackSelection((IntPtr)nativeUnitManager,result,0x8F325,1,-1)==result && pendingAttackCursorPair==null,
                         "SE positive/nonzero result is unchanged, including full-width value");
                 }
-                Check(ObserveCursorTilePairFallbackSelection(IntPtr.Zero,0,0x8F325,1)==0,"invalid selection does not gain access");
+                Check(ObserveCursorTilePairFallbackSelection(IntPtr.Zero,0,0x8F325,1,-1)==0,"invalid selection does not gain access");
             }
             finally
             {

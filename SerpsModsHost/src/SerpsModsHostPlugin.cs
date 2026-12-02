@@ -41,7 +41,7 @@ namespace SerpsModsHost
         private SerpsModsDiagnosticsViewModel diagnostics;
         private ModSettingsSearchViewModel modSettingsSearch;
         private PackManifest manifest;
-        private string packRoot;
+        private string pluginsRoot;
         private int validatedCount;
         private int registeredCount;
 
@@ -57,7 +57,7 @@ namespace SerpsModsHost
 
             try
             {
-                LoadValidateAndRegisterPack();
+                LoadAndAuditPack();
             }
             catch (Exception ex)
             {
@@ -83,16 +83,16 @@ namespace SerpsModsHost
             CrusaderLibrary.Instance.LibraryLoaded += OnCrusaderLibraryLoaded;
         }
 
-        private void LoadValidateAndRegisterPack()
+        private void LoadAndAuditPack()
         {
             string root = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
-            packRoot = root;
+            pluginsRoot = Paths.PluginPath;
             string manifestPath = Path.Combine(root, ManifestFileName);
             if (!File.Exists(manifestPath))
                 throw new InvalidDataException($"H001: Missing pack manifest: {manifestPath}");
 
             manifest = PackManifestJson.Read(File.ReadAllText(manifestPath));
-            if (manifest == null || manifest.SchemaVersion != 2)
+            if (manifest == null || manifest.SchemaVersion != PackManifest.CurrentSchemaVersion)
                 throw new InvalidDataException("H002: Unsupported or empty pack manifest.");
             if (!string.Equals(manifest.PackGuid, PluginGuid, StringComparison.Ordinal))
                 throw new InvalidDataException($"H002: Pack GUID '{manifest.PackGuid}' does not match '{PluginGuid}'.");
@@ -103,7 +103,7 @@ namespace SerpsModsHost
             HashSet<string> paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (PackModRecord dependency in manifest.Infrastructure ?? new List<PackModRecord>())
             {
-                ValidateRecord(root, dependency, guids, paths);
+                ValidateRecord(pluginsRoot, dependency, guids, paths);
                 if (!string.Equals(dependency.State, "Infrastructure", StringComparison.OrdinalIgnoreCase) &&
                     !string.Equals(dependency.State, "External", StringComparison.OrdinalIgnoreCase))
                     throw new InvalidDataException($"H002: Invalid infrastructure state for {dependency.Guid}: {dependency.State}");
@@ -113,7 +113,7 @@ namespace SerpsModsHost
             }
             foreach (PackModRecord mod in manifest.Mods ?? new List<PackModRecord>())
             {
-                ValidateRecord(root, mod, guids, paths);
+                ValidateRecord(pluginsRoot, mod, guids, paths);
                 if (string.Equals(mod.State, "Active", StringComparison.OrdinalIgnoreCase))
                 {
                     activeMods.Add(mod);
@@ -130,10 +130,9 @@ namespace SerpsModsHost
             diagnostics.SetStatus(manifest.PackVersion, assetMods.Count, validatedCount, 0);
             foreach (PackModRecord mod in assetMods)
             {
-                string directory = ResolveContainedPath(root, mod.RelativePath);
+                string directory = PackManifest.PluginDirectory(pluginsRoot, mod);
                 try
                 {
-                    GameAssetModManager.Instance.RegisterAssetMod(directory);
                     bool registered = GameAssetModManager.Instance.TryGetRegisteredDirectory(mod.Guid, out string registeredDirectory);
                     if (!RegisteredAssetDirectoryPolicy.TryValidate(directory, registered, registeredDirectory, out string failure))
                         throw new InvalidOperationException(failure);
@@ -141,8 +140,7 @@ namespace SerpsModsHost
                 }
                 catch (Exception ex)
                 {
-                    ReportError("H004", $"Asset registration failed for {mod.Guid}; partial registration is possible: {ex}");
-                    break;
+                    ReportError("H004", $"Script Extender asset registration could not be verified for {mod.Guid}: {ex.Message}");
                 }
             }
 
@@ -178,7 +176,7 @@ namespace SerpsModsHost
                         requirements,
                         issueLines,
                         name,
-                        Path.Combine(ResolveContainedPath(root, record.RelativePath), InfoFileName));
+                        Path.Combine(PackManifest.PluginDirectory(pluginsRoot, record), InfoFileName));
                 }
 
                 foreach (ScriptExtenderCompatibilityIssue issue in
@@ -394,7 +392,7 @@ namespace SerpsModsHost
             if (!paths.Add(mod.RelativePath))
                 throw new InvalidDataException($"H002: Duplicate mod path: {mod.RelativePath}");
 
-            string directory = ResolveContainedPath(root, mod.RelativePath);
+            string directory = PackManifest.PluginDirectory(root, mod);
             if (!Directory.Exists(directory))
                 throw new DirectoryNotFoundException($"H003: Missing mod directory for {mod.Guid}: {directory}");
 
@@ -517,7 +515,7 @@ namespace SerpsModsHost
                 if (!string.Equals(actualVersion, mod.Version, StringComparison.Ordinal))
                     ReportError("H005", $"Loaded child version mismatch: {mod.Guid}, expected {mod.Version}, actual {actualVersion}.");
 
-                string expectedDirectory = ResolveContainedPath(packRoot, mod.RelativePath);
+                string expectedDirectory = PackManifest.PluginDirectory(pluginsRoot, mod);
                 string loadedDirectory = Path.GetDirectoryName(pluginInfo.Location);
                 if (!DuplicateInstallationDetector.PathsEqual(loadedDirectory, expectedDirectory))
                 {
@@ -556,7 +554,7 @@ namespace SerpsModsHost
                 }
 
                 if (string.Equals(dependency.State, "External", StringComparison.OrdinalIgnoreCase)) continue;
-                string expectedDirectory = ResolveContainedPath(packRoot, dependency.RelativePath);
+                string expectedDirectory = PackManifest.PluginDirectory(pluginsRoot, dependency);
                 string loadedDirectory = Path.GetDirectoryName(pluginInfo.Location);
                 if (!DuplicateInstallationDetector.PathsEqual(loadedDirectory, expectedDirectory))
                 {
@@ -576,7 +574,7 @@ namespace SerpsModsHost
             message = string.Empty;
             try
             {
-                string modDirectory = ResolveContainedPath(packRoot, mod.RelativePath);
+                string modDirectory = PackManifest.PluginDirectory(pluginsRoot, mod);
                 string infoPath = Path.Combine(modDirectory, InfoFileName);
                 PackManifestJson.ReadStringProperties(
                     File.ReadAllText(infoPath),
@@ -617,12 +615,12 @@ namespace SerpsModsHost
 
         private void AuditDuplicateInstallations()
         {
-            if (string.IsNullOrWhiteSpace(packRoot))
+            if (string.IsNullOrWhiteSpace(pluginsRoot))
                 return;
 
             foreach (PackModRecord mod in activeMods)
             {
-                string expectedDirectory = ResolveContainedPath(packRoot, mod.RelativePath);
+                string expectedDirectory = PackManifest.PluginDirectory(pluginsRoot, mod);
                 try
                 {
                     foreach (string duplicateDirectory in DuplicateInstallationDetector.FindSeparateManifestDirectories(

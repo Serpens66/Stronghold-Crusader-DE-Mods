@@ -40,6 +40,8 @@ namespace Pathfinding.UnitCommands
             PlanScope resolvedPlan, bool planResolved, bool reconstruction);
         internal abstract int SelectOwnerSafeGroupMoatModeTraversal(
             IntPtr tribeManager, int tribeId, int vanillaResult, MoveCommandScope command);
+        internal virtual ManualRegionAdmission ClassifyManualMoatRoute(PlanScope plan, GameUnit* unit, ref int remaining, ref bool refreshed) =>
+            ManualRegionAdmission.Unknown;
         internal abstract bool TryFindRequiredFriendlyRouteTraversal(
             PlanScope plan,
             bool exactTarget,

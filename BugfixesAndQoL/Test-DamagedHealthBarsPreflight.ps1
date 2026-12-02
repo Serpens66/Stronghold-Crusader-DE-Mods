@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param()
+param([string]$ExtenderDir)
 
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
@@ -17,8 +17,10 @@ finally {
 if ($nativeHash -cne 'FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2') {
     throw 'Health-bar native baseline differs from the installed library.'
 }
-$extender = Join-Path $game 'BepInEx\plugins\000shcdese'
-if ([Reflection.AssemblyName]::GetAssemblyName((Join-Path $extender 'RedBird.X64.dll')).Version.ToString() -ne '1.5.0.0') {
+$extender = if ($ExtenderDir) { $ExtenderDir } else { Join-Path $game 'BepInEx\plugins\000shcdese' }
+$backendVersion = [Reflection.AssemblyName]::GetAssemblyName((Join-Path $extender 'RedBird.X64.dll')).Version.ToString()
+# The production generators were verified on all three original spans for both backends.
+if ($backendVersion -notin @('1.5.0.0', '1.6.0.0')) {
     throw 'Health-bar RedBird backend differs from the audited version.'
 }
 

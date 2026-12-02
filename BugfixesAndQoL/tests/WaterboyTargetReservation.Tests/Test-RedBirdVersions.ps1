@@ -26,4 +26,10 @@ foreach ($version in @('1.3.2', '1.5.0')) {
     }
 }
 
-Write-Host 'BugfixesAndQoL Waterboy RedBird 1.3.2 and 1.5.0 selector probes passed.'
+$selected = [Reflection.AssemblyName]::GetAssemblyName((Join-Path $ExtenderDir 'RedBird.Backends.NativeX64.dll')).Version
+if ($selected -ge [version]'1.6.0.0') {
+    & $TestExecutable redbird-probe $ExtenderDir $selected.ToString(3)
+    if ($LASTEXITCODE -ne 0) { throw "Selected RedBird $selected selector probe failed." }
+}
+
+Write-Host "BugfixesAndQoL Waterboy RedBird selector probes passed (legacy baselines and selected backend $selected)."

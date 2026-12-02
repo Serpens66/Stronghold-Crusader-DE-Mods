@@ -163,6 +163,11 @@ $active=[pscustomobject]@{Guid=$mod.Guid;Name=$mod.Name;Version=$mod.Version;Fil
 $packNote=Get-PackReleaseChangelog $payload $packHost '2.0.0' @($active) @([pscustomobject]@{Guid=$mod.Guid;Version='1.0.1';State='Active'})
 Check ($packNote.Contains('Host release change.') -and $packNote.Contains($body.Text)) 'Pack release notes must contain host changes and every unpublished child version.'
 Check ((Get-PackReleaseChangelog $payload $packHost '2.0.1' @($active) @([pscustomobject]@{Guid=$mod.Guid;Version='1.0.4';State='Active'})) -ceq '') 'Unchanged pack components emitted repeated changes.'
+$flatInfo = Join-Path $payload 'Payload/BepInEx/plugins/Test_Serp/info.json'
+[void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($flatInfo))
+[IO.File]::Copy($infoPath,$flatInfo)
+$active.RelativePath=$active.Guid
+Check ((Get-PackReleaseChangelog $payload $packHost '2.0.0' @($active) @([pscustomobject]@{Guid=$mod.Guid;Version='1.0.1';State='Active'})) -ceq $packNote) 'Changelog should read the audited sibling plugin root.'
 Reject { Get-PayloadChangelogBody $payload $mod '1.0.5' }
 [IO.File]::AppendAllText($infoPath,' '); Reject { Get-PayloadChangelogBody $payload $mod '1.0.1' }
 $info.SerpChangelog += @{Version='1.0.2';Changes=@('Duplicate')}; Write-SteamWorkshopJson $infoPath $info

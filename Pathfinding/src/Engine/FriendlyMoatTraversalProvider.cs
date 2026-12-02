@@ -34,6 +34,7 @@ namespace Pathfinding.Engine
                 InitializeAnchor();
                 InstallGroundFailureProofs(context.Memory, unchecked((ulong)context.ModuleHandle.ToInt64()));
                 InstallMoatFailureProofs(context.Memory, unchecked((ulong)context.ModuleHandle.ToInt64()));
+                InstallBuildingPreviewInput(context.Memory, unchecked((ulong)context.ModuleHandle.ToInt64()));
                 RegisterFireRouteRules(context.Memory, unchecked((ulong)context.ModuleHandle.ToInt64()));
                 RegisterPlagueRouteRules(context.Memory, unchecked((ulong)context.ModuleHandle.ToInt64()));
                 ApplyHazardOptions();

@@ -19,10 +19,13 @@ function Get-PackReleaseChangelog {
 function Get-PayloadChangelogBody {
     param([string]$PackageFolder, $Mod, [AllowEmptyString()][string]$PreviousVersion)
     $relative = [string]$Mod.RelativePath
-    if ($relative -cne ('Mods/' + [string]$Mod.Guid) -or [string]$Mod.Guid -notmatch '^[A-Za-z0-9._-]+$') {
+    $guid = [string]$Mod.Guid
+    if ($guid -cnotmatch '^[A-Za-z0-9_-][A-Za-z0-9._-]*(?<!\.)$' -or
+        $relative -cnotin @($guid, ('Mods/' + $guid))) {
         throw "Invalid changelog payload path for $($Mod.Name)."
     }
-    $path = Join-Path $PackageFolder ('Payload/BepInEx/plugins/SerpsMods_Serp/' + $relative + '/info.json')
+    if ($relative -cne $guid) { $relative = 'SerpsMods_Serp/' + $relative }
+    $path = Join-Path $PackageFolder ('Payload/BepInEx/plugins/' + $relative + '/info.json')
     Assert-ApiWorkshopUnlinkedPath $path
     $records = @($Mod.Files | Where-Object { $_.Path -ceq 'info.json' })
     if ($records.Count -ne 1 -or (Get-Item -LiteralPath $path).Length -ne $records[0].Size -or

@@ -40,7 +40,9 @@ foreach ($file in $textFiles) {
     if ($content -match '(?<!\r)\n') { throw "Invalid line endings: $($file.FullName)" }
 }
 $backend = Join-Path $ExtenderDir 'RedBird.Backends.NativeX64.dll'
-if ([Reflection.AssemblyName]::GetAssemblyName($backend).Version -ne [version]'1.5.0.0') { throw 'Unreviewed RedBird backend.' }
+$backendVersion = [Reflection.AssemblyName]::GetAssemblyName($backend).Version.ToString()
+# Both versions passed the copied-entry and callable-trampoline fixture for this native contract.
+if ($backendVersion -notin @('1.5.0.0', '1.6.0.0')) { throw 'Unreviewed RedBird backend.' }
 $python = 'D:\CDesktopLink\Portable\Python\WinPy64\python\python.exe'
 & $python (Join-Path $PSScriptRoot 'tests\BuildPreview.Tests\native-audit.py') $native $workspace
 if ($LASTEXITCODE -ne 0) { throw 'Native machine audit failed.' }

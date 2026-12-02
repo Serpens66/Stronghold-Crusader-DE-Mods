@@ -57,12 +57,25 @@ namespace Pathfinding.Engine
                 // that evidence later.
                 // Anchor dispatch asks the core first: a cheaper moat route qualifies exactly as
                 // after a Vanilla failure; a ground decision keeps the Vanilla-first state below.
-                if (!plannerQualified && requestPlan != null && anchorDispatchTask != 0 &&
-                    TryAnchorQualifiesMoat(requestPlan, unit))
+                if (requestPlan != null && anchorDispatchTask != 0 &&
+                    (!plannerQualified || requestPlan.ManualMoatAdmission))
                 {
-                    requestPlan.FriendlyRouteQualified = true;
-                    plan = requestPlan;
-                    plannerQualified = true;
+                    QualifiedMovementRoute admittedRoute = requestPlan.QualifiedRoute;
+                    if (TryAnchorQualifiesMoat(requestPlan, unit))
+                    {
+                        requestPlan.FriendlyRouteQualified = true;
+                        plan = requestPlan;
+                        plannerQualified = true;
+                    }
+                    else if (requestPlan.ManualMoatAdmission &&
+                        !ReferenceEquals(admittedRoute, requestPlan.QualifiedRoute) &&
+                        requestPlan.QualifiedRoute?.Summary.MoatEdges == 0)
+                    {
+                        requestPlan.FriendlyRouteQualified = false;
+                        plannerQualified = false;
+                    }
+                    else if (requestPlan.ManualMoatAdmission)
+                        requestPlan.QualifiedRoute = admittedRoute;
                 }
                 if (!plannerQualified && requestPlan != null)
                 {

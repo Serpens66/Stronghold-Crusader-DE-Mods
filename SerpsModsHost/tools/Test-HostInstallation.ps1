@@ -30,7 +30,7 @@ function Get-InstalledSnapshot {
 }
 function Write-Identity([string]$Version = '2.3.4') {
     Write-Fixture (Join-Path $package 'info.json') ('{"GUID":"SerpsMods_Serp","Version":"' + $Version + '"}')
-    Write-Fixture (Join-Path $package 'serps-modpack.json') ('{"SchemaVersion":2,"PackGuid":"SerpsMods_Serp","HostVersion":"' + $Version + '","PackVersion":"' + $Version + '","Infrastructure":[],"Mods":[]}')
+    Write-Fixture (Join-Path $package 'serps-modpack.json') ('{"SchemaVersion":3,"PackGuid":"SerpsMods_Serp","HostVersion":"' + $Version + '","PackVersion":"' + $Version + '","Infrastructure":[],"Mods":[]}')
 }
 # Real managed DLLs exercise production metadata reading without loading game code.
 $assemblies = @{}
@@ -78,7 +78,7 @@ $badPackages = @(
     @{ Name='host version'; File='serps-modpack.json'; Field='HostVersion'; Value='2.3.5' },
     @{ Name='pack version'; File='serps-modpack.json'; Field='PackVersion'; Value='2.3.5' },
     @{ Name='pack GUID'; File='serps-modpack.json'; Field='PackGuid'; Value='Other' },
-    @{ Name='schema'; File='serps-modpack.json'; Field='SchemaVersion'; Value=1 },
+    @{ Name='old nested schema'; File='serps-modpack.json'; Field='SchemaVersion'; Value=2 },
     @{ Name='invalid info JSON'; File='info.json'; Text='{' },
     @{ Name='invalid pack JSON'; File='serps-modpack.json'; Text='{' },
     @{ Name='non-object info'; File='info.json'; Text='[]' },

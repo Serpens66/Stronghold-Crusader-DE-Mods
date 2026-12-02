@@ -23,8 +23,8 @@ namespace SerpsModsHostDuplicateTests
             TestPluginLoadDiagnostics();
             string root = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "runs", Guid.NewGuid().ToString("N"));
             string pluginRoot = Path.Combine(root, "BepInEx", "plugins");
-            string expected = Path.Combine(pluginRoot, "SerpsMods_Serp", "Mods", "Test_GUID");
-            string separate = Path.Combine(pluginRoot, "Test_GUID");
+            string expected = Path.Combine(pluginRoot, "Test_GUID");
+            string separate = Path.Combine(pluginRoot, "SerpsMods_Serp", "Mods", "Test_GUID");
             string unrelated = Path.Combine(pluginRoot, "Other_GUID");
             string malformed = Path.Combine(pluginRoot, "Malformed");
 
@@ -60,14 +60,21 @@ namespace SerpsModsHostDuplicateTests
                 throw new InvalidOperationException("A later child was allowed to replace the first GUID directory.");
 
             PackManifest parsedManifest = PackManifestJson.Read(
-                "{\"schemaversion\":2,\"packguid\":\"SerpsMods_Serp\"," +
+                "{\"schemaversion\":3,\"packguid\":\"SerpsMods_Serp\"," +
                 "\"infrastructure\":[{\"guid\":\"APIShared_Serp\",\"state\":\"Infrastructure\"}]," +
-                "\"mods\":[{\"guid\":\"Test_GUID\",\"files\":[{\"path\":\"Test.dll\",\"size\":12}]}]}");
-            if (parsedManifest.SchemaVersion != 2 || parsedManifest.Infrastructure.Count != 1 ||
+                "\"mods\":[{\"guid\":\"Test_GUID\",\"relativepath\":\"Test_GUID\",\"files\":[{\"path\":\"Test.dll\",\"size\":12}]}]}");
+            if (parsedManifest.SchemaVersion != PackManifest.CurrentSchemaVersion || parsedManifest.Infrastructure.Count != 1 ||
                 parsedManifest.Infrastructure[0].Guid != "APIShared_Serp" || parsedManifest.Mods.Count != 1 ||
                 parsedManifest.Mods[0].Files.Count != 1 || parsedManifest.Mods[0].Files[0].Size != 12)
             {
                 throw new InvalidOperationException("Dependency-free pack manifest mapping failed.");
+            }
+            if (PackManifest.PluginDirectory(pluginRoot, parsedManifest.Mods[0]) != expected)
+                throw new InvalidOperationException("Pack manifest did not resolve its direct child to the plugin root.");
+            foreach (string invalid in new[] { "Mods/Test_GUID", "./Test_GUID", "../Test_GUID", "Other_GUID" })
+            {
+                var invalidRecord = new PackModRecord { Guid = "Test_GUID", RelativePath = invalid };
+                ExpectInvalidData(() => PackManifest.PluginDirectory(pluginRoot, invalidRecord), "Mismatched or unsafe pack path was accepted.");
             }
 
             string serialized = Shared.DependencyFreeJson.Serialize(new PackFileRecord

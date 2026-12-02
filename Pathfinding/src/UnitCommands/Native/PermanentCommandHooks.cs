@@ -61,7 +61,7 @@ namespace Pathfinding.UnitCommands
             (manager, tribe, x, y, index, mode) => { appendEntries++; native(manager, tribe, x, y, index, mode); };
         private static FastChoreDelegate CountTarget(FastChoreDelegate native) =>
             () => { targetEntries++; native(); };
-        private void DispatchPlayerMove(IntPtr manager, int tribe, int x, int y, int patrol, int flags)
+        internal void DispatchPlayerMove(IntPtr manager, int tribe, int x, int y, int patrol, int flags)
         {
             // Before Fast capture or 196100's tribe+56C write: a rejected destination must not
             // supersede queued work or mutate the previous native order.

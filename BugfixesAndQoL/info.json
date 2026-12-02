@@ -3,19 +3,26 @@
   "Author": "Serpens66",
   "Name": "Bugfixes and QoL",
   "Description": "Bug fixes and quality-of-life improvements for Stronghold Crusader Definitive Edition.",
-  "Version": "1.0.244",
+  "Version": "1.0.245",
   "Website": "https://github.com/Serpens66/Stronghold-Crusader-DE-Mods/tree/main",
   "MinimumScriptExtenderVersion": "2.14.4",
   "MaximumScriptExtenderVersion": "",
   "Dependencies": [
     {
       "GUID": "APIShared_Serp",
-      "MinimumVersion": "0.73.2"
+      "MinimumVersion": "0.84.0"
     }
   ],
   "Manifest": 1,
   "NetworkMode": 1,
   "SerpChangelog": [
+    {
+      "Version": "1.0.245",
+      "Changes": [
+        "Keep Ctrl-drag pitch and moat placement available with Script Extender 2.15 on the supported game version.",
+        "Keep storage placement checks reliable when Script Extender 2.15 reuses placement event data."
+      ]
+    },
     {
       "Version": "1.0.244",
       "Changes": [

@@ -30,6 +30,19 @@ namespace Pathfinding.UnitCommands
             int buildingId,
             int unitId)
         {
+            BuildingCursorDecision previous = activeBuildingCursorDecision;
+            activeBuildingCursorDecision = !disposed && ManualCommandsEnabled && !TraversalEnabled &&
+                buildingId > 0 && unitId > 0
+                ? new BuildingCursorDecision {
+                    BuildingId = buildingId, Epoch = mapEpoch, Tick = CaptureCurrentGameTick(),
+                    PlacementRevision = placementRevision }
+                : null;
+            try { return QualifyBuildingCursor(buildingManager, buildingId, unitId); }
+            finally { activeBuildingCursorDecision = previous; }
+        }
+
+        private int QualifyBuildingCursor(IntPtr buildingManager, int buildingId, int unitId)
+        {
             int vanillaResult = CallBuildingCursorWithRegions(buildingManager, buildingId, unitId);
             if (disposed)
                 return vanillaResult;
@@ -179,7 +192,8 @@ namespace Pathfinding.UnitCommands
         }
 
         internal long ObserveCursorTilePairFallbackSelection(
-            IntPtr selectionState, long vanillaResult, int callSiteRva, int nativeGroundPermission)
+            IntPtr selectionState, long vanillaResult, int callSiteRva, int nativeGroundPermission,
+            int nativeRepresentative)
         {
             pendingAttackCursorPair = null;
             if (vanillaResult != 0)
@@ -197,8 +211,12 @@ namespace Pathfinding.UnitCommands
             {
                 bool hasVanillaDiggerSelection = selectionCanDigMoat(selectionState) != 0;
 
-                int unitId = getRepresentativeSelectedUnit(selectionState, 1);
+                bool reuseRepresentative = callSiteRva == 0x8F325 && selectionState == (IntPtr)nativeUnitManager &&
+                    nativeRepresentative >= 0 && nativeExecutingUnitId != null;
+                int unitId = reuseRepresentative ? nativeRepresentative : getRepresentativeSelectedUnit(selectionState, 1);
                 int nextUnitId = *(int*)nativeUnitManager;
+                if (reuseRepresentative)
+                    *nativeExecutingUnitId = Math.Max(1, nextUnitId); // Final scratch write of 18D460(manager, 1).
                 int targetX = *cursorTargetX;
                 int targetY = *cursorTargetY;
                 int playerId = -1;
@@ -382,7 +400,12 @@ namespace Pathfinding.UnitCommands
                     ownerRoute = groupRouteEvaluated && groupRoute.AllowFallback;
                     if (groupRouteEvaluated) RecordCursorDecision(ownerRoute ? "region-connected" : "no-region-connection", candidateScope);
                     if (ownerRoute)
+                    {
                         candidateScope = groupScope;
+                        candidateScope.QualifiedTick = CaptureCurrentGameTick();
+                        candidateScope.QualifiedPlacementRevision = placementRevision;
+                        candidateScope.HasCompletedGroupWitness = candidateScope.QualifiedTick >= 0;
+                    }
                 }
                 else if (dedicatedBuildingReachability)
                 {
@@ -428,11 +451,19 @@ namespace Pathfinding.UnitCommands
                         return buildingResult;
                     if (scope != null && scope.MapEpoch == mapEpoch && useCache == 1 &&
                         scope.FallbackKind != CursorPairFallbackKind.BuildingApproach &&
-                        CursorStartMatchesBoundSelection(scope, selectedUnitTileId) && CursorScopeMatchesTargetTile(scope, targetTileId) &&
-                        TryQualifySelectedGroupCursorRoute(scope, out _, out CursorGroupRouteSummary group))
+                        CursorStartMatchesBoundSelection(scope, selectedUnitTileId) && CursorScopeMatchesTargetTile(scope, targetTileId))
                     {
-                        RecordCursorDecision(group.AllowFallback ? "region-connected" : "no-region-connection", scope);
-                        return group.AllowFallback ? 1 : 0;
+                        if (scope.HasCompletedGroupWitness && scope.QualifiedTick == CaptureCurrentGameTick() &&
+                            scope.QualifiedPlacementRevision == placementRevision)
+                        {
+                            Shared.DevDiag.Count("manual.cursor.groupWitnessReused");
+                            return 1;
+                        }
+                        if (TryQualifySelectedGroupCursorRoute(scope, out _, out CursorGroupRouteSummary group))
+                        {
+                            RecordCursorDecision(group.AllowFallback ? "region-connected" : "no-region-connection", scope);
+                            return group.AllowFallback ? 1 : 0;
+                        }
                     }
                 }
                 catch (Exception ex) { LogFailure("cursor-region-pair", ex); return 0; }
@@ -475,6 +506,9 @@ namespace Pathfinding.UnitCommands
 
         internal sealed class AttackCursorPairScope
         {
+            internal bool HasCompletedGroupWitness;
+            internal int QualifiedTick;
+            internal long QualifiedPlacementRevision;
             public AttackCursorPairScope(
                 int mapEpoch,
                 int unitId,

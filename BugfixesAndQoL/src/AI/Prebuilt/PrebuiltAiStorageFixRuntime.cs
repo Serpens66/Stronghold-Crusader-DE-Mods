@@ -179,9 +179,12 @@ namespace BugfixesAndQoL
         private void OnPlacementValidation(BuildingPlacementValidationEventArgs args)
         {
             if (!processing) return;
+            (int, int, int, eMappers, int, byte, bool)? effective = null;
+            if (args.Phase == EventHookPhase.Post && APIShared.Buildings.PlacementValidation.TryGetPlacement(args, out var input))
+                effective = (input.PlayerId, input.TileX, input.TileY, input.Mappers, input.Unknown1, input.Unknown2, input.CustomValidationRules);
             PlayerWork[] work = activeWork;
             for (int index = 0; index < work.Length; index++)
-                if (!work[index].Finished) work[index].Backend.ObserveValidation(args);
+                if (!work[index].Finished) work[index].Backend.ObserveValidation(args, effective);
         }
 
         private (int State, int Reason)? ReadPlacementValidation()

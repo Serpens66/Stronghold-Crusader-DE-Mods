@@ -158,6 +158,9 @@ static class Program
         BuildingPlacementValidationEventArgs Event(EventHookPhase phase, int player = 2) =>
             new BuildingPlacementValidationEventArgs(phase, player, placement.X, placement.Y,
                 placement.Mapper, placement.Size, 0);
+        (int, int, int, eMappers, int, byte, bool) Effective(BuildingPlacementValidationEventArgs args) =>
+            (args.PlayerId, args.TileX, args.TileY, args.Mappers, args.Unknown1, args.Unknown2, args.CustomValidationRules);
+        var ordinary = Effective(Event(EventHookPhase.Pre));
 
         foreach (int state in new[] { 0, 1, 2 })
         {
@@ -165,7 +168,7 @@ static class Program
             var observation = new StoragePlacementBackend.ValidationObservation(2, placement, () => raw);
             observation.Observe(Event(EventHookPhase.Pre));
             raw = (state, state == 1 ? 7 : 3);
-            observation.Observe(Event(EventHookPhase.Post));
+            observation.Observe(Event(EventHookPhase.Post), ordinary);
             string description = observation.Describe();
             Check(state == 0 ? description == "validation=allowed" :
                 description.StartsWith("validation=blocked") && description.Contains($"blockState={state}"),
@@ -181,42 +184,56 @@ static class Program
         var adjacent = new StoragePlacementBackend.ValidationObservation(2, placement, () => rawStore);
         adjacent.Observe(Event(EventHookPhase.Pre));
         rawStore = (1, 3);
-        adjacent.Observe(Event(EventHookPhase.Post));
+        adjacent.Observe(Event(EventHookPhase.Post), ordinary);
         Check(adjacent.Describe().Contains("nativeReasonHint=no-shared-edge-with-live-stockpile"),
             "a fresh Stores reason 3 identifies the live edge requirement");
         var custom = new StoragePlacementBackend.ValidationObservation(2, placement, () => rawStore);
         var customPre = Event(EventHookPhase.Pre);
         custom.Observe(customPre);
         customPre.CustomValidationRules = true;
-        custom.Observe(Event(EventHookPhase.Post));
+        var effectiveCustom = Effective(customPre);
+        var reset = typeof(BuildingPlacementValidationEventArgs).GetMethod("Reset",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        if (reset != null)
+        {
+            reset.Invoke(customPre, new object[] { EventHookPhase.Post, 2, placement.X, placement.Y,
+                placement.Mapper, placement.Size, (byte)0 });
+            custom.Observe(customPre, effectiveCustom);
+        }
+        else custom.Observe(Event(EventHookPhase.Post), effectiveCustom);
         Check(!custom.IsRejectedWithoutSpawn(false), "a custom validator override remains diagnostically uncertain");
 
         var uncertain = new StoragePlacementBackend.ValidationObservation(2, placement, () => (0, 0));
         uncertain.Observe(Event(EventHookPhase.Pre, 3));
         uncertain.Observe(Event(EventHookPhase.Post, 3));
-        uncertain.Observe(Event(EventHookPhase.Post));
+        uncertain.Observe(Event(EventHookPhase.Post), ordinary);
         Check(uncertain.Describe() == "validation=not-observed", "foreign and unpaired events cannot confirm validation");
 
         uncertain = new StoragePlacementBackend.ValidationObservation(2, placement, () => (1, 3));
         var pre = Event(EventHookPhase.Pre);
         uncertain.Observe(pre);
         pre.TileX++;
-        uncertain.Observe(Event(EventHookPhase.Post));
+        uncertain.Observe(Event(EventHookPhase.Post), Effective(pre));
         Check(uncertain.Describe() == "validation=not-observed", "changed effective arguments invalidate the observation");
 
         var repeated = new StoragePlacementBackend.ValidationObservation(2, placement, () => (1, 3));
         for (int i = 0; i < 2; i++)
         {
             repeated.Observe(Event(EventHookPhase.Pre));
-            repeated.Observe(Event(EventHookPhase.Post));
+            repeated.Observe(Event(EventHookPhase.Post), ordinary);
         }
         Check(repeated.Describe() == "validation=not-observed" && !repeated.IsRejectedWithoutSpawn(false),
             "multiple matching validator calls are ambiguous");
 
+        var missingSnapshot = new StoragePlacementBackend.ValidationObservation(2, placement, () => (1, 3));
+        missingSnapshot.Observe(Event(EventHookPhase.Pre));
+        missingSnapshot.Observe(Event(EventHookPhase.Post));
+        Check(!missingSnapshot.IsRejectedWithoutSpawn(false), "no effective Pre snapshot means the queue must stop");
+
         var unavailable = new StoragePlacementBackend.ValidationObservation(2, placement,
             () => throw new InvalidOperationException("read unavailable"));
         unavailable.Observe(Event(EventHookPhase.Pre));
-        unavailable.Observe(Event(EventHookPhase.Post));
+        unavailable.Observe(Event(EventHookPhase.Post), ordinary);
         Check(unavailable.Describe() == "validation=not-observed", "read failure stays diagnostic-only");
 
         Check(StoragePlacementBackend.InvalidSpawnReturn(0) == "return=0" &&

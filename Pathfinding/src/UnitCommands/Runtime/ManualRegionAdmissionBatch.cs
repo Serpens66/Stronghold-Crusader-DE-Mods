@@ -6,7 +6,7 @@ namespace Pathfinding.UnitCommands
 {
     internal enum ManualRegionAdmission : byte { Unknown, Reachable, Excluded }
 
-    // One authoritative command only. No tile-path probes and no cursor/tick cache.
+    // One authoritative command only. Dry region answers and any qualified moat routes expire with the command.
     internal sealed unsafe class ManualRegionAdmissionBatch
     {
         internal const int Capacity = 10000;
@@ -16,6 +16,7 @@ namespace Pathfinding.UnitCommands
             internal int Id, Source, Mode;
             internal uint GlobalId;
             internal ManualRegionAdmission Decision;
+            internal bool CanCrossMoat;
             internal int DestinationX, DestinationY;
         }
 
@@ -27,14 +28,15 @@ namespace Pathfinding.UnitCommands
         // Retained with the permanent hook owner; never freed while a stub can read it.
         internal readonly IntPtr NativeState = Marshal.AllocHGlobal(HeaderBytes + (Capacity + 1) * EntryBytes);
         internal int Count, Reachable, Excluded, Queries;
-        internal bool Supported;
+        internal bool Supported, HasGroundOnlyMember, HasMoatMember, HasSpecialMember, HasExcludedMovableMember;
         internal long Generation;
         internal int Tribe, X, Y, Player, Epoch, Tick;
-        internal long Revision;
+        internal long Revision, MoatRuleVersion;
         internal bool CommonEntered;
-        internal object NativeArguments;
+        internal object NativeArguments, MoatRoutes;
         internal ManualRegionAdmissionBatch Parent;
-        internal bool Mixed => Supported && Reachable != 0 && Excluded != 0;
+        internal bool Mixed => Supported && Reachable != 0 && Excluded != 0 &&
+            (!HasMoatMember || HasExcludedMovableMember);
         internal bool RejectAll => Supported && Count != 0 && Excluded == Count;
 
         internal ManualRegionAdmissionBatch()
@@ -46,21 +48,24 @@ namespace Pathfinding.UnitCommands
         {
             Count = Reachable = Excluded = Queries = 0;
             Supported = true; CommonEntered = false; Generation = generation;
-            DefaultSlotsPrepared = false;
+            DefaultSlotsPrepared = false; MoatRoutes = null; HasGroundOnlyMember = HasMoatMember = HasSpecialMember = HasExcludedMovableMember = false;
+            MoatRuleVersion = -1;
             answers.Clear();
         }
 
-        internal void Add(int id, uint globalId, int source, int mode, bool ordinary, bool movable)
+        internal void Add(int id, uint globalId, int source, int mode, bool ordinary, bool movable, bool canCrossMoat = false)
         {
             if (Count == Capacity) { Supported = false; return; }
             Members[Count++] = new Member { Id = id, GlobalId = globalId, Source = source, Mode = mode,
-                Decision = movable ? ManualRegionAdmission.Unknown : ManualRegionAdmission.Excluded };
+                Decision = movable ? ManualRegionAdmission.Unknown : ManualRegionAdmission.Excluded, CanCrossMoat = canCrossMoat };
+            HasGroundOnlyMember |= movable && !canCrossMoat;
+            HasMoatMember |= canCrossMoat;
             if (!ordinary || id <= 0 || id > Capacity || globalId == 0 || source <= 0)
                 Supported = false;
             else memberOrdinals[id] = Count - 1;
         }
 
-        internal void Evaluate(int player, int target, Func<int, int, int, int, int> query)
+        internal void Evaluate(int player, int target, Func<int, int, int, int, int> query, Func<int, ManualRegionAdmission> checkMoat = null)
         {
             if (!Supported || Count == 0 || target <= 0) { Supported = false; return; }
             for (int i = 0; i < Count; i++)
@@ -80,7 +85,13 @@ namespace Pathfinding.UnitCommands
                                 ? ManualRegionAdmission.Reachable : ManualRegionAdmission.Excluded;
                             answers.Add(key, member.Decision);
                         }
+                        if (member.Decision == ManualRegionAdmission.Excluded && member.CanCrossMoat)
+                        {
+                            member.Decision = checkMoat?.Invoke(member.Id) ?? ManualRegionAdmission.Unknown;
+                            if (member.Decision == ManualRegionAdmission.Unknown) { Supported = false; return; }
+                        }
                     }
+                    HasExcludedMovableMember |= member.Decision == ManualRegionAdmission.Excluded;
                 }
                 Members[i] = member;
                 if (member.Decision == ManualRegionAdmission.Excluded) Excluded++; else Reachable++;
