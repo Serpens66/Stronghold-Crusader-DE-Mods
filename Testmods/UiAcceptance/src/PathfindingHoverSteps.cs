@@ -16,7 +16,7 @@ using System.Threading;
 
 namespace UiAcceptance
 {
-    internal static class PathfindingHoverSteps
+    internal static partial class PathfindingHoverSteps
     {
         private const string NativeHash = "FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2";
         // FBCB9319, 8C5F0 building branch. Stores survive the render tail, which clears cursor kind.
@@ -155,6 +155,7 @@ namespace UiAcceptance
         {
             Runner.Register("PathfindingHover.Fixture", Fixture);
             Runner.Register("PathfindingHover.Measure", Measure);
+            RegisterStressSteps();
         }
 
         private static IEnumerable<Wait> Fixture(Step step)
