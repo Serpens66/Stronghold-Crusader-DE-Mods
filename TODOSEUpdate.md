@@ -45,14 +45,14 @@ Arbeitsplan und Nachweis für die angeforderte Singleplayer-Abnahme. Maßgeblich
 - [x] ConstructionCostsTest mit beiden Extender-Versionen, AutoTradeTest mit 2.15 sowie PrebuiltAiStorageTest mit `skirmish-placement-snapshots` gegen beide Versionen kompiliert. Der isolierte NLua-Test belegt die Überschreibung des Vier-Argument-Exports. `SP-skin-visual` um Prüfung der EventArgs-Lebensdauer ergänzt.
 - [x] Transaktionsprüfungen für den Hintergrundrunner bestanden. Per `-WithoutApiBootstrap` kann das zusammengehörige APIShared-Testpaket bei deaktiviertem Bootstrap-Startpfad eingesetzt werden. Die bereits vorhandene Config-Sicherung stellt den vorherigen Status wieder her.
 - [ ] Singleplayer-Matrix im Spiel ausführen. Der Nutzer hat die Hintergrundtests freigegeben.
-- [x] APIShared 0.83.0 mit `/tests:full /noinstall` erstellt. Build- und Paarprüfung sowie `Test-ConsumerPackage.ps1` bestanden. BugfixesAndQoL und Spectator deklarieren die neue Platzierungs-API über APIShared 0.83.0 und wurden gegen das Paket mit Vollnachweis gebaut.
+- [x] APIShared 0.83.0 mit `/tests:full /noinstall` erstellt. Build- und Paarprüfung sowie `Test-ConsumerPackage.ps1` bestanden. BugfixesAndQoL benötigt für die neue Platzierungs-API APIShared 0.83.0. Spectator 0.2.11 behält für den normalen Build APIShared 0.79.3 als Mindestversion. Die neue Platzierungs-API wird dort nur im Entwicklungsdiagnose-Build verwendet.
 
 Die Hintergrundläufe setzen temporäre Spiellayouts ein. Der AutoTrade-Lauf hat die Wiederherstellung der Plugin-Dateien und Einstellungen verifiziert.
 
 
 ## Versionsstand und Ingame-Ergebnisse
 
-- APIShared 0.83.0, BugfixesAndQoL 1.0.254 und Spectator 0.2.11. BugfixesAndQoL und Spectator deklarieren APIShared 0.83.0. Die bisherigen Extender-Mindestversionen bleiben bestehen.
+- APIShared 0.83.0, BugfixesAndQoL 1.0.254 und Spectator 0.2.11. BugfixesAndQoL deklariert APIShared 0.83.0 und Spectator APIShared 0.79.3. Die bisherigen Extender-Mindestversionen bleiben bestehen.
 - Testpakete: ConstructionCostsTest 0.1.2, PrebuiltAiStorageTest 0.1.1, UiAcceptance 0.1.1, Lua-Testmod 0.1.2 und neuer AutoTradeTest 0.1.0.
 - AutoTrade unter 2.15.0 bestanden. Spieler 1: Holz (aktiv, 20, 200) und Hopfen-Kontrolle (aktiv, 3, 19). Spielstart auf inaktivem Desktop, anschließende Wiederherstellung verifiziert. Nachweis `.work/t/se215live/003/35f51e8de37f`.
 - Erstes Startlog zeigte zwei weitere Kompatibilitätsthemen. Sieben Editor-Pinseloperationen verwenden nun Helfermethoden. Der Projektil-Wrapper enthält einen direkten Pfad ohne Abonnenten und einen gepoolten Pfad mit finally. APIShared muss beide Änderungen an den betroffenen WorldMutation- und Baukosten-Interzeptionen berücksichtigen.
@@ -73,6 +73,12 @@ Die Hintergrundläufe setzen temporäre Spiellayouts ein. Der AutoTrade-Lauf hat
 - BFQ 1.0.254 bestand 3247 Prüfungen für Modsettings und Ressourcen. Spectator 0.2.11 bestand die kompilierten Vertrags- und Oberflächenprüfungen. Der APIShared-Vollbuild umfasste 1682 bestandene Runtime-Testfälle und einen übersprungenen optionalen Friend-Consumer-Test neben weiteren Testprojekten. Nachweis `.work/t/se215follow/001/api-full-retry.log`.
 - Die 2.15-Startlogs enthalten native Fehlerberichte aus der Mono-Startphase, nach denen dieselben Prozesse Hauptmenü, laufende Simulation und Testende erreichten. Der Vectored Exception Handler schreibt beim ersten beobachteten Fehler und lässt anschließend die normale Ausnahmebehandlung weiterlaufen. Die Berichte sind deshalb getrennt vom tatsächlichen Prozessende zu bewerten.
 - Die alten generierten Paketordner der Verbraucher gelten bis zur Freigabe als voriger Stand. Die neuen Buildartefakte wurden für die Abnahme separat zusammengestellt und Build-, Plugin- und Changelog-Versionen miteinander abgeglichen. Der letzte Testlauf bestätigte die Wiederherstellung der Plugin-Dateien, Einstellungen und Spielstände.
+
+## Vollständiges Modpack im lokalen Singleplayer
+
+- 02.12.2026: Host und alle 13 Release-Mods als verschachteltes lokales Paket mit APIShared 0.83.0, Script Extender 2.15.0 und Fixes 1.31.0 geprüft. Die 931 Dateien der enthaltenen Mods stimmten in Größe und SHA-256 mit dem Paketmanifest überein. Spectator 0.2.11 meldete im Release-Build und im Manifest APIShared 0.79.3 als Mindestversion.
+- Der Host registrierte 13 von 13 Mods. Alle 53 Singleplayer-Prüfschritte bestanden. Der Lauf bestätigt die geladenen Modversionen einschließlich ExtendedData 1.0.32, ein Skirmish mit festen Startpositionen und 200 Simulationsticks, den Wechsel der Torautomatik, den erlaubten und abgebrochenen Höhenpinsel sowie das Laden eines Saves mit 100 weiteren Ticks.
+- Das Testlayout ließ den optionalen APIShared-Bootstrap aus. Plugin-Dateien, Patcher, Einstellungen und Spielstände wurden wiederhergestellt und geprüft. Paketmanifest und Spielprotokoll liegen unter `.work/t/se215pack/001/layout/SerpsMods_Serp/serps-modpack.json` und `.work/t/se215packrun/001/results/SP-se215-complete-pack-se215`.
 
 ## Offene Singleplayer-Nachweise
 
