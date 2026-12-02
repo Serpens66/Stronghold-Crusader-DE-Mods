@@ -73,7 +73,92 @@ namespace EngineHarness
             Check(longField.GetPath(0, out var longPath, 3000) == FastRouteStatus.Found && longPath.Length == 2502, "field retains long route evidence");
             longField.Reset(0);
             Check(longField.GetPath(0, out var zero) == FastRouteStatus.Found && zero.Length == 1, "reset and zero-length route");
+            TestBuildingCursorSearch();
+            TestBuildingCursorEquivalentToSeparateSearches();
             Console.WriteLine($"PASS: {assertions} new Fast field assertions; directed BFS oracle, shared groups, deterministic slices, cancellation and route limits.");
+        }
+
+        private static void TestBuildingCursorEquivalentToSeparateSearches()
+        {
+            const int width = 8, height = 7, count = width * height;
+            var random = new Random(71524);
+            var groundEdges = new bool[count, 8];
+            var friendlyEdges = new bool[count, 8];
+            bool Ground(int from, int to, int direction, out bool moat, out bool structure)
+            { moat = structure = false; return groundEdges[from, direction]; }
+            bool Friendly(int from, int to, int direction, out bool moat, out bool structure)
+            { moat = true; structure = false; return friendlyEdges[from, direction]; }
+            var preview = new BuildingCursorSearch(width, height, Ground, Friendly);
+            var ground = new FastRouteField(width, height, Ground);
+            var friendly = new FastRouteField(width, height, Friendly);
+            for (int revision = 1; revision <= 80; revision++)
+            {
+                for (int node = 0; node < count; node++)
+                    for (int direction = 0; direction < 8; direction++)
+                    {
+                        groundEdges[node, direction] = random.Next(5) == 0;
+                        friendlyEdges[node, direction] = random.Next(4) == 0;
+                    }
+                int[] roots = { random.Next(count), random.Next(count), random.Next(count) };
+                preview.Reset(roots);
+                for (int start = 0; start < count; start++)
+                {
+                    int groundDistance = int.MaxValue, friendlyDistance = int.MaxValue;
+                    foreach (int candidate in roots)
+                    {
+                        ground.Reset(candidate);
+                        if (ground.Advance(start, count, int.MaxValue) == FastRouteStatus.Found)
+                            groundDistance = Math.Min(groundDistance, ground.Distance(start));
+                        friendly.Reset(candidate);
+                        if (friendly.Advance(start, count, 2000) == FastRouteStatus.Found)
+                            friendlyDistance = Math.Min(friendlyDistance, friendly.Distance(start));
+                    }
+                    FastRouteStatus result = preview.Probe(start, revision, false, out bool wet, out int distance);
+                    bool expectedWet = groundDistance == int.MaxValue && friendlyDistance < int.MaxValue;
+                    int expectedDistance = expectedWet ? friendlyDistance : groundDistance;
+                    Check(result == (expectedDistance == int.MaxValue ? FastRouteStatus.NoRoute : FastRouteStatus.Found) &&
+                        wet == expectedWet && distance == expectedDistance,
+                        "multi-root preview has the same directed witnesses as exact single-candidate fields");
+                }
+            }
+        }
+
+        private static void TestBuildingCursorSearch()
+        {
+            bool Forward(int from, int to, int direction, out bool moat, out bool structure)
+            { moat = structure = false; return to == from + 1; }
+
+            bool NoGround(int from, int to, int direction, out bool moat, out bool structure)
+            { moat = structure = false; return false; }
+
+            var search = new BuildingCursorSearch(10000, 1, Forward, Forward);
+            search.Reset(new[] { 9999, 9998 });
+            Check(search.Probe(0, 1, false, out _, out _) == FastRouteStatus.Pending &&
+                search.Expanded == 8192, "building preview has one bounded budget across both policies");
+            Check(search.Probe(1, 1, false, out _, out _) == FastRouteStatus.Pending &&
+                search.Expanded == 8192, "another member in the same run gets no extra budget");
+            Check(search.Probe(0, 1, true, out bool wet, out int distance) == FastRouteStatus.Found &&
+                !wet && distance == 9998, "release finishes pending search and sees the nearest directed root");
+            search.Reset(new[] { 9999 });
+            Check(search.Probe(0, 1, false, out _, out _) == FastRouteStatus.Pending &&
+                search.Expanded == 0, "changing a root cannot replenish the current run budget");
+            Check(search.Probe(0, 2, false, out _, out _) == FastRouteStatus.Pending &&
+                search.Expanded == 8192, "next engine run resumes the building preview budget");
+            Check(search.Probe(0, 3, false, out wet, out distance) == FastRouteStatus.Found &&
+                !wet && distance == 9999, "later run finishes retained frontier without restarting");
+
+            var separated = new BuildingCursorSearch(3000, 1, NoGround, Forward);
+            separated.Reset(new[] { 2999, 2000 });
+            Check(separated.Probe(0, 1, false, out wet, out distance) == FastRouteStatus.Found &&
+                wet && distance == 2000, "friendly route can use one of several roots at the length boundary");
+            Check(separated.Probe(2001, 1, false, out wet, out distance) == FastRouteStatus.Found &&
+                wet && distance == 998, "a root behind the unit does not confer reverse reachability");
+            separated.Reset(new[] { 2999 });
+            Check(separated.Probe(0, 2, false, out _, out _) == FastRouteStatus.TooLong,
+                "friendly route retains the original length limit");
+            separated.Reset(new[] { 0 });
+            Check(separated.Probe(2999, 3, false, out _, out _) == FastRouteStatus.NoRoute,
+                "a fully explored directed query can reject");
         }
     }
 }

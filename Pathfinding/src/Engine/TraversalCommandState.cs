@@ -31,6 +31,7 @@ namespace Pathfinding.Engine
         internal override void InvalidateFastMoatDirections()
         {
             ResetGroundFailureProofs();
+            buildingPreviewTerrain?.Forget();
             if (AnchorNodeTiles() != null) { anchorRebuildsWatched++; return; }
             Shared.DevDiag.Log(() => $"pf-global source=rebuild-unprimed primed={anchorWatchPrimed} tick={CaptureCurrentGameTick()}");
             MarkFastTopologyAll();
@@ -47,6 +48,11 @@ namespace Pathfinding.Engine
             fastSimulationRouting?.Pool.Clear();
             fastCursorRouting?.Pool.Clear();
             fastSimulationRouting = fastCursorRouting = null;
+            buildingPreviewTerrain = null;
+            buildingPreviewSearch = null;
+            buildingPreviewTopology = null;
+            buildingPreviewRoots.Clear();
+            buildingPreviewCandidates.Clear();
             fastDistribution = null;
             fastUnitDistributions.Clear();
         }

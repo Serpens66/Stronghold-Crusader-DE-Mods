@@ -1,0 +1,27 @@
+{
+  "enabled": true,
+  "series": "SP-pathfinding-island-on",
+  "role": "sp",
+  "quitWhenDone": true,
+  "steps": [
+    {"id":"menu","do":"WaitMainMenu","timeoutMs":60000,"allowErrors":true,"stopOnFail":true},
+    {"id":"no-random-events","do":"RandomEvents","args":["off"],"stopOnFail":true},
+    {"id":"pathfinding-enable","do":"SetModSetting","args":["Pathfinding.PathfindingPlugin::processRoot.Settings","EnableMod","true"],"stopOnFail":true},
+    {"id":"manual-commands","do":"SetModSetting","args":["Pathfinding.PathfindingPlugin::processRoot.Settings","EnableImprovedManualUnitCommands","true"],"stopOnFail":true},
+    {"id":"graben-querung","do":"SetModSetting","args":["Pathfinding.PathfindingPlugin::processRoot.Settings","EnableFriendlyMoatTraversal","true"],"stopOnFail":true},
+    {"id":"assassin-pathfinding","do":"SetModSetting","args":["Pathfinding.PathfindingPlugin::processRoot.Settings","EnableImprovedAssassinPathfinding","true"],"stopOnFail":true},
+    {"id":"pathfinding-core","do":"SetModSetting","args":["Pathfinding.PathfindingPlugin::processRoot.Settings","EnablePathfindingCore","true"],"stopOnFail":true},
+    {"id":"lobby","do":"Skirmish.Open","timeoutMs":15000,"stopOnFail":true},
+    {"id":"map","do":"Lobby.SelectMap","args":["4spielerkarte.map"],"timeoutMs":15000,"stopOnFail":true},
+    {"id":"opponent","do":"Lobby.AddCustomAi","args":["DoNothing"],"timeoutMs":15000,"stopOnFail":true},
+    {"id":"positions","do":"Lobby.StartPositions","args":["0","1"],"timeoutMs":15000,"stopOnFail":true},
+    {"id":"play","do":"Lobby.Play","timeoutMs":45000,"stopOnFail":true},
+    {"id":"briefing","do":"AiMilitary.ResumeBriefing","timeoutMs":15000,"stopOnFail":true},
+    {"id":"unpause","do":"Pause","args":["off"],"timeoutMs":15000,"stopOnFail":true},
+    {"id":"speed","do":"Speed","args":["40"],"stopOnFail":true},
+    {"id":"ticks","do":"WaitTicks","args":["100"],"timeoutMs":15000,"stopOnFail":true},
+    {"id":"mixed-island","do":"PathfindingIsland.Move","args":["moats"],"timeoutMs":45000,"stopOnFail":true},
+    {"id":"back","do":"QuitToMenu","timeoutMs":30000,"stopOnFail":true},
+    {"id":"restore-random-events","do":"RandomEvents","args":["on"]}
+  ]
+}

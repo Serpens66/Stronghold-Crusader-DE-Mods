@@ -73,6 +73,15 @@ namespace UiAcceptance
         private static int clickX = -1, clickY = -1, clickState;
         private static bool rightClick;
         private static (int X, int Y, int Mapper, int Owner)? buildingHover;
+        private static (int X, int Y)? mapHover;
+
+        internal static void HoverMapTile(int x, int y)
+        {
+            EnsureMapInput();
+            mapHover = (x, y);
+        }
+
+        internal static void ClearMapHover() => mapHover = null;
         private static bool patched;
         internal static int BuildingHoverCalls { get; private set; }
         internal static int BuildingHoverStatus { get; private set; }
@@ -123,6 +132,11 @@ namespace UiAcceptance
                     inGameNotMapEditor: true, constructingOnly: true, mouseState: 0);
                 BuildingHoverCalls++;
             }
+            if (mapHover is { } tile)
+            {
+                ___overNoesisUI = false;
+                mouseOverX = tile.X; mouseOverY = tile.Y;
+            }
             if (clickX < 0) return;
             ___overNoesisUI = false;
             mouseOverX = clickX; mouseOverY = clickY;
@@ -130,7 +144,15 @@ namespace UiAcceptance
 
         private static void AfterMouseState(ref int __result, ref bool rightDown, ref bool rightUp)
         {
-            if (clickX < 0 || clickState == 0) return;
+            if (clickX < 0 || clickState == 0)
+            {
+                if (mapHover.HasValue)
+                {
+                    __result = 0;
+                    rightDown = rightUp = false;
+                }
+                return;
+            }
             __result = rightClick ? 0 : clickState;
             if (rightClick)
             {

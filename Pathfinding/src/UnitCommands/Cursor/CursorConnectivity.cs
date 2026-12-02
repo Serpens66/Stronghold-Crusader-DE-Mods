@@ -43,8 +43,18 @@ namespace Pathfinding.UnitCommands
         }
         internal readonly Dictionary<int, CursorTopology> cursorTopologies = new Dictionary<int, CursorTopology>();
         internal BuildingCursorConnectivityScope activeBuildingCursorConnectivity;
+        internal BuildingCursorDecision activeBuildingCursorDecision;
+
+        internal sealed class BuildingCursorDecision
+        {
+            internal int BuildingId, Epoch, Tick;
+            internal long PlacementRevision;
+            internal HashSet<(int Player, int Source, int Target, int Mode)> RejectedRegions;
+        }
+
         internal sealed class BuildingCursorConnectivityScope
         {
+            internal BuildingCursorDecision Decision;
             public int UnitId, PlayerId, StartTile, BuildingId;
             public uint UnitGlobalId, BuildingGlobalId;
         }
@@ -57,6 +67,7 @@ namespace Pathfinding.UnitCommands
                 return originalBuildingCursorReachability(manager, buildingId, unitId);
             var previous = activeBuildingCursorConnectivity;
             activeBuildingCursorConnectivity = new BuildingCursorConnectivityScope {
+                Decision = activeBuildingCursorDecision?.BuildingId == buildingId ? activeBuildingCursorDecision : null,
                 UnitId = unitId, UnitGlobalId = unit->r_GlobalId, PlayerId = unit->r_ControllableForPlayerId,
                 StartTile = unchecked((int)unit->r_CurrentPositionTileId), BuildingId = buildingId, BuildingGlobalId = building->r_GlobalId };
             try { return originalBuildingCursorReachability(manager, buildingId, unitId); }
