@@ -16,7 +16,6 @@ string Render(SyntaxNode node) => node.ReplaceTrivia(node.DescendantTrivia()
 string[] files = {
     "APIShared/src/Buildings/BuildingAccess.cs", "APIShared/src/Core/Collections/IndexBounds.cs",
     "APIShared/src/Pathfinding/GateRoutes/GateAccessRules.cs", "APIShared/src/Core/Events/OrderedRegistrations.cs",
-    "BugfixesAndQoL/src/AI/Raid/RaidAttackFieldEvaluation.cs",
     "APIShared/src/Pathfinding/Assassin/AssassinGateTransitionPolicy.cs", "APIShared/src/Pathfinding/GateRoutes/TemporaryGateRouteAcceptanceBridge.cs", "APIShared/src/Units/Selection/UnitAccess.cs", "Shared/Runtime/Native/TemporaryPackedRouteInspection.cs",
     "Pathfinding/src/UnitCommands/Movement/TemporaryGateRouteReporting.cs", "Pathfinding/src/GateRouting/TemporaryGateRouteAcceptance.DevDiag.cs",
     "Pathfinding/src/GateRouting/NativeAssassinTrace.DevDiag.cs", "Pathfinding/src/GateRouting/TemporaryGateAcceptanceAggregate.DevDiag.cs", "Pathfinding/src/GateRouting/RouteTilePolicySnapshot.cs",
@@ -24,8 +23,7 @@ string[] files = {
     // Real development-diagnostics facade instead of a copied stub (all overloads, no drift).
     "Shared/Runtime/Diagnostics/DevDiag.cs"
 };
-// Raid sources stay in BugfixesAndQoL; the fixture compiles everything into one namespace.
-var trees = files.Select(f => Parse(File.ReadAllText(Path.Combine(root, f)).Replace("BugfixesAndQoL", "Pathfinding"), path: f)).ToList();
+var trees = files.Select(f => Parse(File.ReadAllText(Path.Combine(root, f)), path: f)).ToList();
 var production = Parse(File.ReadAllText(Path.Combine(root, "Pathfinding/src/Assassins/AssassinPathfindingRuntime.cs")));
 string producer = Render(production.GetRoot().DescendantNodes().OfType<MethodDeclarationSyntax>()
     .Single(m => m.Identifier.ValueText == "ObservePreparedAssassinRoute"));
@@ -55,16 +53,6 @@ var nativeHooks = Parse(File.ReadAllText(Path.Combine(root,"Pathfinding/src/Gate
 string observeNative = Render(nativeHooks.GetRoot().DescendantNodes().OfType<MethodDeclarationSyntax>().Single(m => m.Identifier.ValueText == "Observe"));
 trees.Add(Parse(File.ReadAllText(Path.Combine(root,"Pathfinding/tests/TemporaryGateAcceptanceRuntimeTests/NativeTraceFixture.cs"))
     .Replace("/* ACTUAL_NATIVE_OBSERVER */",observeNative),path:"NativeTraceFixture.cs"));
-var raid = Parse(File.ReadAllText(Path.Combine(root, "BugfixesAndQoL/src/AI/Raid/AiRaidRetargetFixRuntime.cs")).Replace("BugfixesAndQoL", "Pathfinding")).GetRoot();
-string retry = Render(raid.DescendantNodes().OfType<MethodDeclarationSyntax>().Single(m => m.Identifier.ValueText == "ProcessRaidRetries"));
-string retryTypes = string.Join("\n", raid.DescendantNodes().OfType<TypeDeclarationSyntax>()
-    .Where(t => t.Identifier.ValueText is "RaidGroupKey" or "RaidRetry" or "BuildingTarget").Select(t => Render(t)));
-trees.Add(Parse(File.ReadAllText(Path.Combine(root, "Pathfinding/tests/TemporaryGateAcceptanceRuntimeTests/RaidChainFixture.cs"))
-    .Replace("/* ACTUAL_RETRY */", retry).Replace("/* ACTUAL_RETRY_TYPES */", retryTypes)
-    .Replace("/* ACTUAL_BUILDING_WRAPPER */", Extract("Attack/UnitCommandPathRuntime.BuildingCandidates.cs", "ObserveBuildingApproachBuilder", "DiagFinishBuildingApproach")
-        + Extract("Integration/EnemyGatePolicyIntegration.cs", "BeginEnemyGateSearch", "EndEnemyGateSearch", "ResolveEnemyGateBuildingPlayer")), path: "RaidChainFixture.cs"));
-string Extract(string path, params string[] names) => string.Join("\n", Parse(File.ReadAllText(Path.Combine(root,"Pathfinding/src/UnitCommands",path)))
-    .GetRoot().DescendantNodes().OfType<MethodDeclarationSyntax>().Where(m=>names.Contains(m.Identifier.ValueText)).Select(m=>Render(m)));
 var refs = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
     .Select(p => MetadataReference.CreateFromFile(p));
 var compilation = CSharpCompilation.Create("TemporaryGateAcceptanceActualRuntime", trees, refs,

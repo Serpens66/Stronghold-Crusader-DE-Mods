@@ -586,21 +586,25 @@ public static unsafe class RuntimeAcceptanceTests {
                 Check(new ActualStandaloneBuildings().Run(mode,originalFailure,observerFailure),"actual current-owner original call/arguments/exception/cleanup preserved with optional context failures");
             snapshot=new RouteTilePolicySnapshot(masks,70,edgeOwners:owners,gateIdentities:new Dictionary<int,RouteTilePolicySnapshot.GateIdentity>{{578,new RouteTilePolicySnapshot.GateIdentity(99,2,0)}});
             GameBuildingManagerAPI.Instance.Building->r_PlayerIdOwner=2;GameBuildingManagerAPI.Instance.Building->r_CapturedByPlayerId=0;
-            RaidChainFixture.Run((success,role)=> {
+            // BugfixesAndQoL tests the current retry producer. Exercise the gate observer
+            // with both materialized routes and failed searches for every raid role.
+            for (int role = 0; role < 6; role++)
+            foreach (bool success in new[] { true, false })
+            {
                 Shared.DebugLogHelper.Lines.Clear();acceptance.Begin();runtime.Reset();
                 GameTribeManagerAPI.Instance.StorageRole=180+role;
                 GameUnitManagerAPI.Instance.Unit->r_TribeId=37;GameUnitManagerAPI.Instance.Unit->r_UnitChimp=1;
                 acceptance.Raid(5,role,37,9,578,99,"fixture-candidate","AttackPoint","freshness=nativeSearchObserved,candidateIsNotRoute=true");
-                int before=runtime.Calls;
+                int callsBefore = runtime.Calls;
                 runtime.Invoke(success?5:0,()=> {
                     // Native-boundary output: south, east*3, north, a real geometric detour.
                     byte* path=*(byte**)((byte*)runtime.Context+0x155F60);path[0]=0x24;path[1]=0x22;path[2]=0;
                 });
                 acceptance.End();
-                Check(runtime.Calls==before+1,"one simulated native publication per Raid result");
+                Check(runtime.Calls==callsBefore+1,"one simulated native publication per Raid result");
                 Check(Contains("role="+role+",kind=raid-published,result="+(success?"checked":"negative-search-no-route")),"actual final route observer separates detour from failed route for every raid role");
                 Check(Contains(success?"checked=1,violated=0":"checked=0,violated=0"),"attack point is never counted as checked route");
-            });
+            }
             Shared.DebugLogHelper.Lines.Clear();acceptance.Begin();
             GameTribeManagerAPI.Instance.StorageRole=183;
             var savedBuilding=*GameBuildingManagerAPI.Instance.Building;

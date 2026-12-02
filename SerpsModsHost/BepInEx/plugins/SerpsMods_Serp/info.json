@@ -19,6 +19,7 @@
                           {
                               "Version":  "1.0.42",
                               "Changes":  [
+                                              "Pathfinding reduces cursor work and lets reachable units in mixed groups move across friendly moats without replacing the orders of units that cannot follow.",
                                               "Install the collection's mods so the Script Extender can find them as dependencies for other mods. The collection keeps its single Workshop subscription and in-game icon."
                                           ]
                           },
