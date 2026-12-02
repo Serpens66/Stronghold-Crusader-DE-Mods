@@ -756,6 +756,21 @@ and production FriendlyMoatMovement recovery/cost tests hold the evidence; game
 latency and host/client acceptance are distinct from fingerprint/fixture results.
 
 
+### Building cursor region rejection
+
+The existing B70C0/E2CA0 cursor binding may reject a dry, ordinary cross-region
+pair before taking the large 18E1E0 scratch snapshot. 18E1E0's mode flags are
+cleared by the native-probe wrapper, 196840 tests the completed-moat flag on the
+unit's packed current tile, and a zero from E2610 immediately fails the ordinary
+cross-region arm. The shortcut validates the packed source and target against
+the exact coordinates the original probe uses. Special starts and active
+movement, work and ladder scopes keep their isolated native probe.
+
+The E2610 trampoline retains the installed interior gate filter. The existing
+hash-bound E2610 query wrapper restores +98/+C0/+C4. Rejections are shared only
+within the synchronous B70C0 cursor decision, with the live tick, map epoch and
+placement revision. There is no new hook and no persistent exact-route cache.
+
 ### Mixed-group admission before native order writes (2026-10-26)
 
 Owner: improved manual dry ground commands and their executed queue/patrol steps.
@@ -1390,3 +1405,23 @@ fallback: several data tables below have no independent second anchor.
   - update RVAs, entry bytes and the reference hash together and run `build.bat /nopause`;
   - for the in-game acceptance restore the former testmod (see above), adapt its read-only inspector
     to the new layout and run its `bridge-<save>` scenarios (saves `test_gates_bridge*.sav`).
+
+### Building attack cursor with friendly-moat traversal
+
+Reference SHA-256 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`.
+The managed building-approach fallback reads the current native command input
+inside the existing `SimulationRunScope`. It keeps the original B70C0 height and
+perimeter path. It installs no input hook and does not change or consume input.
+
+| Producer | Consumer | Read-only global |
+|---|---|---|
+| `DLL_TroopSelection` 0x879BF, dword from ECX | `DLL_RunTick` 0x868F0 loads dispatcher argument 1 | 0x8EBA98, mouse state |
+| `DLL_TroopSelection` 0x879D1, byte from R8B | `DLL_RunTick` 0x86910..0x86925 loads dispatcher argument 5 and calls 0x8C5F0 | 0x8EBA9C, right release |
+
+The window signatures are checked in both the loaded reference image and live
+code. Re-audit both producers, the complete dispatcher argument setup, the
+release branches for both control schemes and the clearing at RunTick end on a
+new native version. Left state 3 or a nonzero right release finishes an
+otherwise pending query synchronously. An unvalidated input binding or a call
+outside the tracked run retains the existing candidate-by-candidate path. The
+budget is per engine run, including paused runs that still dispatch cursor input.

@@ -56,7 +56,7 @@ namespace Pathfinding.Engine
                 var member = entry.Value;
                 if (probe == null) probe = CreateCursorScopeForSnapshot(template, member);
                 else probe.SetSource(member);
-                if (!TryQualifyCursorScope(probe, out _, out _, out RouteProbeSummary summary)) continue;
+                if (!TryQualifyCursorScope(probe, out RouteProbeSummary summary)) continue;
                 if (!member.CanDig && !summary.ReachedWithoutMoat) continue;
                 group.ObservedRoute.MergeObservations(summary);
                 group.LegallyReachableUnits += cursorSourceCounts[entry.Key];
@@ -108,21 +108,18 @@ namespace Pathfinding.Engine
 
         internal bool TryQualifyCursorScope(
             AttackCursorPairScope scope,
-            out int approachX,
-            out int approachY,
             out RouteProbeSummary summary)
         {
-            approachX = -1; approachY = -1; summary = default;
+            summary = default;
             if (!runtime.ExtensionsEnabled || scope == null) return false;
             bool normal, friendly;
             if (scope.FallbackKind == CursorPairFallbackKind.DirectTile)
             {
-                approachX = scope.TargetX; approachY = scope.TargetY;
                 return TryProbeDirectCursorRoute(scope, out normal, out friendly, out summary) && (normal || friendly);
             }
             if (scope.FallbackKind == CursorPairFallbackKind.UnitApproach)
                 return TryProbeUnitApproachCursorRoute(scope, out normal, out friendly, out summary) && (normal || friendly);
-            return TryProbeBuildingApproachCursorRoute(scope, out normal, out friendly, out approachX, out approachY, out summary) && (normal || friendly);
+            return TryProbeBuildingApproachCursorRoute(scope, out normal, out friendly, out summary) && (normal || friendly);
         }
     }
 }

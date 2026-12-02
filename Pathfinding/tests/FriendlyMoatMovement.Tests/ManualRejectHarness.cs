@@ -34,6 +34,18 @@ namespace CommandFixture
     internal sealed class GameBuildingManagerAPI { internal static GameBuildingManagerAPI Instance=new();internal unsafe ManagerView GetBuildingManager()=>default; }
     public unsafe partial class UnitCommandPathRuntime
     {
+        private const uint CompletedMoatTileFlag = 0x40000000;
+        private sealed class BuildingCursorDecision
+        {
+            internal int Epoch, Tick;
+            internal long PlacementRevision;
+            internal HashSet<(int, int, int, int)> RejectedRegions;
+        }
+        private sealed class BuildingCursorConnectivityScope
+        {
+            internal int UnitId, PlayerId;
+            internal BuildingCursorDecision Decision;
+        }
         private object log,activeDirectCursorMove,activeLadderAttackProbe,activeBuildingCursorConnectivity;
         private object regionPairReachabilityDetour=new();
         private Func<IntPtr,int,int,int,int,int> originalRegionPairReachability;
@@ -48,6 +60,60 @@ namespace CommandFixture
         private void ValidateGameUnitFieldOffset(string name,int offset){}
         private int ObserveScopedRegionPairReachabilityCore(IntPtr m,int p,int s,int t,int mode,out int vanilla)
         { vanilla=originalRegionPairReachability(m,p,s,t,mode);return effectiveRegionOverride??vanilla; }
+        private void TestBuildingRejection(GameUnit* units)
+        {
+            tileFlags = (uint*)NativeMemory.AllocZeroed(16022 * sizeof(uint));
+            try
+            {
+                manualAdmissionReady = true;
+                pathRegionGrid[8010] = 1;
+                pathRegionGrid[16020] = 2;
+                pathRegionGrid[16021] = 2;
+                int queries = 0;
+                originalRegionPairReachability = (manager, player, source, target, mode) =>
+                {
+                    queries++;
+                    *(int*)((byte*)manager + 0x98) = 17;
+                    *(int*)((byte*)manager + 0xC0) = 18;
+                    *(int*)((byte*)manager + 0xC4) = 19;
+                    return mode == -1 ? 2 : 0;
+                };
+
+                var decision = new BuildingCursorDecision { Epoch = mapEpoch, Tick = fixtureTick, PlacementRevision = placementRevision };
+                var building = new BuildingCursorConnectivityScope { UnitId = 1, PlayerId = 1, Decision = decision };
+                Check(RejectOrdinaryBuildingCursorPair(building, 8010, 16020), "building rejects a dry disconnected pair");
+                var otherMember = new BuildingCursorConnectivityScope { UnitId = 2, PlayerId = 1, Decision = decision };
+                Check(RejectOrdinaryBuildingCursorPair(otherMember, 8010, 16021) && queries == 1,
+                    "perimeter tiles in one region share the rejection");
+                Check(*(int*)((byte*)nativePathManager + 0x98) == 0 &&
+                    *(int*)((byte*)nativePathManager + 0xC0) == 0 && *(int*)((byte*)nativePathManager + 0xC4) == 0,
+                    "the building precheck restores all three native scratch words");
+
+                units[1].r_PathConnectionMode = ushort.MaxValue;
+                Check(!RejectOrdinaryBuildingCursorPair(building, 8010, 16020) && queries == 2,
+                    "a positive alternate mode requires the exact probe");
+                units[1].r_PathConnectionMode = 0;
+                tileFlags[8010] = CompletedMoatTileFlag;
+                Check(!RejectOrdinaryBuildingCursorPair(building, 8010, 16020) && queries == 2,
+                    "completed-moat starts cannot use an ordinary rejection");
+                tileFlags[8010] = 0;
+                activeLadderAttackProbe = new object();
+                Check(!RejectOrdinaryBuildingCursorPair(building, 8010, 16020) && queries == 2,
+                    "ladder context requires the exact probe");
+                activeLadderAttackProbe = null;
+                fixtureTick++;
+                Check(RejectOrdinaryBuildingCursorPair(building, 8010, 16020) && queries == 3,
+                    "a later tick validates the live graph again");
+            }
+            finally
+            {
+                activeLadderAttackProbe = null;
+                manualAdmissionReady = false;
+                NativeMemory.Free(tileFlags);
+                tileFlags = null;
+            }
+        }
+
         private void RejectTests()
         {
             int beforeAssertions=assertions;
@@ -169,6 +235,7 @@ namespace CommandFixture
                     TryQualifyNativeSelection(new(),ids[..100],"signed/zero",out _,out _);
                     Check(calls==1&&queries==1,"observed native rejection also reusable for zero/signed region values "+pair);
                 }
+                TestBuildingRejection(units);
                 Console.WriteLine("PASS cursor region rejection: "+(assertions-beforeAssertions)+" production-path assertions; 100/200/550 native probes reduced to one per rejected key.");
             }
             finally { NativeMemory.Free(units);NativeMemory.Free(allocation);NativeMemory.Free(nativeProbeGrid);NativeMemory.Free(nativeProbeRectangle);APIShared.UnitAccess.Units=null;APIShared.UnitAccess.UnitCapacity=3; }

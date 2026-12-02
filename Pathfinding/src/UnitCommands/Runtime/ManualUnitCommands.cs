@@ -209,9 +209,56 @@ namespace Pathfinding.UnitCommands
             BuildingCursorConnectivityScope binding = activeBuildingCursorConnectivity;
             if (binding == null || binding.PlayerId != player || binding.StartTile != start) return false;
             var destination = GameTileManagerAPI.Instance.GetTileVectorFromId(target);
-            bool reachable = ProbeNativeCursorPath(binding.UnitId, destination.X, destination.Y);
+            bool exactTile = (uint)destination.X < MapWidth && (uint)destination.Y < MapWidth &&
+                GameTileManagerAPI.Instance.GetTileId(destination.X, destination.Y) == target;
+            bool rejected = exactTile && RejectOrdinaryBuildingCursorPair(binding, start, target);
+            bool reachable = !rejected && ProbeNativeCursorPath(binding.UnitId, destination.X, destination.Y);
             summary.AttackProbeEvaluated = true; summary.RouteFound = summary.ReachedWithoutMoat = reachable;
             return true;
+        }
+
+        private bool RejectOrdinaryBuildingCursorPair(BuildingCursorConnectivityScope binding, int start, int target)
+        {
+            if (!manualAdmissionReady || !cursorRejectContractReady || nativeManualProbe ||
+                nativePathManager == IntPtr.Zero || originalRegionPairReachability == null || activeDirectCursorMove != null ||
+                activeLadderAttackProbe != null || activeAttackApproachDiagnostic != null ||
+                activeMoatWorkSelection != null || activeMoveCommand != null || activeDirectFillCommand != null ||
+                !APIShared.UnitAccess.TryGetById(binding.UnitId, out GameUnit* unit, out _) ||
+                unit == null || !APIShared.UnitAccess.IsReallyAlive(unit) ||
+                (int)unit->r_UnitChimp == (int)SHCDESE.Interop.eChimps.CHIMP_TYPE_ARAB_ASSASIN ||
+                (tileFlags[start] & (CompletedMoatTileFlag | CursorSpecialStructureTileFlagMask)) != 0 ||
+                (tileFlags[target] & (CompletedMoatTileFlag | CursorSpecialStructureTileFlagMask)) != 0 ||
+                (uint)unit->r_CurrentTilePositionX >= MapWidth || (uint)unit->r_CurrentTilePositionY >= MapWidth ||
+                GameTileManagerAPI.Instance.GetTileId(unit->r_CurrentTilePositionX, unit->r_CurrentTilePositionY) != start)
+                return false;
+
+            int source = unchecked((short)pathRegionGrid[start]);
+            int destination = unchecked((short)pathRegionGrid[target]);
+            if (source <= 0 || destination <= 0 || source == destination) return false;
+
+            // ProbeNativeManualPath clears the search modes. For an ordinary cross-region
+            // start 18E1E0 then requires E2610 before it can enter the builder.
+            int mode = unchecked((short)unit->r_PathConnectionMode);
+            var key = (binding.PlayerId, source, destination, mode);
+            BuildingCursorDecision decision = binding.Decision;
+            bool reuse = decision != null && decision.Tick >= 0 && decision.Tick == CaptureCurrentGameTick() &&
+                decision.Epoch == mapEpoch && decision.PlacementRevision == placementRevision;
+            if (reuse && decision.RejectedRegions?.Contains(key) == true) return true;
+
+            try
+            {
+                if (QueryGroupRegionPreservingState(binding.PlayerId, source, destination, mode) != 0)
+                    return false;
+                if (reuse)
+                    (decision.RejectedRegions ??= new HashSet<(int, int, int, int)>()).Add(key);
+                Shared.DevDiag.Count("manual.cursor.buildingRegionReject");
+                return true;
+            }
+            catch (Exception)
+            {
+                // Optional shortcut. The full probe still owns the effective answer.
+                return false;
+            }
         }
 
         internal bool TryQualifyNativeSelection(AttackCursorPairScope template, int[] ids, string token,

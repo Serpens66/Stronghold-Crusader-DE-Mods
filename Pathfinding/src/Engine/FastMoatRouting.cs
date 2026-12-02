@@ -175,6 +175,7 @@ namespace Pathfinding.Engine
                     MarkMovementSurface(node);
                     if (fastSimulationRouting != null) foreach (var map in fastSimulationRouting.Maps.Values) map.Mark(node);
                     if (fastCursorRouting != null) foreach (var map in fastCursorRouting.Maps.Values) map.Mark(node);
+                    buildingPreviewTerrain?.Mark(node);
                     foreach (var map in anchorMaps) map?.Mark(node);
                     foreach (var map in reachWords) map?.Mark(node);
                 }
@@ -236,6 +237,7 @@ namespace Pathfinding.Engine
             surfaceNext = 0;
             if (fastSimulationRouting != null) foreach (var map in fastSimulationRouting.Maps.Values) map.MarkAll();
             if (fastCursorRouting != null) foreach (var map in fastCursorRouting.Maps.Values) map.MarkAll();
+            buildingPreviewTerrain?.Forget();
             if (anchorMasks) { anchorResweepGlobal++; ResweepAnchorMasks(); }
         }
 

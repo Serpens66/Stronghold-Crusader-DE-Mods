@@ -13,6 +13,7 @@ var options = new CSharpParseOptions(preprocessorSymbols: diagnostic ? new[] { "
 var syntax=CSharpSyntaxTree.ParseText(File.ReadAllText(path), options);
 var names=new HashSet<string> {"nativeManualProbe","manualCommandContexts","ManualCommandContext",
     "nativeCursorAnswers","nativeCursorAnswerTick","NativeCursorProbeKey","ProbeNativeCursorPath","TryQualifyNativeSelection",
+    "RejectOrdinaryBuildingCursorPair",
     "NativeProbeManagerBytes","NativeProbeGridBytes","nativeProbeGrid","nativeProbeRectangle",
     "nativeProbeManagerBackup","nativeProbeGridBackup","nativeProbeRectangleBackup","nativeProbeMemoryHelperBackup",
     "PushManualCommandContext","RestoreManualCommandContext","ProbeNativeManualPath",
