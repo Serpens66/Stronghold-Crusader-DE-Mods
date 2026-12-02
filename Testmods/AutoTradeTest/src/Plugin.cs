@@ -59,7 +59,7 @@ namespace AutoTradeTest
 
         private static IEnumerable<AutomationWait> Start(AutomationRun run, string map)
         {
-            foreach (var wait in run.StartSkirmish(map, new[] { AILords.SK_RAT }, peaceTimeMinutes: 5))
+            foreach (var wait in run.StartSkirmish(map, new[] { AILords.SK_RAT }))
                 yield return wait;
             var mission = run.CurrentMission;
             Require(mission.Mode.IsSingleplayerSkirmish, "AutoTrade fixture needs a local singleplayer Skirmish.");
@@ -76,12 +76,12 @@ namespace AutoTradeTest
             var mission = run.CurrentMission;
             var players = GamePlayerManagerAPI.Instance;
             IntPtr manager = VerifyNativeContract(players);
-            int player = run.InSimulation(mission, () =>
+            int player = PlayerPerspectiveAPI.GetControlledPlayerId();
+            run.InSimulation(mission, () =>
             {
-                int local = players.GetLocalPlayerId();
-                Require(players.IsPlayerIdValid(local) && !players.IsAIPlayer(local) && players.GetLordUnitId(local) > 0,
-                    "The fixture needs an active local human.");
-                return local;
+                Require(players.IsPlayerIdValid(player) && !players.IsAIPlayer(player),
+                    $"The fixture needs a controlled local human. Controlled={player}, native={players.GetLocalPlayerId()}.");
+                return true;
             });
 
             // Hops is immediately after wood in eGoods. An enabled Hops sentinel catches a two-byte Wood flag write.

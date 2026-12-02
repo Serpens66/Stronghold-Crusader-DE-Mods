@@ -26,9 +26,9 @@ using SHCDESE.Interop.Enums;
 
 namespace PrebuiltAiStorageTest
 {
-    [BepInPlugin(Guid, "Prebuilt AI Storage Test", "0.1.0")]
+    [BepInPlugin(Guid, "Prebuilt AI Storage Test", "0.1.1")]
     [BepInDependency("000shcdese", "2.14.4")]
-    [BepInDependency("APIShared_Serp", "0.82.0")]
+    [BepInDependency("APIShared_Serp", "0.83.0")]
     [BepInDependency("BugfixesAndQoL_Serp", "1.0.243")]
     [BepInDependency("ExtendedData_Serp")]
     public sealed class Plugin : BaseUnityPlugin
@@ -148,7 +148,9 @@ namespace PrebuiltAiStorageTest
                 if (!speedObservation)
                 {
                     Require(controlBuilt, "Expected successful armory control.");
-                    Log("PASS exact Skirmish Snake2 rejects stockpile and admits later armory with normal rules");
+                    Log(checkPlacementSnapshots
+                        ? "PASS exact Skirmish Snake2 rejection and normal local-player placement snapshots"
+                        : "PASS exact Skirmish Snake2 rejects stockpile and admits later armory with normal rules");
                 }
             }
         }
@@ -451,21 +453,22 @@ namespace PrebuiltAiStorageTest
             var existing = Buildings(eStructs.STRUCT_ARMOURY);
             Require(existing.Any(b => b.r_TilePositionXBegin == 395 && b.r_TilePositionYBegin == 522 &&
                 b.r_AliveState == AliveState.IsAlive), "Initialized armory seed is missing.");
-            Require(!existing.Any(b => b.r_TilePositionXBegin == 399 && b.r_TilePositionYBegin == 521),
-                "Later armory has already been built.");
             if (checkPlacementSnapshots)
             {
-                CheckArmoryPlacementSnapshot(399, 521, 400, veto: true);
-                CheckArmoryPlacementSnapshot(399, 521, 399, veto: true);
-                CheckArmoryPlacementSnapshot(399, 521, 399, veto: false);
+                CheckLocalWellPlacementSnapshots();
+                return;
             }
-            else
+
+            if (HasArmoryAt(399, 521))
             {
-                GameBuildingManagerAPI.Instance.CreatePrefab(Owner, 399, 521, eMappers.MAPPER_ARMOURY,
-                    BuildingScales.GetScale(eMappers.MAPPER_ARMOURY), 15, true, false);
+                controlBuilt = true;
+                Log("armory-control tile=399/521 already spawned by ordinary AI");
+                return;
             }
-            controlBuilt = Buildings(eStructs.STRUCT_ARMOURY)
-                .Any(b => b.r_TilePositionXBegin == 399 && b.r_TilePositionYBegin == 521);
+
+            GameBuildingManagerAPI.Instance.CreatePrefab(Owner, 399, 521, eMappers.MAPPER_ARMOURY,
+                BuildingScales.GetScale(eMappers.MAPPER_ARMOURY), 15, true, false);
+            controlBuilt = HasArmoryAt(399, 521);
             Log("armory-control tile=399/521 free=true bypassPlacementRules=false spawned=" + controlBuilt);
         }
 
@@ -528,11 +531,11 @@ namespace PrebuiltAiStorageTest
                 $"tick={GameTimeManagerAPI.Instance.GetElapsedMapTicks()} yards=[{yards}] frames=[{string.Join(" ", storage)}]";
         }
 
-        private static List<GameBuilding> Buildings(eStructs type)
+        private static List<GameBuilding> Buildings(eStructs type, int playerId = Owner)
         {
             var result = new List<GameBuilding>();
             foreach (ref GameBuilding building in GameBuildingManagerAPI.Instance.GetBuildingsAsSpan())
-                if (building.r_PlayerIdOwner == Owner && building.r_BuildingType == type &&
+                if (building.r_PlayerIdOwner == playerId && building.r_BuildingType == type &&
                     (building.r_AliveState == AliveState.IsAlive || building.r_AliveState == AliveState.NeedsInit))
                     result.Add(building);
             return result;

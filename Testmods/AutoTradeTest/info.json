@@ -9,5 +9,11 @@
     { "GUID": "APIShared_Serp", "MinimumVersion": "0.81.0" }
   ],
   "Manifest": 1,
-  "NetworkMode": 1
+  "NetworkMode": 1,
+  "SerpChangelog": [
+    {
+      "Version": "0.1.0",
+      "Changes": ["Add a singleplayer check for the player-specific AutoTrade setter in Script Extender 2.15."]
+    }
+  ]
 }

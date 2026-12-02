@@ -1,0 +1,11 @@
+{
+  "enabled": true,
+  "series": "SP-SE215-editor-height-brush",
+  "role": "sp",
+  "steps": [
+    { "id": "menu", "do": "WaitMainMenu", "timeoutMs": 180000, "stopOnFail": true, "allowErrors": true },
+    { "id": "editor", "do": "Editor.Start", "timeoutMs": 120000, "stopOnFail": true },
+    { "id": "height-brush", "do": "Editor.VerifyHeightBrush", "timeoutMs": 30000, "stopOnFail": true },
+    { "id": "quit", "do": "QuitToMenu", "timeoutMs": 60000 }
+  ]
+}

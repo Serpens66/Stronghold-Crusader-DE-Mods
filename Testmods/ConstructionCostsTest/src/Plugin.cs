@@ -6,7 +6,7 @@ using BepInEx.Logging;
 
 namespace ConstructionCostsTest
 {
-    [BepInPlugin(Guid, "Construction Costs Test", "0.1.1")]
+    [BepInPlugin(Guid, "Construction Costs Test", "0.1.2")]
     [BepInDependency("000shcdese", "2.14.3")]
     [BepInDependency("APIShared_Serp", "0.81.0")]
     [BepInDependency("BuildingCosts_Serp", "1.0.123")]

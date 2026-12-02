@@ -11,62 +11,12 @@
    "allowErrors": true
   },
   {
-   "id": "skirmish",
-   "do": "Skirmish.Open",
-   "timeoutMs": 30000,
-   "stopOnFail": true
-  },
-  {
-   "id": "hub",
-   "do": "InvokeCommand",
-   "args": [
-    "SHCDESE.BepInEx.Bootstrap.Plugin::ModSettingsHubViewModel.ToggleWindowCommand"
-   ],
-   "stopOnFail": true
-  },
-  {
-   "id": "tab",
-   "do": "ModSettings.SelectTab",
-   "args": [
-    "Pathfinding_Serp"
-   ],
-   "stopOnFail": true
-  },
-  {
    "id": "pathfinding-defaults",
    "do": "InvokeCommand",
    "args": [
     "Pathfinding.PathfindingPlugin::processRoot.Settings.ResetToDefaultCommand"
    ],
    "stopOnFail": true
-  },
-  {
-   "id": "wait-page",
-   "do": "Wait",
-   "args": [
-    "2500"
-   ]
-  },
-  {
-   "id": "shot-page",
-   "do": "Screenshot",
-   "args": [
-    "pathfinding-settings"
-   ]
-  },
-  {
-   "id": "hub-close",
-   "do": "InvokeCommand",
-   "args": [
-    "SHCDESE.BepInEx.Bootstrap.Plugin::ModSettingsHubViewModel.ToggleWindowCommand"
-   ],
-   "allowErrors": true
-  },
-  {
-   "id": "menu2",
-   "do": "QuitToMenu",
-   "timeoutMs": 30000,
-   "allowErrors": true
   },
   {
    "id": "load",
@@ -327,6 +277,50 @@
    "id": "quit3",
    "do": "QuitToMenu",
    "timeoutMs": 90000,
+   "allowErrors": true
+  },
+  {
+   "id": "skirmish",
+   "do": "Skirmish.Open",
+   "timeoutMs": 30000,
+   "stopOnFail": true
+  },
+  {
+   "id": "hub",
+   "do": "InvokeCommand",
+   "args": [
+    "SHCDESE.BepInEx.Bootstrap.Plugin::ModSettingsHubViewModel.ToggleWindowCommand"
+   ],
+   "stopOnFail": true
+  },
+  {
+   "id": "tab",
+   "do": "ModSettings.SelectTab",
+   "args": [
+    "Pathfinding_Serp"
+   ],
+   "stopOnFail": true
+  },
+  {
+   "id": "wait-page",
+   "do": "Wait",
+   "args": [
+    "2500"
+   ]
+  },
+  {
+   "id": "shot-page",
+   "do": "Screenshot",
+   "args": [
+    "pathfinding-settings"
+   ]
+  },
+  {
+   "id": "hub-close",
+   "do": "InvokeCommand",
+   "args": [
+    "SHCDESE.BepInEx.Bootstrap.Plugin::ModSettingsHubViewModel.ToggleWindowCommand"
+   ],
    "allowErrors": true
   }
  ]

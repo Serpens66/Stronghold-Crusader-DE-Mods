@@ -82,12 +82,20 @@ namespace UiAcceptance
         {
             string mode = step.Arg(0, "retain");
             Runner.Require(mode == "retain" || mode == "pool", "expected the retain or pool interpolation mode");
+            bool useVanillaSprite = step.Arg(1, "skin") == "vanilla";
+            if (useVanillaSprite)
+            {
+                session = UiAcceptancePlugin.LastContext?.SessionId ?? 0;
+                Runner.Require(session > 0 && !UiAcceptancePlugin.LastContext.IsEditor &&
+                    !UiAcceptancePlugin.LastContext.Mode.IsRealMultiplayer, "expected a local running gameplay session");
+                CreateFixture();
+            }
             Runner.Require(session == UiAcceptancePlugin.LastContext?.SessionId, "the sprite fixture is no longer active");
             GamePlayerManagerAPI.Instance.SetScreenCenterToTilePosition(new TilePosition(towerX, towerY));
             Chimp chimp = null;
             yield return new Until("visible fixture swordsman", () => (chimp = ReadUnit(swordsmanId)) != null &&
                 chimp.sprRenderer != null && chimp.sprRenderer.enabled && chimp.sprRenderer.gameObject.activeInHierarchy &&
-                IsSkinSprite(chimp.sprRenderer.sprite));
+                (useVanillaSprite ? chimp.sprRenderer.sprite != null : IsSkinSprite(chimp.sprRenderer.sprite)));
 
             int firstFrame = -1;
             UnitUnityVisualInterpolateEventArgs first = null;
