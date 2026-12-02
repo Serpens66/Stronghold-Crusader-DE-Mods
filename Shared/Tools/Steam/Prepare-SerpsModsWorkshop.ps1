@@ -2,6 +2,8 @@
 param([Parameter(Mandatory)][string]$HostPackage, [Parameter(Mandatory)][string]$OutputDirectory, [Parameter(Mandatory)][string]$Packager,
     [Parameter(Mandatory)][string]$APISharedVersion, [Parameter(Mandatory)][string]$APISharedWorkshopId, [object[]]$LegacyReleases=@())
 $ErrorActionPreference='Stop'
+. (Join-Path $PSScriptRoot 'ApiSharedSdkPolicy.ps1')
+Assert-SerpsWorkshopSdk $APISharedVersion
 $workspace=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../..'))
 . (Join-Path $PSScriptRoot 'WorkshopWorkflow.Common.ps1')
 Initialize-WorkshopBootstrapEnvironment $workspace
@@ -35,8 +37,10 @@ Set-ApiBootstrapMapPayload -MapPath $map -Stage $bootstrapStage
 Assert-ApiWorkshopMap -MapPath $map -Stage $bootstrapStage
 $plugins=Join-Path $OutputDirectory 'Payload/BepInEx/plugins'
 [void][IO.Directory]::CreateDirectory($plugins)
+Assert-ApiWorkshopUnlinkedTree $HostPackage
 Copy-Item -LiteralPath $HostPackage -Destination (Join-Path $plugins 'SerpsMods_Serp') -Recurse
 if (Test-Path -LiteralPath (Join-Path $plugins 'SerpsMods_Serp/Infrastructure/APIShared_Serp')) { throw 'Payload must not embed APIShared.' }
+$layout=Set-SerpsWorkshopSourceLayout (Join-Path $plugins 'SerpsMods_Serp')
 $dependency=[ordered]@{Guid='APIShared_Serp';MinimumVersion=$APISharedVersion;MaximumVersion='';WorkshopId=$APISharedWorkshopId}
-$manifest=& (Join-Path $apiRoot 'tools/Prepare-WorkshopPackage.ps1') -Directory $OutputDirectory -PackageId 'SerpsMods_Serp' -Version $info.Version -MinimumAPISharedVersion $APISharedVersion -MinimumScriptExtenderVersion $info.MinimumScriptExtenderVersion -BootstrapMap 'SerpsMods.map' -BootstrapGuid $bootstrapGuid -BootstrapVersion $info.Version -BootstrapFolder ('BepInEx/plugins/'+$bootstrapGuid) -Dependencies @($dependency) -LegacyReleases $LegacyReleases
-return [pscustomobject]@{Directory=$OutputDirectory;MapPath=$map;Manifest=$manifest;BootstrapGuid=$bootstrapGuid;BootstrapVersion=[string]$info.Version}
+$manifest=& (Join-Path $apiRoot 'tools/Prepare-WorkshopPackage.ps1') -Directory $OutputDirectory -PackageId 'SerpsMods_Serp' -Version $info.Version -MinimumAPISharedVersion $APISharedVersion -MinimumScriptExtenderVersion $info.MinimumScriptExtenderVersion -BootstrapMap 'SerpsMods.map' -BootstrapGuid $bootstrapGuid -BootstrapVersion $info.Version -BootstrapFolder ('BepInEx/plugins/'+$bootstrapGuid) -Dependencies @($dependency) -LegacyReleases $LegacyReleases -NestedRootMigrations @($layout.Migrations)
+return [pscustomobject]@{Directory=$OutputDirectory;MapPath=$map;Manifest=$manifest;BootstrapGuid=$bootstrapGuid;BootstrapVersion=[string]$info.Version;PackRecords=@($layout.PackRecords)}

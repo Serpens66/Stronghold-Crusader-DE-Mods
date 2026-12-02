@@ -53,5 +53,7 @@ try {
     Assert-ApiSharedMinimumVersion '0.12.3' '0.12.3';$checks++
     Assert-ApiSharedMinimumVersion '1.4.0' '0.12.3';$checks++
     Reject {Assert-ApiSharedMinimumVersion '0.9.2' '0.12.3'}
+    Reject {Assert-SerpsWorkshopSdk '0.83.0'}
+    Assert-SerpsWorkshopSdk '0.84.0';$checks++
     Write-Host "PASS: $checks version-independent SDK, hash identity and mode checks."
 } finally {$env:SHCDE_WORKSHOP_TEST=$savedTest;$env:SHCDE_API_SHARED_MAIN_SELECTION=$savedSelection}

@@ -55,7 +55,11 @@ function New-Contents([string]$Path,$Target,[string]$Version,[switch]$Legacy){
         $relative='BepInEx/plugins/SerpsMods_Serp/Example.dll'
         $payload=Join-Path $Path ('Payload/'+$relative);Put $payload ('synthetic payload '+$Version)
         [void][IO.Directory]::CreateDirectory((Join-Path $Path 'Payload/BepInEx/plugins/SerpsMods_Serp/Examples/BundledMission'))
-        Write-SteamWorkshopJson (Join-Path $Path 'apishared-workshop.json') ([ordered]@{SchemaVersion=1;PackageId=$Target.Guid;Version=$Version;Roots=@('BepInEx/plugins/SerpsMods_Serp');Bootstrap=@{Guid=$guid;MapFile=$map;Version=$Version};Files=@(@{Path=$relative;Size=(Get-Item -LiteralPath $payload).Length;Sha256=(Get-WorkshopFileHash $payload)})})
+        $childRelative='BepInEx/plugins/Child_Serp/info.json'
+        $childPayload=Join-Path $Path ('Payload/'+$childRelative);Put $childPayload ('synthetic child '+$Version)
+        $fileRecords=@(@{Path=$relative;Size=(Get-Item -LiteralPath $payload).Length;Sha256=(Get-WorkshopFileHash $payload)},
+            @{Path=$childRelative;Size=(Get-Item -LiteralPath $childPayload).Length;Sha256=(Get-WorkshopFileHash $childPayload)})
+        Write-SteamWorkshopJson (Join-Path $Path 'apishared-workshop.json') ([ordered]@{SchemaVersion=1;PackageId=$Target.Guid;Version=$Version;Roots=@('BepInEx/plugins/SerpsMods_Serp','BepInEx/plugins/Child_Serp');Bootstrap=@{Guid=$guid;MapFile=$map;Version=$Version};Files=$fileRecords})
     }
 }
 function Proof($Case,[string]$Version='1.0.1'){

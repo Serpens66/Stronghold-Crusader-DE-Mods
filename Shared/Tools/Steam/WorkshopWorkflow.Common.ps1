@@ -108,18 +108,108 @@ function Publish-WorkshopFolder([string]$Source,[string]$Destination,[string]$Wo
     try{Move-Item -LiteralPath $candidate -Destination $full}catch{if(Test-Path -LiteralPath $backup){Move-Item -LiteralPath $backup -Destination $full};throw}
 }
 function Assert-WorkshopContentZip([string]$ZipPath){
+    Add-Type -AssemblyName System.IO.Compression
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $zip=[IO.Compression.ZipFile]::OpenRead($ZipPath);$seen=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     try{foreach($entry in $zip.Entries){
         $name=$entry.FullName.Replace('\','/').TrimEnd('/')
         if(-not $name -or $name.Contains('\') -or $name.StartsWith('/') -or $name.Contains(':') -or @($name.Split('/')|Where-Object {$_ -in @('','.', '..') -or $_ -match '[. ]$|[\x00-\x1f<>"|?*]|^(?i:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\.|$)'}).Count -or -not $seen.Add($name) -or ((($entry.ExternalAttributes -shr 16)-band 0xF000)-eq 0xA000)){throw 'Unsafe or duplicate Workshop ZIP entry.'}
-        if($name -notin @('SerpsMods.map','apishared-workshop.json','preview.png','Payload','Payload/BepInEx','Payload/BepInEx/plugins','Payload/BepInEx/plugins/SerpsMods_Serp') -and -not $name.StartsWith('Payload/BepInEx/plugins/SerpsMods_Serp/',[StringComparison]::Ordinal)){throw "Unexpected Workshop ZIP entry: $name"}
-        if($name -match '/(?i:config|LobbyModSettings|APIShared_Serp|000shcdese)(/|$)'){throw 'Protected/settings target in Workshop ZIP.'}
+        if($name -cnotin @('SerpsMods.map','apishared-workshop.json','preview.png','Payload','Payload/BepInEx','Payload/BepInEx/plugins') -and -not (Test-SerpsWorkshopPayloadPath $name)){throw "Unexpected or protected Workshop ZIP entry: $name"}
+        if($name.StartsWith('Payload',[StringComparison]::Ordinal) -and $name.Split('/').Length -lt 5 -and -not $entry.FullName.Replace('\','/').EndsWith('/')){throw "Not a Workshop directory: $name"}
     }
     $files=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     foreach($entry in $zip.Entries){if(-not $entry.FullName.EndsWith('/')){[void]$files.Add($entry.FullName.Replace('\','/'))}}
     foreach($entry in $zip.Entries){$parent=$entry.FullName.Replace('\','/').TrimEnd('/');while($parent.Contains('/')){$parent=$parent.Substring(0,$parent.LastIndexOf('/'));if($files.Contains($parent)){throw 'File/directory overlap in Workshop ZIP.'}}}
     }finally{$zip.Dispose()}
+}
+function Get-VerifiedHistoricalSerpsWorkshopFiles([string]$ZipPath,$Upload) {
+    Assert-WorkshopContentZip $ZipPath
+    $files = [Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
+    $zip = [IO.Compression.ZipFile]::OpenRead($ZipPath)
+    try {
+        foreach ($entry in $zip.Entries) {
+            $path = $entry.FullName.Replace('\','/')
+            if ($path.EndsWith('/') -or $path -ceq 'preview.png') { continue }
+            $stream = $entry.Open()
+            $sha = [Security.Cryptography.SHA256]::Create()
+            try { $hash = [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-','').ToLowerInvariant() }
+            finally { $sha.Dispose(); $stream.Dispose() }
+            # The Workshop publisher orders Windows filesystem paths before rendering slash-separated rows.
+            $files.Add($path.Replace('/','\'), [ordered]@{Path=$path;Size=$entry.Length;Sha256=$hash})
+        }
+    } finally { $zip.Dispose() }
+    if (-not $files.ContainsKey('SerpsMods.map') -or $files['SerpsMods.map'].Sha256 -cne $Upload.MapSha256 -or
+        -not $files.ContainsKey('apishared-workshop.json')) { throw 'Historical Workshop ZIP map or payload declaration does not match the confirmed upload.' }
+    $paths = [string[]]@($files.Keys)
+    [Array]::Sort($paths,[StringComparer]::Ordinal)
+    $rows = @(foreach ($path in $paths) { $files[$path].Path + ':' + $files[$path].Sha256 })
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { $fingerprint = [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($rows -join "`n"))).Replace('-','').ToLowerInvariant() }
+    finally { $sha.Dispose() }
+    if ($fingerprint -cne $Upload.ContentFingerprint) { throw 'Historical Workshop ZIP content differs from the confirmed upload fingerprint.' }
+    foreach ($path in $paths) {
+        $file = $files[$path]
+        if ($file.Path.StartsWith('Payload/BepInEx/plugins/SerpsMods_Serp/',[StringComparison]::Ordinal)) {
+            [ordered]@{Path=$file.Path.Substring('Payload/'.Length);Size=$file.Size;Sha256=$file.Sha256}
+        }
+    }
+}
+function Test-SerpsWorkshopPayloadPath([string]$Relative) {
+    return $Relative -cmatch '^Payload/BepInEx/plugins/[A-Za-z0-9_-][A-Za-z0-9._-]*(?:/|$)' -and
+        $Relative -notmatch '/(config|LobbyModSettings|APIShared_Serp|000shcdese|SerpsModsWorkshopBootstrap_Serp)(/|$)'
+}
+
+# Translate only the pack's own records and legacy keep entries, on the copied staging tree.
+function Set-SerpsWorkshopSourceLayout([string]$HostDirectory) {
+    Assert-ApiWorkshopUnlinkedTree $HostDirectory
+    $infoPath = Join-Path $HostDirectory 'info.json'
+    $info = [IO.File]::ReadAllText($infoPath) | ConvertFrom-Json
+    $pack = [IO.File]::ReadAllText((Join-Path $HostDirectory 'serps-modpack.json')) | ConvertFrom-Json
+    if ($info.GUID -cne 'SerpsMods_Serp' -or $pack.PackGuid -cne $info.GUID -or $pack.SchemaVersion -ne 3) {
+        throw 'Expected a Serps Mods schema 3 staging manifest.'
+    }
+
+    $hostKeepPath = Join-Path $HostDirectory 'apishared-keep.txt'
+    $hostKeep = [IO.File]::ReadAllLines($hostKeepPath)
+    $paths = [Collections.Generic.List[string]]::new()
+    $migrations = [Collections.Generic.List[object]]::new()
+    $guids = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($record in $pack.Mods) {
+        $guid = [string]$record.Guid
+        if ($record.State -cnotin @('Active','Retired') -or $guid -cnotmatch '^[A-Za-z0-9_-][A-Za-z0-9._-]*(?<!\.)$' -or
+            $record.RelativePath -cne $guid -or $guid -ieq $info.GUID -or -not $guids.Add($guid)) {
+            throw "Invalid staged Serps Mods child record: $guid"
+        }
+        $relative = 'Mods/' + $guid
+        $child = Join-Path $HostDirectory $relative
+        if (-not [IO.File]::Exists((Join-Path $child 'info.json'))) { throw "Missing child manifest: $relative" }
+        if ([IO.File]::Exists((Join-Path $child "Override/Assets/GUI/Sprites/$guid.png"))) {
+            throw "The collection uses a single host icon. Remove or rename the child mod icon in the pack staging: $guid"
+        }
+        $paths.Add($relative)
+        $migrations.Add([ordered]@{Source='BepInEx/plugins/'+$info.GUID+'/'+$relative;Target='BepInEx/plugins/'+$guid})
+        $legacyEntries = @($hostKeep | Where-Object { $_.StartsWith($relative+'/',[StringComparison]::OrdinalIgnoreCase) } |
+            ForEach-Object { $_.Substring($relative.Length+1) })
+        if ($legacyEntries.Count) {
+            $childKeep = Join-Path $child 'apishared-keep.txt'
+            $existing = if ([IO.File]::Exists($childKeep)) { [IO.File]::ReadAllLines($childKeep) }
+            $lines = @(@($existing) + $legacyEntries | Where-Object { $null -ne $_ } | Select-Object -Unique)
+            [IO.File]::WriteAllText($childKeep, ($lines -join "`r`n")+"`r`n", [Text.UTF8Encoding]::new($false))
+        }
+        $record.Files = @(Get-WorkshopRecords $child)
+    }
+    $hostLines = @($hostKeep | Where-Object { -not $_.StartsWith('Mods/',[StringComparison]::OrdinalIgnoreCase) })
+    [IO.File]::WriteAllText($hostKeepPath, ($hostLines -join "`r`n")+"`r`n", [Text.UTF8Encoding]::new($false))
+    $info | Add-Member -NotePropertyName APISharedExtractMods -NotePropertyValue $paths.ToArray()
+    Write-SteamWorkshopJson $infoPath $info
+    Write-SteamWorkshopJson (Join-Path $HostDirectory 'serps-modpack.json') $pack
+    $provenancePath = Join-Path $HostDirectory 'Provenance/pack-inputs.json'
+    if ([IO.File]::Exists($provenancePath)) {
+        $provenance = [IO.File]::ReadAllText($provenancePath) | ConvertFrom-Json
+        $provenance.Mods = @($pack.Mods)
+        Write-SteamWorkshopJson $provenancePath $provenance
+    }
+    return [pscustomobject]@{Migrations=$migrations.ToArray();PackRecords=@($pack.Mods)}
 }
 function Assert-PreparedWorkshopFolder([string]$Directory,[string]$Version,[string]$PackageId){
     $root=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../..'))

@@ -5,6 +5,10 @@ function Assert-ApiSharedMinimumVersion([string]$Version, [string]$MinimumVersio
     }
     if ([version]$Version -lt [version]$MinimumVersion) { throw "APIShared $Version is below required minimum $MinimumVersion." }
 }
+function Assert-SerpsWorkshopSdk([string]$Version) {
+    # This is the first installer version with journaled moves across plugin roots.
+    Assert-ApiSharedMinimumVersion $Version '0.84.0'
+}
 function Get-ModpackApiSharedIdentity($Provenance, [bool]$Test = $false) {
     $records = @($Provenance.Infrastructure | Where-Object { $_.Guid -ceq 'APIShared_Serp' })
     if ($records.Count -ne 1) { throw 'Exactly one APIShared infrastructure record is required.' }

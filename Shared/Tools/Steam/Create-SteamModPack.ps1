@@ -23,8 +23,10 @@ $previousApiSharedTestMode = $env:SHCDE_WORKSHOP_TEST
 . (Join-Path $PSScriptRoot 'ApiSharedSdkPolicy.ps1')
 $mainWorkspace=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../..'))
 if(-not $env:SHCDE_API_SHARED_MAIN_SELECTION){$env:SHCDE_API_SHARED_MAIN_SELECTION=Resolve-ApiMainSelection $mainWorkspace -RequireExisting:$Validate}
-if(-not $Validate){Ensure-ApiMainBuild $mainWorkspace;Ensure-ApiMainConsumerSource $mainWorkspace}
 $script:ApiMainRoot=Get-WorkshopApiRoot $mainWorkspace
+$apiLayoutInfo = [IO.File]::ReadAllText((Join-Path $script:ApiMainRoot 'info.json')) | ConvertFrom-Json
+Assert-SerpsWorkshopSdk ([string]$apiLayoutInfo.Version)
+if(-not $Validate){Ensure-ApiMainBuild $mainWorkspace;Ensure-ApiMainConsumerSource $mainWorkspace}
 $previousGameDirectory = $env:SHCDE_GAME_DIR
 $previousExtenderDirectory = $env:SHCDESE_EXTENDER_DIR
 $previousMsBuild = $env:SHCDE_MSBUILD
@@ -896,22 +898,6 @@ function Invoke-ModRelease {
     $Mod.LatestUrl = "https://github.com/$($script:Repository)/releases/tag/$([Uri]::EscapeDataString($Mod.LatestTag))"
 }
 
-function Get-LegacyApiSharedFiles {
-    param($History)
-    $prefix = "BepInEx/plugins/$PackGuid/Infrastructure/APIShared_Serp/"
-    $known = [Collections.Generic.Dictionary[string,object]]::new([StringComparer]::OrdinalIgnoreCase)
-    foreach ($upload in @($History.Uploads)) {
-        $map = Get-HistoryMapPath -Upload $upload
-        foreach ($file in @(Get-MapFileRecords -MapPath $map -SourcePack "SerpsMods/v$($upload.PackVersion)")) {
-            if (-not ([string]$file.Path).StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) { continue }
-            $relative = ([string]$file.Path).Substring("BepInEx/plugins/$PackGuid/".Length)
-            if ($relative -match '(?i)(^|/)(LobbyModSettings|config)/') { Fail-Pack 11 'Historical APIShared inventory contains settings.' }
-            $known["$relative|$($file.Sha256)"] = [ordered]@{ Path = $relative; Sha256 = $file.Sha256 }
-        }
-    }
-    return @($known.Values | Sort-Object { $_.Path }, { $_.Sha256 })
-}
-
 function Get-NextPatchVersion {
     param([string]$Version)
     $value = [version]$Version
@@ -921,7 +907,7 @@ function Get-NextPatchVersion {
 function Get-HostContentSignature {
     param([object[]]$Mods, [object[]]$RetiredMods = @(), [AllowNull()]$Infrastructure, [object[]]$HistoricalUploads = @())
     $lines = [Collections.Generic.List[string]]::new()
-    $lines.Add('FORMAT|APISHARED-WORKSHOP-1')
+    $lines.Add('FORMAT|APISHARED-WORKSHOP-2')
     $lines.Add("WORKSHOP|$ApiSharedWorkshopItemId")
     foreach ($upload in @($HistoricalUploads | Where-Object { $_.PSObject.Properties.Name -notcontains 'Format' -or $_.Format -eq 'Map' } | Sort-Object PackVersion)) { $lines.Add("HISTORY|$($upload.PackVersion)|$($upload.MapSha256)") }
     foreach ($mod in @($Mods | Sort-Object PluginGuid)) { $lines.Add("MOD|$($mod.PluginGuid)|$($mod.TargetVersion)|$($mod.Package.Sha256)") }
@@ -940,7 +926,7 @@ function Get-HostContentSignature {
         try { $lines.Add("FILE|$relative|" + ([BitConverter]::ToString($fileSha.ComputeHash($bytes)).Replace('-','').ToLowerInvariant())) }
         finally { $fileSha.Dispose() }
     }
-    foreach ($relative in @('Shared/Tools/Steam/Prepare-SerpsModsWorkshop.ps1','APIShared/tools/Prepare-WorkshopPackage.ps1','APIShared/tools/New-WorkshopBootstrap.ps1','APIShared/tools/WorkshopPackage.ps1')) {
+    foreach ($relative in @('Shared/Tools/Steam/Prepare-SerpsModsWorkshop.ps1','Shared/Tools/Steam/WorkshopWorkflow.Common.ps1','APIShared/tools/Prepare-WorkshopPackage.ps1','APIShared/tools/New-WorkshopBootstrap.ps1','APIShared/tools/WorkshopPackage.ps1')) {
         $packagerInput=if($relative.StartsWith('APIShared/')){Join-Path $script:ApiMainRoot $relative.Substring(10)}else{Join-Path $script:Root $relative}
         $lines.Add("PACKAGER|$relative|"+(Get-Sha256 $packagerInput))
     }
@@ -1682,7 +1668,6 @@ try {
     }
     $previousPack = Get-PackReleaseState -Releases $script:ReleaseList
     $historicalSteamFiles = Get-HistoricalSteamFileIndex -History $uploadHistory -PackGuid $PackGuid
-    $legacyApiSharedFiles = @(Get-LegacyApiSharedFiles -History $uploadHistory)
     . (Join-Path $script:ApiMainRoot 'tools/WorkshopMigration.ps1')
     $verifiedMigrationMaps = @($uploadHistory.Uploads | Where-Object { $_.PSObject.Properties.Name -notcontains 'Format' -or $_.Format -eq 'Map' } | ForEach-Object { Get-HistoryMapPath -Upload $_ })
     Assert-ApiWorkshopMigrationVersion -Version $apiSharedInfrastructure.Version -LegacyMapPaths $verifiedMigrationMaps -HostGuid $PackGuid
@@ -1710,6 +1695,26 @@ try {
         Write-Host "Log: $($script:LogPath)"
         exit 0
     }
+
+    $legacyReleases=@(foreach ($upload in $uploadHistory.Uploads) {
+        if ($upload.PSObject.Properties['Format'] -and $upload.Format -ceq 'Loose') {
+            $historyVersion=[string]$upload.PackVersion
+            $historyCache=Join-Path $script:OutputRoot "cache/history/v$historyVersion"
+            $historyZip=Get-CachedSteamReleaseAsset $historyCache "SerpsMods-Workshop-v$historyVersion.zip" "SerpsMods/v$historyVersion" $script:Repository {
+                param($path)
+                try { $null=Get-VerifiedHistoricalSerpsWorkshopFiles $path $upload; return $true } catch { return $false }
+            }
+            $legacyFiles=@(Get-VerifiedHistoricalSerpsWorkshopFiles $historyZip $upload)
+            if (-not @($legacyFiles | Where-Object { $_.Path.StartsWith("BepInEx/plugins/$PackGuid/Mods/",[StringComparison]::Ordinal) }).Count) { continue }
+        } else {
+            $historyMap=Get-HistoryMapPath -Upload $upload
+            $legacyFiles=@(Get-MapFileRecords -MapPath $historyMap -SourcePack ('SerpsMods/v'+$upload.PackVersion) | Where-Object {
+                $_.Path.StartsWith("BepInEx/plugins/$PackGuid/",[StringComparison]::Ordinal) -and $_.Path -notmatch '/(config|LobbyModSettings)/'
+            } | ForEach-Object { [ordered]@{Path=$_.Path;Size=$_.Size;Sha256=$_.Sha256} })
+        }
+        if ($legacyFiles.Count) { [ordered]@{Version=[string]$upload.PackVersion;Files=$legacyFiles} }
+    })
+    Write-RunLog "Migration inventories contain $($legacyReleases.Count) verified old releases; unknown/modified obsolete files will remain untouched." 'OK'
 
     $word=if($TestMode){'TESTPAKET'}else{'VEROEFFENTLICHEN'}
     $confirmation = Read-Host "Type $word to apply reviewed source changes, commit/push and create required releases"
@@ -1862,7 +1867,7 @@ try {
             Fail-Pack 8 "Steam consumer $($mod.Name) is not thin: $(@($privateRuntimeCopies.Name) -join ', ')"
         }
         $packRecords += [ordered]@{
-            Name = [string]$mod.Manifest.Name; Guid = $mod.PluginGuid; Version = $mod.TargetVersion; State = 'Active'; RelativePath = $childRelative
+            Name = [string]$mod.Manifest.Name; Guid = $mod.PluginGuid; Version = $mod.TargetVersion; State = 'Active'; RelativePath = $mod.PluginGuid
             ReleaseUrl = $mod.LatestUrl; ReleaseTag = "$($mod.Name)/v$($mod.TargetVersion)"; SourceCommit = [string]$mod.Package.Provenance.Commit
             PackageSha256 = $mod.Package.Sha256; ExpectedSoftDependency = $PackGuid; Files = @(Get-FileRecords $childStage)
         }
@@ -1874,13 +1879,13 @@ try {
         try { [void](Assert-ScriptExtenderXamlPatchContract -Directory $childStage) }
         catch { Fail-Pack 8 "Staged retired mod $($mod.Name) violates the XAML patch contract: $($_.Exception.Message)" }
         $packRecords += [ordered]@{
-            Name = $mod.Name; Guid = $mod.Guid; Version = $mod.Version; State = 'Retired'; RelativePath = $childRelative
+            Name = $mod.Name; Guid = $mod.Guid; Version = $mod.Version; State = 'Retired'; RelativePath = $mod.Guid
             ReleaseUrl = $mod.ReleaseUrl; ReleaseTag = $mod.ReleaseTag; SourceCommit = $mod.SourceCommit
             PackageSha256 = $mod.PackageSha256; ExpectedSoftDependency = $PackGuid; Files = @(Get-FileRecords $childStage)
         }
     }
     $historicalReplacements = @()
-    $manifest = [ordered]@{ SchemaVersion = 2; PackGuid = $PackGuid; PackVersion = $packVersion; HostVersion = $packVersion; CreatedUtc = [DateTime]::UtcNow.ToString('o'); RepositoryCommit = $commit; Infrastructure = $infrastructureRecords; Mods = $packRecords; HistoricalReplacements = $historicalReplacements }
+    $manifest = [ordered]@{ SchemaVersion = 3; PackGuid = $PackGuid; PackVersion = $packVersion; HostVersion = $packVersion; CreatedUtc = [DateTime]::UtcNow.ToString('o'); RepositoryCommit = $commit; Infrastructure = $infrastructureRecords; Mods = $packRecords; HistoricalReplacements = $historicalReplacements }
     Write-JsonCrLf -Path (Join-Path $hostStage 'serps-modpack.json') -Value $manifest
     $inputProvenanceDir = Join-Path $hostStage 'Provenance'
     [void](New-Item -ItemType Directory -Path $inputProvenanceDir -Force)
@@ -1890,26 +1895,6 @@ try {
     Copy-Item -LiteralPath (Join-Path $hostDir 'info.json') -Destination (Join-Path $stage 'info.json')
     Copy-Item -LiteralPath $PreviewPath -Destination (Join-Path $stage 'preview.png')
 
-    $historicalReplacements = @()
-
-    foreach ($record in $packRecords) {
-        $record['Files'] = @(Get-FileRecords (Join-Path $hostStage ([string]$record.RelativePath)))
-    }
-    $manifest['HistoricalReplacements'] = $historicalReplacements
-    Write-JsonCrLf -Path (Join-Path $hostStage 'serps-modpack.json') -Value $manifest
-    Write-JsonCrLf -Path (Join-Path $inputProvenanceDir 'pack-inputs.json') -Value ([ordered]@{
-        SchemaVersion = 2; PackGuid = $PackGuid; PackVersion = $packVersion; Commit = $commit; ContentSignature = $contentSignature; Infrastructure = $infrastructureRecords; Mods = $packRecords; HistoricalReplacements = $historicalReplacements
-    })
-    $legacyReleases=@(foreach ($upload in @($uploadHistory.Uploads | Where-Object { $_.PSObject.Properties.Name -notcontains 'Format' -or $_.Format -eq 'Map' })) {
-        $historyMap=Get-HistoryMapPath -Upload $upload
-        $legacyFiles=@(Get-MapFileRecords -MapPath $historyMap -SourcePack ('SerpsMods/v'+$upload.PackVersion) | Where-Object {
-            $_.Path.StartsWith("BepInEx/plugins/$PackGuid/",[StringComparison]::Ordinal) -and $_.Path -notmatch '/(config|LobbyModSettings)/'
-        } | ForEach-Object { [ordered]@{Path=$_.Path;Size=$_.Size;Sha256=$_.Sha256} })
-        if ($legacyFiles.Count) { [ordered]@{Version=[string]$upload.PackVersion;Files=$legacyFiles} }
-    })
-    Write-RunLog "Migration inventories contain $($legacyReleases.Count) verified old releases; unknown/modified obsolete files will remain untouched." 'OK'
-
-    $null = New-ApiWorkshopInventory -Directory $hostStage -LegacyFiles $legacyApiSharedFiles
     $privateApiCopies = @(Get-ChildItem -LiteralPath $hostStage -Recurse -File -Filter 'APIShared.dll')
     if ($privateApiCopies.Count -ne 0 -or (Test-Path -LiteralPath (Join-Path $hostStage 'Infrastructure\APIShared_Serp'))) { Fail-Pack 8 'The modpack must not contain APIShared.' }
     $zipPath = Join-Path $runRoot "SerpsMods-v$packVersion.zip"
@@ -1918,11 +1903,11 @@ try {
     # DEVDIAG builds are development-only; this gate blocks the pack.
     . (Join-Path $PSScriptRoot '../Validation/DevDiagnostics.Common.ps1')
     try { Assert-NoDevDiagnosticAssemblies -Directory $hostStage -CecilPath (Resolve-CecilLoadPath) } catch { Fail-Pack 8 $_.Exception.Message }
-    $zipPackage = New-SteamPackReleaseZip -PackageDirectory $hostStage -DestinationPath $zipPath
+    $workshop=& (Join-Path $PSScriptRoot 'Prepare-SerpsModsWorkshop.ps1') -HostPackage $hostStage -OutputDirectory (Join-Path $runRoot 'Workshop') -Packager $resolvedPackager -APISharedVersion $apiSharedInfrastructure.Version -APISharedWorkshopId $ApiSharedWorkshopItemId -LegacyReleases $legacyReleases
+    $packRecords=@($workshop.PackRecords)
+    $zipPackage = New-SteamPackReleaseZip -PackageDirectory (Join-Path $workshop.Directory 'Payload') -DestinationPath $zipPath
     $zipShaPath = "$zipPath.sha256"
     Write-Utf8CrLf -Path $zipShaPath -Text "$($zipPackage.Sha256)  $($zipPackage.File)"
-
-    $workshop=& (Join-Path $PSScriptRoot 'Prepare-SerpsModsWorkshop.ps1') -HostPackage $hostStage -OutputDirectory (Join-Path $runRoot 'Workshop') -Packager $resolvedPackager -APISharedVersion $apiSharedInfrastructure.Version -APISharedWorkshopId $ApiSharedWorkshopItemId -LegacyReleases $legacyReleases
     $mapPath = $workshop.MapPath
     if (-not (Test-Path -LiteralPath $mapPath -PathType Leaf) -or (Get-Item -LiteralPath $mapPath).Length -lt 1024) { Fail-Pack 9 'Workshop packager did not produce a plausible map file.' }
     Test-MapContents -MapPath $mapPath -StageDirectory ((Join-Path $runRoot 'Workshop')+'.bootstrap-stage')
@@ -1930,6 +1915,7 @@ try {
     $workshopZipPath=Join-Path $runRoot "SerpsMods-Workshop-v$packVersion.zip"
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     [IO.Compression.ZipFile]::CreateFromDirectory($workshop.Directory,$workshopZipPath)
+    Assert-WorkshopContentZip $workshopZipPath
     $workshopZipHash=Get-Sha256 $workshopZipPath
     $mapHash = Get-Sha256 $mapPath
     $mapShaPath = Join-Path $runRoot 'SerpsMods.map.sha256'
@@ -1958,6 +1944,8 @@ try {
     $noteLines = @("# $PackName v$packVersion",'', "**APIShared must be subscribed separately / APIShared muss separat abonniert werden:** https://steamcommunity.com/sharedfiles/filedetails/?id=$ApiSharedWorkshopItemId", '', $releaseChanges, '', '## Included mods','') + @($mods | Sort-Object Name | ForEach-Object { "- $($_.Name) v$($_.TargetVersion)" }) + @(
         '',
         '## Download and verification',
+        '',
+        'For a manual ZIP installation, start with a clean mod layout and copy the BepInEx folder from Payload into the game directory. Existing Workshop subscribers should use the Workshop update so that APIShared can migrate retained player files.',
         '',
         "ZIP SHA-256: ``$($zipPackage.Sha256)``",
         "Map SHA-256: ``$mapHash``"

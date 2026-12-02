@@ -173,15 +173,30 @@ Add-Type -AssemblyName System.IO.Compression
 function MakeZip([string[]]$Names){$path=Join-Path $fixture ([guid]::NewGuid().ToString('N')+'.zip');$zip=[IO.Compression.ZipFile]::Open($path,[IO.Compression.ZipArchiveMode]::Create);try{foreach($name in $Names){[void]$zip.CreateEntry($name)}}finally{$zip.Dispose()};return $path}
 Assert-WorkshopContentZip (MakeZip @('SerpsMods.map','apishared-workshop.json','Payload/BepInEx/plugins/SerpsMods_Serp/Mods/Example.dll'));$checks++
 Assert-WorkshopContentZip (MakeZip @('SerpsMods.map','Payload\BepInEx\plugins\SerpsMods_Serp\info.json'));$checks++
+Assert-WorkshopContentZip (MakeZip @('SerpsMods.map','apishared-workshop.json','Payload/BepInEx/plugins/SerpsMods_Serp/info.json','Payload/BepInEx/plugins/Child_Serp/info.json'));$checks++
 Reject {Assert-WorkshopContentZip (MakeZip @('Payload/BepInEx/plugins/SerpsMods_Serp/info.json','Payload\BepInEx\plugins\SerpsMods_Serp\info.json'))}
-foreach($names in @(@('../escape'),@('SerpsMods.map','serpsmods.map'),@('Payload/BepInEx/plugins/SerpsMods_Serp/CON.dll'),@('Payload/BepInEx/plugins/SerpsMods_Serp/config/settings.json'),@('Payload/BepInEx/plugins/SerpsMods_Serp/A','Payload/BepInEx/plugins/SerpsMods_Serp/A/b.dll'))){Reject {Assert-WorkshopContentZip (MakeZip $names)}}
+foreach($names in @(@('../escape'),@('SerpsMods.map','serpsmods.map'),@('Payload/BepInEx/plugins/SerpsMods_Serp/CON.dll'),@('Payload/BepInEx/plugins/Child_Serp/config/settings.json'),@('Payload/BepInEx/plugins/APIShared_Serp/info.json'),@('Payload/BepInEx/plugins/rogue.dll'),@('Payload/BepInEx/plugins/SerpsMods_Serp/A','Payload/BepInEx/plugins/SerpsMods_Serp/A/b.dll'))){Reject {Assert-WorkshopContentZip (MakeZip $names)}}
+$nestedHost = Join-Path $fixture 'nested-host'
+Write-SteamWorkshopJson (Join-Path $nestedHost 'info.json') @{GUID='SerpsMods_Serp'}
+Write-SteamWorkshopJson (Join-Path $nestedHost 'serps-modpack.json') @{SchemaVersion=3;PackGuid='SerpsMods_Serp';Mods=@(@{Guid='Child_Serp';RelativePath='Child_Serp';State='Active';Files=@()})}
+Write-SteamWorkshopJson (Join-Path $nestedHost 'Mods/Child_Serp/info.json') @{GUID='Child_Serp'}
+[IO.File]::WriteAllLines((Join-Path $nestedHost 'apishared-keep.txt'),@('LobbyModSettings/','Mods/Child_Serp/LobbyModSettings/','Mods/Child_Serp/RuntimeData/'))
+[IO.File]::WriteAllLines((Join-Path $nestedHost 'Mods/Child_Serp/apishared-keep.txt'),@('ExistingData/','LobbyModSettings/'))
+$layout = Set-SerpsWorkshopSourceLayout $nestedHost
+$stagedInfo = [IO.File]::ReadAllText((Join-Path $nestedHost 'info.json')) | ConvertFrom-Json
+Check ($stagedInfo.APISharedExtractMods.Count -eq 1 -and $stagedInfo.APISharedExtractMods[0] -ceq 'Mods/Child_Serp') 'Only declared child records should opt in to extraction.'
+Check ($layout.Migrations.Count -eq 1 -and $layout.Migrations[0].Source -ceq 'BepInEx/plugins/SerpsMods_Serp/Mods/Child_Serp' -and $layout.Migrations[0].Target -ceq 'BepInEx/plugins/Child_Serp') 'Nested Workshop migration paths do not match the extracted root.'
+$childKeeps = [IO.File]::ReadAllLines((Join-Path $nestedHost 'Mods/Child_Serp/apishared-keep.txt'))
+$hostKeeps = [IO.File]::ReadAllLines((Join-Path $nestedHost 'apishared-keep.txt'))
+Check ($childKeeps.Count -eq 3 -and $childKeeps -ccontains 'ExistingData/' -and $childKeeps -ccontains 'RuntimeData/' -and $childKeeps -ccontains 'LobbyModSettings/' -and $hostKeeps.Count -eq 1 -and $hostKeeps[0] -ceq 'LobbyModSettings/') 'Legacy player-data keep paths must transfer to the extracted child without being recreated inside the host.'
+Check (@($layout.PackRecords[0].Files | Where-Object Path -CEQ 'apishared-keep.txt').Count -eq 1) 'Pack manifest omitted the generated child keep file.'
 $ast=[Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'Create-SteamModPack.ps1'),[ref]$null,[ref]$null)
 $function=$ast.Find({param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq 'Get-HostContentSignature'},$true)
 . ([scriptblock]::Create($function.Extent.Text))
 function Get-Sha256([string]$Path){Get-WorkshopFileHash $Path}
 $script:Root=$fixture;$ApiSharedWorkshopItemId='123'
 $script:ApiMainRoot=Join-Path $fixture 'APIShared'
-foreach($relative in @('SerpsModsHost/src/Host.cs','SerpsModsHost/obj/generated.cs','Shared/Tools/Steam/Prepare-SerpsModsWorkshop.ps1','APIShared/tools/Prepare-WorkshopPackage.ps1','APIShared/tools/New-WorkshopBootstrap.ps1','APIShared/tools/WorkshopPackage.ps1')){$path=Join-Path $fixture $relative;[void][IO.Directory]::CreateDirectory((Split-Path -Parent $path));[IO.File]::WriteAllText($path,'fixture')}
+foreach($relative in @('SerpsModsHost/src/Host.cs','SerpsModsHost/obj/generated.cs','Shared/Tools/Steam/Prepare-SerpsModsWorkshop.ps1','Shared/Tools/Steam/WorkshopWorkflow.Common.ps1','APIShared/tools/Prepare-WorkshopPackage.ps1','APIShared/tools/New-WorkshopBootstrap.ps1','APIShared/tools/WorkshopPackage.ps1')){$path=Join-Path $fixture $relative;[void][IO.Directory]::CreateDirectory((Split-Path -Parent $path));[IO.File]::WriteAllText($path,'fixture')}
 $history=@([pscustomobject]@{PackVersion='1.0.1';MapSha256=('a'*64)})
 $before=Get-HostContentSignature -Mods @() -HistoricalUploads $history
 $loose=[pscustomobject]@{PackVersion='1.0.2';MapSha256=('b'*64);Format='Loose';ContentFingerprint=('c'*64)}

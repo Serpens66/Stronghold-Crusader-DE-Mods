@@ -20,7 +20,7 @@ Ein ausdrücklicher Releaseauftrag des Nutzers umfasst die Merges nach `main`, d
 
 Für einen Test vor dem Workshop-Upload die vorbereiteten Release-Dateien direkt kopieren; `.map`-Dateien und der Workshop-Mechanismus des Extenders sind dafür nicht nötig. Der Nutzer leert `BepInEx/plugins` vorher selbst; Extender (`000shcdese`) und `fixes` bleiben.
 
-- Modpack: `SerpsMods/Payload/BepInEx/plugins/SerpsMods_Serp` nach `<Spiel>/BepInEx/plugins/` kopieren.
+- Modpack: Die in `Roots` von `SerpsMods/apishared-workshop.json` aufgeführten Verzeichnisse aus `SerpsMods/Payload` an dieselben relativen Pfade unter dem Spielordner kopieren. Beim aktuellen Layout liegen der Host und die einzelnen Mods direkt unter `BepInEx/plugins/`.
 - APIShared: aus dem geprüften Releasepaket `.release-output/APIShared/cache/v<version>/audit/BepInEx` die Ordner `plugins/APIShared_Serp` **und** `patchers/APIShared.DependencyBootstrap.dll` kopieren ([apishared.md](apishared.md#apishared-nutzen)); `tools/` gehört zum Publisher, nicht ins Spiel.
 - Danach per SHA-256 prüfen: SerpsMods gegen `Files` in `SerpsMods/apishared-workshop.json`, APIShared gegen das Quellpaket. Vorher sicherstellen, dass das Spiel nicht läuft.
 
