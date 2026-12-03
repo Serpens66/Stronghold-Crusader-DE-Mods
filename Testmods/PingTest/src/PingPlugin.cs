@@ -13,7 +13,7 @@ namespace PingTest
 {
     [BepInPlugin(Guid, "PingTest", "0.1.0")]
     [BepInDependency("000shcdese", "2.14.0")]
-    [BepInDependency("APIShared_Serp", "0.82.0")]
+    [BepInDependency("APIShared_Serp", "0.80.0")]
     public sealed class PingPlugin : BaseUnityPlugin
     {
         internal const string Guid = "PingTest_Serp";
@@ -138,12 +138,17 @@ namespace PingTest
 
         internal void Arm(bool fromChat)
         {
-            if (!Ready || !PingInput.Available || !IsNeutral()) return;
+            if (!Ready || !PingInput.Available) return;
             MainViewModel main = Main;
-            if (main == null || fromChat != Multiplayer) return;
-            if (fromChat && !main.MPChatVisible) return;
+            if (main == null) return;
+            if (fromChat)
+            {
+                if (!main.MPChatVisible || main.HUDMPChatPanel == null) return;
+            }
+            else if (Multiplayer || main.MPChatVisible) return;
 
-            recipients = fromChat ? network.CaptureChatRecipients(main.HUDMPChatPanel) : Array.Empty<ulong>();
+            recipients = fromChat && Multiplayer
+                ? network.CaptureChatRecipients(main.HUDMPChatPanel) : Array.Empty<ulong>();
             if (fromChat)
             {
                 main.HUDMPChatPanel.Keyboard.ClearFocus();
@@ -162,7 +167,7 @@ namespace PingTest
         {
             if (!armed || armedFrame == Time.frameCount) return false;
             MainViewModel main = Main;
-            if (!Ready || !Application.isFocused || !IsNeutral() || main == null ||
+            if (!Ready || !Application.isFocused || main == null ||
                 Modal(main) || main.MPChatVisible || main.AlliesPanelVisible)
             {
                 Cancel();
@@ -171,29 +176,44 @@ namespace PingTest
             return true;
         }
 
-        private static bool IsNeutral() =>
-            MainControls.instance?.CurrentAction == (int)Enums.editorActions.none &&
-            TroopSelector.instance?.selection_on != true &&
-            EditorDirector.instance?.peekleftMouseStateForEngine() == 0;
-
         private static bool Modal(MainViewModel main) => main.Show_HUD_Briefing ||
             main.Show_HUD_IngameMenu || main.Show_HUD_Options || main.Show_HUD_OptionsMP ||
             main.Show_HUD_LoadSaveRequester || main.Show_HUD_LoadSaveRequesterMP ||
             main.Show_HUD_LoadSaveRequesterTrails;
 
-        internal void Place()
+        internal bool TryRadarPointer(Vector3 pointer, out PingPoint uv) =>
+            PingView.TryRadarPointer(Main, pointer, out uv);
+
+        internal void Place(Vector3 pointer, bool radar, PingPoint uv)
         {
+            int x, y;
+            if (radar)
+            {
+                if (!RadarCapture.TryGet(out var projection) || !projection.TryTile(uv.X, uv.Y, out x, out y)) return;
+            }
+            else if (!TryWorldPointer(pointer, out x, out y)) return;
+            if (!TryTile(x, y, out _, out _, out _)) return;
+
+            ulong[] targets = recipients;
+            Cancel();
+            int player = mission.IsEditor ? EditorDirector.instance?.ActivePlayerID ?? 0 : GameData.Instance.playerID;
+            Show(x, y, player);
+            network.SendPing(targets, x, y);
+        }
+
+        private static bool TryWorldPointer(Vector3 pointer, out int x, out int y)
+        {
+            x = y = 0;
             Vector3 world = default;
             Vector3Int cell = default;
             int depth = 0;
             GameMap map = GameMap.instance;
-            map.CalcMapTileFromMousePos(Input.mousePosition, ref world, ref cell, ref depth, useBuildingHeight: false);
+            map.CalcMapTileFromMousePos(pointer, ref world, ref cell, ref depth);
             GameMapTile tile = map.getMapTile(cell.x, cell.y);
-            if (tile == null || !TryTile(tile.gameMapX, tile.gameMapY, out _, out _, out _)) return;
-            ulong[] targets = recipients;
-            Cancel();
-            Show(tile.gameMapX, tile.gameMapY);
-            network.SendPing(targets, tile.gameMapX, tile.gameMapY);
+            if (tile == null) return false;
+            x = tile.gameMapX;
+            y = tile.gameMapY;
+            return true;
         }
 
         internal void Cancel()
@@ -202,12 +222,12 @@ namespace PingTest
             recipients = Array.Empty<ulong>();
         }
 
-        internal void Show(int x, int y)
+        internal void Show(int x, int y, int player)
         {
             if (!Ready || !TryTile(x, y, out _, out _, out _)) return;
-            view.Add(x, y);
+            view.Add(x, y, player);
             RadarCapture.Demand = true;
-            Info($"PING_DISPLAY session={mission.SessionId} tile={x},{y}");
+            Info($"PING_DISPLAY session={mission.SessionId} tile={x},{y} player={player}");
         }
 
         internal static bool TryTile(int x, int y, out int cellX, out int cellY, out GameMapTile tile)

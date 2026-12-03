@@ -61,6 +61,14 @@ Check(parity.TryAlignPixelCenters(new PingPoint(1, 0), 0, 1, out var evenUnshift
 Near(evenUnshifted.Pixel(0, 0), 1, 0.5, "Even texture pixel center");
 Check(parity.TryAlignPixelCenters(new PingPoint(0, 1), 0, 1, out var evenShifted), "Even row shifted");
 Near(evenShifted.Pixel(0, 0), 2, 0.5, "Shifted even texture pixel center");
+Click(evenUnshifted, 0.1, 0.5, 0, 0, "Left pixel of an even pair");
+Click(evenUnshifted, 1.9, 0.5, 0, 0, "Right pixel of an even pair");
+Click(evenUnshifted, 0.1, 1.5, 1, 0, "Filled left edge of an offset row");
+Click(evenUnshifted, 2.9, 1.5, 1, 0, "Right pixel of an offset pair");
+Click(evenShifted, 0.1, 0.5, 0, 0, "Filled left edge with the opposite phase");
+Click(evenShifted, 3.9, 1.5, 1, 0, "Unshifted odd row with the opposite phase");
+Check(!evenShifted.TryTile(1, 0.5, out _, out _), "Outside radar edge rejected");
+Check(!evenShifted.TryTile(0.5, double.NaN, out _, out _), "Invalid pointer rejected");
 Near(RadarProjection.Edge(new PingPoint(186, 62), 124, 124), 124, 62, "Right-edge indicator");
 Near(RadarProjection.Edge(new PingPoint(-62, -62), 124, 124), 0, 0, "Corner indicator");
 Check(RadarProjection.EdgeOpacity(new PingPoint(124, 62), 124, 124) == 0.5, "Edge fades through boundary");
@@ -69,3 +77,6 @@ Check(RadarProjection.EdgeOpacity(new PingPoint(119, 62), 124, 124) == 0, "In-vi
 Console.WriteLine("PASS: gesture ownership, session isolation and radar geometry");
 
 static PingPoint Rotate(PingPoint p) => new PingPoint(-p.Y, p.X);
+
+static void Click(RadarProjection projection, double pixelX, double pixelY, int tileX, int tileY, string scenario) =>
+    Check(projection.TryTile(pixelX / 124, pixelY / 124, out int x, out int y) && x == tileX && y == tileY, scenario);

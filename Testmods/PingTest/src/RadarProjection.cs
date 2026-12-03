@@ -68,6 +68,23 @@ namespace PingTest
             return new PingPoint(pixel.X / width, pixel.Y / height);
         }
 
+        internal bool TryTile(double u, double v, out int x, out int y)
+        {
+            x = y = 0;
+            if (!(u >= 0 && u < 1 && v >= 0 && v < 1) || width < 2 || height < 1) return false;
+            int row = (int)(v * height);
+            int shift = (((int)pixelOrigin.X - 1) ^ row) & 1;
+            // Alternating rows start one pixel later. Vanilla draws the first
+            // tile into the spare edge pixel and clips the last pair.
+            int pair = Math.Max(0, (int)Math.Floor((u * width - shift) / 2));
+            var pixel = new PingPoint(2 * pair + shift + 1, row + 0.5);
+            PingPoint offset = pixel - pixelOrigin;
+            PingPoint tile = origin + horizontal * offset.X + vertical * offset.Y;
+            x = (int)Math.Round(tile.X);
+            y = (int)Math.Round(tile.Y);
+            return Math.Abs(tile.X - x) < 0.01 && Math.Abs(tile.Y - y) < 0.01;
+        }
+
         private static double Cross(PingPoint a, PingPoint b) => a.X * b.Y - a.Y * b.X;
 
         internal static double EdgeOpacity(PingPoint center, double width, double height)

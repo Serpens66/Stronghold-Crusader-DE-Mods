@@ -99,9 +99,12 @@ namespace PingTest
                     runtime.Cancel();
                     return;
                 }
-                if (!Input.GetMouseButtonDown(0) || FatControler.instance.overNoesisGUI()) return;
+                if (!Input.GetMouseButtonDown(0)) return;
+                Vector3 pointer = Input.mousePosition;
+                bool radar = runtime.TryRadarPointer(pointer, out PingPoint uv);
+                if (!radar && FatControler.instance.overNoesisGUI()) return;
                 Ownership.Claim(0);
-                runtime.Place();
+                runtime.Place(pointer, radar, uv);
             }
             catch (Exception error)
             {

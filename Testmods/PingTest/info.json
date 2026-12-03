@@ -7,5 +7,5 @@
   "Manifest": 1,
   "NetworkMode": 0,
   "MinimumScriptExtenderVersion": "2.14.0",
-  "Dependencies": [{ "GUID": "APIShared_Serp", "MinimumVersion": "0.82.0" }]
+  "Dependencies": [{ "GUID": "APIShared_Serp", "MinimumVersion": "0.80.0" }]
 }

@@ -120,7 +120,7 @@ namespace PingTest
             if (member.muted || Platform_Multiplayer.MPChatMuted ||
                 !PingRuntime.TryTile(packet.X, packet.Y, out _, out _, out _) ||
                 !session.Accept(member.steamID, packet.Source, packet.Destination, packet.Sequence)) return;
-            runtime.Show(packet.X, packet.Y);
+            runtime.Show(packet.X, packet.Y, member.playerID);
         }
 
         private static IEnumerable<Platform_Multiplayer.MPGameMember> Humans()

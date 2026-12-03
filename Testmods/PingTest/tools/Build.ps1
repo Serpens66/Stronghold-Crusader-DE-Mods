@@ -5,8 +5,8 @@ $sdk = $env:SHCDE_API_SHARED_DIR
 if (!$sdk) { $sdk = Join-Path $workspace 'APIShared/BepInEx/plugins/APIShared_Serp' }
 $sdk = (Resolve-Path -LiteralPath $sdk).Path
 $assembly = Join-Path $sdk 'APIShared.dll'
-if ([Reflection.AssemblyName]::GetAssemblyName($assembly).Version -lt [version]'0.82.0') {
-    throw 'Select a compiled APIShared 0.82.0+ SDK with SHCDE_API_SHARED_DIR.'
+if ([Reflection.AssemblyName]::GetAssemblyName($assembly).Version -lt [version]'0.80.0') {
+    throw 'Select a compiled APIShared 0.80.0+ SDK with SHCDE_API_SHARED_DIR.'
 }
 . (Join-Path $workspace 'Shared/Tools/ApiSharedRepository/RepositoryProcess.Common.ps1')
 $sdkHash = Get-ApiRepositoryHash $assembly

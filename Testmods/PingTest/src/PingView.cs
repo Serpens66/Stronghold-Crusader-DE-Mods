@@ -15,7 +15,7 @@ namespace PingTest
         private readonly PingRuntime runtime;
         private readonly List<Marker> markers = new List<Marker>();
         private SolidColorBrush gold, light;
-        private Canvas world, minimap;
+        private Canvas world, minimap, radarInput;
         private Border instruction;
         private Button local, chat, allies;
         private FrameworkElement chatPanel, alliesPanel;
@@ -25,11 +25,11 @@ namespace PingTest
 
         internal PingView(PingRuntime runtime) => this.runtime = runtime;
 
-        internal void Add(int x, int y)
+        internal void Add(int x, int y, int player)
         {
             long now = Stopwatch.GetTimestamp();
             EnsureBrushes();
-            markers.Add(new Marker(x, y, now, gold, light));
+            markers.Add(new Marker(x, y, now, PlayerBrush(player)));
             try { PlaySound(); }
             catch (Exception error)
             {
@@ -47,10 +47,16 @@ namespace PingTest
             {
                 EnsureHud(hud);
                 local.Visibility = localPanel ? Visibility.Visible : Visibility.Collapsed;
+            }
+            if (main.HUDRoot != null && VisualTreeHelper.GetParent(main.HUDRoot) is Grid mainHud &&
+                VisualTreeHelper.GetParent(mainHud) is Grid viewport)
+            {
+                EnsureWorld(viewport);
                 instruction.Visibility = armed ? Visibility.Visible : Visibility.Collapsed;
                 world.Visibility = modal ? Visibility.Collapsed : Visibility.Visible;
             }
-            if (multiplayer && main.MPChatVisible) EnsureChat(main.HUDMPChatPanel);
+            // The chat surface can also be opened in a local skirmish.
+            if (main.MPChatVisible) EnsureChat(main.HUDMPChatPanel);
             if (!multiplayer && main.AlliesPanelVisible)
             {
                 EnsureAllies(main.HUDAlliesPanel);
@@ -59,17 +65,15 @@ namespace PingTest
                         ? Visibility.Visible : Visibility.Collapsed;
             }
 
-            if (markers.Count == 0) return;
-            Image radarImage = main.HUDRoot?.RefRadarMapImage;
-            bool radarReady = RadarCapture.TryGet(out var projection) && main.RadarLoaded && !modal &&
-                radarImage != null && radarImage.IsVisible && main.HUDRoot.RefRadarME?.Opacity == 0;
-            if (radarReady && VisualTreeHelper.GetParent(radarImage) is Panel radarHost)
-            {
-                EnsureMinimap(radarImage, radarHost);
-                radarReady = minimap.Width > 0 && minimap.Height > 0;
-            }
-            else radarReady = false;
+            Image radarImage = RadarImage(main);
+            Panel radarHost = radarImage == null ? null : VisualTreeHelper.GetParent(radarImage) as Panel;
+            bool radarVisible = !modal && radarHost != null;
+            if (radarVisible && (armed || markers.Count != 0)) EnsureMinimap(radarImage, radarHost);
+            if (radarInput != null) radarInput.Visibility = radarVisible && armed ? Visibility.Visible : Visibility.Collapsed;
+            bool radarReady = RadarCapture.TryGet(out var projection) && radarVisible &&
+                minimap != null && minimap.Width > 0 && minimap.Height > 0 && markers.Count != 0;
             if (minimap != null) minimap.Visibility = radarReady ? Visibility.Visible : Visibility.Collapsed;
+            if (markers.Count == 0) return;
 
             Camera camera = Camera.main;
             foreach (Marker marker in markers)
@@ -85,19 +89,24 @@ namespace PingTest
 
         private void EnsureHud(Panel hud)
         {
-            if (world != null && ReferenceEquals(world.Parent, hud)) return;
-            EnsureBrushes();
-            Remove(world);
+            if (local != null && ReferenceEquals(local.Parent, hud)) return;
             Remove(local);
-            Remove(instruction);
-            world = new Canvas { IsHitTestVisible = false, ClipToBounds = true };
-            hud.Children.Add(world);
-            foreach (Marker marker in markers) marker.AttachWorld(world);
             local = ButtonFor(hud, false, 150);
             local.HorizontalAlignment = HorizontalAlignment.Center;
             local.VerticalAlignment = VerticalAlignment.Top;
             local.Margin = new Thickness(0, 60, 0, 0);
             hud.Children.Add(local);
+        }
+
+        private void EnsureWorld(Grid viewport)
+        {
+            if (world != null && ReferenceEquals(world.Parent, viewport)) return;
+            EnsureBrushes();
+            Remove(world);
+            Remove(instruction);
+            world = new Canvas { IsHitTestVisible = false, ClipToBounds = true };
+            SpanViewport(viewport, world);
+            foreach (Marker marker in markers) marker.AttachWorld(world);
             instruction = new Border
             {
                 Background = new SolidColorBrush(Color.FromArgb(225, 22, 18, 12)),
@@ -109,10 +118,17 @@ namespace PingTest
                 VerticalAlignment = VerticalAlignment.Top,
                 Margin = new Thickness(0, 60, 0, 0),
                 Child = new TextBlock { Foreground = light, FontSize = 17, Text = German
-                    ? "Karte anklicken · Esc oder Rechtsklick zum Abbrechen"
-                    : "Click the map · Esc or right-click to cancel" }
+                    ? "Ins Spiel oder auf die Minimap klicken · Esc oder Rechtsklick zum Abbrechen"
+                    : "Click the world or minimap · Esc or right-click to cancel" }
             };
-            hud.Children.Add(instruction);
+            SpanViewport(viewport, instruction);
+        }
+
+        private static void SpanViewport(Grid viewport, FrameworkElement element)
+        {
+            Grid.SetRowSpan(element, Math.Max(1, viewport.RowDefinitions.Count));
+            Grid.SetColumnSpan(element, Math.Max(1, viewport.ColumnDefinitions.Count));
+            viewport.Children.Add(element);
         }
 
         private void EnsureBrushes()
@@ -134,6 +150,7 @@ namespace PingTest
             chat.Margin = new Thickness(margin.Left, margin.Top, margin.Right + send.Width + 10, margin.Bottom);
             host.Children.Add(chat);
             chatPanel = panel;
+            runtime.Info("PING_CHAT_BUTTON_ATTACHED");
         }
 
         private void EnsureAllies(HUD_AlliesPanel panel)
@@ -167,18 +184,62 @@ namespace PingTest
             if (minimap == null || !ReferenceEquals(minimap.Parent, host))
             {
                 Remove(minimap);
+                Remove(radarInput);
                 minimap = new Canvas { IsHitTestVisible = false, ClipToBounds = true };
+                // This sibling receives the Noesis hit while aiming. The normal
+                // Image/MediaElement drag handlers do not receive that gesture.
+                radarInput = new Canvas { Background = Brushes.Transparent, Visibility = Visibility.Collapsed };
                 int imageIndex = host.Children.IndexOf(image);
                 host.Children.Insert(imageIndex + 1, minimap);
+                host.Children.Add(radarInput);
                 foreach (Marker marker in markers) marker.AttachRadar(minimap);
             }
-            minimap.HorizontalAlignment = image.HorizontalAlignment;
-            minimap.VerticalAlignment = image.VerticalAlignment;
-            minimap.Width = image.ActualWidth;
-            minimap.Height = image.ActualHeight;
-            minimap.Margin = image.Margin;
-            minimap.RenderTransform = image.RenderTransform;
-            minimap.RenderTransformOrigin = image.RenderTransformOrigin;
+            AlignWithImage(minimap, image);
+            AlignWithImage(radarInput, image);
+        }
+
+        private static void AlignWithImage(Canvas canvas, Image image)
+        {
+            canvas.HorizontalAlignment = image.HorizontalAlignment;
+            canvas.VerticalAlignment = image.VerticalAlignment;
+            canvas.Width = image.ActualWidth;
+            canvas.Height = image.ActualHeight;
+            canvas.Margin = image.Margin;
+            canvas.RenderTransform = image.RenderTransform;
+            canvas.RenderTransformOrigin = image.RenderTransformOrigin;
+        }
+
+        private static Image RadarImage(MainViewModel main)
+        {
+            var image = main?.HUDRoot?.RefRadarMapImage;
+            return image != null && main.RadarLoaded && image.IsVisible &&
+                main.HUDRoot.RefRadarME?.Opacity == 0 ? image : null;
+        }
+
+        internal static bool TryRadarPointer(MainViewModel main, Vector3 pointer, out PingPoint uv)
+        {
+            uv = default;
+            Image image = RadarImage(main);
+            if (image == null || image.ActualWidth <= 0 || image.ActualHeight <= 0) return false;
+            Point location = image.PointFromScreen(new Point(pointer.x, Screen.height - pointer.y));
+            uv = new PingPoint(location.X / image.ActualWidth, location.Y / image.ActualHeight);
+            return uv.X >= 0 && uv.X < 1 && uv.Y >= 0 && uv.Y < 1;
+        }
+
+        private static SolidColorBrush PlayerBrush(int player)
+        {
+            // Same material-palette remap as Vanilla's in-game chat labels.
+            if (player > 0 && player < HUD_MPChatMessages.MPTeamColours.Length)
+            {
+                int slot = SpriteMapping.RemapMPLoadedColour(player);
+                if ((uint)slot < SpriteMapping.remapColours.Length)
+                {
+                    int colour = SpriteMapping.remapColours[slot];
+                    if (colour > 0 && colour < HUD_MPChatMessages.MPTeamColours.Length)
+                        return new SolidColorBrush(HUD_MPChatMessages.MPTeamColours[colour]);
+                }
+            }
+            return new SolidColorBrush(Color.FromArgb(255, 255, 216, 92));
         }
 
         private void DrawWorld(Marker marker, Camera camera, double age, double fade)
@@ -187,7 +248,7 @@ namespace PingTest
             if (camera == null || TilemapManager.instance == null ||
                 !PingRuntime.TryTile(marker.X, marker.Y, out int x, out int y, out GameMapTile tile))
             {
-                marker.WorldCore.Opacity = marker.WorldRing.Opacity = 0;
+                marker.WorldCore.Opacity = marker.WorldRing.Opacity = marker.WorldOutline.Opacity = 0;
                 return;
             }
             float worldX = 0, worldY = 0;
@@ -195,13 +256,14 @@ namespace PingTest
             Vector3 pixel = camera.WorldToScreenPoint(new Vector3(worldX, worldY + tile.testHeight, 0));
             if (pixel.z <= 0 || pixel.x < 0 || pixel.x >= Screen.width || pixel.y < 0 || pixel.y >= Screen.height)
             {
-                marker.WorldCore.Opacity = marker.WorldRing.Opacity = 0;
+                marker.WorldCore.Opacity = marker.WorldRing.Opacity = marker.WorldOutline.Opacity = 0;
                 return;
             }
             Point point = world.PointFromScreen(new Point(pixel.x, Screen.height - pixel.y));
             double pulse = age % 1;
-            Circle(marker.WorldRing, point.X, point.Y, 16 + pulse * 34, fade * (1 - pulse));
-            Circle(marker.WorldCore, point.X, point.Y, 10, fade);
+            Circle(marker.WorldOutline, point.X, point.Y, 34, fade);
+            Circle(marker.WorldRing, point.X, point.Y, 34 + pulse * 52, fade * (1 - pulse));
+            Circle(marker.WorldCore, point.X, point.Y, 28, fade);
         }
 
         private void DrawRadar(Marker marker, RadarProjection projection, double age, double fade)
@@ -213,7 +275,7 @@ namespace PingTest
             double edgeOpacity = RadarProjection.EdgeOpacity(center, width, height);
             double first = age % 1.2 / 1.2;
             double second = (first + 0.5) % 1;
-            Circle(marker.RadarCore, center.X, center.Y, 4, fade);
+            Circle(marker.RadarCore, center.X, center.Y, 6, fade);
             Circle(marker.RadarRing, center.X, center.Y, 4 + first * 56, fade * (1 - first));
             Circle(marker.RadarSecond, center.X, center.Y, 4 + second * 56, fade * (1 - second));
             PingPoint edge = RadarProjection.Edge(center, width, height);
@@ -273,8 +335,8 @@ namespace PingTest
         internal void Clear()
         {
             for (int i = markers.Count - 1; i >= 0; i--) RemoveAt(i);
-            Remove(world); Remove(minimap); Remove(instruction); Remove(local); Remove(chat); Remove(allies);
-            world = minimap = null;
+            Remove(world); Remove(minimap); Remove(radarInput); Remove(instruction); Remove(local); Remove(chat); Remove(allies);
+            world = minimap = radarInput = null;
             local = chat = allies = null;
             instruction = null;
             chatPanel = alliesPanel = null;
@@ -288,18 +350,19 @@ namespace PingTest
         {
             internal readonly int X, Y;
             internal readonly long Start;
-            internal readonly Ellipse WorldCore, WorldRing, RadarCore, RadarRing, RadarSecond, EdgeGlow, EdgeCore;
+            internal readonly Ellipse WorldCore, WorldOutline, WorldRing, RadarCore, RadarRing, RadarSecond, EdgeGlow, EdgeCore;
 
-            internal Marker(int x, int y, long start, Brush gold, Brush light)
+            internal Marker(int x, int y, long start, Brush player)
             {
                 X = x; Y = y; Start = start;
-                WorldCore = Dot(light, gold);
-                WorldRing = Ring(gold, 3);
-                RadarCore = Dot(light, gold);
-                RadarRing = Ring(gold, 1.5f);
-                RadarSecond = Ring(light, 1);
-                EdgeGlow = Dot(gold, gold);
-                EdgeCore = Dot(light, gold);
+                WorldCore = Dot(player, Brushes.Black);
+                WorldOutline = Ring(Brushes.Black, 5);
+                WorldRing = Ring(player, 4);
+                RadarCore = Dot(player, Brushes.Black);
+                RadarRing = Ring(player, 2);
+                RadarSecond = Ring(player, 1.5f);
+                EdgeGlow = Dot(player, player);
+                EdgeCore = Dot(player, Brushes.Black);
             }
 
             private static Ellipse Dot(Brush fill, Brush stroke) =>
@@ -308,7 +371,7 @@ namespace PingTest
             private static Ellipse Ring(Brush stroke, float width) =>
                 new Ellipse { Stroke = stroke, StrokeThickness = width, Opacity = 0 };
 
-            internal void AttachWorld(Canvas host) => Attach(host, WorldRing, WorldCore);
+            internal void AttachWorld(Canvas host) => Attach(host, WorldRing, WorldOutline, WorldCore);
             internal void AttachRadar(Canvas host) => Attach(host, RadarRing, RadarSecond, RadarCore, EdgeGlow, EdgeCore);
             private static void Attach(Canvas host, params Ellipse[] shapes)
             {
@@ -316,7 +379,7 @@ namespace PingTest
             }
             internal void Detach()
             {
-                Remove(WorldCore); Remove(WorldRing); Remove(RadarCore); Remove(RadarRing);
+                Remove(WorldCore); Remove(WorldOutline); Remove(WorldRing); Remove(RadarCore); Remove(RadarRing);
                 Remove(RadarSecond); Remove(EdgeGlow); Remove(EdgeCore);
             }
         }
