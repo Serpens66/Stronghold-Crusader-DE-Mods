@@ -1,5 +1,6 @@
 using BepInEx.Logging;
 using APIShared;
+using APIShared.Pathfinding;
 using RedBird.Backends.NativeX64;
 using RedBird.Abstractions.Hooks;
 using RedBird.Abstractions.Hooks.Transaction;
@@ -25,27 +26,36 @@ namespace Pathfinding.UnitCommands
 {
     internal sealed unsafe partial class UnitCommandPathRuntime : IDisposable
     {
-        internal int ObserveScopedRegionPairReachability(
-            IntPtr pathManager,
-            int movementClass,
-            int sourceRegion,
-            int targetRegion,
-            int routeKind)
+        internal int? TransformScopedRegionPairReachability(in PclReachabilityResult query)
         {
+            // Each fallback widens a Vanilla rejection. Preserve an earlier acceptance and its component.
+            if (disposed || (query.OriginalResult == 0 && query.CurrentResult != 0)) return null;
             long measured = 0;
             Shared.DevDiag.Start(ref measured);
-            int result = ObserveScopedRegionPairReachabilityCore(
-                pathManager, movementClass, sourceRegion, targetRegion, routeKind,
-                out int vanillaResult);
-            Shared.DevDiag.StopSpike(ref measured, "uc.regionPair", 20000, () =>
+            int movementClass = query.Player, sourceRegion = query.FirstComponent;
+            int targetRegion = query.SecondComponent, routeKind = query.Mode;
+            int vanillaResult = query.OriginalResult;
+            int result = ResolveScopedRegionPairReachability(
+                query.Manager, movementClass, sourceRegion, targetRegion, routeKind, vanillaResult);
+            Shared.DevDiag.StopSpike(ref measured, "uc.regionPairPolicy", 20000, () =>
                 $"player={movementClass} regions={sourceRegion}->{targetRegion} routeKind={routeKind} " +
                 $"vanilla={vanillaResult} effective={result} ladderProbe={activeLadderAttackProbe != null} " +
                 $"moatWork={(activeMoatWorkSelection != null ? activeMoatWorkSelection.RelationshipMode.ToString() : "none")} " +
                 $"attackScope={activeAttackApproachDiagnostic != null} directFill={activeDirectFillCommand != null} " +
                 $"directCursor={activeDirectCursorMove != null} moveCommand={activeMoveCommand != null}");
+            // Leaving the result unchanged preserves the result of earlier broker transforms.
+            return result == vanillaResult ? (int?)null : result;
+        }
+
+        internal void ObserveFinalRegionPairReachability(in PclReachabilityResult query)
+        {
+            if (disposed) return;
+            IntPtr pathManager = query.Manager;
+            int movementClass = query.Player, sourceRegion = query.FirstComponent;
+            int targetRegion = query.SecondComponent, routeKind = query.Mode;
+            int vanillaResult = query.OriginalResult, result = query.CurrentResult;
+            ObserveCursorRegionReject(pathManager, movementClass, sourceRegion, targetRegion, routeKind, result);
             EnemyBridgeDiagnosticBridge.ObserveRegion(movementClass, sourceRegion, targetRegion, routeKind, vanillaResult, result);
-            // The already-owned E2610 detour can report its result to the optional
-            // test policy. Without that policy, the existing result is unchanged.
             try
             {
                 IEnemyGatePathPolicy policy = EnemyGatePathPolicyBridge.Current;
@@ -65,23 +75,16 @@ namespace Pathfinding.UnitCommands
             {
                 TryLogDiagnosticFailure("enemy-gate-region-observer", ex);
             }
-            ObserveCursorRegionReject(pathManager, movementClass, sourceRegion, targetRegion, routeKind, result);
-            return result;
         }
 
-        internal int ObserveScopedRegionPairReachabilityCore(
+        private int ResolveScopedRegionPairReachability(
             IntPtr pathManager,
             int movementClass,
             int sourceRegion,
             int targetRegion,
             int routeKind,
-            out int vanillaResult)
+            int vanillaResult)
         {
-            long measured = 0;
-            Shared.DevDiag.Start(ref measured);
-            vanillaResult = originalRegionPairReachability(
-                pathManager, movementClass, sourceRegion, targetRegion, routeKind);
-            Shared.DevDiag.StopSpike(ref measured, "uc.vanilla.regionPair", 20000);
             if (TryHandleVanillaLadderRegionPair(
                     pathManager,
                     movementClass,

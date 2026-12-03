@@ -63,6 +63,20 @@ namespace CommandFixture
                     };
                 }
                 Setup(1300,650);
+                APIShared.Pathfinding.PclReachabilityBroker.ForeignUnrestrictedTransformRegistered = true;
+                try
+                {
+                    var args = new TribeIssueOrderMoveHereEventArgs();
+                    var parent = BeginManualGroupAdmission(args);
+                    Check(manualAdmission == null && !args.SkipOriginalFunction && queries == 0,
+                        "foreign transform leaves group admission to the normal native call");
+                    var selected = new[] { new FormationUnit { UnitId=1, GlobalId=units[1].r_GlobalId } };
+                    Check(ReferenceEquals(CapturePreviewFormationAdmission(selected,1,20,20,out _), selected),
+                        "foreign transform prevents Vanilla-only preview filtering");
+                    EndManualGroupAdmission(parent);
+                }
+                finally { APIShared.Pathfinding.PclReachabilityBroker.ForeignUnrestrictedTransformRegistered = false; }
+
                 var originalGroupLookup=getGroupUnitId;int aiMemberReads=0;
                 getGroupUnitId=(m,t,i)=>{aiMemberReads++;return originalGroupLookup(m,t,i);};
                 GamePlayerManagerAPI.Instance.Ai=true;

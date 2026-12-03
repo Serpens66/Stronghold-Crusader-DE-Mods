@@ -161,6 +161,7 @@ namespace Pathfinding.UnitCommands
         {
             if (!APIShared.UnitAccess.TryGetById(id, out GameUnit* unit, out _) || unit == null) return false;
             int tick = CaptureCurrentGameTick();
+            if (!CanUseVanillaRegionRejection()) return ProbeCursorWithRegionReject(id, unit, x, y, tick);
             if (nativeCursorAnswerTick != tick || nativeCursorAnswers.Count >= 4096)
             {
                 nativeCursorAnswers.Clear(); nativeCursorAnswerTick = tick;
@@ -219,7 +220,7 @@ namespace Pathfinding.UnitCommands
 
         private bool RejectOrdinaryBuildingCursorPair(BuildingCursorConnectivityScope binding, int start, int target)
         {
-            if (!manualAdmissionReady || !cursorRejectContractReady || nativeManualProbe ||
+            if (!manualAdmissionReady || !cursorRejectContractReady || nativeManualProbe || !CanUseVanillaRegionRejection() ||
                 nativePathManager == IntPtr.Zero || originalRegionPairReachability == null || activeDirectCursorMove != null ||
                 activeLadderAttackProbe != null || activeAttackApproachDiagnostic != null ||
                 activeMoatWorkSelection != null || activeMoveCommand != null || activeDirectFillCommand != null ||

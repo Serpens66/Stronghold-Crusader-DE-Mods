@@ -1,5 +1,6 @@
 using BepInEx.Logging;
 using APIShared;
+using APIShared.Pathfinding;
 using RedBird.Backends.NativeX64;
 using RedBird.Abstractions.Hooks;
 using RedBird.Abstractions.Hooks.Transaction;
@@ -231,11 +232,6 @@ namespace Pathfinding.UnitCommands
             "8B D3 48 8B F9 E8 ?? ?? ?? ?? 4C 69 CB 88 06 00 00 " +
             "48 8D 1D ?? ?? ?? ?? 49 0F BF 4C 39 5A";
 
-        internal const string RegionPairReachabilityPattern =
-            "40 55 41 54 41 55 41 56 48 8D AC 24 78 F7 FF FF " +
-            "48 81 EC 88 09 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 " +
-            "48 89 85 70 08 00 00 4C 63 F2 45 8B E9 4C 8B E1";
-
         internal const string CursorReachabilityFunctionPattern =
             "44 89 4C 24 20 44 89 44 24 18 53 55 56 57 41 54 41 55 41 56 " +
             "48 83 EC 50 48 63 F2 45 33 ED 33 D2 49 63 E8 49 63 C1 48 8B D9";
@@ -390,7 +386,6 @@ namespace Pathfinding.UnitCommands
         internal BuildingCandidateConsumerDelegate originalBuildingCandidateConsumer;
         internal BuildingCandidateConsumerDelegate rootedBuildingCandidateConsumer;
         internal RegionPairReachabilityDelegate originalRegionPairReachability;
-        internal RegionPairReachabilityDelegate rootedRegionPairReachability;
         internal BuildingCursorReachabilityDelegate originalBuildingCursorReachability;
         internal BuildingCursorReachabilityDelegate rootedBuildingCursorReachability;
         internal CombatFinishResumeDelegate originalCombatFinishResume;
@@ -410,7 +405,10 @@ namespace Pathfinding.UnitCommands
         internal RedBirdDetour<AttackApproachFloodBuilderDelegate> attackApproachFloodBuilderDetour;
         internal RedBirdDetour<BuildingApproachBuilderDelegate> buildingApproachBuilderDetour;
         internal RedBirdDetour<BuildingCandidateConsumerDelegate> buildingCandidateConsumerDetour;
-        internal RedBirdDetour<RegionPairReachabilityDelegate> regionPairReachabilityDetour;
+        private PclReachabilityRegistration regionPairReachabilityRegistration;
+        private PclReachabilityRegistration regionPairFinalObserver;
+        internal bool SharedRegionPairReachabilityReady => regionPairReachabilityRegistration != null;
+        private bool SharedRegionPairObservationReady => regionPairFinalObserver != null;
         internal RedBirdDetour<BuildingCursorReachabilityDelegate> buildingCursorReachabilityDetour;
         internal RedBirdDetour<CombatFinishResumeDelegate> combatFinishResumeDetour;
         internal RedBirdDetour<CursorMoveStagerDelegate> cursorMoveStagerDetour;

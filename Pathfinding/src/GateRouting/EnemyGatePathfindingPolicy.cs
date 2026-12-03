@@ -345,10 +345,10 @@ namespace Pathfinding.GateRouting
             cachedTargetPcl == targetPcl && cachedSourcePcl == sourcePcl &&
             cachedFingerprint == fingerprint;
 
-        internal static int ApplyCursorPreviewResult(int vanillaResult,
+        internal static int ApplyCursorPreviewResult(int effectiveResult,
             bool cacheValid, bool cacheAllowed) =>
-            vanillaResult > 0 && cacheValid && !cacheAllowed
-                ? 0 : vanillaResult;
+            effectiveResult != 0 && cacheValid && !cacheAllowed
+                ? 0 : effectiveResult;
 
         // Only a successful unmasked reference followed by a failed masked search
         // establishes that the gate policy changed this exact route decision.

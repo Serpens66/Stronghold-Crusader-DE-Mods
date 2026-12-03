@@ -420,7 +420,24 @@ namespace APIShared
 }
 
 
+namespace Pathfinding
+{
+    internal static class PathfindingPlugin
+    {
+        internal const string PluginGuid = "Pathfinding_Serp";
+    }
+}
+
 namespace APIShared.Pathfinding
 {
+    internal readonly record struct PclReachabilityResult(IntPtr Manager, int Player, int FirstComponent,
+        int SecondComponent, int Mode, int OriginalResult, int CurrentResult);
+
+    internal static class PclReachabilityBroker
+    {
+        internal static bool ForeignUnrestrictedTransformRegistered;
+        internal static bool HasRegisteredForeignUnrestrictedTransform(string ownerGuid) => ForeignUnrestrictedTransformRegistered;
+    }
+
     internal static class RouteTileRules { internal static long Version; }
 }

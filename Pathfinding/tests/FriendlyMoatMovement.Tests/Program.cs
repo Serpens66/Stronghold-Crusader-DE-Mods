@@ -34,7 +34,8 @@ var admissionNames = new HashSet<string> { "BeginManualGroupAdmission", "EndManu
 names.Add("moveAdmissionParents");
 names.Add("queueDefersMove");
 var unitMovement=CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfinding/src/UnitCommands/Movement/UnitMovementContext.cs")), options);
-names.Add("ObserveScopedRegionPairReachability");
+names.Add("ObserveFinalRegionPairReachability");
+names.Add("TransformScopedRegionPairReachability");
 var members=(diagnostic ? new[]{syntax,permanent,traversal,proof,proofDiag,region,ground,recovery} : new[]{syntax,permanent,traversal,proof,region,ground,recovery}).SelectMany(t=>t.GetRoot().DescendantNodes().OfType<ClassDeclarationSyntax>()
     .Single(c=>c.Identifier.Text=="UnitCommandPathRuntime").Members).Where(m=>m switch {
         _ when m.SyntaxTree==proof || m.SyntaxTree==proofDiag || m.SyntaxTree==ground=>true,
@@ -64,7 +65,7 @@ foreach(var (name,count,guard) in new[] {
     fallbackPrefixes.Add(method.WithBody(method.Body.WithStatements(SyntaxFactory.List(
         method.Body.Statements.Take(count).Append(SyntaxFactory.ParseStatement("return vanillaResult;"))))));
 }
-string source="using Pathfinding;using Pathfinding.UnitCommands;using APIShared;using SHCDESE.Interop.Enums;using System;using System.Collections.Generic;using System.Runtime.InteropServices;namespace CommandFixture { public unsafe partial class UnitCommandPathRuntime {"+
+string source="using Pathfinding;using Pathfinding.UnitCommands;using APIShared;using APIShared.Pathfinding;using SHCDESE.Interop.Enums;using System;using System.Collections.Generic;using System.Runtime.InteropServices;namespace CommandFixture { public unsafe partial class UnitCommandPathRuntime {"+
     string.Join("\n",members.Select(m=>m.ToFullString()).Concat(fallbackPrefixes.Select(m=>m.ToFullString()))).Replace("SHCDESE.EventAPI.Units.","").Replace("SHCDESE.EventAPI.Tribes.","")
         .Replace("SHCDESE.EventAPI.","")+"}}";
 // DEVDIAG measurement calls compile to nothing in production; the fixture only needs the API shape.

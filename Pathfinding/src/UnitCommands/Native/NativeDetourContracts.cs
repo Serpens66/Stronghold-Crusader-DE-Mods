@@ -41,7 +41,6 @@ namespace Pathfinding.UnitCommands
             { 0xC5040, "4883EC2883B97498310001" }, // 11 bytes
             { 0xD86F0, "48895C242055" }, // 6 bytes
             { 0xD8CE0, "48895C240848896C2418" }, // 10 bytes
-            { 0xD90D0, "48895C240848896C2410" }, // 10 bytes
             { 0xD9C40, "48895C240848896C2418" }, // 10 bytes
             { 0xDA020, "48894C240853" }, // 6 bytes
             { 0xDA590, "48895C242056" }, // 6 bytes
@@ -64,7 +63,6 @@ namespace Pathfinding.UnitCommands
             { 0xE1110, "405341574883EC38" }, // 8 bytes
             { 0xE1640, "48894C240853" }, // 6 bytes
             { 0xE1D30, "48895C240848896C2418" }, // 10 bytes
-            { 0xE2610, "405541544155" }, // 6 bytes
             { 0xE2CA0, "48895C240848896C2410" }, // 10 bytes
             { 0xE2F60, "40555741574881EC80090000" }, // 12 bytes
             { 0xE32B0, "40534883EC30" }, // 6 bytes

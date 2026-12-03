@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using Pathfinding;
 using Pathfinding.UnitCommands;
 using APIShared;
+using APIShared.Pathfinding;
 
 namespace CommandFixture
 {
@@ -47,10 +48,11 @@ namespace CommandFixture
             internal BuildingCursorDecision Decision;
         }
         private object log,activeDirectCursorMove,activeLadderAttackProbe,activeBuildingCursorConnectivity;
-        private object regionPairReachabilityDetour=new();
+        private bool SharedRegionPairObservationReady=true;
         private Func<IntPtr,int,int,int,int,int> originalRegionPairReachability;
         private Func<IntPtr,int,int,int> originalBuildingCursorReachability=(m,b,id)=>0;
         private int? effectiveRegionOverride;
+        private int regionPolicyCalls;
         private bool badContract;
         private void TryLogDiagnosticFailure(string stage,Exception error)=>diagnosticFailures.Add(stage+":"+error.Message);
         private static AttackCursorPairScope CreateCursorScopeForSnapshot(AttackCursorPairScope t,SelectedCursorUnitSnapshot u)=>new() {
@@ -58,8 +60,19 @@ namespace CommandFixture
         private int CallBuildingCursorWithRegions(IntPtr m,int b,int id)=>ProbeNativeCursorPath(id,20,20)?1:0;
         private void ValidateExactBytes(ReadOnlySpan<byte> memory,int rva,byte[] expected,string name) { if(badContract)throw new Exception("contract"); }
         private void ValidateGameUnitFieldOffset(string name,int offset){}
-        private int ObserveScopedRegionPairReachabilityCore(IntPtr m,int p,int s,int t,int mode,out int vanilla)
-        { vanilla=originalRegionPairReachability(m,p,s,t,mode);return effectiveRegionOverride??vanilla; }
+        private int ResolveScopedRegionPairReachability(IntPtr manager, int player, int source, int target, int mode, int vanilla)
+        {
+            regionPolicyCalls++;
+            return effectiveRegionOverride ?? vanilla;
+        }
+
+        private int RunRegionQuery(IntPtr manager, int player, int source, int target, int mode, int? overrideResult)
+        {
+            int vanilla = originalRegionPairReachability(manager, player, source, target, mode);
+            int final = overrideResult ?? vanilla;
+            ObserveFinalRegionPairReachability(new PclReachabilityResult(manager, player, source, target, mode, vanilla, final));
+            return final;
+        }
         private void TestBuildingRejection(GameUnit* units)
         {
             tileFlags = (uint*)NativeMemory.AllocZeroed(16022 * sizeof(uint));
@@ -85,6 +98,10 @@ namespace CommandFixture
                 var otherMember = new BuildingCursorConnectivityScope { UnitId = 2, PlayerId = 1, Decision = decision };
                 Check(RejectOrdinaryBuildingCursorPair(otherMember, 8010, 16021) && queries == 1,
                     "perimeter tiles in one region share the rejection");
+                PclReachabilityBroker.ForeignUnrestrictedTransformRegistered = true;
+                Check(!RejectOrdinaryBuildingCursorPair(building, 8010, 16020) && queries == 1,
+                    "a foreign transform requires a full building probe even with a cached Vanilla rejection");
+                PclReachabilityBroker.ForeignUnrestrictedTransformRegistered = false;
                 Check(*(int*)((byte*)nativePathManager + 0x98) == 0 &&
                     *(int*)((byte*)nativePathManager + 0xC0) == 0 && *(int*)((byte*)nativePathManager + 0xC4) == 0,
                     "the building precheck restores all three native scratch words");
@@ -107,6 +124,7 @@ namespace CommandFixture
             }
             finally
             {
+                PclReachabilityBroker.ForeignUnrestrictedTransformRegistered = false;
                 activeLadderAttackProbe = null;
                 manualAdmissionReady = false;
                 NativeMemory.Free(tileFlags);
@@ -127,10 +145,16 @@ namespace CommandFixture
                 APIShared.UnitAccess.Units=units;APIShared.UnitAccess.UnitCapacity=551;
                 for(int i=1;i<=550;i++) { units[i].r_GlobalId=(uint)i;units[i].r_ControllableForPlayerId=1;units[i].r_CurrentTilePositionX=10;units[i].r_CurrentTilePositionY=10;units[i].r_CurrentPositionTileId=8010;units[i].r_NextTilePositionX2=21;units[i].r_NextTilePositionY2=10; }
                 pathRegionGrid[8010]=1;pathRegionGrid[8021]=3;pathRegionGrid[16020]=2;
+                effectiveRegionOverride=1;
+                Check(TransformScopedRegionPairReachability(new PclReachabilityResult(nativePathManager,1,1,2,0,0,37))==null &&
+                    regionPolicyCalls==0,"an already accepted query keeps the earlier transform's component");
+                Check(TransformScopedRegionPairReachability(new PclReachabilityResult(nativePathManager,1,1,2,0,0,0))==1 &&
+                    regionPolicyCalls==1,"Pathfinding can widen a query still rejected after earlier transforms");
+                effectiveRegionOverride=null;
                 badContract=true;InitializeCursorRejectContract(ReadOnlySpan<byte>.Empty);
                 Check(!cursorRejectContractReady,"optional native contract failure retains ordinary path");
                 badContract=false;InitializeCursorRejectContract(ReadOnlySpan<byte>.Empty);
-                int calls=0,queries=0,reportedModeDelta=0;bool extraQuery=false,throwPlan=false,pathFail=false,noQuery=false;
+                int calls=0,queries=0,reportedModeDelta=0,allowedUnit=0;bool extraQuery=false,throwPlan=false,pathFail=false,noQuery=false;
                 originalRegionPairReachability=(m,p,s,t,k)=>{queries++;return s==3?2:0;};
                 originalCentralMovementPlan=(m,id,x,y)=> {
                     calls++;GameUnit* u=units+id;
@@ -139,8 +163,8 @@ namespace CommandFixture
                     if(u->r_CurrentTilePositionX==x&&u->r_CurrentTilePositionY==y)return 1;
                     int s=unchecked((short)pathRegionGrid[u->r_CurrentTilePositionY*800+u->r_CurrentTilePositionX]),t=unchecked((short)pathRegionGrid[y*800+x]);
                     if(s==t||IsCompletedMoatTile((int)u->r_CurrentPositionTileId))return 1;
-                    int r=noQuery?0:ObserveScopedRegionPairReachability(nativePathManager,u->r_ControllableForPlayerId,s,t,unchecked((short)u->r_PathConnectionMode)+reportedModeDelta);
-                    if(extraQuery)ObserveScopedRegionPairReachability(nativePathManager,u->r_ControllableForPlayerId,s,t,unchecked((short)u->r_PathConnectionMode));
+                    int r=noQuery?0:RunRegionQuery(nativePathManager,u->r_ControllableForPlayerId,s,t,unchecked((short)u->r_PathConnectionMode)+reportedModeDelta,id==allowedUnit?1:effectiveRegionOverride);
+                    if(extraQuery)RunRegionQuery(nativePathManager,u->r_ControllableForPlayerId,s,t,unchecked((short)u->r_PathConnectionMode),effectiveRegionOverride);
                     if(throwPlan)throw new InvalidOperationException("planner-original");
                     return !pathFail&&r>0?1:-1;
                 };
@@ -164,7 +188,7 @@ namespace CommandFixture
                     if(scenario==5)completedMoatTiles.Add(8010);
                     if(scenario==6)pathRegionGrid[8010]=2;
                     if(scenario==7){units[1].r_CurrentTilePositionX=20;units[1].r_CurrentTilePositionY=20;}
-                    if(scenario==8)regionPairReachabilityDetour=null;
+                    if(scenario==8)SharedRegionPairObservationReady=false;
                     if(scenario==9)cursorRejectContractReady=false;
                     reportedModeDelta=scenario==10?1:0;
                     activeBuildingCursorConnectivity=scenario==11?new object():null;
@@ -175,7 +199,7 @@ namespace CommandFixture
                         Check(calls==2,"ambiguous/positive/no-query/special/moat/equal/arrived/unavailable case keeps individual probes "+scenario);
                     }
                     completedMoatTiles.Clear();pathRegionGrid[8010]=1;units[1].r_CurrentTilePositionX=units[1].r_CurrentTilePositionY=10;
-                    regionPairReachabilityDetour=new object();cursorRejectContractReady=true;Restored();
+                    SharedRegionPairObservationReady=true;cursorRejectContractReady=true;Restored();
                 }
                 extraQuery=noQuery=pathFail=false;reportedModeDelta=0;effectiveRegionOverride=null;activeDirectCursorMove=activeLadderAttackProbe=activeBuildingCursorConnectivity=null;
                 foreach(int invalidation in new[]{0,1,2,3})
@@ -234,6 +258,44 @@ namespace CommandFixture
                     fixtureTick++;calls=queries=0;pathRegionGrid[8010]=(ushort)pair.Item1;pathRegionGrid[16020]=(ushort)pair.Item2;
                     TryQualifyNativeSelection(new(),ids[..100],"signed/zero",out _,out _);
                     Check(calls==1&&queries==1,"observed native rejection also reusable for zero/signed region values "+pair);
+                }
+                fixtureTick++;
+                calls=queries=0;
+                pathRegionGrid[8010]=1; pathRegionGrid[16020]=2;
+                using (var scope=BeginCursorRejectBatch(true))
+                {
+                    BeginNativeProbeBatch();
+                    try
+                    {
+                        Check(!ProbeNativeCursorPath(1,20,20) && scope.Value.Rejections.Count==1,
+                            "without a foreign transform the first exact rejection is reusable");
+                        PclReachabilityBroker.ForeignUnrestrictedTransformRegistered = true;
+                        allowedUnit=2;
+                        Check(ProbeNativeCursorPath(2,20,20) && calls==2,
+                            "a later foreign transform prevents an existing negative proof from hiding a reachable member");
+                        allowedUnit=1;
+                        Check(ProbeNativeCursorPath(1,20,20) && calls==3,
+                            "a foreign transform can also change the result for the very same unit in the same tick");
+                    }
+                    finally
+                    {
+                        EndNativeProbeBatch();
+                        PclReachabilityBroker.ForeignUnrestrictedTransformRegistered = false;
+                    }
+                }
+                fixtureTick++;
+                calls=queries=0;
+                allowedUnit=550;
+                PclReachabilityBroker.ForeignUnrestrictedTransformRegistered = true;
+                try
+                {
+                    Check(TryQualifyNativeSelection(new(),ids,"foreign",out var foreignWitness,out var foreignGroup)
+                        && foreignGroup.AllowFallback && foreignWitness.UnitId==550 && calls==550 && queries==550,
+                        "a foreign transform can admit one of several units sharing an otherwise rejected region key");
+                }
+                finally
+                {
+                    PclReachabilityBroker.ForeignUnrestrictedTransformRegistered = false;
                 }
                 TestBuildingRejection(units);
                 Console.WriteLine("PASS cursor region rejection: "+(assertions-beforeAssertions)+" production-path assertions; 100/200/550 native probes reduced to one per rejected key.");

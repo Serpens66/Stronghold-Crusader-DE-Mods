@@ -48,6 +48,10 @@ namespace Pathfinding.UnitCommands
                     "Cursor region rejection reuse unavailable; full native probes retained: " + exception);
             }
         }
+        // A foreign transform can depend on live state omitted from the native region key.
+        private bool CanUseVanillaRegionRejection()
+            => !APIShared.Pathfinding.PclReachabilityBroker.HasRegisteredForeignUnrestrictedTransform(PathfindingPlugin.PluginGuid);
+
         private CursorRejectScope BeginCursorRejectBatch(bool enabled, int selectionCount = 0)
         {
             var scope = new CursorRejectScope { Parent = cursorRejectBatch, Pool = cursorRejectPool };
@@ -55,7 +59,7 @@ namespace Pathfinding.UnitCommands
             try
             {
                 if (enabled && cursorRejectContractReady && (cursorGroundContractReady ||
-                    (regionPairReachabilityDetour != null && originalRegionPairReachability != null)))
+                    (SharedRegionPairObservationReady && CanUseVanillaRegionRejection())))
                     scope.Value = cursorRejectPool.Rent(this, mapEpoch, CaptureCurrentGameTick(), placementRevision, cursorDiplomacy);
                 if (scope.Value != null) scope.Value.SelectionCount = selectionCount;
             }
@@ -86,7 +90,8 @@ namespace Pathfinding.UnitCommands
         private bool TryGetCursorRejectKey(GameUnit* unit, int x, int y, int tick, out CursorRegionRejectKey key)
         {
             key = default;
-            if (!CursorOrdinaryProbeContext(unit, x, y, tick) || regionPairReachabilityDetour == null || originalRegionPairReachability == null) return false;
+            if (!SharedRegionPairObservationReady || !CanUseVanillaRegionRejection() ||
+                !CursorOrdinaryProbeContext(unit, x, y, tick)) return false;
             int start = GameTileManagerAPI.Instance.GetTileId(unit->r_CurrentTilePositionX, unit->r_CurrentTilePositionY);
             int target = GameTileManagerAPI.Instance.GetTileId(x, y);
             if (!IsValidTileId(start) || !IsValidTileId(target)) return false;

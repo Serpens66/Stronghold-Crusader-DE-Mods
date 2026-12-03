@@ -259,7 +259,6 @@ namespace Pathfinding.GateRouting
         private CandidateSearchDelegate originalCandidateSearch => nativeHooks.OriginalCandidateSearch;
         private AiTacticalTargetDelegate originalAiTacticalTarget => nativeHooks.OriginalAiTacticalTarget;
         private readonly DirectTileSearchDelegate originalDirectTileSearch;
-        private readonly PclReachabilityDelegate originalPclReachability;
         private long queries, preserved, rejectedEdges, successWithRejectedEdges, negativeWithRejectedEdges;
         private long negativeWithoutRejectedEdges, aiNegativeWithoutRejectedEdges, incompleteSearches;
         private long humanSuccessWithRejectedEdges, aiSuccessWithRejectedEdges, attackEdges, buildingEdges, candidateEdges;
@@ -302,7 +301,7 @@ namespace Pathfinding.GateRouting
             cursorSampleElapsedTicks;
         private int cursorDecisionSampleState, cursorDecisionSamplePlayer,
             cursorDecisionSampleUnit, cursorDecisionSampleTargetPcl,
-            cursorDecisionSampleSourcePcl, cursorDecisionSampleVanillaResult,
+            cursorDecisionSampleSourcePcl, cursorDecisionSampleBrokerResult,
             cursorDecisionSampleFinalResult;
         private long nextPlayerRefresh;
         private int installAttempted;
@@ -335,16 +334,13 @@ namespace Pathfinding.GateRouting
             originalDirectTileSearch = Marshal.GetDelegateForFunctionPointer<DirectTileSearchDelegate>(
                 new IntPtr(unchecked((long)(libraryBase +
                     (ulong)GateRoutingNativeLayout.DirectTileSearchRva))));
-            originalPclReachability = Marshal.GetDelegateForFunctionPointer<PclReachabilityDelegate>(
-                new IntPtr(unchecked((long)(libraryBase +
-                    (ulong)GateRoutingNativeLayout.PclReachabilityRva))));
             threadSlots = GateNativeSearchScopes.Allocate(GateNativeSearchScopes.GenericSlotCount * ThreadSlotStride);
             tacticalThreadSlots = GateNativeSearchScopes.Allocate(GateNativeSearchScopes.TacticalSlotCount * GateNativeSearchScopes.TacticalSlotStride);
         }
 
         private void InstallHooks()
         {
-            nativeHooks.InstallMovement(threadSlots,tacticalThreadSlots,FilterAlternateConsumer,
+            nativeHooks.InstallMovementWithEffectivePcl(threadSlots,tacticalThreadSlots,FilterAlternateConsumer,
                 FilterCandidateSearch,FilterAiTacticalTarget,FilterDirectCursorSearch,FilterCursorPclDecision);
             hooksInstalled=true;
         }
@@ -653,19 +649,18 @@ namespace Pathfinding.GateRouting
         }
 
         private int FilterCursorPclDecision(IntPtr manager, int player,
-            int targetPcl, int sourcePcl, int mode, int unitId)
+            int targetPcl, int sourcePcl, int mode, int unitId, int effectiveResult)
         {
-            int vanillaResult = originalPclReachability(
-                manager, player, targetPcl, sourcePcl, mode);
-            if (!GateRoutingFeature.IsActive) return vanillaResult;
-            int finalResult = vanillaResult;
+            if (!GateRoutingFeature.IsActive) return effectiveResult;
+            int finalResult = effectiveResult;
             Interlocked.Increment(ref cursorPclWrapperCalls);
             try
             {
                 bool samePcl = targetPcl == sourcePcl;
                 if (targetPcl != sourcePcl)
                     Interlocked.Increment(ref cursorDifferentPcl);
-                if (vanillaResult > 0)
+                // The native dispatcher tests EAX for zero, including after a broker transform.
+                if (effectiveResult != 0)
                 {
                     Interlocked.Increment(ref cursorPclChecks);
                     if (samePcl) Interlocked.Increment(ref cursorSamePclEligible);
@@ -696,8 +691,8 @@ namespace Pathfinding.GateRouting
                                 out allowed))
                         {
                             finalResult = EnemyGatePathfindingPolicy.ApplyCursorPreviewResult(
-                                vanillaResult, true, allowed);
-                            if (finalResult == 0 && vanillaResult != 0)
+                                effectiveResult, true, allowed);
+                            if (finalResult == 0 && effectiveResult != 0)
                             {
                                 Interlocked.Increment(ref cursorPolicyBlocked);
                                 Interlocked.Increment(ref cursorResultForcedZero);
@@ -713,10 +708,10 @@ namespace Pathfinding.GateRouting
             catch
             {
                 CountIntegrityError(ref exceptions);
-                finalResult = vanillaResult;
+                finalResult = effectiveResult;
             }
             CaptureCursorDecisionSample(player, unitId, targetPcl, sourcePcl,
-                vanillaResult, finalResult);
+                effectiveResult, finalResult);
             return finalResult;
         }
 
@@ -885,7 +880,7 @@ namespace Pathfinding.GateRouting
             Volatile.Read(ref policyGeneration) == generation;
 
         private void CaptureCursorDecisionSample(int player, int unitId,
-            int targetPcl, int sourcePcl, int vanillaResult, int finalResult)
+            int targetPcl, int sourcePcl, int brokerResult, int finalResult)
         {
             if (!DetailedDiagnostics) return;
             if (Interlocked.CompareExchange(ref cursorDecisionSampleState, 1, 0) != 0)
@@ -894,7 +889,7 @@ namespace Pathfinding.GateRouting
             cursorDecisionSampleUnit = unitId;
             cursorDecisionSampleTargetPcl = targetPcl;
             cursorDecisionSampleSourcePcl = sourcePcl;
-            cursorDecisionSampleVanillaResult = vanillaResult;
+            cursorDecisionSampleBrokerResult = brokerResult;
             cursorDecisionSampleFinalResult = finalResult;
             Volatile.Write(ref cursorDecisionSampleState, 2);
         }
@@ -1172,7 +1167,7 @@ namespace Pathfinding.GateRouting
                 ",unit=" + cursorDecisionSampleUnit +
                 ",targetPcl=" + cursorDecisionSampleTargetPcl +
                 ",sourcePcl=" + cursorDecisionSampleSourcePcl +
-                ",vanillaResult=" + cursorDecisionSampleVanillaResult +
+                ",brokerResult=" + cursorDecisionSampleBrokerResult +
                 ",finalResult=" + cursorDecisionSampleFinalResult;
         }
 

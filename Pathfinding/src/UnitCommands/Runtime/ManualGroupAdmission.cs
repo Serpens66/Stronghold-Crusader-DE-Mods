@@ -32,6 +32,7 @@ namespace Pathfinding.UnitCommands
 
         private void InstallManualGroupAdmission(ReadOnlySpan<byte> memory, ulong libraryBase)
         {
+            if (disposed) return;
             HookTransaction candidate = null;
             try
             {
@@ -98,6 +99,7 @@ namespace Pathfinding.UnitCommands
             if (ownsPlayerFrame) { manualPlayerMove.GroupSeen = true; manualPlayerMove.GroupArguments = args; }
             manualAdmission = null; // Irrelevant nested calls never inherit a parent's decision.
             if (!manualAdmissionReady || !ManualCommandsEnabled || nativeManualProbe || args.SkipOriginalFunction ||
+                !CanUseVanillaRegionRejection() ||
                 queueDefersMove?.Invoke(args) == true ||
                 activeAttackCommand != null || activeDirectFillCommand != null || activeMoatWorkSelection != null ||
                 activePlan != null || pendingPlan != null || GetCurrentUnitMoveFrame() != null ||
@@ -214,7 +216,8 @@ namespace Pathfinding.UnitCommands
             out long revision)
         {
             revision = placementRevision;
-            if (!manualAdmissionReady || !ManualCommandsEnabled || (uint)x >= MapWidth || (uint)y >= MapWidth ||
+            if (!manualAdmissionReady || !ManualCommandsEnabled || !CanUseVanillaRegionRejection() ||
+                (uint)x >= MapWidth || (uint)y >= MapWidth ||
                 movementTargetAvailability[y * MapWidth + x] == 0 ||
                 !GameTribeManagerAPI.Instance.TryGetTribeById(tribeId, out GameTribe* tribe) || tribe == null ||
                 !GamePlayerManagerAPI.Instance.IsPlayerIdValid(tribe->r_PlayerIdOwner) ||

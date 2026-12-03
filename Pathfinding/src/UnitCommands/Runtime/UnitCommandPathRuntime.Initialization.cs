@@ -572,7 +572,7 @@ namespace Pathfinding.UnitCommands
                 }
                 catch (Exception exception)
                 {
-                    disposed = true;
+                    DisableSharedPathfindingCallbacks();
                     Shared.DebugLogHelper.LogErrorLimited(log, "Pathfinding/UnitCommandPathRuntime.Initialization/Constructor.friendly-moat-movement-disabled", "Friendly moat movement disabled after a committed mode-detour contract mismatch: " + exception);
                 }
 
@@ -644,7 +644,7 @@ namespace Pathfinding.UnitCommands
             {
                 if (IsPublished(pendingTransaction))
                 {
-                    disposed = true;
+                    DisableSharedPathfindingCallbacks();
                     TryLogDiagnosticFailure("published-command-initialization", new InvalidOperationException("Published hooks retained; command extensions disabled."));
                     return;
                 }
@@ -670,13 +670,24 @@ namespace Pathfinding.UnitCommands
             }
         }
 
+        private void DisableSharedPathfindingCallbacks()
+        {
+            disposed = true;
+            regionPairReachabilityRegistration?.Dispose();
+            regionPairFinalObserver?.Dispose();
+            tileRefreshRegistration?.Dispose();
+            regionPairReachabilityRegistration = null;
+            regionPairFinalObserver = null;
+            tileRefreshRegistration = null;
+        }
+
         public void Dispose()
         {
             if (publishedCommandTransactions.Count != 0) throw new InvalidOperationException("Published command hooks are process-owned.");
             if (disposed)
                 return;
 
-            disposed = true;
+            DisableSharedPathfindingCallbacks();
             ClearUnitMoveFrames();
             activeMoveCommand = null;
             activePlan = null;

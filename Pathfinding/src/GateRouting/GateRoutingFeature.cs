@@ -81,7 +81,7 @@ namespace Pathfinding.GateRouting
             if(owner==null||owner.disposed||owner.pathBuilderDetour?.Committed!=true||
                 owner.attackApproachFloodBuilderDetour?.Committed!=true||owner.buildingApproachBuilderDetour?.Committed!=true||
                 owner.buildingCandidateConsumerDetour?.Committed!=true||owner.cursorMoveStagerDetour?.Committed!=true||
-                owner.regionPairReachabilityDetour?.Committed!=true)
+                !owner.SharedRegionPairReachabilityReady)
             {Shared.DebugLogHelper.LogError(log,"Gate routing inactive: required existing search-hook owner is incomplete");return;}
             context=library;
             // Native gate hooks install here, not in the first map tick (~0.3-0.5 s freeze there).

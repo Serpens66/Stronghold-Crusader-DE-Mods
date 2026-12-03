@@ -2060,14 +2060,15 @@ namespace Pathfinding.GateRouting
                     hooks.IndexOf("cursorPclDecisionHook.Hook.DisplacedByteCount",
                         StringComparison.Ordinal) >= 0,
                 "cursor decision hook participates in the atomic committed-span contract");
-            Assert(callback.IndexOf("originalPclReachability", StringComparison.Ordinal) >= 0 &&
+            Assert(runtime.IndexOf("nativeHooks.InstallMovementWithEffectivePcl", StringComparison.Ordinal) >= 0 &&
+                    callback.IndexOf("originalPclReachability", StringComparison.Ordinal) < 0 &&
                     callback.IndexOf("targetPcl != sourcePcl", StringComparison.Ordinal) >= 0 &&
                     callback.IndexOf("ApplyCursorPreviewResult", StringComparison.Ordinal) >= 0,
-                "wrapper uses the real ABI PCL arguments and preserves Vanilla unless a cache blocks it");
-            Assert(callback.IndexOf("if (vanillaResult > 0)", StringComparison.Ordinal) >= 0 &&
-                    callback.IndexOf("else if (vanillaResult > 0)", StringComparison.Ordinal) < 0 &&
+                "wrapper applies policy to the effective PCL answer from the shared adapter");
+            Assert(callback.IndexOf("if (effectiveResult != 0)", StringComparison.Ordinal) >= 0 &&
+                    callback.IndexOf("else if (effectiveResult != 0)", StringComparison.Ordinal) < 0 &&
                     callback.IndexOf("cursorDifferentPclEligible", StringComparison.Ordinal) >= 0,
-                "positive cursor decisions share immediate tile validation");
+                "nonzero cursor decisions share immediate tile validation");
             foreach (string forbidden in new[]
             {
                 "GameUnitManagerAPI", "originalDirectTileSearch", "lock (", "new ",
@@ -2175,8 +2176,12 @@ namespace Pathfinding.GateRouting
                     7, true, true) == 7,
                 "an allowing cache preserves Vanilla");
             Assert(EnemyGatePathfindingPolicy.ApplyCursorPreviewResult(
-                    7, true, false) == 0,
-                "a blocking cache changes a positive result to zero");
+                    -1, true, false) == 0,
+                "a proven gate block rejects a negative nonzero broker result accepted by the dispatcher");
+            Assert(EnemyGatePathfindingPolicy.ApplyCursorPreviewResult(
+                    -1, true, true) == -1 &&
+                    EnemyGatePathfindingPolicy.ApplyCursorPreviewResult(-1, false, false) == -1,
+                "a negative broker result passes through when there is no proven gate block");
             Assert(EnemyGatePathfindingPolicy.ApplyCursorPreviewResult(
                     0, true, false) == 0,
                 "a Vanilla failure remains byte-equivalent zero");

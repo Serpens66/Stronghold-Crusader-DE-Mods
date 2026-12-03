@@ -1,4 +1,5 @@
 using APIShared;
+using APIShared.Pathfinding;
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
@@ -18,8 +19,6 @@ namespace Pathfinding.UnitCommands
     internal sealed unsafe partial class UnitCommandPathRuntime
     {
         [UnmanagedFunctionPointer(CallingConvention.Winapi)]
-        internal delegate void TileUpdateDelegate(IntPtr manager, int y, int tile);
-        [UnmanagedFunctionPointer(CallingConvention.Winapi)]
         internal delegate ulong MoatWriteDelegate(IntPtr manager, byte owner, uint x, uint y, int mode, byte replace);
         [UnmanagedFunctionPointer(CallingConvention.Winapi)]
         internal delegate void MoatDeleteDelegate(IntPtr manager, uint id);
@@ -27,12 +26,11 @@ namespace Pathfinding.UnitCommands
         internal delegate void MaskRebuildDelegate(IntPtr manager);
         [UnmanagedFunctionPointer(CallingConvention.Winapi)]
         internal delegate int PreBuilderRecoveryDelegate(IntPtr manager, int id, int x, int y, int targetX, int targetY);
-        internal TileUpdateDelegate originalTileUpdate;
         internal MoatWriteDelegate originalMoatWrite;
         internal MoatDeleteDelegate originalMoatDelete;
         internal MaskRebuildDelegate originalMaskRebuild;
         internal readonly List<Delegate> connectivityDelegates = new List<Delegate>();
-        internal RedBirdDetour<TileUpdateDelegate> tileUpdateDetour;
+        private TileRefreshRegistration tileRefreshRegistration;
         internal RedBirdDetour<MoatWriteDelegate> moatWriteDetour;
         internal RedBirdDetour<MoatDeleteDelegate> moatDeleteDetour;
         internal RedBirdDetour<MaskRebuildDelegate> maskRebuildDetour;
@@ -45,19 +43,19 @@ namespace Pathfinding.UnitCommands
 
         internal void InstallConnectivityAndRecovery(ReadOnlySpan<byte> memory, ulong libraryBase)
         {
+            if (disposed) return;
             HookTransaction pendingTransaction = null;
+            TileRefreshRegistration pendingTileRefresh = null;
             try
             {
+                if (!TileRefreshBroker.TryRegister(PathfindingPlugin.PluginGuid, "movement-cache-refresh", 0,
+                        ObserveSharedTileRefresh, out pendingTileRefresh, out string reason))
+                    throw new InvalidOperationException("Shared tile refresh unavailable: " + reason);
+
                 pendingTransaction = CreateOwnedHookTransaction();
                 nativePortalGateStates = (byte*)(libraryBase + 0x64CCED2);
                 // Function-entry detours retain the complete native ABI. The inline adapter
                 // is reserved for the one validated mid-function recovery site.
-                tileUpdateDetour = InstallConnectivityObserver(pendingTransaction, memory, libraryBase, 0xD90D0,
-                    "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 41 54 41 55 41 56 41 57 48 83 EC 20 4C 63 F2 45 8B F8 41 8B D6 48 8B E9",
-                    (TileUpdateDelegate)((manager, y, tile) => {
-                        originalTileUpdate(manager, y, tile);
-                        try { InvalidateMovementSearchData(tile); DirtyCursorTile(tile); } catch (Exception ex) { InvalidateConnectivity(ex); }
-                    }));
                 moatWriteDetour = InstallConnectivityObserver(pendingTransaction, memory, libraryBase, 0x59210,
                     "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 48 89 7C 24 20 41 56 48 83 EC 20 49 63 F8 8B EA 49 63 F1 48 8B D9 81 FF 1F",
                     (MoatWriteDelegate)((manager, owner, x, y, mode, replace) => {
@@ -103,7 +101,6 @@ namespace Pathfinding.UnitCommands
                 InstallPlacementAdapters(pendingTransaction, memory, libraryBase);
 
                 CommitResult commitResult = CommitPermanentHooks(pendingTransaction, "Connectivity and movement recovery");
-                originalTileUpdate = tileUpdateDetour.Original;
                 originalMoatWrite = moatWriteDetour.Original;
                 originalMoatDelete = moatDeleteDetour.Original;
                 originalMaskRebuild = maskRebuildDetour.Original;
@@ -111,7 +108,7 @@ namespace Pathfinding.UnitCommands
                 CompletePlacementAdapterInstallation();
                 ValidatePublishedCommandHooks(pendingTransaction);
 
-                if (!commitResult.IsCompleteSuccess || !tileUpdateDetour.Committed ||
+                if (!commitResult.IsCompleteSuccess ||
                     !moatWriteDetour.Committed || !moatDeleteDetour.Committed ||
                     !maskRebuildDetour.Committed || !preBuilderRecoveryHook.Success ||
                     !preBuilderRecoveryHook.IsInstalled || preBuilderRecoveryHook.Failure != null ||
@@ -128,18 +125,36 @@ namespace Pathfinding.UnitCommands
                     throw new InvalidOperationException("Manual probe guard owner was not validated.");
                 connectivityHookTransaction = pendingTransaction;
                 EnemyBridgeDiagnosticBridge.PublishTopologyOwner();
+                tileRefreshRegistration = pendingTileRefresh;
+                pendingTileRefresh.SetEnabled(true);
             }
             catch
             {
+                pendingTileRefresh?.Dispose();
+                tileRefreshRegistration = null;
                 if (IsPublished(pendingTransaction))
                 {
-                    disposed = true;
+                    DisableSharedPathfindingCallbacks();
                     TryLogDiagnosticFailure("published-command-initialization", new InvalidOperationException("Published hooks retained; command extensions disabled."));
                     return;
                 }
                 try { RollbackUnpublishedTransaction(pendingTransaction); } catch { }
                 RollbackUnpublishedConnectivityHooks();
                 throw;
+            }
+        }
+
+        private void ObserveSharedTileRefresh(int tileY, int tileId)
+        {
+            if (disposed) return;
+            try
+            {
+                InvalidateMovementSearchData(tileId);
+                DirtyCursorTile(tileId);
+            }
+            catch (Exception ex)
+            {
+                InvalidateConnectivity(ex);
             }
         }
 
