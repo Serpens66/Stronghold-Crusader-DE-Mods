@@ -36,6 +36,7 @@ namespace UiAcceptance
             LordVariantPerfSteps.Register();
             LordVariantWorldSteps.Register();
             LordVariantTeamColourSteps.Register();
+            MarketSelectionSteps.Register();
         }
     }
 }

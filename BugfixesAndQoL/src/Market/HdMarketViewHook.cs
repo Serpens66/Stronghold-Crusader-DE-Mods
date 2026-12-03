@@ -14,18 +14,15 @@ namespace BugfixesAndQoL
     {
         private const int TradepostTradePanel = 57;
 
-        private delegate void CycleTradeGoodsDelegate(MainViewModel self, object parameter);
         private delegate void ImageSetterDelegate(MainViewModel self, ImageSource image);
         private delegate void SpriteWidthDelegate(MainViewModel self, int sprite, int scale);
 
         private readonly ManualLogSource log;
         private readonly BugfixesAndQoLViewModel settings;
-        private Hook cycleTradeGoodsHook;
         private Hook previousImageHook;
         private Hook nextImageHook;
         private Hook previousWidthHook;
         private Hook nextWidthHook;
-        private CycleTradeGoodsDelegate cycleTradeGoodsTrampoline;
         private ImageSetterDelegate previousImageTrampoline;
         private ImageSetterDelegate nextImageTrampoline;
         private SpriteWidthDelegate previousWidthTrampoline;
@@ -63,13 +60,10 @@ namespace BugfixesAndQoL
                     (SpriteWidthDelegate)NextWidthHook);
                 nextWidthTrampoline = nextWidthHook.GenerateTrampoline<SpriteWidthDelegate>();
 
-                cycleTradeGoodsHook = new Hook(
-                    FindMethod(typeof(MainViewModel), "ButtonCycleTradeGoodsType", typeof(object)),
-                    (CycleTradeGoodsDelegate)CycleTradeGoodsHook);
-                cycleTradeGoodsTrampoline = cycleTradeGoodsHook.GenerateTrampoline<CycleTradeGoodsDelegate>();
-
+                if (!PresentationEvents.TryRegister(PresentationOperation.MarketCycleGoods, BugfixesAndQoLPlugin.PluginGuid,
+                    "HdMarketNavigation", BeforeMarketCycle, null, out string reason)) throw new InvalidOperationException(reason);
                 if (!PresentationEvents.TryRegister(PresentationOperation.GuiChecks, BugfixesAndQoLPlugin.PluginGuid,
-                    "HdMarketIcons", BeforeGuiUpdate, AfterGuiUpdate, out string reason)) throw new InvalidOperationException(reason);
+                    "HdMarketIcons", BeforeGuiUpdate, AfterGuiUpdate, out reason)) throw new InvalidOperationException(reason);
             }
             catch
             {
@@ -93,9 +87,6 @@ namespace BugfixesAndQoL
                 return;
 
             disposed = true;
-            cycleTradeGoodsHook?.Undo();
-            cycleTradeGoodsHook?.Dispose();
-            cycleTradeGoodsHook = null;
             nextWidthHook?.Undo();
             nextWidthHook?.Dispose();
             nextWidthHook = null;
@@ -135,39 +126,47 @@ namespace BugfixesAndQoL
             return method;
         }
 
-        private void CycleTradeGoodsHook(MainViewModel self, object parameter)
+        private void BeforeMarketCycle(PresentationPreEventArgs args)
         {
-            if (!settings.EnableClientFeatures || !settings.HdMarketView || !MapEditorTradepostSelection.IsControlled())
-            {
-                cycleTradeGoodsTrampoline(self, parameter);
-                return;
-            }
+            if (!published || args.SkipOriginalFunction || args.Replacement != null ||
+                !settings.EnableClientFeatures || !settings.HdMarketView || !MapEditorTradepostSelection.IsControlled()) return;
+
+            MainViewModel view = args.ViewModel;
+            var state = GameData.Instance?.lastGameState;
+            if (view == null || state == null ||
+                !TryGetTradeableNeighbor(state.trading_current_goods, GetCycleDirection(args.Parameter), out _)) return;
+
+            // Let the shared Market observers see this operation, including the completion of the replacement.
+            args.Replacement = parameter => CycleTradeGoods(view, parameter);
+        }
+
+        private static int GetCycleDirection(object parameter) => Convert.ToInt32(parameter as string) == 0 ? -1 : 1;
+
+        private void CycleTradeGoods(MainViewModel view, object parameter)
+        {
+            // Use the final direction after all Pre observers have run. If it has no HD neighbor, use the stock one.
+            int direction = GetCycleDirection(parameter);
+            var state = GameData.Instance.lastGameState;
+            if (!TryGetTradeableNeighbor(state.trading_current_goods, direction, out int targetGood))
+                targetGood = direction < 0 ? state.trading_prev_goods : state.trading_next_goods;
 
             try
             {
-                int direction = Convert.ToInt32(parameter as string) == 0 ? -1 : 1;
-                int currentGood = GameData.Instance.lastGameState.trading_current_goods;
-                if (!TryGetTradeableNeighbor(currentGood, direction, out int targetGood))
-                {
-                    cycleTradeGoodsTrampoline(self, parameter);
-                    return;
-                }
-
                 EngineInterface.GameAction(
                     Enums.GameActionCommand.SetCurrentTradedGood,
-                    GameData.Instance.lastGameState.in_structure,
+                    state.in_structure,
                     targetGood);
 
-                if ((int)((UIElement)self.HUDBuildingPanel.RefTradePost_Trade_Auto).Visibility == 2)
+                if ((int)((UIElement)view.HUDBuildingPanel.RefTradePost_Trade_Auto).Visibility == 2)
                 {
                     EngineInterface.GameAction(Enums.GameActionCommand.Autotrade_Apply, 0, 0);
-                    self.HUDBuildingPanel.initAutoTrade(targetGood);
+                    view.HUDBuildingPanel.initAutoTrade(targetGood);
                 }
             }
             catch (Exception ex)
             {
-                Shared.DebugLogHelper.LogErrorLimited(log, "BugfixesAndQoL/HdMarketViewHook/CycleTradeGoodsHook", $"Bugfixes and QoL HD market navigation failed: {ex}");
-                cycleTradeGoodsTrampoline(self, parameter);
+                // A failed refresh can follow a successful native action. Never send a second navigation command.
+                Shared.DebugLogHelper.LogErrorLimited(log, "BugfixesAndQoL/HdMarketViewHook/CycleTradeGoods", $"Bugfixes and QoL HD market navigation failed: {ex}");
             }
         }
 
