@@ -44,6 +44,8 @@ namespace BugfixesAndQoL.VanillaPerformance
         private static Func<SpriteSheetMergeMode> selectedMode;
         private static int armed, decided, applied, loadCalls;
         private static APIShared.Presentation.IUiFrameWorkRegistration spriteWaitWork;
+        private delegate bool RegisterSpriteRepack(string ownerGuid, IReadOnlyDictionary<Sprite, Sprite> replacements,
+            out string reason);
 
         private sealed class Sheet
         {
@@ -177,6 +179,7 @@ namespace BugfixesAndQoL.VanillaPerformance
                 Shared.DebugLogHelper.LogErrorLimited(log, "BugfixesAndQoL/SpriteSheetMergeOptimization/Decide",
                     "SPRITE_SHEET_MERGE_LIVE_RENDERERS_FAILED: " + exception);
             }
+            ReportSpriteRepack(build.Sprites);
             double ms = (Stopwatch.GetTimestamp() - started) * 1000.0 / Stopwatch.Frequency;
                 Shared.DebugLogHelper.LogInfo(log, string.Format(Invariant,
                     "SPRITE_SHEET_MERGE_APPLIED: pages={0} sheets={1} sprites={2} skippedAssetModFiles={3} liveRenderers={4} " +
@@ -184,6 +187,27 @@ namespace BugfixesAndQoL.VanillaPerformance
                     build.Pages.Count, sheets.Count, build.Sprites.Count, skippedFiles, renderers, ms,
                     memoryBefore / 1048576.0, Texture.currentTextureMemory / 1048576.0,
                     string.Join(" | ", build.Pages.Select(page => string.Join("+", page.Select(sheet => sheet.Color.name))))));
+        }
+
+        private static void ReportSpriteRepack(IReadOnlyDictionary<Sprite, Sprite> sprites)
+        {
+            try
+            {
+                // Older supported APIShared packages predate this optional startup notification.
+                var service = typeof(APIShared.ApiShared).Assembly.GetType("APIShared.Presentation.LordGraphicVariants");
+                var method = service?.GetMethod("TryRegisterSpriteRepack", BindingFlags.Public | BindingFlags.Static,
+                    null, new[] { typeof(string), typeof(IReadOnlyDictionary<Sprite, Sprite>), typeof(string).MakeByRefType() }, null);
+                if (method == null) return;
+                var register = (RegisterSpriteRepack)method.CreateDelegate(typeof(RegisterSpriteRepack));
+                if (register(BugfixesAndQoLPlugin.PluginGuid, sprites, out string reason))
+                    Shared.DebugLogHelper.LogInfo(log, "SPRITE_SHEET_MERGE_ORIGINS_REGISTERED: sprites=" + sprites.Count);
+                else
+                    Shared.DebugLogHelper.LogWarning(log, "SPRITE_SHEET_MERGE_ORIGINS_UNAVAILABLE: " + reason);
+            }
+            catch (Exception exception)
+            {
+                Shared.DebugLogHelper.LogWarning(log, "SPRITE_SHEET_MERGE_ORIGINS_UNAVAILABLE: " + exception.Message);
+            }
         }
 
         private static string DeviceRefusal()

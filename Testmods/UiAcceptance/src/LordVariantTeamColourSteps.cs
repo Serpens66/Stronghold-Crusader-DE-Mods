@@ -77,9 +77,11 @@ namespace UiAcceptance
                 Runner.Require(LordGraphicVariants.TrySetActive(Owner, true, out reason), reason);
                 for (int i = 0; i < targets.Length; i++)
                 {
-                    Focus(targets[i]);
-                    yield return new Delay(300);
-                    PaintControlled(targets[i], nativeFrames[i], variant: true);
+                    Mill target = targets[i];
+                    CentreCamera(target);
+                    yield return new Until("visible windmill animation row for player " + target.Player,
+                        () => IsAnimationRowVisible(target));
+                    PaintControlled(target, nativeFrames[i], variant: true);
                     var mask = sample.Material.GetTexture("_TeamMask") as Texture2D;
                     Runner.Require(sample.Material.shader != null && sample.Material.shader.name == "Unlit/TeamColour" &&
                         mask != null && mask.name == "LordVariant_atlas_m" && mask.width == 32 && mask.height == 32,
@@ -187,9 +189,25 @@ namespace UiAcceptance
 
         private static void Focus(Mill target)
         {
+            CentreCamera(target);
+            GameMap.instance.setMapRotation(Enums.Dircs.North, target.X, target.Y, force: true);
+        }
+
+        private static void CentreCamera(Mill target)
+        {
             GamePlayerManagerAPI.Instance.SetScreenCenterToTilePosition(new TilePosition(target.X, target.Y));
             PerfectPixelWithZoom.instance.SetZoomImmediate(2f);
-            GameMap.instance.setMapRotation(Enums.Dircs.North, target.X, target.Y, force: true);
+        }
+
+        private static bool IsAnimationRowVisible(Mill target)
+        {
+            var map = GameMap.instance;
+            var pool = ObjectPool.instance;
+            if (map == null || pool == null) return false;
+            map.mapGameTileToTilemapCoord(target.X, target.Y, out int x, out int y);
+            // addUpdateBuildingAnim leases its renderer under this pool row. Setting the camera
+            // queues a move, so a newly leased renderer can still be hidden by its parent.
+            return pool.IsContainerActive(map.getRow(x, y, 0), map.getColumn(x, y));
         }
 
         private static IEnumerable<Wait> WatchNative(Mill target)
