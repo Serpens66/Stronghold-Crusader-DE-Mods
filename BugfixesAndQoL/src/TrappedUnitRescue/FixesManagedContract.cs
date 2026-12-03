@@ -18,7 +18,9 @@ namespace BugfixesAndQoL.TrappedUnitRescue
     internal static class FixesManagedContract
     {
         private const string Owner = "Fixes.Events.FixesAIEvents";
-        private const string Expected = "33E2D9BCABB08CA26049001C6CC6AD68DE2DFF35B053EF9ED035B947159AB582";
+        private const string Wall1310 = "33E2D9BCABB08CA26049001C6CC6AD68DE2DFF35B053EF9ED035B947159AB582";
+
+        private const string Wall1311 = "87D50AD2CD3F06816614A91B834D595122C43982BEDFB1E8E9DDBA7BC86A9642";
 
         internal static void Validate(Assembly assembly)
         {
@@ -66,7 +68,7 @@ namespace BugfixesAndQoL.TrappedUnitRescue
         internal static void Validate(ModuleDefinition module)
         {
             string actual = Fingerprint(module);
-            if (actual != Expected)
+            if (actual != Wall1310 && actual != Wall1311)
                 throw new InvalidOperationException("Fixes wall replacement IL contract changed: " + actual);
         }
 

@@ -244,11 +244,11 @@ namespace PingTest
 
         private void DrawWorld(Marker marker, Camera camera, double age, double fade)
         {
-            if (marker.WorldCore.Parent == null) marker.AttachWorld(world);
+            if (marker.World.Core.Parent == null) marker.AttachWorld(world);
             if (camera == null || TilemapManager.instance == null ||
                 !PingRuntime.TryTile(marker.X, marker.Y, out int x, out int y, out GameMapTile tile))
             {
-                marker.WorldCore.Opacity = marker.WorldRing.Opacity = marker.WorldOutline.Opacity = 0;
+                marker.World.Hide();
                 return;
             }
             float worldX = 0, worldY = 0;
@@ -256,28 +256,21 @@ namespace PingTest
             Vector3 pixel = camera.WorldToScreenPoint(new Vector3(worldX, worldY + tile.testHeight, 0));
             if (pixel.z <= 0 || pixel.x < 0 || pixel.x >= Screen.width || pixel.y < 0 || pixel.y >= Screen.height)
             {
-                marker.WorldCore.Opacity = marker.WorldRing.Opacity = marker.WorldOutline.Opacity = 0;
+                marker.World.Hide();
                 return;
             }
             Point point = world.PointFromScreen(new Point(pixel.x, Screen.height - pixel.y));
-            double pulse = age % 1;
-            Circle(marker.WorldOutline, point.X, point.Y, 34, fade);
-            Circle(marker.WorldRing, point.X, point.Y, 34 + pulse * 52, fade * (1 - pulse));
-            Circle(marker.WorldCore, point.X, point.Y, 28, fade);
+            marker.World.Draw(point.X, point.Y, 14, age, fade);
         }
 
         private void DrawRadar(Marker marker, RadarProjection projection, double age, double fade)
         {
-            if (marker.RadarCore.Parent == null) marker.AttachRadar(minimap);
+            if (marker.Radar.Core.Parent == null) marker.AttachRadar(minimap);
             PingPoint uv = projection.Normalized(marker.X, marker.Y);
             double width = minimap.Width, height = minimap.Height;
             var center = new PingPoint(uv.X * width, uv.Y * height);
             double edgeOpacity = RadarProjection.EdgeOpacity(center, width, height);
-            double first = age % 1.2 / 1.2;
-            double second = (first + 0.5) % 1;
-            Circle(marker.RadarCore, center.X, center.Y, 6, fade);
-            Circle(marker.RadarRing, center.X, center.Y, 4 + first * 56, fade * (1 - first));
-            Circle(marker.RadarSecond, center.X, center.Y, 4 + second * 56, fade * (1 - second));
+            marker.Radar.Draw(center.X, center.Y, 6, age, fade);
             PingPoint edge = RadarProjection.Edge(center, width, height);
             double glow = fade * edgeOpacity * (0.55 + 0.45 * Math.Cos(age * Math.PI * 2 / 1.2));
             Circle(marker.EdgeGlow, edge.X, edge.Y, 20, glow * 0.32);
@@ -296,26 +289,48 @@ namespace PingTest
         {
             float volume = Mathf.Clamp01(ConfigSettings.Settings_SFXVolume * MyAudioManager.GetMasterVolume());
             if (volume <= 0) return;
+            if (clip == null)
+                clip = CreateHornExcerpt();
             if (audio == null)
             {
-                const int rate = 22050;
-                var samples = new float[rate / 5];
-                for (int i = 0; i < samples.Length; i++)
-                {
-                    double time = (double)i / rate;
-                    double noteTime = time % 0.1;
-                    double envelope = Math.Sin(Math.PI * noteTime / 0.1);
-                    double phase = (time < 0.1 ? 660 : 880) * 2 * Math.PI * noteTime;
-                    samples[i] = (float)(0.26 * envelope * envelope * (Math.Sin(phase) + 0.22 * Math.Sin(2 * phase)));
-                }
-                clip = AudioClip.Create("PingTest chime", samples.Length, 1, rate, false);
-                clip.SetData(samples, 0);
                 var sound = new GameObject("PingTest audio");
                 audio = sound.AddComponent<AudioSource>();
                 audio.playOnAwake = false;
                 audio.spatialBlend = 0;
             }
             audio.PlayOneShot(clip, volume);
+        }
+
+        private static AudioClip CreateHornExcerpt()
+        {
+            const double duration = 1.512;
+            const double fadeDuration = 0.050;
+            var source = UnityEngine.Resources.Load<AudioClip>("fx/battlehorn");
+            if (source == null)
+                throw new InvalidOperationException("The game's battlehorn audio clip is missing.");
+
+            int frames = (int)Math.Round(source.frequency * duration);
+            int fadeFrames = (int)Math.Round(source.frequency * fadeDuration);
+            int channels = source.channels;
+            if (channels <= 0 || frames > source.samples || fadeFrames < 2)
+                throw new InvalidOperationException("The battlehorn clip is too short or has an invalid sample format.");
+
+            var samples = new float[frames * channels];
+            if (!source.GetData(samples, 0))
+                throw new InvalidOperationException("The battlehorn samples are unavailable.");
+
+            for (int frame = 0; frame < fadeFrames; frame++)
+            {
+                float gain = (float)(0.5 + 0.5 * Math.Cos(Math.PI * frame / (fadeFrames - 1)));
+                int offset = (frames - fadeFrames + frame) * channels;
+                for (int channel = 0; channel < channels; channel++)
+                    samples[offset + channel] *= gain;
+            }
+
+            var excerpt = AudioClip.Create("PingTest battlehorn", frames, channels, source.frequency, false);
+            if (excerpt.SetData(samples, 0)) return excerpt;
+            Object.Destroy(excerpt);
+            throw new InvalidOperationException("The battlehorn excerpt could not be initialized.");
         }
 
         private static bool German => FatControler.locale == Translate.locale_german;
@@ -350,38 +365,69 @@ namespace PingTest
         {
             internal readonly int X, Y;
             internal readonly long Start;
-            internal readonly Ellipse WorldCore, WorldOutline, WorldRing, RadarCore, RadarRing, RadarSecond, EdgeGlow, EdgeCore;
+            internal readonly Pulse World, Radar;
+            internal readonly Ellipse EdgeGlow, EdgeCore;
 
             internal Marker(int x, int y, long start, Brush player)
             {
                 X = x; Y = y; Start = start;
-                WorldCore = Dot(player, Brushes.Black);
-                WorldOutline = Ring(Brushes.Black, 5);
-                WorldRing = Ring(player, 4);
-                RadarCore = Dot(player, Brushes.Black);
-                RadarRing = Ring(player, 2);
-                RadarSecond = Ring(player, 1.5f);
+                World = new Pulse(player);
+                Radar = new Pulse(player);
                 EdgeGlow = Dot(player, player);
                 EdgeCore = Dot(player, Brushes.Black);
             }
 
-            private static Ellipse Dot(Brush fill, Brush stroke) =>
-                new Ellipse { Fill = fill, Stroke = stroke, StrokeThickness = 1, Opacity = 0 };
-
-            private static Ellipse Ring(Brush stroke, float width) =>
-                new Ellipse { Stroke = stroke, StrokeThickness = width, Opacity = 0 };
-
-            internal void AttachWorld(Canvas host) => Attach(host, WorldRing, WorldOutline, WorldCore);
-            internal void AttachRadar(Canvas host) => Attach(host, RadarRing, RadarSecond, RadarCore, EdgeGlow, EdgeCore);
-            private static void Attach(Canvas host, params Ellipse[] shapes)
+            internal void AttachWorld(Canvas host) => World.Attach(host);
+            internal void AttachRadar(Canvas host)
             {
-                foreach (var shape in shapes) { Remove(shape); host.Children.Add(shape); }
+                Radar.Attach(host);
+                Attach(host, EdgeGlow);
+                Attach(host, EdgeCore);
             }
             internal void Detach()
             {
-                Remove(WorldCore); Remove(WorldOutline); Remove(WorldRing); Remove(RadarCore); Remove(RadarRing);
-                Remove(RadarSecond); Remove(EdgeGlow); Remove(EdgeCore);
+                World.Detach(); Radar.Detach(); Remove(EdgeGlow); Remove(EdgeCore);
             }
+        }
+
+        private sealed class Pulse
+        {
+            internal readonly Ellipse Core;
+            private readonly Ellipse firstRing, secondRing;
+
+            internal Pulse(Brush player)
+            {
+                Core = Dot(player, Brushes.Black);
+                firstRing = new Ellipse { Stroke = player, StrokeThickness = 2, Opacity = 0 };
+                secondRing = new Ellipse { Stroke = player, StrokeThickness = 1.5f, Opacity = 0 };
+            }
+
+            internal void Draw(double x, double y, double coreDiameter, double age, double fade)
+            {
+                double first = age % 1.2 / 1.2;
+                double second = (first + 0.5) % 1;
+                Circle(Core, x, y, coreDiameter, fade);
+                Circle(firstRing, x, y, 4 + first * 56, fade * (1 - first));
+                Circle(secondRing, x, y, 4 + second * 56, fade * (1 - second));
+            }
+
+            internal void Hide() => Core.Opacity = firstRing.Opacity = secondRing.Opacity = 0;
+            internal void Attach(Canvas host)
+            {
+                PingView.Attach(host, firstRing);
+                PingView.Attach(host, secondRing);
+                PingView.Attach(host, Core);
+            }
+            internal void Detach() { Remove(firstRing); Remove(secondRing); Remove(Core); }
+        }
+
+        private static Ellipse Dot(Brush fill, Brush stroke) =>
+            new Ellipse { Fill = fill, Stroke = stroke, StrokeThickness = 1, Opacity = 0 };
+
+        private static void Attach(Canvas host, Ellipse shape)
+        {
+            Remove(shape);
+            host.Children.Add(shape);
         }
     }
 }

@@ -6,6 +6,8 @@ using System.Text.RegularExpressions;
 using Mono.Cecil;
 using Mono.Cecil.Cil;
 using TrappedUnitRescueTest;
+using SHCDESE.EventAPI;
+using SHCDESE.EventAPI.AI;
 
 namespace TrappedUnitRescueTest.Tests
 {
@@ -55,8 +57,22 @@ namespace TrappedUnitRescueTest.Tests
                 var field = ((FieldReference)Root(module).Body.Instructions.First(i => i.OpCode == OpCodes.Ldtoken && i.Operand is FieldReference).Operand).Resolve();
                 byte[] value = (byte[])field.InitialValue.Clone(); value[0] ^= 1; field.InitialValue = value;
             });
+            CheckWallPhaseGuard();
             Console.WriteLine("PASS: Fixes relevant managed IL contracts; unrelated feature/version accepted, root/helper/delayed/data mutations rejected.");
         }
+        private static void CheckWallPhaseGuard()
+        {
+            var pre = new AIBuildWallEventArgs(EventHookPhase.Pre, 1, 10, 10, default);
+            var post = new AIBuildWallEventArgs(EventHookPhase.Post, 1, 10, 10, default);
+            Func<bool> mustNotRun = () => throw new InvalidOperationException("Inactive and Post cannot query wall ownership.");
+            if (!FixesIntegration.ShouldSuppressWallPre(pre, true, () => true) ||
+                FixesIntegration.ShouldSuppressWallPre(pre, true, () => false) ||
+                FixesIntegration.ShouldSuppressWallPre(pre, false, mustNotRun) ||
+                FixesIntegration.ShouldSuppressWallPre(post, true, mustNotRun) ||
+                FixesIntegration.ShouldSuppressWallPre(null, true, mustNotRun))
+                throw new InvalidOperationException("Fixes Wall Pre must follow rescue ownership and leave Post intact.");
+        }
+
         private static TypeDefinition Owner(ModuleDefinition m) => m.GetType("Fixes.Events.FixesAIEvents");
         private static MethodDefinition Root(ModuleDefinition m) => Owner(m).Methods.Single(v => v.Name == "OnAIBuildWall");
         private static System.Collections.Generic.IEnumerable<TypeDefinition> All(ModuleDefinition m) => m.Types.SelectMany(t => new[] { t }.Concat(t.NestedTypes));

@@ -294,3 +294,83 @@ Installed Fixes remains1.30.0.0, SHA256
 No confirmed incompatibility introduced by1.31.0 was found. Static source,
 PE-byte and backend checks do not establish joint in-game/editor/save/MP
 acceptance of1.31.0; no game test or installation was performed.
+
+## Fixes 1.31.1 compatibility review, 2026-12-03
+
+The clean canonical source tag is `407d53f`. The diff from v1.31.0
+`fca8dcf` changes the expanded defender order and the AI wall Pre handler.
+BuildingDetours.cs changes only whitespace. Preference, configuration, save and
+UI contracts are unchanged in the diff. The installed Fixes assembly was
+1.31.1.0, SHA-256 `56C006DC4FDBBACE99C1082DD745141FC0E7D29DECDFE7E3B152E8E519671DA4`.
+The native image matched CURRENT.json. Installed Extender was 2.15.0.0.
+
+The signature uniquely resolves at 0x3E9EA in the executable section to the
+filtered group order at 0x11DD10. Vanilla's 0x3E850 selects a populated position
+and either calls that helper with the native tribe manager, tribe ID, tile X/Y
+and flag zero, or retreats via 0x3E940. The filtered helper recomputes member
+exclusion and calls 0x11B520 only when a member qualifies. The downstream group
+move still reads the exclusion mark. Fixes uses this same call for the extra
+positions after its existing destination and reachability checks. No new patch
+site is added by this call. Pathfinding and APIShared still receive the
+downstream group-move path when a move is issued. BugfixesAndQoL's AIV exclusion
+and recruitment decisions are at 0x5471F and 0x40C97, respectively. The
+existing ActiveAIVDetector gate for Fixes' 0x53D00 ownership still applies.
+
+Fixes now checks the owner before the wall destination lookup and skips missing
+entries. With a live Keep it routes a covered ordinary Default-profile unit to
+the Keep origin. Its installed Extender setter writes position fields only.
+The old terrain height and old occupancy chain are not updated by this call.
+A ground unit sent to an elevated roof therefore has inconsistent placement
+immediately after the call. The native relocation baseline describes the
+separate height and unlink/relink operations in TRAPPED_UNIT_RESCUE_AUDIT.md.
+The previous setter had the occupancy limitation at ground destinations too.
+The fallback search can return the original entrance when it finds no free
+tile within 15 tiles. Subsequent in-game consequences were not reproduced.
+
+The existing startup at 13:45 with Fixes 1.31.1.0 and BugfixesAndQoL 1.0.251
+registered expanded guarding spots (LogOutput.log line 32617). At
+13:45:14.211 it logged FIXES_INTEGRATION_INACTIVE and TRAPPED_UNIT_RESCUE
+UNAVAILABLE (lines 34106 and 34110). The actual wall closure fingerprint was
+`87D50AD2CD3F06816614A91B834D595122C43982BEDFB1E8E9DDBA7BC86A9642`;
+BugfixesAndQoL accepts `33E2D9BCABB08CA26049001C6CC6AD68DE2DFF35B053EF9ED035B947159AB582`.
+The guard rejects the updated handler before registering wall suppression and
+the moat-worker guard. TrappedUnitRescueFeature aborts before registering
+recovery and switches off its mounted-Keep correction. The recorded 13:44
+startup with 1.31.0.0 reported the integration ready (line 31407). No runtime
+source, installed package or settings were changed and no new game test ran.
+
+### BugfixesAndQoL compatibility and gameplay verification, 2026-12-03
+
+The two audited wall closures are accepted individually. Fixes raises
+`OnAIBuildWall.Pre` before the native wall original observed by APIShared.
+BugfixesAndQoL now suppresses that Pre handler when active in the identified
+local world with the AI-wall source available. Wall Post still runs; the native
+worker guard stays scoped to recovery calls. The independently qualified
+mounted correction retains its own mission gate. No APIShared source changes
+were needed.
+
+On the same Rat Default1 layout, the unmodified Fixes 1.31.1 Pre handler moved
+the archer (ID/GID 11/387) from tile 172026 to the elevated Keep origin 165001
+before the wall original. The old tile still linked the archer and the Keep
+tile did not. The mismatch persisted through the cumulative 80 observed ticks.
+A move command made the original archer walk, but the stale source link
+persisted through the 120-tick command observation. Both tile-height samples
+were 8, so this run proves the occupancy mismatch rather than a numeric
+height mismatch. An uncrewed catapult was moved to the camp tile, also with
+the stale source link and no destination link.
+
+With rescue active, the same archer stayed on the source until construction;
+Fixes Post produced the configured 47 plus terrain height 8. Production
+recovery moved the original to adjacent ground 622,413, with source membership
+zero and destination membership one. Its new movement order reached the target.
+A controlled Knight on a separate elevated Keep2 roof reached the verified
+camp exit with the same identity and tribe and coherent occupancy. The four
+published Fixes rider stubs contained the corrected 0x187110 call. The same
+series also confirmed an independent AIV drawbridge rescue. Test evidence is
+under `.work/a/fixes-1311/001`, run `346defcddaba466f85a0645097eb20a3`.
+The original plugin layout and settings were restored.
+
+The same production wall and AIV drawbridge trials also passed with Fixes
+1.31.0 (including custom wall height Post) and with Fixes absent. The offline
+fixture passed against both real Fixes assemblies. No new editor or multiplayer
+run was performed.

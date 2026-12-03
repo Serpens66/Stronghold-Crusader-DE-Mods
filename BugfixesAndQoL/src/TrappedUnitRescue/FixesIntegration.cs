@@ -48,6 +48,7 @@ namespace BugfixesAndQoL.TrappedUnitRescue
 
         private readonly ManualLogSource log;
         private readonly NativeRelocation native;
+        private readonly Func<bool> ownsWallPre;
         // Every published callback, generated buffer and activation cell survives until exit.
         private static FixesIntegration processOwner;
         private SafeIlHook wallHook;
@@ -57,22 +58,22 @@ namespace BugfixesAndQoL.TrappedUnitRescue
         private bool ready;
         private bool workerDeletionInstalled;
 
-        internal FixesIntegration(string ownerGuid, ManualLogSource logger, NativeRelocation auditedNative)
+        internal FixesIntegration(string ownerGuid, ManualLogSource logger, NativeRelocation auditedNative, Func<bool> ownsWallPre)
         {
             if (string.IsNullOrWhiteSpace(ownerGuid)) throw new ArgumentException("A stable caller GUID is required.", nameof(ownerGuid));
             OwnerGuid = ownerGuid;
             log = logger ?? throw new ArgumentNullException(nameof(logger));
             native = auditedNative ?? throw new ArgumentNullException(nameof(auditedNative));
+            this.ownsWallPre = ownsWallPre ?? throw new ArgumentNullException(nameof(ownsWallPre));
         }
-        internal bool Ready => ready;
+        internal bool Ready => ready && (wallHook == null || wallHook.IsApplied);
         // Installation is immutable after startup; config may be changed later by other mods.
         internal bool WorkerDeletionInstalled => ready ? workerDeletionInstalled :
             throw new InvalidOperationException("Fixes worker installation has not been validated.");
-        internal bool Active => activation != IntPtr.Zero && Volatile.Read(ref *(int*)activation) != 0;
 
-        internal void SetEnabled(bool enabled)
+        internal void SetWorkerGuardEnabled(bool enabled)
         {
-            if (activation != IntPtr.Zero) Volatile.Write(ref *(int*)activation, ready && enabled ? 1 : 0);
+            if (activation != IntPtr.Zero) Volatile.Write(ref *(int*)activation, Ready && enabled ? 1 : 0);
         }
 
         private Func<bool> workerGuardIntact;
@@ -83,9 +84,9 @@ namespace BugfixesAndQoL.TrappedUnitRescue
             // Recheck only reports NEW deviations. Its diagnostic counter cannot
             // establish health after another mission subscriber has reported one.
             Shared.NativePatchGuard.Recheck();
-            if (!ready || integrity.Check(() => native.RelocationAvailable, workerGuardIntact)) return;
+            if (!ready || (Ready && integrity.Check(() => native.RelocationAvailable, workerGuardIntact))) return;
             ready = false;
-            SetEnabled(false);
+            SetWorkerGuardEnabled(false);
             log.LogError("[" + DateTime.Now.ToString("HH:mm:ss.fff") + "] FIXES_INTEGRATION_INACTIVE: a required relocation or worker-guard contract was lost; recovery remains disabled.");
         }
 
@@ -133,7 +134,7 @@ namespace BugfixesAndQoL.TrappedUnitRescue
             }
             catch (Exception error)
             {
-                SetEnabled(false);
+                SetWorkerGuardEnabled(false);
                 ready = false;
                 // A published IL hook or attempted native Enable is never removed on failure.
                 // Its common activation cell remains zero and is retained with this owner.
@@ -182,7 +183,11 @@ namespace BugfixesAndQoL.TrappedUnitRescue
             cursor.MarkLabel(original);
         }
 
-        private bool SuppressWallPre(AIBuildWallEventArgs args) => Active && args != null && args.Phase == EventHookPhase.Pre;
+        private bool SuppressWallPre(AIBuildWallEventArgs args) =>
+            ShouldSuppressWallPre(args, Ready, ownsWallPre);
+
+        internal static bool ShouldSuppressWallPre(AIBuildWallEventArgs args, bool ready, Func<bool> ownsWallPre) =>
+            ready && args != null && args.Phase == EventHookPhase.Pre && ownsWallPre();
 
         private static HookHandle<X64InlineHook> ReadWorkerHandle(Assembly assembly)
         {

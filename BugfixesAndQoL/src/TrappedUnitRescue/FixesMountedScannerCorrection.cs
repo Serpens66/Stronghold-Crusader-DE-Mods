@@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using APIShared.DependencyBootstrap;
 using APIShared.Patching;
+using BepInEx.Bootstrap;
 using BepInEx.Logging;
 using Mono.Cecil;
 using Mono.Cecil.Cil;
@@ -31,9 +32,31 @@ namespace BugfixesAndQoL.TrappedUnitRescue
         private static string state;
         private static ManualLogSource log;
         private static int requested;
+        private static int reportedUnavailable;
         internal static string State=>Volatile.Read(ref state);
         internal static void SetEnabled(bool enabled)
         {Volatile.Write(ref requested,enabled?1:0);capture?.SetEnabled(enabled);}
+        internal static void ApplyMissionSetting(bool enabled, ManualLogSource logger)
+        {
+            SetEnabled(enabled);
+            if (!enabled || !Chainloader.PluginInfos.TryGetValue("fixes", out var info) ||
+                ReferenceEquals(info.Instance, null) ||
+                !info.Instance.Config.TryGetEntry<bool>("Pathfinding", "EnableMountedUnitsKeepRecovery", out var option) ||
+                !option.Value)
+                return;
+
+            string status = State;
+            if ((status != null && status.StartsWith("AlreadyFixed:", StringComparison.Ordinal)) ||
+                (status == "InstalledAwaitingNative" && capture?.HasQualifiedTarget == true))
+                return;
+
+            if (Interlocked.Exchange(ref reportedUnavailable, 1) == 0)
+                logger.LogError("[" + DateTime.Now.ToString("HH:mm:ss.fff") +
+                    "] FIXES_MOUNTED_RECOVERY_UNAVAILABLE: " +
+                    (status == "InstalledAwaitingNative" ? "No qualified native CALL." :
+                    status ?? "Early provider did not run. Verify the APIShared plugin and patcher package pair."));
+        }
+
         internal static bool RecheckPublishedContracts()
         {
             bool valid=capture==null || capture.RecheckPublishedContracts();
@@ -97,6 +120,7 @@ namespace BugfixesAndQoL.TrappedUnitRescue
         private int captures,rejections;
         internal int Captures=>Volatile.Read(ref captures);
         internal int Rejections=>Volatile.Read(ref rejections);
+        internal bool HasQualifiedTarget => Captures > 0 && Volatile.Read(ref available) != 0;
         internal MountedScannerCapture(MountedScannerPlan plan,IMountedScannerNativeReader native,Action<string> report)
         {this.plan=plan??throw new ArgumentNullException(nameof(plan));this.native=native??throw new ArgumentNullException(nameof(native));this.report=report;
             activation=Marshal.AllocHGlobal(4);Marshal.WriteInt32(activation,0);}

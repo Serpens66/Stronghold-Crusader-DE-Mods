@@ -57,7 +57,7 @@ namespace BugfixesAndQoL.TrappedUnitRescue
                 RescueCaptureDiagnostics.Initialize();
 #endif
                 native=NativeRelocation.Create(ownerGuid);
-                fixes=new FixesIntegration(ownerGuid,log,native);
+                fixes=new FixesIntegration(ownerGuid,log,native, OwnsWallPre);
                 fixes.Initialize(context);
                 if(!fixes.Ready)throw new InvalidOperationException("Relevant Fixes compatibility contracts are unavailable.");
                 runtime=new RescueRuntime(native,()=>Ready && Configured() && generalObserver?.IsActive==true,Report);
@@ -104,8 +104,7 @@ namespace BugfixesAndQoL.TrappedUnitRescue
             }
             catch(Exception error)
             {
-                MountedScannerEarlyProvider.SetEnabled(false);
-                Volatile.Write(ref ready,0);fixes?.SetEnabled(false);generalObserver?.SetSession(0);idleEscapes?.Clear();
+                Volatile.Write(ref ready,0);fixes?.SetWorkerGuardEnabled(false);generalObserver?.SetSession(0);idleEscapes?.Clear();
                 ReportError("UNAVAILABLE "+error);
                 // Published registrations/hooks remain rooted and logically inactive.
             }
@@ -115,10 +114,11 @@ namespace BugfixesAndQoL.TrappedUnitRescue
         {
             if(context==null || context.SessionId<=0)throw new ArgumentException("A current mission is required.",nameof(context));
             Volatile.Write(ref current,context);
+            MountedScannerEarlyProvider.RecheckPublishedContracts();
+            RefreshMountedCorrection(context);
             if(!Ready)return;
             if(boundSession==context.SessionId){RefreshSession();return;}
             idleEscapes.Clear();fixes.RecheckPublishedHooks();
-            MountedScannerEarlyProvider.RecheckPublishedContracts();
             RefreshSession();
             workers.BeginSession(context.SessionId,LocalModeAllowed(context));
             boundSession=context.SessionId;
@@ -127,15 +127,15 @@ namespace BugfixesAndQoL.TrappedUnitRescue
         {
             MountedScannerEarlyProvider.SetEnabled(false);
             Volatile.Write(ref current,null);boundSession=0;
-            fixes?.SetEnabled(false);idleEscapes?.Clear();generalObserver?.SetSession(0);generalObserver?.ClearPending();workers?.EndSession();
+            fixes?.SetWorkerGuardEnabled(false);idleEscapes?.Clear();generalObserver?.SetSession(0);generalObserver?.ClearPending();workers?.EndSession();
             Volatile.Write(ref civilianRemovalTick,0);
         }
         internal void ApplySettings()
         {
-            if(!Ready)return;
             var mission=Volatile.Read(ref current);
-            if(mission!=null && boundSession!=mission.SessionId){BeginSession(mission);return;}
-            RefreshSession();
+            if(Ready && mission!=null && boundSession!=mission.SessionId){BeginSession(mission);return;}
+            RefreshMountedCorrection(mission);
+            if(Ready)RefreshSession();
         }
         private bool Configured()
         {
@@ -148,11 +148,26 @@ namespace BugfixesAndQoL.TrappedUnitRescue
         {
             var mission=Volatile.Read(ref current);
             bool enabled=Ready && Configured() && fixes.Ready && LocalModeAllowed(mission);
-            MountedScannerEarlyProvider.SetEnabled(enabled);
-            fixes?.SetEnabled(false);
+            fixes?.SetWorkerGuardEnabled(false);
             if(!enabled)idleEscapes?.Clear();
             generalObserver?.SetSession(enabled?mission.SessionId:0);
         }
+        private void RefreshMountedCorrection(MissionContext mission)
+        {
+            bool enabled = LocalModeAllowed(mission) && Configured();
+            MountedScannerEarlyProvider.ApplyMissionSetting(enabled, log);
+        }
+
+        // Fixes' R3 Pre handler runs before APIShared observes the effective native wall write.
+        private bool OwnsWallPre()
+        {
+            if (!Active || (WorldMutationEvents.AvailableSources & WorldMutationSource.AiWall) == 0)
+                return false;
+            var mission = Volatile.Read(ref current);
+            return LocalModeAllowed(mission) && Configured() &&
+                WorldMutationEvents.TryGetCurrentWorld(out long session, out _) && session == mission.SessionId;
+        }
+
         private bool IdleEscapeAuthority(IdleEscapeRequest request)
         {
             var mission=Volatile.Read(ref current);
@@ -162,12 +177,12 @@ namespace BugfixesAndQoL.TrappedUnitRescue
         }
         private void SetSuppression(bool enabled)
         {
-            if(!enabled){fixes?.SetEnabled(false);return;}
+            if(!enabled){fixes?.SetWorkerGuardEnabled(false);return;}
             var mission=Volatile.Read(ref current);
             if(!Ready || !generalObserver.IsActive || !fixes.Ready || !Configured() || !LocalModeAllowed(mission) ||
                 !WorldMutationEvents.TryGetCurrentWorld(out long session,out _) || session!=mission.SessionId)
                 throw new InvalidOperationException("Rescue suppression requires the active owned local session.");
-            fixes.SetEnabled(true);
+            fixes.SetWorkerGuardEnabled(true);
         }
         private void RecoveryTick(int tick)
         {
@@ -177,8 +192,7 @@ namespace BugfixesAndQoL.TrappedUnitRescue
             if(!enabled)
             {
                 // OFF retains legacy ownership records, but performs no cleanup or native action.
-                MountedScannerEarlyProvider.SetEnabled(false);
-                fixes.SetEnabled(false);idleEscapes.Clear();return;
+                fixes.SetWorkerGuardEnabled(false);idleEscapes.Clear();return;
             }
             if((generalObserver.PendingCount==0 && workers.Supervisor.Ledger.Count==0 && idleEscapes.Count==0) || !workers.AdmitTick(tick))return;
             if(!UnitMoveEvents.IsAvailable)idleEscapes.Clear();
