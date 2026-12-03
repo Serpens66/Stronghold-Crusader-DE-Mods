@@ -25,7 +25,7 @@ namespace BugfixesAndQoL.TrappedUnitRescue
         private readonly HashSet<int> unsettledReplans=new HashSet<int>();
         private long replanBoundary;
         private int passiveIdleBudget;
-        private readonly Dictionary<int,RescuePendingGeometry> stagedGeometry=new Dictionary<int,RescuePendingGeometry>();
+        private Dictionary<int,RescuePendingGeometry> stagedGeometry=new Dictionary<int,RescuePendingGeometry>();
         private long geometryRevision,preparedFreshRevision=-1,preparedFreshSession,preparedFreshWorld;
         private int preparedFreshTick;
         private readonly HashSet<int> preparedFreshIds=new HashSet<int>();

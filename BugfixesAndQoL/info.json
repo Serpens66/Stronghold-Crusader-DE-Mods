@@ -3,19 +3,25 @@
   "Author": "Serpens66",
   "Name": "Bugfixes and QoL",
   "Description": "Bug fixes and quality-of-life improvements for Stronghold Crusader Definitive Edition.",
-  "Version": "1.0.254",
+  "Version": "1.0.255",
   "Website": "https://github.com/Serpens66/Stronghold-Crusader-DE-Mods/tree/main",
   "MinimumScriptExtenderVersion": "2.14.4",
   "MaximumScriptExtenderVersion": "",
   "Dependencies": [
     {
       "GUID": "APIShared_Serp",
-      "MinimumVersion": "0.83.0"
+      "MinimumVersion": "0.86.0"
     }
   ],
   "Manifest": 1,
   "NetworkMode": 1,
   "SerpChangelog": [
+    {
+      "Version": "1.0.255",
+      "Changes": [
+        "Use the full trapped-unit rescue in multiplayer as well as singleplayer and the map editor, preserving pending rescues, order ownership and schedules during resync. Requires APIShared 0.86.0."
+      ]
+    },
     {
       "Version": "1.0.254",
       "Changes": [

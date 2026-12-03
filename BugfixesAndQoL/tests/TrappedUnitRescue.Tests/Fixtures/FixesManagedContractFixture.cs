@@ -71,6 +71,16 @@ namespace TrappedUnitRescueTest.Tests
                 FixesIntegration.ShouldSuppressWallPre(post, true, mustNotRun) ||
                 FixesIntegration.ShouldSuppressWallPre(null, true, mustNotRun))
                 throw new InvalidOperationException("Fixes Wall Pre must follow rescue ownership and leave Post intact.");
+            foreach(APIShared.GameModes.GameModeKind kind in Enum.GetValues(typeof(APIShared.GameModes.GameModeKind)))
+                foreach(bool multiplayer in new[]{false,true})
+                {
+                    var mode=RescuePolicyFixture.Mode(kind,multiplayer);
+                    Func<bool> ownership=()=>RescueRuntime.AllowsRecovery(mode);
+                    bool suppress=FixesIntegration.ShouldSuppressWallPre(pre,true,ownership);
+                    if(suppress!=(kind!=APIShared.GameModes.GameModeKind.Unknown) ||
+                        FixesIntegration.ShouldSuppressWallPre(post,true,ownership))
+                        throw new InvalidOperationException("Complete admitted recovery may own Pre in SP and MP; Post must always remain intact.");
+                }
         }
 
         private static TypeDefinition Owner(ModuleDefinition m) => m.GetType("Fixes.Events.FixesAIEvents");

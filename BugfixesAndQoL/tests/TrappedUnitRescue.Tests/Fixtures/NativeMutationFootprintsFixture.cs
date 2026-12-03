@@ -76,6 +76,22 @@ namespace TrappedUnitRescueTest.Tests
                 out mapped, out owner, out reason) && owner == 0 && mapped.Count == 13, "editor uses a5 width rather than misleading argument1: " + reason);
             Require(!adapter.TryPlan(Mutation(WorldMutationSource.EditorHeightEven, NativeMutationFootprints.TileManagerRva, Memory.Tile(30, 30), 31, 3),
                 out mapped, out owner, out reason) && mapped.Count == 0 && reason == "editor-center-y-contract", "editor packed/Y mismatch rejected");
+            int deleteTile = Memory.Tile(40, 40);
+            var delete = Mutation(WorldMutationSource.EditorDelete, NativeMutationFootprints.TileManagerRva, 40, 40, 1);
+            Require(adapter.TryPlan(delete, out mapped, out owner, out reason) && owner == 0 &&
+                mapped.Count == 1 && mapped[0].TileId == deleteTile, "unit-only editor deletion invalidates only its tile");
+            memory.Flags[deleteTile] = (int)TilePropertyFlag.IsWall;
+            Require(!adapter.TryPlan(delete, out mapped, out owner, out reason), "wall deletion can invalidate more than the brush tile");
+            memory.Flags.Remove(deleteTile);
+            memory.Layer[deleteTile] = 4;
+            Require(!adapter.TryPlan(delete, out mapped, out owner, out reason), "building deletion can affect linked geometry");
+            memory.Layer.Remove(deleteTile);
+            int vegetation = NativeMutationFootprints.TileManagerRva + 0xA6F260 + deleteTile * sizeof(short);
+            memory.Words[vegetation] = 4000;
+            Require(!adapter.TryPlan(delete, out mapped, out owner, out reason), "vegetation is outside the unit-only deletion contract");
+            memory.Words.Remove(vegetation);
+            Require(!adapter.TryPlan(Mutation(WorldMutationSource.EditorDelete, NativeMutationFootprints.TileManagerRva, 40, 40, 2),
+                out mapped, out owner, out reason), "larger brush needs a separate complete envelope");
             int task = NativeMutationFootprints.TileManagerRva + 0x1F3EE30 + 7 * 16;
             memory.Words[NativeMutationFootprints.TileManagerRva + 0x2038E30] = 64000;
             memory.Words[task] = Memory.Tile(40, 40); memory.Words[task + 4] = 40; memory.Words[task + 6] = 40; memory.Words[task + 12] = 2; memory.Words[task + 13] = 3;

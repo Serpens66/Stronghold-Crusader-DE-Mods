@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 
 namespace BugfixesAndQoL.TrappedUnitRescue
 {
@@ -40,7 +41,7 @@ namespace BugfixesAndQoL.TrappedUnitRescue
         private long deferredTick;
         internal bool IsExecutingNativeCall=>executingNativeCall;
         internal bool HasPendingExternalOrders=>foreignOrders.Count!=0 || deferredOrders.Count!=0 || lostSources.Count!=0;
-        internal readonly WorkerResumeLedger Ledger=new WorkerResumeLedger();
+        internal readonly WorkerResumeLedger Ledger;
         internal bool CanReserveSlot=>Ledger.CanReserveSlot;
         private IWorkerLegacyRetirementWorld legacyPublication;
         private readonly HashSet<WorkerResumeTicket> publishedLegacyOrders=new HashSet<WorkerResumeTicket>();
@@ -78,10 +79,113 @@ namespace BugfixesAndQoL.TrappedUnitRescue
         private static void ReportLegacy(Action<WorkerResumeTicket,WorkerLegacyRetirement,string> report,
             WorkerResumeTicket ticket,WorkerLegacyRetirement state,string reason)
         {try{report?.Invoke(ticket,state,reason);}catch{}}
-        internal WorkerResumeSupervisor(IWorkerResumeWorld world)
+        internal WorkerResumeSupervisor(IWorkerResumeWorld world) : this(world,new WorkerResumeLedger()) { }
+        private WorkerResumeSupervisor(IWorkerResumeWorld world,WorkerResumeLedger ledger)
         {
             this.world=world??throw new ArgumentNullException(nameof(world));
+            Ledger=ledger??throw new ArgumentNullException(nameof(ledger));
             if(world is IWorkerResumeAuthorityAware aware)aware.BindResumeAuthority(AuthorityCurrent,InvalidateSource);
+        }
+        private const uint ResyncSignature=0x57525353;
+        private const ushort ResyncVersion=1;
+        internal const int MaximumResyncBytes=WorkerResumeLedger.MaximumResyncBytes+64+
+            NativeRelocation.MaximumUnitId*20+WorkerResumeLedger.Capacity*8;
+
+        // The entire supervisor is replaced on every peer, including the host.
+        // Unlike a save, resync preserves deferred external decisions and exact
+        // ledger scheduling. It performs no native reads/writes or reconciliation.
+        internal bool TryCaptureResync(out byte[] data)
+        {
+            data=null;
+            if(executingNativeCall || coordinationDepth!=0 || deferredTick<0 ||
+                !Ledger.TryCaptureResync(out var ledger))return false;
+            if(deferredOrders.Count>NativeRelocation.MaximumUnitId || foreignOrders.Count>NativeRelocation.MaximumUnitId ||
+                abortedOrders.Count>NativeRelocation.MaximumUnitId || EnableLegacyCivilianRetirement && legacyPublication==null)return false;
+            using(var stream=new MemoryStream())using(var writer=new BinaryWriter(stream))
+            {
+                writer.Write(ResyncSignature);writer.Write(ResyncVersion);writer.Write(ledger.Length);writer.Write(ledger);
+                writer.Write(EnableLegacyCivilianRetirement);writer.Write(deferredTick);
+                writer.Write(deferredOrders.Count);
+                foreach(var pair in deferredOrders)
+                {if(!ValidResyncId(pair.Key))return false;writer.Write(pair.Key);writer.Write(pair.Value);}
+                if(!WriteIds(writer,foreignOrders) || !WriteIds(writer,abortedOrders) ||
+                    !WriteOwnedTickets(writer,lostSources) || !WriteOwnedTickets(writer,publishedLegacyOrders))return false;
+                writer.Flush();if(stream.Length>MaximumResyncBytes)return false;
+                data=stream.ToArray();return true;
+            }
+        }
+        private static bool ValidResyncId(int id)=>id>0 && id<=NativeRelocation.MaximumUnitId;
+        private static bool WriteIds(BinaryWriter writer,HashSet<int> ids)
+        {
+            writer.Write(ids.Count);
+            foreach(int id in ids){if(!ValidResyncId(id))return false;writer.Write(id);}
+            return true;
+        }
+        private bool WriteOwnedTickets(BinaryWriter writer,HashSet<WorkerResumeTicket> tickets)
+        {
+            var ids=new List<int>();
+            foreach(var ticket in tickets)
+            {
+                // A stale object reference cannot match a new immutable ticket:
+                // ReleaseOwned/remove/AuthorityCurrent all use reference identity.
+                // Its future effect is therefore a no-op, even after slot reuse.
+                if(ticket!=null && Ledger.TryGetOwnedByUnit(ticket.UnitId,out var owned) && ReferenceEquals(ticket,owned))
+                    ids.Add(ticket.UnitId);
+            }
+            if(ids.Count>WorkerResumeLedger.Capacity)return false;
+            writer.Write(ids.Count);foreach(int id in ids)writer.Write(id);return true;
+        }
+        private static bool ReadIds(BinaryReader reader,int maximum,out int[] ids)
+        {
+            ids=null;int count=reader.ReadInt32();if(count<0 || count>maximum)return false;
+            var seen=new HashSet<int>();var values=new int[count];
+            for(int i=0;i<count;i++)
+            {int id=reader.ReadInt32();if(!ValidResyncId(id) || !seen.Add(id))return false;values[i]=id;}
+            ids=values;return true;
+        }
+        internal static bool TryPrepareResync(byte[] data,IWorkerResumeWorld freshWorld,
+            IWorkerLegacyRetirementWorld freshLegacyRetirement,out WorkerResumeSupervisor replacement)
+        {
+            replacement=null;if(data==null || data.Length>MaximumResyncBytes || freshWorld==null)return false;
+            try
+            {
+                using(var stream=new MemoryStream(data,false))using(var reader=new BinaryReader(stream))
+                {
+                    if(reader.ReadUInt32()!=ResyncSignature || reader.ReadUInt16()!=ResyncVersion)return false;
+                    int length=reader.ReadInt32();
+                    if(length<0 || length>WorkerResumeLedger.MaximumResyncBytes || length>stream.Length-stream.Position)return false;
+                    byte[] bytes=reader.ReadBytes(length);
+                    if(bytes.Length!=length || !WorkerResumeLedger.TryPrepareResync(bytes,out var ledger))return false;
+                    byte legacy=reader.ReadByte();long tick=reader.ReadInt64();
+                    if(legacy>1 || tick<0 || legacy!=0 && freshLegacyRetirement==null)return false;
+                    int count=reader.ReadInt32();if(count<0 || count>NativeRelocation.MaximumUnitId)return false;
+                    var pending=new Dictionary<int,long>();
+                    for(int i=0;i<count;i++)
+                    {int id=reader.ReadInt32();long result=reader.ReadInt64();if(!ValidResyncId(id) || pending.ContainsKey(id))return false;pending.Add(id,result);}
+                    if(!ReadIds(reader,NativeRelocation.MaximumUnitId,out var foreign) ||
+                        !ReadIds(reader,NativeRelocation.MaximumUnitId,out var aborted) ||
+                        !ReadIds(reader,WorkerResumeLedger.Capacity,out var lost) ||
+                        !ReadIds(reader,WorkerResumeLedger.Capacity,out var published) || stream.Position!=stream.Length)return false;
+                    var foreignSet=new HashSet<int>(foreign);var abortedSet=new HashSet<int>(aborted);
+                    foreach(int id in pending.Keys)if(!foreignSet.Contains(id) || abortedSet.Contains(id))return false;
+                    foreach(int id in aborted)if(!foreignSet.Contains(id))return false;
+                    foreach(int id in lost)if(!ledger.TryGetOwnedByUnit(id,out _))return false;
+                    foreach(int id in published)
+                        if(legacy==0 || !ledger.TryGetOwnedByUnit(id,out var ticket) || !WorkerResumeLedger.IsLegacyCivilian(ticket))return false;
+                    // Validate the complete payload before binding authority to a
+                    // fresh world adapter; a published adapter is never rebound.
+                    var prepared=new WorkerResumeSupervisor(freshWorld,ledger){deferredTick=tick};
+                    if(legacy!=0)prepared.EnableLegacyRetirement(freshLegacyRetirement);
+                    foreach(var pair in pending)prepared.deferredOrders.Add(pair.Key,pair.Value);
+                    foreach(int id in foreign)prepared.foreignOrders.Add(id);
+                    foreach(int id in aborted)prepared.abortedOrders.Add(id);
+                    foreach(int id in lost){ledger.TryGetOwnedByUnit(id,out var ticket);prepared.lostSources.Add(ticket);}
+                    foreach(int id in published){ledger.TryGetOwnedByUnit(id,out var ticket);prepared.publishedLegacyOrders.Add(ticket);}
+                    replacement=prepared;return true;
+                }
+            }
+            catch(InvalidDataException){return false;}catch(IOException){return false;}catch(ArgumentException){return false;}catch(OverflowException){return false;}
+            catch(InvalidOperationException){return false;}
         }
         private bool AuthorityCurrent(WorkerResumeTicket ticket)=>ticket!=null && !foreignOrders.Contains(ticket.UnitId) && !lostSources.Contains(ticket) &&
             Ledger.TryGetOwnedByUnit(ticket.UnitId,out var current) && ReferenceEquals(ticket,current);

@@ -249,6 +249,89 @@ namespace BugfixesAndQoL.TrappedUnitRescue
                 writer.Flush();data=stream.ToArray();return true;
             }
         }
+        // Resync must retain the scheduler as well as native-barrier ownership. The
+        // save codec intentionally rebinds deadlines and packs slots; it stays unchanged.
+        internal const int MaximumResyncBytes=Capacity*1049+64;
+        private const uint ResyncSignature=0x57525352;
+        internal bool TryCaptureResync(out byte[] data)
+        {
+            data=null;
+            if(draining || generation<=0 || generation==long.MaxValue || serial<0 || serial==long.MaxValue ||
+                cursor<0 || cursor>=Capacity || legacyCursor<0 || legacyCursor>=Capacity ||
+                dirtyRemaining<0 || dirtyRemaining>Capacity)return false;
+            int actual=0,actualActive=0,actualLegacy=0;var serials=new HashSet<long>();
+            // Some rejected recoveries retain uncertain reserved ownership. The
+            // old save format cannot represent it, so only its ticket payload is
+            // encoded through a temporary parked view; metadata retains reality.
+            var payload=new WorkerResumeLedger();
+            foreach(var entry in entries)
+            {
+                if(entry==null)continue;
+                if(entry.Ticket==null || !entry.Ticket.IsValid || entry.Due<0 ||
+                    entry.Serial<=0 || entry.Serial>serial || !serials.Add(entry.Serial) ||
+                    entry.Retries<0 || entry.Retries>MaximumRetries || entry.Retries==MaximumRetries && !entry.Waiting ||
+                    !entry.Parked && (entry.Waiting || entry.Retries!=0 || entry.Due!=0))return false;
+                int slot=actual++;payload.entries[slot]=new Entry{Ticket=entry.Ticket,Serial=entry.Serial,Due=entry.Due,
+                    Retries=entry.Retries,Waiting=entry.Waiting,Parked=true};
+                if(entry.Parked && !entry.Waiting)actualActive++;if(IsLegacyCivilian(entry.Ticket))actualLegacy++;
+            }
+            if(actual!=count || actualActive!=active || actualLegacy!=legacyCount || slotByUnit.Count!=count)return false;
+            payload.count=count;
+            if(!payload.TrySerialize(out var saved) || saved.Length>Capacity*1024+16)return false;
+            using(var stream=new MemoryStream())using(var writer=new BinaryWriter(stream))
+            {
+                writer.Write(ResyncSignature);writer.Write((ushort)1);
+                writer.Write(generation);writer.Write(serial);writer.Write(cursor);writer.Write(dirtyRemaining);writer.Write(legacyCursor);
+                writer.Write(saved.Length);writer.Write(saved);writer.Write(count);
+                for(int slot=0;slot<entries.Length;slot++)
+                {
+                    var entry=entries[slot];if(entry==null)continue;
+                    if(!slotByUnit.TryGetValue(entry.Ticket.UnitId,out int mapped) || mapped!=slot)return false;
+                    writer.Write(slot);writer.Write(entry.Ticket.UnitId);writer.Write(entry.Serial);writer.Write(entry.Due);writer.Write(entry.Parked);
+                }
+                writer.Flush();if(stream.Length>MaximumResyncBytes)return false;
+                data=stream.ToArray();return true;
+            }
+        }
+        // Preparation only: independently decoded tickets and slot state, no live
+        // mutation. Published reserve-token values never authorize the repaired world.
+        internal static bool TryPrepareResync(byte[] data,out WorkerResumeLedger replacement)
+        {
+            replacement=null;if(data==null || data.Length>MaximumResyncBytes)return false;
+            try
+            {
+                using(var stream=new MemoryStream(data,false))using(var reader=new BinaryReader(stream))
+                {
+                    if(reader.ReadUInt32()!=ResyncSignature || reader.ReadUInt16()!=1)return false;
+                    long priorGeneration=reader.ReadInt64(),nextSerial=reader.ReadInt64();
+                    int nextCursor=reader.ReadInt32(),dirty=reader.ReadInt32(),nextLegacyCursor=reader.ReadInt32();
+                    if(priorGeneration<=0 || priorGeneration==long.MaxValue || nextSerial<0 || nextSerial==long.MaxValue ||
+                        (uint)nextCursor>=Capacity || (uint)nextLegacyCursor>=Capacity || (uint)dirty>Capacity)return false;
+                    int length=reader.ReadInt32();if(length<10 || length>Capacity*1024+16 || length>stream.Length-stream.Position)return false;
+                    var dense=new WorkerResumeLedger();
+                    if(!dense.TryRestore(reader.ReadBytes(length),0))return false;
+                    int rows=reader.ReadInt32();if(rows!=dense.Count || rows<0 || rows>Capacity)return false;
+                    var result=new WorkerResumeLedger();var serials=new HashSet<long>();int previousSlot=-1,restoredActive=0;
+                    for(int row=0;row<rows;row++)
+                    {
+                        int slot=reader.ReadInt32(),id=reader.ReadInt32();long entrySerial=reader.ReadInt64(),due=reader.ReadInt64();byte parked=reader.ReadByte();
+                        var entry=dense.entries[row];
+                        if(slot<=previousSlot || slot>=Capacity || entry==null || entry.Ticket.UnitId!=id ||
+                            entrySerial<=0 || entrySerial>nextSerial || !serials.Add(entrySerial) || due<0 || parked>1 ||
+                            parked==0 && (entry.Waiting || entry.Retries!=0 || due!=0))return false;
+                        previousSlot=slot;entry.Serial=entrySerial;entry.Due=due;entry.Parked=parked!=0;
+                        if(entry.Parked && !entry.Waiting)restoredActive++;
+                        result.entries[slot]=entry;result.slotByUnit.Add(id,slot);
+                    }
+                    if(stream.Position!=stream.Length)return false;
+                    result.generation=priorGeneration+1;result.serial=nextSerial;
+                    result.cursor=nextCursor;result.dirtyRemaining=dirty;result.legacyCursor=nextLegacyCursor;
+                    result.count=dense.count;result.active=restoredActive;result.legacyCount=dense.legacyCount;
+                    replacement=result;return true;
+                }
+            }
+            catch(InvalidDataException){return false;}catch(IOException){return false;}catch(ArgumentException){return false;}catch(OverflowException){return false;}
+        }
         // Atomic parse: invalid data leaves the existing ledger untouched. Live world/job,
         // flags5 and original-order validation after loading remains mandatory at the caller.
         // Retry deadlines are deliberately rebound to this world's tick, never serialized.
@@ -295,7 +378,7 @@ namespace BugfixesAndQoL.TrappedUnitRescue
                     if(stream.Position!=stream.Length)return false;
                 }
             }
-            catch(IOException){return false;} catch(ArgumentException){return false;} catch(OverflowException){return false;}
+            catch(InvalidDataException){return false;}catch(IOException){return false;} catch(ArgumentException){return false;} catch(OverflowException){return false;}
             Reset();Array.Copy(restored.entries,entries,Capacity);count=restored.count;active=restored.active;legacyCount=restored.legacyCount;serial=restored.serial;
             foreach(var pair in restored.slotByUnit)slotByUnit.Add(pair.Key,pair.Value);
             // Dormant receipts survive saves; only a later real mutation arms them.

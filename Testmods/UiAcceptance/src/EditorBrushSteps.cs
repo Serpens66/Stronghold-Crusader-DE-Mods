@@ -5,7 +5,9 @@ using System.Threading;
 using APIShared.WorldMutations;
 using R3;
 using SHCDESE.API;
+using SHCDESE.DebugMenu;
 using SHCDESE.EventAPI;
+using SHCDESE.ImMenu.MapEditor;
 using SHCDESE.Interop;
 using SHCDESE.Interop.Enums;
 
@@ -23,7 +25,107 @@ namespace UiAcceptance
         private static readonly HeightObserver Observer = new HeightObserver();
         private static Sample active;
 
-        internal static void Register() => Runner.Register("Editor.VerifyHeightBrush", Verify);
+        internal static void Register()
+        {
+            Runner.Register("Editor.VerifyHeightBrush", Verify);
+            Runner.Register("Editor.VerifyHeightMirror", VerifyMirror);
+        }
+
+        private static IEnumerable<Wait> VerifyMirror(Step step)
+        {
+            var mission = UiAcceptancePlugin.Missions.Current;
+            Runner.Require(Runner.Active.Role == "sp" && mission?.StartKind == APIShared.MissionStartKind.EditorCreated,
+                "mirror verification needs a local editor world");
+            var field = typeof(DebugMenuManager).GetField("_mirrorTool", BindingFlags.Instance | BindingFlags.NonPublic);
+            var mirror = field?.GetValue(DebugMenuManager.Instance) as MirrorTool;
+            Runner.Require(mirror != null, "the Extender mirror tool is unavailable");
+            var gate = HuntSteps.Engine();
+            var tiles = GameTileManagerAPI.Instance;
+            int width = tiles.GetCurrentMapSize();
+            int firstX = CenterX - width / 2;
+            int lastX = firstX + width - 1;
+            bool originalHorizontal = mirror.HorizontalMirrorsEnabled;
+            bool originalVertical = mirror.VerticalMirrorEnabled;
+            bool originalHeight = mirror.TileHeightMirrorEnabled;
+            try
+            {
+                lock (gate)
+                {
+                    mirror.HorizontalMirrorsEnabled = true;
+                    mirror.VerticalMirrorEnabled = false;
+                    mirror.TileHeightMirrorEnabled = true;
+                }
+
+                foreach (bool veto in new[] { false, true })
+                {
+                    int sourceX = CenterX + (veto ? 24 : 12);
+                    int mirrorX = firstX + lastX - sourceX;
+                    (int Tile, int Height) source;
+                    (int Tile, int Height) copy;
+                    lock (gate)
+                    {
+                        source = ReadFixture(tiles, sourceX);
+                        copy = ReadFixture(tiles, mirrorX);
+                        Runner.Require(source.Tile != copy.Tile && Math.Abs(sourceX - mirrorX) > 2,
+                            "mirror fixtures overlap");
+                    }
+
+                    var events = new List<(int Tile, int Y, EventHookPhase Phase, bool Mirrored, bool Skipped)>();
+                    using (MapEditorR3EventHooks.OnRaiseTileHeight.Observable.Subscribe(args =>
+                    {
+                        if (args.CenterTileId != source.Tile && args.CenterTileId != copy.Tile) return;
+                        if (veto && args.IsMirroredAction && args.Phase == EventHookPhase.Pre)
+                            args.SkipOriginalFunction = true;
+                        events.Add((args.CenterTileId, args.CenterTileY, args.Phase,
+                            args.IsMirroredAction, args.OriginalSkipped));
+                    }))
+                    {
+                        lock (gate) PaintHeight(sourceX);
+                        yield return new Until("source brush Post", () =>
+                        {
+                            lock (gate) return events.Exists(e => e.Tile == source.Tile && e.Phase == EventHookPhase.Post);
+                        });
+                        lock (gate)
+                        {
+                            Runner.Require(events.Count == 4 &&
+                                events[0] == (copy.Tile, Y, EventHookPhase.Pre, true, false) &&
+                                events[1] == (copy.Tile, Y, EventHookPhase.Post, true, veto) &&
+                                events[2] == (source.Tile, Y, EventHookPhase.Pre, false, false) &&
+                                events[3] == (source.Tile, Y, EventHookPhase.Post, false, false),
+                                "unexpected mirror brush events: " + string.Join(", ", events));
+                            int sourceAfter = tiles.GetTileHeight(source.Tile);
+                            int copyAfter = tiles.GetTileHeight(copy.Tile);
+                            Runner.Require(sourceAfter == Math.Max(source.Height, LandHeightFloor) + 1 &&
+                                copyAfter == (veto ? copy.Height : Math.Max(copy.Height, LandHeightFloor) + 1),
+                                $"mirror heights differ for veto={veto}: source {source.Height}->{sourceAfter}, copy {copy.Height}->{copyAfter}");
+                            AcceptLog.Info($"EDITOR_HEIGHT_MIRROR veto={veto} source=({sourceX},{Y}) {source.Height}->{sourceAfter} " +
+                                $"copy=({mirrorX},{Y}) {copy.Height}->{copyAfter} events={string.Join(", ", events)}");
+                        }
+                    }
+                }
+            }
+            finally
+            {
+                lock (gate)
+                {
+                    mirror.HorizontalMirrorsEnabled = originalHorizontal;
+                    mirror.VerticalMirrorEnabled = originalVertical;
+                    mirror.TileHeightMirrorEnabled = originalHeight;
+                }
+            }
+        }
+
+        private static void PaintHeight(int x)
+        {
+            int mapper = (int)eMappers.MAPPER_RAISE;
+            Runner.Require(EngineInterface.StartMapperItem(mapper) == mapper, "Vanilla declined the height brush");
+            try
+            {
+                EngineInterface.PlaceMapperItem(mapper, x, Y, BrushSize, EditorDirector.instance.ActivePlayerID,
+                    inGameNotEditor: false, constructingOnly: false, mouseState: Paint);
+            }
+            finally { EngineInterface.StartMapperItem((int)eMappers.MAPPER_NULL); }
+        }
 
         private static IEnumerable<Wait> Verify(Step step)
         {
@@ -84,18 +186,7 @@ namespace UiAcceptance
                     Volatile.Write(ref active, sample);
                     try
                     {
-                        lock (gate)
-                        {
-                            int mapper = (int)eMappers.MAPPER_RAISE;
-                            Runner.Require(EngineInterface.StartMapperItem(mapper) == mapper, "Vanilla declined the height brush");
-                            try
-                            {
-                                // The normal continuous editor paint route queues the height chore under the engine lock.
-                                EngineInterface.PlaceMapperItem(mapper, x, Y, BrushSize, EditorDirector.instance.ActivePlayerID,
-                                    inGameNotEditor: false, constructingOnly: false, mouseState: Paint);
-                            }
-                            finally { EngineInterface.StartMapperItem((int)eMappers.MAPPER_NULL); }
-                        }
+                        lock (gate) PaintHeight(x);
 
                         yield return new Until(cancel ? "cancelled height brush Post and batch" : "height brush original and batch", () =>
                         {

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using APIShared.GameModes;
 using SHCDESE.Interop;
 using SHCDESE.Interop.Enums;
 
@@ -521,6 +522,8 @@ namespace BugfixesAndQoL.TrappedUnitRescue
         }
         internal static bool RequiresCurrentMoatProbe(bool trappedIsMoat,uint actualCurrentFlags)=>
             trappedIsMoat && (actualCurrentFlags&(uint)TilePropertyFlag.IsMoat)!=0;
+        internal static bool AllowsRecovery(GameModeSnapshot mode) =>
+            !mode.HasConflictingCustomizedOrigin && mode.Kind!=GameModeKind.Unknown;
         private bool TryRemoveCivilian(UnitSnapshot before,GameUnit* unit,RescueResult result)
         {
             if(CanRemoveCivilian==null || !CanRemoveCivilian())return Finish(result,RescueStatus.Unsupported,"removal-outside-admitted-simulation-tick");

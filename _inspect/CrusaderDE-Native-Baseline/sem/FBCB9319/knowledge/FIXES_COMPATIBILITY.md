@@ -374,3 +374,72 @@ The same production wall and AIV drawbridge trials also passed with Fixes
 1.31.0 (including custom wall height Post) and with Fixes absent. The offline
 fixture passed against both real Fixes assemblies. No new editor or multiplayer
 run was performed.
+
+### Older compatibility findings rechecked against 1.31.1, 2026-12-03
+
+The shared Fixes source fixture passed 122 assertions against the canonical
+1.31.1 clone. The wheat emitter still requires the existing APIShared repair.
+The installed combination reported `Fixes wheat CORRECTED` during startup at
+20:46:42.135 local time. The existing AIV-selection, WoodSiteGuard and defensive
+recruitment exclusions still protect the optional diagnostic hooks. Fixes'
+extended PCL capacity is published to the Extender and consumed by the mods'
+existing PCL API path.
+
+The siege direction check still has an unreachable branch. A resulting
+gameplay failure remains unverified. The delayed harassment wrapper at
+`0x2EFCB` still reads the wrong stack slots. For order `0xF` in
+`0x11E960`, the native tent branch overwrites argument five with required
+crew before using it, does not consume argument six, and reads the current
+building's global ID directly. This particular discrepancy does not explain
+the separately reproduced crew alias. The Extender clears the shared
+deterministic timers on map unload.
+
+### Delayed harassment-order correction in BugfixesAndQoL, 2026-12-03
+
+The canonical native span at `0x2EFCB` is 24 bytes (instruction lengths
+8, 7, 4 and 5). The original store at `0x2EFDA` places EAX in caller
+`[RSP+0x20]`, the earlier store at `0x2EFAE` puts EDI in `[RSP+0x28]`,
+and the direct call targets `0x11E960`. The basic block continues at
+`0x2EFE3`. There is no branch into the overwritten instructions. The
+continuation reinitializes its volatile inputs and compares values before
+its next conditional branch.
+
+BugfixesAndQoL changes the reviewed Fixes managed emitter before the existing
+inline hook is published. With the host master setting active, it emits the
+missing store and temporarily bases RedBird's normal stack-argument copy one
+slot earlier. The two words now come from the original caller's `+0x20` and
+`+0x28`. The same delayed callback, configuration, register preservation and
+original fix option still apply. The master-off path emits the original
+Fixes call. The native regression fixture executes both emitted branches and
+verifies all six input arguments, RAX preservation and callee stack alignment.
+
+The corrected emitter ran during both Fixes 1.31.1 gameplay starts in
+`.work/a/siege-dir/001`, before Fixes published the existing native hook. The
+published stub continued using the same delayed callback.
+
+### Singleplayer siege-tent direction comparison, 2026-12-03
+
+A controlled singleplayer fixture executed the actual native search at
+`0xEA760` with the installed Fixes inline callback and a real existing
+siege tent at (612,402). The same search origin (605,407) and enemy keep
+(236,429) were used in both starts. With the BugfixesAndQoL master switch
+off, the search selected (605,402) toward the enemy, inside the existing
+tent's eight-tile neighborhood. With the correction active, an enemy
+target caused it to choose (602,402), outside that neighborhood. An invalid
+or own-player target retained (605,402) in both cases. This confirms the
+site-selection effect in the running singleplayer simulation. The fixture
+invoked the search directly and did not wait for a natural AI build order.
+The installed layout and user data were restored after both starts.
+
+The final mission gate also requires common multiplayer capability readiness.
+The singleplayer repeat with this gate passed in both settings
+(`f018da6ace8d4088b60378a17ad0e8f2` and
+`c10eef38a7474b87a63cd1876582df25`). Both started with the same package and
+terrain. The multiplayer readiness and fallback cases remain on the two-peer
+acceptance list.
+
+### Full AI-wall recovery in SP and multiplayer, 2026-12-03
+
+The temporary direct-MP/local-only ownership boundary was superseded at the user's request. BQoL now uses the same complete rescue in every identified mode and owns Fixes OnAIBuildWall Pre in an agreed full multiplayer world too. Active orders, civilian removal and idle moat escapes are included; custom wall-height Post remains unchanged. Its new full-rescue-v2 agreement is distinct from the former ground-v1 subset. Native actions run once per peer at the same map tick without an extra host command.
+
+A complete early-captured resync record retains all causal proofs and exact private ownership/scheduler/clock state; private preparation precedes reference publication and local-world rebinding. APIShared0.86.0 carries declared records up to16MiB (64MiB aggregate) using the existing bounded chunks and repair protocol. The shared capacity increase is additive, not a payload-schema change. Existing small consumers and their own limits remain unchanged. The separate original Fixes occupancy issue remains applicable to original Fixes behavior; it is not claimed fixed here. Two-PC game/resync tests are documented as open in TODOMPTests section6; SP runtime evidence and offline tests are separate.

@@ -52,6 +52,7 @@ namespace TrappedUnitRescueTest.Tests
             long wire=32;foreach(var entry in maximum){Check(entry.Value.Length<=1048576,"individual archive entry bounded");wire+=2+System.Text.Encoding.UTF8.GetByteCount(entry.Key)+4+entry.Value.Length;}
             Check(wire<=8388608 && RescueCompactArchiveCodec.WithinEnvelope(maximum),"uncompressed full population fits actual APSV envelope");
             Check(RescueCompactArchiveCodec.TryDecode(maximum,out var read,out var geometry,out _) && read.Length==9999 && geometry.Length==0,"whole maximal archive decoded");
+            RepairEnvelope(records);
             Check(read[0].Snapshot.Candidates.Count==289 && read[0].Snapshot.GeometryWitness.CandidateCount==289 &&
                 read[9998].Age==1250 && read[9998].ActiveAge==-1 && ReferenceEquals(read[9998].Snapshot.LocalField,read[9998].Snapshot.GeometryWitness.LocalField),"legacy two banks+unstarted long wait+single shared modern field");
             var modern=new[]{new RescuePendingCandidate<UnitSnapshot>("AiWall",Unit(1,false),900,0,0,RescueQueueLifetimeMode.ActiveWindow,-1,false)};
@@ -80,6 +81,23 @@ namespace TrappedUnitRescueTest.Tests
                 RescueCompactArchiveCodec.TryDecode(geodata,out read,out geometry,out _) && read.Length==0 && geometry.Length==1 && geometry[0].AwaitingResources,"geometry-only active wait has no fabricated intent");
             Check(!RescueCompactArchiveCodec.TryEncode(modern,new[]{geo},empty,out _,out _),"cross-kind duplicate identity is atomic rejection");
             Console.WriteLine("PASS: compact archive checks="+checks+"; exact uncompressed maximal wire="+wire+"; no game execution.");
+        }
+        private static void RepairEnvelope(RescuePendingCandidate<UnitSnapshot>[] population)
+        {
+            // Components are opaque to this framing codec; their real production
+            // decoders are tested by Service/Supervisor/Idle fixtures separately.
+            byte[] worker={1,2,3},idle={4,5};
+            Check(RescueResyncCodec.TryEncode(worker,idle,population,Array.Empty<RescuePendingGeometry>(),out var wire),"repair envelope accepts the full9999 population");
+            Check(wire.Length>1024*1024 && wire.Length<=RescueResyncCodec.MaximumBytes,"full-domain repair is not cut to the former1MiB service bound");
+            Check(RescueResyncCodec.TryDecode(wire,out var decoded) && decoded.Pending.Length==9999 && decoded.Geometry.Length==0 &&
+                decoded.Workers.Length==3 && decoded.Workers[2]==3 && decoded.Idle.Length==2 && decoded.Idle[1]==5,
+                "complete causal state and opaque component bytes roundtrip together");
+            Check(decoded.Pending[9998].Snapshot.Id==9999 && decoded.Pending[0].Snapshot.Id==1,"neither end of native unit domain is truncated");
+            foreach(int length in new[]{0,1,6,wire.Length-1})Check(!RescueResyncCodec.TryDecode(Sub(wire,length),out _),"truncated repair envelope rejected");
+            var extra=new byte[wire.Length+1];Array.Copy(wire,extra,wire.Length);
+            Check(!RescueResyncCodec.TryDecode(extra,out _),"repair framing rejects trailing bytes");
+            var huge=(byte[])wire.Clone();Array.Copy(BitConverter.GetBytes(int.MaxValue),0,huge,6,4);
+            Check(!RescueResyncCodec.TryDecode(huge,out _),"repair framing bounds sizes before allocation");
         }
         private static byte[] Sub(byte[] input,int count){var output=new byte[count];Array.Copy(input,output,count);return output;}
         private static void GoldenLegacy()

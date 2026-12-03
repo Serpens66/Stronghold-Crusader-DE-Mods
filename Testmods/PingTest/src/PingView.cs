@@ -53,6 +53,11 @@ namespace PingTest
             {
                 EnsureWorld(viewport);
                 instruction.Visibility = armed ? Visibility.Visible : Visibility.Collapsed;
+                if (armed && instruction.Child is TextBlock hint)
+                {
+                    string message = TargetInstruction();
+                    if (hint.Text != message) hint.Text = message;
+                }
                 world.Visibility = modal ? Visibility.Collapsed : Visibility.Visible;
             }
             // The chat surface can also be opened in a local skirmish.
@@ -117,9 +122,7 @@ namespace PingTest
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Top,
                 Margin = new Thickness(0, 60, 0, 0),
-                Child = new TextBlock { Foreground = light, FontSize = 17, Text = German
-                    ? "Ins Spiel oder auf die Minimap klicken · Esc oder Rechtsklick zum Abbrechen"
-                    : "Click the world or minimap · Esc or right-click to cancel" }
+                Child = new TextBlock { Foreground = light, FontSize = 17 }
             };
             SpanViewport(viewport, instruction);
         }
@@ -334,6 +337,19 @@ namespace PingTest
         }
 
         private static bool German => FatControler.locale == Translate.locale_german;
+
+        private static string TargetInstruction()
+        {
+            var buttons = new PingMouseButtons(ConfigSettings.Settings_SH1RTSControls);
+            if (German)
+                return buttons.Place == 0
+                    ? "Ins Spiel oder auf die Minimap linksklicken · Shift für weitere Pings · Rechtsklick oder Esc bricht ab"
+                    : "Ins Spiel oder auf die Minimap rechtsklicken · Shift für weitere Pings · Linksklick oder Esc bricht ab";
+            return buttons.Place == 0
+                ? "Left-click the world or minimap · Hold Shift for more pings · Right-click or Esc to cancel"
+                : "Right-click the world or minimap · Hold Shift for more pings · Left-click or Esc to cancel";
+        }
+
         private static double Age(Marker marker, long now) => (now - marker.Start) / (double)Stopwatch.Frequency;
 
         private static void Remove(FrameworkElement element)

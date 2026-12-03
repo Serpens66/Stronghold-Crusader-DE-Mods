@@ -1,0 +1,19 @@
+{
+  "enabled": true,
+  "series": "SP-SE215-input-veto",
+  "role": "sp",
+  "quitWhenDone": true,
+  "steps": [
+    { "id": "menu", "do": "WaitMainMenu", "timeoutMs": 90000, "stopOnFail": true, "allowErrors": true },
+    { "id": "skirmish", "do": "Skirmish.Open", "timeoutMs": 15000, "stopOnFail": true },
+    { "id": "map", "do": "Lobby.SelectMap", "args": ["4spielerkarte.map"], "timeoutMs": 15000, "stopOnFail": true },
+    { "id": "ai", "do": "Lobby.AddCustomAi", "args": ["DoNothing"], "timeoutMs": 15000, "stopOnFail": true },
+    { "id": "positions", "do": "Lobby.StartPositions", "args": ["0", "2"], "stopOnFail": true },
+    { "id": "fixture-no-peace", "do": "Paired.NoPeaceTime", "stopOnFail": true },
+    { "id": "play", "do": "Lobby.Play", "timeoutMs": 45000, "stopOnFail": true },
+    { "id": "briefing", "do": "AiMilitary.ResumeBriefing", "timeoutMs": 15000, "stopOnFail": true },
+    { "id": "unpause", "do": "Pause", "args": ["off"], "stopOnFail": true },
+    { "id": "native-ticks", "do": "WaitTicks", "args": ["100"], "timeoutMs": 25000, "stopOnFail": true },
+    { "id": "release-veto", "do": "Input.VerifyKeyReleaseVeto", "timeoutMs": 10000, "stopOnFail": true }
+  ]
+}

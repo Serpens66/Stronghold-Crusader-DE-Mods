@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using System.Reflection.Emit;
+using APIShared.Input;
 using APIShared.Patching;
 using BepInEx.Logging;
 using HarmonyLib;
@@ -93,18 +94,21 @@ namespace PingTest
                 Ownership.RecoverLostRelease(Input.GetMouseButton(0), Input.GetMouseButtonUp(0),
                     Input.GetMouseButton(1), Input.GetMouseButtonUp(1));
                 if (!runtime.CanTarget()) return;
-                if (Input.GetMouseButtonDown(1))
+                var buttons = new PingMouseButtons(ConfigSettings.Settings_SH1RTSControls);
+                bool placePressed = Input.GetMouseButtonDown(buttons.Place);
+                if (Input.GetMouseButtonDown(buttons.Cancel))
                 {
-                    Ownership.Claim(1);
+                    Ownership.Claim(buttons.Cancel);
+                    if (placePressed) Ownership.Claim(buttons.Place);
                     runtime.Cancel();
                     return;
                 }
-                if (!Input.GetMouseButtonDown(0)) return;
+                if (!placePressed) return;
                 Vector3 pointer = Input.mousePosition;
                 bool radar = runtime.TryRadarPointer(pointer, out PingPoint uv);
                 if (!radar && FatControler.instance.overNoesisGUI()) return;
-                Ownership.Claim(0);
-                runtime.Place(pointer, radar, uv);
+                Ownership.Claim(buttons.Place);
+                runtime.Place(pointer, radar, uv, InputState.PhysicalShiftHeld);
             }
             catch (Exception error)
             {

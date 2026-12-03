@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Reflection;
 using APIShared.Units;
 using SHCDESE.Interop;
@@ -84,11 +85,90 @@ namespace TrappedUnitRescueTest.Tests
             Require(owner.Advance(1)==1 && owner.Count==0 && owner.CompletedCount==0,"world invalidation during inspection cannot enqueue stale receipts or overrun empty schedule");
             world=new World();world.States[1]=IdleEscapeInspection.Arrived;owner=new IdleEscapeOwner(world);
             Require(owner.TryStart(Request(),0,out _) && owner.Count==0 && owner.CompletedCount==1 && world.Relocations==0,"synchronous native physical arrival counted once");
+            ResyncRoundtrip();
             NativeResults();
             NativePhase();
             ArcherIdlePhase();
             PhysicalExit();
             Console.WriteLine("IdleEscapeFixture: "+checks+" checks passed");
+        }
+        private static IdleEscapeRequest ResyncRequest(int id=1)
+        {
+            var before=new UnitSnapshot{Id=id,GlobalId=(uint)(100+id),Type=(int)eChimps.CHIMP_TYPE_SPEARMAN,Owner=2,Health=500,AIState=2,
+                X=10,Y=10,TileId=50,NextX=10,NextY=10,NextTileId=50,RequestedX=10,RequestedY=10,
+                CurrentWasOrdinary=true,AffectedCurrent=true,Flags=0,Substep=8,CrewIdentity=Array.Empty<uint>()};
+            Require(CommandJourneySnapshot.TryCaptureStationary((eChimps)before.Type,before.AIState,
+                offset=>offset==0x6E4?(ushort)2:offset==0x6E6?(ushort)before.Type:offset==0x918?(ushort)before.AIState:
+                    offset==0x6EE?(ushort)before.Owner:offset==0xA9E?(ushort)1:(ushort)0,
+                offset=>offset==0x6F0?before.GlobalId:0,out before.Command),"idle resync uses actual stationary snapshot schema");
+            var candidate=new RescueCandidate{X=11,Y=10,Tile=51,Distance=1};before.Candidates.Add(candidate);
+            return new IdleEscapeRequest(1,1,1,before,candidate,false);
+        }
+        private static void ResyncRoundtrip()
+        {
+            var sourceWorld=new World();var source=new IdleEscapeOwner(sourceWorld,3,1,8);
+            sourceWorld.DuringMove=t=>Require(!source.TryCaptureResync(out var rejected) && rejected==null,"resync cannot publish an in-flight native receipt");
+            Require(source.TryStart(ResyncRequest(),uint.MaxValue-3,out _) && source.TryStart(ResyncRequest(2),uint.MaxValue-3,out _),"two original routes published before repair");
+            sourceWorld.DuringMove=null;
+            sourceWorld.DuringInspect=t=>Require(!source.TryCaptureResync(out _),"inspected receipt cannot be captured halfway through scheduler rotation");
+            Require(source.Advance(uint.MaxValue-2)==1,"rotate original FIFO before snapshot");sourceWorld.DuringInspect=null;
+            Require(source.TryCaptureResync(out var bytes),"capture complete managed idle receipt snapshot");
+            var firstWorld=new World{Session=11,Order=7};var secondWorld=new World{Session=22,Order=8};
+            Require(IdleEscapeOwner.TryPrepareResync(bytes,firstWorld,out var first),"host data prepares peer one");
+            Require(IdleEscapeOwner.TryPrepareResync(bytes,secondWorld,out var second),"same host data prepares independent peer two");
+            Require(first.HasSameConfiguration(source) && !first.HasSameConfiguration(new IdleEscapeOwner(firstWorld,4,1,8)),"production owner configuration is part of the transfer contract");
+            Require(firstWorld.Captures==0 && firstWorld.Moves==0 && firstWorld.Relocations==0 && firstWorld.Inspections==0 && secondWorld.Moves==0,"prepare invokes no world or planner callbacks");
+            Require(first.Advance(0)==0 && !first.TryStart(ResyncRequest(3),0,out _),"prepared state cannot run before local-world rebinding");
+            Require(!first.RebindResync(0,101,id=>7) && !first.RebindResync(11,101,id=>id==2?-1:7),"invalid rebind does not partly publish local identities");
+            Require(first.RebindResync(11,101,id=>7) && second.RebindResync(22,202,id=>8),"each peer rebinds its own session generation and order counters");
+            Require(!first.RebindResync(11,101,id=>7),"a bound receipt owner is not silently rebound twice");
+            firstWorld.DuringInspect=t=>Require(t.Request.Session==11 && t.Request.Generation==101 && t.Request.OrderSerial==7,"peer one uses local world identity");
+            secondWorld.DuringInspect=t=>Require(t.Request.Session==22 && t.Request.Generation==202 && t.Request.OrderSerial==8,"peer two uses local world identity");
+            Require(first.Advance(uint.MaxValue-2)==0 && second.Advance(uint.MaxValue-2)==0,"duplicate map tick guard survives repair");
+            firstWorld.States[2]=secondWorld.States[2]=IdleEscapeInspection.Arrived;
+            Require(first.Advance(uint.MaxValue-1)==1 && second.Advance(uint.MaxValue-1)==1 && first.Count==1 && second.Count==1 && first.CompletedCount==1 && second.CompletedCount==1,"FIFO continues with same second receipt and one arrival on both peers");
+            Require(first.Advance(0)==1 && second.Advance(0)==1 && first.Count==1 && second.Count==1,"original wrapped start/deadline survives repair");
+            int inspections=firstWorld.Inspections;
+            Require(first.Advance(4)==1 && second.Advance(4)==1 && first.Count==0 && second.Count==0 && first.LastState==IdleEscapeState.Expired && second.LastState==IdleEscapeState.Expired && firstWorld.Inspections==inspections,"deadline expiry never replays movement or calls native inspection");
+            Require(firstWorld.Moves==0 && firstWorld.Relocations==0 && secondWorld.Moves==0 && secondWorld.Relocations==0,"all restored progression is inspection only");
+            Require(source.Count==2 && sourceWorld.Moves==2,"prepared peers never mutate original live owner");
+            Require(first.TryCaptureResync(out var empty) && IdleEscapeOwner.TryPrepareResync(empty,firstWorld,out var emptyCopy) && emptyCopy.CompletedCount==1 && emptyCopy.LastState==IdleEscapeState.Expired,"empty transfer preserves outcome counters and state");
+            for(int length=0;length<bytes.Length;length++)
+            {var truncated=new byte[length];Array.Copy(bytes,truncated,length);Require(!IdleEscapeOwner.TryPrepareResync(truncated,firstWorld,out _),"truncated idle receipt archive rejected");}
+            var trailing=new byte[bytes.Length+1];Array.Copy(bytes,trailing,bytes.Length);
+            Require(!IdleEscapeOwner.TryPrepareResync(trailing,firstWorld,out _),"trailing idle archive data rejected");
+            foreach(int offset in new[]{0,4,6,10,14,18,26,27,32})
+            {
+                var invalid=(byte[])bytes.Clone();invalid[offset]=255;
+                if(offset==6 || offset==10 || offset==14 || offset==18 || offset==32)
+                    for(int i=1;i<4;i++)invalid[offset+i]=255;
+                if(offset==18)for(int i=4;i<8;i++)invalid[offset+i]=255;
+                Require(!IdleEscapeOwner.TryPrepareResync(invalid,firstWorld,out _),"invalid idle header field rejected at "+offset);
+            }
+            var starts=new List<int>();var ends=new List<int>();int semanticOffset;
+            using(var stream=new MemoryStream(bytes,false))using(var reader=new BinaryReader(stream))
+            {
+                stream.Position=36;semanticOffset=0;
+                for(int i=0;i<2;i++)
+                {
+                    starts.Add((int)stream.Position);stream.Position+=4+8+1+16;
+                    int length=reader.ReadInt32();stream.Position+=length;semanticOffset=(int)stream.Position;
+                    int count=reader.ReadInt32();stream.Position+=count*sizeof(uint);ends.Add((int)stream.Position);
+                }
+            }
+            Require(ends[0]-starts[0]==ends[1]-starts[1],"duplicate-record wire counterexample has equal-size snapshots");
+            var duplicate=(byte[])bytes.Clone();Array.Copy(bytes,starts[0],duplicate,starts[1],ends[0]-starts[0]);
+            Require(!IdleEscapeOwner.TryPrepareResync(duplicate,firstWorld,out _),"duplicate unit lifetime cannot occupy two scheduler nodes");
+            var badSemantic=(byte[])bytes.Clone();for(int i=0;i<4;i++)badSemantic[semanticOffset+i]=255;
+            Require(!IdleEscapeOwner.TryPrepareResync(badSemantic,firstWorld,out _),"malformed semantic vector is rejected before allocation");
+            var detached=(byte[])bytes.Clone();Require(IdleEscapeOwner.TryPrepareResync(detached,firstWorld,out var detachedOwner),"prepare owns its complete byte-independent state");
+            Require(IdleEscapeOwner.TryPrepareResync(bytes,firstWorld,out var retired),"prepare owner before aborted repair and mission transition");
+            retired.Clear();
+            Require(retired.Count==0 && retired.RebindResync(44,55,_=>0),"empty retired owner needs no stale binding authority");
+            firstWorld.Session=44;firstWorld.Order=9;firstWorld.DuringInspect=null;
+            Require(retired.TryStart(Request(3,44,55,9),200,out _),"new mission can start an idle escape after discarding an unbound repair owner");
+            Array.Clear(detached,0,detached.Length);
+            Require(detachedOwner.RebindResync(11,101,id=>7) && detachedOwner.Count==2,"subsequent caller-byte mutation cannot change prepared tickets");
         }
         private static void NativeResults()
         {

@@ -134,7 +134,10 @@ namespace BugfixesAndQoL.TrappedUnitRescue
                             owner = removed.Owner;
                             requests.Add(new RescueMutationFootprintRequest { Source = RescueMutationSource.Demolition, X = removed.X, Y = removed.Y, ReplacedBuildingId = removed.Id }); break;
                         case WorldMutationSource.EditorDelete:
-                            reason = "intentional-unit-deletion"; return false;
+                            if (!session.TryPlanSingleTileUnitDeletion(source, imageBase, out var deletedTile))
+                            { reason = "editor-deletion-envelope-unqualified"; return false; }
+                            tiles.Add(deletedTile);
+                            return true;
                         case WorldMutationSource.EditorTileType:
                         case WorldMutationSource.EditorTileTypeClear:
                         case WorldMutationSource.EditorHeightPreset:
@@ -384,6 +387,21 @@ namespace BugfixesAndQoL.TrappedUnitRescue
                 return id >= 0 && id < budget.TileCapacity ? (int)id : -1;
             }
             internal int ActiveTile(int x, int y) => (uint)x < 800 && (uint)y < 800 && Byte(0x3A11EA4 + y * 800 + x) != 0 ? RawTile(x, y) : -1;
+            internal bool TryPlanSingleTileUnitDeletion(WorldMutationContext source, long imageBase, out RescueTile affected)
+            {
+                affected = default;
+                if (source.NativeContextAddress != unchecked((ulong)(imageBase + TileManagerRva)) ||
+                    source.GetArgument(3) != 1 || Int32(0x2D1C38 + sizeof(int)) != 1) return false;
+                int x = source.X, y = source.Y, tile = ActiveTile(x, y);
+                if (tile < 0 ||
+                    Int16(TileManagerRva + 0xA6F260 + tile * sizeof(short)) != 0 ||
+                    Int16(TileManagerRva + 0xB0BCA0 + tile * sizeof(short)) != 0 ||
+                    (Flags(tile) & (uint)TilePropertyFlag.IsWall) != 0) return false;
+                // 62AB0, ordinal zero: the vegetation and structure paths are absent.
+                // The remaining native unit-deletion pass walks this tile's occupancy.
+                affected = new RescueTile(x, y, tile);
+                return true;
+            }
             internal RescueTile Decode(int tile)
             {
                 if ((uint)tile >= budget.TileCapacity) throw new InvalidOperationException("footprint-packed-tile-contract");

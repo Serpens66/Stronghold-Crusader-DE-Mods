@@ -184,7 +184,7 @@ namespace PingTest
         internal bool TryRadarPointer(Vector3 pointer, out PingPoint uv) =>
             PingView.TryRadarPointer(Main, pointer, out uv);
 
-        internal void Place(Vector3 pointer, bool radar, PingPoint uv)
+        internal void Place(Vector3 pointer, bool radar, PingPoint uv, bool keepArmed)
         {
             int x, y;
             if (radar)
@@ -195,7 +195,7 @@ namespace PingTest
             if (!TryTile(x, y, out _, out _, out _)) return;
 
             ulong[] targets = recipients;
-            Cancel();
+            if (!keepArmed) Cancel();
             int player = mission.IsEditor ? EditorDirector.instance?.ActivePlayerID ?? 0 : GameData.Instance.playerID;
             Show(x, y, player);
             network.SendPing(targets, x, y);

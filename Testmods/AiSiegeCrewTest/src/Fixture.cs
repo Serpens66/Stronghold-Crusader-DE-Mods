@@ -35,9 +35,15 @@ namespace AiSiegeCrewTest
         internal Fixture(string map, string scenario, Action<string> log)
         { this.map = map; this.scenario = scenario; this.log = log; }
         internal static bool Owns(string name) => name == "ready-cycles" || name == "slow-peasant" || name == "slow-engineer" || name == "control-peasant" ||
-            name == "save-before-on" || name == "save-before-off" || name == "save-happened-on" || name == "save-happened-off";
+            name == "save-before-on" || name == "save-before-off" || name == "save-happened-on" || name == "save-happened-off" ||
+            SiegeDirectionFixture.Owns(name);
         internal IEnumerable<AutomationStep> Steps()
         {
+            if (SiegeDirectionFixture.Owns(scenario))
+            {
+                foreach (var step in new SiegeDirectionFixture(map, scenario, log).Steps()) yield return step;
+                yield break;
+            }
             if (scenario.StartsWith("save-", StringComparison.Ordinal))
             {
                 yield return new AutomationStep("load-user-save", TimeSpan.FromSeconds(180), LoadSave);

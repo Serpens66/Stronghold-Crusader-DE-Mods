@@ -34,22 +34,27 @@ namespace BugfixesAndQoL.TrappedUnitRescue
         private static int requested;
         private static int reportedUnavailable;
         internal static string State=>Volatile.Read(ref state);
+        internal static bool HasQualifiedCorrection
+        {
+            get
+            {
+                string status = State;
+                return (status != null && status.StartsWith("AlreadyFixed:", StringComparison.Ordinal)) ||
+                    (status == "InstalledAwaitingNative" && capture?.HasQualifiedTarget == true);
+            }
+        }
+        internal static bool MultiplayerReady => HasQualifiedCorrection && OriginalOptionEnabled();
+        private static bool OriginalOptionEnabled() =>
+            Chainloader.PluginInfos.TryGetValue("fixes", out var info) && !ReferenceEquals(info.Instance, null) &&
+            info.Instance.Config.TryGetEntry<bool>("Pathfinding", "EnableMountedUnitsKeepRecovery", out var option) && option.Value;
+
         internal static void SetEnabled(bool enabled)
         {Volatile.Write(ref requested,enabled?1:0);capture?.SetEnabled(enabled);}
         internal static void ApplyMissionSetting(bool enabled, ManualLogSource logger)
         {
             SetEnabled(enabled);
-            if (!enabled || !Chainloader.PluginInfos.TryGetValue("fixes", out var info) ||
-                ReferenceEquals(info.Instance, null) ||
-                !info.Instance.Config.TryGetEntry<bool>("Pathfinding", "EnableMountedUnitsKeepRecovery", out var option) ||
-                !option.Value)
-                return;
-
+            if (!enabled || !OriginalOptionEnabled() || HasQualifiedCorrection) return;
             string status = State;
-            if ((status != null && status.StartsWith("AlreadyFixed:", StringComparison.Ordinal)) ||
-                (status == "InstalledAwaitingNative" && capture?.HasQualifiedTarget == true))
-                return;
-
             if (Interlocked.Exchange(ref reportedUnavailable, 1) == 0)
                 logger.LogError("[" + DateTime.Now.ToString("HH:mm:ss.fff") +
                     "] FIXES_MOUNTED_RECOVERY_UNAVAILABLE: " +

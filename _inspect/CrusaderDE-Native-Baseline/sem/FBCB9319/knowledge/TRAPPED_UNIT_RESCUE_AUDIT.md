@@ -1059,3 +1059,25 @@ The public command requires the existing thread-local simulation-tick mutation m
 Rescue's own published worker span uses `NativePatchGuard.CaptureIntegrity`. The dependent shared service and optional worker guard feed a sticky local health gate; `NativePatchGuard.Recheck` remains diagnostic only. Previously logged corruption therefore still disables the dependent feature, while an unrelated hook report cannot disable it through a global count. No published executable span is repaired/unpatched by this path. Refer to the production contract and final migration acceptance for tests and current limitations; old testmod and pre-migration gameplay reports remain historical evidence.
 
 Controlled migration acceptance `28e12433c18d4b8d962e2018637c0537` passed19/19 with the final normal APIShared0.79/BQoL1.0.250 artifacts. Actual unsuppressed AI AIV51790 drawbridge construction trapped the original soldier; production observation alone relocated it once while preserving lifetime, HP, tribe and coherent occupancy. A newly issued ordinary native movement command then reached its endpoint; this run does not establish restoration of a preexisting command. Save/load rejected the retired world and admitted the current one. All transactions were restored. This focused migration check does not repeat the broader historical worker/editor/Keep matrix.
+
+## 03.12.2026 — deletion brush with one affected tile [Vanilla facts]
+
+The canonical DLL still matches `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`.
+`0x62AB0` takes center X, Y and brush size. Size one maps to one ordinal in the
+live count table at `0x2D1C38+4`. Through `0x6A620` and `0xE3360`, ordinal zero
+selects the active center. Each pass stops on the border flags `0x30`. A zero
+vegetation slot at tile manager `+0xA6F260+2*tile` bypasses both vegetation removal
+branches and their geometry updates. With an empty building slot
+(`+0xB0BCA0+2*tile`) and no wall, selection helper `0x79AB0` cannot reach
+building removal or wall demolition. The visual-record cleanup through
+`0x9F320` and `0x9F490` changes the effect records and their own tile lists.
+The final pass marks the linked units of this single tile for deletion.
+
+BugfixesAndQoL can therefore retire overlapping rescue evidence using the center
+tile as a conservative bound for this case. The deletion itself supplies no
+rescue candidates. Unknown envelopes still invalidate old proof conservatively.
+Larger brushes, vegetation, building compounds and walls are outside this bound.
+
+## Full peer-symmetric rescue and repair ownership, 2026-12-03 [mod integration]
+
+The managed SP-only/direct-MP branch was removed at the user's request. Existing audited native calls196280 and19BA40 and normal marked-unit cleanup remain unchanged; one simulation callback per peer performs the same complete rescue. The new full-rescue-v2 agreement requires a complete shared resync provider. Early capture precedes WorldMutation suspension; replacement publication preserves exact parked/reserved ownership, deferred order results, waiting/retry cursors, clocks, idle receipts and all causal pending geometry. A restored native generation is rebound locally rather than clearing newly restored ownership. Details and codec/runtime qualification are kept in the current production contract and BQoL acceptance. Original separate Fixes occupancy defects and true two-PC verification are not claimed solved by this integration record.

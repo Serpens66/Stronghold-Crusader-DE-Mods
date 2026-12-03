@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Threading;
 using APIShared;
 using APIShared.GameModes;
+using APIShared.Multiplayer;
 using APIShared.Simulation;
 using APIShared.Units;
 using APIShared.WorldMutations;
@@ -13,15 +14,21 @@ namespace BugfixesAndQoL.TrappedUnitRescue
 {
     // Hosted by the existing BQoL bootstrap. Published brokers retain this normal
     // managed object after Unity destroys the early plugin component.
-    internal sealed class TrappedUnitRescueFeature
+    internal sealed partial class TrappedUnitRescueFeature
     {
+        private const WorldMutationSource MultiplayerSources = WorldMutationSource.AivBuildStep |
+            WorldMutationSource.BuildStructure | WorldMutationSource.HumanWall | WorldMutationSource.AiWall |
+            WorldMutationSource.MoatDig | WorldMutationSource.MoatFill | WorldMutationSource.BuildingRemoval |
+            WorldMutationSource.WallRemoval;
         private static TrappedUnitRescueFeature processOwner;
+        private static bool agreedGround, agreedMounted;
         private readonly string ownerGuid;
         private readonly ManualLogSource log;
         private readonly Func<bool> configuredEnable;
         private MissionContext current;
         private long boundSession;
         private int attempted,ready,civilianRemovalTick;
+        private bool resyncRegistered, multiplayerConfigured;
         private NativeRelocation native;
         private RescueRuntime runtime;
         private GeneralRescueObserver generalObserver;
@@ -43,6 +50,20 @@ namespace BugfixesAndQoL.TrappedUnitRescue
         internal RescueRuntime Runtime=>runtime;
         internal WorkerRecoveryService Recovery=>workers;
 
+        internal static void RegisterAgreement()
+        {
+            SimulationAgreement.Register(BugfixesAndQoLPlugin.PluginGuid, "trapped-unit-rescue-v2", false,
+                () => Volatile.Read(ref processOwner)?.MultiplayerGroundReady == true,
+                enabled => Volatile.Write(ref agreedGround, enabled));
+            SimulationAgreement.Register(BugfixesAndQoLPlugin.PluginGuid, "trapped-unit-mounted-v1", false,
+                () => Volatile.Read(ref processOwner)?.resyncRegistered == true && MountedScannerEarlyProvider.MultiplayerReady,
+                enabled => Volatile.Write(ref agreedMounted, enabled));
+        }
+
+        private bool MultiplayerGroundSourcesReady => Ready && resyncRegistered && fixes.Ready &&
+            (WorldMutationEvents.AvailableSources & MultiplayerSources) == MultiplayerSources;
+        private bool MultiplayerGroundReady => MultiplayerGroundSourcesReady && native.RelocationAvailable && MultiplayerResyncData.CheckIntegrity();
+
         // APIShared owns the shared relocation entry independently of the Lord
         // policy. This consumer installs no relocation hook.
         internal void Initialize(CrusaderLibraryLoadContext context)
@@ -53,6 +74,8 @@ namespace BugfixesAndQoL.TrappedUnitRescue
             try
             {
                 if(context==null)throw new ArgumentNullException(nameof(context));
+                resyncRegistered=RegisterResyncState(out string resyncReason);
+                if(!resyncRegistered)Report("Multiplayer rescue unavailable: "+resyncReason);
 #if SERP_DEVDIAG
                 RescueCaptureDiagnostics.Initialize();
 #endif
@@ -60,7 +83,7 @@ namespace BugfixesAndQoL.TrappedUnitRescue
                 fixes=new FixesIntegration(ownerGuid,log,native, OwnsWallPre);
                 fixes.Initialize(context);
                 if(!fixes.Ready)throw new InvalidOperationException("Relevant Fixes compatibility contracts are unavailable.");
-                runtime=new RescueRuntime(native,()=>Ready && Configured() && generalObserver?.IsActive==true,Report);
+                runtime=new RescueRuntime(native,()=>Ready && GroundEnabled(Volatile.Read(ref current)) && generalObserver?.IsActive==true,Report);
                 generalObserver=new GeneralRescueObserver(runtime,SetSuppression,Report);
                 runtime.CanRemoveCivilian=()=>Ready && Volatile.Read(ref civilianRemovalTick)!=0 && generalObserver.IsRecovering;
                 generalObserver.ReplanIntents=new NativeRescueReplanIntentWorld(runtime,new NativeWorkerResumeWorld(native));
@@ -74,25 +97,27 @@ namespace BugfixesAndQoL.TrappedUnitRescue
                 runtime.IdleEscapes=idleEscapes;
                 runtime.CreateIdleEscapeRequest=(before,target)=>Ready && WorldMutationEvents.TryGetCurrentWorld(out long session,out long generation)?
                     new IdleEscapeRequest(session,generation,generalObserver.GetOrderSerial(before.Id),before,target,true):null;
-                generalObserver.WorldMutated=workers.Supervisor.MarkWorldMutation;
+                generalObserver.WorldMutated=workers.MarkWorldMutation;
                 workers.CapturePending=generalObserver.TryCapturePending;workers.RestorePending=generalObserver.StagePending;
                 workers.CaptureGeometry=generalObserver.TryCaptureGeometry;workers.RestoreGeometry=generalObserver.StageGeometry;
 
                 if(!UnitMoveEvents.TryRegister(ownerGuid,"idle-escape-source-phase",idleEscapeWorld,out string idleReason,
                     enabled:()=>Ready && idleEscapeWorld.IsArmed))throw new InvalidOperationException("Idle source observation: "+idleReason);
                 if(!WorldMutationEvents.TryRegister(ownerGuid,"rescue-world-mutations",generalObserver,out string mutationReason,
-                    enabled:()=>Ready && generalObserver.IsActive))throw new InvalidOperationException("World mutation observation: "+mutationReason);
+                    enabled:()=>Ready && generalObserver.IsActive))
+                    throw new InvalidOperationException("World mutation observation: "+mutationReason);
                 if(!SimulationTickEvents.TryRegister(ownerGuid,"rescue-candidates",RecoveryTick,out string tickReason))
                     throw new InvalidOperationException("Recovery tick: "+tickReason);
                 orders=new RescueOrderObserver(ownerGuid,()=>workers.Supervisor.IsExecutingNativeCall || generalObserver.IsRecovering || idleEscapes.IsExecutingNativeCall,
                     id=>{idleEscapes.Release(id);generalObserver.ObserveOrder(id,true);if(workers.Ready)workers.Supervisor.ObserveOrderPre(id);},
                     (id,result)=>{try{if(workers.Ready)workers.Supervisor.ObserveOrderPost(id,workers.TickValue,result);}
                         finally{generalObserver.EndExternalOrder(id);}},
-                    id=>generalObserver.IsInterestedInOrder(id) || idleEscapes.Contains(id) || workers.Supervisor.Ledger.TryGetOwnedByUnit(id,out _),
-                    id=>{try{workers.Supervisor.ObserveOrderAborted(id,workers.TickValue);}
+                    id=>generalObserver.IsInterestedInOrder(id) || idleEscapes.Contains(id) ||
+                        workers.Ready && workers.Supervisor.Ledger.TryGetOwnedByUnit(id,out _),
+                    id=>{try{if(workers.Ready)workers.Supervisor.ObserveOrderAborted(id,workers.TickValue);}
                         finally{generalObserver.EndExternalOrder(id);}});
                 if(!UnitMoveEvents.TryRegister(ownerGuid,"rescue-order-identity",orders,out string orderReason,
-                    enabled:()=>Ready && (generalObserver.HasEvidence || idleEscapes.Count!=0 || workers.Supervisor.Ledger.Count!=0)))
+                    enabled:()=>Ready && (generalObserver.HasEvidence || idleEscapes.Count!=0 || workers.Ready && workers.Supervisor.Ledger.Count!=0)))
                     throw new InvalidOperationException("Order identity observation: "+orderReason);
                 if(!UnitMoveEvents.TryRegister(ownerGuid,"rescue-replan-proof",generalObserver,out string replanReason,order:100,
                     enabled:()=>Ready && generalObserver.HasEvidence))throw new InvalidOperationException("Replan observation: "+replanReason);
@@ -113,20 +138,28 @@ namespace BugfixesAndQoL.TrappedUnitRescue
         internal void BeginSession(MissionContext context)
         {
             if(context==null || context.SessionId<=0)throw new ArgumentException("A current mission is required.",nameof(context));
+            if (Volatile.Read(ref current)?.SessionId != context.SessionId)
+                Volatile.Write(ref multiplayerConfigured, context.Mode.IsRealMultiplayer && Configured());
             Volatile.Write(ref current,context);
-            MountedScannerEarlyProvider.RecheckPublishedContracts();
+            if (boundSession != context.SessionId)
+            {
+                MountedScannerEarlyProvider.RecheckPublishedContracts();
+                if (Ready) fixes.RecheckPublishedHooks();
+                if (!ValidateAgreedContracts(context)) return;
+            }
             RefreshMountedCorrection(context);
             if(!Ready)return;
             if(boundSession==context.SessionId){RefreshSession();return;}
-            idleEscapes.Clear();fixes.RecheckPublishedHooks();
+            idleEscapes.Clear();
             RefreshSession();
-            workers.BeginSession(context.SessionId,LocalModeAllowed(context));
+            workers.BeginSession(context.SessionId,KnownMode(context));
             boundSession=context.SessionId;
         }
         internal void EndSession()
         {
             MountedScannerEarlyProvider.SetEnabled(false);
             Volatile.Write(ref current,null);boundSession=0;
+            Volatile.Write(ref multiplayerConfigured,false);frozenResync=null;resyncCommitted=false;
             fixes?.SetWorkerGuardEnabled(false);idleEscapes?.Clear();generalObserver?.SetSession(0);generalObserver?.ClearPending();workers?.EndSession();
             Volatile.Write(ref civilianRemovalTick,0);
         }
@@ -142,36 +175,63 @@ namespace BugfixesAndQoL.TrappedUnitRescue
             try{return configuredEnable();}
             catch(Exception error){ReportError("SETTINGS_UNAVAILABLE "+error);return false;}
         }
-        private static bool LocalModeAllowed(MissionContext mission)=>mission!=null && !mission.Mode.IsRealMultiplayer &&
-            !mission.Mode.HasConflictingCustomizedOrigin && mission.Mode.Kind!=GameModeKind.Unknown;
+        private static bool KnownMode(MissionContext mission)=>mission!=null && RescueRuntime.AllowsRecovery(mission.Mode);
+        private bool SessionConfigured(MissionContext mission) => mission.Mode.IsRealMultiplayer
+            ? Volatile.Read(ref multiplayerConfigured) && !MultiplayerResyncEvents.IsInProgress : Configured();
+        private bool GroundEnabled(MissionContext mission) => KnownMode(mission) && SessionConfigured(mission) &&
+            (!mission.Mode.IsRealMultiplayer || Volatile.Read(ref agreedGround));
+        private bool ValidateAgreedContracts(MissionContext mission)
+        {
+            if (!mission.Mode.IsRealMultiplayer) return true;
+            if (Volatile.Read(ref agreedGround) && !MultiplayerGroundReady ||
+                Volatile.Read(ref agreedMounted) && !MountedScannerEarlyProvider.MultiplayerReady)
+            {
+                ReportMultiplayerFault();
+                return false;
+            }
+            return true;
+        }
+        private void ReportMultiplayerFault()
+        {
+            MountedScannerEarlyProvider.SetEnabled(false);
+            SimulationAgreement.ReportFault("An agreed trapped-unit rescue contract was lost.");
+        }
+
         private void RefreshSession()
         {
             var mission=Volatile.Read(ref current);
-            bool enabled=Ready && Configured() && fixes.Ready && LocalModeAllowed(mission);
+            bool enabled=Ready && GroundEnabled(mission) && fixes.Ready;
             fixes?.SetWorkerGuardEnabled(false);
             if(!enabled)idleEscapes?.Clear();
             generalObserver?.SetSession(enabled?mission.SessionId:0);
         }
         private void RefreshMountedCorrection(MissionContext mission)
         {
-            bool enabled = LocalModeAllowed(mission) && Configured();
-            MountedScannerEarlyProvider.ApplyMissionSetting(enabled, log);
+            bool configured = KnownMode(mission) && SessionConfigured(mission);
+            if (mission?.Mode.IsRealMultiplayer == true)
+            {
+                MountedScannerEarlyProvider.SetEnabled(configured && Volatile.Read(ref agreedMounted));
+                return;
+            }
+            MountedScannerEarlyProvider.ApplyMissionSetting(configured, log);
         }
 
         // Fixes' R3 Pre handler runs before APIShared observes the effective native wall write.
+        // Full recovery has the same simulation authority in every admitted mode;
+        // multiplayer additionally requires the agreed full-state repair provider.
         private bool OwnsWallPre()
         {
             if (!Active || (WorldMutationEvents.AvailableSources & WorldMutationSource.AiWall) == 0)
                 return false;
             var mission = Volatile.Read(ref current);
-            return LocalModeAllowed(mission) && Configured() &&
+            return GroundEnabled(mission) &&
                 WorldMutationEvents.TryGetCurrentWorld(out long session, out _) && session == mission.SessionId;
         }
 
         private bool IdleEscapeAuthority(IdleEscapeRequest request)
         {
             var mission=Volatile.Read(ref current);
-            return Ready && request!=null && Configured() && LocalModeAllowed(mission) && mission.SessionId==request.Session &&
+            return Ready && request!=null && GroundEnabled(mission) && mission.SessionId==request.Session &&
                 generalObserver.IsActive && WorldMutationEvents.TryGetCurrentWorld(out long session,out long generation) &&
                 session==request.Session && generation==request.Generation && generalObserver.GetOrderSerial(request.Before.Id)==request.OrderSerial;
         }
@@ -179,24 +239,34 @@ namespace BugfixesAndQoL.TrappedUnitRescue
         {
             if(!enabled){fixes?.SetWorkerGuardEnabled(false);return;}
             var mission=Volatile.Read(ref current);
-            if(!Ready || !generalObserver.IsActive || !fixes.Ready || !Configured() || !LocalModeAllowed(mission) ||
+            if(!Ready || !generalObserver.IsActive || !fixes.Ready || !GroundEnabled(mission) ||
                 !WorldMutationEvents.TryGetCurrentWorld(out long session,out _) || session!=mission.SessionId)
-                throw new InvalidOperationException("Rescue suppression requires the active owned local session.");
+                throw new InvalidOperationException("Rescue suppression requires the active owned admitted session.");
             fixes.SetWorkerGuardEnabled(true);
         }
         private void RecoveryTick(int tick)
         {
+            var mission = Volatile.Read(ref current);
+            if (mission?.Mode.IsRealMultiplayer == true &&
+                (Volatile.Read(ref agreedGround) && (!MultiplayerGroundSourcesReady ||
+                    generalObserver.PendingCount != 0 && !native.RelocationAvailable) ||
+                 Volatile.Read(ref agreedMounted) && !MountedScannerEarlyProvider.HasQualifiedCorrection))
+            {
+                ReportMultiplayerFault();
+                return;
+            }
             if(!Ready || generalObserver.HasOpenExternalCalls)return;
             generalObserver.ExpireInactivePending();
-            bool enabled=Configured() && LocalModeAllowed(Volatile.Read(ref current));
+            bool enabled=GroundEnabled(mission);
             if(!enabled)
             {
                 // OFF retains legacy ownership records, but performs no cleanup or native action.
                 fixes.SetWorkerGuardEnabled(false);idleEscapes.Clear();return;
             }
-            if((generalObserver.PendingCount==0 && workers.Supervisor.Ledger.Count==0 && idleEscapes.Count==0) || !workers.AdmitTick(tick))return;
+            if((generalObserver.PendingCount==0 && workers.Supervisor.Ledger.Count==0 && idleEscapes.Count==0) ||
+                !workers.AdmitTick(tick))return;
             if(!UnitMoveEvents.IsAvailable)idleEscapes.Clear();
-            workers.AdvanceLegacyTick(tick); // Historical owned civilian barriers:32visits/4writes; enabled local sessions only.
+            workers.AdvanceLegacyTick(tick); // Historical owned civilian barriers:32visits/4writes; enabled admitted sessions only.
 #if SERP_DEVDIAG
             long diagnosticStarted=0;
             Shared.DevDiag.BeginBatch();Shared.DevDiag.Start(ref diagnosticStarted);

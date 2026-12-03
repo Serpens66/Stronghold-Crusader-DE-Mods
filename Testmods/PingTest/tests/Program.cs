@@ -8,6 +8,18 @@ static void Check(bool success, string scenario)
 static void Near(PingPoint point, double x, double y, string scenario) =>
     Check(Math.Abs(point.X - x) < 0.0001 && Math.Abs(point.Y - y) < 0.0001, scenario);
 
+foreach (bool classic in new[] { true, false })
+{
+    var buttons = new PingMouseButtons(classic);
+    Check(buttons.Place == (classic ? 0 : 1) && buttons.Cancel == (classic ? 1 : 0),
+        "Ping placement follows the movement button and cancellation the deselection button");
+    var owned = new ClickOwnership();
+    owned.Claim(buttons.Place);
+    Check(owned.Owns(buttons.Place) && !owned.Owns(buttons.Cancel), "Placement claims only its own mouse button");
+    owned.EndFrame(buttons.Place == 0, buttons.Place == 1);
+    Check(!owned.Active, "The placement release is consumed for either control scheme");
+}
+
 var mouse = new ClickOwnership();
 mouse.Claim(0);
 mouse.RecoverLostRelease(true, false, false, false);

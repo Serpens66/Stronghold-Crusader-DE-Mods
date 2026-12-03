@@ -27,3 +27,65 @@ Rechecked during the 2026-10-30 review: Chore 56 at `0x15710` changes the manage
 `Testmods/DesyncTest/UpdateToNewDLL.md` records all ten observed spans, their ABI, the hash binding and the intentionally unavailable unknown-image data fallback. `tools/Audit-Native.py` reads the installed PE and the hash-selected raw xref export, validates instruction boundaries/incoming edges and independently decodes the three layout anchors above. The semantic query entry remains the source for function/control-flow inspection.
 
 Production inline generators for the six dispatch/timeout blocks were executed in Windows x64 fixtures; external callees/data were isolated at their explicit boundaries. The native position-independent hash helper was also executed against random signed-byte inputs and compared with the production managed implementation. These checks do not prove Unity startup, live locking, co-installed hook behavior or multiplayer correctness; those remain runtime acceptance work. Initial evidence is retained under `.work/a/desync/001`, with further build-specific evidence locations in the package's build proof.
+
+## Synchronous native Chore67 completion, 2026-12-03 [Vanilla facts]
+
+Confidence: **confirmed-static**, from the complete relevant queue/handler control
+flow on the freshly rehashed canonical DLL
+`FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`.
+This establishes call ordering, not a new two-PC runtime acceptance or a maximum
+execution time.
+
+The host acknowledgement scheduler `0x28160` reaches the local queue call for
+opcode67 at `0x281B5`, both after normal acknowledgements and after its kicked-peer
+acknowledgement synthesis. The queue entry `0x23990` calls `0x20950` to select one
+of the500 pending slots and `0x7490` to initialize its payload. It sets transfer
+phase1 and invokes the opcode handler through table `0x2C7A30`.
+
+For opcode67 the handler is `0x16E40`. Its common prefix clears the current slot's
+scheduled tick at `0x8624F18 + slot*0x500` and its payload length. The PACK branch
+observes transfer phase1 at `0x85F8FEC`, changes it to0 and returns. Consequently
+`0x23990` takes its immediate branch after PACK: it first copies the outgoing
+record through `0x23800`, then executes the same handler locally in phase0, and
+finally clears the slot through `0x1DDB0`. The outgoing-buffer chain
+`0x23800 -> 0x19D3C0 -> 0x1A8EE0` copies data; it does not call the managed Steam
+sender or enter another game update.
+
+The phase0 body of `0x16E40` resets repair state `0x85750CC` and related repair
+fields. Its remaining work drains and rebuilds queued message-list nodes via
+`0x238C0` (with deque growth through `0x1C700`), updates those nodes' wall-clock
+receipt timestamps using `timeGetTime`, and releases temporary storage. These
+allocation/copy/list operations do not advance the native map tick. The full
+successful call closure of `0x23990` for opcode67 and of `0x16E40` has no edge to
+`DLL_RunTick` (`0x86680`) or the native game-time update loop. Therefore another
+simulation tick cannot be interleaved by this native synchronous completion call.
+
+Reproduce the evidence with `query.ps1 function` for the RVAs above using the
+current manifest. Function raw hashes: `0x23990` (561bytes)
+`A231FF2B25C2F58423BD3AEFDFD6707C29140E5068531F2FB78F9F835A729CEC`;
+`0x16E40` (729bytes)
+`85F2836699E44DD7DC4D7A43BACA85CAE2D4AAD54FAC58075F20048F6683AB9A`;
+`0x28160` (419bytes)
+`45403327639D92D81D9FC5739125F6D6E14F3E910A0782FBB3656225C4A42CC8`.
+The conclusion applies to this audited normal native path; it does not describe
+foreign hooks invoking nested engine runs, arbitrary manually fired callbacks,
+allocation failure, or another game binary.
+
+### APIShared publication and tick callbacks [mod integration]
+
+APIShared's `MultiplayerResyncDataNativeRuntime.OnHostQueue` publishes prepared
+records through `AllowHostCompletion` before calling this synchronous
+`0x23990(manager,67)` under the same engine monitor and native caller thread.
+`MultiplayerResyncNativeRuntime.OnComplete` wraps the phase0 handler and publishes
+`MultiplayerResyncEvents.Registry.Complete` after the original returns, before the
+queue call returns. It additionally verifies immediate return to repair state0.
+Thus its successful host commit-to-completion window cannot contain an actual
+native tick publication from this path.
+
+The canonical local Extender connects `GameTimeManagerAPI.OnTick` to
+`StrongholdFrameProvider.OnGameTick`. `BulkTimeDetours` invokes the frame provider
+from its `c_game_handle_time_stuff` context hook in the native game-update loop;
+that loop is absent from the completion closure above. APIShared's
+`SimulationTickRegistry` also suppresses duplicate or older native map ticks in
+the same session. These consumer wiring facts are separate from the Vanilla
+queue evidence and do not establish multiplayer acceptance of a particular mod.

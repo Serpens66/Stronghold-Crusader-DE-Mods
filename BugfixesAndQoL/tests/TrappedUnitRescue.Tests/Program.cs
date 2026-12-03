@@ -9,6 +9,7 @@ internal static class Program
         {
             if(args.Length!=1)throw new ArgumentException("Pass the explicitly selected absolute APIShared plugin package directory.");
             BugfixesAndQoL.TrappedUnitRescue.Tests.MountedScannerGatedFixture.Run(args[0]);
+            FixesHarassmentOrderFixture.Run();
             Console.WriteLine("PASS: production native worker guard checks="+TrappedUnitRescueTest.WorkerGuardFixture.Run());
             RescueNativeIntegrityFixture.Run();
             CandidateOwnerGateFixture.Run();

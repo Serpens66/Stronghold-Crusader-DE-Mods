@@ -1,5 +1,17 @@
 namespace PingTest
 {
+    internal readonly struct PingMouseButtons
+    {
+        internal int Place { get; }
+        internal int Cancel { get; }
+
+        internal PingMouseButtons(bool classicControls)
+        {
+            Place = classicControls ? 0 : 1;
+            Cancel = classicControls ? 1 : 0;
+        }
+    }
+
     internal sealed class ClickOwnership
     {
         private bool left, right;

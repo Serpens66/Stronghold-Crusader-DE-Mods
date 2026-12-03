@@ -14,9 +14,9 @@ namespace BugfixesAndQoL.TrappedUnitRescue
     internal delegate bool RescueGeometryCapture(out RescuePendingGeometry[] records);
     // Holds only our arrival-barrier ownership. Old blocked units without a receipt
     // are never inferred from a save or recovered by scanning all units.
-    internal sealed class WorkerRecoveryService
+    internal sealed partial class WorkerRecoveryService
     {
-        internal readonly WorkerResumeSupervisor Supervisor;
+        internal WorkerResumeSupervisor Supervisor { get; private set; }
         private readonly Func<bool> isRecovering;
         private readonly Action<string> report;
         private readonly WorkerWorldReader readWorld;
@@ -34,14 +34,21 @@ namespace BugfixesAndQoL.TrappedUnitRescue
         private bool unusable,clockStarted,modeAdmitted;
         private long session,world,clock;
         private int lastNativeTick;
+        internal void MarkWorldMutation()=>Supervisor.MarkWorldMutation();
         internal long TickValue=>clock;
         internal bool Ready=>!unusable && session!=0 && modeAdmitted;
         internal WorkerRecoveryService(NativeRelocation native,Func<bool> isRecovering,Action<string> report)
             : this(new WorkerResumeSupervisor(new NativeWorkerResumeWorld(native)),isRecovering,report,WorldMutationEvents.TryGetCurrentWorld)
-        {EnableLegacyRetirement(new NativeWorkerLegacyRetirementWorld(native));}
-        internal WorkerRecoveryService(WorkerResumeSupervisor supervisor,Func<bool> isRecovering,Action<string> report,WorkerWorldReader readWorld)
+        {
+            createResumeWorld=()=>new NativeWorkerResumeWorld(native);
+            createLegacyWorld=()=>new NativeWorkerLegacyRetirementWorld(native);
+            EnableLegacyRetirement(new NativeWorkerLegacyRetirementWorld(native));
+        }
+        internal WorkerRecoveryService(WorkerResumeSupervisor supervisor,Func<bool> isRecovering,Action<string> report,WorkerWorldReader readWorld,
+            Func<IWorkerResumeWorld> resumeFactory=null,Func<IWorkerLegacyRetirementWorld> legacyFactory=null)
         {Supervisor=supervisor??throw new ArgumentNullException(nameof(supervisor));this.isRecovering=isRecovering??throw new ArgumentNullException(nameof(isRecovering));
-            this.report=report;this.readWorld=readWorld??throw new ArgumentNullException(nameof(readWorld));}
+            this.report=report;this.readWorld=readWorld??throw new ArgumentNullException(nameof(readWorld));
+            createResumeWorld=resumeFactory;createLegacyWorld=legacyFactory;}
         internal void EnableLegacyRetirement(IWorkerLegacyRetirementWorld world)
         {legacyWorld=world??throw new ArgumentNullException(nameof(world));Supervisor.EnableLegacyRetirement(world);}
         // Qualified caller: normal simulation pre-pass, after AdmitTick and before
@@ -200,7 +207,12 @@ namespace BugfixesAndQoL.TrappedUnitRescue
         {
             // A worker-record failure must not stop the independent ordinary-unit queue.
             if(session==0 || !readWorld(out long currentSession,out long generation) || currentSession!=session)return false;
-            if(world!=0 && world!=generation){Supervisor.Reset();legacyDiagnostics.Clear();legacyReports=0;clock=0;clockStarted=false;legacyDrained=false;}
+            if(world!=0 && world!=generation)
+            {
+                // Inactive modes retain historical receipts for saving, without consuming them.
+                if(modeAdmitted)Supervisor.Reset();
+                legacyDiagnostics.Clear();legacyReports=0;clock=0;clockStarted=false;legacyDrained=false;
+            }
             world=generation;
             if(!clockStarted){lastNativeTick=tick;clockStarted=true;return true;}
             uint distance=unchecked((uint)(tick-lastNativeTick));

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using SHCDESE.Interop;
 
 namespace TrappedUnitRescueTest.Tests
@@ -76,7 +77,99 @@ namespace TrappedUnitRescueTest.Tests
             var sleeping=new WorkerResumeLedger();Check(sleeping.TryRestore(dormant,42),"dormant restore");
             Check(sleeping.Drain(999,512,2,t=>WorkerResumeDecision.Release)==0 && sleeping.Count==1,"save never expires hold");
             sleeping.MarkWorldMutation();Check(sleeping.Drain(999,512,2,t=>WorkerResumeDecision.Release)==1,"dormant restore rearm");
+            ResyncSnapshot();
             Console.WriteLine("PASS: worker resume ledger "+checks+" checks; bounded ownership, retries, generation and strict binary records; no game execution.");
+        }
+        private static WorkerResumeTicket LegacyTicket(int id)
+        {
+            Check(WorkerTravelPolicy.TryDescribeHistorical(eChimps.CHIMP_TYPE_FARMER_WHEAT,2,out var rule),"legacy fixture schema");
+            var offsets=new int[rule.FieldCount];var widths=new int[rule.FieldCount];var values=new uint[rule.FieldCount];
+            for(int i=0;i<values.Length;i++)
+            {
+                var field=rule.Field(i);offsets[i]=field.NativeOffset;widths[i]=field.Width;
+                values[i]=field.NativeOffset==0x6E6?(uint)rule.UnitType:field.NativeOffset==0x918?2u:
+                    field.NativeOffset==0x6EE?2u:field.NativeOffset==0x6F0?(uint)id:
+                    field.NativeOffset==0x990 || field.NativeOffset==0x9C0?1u:0u;
+            }
+            Check(WorkerJourneySnapshot.TryRestoreKnownSnapshot(rule.UnitType,2,offsets,widths,values,out var job),"legacy fixture payload");
+            var value=new WorkerResumeTicket(id,(uint)id,rule.UnitType,2,2,0,0,20,30,job,
+                new WorkerBindingSnapshot(rule.RequiredExternalBindings,1,1,0,0,0,0));
+            Check(value.IsValid,"legacy receipt valid");return value;
+        }
+        private static void ResyncSnapshot()
+        {
+            var source=new WorkerResumeLedger();var tokens=new List<WorkerResumeToken>();
+            for(int id=1;id<=4;id++)
+            {Check(source.TryReserve(Ticket(id),out var token) && source.CommitPark(token,10),"resync source park");tokens.Add(token);}
+            Check(source.Release(tokens[1]),"resync source sparse slot");
+            Check(source.TryReserve(Ticket(5),out var uncertain),"resync stable uncertain ownership");
+            Check(source.ReservedCount==1 && !source.TrySerialize(out _),"save format still rejects uncertain reservations");
+            // Advance both schedulers through real operations, rather than assigning private cursors.
+            for(int id=201;id<=206;id++)
+            {Check(source.TryReserve(LegacyTicket(id),out var token) && source.CommitPark(token,10),"resync legacy park");}
+            Check(source.Release(tokens[2]),"resync retains a genuinely sparse slot after later reservations");
+            source.Drain(10,4,2,t=>t.UnitId==1?WorkerResumeDecision.Retry:WorkerResumeDecision.WaitForGeometry);
+            source.DrainLegacyCivilian(7,1,_=>WorkerLegacyRetirement.Deferred);
+            source.MarkWorldMutation();source.Drain(11,2,1,_=>WorkerResumeDecision.Retry);
+            Check(source.TryCaptureResync(out var encoded),"resync captures sparse slots, scheduling and reserved uncertainty");
+            Check(WorkerResumeLedger.TryPrepareResync(encoded,out var restored),"resync independent prepare");
+            Check(restored.Count==source.Count && restored.ReservedCount==1 && restored.LegacyCivilianCount==6,"resync owner counts");
+            var old=source.CopyTickets();var fresh=restored.CopyTickets();
+            for(int i=0;i<old.Length;i++)Check(old[i].UnitId==fresh[i].UnitId && !ReferenceEquals(old[i],fresh[i]) &&
+                !ReferenceEquals(old[i].Job,fresh[i].Job),"resync owns independently decoded immutable ticket data");
+            Check(!restored.Release(tokens[0]) && !restored.Release(uncertain),"pre-repair tokens cannot revoke repaired ownership");
+            EquivalentResync(source,restored);
+            for(int tick=11;tick<45;tick++)
+            {
+                if(tick==19 || tick==31){source.MarkWorldMutation();restored.MarkWorldMutation();}
+                var a=new List<int>();var b=new List<int>();
+                WorkerResumeDecision Decision(int id)=>id%3==0?WorkerResumeDecision.WaitForGeometry:WorkerResumeDecision.Retry;
+                int attempts=source.Drain(tick,3,2,t=>{a.Add(t.UnitId);return Decision(t.UnitId);});
+                int other=restored.Drain(tick,3,2,t=>{b.Add(t.UnitId);return Decision(t.UnitId);});
+                Check(attempts==other && string.Join(",",a)==string.Join(",",b),"resync preserves next bounded drain and due/backoff timing");
+                a.Clear();b.Clear();
+                int legacy=source.DrainLegacyCivilian(3,1,t=>{a.Add(t.UnitId);return WorkerLegacyRetirement.Deferred;});
+                int legacyOther=restored.DrainLegacyCivilian(3,1,t=>{b.Add(t.UnitId);return WorkerLegacyRetirement.Deferred;});
+                Check(legacy==legacyOther && string.Join(",",a)==string.Join(",",b),"resync preserves exact legacy cursor");
+                EquivalentResync(source,restored);
+            }
+            source.MarkWorldMutation();
+            Check(source.Drain(1000,512,1,ticket=>{Check(!source.TryCaptureResync(out _),"resync rejects an active drain callback");return WorkerResumeDecision.WaitForGeometry;})==1,"active resync capture rejection actually executed");
+            byte[] original=null;
+            Check(WorkerResumeLedger.TryPrepareResync(encoded,out var atomic) && atomic.TryCaptureResync(out original),"atomic prepare fixture");
+            // Explicit format-negative cases; the source and a previously prepared ledger stay untouched.
+            void Reject(byte[] bytes,string reason)
+            {
+                Check(!WorkerResumeLedger.TryPrepareResync(bytes,out var rejected) && rejected==null,reason);
+                Check(atomic.TryCaptureResync(out var after) && Equal(original,after),"failed prepare cannot mutate published replacement");
+            }
+            for(int length=0;length<encoded.Length;length++)
+            {var cut=new byte[length];Array.Copy(encoded,cut,length);Reject(cut,"resync truncation");}
+            var trailing=new byte[encoded.Length+1];Array.Copy(encoded,trailing,encoded.Length);Reject(trailing,"resync trailing data");
+            Reject(new byte[WorkerResumeLedger.MaximumResyncBytes+1],"resync bounded envelope");
+            void BadInt(int at,int value,string reason)
+            {var bytes=(byte[])encoded.Clone();Array.Copy(BitConverter.GetBytes(value),0,bytes,at,4);Reject(bytes,reason);}
+            BadInt(22,-1,"resync negative scheduler cursor");BadInt(26,WorkerResumeLedger.Capacity+1,"resync invalid dirty count");
+            BadInt(30,WorkerResumeLedger.Capacity,"resync invalid legacy cursor");BadInt(34,int.MaxValue,"resync invalid ticket payload length");
+            int metadata=42+BitConverter.ToInt32(encoded,34);
+            BadInt(metadata+25,BitConverter.ToInt32(encoded,metadata),"resync duplicate or unordered slot");
+            BadInt(metadata+4,9999,"resync ticket metadata identity mismatch");
+            var duplicateSerial=(byte[])encoded.Clone();Array.Copy(encoded,metadata+8,duplicateSerial,metadata+25+8,8);Reject(duplicateSerial,"resync duplicate serial");
+            var negativeDue=(byte[])encoded.Clone();Array.Copy(BitConverter.GetBytes(-1L),0,negativeDue,metadata+16,8);Reject(negativeDue,"resync negative due time");
+            var invalidPark=(byte[])encoded.Clone();invalidPark[metadata+24]=2;Reject(invalidPark,"resync strict parked discriminator");
+            var full=new WorkerResumeLedger();
+            for(int id=1;id<=WorkerResumeLedger.Capacity;id++)Check(full.TryReserve(Ticket(id),out _),"resync full uncertain owner domain");
+            Check(full.TryCaptureResync(out var maximum) && maximum.Length<=WorkerResumeLedger.MaximumResyncBytes &&
+                WorkerResumeLedger.TryPrepareResync(maximum,out var all) && all.ReservedCount==WorkerResumeLedger.Capacity,
+                "resync retains every bounded uncertain owner without changing save format");
+        }
+        private static void EquivalentResync(WorkerResumeLedger a,WorkerResumeLedger b)
+        {
+            byte[] left=null,right=null;
+            Check(a.TryCaptureResync(out left) && b.TryCaptureResync(out right),"equivalence capture");
+            // Resync deliberately revokes token generations; every scheduling and identity byte otherwise agrees.
+            Array.Clear(left,6,sizeof(long));Array.Clear(right,6,sizeof(long));
+            Check(Equal(left,right),"exact resync scheduling state remains equivalent after the same operations");
         }
         private static void Mutate(WorkerResumeLedger ledger,byte[] source,int index,byte value,string name)
         {var copy=(byte[])source.Clone();copy[index]=value;Check(!ledger.TryRestore(copy,0) && ledger.Count==1,name);}

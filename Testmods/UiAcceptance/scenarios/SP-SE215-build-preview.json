@@ -1,0 +1,22 @@
+{
+  "enabled": true,
+  "series": "SP-SE215-build-preview",
+  "role": "sp",
+  "quitWhenDone": true,
+  "steps": [
+    { "id": "menu", "do": "WaitMainMenu", "timeoutMs": 90000, "stopOnFail": true, "allowErrors": true },
+    { "id": "bugfixes", "do": "ExpectPlugin", "args": ["BugfixesAndQoL_Serp", "1.0.245"], "stopOnFail": true },
+    { "id": "defaults", "do": "ModSettingsDefaults", "stopOnFail": true },
+    { "id": "skirmish", "do": "Skirmish.Open", "timeoutMs": 15000, "stopOnFail": true },
+    { "id": "map", "do": "Lobby.SelectMap", "args": ["4spielerkarte.map"], "timeoutMs": 15000, "stopOnFail": true },
+    { "id": "ai", "do": "Lobby.AddCustomAi", "args": ["DoNothing"], "timeoutMs": 15000, "stopOnFail": true },
+    { "id": "positions", "do": "Lobby.StartPositions", "args": ["0", "2"], "stopOnFail": true },
+    { "id": "peace", "do": "Lobby.PeaceTime", "args": ["60"], "stopOnFail": true },
+    { "id": "play", "do": "Lobby.Play", "timeoutMs": 45000, "stopOnFail": true },
+    { "id": "briefing", "do": "AiMilitary.ResumeBriefing", "timeoutMs": 15000, "stopOnFail": true },
+    { "id": "unpause", "do": "Pause", "args": ["off"], "stopOnFail": true },
+    { "id": "peace-active", "do": "Hunt.ExpectPeace", "stopOnFail": true },
+    { "id": "native-ticks", "do": "WaitTicks", "args": ["100"], "timeoutMs": 25000, "stopOnFail": true },
+    { "id": "preview", "do": "BuildPreview.VerifyGround", "timeoutMs": 20000, "stopOnFail": true }
+  ]
+}

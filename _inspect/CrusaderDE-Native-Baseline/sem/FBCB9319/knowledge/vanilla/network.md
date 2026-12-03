@@ -443,3 +443,16 @@ Machine-readable Chore data (link, not copied): [chore-opcodes.jsonl](../chore-o
 | 126, 127 | Ping timing | probable | - |
 
 Historical groups 46, 49, 54-67, 80-84, 87-101, 114-116 remain candidates (CHORE).
+
+
+## Synchronous resync completion
+
+**Confirmed-static, current canonical FBCB9319:** the host acknowledgement
+scheduler `0x28160` calls `0x23990(manager,67)`. Chore67's PACK handler at
+`0x16E40` sets the pending slot's scheduled tick to0, so the queue copies its
+outgoing record and executes the phase0 handler synchronously before returning.
+The complete successful queue/handler closure contains neither `DLL_RunTick` nor
+the native game-time update loop; its wall-clock message timestamp updates do not
+advance map time. This is native call-order evidence, not a two-PC runtime test
+or a rule about foreign reentrant hooks. See the [complete audit and function
+hashes](../DESYNC_CAPTURE.md#synchronous-native-chore67-completion-2026-12-03-vanilla-facts).

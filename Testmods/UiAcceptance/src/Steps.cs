@@ -12,6 +12,7 @@ namespace UiAcceptance
             ProbeSteps.Register();
             LobbySteps.Register();
             EditorBrushSteps.Register();
+            BuildPreviewSteps.Register();
             PairedResyncSteps.Register();
             RuntimeAiSteps.Register();
             RuntimeAiUiSteps.Register();

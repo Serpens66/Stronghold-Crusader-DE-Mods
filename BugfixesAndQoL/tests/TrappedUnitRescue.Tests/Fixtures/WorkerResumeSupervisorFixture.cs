@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using SHCDESE.Interop;
 using SHCDESE.Interop.Enums;
 
@@ -21,6 +22,10 @@ namespace TrappedUnitRescueTest.Tests
             internal bool AllowProbe=true,ProbeAccepted,FreshMoat,PublicationValid=true;
             internal int Probes;
             internal Func<bool> BeforeProbe;
+            internal readonly List<string> ObservedOrders=new List<string>();
+            internal int AuthorityBindings;
+            internal bool IsOwned(WorkerResumeTicket ticket)=>authority(ticket);
+            internal void LoseSource(WorkerResumeTicket ticket)=>invalidateSource(ticket);
             private Func<WorkerResumeTicket,bool> authority;
             private Action<WorkerResumeTicket> invalidateSource;
             internal Action BeforeOriginal,AfterOriginal;
@@ -42,7 +47,7 @@ namespace TrappedUnitRescueTest.Tests
                 return Preparation;
             }
             public void BindResumeAuthority(Func<WorkerResumeTicket,bool> isCurrent,Action<WorkerResumeTicket> onSourceLost)
-            {authority=isCurrent;invalidateSource=onSourceLost;}
+            {AuthorityBindings++;authority=isCurrent;invalidateSource=onSourceLost;}
             public bool TryCapture(UnitSnapshot before,out WorkerResumeTicket ticket,out string reason){ticket=Ticket;reason=null;return ticket!=null;}
             public WorkerReceiptState Inspect(WorkerResumeTicket ticket,bool continuation)=>ValidateGoal && ticket.RequestedX!=LiveRequestedX?WorkerReceiptState.Unknown:State;
             public bool TryPark(WorkerResumeTicket ticket,bool continuation)
@@ -70,6 +75,7 @@ namespace TrappedUnitRescueTest.Tests
             public bool IsSuccessfulPublication(WorkerResumeTicket ticket)=>PublicationValid && (State==WorkerReceiptState.MatchingActive || FreshMoat);
             public WorkerOrderObservation ObserveOrderPost(WorkerResumeTicket ticket,long nativeResult,out WorkerResumeTicket replacement)
             {
+                ObservedOrders.Add(ticket.UnitId+":"+nativeResult);
                 replacement=Replacement;
                 if(Observation==WorkerOrderObservation.Release)return nativeResult>0?Observation:WorkerOrderObservation.Keep;
                 if(Observation==WorkerOrderObservation.Rebind && (replacement==null || !TryPark(replacement,true)))return WorkerOrderObservation.Keep;
@@ -178,6 +184,7 @@ namespace TrappedUnitRescueTest.Tests
             VerifyCapacityAdmission();
             VerifyStartedMoatPreparation();
             VerifyNativeAuthority();
+            VerifyResync();
             for(int id=1;id<=WorkerResumeLedger.Capacity;id++)
             {supervisor.Ledger.TryReserve(Ticket(id),out var token);supervisor.Ledger.CommitPark(token,999);}
             bool mutated=false;world.Ticket=Ticket(900);
@@ -364,6 +371,125 @@ namespace TrappedUnitRescueTest.Tests
             Check(!nested.TryProbeOrRecover(before,()=>{nestedFallback++;return true;},5,out result,out _) &&
                 result==WorkerRecoveryOutcome.Superseded && nestedWorld.Probes==0 && nestedFallback==0 && nested.Ledger.Count==0,
                 "foreign native order during normalization wins without any stale probe, bank movement or goal restore");
+        }
+        private static void VerifyResync()
+        {
+            var world=new World{Ticket=Ticket(61),State=WorkerReceiptState.MatchingParked};
+            var owner=new WorkerResumeSupervisor(world);
+            for(int id=61;id<=62;id++)
+            {
+                Check(owner.Ledger.TryReserve(Ticket(id),out var token) && owner.Ledger.CommitPark(token,40),"resync owns two actual typed parks");
+                Check(owner.ObserveOrderPre(id) && owner.ObserveOrderPost(id,73,id==61?0:1),"resync records unresolved foreign completions");
+            }
+            int writes=world.Writes,attempts=world.Attempts;
+            Check(owner.TryCaptureResync(out var data),"unresolved external order metadata is transferable, not an active native call");
+            var peer=new World{State=world.State};
+            Check(WorkerResumeSupervisor.TryPrepareResync(data,peer,null,out var restored) && restored.HasPendingExternalOrders,
+                "resync prepares complete independent supervisor with deferred completions");
+            Check(world.Writes==writes && world.Attempts==attempts && peer.Writes==0 && peer.Attempts==0 &&
+                world.AuthorityBindings==1 && peer.AuthorityBindings==1,"capture/prepare do not reconcile, mutate or rebind published authority");
+            Check(restored.Ledger.TryGetOwnedByUnit(61,out var peerTicket) && !peer.IsOwned(peerTicket),
+                "restored foreign Pre still revokes original goal authority");
+            owner.Tick(50,0,0);restored.Tick(50,0,0);
+            Check(string.Join("|",world.ObservedOrders)==string.Join("|",peer.ObservedOrders) &&
+                owner.HasPendingExternalOrders && restored.HasPendingExternalOrders,"deferred native results replay only at same later boundary in same order");
+            world.Observation=peer.Observation=WorkerOrderObservation.Release;
+            owner.ObserveOrderPost(61,74,1);restored.ObserveOrderPost(61,74,1);
+            owner.Tick(74,0,0);restored.Tick(74,0,0);
+            Check(owner.Ledger.Count==0 && restored.Ledger.Count==0 && !restored.HasPendingExternalOrders && peer.Writes==0,
+                "matching foreign success releases both restored and host ownership without replaying stale move");
+
+            var lostWorld=new World();var lost=new WorkerResumeSupervisor(lostWorld);var lostTicket=Ticket(63);
+            Check(lost.Ledger.TryReserve(lostTicket,out var held) && lost.Ledger.CommitPark(held,10),"source-loss fixture owns park");
+            lostWorld.LoseSource(lostTicket);
+            Check(lost.TryCaptureResync(out var lostData),"stable lost-source authority is captured");
+            var lostPeer=new World();
+            Check(WorkerResumeSupervisor.TryPrepareResync(lostData,lostPeer,null,out var lostCopy) &&
+                lostCopy.Ledger.TryGetOwnedByUnit(63,out var copyTicket) && !lostPeer.IsOwned(copyTicket),"lost source rebinds to current restored ticket identity");
+            lost.Tick(10,0,0);lostCopy.Tick(10,0,0);
+            Check(lost.Ledger.Count==0 && lostCopy.Ledger.Count==0 && lostPeer.Attempts==0,"lost source clears at ordinary boundary without native reissue");
+            // Old object references have no effect on a newly owned same-ID life.
+            lost.Ledger.TryReserve(lostTicket,out held);lost.Ledger.CommitPark(held,11);lostWorld.LoseSource(lostTicket);
+            lost.Ledger.ReleaseOwned(lostTicket);var renewed=Ticket(63);lost.Ledger.TryReserve(renewed,out held);lost.Ledger.CommitPark(held,11);
+            Check(lostWorld.IsOwned(renewed) && lost.TryCaptureResync(out lostData),"stale reference is a proven no-op before transfer");
+            lostPeer=new World();Check(WorkerResumeSupervisor.TryPrepareResync(lostData,lostPeer,null,out lostCopy) &&
+                lostCopy.Ledger.TryGetOwnedByUnit(63,out copyTicket) && lostPeer.IsOwned(copyTicket),"stale source loss cannot attach to renewed same-ID ticket");
+
+            var uncertainWorld=new World{Ticket=Ticket(64),CanPark=false};var uncertain=new WorkerResumeSupervisor(uncertainWorld);
+            Check(!uncertain.TryRecover(null,()=>{uncertainWorld.State=WorkerReceiptState.MatchingStopped;return true;},20,out _,out _) &&
+                uncertain.Ledger.ReservedCount==1,"failed park retains stable reservation");
+            uncertain.ObserveOrderPre(64);uncertain.ObserveOrderAborted(64,21);
+            Check(uncertain.TryCaptureResync(out var uncertainData),"stable uncertain reservation and aborted order survive resync");
+            var uncertainPeer=new World{State=WorkerReceiptState.MatchingStopped,CanPark=true};
+            Check(WorkerResumeSupervisor.TryPrepareResync(uncertainData,uncertainPeer,null,out var uncertainCopy) &&
+                uncertainCopy.Ledger.ReservedCount==1,"resync does not reinterpret reserved ownership as a parked receipt");
+            uncertainWorld.CanPark=true;uncertain.Tick(21,0,0);uncertainCopy.Tick(21,0,0);
+            Check(uncertain.Ledger.ReservedCount==0 && uncertainCopy.Ledger.ReservedCount==0 && uncertainPeer.Originals==0 &&
+                uncertainCopy.Ledger.TryGetParkedByUnit(64,out _),"aborted-order reconciliation retains barrier safely after exact restore");
+
+            var activeWorld=new World{Ticket=Ticket(65)};var active=new WorkerResumeSupervisor(activeWorld);
+            Check(active.TryRecover(null,()=>{Check(!active.TryCaptureResync(out _),"resync refuses synchronous native mutation");
+                activeWorld.State=WorkerReceiptState.MatchingStopped;return true;},0,out _,out _),"active-boundary fixture completes normally");
+            activeWorld.BeforeOriginal=()=>Check(!active.TryCaptureResync(out _),"resync refuses synchronous native reissue");
+            active.Tick(0,512,1);
+            var probeWorld=new World{Ticket=Ticket(66),AllowProbe=false,Preparation=WorkerProbePreparation.Ready};
+            var probing=new WorkerResumeSupervisor(probeWorld);probeWorld.DuringPreparation=()=>Check(!probing.TryCaptureResync(out _),"resync refuses started-step normalization");
+            probing.TryProbeOrRecover(null,()=>true,0,out _,out _);
+
+            foreach(int length in new[]{0,5,9,data.Length-1})
+            {var truncated=new byte[length];Array.Copy(data,truncated,length);RejectResync(truncated);}
+            var trailing=new byte[data.Length+1];Array.Copy(data,trailing,data.Length);RejectResync(trailing);
+            RejectResync(new byte[WorkerResumeSupervisor.MaximumResyncBytes+1]);
+            var corrupt=(byte[])data.Clone();corrupt[0]^=1;RejectResync(corrupt);
+            int state=10+BitConverter.ToInt32(data,6);
+            corrupt=(byte[])data.Clone();corrupt[state]=2;RejectResync(corrupt);
+            corrupt=(byte[])data.Clone();Array.Copy(BitConverter.GetBytes(-1L),0,corrupt,state+1,8);RejectResync(corrupt);
+            corrupt=(byte[])data.Clone();Array.Copy(BitConverter.GetBytes(NativeRelocation.MaximumUnitId+1),0,corrupt,state+9,4);RejectResync(corrupt);
+            corrupt=(byte[])data.Clone();Array.Copy(corrupt,state+13,corrupt,state+25,4);RejectResync(corrupt);
+            corrupt=(byte[])data.Clone();Array.Copy(BitConverter.GetBytes(0),0,corrupt,state+13,4);RejectResync(corrupt);
+            VerifyLegacyResync();
+        }
+        private static void RejectResync(byte[] data)
+        {
+            var world=new World();
+            Check(!WorkerResumeSupervisor.TryPrepareResync(data,world,null,out var result) && result==null && world.AuthorityBindings==0 &&
+                world.Writes==0 && world.Attempts==0,"malformed supervisor transfer rejected before authority binding or native effects");
+        }
+        private sealed class LegacyWorld : IWorkerLegacyRetirementWorld
+        {
+            internal int Marks;
+            public WorkerLegacyRetirement Retire(WorkerResumeTicket ticket,Func<bool> authority)
+            {Marks++;return WorkerLegacyRetirement.Marked;}
+            public bool IsPublishedOrder(WorkerResumeTicket ticket,long result)=>result==1;
+        }
+        private static WorkerResumeTicket LegacyResyncTicket(int id)
+        {
+            Check(WorkerTravelPolicy.TryDescribeHistorical(eChimps.CHIMP_TYPE_FARMER_APPLE,2,out var rule),"legacy fixture has known wire schema");
+            var offsets=new int[rule.FieldCount];var widths=new int[rule.FieldCount];var values=new uint[rule.FieldCount];
+            for(int i=0;i<values.Length;i++)
+            {
+                var field=rule.Field(i);offsets[i]=field.NativeOffset;widths[i]=field.Width;
+                values[i]=field.NativeOffset==0x6E6?(uint)rule.UnitType:field.NativeOffset==0x918?2u:
+                    field.NativeOffset==0x6EE?2u:field.NativeOffset==0x990?1u:field.NativeOffset==0x9A0?7u:
+                    field.NativeOffset==0x6F0?(uint)id:field.NativeOffset==0x9C0?11u:0u;
+            }
+            Check(WorkerJourneySnapshot.TryRestoreKnownSnapshot(rule.UnitType,2,offsets,widths,values,out var job),"legacy job uses actual production wire reader");
+            return new WorkerResumeTicket(id,(uint)id,rule.UnitType,2,2,0,0,20,30,job,
+                new WorkerBindingSnapshot(rule.RequiredExternalBindings,1,11,0,0,7,222));
+        }
+        private static void VerifyLegacyResync()
+        {
+            var world=new World();var owner=new WorkerResumeSupervisor(world);var legacy=new LegacyWorld();owner.EnableLegacyRetirement(legacy);
+            var ticket=LegacyResyncTicket(67);owner.Ledger.TryReserve(ticket,out var token);owner.Ledger.CommitPark(token,0);
+            owner.ObserveOrderPre(67);owner.ObserveOrderPost(67,50,1);
+            Check(owner.TryCaptureResync(out var data),"published historical-worker handoff marker captured");
+            var peer=new World();var peerLegacy=new LegacyWorld();
+            Check(WorkerResumeSupervisor.TryPrepareResync(data,peer,peerLegacy,out var restored) && restored.EnableLegacyCivilianRetirement,
+                "legacy retirement configuration and successful external handoff restored");
+            Check(!WorkerResumeSupervisor.TryPrepareResync(data,new World(),null,out _),"legacy-configured transfer requires fresh retirement boundary");
+            owner.RetireLegacyCivilianParks(512,4,legacy,()=>true);restored.RetireLegacyCivilianParks(512,4,peerLegacy,()=>true);
+            Check(owner.Ledger.Count==0 && restored.Ledger.Count==0 && legacy.Marks==0 && peerLegacy.Marks==0,
+                "successful external publication remains authoritative after resync; no stale legacy removal");
         }
         private static void VerifyNativeAuthority()
         {

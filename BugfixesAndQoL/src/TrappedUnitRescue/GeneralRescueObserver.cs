@@ -78,7 +78,8 @@ namespace BugfixesAndQoL.TrappedUnitRescue
 #if SERP_DEVDIAG
             RescueCaptureDiagnostics.Owner(owner);
 #endif
-            if(tiles.Count==0){before=new List<UnitSnapshot>();return true;}
+            if(tiles.Count==0 || context.Source==WorldMutationSource.EditorDelete)
+            {before=new List<UnitSnapshot>();return true;}
             if(!runtime.TryCaptureMutation(tiles,out before,out reason,owner,compactGeometry:true))return false;
             FilterSnapshots(before,owner);
             return true;
@@ -207,7 +208,7 @@ namespace BugfixesAndQoL.TrappedUnitRescue
         private int externalOrderDepth;
         private bool drainedTick;
         private bool failedBatchOverflow;
-        private readonly Dictionary<int,RescuePendingCandidate<UnitSnapshot>> staged=new Dictionary<int,RescuePendingCandidate<UnitSnapshot>>();
+        private Dictionary<int,RescuePendingCandidate<UnitSnapshot>> staged=new Dictionary<int,RescuePendingCandidate<UnitSnapshot>>();
         internal long CaptureCount=>Interlocked.Read(ref captures);
         internal long AttemptCount=>Interlocked.Read(ref attempts);
         internal long RescueCount=>Interlocked.Read(ref rescues);

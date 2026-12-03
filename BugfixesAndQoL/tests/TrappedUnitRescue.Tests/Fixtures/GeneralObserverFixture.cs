@@ -111,7 +111,23 @@ namespace TrappedUnitRescueTest.Tests
             PendingSaveAndRestore();
             MixedRemovalAndMovement();
             RemovalSurvivesOrders();
+            PreparedResync();
             Console.WriteLine("PASS: production general coordinator assertions="+assertions+"; actual queue/batches/receipts; no native calls or hooks");
+        }
+        private static void PreparedResync()
+        {
+            var world=new World();var owner=New(world);
+            var old=new[]{new RescuePendingCandidate<UnitSnapshot>("AiWall",Unit(1),0,0,0)};
+            owner.StagePending(old);
+            var incoming=new[]{new RescuePendingCandidate<UnitSnapshot>("AiWall",Unit(2),0,0,0)};
+            Require(owner.TryPrepareResync(incoming,Array.Empty<RescuePendingGeometry>(),out var prepared) && owner.PendingCount==1,
+                "repair preparation leaves published pending ownership unchanged");
+            Require(!owner.TryPrepareResync(new[]{incoming[0],incoming[0]},Array.Empty<RescuePendingGeometry>(),out _) && owner.PendingCount==1,
+                "duplicate repair proofs reject atomically");
+            owner.CommitResync(prepared);
+            Require(owner.PendingCount==1 && owner.TryCapturePending(out var records) && records[0].Snapshot.Id==2,
+                "commit publishes complete prevalidated causal proof maps");
+            Require(owner.CanFreezeResync,"settled restored causal state can freeze again");
         }
         private static void BoundedCaptureReports()
         {

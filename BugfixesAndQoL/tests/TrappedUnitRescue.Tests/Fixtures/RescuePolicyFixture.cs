@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using APIShared.GameModes;
 using TrappedUnitRescueTest;
 using SHCDESE.Interop;
 using SHCDESE.Interop.Enums;
@@ -44,6 +45,7 @@ namespace TrappedUnitRescueTest.Tests
             OccupancyCapture();
             StateClassification();
             CivilianResumePolicy();
+            RecoveryModePolicy();
             CrewShape();
             Console.WriteLine("PASS RescuePolicyFixture "+checks+" checks");
         }
@@ -89,6 +91,22 @@ namespace TrappedUnitRescueTest.Tests
                 foreach(int flags in new[]{0,2,4})
                     Require(!RescueRuntime.NeedsExplicitCivilianResume((int)type,flags,false),
                         "civilian continuation veto does not change the separate military/root policy");
+        }
+        // Every identified mode uses the same complete recovery implementation.
+        internal static GameModeSnapshot Mode(GameModeKind kind,bool multiplayer,bool conflict=false) =>
+            new GameModeSnapshot(multiplayer,false,false,false,kind==GameModeKind.MapEditor,
+                false,false,false,false,false,false,0,0,0,0,0,0,0,0,0,
+                kind,GameModeLaunchVariant.Standard,0,0,0,0,0,conflict);
+        private static void RecoveryModePolicy()
+        {
+            foreach(GameModeKind kind in Enum.GetValues(typeof(GameModeKind)))
+                foreach(bool multiplayer in new[]{false,true})
+                    foreach(bool conflict in new[]{false,true})
+                    {
+                        bool allowed=RescueRuntime.AllowsRecovery(Mode(kind,multiplayer,conflict));
+                        Require(allowed==(!conflict && kind!=GameModeKind.Unknown),
+                            "identified SP/editor/MP modes share wall replacement and continuation admission");
+                    }
         }
         private static void CrewShape()
         {

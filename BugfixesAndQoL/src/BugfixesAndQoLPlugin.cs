@@ -13,7 +13,7 @@ using System.Reflection;
 namespace BugfixesAndQoL
 {
     [BepInDependency(ScriptExtenderGuid, "2.14.4")]
-    [BepInDependency(ApiSharedGuid, "0.83.0")]
+    [BepInDependency(ApiSharedGuid, "0.86.0")]
     [BepInDependency("ActiveAIVDetector_Serp", BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency("ExtraFeatures_Serp", BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(LegacySomeSettingsGuid, BepInDependency.DependencyFlags.SoftDependency)]
@@ -42,7 +42,7 @@ namespace BugfixesAndQoL
 
         public const string PluginGuid = "BugfixesAndQoL_Serp";
         public const string PluginName = "Bugfixes and QoL";
-        public const string PluginVersion = "1.0.254";
+        public const string PluginVersion = "1.0.255";
 
         private static DisplayResolutionPersistenceHook displayResolutionPersistenceHook;
         private static DamagedHealthBarsRuntime damagedHealthBarsRuntime;
@@ -87,6 +87,8 @@ namespace BugfixesAndQoL
             AiEngagePhaseSixFixRuntime.RegisterAgreement();
             AiRaidRetargetFixRuntime.RegisterAgreement();
             BugfixesAndQoLRuntime.RegisterEngageWallAgreement();
+            TrappedUnitRescue.TrappedUnitRescueFeature.RegisterAgreement();
+            SiegeCrew.FixesSiegeTentDirectionCorrection.RegisterAgreement();
             TrailCustomizationLaunchOriginApi.RegisterModeProvider();
             Shared.CrashBreadcrumbDiagnostics.Initialize(Logger, PluginGuid, PluginName, PluginVersion);
             try
@@ -123,7 +125,11 @@ namespace BugfixesAndQoL
             try { ProjectileTrails.ProjectileTrailRuntime.Configure(Logger, Settings); }
             catch (Exception ex) { Shared.DebugLogHelper.LogError(Logger, "Projectile trails could not register multiplayer admission. " + ex); }
             if (Chainloader.PluginInfos.TryGetValue("fixes", out PluginInfo fixes) && fixes.Instance != null)
+            {
                 FixesSuppressMessagesSync.Initialize(Logger, fixes.Instance.GetType().Assembly);
+                SiegeCrew.FixesHarassmentOrderCorrection.ApplyInitialSettings(fixes, Settings.EnableMod, Logger);
+                SiegeCrew.FixesSiegeTentDirectionCorrection.Initialize(fixes, Logger);
+            }
             LobbySaveLoadingFeature.Initialize(Logger, Settings);
             BuildPreview.BuildPreviewRuntime.Configure(Logger, Settings);
             PitchMoatLines.PitchMoatLinesFeature.Configure(Logger, Settings);

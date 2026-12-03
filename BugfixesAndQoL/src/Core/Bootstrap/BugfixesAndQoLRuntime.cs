@@ -247,6 +247,7 @@ namespace BugfixesAndQoL
 
         private void EndGameplaySession()
         {
+            SiegeCrew.FixesSiegeTentDirectionCorrection.SetMission(null, false);
             processNotificationSpeechPlayback?.Invalidate();
             processNotificationLastFrameFeature?.ResetMapState();
             notificationSkipFeature?.ResetMapState();
@@ -262,6 +263,7 @@ namespace BugfixesAndQoL
 
         private void BeginGameplaySession(Shared.GameplaySessionStartedContext context)
         {
+            SiegeCrew.FixesSiegeTentDirectionCorrection.SetMission(context.Notification?.Context, settings.EnableMod);
             abruptHostMigrationFix?.ResetMapState();
             multiplayerFeatureGate.CaptureMapMode(
                 context.Notification != null && context.Notification.Context.IsSave && context.Mode.IsRealMultiplayer);
@@ -551,6 +553,7 @@ namespace BugfixesAndQoL
             processDrawbridgeDestructionFixRuntime?.SetEnabled(settings.EnableMod, settings.EnableDrawbridgeDestructionFix);
             processSiegeCrewFixRuntime?.SetEnabled(settings.EnableMod,
                 settings.EnableSiegeCrewDuplicationFix, settings.EnableSiegeCrewFireLossFix);
+            SiegeCrew.FixesHarassmentOrderCorrection.SetEnabled(settings.EnableMod);
             processTreeBlightDecayRuntime?.SetEnabled(settings.EnableMod, settings.EnableTreeBlightDecayFix);
             processLordTeleportGuard?.SetEnabled(settings.EnableMod, settings.EnableLordReturnTeleportFix);
             TryApplyFeature("moat terrain restoration", () => processMoatTerrainRuntime?.Refresh());

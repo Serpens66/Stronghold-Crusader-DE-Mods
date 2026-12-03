@@ -11,13 +11,15 @@ namespace TrappedUnitRescueTest.Tests
     {
         private static int checks;
         private static void Check(bool value,string reason){checks++;if(!value)throw new InvalidOperationException(reason);}
-        private sealed class World : IWorkerResumeWorld
+        private sealed class World : IWorkerResumeWorld,IWorkerResumeAuthorityAware
         {
             internal long Session=10,Generation=1;
             internal bool Available=true;
             internal WorkerResumeTicket Ticket;
             internal Action DuringMove;
             internal int Moves;
+            internal Func<WorkerResumeTicket,bool> IsCurrent;
+            public void BindResumeAuthority(Func<WorkerResumeTicket,bool> current,Action<WorkerResumeTicket> invalidate) => IsCurrent=current;
             internal bool Read(out long session,out long generation){session=Session;generation=Generation;return Available;}
             public bool TryCapture(UnitSnapshot before,out WorkerResumeTicket ticket,out string reason){ticket=Ticket;reason=null;return ticket!=null;}
             public WorkerReceiptState Inspect(WorkerResumeTicket ticket,bool continuation)=>WorkerReceiptState.MatchingParked;
@@ -40,7 +42,7 @@ namespace TrappedUnitRescueTest.Tests
         }
         internal static void Run()
         {
-            checks=0;ActualArchiveLoadCallback();LegacyMigration();var world=new World{Ticket=Ticket(1)};var supervisor=new WorkerResumeSupervisor(world);
+            checks=0;ActualArchiveLoadCallback();LegacyMigration();ResyncLifecycle();var world=new World{Ticket=Ticket(1)};var supervisor=new WorkerResumeSupervisor(world);
             bool recovering=false;
             var service=new WorkerRecoveryService(supervisor,()=>recovering,_=>{},world.Read);
             Check(!service.Ready && !service.AdmitTick(0),"no session cannot execute");
@@ -69,6 +71,10 @@ namespace TrappedUnitRescueTest.Tests
             Check(service.AdmitTick(101) && service.TickValue==0 && supervisor.Ledger.Count==0,"new world generation drops only old world receipts");
             service.EndSession();service.StageOwnedRecord(VersionedSaveLoadStatus.Restored,original);service.BeginSession(10,false);
             Check(!service.Ready && supervisor.Ledger.Count==1 && world.Moves==0,"inadmissible mode keeps ownership without executing");
+            Check(service.AdmitTick(102),"inactive worker owner still provides the direct rescue clock");
+            world.Generation++;
+            Check(service.AdmitTick(103) && service.TickValue==0 && !service.Ready,
+                "world replacement rebinds the direct rescue clock without enabling the worker owner");
             Check(service.TryCaptureOwnedRecord(out var inactive) && Equal(original,inactive),"inactive ownership persists without setting mutation");
             service.EndSession();service.StageOwnedRecord(VersionedSaveLoadStatus.Restored,null);service.BeginSession(10,true);
             Check(!service.Ready && !service.TryCaptureOwnedRecord(out _),"missing required restored entry fails closed");
@@ -103,6 +109,83 @@ namespace TrappedUnitRescueTest.Tests
             Check(method!=null,"actual registered Load callback");
             try{method.Invoke(service,new object[]{value});}
             catch(TargetInvocationException error){if(error.InnerException is InvalidDataException invalid)throw invalid;throw;}
+        }
+        private static void ResyncLifecycle()
+        {
+            var native=new World();var legacy=new LegacyWorld{State=WorkerLegacyRetirement.Deferred};
+            World fresh=null;LegacyWorld freshLegacy=null;int factoryCalls=0,legacyFactoryCalls=0;bool recovering=false;
+            var initial=new WorkerResumeSupervisor(native);
+            var service=new WorkerRecoveryService(initial,()=>recovering,null,native.Read,
+                ()=>{factoryCalls++;return fresh=new World();},
+                ()=>{legacyFactoryCalls++;return freshLegacy=new LegacyWorld{State=WorkerLegacyRetirement.Deferred};});
+            service.EnableLegacyRetirement(legacy);service.BeginSession(10,true);
+            Check(service.AdmitTick(100) && service.AdmitTick(120) && service.TickValue==20,"resync source monotonic clock");
+            Check(initial.Ledger.TryReserve(Ticket(31),out var parked) && initial.Ledger.CommitPark(parked,20),"resync source parked ownership");
+            Check(initial.Ledger.TryReserve(Ticket(32),out var reserved),"resync source stable uncertain reservation");
+            Park(initial.Ledger,LegacyTicket(33));
+            Check(service.AdvanceLegacyTick(120)==1 && legacy.Marks==0,"resync source consumes one legacy budget without writing");
+            initial.Ledger.Drain(20,512,512,_=>WorkerResumeDecision.WaitForGeometry);
+            Action geometryChanged=service.MarkWorldMutation;
+            Check(service.TryCaptureResync(out var bytes),"resync captures complete worker service state including uncertain receipt");
+            recovering=true;Check(!service.TryCaptureResync(out _),"resync snapshot rejects active native recovery");recovering=false;
+            Check(service.TryPrepareResync(bytes,out var prepared) && factoryCalls==1 && legacyFactoryCalls==1,
+                "resync prepare constructs fresh external adapters exactly once");
+            var preparedWorld=fresh;var preparedLegacy=freshLegacy;
+            Check(ReferenceEquals(service.Supervisor,initial) && initial.Ledger.Count==3 && native.Moves==0 && fresh.Moves==0 &&
+                legacy.Marks==0 && freshLegacy.Marks==0,"resync prepare is independent and has no simulation effects");
+            Check(prepared.Supervisor.Ledger.TryGetOwnedByUnit(31,out var freshTicket) && fresh.IsCurrent(freshTicket) &&
+                !native.IsCurrent(freshTicket),"fresh resume adapter binds the prepared supervisor authority");
+            void Rejected(byte[] bad,string reason)
+            {
+                Check(!service.TryPrepareResync(bad,out var rejected) && rejected==null,reason);
+                Check(ReferenceEquals(service.Supervisor,initial) && initial.Ledger.Count==3 && service.TickValue==20,
+                    "malformed preparation leaves published ownership and clock unchanged");
+            }
+            Rejected(new byte[0],"resync rejects empty service record");
+            var cut=new byte[bytes.Length-1];Array.Copy(bytes,cut,cut.Length);Rejected(cut,"resync rejects truncated supervisor");
+            var extra=new byte[bytes.Length+1];Array.Copy(bytes,extra,bytes.Length);Rejected(extra,"resync rejects trailing service data");
+            var badFlag=(byte[])bytes.Clone();badFlag[6]=2;Rejected(badFlag,"resync rejects noncanonical boolean");
+            var badClock=(byte[])bytes.Clone();Array.Copy(BitConverter.GetBytes(-1L),0,badClock,10,8);Rejected(badClock,"resync rejects negative worker clock");
+            var badLength=(byte[])bytes.Clone();Array.Copy(BitConverter.GetBytes(int.MaxValue),0,badLength,26,4);Rejected(badLength,"resync bounds supervisor payload");
+            var badSupervisor=(byte[])bytes.Clone();badSupervisor[30]^=1;Rejected(badSupervisor,"resync rejects malformed supervisor without publication");
+            Check(initial.Ledger.TryGetOwnedByUnit(32,out var oldReserved),"resync fixture old receipt exists");
+            fresh=preparedWorld;freshLegacy=preparedLegacy;int beforeCommitFactories=factoryCalls,beforeCommitLegacyFactories=legacyFactoryCalls;
+            service.CommitResync(prepared);
+            Check(ReferenceEquals(service.Supervisor,prepared.Supervisor) && !ReferenceEquals(service.Supervisor,initial) &&
+                service.Ready && service.TickValue==20 && service.Supervisor.Ledger.Count==3 && service.Supervisor.Ledger.ReservedCount==1,
+                "resync commit publishes the prepared supervisor and exact worker clock");
+            Check(factoryCalls==beforeCommitFactories && legacyFactoryCalls==beforeCommitLegacyFactories && native.Moves==0 && fresh.Moves==0 && legacy.Marks==0 && freshLegacy.Marks==0,
+                "resync commit neither recreates adapters nor invokes a simulation operation");
+            Check(initial.Ledger.ReleaseOwned(oldReserved) && initial.Ledger.Count==2 && service.Supervisor.Ledger.Count==3,
+                "old owner references cannot mutate prepared ownership");
+            native.Generation=2;service.RebindResyncWorld(10,2,500);
+            Check(service.AdmitTick(500) && service.TickValue==20 && service.Supervisor.Ledger.Count==3,
+                "new world generation does not reset just-published receipts or clock");
+            Check(service.AdvanceLegacyTick(500)==0 && freshLegacy.Inspections==0,
+                "rebound native tick preserves already-consumed legacy budget in the same logical tick");
+            Check(service.AdmitTick(501) && service.TickValue==21,"next repaired native tick advances once");
+            int legacyAttempts=service.AdvanceLegacyTick(501);
+            for(int tick=502;tick<=516;tick++)
+            {
+                Check(service.AdmitTick(tick),"repaired legacy scheduler advances in map ticks");
+                legacyAttempts+=service.AdvanceLegacyTick(tick);
+            }
+            Check(legacyAttempts==1 && freshLegacy.Inspections==1 && legacy.Inspections==1 && service.TickValue==36,
+                "post-repair legacy work preserves the exact32-slot cursor and uses the fresh adapter after one rotation");
+            Check(service.Supervisor.Tick(service.TickValue,512,1)==0 && fresh.Moves==0,"restored geometry wait stays dormant before a real mutation");
+            geometryChanged();
+            Check(service.Supervisor.Tick(service.TickValue,512,1)==1 && fresh.Moves==1 && native.Moves==0,
+                "post-repair continuation uses freshly bound world authority");
+            Check(service.Supervisor.Ledger.ReservedCount==1,"uncertain ownership is preserved without invented native continuation");
+            // Inactive archive state remains serializable and is not promoted by repair.
+            var inactive=new WorkerRecoveryService(new WorkerResumeSupervisor(native),()=>false,null,native.Read,
+                ()=>new World(),()=>new LegacyWorld());
+            inactive.BeginSession(10,false);Park(inactive.Supervisor.Ledger,Ticket(70));
+            WorkerRecoveryService.PreparedResync dormantState=null;
+            Check(inactive.TryCaptureResync(out var dormant) && inactive.TryPrepareResync(dormant,out dormantState),"inactive service resync prepares");
+            inactive.CommitResync(dormantState);inactive.RebindResyncWorld(10,2,600);
+            Check(!inactive.Ready && inactive.AdmitTick(600) && inactive.Supervisor.Ledger.Count==1,
+                "repair keeps inactive ownership without granting native actions");
         }
         private static void ActualArchiveLoadCallback()
         {
