@@ -127,7 +127,6 @@ $lordHashes = @{
 }
 $saveEntryName = '_SE_ModData_ExtendedData-LordData.msgpack'
 $testSaveName = 'SerpAcceptance-' + $label + '.msv'
-$muteKeys = @('MasterVolume','SFXVolume','SpeechVolume','UnitSpeechVolume','MusicVolume')
 $excerptRegex = 'ACCEPT run=| STEP |MP_HOST|MP_JOIN|MP_LOAD|MAKE_DESYNC|RESYNC_DATA|MARKET_STALE_NATIVE|MARKET_PENDING|PAIRED_|MP_RESTART_TEST|OBSERVE|Mission (started|ended)|MISSION_ANCHOR|LOBBY_LAUNCH|SAVE_SETTINGS|Lord-data|Lord data|MOD_FAILURE|(?i:desync|out of sync)|\[(Error|Fatal)|\[Message:.*BepInEx.*- Stronghold Crusader Definitive Edition'
 $pollMilliseconds = 800
 $heartbeatSeconds = 60
@@ -753,10 +752,10 @@ function Get-Preconditions([switch]$RestoreOnly, [switch]$ManualRun) {
     $settingsOk = $false
     $settingsDetail = $hostSettings
     if ([IO.File]::Exists($hostSettings)) {
-        $text = [IO.File]::ReadAllText($hostSettings)
-        $missing = @($muteKeys | Where-Object { [regex]::Matches($text, '(?m)^' + $_ + ':[^\r\n]*').Count -ne 1 })
-        $settingsOk = $missing.Count -eq 0
-        if (-not $settingsOk) { $settingsDetail = 'expected exactly one of: ' + ($missing -join ', ') }
+        try {
+            $null = Get-InGameTestDesktopSettings ([IO.File]::ReadAllText($hostSettings, [Text.Encoding]::UTF8))
+            $settingsOk = $true
+        } catch { $settingsDetail = $_.Exception.Message }
     }
     Add-Check 'host-settings-audio-keys' $settingsOk $settingsDetail
     $appIdOk = -not [IO.File]::Exists($steamAppId) -or [IO.File]::ReadAllText($steamAppId).Trim() -ceq $appId
@@ -821,7 +820,7 @@ function Get-BackupTargets($Side) {
     }
     if ($Side.Name -eq 'host') {
         $list = @(
-            [pscustomobject]@{ Path = $hostSettings; Name = 'settings.cfg'; Directory = $false; Why = 'audio muted for the hidden test instance' }
+            [pscustomobject]@{ Path = $hostSettings; Name = 'settings.cfg'; Directory = $false; Why = 'audio and map edge scrolling disabled for the hidden test instance' }
             [pscustomobject]@{ Path = $steamAppId; Name = 'steam_appid.txt'; Directory = $false; Why = 'direct development start' }
             [pscustomobject]@{ Path = $bfqSettings; Name = 'mod-settings'; Directory = $true; Why = 'personal APIShared mod settings of all mods' }
             [pscustomobject]@{ Path = (Join-Path $Side.Config 'UiAcceptance_Serp.cfg'); Name = 'ui.cfg'; Directory = $false; Why = '[Run] scenario arming' }
@@ -2191,8 +2190,7 @@ try {
         $clientSide.TestPaths.Add($joinFile + '.tmp')
         if ([IO.File]::Exists($joinFile)) { [IO.File]::Delete($joinFile) }
         if (-not [IO.File]::Exists($steamAppId)) { [IO.File]::WriteAllText($steamAppId, ($appId + $crlf), $utf8) }
-        $text = [IO.File]::ReadAllText($hostSettings)
-        foreach ($key in $muteKeys) { $text = [regex]::Replace($text, ('(?m)^' + $key + ':[^\r\n]*'), ($key + ':0')) }
+        $text = Get-InGameTestDesktopSettings ([IO.File]::ReadAllText($hostSettings, [Text.Encoding]::UTF8))
         [IO.File]::WriteAllText($hostSettings, $text, $utf8)
 
         $hostSide.Tail = New-LogTail $hostSide.Log

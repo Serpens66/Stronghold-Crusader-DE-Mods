@@ -162,11 +162,7 @@ try {
     if([IO.File]::Exists($steamAppId)){
         if([IO.File]::ReadAllText($steamAppId).Trim() -ne '3024040'){throw 'Host steam_appid.txt does not match the game.'}
     }else{[IO.File]::WriteAllText($steamAppId,('3024040'+$crlf),$utf8)}
-    $text = [IO.File]::ReadAllText($hostSettings)
-    foreach($key in @('MasterVolume','SFXVolume','SpeechVolume','UnitSpeechVolume','MusicVolume')){
-        if($text -notmatch ('(?m)^'+$key+':')){throw ('Missing audio setting: '+$key)}
-        $text = [regex]::Replace($text,('(?m)^'+$key+':[^\r\n]*'),($key+':0'))
-    }
+    $text = Get-InGameTestDesktopSettings ([IO.File]::ReadAllText($hostSettings, [Text.Encoding]::UTF8))
     [IO.File]::WriteAllText($hostSettings,$text,$utf8)
 
     $inputDesktop = [InGameTestDesktopHost]::InputDesktop()

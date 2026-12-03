@@ -6,6 +6,8 @@ Der Nutzer arbeitet häufig während der Tests am PC weiter. Deshalb nach Mögli
 
 Für Start, Eingaben und Beobachtung ohne Hervorholen des Spiels gelten zusätzlich die [Hintergrundtest-Regeln](AGENTS/shell-windows.md#spieltests-im-hintergrund-ohne-störung-des-nutzers). Dort stehen der lokal geprüfte Win32-Desktop-Startweg und seine Grenzen; ein versteckter Steam-Start allein genügt nicht.
 
+Die Hintergrundrunner schalten vor dem Spielstart das Kartenrand-Scrollen ab. So kann die Kamera im Hintergrund nicht durch eine am Fensterrand gelesene Mausposition aus der Testszene wandern. Nach Ende des Spielprozesses stellen die Runner die ursprüngliche `settings.cfg` bytegenau wieder her, auch wenn der Lauf fehlschlägt. Bei Paartests gilt das für den im Hintergrund gestarteten Host.
+
 - Globale Maus- oder Tastatureingaben erst nach vorheriger Nachfrage und ausdrücklicher Freigabe auslösen. Das gilt auch, wenn ein Skript oder ein Automationswerkzeug die Eingaben für den Agenten ausführt. Ein Testauftrag allein ist keine Freigabe.
 - Ist die Übernahme nötig, vor Testbeginn fragen, wann der Nutzer die Kontrolle kurz abgeben kann und ob die Freigabe für den gesamten konkreten Testauftrag gelten soll oder ob vor jeder einzelnen Übernahme erneut gefragt werden soll.
 - Erst zum vereinbarten Zeitpunkt und im freigegebenen Umfang übernehmen. Bei Einzelfreigabe vor jeder Übernahme auf ein ausdrückliches Ja warten. Sobald die Eingaben erledigt sind oder der Nutzer die Kontrolle zurückverlangt, die Steuerung beenden. Ohne Freigabe nur Schritte ohne globale Eingaben ausführen.

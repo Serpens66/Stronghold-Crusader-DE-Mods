@@ -46,6 +46,35 @@ if ([IO.File]::Exists($patcher) -or [IO.File]::Exists((Join-Path $plugin 'new-on
 }
 
 $plugins = Join-Path $install 'plugins'
+$desktopSettings = Join-Path $install 'settings.cfg'
+foreach ($edgeSetting in @('PushMapScrolling:True', 'pushmapscrolling:False', '')) {
+    $newline = if ($edgeSetting) { "`r`n" } else { "`n" }
+    $lines = @('||SETTINGS||', 'Name:Test player')
+    if ($edgeSetting) { $lines += $edgeSetting }
+    $lines += @('MasterVolume:80', 'SFXVolume:80', 'SpeechVolume:80', 'UnitSpeechVolume:80', 'MusicVolume:80', '||SETTINGS||', 'Key:Unchanged', '')
+    $original = $lines -join $newline
+    [IO.File]::WriteAllText($desktopSettings, $original, [Text.Encoding]::UTF8)
+    $desktopSnapshot = Save-InGameTestState $desktopSettings (Join-Path $backup 'desktop-settings.cfg')
+    try {
+        $prepared = Get-InGameTestDesktopSettings ([IO.File]::ReadAllText($desktopSettings, [Text.Encoding]::UTF8))
+        $expected = @('||SETTINGS||', 'Name:Test player', 'PushMapScrolling:False', 'MasterVolume:0',
+            'SFXVolume:0', 'SpeechVolume:0', 'UnitSpeechVolume:0', 'MusicVolume:0', '||SETTINGS||', 'Key:Unchanged', '') -join $newline
+        if ($prepared -cne $expected) { throw 'Unexpected hidden desktop settings.' }
+        [IO.File]::WriteAllText($desktopSettings, $prepared, [Text.UTF8Encoding]::new($false))
+        if ($edgeSetting -ceq 'PushMapScrolling:True') { throw 'Simulated test failure after settings were written.' }
+    }
+    catch {
+        if ($_.Exception.Message -cne 'Simulated test failure after settings were written.') { throw }
+    }
+    finally { Restore-InGameTestState $desktopSnapshot }
+    $bytes = [IO.File]::ReadAllBytes($desktopSettings)
+    $originalBytes = [Text.Encoding]::UTF8.GetPreamble() + [Text.Encoding]::UTF8.GetBytes($original)
+    if (-not [Linq.Enumerable]::SequenceEqual([byte[]]$bytes, [byte[]]$originalBytes)) {
+        throw 'Hidden desktop settings were not restored byte-exactly.'
+    }
+    [IO.File]::Delete($desktopSnapshot.Backup)
+}
+
 $layout = Join-Path $root 'layout'
 $oldPlugin = Join-Path $plugins 'original'
 $layoutExtender = Join-Path $layout '000shcdese'

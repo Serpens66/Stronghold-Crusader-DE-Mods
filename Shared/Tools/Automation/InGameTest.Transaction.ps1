@@ -2,6 +2,24 @@ function Get-InGameTestPath([string]$Path) {
     return [IO.Path]::GetFullPath($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Path))
 }
 
+function Get-InGameTestDesktopSettings([string]$Text) {
+    foreach ($volume in @('MasterVolume', 'SFXVolume', 'SpeechVolume', 'UnitSpeechVolume', 'MusicVolume')) {
+        $pattern = '(?im)^' + $volume + ':[^\r\n]*'
+        if ([regex]::Matches($Text, $pattern).Count -ne 1) { throw "Expected exactly one audio setting: $volume" }
+        $Text = [regex]::Replace($Text, $pattern, ($volume + ':0'))
+    }
+
+    $pattern = '(?im)^PushMapScrolling:[^\r\n]*'
+    if ([regex]::IsMatch($Text, $pattern)) {
+        return [regex]::Replace($Text, $pattern, 'PushMapScrolling:False')
+    }
+
+    # Older files may omit the setting. Add it within the game's settings block.
+    $master = [regex]::Match($Text, '(?m)^MasterVolume:')
+    $newline = if ($Text.Contains("`r`n")) { "`r`n" } else { "`n" }
+    return $Text.Insert($master.Index, ('PushMapScrolling:False' + $newline))
+}
+
 function Test-InGameTestInside([string]$Path, [string]$Root) {
     $rootPath = [IO.Path]::GetFullPath($Root).TrimEnd('\', '/')
     $full = [IO.Path]::GetFullPath($Path).TrimEnd('\', '/')

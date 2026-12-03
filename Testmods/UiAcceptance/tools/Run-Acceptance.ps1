@@ -137,13 +137,8 @@ try {
         if ([IO.File]::Exists($steamAppId)) {
             if ([IO.File]::ReadAllText($steamAppId).Trim() -cne '3024040') { throw 'steam_appid.txt names another application.' }
         } else { [IO.File]::WriteAllText($steamAppId, "3024040`r`n", (New-Object Text.UTF8Encoding($false))); $createdSteamAppId = $true }
-        # Muted for this run only; settings.cfg is restored byte-exact below.
-        $text = [IO.File]::ReadAllText($settings)
-        foreach ($volume in @('MasterVolume', 'SFXVolume', 'SpeechVolume', 'UnitSpeechVolume', 'MusicVolume')) {
-            $pattern = '(?m)^' + $volume + ':[^\r\n]*'
-            if ([regex]::Matches($text, $pattern).Count -ne 1) { throw "Expected exactly one audio setting: $volume" }
-            $text = [regex]::Replace($text, $pattern, ($volume + ':0'))
-        }
+        . (Join-Path $workspace 'Shared/Tools/Automation/InGameTest.Transaction.ps1')
+        $text = Get-InGameTestDesktopSettings ([IO.File]::ReadAllText($settings, [Text.Encoding]::UTF8))
         [IO.File]::WriteAllText($settings, $text, (New-Object Text.UTF8Encoding($false)))
         $inputDesktop = [InGameTestDesktopHost]::InputDesktop()
         $desktopName = 'SerpTest_' + ($Label -replace '[^A-Za-z0-9_-]', '_')

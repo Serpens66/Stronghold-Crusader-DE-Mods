@@ -184,12 +184,7 @@ function Prepare-TestDesktopFiles {
     if (-not [IO.File]::Exists($steamAppIdFile)) {
         [IO.File]::WriteAllLines($steamAppIdFile, [string[]]@('3024040'), [Text.UTF8Encoding]::new($false))
     }
-    $text = [IO.File]::ReadAllText($settings)
-    foreach ($volume in @('MasterVolume','SFXVolume','SpeechVolume','UnitSpeechVolume','MusicVolume')) {
-        $pattern = '(?m)^' + $volume + ':[^\r\n]*'
-        if ([regex]::Matches($text, $pattern).Count -ne 1) { throw "Expected exactly one audio setting: $volume" }
-        $text = [regex]::Replace($text, $pattern, ($volume + ':0'))
-    }
+    $text = Get-InGameTestDesktopSettings ([IO.File]::ReadAllText($settings, [Text.Encoding]::UTF8))
     [IO.File]::WriteAllText($settings, $text, [Text.UTF8Encoding]::new($false))
 }
 
