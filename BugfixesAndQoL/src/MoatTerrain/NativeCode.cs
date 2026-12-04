@@ -10,7 +10,7 @@ namespace BugfixesAndQoL.MoatTerrain
     internal enum TerrainSiteKind
     {
         TaskCreated, Excavated, Filled, DirectPrepare, BrushFinished, BridgeRemoved,
-        BridgePurged, AreaRemoved, Paint, BuildingPrepare, Replaced, Erased, Vegetation, VegetationUpdate
+        BridgePurged, AreaRemoved, BuildingPrepare, Replaced, Erased, Vegetation, VegetationUpdate
     }
 
     internal static class NativeCode
@@ -87,8 +87,7 @@ namespace BugfixesAndQoL.MoatTerrain
                 case TerrainSiteKind.Excavated: a.mov(r11d, edi); break;
                 case TerrainSiteKind.Filled: a.mov(r11d, __dword_ptr[rbx]); break;
                 case TerrainSiteKind.DirectPrepare:
-                case TerrainSiteKind.BrushFinished:
-                case TerrainSiteKind.Paint: a.mov(r11d, ebx); break;
+                case TerrainSiteKind.BrushFinished: a.mov(r11d, ebx); break;
                 case TerrainSiteKind.BridgeRemoved:
                 case TerrainSiteKind.BridgePurged:
                 case TerrainSiteKind.BuildingPrepare: a.mov(r11d, esi); break;

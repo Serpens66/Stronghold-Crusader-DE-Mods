@@ -692,7 +692,6 @@ it has not been independently derived for an unknown binary.
 | BridgeRemoved | `0x622D0` | `0x6240E..0x6241F` | 17 |
 | BridgePurged | `0x6CA30` | `0x6CADD..0x6CAED` | 16 |
 | AreaRemoved | `0xED2E0` | `0xEDA8C..0xEDA9B` | 15 |
-| Paint | `0x6FE90` | `0x7082E..0x7083F` | 17 |
 | BuildingPrepare | `0x6D580` | `0x6D8DF..0x6D8F3` | 20 |
 | Replaced | `0x5D740` | `0x5D76F..0x5D783` | 20 |
 | Erased | `0x7AE50` | `0x7AFAF..0x7AFC0` | 17 |
@@ -708,6 +707,11 @@ The installed RedBird X64 inline backend must displace exactly the recorded leng
 All original instructions execute once at the original RSP, including external
 calls and conditional branches. Full GPRs used by our operations and original flags
 are saved/restored; our native operations use no XMM instructions or managed calls.
+
+APIShared's `TerrainCellEditBroker` owns the Paint span at `0x7082E`. MoatTerrain
+clears the accepted tile's history through `beforeWrite`, before the logic flags
+change. The observer follows the native history buffer's activation, including
+repair suspension. The separate Erased span remains owned by BugfixesAndQoL.
 
 Data anchors: module+`0x405EDB0` tile manager; manager+`0x898400` uint logic flags,
 +`0x9D2500` byte soil, +`0xB0BCA0` ushort building IDs; physical capacity 320800.

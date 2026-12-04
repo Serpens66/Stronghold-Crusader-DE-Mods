@@ -3,6 +3,7 @@ using APIShared.Multiplayer;
 using APIShared.NativeSites;
 using APIShared.Savegames;
 using APIShared.Simulation;
+using APIShared.WorldMutations;
 using BepInEx;
 using BepInEx.Logging;
 using R3;
@@ -78,8 +79,11 @@ namespace BugfixesAndQoL.MoatTerrain
             if (!claim.Succeeded) throw new InvalidOperationException(claim.Reason);
             try
             {
+                if (!TerrainCellEditBroker.TryRegister(BugfixesAndQoLPlugin.PluginGuid, "moat-terrain-paint", 0,
+                    BeforeTerrainWrite, null, out var paintRegistration, out string reason))
+                    throw new InvalidOperationException(reason);
                 buffer = Marshal.AllocHGlobal(TerrainState.BufferBytes);
-                history = new TerrainHistory(buffer);
+                history = new TerrainHistory(buffer, paintRegistration.SetEnabled);
                 ulong state = unchecked((ulong)buffer.ToInt64());
                 transaction = BugfixesHookInfrastructure.CreateOwnedTransaction(context.Region, installOnCommit: false);
                 foreach (NativeDefinition.Site site in NativeDefinition.Sites)
@@ -100,7 +104,7 @@ namespace BugfixesAndQoL.MoatTerrain
                         throw new InvalidOperationException("Prepared moat terrain span differs: " + site.Kind);
                 }
                 var registration = CreateSaveRegistration();
-                if (!VersionedSaveData.TryRegister(registration, out _, out string reason)) throw new InvalidOperationException(reason);
+                if (!VersionedSaveData.TryRegister(registration, out _, out reason)) throw new InvalidOperationException(reason);
                 publication.RetainRegisteredResources();
                 Shared.MissionEvents.SetOwner(BugfixesAndQoLPlugin.PluginGuid);
                 subscriptions.Add(Shared.MissionEvents.Initialization.Subscribe(OnInitialization));
@@ -123,7 +127,7 @@ namespace BugfixesAndQoL.MoatTerrain
                     MultiplayerResyncData.TryRegister<ushort[]>(BugfixesAndQoLPlugin.PluginGuid, "moat-terrain", 1,
                         TerrainState.RecordBytes, history.CaptureRepair, PrepareRepair, history.CommitRepair, out reason);
                 if (!resyncReady) Error("Multiplayer data registration failed: " + reason, null);
-                Info($"MOAT_TERRAIN_READY: 14 permanent native sites; native-only tile work; save schema 1; resync={resyncReady}; awaiting mission.");
+                Info($"MOAT_TERRAIN_READY: {hooks.Count} private native sites and shared paint observer; save schema 1; resync={resyncReady}; awaiting mission.");
             }
             catch
             {
@@ -136,6 +140,11 @@ namespace BugfixesAndQoL.MoatTerrain
                 });
                 throw;
             }
+        }
+
+        private void BeforeTerrainWrite(in TerrainCellEdit edit)
+        {
+            if (edit.Kind == TerrainCellEditKind.Paint) history.ClearPaintHistory(edit.TileId);
         }
 
         internal void Refresh()

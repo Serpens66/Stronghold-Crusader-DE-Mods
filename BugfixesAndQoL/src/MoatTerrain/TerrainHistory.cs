@@ -6,18 +6,24 @@ namespace BugfixesAndQoL.MoatTerrain
 {
     internal delegate void TerrainFilter(Span<ushort> tiles);
 
-    // Called only at lifecycle/settings/save boundaries under the engine lock.
-    // Native stubs own ordinary per-tile writes; no managed dictionary or polling mirrors them.
+    // Lifecycle and save work uses the engine lock. The broker clears paint history
+    // synchronously on the brush thread, using the same buffer as the other native sites.
     internal sealed unsafe class TerrainHistory
     {
         private readonly IntPtr buffer;
+        private readonly Action<bool> setPaintObserverEnabled;
         private ushort[] pending;
         private int pendingMapSize, mapSize;
         private long session;
         private bool ready, usable = true;
         private bool repairing, wasActive, repairCommitted;
 
-        internal TerrainHistory(IntPtr buffer) { this.buffer = buffer; Reset(); }
+        internal TerrainHistory(IntPtr buffer, Action<bool> setPaintObserverEnabled = null)
+        {
+            this.buffer = buffer;
+            this.setPaintObserverEnabled = setPaintObserverEnabled;
+            Reset();
+        }
         internal Span<ushort> Tiles => new Span<ushort>((byte*)buffer + TerrainState.DataOffset, TerrainState.Capacity);
         internal bool Active => Volatile.Read(ref *(int*)buffer) != 0;
         internal bool Repairing => repairing;
@@ -27,7 +33,7 @@ namespace BugfixesAndQoL.MoatTerrain
 
         internal void Reset()
         {
-            Volatile.Write(ref *(int*)buffer, 0);
+            SetWritersActive(false);
             new Span<byte>((void*)buffer, TerrainState.BufferBytes).Clear();
             pending = null; pendingMapSize = 0; mapSize = 0; session = 0; ready = false; usable = true;
             repairing = wasActive = repairCommitted = false;
@@ -39,7 +45,7 @@ namespace BugfixesAndQoL.MoatTerrain
         internal void Begin(long sessionId, int currentMapSize, bool enabled, TerrainFilter filter)
         {
             if (ready && session == sessionId) return; // A late lifecycle replay must not erase live history.
-            Volatile.Write(ref *(int*)buffer, 0);
+            SetWritersActive(false);
             Tiles.Clear();
             mapSize = currentMapSize; session = sessionId;
             if (!enabled) { pending = null; usable = true; }
@@ -57,9 +63,22 @@ namespace BugfixesAndQoL.MoatTerrain
         internal void SetEnabled(bool enabled)
         {
             if (repairing) return;
-            Volatile.Write(ref *(int*)buffer, 0);
+            SetWritersActive(enabled && ready && usable);
             if (!enabled) { Tiles.Clear(); pending = null; }
-            if (enabled && ready && usable) Volatile.Write(ref *(int*)buffer, 1);
+        }
+
+        private void SetWritersActive(bool active)
+        {
+            Volatile.Write(ref *(int*)buffer, active ? 1 : 0);
+            setPaintObserverEnabled?.Invoke(active);
+        }
+
+        internal void ClearPaintHistory(int tileId)
+        {
+            // A broker snapshot taken just before suspension may still invoke this observer.
+            if (!Active) return;
+            if ((uint)tileId < TerrainState.Capacity) Tiles[tileId] = 0;
+            else *((int*)buffer + 3) = 1;
         }
 
         internal byte[] Capture(bool enabled, TerrainFilter filter)
@@ -80,7 +99,7 @@ namespace BugfixesAndQoL.MoatTerrain
 
         internal void SuspendRepairWriters()
         {
-            if (repairing && Active) Volatile.Write(ref *(int*)buffer, 0);
+            if (repairing && Active) SetWritersActive(false);
         }
 
         internal byte[] CaptureRepair()
