@@ -30,6 +30,7 @@ namespace UiAcceptance
         {
             Runner.Register("PathfindingIsland.Move", Move);
             Runner.Register("PathfindingIsland.RepeatedCrossing", RepeatedCrossing);
+            Runner.Register("PathfindingIsland.ShiftCrossing", ShiftCrossing);
         }
 
         private static IEnumerable<Wait> Move(Step step)
@@ -181,6 +182,49 @@ namespace UiAcceptance
                 }
             }
             finally { lock (HuntSteps.Engine()) InputSteps.ClearMapHover(); }
+        }
+
+        private static IEnumerable<Wait> ShiftCrossing(Step step)
+        {
+            int y = island.Y - 8;
+            int x = island.X + OuterHalfWidth + 4;
+            int[] units;
+            lock (HuntSteps.Engine())
+            {
+                units = new[]
+                {
+                    Spawn(x + 1, y - 1, eChimps.CHIMP_TYPE_ARAB_HORSEMAN),
+                    Spawn(x + 1, y + 1, eChimps.CHIMP_TYPE_ARAB_ASSASIN),
+                    Spawn(x, y - 1, eChimps.CHIMP_TYPE_SPEARMAN),
+                    Spawn(x, y + 1, eChimps.CHIMP_TYPE_ARAB_SLAVE)
+                };
+            }
+            var inside = (X: island.X, Y: y);
+            var outsideTarget = (X: x + 3, Y: y);
+            var insideAgain = (X: island.X, Y: y + 2);
+            using var queue = new PathfindingShiftOrders(units, inside, outsideTarget, insideAgain);
+            foreach (var wait in queue.SelectAndEnqueue(owner)) yield return wait;
+            var start = queue.InitialTiles;
+            yield return new Until("the return and second entrance were dispatched", () => queue.Count >= 3);
+
+            bool Inside((int X, int Y) tile) =>
+                Math.Abs(tile.X - island.X) <= InnerHalfWidth && Math.Abs(tile.Y - island.Y) <= InnerHalfHeight;
+            queue.Starts(0, inside);
+            var afterEntry = queue.Starts(1, outsideTarget);
+            Runner.Require(afterEntry[0] == start[0] && afterEntry[1] == start[1] && Inside(afterEntry[2]) && Inside(afterEntry[3]),
+                "first queued crossing must move both diggers and leave the horseman and Assassin outside");
+            var afterExit = queue.Starts(2, insideAgain);
+            Runner.Require(afterExit.All(tile => tile.X > island.X + OuterHalfWidth) &&
+                afterExit[0] != start[0] && afterExit[1] != start[1],
+                "return waypoint must bring back both diggers and move both units already outside");
+            yield return new Until("both diggers complete the second crossing without taking the other units",
+                () => Inside(PathfindingShiftOrders.Tile(units[2])) && Inside(PathfindingShiftOrders.Tile(units[3])));
+            yield return new Until("the completed waypoint queue is empty", () => queue.Finished);
+            Runner.Require(PathfindingShiftOrders.Tile(units[0]) == afterExit[0] &&
+                PathfindingShiftOrders.Tile(units[1]) == afterExit[1] && queue.Count == 3,
+                "second queued crossing changed an excluded unit or duplicated a waypoint");
+            AcceptLog.Info($"PATHFINDING_SHIFT_MOAT completed={queue.Count} sequence=entry,exit,entry " +
+                $"final={string.Join(", ", units.Select(PathfindingShiftOrders.Tile))}");
         }
 
         private static IEnumerable<Wait> SelectUnits(params int[] selected)

@@ -271,6 +271,40 @@ namespace CommandFixture
                 Check(!IsMixedManualGroup(1,20,20),"a new route-rule revision invalidates the resolved group");
                 EndManualGroupAdmission(outer);
 
+                Setup(3,2);
+                TraversalEnabled=true; units[2].Digger=true;
+                Traversal.MoatVerdict=ManualRegionAdmission.Reachable;
+                manualPlayerMove=default;
+                GameTribeManagerAPI.Instance.Move=args =>
+                {
+                    var wrongTarget=new TribeIssueOrderMoveHereEventArgs{TileX=21};
+                    Check(!ConsumeQueuedMoveDispatch(wrongTarget),"a nested order for a different tile cannot claim the queued move");
+                    var wrongMode=new TribeIssueOrderMoveHereEventArgs{MoveType=TribeMoveType.Fast};
+                    Check(!ConsumeQueuedMoveDispatch(wrongMode),"a different order mode cannot claim the queued move");
+                    var parent=BeginManualGroupAdmission(args);
+                    try
+                    {
+                        Check(manualAdmission.Mixed && manualAdmission.Reachable==2 &&
+                            manualAdmission.IsExcluded(1,units[1].r_GlobalId),
+                            "a matched queued waypoint enables the per-member moat route");
+                        Check(!ConsumeQueuedMoveDispatch(args),"the same event cannot claim the queued move twice");
+                    }
+                    finally { EndManualGroupAdmission(parent); }
+                    return true;
+                };
+                try
+                {
+                    Check(IssueQueuedMove(1,20,20,TribeMoveType.DefaultInSync),"queued move preserves the Extender result");
+                    Check(!ConsumeQueuedMoveDispatch(new TribeIssueOrderMoveHereEventArgs()),
+                        "queued ownership ends when the Extender returns");
+                    GameTribeManagerAPI.Instance.Move=_ => throw new InvalidOperationException("fixture");
+                    try { IssueQueuedMove(1,20,20,TribeMoveType.DefaultInSync); }
+                    catch (InvalidOperationException failure) when (failure.Message=="fixture") {}
+                    Check(!ConsumeQueuedMoveDispatch(new TribeIssueOrderMoveHereEventArgs()),
+                        "queued ownership ends when the Extender throws");
+                }
+                finally { GameTribeManagerAPI.Instance.Move=null; }
+
                 Setup(3,0);
                 TraversalEnabled=true; units[2].Digger=true; units[3].N000000DB=0;
                 manualPlayerMove=new ManualPlayerMoveFrame{Valid=true,Tribe=1};

@@ -11,6 +11,7 @@ using RedBird.X64.Hooks.Transaction;
 using SHCDESE.API;
 using SHCDESE.EventAPI.Tribes;
 using SHCDESE.Interop;
+using SHCDESE.Interop.Enums;
 
 namespace Pathfinding.UnitCommands
 {
@@ -92,9 +93,41 @@ namespace Pathfinding.UnitCommands
             }
         }
 
+        [ThreadStatic] private static QueuedMoveDispatch queuedMoveDispatch;
+
+        private struct QueuedMoveDispatch
+        {
+            internal bool Pending;
+            internal int Tribe, X, Y;
+            internal TribeMoveType Mode;
+        }
+
+        internal bool IssueQueuedMove(int tribe, int x, int y, TribeMoveType mode)
+        {
+            QueuedMoveDispatch parent = queuedMoveDispatch;
+            queuedMoveDispatch = new QueuedMoveDispatch { Pending = true, Tribe = tribe, X = x, Y = y, Mode = mode };
+            try
+            {
+                return GameTribeManagerAPI.Instance.IssueMoveHereCommand(tribe, x, y, isPatrolPath: false,
+                    bIsNewOrder: 1, tribeMoveType: mode);
+            }
+            finally { queuedMoveDispatch = parent; }
+        }
+
+        private bool ConsumeQueuedMoveDispatch(TribeIssueOrderMoveHereEventArgs args)
+        {
+            if (!queuedMoveDispatch.Pending || queuedMoveDispatch.Tribe != args.TribeId ||
+                queuedMoveDispatch.X != args.TileX || queuedMoveDispatch.Y != args.TileY ||
+                queuedMoveDispatch.Mode != args.MoveType || args.IsPatrolPath != 0 || !args.IsNewOrder)
+                return false;
+            queuedMoveDispatch.Pending = false;
+            return true;
+        }
+
         private ManualRegionAdmissionBatch BeginManualGroupAdmission(TribeIssueOrderMoveHereEventArgs args)
         {
             ManualRegionAdmissionBatch parent = manualAdmission;
+            bool ownsQueuedDispatch = ConsumeQueuedMoveDispatch(args);
             bool ownsPlayerFrame = manualPlayerMove.Valid && !manualPlayerMove.GroupSeen && manualPlayerMove.Tribe == args.TribeId;
             if (ownsPlayerFrame) { manualPlayerMove.GroupSeen = true; manualPlayerMove.GroupArguments = args; }
             manualAdmission = null; // Irrelevant nested calls never inherit a parent's decision.
@@ -128,7 +161,7 @@ namespace Pathfinding.UnitCommands
                 int count = tribe->r_UnitsInGroup;
                 if (count > ManualRegionAdmissionBatch.Capacity) { batch.Supported = false; return parent; }
                 bool exactEligible = args.IsPatrolPath == 0 &&
-                    ((ownsPlayerFrame && formationRuntime?.IsDispatching != true) ||
+                    (ownsQueuedDispatch || (ownsPlayerFrame && formationRuntime?.IsDispatching != true) ||
                      formationRuntime?.HasPendingFormation(args) == true);
                 bool wallTarget = (tileFlags[tile] & (uint)SHCDESE.Interop.Enums.TilePropertyFlag.IsWall) != 0;
                 int climbers = 0;
@@ -149,7 +182,7 @@ namespace Pathfinding.UnitCommands
                     finally { EndNativeProbeBatch(); }
                 }
                 else if (climbers != 0 || wallTarget) batch.Supported = false;
-                else if (TraversalEnabled && batch.HasGroundOnlyMember && !batch.HasSpecialMember && ownsPlayerFrame &&
+                else if (TraversalEnabled && batch.HasGroundOnlyMember && !batch.HasSpecialMember && (ownsPlayerFrame || ownsQueuedDispatch) &&
                     args.IsPatrolPath == 0 && formationRuntime?.IsDispatching != true)
                 {
                     batch.MoatRuleVersion = APIShared.Pathfinding.RouteTileRules.Version;

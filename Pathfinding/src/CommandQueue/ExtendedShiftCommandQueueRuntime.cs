@@ -1568,13 +1568,8 @@ namespace Pathfinding
                 {
                     case QueueCommandKind.Move:
                         using (new FormationMoveSupport.SourceScope("shift-queue"))
-                            issued = GameTribeManagerAPI.Instance.IssueMoveHereCommand(
-                                tribeId,
-                                command.Argument1,
-                                command.Argument2,
-                                isPatrolPath: false,
-                                bIsNewOrder: 1,
-                                tribeMoveType: (TribeMoveType)command.Argument3);
+                            issued = UnitCommandPathAPI.Runtime.IssueQueuedMove(
+                                tribeId, command.Argument1, command.Argument2, (TribeMoveType)command.Argument3);
                         break;
                     case QueueCommandKind.AttackUnit:
                         issued = GameTribeManagerAPI.Instance.AttackUnitEx(

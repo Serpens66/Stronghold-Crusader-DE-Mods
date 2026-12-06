@@ -28,11 +28,16 @@ namespace CommandFixture
         internal ushort N000000DB, N000000D8;
         internal int r_AIState;
     }
+    internal enum TribeMoveType { DefaultInSync, Fast }
     internal struct GameTribe { internal int r_PlayerIdOwner, r_LeaderUnitId, r_UnitsInGroup; }
     internal unsafe sealed class GameTribeManagerAPI
     {
         internal static GameTribeManagerAPI Instance = new();
         internal GameTribe* Tribe;
+        internal Func<TribeIssueOrderMoveHereEventArgs, bool> Move;
+        internal bool IssueMoveHereCommand(int tribe, int x, int y, bool isPatrolPath, int bIsNewOrder, TribeMoveType tribeMoveType) =>
+            Move(new TribeIssueOrderMoveHereEventArgs { TribeId = tribe, TileX = x, TileY = y,
+                IsPatrolPath = isPatrolPath ? (short)1 : (short)0, IsNewOrder = bIsNewOrder == 1, MoveType = tribeMoveType });
         internal bool TryGetTribeById(int id, out GameTribe* tribe) { tribe=Tribe; return id==1 && tribe!=null; }
     }
     internal sealed class GamePlayerManagerAPI
@@ -60,7 +65,7 @@ namespace CommandFixture
         internal int TribeId=1, TileX=20, TileY=20;
         internal short IsPatrolPath;
         internal bool IsNewOrder = true;
-        internal int MoveType;
+        internal TribeMoveType MoveType;
         internal long ReturnValue;
     }
     internal enum EventHookPhase { Pre, Post }

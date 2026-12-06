@@ -159,6 +159,7 @@ namespace UiAcceptance
             Runner.Register("PathfindingHover.Measure", Measure);
             Runner.Register("PathfindingHover.ClosedWallFixture", ClosedWallFixture);
             Runner.Register("PathfindingHover.GroundBehindWall", GroundBehindWall);
+            Runner.Register("PathfindingHover.ShiftWall", ShiftWall);
             RegisterStressSteps();
         }
 
@@ -632,6 +633,50 @@ namespace UiAcceptance
             int cleanupTick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
             yield return new Until("wall test actors cleared", () => Volatile.Read(ref UiAcceptancePlugin.Ticks) >= cleanupTick + 10 &&
                 !actors.Where((id, i) => WallUnitGlobalId(id) == globals[i] && globals[i] != 0).Any());
+        }
+
+        private static IEnumerable<Wait> ShiftWall(Step step)
+        {
+            var top = (X: west, Y: wallCenter.Y);
+            var inside = (X: west + 3, Y: wallCenter.Y);
+            var outside = (X: west - 4, Y: wallCenter.Y + 4);
+            int[] units;
+            lock (HuntSteps.Engine())
+            {
+                var approaches = Enumerable.Range(wallCenter.Y - 5, 11)
+                    .SelectMany(y => Enumerable.Range(west - 7, 6).Select(x => (X: x, Y: y)))
+                    .Where(p => p != outside && IsFreeGround(p.X, p.Y))
+                    .OrderBy(p => Math.Abs(top.X - p.X) + Math.Abs(top.Y - p.Y)).Take(4).ToArray();
+                var tiles = GameTileManagerAPI.Instance;
+                Runner.Require(approaches.Length == 4 && IsFreeGround(inside.X, inside.Y) &&
+                    IsFreeGround(outside.X, outside.Y) && IsStressWall(tiles, top.X, top.Y),
+                    "wall waypoint setup needs an exterior, a wall top and an interior");
+                var kinds = new[] { eChimps.CHIMP_TYPE_ARAB_HORSEMAN, eChimps.CHIMP_TYPE_ARAB_ASSASIN,
+                    eChimps.CHIMP_TYPE_SPEARMAN, eChimps.CHIMP_TYPE_ARAB_SLAVE };
+                units = approaches.Select((p, index) => Spawn(p.X, p.Y, kinds[index])).ToArray();
+            }
+            using var queue = new PathfindingShiftOrders(units, top, inside, outside);
+            foreach (var wait in queue.SelectAndEnqueue(owner)) yield return wait;
+            var start = queue.InitialTiles;
+            yield return new Until("wall top, interior and return waypoints were executed", () => queue.Count >= 3);
+            queue.Starts(0, top);
+            var afterTop = queue.Starts(1, inside);
+            var afterInside = queue.Starts(2, outside);
+            var tilesAfter = GameTileManagerAPI.Instance;
+            Runner.Require(IsStressWall(tilesAfter, afterTop[1].X, afterTop[1].Y) &&
+                afterInside[1].X > west && afterInside[1].X < east &&
+                afterInside[1].Y > north && afterInside[1].Y < south,
+                $"Assassin must reach the wall and then the interior: wall={afterTop[1]} inside={afterInside[1]}");
+            foreach (int i in new[] { 0, 2, 3 })
+                Runner.Require(afterTop[i] == start[i] && afterInside[i] == start[i],
+                    $"ineligible actor {units[i]} moved during the queued wall commands");
+            yield return new Until("all four units reach the exterior rally after the wall commands",
+                () => units.Select(PathfindingShiftOrders.Tile).All(tile =>
+                    tile.X < west && Math.Abs(tile.X - outside.X) + Math.Abs(tile.Y - outside.Y) <= 4));
+            yield return new Until("the completed waypoint queue is empty", () => queue.Finished);
+            Runner.Require(queue.Count == 3, "a queued wall command ran more than once");
+            AcceptLog.Info($"PATHFINDING_SHIFT_WALL completed={queue.Count} sequence=wall,interior,exterior " +
+                $"final={string.Join(", ", units.Select(PathfindingShiftOrders.Tile))}");
         }
 
         private static unsafe void DeleteWallActor(int id, uint globalId)
