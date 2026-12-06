@@ -197,6 +197,8 @@ try {
                 $clientStart = Request-ClientGameStart $ClientRoot $label
                 if($clientStart.Started){
                     Write-ProgressLine 'PRIVATE_LOBBY_READY. The client start watcher launched the client game. The client scenario joins automatically.'
+                }elseif($clientStart.Detail -like 'no watcher answer*'){
+                    throw ('Client start could not be confirmed: '+$clientStart.Detail)
                 }else{
                     Write-ProgressLine ('PRIVATE_LOBBY_READY. Remote client start unavailable ('+$clientStart.Detail+'). Start the client game now. The client scenario joins automatically.')
                 }
@@ -270,7 +272,16 @@ try {
         $clientWait = [Diagnostics.Stopwatch]::StartNew()
         do{
             try{Assert-GameClosed $ClientRoot; $clientExited=$true}catch{Start-Sleep -Milliseconds 800}
-        }while(-not $clientExited -and $clientWait.Elapsed.TotalSeconds -lt 25)
+        }while(-not $clientExited -and -not $errorMessage -and $clientWait.Elapsed.TotalSeconds -lt 25)
+        if($clientStart -and ($clientStart.Started -or $clientStart.Detail -like 'no watcher answer*') -and ($errorMessage -or -not $clientExited)){
+            $clientExited=$false
+            try{
+                $clientStop=Request-ClientGameStop $ClientRoot $label
+                Write-ProgressLine ('Client stop: '+$clientStop.Detail)
+                if($clientStop.Stopped){Assert-GameClosed $ClientRoot; $clientExited=$true}
+            }catch{Write-Warning ('Client stop: '+$_.Exception.Message)}
+            if(-not $errorMessage){$errorMessage='The client game did not exit on its own.'}
+        }
     }
     $hostExited = -not (Get-Process -Name $gameName -ErrorAction SilentlyContinue)
     try{
@@ -284,7 +295,7 @@ try {
     } finally {
         [IO.File]::WriteAllText((Join-Path $run 'result.json'),(([ordered]@{
             Run=$label; Error=$errorMessage; HostSummary=$hostSummary; ClientSummary=$clientSummary; HostExited=$hostExited
-            ClientExited=$clientExited; PackagesInstalled=$installed
+            ClientExited=$clientExited; ClientStop=$(if($clientStop){$clientStop.Detail}); PackagesInstalled=$installed
         } | ConvertTo-Json) -replace '(?<!\r)\n',$crlf)+$crlf,$utf8)
         if($locked){$mutex.ReleaseMutex()}
         $mutex.Dispose()

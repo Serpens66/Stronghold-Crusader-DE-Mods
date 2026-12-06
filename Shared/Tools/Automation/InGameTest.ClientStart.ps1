@@ -23,15 +23,14 @@ function Test-ClientStartWatcher([string]$ClientRoot, [int]$MaximumAgeSeconds = 
     } catch { return $false }
 }
 
-# Returns Started=$true only after the watcher confirmed the Steam launch for exactly this label.
-function Request-ClientGameStart([string]$ClientRoot, [string]$Label, [int]$TimeoutSeconds = 15) {
-    if ($Label -notmatch '^[A-Za-z0-9-]{1,64}$') { throw 'Client start labels use 1-64 letters, digits or hyphens.' }
+function Invoke-ClientGameRequest([string]$ClientRoot, [string]$Label, [string]$Command, [int]$TimeoutSeconds) {
+    if ($Label -notmatch '^[A-Za-z0-9-]{1,64}$') { throw 'Client request labels use 1-64 letters, digits or hyphens.' }
     if (-not (Test-ClientStartWatcher $ClientRoot)) {
-        return [pscustomobject]@{ Started = $false; Detail = 'watcher not running on the client' }
+        return 'watcher not running on the client'
     }
     $folder = Get-ClientStartFolder $ClientRoot
-    $request = Join-Path $folder 'start.request'
-    $result = Join-Path $folder 'start.result'
+    $request = Join-Path $folder ($Command + '.request')
+    $result = Join-Path $folder ($Command + '.result')
     $utf8 = New-Object System.Text.UTF8Encoding($false)
     Remove-Item -LiteralPath $result -Force -ErrorAction SilentlyContinue
     $temporary = $request + '.tmp'
@@ -41,13 +40,23 @@ function Request-ClientGameStart([string]$ClientRoot, [string]$Label, [int]$Time
     while ($watch.Elapsed.TotalSeconds -lt $TimeoutSeconds) {
         try {
             $line = [IO.File]::ReadAllText($result, $utf8).Trim()
-            if ($line.StartsWith($Label + ' ')) {
-                $outcome = $line.Substring($Label.Length + 1)
-                return [pscustomobject]@{ Started = $outcome -eq 'STARTED'; Detail = $outcome }
+            if ($line.StartsWith($Label + ' ', [StringComparison]::Ordinal)) {
+                return $line.Substring($Label.Length + 1)
             }
         } catch { }
         Start-Sleep -Milliseconds 500
     }
     Remove-Item -LiteralPath $request -Force -ErrorAction SilentlyContinue
-    [pscustomobject]@{ Started = $false; Detail = 'no watcher answer within ' + $TimeoutSeconds + ' s' }
+    'no watcher answer within ' + $TimeoutSeconds + ' s'
+}
+
+# STARTED confirms submission to Steam. The watcher identifies the game process separately.
+function Request-ClientGameStart([string]$ClientRoot, [string]$Label, [int]$TimeoutSeconds = 15) {
+    $detail = Invoke-ClientGameRequest $ClientRoot $Label 'start' $TimeoutSeconds
+    [pscustomobject]@{ Started = $detail -ceq 'STARTED'; Detail = $detail }
+}
+
+function Request-ClientGameStop([string]$ClientRoot, [string]$Label, [int]$TimeoutSeconds = 75) {
+    $detail = Invoke-ClientGameRequest $ClientRoot $Label 'stop' $TimeoutSeconds
+    [pscustomobject]@{ Stopped = $detail -cin @('CLOSED', 'TERMINATED', 'ALREADY-EXITED'); Detail = $detail }
 }

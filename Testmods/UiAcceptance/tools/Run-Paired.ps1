@@ -2150,6 +2150,8 @@ $hostExitCode = $null
 $failures = New-Object 'System.Collections.Generic.List[string]'
 $runError = $null
 $clientStart = $null
+$clientStartAttempted = $false
+$clientStop = $null
 $lobbies = New-Object 'System.Collections.Generic.List[string]'
 $desktopEvents = New-Object 'System.Collections.Generic.List[string]'
 $result = $null
@@ -2242,6 +2244,7 @@ try {
                             $lobbies.Add($hosted.Groups[1].Value)
                             Write-ProgressLine ("Published host lobby $($hosted.Groups[1].Value) to the client (#$($lobbies.Count)).")
                             if (-not $clientStart) {
+                                $clientStartAttempted = $true
                                 $clientStart = Request-ClientGameStart $ClientRoot $label
                                 if (-not $clientStart.Started) {
                                     throw ("The client start watcher did not start the client game ($($clientStart.Detail)). " +
@@ -2317,7 +2320,9 @@ try {
             if (-not $hostSide.Exited) { Start-Sleep -Milliseconds $pollMilliseconds }
         } while (-not $hostSide.Exited -and $clock.Elapsed.TotalSeconds -lt 30)
         if ($run -and [IO.Directory]::Exists($clientSide.Bep)) {
-            $limit = if ($clientStart) { 120 } else { 10 }
+            $launchPossible = $clientStartAttempted -and
+                (-not $clientStart -or $clientStart.Started -or $clientStart.Detail -like 'no watcher answer*')
+            $limit = if ($launchPossible -and -not $runError) { 120 } else { 10 }
             $clock = [Diagnostics.Stopwatch]::StartNew()
             $nextNote = 0
             do {
@@ -2326,7 +2331,20 @@ try {
                     if ($clock.Elapsed.TotalSeconds -ge $nextNote) { Write-ProgressLine ('Waiting for the client game to exit ({0:N0}/{1} s).' -f $clock.Elapsed.TotalSeconds, $limit); $nextNote += 30 }
                     Start-Sleep -Milliseconds $pollMilliseconds
                 }
-            } while (-not $clientSide.Exited -and $clock.Elapsed.TotalSeconds -lt $limit)
+            } while (-not $clientSide.Exited -and -not ($runError -and $launchPossible) -and $clock.Elapsed.TotalSeconds -lt $limit)
+            if ($launchPossible -and ($runError -or -not $clientSide.Exited)) {
+                try {
+                    Write-ProgressLine "Requesting client game stop for $label."
+                    $clientStop = Request-ClientGameStop $ClientRoot $label
+                    Write-ProgressLine ('Client stop: ' + $clientStop.Detail)
+                } catch {
+                    $clientStop = [pscustomobject]@{ Stopped = $false; Detail = $_.Exception.Message }
+                    Write-ProgressLine ('Client stop failed: ' + $clientStop.Detail)
+                }
+                $clientSide.Exited = $clientStop.Stopped -and (Test-LogUnlocked $clientSide.Log)
+                if (-not $clientSide.Exited) { $failures.Add('Client exit unconfirmed after stop request: ' + $clientStop.Detail) }
+                elseif (-not $runError) { $failures.Add('Client game did not exit on its own: ' + $clientStop.Detail) }
+            }
         }
         foreach ($side in @($hostSide, $clientSide)) { if ($side.Tail) { try { Update-LogTail $side.Tail -Final } catch { } } }
         if ($run) {
@@ -2404,6 +2422,7 @@ try {
             HostSummary = $hostSide.Summary; ClientSummary = $clientSide.Summary
             HostExitCode = $hostExitCode; HostExited = $hostSide.Exited; ClientExited = $clientSide.Exited
             ClientStart = $(if ($clientStart) { $clientStart.Detail } else { $null }); Lobbies = @($lobbies)
+            ClientStop = $(if ($clientStop) { $clientStop.Detail } else { $null })
             Relays = @($relays | ForEach-Object { [ordered]@{ From = $_.From; Step = $_.Step; Result = $_.Result; Checkpoint = $_.Checkpoint; Sent = $_.Sent } })
             Restored = [ordered]@{ Host = $hostSide.Restored; Client = $clientSide.Restored; HostSaves = $hostSide.SavesRestored; ClientSaves = $clientSide.SavesRestored }
             LayoutKept = [bool]($hostSide.LayoutKept -and $clientSide.LayoutKept)

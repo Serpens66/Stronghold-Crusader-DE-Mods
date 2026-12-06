@@ -12,10 +12,11 @@ namespace UiAcceptance
 {
     // Skirmish/editor setup through Vanilla's public lobby and menu commands, plus real multiplayer
     // host/client flow. All gameplay changes use Vanilla or mod commands; no own network packets.
-    internal static class LobbySteps
+    internal static partial class LobbySteps
     {
         internal static void Register()
         {
+            RegisterCoop();
             Runner.Register("Skirmish.Open", SkirmishOpen);
             Runner.Register("Lobby.SelectMap", SelectMap);
             Runner.Register("Lobby.AddAI", s => Do(view => view.SkirmishAIAddClick(s.Arg(0)), s.Int(1, 1)));

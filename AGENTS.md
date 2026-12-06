@@ -4,6 +4,14 @@ Gilt für alle Coding-Agenten (z. B. ChatGPT Codex, Claude Code). Von diesen Reg
 
 Buildbezogene Abläufe und Prüfungslisten in diesen Anweisungen sind Empfehlungen und Standardverhalten, keine unveränderlichen Buildregeln. Der ausdrückliche Nutzerauftrag bestimmt Quellstand, Branch, SDK, Prüfungsumfang, Buildweg und Installation. Auftragsbezogene Einschränkungen nie als allgemeine Verbote übernehmen. Technische Voraussetzungen und gültige Pfade bleiben erforderlich.
 
+## Grundregel: Nur sachlich begründete Prüfungen und Einschränkungen
+
+**Gilt für alle Arbeiten aller Chats.** Prüfungen, Kontrollen und Sperren in Code, Skripten, Tests und Arbeitsabläufen nur ergänzen, wenn sie einen konkreten, relevanten Fehler verhindern, einen erforderlichen Vertrag absichern oder eine technische Voraussetzung prüfen. Die einfachste dafür ausreichende Prüfung wählen. Verbindliche Sicherheits- und Berechtigungsgrenzen einhalten.
+
+Jede neue Bedingung, die eine Aktion blockieren kann, am tatsächlichen Auftrag messen. Welchen konkreten Fehler verhindert sie, und welche erlaubten Fälle würde sie ebenfalls blockieren? Auch Fehlerbehebung, Wiederanlauf und bereits vorhandene Zustände berücksichtigen. Unbegründete, redundante oder sachfremde Bedingungen weglassen. Annahmen über den üblichen Ablauf dürfen den vom Nutzer freigegebenen Funktionsumfang nicht verengen.
+
+**Beispiel Client-Wächter:** Auf ausdrücklichen Stoppbefehl muss der Wächter den eindeutig identifizierten SHCDE-Spielprozess auch dann beenden können, wenn er ihn nicht selbst gestartet hat. Der Startweg spielt dabei keine Rolle. Zielprozess und Autorisierung des Stoppbefehls prüfen, damit keine unbeteiligten Prozesse beendet werden. Die automatische Bereinigung eines Testlaufs bleibt auf dessen eigene Prozesse begrenzt.
+
 ## 1. Themendateien: Pflichtlektüre nach Auslöser
 
 Sobald ein Auslöser zutrifft, die genannte Datei **vor** dem ersten fachlichen Vorschlag, Codeeingriff, Build oder Test vollständig lesen; ihre Regeln sind dann genauso verbindlich wie diese Datei. Mehrere Auslöser → mehrere Dateien. Im Zweifel lieber lesen. Das Lesen einer Themendatei macht nicht automatisch sämtliche darin genannten Tests erforderlich; für alle Mods gilt die [Auswahl nach Relevanz](AGENTS/build-release.md#auswahl-der-prüfungen).

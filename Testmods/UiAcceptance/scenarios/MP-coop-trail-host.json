@@ -1,0 +1,32 @@
+{
+  "enabled": true,
+  "quitWhenDone": true,
+  "series": "MP-coop-trail",
+  "role": "host",
+  "relay": [
+    { "from": "client", "step": "mission-checked", "checkpoint": "client-tested" }
+  ],
+  "steps": [
+    { "id": "menu", "do": "WaitMainMenu", "timeoutMs": 180000, "stopOnFail": true },
+    { "id": "standalone", "do": "ExpectPlugin", "args": ["ExtendedData_Serp", "absent"], "stopOnFail": true },
+    { "id": "mod-defaults", "do": "ModSettingsDefaults", "args": ["000shcdese", "APIShared_Serp", "fixes", "UiAcceptance_Serp"], "stopOnFail": true },
+    { "id": "enable-bugfixes", "do": "SetModSetting", "args": ["BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings", "EnableMod", "true"], "stopOnFail": true },
+    { "id": "enable-customize", "do": "SetModSetting", "args": ["BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings", "EnableTrailCustomizationButtons", "true"], "stopOnFail": true },
+    { "id": "enable-aiv", "do": "SetModSetting", "args": ["BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings", "EnableCustomLordListEnhancements", "true"], "stopOnFail": true },
+    { "id": "host", "do": "Coop.HostAndCustomize", "args": ["1"], "timeoutMs": 180000, "stopOnFail": true },
+    { "id": "ai", "do": "Coop.SelectAivCandidates", "args": ["2"], "timeoutMs": 20000, "stopOnFail": true },
+    { "id": "settings", "do": "Lobby.AutoTrade", "args": ["off"], "stopOnFail": true },
+    { "id": "setup-checked", "do": "Coop.ExpectSetup", "args": ["2", "1"], "timeoutMs": 30000, "stopOnFail": true },
+    { "id": "ready", "do": "Mp.Ready", "args": ["after-peers"], "timeoutMs": 180000, "allowErrors": true, "stopOnFail": true },
+    { "id": "start-mark", "do": "Mark", "args": ["start"] },
+    { "id": "play", "do": "Lobby.Play", "timeoutMs": 240000, "stopOnFail": true },
+    { "id": "ticks", "do": "WaitTicks", "args": ["180"], "timeoutMs": 60000, "stopOnFail": true },
+    { "id": "mission-checked", "do": "Coop.ExpectMission", "args": ["1", "2"], "stopOnFail": true },
+    { "id": "settings-in-mission", "do": "ExpectGameState", "args": ["MP_AllowAutoTrading", "False"], "stopOnFail": true },
+    { "id": "trail-confirmation", "do": "ExpectSince", "args": ["start", "COOP_TRAIL_LAUNCH_RETIRED.*reason=partner-confirmed", "1", "1"], "stopOnFail": true },
+    { "id": "aiv-confirmation", "do": "ExpectSince", "args": ["start", "AIV_LAUNCH_ACK", "1", "1"], "stopOnFail": true },
+    { "id": "one-start", "do": "ExpectSince", "args": ["start", "Mission started session=", "1", "1"], "stopOnFail": true },
+    { "id": "client-tested", "do": "Paired.WaitCheckpoint", "args": ["client-tested"], "timeoutMs": 90000, "stopOnFail": true },
+    { "id": "leave", "do": "QuitToMenu", "args": ["frontend"], "timeoutMs": 50000, "stopOnFail": true }
+  ]
+}

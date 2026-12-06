@@ -1,18 +1,16 @@
 # Vanilla-Optimierung SHCDE
 
-Ergebnis der Untersuchung, warum SHCDE beim Herauszoomen stark an FPS verliert, und welche Optimierungen per Mod sinnvoll sind. Alle Optimierungen wurden zuerst im Testmod `PerfFixTest` umgesetzt (stillgelegt, siehe Anhang „Stillgelegter Testmod PerfFixTest“). Seit 21.10.2026 sind V1, V5 und V7 als lokale Client-Optionen in BugfixesAndQoL übernommen (`src/VanillaPerformance`, Standard an) und V9 als Script-Extender-Korrektur in APIShared (`src/ScriptExtenderFixes/InterpolateEvent`).
+Ergebnisse zur Render- und Simulationsleistung von SHCDE. Stand des Abgleichs mit dem Quellcode und vorhandenen Testprotokollen ist der 06.12.2026. Die Messwerte stammen aus den jeweils genannten Spielständen, Versionen und Testläufen.
 
 ## Kurzfazit
 
-- **Ursache:** Der Engpass ist der Unity-Main-Thread, nicht die GPU und nicht die Simulation. DE stellt jede Einheit als eigene Unity-Objekte dar (bis zu 7 pro Einheit). Unity muss sie jeden Frame prüfen, sortieren und bündeln. Beim Herauszoomen wächst die Zahl sichtbarer Objekte stark, und Sprites aus verschiedenen Sheets lassen sich nicht in einem Draw Call bündeln.
-- **Umgesetzt (Testmod, standardmäßig aktiv):** V1, V5, V9 und V7. Zusammen grob **+35 % FPS** in der schweren Szene, deutlich gleichmäßigere Frames, keine Freezes mehr; das Bild bleibt unverändert.
-- **Geprüft und verworfen:** LOD, einfachere Sprite-Meshes, Graphics Jobs, D3D12/Vulkan, Freigabe der Original-Sheets, Eingriffe in KI-Wegsuche oder Simulation und weitere Kleinigkeiten. Jeder Ansatz ist gemessen oder begründet.
-- **Einzige verbleibende Option mit deutlichem Potenzial:** ein eigener Einheiten-Renderer (V12, geschätzt +20–30 %). Das wäre ein eigenes großes Projekt, kein Testmod-Feature.
-- **Offen:** die Sichtprüfung von V7 durch den Nutzer in verschiedenen Spielständen, Tests mit Atlas-Mods und auf Grafikkarten mit wenig VRAM.
+- Beim Herauszoomen begrenzte in der gemessenen Szene der Unity-Main-Thread die FPS. Viele sichtbare Unity-Objekte und Wechsel zwischen TeamColour-Sheets erhöhten die Kosten pro Frame. Auf großen Karten begrenzten zudem Minimap-Aufbau und lange Gruppenbefehle den Simulationsdurchsatz.
+- Die ursprünglichen V1/V5/V9/V7-Fassungen erreichten zusammen rund **+35 % FPS in der Pause und +38 % im laufenden Spiel**. V13 verbesserte später den Tick-Durchsatz auf der großen Testkarte. Die Zahlen gelten für die unten dokumentierten Messungen.
+- [Bestätigte und umgesetzte Verbesserungen](#bestätigte-und-umgesetzte-verbesserungen) · [Getestet und verworfen](#getestet-und-verworfen) · [Offene TODOs](#offene-todos)
 
 ## Ergebnis auf einen Blick
 
-Schwere Szene `test_dustyFPS2.sav`, maximal herausgezoomt (Zoom 0.25), 1920×1080:
+Historische PerfFixTest-Messung mit Script Extender 2.14.3 in `test_dustyFPS2.sav`, maximal herausgezoomt (Zoom 0.25), 1920×1080.
 
 | Stand | FPS pausiert | FPS laufend | Draw Calls | größter Ruckler (laufend) |
 |---|---|---|---|---|
@@ -22,19 +20,22 @@ Schwere Szene `test_dustyFPS2.sav`, maximal herausgezoomt (Zoom 0.25), 1920×108
 
 Die Werte sind Mittel bzw. typische Werte aus mehreren automatisierten Läufen. Zwischen getrennten Läufen streuen die FPS durch Fremdlast auf dem PC deutlich (identische Läufe: 133–173 FPS). Belastbar sind deshalb nur Vergleiche im selben Lauf oder abwechselnde Wiederholungen.
 
-| Nr. | Maßnahme | Wirkung | Bild | Status |
-|---|---|---|---|---|
-| V1 | Minimap nicht bei jedem Tick neu an Noesis binden | −0.5…1.4 ms pro Frame, p95-Frame-Zeit −30 % (zusammen mit V5/V9) | unverändert | BugfixesAndQoL |
-| V5 | Merit-Daten nicht blockierend lesen | kein Bild-Freeze bei langen Sim-Ticks | unverändert | BugfixesAndQoL |
-| V9 | Script-Extender-Event ohne Allokation pro Einheit | −10…14 MB/s Allokation, weniger GC | unverändert | APIShared (nur bei nachweislich synchronen Abonnenten) |
-| V7 | TeamColour-Sheets auf gemeinsame Texturseiten | Draw Calls −54 %, +23–25 % FPS | pixelgleich bis auf Rundung | BugfixesAndQoL (eigener Schalter), Sichtprüfung offen |
-| V10 | LOD (Details bei weitem Zoom ausblenden) | ≤ 3 %, im Messrauschen | würde sich ändern | verworfen |
-| V11 | Sprite-Meshes als Rechteck statt Polygon | Obergrenze +2–5 % | würde sich ändern | verworfen |
-| – | Graphics Jobs (D3D11) | kein Gewinn, laufend eher langsamer | unverändert | verworfen |
-| – | D3D12 + native Graphics Jobs | pausiert +30–60 %, laufend instabil | **HUD fehlt** | verworfen (nicht reparierbar) |
-| – | Vulkan | startet nicht | – | nicht verfügbar |
-| – | Nativer Sim-Spike (KI-Wegsuche) | – | – | Ursache bestimmt, Optimierung verworfen |
-| V12 | Eigener Einheiten-Renderer | geschätzt +20–30 % | gleich (Ziel) | nicht umgesetzt, eigenes Projekt |
+## Bestätigte und umgesetzte Verbesserungen
+
+| Maßnahme | Umsetzung und Nachweis |
+|---|---|
+| **V1 – Minimap-Bindung wiederverwenden** | BugfixesAndQoL überspringt das erneute Binden derselben Textur an Noesis. Die ursprüngliche Messung ergab −0,5 bis −1,4 ms pro Frame. Im Release-Lauf vom 13.11.2026 bestätigte das Log einen übersprungenen Aufruf. [Implementierung][v1-code] |
+| **V5 – Merit-Daten und Achievement-Werte bei belegter Spielsperre** | BugfixesAndQoL liefert Merit-Snapshots je Sitzung und stellt Achievement-Schreibzugriffe bei Bedarf zurück. Die frühere Messung zeigte weniger sperrbedingte Bildhänger. Der Release-Lauf vom 13.11.2026 protokollierte die Installation der überarbeiteten Brücke und des Merit-Patches. [Merit-Code][v5-code], [Achievement-Code][achievement-code], [Regressionstests][merit-tests] |
+| **V7 – Gemeinsame Texturseiten für Teamfarben** | BugfixesAndQoL bündelt 13 Sheets auf vier Seiten. Im ursprünglichen Vergleich sanken die Draw Calls um rund 54 %, die FPS stiegen um 23–25 %. Ein Sprite-Override wurde in der Testfassung geprüft. Der Release-Lauf vom 13.11.2026 bestätigte die Bündelung von 111.492 Sprites. Automatik startet ab 8 GB VRAM, explizites Einschalten ab 6 GB. [Implementierung][v7-code], [VRAM-Regeln][v7-policy] |
+| **V9 – Interpolationsereignis des Script Extenders** | APIShared verwendet beim älteren Extender Ereignisargumente für geprüfte Empfänger wieder. Der Release-Lauf vom 13.11.2026 protokollierte die Installation der abgesicherten Fassung. Beim gepoolten Pfad von SE 2.15.0 schützt eine frische Kopie je zugestellter Benachrichtigung Empfänger, die das Argument behalten. Im isolierten .NET-Test kostete diese Kopie zusätzlich 32 Byte pro Aufruf. [Implementierung][v9-code], [Tests][v9-tests], [Versionsverhalten und Messung][v9-docs] |
+| **V13 – Minimap seltener neu zeichnen** | BugfixesAndQoL zeichnet im Normalfall höchstens alle 100 ms neu. Kamera-, Größen- und Zoomänderungen lösen bei der nächsten Ausführung ein sofortiges Neuzeichnen aus. Die Release-Nachmessung ergab 143,4 und 144,0 Ticks/s ohne Frames über 50 ms. Das Log bestätigte auch, dass ein alter Puffer beim Upload übersprungen wurde. [Implementierung][v13-code], [Tests][v13-tests], [Vanilla-Audit][v13-audit] |
+| **V14 – Exakte Abfrage der Gruppenmitglieder** | BugfixesAndQoL verarbeitet die Mitgliedsbits wortweise. Der Maschinentest verglich die Antworten mit dem Original. In den dokumentierten Läufen sanken typische Gruppenbefehl-Spitzen von 250–280 auf 200–235 ms. [Implementierung][v14-code], [Maschinentest][v14-tests] |
+| **Einmaliger Durchlauf für die Gruppen-Zulassungsprüfung** | Pathfinding prüft die Gruppenmitglieder in einem Durchlauf, sofern die geprüften nativen Funktionen übereinstimmen und der Performance-Schalter aktiv ist. Diagnose-Builds vergleichen mit dem Original. [Implementierung][flood-code], [Vertrag][flood-contract] |
+| **Ankermasken beim Laden aufbauen** | Pathfinding schließt den ersten Maskenaufbau in einem Tick während des Ladens ab. Damit entfällt im ersten Kartenlauf die Wartephase auf schrittweise aufgebaute Startmasken. [Implementierung][anchor-code] |
+| **Assassinen-Gruppenfelder wiederverwenden** | Pathfinding berechnet gemeinsame Rückwärtsfelder, nutzt passende Felder bis zu 400 Ticks weiter und validiert jede veröffentlichte Route. Auf `test_stresstest5.sav` sank der Stillstand mit Gruppenfeldern von 59 auf 18,4 s pro 120 s. Der anschließende Lauf mit Wiederverwendung erreichte 81,9 Ticks/s und 349 ms maximale Tick-Lücke. [Implementierung][assassin-code], [Vertrag][assassin-contract], [Veröffentlichungstests][assassin-tests] |
+| **Messautomatisierung nach PerfProbe übernommen** | PerfProbe lädt Spielstände, stellt Zoom und Tempo ein und erfasst Frame- und Tickstatistik. Die ursprünglichen PerfFixTest-Proben bleiben historisch dokumentiert. [Messautomatisierung][perffix-automation] |
+
+Die Release-Läufe vom 13.11.2026 belegen die integrierten Fassungen im Gesamtpaket. Historische Einzelmessungen und isolierte Tests stehen bei der jeweiligen Maßnahme. Die Rohprotokolle der Release-Läufe liegen lokal unter `.work/a/perf-release/001/results` (`fixed-ref-1_LogOutput.log`, `fixed-ref-2_LogOutput.log`), der Bericht unter `.work/a/perf-release/001/Ergebnis.txt`.
 
 ## Warum DE beim Herauszoomen langsam ist
 
@@ -53,9 +54,9 @@ Die Werte sind Mittel bzw. typische Werte aus mehreren automatisierten Läufen. 
 
 - **Nach V7** kosten die Einheiten pro Objekt, nicht pro Eckpunkt oder Bilddetail (V10/V11). Mehr FPS gäbe es nur mit weniger Unity-Objekten, siehe V12.
 
-## Umgesetzte Optimierungen (zuerst im Testmod PerfFixTest)
+## Technische Details zu V1, V5, V7 und V9
 
-Alle Eingriffe sind verwaltete Harmony-Eingriffe, nur clientseitig (`NetworkMode=0`), ohne native Hooks und verträglich mit Script Extender und Fixes-Mod. Im Testmod standen die Schalter unter `[Features]` (Namen in Klammern). Heute gelten die Fassungen in BugfixesAndQoL bzw. APIShared.
+Diese vier Maßnahmen begannen als verwaltete clientseitige Eingriffe im Testmod PerfFixTest. Dort standen ihre Schalter unter `[Features]` (Namen in Klammern). Die produktiven Fassungen liegen in BugfixesAndQoL und APIShared.
 
 ### V1 – Minimap nicht bei jedem Tick neu binden (`RadarRebindSkip`)
 
@@ -69,7 +70,7 @@ Alle Eingriffe sind verwaltete Harmony-Eingriffe, nur clientseitig (`NetworkMode
 - **Lösung:** Ist der Lock belegt, bekommt der Aufrufer eine Kopie des höchstens 3 s alten letzten Ergebnisses; sonst läuft Vanilla. Die Werte (Rang und Bündnisstatus je Spieler) werden nur gelesen und ändern sich langsam.
 - **Wirkung:** keine Main-Thread-Freezes mehr während langer Sim-Ticks.
 
-**BFQoL-Überarbeitung, Quellstand 23.10.2026 (noch kein Mod-Build/Spieltest):**
+**Überarbeitung in BugfixesAndQoL, in den Release-Läufen vom 13.11.2026 installiert:**
 Ein erfolgreicher `TryEnter` wird bis zum Finalizer gehalten. Bei belegter
 Sperre wird eine unabhängige Kopie des letzten Ergebnisses derselben Sitzung
 geliefert, auch jenseits von drei Sekunden. Drei Sekunden sind eine
@@ -89,12 +90,13 @@ Beide Änderungen folgen BFQoLs bestehender Client-Option für Vanilla-
 Performanceoptimierungen; keine neue öffentliche API oder native Hookstelle.
 Die Managed-IL-Anker werden vor Aktivierung geprüft.
 
-### V9 – Script-Extender-Event ohne Allokation (`InterpolateEventReuse`)
+### V9 – Interpolationsereignis des Script Extenders (`InterpolateEventReuse`)
 
 - **Problem:** Der Extender (2.14.3) erzeugt vor `GameMap.interpChimp` für jede Einheit und jeden Frame ein neues `UnitUnityVisualInterpolateEventArgs`. Das sind ~450 000 Objekte bzw. 10–14 MB pro Sekunde, die größte Allokationsquelle im Spiel.
 - **Lösung:** APIShared verwendet für nachweislich rein lesende Empfänger ein internes Objekt wieder. Unmittelbar vor dem ersten unbekannten oder speichernden Empfänger wird für diese Auslieferung ein frisches Objekt erzeugt; alle folgenden Empfänger erhalten dasselbe frische Objekt. Verschachtelte Hook-Aufrufe und andere Threads allokieren wie bisher. Unbekannte Codeverträge verhindern die Aktivierung.
 - **Bisher gemessene Wirkung:** Allokation in `lerpChimps` sank mit der früheren Implementierung auf ~1–3 MB/s, mit weniger GC-Spitzen. Die Zahlen sind historische Messungen, keine Messung der überarbeiteten Absicherung.
-- **Absicherung, Quellstand 21.10.2026:** Die frühere Prüfung über `TransientObserverGate` konnte kurzzeitig hinzugekommene und wieder entfernte Abonnenten übersehen. Sie wird durch eine Prüfung direkt am tatsächlich aufgerufenen Empfänger ersetzt. R3-Auslieferung läuft als private Kopie des geprüften Originals; `Subject<T>.OnNext` und andere R3-Events werden nicht gepatcht. Die Freigabe erfolgt mit `finally`, ohne zusätzlichen Render-Callback. Build, Regressionstest-Ausführung und erneute Ingame-/Performancemessung dieser Fassung stehen noch aus.
+- **Absicherung für den älteren Extender-Pfad:** APIShared prüft den Empfänger direkt bei der Auslieferung in einer privaten Kopie der geprüften R3-Schleife. `finally` gibt das Argument am Ende der Benachrichtigung frei. Die Installation dieser Fassung ist im Release-Lauf vom 13.11.2026 protokolliert.
+- **SE 2.15.0:** Der Extender verwendet intern bereits einen Pool. APIShared kopiert für aktive Abonnenten je zugestellter Benachrichtigung einmal, damit Empfänger das Argument behalten können. Der isolierte Test vom 02.12.2026 maß dafür 32 zusätzliche Byte pro Aufruf. Die historischen FPS- und Allokationsgewinne oben beziehen sich auf die frühere Fassung. [Versionsverhalten und Messung][v9-docs]
 
 ### V7 – TeamColour-Sheets auf gemeinsame Seiten (`SheetMerge`)
 
@@ -114,7 +116,7 @@ Die Managed-IL-Anker werden vor Aktivierung geprüft.
 - **Asset-Mods:** getestet mit einem Sprite-Override (Extender-Beispielmod): Die betroffene GM-Datei wird übersprungen, das Bild bleibt korrekt, +21 % FPS. Atlas-Overrides laufen über dieselbe Überspring-Logik, sind aber nicht im Spiel getestet.
 - **Robustheit:** Fehlt die Unterstützung (z. B. maximale Texturgröße < 16384), bricht V7 mit `v7 FAIL` im Log ab und Vanilla bleibt unverändert.
 
-## Geprüft und verworfen
+## Getestet und verworfen
 
 | Ansatz | Ergebnis | Grund |
 |---|---|---|
@@ -135,17 +137,11 @@ Die Managed-IL-Anker werden vor Aktivierung geprüft.
 | Minimap-Upload überspringen, Plain-Atlas, dichteres Packen, Renderer spaltenweise abschalten | jeweils < 1 % bzw. nicht möglich | kein Nutzen bzw. Sheets voll |
 | Inkrementellen GC aktivieren | – | bereits aktiv |
 | Native Sim-/Renderschleife umschreiben | – | zu riskant, begrenzt die FPS nicht |
-
-## Verbleibende Option mit Potenzial: V12 eigener Einheiten-Renderer
-
-- **Idee:** Statt ~3 000 einzelner `SpriteRenderer` für Einheitenteile wird pro sichtbarer Kartenzeile ein selbst gebautes Mesh gezeichnet. Es wird per Job-System auf mehreren Kernen gebaut und mit dem V7-Seitenmaterial gezeichnet.
-- **Begründung:** Nach V7 kosten Einheiten pro Unity-Objekt. Alle Einheitenkörper auszublenden brachte +31 %; einen Großteil davon könnte ein eigener Renderer gewinnen. Geschätzt +20–30 %.
-- **Schwierigkeiten:**
-  - Die exakte Sortierung (`sortingOrder`-Blöcke je Zeile, `layerDelay`, Lebensbalken) muss zwischen den Zeilen-Tilemaps nachgebildet werden.
-  - Positionen und Animationen ändern sich jeden Frame.
-  - Script Extender und Mods hängen an den Einheiten-Renderern (Interpolationsevent, `SetBodySprite`-Detour, Skins, Nachbilder).
-  - Auswahl und Mausabfrage müssen weiter funktionieren.
-- **Empfehlung:** Nur als eigenes Projekt, zuerst mit einem Prototyp für eine Einheitenart, um den tatsächlichen Gewinn zu messen.
+| Vanilla-Einzelsuche für Assassinen pauschal überspringen | im Versuch 0,9–1,4 s statt 3,7–4,3 s je Welle | Die Rekonstruktion liefert einen von der Veröffentlichung verwendeten Wert. Das pauschale Überspringen änderte den Vertrag. Der produktive Gruppenpfad hat eigene Validierung und Veröffentlichung. [Gruppenfeldvertrag][assassin-contract] |
+| Kompaktere Knotendaten im nativen Assassinen-Kern | 18.000 Zufallssuchen exakt, Laufzeiten 3.068 und 3.183 ms | kein Geschwindigkeitsgewinn |
+| Assassinen-Gruppenroute mit unterer Kostenschranke prüfen | 46 % abgelehnt | Schranke bei größeren Formationen zu lose |
+| Exakte Landmarken-A* als Standard für Assassinen-Gruppen | kostenoptimal, rund 0,5 ms je Mitglied | zu teuer für den Normalfall |
+| Native Feinddistanzsuche mit exakten Divisionsabkürzungen (G1/G2) | Offline-Vergleich rund 7–29 % langsamer | tatsächlicher Hook und Dispatch machten die Rechenersparnis zunichte. [Offline-Untersuchung][offline-pathfinding] |
 
 ## Simulationsdurchsatz auf großen Karten (23.10.2026)
 
@@ -187,7 +183,7 @@ Die kurzen FPS-Einbrüche (nur SE: ~80–99 Frames > 50 ms pro Minute) entstehen
     - Die Klicktabelle folgt der Kamera ebenso verzögert.
     - Der Main-Thread darf Puffer ohne frisches Minimap-Bild nicht hochladen, sonst wechseln alte Pufferinhalte ab.
   - Erwarteter Gewinn bei n = 4: bis ~1,4-facher maximaler Tick-Durchsatz.
-  - **Status: umgesetzt als V13 in BugfixesAndQoL** (`src/VanillaPerformance/MinimapRefreshThrottle.cs`, Host-Einstellung „Minikarte seltener neu zeichnen“, Standard an, fest 100 ms; Host, weil eine Lockstep-Partie im Tempo des langsamsten Peers läuft). Indirect-Detour am Funktionseinstieg, zeitbasiert statt jeder n-te Tick, Kamera-/Größen-/Zoomänderung und eine Tick-Pause über 1 s zeichnen sofort. Skips lassen ein altes Bild im gepoolten Puffer; `GameMap.lastRadarMap` bleibt für solche Puffer auf dem vorherigen Bild (sonst Rücksprung um bis zu 6 Ticks). Vorher als Testmod `RadarThrottleTest` erprobt (inzwischen entfernt). Sichtprüfung durch den Nutzer offen.
+  - **Umgesetzt als V13 in BugfixesAndQoL.** Host-Einstellung „Minikarte seltener neu zeichnen“, Standard an, Intervall 100 ms. Der Detour verwendet die verstrichene Zeit. Änderungen an Kamera, Größe oder Zoom und eine Tick-Pause über 1 s lösen beim nächsten Aufruf eine Aktualisierung aus. Für übersprungene Puffer bleibt `GameMap.lastRadarMap` beim vorherigen Bild. Vorab im inzwischen entfernten Testmod `RadarThrottleTest` erprobt. [Implementierung][v13-code]
   - **Nachmessung V13** (BugfixesAndQoL normaler Build, alle Mods, gleiche Bedingungen, Läufe `V13A`/`V13B`): 143,4 / 144,0 Ticks/s, 0 Frames > 50 ms.
   - **Messung** (`test_stresstest4.sav`, Speed 215, Zoom 0.5, gepinnt, alle Mods, je 2 Läufe abwechselnd): ohne Testmod 89,6 / 82,0 Ticks/s; `IntervalMs=50` 161,6 / 127,3; `IntervalMs=500` 147,1 / 148,8. Gezeichnet wurde ~18,5- bzw. ~2-mal pro Sekunde. FPS und Frames > 50 ms unverändert gut (0). 50 und 500 ms liegen innerhalb der Streuung; der Gewinn ist mit +55–80 % deutlich größer als die statische Schätzung (+30–50 %), vermutlich weil auch die Cache-Verdrängung der folgenden Phasen entfällt.
 - Fremder Code, der zwischen den nativen Phasen viel Speicher berührt, verlangsamt `0xF5A40` messbar über Cache-Verdrängung (BFQoL-Torhausabfrage vorher: +0,3–0,5 ms pro Tick).
@@ -203,8 +199,8 @@ Die kurzen FPS-Einbrüche (nur SE: ~80–99 Frames > 50 ms pro Minute) entstehen
 - Das Modpack kostet ~7,6 % Tick-Durchsatz, beseitigt aber die Frame-Hänger (BFQoL V1/V5). Speed 215 ist in beiden Varianten unerreichbar.
 - Sampler-Zuordnung (`C3ALLP`, inner): Vanilla 92 % (`run`-Hülle 80,4 % + ohne Mod-Frame 11,6 %), BFQoL-Builder-Hülle 2,35 % (Vanilla-Zeit). Mod-Code zusammen ~5,7 %, kein einzelner Posten über 0,45 %: BFQoL- und ExtraFeatures-Torhausabfrage je ~0,4 %, `APIShared.UnitAccess.TryGetById` 0,36 %, Fixes-Belagerungs-KI 0,24 %, BFQoL `TribePlayerSnapshot.Matches` (Tribe-Freshness pro Tick) 0,21 %.
 - ExtraFeatures prüft bei der Torhausabfrage seit 23.10.2026 zuerst die Vanilla-Reichweite (`Shared.GatehouseQueryUnitIdPolicy.IsWithinVanillaCloseRange`, gemeinsam mit BFQoL) und erst danach den Pfadverbindungs-Scan über alle Einträge: ExtraFeatures-Anteil 1,06 % → ~0,67 % (Nutzertest mit DEVDIAG gegen `C3ALLP`, daher nur Richtwert).
-- Lange Sim-Ticks (100–200 ms) sind Vanillas Assassinen-Wegsuche `0xD9C40`; die APIShared-Richtungsfilter-Stubs tragen darin 15–25 %. Jeder Builder-Aufruf läuft in einem aktiven Filterkontext (DEVDIAG `gate.search.scoped` = `uc.builder`, 219/s), ein schneller Pfad ohne Kontext brächte daher nichts; nur die Slot-Auflösung im Stub ließe sich verbilligen (geschätzt ~0,2 % Sim-Zeit). Nicht umgesetzt.
-- Der größte verbleibende Hebel ist der Vanilla-Minimap-Aufbau `0xF5A40` (siehe oben).
+- In diesem Lauf entfielen bei langen Sim-Ticks (100–200 ms) 15–25 % der Assassinen-Wegsuche `0xD9C40` auf die APIShared-Richtungsfilter-Stubs. Alle beobachteten Builder-Aufrufe hatten einen aktiven Filterkontext (DEVDIAG `gate.search.scoped` = `uc.builder`, 219/s). Die damalige Schätzung für eine billigere Slot-Auflösung lag bei rund 0,2 % der Simulationszeit. Im November erhielten zwei der Filteradapter günstigere Registervergleiche. Der isolierte Effekt dieser Änderung wurde dabei nicht gemessen. [Aktueller Filtercode][direction-filter]
+- Der damals größte Hebel für den Tick-Durchsatz, der Minimap-Aufbau `0xF5A40`, wurde danach mit V13 umgesetzt und erneut gemessen.
 
 ## Gruppenbefehle großer Armeen (02.–03.11.2026)
 
@@ -212,7 +208,7 @@ Die kurzen FPS-Einbrüche (nur SE: ~80–99 Frames > 50 ms pro Minute) entstehen
 - **MoatMove-Ankermasken auf diesem Save** (Momentaufnahme 02.11.2026, MoatMove-Ankermodus als DEVDIAG-Build, BugfixesAndQoL, PerfProbe-Sampler mit `SimOutsideRun`, 52 s nach dem Laden): Alle 200 Spielticks dauerte ein Simulationsschritt lang (KI-Gruppenbefehle bis 593 Mitglieder).
   - Solange die Ankermasken entstanden (4.096 Knoten je Tick, ~28 s für 8 Spieler), fiel jeder Gruppenbefehl auf eine Vanilla-Suche je Mitglied zurück: 3.651, 2.746 und 2.943 ms (`maskPendingMoves` 33, 11, 42). Etwa 62 % Eigenzeit lagen in `0xDA5EF`/`0xDAB1D` unter BugfixesAndQoLs Hülle um `0xF4930`, etwa 25 % in BugfixesAndQoLs `edgeHooks[index]`-Stubs bei `0xDA783`/`0xDACB2` (zugeordnet über Stubadresse und -größe aus dem SE-Log).
   - Mit fertigen Masken ~240–290 ms je 200 Ticks, überwiegend MoatMoves eigene Ankerarbeit (`mma_query`, `LiveEdge`, `TryAuditFallbackPathCore`, BugfixesAndQoL `TryGetTraversalEdge`, `HashSet<int>.Contains`, `0x119F90`). DEVDIAG und der 1-kHz-Sampler blähen das auf.
-  - Folge in MoatMove: Die erste Spielerprüfung einer Karte baut alle angeforderten Masken in einem Tick während des Ladens (umgesetzt 02.11.2026, [MOATMOVE.md](Testmods/MoatMove/MOATMOVE.md)). Offen: Release-Kosten je 200 Ticks und der Edge-Hook-Anteil ohne Ankermodus.
+  - Der erste Maskenaufbau wurde in MoatMove in die Ladephase vorgezogen. Der aktuelle Pathfinding-Code übernimmt dieses Verhalten für Kartenstart und Save-Laden. [Implementierung][anchor-code]
 - **V14 – exakte Mitgliederabfrage (umgesetzt in BugfixesAndQoL, `src/VanillaPerformance/TribeMemberLookup*.cs`):** Inline-Hook am Einstieg von `0x119F90`; überspringt gesetzte Bits wortweise (64 Bit) statt Bit für Bit, gleiche Antworten (Maschinentest gegen eine Kopie des Originalcodes). Hängt am Schalter der Vanilla-Optimierungen, kein Mehrspielerabgleich nötig. Gemessen mit allen Mods: Gruppenbefehl-Spitzen 250–280 → 200–235 ms (`ai-lag-base-1` → `ai-lag-fix-1`).
 - **Assassinen-Armeen:** Eine KI-Gruppe mit 1.148 Assassinen über die Kartenhälfte kostet in Vanilla eine frische Breitensuche `0xD9C40` je Mitglied (~2,4 ms je Mitglied). Diese Suche zu überspringen, wenn BugfixesAndQoL die gewichtete Route bereitstellt, ist **nicht** verhaltensgleich: `0xE1640` berechnet aus Vanillas Route `+0x94`, und davon hängt ab, ob die gewichtete Route veröffentlicht wird (Native-Baseline `SIM_TICK_SPIKE_PATHING.md`). Daher nicht umgesetzt (geprüft 02.11.2026; der Versuch verkürzte eine Welle auf 0,9–1,4 s statt 3,7–4,3 s). Ebenso nicht umgesetzt: MoatMove ohne Bodenabfrage für Assassinen-Bauten über Regionen hinweg, weil deren Unerreichbarkeit nur gemessen, nicht bewiesen war.
 - **Rest der Assassinen-Wellen** (Momentaufnahme 02.11.2026, BugfixesAndQoL-DevDiag-Lauf `ai-share-dd-1`, Zähler `bfqol.assassin.share.*`): Jede Anfrage einer Welle hat ein eigenes Ziel, und kein Paar aus Start und Ziel wiederholt sich. 92 % der Ziele liegen im selben 8×8-Feld, 78 % der Starts wiederholen sich. Jede gewichtete Suche expandiert im Mittel ~41.000 Knoten; das ergibt in Release ~1 ms je Mitglied.
@@ -222,16 +218,24 @@ Die kurzen FPS-Einbrüche (nur SE: ~80–99 Frames > 50 ms pro Minute) entstehen
   - Nur SE: 1.023 Assassinen-Suchen, ein Stillstand von 2,4 s. SE + Fixes + BugfixesAndQoL + MoatMove: 4.450 Suchen in 60 s; alle Mods: 7.156 Suchen in 90 s. Mit dem Fixes-Mod allein gibt die KI alle ~5 s große Bodenbefehle (2,1–3,0 s Stillstand, 96 % in `0xDA5EF`); mit BugfixesAndQoL ähnlich (2,5–3,5 s).
   - Mit MoatMove werden diese Bodenbefehle billig; die Partie erreicht dann die Belagerungsphase, in der die KI ihre ~1.100 Assassinen alle ~6–8 s neu befiehlt (`move/NoChange`). Pro Mitglied lief Vanillas `0xD9C40` (findet das Ziel, ~208.000 Felder, ~2,4 ms) plus BugfixesAndQoLs Suche: 4–5,5 s je Welle, 59–64 s Stillstand in 120 s.
   - Nebenbefund: Der Rahmen der Einzelveröffentlichung prüfte `+0x94` schon während der Suche, also mit dem Wert der vorigen Rekonstruktion; dadurch blieben ~78 % der Assassinen ohne gewichtete Route.
-- **Gruppenfelder für Assassinen-Gruppenbefehle** (BugfixesAndQoL, 03.11.2026, Nutzerentscheidung: MoatMove-Genauigkeit genügt): ein natives Rückwärtsfeld je Bewegungsbefehl, je Mitglied exakter Abstieg plus A\* zum eigenen Platz, Veröffentlichung ohne Vanillas `F4930` (`AssassinPathfindingRuntime.TryStageGroupRoute`, Vertrag in `BugfixesAndQoL/UpdateToNewDLL.md`). Im Spiel gegen die exakte Route desselben Mitglieds: 41 % gleich, 13 % ≤ 1 %, 30 % ≤ 5 %, 16 % ≤ 10 %, keine über 10 % (`grp-dd-5`). Release `grp-rel-1` (120 s): Stillstand 59 → 18,4 s, längste Tick-Lücke 4,2 → 0,45 s, 46 → 74,5 Ticks/s.
+- **Gruppenfelder für Assassinen-Gruppenbefehle** (ursprünglich BugfixesAndQoL, 03.11.2026, heute Pathfinding): ein natives Rückwärtsfeld je Bewegungsbefehl, je Mitglied Abstieg plus A\* zum eigenen Platz und direkte Veröffentlichung der validierten Route. Im Spiel gegen die exakte Route desselben Mitglieds: 41 % gleich, 13 % ≤ 1 %, 30 % ≤ 5 %, 16 % ≤ 10 %, keine über 10 % (`grp-dd-5`). Release `grp-rel-1` (120 s): Stillstand 59 → 18,4 s, längste Tick-Lücke 4,2 → 0,45 s, 46 → 74,5 Ticks/s. [Implementierung][assassin-code], [Vertrag][assassin-contract]
   - Wiederholte KI-Befehle: `0x11B520` plant ein Mitglied nur neu, wenn sich sein Formationsplatz oder sein Wegzustand geändert hat (`d34/d36 != b20/b22` oder `b4e != 2`); gleiche Anfragen im selben Tick machten nur 2,4 % aus. Folgebefehle an dasselbe Ziel verwenden ihr Feld bis zu 400 Ticks weiter (umgesetzt 03.11.2026; ~1/3 der Befehle), ebenso Einzelanfragen nach Kämpfen an einen so beantworteten Platz (auf `test_stresstest5` traten keine auf). Release `reuse-rel-1`: 74,5 → 81,9 Ticks/s, längste Tick-Lücke 447 → 349 ms.
   - Eine Gruppenroute wird einmal vollständig validiert, beim Bereitstellen (umgesetzt 03.11.2026); die Veröffentlichung folgt direkt ohne Spielcode dazwischen und prüft nur die Einheitenidentität. Die Validierung machte ~9 % einer Welle aus.
   - Verworfen: eine Qualitätsschranke `dist[start] − dist[slot]` (zu lose bei Formationen bis 32 Felder um das Ziel, lehnte 46 % ab) und die exakte Landmarken-A\* als Normalfall (kostenoptimal, aber ~0,5 ms je Mitglied; nach der Qualitätsmessung entfernt, die Tests vergleichen mit der exakten Einzelsuche).
 
-## Offene Punkte
+## Offene TODOs
 
-- **V7:** Sichtprüfung durch den Nutzer in verschiedenen Spielständen. Tests mit Atlas-Overrides, dem Foliage-Begleitplugin des AtlasBuilders und auf Grafikkarten mit wenig VRAM bzw. kleinerer maximaler Texturgröße.
-- **Übernahme** (21.10.2026): V1/V5/V7 in BugfixesAndQoL, V9 in APIShared. Noch offen: Spieltest der übernommenen Fassungen. Die Messautomatisierung liegt seit 23.10.2026 in PerfProbe; PerfFixTest ist stillgelegt.
-- **Ladephase** (unabhängig vom Zoom): `EngineInterface.LoadSaveFile` ~300 ms, `NoesisView.OnGUI` ~800 ms nach dem Laden, `FatControler.Update` ~2.4 s beim Wechsel vom Hauptmenü auf die Karte.
+### Weitere Optimierungen und Messungen
+
+- [ ] **V12 – eigener Einheiten-Renderer.** Einen Prototyp für eine Einheitenart gegen die aktive V7-Fassung messen. Die Idee ist ein Mesh je sichtbarer Kartenzeile für bislang rund 3.000 einzelne `SpriteRenderer`, mit V7-Seitenmaterial und parallel erzeugter Geometrie. Der Gewinn von 20–30 % ist eine Schätzung aus dem Versuch, alle Einheitenkörper auszublenden (+31 %). Für den Prototyp sind Tiefensortierung, Animation, Auswahl und Mausabfrage sowie Mod-Anbindungen an die Renderer zu prüfen.
+- [ ] **Restkosten großer Gruppenbefehle messen.** Aktuellen Release-Stand auf `test_stresstest5.sav` profilieren. Die frühere Frage nach Kosten je 200 Ticks und dem Anteil der Kanten-Hooks ohne Ankermodus stammt aus einem MoatMove-Diagnoselauf. Für Pathfinding zusätzlich unabhängige Assassinen-Einzelsuchen außerhalb der Gruppenfelder und die Häufung großer Felder im selben Tick erfassen. Offline-Vergleiche des Produktionskerns und synthetische Gruppenlast wurden bereits durchgeführt. [Pathfinding-TODO][pathfinding-todo], [Offline-Untersuchung][offline-pathfinding]
+- [ ] **Ladephase profilieren.** Die historischen Messpunkte erneut zuordnen und auf vermeidbare Arbeit prüfen. Gemessen wurden rund 300 ms in `EngineInterface.LoadSaveFile`, 800 ms in `NoesisView.OnGUI` nach dem Laden und 2,4 s in `FatControler.Update` beim Wechsel vom Hauptmenü auf die Karte.
+
+### Ausstehende Spiel- und Kompatibilitätstests
+
+- [ ] **V7 – Sicht- und Kompatibilitätsprüfung.** Mehrere Spielstände visuell prüfen. Atlas-Overrides und das Foliage-Begleitplugin des AtlasBuilders im Spiel testen. Auf Grafikkarten mit wenig VRAM bzw. maximaler Texturgröße unter 16.384 prüfen, ob die erwartete Einstellung greift und das Bild korrekt bleibt. Der Sprite-Override der ursprünglichen Testfassung ist bereits abgedeckt. [Implementierung][v7-code], [VRAM-Regeln][v7-policy]
+- [ ] **V9 – Ingame-A/B-Messung mit Script Extender 2.15.0.** Bei gleicher Szene und gleichen Abonnenten die Wirkung des APIShared-Schalters auf Allokationen, GC-Spitzen und Framezeiten messen. Die isolierte Kopiermessung vom 02.12.2026 und die Release-Läufe mit der früheren Fassung liegen bereits vor. [Versionsverhalten und Messung][v9-docs]
+- [ ] **V13 – manuelle Minimap-Sichtprüfung.** Aktualisierung und Klickverhalten bei Kamerabewegung, Rotation und Größen-/Zoomwechsel im Spiel ansehen. Der Tick-Durchsatz und das Fernhalten alter Puffer vom Upload sind bereits durch Lauf und Log belegt. [Implementierung][v13-code], [Vanilla-Audit][v13-audit]
 
 ## Anhang
 
@@ -304,3 +308,28 @@ Am 23.10.2026 entfernt. Letzter vollständiger Quellstand: Commit `a7978899f`, O
   - `NoesisProbe`/`NoesisSingleMip`: Liste der Texturen, die `NoesisTextureProvider.UpdateTextures` an Noesis übergibt (Format, Mips, nativer Zeiger). Ein Transpiler testete Mip-Anzahl 1 (D3D12-HUD-Hypothese). Der Extender hookt `GetTextureInfo`, nicht `UpdateTextures`, daher gab es keine Überlappung.
   - `NoesisRebindProbe`: `BitmapImage`-Quellen von `Image`/`ImageBrush` werden durch `TextureSource` um dieselbe Unity-Textur ersetzt (der Weg, der unter D3D12 rendert, wie die Minimap). Screenshots vorher/nachher; die Szene wird nicht zurückgesetzt.
 - **Nativer Zählerzugriff** (übernommen): Pfadmanager `base+0x60AD660`, `+0x78` fehlgeschlagene Routenrekonstruktionen, `+0x74` PCL-Neuaufbauten. Nur lesend und mit Prüfung der Imagegröße.
+
+[v1-code]: https://github.com/Serpens66/Stronghold-Crusader-DE-Mods/blob/906021c592d50fa63c10f0d32d8775efb9361c4e/BugfixesAndQoL/src/VanillaPerformance/RadarRebindOptimization.cs
+[v5-code]: https://github.com/Serpens66/Stronghold-Crusader-DE-Mods/blob/906021c592d50fa63c10f0d32d8775efb9361c4e/BugfixesAndQoL/src/VanillaPerformance/MeritDataLockOptimization.cs
+[achievement-code]: https://github.com/Serpens66/Stronghold-Crusader-DE-Mods/blob/906021c592d50fa63c10f0d32d8775efb9361c4e/BugfixesAndQoL/src/VanillaPerformance/AchievementDataOptimization.cs
+[merit-tests]: https://github.com/Serpens66/Stronghold-Crusader-DE-Mods/blob/906021c592d50fa63c10f0d32d8775efb9361c4e/BugfixesAndQoL/tests/MeritDiagnostics/Test-MeritDiagnostics.ps1
+[v7-code]: https://github.com/Serpens66/Stronghold-Crusader-DE-Mods/blob/906021c592d50fa63c10f0d32d8775efb9361c4e/BugfixesAndQoL/src/VanillaPerformance/SpriteSheetMergeOptimization.cs
+[v7-policy]: https://github.com/Serpens66/Stronghold-Crusader-DE-Mods/blob/906021c592d50fa63c10f0d32d8775efb9361c4e/BugfixesAndQoL/src/VanillaPerformance/SpriteSheetMergeMode.cs
+[v9-code]: https://github.com/SHCDE-APIShared/APIShared/blob/bd27ff142fb21d977c9fcf2df9e688ee8af69f9d/src/ScriptExtenderFixes/InterpolateEvent/InterpolateEventReuseRuntime.cs
+[v9-tests]: https://github.com/SHCDE-APIShared/APIShared/blob/bd27ff142fb21d977c9fcf2df9e688ee8af69f9d/tests/APISharedTests/InterpolateEventReuseTests.cs
+[v9-docs]: https://github.com/SHCDE-APIShared/APIShared/blob/bd27ff142fb21d977c9fcf2df9e688ee8af69f9d/docs/SCRIPT_EXTENDER_FIXES.md#interpolation-event-reuse
+[v13-code]: https://github.com/Serpens66/Stronghold-Crusader-DE-Mods/blob/906021c592d50fa63c10f0d32d8775efb9361c4e/BugfixesAndQoL/src/VanillaPerformance/MinimapRefreshThrottle.cs
+[v13-tests]: https://github.com/Serpens66/Stronghold-Crusader-DE-Mods/blob/906021c592d50fa63c10f0d32d8775efb9361c4e/BugfixesAndQoL/tests/ModOptions.Tests/RadarThrottleTests.cs
+[v13-audit]: https://github.com/Serpens66/Stronghold-Crusader-DE-Mods/blob/906021c592d50fa63c10f0d32d8775efb9361c4e/_inspect/CrusaderDE-Native-Baseline/sem/FBCB9319/knowledge/RADAR_PASS_F5A40.md
+[v14-code]: https://github.com/Serpens66/Stronghold-Crusader-DE-Mods/blob/906021c592d50fa63c10f0d32d8775efb9361c4e/BugfixesAndQoL/src/VanillaPerformance/TribeMemberLookupOptimization.cs
+[v14-tests]: https://github.com/Serpens66/Stronghold-Crusader-DE-Mods/blob/906021c592d50fa63c10f0d32d8775efb9361c4e/BugfixesAndQoL/tests/TribeMemberLookup.Tests/Program.cs
+[flood-code]: https://github.com/Serpens66/Stronghold-Crusader-DE-Mods/blob/906021c592d50fa63c10f0d32d8775efb9361c4e/Pathfinding/src/UnitCommands/Native/TribeFloodMembership.cs
+[flood-contract]: https://github.com/Serpens66/Stronghold-Crusader-DE-Mods/blob/906021c592d50fa63c10f0d32d8775efb9361c4e/Pathfinding/UpdateToNewDLL.md#one-pass-flood-member-check-2026-10-30-srcunitcommandsnativetribefloodmembershipcs
+[anchor-code]: https://github.com/Serpens66/Stronghold-Crusader-DE-Mods/blob/906021c592d50fa63c10f0d32d8775efb9361c4e/Pathfinding/src/Engine/AnchorRouting.cs#L1012-L1024
+[assassin-code]: https://github.com/Serpens66/Stronghold-Crusader-DE-Mods/blob/906021c592d50fa63c10f0d32d8775efb9361c4e/Pathfinding/src/Assassins/AssassinPathfindingRuntime.cs#L1208
+[assassin-contract]: https://github.com/Serpens66/Stronghold-Crusader-DE-Mods/blob/906021c592d50fa63c10f0d32d8775efb9361c4e/Pathfinding/UpdateToNewDLL.md#group-fields-of-assassin-group-moves-2026-11-03-initially-contract-0x01000002
+[assassin-tests]: https://github.com/Serpens66/Stronghold-Crusader-DE-Mods/blob/906021c592d50fa63c10f0d32d8775efb9361c4e/Pathfinding/tests/AssassinPathfinding.Tests/RuntimePublicationTests.cs
+[perffix-automation]: https://github.com/Serpens66/Stronghold-Crusader-DE-Mods/blob/906021c592d50fa63c10f0d32d8775efb9361c4e/Testmods/PerfProbe/src/PerfProbeAutomation.DevDiag.cs
+[direction-filter]: https://github.com/SHCDE-APIShared/APIShared/blob/bd27ff142fb21d977c9fcf2df9e688ee8af69f9d/src/Pathfinding/GateRoutes/Native/DirectionFilterAdapterEmitter.cs#L294
+[pathfinding-todo]: https://github.com/Serpens66/Stronghold-Crusader-DE-Mods/blob/906021c592d50fa63c10f0d32d8775efb9361c4e/Pathfinding/src/TODO.md#g6-assassinen--unabhängige-restanfragen-untersuchen
+[offline-pathfinding]: https://github.com/Serpens66/Stronghold-Crusader-DE-Mods/blob/906021c592d50fa63c10f0d32d8775efb9361c4e/Pathfinding/Findings/OfflineOptimization.md
