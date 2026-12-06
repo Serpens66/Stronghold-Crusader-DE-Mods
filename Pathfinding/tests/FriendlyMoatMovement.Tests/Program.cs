@@ -16,7 +16,7 @@ var names=new HashSet<string> {"nativeManualProbe","manualCommandContexts","Manu
     "RejectOrdinaryBuildingCursorPair",
     "NativeProbeManagerBytes","NativeProbeGridBytes","nativeProbeGrid","nativeProbeRectangle",
     "nativeProbeManagerBackup","nativeProbeGridBackup","nativeProbeRectangleBackup","nativeProbeMemoryHelperBackup",
-    "PushManualCommandContext","RestoreManualCommandContext","ProbeNativeManualPath",
+    "PushManualCommandContext","RestoreManualCommandContext","ProbeNativeManualPath","CanUseAssassinClimb","AssassinClimbingAllowed","AssassinCursorRuntime",
     "nativeProbeBatchDepth","nativeProbeBatchSnapshot","BeginNativeProbeBatch","EndNativeProbeBatch",
     "PrepareNativeManualGroup","IsNativeManualGroupFlood","CaptureTargetCommandContext",
     "moveEventObservers","moveEventDepths","targetCommandParents","targetEventObservers",
@@ -29,7 +29,7 @@ var ground=CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfi
 var region=CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfinding/src/UnitCommands/Attack/UnitCommandPathRuntime.RegionFallback.cs")), options);
 var recovery=CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfinding/src/UnitCommands/Runtime/ManualGroupAdmission.cs")), options);
 var admissionNames = new HashSet<string> { "BeginManualGroupAdmission", "EndManualGroupAdmission", "IsMixedManualGroup", "QueryManualGroupRegion",
-    "AddManualAdmissionMember", "ClassifyManualMoatMember", "FindManualMoatPlan", "QueryGroupRegionPreservingState", "QueryPreviewGroupRegion", "CapturePreviewFormationAdmission",
+    "AddManualAdmissionMember", "ClassifyManualMoatMember", "ClassifySpecialManualMember", "FindManualMoatPlan", "IsAdmittedAssassinClimber", "QueryGroupRegionPreservingState", "QueryPreviewGroupRegion", "CapturePreviewFormationAdmission",
     "FilterFormationMembers", "ApplyDefaultGroupDestination", "PrepareDefaultGroupDestinations", "TryRejectPreparedFormationWithoutSlots", "RejectPreparedMove", "manualAdmissionReady", "manualAdmissionPool", "manualAdmission", "manualAdmissionGeneration", "AdmitFormationMembers", "manualPlayerMove", "ManualPlayerMoveFrame" };
 names.Add("moveAdmissionParents");
 names.Add("queueDefersMove");

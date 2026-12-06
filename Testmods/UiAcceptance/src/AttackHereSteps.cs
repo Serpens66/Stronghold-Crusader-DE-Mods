@@ -24,7 +24,7 @@ namespace UiAcceptance
         private const int MoveMode = 1, ArmedMode = 5;
         private static readonly eChimps[] Types =
         {
-            eChimps.CHIMP_TYPE_SWORDSMAN, eChimps.CHIMP_TYPE_ARCHER, eChimps.CHIMP_TYPE_CATAPULT
+            eChimps.CHIMP_TYPE_SPEARMAN, eChimps.CHIMP_TYPE_ARCHER, eChimps.CHIMP_TYPE_CATAPULT
         };
         private static readonly int[] Units = new int[Types.Length];
         private static (int X, int Y) origin, structure, wall, ground;
@@ -44,6 +44,7 @@ namespace UiAcceptance
         {
             Runner.Register(FixtureStep, Fixture);
             Runner.Register("AttackHere.Matrix", Matrix);
+            Runner.Register("AttackHere.SelectionRecovery", SelectionRecovery);
             Runner.Register("AttackHere.RejectInjectedStop", RejectInjectedStop);
         }
 
@@ -136,15 +137,7 @@ namespace UiAcceptance
             bool classic = ConfigSettings.Settings_SH1RTSControls;
             for (int index = 0; index < Units.Length; index++)
             {
-                selected = Units[index];
-                if (!IsSelected())
-                {
-                    int selectAt = Volatile.Read(ref UiAcceptancePlugin.Ticks);
-                    Runner.Require(GamePlayerManagerAPI.Instance.SetSelectedChimps(new List<int> { selected }), "fixture selection refused");
-                    // PlayState can publish selection before the Extender replays the last mouse-up.
-                    yield return new Until("fixture selection gesture finished",
-                        () => Volatile.Read(ref UiAcceptancePlugin.Ticks) >= selectAt + 4 && IsSelected());
-                }
+                foreach (var wait in SelectUnit(Units[index])) yield return wait;
 
                 Arm();
                 ExpectMode(ArmedMode);
@@ -190,6 +183,50 @@ namespace UiAcceptance
                     () => SawOrder(TribeAICommand.UnitStop, tribe: tribe));
                 ExpectMode(fixedMode ? MoveMode : ArmedMode);
             }
+        }
+
+        private static IEnumerable<Wait> SelectUnit(int unitId)
+        {
+            selected = unitId;
+            if (IsSelected()) yield break;
+            int selectAt = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+            Runner.Require(GamePlayerManagerAPI.Instance.SetSelectedChimps(new List<int> { unitId }), "fixture selection refused");
+            // PlayState can publish selection before the Extender replays the last mouse-up.
+            yield return new Until("selection gesture finished for unit " + unitId,
+                () => Volatile.Read(ref UiAcceptancePlugin.Ticks) >= selectAt + 4 && IsSelected());
+        }
+
+        private static IEnumerable<Wait> SelectionRecovery(Step step)
+        {
+            bool arm = step.Arg(0) == "armed";
+            var view = MainViewModel.Instance;
+            int spearman = Units[0];
+            int otherUnit = Units[1];
+            Runner.Require(!view.Show_HUD_IngameMenu, "pause menu was already open");
+            foreach (var wait in SelectUnit(spearman)) yield return wait;
+
+            if (arm)
+            {
+                Arm();
+                ExpectMode(ArmedMode);
+            }
+            else ExpectMode(MoveMode);
+
+            // Exercise the same managed hotkey as Esc, without sending Windows input.
+            foreach (var wait in PressHotkey(Enums.KeyFunctions.OptionsMenu)) yield return wait;
+            yield return new Until("Escape opens the menu or clears the troop selection",
+                () => view.Show_HUD_IngameMenu || (LocalSelectionAPI.TryCapture(owner, out var selection) && selection.Count == 0));
+            bool openedMenu = view.Show_HUD_IngameMenu;
+            AcceptLog.Info($"ATTACK_HERE_ESCAPE armed={arm} menu={openedMenu} spearmanSelected={IsSelected()}");
+            if (openedMenu)
+            {
+                foreach (var wait in PressHotkey(Enums.KeyFunctions.OptionsMenu)) yield return wait;
+                yield return new Until("Escape closes the menu", () => !view.Show_HUD_IngameMenu);
+            }
+
+            foreach (var wait in SelectUnit(otherUnit)) yield return wait;
+            int startTick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+            yield return new Until("simulation advances after selection", () => Volatile.Read(ref UiAcceptancePlugin.Ticks) >= startTick + 10);
         }
 
         private static IEnumerable<Wait> CheckToggle(int tribe, bool injectStop)

@@ -9,6 +9,10 @@ namespace Pathfinding.UnitCommands
     internal sealed unsafe partial class FormationRuntime
     {
         bool IFormationCommandHandler.IsDispatching => IsDispatching;
+        bool IFormationCommandHandler.HasPendingFormation(TribeIssueOrderMoveHereEventArgs args)
+        {
+            lock (stateSync) return Enabled && pendingCommand?.Matches(args) == true && !pendingCommand.NativeDispatchObserved;
+        }
         bool IFormationCommandHandler.HasPreparedFormation(TribeIssueOrderMoveHereEventArgs args)
         {
             lock (stateSync) return Enabled && activeCommand != null && activeCommand.Matches(args);

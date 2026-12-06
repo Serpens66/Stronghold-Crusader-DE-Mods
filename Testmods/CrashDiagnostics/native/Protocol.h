@@ -98,6 +98,10 @@ inline uint64_t QpcNow() { LARGE_INTEGER t; QueryPerformanceCounter(&t); return 
 #else
 #define CD_API extern "C" __declspec(dllimport)
 #endif
+
+CD_API uint32_t WINAPI CD_StartMonoMemory(const wchar_t* path, const wchar_t* nonce);
+CD_API void WINAPI CD_ObserveMonoMemory(int64_t heap, int gc);
+CD_API void WINAPI CD_StopMonoMemory();
 CD_API uint32_t WINAPI CD_GetAbiVersion();
 CD_API uint32_t WINAPI CD_Initialize(const wchar_t*, const wchar_t*, const wchar_t*, const wchar_t*, const wchar_t*);
 CD_API uint32_t WINAPI CD_RegisterImage(uint64_t, uint64_t, const char*, const char*);

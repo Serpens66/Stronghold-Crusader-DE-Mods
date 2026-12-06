@@ -2,6 +2,8 @@ package main
 
 import (
 	"archive/zip"
+	"io"
+	"math/rand"
 	"os"
 	"path/filepath"
 	"strings"
@@ -9,12 +11,25 @@ import (
 	"time"
 )
 
-func TestLogSnapshotYieldsBudgetToCrashDump(t *testing.T) {
+func TestCrashZipKeepsTextAlongsideAFullSizeDump(t *testing.T) {
 	root := t.TempDir()
 	path := filepath.Join(root, "Diagnose.zip")
+	dump := filepath.Join(root, "crash.dmp")
+	file, err := os.Create(dump)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Incompressible data must also fit without evicting the textual evidence.
+	_, copyErr := io.CopyN(file, rand.New(rand.NewSource(42)), 24*mib)
+	if err := file.Close(); err != nil || copyErr != nil {
+		t.Fatalf("dump fixture: %v %v", err, copyErr)
+	}
 	notes, err := zipEvidence(path, []attachment{
-		{name: "windows/crash.dmp", max: 7 * mib, snapshot: make([]byte, 7*mib)},
+		{path: dump, name: "windows/crash.dmp", max: 24 * mib},
+		{name: "windows/excess.dmp", max: mib, snapshot: []byte{1}},
 		{name: "windows/LogOutput-tail.log", max: 2 * mib, tail: true, snapshot: make([]byte, 2*mib)},
+		{name: "windows/Player-1.log", max: 2 * mib, tail: true, snapshot: make([]byte, 2*mib)},
+		{name: "linux-oomd.txt", max: 1024, snapshot: []byte("process group killed")},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -28,8 +43,60 @@ func TestLogSnapshotYieldsBudgetToCrashDump(t *testing.T) {
 	for _, file := range archive.File {
 		sizes[file.Name] = file.UncompressedSize64
 	}
-	if sizes["windows/crash.dmp"] != 7*mib || sizes["windows/LogOutput-tail.log"] != mib || len(notes) != 1 {
-		t.Fatalf("the log consumed part of the dump's budget: %v, %v", sizes, notes)
+	if sizes["windows/crash.dmp"] != 24*mib || sizes["windows/LogOutput-tail.log"] != 2*mib ||
+		sizes["windows/Player-1.log"] != 2*mib || sizes["linux-oomd.txt"] == 0 ||
+		sizes["windows/excess.dmp"] != 0 || len(notes) != 1 || !strings.Contains(notes[0], "windows/excess.dmp") {
+		t.Fatalf("crash archive did not respect independent evidence quotas: %v, %v", sizes, notes)
+	}
+}
+
+func TestRecoveryFindsCrashEvidenceBeforeFirstPeriodicCheckpoint(t *testing.T) {
+	root := t.TempDir()
+	now := time.Now().UTC()
+	dir, err := nextRunDirectory(root, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, err := os.Create(filepath.Join(dir, "memory.journal"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := file.Truncate(coreBudget); err != nil {
+		file.Close()
+		t.Fatal(err)
+	}
+	if err := file.Close(); err != nil {
+		t.Fatal(err)
+	}
+	run := observation{SchemaVersion: 2, RunID: strings.Repeat("a", 32), PID: 100,
+		GameDir: filepath.Join(root, "game"), StartedUTC: now, ObservedUTC: now, State: "process-running"}
+	if err := writeJSON(filepath.Join(dir, "linux-observation.json"), run); err != nil {
+		t.Fatal(err)
+	}
+	recovered, err := recoverInterruptedWith(root, func(savedDir string, saved *observation) []attachment {
+		if savedDir != dir || saved.RunID != run.RunID || saved.GameDir != run.GameDir || saved.State != "launcher-interrupted" {
+			t.Fatalf("the recovery lost the original run identity: %s %+v", savedDir, saved)
+		}
+		return []attachment{
+			{name: "windows/Player-1.log", max: 1024, snapshot: []byte("late crash")},
+		}
+	})
+	if err != nil || recovered != dir {
+		t.Fatalf("failed to restore the early run: %s %v", recovered, err)
+	}
+	archive, err := zip.OpenReader(filepath.Join(dir, "Diagnose.zip"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer archive.Close()
+	log, err := archive.Open("windows/Player-1.log")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer log.Close()
+	payload, err := io.ReadAll(log)
+	if err != nil || string(payload) != "late crash" {
+		t.Fatalf("recovered crash evidence is incorrect: %q, %v", payload, err)
 	}
 }
 

@@ -4,6 +4,8 @@ import (
 	"archive/zip"
 	"bufio"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -19,7 +21,50 @@ import (
 	"time"
 )
 
-const launcherTitle = "Stronghold Crusader mit Diagnose starten"
+const launcherTitle = "Stronghold Crusader mit Diagnose starten " + diagnosticVersion
+
+func removeLegacyStarter() error {
+	self, err := os.Executable()
+	if err != nil {
+		return nil
+	}
+	for _, name := range []string{"Stronghold Crusader mit Diagnose starten", "Stronghold Crusader mit Diagnose starten 0.1.5"} {
+		if err := removeKnownStarter(filepath.Join(filepath.Dir(self), name)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func removeKnownStarter(path string) error {
+	info, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) || err == nil && (!info.Mode().IsRegular() || info.Size() > 12*mib) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	hash := sha256.New()
+	_, copyErr := io.Copy(hash, io.LimitReader(file, 12*mib))
+	closeErr := file.Close()
+	if err := errors.Join(copyErr, closeErr); err != nil {
+		return err
+	}
+	switch hex.EncodeToString(hash.Sum(nil)) {
+	case "4448bbe814bb1a7ae3dc6736d62f6fb64ef3cbd65eb72fe87297ef86773da68d",
+		"0aa6762c73783eba37948c478cf618c5ca2bd60a08af26dde43e29bfe8bdc5be",
+		"7ae9e8e7b649760e9eabb6e7b06213287a2cd8bca41b3596345c11b71d1a9bfa":
+		latest, err := os.Lstat(path)
+		if err == nil && os.SameFile(info, latest) {
+			return os.Remove(path)
+		}
+	}
+	return nil
+}
 
 type installation struct {
 	game, prefix, steamRoot string
@@ -199,6 +244,7 @@ func freshAttachments(home string, install installation, since, observedUntil, c
 		proton = append(proton, filepath.Join(dir, "steam-"+appID+".log"))
 	}
 	seen := make(map[string]bool)
+	crashTimes := make(map[string]time.Time)
 	add := func(path, name string, limit int64, tail bool, until time.Time) {
 		if path == "" || seen[path] || len(files) >= 200 {
 			return
@@ -207,6 +253,9 @@ func freshAttachments(home string, install installation, since, observedUntil, c
 		if err == nil && info.Mode().IsRegular() && !info.ModTime().Before(since) && !info.ModTime().After(until) {
 			seen[path] = true
 			files = append(files, attachment{path: path, name: name, max: limit, tail: tail})
+			if strings.HasSuffix(name, ".dmp") {
+				crashTimes[name] = info.ModTime()
+			}
 		}
 	}
 	for i, file := range proton {
@@ -234,7 +283,7 @@ func freshAttachments(home string, install installation, since, observedUntil, c
 		}
 		profile := filepath.Join(install.prefix, "drive_c", "users", user.Name(), "AppData")
 		player := filepath.Join(profile, "LocalLow", "Firefly Studios", "Stronghold Crusader Definitive Edition", "Player.log")
-		add(player, fmt.Sprintf("windows/Player-%d.log", i+1), 12*mib, true, observedUntil)
+		add(player, fmt.Sprintf("windows/Player-%d.log", i+1), 2*mib, true, crashFilesUntil)
 		crashes := filepath.Join(profile, "Local", "Temp", "Firefly Studios", "Stronghold Crusader Definitive Edition", "Crashes")
 		dirs, _ := os.ReadDir(crashes)
 		for j, dir := range dirs {
@@ -246,7 +295,17 @@ func freshAttachments(home string, install installation, since, observedUntil, c
 			}
 		}
 	}
+	// Startup dumps can share the crashing process's Windows PID. Use the
+	// available dump budget for the newest files before older first-chance faults.
+	slices.SortStableFunc(files, func(a, b attachment) int { return crashTimes[b.name].Compare(crashTimes[a.name]) })
 	return files
+}
+
+func journalBoot(run observation) string {
+	if run.BootID == "" {
+		return "--boot"
+	}
+	return "--boot=" + run.BootID
 }
 
 func collectCoreMetadata(dir string, run observation) bool {
@@ -255,13 +314,17 @@ func collectCoreMetadata(dir string, run observation) bool {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 	defer cancel()
-	bootID, err := os.ReadFile("/proc/sys/kernel/random/boot_id")
-	if err != nil {
-		return false
+	bootID := run.BootID
+	if bootID == "" {
+		data, err := readSmall("/proc/sys/kernel/random/boot_id", 128)
+		if err != nil {
+			return false
+		}
+		bootID = strings.TrimSpace(string(data))
 	}
 	cmd := exec.CommandContext(ctx, "coredumpctl", "--no-pager", "--since=@"+strconv.FormatInt(run.StartedUTC.Unix(), 10),
 		"--until=@"+strconv.FormatInt(run.ObservedUTC.Unix()+5, 10), "info", strconv.Itoa(run.PID),
-		"_BOOT_ID="+strings.ReplaceAll(strings.TrimSpace(string(bootID)), "-", ""),
+		"_BOOT_ID="+strings.ReplaceAll(bootID, "-", ""),
 		"COREDUMP_UID="+strconv.Itoa(os.Getuid()))
 	cmd.Env = append(os.Environ(), "LC_ALL=C")
 	pipe, err := cmd.StdoutPipe()
@@ -284,7 +347,7 @@ func collectKernelMessages(dir string, run observation) bool {
 	match := regexp.MustCompile(pattern)
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "journalctl", "--no-pager", "--boot", "--dmesg",
+	cmd := exec.CommandContext(ctx, "journalctl", "--no-pager", journalBoot(run), "--dmesg",
 		"--since=@"+strconv.FormatInt(run.StartedUTC.Unix(), 10),
 		"--until=@"+strconv.FormatInt(run.ObservedUTC.Unix()+1, 10),
 		"--grep="+pattern, "--reverse", "--lines=256")
@@ -321,26 +384,49 @@ func collectKernelMessages(dir string, run observation) bool {
 	return os.WriteFile(filepath.Join(dir, "linux-kernel.txt"), []byte(matched.String()), 0600) == nil
 }
 
+func oomdKillPattern(group string) string {
+	if !strings.HasPrefix(group, "/") || filepath.Clean(group) != group {
+		return ""
+	}
+	var paths []string
+	for ; group != "/" && filepath.Base(group) != "user.slice"; group = filepath.Dir(group) {
+		paths = append(paths, regexp.QuoteMeta(group))
+	}
+	if len(paths) == 0 {
+		return ""
+	}
+	return "(^|[[:space:]])Killed[[:space:]]+(" + strings.Join(paths, "|") + ")([[:space:]]|$)"
+}
+
 func collectOOMMessages(dir string, run observation) bool {
-	if run.Scope == "" {
+	group := run.ControlGroup
+	if group == "" {
+		group = run.Scope
+	}
+	pattern := oomdKillPattern(group)
+	if pattern == "" {
 		return false
+	}
+	match := regexp.MustCompile(pattern)
+	since := run.ObservedUTC.Add(-20 * time.Second)
+	if since.Before(run.StartedUTC) {
+		since = run.StartedUTC
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "journalctl", "--no-pager", "--boot", "--unit=systemd-oomd.service",
-		"--since=@"+strconv.FormatInt(run.StartedUTC.Unix(), 10),
+	cmd := exec.CommandContext(ctx, "journalctl", "--no-pager", journalBoot(run), "--unit=systemd-oomd.service",
+		"--since=@"+strconv.FormatInt(since.Unix(), 10),
 		"--until=@"+strconv.FormatInt(run.ObservedUTC.Add(5*time.Second).Unix(), 10),
-		"--grep="+regexp.QuoteMeta(filepath.Base(run.Scope)), "--lines=512")
+		"--grep="+pattern, "--lines=512")
 	pipe, err := cmd.StdoutPipe()
 	if err != nil || cmd.Start() != nil {
 		return false
 	}
 	var matched strings.Builder
 	scanner := bufio.NewScanner(io.LimitReader(pipe, 512*1024))
-	scope := filepath.Base(run.Scope)
 	for scanner.Scan() {
 		line := scanner.Text()
-		if strings.Contains(line, scope) && matched.Len()+len(line)+1 <= 128*1024 {
+		if match.MatchString(line) && matched.Len()+len(line)+1 <= 128*1024 {
 			matched.WriteString(line)
 			matched.WriteByte('\n')
 		}
@@ -351,7 +437,88 @@ func collectOOMMessages(dir string, run observation) bool {
 		os.WriteFile(filepath.Join(dir, "linux-oomd.txt"), []byte(matched.String()), 0600) == nil
 }
 
-func capture(home, dir string, install installation, run observation, processLog string, journal *memoryJournal, gameLog *gameLogEvidence, traceBefore memoryTraceStart) error {
+func collectSystemEvidence(dir string, run *observation) []attachment {
+	var files []attachment
+	for _, source := range []struct {
+		name, missing string
+		max           int64
+		collect       func(string, observation) bool
+	}{
+		{"linux-crash.txt", "Kein lesbarer Linux-Coredump-Datensatz fuer diesen PID und Zeitraum.", 256 * 1024, collectCoreMetadata},
+		{"linux-kernel.txt", "Keine lesbare passende Kernelmeldung.", 256 * 1024, collectKernelMessages},
+		{"linux-oomd.txt", "Keine lesbare passende systemd-oomd-Meldung; fehlende Journalrechte oder Treffer sind moeglich.", 128 * 1024, collectOOMMessages},
+	} {
+		path := filepath.Join(dir, source.name)
+		if existsRegular(path) || source.collect(dir, *run) {
+			files = append(files, attachment{path: path, name: source.name, max: source.max})
+		} else {
+			run.Notes = append(run.Notes, source.missing)
+		}
+	}
+	if len(files) == 0 && !run.ManagedShutdown {
+		run.Notes = append(run.Notes, "Keine Belege fuer die Ursache des Linux-Prozessendes gefunden.")
+	}
+	return files
+}
+
+func savedGameLog(dir string) []attachment {
+	path := filepath.Join(dir, savedBepInExTail)
+	if !existsRegular(path) {
+		return nil
+	}
+	return []attachment{{path: path, name: "windows/LogOutput-tail.log", max: 2 * mib, tail: true}}
+}
+
+func captureCrashAttachments(home, dir string, install installation, run *observation, session string) []attachment {
+	files := savedGameLog(dir)
+	if install.game == "" {
+		run.Notes = append(run.Notes, "Steam-Bibliothek des Laufs nicht mehr eindeutig verfuegbar. Nur gesicherte Dateien uebernommen.")
+		return files
+	}
+	deadline := run.ObservedUTC.Add(crashFileWindow)
+	until := minTime(time.Now().UTC(), deadline)
+	found := freshAttachments(home, install, run.StartedUTC, until, until, run.WindowsPID, session, run.ProtonLog)
+	if !slices.ContainsFunc(found, func(file attachment) bool { return strings.HasPrefix(file.name, "linux/proton-") }) {
+		run.Notes = append(run.Notes, "Kein Proton-Log fuer diesen Lauf vorhanden.")
+	}
+	if run.WindowsPID == 0 {
+		run.Notes = append(run.Notes, "Windows-PID fehlt. Extender-Crashdateien konnten nicht zugeordnet werden.")
+	}
+	if !slices.ContainsFunc(found, func(file attachment) bool { return strings.HasPrefix(file.name, "windows/Player-") }) {
+		run.Notes = append(run.Notes, "Kein passendes Unity-Spielprotokoll fuer diesen Lauf gefunden.")
+	}
+	return append(files, found...)
+}
+
+const crashFileWindow = 10 * time.Second
+
+func recoveredCrashAttachments(home string, installs []installation, dir string, run *observation) []attachment {
+	if pid := checkpointWindowsPID(dir, run.RunID); pid > 0 {
+		run.WindowsPID = pid
+	}
+	var install installation
+	for _, candidate := range installs {
+		if candidate.game == run.GameDir {
+			install = candidate
+			break
+		}
+	}
+	if run.State != "process-ended" {
+		boot, _ := readSmall("/proc/sys/kernel/random/boot_id", 128)
+		if run.BootID != "" && run.BootID == strings.TrimSpace(string(boot)) {
+			state, start, err := procStatus(run.PID)
+			if err == nil && !processEnded(run.ProcessStartTicks, start, state, false) {
+				return savedGameLog(dir)
+			}
+		}
+	}
+	// If the starter vanished too, the last observation is the only timestamp.
+	// Search a short window around it without making up an exit time or signal.
+	time.Sleep(time.Until(run.ObservedUTC.Add(crashFileWindow)))
+	return append(collectSystemEvidence(dir, run), captureCrashAttachments(home, dir, install, run, "")...)
+}
+
+func capture(home, dir string, install installation, run observation, processLog string, journal *memoryJournal, gameLog *gameLogEvidence) error {
 	session, windowsPID := findSession(filepath.Join(install.game, "BepInEx", "CrashDiagnostics"), run.StartedUTC, run.ObservedUTC)
 	run.Session = filepath.Base(session)
 	if session == "" {
@@ -372,69 +539,22 @@ func capture(home, dir string, install installation, run observation, processLog
 		}
 	}
 	files := []attachment{{path: filepath.Join(dir, "linux-observation.json"), name: "linux-observation.json", max: 64 * 1024}}
-	memoryTrace := filepath.Join(install.game, "BepInEx", "CrashDiagnostics.Memory.csv")
-	trace := captureMemoryTrace(memoryTrace, traceBefore, windowsPID, run)
-	if len(trace) == 0 && existsRegular(memoryTrace) {
-		run.Notes = append(run.Notes, "Mono-/Unity-Speicherdatei konnte diesem Lauf nicht sicher zugeordnet werden.")
+	run.Notes = append(run.Notes, checkpointManaged(dir, filepath.Join(install.game, "BepInEx"), run.RunID)...)
+	if pid := checkpointWindowsPID(dir, run.RunID); pid > 0 {
+		windowsPID = pid
 	}
-	if run.State == "process-ended" {
-		hasCore := collectCoreMetadata(dir, run)
-		hasKernel := collectKernelMessages(dir, run)
-		hasOOM := collectOOMMessages(dir, run)
-		if hasCore {
-			files = append(files, attachment{path: filepath.Join(dir, "linux-crash.txt"), name: "linux-crash.txt", max: 256 * 1024})
-		} else {
-			run.Notes = append(run.Notes, "Kein lesbarer Linux-Coredump-Datensatz fuer diesen PID und Zeitraum.")
-		}
-		if hasKernel {
-			files = append(files, attachment{path: filepath.Join(dir, "linux-kernel.txt"), name: "linux-kernel.txt", max: 256 * 1024})
-		}
-		if hasOOM {
-			files = append(files, attachment{path: filepath.Join(dir, "linux-oomd.txt"), name: "linux-oomd.txt", max: 128 * 1024})
-		} else {
-			run.Notes = append(run.Notes, "Keine lesbare passende systemd-oomd-Meldung; fehlende Journalrechte oder Treffer sind moeglich.")
-		}
-		if !hasCore && !hasKernel && !hasOOM && !run.ManagedShutdown {
-			run.Notes = append(run.Notes, "Keine Belege fuer die Ursache des Linux-Prozessendes gefunden.")
-		}
-	}
-	crashFilesUntil := run.ObservedUTC
-	if run.State == "process-ended" {
-		// An independent crash handler can finish after the game process exits.
-		crashFilesUntil = minTime(time.Now().UTC(), run.ObservedUTC.Add(10*time.Second))
+	run.WindowsPID, run.ProtonLog = windowsPID, processLog
+	if err := checkpointGameLog(dir, gameLog); err != nil {
+		run.Notes = append(run.Notes, "BepInEx-Logauszug konnte nicht gesichert werden: "+err.Error())
 	}
 	var all []attachment
-	if run.State != "process-running" && freeBytes(dir) >= optionalFree {
-		all = freshAttachments(home, install, run.StartedUTC, run.ObservedUTC, crashFilesUntil, windowsPID, session, processLog)
-		if gameLog != nil && gameLog.sawHeader {
-			logTail := gameLog.tail()
-			if len(logTail) == 0 {
-				run.Notes = append(run.Notes, "BepInEx-Logauszug konnte dem beobachteten Start nicht sicher zugeordnet werden.")
-			} else {
-				all = append(all, attachment{name: "windows/LogOutput-tail.log", max: 2 * mib, tail: true, snapshot: logTail})
-			}
-		}
-		slices.SortStableFunc(all, func(a, b attachment) int {
-			priority := func(name string) int {
-				if strings.HasSuffix(name, ".dmp") || strings.HasSuffix(name, "error.log") ||
-					strings.Contains(name, "/extender/") || strings.HasSuffix(name, "/report.txt") {
-					return 0
-				}
-				if name == "windows/LogOutput-tail.log" {
-					return 1
-				}
-				if strings.HasPrefix(name, "linux/proton-") {
-					return 2
-				}
-				return 3
-			}
-			return priority(a.name) - priority(b.name)
-		})
+	if run.State == "process-ended" {
+		files = append(files, collectSystemEvidence(dir, &run)...)
+		all = captureCrashAttachments(home, dir, install, &run, session)
 	} else if run.State != "process-running" {
-		run.Notes = append(run.Notes, "Optionale Anhaenge wegen wenig freiem Plattenplatz ausgelassen.")
-	}
-	if run.State != "process-running" && !slices.ContainsFunc(all, func(file attachment) bool { return strings.HasPrefix(file.name, "linux/proton-") }) {
-		run.Notes = append(run.Notes, "Kein Proton-Log fuer diesen Lauf vorhanden.")
+		all = captureCrashAttachments(home, dir, install, &run, session)
+	} else {
+		all = savedGameLog(dir)
 	}
 	if err := writeJSON(files[0].path, run); err != nil {
 		return err
@@ -451,11 +571,11 @@ func capture(home, dir string, install installation, run observation, processLog
 			}
 		}
 	}
-	limit := int64(32 * mib)
+	limit := int64(finalArchiveLimit)
 	if run.State == "process-running" {
 		limit = 16 * mib
 	}
-	if freeBytes(dir) < uint64(minimumFree)+8*mib {
+	if freeBytes(dir) < uint64(minimumFree)+uint64(limit) {
 		return errors.New("Zu wenig freier Plattenplatz fuer das ZIP. Die Kerndaten liegen im Diagnoseordner.")
 	}
 	_, err := zipEvidenceBounded(filepath.Join(dir, name), append(files, all...), limit, func(archive *zip.Writer) error {
@@ -467,16 +587,7 @@ func capture(home, dir string, install installation, run observation, processLog
 				return err
 			}
 		}
-		if len(trace) != 0 {
-			entry, err := archive.Create("windows/Speicher-Mono-Unity.csv")
-			if err != nil {
-				return err
-			}
-			if _, err := entry.Write(trace); err != nil {
-				return err
-			}
-		}
-		return nil
+		return zipManaged(archive, dir, run)
 	})
 	return err
 }
@@ -488,12 +599,7 @@ func minTime(a, b time.Time) time.Time {
 	return b
 }
 
-type gameEvidenceStart struct {
-	log   logStart
-	trace memoryTraceStart
-}
-
-func observe(home, dir string, installs []installation, run observation, journal *memoryJournal, starts map[string]gameEvidenceStart) error {
+func observe(home, dir string, installs []installation, run observation, journal *memoryJournal, starts map[string]logStart) error {
 	deadline := time.Now().Add(3 * time.Minute)
 	var game process
 	for time.Now().Before(deadline) {
@@ -522,19 +628,29 @@ func observe(home, dir string, installs []installation, run observation, journal
 	}
 	run.State, run.PID, run.ProcessStartTicks = "process-running", game.PID, game.Start
 	run.ObservedUTC = time.Now().UTC()
-	run.Scope = steamScope(game.PID)
+	run.GameDir = install.game
+	run.ControlGroup = processControlGroup(game.PID)
+	run.Scope = steamScope(run.ControlGroup)
 	if bootID, err := readSmall("/proc/sys/kernel/random/boot_id", 128); err == nil {
 		run.BootID = strings.TrimSpace(string(bootID))
 	}
 	processLog := processProtonLog(game)
-	baseline := starts[install.game]
-	gameLog := &gameLogEvidence{path: filepath.Join(install.game, "BepInEx", "LogOutput.log"), store: journal.file, start: baseline.log}
+	run.ProtonLog = processLog
+	bepinex := filepath.Join(install.game, "BepInEx")
+	start, prepared := starts[install.game]
+	if !prepared {
+		run.Notes = append(run.Notes, "Steam hat eine andere Installation gestartet. Die gestartete Kopie des Spiels wurde nicht fuer die Diagnose eingerichtet.")
+		go notifyDiagnostic("Steam hat eine andere Spielinstallation gestartet. Bitte das Modpack in der von Steam verwendeten Kopie prüfen.")
+	}
+	gameLog := &gameLogEvidence{path: filepath.Join(bepinex, "LogOutput.log"), store: journal.file, start: start, frozen: !prepared}
 	if err := journal.writeStatus(dir, run); err != nil {
 		return err
 	}
 	request := filepath.Join(dir, ".snapshot-request")
-	var nextSample, nextDetailed time.Time
+	var nextSample, nextDetailed, nextCheckpoint time.Time
 	var helpers map[int]memberMemory
+	warned := !prepared
+	checkpointReported := false
 	for {
 		state, start, err := procStatus(game.PID)
 		if processEnded(game.Start, start, state, errors.Is(err, os.ErrNotExist)) {
@@ -542,19 +658,24 @@ func observe(home, dir string, installs []installation, run observation, journal
 			if err := journal.writeStatus(dir, run); err != nil {
 				return err
 			}
-			time.Sleep(3 * time.Second) // Give Wine-side collectors time to flush.
-			return capture(home, dir, install, run, processLog, journal, gameLog, baseline.trace)
+			// Unity's separate crash handler may finish writing after Wine's
+			// game process ends. Collect across the whole advertised window.
+			time.Sleep(time.Until(run.ObservedUTC.Add(crashFileWindow)))
+			return capture(home, dir, install, run, processLog, journal, gameLog)
 		}
 		if err != nil {
 			run.State, run.ObservedUTC = "process-observation-lost", time.Now().UTC()
 			_ = journal.writeStatus(dir, run)
 			run.Notes = append(run.Notes, fmt.Sprintf("Spielprozess ist nicht mehr beobachtbar: %v", err))
-			return capture(home, dir, install, run, processLog, journal, gameLog, baseline.trace)
+			return capture(home, dir, install, run, processLog, journal, gameLog)
 		}
 		now := time.Now()
 		if !now.Before(nextSample) {
 			if run.Scope == "" {
-				run.Scope = steamScope(game.PID)
+				if current := processControlGroup(game.PID); current != "" {
+					run.ControlGroup = current
+					run.Scope = steamScope(current)
+				}
 			}
 			detailed := !now.Before(nextDetailed)
 			sample := sampleMemory(game, run.Scope, detailed, &helpers)
@@ -579,9 +700,34 @@ func observe(home, dir string, installs []installation, run observation, journal
 				gameLog.read()
 			}
 		}
+		if !now.Before(nextCheckpoint) {
+			_ = checkpointManaged(dir, bepinex, run.RunID)
+			if pid := checkpointWindowsPID(dir, run.RunID); pid > 0 {
+				run.WindowsPID = pid
+			} else if run.WindowsPID == 0 {
+				run.WindowsPID = gameLog.windowsPID
+			}
+			if err := checkpointGameLog(dir, gameLog); err != nil && !checkpointReported {
+				run.Notes = append(run.Notes, "BepInEx-Logauszug konnte nicht gesichert werden: "+err.Error())
+				checkpointReported = true
+			}
+			run.ObservedUTC = now.UTC()
+			run.Role, run.LatestDiagnostic, run.LogEvidenceOmitted = gameLog.role, gameLog.phase, gameLog.omitted
+			run.ManagedShutdown = gameLog.managedShutdown
+			if err := checkpointRecovery(dir, run, journal, gameLog); err != nil && !checkpointReported {
+				run.Notes = append(run.Notes, "Zwischenstand konnte nicht gesichert werden: "+err.Error())
+				checkpointReported = true
+			}
+			nextCheckpoint = now.Add(5 * time.Second)
+			if !warned && now.Sub(run.StartedUTC) >= 60*time.Second &&
+				!existsRegular(filepath.Join(dir, "CrashDiagnostics.Events.log")) {
+				warned = true
+				go notifyDiagnostic("Die Diagnose-DLL hat den Start nicht bestätigt. Bitte Spiel beenden, Modpack prüfen und den Starter erneut öffnen.")
+			}
+		}
 		if os.Remove(request) == nil {
 			run.ObservedUTC = time.Now().UTC()
-			if err := capture(home, dir, install, run, processLog, journal, gameLog, baseline.trace); err != nil {
+			if err := capture(home, dir, install, run, processLog, journal, gameLog); err != nil {
 				_ = os.WriteFile(filepath.Join(dir, "Aufnahmefehler.txt"), []byte(err.Error()+"\n"), 0600)
 			}
 		}
@@ -627,6 +773,22 @@ func launch() error {
 	if len(installs) == 0 {
 		return errors.New("Steam-Installation von Stronghold Crusader Definitive Edition wurde nicht gefunden.")
 	}
+	if freeBytes(root) < minimumFree+finalArchiveLimit {
+		return errors.New("Zu wenig freier Plattenplatz fuer das Diagnose-ZIP. Vorhandene Aufnahmen bleiben erhalten.")
+	}
+	bepinexCandidates := make([]string, 0, len(installs))
+	for _, install := range installs {
+		bepinexCandidates = append(bepinexCandidates, filepath.Join(install.game, "BepInEx"))
+	}
+	recovered, err := recoverInterruptedWith(root, func(dir string, run *observation) []attachment {
+		return recoveredCrashAttachments(home, installs, dir, run)
+	}, bepinexCandidates...)
+	if err != nil {
+		return err
+	}
+	if recovered != "" {
+		return openTarget(recovered)
+	}
 	running, err := gameProcesses(installs)
 	if err != nil {
 		return err
@@ -634,9 +796,13 @@ func launch() error {
 	if len(running) != 0 {
 		return errors.New("Das Spiel laeuft bereits. Bitte normal beenden und danach die Diagnosedatei erneut oeffnen.")
 	}
-	run := observation{SchemaVersion: 1, StartedUTC: time.Now().UTC(), State: "steam-start-requested"}
+	runID, err := newRunID()
+	if err != nil {
+		return err
+	}
+	run := observation{SchemaVersion: 2, RunID: runID, StartedUTC: time.Now().UTC(), State: "steam-start-requested"}
 	run.ObservedUTC = run.StartedUTC
-	if freeBytes(root) < minimumFree+coreBudget {
+	if freeBytes(root) < minimumFree+coreBudget+8*mib+finalArchiveLimit {
 		return errors.New("Zu wenig freier Speicherplatz fuer die Diagnose. Das Spiel wurde nicht gestartet.")
 	}
 	dir, err := nextRunDirectory(root, run.StartedUTC)
@@ -664,12 +830,44 @@ func launch() error {
 	if err := journal.writeStatus(dir, run); err != nil {
 		return err
 	}
-	starts := make(map[string]gameEvidenceStart)
+	starts := make(map[string]logStart)
+	var prepErrors []error
 	for _, install := range installs {
-		starts[install.game] = gameEvidenceStart{
-			rememberLog(filepath.Join(install.game, "BepInEx", "LogOutput.log")),
-			rememberMemoryTrace(filepath.Join(install.game, "BepInEx", "CrashDiagnostics.Memory.csv")),
+		bepinex := filepath.Join(install.game, "BepInEx")
+		if !existsRegular(filepath.Join(bepinex, "core", "BepInEx.dll")) {
+			continue
 		}
+		if freeBytes(bepinex) < minimumFree+16*mib {
+			prepErrors = append(prepErrors, fmt.Errorf("%s: zu wenig freier Plattenplatz fuer den Diagnosemod", install.game))
+			continue
+		}
+		if err := installDiagnostic(install.game); err != nil {
+			prepErrors = append(prepErrors, fmt.Errorf("%s: %w", install.game, err))
+			continue
+		}
+		starts[install.game] = rememberLog(filepath.Join(bepinex, "LogOutput.log"))
+	}
+	if len(starts) == 0 {
+		if err := errors.Join(prepErrors...); err != nil {
+			return err
+		}
+		return errors.New("Das installierte Modpack wurde nicht gefunden. Bitte zuerst SerpsMods einrichten und danach den Diagnose-Starter erneut öffnen.")
+	}
+	if err := removeLegacyStarter(); err != nil {
+		run.Notes = append(run.Notes, "Der alte Starter neben dieser Datei konnte nicht entfernt werden: "+err.Error())
+	}
+	run.StartedUTC = time.Now().UTC()
+	for game := range starts {
+		bepinex := filepath.Join(game, "BepInEx")
+		if err := writeDiagnosticRequest(bepinex, run.RunID, run.StartedUTC); err != nil {
+			prepErrors = append(prepErrors, fmt.Errorf("%s: %w", game, err))
+			delete(starts, game)
+			continue
+		}
+		defer os.Remove(filepath.Join(bepinex, requestFile))
+	}
+	if len(starts) == 0 {
+		return errors.Join(prepErrors...)
 	}
 	err = openTarget("steam://rungameid/" + appID)
 	if err == nil {
@@ -683,7 +881,12 @@ func launch() error {
 			_, _ = zipEvidenceBounded(filepath.Join(dir, "Diagnose-unvollstaendig.zip"), []attachment{
 				{path: status, name: "linux-observation.json", max: 64 * 1024},
 				{path: errorFile, name: "Aufnahmefehler.txt", max: 64 * 1024},
-			}, 8*mib, journal.zipCore)
+			}, 24*mib, func(archive *zip.Writer) error {
+				if err := journal.zipCore(archive); err != nil {
+					return err
+				}
+				return zipManaged(archive, dir, run)
+			})
 		}
 	}
 	_ = openTarget(dir)

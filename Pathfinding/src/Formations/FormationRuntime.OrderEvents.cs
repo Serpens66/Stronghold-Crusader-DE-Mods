@@ -60,6 +60,13 @@ namespace Pathfinding.UnitCommands
                         lock (stateSync) if (ReferenceEquals(pendingCommand, pending)) pendingCommand = null;
                         return;
                     }
+                    // The native per-member batch has already validated this anchor.
+                    // Ordinary formation offsets may be on the wrong side of a wall or moat.
+                    if (commandRuntime.UsesExactManualDestinations(args))
+                    {
+                        lock (stateSync) if (ReferenceEquals(pendingCommand, pending)) pendingCommand = null;
+                        return;
+                    }
                     FormationUnit[] selected = units;
                     units = UnitCommandPathAPI.Runtime?.AdmitFormationMembers(units, packet.TribeId, packet.TargetX, packet.TargetY) ?? units;
                     if (units.Length == 0)

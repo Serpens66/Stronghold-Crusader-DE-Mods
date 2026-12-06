@@ -5,6 +5,10 @@ using System.Collections.Generic;
 using System.Runtime.InteropServices;
 namespace CommandFixture
 {
+    internal sealed unsafe class AssassinPathfindingRuntime
+    {
+        internal bool RejectUnreachableCursorClimb(GameUnit* unit, int x, int y, int tick, long revision) => false;
+    }
     internal enum AliveState { IsAlive, Dead }
     [StructLayout(LayoutKind.Sequential, Size = 0x490)]
     internal struct GameUnit
@@ -65,6 +69,7 @@ namespace CommandFixture
     {
         internal bool Prepared;
         internal bool IsDispatching => Prepared;
+        internal bool HasPendingFormation(TribeIssueOrderMoveHereEventArgs args)=>false;
         internal bool HasPreparedFormation(TribeIssueOrderMoveHereEventArgs args)=>Prepared;
         internal Action<TribeIssueOrderMoveHereEventArgs> Observe;
         internal void OnTribeIssueOrderMoveHere(TribeIssueOrderMoveHereEventArgs args) => Observe?.Invoke(args);
@@ -291,6 +296,17 @@ namespace CommandFixture
                         ReferenceEquals(activeMoveCommand,parent) && ReferenceEquals(activePlan,plan),
                         "cursor path leaves complete native and managed context unchanged");
                 }
+                units[1].r_UnitChimp = (int)SHCDESE.Interop.eChimps.CHIMP_TYPE_ARAB_ASSASIN;
+                bool allowClimb = true;
+                AssassinClimbingAllowed = player => player == 1 && allowClimb;
+                originalCentralMovementPlan = (_, id, _, _) => *(int*)(manager + 0x88);
+                Check(ProbeNativeCursorPath(1,20,20), "Assassin cursor uses the unit's own climbing mode");
+                allowClimb = false;
+                Check(!ProbeNativeCursorPath(1,20,20), "same-tick cursor answer respects a changed climbing permission");
+                Check(new ReadOnlySpan<byte>(manager,NativeProbeManagerBytes).SequenceEqual(managerBefore),
+                    "climbing probe restores the outer manager modes");
+                units[1].r_UnitChimp = 0;
+                AssassinClimbingAllowed = null;
                 originalCentralMovementPlan=(m,id,x,y)=>throw new InvalidOperationException("native fixture failure");
                 bool threw=false; try{ProbeNativeManualPath(1,20,20);}catch(InvalidOperationException){threw=true;}
                 Check(threw && !nativeManualProbe && ReferenceEquals(activePlan,plan),"failed probe restores contexts");

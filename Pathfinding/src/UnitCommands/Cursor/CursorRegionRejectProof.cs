@@ -78,8 +78,10 @@ namespace Pathfinding.UnitCommands
         }
         private bool CursorOrdinaryProbeContext(GameUnit* unit, int x, int y, int tick)
         {
+            // Assassin mode can bypass the ordinary region gate and its ground search.
+            // A companion's negative result does not apply to a climbing probe.
             if (!cursorRejectContractReady || disposed || nativeManualProbe || nativeProbeBatchDepth <= 0 ||
-                !CursorRejectContextMatches(cursorRejectBatch, tick) || !APIShared.UnitAccess.IsReallyAlive(unit) ||
+                !CursorRejectContextMatches(cursorRejectBatch, tick) || !APIShared.UnitAccess.IsReallyAlive(unit) || CanUseAssassinClimb(unit) ||
                 (uint)x >= MapWidth || (uint)y >= MapWidth ||
                 (uint)unit->r_CurrentTilePositionX >= MapWidth || (uint)unit->r_CurrentTilePositionY >= MapWidth ||
                 !IsValidTileId(unchecked((int)unit->r_CurrentPositionTileId)) ||

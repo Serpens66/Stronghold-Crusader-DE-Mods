@@ -13,8 +13,10 @@ import re
 import struct
 import sys
 import datetime
+import zipfile
 from dataclasses import dataclass
 
+from mono_allocations import MAX_BYTES as ALLOCATION_LIMIT, read_allocations, render_allocations
 MAX_FILE = 128 * 1024 * 1024
 MAX_STRING = 65536
 MAX_RECORDS = 100000
@@ -205,14 +207,8 @@ def analyze_file(path: pathlib.Path) -> dict:
     if blob.data.startswith(b"MDMP"):
         result = minidump(blob)
     elif path.name == "linux-observation.json":
-        status = small_json(path, schema_key="SchemaVersion")
-        if status.get("State") not in ("steam-start-requested", "process-running", "process-ended", "process-observation-lost"):
-            raise FormatError("Invalid Linux observation state")
-        result = {"kind": "linux-observation", "processObservation": status,
-                  "linuxCrashMetadataPresent": (path.parent / "linux-crash.txt").is_file(),
-                  "linuxKernelEvidencePresent": (path.parent / "linux-kernel.txt").is_file(),
-                  "linuxOOMDEvidencePresent": has_journal_evidence(path.parent / "linux-oomd.txt"),
-                  "limitations": ["Linux process disappearance does not establish the exit code, signal, or cause."]}
+        status = small_json(path, schema_key="SchemaVersion", schemas=(1, 2))
+        result = linux_observation(status, lambda name: has_journal_evidence(path.parent / name))
     elif path.suffix.lower() in (".log", ".txt"):
         result = crash_log(blob)
     elif path.name == "emergency.bin":
@@ -249,7 +245,7 @@ def analyze_file(path: pathlib.Path) -> dict:
     return result
 
 
-def small_json(path: pathlib.Path, schema_key="schemaVersion") -> dict | None:
+def small_json(path: pathlib.Path, schema_key="schemaVersion", schemas=(1,)) -> dict | None:
     if not path.exists():
         return None
     blob = load(path)
@@ -259,9 +255,72 @@ def small_json(path: pathlib.Path, schema_key="schemaVersion") -> dict | None:
         value = json.loads(blob.data.decode("utf-8-sig"))
     except (ValueError, UnicodeError, RecursionError) as error:
         raise FormatError("Malformed session metadata") from error
-    if not isinstance(value, dict) or value.get(schema_key) != 1:
+    if not isinstance(value, dict) or value.get(schema_key) not in schemas:
         raise FormatError("Unsupported session metadata schema")
     return value
+
+
+def linux_observation(status, has_evidence):
+    states = ("steam-start-requested", "process-running", "process-ended",
+              "process-observation-lost", "launcher-interrupted")
+    if not isinstance(status, dict) or status.get("SchemaVersion") not in (1, 2) or status.get("State") not in states:
+        raise FormatError("Invalid Linux observation schema or state")
+    return {"kind": "linux-observation", "processObservation": status,
+            "linuxCrashMetadataPresent": has_evidence("linux-crash.txt"),
+            "linuxKernelEvidencePresent": has_evidence("linux-kernel.txt"),
+            "linuxOOMDEvidencePresent": has_evidence("linux-oomd.txt"),
+            "limitations": ["Linux process disappearance does not establish the exit code, signal, or cause."]}
+
+
+def analyze_linux_zip(path):
+    if path.is_symlink() or path.stat().st_size > 64 * 1024 * 1024:
+        raise FormatError("Linked or oversized Linux archive")
+    with zipfile.ZipFile(path) as archive:
+        if len(archive.infolist()) > 512:
+            raise FormatError("Too many files in diagnostic archive")
+        known = {}
+        accepted = {"linux-observation.json", "linux-crash.txt", "linux-kernel.txt", "linux-oomd.txt",
+                    "Diagnose-Status.json", "windows/Mono-Allokationen.bin", "paketrouten.log"}
+        for info in archive.infolist():
+            if info.filename in accepted:
+                if info.filename in known:
+                    raise FormatError("Duplicate diagnostic archive member")
+                known[info.filename] = info
+
+        def read(name, limit):
+            info = known.get(name)
+            if info is None or info.file_size > limit:
+                raise FormatError(f"Missing or oversized archive member: {name}")
+            with archive.open(info) as file:
+                data = file.read(limit + 1)
+            if len(data) > limit:
+                raise FormatError(f"Oversized archive member: {name}")
+            return data
+
+        def metadata(name):
+            return json.loads(read(name, 64 * 1024).decode("utf-8-sig"))
+
+        status = metadata("linux-observation.json")
+        result = linux_observation(status, lambda name: name in known and known[name].file_size > 0)
+        result["file"] = str(path)
+        if "Diagnose-Status.json" in known:
+            result["captureStatus"] = metadata("Diagnose-Status.json")
+        if "paketrouten.log" in known:
+            text = read("paketrouten.log", 512 * 1024).decode(errors="replace")
+            result["packetRegistrations"] = [
+                {"id": int(packet), "type": name}
+                for name, packet in re.findall(
+                    r"Dynamically registered packet type '([^'\r\n]+)' with ID: ([0-9]{1,5})\s*$", text, re.MULTILINE)
+            ][:1024]
+        if "windows/Mono-Allokationen.bin" in known:
+            try:
+                summary = read_allocations(read("windows/Mono-Allokationen.bin", ALLOCATION_LIMIT))
+                if summary["run"] != status.get("RunID"):
+                    raise FormatError("Allocation evidence belongs to another run")
+                result["monoAllocations"] = summary
+            except (ValueError, OSError, struct.error) as error:
+                result["limitations"].append(f"Mono allocation evidence rejected ({error}).")
+        return result
 
 
 def filetime_from_iso(value) -> int | None:
@@ -680,6 +739,8 @@ def emergency(blob: Blob, archived_maps=None, archived_trail=None) -> dict:
 
 def analyze_path(path: pathlib.Path, include_session=True) -> list[dict]:
     if not path.is_dir():
+        if path.suffix.casefold() == ".zip":
+            return [analyze_linux_zip(path)]
         return [analyze_file(path)]
     if path.is_symlink():
         raise FormatError("Linked input directories are not accepted")
@@ -722,12 +783,14 @@ def text_report(results: list[dict]) -> str:
             lines.append("  mappings=" + json.dumps(result.get("addressMappings", []), ensure_ascii=False))
         if "faultCode" in result:
             lines.append("  fault code=" + json.dumps(result["faultCode"], ensure_ascii=False))
-        for key in ("terminationEvidence", "processObservation", "linuxCrashMetadataPresent", "linuxKernelEvidencePresent",
+        for key in ("terminationEvidence", "processObservation", "captureStatus", "linuxCrashMetadataPresent", "linuxKernelEvidencePresent",
                     "linuxOOMDEvidencePresent"):
             if key in result:
                 lines.append(f"  {key}=" + json.dumps(result[key], ensure_ascii=False))
         if "packetRegistrations" in result:
             lines.append(f"  packet registrations={len(result['packetRegistrations'])}")
+        if "monoAllocations" in result:
+            lines.append(render_allocations(result["monoAllocations"]))
         lines.extend("  limitation: " + item for item in result.get("limitations", []))
         lines.append("")
     tables = [r for r in results if r.get("packetRegistrations")]
@@ -758,7 +821,7 @@ def main(argv=None) -> int:
         if args.json_output:
             args.json_output.write_text(json.dumps({"schemaVersion": 1, "results": results}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         return 0
-    except (FormatError, OSError, struct.error) as error:
+    except (ValueError, OSError, struct.error, zipfile.BadZipFile) as error:
         print("Diagnostic input rejected: " + str(error), file=sys.stderr)
         return 1
 

@@ -167,7 +167,7 @@ namespace EngineHarness
         // optional dry-command admission owner inactive. That owner's generated
         // native gate and scoped decisions run in FriendlyMoatMovement.Tests.
         private IntPtr manualAdmissionSlot;
-        private sealed class DryAdmissionBoundary { internal bool CommonEntered; internal IntPtr NativeState; internal int Tribe,X,Y,Player; }
+        private sealed class DryAdmissionBoundary { internal bool CommonEntered; internal IntPtr NativeState; internal int Tribe,X,Y,Player; internal HashSet<int> AssassinClimbers; }
         private DryAdmissionBoundary manualAdmission;
         private bool IsMixedManualGroup(int tribe,int x,int y)=>false;
         private bool CanRestoreManualAdmission(IntPtr state)=>state==IntPtr.Zero;
@@ -179,8 +179,8 @@ namespace EngineHarness
         // The ordinary manual-cursor family executes in FriendlyMoatMovement.Tests;
         // this fixture isolates the existing traversal provider, like its exact-probe seam below.
         private sealed class ManualCommandMode { internal int Read()=>1; }
+        private static class ManualRegionAdmissionBatch { internal const int Capacity=10000; }
         private ManualCommandMode manualGroundCommandMode=new();
-        private bool TryBindFriendlyGroundCursor(int p,uint raw,int tile,int site,int permission,int mode,bool interaction,out int id,out uint global) {id=0;global=0;return false;}
         private bool TryQualifySameRegionSelection(AttackCursorPairScope p,int[] ids,string token,out AttackCursorPairScope b,out CursorGroupRouteSummary s) {b=null;s=default;return false;}
         private bool TryQualifyNativeSelection(AttackCursorPairScope p,int[] ids,string token,out AttackCursorPairScope b,out CursorGroupRouteSummary s) { b=null;s=default;return false; }
 
@@ -192,6 +192,7 @@ namespace EngineHarness
         private int mapEpoch = 1;
         private PlanScope activePlan, pendingPlan;
         private PlanScope FindManualMoatPlan(int id, int x, int y) => null;
+        private bool IsAdmittedAssassinClimber(int id, int x, int y) => false;
         internal void DispatchPlayerMove(IntPtr manager, int tribe, int x, int y, int patrol, int flags) { }
         private UnitMoveFrame unitMoveFrame;
         private MoveCommandScope activeMoveCommand;

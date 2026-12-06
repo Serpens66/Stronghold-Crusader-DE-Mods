@@ -4,7 +4,8 @@ This is a temporary diagnostic testmod, not a gameplay fix or a normal release.
 The managed runtime is compiled only by `build.bat /devdiag /nopause /noinstall`.
 An ordinary build has no active native capture, subscriptions or collector launch.
 The driver defaults to no installation and references the verified published
-APIShared 0.73.4 SDK selected from main. It does not rebuild that SDK or the modpack.
+APIShared SDK declared in the manifest and selected from main. It does not rebuild
+that SDK or the modpack.
 
 ## Lifetime and ownership
 
@@ -107,22 +108,33 @@ under the Linux data directory are reused, preserving the newest completed
 archive and any newer unexported recording. If both slots are needed for this
 evidence, the starter opens the newer folder and asks the player to move it
 before the next diagnosis. Legacy directories are outside this rotation.
-Optional attachments stop below 1 GiB available. The core is reserved before
-launch while leaving 128 MiB available. A failed export retains the journal.
+The launcher reserves space before starting and leaves 128 MiB available.
+Game log tails and Linux evidence have separate space from native dumps.
+The bounded final archive is written atomically. A failed export retains the journal.
 Systemd's journal, kernel messages, and coredump metadata are independent
 evidence. Process disappearance alone does not establish a crash or exit code.
 
-Under Wine the optional managed diagnostic build takes Mono, Unity and GC
-measurements on the static render callback every five seconds. It reuses one
-1 MiB file. Its first record scopes the file to the game PID and start time.
+The versioned Linux starter carries and replaces its own DLLs. It hands the
+Wine runtime a short-lived, single-use protocol token before starting Steam.
+The files must echo that token before they are checkpointed in the run folder.
+A normal Steam start has no token and the Wine capture stays dormant.
+The managed runtime takes Mono, Unity, GC and activity measurements on the
+static render callback every five seconds. It reuses one 1 MiB file. Its first
+record scopes the file to the run token, Windows PID and start time.
 The remaining 2047 padded CSV records are circular. Order them by UTC when
 reading a wrapped file. AIV, Coop draft and save/load ownership counters are
 optional read-only measurements from the testmod. A value of -1 means the
 measurement was unavailable. The legacy dispatcher column is always -1 because
 observing the queue count can preserve dequeued references on Unity Mono.
-The Linux starter can run without this plugin. The Windows native-capture
-collector has its own existing disk budgets. There is no debugger attach,
-privilege escalation, Steam configuration write or process termination.
+GC mode changes and their managed stacks are recorded in a 256 KiB journal.
+The matching Unity Mono build supports native GC events and byte-sampled
+managed allocation stacks in a fixed journal. First, strongest and latest
+growth windows survive rotation. Sample counts and object sizes show allocation
+paths. Proving retained references requires separate evidence.
+Linux ZIPs include source availability and recovery status. A later starter
+invocation can finish an interrupted export without starting another game.
+The Windows native-capture collector has independent disk budgets. Diagnosis
+requires no debugger attach, elevated access or Steam configuration changes.
 
 ## Validation and packaging
 
@@ -138,7 +150,8 @@ Use the existing transactional InGameTest runner; restore the original installat
 and settings afterward. Real Proton and asymmetric host/client acceptance must be
 recorded separately; Windows success is not a Proton or multiplayer result.
 
-The distributed ZIP contains only the testmod and its own native components and
-instructions. It contains no replacement main mods, APIShared or Script Extender.
+The Windows ZIP contains the testmod and its native collector. The Linux archive
+contains the executable starter with embedded DLLs and the short start guide.
+Neither package ships replacement main mods, APIShared or Script Extender.
 Build provenance and compact validation results are in `obj/build.json` and
 `obj/tests.json`; an unsuccessful build is not current success proof.

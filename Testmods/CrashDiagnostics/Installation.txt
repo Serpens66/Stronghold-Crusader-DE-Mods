@@ -1,32 +1,22 @@
-Crash Diagnostics 0.1.4
+Crash Diagnostics 0.1.6
 
 Linux
-1. Spiel schließen und das Paket entpacken.
-2. „Stronghold Crusader mit Diagnose starten“ öffnen. Falls gefragt,
-   „Als Programm ausführen“ wählen.
-3. Nach dem Spiel öffnet sich der Diagnoseordner. Schick Diagnose.zip.
-   Bei einem Freeze die Startdatei erneut öffnen und das Zwischenarchiv
-   Diagnose-Spiel-laeuft.zip schicken. Das Spiel bleibt dabei offen.
+1. Das Spiel schließen. Das neue Archiv in einen frischen Ordner entpacken.
+2. „Stronghold Crusader mit Diagnose starten 0.1.6“ doppelklicken.
+   Falls gefragt, „Als Programm ausführen“ wählen.
+3. Nach dem Vorfall die Datei Diagnose.zip aus dem geöffneten Ordner schicken.
 
-Der Starter misst den Speicher auch ohne installiertes Diagnose-Plugin.
-Für zusätzliche Werte aus Unity und den Paketvergleich kannst du den Ordner
-BepInEx aus dem Paket ins Spielverzeichnis kopieren. In Steam findest du es
-über Rechtsklick aufs Spiel → Verwalten → Lokale Dateien durchsuchen.
-Kopiere ein Archiv heraus, wenn du es behalten willst. Der Starter verwendet
-seine Aufnahmeordner für spätere Läufe erneut.
-Wenn beim nächsten Start eine ältere Aufnahme ohne fertiges ZIP geöffnet wird,
-verschiebe ihren Ordner an einen sicheren Ort und starte die Diagnose erneut.
+Der Starter aktualisiert den Diagnosemod selbst. SerpsMods muss installiert sein.
+Alte Starter in anderen Ordnern und ihre Verknüpfungen kannst du löschen.
+Wenn das Spiel hängt oder sich der Ordner nicht öffnet, denselben Starter
+noch einmal öffnen und das angezeigte ZIP schicken.
+Für normales Spielen wieder „Spielen“ in Steam wählen.
 
 Windows
-Den Ordner BepInEx ins Spielverzeichnis kopieren und normal über Steam starten.
-Nach Spielende den neuesten Ordner unter BepInEx/CrashDiagnostics als ZIP schicken.
-Wenn die Diagnose unter Windows wegen ihres Speicherbudgets keinen neuen Lauf
-anlegt, alte Mitschnitte aus BepInEx/CrashDiagnostics verschieben.
+Das Spiel schließen. Einen alten Ordner CrashDiagnostics_Serp unter
+BepInEx/plugins löschen. BepInEx aus dem Windows-ZIP ins Spielverzeichnis
+kopieren und normal über Steam starten. Danach den neuesten Ordner unter
+BepInEx/CrashDiagnostics als ZIP schicken.
 
-Schreib kurz dazu, was du zuletzt gemacht hast und was passiert ist.
-Fehlt das Archiv, schick den Diagnoseordner oder BepInEx/LogOutput.log.
-
-Für normales Spielen unter Linux wieder direkt in Steam starten. Zum Entfernen
-das Spiel schließen und BepInEx/plugins/CrashDiagnostics_Serp löschen.
-Die Dateien werden lokal gespeichert und können persönliche Logdaten und
-Speicherfragmente enthalten.
+Schreib kurz dazu, was du zuletzt gemacht hast. Das ZIP enthält Protokolle
+und kann bei Windows-Abstürzen Speicherfragmente enthalten.

@@ -6,9 +6,9 @@ import (
 	"bytes"
 	"io"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
-	"time"
 )
 
 const (
@@ -23,70 +23,38 @@ type logStart struct {
 	tail []byte
 }
 
-const memoryTraceHeaderBytes = 256
+const savedBepInExTail = "BepInEx-tail.log"
 
-type memoryTraceStart struct {
-	observed bool
-	header   [memoryTraceHeaderBytes]byte
+func checkpointGameLog(dir string, log *gameLogEvidence) error {
+	if log == nil {
+		return nil
+	}
+	if data := log.tail(); len(data) != 0 {
+		return writeAtomic(filepath.Join(dir, savedBepInExTail), data)
+	}
+	return nil
 }
 
-func rememberMemoryTrace(path string) memoryTraceStart {
-	var start memoryTraceStart
-	info, err := os.Lstat(path)
-	if os.IsNotExist(err) {
-		start.observed = true
-		return start
+func checkpointWindowsPID(dir, runID string) int {
+	if runID == "" {
+		return 0
 	}
-	if err != nil || !info.Mode().IsRegular() {
-		return start
-	}
-	file, err := os.Open(path)
+	file, err := os.Open(filepath.Join(dir, managedSources[0].file))
 	if err != nil {
-		return start
+		return 0
 	}
 	defer file.Close()
-	_, err = io.ReadFull(file, start.header[:])
-	start.observed = err == nil
-	return start
-}
-
-func captureMemoryTrace(path string, before memoryTraceStart, windowsPID int, run observation) []byte {
-	if !existsRegular(path) {
-		return nil
+	line, err := bufio.NewReaderSize(io.LimitReader(file, 512), 512).ReadString('\n')
+	if err != nil || !strings.Contains(line, ",run="+runID+",utc,") {
+		return 0
 	}
-	f, err := os.Open(path)
-	if err != nil {
-		return nil
+	body, ok := strings.CutPrefix(line, "pid=")
+	pidText, _, found := strings.Cut(body, ",started=")
+	value, err := strconv.Atoi(pidText)
+	if !ok || !found || err != nil || value < 1 {
+		return 0
 	}
-	defer f.Close()
-	info, err := f.Stat()
-	if err != nil || !info.Mode().IsRegular() || info.Size() < memoryTraceHeaderBytes || info.Size() > mib {
-		return nil
-	}
-	data := make([]byte, info.Size())
-	if _, err := io.ReadFull(f, data); err != nil {
-		return nil
-	}
-	header := data[:memoryTraceHeaderBytes]
-	if before.observed && bytes.Equal(header, before.header[:]) || windowsPID <= 0 && !before.observed {
-		return nil
-	}
-	raw, ok := strings.CutPrefix(string(header), "pid=")
-	pidText, text, found := strings.Cut(raw, ",started=")
-	pid, pidErr := strconv.Atoi(pidText)
-	if !ok || !found || pidErr != nil || pid <= 0 || windowsPID > 0 && pid != windowsPID {
-		return nil
-	}
-	date, _, ok := strings.Cut(text, ",")
-	start, err := time.Parse(time.RFC3339Nano, date)
-	if !ok || err != nil || start.Before(run.StartedUTC) || start.After(run.ObservedUTC) {
-		return nil
-	}
-	var checked [memoryTraceHeaderBytes]byte
-	if _, err := f.ReadAt(checked[:], 0); err != nil || !bytes.Equal(checked[:], header) {
-		return nil
-	}
-	return data
+	return value
 }
 
 func rememberLog(path string) logStart {

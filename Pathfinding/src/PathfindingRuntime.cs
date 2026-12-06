@@ -51,6 +51,8 @@ namespace Pathfinding
             assassinPathfindingRuntime = new AssassinPathfindingRuntime(log, settings, assassinClimbRuntime);
             // Rooted by the static field for the process; inactive until the runtime is installed.
             UnitCommands.UnitCommandPathRuntime.AssassinGroupRouteStager = assassinPathfindingRuntime.TryStageGroupRoute;
+            UnitCommands.UnitCommandPathRuntime.AssassinClimbingAllowed = assassinClimbRuntime.IsClimbingAllowed;
+            UnitCommands.UnitCommandPathRuntime.AssassinCursorRuntime = assassinPathfindingRuntime;
             AssassinPathfindingRuntime.MapTickSource = () => GameTimeManagerAPI.Instance.GetElapsedMapTicks();
             assassinCombatResumeRuntime = new AssassinCombatResumeRuntime(log, settings);
             reachableEnemyGatehouseRuntime = new ReachableEnemyGatehouseRuntime(log, settings);

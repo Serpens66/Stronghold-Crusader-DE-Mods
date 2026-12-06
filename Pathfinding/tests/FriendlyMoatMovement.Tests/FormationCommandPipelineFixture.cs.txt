@@ -53,6 +53,7 @@ namespace Pathfinding.UnitCommands {
    return units.Where(u=>!Batch.IsExcluded(u.UnitId,u.GlobalId)).ToArray();
   }
   internal void RejectPreparedMove(TribeIssueOrderMoveHereEventArgs a){a.SkipOriginalFunction=true;a.ReturnValue=0;}
+  internal bool UsesExactManualDestinations(TribeIssueOrderMoveHereEventArgs a)=>false;
   internal bool TryRejectPreparedFormationWithoutSlots(TribeIssueOrderMoveHereEventArgs a){RejectPreparedMove(a);return true;}
  }
  public unsafe class PipelineFixture {

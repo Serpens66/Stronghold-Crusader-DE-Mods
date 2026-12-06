@@ -160,6 +160,7 @@ namespace CommandFixture
                     calls++;GameUnit* u=units+id;
                     ((byte*)u)[sizeof(GameUnit)-1]=71;((byte*)nativePathManager)[0xC4]=72;
                     nativeProbeGrid[NativeProbeGridBytes-1]=73;nativeProbeRectangle[31]=74;((byte*)nativePathManager)[-8]=75;
+                    if (*(int*)((byte*)nativePathManager+0x88)!=0) return 1;
                     if(u->r_CurrentTilePositionX==x&&u->r_CurrentTilePositionY==y)return 1;
                     int s=unchecked((short)pathRegionGrid[u->r_CurrentTilePositionY*800+u->r_CurrentTilePositionX]),t=unchecked((short)pathRegionGrid[y*800+x]);
                     if(s==t||IsCompletedMoatTile((int)u->r_CurrentPositionTileId))return 1;
@@ -181,6 +182,15 @@ namespace CommandFixture
                 units[550].r_CurrentTilePositionX=21;fixtureTick++;calls=queries=0;
                 Check(TryQualifyNativeSelection(new(),ids,"mixed",out var witness,out var mixed)&&mixed.AllowFallback&&witness.UnitId==550&&calls==2,
                     "late reachable group member is not hidden by another component's rejection");units[550].r_CurrentTilePositionX=10;Restored();
+                units[2].r_UnitChimp=(int)SHCDESE.Interop.eChimps.CHIMP_TYPE_ARAB_ASSASIN;
+                AssassinClimbingAllowed=player=>player==1;
+                fixtureTick++;calls=queries=0;
+                Check(TryQualifyNativeSelection(new(),new[]{1,2},"climber",out var climbWitness,out var climbGroup)&&
+                    climbGroup.AllowFallback&&climbWitness.UnitId==2&&calls==2&&queries==1,
+                    "climber uses its own path when a companion with the same region and mode has a cached rejection");
+                AssassinClimbingAllowed=null;
+                units[2].r_UnitChimp=0;
+                Restored();
                 foreach(int scenario in new[]{0,1,2,3,4,5,6,7,8,9,10,11})
                 {
                     fixtureTick++;calls=queries=0;extraQuery=scenario==0;pathFail=scenario==1;effectiveRegionOverride=scenario==1?1:null;

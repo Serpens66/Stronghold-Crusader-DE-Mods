@@ -1,6 +1,7 @@
 package main
 
 import (
+	"archive/zip"
 	"bytes"
 	"encoding/json"
 	"fmt"
@@ -320,10 +321,84 @@ func (j *memoryJournal) export(w io.Writer, base, width int, first, count uint64
 			return err
 		}
 		if record := bytes.TrimSpace(slot[:width]); len(record) > 0 && record[0] != 0 {
+			if base == 0 {
+				var sample struct{ UTC int64 }
+				if json.Unmarshal(record, &sample) != nil || sample.UTC > j.last.UTC {
+					continue // A newer slot may have overwritten an old sample before a recovery checkpoint.
+				}
+			}
 			if _, err := w.Write(append(record, '\n')); err != nil {
 				return err
 			}
 		}
 	}
 	return nil
+}
+
+func (j *memoryJournal) zipCore(archive *zip.Writer) error {
+	records := min(j.next, recentSlots)
+	for _, section := range []struct {
+		name         string
+		base, width  int
+		start, count uint64
+	}{
+		{"Speicher-aktuell.jsonl", 0, recentWidth, j.next - records, records},
+		{"Speicher-Verlauf.jsonl", minuteBase, minuteWidth, 0, uint64(j.ranges)},
+		{"Speicher-Eckpunkte.jsonl", eventBase, recentWidth, 0, 8},
+	} {
+		entry, err := archive.Create(section.name)
+		if err != nil {
+			return err
+		}
+		if err := j.export(entry, section.base, section.width, section.start, section.count); err != nil {
+			return err
+		}
+		if section.base == minuteBase && j.pending.Count > 0 {
+			if err := json.NewEncoder(entry).Encode(j.pending); err != nil {
+				return err
+			}
+		}
+	}
+	for i, name := range []string{"erster-Anstieg", "staerkster-Anstieg", "letzter-Anstieg"} {
+		if j.incidents[i].count == 0 {
+			continue
+		}
+		entry, err := archive.Create("Speicher-" + name + ".jsonl")
+		if err != nil {
+			return err
+		}
+		if err := j.export(entry, incidentBase+i*incidentWidth, recentWidth, 0, uint64(j.incidents[i].count)); err != nil {
+			return err
+		}
+	}
+	report, err := archive.Create("Speicher-Bericht.txt")
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(report, "Speicherwerte in KiB. Fehlende Felder waren nicht lesbar.\nMesswerte: %d, aktuell im Archiv: %d, Zusammenfassungen: %d (Fenster bis %d s).\nEckpunkte in Speicher-Eckpunkte.jsonl: Start, Spielspitze, letzter Messwert, erste Auffaelligkeit, staerkstes Wachstum, letzte Auffaelligkeit, Gruppenspitze, groesster Hilfsprozess-Anstieg. Fehlende Ereignisse werden ausgelassen.\nZeitstempel UTC Unix-Sekunden.\nAuffaelligkeiten: %d. Groesster beobachteter Anstieg (Spiel oder Gruppe): %d KiB.\nRSS kann gemeinsam genutzten Speicher enthalten. Die Prozessgruppe ist eine unabhaengige Messung.\n",
+		j.next, records, j.ranges, j.window, j.growthCount, j.bestGrowth)
+	if err != nil {
+		return err
+	}
+	if j.peak.Game.RSS != nil {
+		if _, err := fmt.Fprintf(report, "Spiel RSS+Swap: Beginn %d, Spitze %d um %s, zuletzt %d.\n",
+			footprint(j.first.Game), footprint(j.peak.Game), time.Unix(j.peak.UTC, 0).UTC(), footprint(j.last.Game)); err != nil {
+			return err
+		}
+	}
+	if j.groupPeak.Group != nil {
+		if _, err := fmt.Fprintf(report, "Steam-Prozessgruppe RAM+Swap: Beginn %d, Spitze %d um %s, zuletzt %d.\n",
+			groupFootprint(j.first), groupFootprint(j.groupPeak), time.Unix(j.groupPeak.UTC, 0).UTC(), groupFootprint(j.last)); err != nil {
+			return err
+		}
+	} else {
+		if _, err := fmt.Fprintln(report, "Keine lesbaren Gesamtwerte einer zugeordneten Steam-Prozessgruppe."); err != nil {
+			return err
+		}
+	}
+	if j.helperPeak.LeaderDelta > 0 {
+		_, err = fmt.Fprintf(report, "Groesste gemessene Zunahme zwischen zwei Hilfsprozessmessungen: PID %d (%s), %d KiB um %s.\n",
+			j.helperPeak.LeaderPID, j.helperPeak.LeaderName, j.helperPeak.LeaderDelta, time.Unix(j.helperPeak.UTC, 0).UTC())
+	}
+	return err
 }

@@ -236,8 +236,13 @@ namespace EngineHarness
                 for(int x=16;x<=18;x++) pathRegionGrid[1000+x]=3;
                 (*(int*)((byte*)nativePathManager+0x74))++; TileChanged(1015);
                 Check(Hover()==1,"two friendly moat crossings remain reachable");
+                units[1001]=new GameUnit { r_GlobalId=9001,r_AliveState=AliveState.IsAlive,r_ControllableForPlayerId=1,r_CurrentTilePositionX=17,r_CurrentTilePositionY=10 };
+                cursor->r_HoverOverUnitId=1001;
+                GameTileManagerAPI.Instance.Occupants[1017]=1001;
+                Check(Hover()==1,"friendly occupied ground across a friendly moat remains reachable");
                 enemyTiles.Add(1015); TileChanged(1015);
                 Check(Hover()==0,"enemy moat blocks full cursor chain");
+                cursor->r_HoverOverUnitId=0; GameTileManagerAPI.Instance.Occupants.Clear();
                 enemyTiles.Remove(1015); tileFlags[1015]=0x8000;
                 for(int x=16;x<=18;x++) pathRegionGrid[1000+x]=2;
                 (*(int*)((byte*)nativePathManager+0x74))++; TileChanged(1015);

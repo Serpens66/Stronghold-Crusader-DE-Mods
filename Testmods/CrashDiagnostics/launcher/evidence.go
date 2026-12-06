@@ -19,6 +19,7 @@ import (
 const appID = "3024040"
 const gameExe = "Stronghold Crusader Definitive Edition.exe"
 const mib = 1024 * 1024
+const finalArchiveLimit = 48 * mib
 
 type process struct {
 	PID     int
@@ -29,6 +30,7 @@ type process struct {
 
 type observation struct {
 	SchemaVersion      int
+	RunID              string
 	StartedUTC         time.Time
 	ObservedUTC        time.Time
 	State              string
@@ -36,6 +38,10 @@ type observation struct {
 	ProcessStartTicks  string
 	BootID             string
 	Scope              string
+	GameDir            string
+	ControlGroup       string
+	WindowsPID         int
+	ProtonLog          string
 	Role               string
 	ManagedShutdown    bool
 	LatestDiagnostic   string
@@ -197,7 +203,23 @@ func hasUnexportedEvidence(path string) bool {
 }
 
 func zipEvidence(destination string, files []attachment) ([]string, error) {
-	return zipEvidenceBounded(destination, files, 32*mib, nil)
+	return zipEvidenceBounded(destination, files, finalArchiveLimit, nil)
+}
+
+func attachmentPriority(name string) int {
+	switch {
+	case name == "linux-observation.json" || name == "Aufnahmefehler.txt" ||
+		name == "linux-crash.txt" || name == "linux-kernel.txt" || name == "linux-oomd.txt":
+		return 0
+	case strings.HasSuffix(name, "/LogOutput-tail.log") || strings.HasSuffix(name, "/LogOutput.log"):
+		return 1
+	case strings.HasPrefix(name, "windows/Player-") || strings.HasSuffix(name, "/Player.log"):
+		return 2
+	case strings.HasSuffix(name, ".dmp") || name == "session/emergency.bin":
+		return 4
+	default:
+		return 3
+	}
 }
 
 type boundedWriter struct {
@@ -221,15 +243,29 @@ func zipEvidenceBounded(destination string, files []attachment, limit int64, cor
 	}
 	defer os.Remove(tmp.Name())
 	defer tmp.Close()
-	archive := zip.NewWriter(&boundedWriter{tmp, limit})
+	output := &boundedWriter{tmp, limit}
+	archive := zip.NewWriter(output)
 	if core != nil {
 		if err := core(archive); err != nil {
 			return nil, err
 		}
 	}
+	if err := archive.Flush(); err != nil {
+		return nil, err
+	}
+	// Reserve ZIP headers, pending deflate output and the notes. Budget optional
+	// attachments by input size so incompressible crash dumps still fit.
+	available := max(0, output.left-mib)
+	textLeft := int64(8 * mib)
+	dumpLeft := int64(24 * mib)
+	seen := make(map[string]bool)
 	var notes []string
-	remaining := int64(8 * mib)
+	files = slices.Clone(files)
+	slices.SortStableFunc(files, func(a, b attachment) int { return attachmentPriority(a.name) - attachmentPriority(b.name) })
 	for _, candidate := range files {
+		if seen[candidate.name] {
+			continue
+		}
 		var err error
 		length := int64(len(candidate.snapshot))
 		var modified time.Time
@@ -245,7 +281,11 @@ func zipEvidenceBounded(destination string, files []attachment, limit int64, cor
 			notes = append(notes, fmt.Sprintf("%s: %d Bytes, Dateigroessenlimit erreicht (%s)", candidate.name, length, candidate.path))
 			continue
 		}
-		count := min(length, candidate.max, remaining)
+		budget := &textLeft
+		if attachmentPriority(candidate.name) == 4 {
+			budget = &dumpLeft
+		}
+		count := min(length, candidate.max, *budget, available)
 		if count == 0 && length > 0 || count < min(length, candidate.max) && !candidate.tail {
 			notes = append(notes, fmt.Sprintf("%s: %d Bytes, Archivlimit erreicht (%s)", candidate.name, length, candidate.path))
 			continue
@@ -280,6 +320,7 @@ func zipEvidenceBounded(destination string, files []attachment, limit int64, cor
 				return nil, err
 			}
 			_, err = io.CopyN(entry, source, count)
+			seen[candidate.name] = true
 		}
 		if file != nil {
 			file.Close()
@@ -287,7 +328,8 @@ func zipEvidenceBounded(destination string, files []attachment, limit int64, cor
 		if err != nil {
 			notes = append(notes, candidate.name+": Datei aenderte sich waehrend der Aufnahme oder konnte nicht vollstaendig gelesen werden")
 		}
-		remaining -= count
+		*budget -= count
+		available -= count
 	}
 	entry, err := archive.Create("Aufnahmehinweise.txt")
 	if err == nil {
@@ -431,7 +473,9 @@ func removeOwnedRun(path string) error {
 			return fmt.Errorf("Unbekannter Eintrag in %s: %s", path, name)
 		}
 		switch name {
-		case ".launcher-owned", ".snapshot-request", "memory.journal", "linux-observation.json",
+		case ".launcher-owned", ".snapshot-request", "memory.journal", "linux-observation.json", "recovery.json", savedBepInExTail,
+			"CrashDiagnostics.Memory.csv", "CrashDiagnostics.Events.log", "CrashDiagnostics.Allocations.bin",
+			"CrashDiagnostics.Memory.csv.pending", "CrashDiagnostics.Events.log.pending", "CrashDiagnostics.Allocations.bin.pending",
 			"linux-crash.txt", "linux-kernel.txt", "linux-oomd.txt", "Bei-einem-Freeze.txt", "Aufnahmefehler.txt",
 			"Diagnose.zip", "Diagnose-Spiel-laeuft.zip", "Diagnose-unvollstaendig.zip":
 		default:

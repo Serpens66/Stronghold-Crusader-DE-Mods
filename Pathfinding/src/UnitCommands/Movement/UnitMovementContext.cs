@@ -206,6 +206,9 @@ namespace Pathfinding.UnitCommands
         {
             if (nativeManualProbe) return vanillaResult;
             UnitMoveFrame moveFrame = GetCurrentUnitMoveFrame();
+            if (vanillaResult == 0 && moveFrame != null && unitManager == (IntPtr)nativeUnitManager &&
+                IsAdmittedAssassinClimber(unitId, moveFrame.Args.TileX, moveFrame.Args.TileY))
+                *(int*)((byte*)nativePathManager + 0x88) = 1;
             SynchronizePlacement(moveFrame);
             if (!TraversalEnabled) return vanillaResult;
             return Traversal.ResolveScopedCompletedMoatModeTraversal(unitManager, unitId, vanillaResult, moveFrame);

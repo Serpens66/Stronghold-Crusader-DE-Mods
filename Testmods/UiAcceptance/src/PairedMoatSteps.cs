@@ -35,8 +35,62 @@ namespace UiAcceptance
             Runner.Register("Paired.SelectPauseFixture", SelectPauseFixture);
             Runner.Register("Paired.PauseBuildings", PauseBuildings);
             Runner.Register("Paired.CheckPausedBuilding", CheckPausedBuilding);
+            Runner.Register("Paired.AutoSendPause", AutoSendPause);
             Runner.Register("Paired.TrackClientLord", TrackClientLord);
             Runner.Register("Paired.ExpectClientLordDefeated", ExpectClientLordDefeated);
+        }
+
+        private static IEnumerable<Wait> AutoSendPause(Step step)
+        {
+            bool submit = step.Arg(0) == "submit";
+            int sender = step.Int(1);
+            var mission = UiAcceptancePlugin.Missions.Current;
+            Runner.Require(mission?.Mode.IsRealMultiplayer == true && mission.Mode.RealNetworkGameMembers == 2 &&
+                mission.LocalPlayerId.HasValue && (mission.LocalPlayerId.Value == sender) == submit,
+                "AutoSend pause requires the sending host and the observing client");
+
+            // Change the setting through the same command used by the panel. Inspect both
+            // peers' synchronized state under the runtime's lock, without substituting a receiver.
+            var feature = HarmonyLib.AccessTools.TypeByName("BugfixesAndQoL.AutoSend.AutoSendFeature");
+            var runtime = HarmonyLib.AccessTools.Field(feature, "runtime").GetValue(null);
+            Runner.Require(runtime != null, "AutoSend runtime is unavailable");
+            var runtimeType = runtime.GetType();
+            var gate = HarmonyLib.AccessTools.Field(runtimeType, "sync").GetValue(runtime);
+            var stateField = HarmonyLib.AccessTools.Field(runtimeType, "state");
+            var stateType = stateField.FieldType;
+            var revision = HarmonyLib.AccessTools.Method(stateType, "GetRevision");
+            var paused = HarmonyLib.AccessTools.Method(stateType, "IsPaused");
+            object[] slot = { sender };
+            if (submit)
+            {
+                var epochs = HarmonyLib.AccessTools.Field(runtimeType, "epochs").GetValue(runtime);
+                var isReady = HarmonyLib.AccessTools.Method(epochs.GetType(), "IsReady");
+                var rosterMask = HarmonyLib.AccessTools.Field(runtimeType, "expectedMask");
+                yield return new Until("AutoSend peers acknowledged their epochs", () =>
+                {
+                    lock (gate) return (bool)isReady.Invoke(epochs, new[] { rosterMask.GetValue(runtime) });
+                });
+                lock (gate)
+                {
+                    var state = stateField.GetValue(runtime);
+                    Runner.Require((long)revision.Invoke(state, slot) == 0 && !(bool)paused.Invoke(state, slot),
+                        "fresh sender should have no AutoSend edits and should be active");
+                }
+
+                var edit = HarmonyLib.AccessTools.Method(runtimeType, "Edit");
+                var operation = Enum.Parse(edit.GetParameters()[0].ParameterType, "Paused");
+                edit.Invoke(runtime, new[] { operation, (object)0, 0, 0, true });
+            }
+
+            yield return new Until("one AutoSend pause edit was applied", () =>
+            {
+                lock (gate)
+                {
+                    var state = stateField.GetValue(runtime);
+                    return (long)revision.Invoke(state, slot) == 1 && (bool)paused.Invoke(state, slot);
+                }
+            });
+            AcceptLog.Info($"PAIRED_AUTOSEND_PAUSE sender={sender} local={mission.LocalPlayerId} revision=1");
         }
 
         private static unsafe IEnumerable<Wait> TrackClientLord(Step step)

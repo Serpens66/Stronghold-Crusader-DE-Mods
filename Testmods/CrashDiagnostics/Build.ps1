@@ -13,14 +13,16 @@ $workspace = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 . (Join-Path $workspace 'Shared/Tools/Paths/WorkPaths.ps1')
 . (Join-Path $workspace 'Shared/Tools/BuildCache/MsvcToolchain.ps1')
 . (Join-Path $workspace 'Shared/Tools/ApiSharedRepository/MainSource.Common.ps1')
-$proofPath = Join-Path $workspace '.release-output/APIShared/cache/v0.73.4/APIShared-v0.73.4.provenance.json'
+$manifest = Get-Content -Encoding utf8 -Raw -LiteralPath (Join-Path $PSScriptRoot 'info.json') | ConvertFrom-Json
+$sdkVersion = ($manifest.Dependencies | Where-Object GUID -eq 'APIShared_Serp').MinimumVersion
+$proofPath = Join-Path $workspace ".release-output/APIShared/cache/v$sdkVersion/APIShared-v$sdkVersion.provenance.json"
 if (-not (Test-Path -LiteralPath $proofPath -PathType Leaf)) {
-    throw 'The existing published APIShared 0.73.4 SDK is required in the local release cache.'
+    throw "The published APIShared $sdkVersion SDK is required in the local release cache: $proofPath"
 }
 $proof = Get-Content -Encoding utf8 -LiteralPath $proofPath -Raw | ConvertFrom-Json
 $apiRepository = Join-Path $workspace 'APIShared'
-$sdkCommit = (Invoke-ApiRepositoryGit $apiRepository @('rev-parse','--verify','refs/tags/APIShared/v0.73.4^{commit}') | Select-Object -First 1).Trim()
-if ($proof.Version -cne '0.73.4' -or $proof.Commit -cne $sdkCommit) { throw 'APIShared cache does not match the published 0.73.4 tag.' }
+$sdkCommit = (Invoke-ApiRepositoryGit $apiRepository @('rev-parse','--verify',"refs/tags/APIShared/v$sdkVersion^{commit}") | Select-Object -First 1).Trim()
+if ($proof.Version -cne $sdkVersion -or $proof.Commit -cne $sdkCommit) { throw "APIShared cache does not match the published $sdkVersion tag." }
 $sdk = Join-Path (Split-Path -Parent $proofPath) 'audit/BepInEx/plugins/APIShared_Serp'
 $envNames = @('SHCDE_API_SHARED_MAIN_SELECTION','SHCDE_API_SHARED_RELEASE_PROOF','SHCDE_API_SHARED_RELEASE_PROOF_SHA256','SHCDE_API_SHARED_DIR','SHCDE_BRANCH_API_ROOT','SHCDE_BRANCH_API_COMMIT','SHCDE_DEVDIAG','INCLUDE','LIB','GOOS','GOARCH','CGO_ENABLED','GOTOOLCHAIN','GOPROXY')
 $saved = @{}
@@ -30,20 +32,12 @@ $obj = Join-Path $PSScriptRoot 'obj'
 $staging = Join-Path $obj 'stage'
 $output = Join-Path $PSScriptRoot 'BepInEx/plugins/CrashDiagnostics_Serp'
 $testRun = $null
-$sdkSource = $null
-$selected = $null
+$selected = Join-Path $workspace '.work/c/apishared-main.selection.json'
 try {
     # This diagnostic targets an already published SDK even when development main advances.
     # Use its exact source for the ordinary shared package and source preflights.
-    $sdkSource = New-ShortWorkDirectory -Root $workspace -Kind b -Name 'api-main' -Identity "Crash Diagnostics release SDK $sdkCommit"
-    Invoke-ApiRepositoryGit $apiRepository @('worktree','add','--detach',$sdkSource,$sdkCommit) | Out-Null
-    $selected = $sdkSource + '.selection.json'
-    $identity = [ordered]@{
-        SchemaVersion=1; Branch='main'; Commit=$sdkCommit; Root=$sdkSource
-        SourceFingerprint=(Get-ApiMainSourceFingerprint $sdkSource)
-    }
-    [IO.File]::WriteAllText($selected, ($identity | ConvertTo-Json), [Text.UTF8Encoding]::new($false))
     $selection = Assert-ApiMainSelection $workspace $selected
+    if ($selection.Commit -cne $sdkCommit) { throw "The existing main SDK selection must point to the published $sdkVersion commit." }
     $env:SHCDE_API_SHARED_MAIN_SELECTION = $selected
     $env:SHCDE_API_SHARED_RELEASE_PROOF = $proofPath
     $env:SHCDE_API_SHARED_RELEASE_PROOF_SHA256 = Get-Sha256Hex -Path $proofPath
@@ -78,14 +72,19 @@ try {
     if (Test-Path -LiteralPath $staging) { Remove-Item -LiteralPath $staging -Recurse -Force }
     [void][IO.Directory]::CreateDirectory($staging)
     $mode = if ($DevDiag) { 'diagnostic' } else { 'normal' }
+    $version = $manifest.Version
     $normalOutput = Join-Path $obj 'normal'
     if ($DevDiag) {
         if ($env:SHCDE_CRASHDIAGNOSTICS_GO) { $Go = $env:SHCDE_CRASHDIAGNOSTICS_GO }
         $launcherSources = Join-Path $PSScriptRoot 'launcher'
         $evidenceSource = Join-Path $launcherSources 'evidence.go'
         $evidenceTest = Join-Path $launcherSources 'evidence_test.go'
-        $portableSources = @($evidenceSource, (Join-Path $launcherSources 'memory.go'), (Join-Path $launcherSources 'game_log.go'))
-        $portableTests = @($evidenceTest, (Join-Path $launcherSources 'memory_test.go'))
+        $portableSources = @($evidenceSource) + @('memory.go','game_log.go','session.go','recovery.go','install.go') | ForEach-Object {
+            if ([IO.Path]::IsPathRooted($_)) { $_ } else { Join-Path $launcherSources $_ }
+        }
+        $portableTests = @($evidenceTest) + @('memory_test.go','session_test.go','install_test.go','mono_evidence_test.go') | ForEach-Object {
+            if ([IO.Path]::IsPathRooted($_)) { $_ } else { Join-Path $launcherSources $_ }
+        }
         $linuxSources = @((Join-Path $launcherSources 'main_linux.go'), (Join-Path $launcherSources 'memory_linux.go'))
         $env:GOOS = 'windows'
         $env:GOARCH = 'amd64'
@@ -97,9 +96,6 @@ try {
         $env:GOOS = 'linux'
         & $Go test -c -o (Join-Path $obj 'launcher-linux.test') @linuxSources @portableSources @portableTests (Join-Path $launcherSources 'main_linux_test.go')
         if ($LASTEXITCODE) { throw 'Linux launcher process tests did not compile.' }
-        $launcher = Join-Path $obj 'Stronghold Crusader mit Diagnose starten'
-        & $Go build -trimpath -buildvcs=false -o $launcher @linuxSources @portableSources
-        if ($LASTEXITCODE) { throw 'Linux x86-64 launcher compilation failed.' }
         & $Python -B (Join-Path $PSScriptRoot 'tools/test_analyze.py')
         if ($LASTEXITCODE) { throw 'Offline analyzer tests failed.' }
         [void][IO.Directory]::CreateDirectory($normalOutput)
@@ -132,6 +128,21 @@ try {
     }
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'info.json') -Destination $staging
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Installation.txt') -Destination $staging
+    if ($DevDiag) {
+        $launcherBuild = Join-Path $obj 'launcher'
+        [void][IO.Directory]::CreateDirectory($launcherBuild)
+        $launcherInput = @($linuxSources + $portableSources | ForEach-Object {
+            $destination = Join-Path $launcherBuild ([IO.Path]::GetFileName($_))
+            Copy-Item -LiteralPath $_ -Destination $destination -Force
+            $destination
+        })
+        $payloadSource = Join-Path $launcherBuild 'payload.go'
+        & $Python -B (Join-Path $PSScriptRoot 'launcher/pack.py') payload $staging $payloadSource
+        if ($LASTEXITCODE) { throw 'Linux diagnostic payload generation failed.' }
+        $launcher = Join-Path $obj "Stronghold Crusader mit Diagnose starten $version"
+        & $Go build -trimpath -buildvcs=false -o $launcher @launcherInput $payloadSource
+        if ($LASTEXITCODE) { throw 'Linux x86-64 launcher compilation failed.' }
+    }
     foreach ($inputRecord in $inputHashes) {
         if ((Get-Sha256Hex -Path (Join-Path $workspace $inputRecord.Path)) -cne $inputRecord.Sha256) { throw ('Build input changed during compilation: '+$inputRecord.Path) }
     }
@@ -144,7 +155,6 @@ try {
     if ($DevDiag) {
         Add-Type -AssemblyName System.IO.Compression
         Add-Type -AssemblyName System.IO.Compression.FileSystem
-        $version = (Get-Content -Encoding utf8 -Raw -LiteralPath (Join-Path $PSScriptRoot 'info.json') | ConvertFrom-Json).Version
         $archive = Join-Path $PSScriptRoot "CrashDiagnostics-diagnostic-$version.zip"
         $linuxArchive = Join-Path $PSScriptRoot "CrashDiagnostics-diagnostic-$version-linux.tar.gz"
         $zipStage = Join-Path $obj 'zip'
@@ -181,14 +191,4 @@ try {
 } finally {
     foreach ($name in $envNames) { [Environment]::SetEnvironmentVariable($name,$saved[$name],'Process') }
     if ($testRun -and (Test-Path -LiteralPath $testRun)) { Remove-ShortWorkDirectory -Path $testRun }
-    if ($sdkSource) {
-        Assert-ShortWorkDirectory $sdkSource
-        if (Test-Path -LiteralPath (Join-Path $sdkSource '.git')) {
-            Invoke-ApiRepositoryGit $apiRepository @('worktree','remove',$sdkSource) | Out-Null
-        } elseif (Test-Path -LiteralPath $sdkSource) {
-            [IO.Directory]::Delete($sdkSource)
-        }
-        if ($selected) { [IO.File]::Delete($selected) }
-        [IO.File]::Delete($sdkSource + '.run.json')
-    }
 }

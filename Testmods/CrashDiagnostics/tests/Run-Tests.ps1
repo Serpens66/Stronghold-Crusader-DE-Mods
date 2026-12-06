@@ -44,6 +44,7 @@ $probeSource=(Resolve-Path -LiteralPath (Join-Path $PSScriptRoot 'native/MonoPro
 & 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe' /nologo /target:library "/out:$probe" $probeSource
 if ($LASTEXITCODE) { throw 'Managed Mono ABI probe compilation failed.' }
 $gameMono=Join-Path $GameDir 'MonoBleedingEdge/EmbedRuntime/mono-2.0-bdwgc.dll'
+$python='D:\CDesktopLink\Portable\Python\WinPy64\python\python.exe'
 $unsupportedDirectory=Join-Path $OutputDirectory 'unsupported-runtime'
 [void][IO.Directory]::CreateDirectory($unsupportedDirectory)
 $unsupportedMono=Join-Path $unsupportedDirectory 'mono-2.0-bdwgc.dll'
@@ -94,6 +95,8 @@ foreach ($mode in @('clean','caught','crash','guard','concurrent','rotate','trai
             if ($name.Contains('CrashDiagnostics.Tests.MonoProbe:Compute')) { $mappedMethod=$true; break }
         }
         if (-not $mappedMethod) { throw 'The actual Unity Mono runtime did not publish the invoked method mapping.' }
+        & $python -B (Join-Path $mod 'tools/mono_allocations.py') (Join-Path $session 'allocations-test.bin') --verify-probe
+        if ($LASTEXITCODE) { throw 'The bounded Mono diagnostic missed allocation stacks, GC events, or a growth window.' }
     }
     if ($mode -eq 'mono-unsupported') {
         $capture=[IO.File]::ReadAllBytes((Join-Path $session 'emergency.bin'))
@@ -111,12 +114,10 @@ foreach ($mode in @('clean','caught','crash','guard','concurrent','rotate','trai
     & $collector --export $session
     if ($LASTEXITCODE) { throw "Collector export failed: $mode" }
     $zipPath=$session+'.zip'
-    $python='D:\CDesktopLink\Portable\Python\WinPy64\python\python.exe'
     & $python (Join-Path $PSScriptRoot 'Verify-Zip.py') $zipPath $mode
     if ($LASTEXITCODE) { throw "ZIP content/CRC validation failed: $mode" }
     $results.Add([ordered]@{Mode=$mode;ExitCode=$hostProcess.ExitCode;CommittedCaptures=$rows.Count;SessionBytes=$size;Capsules=$rows;Report=$reportText})
 }
-$python='D:\CDesktopLink\Portable\Python\WinPy64\python\python.exe'
 $env:PYTHONDONTWRITEBYTECODE='1'
 if ($CollectorTests) {
     & $CollectorTests (Join-Path $OutputDirectory 'collector-tail-regression')

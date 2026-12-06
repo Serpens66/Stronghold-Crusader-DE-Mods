@@ -7,6 +7,7 @@ using Pathfinding.UnitCommands;
 namespace APIShared.Internal {internal static class GroundMovePreviewEligibility {internal const int OrdinaryMoveCommandMode=1;}}
 namespace APIShared.GameModes { internal static class GameModeHelper { internal static bool Editor; internal static bool IsMapEditor()=>Editor; } }
 namespace SHCDESE.Interop { internal enum eChimps { CHIMP_TYPE_ARAB_ASSASIN = 73, CHIMP_TYPE_TREBUCHET=40,CHIMP_TYPE_MANGONEL=41,CHIMP_TYPE_BALLISTA=61 } }
+namespace SHCDESE.Interop.Enums { internal enum TilePropertyFlag : uint { IsWall = 0x100 } }
 namespace CommandFixture
 {
     internal struct FormationUnit { internal int UnitId; internal uint GlobalId; }
@@ -18,6 +19,9 @@ namespace CommandFixture
         private Func<int,int,int,int,int> manualRegionQuery;
         private IntPtr manualAdmissionSlot;
         private const uint CursorSpecialStructureTileFlagMask = 0x10000300;
+        private static class MovementSurfacePolicy { internal static bool Allows(int profile, byte tile) => true; }
+        private int ResolveMovementSurface(GameUnit* unit) => 0;
+        private byte ReadMovementSurfaceTile(int tile) => 0x80;
 
         private void RecoveryTests()
         {

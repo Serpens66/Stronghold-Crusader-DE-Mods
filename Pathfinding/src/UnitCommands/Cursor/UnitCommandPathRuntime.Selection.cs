@@ -35,9 +35,22 @@ namespace Pathfinding.UnitCommands
             group.SelectionSignature = token;
             if (ManualCommandsEnabled && TryQualifySameRegionSelection(template, ids, token, out boundScope, out group))
                 return true;
-            // This newly supported hover must not start a full path probe for every member.
-            // Other cursor kinds keep their existing exact and traversal-specific checks.
-            if (template.FriendlyGroundMove) return group.SelectedUnits > 0;
+            if (template.FriendlyGroundMove)
+            {
+                bool evaluated = TraversalEnabled &&
+                    Traversal.TryQualifySelectedGroupCursorRouteTraversal(template, ids, token, ref boundScope, out group);
+                if (group.AllowFallback) return true;
+                // The moat topology cannot witness a wall climb to an occupied tile.
+                // Keep ordinary members on the cheap path and look only for a climber.
+                if (ManualCommandsEnabled && TryQualifyNativeSelection(template, ids, token, out var climbScope, out var climbGroup) &&
+                    climbGroup.AllowFallback)
+                {
+                    boundScope = climbScope;
+                    group = climbGroup;
+                    return true;
+                }
+                return evaluated || group.SelectedUnits > 0;
+            }
             if (ManualCommandsEnabled && TryQualifyNativeSelection(template, ids, token, out boundScope, out group) && group.AllowFallback)
                 return true;
             if (!TraversalEnabled) return group.SelectedUnits > 0;

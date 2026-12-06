@@ -947,7 +947,7 @@ let an exception unwind through the kernel; a failed callback discards the nativ
 and fails at the same predicate, and the following searches still agree. `GateRouting.Tests` checks that
 `DirectionMask` and `IsDirectionAllowed` of every captured gate snapshot decide identically.
 
-#### Stockpile wall eligibility (2026-11-13, current contract `0x01000003`)
+#### Stockpile wall eligibility (2026-11-13, contract `0x01000003`)
 
 `PathfindingAssassin.dll` and `AssassinNativeSearch.Tables` append a UInt32
 `NonClimbWallFlags` (offset 96, x64 table size 104). The managed binding supplies
@@ -1431,3 +1431,7 @@ new native version. Left state 3 or a nonzero right release finishes an
 otherwise pending query synchronously. An unvalidated input binding or a call
 outside the tracked run retains the existing candidate-by-candidate path. The
 budget is per engine run, including paused runs that still dispatch cursor input.
+
+#### Shared Assassin cursor reachability (2026-12-06, contract `0x01000004`)
+
+`bfq_assassin_cursor_reaches` resumes a reverse flood from the current cursor target over the existing Assassin edge predicates. The caller invalidates this field on a new target, mission, tick, placement revision or climb-endpoint policy. Its queue and seen tiles are independent of the simulation's route fields. Exhausting it can reject any unseen selected Assassin without running that unit's native planner. A seen start still needs the exact unit probe and the current gate policy. The native cursor result and the synchronized command own their respective permissions.

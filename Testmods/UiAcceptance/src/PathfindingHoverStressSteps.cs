@@ -218,8 +218,11 @@ namespace UiAcceptance
             yield return new Until("all stress units selected", () =>
                 Volatile.Read(ref UiAcceptancePlugin.Ticks) >= selectedAt + 4 && StressSelectionMatches(ids, out _));
 
-            var target = cohort == "portal" ? portalGround : cohort == "ground" ? stressGround : keepTile;
-            int expectedBuilding = cohort == "ground" || cohort == "portal" ? 0 : keepId;
+            bool insideWall = cohort == "wall-ground";
+            var target = cohort == "portal" ? portalGround : cohort == "ground" ? stressGround : insideWall
+                ? InteriorGround().First(p => p.X > west + 1 && p.X < east - 1 && p.Y > north + 1 && p.Y < south - 1)
+                : keepTile;
+            int expectedBuilding = cohort == "ground" || cohort == "portal" || insideWall ? 0 : keepId;
             var observed = new HoverMeasurement { Native = traceNativeHover ? new NativeHoverCounts() : null };
             long[] gateBefore = traceNativeHover ? GateHoverCounters() : null;
             var frames = new long[10000];
@@ -260,6 +263,9 @@ namespace UiAcceptance
                         CursorMatchesTile(target) && StressSelectionMatches(ids, out _),
                         "stress hover or selection changed during sampling");
                     var feedback = ReadCursorFeedback();
+                    if (insideWall)
+                        Runner.Require(feedback == (0x6B, 0, 1, 0) || feedback == (0x6B, 20, 9, 0),
+                            $"mixed stress selection lost reachable ground behind the wall: {feedback}");
                     AcceptLog.Info($"PATHFINDING_HOVER800_END cohort={cohort} tick={Volatile.Read(ref UiAcceptancePlugin.Ticks)} target={target} building={expectedBuilding} feedback={feedback}");
                 }
                 observed.Log("800-" + cohort);

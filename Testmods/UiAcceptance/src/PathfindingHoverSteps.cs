@@ -1,4 +1,5 @@
 using APIShared;
+using APIShared.Pathfinding;
 using CrusaderDE;
 using HarmonyLib;
 using R3;
@@ -27,7 +28,7 @@ namespace UiAcceptance
         private static readonly int[] OutsideAssassins = new int[8];
         private static readonly int[] InsideAssassins = new int[8];
         private static uint keepGlobal;
-        private static (int X, int Y) keepTile, source;
+        private static (int X, int Y) keepTile, source, wallCenter;
         private static int west, east, north, south;
         private static IDisposable orders;
         private static int acceptedOrders;
@@ -156,6 +157,8 @@ namespace UiAcceptance
         {
             Runner.Register("PathfindingHover.Fixture", Fixture);
             Runner.Register("PathfindingHover.Measure", Measure);
+            Runner.Register("PathfindingHover.ClosedWallFixture", ClosedWallFixture);
+            Runner.Register("PathfindingHover.GroundBehindWall", GroundBehindWall);
             RegisterStressSteps();
         }
 
@@ -454,6 +457,209 @@ namespace UiAcceptance
                     Volatile.Write(ref measurement, null);
                     InputSteps.ClearMapHover();
                 }
+            }
+        }
+
+        private static IEnumerable<Wait> ClosedWallFixture(Step step)
+        {
+            var tiles = GameTileManagerAPI.Instance;
+            lock (HuntSteps.Engine())
+            {
+                const int half = 6;
+                var centers = Enumerable.Range(32, 24).SelectMany(distance => new[]
+                {
+                    (X: keepTile.X + distance, Y: keepTile.Y), (X: keepTile.X - distance, Y: keepTile.Y),
+                    (X: keepTile.X, Y: keepTile.Y + distance), (X: keepTile.X, Y: keepTile.Y - distance)
+                });
+                wallCenter = centers.FirstOrDefault(center => Enumerable.Range(center.Y - half - 2, 2 * half + 5)
+                    .All(y => Enumerable.Range(center.X - half - 2, 2 * half + 5).All(x =>
+                        IsFreeGround(x, y) && tiles.GetTileHeight(tiles.GetTileId(x, y)) == 8)));
+                Runner.Require(wallCenter != default, "no clear flat site for the independent wall fixture");
+                west = wallCenter.X - half; east = wallCenter.X + half;
+                north = wallCenter.Y - half; south = wallCenter.Y + half;
+                BuildWallRing();
+                foreach (var point in RingTiles())
+                    if (!IsStressWall(tiles, point.X, point.Y))
+                        GameBuildingManagerAPI.Instance.CreateWall(enemy, point.X, point.Y, point.X, point.Y, eMappers.MAPPER_WALL);
+            }
+            int tick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+            yield return new Until("independent wall geometry published", () => Volatile.Read(ref UiAcceptancePlugin.Ticks) >= tick + 20);
+            CheckWalls();
+            lock (HuntSteps.Engine())
+            {
+                Runner.Require(PathComponentRefresh.TryRefresh(force: true, out _, out string reason), reason);
+                var regions = tiles.GetPathConnectionLayer();
+                int inside = regions[tiles.GetTileId(wallCenter.X, wallCenter.Y)];
+                int outside = regions[tiles.GetTileId(west - 1, wallCenter.Y)];
+                Runner.Require(inside > 0 && outside > 0 && inside != outside,
+                    $"independent wall did not separate ground components: inside={inside} outside={outside}");
+            }
+        }
+
+        private static IEnumerable<Wait> GroundBehindWall(Step step)
+        {
+            string cohort = step.Arg(0);
+            bool followUp = cohort == "wall-follow-up";
+            bool formation = cohort == "formation-mounted";
+            bool occupiedTarget = cohort == "occupied-mounted";
+            bool wallTop = cohort == "wall-top" || followUp;
+            int offset = cohort == "assassin" ? 2 : 4;
+            (int X, int Y) destination;
+            int assassin, companion = 0, occupant = 0;
+            lock (HuntSteps.Engine())
+            {
+                var tiles = GameTileManagerAPI.Instance;
+                int Region(int x, int y) => tiles.GetPathConnectionLayer()[tiles.GetTileId(x, y)];
+                int targetRegion = Region(wallCenter.X, wallCenter.Y);
+                if (wallTop)
+                    destination = (west, wallCenter.Y + step.Int(1, 0));
+                else if (occupiedTarget || formation)
+                {
+                    int targetY = wallCenter.Y + step.Int(1, 0);
+                    var candidates = InteriorGround().Where(p => p.X >= west + offset && p.X < east - 1 &&
+                        p.Y > north + 1 && p.Y < south - 1 && Region(p.X, p.Y) == targetRegion &&
+                        tiles.GetTileUnitId(tiles.GetTileId(p.X, p.Y)) == 0);
+                    if (occupiedTarget) candidates = candidates.Where(p => p.Y == targetY);
+                    var vacant = candidates.OrderBy(p => Math.Abs(p.Y - targetY)).FirstOrDefault();
+                    Runner.Require(vacant != default, $"no vacant interior target for {cohort} near row {targetY}");
+                    destination = vacant;
+                }
+                else
+                    destination = InteriorGround().First(p => p.X >= west + offset &&
+                        p.X < east - 1 && p.Y > north + 1 && p.Y < south - 1 && Region(p.X, p.Y) == targetRegion);
+                const int searchRadius = 20;
+                var approaches = Enumerable.Range(north - searchRadius, south - north + 2 * searchRadius + 1)
+                    .SelectMany(y => Enumerable.Range(west - searchRadius, east - west + 2 * searchRadius + 1).Select(x => (X: x, Y: y)))
+                    .Where(p => (p.X < west || p.X > east || p.Y < north || p.Y > south) &&
+                        IsFreeGround(p.X, p.Y) && Region(p.X, p.Y) != 0 && Region(p.X, p.Y) != targetRegion)
+                    .OrderBy(p => Math.Abs(destination.X - p.X) + Math.Abs(destination.Y - p.Y)).Take(2).ToArray();
+                Runner.Require(approaches.Length == 2, $"wall test needs two distinct exterior starts separated from PCL {targetRegion}");
+                AcceptLog.Info($"PATHFINDING_WALL_SETUP cohort={cohort} target={destination}/{targetRegion} starts={string.Join(", ", approaches.Select(p => $"{p}/{Region(p.X, p.Y)}"))}");
+                if (occupiedTarget) occupant = Spawn(destination.X, destination.Y, eChimps.CHIMP_TYPE_SPEARMAN);
+                if (cohort != "assassin") companion = Spawn(approaches[0].X, approaches[0].Y,
+                    cohort == "mounted" || formation || occupiedTarget || wallTop ? eChimps.CHIMP_TYPE_ARAB_HORSEMAN : eChimps.CHIMP_TYPE_SPEARMAN);
+                assassin = Spawn(approaches[1].X, approaches[1].Y, eChimps.CHIMP_TYPE_ARAB_ASSASIN);
+            }
+            int[] selected = companion > 0 ? new[] { companion, assassin } : new[] { assassin };
+            int[] actors = occupant > 0 ? new[] { companion, assassin, occupant } : selected;
+            uint[] globals = actors.Select(WallUnitGlobalId).ToArray();
+            int selectedAt = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+            Runner.Require(GamePlayerManagerAPI.Instance.SetSelectedChimps(selected.ToList()), "wall test selection refused");
+            yield return new Until("wall test selection published", () =>
+                Volatile.Read(ref UiAcceptancePlugin.Ticks) >= selectedAt + 4 &&
+                LocalSelectionAPI.TryCapture(owner, out var units) && units.Count == selected.Length &&
+                Enumerable.Range(0, units.Count).All(index => selected.Contains(units[index].UnitId)));
+
+            var trace = new WallCursorTrace();
+            wallCursorTrace = trace;
+            GamePlayerManagerAPI.Instance.SetScreenCenterToTilePosition(new System.Numerics.Vector2(destination.X, destination.Y));
+            lock (HuntSteps.Engine()) InputSteps.HoverMapTile(destination.X, destination.Y);
+            int hoverTick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+            try
+            {
+                yield return new Until("ground target behind enemy wall published", () =>
+                {
+                    lock (HuntSteps.Engine()) return CursorMatchesTile(destination) &&
+                        GamePlayerManagerAPI.Instance.GetHoveredBuildingId() == 0 &&
+                        (GamePlayerManagerAPI.Instance.GetHoveredUnitId() == 0 ||
+                         GamePlayerManagerAPI.Instance.GetHoveredUnitId() == occupant) &&
+                        Volatile.Read(ref UiAcceptancePlugin.Ticks) >= hoverTick + 3;
+                });
+                if (occupiedTarget)
+                {
+                    lock (HuntSteps.Engine())
+                    {
+                        var tiles = GameTileManagerAPI.Instance;
+                        int tile = tiles.GetTileId(destination.X, destination.Y);
+                        Runner.Require(tiles.GetTileUnitId(tile) == occupant && IsInsideWall(occupant),
+                            "the intended friendly unit must occupy the wall test target");
+                    }
+                }
+                var feedback = ReadCursorFeedback();
+                AcceptLog.Info($"PATHFINDING_WALL_GROUND cohort={cohort} target={destination} feedback={feedback} " +
+                    $"units={companion}/{assassin} selectionCalls={trace.Calls} permission={trace.Permission} representative={trace.Representative} " +
+                    $"selectionResult={trace.Original}->{trace.Effective} fieldRejects={trace.FieldRejected}/{trace.FieldCalls} " +
+                    $"nativePathCalls={trace.NativePathCalls} lastNativePath={trace.NativePathUnit}/{trace.NativePathReached} candidate={trace.Candidate} {trace.TargetState}");
+                Runner.Require(feedback == (0x6B, 0, 1, 0) || feedback == (0x6B, 20, 9, 0) ||
+                    (wallTop && feedback == (0xAC, 181, 1, -1)),
+                    "Assassin could not receive a move command at the wall test target");
+                if (formation)
+                    DispatchWallFormation(assassin, selected.Length, destination);
+                else
+                    foreach (Wait wait in InputSteps.ClickTile(destination.X, destination.Y, !ConfigSettings.Settings_SH1RTSControls))
+                        yield return wait;
+                yield return new Until(wallTop ? "Assassin reaches the wall top" : "Assassin arrives inside the enclosure",
+                    () => wallTop ? IsOnWall(assassin) : IsInsideWall(assassin));
+                if (companion > 0)
+                    Runner.Require(!IsInsideWall(companion) && !IsOnWall(companion), "companion climbed the closed wall");
+                if (followUp)
+                {
+                    (int X, int Y) inside;
+                    lock (HuntSteps.Engine())
+                    {
+                        inside = InteriorGround().First(p => p.X == west + 2 && p.Y == destination.Y);
+                        InputSteps.HoverMapTile(inside.X, inside.Y);
+                    }
+                    int secondHoverTick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                    yield return new Until("follow-up target inside the wall published", () =>
+                    {
+                        lock (HuntSteps.Engine()) return CursorMatchesTile(inside) &&
+                            GamePlayerManagerAPI.Instance.GetHoveredBuildingId() == 0 &&
+                            GamePlayerManagerAPI.Instance.GetHoveredUnitId() == 0 &&
+                            Volatile.Read(ref UiAcceptancePlugin.Ticks) >= secondHoverTick + 3;
+                    });
+                    var secondFeedback = ReadCursorFeedback();
+                    AcceptLog.Info($"PATHFINDING_WALL_FOLLOW_UP target={inside} feedback={secondFeedback} onWall={IsOnWall(assassin)}");
+                    Runner.Require(IsOnWall(assassin), "Assassin left the wall before the second command");
+                    Runner.Require(secondFeedback == (0x6B, 0, 1, 0) || secondFeedback == (0x6B, 20, 9, 0),
+                        "mixed group cannot issue a follow-up move from the wall");
+                    foreach (Wait wait in InputSteps.ClickTile(inside.X, inside.Y, !ConfigSettings.Settings_SH1RTSControls))
+                        yield return wait;
+                    yield return new Until("Assassin reaches ground inside after the second command", () => IsInsideWall(assassin));
+                    Runner.Require(!IsInsideWall(companion) && !IsOnWall(companion), "rider crossed the wall on the follow-up move");
+                }
+            }
+            finally
+            {
+                wallCursorTrace = null;
+                lock (HuntSteps.Engine())
+                {
+                    InputSteps.ClearMapHover();
+                    for (int i = 0; i < actors.Length; i++)
+                        DeleteWallActor(actors[i], globals[i]);
+                }
+            }
+            int cleanupTick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+            yield return new Until("wall test actors cleared", () => Volatile.Read(ref UiAcceptancePlugin.Ticks) >= cleanupTick + 10 &&
+                !actors.Where((id, i) => WallUnitGlobalId(id) == globals[i] && globals[i] != 0).Any());
+        }
+
+        private static unsafe void DeleteWallActor(int id, uint globalId)
+        {
+            if (globalId != 0 && UnitAccess.TryGetById(id, out GameUnit* unit, out _) &&
+                UnitAccess.IsReallyAlive(unit) && unit->r_GlobalId == globalId)
+                unit->r_AliveState = AliveState.MarkedForDeletion;
+        }
+
+        private static unsafe uint WallUnitGlobalId(int id) =>
+            UnitAccess.TryGetById(id, out GameUnit* unit, out _) && UnitAccess.IsReallyAlive(unit) ? unit->r_GlobalId : 0;
+
+        private static unsafe bool IsInsideWall(int unitId)
+        {
+            lock (HuntSteps.Engine())
+            {
+                return UnitAccess.TryGetById(unitId, out GameUnit* unit, out _) && UnitAccess.IsReallyAlive(unit) &&
+                    unit->r_CurrentTilePositionX > west && unit->r_CurrentTilePositionX < east &&
+                    unit->r_CurrentTilePositionY > north && unit->r_CurrentTilePositionY < south;
+            }
+        }
+
+        private static unsafe bool IsOnWall(int unitId)
+        {
+            lock (HuntSteps.Engine())
+            {
+                if (!UnitAccess.TryGetById(unitId, out GameUnit* unit, out _) || !UnitAccess.IsReallyAlive(unit)) return false;
+                return IsStressWall(GameTileManagerAPI.Instance, unit->r_CurrentTilePositionX, unit->r_CurrentTilePositionY);
             }
         }
 

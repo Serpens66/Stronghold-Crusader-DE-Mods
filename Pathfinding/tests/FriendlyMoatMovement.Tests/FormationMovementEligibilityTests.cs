@@ -63,7 +63,7 @@ namespace Pathfinding.UnitCommands {
     using SHCDESE.EventAPI.Tribes;
     internal static class UnitCommandPathAPI {internal static Commands Runtime=new Commands();internal static UnitCommandTraversalProvider Traversal;}
     internal class UnitCommandTraversalProvider {internal int Plans,Tribe;internal int[] Ids,Xs;internal virtual void ObserveFormationDestinations(int tribeId,int[] unitIds,uint[] globalIds,int[] targetX,int[] targetY){Plans++;Tribe=tribeId;Ids=unitIds;Xs=targetX;}}
-    internal sealed class Commands {internal bool TryRejectPreparedFormationWithoutSlots(TribeIssueOrderMoveHereEventArgs args){args.SkipOriginalFunction=true;args.ReturnValue=0;return true;}
+    internal sealed class Commands {internal bool ExactDestinations; internal bool UsesExactManualDestinations(TribeIssueOrderMoveHereEventArgs args)=>ExactDestinations; internal bool TryRejectPreparedFormationWithoutSlots(TribeIssueOrderMoveHereEventArgs args){args.SkipOriginalFunction=true;args.ReturnValue=0;return true;}
         internal void RejectPreparedMove(TribeIssueOrderMoveHereEventArgs args) { args.SkipOriginalFunction=true;args.ReturnValue=0; } internal int Blocked;
         internal FormationUnit[] AdmitFormationMembers(FormationUnit[] units,int tribe,int x,int y)=>units.Where(u=>u.UnitId>Blocked).ToArray();
     }
@@ -206,6 +206,18 @@ namespace Pathfinding.UnitCommands {
                 provider.Ids.All(id=>current.activeCommand.TryGetUnitDestination(id,out NativeDestination d,out _)&&provider.Xs[Array.IndexOf(provider.Ids,id)]==d.X),
                 "the formation plan does not reach the traversal provider exactly once with each unit's slot");
             UnitCommandPathAPI.Traversal=null;
+            current=new EligibilityFixture();
+            current.ordered=new[]{new FormationUnit(1,101,22,FormationRole.Neutral)};
+            current.pendingCommand=new PendingFormationCommand();
+            var exact=current.pendingCommand;
+            exact.Packet.UnitCount=1;exact.Packet.SelectionHash=ComputeSelectionHash(current.ordered);
+            UnitCommandPathAPI.Runtime.ExactDestinations=true;
+            var exactArgs=new TribeIssueOrderMoveHereEventArgs{Phase=EventHookPhase.Pre};
+            current.OnTribeIssueOrderMoveHere(exactArgs);
+            Check(exact.NativeDispatchObserved && current.pendingCommand==null && current.activeCommand==null &&
+                current.plannedCount==0 && !exactArgs.SkipOriginalFunction,
+                "an exact per-member command keeps its validated anchor without assigning formation offsets");
+            UnitCommandPathAPI.Runtime.ExactDestinations=false;
             current=new EligibilityFixture();current.pendingCommand=new PendingFormationCommand();
             var consumed=current.pendingCommand;
             current.OnTribeIssueOrderMoveHere(new TribeIssueOrderMoveHereEventArgs{Phase=EventHookPhase.Pre,SkipOriginalFunction=true});

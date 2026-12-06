@@ -1,14 +1,98 @@
 package main
 
 import (
+	"archive/zip"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"testing"
 	"time"
 )
+
+func TestOOMDMatchesKilledGroupOrAncestorOnly(t *testing.T) {
+	const scope = "/user.slice/user-1000.slice/user@1000.service/app.slice/session.scope"
+	match := regexp.MustCompile(oomdKillPattern(scope + "/game"))
+	for _, line := range []string{
+		"systemd-oomd[90]: Killed " + scope + "/game due to memory pressure",
+		"systemd-oomd[90]: Killed " + scope + " due to swap used",
+	} {
+		if !match.MatchString(line) {
+			t.Errorf("missed matching event: %s", line)
+		}
+	}
+	for _, line := range []string{
+		"Killed " + scope + "-other due to memory pressure for " + scope,
+		"Cgroup " + scope + " pressure high",
+		"Killed /user.slice due to swap used",
+	} {
+		if match.MatchString(line) {
+			t.Errorf("attributed unrelated event: %s", line)
+		}
+	}
+}
+
+func TestGameExitArchiveKeepsLateDumpAndBothLogs(t *testing.T) {
+	home, dir := t.TempDir(), t.TempDir()
+	t.Setenv("PATH", t.TempDir()) // Use captured test evidence, never the host journal.
+	install := installation{game: filepath.Join(home, "game"), prefix: filepath.Join(home, "prefix")}
+	const id = "22cc0cc619b74800b047c478aaa05e60"
+	ended := time.Now().UTC().Add(-20 * time.Second)
+	run := observation{SchemaVersion: 2, RunID: id, State: "process-ended", StartedUTC: ended.Add(-time.Hour), ObservedUTC: ended, PID: 50}
+	bep := filepath.Join(install.game, "BepInEx")
+	player := filepath.Join(install.prefix, "drive_c", "users", "steamuser", "AppData", "LocalLow",
+		"Firefly Studios", "Stronghold Crusader Definitive Edition", "Player.log")
+	dump := filepath.Join(bep, "crashdumps", "SHCDESE-crash-test-pid308-tid9.dmp")
+	for path, content := range map[string]string{
+		filepath.Join(bep, managedSources[0].file): fmt.Sprintf("%-511s\n", "pid=308,started=2026-12-04T18:05:53Z,run="+id+",utc,monoUsed"),
+		filepath.Join(bep, managedSources[1].file): "run=" + id + ",protocol=" + diagnosticProtocol + ",dll=" + diagnosticVersion + "\n",
+		filepath.Join(dir, savedBepInExTail):       "BepInEx end",
+		filepath.Join(dir, "linux-oomd.txt"):       "matching test journal evidence",
+		player:                                     "Unity end",
+		dump:                                       "Extender dump",
+	} {
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Truncate(dump, 9*mib); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{dump, player} {
+		stamp := ended.Add(8 * time.Second)
+		if err := os.Chtimes(path, stamp, stamp); err != nil {
+			t.Fatal(err)
+		}
+	}
+	journal, err := reserveMemoryJournal(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer journal.file.Close()
+	if err := capture(home, dir, install, run, "", journal, nil); err != nil {
+		t.Fatal(err)
+	}
+	archive, err := zip.OpenReader(filepath.Join(dir, "Diagnose.zip"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer archive.Close()
+	for _, name := range []string{"windows/Speicher-Mono-Unity.csv", "windows/Mono-Ereignisse.log", "windows/LogOutput-tail.log",
+		"windows/Player-1.log", "windows/extender/" + filepath.Base(dump), "linux-oomd.txt"} {
+		file, err := archive.Open(name)
+		if err != nil {
+			t.Errorf("missing %s: %v", name, err)
+		} else {
+			file.Close()
+		}
+	}
+}
 
 func TestCaptureLateCrashFilesAndObservedProtonLog(t *testing.T) {
 	home := t.TempDir()

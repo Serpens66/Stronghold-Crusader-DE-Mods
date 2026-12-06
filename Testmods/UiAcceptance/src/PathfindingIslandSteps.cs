@@ -26,7 +26,11 @@ namespace UiAcceptance
         private static (int X, int Y) island, target, priorTarget;
         private static int digger, blocked, outside;
 
-        internal static void Register() => Runner.Register("PathfindingIsland.Move", Move);
+        internal static void Register()
+        {
+            Runner.Register("PathfindingIsland.Move", Move);
+            Runner.Register("PathfindingIsland.RepeatedCrossing", RepeatedCrossing);
+        }
 
         private static IEnumerable<Wait> Move(Step step)
         {
@@ -84,6 +88,99 @@ namespace UiAcceptance
             else
                 Runner.Require(afterDigger.Equals(priorDigger), "digger received a cross-moat order while traversal was off");
             AcceptLog.Info($"PATHFINDING_ISLAND_MOVE moats={moats} island={island} target={target} outside={afterOutside} blockedBefore={previous} blockedAfter={afterBlocked} priorTarget={priorTarget} diggerAfter={Snapshot(digger)}");
+
+            if (moats)
+            {
+                foreach (bool diggerFirst in new[] { false, true })
+                    foreach (Wait wait in CrossFromOutside(diggerFirst)) yield return wait;
+            }
+        }
+
+        private static IEnumerable<Wait> CrossFromOutside(bool diggerFirst)
+        {
+            int y = island.Y + (diggerFirst ? -4 : 4);
+            (int X, int Y) destination = (island.X, y);
+            int x = island.X + OuterHalfWidth + 4;
+            int mover, swordsman;
+            lock (HuntSteps.Engine())
+            {
+                if (diggerFirst)
+                {
+                    mover = Spawn(x, y, eChimps.CHIMP_TYPE_ARCHER);
+                    swordsman = Spawn(x + 1, y, eChimps.CHIMP_TYPE_SWORDSMAN);
+                }
+                else
+                {
+                    swordsman = Spawn(x + 1, y, eChimps.CHIMP_TYPE_SWORDSMAN);
+                    mover = Spawn(x, y, eChimps.CHIMP_TYPE_ARCHER);
+                }
+            }
+            foreach (Wait wait in SelectUnits(mover, swordsman)) yield return wait;
+            var before = Snapshot(swordsman);
+            try
+            {
+                foreach (Wait wait in ClickWhenReady(destination)) yield return wait;
+                yield return new Until("only the digger enters the moat island", () => Snapshot(mover).Tile.X <= island.X + InnerHalfWidth);
+                Runner.Require(Snapshot(swordsman).Equals(before), "mixed moat command changed the ineligible swordsman's order");
+                AcceptLog.Info($"PATHFINDING_ISLAND_ENTER diggerFirst={diggerFirst} archer={mover} swordsman={swordsman} target={destination}");
+            }
+            finally { lock (HuntSteps.Engine()) InputSteps.ClearMapHover(); }
+        }
+
+        private static IEnumerable<Wait> RepeatedCrossing(Step step)
+        {
+            int y = island.Y + 7;
+            int x = island.X + OuterHalfWidth + 4;
+            int horseman, assassin, spearman, slave;
+            lock (HuntSteps.Engine())
+            {
+                horseman = Spawn(x + 1, y - 1, eChimps.CHIMP_TYPE_ARAB_HORSEMAN);
+                assassin = Spawn(x + 1, y + 1, eChimps.CHIMP_TYPE_ARAB_ASSASIN);
+                spearman = Spawn(x, y - 1, eChimps.CHIMP_TYPE_SPEARMAN);
+                slave = Spawn(x, y + 1, eChimps.CHIMP_TYPE_ARAB_SLAVE);
+            }
+            foreach (Wait wait in SelectUnits(horseman, assassin, spearman, slave)) yield return wait;
+            try
+            {
+                for (int attempt = 0; attempt < 3; attempt++)
+                {
+                    bool entering = attempt % 2 == 0;
+                    (int X, int Y) destination = entering ? (island.X, y) : (x + 3, y);
+                    var horseBefore = Snapshot(horseman);
+                    var assassinBefore = Snapshot(assassin);
+                    bool InTargetRegion(int id)
+                    {
+                        var tile = Snapshot(id).Tile;
+                        return entering
+                            ? Math.Abs(tile.X - island.X) <= InnerHalfWidth && Math.Abs(tile.Y - island.Y) <= InnerHalfHeight
+                            : tile.X > island.X + OuterHalfWidth;
+                    }
+
+                    Runner.Require(!InTargetRegion(spearman) && !InTargetRegion(slave),
+                        "both moat-capable units must start on the opposite side");
+                    foreach (Wait wait in ClickWhenReady(destination)) yield return wait;
+                    yield return new Until("both moat-capable units cross on the same mixed selection",
+                        () => InTargetRegion(spearman) && InTargetRegion(slave));
+                    if (entering)
+                    {
+                        Runner.Require(Snapshot(horseman).Equals(horseBefore) && Snapshot(assassin).Equals(assassinBefore),
+                            "a unit without moat traversal changed its order on a cross-moat click");
+                    }
+                    else
+                    {
+                        int tick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                        yield return new Until("exterior units execute their local move",
+                            () => Volatile.Read(ref UiAcceptancePlugin.Ticks) >= tick + 20);
+                        Runner.Require(Snapshot(horseman).Tile != horseBefore.Tile &&
+                            Snapshot(assassin).Tile != assassinBefore.Tile,
+                            "a unit already on the destination side was excluded from the mixed move");
+                    }
+
+                    AcceptLog.Info($"PATHFINDING_ISLAND_REPEAT attempt={attempt + 1} entering={entering} " +
+                        $"spearman={Snapshot(spearman)} slave={Snapshot(slave)} horseman={Snapshot(horseman)} assassin={Snapshot(assassin)}");
+                }
+            }
+            finally { lock (HuntSteps.Engine()) InputSteps.ClearMapHover(); }
         }
 
         private static IEnumerable<Wait> SelectUnits(params int[] selected)

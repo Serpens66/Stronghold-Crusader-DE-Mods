@@ -13,6 +13,12 @@ namespace Pathfinding.UnitCommands
     {
         [ThreadStatic] internal static bool nativeManualProbe;
         [ThreadStatic] private static Stack<ManualCommandContext> manualCommandContexts;
+        internal static Func<int, bool> AssassinClimbingAllowed;
+        internal static AssassinPathfindingRuntime AssassinCursorRuntime;
+
+        private static bool CanUseAssassinClimb(GameUnit* unit) =>
+            (int)unit->r_UnitChimp == (int)SHCDESE.Interop.eChimps.CHIMP_TYPE_ARAB_ASSASIN &&
+            AssassinClimbingAllowed?.Invoke(unit->r_ControllableForPlayerId) == true;
         private sealed class ManualCommandContext
         {
             internal MoveCommandScope Move;
@@ -120,10 +126,10 @@ namespace Pathfinding.UnitCommands
             activeBuildingApproachPerformance = null; activeBuildingConsumerPerformance = null;
             try
             {
-                // Never inherit a parent's moat/Assassin mode into a different unit.
+                // Use this unit's climbing capability, never a parent's search modes.
                 *(int*)(manager + 0x80) = 0;
                 *(int*)(manager + 0x84) = 0;
-                *(int*)(manager + 0x88) = 0;
+                *(int*)(manager + 0x88) = CanUseAssassinClimb(unit) ? 1 : 0;
                 return originalCentralMovementPlan((IntPtr)nativeUnitManager, unitId, x, y) > 0;
             }
             finally
@@ -173,6 +179,7 @@ namespace Pathfinding.UnitCommands
             for (int i = 0; i < wordCount; i++) state = unchecked((state ^ words[i]) * 1099511628211UL);
             for (int i = wordCount * sizeof(ulong); i < sizeof(GameUnit); i++)
                 state = unchecked((state ^ ((byte*)unit)[i]) * 1099511628211UL);
+            state = unchecked((state ^ (CanUseAssassinClimb(unit) ? 1UL : 0UL)) * 1099511628211UL);
             var key = new NativeCursorProbeKey(id, x, y, mapEpoch, placementRevision, state, cursorDiplomacy);
             if (nativeCursorAnswers.TryGetValue(key, out bool result))
             {
@@ -270,6 +277,7 @@ namespace Pathfinding.UnitCommands
             // Tile probes run back to back with only managed reads between them. The building
             // branch runs native B70C0 between its probes and therefore keeps per-probe copies.
             bool batch = template.FallbackKind != CursorPairFallbackKind.BuildingApproach;
+            int tick = CaptureCurrentGameTick();
             using var cursorRejectScope = BeginCursorRejectBatch(batch, ids.Length);
             if (batch) BeginNativeProbeBatch();
             try
@@ -278,6 +286,7 @@ namespace Pathfinding.UnitCommands
             {
                 if (!APIShared.UnitAccess.TryGetById(id, out GameUnit* unit, out _) || unit == null ||
                     !APIShared.UnitAccess.IsReallyAlive(unit) || unit->r_ControllableForPlayerId != template.PlayerId) continue;
+                if (template.FriendlyGroundMove && !CanUseAssassinClimb(unit)) continue;
                 group.SelectedUnits++;
                 if (CanDigMoat(unit)) group.DiggerUnits++;
                 var source = new SelectedCursorUnitSnapshot(id, unit->r_CurrentTilePositionX,
@@ -288,7 +297,11 @@ namespace Pathfinding.UnitCommands
                     reachable = originalBuildingCursorReachability != null &&
                         CallBuildingCursorWithRegions((IntPtr)GameBuildingManagerAPI.Instance.GetBuildingManager().Pointer, template.BuildingId, id) != 0;
                 else
+                {
+                    if (ids.Length > 1 && CanUseAssassinClimb(unit) && AssassinCursorRuntime?.RejectUnreachableCursorClimb(
+                        unit, template.TargetX, template.TargetY, tick, placementRevision) == true) continue;
                     reachable = ProbeNativeCursorPath(id, template.TargetX, template.TargetY);
+                }
                 if (!reachable) continue;
                 group.LegallyReachableUnits++;
                 if (bound == null)

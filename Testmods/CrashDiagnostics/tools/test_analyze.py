@@ -4,6 +4,7 @@ import pathlib
 import struct
 import tempfile
 import unittest
+import zipfile
 
 import analyze
 
@@ -52,6 +53,22 @@ def compact_journal(records):
 
 
 class AnalyzerTests(unittest.TestCase):
+    def test_linux_zip_distinguishes_unreadable_allocation_trace_from_process_exit(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = pathlib.Path(directory) / "Diagnose.zip"
+            with zipfile.ZipFile(path, "w") as archive:
+                archive.writestr("linux-observation.json", json.dumps({
+                    "SchemaVersion": 2, "State": "process-ended", "RunID": "0" * 32,
+                }))
+                archive.writestr("linux-oomd.txt", "matching cgroup killed")
+                archive.writestr("windows/Mono-Allokationen.bin", b"incomplete")
+                archive.writestr("paketrouten.log", "Dynamically registered packet type 'LoadWire' with ID: 1123\n")
+            result, = analyze.analyze_path(path)
+            self.assertTrue(result["linuxOOMDEvidencePresent"])
+            self.assertNotIn("monoAllocations", result)
+            self.assertIn("Mono allocation evidence rejected", " ".join(result["limitations"]))
+            self.assertEqual(result["packetRegistrations"], [{"id": 1123, "type": "LoadWire"}])
+
     def test_empty_minidump_does_not_invent_exception(self):
         data = struct.pack("<4sIIIIIQ", b"MDMP", 0xa793, 0, 32, 0, 0, 0)
         result = analyze.minidump(analyze.Blob(data))

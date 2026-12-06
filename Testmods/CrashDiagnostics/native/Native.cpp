@@ -1,6 +1,7 @@
 #define CD_EXPORTS
 #include "Protocol.h"
 #include "ChunkRegistry.h"
+#include <algorithm>
 #include <string>
 #include <vector>
 #include <stdio.h>
@@ -267,6 +268,8 @@ void TryMono() {
     shared->header.monoState = 1;
 }
 }
+
+#include "MonoMemory.h"
 
 uint32_t WINAPI CD_GetAbiVersion() { return cd::Version; }
 uint32_t WINAPI CD_Initialize(const wchar_t* directory,const wchar_t* collectorExe,const wchar_t* bep,const wchar_t* player,const wchar_t* crashes) {

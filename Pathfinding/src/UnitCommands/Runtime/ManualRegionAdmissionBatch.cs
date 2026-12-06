@@ -22,7 +22,7 @@ namespace Pathfinding.UnitCommands
 
         internal readonly Member[] Members = new Member[Capacity];
         private readonly int[] memberOrdinals = new int[Capacity + 1];
-        internal bool DefaultSlotsPrepared;
+        internal bool DefaultSlotsPrepared, ExactDestinations;
         private readonly Dictionary<ulong, ManualRegionAdmission> answers =
             new Dictionary<ulong, ManualRegionAdmission>();
         // Retained with the permanent hook owner; never freed while a stub can read it.
@@ -34,9 +34,10 @@ namespace Pathfinding.UnitCommands
         internal long Revision, MoatRuleVersion;
         internal bool CommonEntered;
         internal object NativeArguments, MoatRoutes;
+        internal HashSet<int> AssassinClimbers;
         internal ManualRegionAdmissionBatch Parent;
-        internal bool Mixed => Supported && Reachable != 0 && Excluded != 0 &&
-            (!HasMoatMember || HasExcludedMovableMember);
+        internal bool Mixed => Supported && Reachable != 0 &&
+            (AssassinClimbers?.Count > 0 || (Excluded != 0 && (!HasMoatMember || HasExcludedMovableMember || ExactDestinations)));
         internal bool RejectAll => Supported && Count != 0 && Excluded == Count;
 
         internal ManualRegionAdmissionBatch()
@@ -48,7 +49,8 @@ namespace Pathfinding.UnitCommands
         {
             Count = Reachable = Excluded = Queries = 0;
             Supported = true; CommonEntered = false; Generation = generation;
-            DefaultSlotsPrepared = false; MoatRoutes = null; HasGroundOnlyMember = HasMoatMember = HasSpecialMember = HasExcludedMovableMember = false;
+            DefaultSlotsPrepared = ExactDestinations = false; MoatRoutes = null; AssassinClimbers?.Clear();
+            HasGroundOnlyMember = HasMoatMember = HasSpecialMember = HasExcludedMovableMember = false;
             MoatRuleVersion = -1;
             answers.Clear();
         }
@@ -110,6 +112,20 @@ namespace Pathfinding.UnitCommands
                 byte* entry = state + HeaderBytes + member.Id * EntryBytes;
                 *(long*)entry = Generation; *(uint*)(entry + 8) = member.GlobalId;
                 entry[12] = (byte)ManualRegionAdmission.Excluded;
+            }
+        }
+
+        internal void EvaluateExact(Func<int, ManualRegionAdmission> classify)
+        {
+            if (!Supported || Count == 0) { Supported = false; return; }
+            ExactDestinations = true;
+            for (int i = 0; i < Count; i++)
+            {
+                Member member = Members[i];
+                if (member.Decision != ManualRegionAdmission.Excluded) member.Decision = classify(member.Id);
+                if (member.Decision == ManualRegionAdmission.Unknown) { Supported = false; return; }
+                Members[i] = member;
+                if (member.Decision == ManualRegionAdmission.Reachable) Reachable++; else Excluded++;
             }
         }
 

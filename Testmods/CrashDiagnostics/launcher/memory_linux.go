@@ -1,12 +1,9 @@
 package main
 
 import (
-	"archive/zip"
 	"bufio"
 	"context"
-	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -18,10 +15,7 @@ import (
 	"time"
 )
 
-const (
-	optionalFree = 1024 * mib
-	minimumFree  = 128 * mib
-)
+const minimumFree = 128 * mib
 
 func freeBytes(dir string) uint64 {
 	var stat syscall.Statfs_t
@@ -95,7 +89,7 @@ func readProcessMemory(dir string, detailed bool) memoryValues {
 	return memory
 }
 
-func steamScope(pid int) string {
+func processControlGroup(pid int) string {
 	data, err := readSmall(filepath.Join("/proc", strconv.Itoa(pid), "cgroup"), 16*1024)
 	if err != nil {
 		return ""
@@ -105,13 +99,19 @@ func steamScope(pid int) string {
 		if !ok || !strings.HasPrefix(group, "/") || filepath.Clean(group) != group {
 			continue
 		}
-		for path := group; path != "/"; path = filepath.Dir(path) {
-			name := filepath.Base(path)
-			if strings.HasPrefix(name, "app-") && strings.HasSuffix(name, ".scope") &&
-				slices.Contains(strings.FieldsFunc(name, func(r rune) bool { return r == '-' || r == '.' }), appID) {
-				return path
-			}
+		return group
+	}
+	return ""
+}
+
+func steamScope(group string) string {
+	for group != "" && group != "/" {
+		name := filepath.Base(group)
+		if strings.HasPrefix(name, "app-") && strings.HasSuffix(name, ".scope") &&
+			slices.Contains(strings.FieldsFunc(name, func(r rune) bool { return r == '-' || r == '.' }), appID) {
+			return group
 		}
+		group = filepath.Dir(group)
 	}
 	return ""
 }
@@ -254,79 +254,14 @@ func sampleMemory(game process, scope string, detailed bool, helpers *map[int]me
 	return s
 }
 
-func (j *memoryJournal) zipCore(archive *zip.Writer) error {
-	records := min(j.next, recentSlots)
-	for _, section := range []struct {
-		name         string
-		base, width  int
-		start, count uint64
-	}{
-		{"Speicher-aktuell.jsonl", 0, recentWidth, j.next - records, records},
-		{"Speicher-Verlauf.jsonl", minuteBase, minuteWidth, 0, uint64(j.ranges)},
-		{"Speicher-Eckpunkte.jsonl", eventBase, recentWidth, 0, 8},
-	} {
-		entry, err := archive.Create(section.name)
-		if err != nil {
-			return err
-		}
-		if err := j.export(entry, section.base, section.width, section.start, section.count); err != nil {
-			return err
-		}
-		if section.base == minuteBase && j.pending.Count > 0 {
-			if err := json.NewEncoder(entry).Encode(j.pending); err != nil {
-				return err
-			}
-		}
-	}
-	for i, name := range []string{"erster-Anstieg", "staerkster-Anstieg", "letzter-Anstieg"} {
-		if j.incidents[i].count == 0 {
-			continue
-		}
-		entry, err := archive.Create("Speicher-" + name + ".jsonl")
-		if err != nil {
-			return err
-		}
-		if err := j.export(entry, incidentBase+i*incidentWidth, recentWidth, 0, uint64(j.incidents[i].count)); err != nil {
-			return err
-		}
-	}
-	report, err := archive.Create("Speicher-Bericht.txt")
-	if err != nil {
-		return err
-	}
-	_, err = fmt.Fprintf(report, "Speicherwerte in KiB. Fehlende Felder waren nicht lesbar.\nMesswerte: %d, aktuell im Archiv: %d, Zusammenfassungen: %d (Fenster bis %d s).\nEckpunkte in Speicher-Eckpunkte.jsonl: Start, Spielspitze, letzter Messwert, erste Auffaelligkeit, staerkstes Wachstum, letzte Auffaelligkeit, Gruppenspitze, groesster Hilfsprozess-Anstieg. Fehlende Ereignisse werden ausgelassen.\nZeitstempel UTC Unix-Sekunden.\nAuffaelligkeiten: %d. Groesster beobachteter Anstieg (Spiel oder Gruppe): %d KiB.\nRSS kann gemeinsam genutzten Speicher enthalten. Die Prozessgruppe ist eine unabhaengige Messung.\n",
-		j.next, records, j.ranges, j.window, j.growthCount, j.bestGrowth)
-	if err != nil {
-		return err
-	}
-	if j.peak.Game.RSS != nil {
-		if _, err := fmt.Fprintf(report, "Spiel RSS+Swap: Beginn %d, Spitze %d um %s, zuletzt %d.\n",
-			footprint(j.first.Game), footprint(j.peak.Game), time.Unix(j.peak.UTC, 0).UTC(), footprint(j.last.Game)); err != nil {
-			return err
-		}
-	}
-	if j.groupPeak.Group != nil {
-		if _, err := fmt.Fprintf(report, "Steam-Prozessgruppe RAM+Swap: Beginn %d, Spitze %d um %s, zuletzt %d.\n",
-			groupFootprint(j.first), groupFootprint(j.groupPeak), time.Unix(j.groupPeak.UTC, 0).UTC(), groupFootprint(j.last)); err != nil {
-			return err
-		}
-	} else {
-		if _, err := fmt.Fprintln(report, "Keine lesbaren Gesamtwerte einer zugeordneten Steam-Prozessgruppe."); err != nil {
-			return err
-		}
-	}
-	if j.helperPeak.LeaderDelta > 0 {
-		_, err = fmt.Fprintf(report, "Groesste gemessene Zunahme zwischen zwei Hilfsprozessmessungen: PID %d (%s), %d KiB um %s.\n",
-			j.helperPeak.LeaderPID, j.helperPeak.LeaderName, j.helperPeak.LeaderDelta, time.Unix(j.helperPeak.UTC, 0).UTC())
-	}
-	return err
+func warnMemory(dir string) {
+	notifyDiagnostic("Sehr wenig RAM verfuegbar. Bitte Spielstand sichern. Diagnoseordner: " + dir)
 }
 
-func warnMemory(dir string) {
+func notifyDiagnostic(message string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	_ = exec.CommandContext(ctx, "notify-send", launcherTitle,
-		"Sehr wenig RAM verfuegbar. Bitte Spielstand sichern. Diagnoseordner: "+dir).Run()
+	_ = exec.CommandContext(ctx, "notify-send", launcherTitle, message).Run()
 }
 
 func (j *memoryJournal) writeStatus(dir string, run observation) error {

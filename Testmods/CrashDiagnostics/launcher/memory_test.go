@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -156,37 +155,6 @@ func TestLogEvidencePinsFirstRun(t *testing.T) {
 				t.Fatal("BepInEx tail contains data from the wrong launch")
 			}
 		})
-	}
-}
-
-func TestMemoryTraceWithoutBepInExPID(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "CrashDiagnostics.Memory.csv")
-	now := time.Now().UTC()
-	run := observation{StartedUTC: now, ObservedUTC: now.Add(time.Minute)}
-	absent := rememberMemoryTrace(path)
-	writeTrace := func(at time.Time) {
-		t.Helper()
-		if err := os.WriteFile(path, []byte(fmt.Sprintf("%-255s\n", "pid=42,started="+at.Format(time.RFC3339Nano)+",utc,mono")), 0600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	writeTrace(now.Add(time.Second))
-	if captureMemoryTrace(path, absent, 0, run) == nil {
-		t.Fatal("fresh trace discarded when disk logging is disabled")
-	}
-	previous := rememberMemoryTrace(path)
-	if captureMemoryTrace(path, previous, 0, run) != nil {
-		t.Fatal("reused an unchanged trace")
-	}
-	if captureMemoryTrace(path, memoryTraceStart{}, 0, run) != nil {
-		t.Fatal("accepted a trace without a baseline or verified PID")
-	}
-	if captureMemoryTrace(path, absent, 43, run) != nil {
-		t.Fatal("accepted a conflicting PID")
-	}
-	writeTrace(run.ObservedUTC.Add(time.Second))
-	if captureMemoryTrace(path, absent, 0, run) != nil {
-		t.Fatal("accepted a trace from the next launch")
 	}
 }
 

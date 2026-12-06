@@ -85,6 +85,9 @@ namespace Pathfinding.UnitCommands
                 unit->r_GlobalId != scope.UnitGlobalId || unit->r_ControllableForPlayerId != scope.PlayerId ||
                 !APIShared.BuildingAccess.TryGetById(scope.BuildingId, out GameBuilding* building, out _) || building == null ||
                 building->r_GlobalId != scope.BuildingGlobalId) return true;
+            // The building caller selected its Assassin approach. Its native tile-pair
+            // query includes climbing and reuses the native cache across footprint tiles.
+            if (unit->r_UnitChimp == eChimps.CHIMP_TYPE_ARAB_ASSASIN) return false;
             if (ProbeCursorConnectivity(scope.PlayerId, nativeStart, candidate, out RouteProbeSummary summary))
                 result = summary.RouteFound ? 1 : 0;
             return true;

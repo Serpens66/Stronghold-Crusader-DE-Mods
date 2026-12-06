@@ -545,6 +545,22 @@ internal ITemporaryAssassinGateObserver DetailedObserver;internal Dictionary<int
       compared++;
      }
      Assert(foundRoutes>0,"native comparison found routes on "+terrain);
+     r.climbRuntime.Allowed=true;
+     for(int target=0;target<6;target++){
+      var(_,_,tx,ty)=Request();
+      int restart=1;
+      for(int member=0;member<20;member++){
+       var(sx,sy,_,_)=Request();
+       if(!r.IsValidCoordinate(sx,sy)||!r.IsValidCoordinate(tx,ty))continue;
+       var request=new AssassinNativeSearch.Request{StartX=sx,StartY=sy,TargetX=tx,TargetY=ty,
+        AllowClimbing=1,AllowReserved=1,CardinalTicks=1,DiagonalTicks=1};
+       var tables=r.nativeSearchTables;
+       int result=AssassinNativeSearch.bfq_assassin_cursor_reaches(&tables,&request,restart);
+       int expected=r.Oracle(sx,sy,tx,ty)>=0?1:0;
+       Assert(result==expected,$"shared cursor field on {terrain} {sx},{sy}->{tx},{ty}: expected {expected}, got {result}");
+       restart=0;
+      }
+     }
      // A throwing managed callback: the kernel discards its call instead of unwinding through native frames, so
      // native and managed searches end in the same exception, and later searches on the runtime still agree
      // (neither queue keeps the aborted search's entries). The throw is placed after the backward proof's own

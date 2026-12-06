@@ -111,7 +111,15 @@ namespace UiAcceptance
             Runner.Require(gateCoverageCounters.All(info => info != null), "GateRouting coverage shape changed");
 
             ObserveHoverBoundary(runtime.GetType(), "ObserveCursorTilePairFallbackSelection", HoverPath.SelectionAdapter, nameof(BeforeAdapterPath));
+            UiAcceptancePlugin.Harmony.Patch(AccessTools.Method(runtime.GetType(), "ObserveCursorTilePairFallbackSelection"),
+                postfix: new HarmonyMethod(typeof(PathfindingHoverSteps), nameof(ObserveWallSelection)));
+            UiAcceptancePlugin.Harmony.Patch(AccessTools.Method(runtime.GetType(), "ProbeNativeManualPath"),
+                postfix: new HarmonyMethod(typeof(PathfindingHoverSteps), nameof(ObserveWallNativePath)));
+            UiAcceptancePlugin.Harmony.Patch(AccessTools.Method(runtime.GetType().Assembly.GetType("Pathfinding.AssassinPathfindingRuntime"),
+                "RejectUnreachableCursorClimb"), postfix: new HarmonyMethod(typeof(PathfindingHoverSteps), nameof(ObserveWallField)));
             ObserveHoverBoundary(runtime.GetType(), "TryQualifySelectedGroupCursorRoute", HoverPath.GroupQualification);
+            UiAcceptancePlugin.Harmony.Patch(AccessTools.Method(runtime.GetType(), "TryQualifySelectedGroupCursorRoute"),
+                prefix: new HarmonyMethod(typeof(PathfindingHoverSteps), nameof(ObserveGroupCandidate)));
             ObserveHoverBoundary(runtime.GetType(), "AllowAttackCursorTilePairThroughCompletedMoat", HoverPath.TilePairE2CA0);
             ObserveHoverBoundary(typeof(AssassinPathAPI), "Build", HoverPath.AssassinBuilderD9C40, nameof(BeforeAssassinPath));
             ObserveHoverBoundary(typeof(AssassinPathAPI), "RunVanillaBuilder", HoverPath.AssassinVanillaD9C40);
@@ -145,6 +153,95 @@ namespace UiAcceptance
             if (__state.Window == null) return;
             int index = __2 == 0x8D724 ? 0 : __2 == 0x8E2B8 ? 1 : __2 == 0x8F325 ? 2 : 3;
             __state.Window.AdapterSites[index]++;
+        }
+
+        private sealed class WallCursorTrace
+        {
+            internal int Calls, Permission, Representative, NativePathCalls, NativePathUnit, FieldCalls, FieldRejected;
+            internal long Original, Effective;
+            internal bool NativePathReached;
+            internal string Candidate, TargetState;
+        }
+
+        private static volatile WallCursorTrace wallCursorTrace;
+
+        private static void ObserveGroupCandidate(object __0)
+        {
+            var trace = wallCursorTrace;
+            if (trace == null || __0 == null) return;
+            var t = __0.GetType();
+            trace.Candidate = string.Join("/", new[] { "TargetX", "TargetY", "FallbackKind", "FriendlyGroundMove", "FriendlyUnitId" }
+                .Select(name => t.GetProperty(name)?.GetValue(__0)));
+        }
+
+        private static unsafe void ObserveWallSelection(object __instance, long __1, int __2, int __3, int __4, long __result)
+        {
+            var trace = wallCursorTrace;
+            if (trace == null || __2 != 0x8F325) return;
+            trace.Calls++;
+            trace.Original = __1;
+            trace.Permission = __3;
+            trace.Representative = __4;
+            trace.Effective = __result;
+            var runtimeType = __instance.GetType();
+            int x = *(int*)Pointer.Unbox(AccessTools.Field(runtimeType, "cursorTargetX").GetValue(__instance));
+            int y = *(int*)Pointer.Unbox(AccessTools.Field(runtimeType, "cursorTargetY").GetValue(__instance));
+            var cursor = GamePlayerManagerAPI.Instance.GetCursorManager().Pointer;
+            var tiles = GameTileManagerAPI.Instance;
+            int occupant = tiles.IsTileInsideMapBounds(x, y) ? tiles.GetTileUnitId(tiles.GetTileId(x, y)) : -1;
+            trace.TargetState = $"{x},{y} tileUnit={occupant} rawUnit={cursor->r_HoverOverUnitId} rawWall={cursor->r_HoveringOverWall}";
+            if (occupant > 0 && UnitAccess.TryGetById(occupant, out GameUnit* unit, out _) && unit != null)
+                trace.TargetState += $" record={unit->r_GlobalId}/{unit->r_AliveState}/{unit->r_CurrentTilePositionX},{unit->r_CurrentTilePositionY}";
+        }
+
+        private static void ObserveWallNativePath(int __0, bool __result)
+        {
+            var trace = wallCursorTrace;
+            if (trace == null) return;
+            trace.NativePathCalls++;
+            trace.NativePathUnit = __0;
+            trace.NativePathReached = __result;
+        }
+
+        private static void ObserveWallField(bool __result)
+        {
+            var trace = wallCursorTrace;
+            if (trace == null) return;
+            trace.FieldCalls++;
+            if (__result) trace.FieldRejected++;
+        }
+
+        private static unsafe void DispatchWallFormation(int unitId, int count, (int X, int Y) destination)
+        {
+            lock (HuntSteps.Engine())
+            {
+                Runner.Require(UnitAccess.TryGetById(unitId, out GameUnit* unit, out _) &&
+                    unit != null && UnitAccess.IsReallyAlive(unit), "formation actor missing");
+                int tribe = unit->r_TribeId;
+                var commands = GameSteps.ResolveStatic("Pathfinding.PathfindingRuntime::processUnitCommandPathRuntime");
+                object formations = AccessTools.Field(commands.GetType(), "formationRuntime").GetValue(commands);
+                var type = formations.GetType();
+                Runner.Require((bool)AccessTools.Property(type, "Enabled").GetValue(formations), "formation runtime disabled");
+                var units = (Array)AccessTools.Method(type, "CaptureOrderedGroupUnits").Invoke(formations, new object[] { tribe });
+                Runner.Require(units.Length == count, "native formation tribe differs from selected group");
+                var hashMethod = type.GetMethods(BindingFlags.Static | BindingFlags.NonPublic)
+                    .Single(m => m.Name == "ComputeSelectionHash" && m.GetParameters()[0].ParameterType.IsInstanceOfType(units));
+                object packet = Activator.CreateInstance(type.Assembly.GetType("Pathfinding.UnitCommands.FormationOrderPacket"), true);
+                void Set(string name, object value) => packet.GetType().GetField(name).SetValue(packet, value);
+                Set("ProtocolVersion", AccessTools.Field(type, "ProtocolVersion").GetRawConstantValue());
+                Set("OperationId", 1);
+                Set("TribeId", tribe);
+                Set("TargetX", destination.X);
+                Set("TargetY", destination.Y);
+                Set("IsNewOrder", 1);
+                Set("MoveType", (int)TribeMoveType.DefaultInSync);
+                Set("Density", (byte)1);
+                Set("UnitCount", checked((ushort)count));
+                Set("SelectionHash", hashMethod.Invoke(null, new object[] { units }));
+                bool consumed = (bool)AccessTools.Method(type, "ApplyPacket").Invoke(formations, new[] { packet, "singleplayer" });
+                Runner.Require(consumed, "formation packet was not consumed");
+                AcceptLog.Info($"PATHFINDING_WALL_FORMATION tribe={tribe} selected={count} target={destination}");
+            }
         }
 
         private static void BeforeAssassinPath(int __5, out HoverPathSample __state)
