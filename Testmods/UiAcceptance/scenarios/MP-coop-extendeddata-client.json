@@ -1,0 +1,23 @@
+{
+  "enabled": true,
+  "quitWhenDone": true,
+  "series": "MP-coop-extendeddata",
+  "role": "client",
+  "relay": [
+    { "from": "host", "step": "leave", "checkpoint": "host-left" }
+  ],
+  "steps": [
+    { "id": "menu", "do": "WaitMainMenu", "timeoutMs": 180000, "stopOnFail": true },
+    { "id": "extendeddata", "do": "ExpectPlugin", "args": ["ExtendedData_Serp", "present"], "stopOnFail": true },
+    { "id": "start-mark", "do": "Mark", "args": ["start"] },
+    { "id": "join", "do": "Mp.Follow", "args": ["lobby"], "timeoutMs": 180000, "stopOnFail": true },
+    { "id": "ready", "do": "Mp.Ready", "timeoutMs": 180000, "allowErrors": true, "stopOnFail": true },
+    { "id": "play", "do": "WaitMission", "args": ["any"], "timeoutMs": 240000, "stopOnFail": true },
+    { "id": "ticks", "do": "WaitTicks", "args": ["180"], "timeoutMs": 60000, "stopOnFail": true },
+    { "id": "final-settings", "do": "ExpectModSetting", "args": ["BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings", "MultiplayerGameSpeedMaximum", "120"], "stopOnFail": true },
+    { "id": "one-start", "do": "ExpectSince", "args": ["start", "Mission started session=", "1", "1"], "stopOnFail": true },
+    { "id": "mission-checked", "do": "Coop.ExpectExtendedDataMission", "args": ["1", "A6B78DC2CCFBE0199C5C5927D3A2EEDD466AA5C686362AE3993E9B2B4F884526"], "stopOnFail": true },
+    { "id": "host-left", "do": "Paired.WaitCheckpoint", "args": ["host-left"], "timeoutMs": 90000, "stopOnFail": true },
+    { "id": "leave", "do": "QuitToMenu", "args": ["frontend"], "timeoutMs": 50000, "stopOnFail": true }
+  ]
+}

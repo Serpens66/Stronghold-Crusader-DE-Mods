@@ -716,29 +716,8 @@ namespace ImprovedHunters
 
             HunterPostShotContinuationCandidate candidate = observation.Candidate;
             string rejection = null;
-            GameUnit* hunter = null;
-            GameUnit* prey = null;
-            string validation = null;
-            if (observation.RecoveryAttempt >= MaximumRecoveryAttempts)
-                rejection = "recovery-attempt-budget-exhausted";
-            else if (!TryValidateCandidate(
-                    candidate,
-                    StateTen,
-                    allowReleasedStateZeroTransition: false,
-                    out hunter,
-                    out prey,
-                    out string identityValidation))
-                rejection = identityValidation;
-            else if (!tryValidateContinuation(
-                candidate.HunterUnitId,
-                candidate.PreyUnitId,
-                candidate.PreyGlobalId,
-                candidate.PreyType,
-                timestamp,
-                out validation))
-            {
-                rejection = validation ?? "runtime-policy-rejected";
-            }
+            if (!TryValidateStateTenContinuation(observation, timestamp, out GameUnit* hunter, out GameUnit* prey, out string validation))
+                rejection = validation;
 
             if (rejection != null)
             {
@@ -776,6 +755,50 @@ namespace ImprovedHunters
                 $"validation={validation}, {TryFormatMovementSnapshot(hunter)}, " +
                 $"preventedStateSixWriter=0x{StateSixWriterRva:X}, " +
                 "registerOverride=RAX-query-result-only, behaviorMutation=True.");
+        }
+
+        public bool TryGetStateTenContinuation(int hunterUnitId, long timestamp, out HunterPostShotContinuationCandidate candidate)
+        {
+            candidate = default;
+            if (!IsAvailable || !canRun())
+                return false;
+
+            ShotObservation observation;
+            lock (stateLock)
+            {
+                if (!activeShots.TryGetValue(hunterUnitId, out observation))
+                    return false;
+            }
+
+            if (!TryValidateStateTenContinuation(observation, timestamp, out _, out _, out _))
+                return false;
+
+            candidate = observation.Candidate;
+            return true;
+        }
+
+        private bool TryValidateStateTenContinuation(
+            ShotObservation observation, long timestamp, out GameUnit* hunter, out GameUnit* prey, out string validation)
+        {
+            hunter = null;
+            prey = null;
+            if (observation.RecoveryAttempt >= MaximumRecoveryAttempts)
+                return Reject("recovery-attempt-budget-exhausted", out validation);
+
+            var candidate = observation.Candidate;
+            if (!TryValidateCandidate(candidate, StateTen, allowReleasedStateZeroTransition: false,
+                out hunter, out prey, out validation))
+            {
+                return false;
+            }
+
+            if (tryValidateContinuation(candidate.HunterUnitId, candidate.PreyUnitId, candidate.PreyGlobalId,
+                candidate.PreyType, timestamp, out validation))
+            {
+                return true;
+            }
+
+            return Reject(validation ?? "runtime-policy-rejected", out validation);
         }
 
         private bool TryValidateCandidate(

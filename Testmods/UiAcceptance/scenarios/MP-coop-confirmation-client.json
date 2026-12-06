@@ -1,0 +1,30 @@
+{
+  "enabled": true,
+  "quitWhenDone": true,
+  "series": "MP-coop-confirmation",
+  "role": "client",
+  "relay": [
+    { "from": "host", "step": "timeout", "checkpoint": "late-reply-tested" },
+    { "from": "host", "step": "leave", "checkpoint": "host-left" }
+  ],
+  "steps": [
+    { "id": "menu", "do": "WaitMainMenu", "timeoutMs": 180000, "stopOnFail": true },
+    { "id": "standalone", "do": "ExpectPlugin", "args": ["ExtendedData_Serp", "absent"], "stopOnFail": true },
+    { "id": "start-mark", "do": "Mark", "args": ["start"] },
+    { "id": "join", "do": "Mp.Follow", "args": ["lobby"], "timeoutMs": 180000, "stopOnFail": true },
+    { "id": "setup-checked", "do": "Coop.ExpectSetup", "args": ["1", "1"], "timeoutMs": 90000, "stopOnFail": true },
+    { "id": "ready", "do": "Mp.Ready", "timeoutMs": 90000, "allowErrors": true, "stopOnFail": true },
+    { "id": "late-reply-tested", "do": "Paired.WaitCheckpoint", "args": ["late-reply-tested"], "timeoutMs": 45000, "stopOnFail": true },
+    { "id": "waiting-chat", "do": "ExpectSince", "args": ["start", "LOBBY_LAUNCH_RECEIVED.*(Waiting for the co-op partner to confirm the Trail mission|Der Koop-Partner bestätigt die Trail-Mission)", "0", "1"], "stopOnFail": true },
+    { "id": "timeout-chat", "do": "ExpectSince", "args": ["start", "LOBBY_LAUNCH_RECEIVED.*(The co-op partner did not confirm the Trail mission|Der Koop-Partner hat die Trail-Mission nicht bestätigt)", "1", "1"], "stopOnFail": true },
+    { "id": "no-premature-start", "do": "ExpectSince", "args": ["start", "Mission started session=", "0", "0"], "stopOnFail": true },
+    { "id": "timeout-evidence", "do": "Screenshot", "args": ["coop-confirmation-timeout"], "stopOnFail": true },
+    { "id": "play", "do": "WaitMission", "args": ["any"], "timeoutMs": 240000, "stopOnFail": true },
+    { "id": "ticks", "do": "WaitTicks", "args": ["180"], "timeoutMs": 60000, "stopOnFail": true },
+    { "id": "settings-in-mission", "do": "ExpectGameState", "args": ["MP_AllowAutoTrading", "False"], "stopOnFail": true },
+    { "id": "one-start", "do": "ExpectSince", "args": ["start", "Mission started session=", "1", "1"], "stopOnFail": true },
+    { "id": "mission-checked", "do": "Coop.ExpectMission", "args": ["1", "2"], "stopOnFail": true },
+    { "id": "host-left", "do": "Paired.WaitCheckpoint", "args": ["host-left"], "timeoutMs": 90000, "stopOnFail": true },
+    { "id": "leave", "do": "QuitToMenu", "args": ["frontend"], "timeoutMs": 50000, "stopOnFail": true }
+  ]
+}

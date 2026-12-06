@@ -580,7 +580,7 @@ internal static unsafe class NativeStubExecutionTests
 
     private static void TestCorpseChoice(byte[] image)
     {
-        const int Hunter = 3, Corpse = 5, Global = 0x1234;
+        const int Hunter = 3, OtherHunter = 4, Corpse = 5, Global = 0x1234;
         const int WalkMarker = 0x1000;
         byte* entries = Alloc(8 * 16);
         // Add the marker to the corpse ID, so a result shows both the path and the ID it carried.
@@ -600,9 +600,26 @@ internal static unsafe class NativeStubExecutionTests
         int* currentHunter = (int*)Alloc(16);
         *currentHunter = 0x70;
         ulong noPrey = ExitBlock(ResultMiss);
-        // add eax, edx; ret: shows both the found prey and the reloaded current Hunter.
-        ulong search = BuildStub(image, 0x12FE07, 15, new byte[] { 0x01, 0xD0, 0xC3 },
-            (a, i) => HunterNativeStubs.EmitCorpseChoiceInSearch(a, i, Address(flag), Address(entries), Address((byte*)currentHunter), noPrey, Address(walk)));
+        int* callback = (int*)Alloc(16);
+        byte* refresh = Alloc(128);
+        var refreshCode = new Assembler(64);
+        var returnDecision = refreshCode.CreateLabel();
+        refreshCode.mov(rax, Address((byte*)callback));
+        refreshCode.mov(__dword_ptr[rax], ecx);
+        refreshCode.mov(__dword_ptr[rax + 4], edx);
+        refreshCode.cmp(__dword_ptr[rax + 12], 0);
+        refreshCode.je(returnDecision);
+        refreshCode.mov(r11, Address(entries));
+        refreshCode.mov(__word_ptr[r11 + rcx * 8 + 4], 0);
+        refreshCode.Label(ref returnDecision);
+        refreshCode.xor(r8d, r8d);
+        refreshCode.mov(eax, __dword_ptr[rax + 8]);
+        refreshCode.ret();
+        if (!refreshCode.TryAssemble(new PointerWriter(refresh), Address(refresh), out string? error, out _))
+            throw new InvalidOperationException(error);
+        // add eax,edx; add eax,r8d; ret: expose both parts of the live result after the callback.
+        ulong search = BuildStub(image, 0x12FE07, 15, new byte[] { 0x01, 0xD0, 0x44, 0x01, 0xC0, 0xC3 },
+            (a, i) => HunterNativeStubs.EmitCorpseChoiceInSearch(a, i, Address(flag), Address(entries), Address((byte*)currentHunter), noPrey, Address(walk), Address(refresh)));
         int Search(bool enabled, int found = 0)
         {
             SetFlag(enabled);
@@ -619,6 +636,10 @@ internal static unsafe class NativeStubExecutionTests
         Fixture();
         Check(Search(true, 9) == WalkMarker + Corpse, "a valid choice walks to that corpse, ahead of found prey.");
         Check(*(short*)(Unit(Corpse) + 0xAA4) == 2, "the Hunter reserves the corpse at once.");
+        *(int*)(entries + OtherHunter * 8) = Global;
+        *(ushort*)(entries + OtherHunter * 8 + 4) = Corpse;
+        Check(Run(search, new Registers { Rax = 9, Rbx = OtherHunter, R13 = Address(units) }).Result == 0x79,
+            "a second Hunter with the same corpse in his table keeps his live prey.");
         Check(*(ushort*)(entries + Hunter * 8 + 4) == 0, "the choice is used up.");
         Check(Search(true) == ResultMiss, "a used choice is not taken twice.");
         Fixture(global: Global + 1);
@@ -632,6 +653,21 @@ internal static unsafe class NativeStubExecutionTests
         Check(Search(true, 9) == 0x79, "a reserved corpse is not stolen.");
         Check(*(short*)(Unit(Corpse) + 0xAA4) == 1, "a foreign reservation stays.");
 
+        int rankedMode = HunterNativeStubs.RankedCorpseChoice;
+        Fixture();
+        *(int*)flag = rankedMode;
+        callback[3] = 1;
+        var liveResult = new Registers { Rax = 9, R8 = 16, Rbx = Hunter, R13 = Address(units) };
+        Check(Run(search, liveResult).Result == 0x89 && callback[0] == Hunter && callback[1] == 16,
+            "the ranked search compares the actual live target and preserves both live result registers when the corpse loses.");
+        Fixture();
+        callback[3] = 0;
+        Check(Run(search, liveResult).Result == WalkMarker + Corpse, "a corpse that wins the comparison enters the pickup path.");
+        Fixture();
+        callback[0] = 0;
+        Check(Run(search, new Registers { Rbx = Hunter, R13 = Address(units) }).Result == WalkMarker + Corpse && callback[0] == 0,
+            "a ranked corpse with no live competitor needs no comparison at the search site.");
+
         byte* vanillaFound = Alloc(16);
         vanillaFound[0] = 0xB8;
         vanillaFound[5] = 0xC3;
@@ -639,23 +675,40 @@ internal static unsafe class NativeStubExecutionTests
         // add eax, marker; ret: the bytes after the span are where Vanilla walks to the corpse.
         byte[] walkTail = { 0x05, 0x00, 0x10, 0x00, 0x00, 0xC3 };
         ulong afterShot = BuildStub(image, 0x13053A, 14, walkTail,
-            (a, i) => HunterNativeStubs.EmitCorpseChoiceAfterShot(a, i, Address(flag), Address(entries), Address(vanillaFound), noCorpse));
-        int AfterShot(bool enabled, int vanilla)
+            (a, i) => HunterNativeStubs.EmitCorpseChoiceAfterShot(a, i, Address(flag), Address(entries), Address(vanillaFound), noCorpse, Address(refresh), Address(walk)));
+        int AfterShot(int mode, int vanilla, int decision = 1)
         {
-            SetFlag(enabled);
+            *(int*)flag = mode;
+            callback[0] = 0;
+            callback[1] = -1;
+            callback[2] = decision;
             *(int*)(vanillaFound + 1) = vanilla;
             return Run(afterShot, new Registers { Rbx = Hunter, R13 = Address(units) }).Result;
         }
 
         Fixture();
-        Check(AfterShot(false, 0) == ResultMiss, "disabled: no Vanilla corpse goes on to the next search.");
-        Check(AfterShot(false, 7) == WalkMarker + 7, "disabled: Vanilla's corpse is walked to.");
-        Check(AfterShot(true, 7) == WalkMarker + Corpse, "the choice comes before Vanilla's corpse.");
+        Check(AfterShot(0, 0) == ResultMiss, "disabled: no Vanilla corpse goes on to the next search.");
+        Check(AfterShot(0, 7) == WalkMarker + 7 && callback[0] == 0, "disabled: Vanilla's corpse is walked to.");
+        Check(AfterShot(1, 7) == WalkMarker + Corpse && callback[0] == 0, "legacy mode uses its choice without reranking.");
         Check(*(short*)(Unit(Corpse) + 0xAA4) == 2, "after a shot the choice is reserved as well.");
         Fixture(entry: false);
-        Check(AfterShot(true, 7) == WalkMarker + 7, "without a choice Vanilla's corpse stays.");
-        Check(AfterShot(true, 0) == ResultMiss, "without any corpse Vanilla goes on.");
+        Check(AfterShot(1, 7) == WalkMarker + 7, "legacy mode keeps Vanilla's corpse when its own choice is empty.");
+        Check(AfterShot(1, 0) == ResultMiss, "without any corpse Vanilla goes on.");
         Fixture(reservation: 2);
-        Check(AfterShot(true, 7) == WalkMarker + 7, "a taken choice falls back to Vanilla's corpse.");
+        Check(AfterShot(1, 7) == WalkMarker + 7, "legacy mode falls back to Vanilla's corpse if its choice was taken.");
+
+        Fixture();
+        Check(AfterShot(rankedMode, 7) == WalkMarker + Corpse && callback[0] == Hunter && callback[1] == 0,
+            "ranked mode refreshes the current Hunter's choice before taking the corpse.");
+        Fixture(entry: false);
+        Check(AfterShot(rankedMode, 7, decision: 0) == ResultMiss && callback[0] == Hunter,
+            "if ranking chooses no corpse, continue hunting even when Vanilla would find a corpse.");
+        Fixture(reservation: 2);
+        Check(AfterShot(rankedMode, 7) == ResultMiss,
+            "ranked mode continues hunting when the selected corpse has already been taken.");
+        Fixture();
+        Check(AfterShot(rankedMode, 7, HunterNativeStubs.ContinueToRankedSearch) == WalkMarker + Hunter &&
+            *(short*)(Unit(Corpse) + 0xAA4) == 0 && *(ushort*)(entries + Hunter * 8 + 4) == Corpse,
+            "without a continuing target, the State-0 transition receives the Hunter ID and leaves the corpse available for comparison.");
     }
 }

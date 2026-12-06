@@ -196,8 +196,8 @@ try {
                 $published = $true
                 $clientStart = Request-ClientGameStart $ClientRoot $label
                 if($clientStart.Started){
-                    Write-ProgressLine 'PRIVATE_LOBBY_READY. The client start watcher launched the client game. The client scenario joins automatically.'
-                }elseif($clientStart.Detail -like 'no watcher answer*'){
+                    Write-ProgressLine 'PRIVATE_LOBBY_READY. The watcher submitted the game start after Steam confirmed the app stopped. The client scenario joins automatically.'
+                }elseif($clientStart.Detail -match '^(no watcher answer|client watcher must be restarted|Steam did not confirm|REFUSED (steam-app-|already-running|launch-pending))'){
                     throw ('Client start could not be confirmed: '+$clientStart.Detail)
                 }else{
                     Write-ProgressLine ('PRIVATE_LOBBY_READY. Remote client start unavailable ('+$clientStart.Detail+'). Start the client game now. The client scenario joins automatically.')

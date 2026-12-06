@@ -696,7 +696,6 @@ namespace ImprovedHunters
         private void OnMapStarted(bool fromSave)
         {
             chickenSpawnPolicy.Reset(fromSave);
-            ResetCorpseChoices();
             nextBetterPreyChecks.Clear();
             nextIdleHunterRequeryTimestamps.Clear();
             shortLivedCorpsePreserveUntil.Clear();
@@ -720,6 +719,7 @@ namespace ImprovedHunters
                 ImprovedHuntersPlugin.PluginGuid,
                 Shared.GameplayFeatureId.ImprovedHunterPathfinding,
                 gameMode);
+            ApplyCorpseChoiceRule();
             ApplyHunterHutSightRule();
             Shared.DebugLogHelper.LogInfo(
                 log,
@@ -935,7 +935,8 @@ namespace ImprovedHunters
             }
 
             if (propertyName == nameof(ImprovedHuntersViewModel.EnableMod) ||
-                propertyName == nameof(ImprovedHuntersViewModel.CollectFreeCorpses))
+                propertyName == nameof(ImprovedHuntersViewModel.CollectFreeCorpses) ||
+                propertyName == nameof(ImprovedHuntersViewModel.ImprovedPathfinding))
             {
                 ApplyCorpseChoiceRule();
             }
@@ -1861,6 +1862,7 @@ namespace ImprovedHunters
                 {
                     targetSelectionModeAllowed = false;
                     pathfindingModeAllowed = false;
+                    ApplyCorpseChoiceRule();
                     hunterFiringPositionSearch?.ResetForMap();
                     firingPositionBudget.Reset();
                     ClearTargetSelectionCaches();

@@ -39,6 +39,7 @@ namespace UiAcceptance
             Runner.Register("Mp.AwaitSaveFile", AwaitSaveFile);
             Runner.Register("Mp.LoadSave", MpLoadSave);
             Runner.Register("Mp.ExpectRealMultiplayer", ExpectRealMultiplayer);
+            Runner.Register("Mp.CheckCompatibilityReports", CheckCompatibilityReports);
             Runner.Register("Mp.Exit", s => GameSteps.Do(() => Director.instance.ExitAppFromMP()));
             Runner.Register("Mp.Follow", Follow);
             Runner.Register("Mp.SetSpeed", SetMultiplayerSpeed);
@@ -417,32 +418,84 @@ namespace UiAcceptance
                 yield return new Until("all human members ready", () => Lobby.currentLobby.members.TrueForAll(m => !IsHuman(m) || m.ready || m.dummyToBeKicked));
         }
 
-        // Vanilla's lobby Load: SendSaveCRCs, HostLoadGame(header.fileName) of an entry from
-        // MapFileManager.GetMPSaves, then the private startGameTime that makes the host start loading.
         private static IEnumerable<Wait> MpLoadSave(Step step)
         {
             yield return new Until("hosted lobby", () => LobbyReady() && Lobby.currentLobby.isHost);
-            string wanted = SaveName(step);
-            FileHeader header = MapFileManager.Instance.GetMPSaves(0, true).Find(h =>
-                string.Equals(Path.GetFileNameWithoutExtension(h.fileName ?? ""), wanted, StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(Path.GetFileNameWithoutExtension(h.filePath ?? ""), wanted, StringComparison.OrdinalIgnoreCase));
+            long before = Interlocked.Read(ref UiAcceptancePlugin.StartedSession);
+            if (step.Arg(0, "") == "saved-settings")
+            {
+                foreach (Wait wait in LoadWithSavedModSettings(RunSaveName())) yield return wait;
+            }
+            else
+            {
+                foreach (Wait wait in LoadDirectly(SaveName(step))) yield return wait;
+            }
+            yield return new Until("loaded MP mission", () => GameSteps.InMission(before));
+            GameSteps.sessionTicks = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+        }
+
+        private static IEnumerable<Wait> LoadWithSavedModSettings(string wanted)
+        {
+            Runner.Require(!FRONT_Multiplayer.skirmishGame, "saved-settings requires a multiplayer lobby");
+            yield return new Until("enabled lobby Load button", () =>
+                LobbyReady() && Lobby.currentLobby.isHost &&
+                Lobby.FindName("LoadButton") is Noesis.Button button && button.IsVisible && button.IsEnabled);
+            Lobby.ButtonClicked("Load");
+
+            var model = MainViewModel.Instance;
+            HUD_LoadSaveRequester requester = null;
+            yield return new Until("multiplayer Load requester", () => model.Show_HUD_LoadSaveRequesterMP &&
+                (requester = model.HUDLoadSaveRequester)?.IsVisible == true);
+            var list = requester.FindName("FileList") as Noesis.ListView;
+            var currentSettings = requester.FindName("APISharedUseCurrentModSettings") as Noesis.CheckBox;
+            var action = requester.FindName("ButtonAction") as Noesis.Button;
+            Runner.Require(list != null && currentSettings != null && action != null,
+                "the multiplayer requester does not expose its file list, load action and APIShared settings checkbox");
+
+            FileRow selected = null;
+            yield return new Until("CRC-checked MP save " + wanted, () =>
+            {
+                selected = (list.ItemsSource as IEnumerable)?.OfType<FileRow>()
+                    .FirstOrDefault(row => MatchesSaveName(row.fileHeader, wanted));
+                return selected != null;
+            });
+            list.SelectedItem = selected;
+
+            yield return new Until("save row selected and saved settings available", () =>
+                ReferenceEquals(list.SelectedItem, selected) && action.IsEnabled &&
+                currentSettings.IsVisible && currentSettings.IsEnabled && currentSettings.IsChecked.HasValue);
+            if (currentSettings.IsChecked == true)
+                foreach (Wait wait in InputSteps.ClickElement(currentSettings, "APISharedUseCurrentModSettings")) yield return wait;
+            yield return new Until("MP save selected with saved modsettings", () =>
+                ReferenceEquals(list.SelectedItem, selected) && action.IsEnabled && currentSettings.IsChecked == false);
+            AcceptLog.Info("MP_LOAD fileName=" + selected.fileHeader.fileName + " settings=saved requester=true");
+            requester.ButtonClicked(1, false);
+        }
+
+        // Existing fixtures can still supply an explicit save name or omit it and load directly.
+        private static IEnumerable<Wait> LoadDirectly(string wanted)
+        {
+            FileHeader header = MapFileManager.Instance.GetMPSaves(0, true).Find(h => MatchesSaveName(h, wanted));
             Runner.Require(header != null, "MP save " + wanted + " not in Vanilla's MP save list");
             Platform_Multiplayer.Instance.SendSaveCRCs(false);
             yield return new Delay(1000);
-            long before = Interlocked.Read(ref UiAcceptancePlugin.StartedSession);
             AcceptLog.Info("MP_LOAD fileName=" + header.fileName);
             Platform_Multiplayer.Instance.HostLoadGame(header.fileName);
             FieldInfo start = typeof(FRONT_Multiplayer).GetField("startGameTime", BindingFlags.Instance | BindingFlags.NonPublic)
                 ?? throw new StepFailure("FRONT_Multiplayer.startGameTime missing");
             start.SetValue(Lobby, DateTime.UtcNow.AddMilliseconds(500.0));
-            yield return new Until("loaded MP mission", () => GameSteps.InMission(before));
-            GameSteps.sessionTicks = Volatile.Read(ref UiAcceptancePlugin.Ticks);
         }
 
-        // Without an argument the run's own save name: SerpAcceptance-<RunId>(.msv), the only MP save a run may write.
+        private static bool MatchesSaveName(FileHeader header, string wanted) => header != null &&
+            (string.Equals(Path.GetFileNameWithoutExtension(header.fileName ?? ""), wanted, StringComparison.OrdinalIgnoreCase) ||
+             string.Equals(Path.GetFileNameWithoutExtension(header.filePath ?? ""), wanted, StringComparison.OrdinalIgnoreCase));
+
+        private static string RunSaveName() => "SerpAcceptance-" + AcceptLog.RunId;
+
+        // Without an argument use the run's own save name, SerpAcceptance-<RunId>(.msv).
         private static string SaveName(Step step)
         {
-            string name = Path.GetFileNameWithoutExtension(step.Arg(0, "SerpAcceptance-" + AcceptLog.RunId + ".msv"));
+            string name = Path.GetFileNameWithoutExtension(step.Arg(0, RunSaveName() + ".msv"));
             Runner.Require(name.Length > 0 && name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0, "invalid MP save name: " + name);
             return name;
         }

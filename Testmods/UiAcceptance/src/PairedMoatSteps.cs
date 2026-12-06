@@ -18,6 +18,7 @@ namespace UiAcceptance
         private static (int X, int Y) moat, buildingA, buildingB;
         private static bool haveMoat, haveHuts;
         private static object engineGate;
+        private static (long Session, int Player, int Unit, int Global) surrenderLord;
 
         private static void RegisterMoat()
         {
@@ -30,14 +31,72 @@ namespace UiAcceptance
             Runner.Register("Paired.ClientCheckpoint", ClientCheckpoint);
             Runner.Register("Paired.WaitCheckpoint", s => Checkpoint(s.Arg(0)));
             Runner.Register("Paired.HostSetup", s => Checkpoint("host-setup"));
+            Runner.Register("Paired.EnablePause", EnablePause);
+            Runner.Register("Paired.SelectPauseFixture", SelectPauseFixture);
             Runner.Register("Paired.PauseBuildings", PauseBuildings);
             Runner.Register("Paired.CheckPausedBuilding", CheckPausedBuilding);
+            Runner.Register("Paired.TrackClientLord", TrackClientLord);
+            Runner.Register("Paired.ExpectClientLordDefeated", ExpectClientLordDefeated);
+        }
+
+        private static unsafe IEnumerable<Wait> TrackClientLord(Step step)
+        {
+            var mission = UiAcceptancePlugin.Missions.Current;
+            int player = step.Int(0);
+            Runner.Require(mission?.Mode.IsRealMultiplayer == true && mission.Mode.RealNetworkGameMembers == 2 &&
+                player >= 1 && player <= 8 && mission.LocalPlayerId.HasValue &&
+                ((mission.LocalPlayerId.Value == player) == (mission.IsHost == false)),
+                "the selected slot must belong to the client of the two-player mission");
+            lock (Gate())
+            {
+                int id = GamePlayerManagerAPI.Instance.GetLordUnitId(player);
+                Runner.Require(UnitAccess.TryGetById(id, out GameUnit* unit, out _) && UnitAccess.IsReallyAlive(unit) &&
+                    unit->r_UnitChimp == eChimps.CHIMP_TYPE_LORD && unit->r_ControllableForPlayerId == player,
+                    "the client must have a living lord before the surrender command");
+                surrenderLord = (mission.SessionId, player, id, (int)unit->r_GlobalId);
+                AcceptLog.Info($"PAIRED_LORD_BEFORE player={player} unit={id} global={surrenderLord.Global}");
+            }
+            return Array.Empty<Wait>();
+        }
+
+        private static IEnumerable<Wait> ExpectClientLordDefeated(Step step)
+        {
+            Runner.Require(surrenderLord.Unit > 0, "capture the living client lord before surrendering");
+            yield return new Until("the recorded client lord to be defeated in the same mission", ClientLordDefeated);
+            AcceptLog.Info($"PAIRED_LORD_DEFEATED player={surrenderLord.Player} unit={surrenderLord.Unit} global={surrenderLord.Global}");
+        }
+
+        private static unsafe bool ClientLordDefeated()
+        {
+            Runner.Require(UiAcceptancePlugin.Missions.Current?.SessionId == surrenderLord.Session,
+                "the live mission changed before the lord defeat was verified");
+            lock (Gate())
+                return !UnitAccess.TryGetById(surrenderLord.Unit, out GameUnit* unit, out _) ||
+                    unit->r_GlobalId != surrenderLord.Global || !UnitAccess.IsReallyAlive(unit);
+        }
+
+        private static IEnumerable<Wait> EnablePause(Step step)
+        {
+            Runner.Require(Runner.Active.Role == "host" && UiAcceptancePlugin.Missions.Current == null,
+                "the host must prepare the pause setting before starting a mission");
+            var mod = RequirePauseMod();
+            var settings = mod.Instance.GetType().GetProperty("Settings")?.GetValue(mod.Instance);
+            Runner.Require(settings != null, "BugfixesAndQoL settings are unavailable");
+            foreach (string name in new[] { "EnableMod", "EnableSingleBuildingPause" })
+            {
+                var property = settings.GetType().GetProperty(name);
+                Runner.Require(property?.PropertyType == typeof(bool) && property.CanRead && property.CanWrite,
+                    "setting contract differs: " + name);
+                property.SetValue(settings, true);
+                Runner.Require(Equals(property.GetValue(settings), true), "setting was not applied: " + name);
+            }
+            yield break;
         }
 
         private static IEnumerable<Wait> PauseBuildings(Step step)
         {
             RequireRole(host: true);
-            RequireMap();
+            RequirePauseMap();
             int player = UiAcceptancePlugin.Missions.Current.LocalPlayerId ?? 0;
             RequireHuts();
             foreach (var point in new[] { buildingA, buildingB })
@@ -46,6 +105,9 @@ namespace UiAcceptance
                 {
                     Runner.Require(player > 0 && IsClearPad(point, grass: false),
                         "production building fixture is occupied");
+                    int woodCost = GameBuildingManagerAPI.Instance.GetWoodCost(eStructs.STRUCT_WOODCUTTERS_HUT);
+                    int wood = GamePlayerManagerAPI.Instance.GetGoodAmount(player, eGoods.STORED_WOOD_PLANKS);
+                    Runner.Require(wood >= woodCost, $"the host needs {woodCost} wood for the woodcutter hut (has {wood})");
                     PlaceMapper(eMappers.MAPPER_WOODSMAN, point.X, point.Y, player);
                 }
                 yield return new Until("woodcutter hut admitted", () =>
@@ -58,7 +120,8 @@ namespace UiAcceptance
             {
                 var first = BuildingAt(buildingA);
                 var second = BuildingAt(buildingB);
-                Runner.Require(first.Global > 0 && first.Global != second.Global && !first.Sleeping && !second.Sleeping,
+                Runner.Require(first.Global > 0 && second.Global > 0 && first.Global != second.Global &&
+                    first.Owner == player && second.Owner == player && !first.Sleeping && !second.Sleeping,
                     "both woodcutter huts must be live and initially unpaused");
                 object hook = PauseHook();
                 const BindingFlags instance = BindingFlags.Instance | BindingFlags.NonPublic;
@@ -77,14 +140,26 @@ namespace UiAcceptance
         {
             RequireRole(host: true);
             RequireMap();
+            return SelectBuildingPads(includeMoat: true);
+        }
+
+        private static IEnumerable<Wait> SelectPauseFixture(Step step)
+        {
+            RequireRole(host: true);
+            RequirePauseMap();
+            return SelectBuildingPads(includeMoat: false);
+        }
+
+        private static IEnumerable<Wait> SelectBuildingPads(bool includeMoat)
+        {
             int before = Volatile.Read(ref UiAcceptancePlugin.Ticks);
             yield return new Until("a simulation tick before selecting test tiles", () =>
                 Volatile.Read(ref UiAcceptancePlugin.Ticks) > before);
             lock (Gate())
             {
-                RequireMap();
+                RequirePauseMap();
                 var origin = HostKeepPosition();
-                var moatPad = FindPad(origin, grass: true);
+                var moatPad = includeMoat ? FindPad(origin, grass: true) : null;
                 var reserves = moatPad.HasValue ? new[] { moatPad.Value } : Array.Empty<(int, int)>();
                 var firstHut = FindPad(origin, grass: false, reserves);
                 var secondHut = firstHut.HasValue
@@ -154,9 +229,18 @@ namespace UiAcceptance
         private static IEnumerable<Wait> ReceiveFixture(Step step)
         {
             RequireRole(host: false);
+            haveMoat = false;
+            haveHuts = false;
             var path = CheckpointPath("fixture");
-            yield return new Until("host test tile selection", () => { RequireTerrainAvailable(); return File.Exists(path); });
-            var fields = File.ReadAllLines(path);
+            string[] fields = null;
+            yield return new Until("host test tile selection", () =>
+            {
+                RequireTerrainAvailable();
+                if (!File.Exists(path)) return false;
+                try { fields = File.ReadAllLines(path); }
+                catch (IOException) { return false; } // SMB may expose the renamed file before the writer releases it.
+                return true;
+            });
             Runner.Require(fields.Length == 4 && fields[0] == AcceptLog.RunId, "invalid host fixture data");
             haveMoat = fields[1] != "none";
             haveHuts = fields[2] != "none" && fields[3] != "none";
@@ -185,32 +269,41 @@ namespace UiAcceptance
 
         private static IEnumerable<Wait> CheckPausedBuilding(Step step)
         {
-            RequireMap();
+            RequirePauseMap();
             RequireHuts();
+            const BindingFlags privateInstance = BindingFlags.Instance | BindingFlags.NonPublic;
+            object hook = PauseHook();
+            var overrides = hook.GetType().GetField("overrides", privateInstance);
+            var snapshot = overrides?.FieldType.GetMethod("Snapshot", privateInstance);
+            var entryType = snapshot?.ReturnType.GetElementType();
+            var globalId = entryType?.GetProperty("GlobalId", privateInstance);
+            var isSleeping = entryType?.GetProperty("IsSleeping", privateInstance);
+            Runner.Require(globalId?.PropertyType == typeof(int) && isSleeping?.PropertyType == typeof(bool),
+                "single-building pause override store changed");
+
+            string evidence = null;
             yield return new Until("only woodcutter A has an active pause override", () =>
             {
                 lock (Gate())
                 {
                     var first = BuildingAt(buildingA);
                     var second = BuildingAt(buildingB);
-                    if (first.Global <= 0 || second.Global <= 0 || first.Global == second.Global ||
+                    if (first.Global <= 0 || second.Global <= 0 || first.Global == second.Global || first.Owner <= 0 ||
                         first.Owner != second.Owner || !first.Sleeping || second.Sleeping) return false;
-                    const BindingFlags privateInstance = BindingFlags.Instance | BindingFlags.NonPublic;
-                    object hook = PauseHook();
-                    var store = hook.GetType().GetField("overrides", privateInstance)?.GetValue(hook);
-                    var snapshot = store?.GetType().GetMethod("Snapshot", privateInstance);
-                    Runner.Require(snapshot != null, "single-building pause override store changed");
-                    foreach (object entry in (Array)snapshot.Invoke(store, null))
+                    bool foundFirst = false;
+                    foreach (object entry in (Array)snapshot.Invoke(overrides.GetValue(hook), null))
                     {
-                        var type = entry.GetType();
-                        if (Equals(type.GetProperty("GlobalId", privateInstance)?.GetValue(entry), first.Global) &&
-                            Equals(type.GetProperty("IsSleeping", privateInstance)?.GetValue(entry), true))
-                            return true;
+                        int id = (int)globalId.GetValue(entry);
+                        if (id == second.Global) return false;
+                        if (id == first.Global) foundFirst = (bool)isSleeping.GetValue(entry);
                     }
-                    return false;
+                    if (!foundFirst) return false;
+                    evidence = $"owner={first.Owner} hutA={FormatPoint(buildingA, true)} idA={first.Global} " +
+                        $"hutB={FormatPoint(buildingB, true)} idB={second.Global}";
+                    return true;
                 }
             });
-            AcceptLog.Info("PAIRED_BUILDING_PAUSE_CONFIRMED");
+            AcceptLog.Info("PAIRED_BUILDING_PAUSE_CONFIRMED " + evidence);
         }
 
         private static unsafe (int Global, int Owner, bool Sleeping) BuildingAt((int X, int Y) point)
@@ -222,11 +315,17 @@ namespace UiAcceptance
             return (unchecked((int)building->r_GlobalId), building->r_PlayerIdOwner, building->r_IsSleeping != 0);
         }
 
+        private static BepInEx.PluginInfo RequirePauseMod()
+        {
+            Runner.Require(BepInEx.Bootstrap.Chainloader.PluginInfos.TryGetValue("BugfixesAndQoL_Serp", out var mod),
+                "BugfixesAndQoL is missing");
+            return mod;
+        }
+
         private static object PauseHook()
         {
             const BindingFlags instance = BindingFlags.Instance | BindingFlags.NonPublic;
-            Runner.Require(BepInEx.Bootstrap.Chainloader.PluginInfos.TryGetValue("BugfixesAndQoL_Serp", out var mod) &&
-                new Version(1, 0, 237).Equals(mod.Metadata.Version), "paired building probe requires BugfixesAndQoL 1.0.237");
+            var mod = RequirePauseMod();
             var runtime = mod.Instance.GetType().GetField("runtime", instance)?.GetValue(mod.Instance);
             var hook = runtime?.GetType().GetField("singleBuildingPauseHook", instance)?.GetValue(runtime);
             Runner.Require(hook != null, "single-building pause owner is unavailable");
@@ -361,5 +460,8 @@ namespace UiAcceptance
             Runner.Require(Runner.Active.Series.StartsWith("paired-resync-", StringComparison.Ordinal) &&
                 mission?.Mode.IsRealMultiplayer == true, "the fixture is only valid in the dedicated paired run");
         }
+
+        private static void RequirePauseMap() => Runner.Require(UiAcceptancePlugin.Missions?.Current?.Mode.IsRealMultiplayer == true,
+            "the building fixture requires a live multiplayer mission");
     }
 }

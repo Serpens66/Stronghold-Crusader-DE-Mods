@@ -85,6 +85,8 @@ namespace UiAcceptance
             Runner.Register("Hunt.ExpectHunterCarries", ExpectHunterCarries);
             Runner.Register("Hunt.SpeedBothWays", SpeedBothWays);
             Runner.Register("Hunt.Corpse", s => GameSteps.Do(() => { lock (Engine()) SpawnCorpse(s.Arg(0), s.Int(1)); }));
+            Runner.Register("Hunt.RankedCorpsePair", RankedCorpsePair);
+            Runner.Register("Hunt.ExpectRankedShotContinuation", ExpectRankedShotContinuation);
             Runner.Register("Hunt.HoldForeignReservation", HoldForeignReservation);
             Runner.Register("Hunt.SecondHut", SecondHut);
             Runner.Register("Hunt.LogHunters", s => GameSteps.Do(() => { lock (Engine()) LogHunters(); }));
@@ -1508,6 +1510,192 @@ namespace UiAcceptance
             }
         }
 
+        // Spawn the competing targets on the same simulation boundary with a clear cost margin.
+        private static IEnumerable<Wait> RankedCorpsePair(Step step)
+        {
+            int local = Local();
+            bool expectCorpse = step.Arg(0) == "corpse";
+            (int ChosenId, uint ChosenGlobal, int OtherId, uint OtherGlobal) pair;
+            lock (Engine())
+                pair = PrepareRankedCorpsePair(expectCorpse);
+
+            yield return new Until("the Hunter picks the more efficient prey", () =>
+            {
+                lock (Engine()) return CheckRankedCorpsePair(local, pair, expectCorpse);
+            });
+        }
+
+        private static (int, uint, int, uint) PrepareRankedCorpsePair(bool expectCorpse)
+        {
+            ClearOtherAnimals(all: true);
+            HutTile(out int x, out int y, out int height);
+            int direction = x < 200 ? 1 : -1;
+            int nearX = x + direction * 18, nearY = y;
+            int farX = x + direction * 42, farY = y;
+            MoveToHunterLand(ref nearX, ref nearY);
+            MoveToHunterLand(ref farX, ref farY);
+            int nearDistance = Math.Max(Math.Abs(nearX - x), Math.Abs(nearY - y));
+            int farDistance = Math.Max(Math.Abs(farX - x), Math.Abs(farY - y));
+            Runner.Require(nearDistance > 5 && farDistance <= 54 && farDistance - nearDistance > 10,
+                "the adjusted prey sites must keep the intended cost margin");
+            var hunter = FindHunter(Local());
+            Runner.Require(hunter != null, "no local Hunter for the prey fixtures");
+            var tiles = GameTileManagerAPI.Instance;
+            Span<ushort> components = GamePathingManagerAPI.Instance.GetPathComponentGrid();
+            int hunterTile = tiles.GetTileId(hunter->r_CurrentTilePositionX, hunter->r_CurrentTilePositionY);
+            int nearTile = tiles.GetTileId(nearX, nearY);
+            int farTile = tiles.GetTileId(farX, farY);
+            Runner.Require((uint)hunterTile < (uint)components.Length && (uint)nearTile < (uint)components.Length &&
+                (uint)farTile < (uint)components.Length && components[hunterTile] != 0 &&
+                components[nearTile] == components[hunterTile] && components[farTile] == components[hunterTile],
+                "both prey fixtures must share the Hunter's path component");
+            var api = GameUnitManagerAPI.Instance;
+            eChimps nearType = expectCorpse ? eChimps.CHIMP_TYPE_GOAT : eChimps.CHIMP_TYPE_DEER;
+            int nearId = checked((int)api.CreateUnitLocal(0, 0, nearX, nearY, height, nearType));
+            int farId = checked((int)api.CreateUnitLocal(0, 0, farX, farY, height, eChimps.CHIMP_TYPE_DEER));
+            Runner.Require(APIShared.UnitAccess.TryGetById(nearId, out GameUnit* near, out _), "near prey fixture is missing");
+            if (!expectCorpse)
+                near->r_CurrentHealth = RankedSurvivorHealth;
+            corpseFixture = farId;
+            if (APIShared.UnitAccess.TryGetById(corpseFixture, out _, out _))
+                GameUnitManagerAPI.Instance.KillUnit(corpseFixture);
+            Runner.Require(APIShared.UnitAccess.TryGetById(corpseFixture, out GameUnit* corpse, out _) &&
+                *(ushort*)((byte*)corpse + CorpseOffset) != 0, "the corpse fixture is missing");
+            corpseFixtureGlobal = corpse->r_GlobalId;
+            int chosen = expectCorpse ? farId : nearId;
+            int other = expectCorpse ? nearId : farId;
+            AcceptLog.Info("HUNT_RANKED_PAIR expected=" + chosen + " alternative=" + other + " corpse=" + corpseFixture +
+                " distances=" + nearDistance + "/" + farDistance);
+            return (chosen, expectCorpse ? corpseFixtureGlobal : near->r_GlobalId, other,
+                expectCorpse ? near->r_GlobalId : corpseFixtureGlobal);
+        }
+
+        private static bool CheckRankedCorpsePair(int local,
+            (int ChosenId, uint ChosenGlobal, int OtherId, uint OtherGlobal) pair, bool expectCorpse)
+        {
+            GameUnit* hunter = FindHunter(local);
+            if (hunter == null)
+                return false;
+
+            ushort state = hunter->r_AIState;
+            bool huntsLive = state == 1 || state == 9 || state == 10;
+            if (!huntsLive && state != 0xB)
+                return false;
+
+            int target = HunterTargetId(local);
+            Runner.Require(target != pair.OtherId, "the Hunter chose the less efficient fixture");
+            if (target != pair.ChosenId)
+                return false;
+
+            Runner.Require(expectCorpse == (state == 0xB), "the chosen fixture has the wrong hunt state");
+            Runner.Require(*(uint*)((byte*)hunter + HunterTargetGlobalOffset) == pair.ChosenGlobal,
+                "the selected unit slot has changed identity");
+            Runner.Require(APIShared.UnitAccess.TryGetById(pair.OtherId, out GameUnit* alternative, out _) &&
+                alternative->r_GlobalId == pair.OtherGlobal && alternative->r_AliveState == AliveState.IsAlive &&
+                *(ushort*)((byte*)alternative + 0x448) == 0 &&
+                (expectCorpse
+                    ? *(ushort*)((byte*)alternative + CorpseOffset) == 0 && alternative->r_CurrentHealth > 0
+                    : *(ushort*)((byte*)alternative + CorpseOffset) != 0 && alternative->r_AIState != FadingCorpseState),
+                "the alternative was unavailable when the Hunter chose");
+            AcceptLog.Info("HUNT_RANKED_WINNER target=" + target + " state=" + state);
+            return true;
+        }
+
+        private const uint RankedSurvivorHealth = 20000;
+
+        private static IEnumerable<Wait> ExpectRankedShotContinuation(Step step)
+        {
+            int local = Local();
+            int targetId = 0;
+            int strayCorpseId = 0;
+            uint targetGlobal = 0;
+            bool sawShot = false;
+            yield return new Until("the Hunter continues after a nonlethal shot", () =>
+            {
+                lock (Engine())
+                    return CheckRankedShotContinuation(local, ref targetId, ref targetGlobal, ref strayCorpseId, ref sawShot);
+            });
+        }
+
+        private static bool CheckRankedShotContinuation(
+            int local, ref int targetId, ref uint targetGlobal, ref int strayCorpseId, ref bool sawShot)
+        {
+            GameUnit* hunter = FindHunter(local);
+            Runner.Require(hunter != null, "the Hunter is missing");
+            if (targetId == 0)
+            {
+                targetId = HunterTargetId(local);
+                targetGlobal = *(uint*)((byte*)hunter + HunterTargetGlobalOffset);
+            }
+
+            Runner.Require(APIShared.UnitAccess.TryGetById(targetId, out GameUnit* prey, out _) &&
+                prey->r_GlobalId == targetGlobal && prey->r_CurrentHealth > 0, "the expected surviving deer is missing");
+            Runner.Require(APIShared.UnitAccess.TryGetById(corpseFixture, out GameUnit* corpse, out _) &&
+                corpse->r_GlobalId == corpseFixtureGlobal && *(ushort*)((byte*)corpse + CorpseOffset) != 0 &&
+                corpse->r_AIState != FadingCorpseState && *(ushort*)((byte*)corpse + 0x448) == 0,
+                "the competing corpse must stay free through the nonlethal shot");
+            *(ushort*)((byte*)corpse + 0x2C4) = 0;
+
+            if (hunter->r_AIState == 10 && HunterTargetId(local) == targetId)
+            {
+                sawShot = true;
+                if (strayCorpseId == 0)
+                    strayCorpseId = TryMakeRankedStrayCorpse(hunter, prey, targetId);
+            }
+
+            if (strayCorpseId != 0)
+            {
+                Runner.Require(APIShared.UnitAccess.TryGetById(strayCorpseId, out GameUnit* strayCorpse, out _) &&
+                    *(ushort*)((byte*)strayCorpse + CorpseOffset) != 0 && strayCorpse->r_AIState != FadingCorpseState &&
+                    *(ushort*)((byte*)strayCorpse + 0x448) == 0, "the inefficient stray-arrow corpse should remain free");
+                *(ushort*)((byte*)strayCorpse + 0x2C4) = 0;
+            }
+
+            if (!sawShot || strayCorpseId == 0 || prey->r_CurrentHealth >= RankedSurvivorHealth || hunter->r_AIState == 10 ||
+                HunterTargetId(local) != targetId || (hunter->r_AIState != 1 && hunter->r_AIState != 9))
+            {
+                return false;
+            }
+
+            AcceptLog.Info("HUNT_RANKED_SURVIVOR target=" + targetId + " remainingHealth=" + prey->r_CurrentHealth +
+                " keptOverCorpses=" + corpseFixture + "/" + strayCorpseId);
+            // Let the next real shot finish the same prey and exercise ordinary pickup.
+            prey->r_CurrentHealth = 1;
+            return true;
+        }
+
+        private static int TryMakeRankedStrayCorpse(GameUnit* hunter, GameUnit* prey, int targetId)
+        {
+            SimpleNativeArray<GameProjectile> arrows = GameProjectileManagerAPI.Instance.GetProjectilesArray();
+            int hunterId = checked((int)(hunter - GameUnitManagerAPI.Instance.GetUnitArray()._array) + 1);
+            for (int projectileId = 1; projectileId < arrows.Length; projectileId++)
+            {
+                GameProjectile* arrow = arrows.GetValuePointer(projectileId);
+                if (arrow->r_AliveState == AliveState.None || arrow->r_ProjectileType != ProjectileType.ArcherArrow ||
+                    arrow->r_SourceUnitId != hunterId || arrow->r_TargetUnidId != targetId)
+                {
+                    continue;
+                }
+
+                int x = prey->r_CurrentTilePositionX, y = prey->r_CurrentTilePositionY;
+                MoveToHunterLand(ref x, ref y);
+                int id = checked((int)GameUnitManagerAPI.Instance.CreateUnitLocal(0, 0, x, y,
+                    prey->r_HeightElevation, eChimps.CHIMP_TYPE_GOAT));
+                Runner.Require(APIShared.UnitAccess.TryGetById(id, out GameUnit* goat, out _),
+                    "the off-target goat fixture is missing");
+                goat->r_CurrentHealth = 1;
+                if (APIShared.UnitAccess.TryGetById(id, out _, out _))
+                    GameUnitManagerAPI.Instance.DamageUnitRanged(id, projectileId);
+                Runner.Require(*(ushort*)((byte*)goat + CorpseOffset) != 0,
+                    "the Hunter projectile did not kill the off-target goat");
+                var candidates = GameSteps.ResolveStatic("ImprovedHunters.ImprovedHuntersPlugin::persistentRuntime.freeCorpses") as IList;
+                Runner.Require(candidates != null && candidates.Contains(id), "ImprovedHunters did not register the off-target kill");
+                AcceptLog.Info("HUNT_RANKED_STRAY_HIT projectile=" + projectileId + " aimedAt=" + targetId + " corpse=" + id);
+                return id;
+            }
+            return 0;
+        }
+
         // args: deer | goat | rabbit | chicken, distance from the hut. An animal killed by nobody's Hunter.
         private static void SpawnCorpse(string kind, int distance)
         {
@@ -2386,10 +2574,22 @@ namespace UiAcceptance
         {
             int local = Local(), before = 0;
             lock (Engine()) before = InjectForeignHit(local);
-            int start = Environment.TickCount, target = 0;
+            yield return new Until("the corpse is initialized before the legacy hit is queued", () =>
+            {
+                lock (Engine()) return TryQueueLegacyForeignHit(local, before);
+            });
+            int start = Environment.TickCount, target = 0, nextLog = start;
             yield return new Until("the Hunter turns to the corpse", () =>
             {
-                lock (Engine()) target = HunterTargetId(local);
+                lock (Engine())
+                {
+                    target = HunterTargetId(local);
+                    if (target != corpseFixture && Environment.TickCount >= nextLog)
+                    {
+                        nextLog = Environment.TickCount + 5000;
+                        LogCorpseWait(local);
+                    }
+                }
                 return target == corpseFixture;
             });
             AcceptLog.Info("HUNT_FOREIGN_TRANSFER from=" + before + " to=" + target + " ms=" + (Environment.TickCount - start));
@@ -2401,15 +2601,32 @@ namespace UiAcceptance
             Runner.Require(hunter != null, "no Hunter");
             Runner.Require(hunter->r_AIState == 1, "the Hunter is not on his way");
             int before = *(ushort*)((byte*)hunter + HunterTargetIdOffset);
-            int x = hunter->r_CurrentTilePositionX, y = hunter->r_CurrentTilePositionY;
-            int id = checked((int)GameUnitManagerAPI.Instance.CreateUnitLocal(0, 0, x + 6, y + 6, hunter->r_HeightElevation, eChimps.CHIMP_TYPE_DEER));
-            Runner.Require(id > 0, "corpse fixture missing");
+            int x = hunter->r_CurrentTilePositionX + 6, y = hunter->r_CurrentTilePositionY + 6;
+            MoveToHunterLand(ref x, ref y);
+            int id = checked((int)GameUnitManagerAPI.Instance.CreateUnitLocal(0, 0, x, y, hunter->r_HeightElevation, eChimps.CHIMP_TYPE_DEER));
             if (APIShared.UnitAccess.TryGetById(id, out _, out _))
                 GameUnitManagerAPI.Instance.KillUnit(id);
+            Runner.Require(APIShared.UnitAccess.TryGetById(id, out GameUnit* corpse, out _) &&
+                *(ushort*)((byte*)corpse + CorpseOffset) != 0, "corpse fixture missing");
             corpseFixture = id;
-            GameUnit* first = GameUnitManagerAPI.Instance.GetUnitArray()._array;
-            HitCorpses()[checked((int)(hunter - first) + 1)] = id;
+            corpseFixtureGlobal = corpse->r_GlobalId;
             return before;
+        }
+
+        private static bool TryQueueLegacyForeignHit(int local, int previousTarget)
+        {
+            if (!APIShared.UnitAccess.TryGetById(corpseFixture, out GameUnit* corpse, out _) ||
+                corpse->r_GlobalId != corpseFixtureGlobal || corpse->r_AliveState != AliveState.IsAlive)
+            {
+                return false;
+            }
+
+            GameUnit* hunter = FindHunter(local);
+            Runner.Require(hunter != null && hunter->r_AIState == 1 && HunterTargetId(local) == previousTarget,
+                "the Hunter must still be pursuing the original target when the hit is queued");
+            GameUnit* first = GameUnitManagerAPI.Instance.GetUnitArray()._array;
+            HitCorpses()[checked((int)(hunter - first) + 1)] = corpseFixture;
+            return true;
         }
 
         private static int HunterTargetId(int local)

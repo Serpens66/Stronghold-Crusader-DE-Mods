@@ -1,0 +1,36 @@
+{
+  "enabled": true,
+  "series": "MP-packet-route",
+  "role": "host",
+  "relay": [
+    { "from": "client", "step": "probe-matched", "checkpoint": "client-probe-matched" },
+    { "from": "client", "step": "ticks", "checkpoint": "client-mission-live" }
+  ],
+  "steps": [
+    { "id": "menu", "do": "WaitMainMenu", "timeoutMs": 180000, "stopOnFail": true },
+    { "id": "api-version", "do": "ExpectPlugin", "args": ["APIShared_Serp", "present"], "stopOnFail": true },
+    { "id": "ui-version", "do": "ExpectPlugin", "args": ["UiAcceptance_Serp", "present"], "stopOnFail": true },
+    { "id": "before-lobbies", "do": "Mark", "args": ["before-lobbies"] },
+    { "id": "probe-mismatch", "do": "PacketRoutes.RegisterProbe", "stopOnFail": true },
+    { "id": "host-mismatch", "do": "Mp.Host", "args": ["DoHostDefault", "private"], "timeoutMs": 70000, "stopOnFail": true },
+    { "id": "map-mismatch", "do": "Lobby.SelectMap", "args": ["4spielerkarte.map"], "stopOnFail": true },
+    { "id": "members-mismatch", "do": "Mp.WaitMembers", "args": ["2"], "timeoutMs": 300000, "stopOnFail": true },
+    { "id": "ready-mismatch", "do": "Mp.Ready", "args": ["after-peers"], "timeoutMs": 180000, "stopOnFail": true },
+    { "id": "rejected", "do": "PacketRoutes.ExpectRejectedStart", "timeoutMs": 90000, "allowErrors": true, "stopOnFail": true },
+    { "id": "digest-details", "do": "ExpectSince", "args": ["before-lobbies", "PACKET_ROUTE_AGREEMENT: APIShared packet channels differ for .*lobby=.* peer=.* local=.* remote=", "1"], "stopOnFail": true },
+    { "id": "route-details", "do": "ExpectSince", "args": ["before-lobbies", "PACKET_ROUTE_LOCAL: stable=UiAcceptance_Serp/acceptance/packet-route-mismatch Message v1", "1"], "stopOnFail": true },
+    { "id": "matched-client", "do": "Paired.WaitCheckpoint", "args": ["client-probe-matched"], "timeoutMs": 90000, "stopOnFail": true },
+    { "id": "no-first-start", "do": "ExpectSince", "args": ["before-lobbies", "Mission started session=", "0", "0"], "stopOnFail": true },
+    { "id": "leave-mismatch", "do": "QuitToMenu", "timeoutMs": 50000, "stopOnFail": true },
+    { "id": "host-match", "do": "Mp.Host", "args": ["DoHostDefault", "private"], "timeoutMs": 70000, "stopOnFail": true },
+    { "id": "map-match", "do": "Lobby.SelectMap", "args": ["4spielerkarte.map"], "stopOnFail": true },
+    { "id": "members-match", "do": "Mp.WaitMembers", "args": ["2"], "timeoutMs": 300000, "stopOnFail": true },
+    { "id": "ready-match", "do": "Mp.Ready", "args": ["after-peers"], "timeoutMs": 180000, "stopOnFail": true },
+    { "id": "play", "do": "Lobby.Play", "timeoutMs": 240000, "stopOnFail": true },
+    { "id": "real-mp", "do": "Mp.ExpectRealMultiplayer", "stopOnFail": true },
+    { "id": "ticks", "do": "WaitTicks", "args": ["180"], "timeoutMs": 60000, "stopOnFail": true },
+    { "id": "one-start", "do": "ExpectSince", "args": ["before-lobbies", "Mission started session=", "1", "1"], "stopOnFail": true },
+    { "id": "client-live", "do": "Paired.WaitCheckpoint", "args": ["client-mission-live"], "timeoutMs": 90000, "stopOnFail": true },
+    { "id": "leave", "do": "QuitToMenu", "timeoutMs": 50000, "stopOnFail": true }
+  ]
+}

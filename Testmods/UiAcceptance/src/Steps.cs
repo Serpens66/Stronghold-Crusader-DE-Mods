@@ -11,6 +11,7 @@ namespace UiAcceptance
             ModKeybindSteps.Register();
             ProbeSteps.Register();
             LobbySteps.Register();
+            LobbySteps.RegisterPacketRouteChecks();
             EditorBrushSteps.Register();
             BuildPreviewSteps.Register();
             PairedResyncSteps.Register();

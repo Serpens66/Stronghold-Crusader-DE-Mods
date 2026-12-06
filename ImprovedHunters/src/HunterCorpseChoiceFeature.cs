@@ -11,8 +11,8 @@ namespace ImprovedHunters
 {
     internal sealed partial class ImprovedHuntersRuntime
     {
-        // The plan's corpse bonus in the shared ranking; about 2.5 tiles of walking.
-        private const int CorpseCostBonus = 50;
+        // The original corpse ranking is retained when improved pathfinding is disabled.
+        private const int LegacyCorpseCostBonus = 50;
         private const int MaximumCorpsesPerHunter = 24;
         private const int CorpseChoiceEveryScans = 10;
         private const ushort HunterWalksToCorpseState = 0xB;
@@ -21,19 +21,22 @@ namespace ImprovedHunters
         private readonly Dictionary<int, int> hunterHitCorpses = new Dictionary<int, int>();
         private readonly HashSet<int> corpsesChosenThisScan = new HashSet<int>();
         private HunterCorpseChoicePatch hunterCorpseChoicePatch;
+        private bool rankedCorpseChoiceFailureLogged;
 
-        // Only this setting decides; better prey selection and reliable arrows may be off.
         private bool IsCorpseChoiceEnabled =>
             hunterCorpseChoicePatch?.IsAvailable == true &&
             Shared.GameplayModActivationGate.IsEnabled(settings.EnableMod) &&
             settings.CollectFreeCorpses &&
             targetSelectionModeAllowed;
 
+        private bool UsesCorpseEfficiency => IsCorpseChoiceEnabled && CanRunHunterPathfinding();
+
         private void InitializeHunterCorpseChoicePatch(ReadOnlySpan<byte> memory, ulong imageBase, bool referenceHashMatches)
         {
             try
             {
-                hunterCorpseChoicePatch = new HunterCorpseChoicePatch(log, hookRegion, memory, imageBase, referenceHashMatches);
+                hunterCorpseChoicePatch = new HunterCorpseChoicePatch(
+                    log, hookRegion, memory, imageBase, referenceHashMatches, RefreshRankedCorpseChoice);
                 ApplyCorpseChoiceRule();
             }
             catch (Exception exception)
@@ -44,8 +47,11 @@ namespace ImprovedHunters
             }
         }
 
-        private void ApplyCorpseChoiceRule() =>
-            hunterCorpseChoicePatch?.SetEnabled(Shared.GameplayModActivationGate.IsEnabled(settings.EnableMod) && settings.CollectFreeCorpses);
+        private void ApplyCorpseChoiceRule()
+        {
+            ResetCorpseChoices();
+            hunterCorpseChoicePatch?.SetMode(IsCorpseChoiceEnabled, UsesCorpseEfficiency);
+        }
 
         private void ResetCorpseChoices()
         {
@@ -54,7 +60,7 @@ namespace ImprovedHunters
             freeCorpses.Clear();
         }
 
-        // A Hunter's own arrow killed an animal he was not aiming at: he takes it if it is free.
+        // The projectile event precedes the death write. Live eligibility is checked when ranking.
         private unsafe void OnUnitKilledByProjectile(UnitKilledByProjectileEventArgs args)
         {
             try
@@ -72,7 +78,16 @@ namespace ImprovedHunters
                     return;
                 }
 
-                hunterHitCorpses[projectile->r_SourceUnitId] = (int)args.AttackedUnitId;
+                int killedUnitId = (int)args.AttackedUnitId;
+                if (!UsesCorpseEfficiency)
+                {
+                    hunterHitCorpses[projectile->r_SourceUnitId] = killedUnitId;
+                }
+                else if (APIShared.UnitAccess.TryGetById(killedUnitId, out GameUnit* prey, out _) &&
+                    settings.IsKnownAnimal(prey->r_UnitChimp) && !freeCorpses.Contains(killedUnitId))
+                {
+                    freeCorpses.Add(killedUnitId);
+                }
             }
             catch (Exception exception)
             {
@@ -103,6 +118,7 @@ namespace ImprovedHunters
 
             corpsesChosenThisScan.Clear();
             long scan = timestamp / NativeScanIntervalMapTicks;
+            bool ranked = UsesCorpseEfficiency;
             foreach (IntPtr hunterAddress in hunters)
             {
                 GameUnit* hunter = (GameUnit*)hunterAddress.ToPointer();
@@ -112,7 +128,7 @@ namespace ImprovedHunters
                 int hunterUnitId = checked((int)(hunter - units._array) + 1);
                 KeepCorpseForWalkingHunter(units, hunter);
                 ForgetChoiceNoLongerFree(units, hunterUnitId);
-                if (hunterHitCorpses.TryGetValue(hunterUnitId, out int hitCorpse))
+                if (!ranked && hunterHitCorpses.TryGetValue(hunterUnitId, out int hitCorpse))
                 {
                     // Stays his until it is taken or no longer free, ahead of the normal ranking.
                     if (TryOfferCorpse(units, hunter, hunterUnitId, hitCorpse, timestamp))
@@ -136,7 +152,7 @@ namespace ImprovedHunters
                 if (state != 0 && (scan + hunterUnitId) % CorpseChoiceEveryScans != 0)
                     continue;
 
-                ChooseCorpseForHunter(units, hunter, hunterUnitId, timestamp);
+                ChooseCorpseForHunter(units, hunter, hunterUnitId, timestamp, ranked, afterShot: false);
             }
         }
 
@@ -190,13 +206,79 @@ namespace ImprovedHunters
             return true;
         }
 
-        private unsafe void ChooseCorpseForHunter(SimpleNativeArray<GameUnit> units, GameUnit* hunter, int hunterUnitId, long timestamp)
+        // A nonzero target ID is the result of the State-0 search, including any continuation handoff.
+        // State 10 calls with zero so a new search and a same-target continuation can be distinguished.
+        private unsafe int RefreshRankedCorpseChoice(int hunterUnitId, int liveTargetId)
+        {
+            try
+            {
+                var units = GameUnitManagerAPI.Instance.GetUnitArray();
+                if (!UsesCorpseEfficiency || units._array == null || hunterUnitId <= 0 || hunterUnitId > units.Length)
+                {
+                    hunterCorpseChoicePatch.Set(hunterUnitId, 0, 0);
+                    return 0;
+                }
+
+                GameUnit* hunter = units.GetValuePointer(hunterUnitId - 1);
+                if (liveTargetId != 0)
+                {
+                    if (!RankedCorpseBeatsSearchResult(units, hunter, hunterUnitId, liveTargetId))
+                        hunterCorpseChoicePatch.Set(hunterUnitId, 0, 0);
+                    return 0;
+                }
+
+                if (freeCorpses.Count == 0)
+                {
+                    hunterCorpseChoicePatch.Set(hunterUnitId, 0, 0);
+                    return 0;
+                }
+
+                return ChooseCorpseForHunter(units, hunter, hunterUnitId, HunterSimulationTime.Now, ranked: true, afterShot: true);
+            }
+            catch (Exception exception)
+            {
+                hunterCorpseChoicePatch.Set(hunterUnitId, 0, 0);
+                if (!rankedCorpseChoiceFailureLogged)
+                {
+                    rankedCorpseChoiceFailureLogged = true;
+                    Shared.DebugLogHelper.LogError(log, $"Improved Hunters could not compare a free corpse with live prey: {exception}");
+                }
+                return 0;
+            }
+        }
+
+        private unsafe bool RankedCorpseBeatsSearchResult(
+            SimpleNativeArray<GameUnit> units, GameUnit* hunter, int hunterUnitId, int liveTargetId)
+        {
+            if (liveTargetId <= 0 || liveTargetId > units.Length ||
+                !hunterCorpseChoicePatch.TryGetChoice(hunterUnitId, out int corpseId, out uint corpseGlobal) ||
+                corpseId > units.Length ||
+                !TryGetHunterOrigin(hunter, hunter->r_ControllableForPlayerId, out int originX, out int originY, out int roundTrip))
+            {
+                return false;
+            }
+
+            GameUnit* corpse = units.GetValuePointer(corpseId - 1);
+            GameUnit* prey = units.GetValuePointer(liveTargetId - 1);
+            if (corpse->r_GlobalId != corpseGlobal || !IsFreeUsableCorpse(corpse) || !settings.IsKnownAnimal(prey->r_UnitChimp))
+                return false;
+
+            int corpseApproach = GetChebyshevDistance(originX, originY, corpse->r_CurrentTilePositionX, corpse->r_CurrentTilePositionY) * 10;
+            int liveApproach = GetChebyshevDistance(originX, originY, prey->r_CurrentTilePositionX, prey->r_CurrentTilePositionY) * 10;
+            int corpseCycle = HunterEfficiency.EstimateCycleCost(HunterHutWorkCost, roundTrip, corpseApproach, 0);
+            int liveCycle = EstimateLivePreyCycleCost(prey->r_UnitChimp, roundTrip, liveApproach);
+            return HunterEfficiency.Compare(settings.GetMeatAmount(corpse->r_UnitChimp), corpseCycle,
+                settings.GetMeatAmount(prey->r_UnitChimp), liveCycle) > 0;
+        }
+
+        private unsafe int ChooseCorpseForHunter(
+            SimpleNativeArray<GameUnit> units, GameUnit* hunter, int hunterUnitId, long timestamp, bool ranked, bool afterShot)
         {
             int owner = hunter->r_ControllableForPlayerId;
             if (!TryGetHunterOrigin(hunter, owner, out int originX, out int originY, out int roundTrip))
             {
                 hunterCorpseChoicePatch.Set(hunterUnitId, 0, 0);
-                return;
+                return 0;
             }
 
             bool hasBest = false;
@@ -204,45 +286,86 @@ namespace ImprovedHunters
             int checkedCorpses = 0;
             foreach (int corpseUnitId in freeCorpses)
             {
+                if (corpseUnitId > units.Length)
+                    continue;
+
                 GameUnit* corpse = units.GetValuePointer(corpseUnitId - 1);
-                if (corpsesChosenThisScan.Contains(corpseUnitId) || !IsOwnerAllowed(owner, corpse))
+                if ((!afterShot && corpsesChosenThisScan.Contains(corpseUnitId)) ||
+                    !IsFreeUsableCorpse(corpse) || !IsOwnerAllowed(owner, corpse))
                     continue;
 
                 int distance = GetChebyshevDistance(originX, originY, corpse->r_CurrentTilePositionX, corpse->r_CurrentTilePositionY);
-                if (!HunterSearchRangePolicy.IsWithin(distance, settings.HunterSearchRange) ||
-                    checkedCorpses++ >= MaximumCorpsesPerHunter ||
-                    !IsCorpseReachable(hunterUnitId, corpseUnitId, corpse, timestamp))
-                {
+                if (!HunterSearchRangePolicy.IsWithin(distance, settings.HunterSearchRange))
                     continue;
+
+                if (!ranked && checkedCorpses++ >= MaximumCorpsesPerHunter)
+                {
+                    break;
                 }
 
                 int approach = distance * 10;
-                int cycle = HunterHutWorkCost + GetPreyHandlingCost(corpse->r_UnitChimp) + roundTrip + approach * 2 - CorpseCostBonus;
+                int huntCost = ranked ? 0 : GetPreyHandlingCost(corpse->r_UnitChimp) - LegacyCorpseCostBonus;
+                int cycle = HunterEfficiency.EstimateCycleCost(HunterHutWorkCost, roundTrip, approach, huntCost);
                 var candidate = new BestTarget(corpseUnitId, corpse->r_GlobalId, corpse->r_UnitChimp, settings.GetMeatAmount(corpse->r_UnitChimp), approach, roundTrip, cycle);
-                if (!hasBest || IsBetterTarget(candidate, best))
+                if ((!hasBest || IsBetterTarget(candidate, best)) &&
+                    IsCorpseReachable(hunterUnitId, corpseUnitId, corpse, timestamp))
                 {
                     best = candidate;
                     hasBest = true;
                 }
             }
 
-            // A living animal that pays better stays the better choice; the bonus is no absolute priority.
-            if (hasBest &&
+            if (hasBest && !ranked &&
                 TryGetTargetSelectionForHunter(hunterUnitId, timestamp, out TargetSelection selection) &&
-                selection.HasTarget &&
-                !IsBetterTarget(best, selection.BestTarget))
+                selection.HasTarget && !IsBetterTarget(best, selection.BestTarget))
             {
                 hasBest = false;
+            }
+
+            int next = 1;
+            if (hasBest && afterShot)
+            {
+                if (TryGetSurvivingPreyForCorpseComparison(units, hunterUnitId, timestamp, originX, originY, roundTrip, out BestTarget currentPrey))
+                {
+                    hasBest = HunterEfficiency.Compare(best.MeatAmount, best.CycleCost, currentPrey.MeatAmount, currentPrey.CycleCost) > 0;
+                }
+                else
+                {
+                    // The new State-0 search will compare the corpse against its actual live result.
+                    next = HunterNativeStubs.ContinueToRankedSearch;
+                }
             }
 
             if (!hasBest)
             {
                 hunterCorpseChoicePatch.Set(hunterUnitId, 0, 0);
-                return;
+                return 0;
             }
 
-            corpsesChosenThisScan.Add(best.UnitId);
+            if (!afterShot)
+                corpsesChosenThisScan.Add(best.UnitId);
             hunterCorpseChoicePatch.Set(hunterUnitId, best.UnitId, best.GlobalId);
+            return next;
+        }
+
+        private unsafe bool TryGetSurvivingPreyForCorpseComparison(
+            SimpleNativeArray<GameUnit> units, int hunterUnitId, long timestamp,
+            int originX, int originY, int roundTrip, out BestTarget target)
+        {
+            target = default;
+            if (hunterPostShotContinuation == null ||
+                !hunterPostShotContinuation.TryGetStateTenContinuation(hunterUnitId, timestamp, out var continuation))
+            {
+                return false;
+            }
+
+            GameUnit* prey = units.GetValuePointer(continuation.PreyUnitId - 1);
+            int distance = GetChebyshevDistance(originX, originY, prey->r_CurrentTilePositionX, prey->r_CurrentTilePositionY);
+            int approach = distance * 10;
+            target = new BestTarget(continuation.PreyUnitId, continuation.PreyGlobalId, continuation.PreyType,
+                settings.GetMeatAmount(continuation.PreyType), approach, roundTrip,
+                EstimateLivePreyCycleCost(continuation.PreyType, roundTrip, approach));
+            return true;
         }
 
         private unsafe bool IsFreeUsableCorpse(GameUnit* unit)

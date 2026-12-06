@@ -309,21 +309,26 @@ flight state through `HerdInfo.IsFleeing`. Update audit: that the counters still
 
 ## Free corpses
 
-Owner: `HunterCorpseChoicePatch` with `HunterNativeStubs.EmitCorpseChoice*`, logic in `HunterCorpseChoiceFeature`,
-setting `CollectFreeCorpses`, which alone decides; it does not need `ImprovedTargetSelection` or
-`ReliableHunterProjectiles`. Earlier versions stored an unused `AllowDeadTargets` with the value false, so this one has
-a new name. Bound to the audited hash.
+Owner: `HunterCorpseChoicePatch` with `HunterNativeStubs.EmitCorpseChoice*`, logic in `HunterCorpseChoiceFeature`.
+`CollectFreeCorpses` enables the hooks for the session. `ImprovedPathfinding` selects the ranked mode. It is independent
+of `ImprovedTargetSelection` and `ReliableHunterProjectiles`. Bound to the audited hash.
 
 | RVA | Bytes | Behaviour |
 |---|---|---|
-| `0x12FE07` | 15 | state 0, after `0x18AF50` and the hut check: a valid choice jumps to `0x130548` with the corpse ID in EAX |
-| `0x13053A` | 14 | state 10, before `0x18B640`: a valid choice skips that search and goes on at `0x130548` |
+| `0x12FE07` | 15 | state 0, after `0x18AF50` and the hut check: in ranked mode the pending corpse is compared with the live query result, if present. A valid winning choice jumps to `0x130548` with its ID in EAX. |
+| `0x13053A` | 14 | state 10, before `0x18B640`: ranked mode refreshes the choice. A corpse that beats a validated continuation enters `0x130548`. With a corpse and no continuation, `0x12FF8E` starts a new State-0 search. Without a winning corpse the live path continues at `0x1305BC`. The other modes replay the original search when there is no mod choice. |
 
 `0x130548` is Vanilla's only corpse handoff: it sets the target (`+0x99C`, `+0x9F6`, `+0x9F8`), state `0xB` and calls
 `0x196280`. It needs R13 (unit manager) and EBP = 0, and reloads RBX itself; both sites have that. Nothing else jumps
 into either span; the only jumps go to their first byte (`0x12FDE4`, `0x1304E8`). Neighbours that must stay clear:
 `HunterTargetSearchFallback` hooks `0x12FDB7` (19 bytes) and `0x12FDD9` (20 bytes), which is why the search site
 is not at the search call, and `HunterPostShotContinuation` `0x130526` and `0x1305CC`.
+
+The ranked callback receives the Hunter ID from EBX in ECX and the live State-0 target ID from R8D in EDX.
+The State-0 stub adds shadow space and preserves RAX and R8. At the original State-10 call site the second argument
+is zero. The `HunterUpdate` prologue pushes five registers and subtracts `0x40`, leaving an aligned call stack with
+shadow space. The State-0 transition receives the Hunter ID in RAX, and the other outgoing blocks reload their
+volatile inputs. The earlier handoff for a dead current target at `0x1304EA` bypasses the callback.
 
 The table has 8 bytes per Hunter (global ID, unit ID) and is filled by the tick scan. The stub checks the choice again
 (same global ID, `+0x6E4` == 2, `+0x8F8` != 0, `+0xAA4` == 0), writes reservation 2, which Vanilla would write in state
@@ -340,9 +345,9 @@ collects it and `KeepCorpseForWalkingHunter` keeps it alive for him: `IsFadingCo
 that timer, and each scan drops a choice whose corpse is no longer free. For rabbits, camels and chickens `0x6E` is the normal
 corpse state and the mod deletes them on arrival. Update audit: the two thresholds in the deer and goat updates (`0x156C25`, `0x156C53`).
 
-A kill by a Hunter's own arrow of an animal he did not aim at comes from `UnitR3EventHooks.OnUnitKilledByProjectile`,
-with shooter and aim read from the projectile (`r_SourceUnitId`, `r_TargetUnidId`). A Hunter on his way drops his
-target through the same global-ID mismatch `RequeryHuntersWithUnreachableActivePrey` uses.
+A kill by a Hunter's own arrow of an animal he did not aim at comes from `UnitR3EventHooks.OnUnitKilledByProjectile`.
+The ranked mode makes it visible to the normal comparison before the next scan and checks that it is free when used.
+The legacy mode offers it to the shooter first and can drop his current target through the global-ID mismatch path.
 
 Update audit: both sequences, the register use above, the fields, and that state `0xB` at `0x1305E0` still writes
 reservation 2 and handles any prey type.

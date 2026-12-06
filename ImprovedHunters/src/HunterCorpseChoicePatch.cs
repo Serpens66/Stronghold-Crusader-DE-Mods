@@ -6,10 +6,8 @@ using System.Runtime.InteropServices;
 namespace ImprovedHunters
 {
     /// <summary>
-    /// Lets a Hunter go for a free corpse the tick scan chose for him. Vanilla only knows this for deer
-    /// and goats, and only right after a shot; it then points him at the corpse and walks there. Both places
-    /// here use that same Vanilla code, so there is no second pickup path. The stubs check the choice again
-    /// when they use it and reserve the corpse at once, so two Hunters cannot take the same one.
+    /// Hands ranked or legacy choices to Vanilla's corpse pickup path. The stubs validate the
+    /// entry and reserve the corpse immediately, before another Hunter can take it.
     /// </summary>
     internal sealed unsafe class HunterCorpseChoicePatch : IDisposable
     {
@@ -28,6 +26,7 @@ namespace ImprovedHunters
         private const int AfterShotDisplaced = 14;
         private const int AfterShotCallOperand = 6;
         private const int AfterShotBranchOperand = 13;
+        private const int AfterShotStateZeroRva = 0x12FF8E;
 
         private const int UnitCapacity = 10000;
         private const int EntrySize = HunterNativeStubs.CorpseEntrySize;
@@ -36,18 +35,25 @@ namespace ImprovedHunters
 
         private readonly PermanentNativeGate gate;
         private readonly byte* entries;
+        private readonly RefreshRankedChoice refreshRankedChoice;
+
+        [UnmanagedFunctionPointer(CallingConvention.Winapi)]
+        internal delegate int RefreshRankedChoice(int hunterUnitId, int liveTargetId);
 
         public HunterCorpseChoicePatch(
             ManualLogSource log,
             ScanRegion region,
             ReadOnlySpan<byte> memory,
             ulong imageBase,
-            bool referenceHashMatches)
+            bool referenceHashMatches,
+            RefreshRankedChoice refreshRankedChoice)
         {
             if (log == null)
                 throw new ArgumentNullException(nameof(log));
             if (!referenceHashMatches)
                 throw new InvalidOperationException("The corpse choice is bound to the audited native hash.");
+            this.refreshRankedChoice = refreshRankedChoice ?? throw new ArgumentNullException(nameof(refreshRankedChoice));
+            ulong refresh = unchecked((ulong)Marshal.GetFunctionPointerForDelegate(this.refreshRankedChoice).ToInt64());
 
             int search = Shared.NativePatternResolver.ResolveUnique(
                 memory, SearchSitePattern, SearchSiteRva, referenceHashMatches, "Hunter target search", log).Rva;
@@ -73,9 +79,9 @@ namespace ImprovedHunters
             {
                 ulong flag = candidate.FlagAddress;
                 candidate.AddSite(memory, search, SearchDisplaced,
-                    (a, i) => HunterNativeStubs.EmitCorpseChoiceInSearch(a, i, flag, table, currentHunter, noPrey, walkToCorpse));
+                    (a, i) => HunterNativeStubs.EmitCorpseChoiceInSearch(a, i, flag, table, currentHunter, noPrey, walkToCorpse, refresh));
                 candidate.AddSite(memory, afterShot, AfterShotDisplaced,
-                    (a, i) => HunterNativeStubs.EmitCorpseChoiceAfterShot(a, i, flag, table, corpseSearch, noCorpse));
+                    (a, i) => HunterNativeStubs.EmitCorpseChoiceAfterShot(a, i, flag, table, corpseSearch, noCorpse, refresh, imageBase + AfterShotStateZeroRva));
                 candidate.Publish();
                 gate = candidate;
             }
@@ -90,7 +96,8 @@ namespace ImprovedHunters
 
         public bool IsAvailable => gate?.IsInstalled == true;
 
-        public void SetEnabled(bool enabled) => gate?.SetEnabled(enabled);
+        public void SetMode(bool enabled, bool ranked) =>
+            gate?.SetState(enabled ? (ranked ? HunterNativeStubs.RankedCorpseChoice : 1) : 0);
 
         public void Clear() => new Span<byte>(entries, UnitCapacity * EntrySize).Clear();
 

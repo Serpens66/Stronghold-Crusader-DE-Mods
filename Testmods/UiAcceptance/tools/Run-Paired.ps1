@@ -31,7 +31,8 @@ BepInEx\SerpAutomationRollback\paired-session.json (layout identity, original pl
 
 PASS requires all of:
   - each log: exactly one "ACCEPT run=<label> step=SUMMARY ..." line, and it is "SUMMARY PASS ... failed=0 skipped=0";
-  - no MOD_FAILURE line in either log since this run's game start;
+  - no unexpected MOD_FAILURE line in either log since this run's game start. Successful route-rejection and Coop
+    timeout probes each expect one specific host failure; the raw lines remain in result.json;
   - no line matching (?i)desync|out of sync in either log from that side's first "run=<label>" line on;
   - OBSERVE lines for this run ("OBSERVE run=<label> session= tick=<t> label=<l> ..."): per (tick, label) present on both
     sides, the payloads from "label=" on are identical (lines on one side only are not comparable, no failure);
@@ -219,8 +220,11 @@ function Get-SaveEvidenceMode($HostScenario, $ClientScenario, [bool]$ManualRun) 
         @{ Scenario = $HostScenario; Step = 'Mp.LoadSave' }
     )) {
         $commands = @($requirement.Scenario.Data.steps | Where-Object { $_.do -ceq $requirement.Step })
+        $arguments = @($commands | ForEach-Object { $_.args } | Where-Object { $null -ne $_ })
+        $usesRunSave = $arguments.Count -eq 0 -or
+            ($requirement.Step -ceq 'Mp.LoadSave' -and $arguments.Count -eq 1 -and $arguments[0] -ceq 'saved-settings')
         if ($commands.Count -ne 1 -or
-            ($commands[0].PSObject.Properties['args'] -and @($commands[0].args).Count -gt 0) -or
+            -not $usesRunSave -or
             $commands[0].stopOnFail -ne $true) {
             throw "Round-trip save evidence requires one $($requirement.Step) step using the default run save name and stopOnFail=true."
         }
@@ -769,8 +773,8 @@ function Get-Preconditions([switch]$RestoreOnly, [switch]$ManualRun) {
         Add-Check 'client-rollback-state' $state.Ok $state.Detail
         Add-Check 'client-mods-enabled' ([IO.File]::Exists((Join-Path $ClientRoot 'winhttp.dll'))) 'winhttp.dll (the watcher refuses with mods-disabled otherwise)'
     }
-    Add-Check 'client-start-watcher' (Test-ClientStartWatcher $ClientRoot) ('heartbeat ' + (Join-Path (Get-ClientStartFolder $ClientRoot) 'watcher.alive') +
-        ' must be fresh; start _Automation\Start-ClientStartWatcher.bat on the client')
+    Add-Check 'client-start-watcher' (Test-ClientStartWatcher $ClientRoot -RequireSteamStatus) ('watcher.alive and watcher.steam-state under ' + (Get-ClientStartFolder $ClientRoot) +
+        ' must be fresh; restart _Automation\Start-ClientStartWatcher.bat on the client after updating it')
     return ,$checks
 }
 
@@ -922,12 +926,12 @@ function Write-AtomicText([string]$Path, [string]$Text) {
     catch { [IO.File]::Copy($temporary, $Path, $true); [IO.File]::Delete($temporary) }
 }
 
-function Publish-Checkpoint($Target, [string]$Checkpoint) {
+function Publish-Checkpoint($Target, [string]$Checkpoint, [string[]]$Fields = @()) {
     $path = Join-Path $Target.Ui ($label + '-' + $Checkpoint + '.ok')
     $Target.TestPaths.Add($path)
     $Target.TestPaths.Add($path + '.tmp')
     if ([IO.File]::Exists($path)) { return }
-    Write-AtomicText $path ($label + $crlf)
+    Write-AtomicText $path (((@($label) + $Fields) -join $crlf) + $crlf)
 }
 
 function Set-SideLayout($Side) {
@@ -2202,7 +2206,7 @@ try {
         # Desktop access without DESKTOP_SWITCHDESKTOP; SwitchDesktop is never called.
         $desktop = [InGameTestDesktopHost]::CreateDesktopW($desktopName, [IntPtr]::Zero, [IntPtr]::Zero, 0, 0xC3, [IntPtr]::Zero)
         if ($desktop -eq [IntPtr]::Zero) { throw (New-Object ComponentModel.Win32Exception) }
-        $arguments = '-screen-fullscreen 0 -screen-width 1280 -screen-height 720 -logFile "' + (Join-Path $run 'Player.log') + '"'
+        $arguments = '-skipvid -screen-fullscreen 0 -screen-width 1280 -screen-height 720 -logFile "' + (Join-Path $run 'Player.log') + '"'
         $instance = [InGameTestDesktopHost]::Start($exe, $arguments, $hostSide.Root, $desktopName)
         Write-ProgressLine ("Started the host game on $desktopName, PID $($instance.Id). Timeout $TimeoutMinutes min.")
 
@@ -2214,6 +2218,10 @@ try {
         $nextBeat = $heartbeatSeconds
         $lobbyRegex = 'MP_HOST lobby=(\d+) run=' + $labelPattern + '(\s|$)'
         $acceptRegex = $runRegex + '(\S+) (PASS|FAIL)\b'
+        $forwardFixture = $clientSide.Scenario.Does -ccontains 'Paired.ReceiveFixture'
+        $fixtureSent = $false
+        $point = '(none|[0-9]+,[0-9]+)'
+        $fixtureRegex = 'PAIRED_FIXTURE run=' + [regex]::Escape($label) + ' moat=' + $point + ' hutA=' + $point + ' hutB=' + $point + '$'
         while ($true) {
             if ($watch.Elapsed.TotalMinutes -ge $TimeoutMinutes) { throw "TIMEOUT after $TimeoutMinutes min." }
             if (-not $instance.HasExited) {
@@ -2237,6 +2245,14 @@ try {
                 for (; $tail.Scanned -lt $tail.Lines.Count; $tail.Scanned++) {
                     $line = $tail.Lines[$tail.Scanned]
                     if ($side.Name -eq 'host') {
+                        if ($forwardFixture -and -not $fixtureSent) {
+                            $fixture = [regex]::Match($line, $fixtureRegex)
+                            if ($fixture.Success) {
+                                Publish-Checkpoint $clientSide 'fixture' @($fixture.Groups[1].Value, $fixture.Groups[2].Value, $fixture.Groups[3].Value)
+                                $fixtureSent = $true
+                                Write-ProgressLine 'Published host fixture coordinates to the client.'
+                            }
+                        }
                         $hosted = [regex]::Match($line, $lobbyRegex)
                         if ($hosted.Success) {
                             # Every new lobby (e.g. after QuitToMenu) is handed over again.
@@ -2250,7 +2266,7 @@ try {
                                     throw ("The client start watcher did not start the client game ($($clientStart.Detail)). " +
                                         'Start _Automation\Start-ClientStartWatcher.bat on the client and run again.')
                                 }
-                                Write-ProgressLine 'The client start watcher launched the client game.'
+                                Write-ProgressLine 'The client start watcher submitted the game start after Steam confirmed the app stopped.'
                             }
                         }
                     }
@@ -2391,7 +2407,23 @@ try {
             $found = $findings[$name]
             if ($found.Summaries.Count -ne 1) { $failures.Add("${name}: expected exactly one SUMMARY line, found $($found.Summaries.Count)") }
             elseif ($found.Summaries[0] -notmatch ($runRegex + 'SUMMARY PASS .*\bfailed=0 skipped=0\b')) { $failures.Add("${name}: SUMMARY is not PASS with failed=0 skipped=0") }
-            if ($found.ModFailures.Count) { $failures.Add("${name}: $($found.ModFailures.Count) MOD_FAILURE line(s)") }
+            $unexpectedModFailures = @($found.ModFailures)
+            if ($name -eq 'host' -and
+                $found.Summaries.Count -eq 1 -and $found.Summaries[0] -match ($runRegex + 'SUMMARY PASS .*\bfailed=0 skipped=0\b')) {
+                $expectedFailures = @{
+                    'PacketRoutes.ExpectRejectedStart' = '^\[Error\s*:\s*APIShared\].*MOD_FAILURE mod=APIShared; feature=APIShared\.Networking\.PacketRouteAgreement\.ReportWhenChanged; cause=[0-9A-F]+; detail=PACKET_ROUTE_AGREEMENT: APIShared packet channels differ for '
+                    'Coop.DelayConfirmation' = '^\[Error\s*:\s*Bugfixes and QoL\].*MOD_FAILURE mod=Bugfixes and QoL; feature=TrailCustomizationFeature\.FailLaunchAttempt; cause=[0-9A-F]+; detail=COOP_TRAIL_LAUNCH_FAILED .* reason=Client confirmation was not received within 10 seconds\.$'
+                }
+                foreach ($probe in $expectedFailures.Keys) {
+                    if ($hostSide.Scenario.Does -ccontains $probe) {
+                        $pattern = $expectedFailures[$probe]
+                        if (@($unexpectedModFailures | Where-Object { $_ -match $pattern }).Count -eq 1) {
+                            $unexpectedModFailures = @($unexpectedModFailures | Where-Object { $_ -notmatch $pattern })
+                        }
+                    }
+                }
+            }
+            if ($unexpectedModFailures.Count) { $failures.Add("${name}: $($unexpectedModFailures.Count) unexpected MOD_FAILURE line(s)") }
             if ($found.Desync.Count) { $failures.Add("${name}: $($found.Desync.Count) desync/out-of-sync line(s)") }
         }
         $observeCompare = Compare-PairedObserve $findings.host.Observed $findings.client.Observed

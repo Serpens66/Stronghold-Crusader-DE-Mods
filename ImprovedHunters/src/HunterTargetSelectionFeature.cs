@@ -246,7 +246,7 @@ namespace ImprovedHunters
                 if (IsTargetOnCooldown(hunterUnitId, prey.GlobalId, timestamp))
                     continue;
 
-                int heuristicCycleCost = HunterHutWorkCost + GetPreyHandlingCost(prey.Type) + granaryRoundTripHeuristicCost + (heuristicDistance * 10 * 2);
+                int heuristicCycleCost = EstimateLivePreyCycleCost(prey.Type, granaryRoundTripHeuristicCost, heuristicDistance * 10);
                 candidates.Add(new PreyCandidate(prey, heuristicCycleCost));
             }
 
@@ -278,9 +278,7 @@ namespace ImprovedHunters
                     originTileY,
                     prey.TileX,
                     prey.TileY) * 10;
-                int cycleCost = HunterHutWorkCost + GetPreyHandlingCost(prey.Type) + granaryRoundTripHeuristicCost + (approachHeuristicCost * 2);
-                if (cycleCost <= 0)
-                    cycleCost = 1;
+                int cycleCost = EstimateLivePreyCycleCost(prey.Type, granaryRoundTripHeuristicCost, approachHeuristicCost);
 
                 BestTarget candidate = new BestTarget(
                     prey.UnitId,
@@ -673,10 +671,9 @@ namespace ImprovedHunters
 
         private static bool IsBetterTarget(BestTarget candidate, BestTarget currentBest)
         {
-            long candidateScore = (long)candidate.MeatAmount * currentBest.CycleCost;
-            long currentScore = (long)currentBest.MeatAmount * candidate.CycleCost;
-            if (candidateScore != currentScore)
-                return candidateScore > currentScore;
+            int efficiency = HunterEfficiency.Compare(candidate.MeatAmount, candidate.CycleCost, currentBest.MeatAmount, currentBest.CycleCost);
+            if (efficiency != 0)
+                return efficiency > 0;
 
             if (candidate.Type == currentBest.Type &&
                 candidate.ApproachHeuristicCost != currentBest.ApproachHeuristicCost)
@@ -706,6 +703,9 @@ namespace ImprovedHunters
         {
             return Math.Max(Math.Abs(ax - bx), Math.Abs(ay - by));
         }
+
+        private static int EstimateLivePreyCycleCost(eChimps type, int roundTrip, int approach) =>
+            HunterEfficiency.EstimateCycleCost(HunterHutWorkCost, roundTrip, approach, GetPreyHandlingCost(type));
 
         private static int GetPreyHandlingCost(eChimps type)
         {

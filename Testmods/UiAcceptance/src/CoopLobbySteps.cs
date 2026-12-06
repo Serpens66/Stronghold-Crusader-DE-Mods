@@ -18,12 +18,19 @@ namespace UiAcceptance
             Runner.Register("Coop.SelectAivCandidates", SelectCoopAivCandidates);
             Runner.Register("Coop.ExpectSetup", ExpectCoopSetup);
             Runner.Register("Coop.ExpectMission", ExpectCoopMission);
+            Runner.Register("Coop.DelayConfirmation", DelayCoopConfirmation);
+            Runner.Register("Coop.HostExtendedData", HostExtendedDataCoop);
+            Runner.Register("Coop.ExpectExtendedDataMission", ExpectExtendedDataCoopMission);
         }
 
         private static IEnumerable<Wait> HostAndCustomizeCoop(Step step)
         {
             yield return new Until("main menu", GameSteps.MenuReady);
-            var view = MainViewModel.Instance;
+            foreach (Wait wait in OpenAndCustomizeCoop(MainViewModel.Instance, step.Int(0))) yield return wait;
+        }
+
+        private static IEnumerable<Wait> OpenAndCustomizeCoop(MainViewModel view, int mission)
+        {
             view.ButtonMainMenuFunction("Coops");
             view.ButtonMainMenuFunction("Coop");
             yield return new Until("private Coop host lobby", () => FRONT_Multiplayer.coopGame &&
@@ -31,9 +38,9 @@ namespace UiAcceptance
             AcceptLog.Info("MP_HOST lobby=" + Lobby.currentLobby.id.m_SteamID + " run=" + AcceptLog.RunId);
             yield return new Until("two humans in the Coop lobby", () => Lobby?.currentLobby?.isHost == true &&
                 view.Show_CoopHostJoinedPane && HumanMembers() == 2);
-            view.TrailCampaignMenuCommandFunction(step.Int(0).ToString(System.Globalization.CultureInfo.InvariantCulture));
+            view.TrailCampaignMenuCommandFunction(mission.ToString(System.Globalization.CultureInfo.InvariantCulture));
             Noesis.FrameworkElement customize = null;
-            yield return new Until("standalone Coop Customize button", () =>
+            yield return new Until("Coop Customize button", () =>
                 (customize = GameXAMLManagerAPI.Instance.FindGlobalElement("SharedTrailCustomize"))?.IsVisible == true);
             foreach (Wait wait in InputSteps.ClickElement(customize, "SharedTrailCustomize")) yield return wait;
             yield return new Until("customized Coop setup", () => LobbyReady() && view.Show_MultiplayerSetup);

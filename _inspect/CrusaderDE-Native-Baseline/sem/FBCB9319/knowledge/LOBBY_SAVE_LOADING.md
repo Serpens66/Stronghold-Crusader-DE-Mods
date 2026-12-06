@@ -248,3 +248,13 @@ change to normal lobby commands. Existing reply checks and APIShared save
 preparation remain in use. Offline fixtures execute the production send/reset
 loop with both header orders and immediate simulated replies; actual combined
 list acceptance on two PCs remains pending. Evidence: .work/a/unified-mp-saves/001.
+## Steam message drain at lobby join [Vanilla facts]
+
+Static confirmation on 2026-12-06 against the managed assembly hash above.
+In the successful `Platform_Multiplayer.JoinLobbyResult` branch, the client sets
+`activeLobby`, refreshes the member list, initializes chat and the data connection,
+and calls `flushGameMessages` before firing `LobbyJoinedDelegate`.
+`flushGameMessages` receives up to 200 pending Steam networking messages on
+channel 2 and releases each message without dispatch. The rejected-version
+branch leaves the lobby, and the missing-local-member branch returns before the
+drain. [Managed decompilation](../managed/BC8B6A39/decompiled/Platform_Multiplayer.cs)
