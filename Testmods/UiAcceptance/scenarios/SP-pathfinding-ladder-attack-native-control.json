@@ -25,7 +25,8 @@
     {"id":"closed-wall","do":"PathfindingRegression.ClosedWall","timeoutMs":20000,"stopOnFail":true},
     {"id":"isolate-wall-approach","do":"PathfindingRegression.IsolateWallApproach","timeoutMs":10000,"stopOnFail":true},
     {"id":"own-ladder","do":"PathfindingRegression.AttachLadder","timeoutMs":23000},
-    {"id":"ladder-attack-far-wall-control","do":"PathfindingRegression.LadderAttack","args":["native"],"timeoutMs":39000},
+    {"id":"ladder-attack-far-wall-control","do":"PathfindingRegression.LadderAttack","args":["native","safe"],"timeoutMs":39000},
+    {"id":"defender-can-push-ladder","do":"PathfindingRegression.LadderAttack","args":["native","push"],"timeoutMs":39000},
     {"id":"back","do":"QuitToMenu","timeoutMs":30000,"stopOnFail":true},
     {"id":"restore-random-events","do":"RandomEvents","args":["on"]}
   ]

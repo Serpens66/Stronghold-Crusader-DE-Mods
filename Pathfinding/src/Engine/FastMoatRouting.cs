@@ -18,6 +18,43 @@ namespace Pathfinding.Engine
         }
         private FastRoutingState fastSimulationRouting, fastCursorRouting;
         private long fastNewQueries, fastNewExpanded, fastNewTooLong, fastNewInvalidations;
+        private const int ShortMoatProbeEdges = 48;
+
+        // A short positive witness uses the same directed live edges as the packed-route audit.
+        // Try the diagonal first, then both orthogonal approaches to a narrow moat bank.
+        private bool TryTraceShortMoatRoute(int player, int start, int target, RouteSurfaceClass surface,
+            Span<byte> packed, out int steps, out int wet)
+        {
+            steps = wet = 0;
+            int sx = start % MapWidth, sy = start / MapWidth;
+            int tx = target % MapWidth, ty = target / MapWidth;
+            if (Math.Abs(tx - sx) + Math.Abs(ty - sy) > ShortMoatProbeEdges) return false;
+            for (int shape = 0; shape < 3; shape++)
+            {
+                packed.Clear();
+                steps = wet = 0;
+                int x = sx, y = sy;
+                while (x != tx || y != ty)
+                {
+                    int dx = Math.Sign(tx - x), dy = Math.Sign(ty - y);
+                    if (shape == 1 && dx != 0) dy = 0;
+                    if (shape == 2 && dy != 0) dx = 0;
+                    int direction = dy < 0 ? (dx < 0 ? 7 : dx) : dy > 0 ? 4 - dx : dx > 0 ? 2 : 6;
+                    int next = (y + dy) * MapWidth + x + dx;
+                    if (!FastLiveEdge(player, y * MapWidth + x, next, direction, false, out bool crossing, out _) ||
+                        !runtime.IsMovementSurfaceAllowed(surface, GameTileManagerAPI.Instance.GetTileId(x + dx, y + dy)))
+                        break;
+                    packed[steps >> 1] |= (byte)(direction << ((steps & 1) * 4));
+                    steps++;
+                    if (crossing) wet++;
+                    x += dx;
+                    y += dy;
+                }
+                if (x == tx && y == ty) return wet != 0;
+                if (sx == tx || sy == ty) break;
+            }
+            return false;
+        }
 
         private FastRoutingState GetFastRouting(bool cursor)
         {
@@ -27,9 +64,13 @@ namespace Pathfinding.Engine
             FastRoutingState captured = state;
             long oneField = (long)MapWidth * MapWidth * 9;
             // One forward candidate field is accounted for in the simulation budget.
+            // Reserve the optional third cursor field until a ladder approach needs
+            // its own pending work alongside both ordinary final-target fields.
             state.Pool = new FastRoutePool(MapWidth, MapWidth,
-                cursor ? oneField * 2 : 64L * 1024 * 1024 - oneField,
-                key => MakeFastEdge(captured, key), null, oneField);
+                cursor ? oneField * 3 : 64L * 1024 * 1024 - oneField,
+                key => MakeFastEdge(captured, key),
+                cursor ? (_, edge) => new FastRouteField(MapWidth, MapWidth, edge, trackMoat: true) : null,
+                oneField, reservedFields: cursor ? 1 : 0);
             if (cursor) fastCursorRouting = state; else fastSimulationRouting = state;
             return state;
         }
@@ -366,6 +407,27 @@ namespace Pathfinding.Engine
             }
         }
 
+        internal override bool TryProbeShortManualMoatRoute(int playerId, GameUnit* unit, int targetX, int targetY)
+        {
+            GetNativeMovementStart(unit, out int x, out int y);
+            if ((uint)x >= MapWidth || (uint)y >= MapWidth || (uint)targetX >= MapWidth || (uint)targetY >= MapWidth)
+                return false;
+            if (!runtime.cursorTopologies.ContainsKey(playerId)) EnsureCursorTopology(playerId, false);
+            Span<byte> packed = stackalloc byte[ShortMoatProbeEdges / 2];
+            return TryTraceShortMoatRoute(playerId, y * MapWidth + x, targetY * MapWidth + targetX,
+                runtime.ResolveMovementSurface(unit), packed, out _, out _);
+        }
+
+        internal override bool TryPrepareShortManualMoatRoute(PlanScope plan, GameUnit* unit)
+        {
+            GetNativeMovementStart(unit, out int x, out int y);
+            if ((uint)x >= MapWidth || (uint)y >= MapWidth || (uint)plan.TargetX >= MapWidth || (uint)plan.TargetY >= MapWidth)
+                return false;
+            if (!runtime.cursorTopologies.ContainsKey(plan.PlayerId)) EnsureCursorTopology(plan.PlayerId, false);
+            return TryPrepareShortManualMoatRoute(plan, y * MapWidth + x, plan.TargetY * MapWidth + plan.TargetX,
+                runtime.ResolveMovementSurface(unit), null);
+        }
+
         internal override ManualRegionAdmission ClassifyManualMoatRoute(PlanScope plan, GameUnit* unit, ref int remaining, ref bool refreshed)
         {
             GetNativeMovementStart(unit, out int x, out int y);
@@ -395,7 +457,9 @@ namespace Pathfinding.Engine
                     FastRouteStatus status = AdvanceFastField(lease, start, remaining);
                     remaining -= (int)(field.Work - before);
                     if (status == FastRouteStatus.NoRoute) return ManualRegionAdmission.Excluded;
-                    if (status != FastRouteStatus.Found) return ManualRegionAdmission.Unknown;
+                    if (status != FastRouteStatus.Found)
+                        return TryPrepareShortManualMoatRoute(plan, start, target, surface, edgeCache)
+                            ? ManualRegionAdmission.Reachable : ManualRegionAdmission.Unknown;
                     int distance = field.Distance(start);
                     if (distance > remaining) return ManualRegionAdmission.Unknown;
                     remaining -= distance;
@@ -406,9 +470,7 @@ namespace Pathfinding.Engine
                         out WeightedMoatRouteSummary summary, out WeightedMoatEncodedRoute route, surface: surface, staleEdgeCache: edgeCache))
                     {
                         if (summary.MoatEdges == 0) return ManualRegionAdmission.Unknown;
-                        plan.QualifiedRoute = new QualifiedMovementRoute(x, y, plan.TargetX, plan.TargetY, plan.PlayerId,
-                            runtime.mapEpoch, CaptureCurrentGameTick(), runtime.placementRevision, route, summary, default, false,
-                            surface, GetMovementSurfaceRevision(surface));
+                        RecordManualMoatRoute(plan, start, surface, route, summary);
                         return ManualRegionAdmission.Reachable;
                     }
                     if (attempt != 0 || remaining == 0 ||
@@ -421,6 +483,27 @@ namespace Pathfinding.Engine
                 }
             }
             return ManualRegionAdmission.Unknown;
+        }
+
+        private bool TryPrepareShortManualMoatRoute(PlanScope plan, int start, int target,
+            RouteSurfaceClass surface, FastTraversalCache edgeCache)
+        {
+            Span<byte> packed = stackalloc byte[ShortMoatProbeEdges / 2];
+            if (!TryTraceShortMoatRoute(plan.PlayerId, start, target, surface, packed, out int steps, out _) ||
+                !TryFinishFastEncoded(plan.PlayerId, start, target, packed.Slice(0, (steps + 1) / 2).ToArray(),
+                    steps, false, 0, out WeightedMoatRouteSummary summary, out WeightedMoatEncodedRoute route,
+                    surface: surface, staleEdgeCache: edgeCache) || summary.MoatEdges == 0)
+                return false;
+            RecordManualMoatRoute(plan, start, surface, route, summary);
+            return true;
+        }
+
+        private void RecordManualMoatRoute(PlanScope plan, int start, RouteSurfaceClass surface,
+            WeightedMoatEncodedRoute route, WeightedMoatRouteSummary summary)
+        {
+            plan.QualifiedRoute = new QualifiedMovementRoute(start % MapWidth, start / MapWidth, plan.TargetX, plan.TargetY,
+                plan.PlayerId, runtime.mapEpoch, CaptureCurrentGameTick(), runtime.placementRevision, route, summary, default,
+                false, surface, GetMovementSurfaceRevision(surface));
         }
 
         internal override bool TryFindFastRequiredRoute(PlanScope plan, bool reserved, bool evaluateMissing, out RouteProbeSummary summary)

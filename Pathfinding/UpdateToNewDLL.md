@@ -1449,11 +1449,39 @@ via `F4630`, which reserves one of 50 actor slots. The probe checks the dry legs
 and capacity without invoking `F4630`. The existing snapshot restores the unit
 and path manager after all legs.
 
+When `DF720` finds no ladder from the current PCL, its native fallback may
+select an open class-3 or class-4 gate whose opposite side is the next PCL.
+That fallback writes the **far** XY to the same manager fields. The probe
+uses the native live-table order, actor class permission, building identity,
+and the 50-slot limit to match that result. A fresh dry probe must reach the
+far endpoint before evaluating the remaining route from that endpoint in
+scratch memory. Each portal slot is visited at most once per proof.
+
+A verified additional moat route can end at an installed ladder. `E7C40`
+already runs inside the moat branch of `196280`. For the exact command and
+current actor, its result supplies the proved dry entrance component to
+`E2610` and `DF720`; the actual start coordinates stay unchanged. `DF720`
+chooses by the maximum axis distance from Current plus eight per participant
+(`79C0`), with scores strictly below 1000 and the first slot winning ties.
+Recheck the chosen slot and record identity at use. `F4630` still registers
+the participant. On success `196280` uses the selected entrance as its local
+movement destination. The builder receives the qualified wet route only for
+that destination and its real movement start. The native command retains its
+final target through the climb.
+
+After the short live-edge cursor check, the existing friendly reverse field
+can examine the ladder entrance. Selected members share one work budget per
+group evaluation. The cursor pool has a third lazy field so the entrance can
+continue on the next tick alongside the dry and wet fields for the final tile.
+Only the ladder entrance reverse-field query enables that reserve.
+
 On a new hash re-audit `18E1E0`, `E2610`, `DF720`, `E2F60`, `196280`, `F4630`
-and `19AB10` together. Confirm table lifetime, identity and capacity checks,
+and `19AB10` together. Include the `E7C40` branch and `79C0` ranking for moat
+approaches. Confirm table lifetime, identity and capacity checks,
 selected approach fields, query direction/mode, path-manager write closure,
 and the start and exit position fields. Verify physical arrival on a low wall
-using an installed sole own ladder, from singleton and mixed selections.
+using an installed sole own ladder, from singleton and mixed selections. Also
+verify approaches that require an open gate or a friendly moat before the ladder.
 
 ### Mixed Assassin AttackUnit dispatch
 
@@ -1477,7 +1505,25 @@ branches, 118310's target position, `DBC60`'s score-1 height and radius, and the
 mode and start contract in `196280`. Verify single and mixed real clicks and
 synchronized commands while watching the blocked member's original order.
 
-#### Limits of the combined route proof (2026-12-07)
+#### Exact manual wall attack and composite movement
+
+On `FBCB9319…831E2`, `B72C0` serves both mouse-button mappings. Its call at
+`B7321` treats a positive native special-selection result as a reason to
+reject the ordinary wall attack. Its dry fallback checks neighboring PCLs.
+The additional friendly-moat attack uses one of the four cardinal banks
+used by the `DC3C0` contact pairing. The ordinary cursor still uses the
+fortification movement witness when a selected member can reach that crest.
+The explicit HUD attack mode uses the wall attack check directly.
+
+For native commands 23 and 35 the sorted pairs are available at `1206E4`.
+The original requested tile is in `R14D`. The ordinary ground-melee choice at
+`120AAE` must keep that tile paired with its actual contact. The native ranged,
+siege, and command 37 branches retain their own selection. The matching
+unit and its exact approach carry the friendly-moat plan into the existing
+path builder. Maintain the live byte checks and both native continuations
+when porting these adapters.
+
+#### Limits observed before the combined route changes (2026-12-07)
 
 - **Gate before a required ladder.** The segmented probe accepts only a
   selected live type-1 record for each component transition. `DF720` can

@@ -90,7 +90,11 @@ namespace Pathfinding.UnitCommands
         internal bool ProbeNativeManualPath(int unitId, int x, int y, bool fromMovementStart = false) =>
             ProbeNativeManualPath(unitId, x, y, out _, fromMovementStart);
 
-        private bool ProbeNativeManualPath(int unitId, int x, int y, out bool usedLadder, bool fromMovementStart = false)
+        private bool ProbeNativeManualPath(int unitId, int x, int y, out bool usedLadder, bool fromMovementStart = false) =>
+            ProbeNativeManualPath(unitId, x, y, out usedLadder, fromMovementStart, -1, -1);
+
+        private bool ProbeNativeManualPath(int unitId, int x, int y, out bool usedLadder, bool fromMovementStart,
+            int simulatedStartX, int simulatedStartY)
         {
             usedLadder = false;
             if (nativeManualProbe || (uint)x >= MapWidth || (uint)y >= MapWidth ||
@@ -130,11 +134,12 @@ namespace Pathfinding.UnitCommands
             activeBuildingApproachPerformance = null; activeBuildingConsumerPerformance = null;
             try
             {
-                if (fromMovementStart)
+                if (fromMovementStart || simulatedStartX >= 0)
                 {
                     // 18E1E0 reads Current, while 196280 can start at Next2.
                     // The unit copy in finally restores all three fields.
-                    GetNativeMovementStart(unit, out int startX, out int startY);
+                    int startX = simulatedStartX, startY = simulatedStartY;
+                    if (simulatedStartX < 0) GetNativeMovementStart(unit, out startX, out startY);
                     if ((uint)startX >= MapWidth || (uint)startY >= MapWidth) return false;
                     int start = GameTileManagerAPI.Instance.GetTileId(startX, startY);
                     if (!IsValidTileId(start)) return false;
@@ -175,7 +180,13 @@ namespace Pathfinding.UnitCommands
             public override bool Equals(object obj) => obj is NativeCursorProbeKey other && Equals(other);
             public override int GetHashCode() => unchecked(unit * 397 ^ x * 31 ^ y ^ (int)unitState ^ (int)revision ^ epoch ^ (int)access);
         }
-        private bool ProbeNativeCursorPath(int id, int x, int y)
+        private bool ProbeNativeCursorPath(int id, int x, int y, bool includeWetLadder = false)
+        {
+            var wetSearch = new WetLadderCursorSearch { Remaining = WetLadderCursorSearchBudget };
+            return ProbeNativeCursorPath(id, x, y, includeWetLadder, ref wetSearch);
+        }
+
+        private bool ProbeNativeCursorPath(int id, int x, int y, bool includeWetLadder, ref WetLadderCursorSearch wetSearch)
         {
             if (!APIShared.UnitAccess.TryGetById(id, out GameUnit* unit, out _) || unit == null) return false;
             int tick = CaptureCurrentGameTick();
@@ -191,13 +202,20 @@ namespace Pathfinding.UnitCommands
             for (int i = 0; i < wordCount; i++) state = unchecked((state ^ words[i]) * 1099511628211UL);
             for (int i = wordCount * sizeof(ulong); i < sizeof(GameUnit); i++)
                 state = unchecked((state ^ ((byte*)unit)[i]) * 1099511628211UL);
-            state = unchecked((state ^ (CanUseAssassinClimb(unit) ? 1UL : 0UL)) * 1099511628211UL);
+            ulong routeOptions = (CanUseAssassinClimb(unit) ? 1UL : 0UL) | (includeWetLadder ? 2UL : 0UL);
+            state = unchecked((state ^ routeOptions) * 1099511628211UL);
             var key = new NativeCursorProbeKey(id, x, y, mapEpoch, placementRevision, state, cursorDiplomacy);
             if (nativeCursorAnswers.TryGetValue(key, out bool result))
             {
                 return result;
             }
             result = ProbeCursorWithRegionReject(id, unit, x, y, tick);
+            if (!result && includeWetLadder)
+            {
+                int remaining = 0;
+                bool refreshed = false;
+                result = TryFindWetLadderRoute(unit, id, null, x, y, ref remaining, ref refreshed, ref wetSearch);
+            }
             nativeCursorAnswers[key] = result;
             return result;
         }
@@ -297,6 +315,7 @@ namespace Pathfinding.UnitCommands
             // moved, dead or deselected witness cannot authorize the target.
             int first = keepMove ? Math.Max(0, Array.IndexOf(ids, preferredKeepCursorWitness)) : 0;
             int tick = CaptureCurrentGameTick();
+            var wetSearch = new WetLadderCursorSearch { Remaining = WetLadderCursorSearchBudget };
             Dictionary<(int Source, int Mode), bool> ladderStarts = null;
             using var cursorRejectScope = BeginCursorRejectBatch(batch, ids.Length);
             if (batch) BeginNativeProbeBatch();
@@ -323,7 +342,7 @@ namespace Pathfinding.UnitCommands
                         if (ids.Length > 1 && CanUseAssassinClimb(unit) && AssassinCursorRuntime?.RejectUnreachableCursorClimb(
                             unit, template.TargetX, template.TargetY, tick, placementRevision) == true &&
                             !CanProbeLadderAfterRejectedClimb(unit, template.TargetTileId, ref ladderStarts)) continue;
-                        reachable = ProbeNativeCursorPath(id, template.TargetX, template.TargetY);
+                        reachable = ProbeNativeCursorPath(id, template.TargetX, template.TargetY, directMove && canDig, ref wetSearch);
                     }
                     if (!reachable) continue;
                     var source = new SelectedCursorUnitSnapshot(id, unit->r_CurrentTilePositionX,

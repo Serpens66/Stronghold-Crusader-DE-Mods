@@ -116,7 +116,9 @@ namespace UiAcceptance
         {
             // Count the implementation once, even when the four-argument overload forwards to it.
             return AccessTools.Method(runtime, "ProbeNativeManualPath",
-                new[] { typeof(int), typeof(int), typeof(int), typeof(bool).MakeByRefType(), typeof(bool) }) ??
+                new[] { typeof(int), typeof(int), typeof(int), typeof(bool).MakeByRefType(), typeof(bool), typeof(int), typeof(int) }) ??
+                AccessTools.Method(runtime, "ProbeNativeManualPath",
+                    new[] { typeof(int), typeof(int), typeof(int), typeof(bool).MakeByRefType(), typeof(bool) }) ??
                 AccessTools.Method(runtime, "ProbeNativeManualPath", new[] { typeof(int), typeof(int), typeof(int), typeof(bool) });
         }
 

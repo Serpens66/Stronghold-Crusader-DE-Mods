@@ -36,27 +36,29 @@ namespace Pathfinding.UnitCommands
                 players.IsPlayerAlliedTo(tribe->r_PlayerIdOwner, target->r_ControllableForPlayerId)) return;
 
             int targetTile = unchecked((int)target->r_CurrentPositionTileId);
-            if (!IsValidTileId(targetTile) || !IsWalkableBuildingApproachEndpoint(targetTile) ||
-                (tileFlags[targetTile] & (CursorSpecialStructureTileFlagMask | CompletedMoatTileFlag)) != 0 ||
-                nativeBuildingLayer[targetTile] != 0 || pathRegionGrid[targetTile] <= 0 ||
+            if (!IsValidTileId(targetTile) || nativeBuildingLayer[targetTile] != 0 || pathRegionGrid[targetTile] <= 0 ||
+                IsCompletedMoatTile(targetTile)) return;
+            bool wallTarget = (tileFlags[targetTile] & (uint)TilePropertyFlag.IsWall) != 0;
+            if (!(wallTarget ? IsFortificationRoofDestination(targetTile) : IsWalkableBuildingApproachEndpoint(targetTile)) ||
                 !TryCaptureOrderedActiveGroupUnits(nativeTribeManager, args.TribeId, out int[] units)) return;
 
             int targetRegion = pathRegionGrid[targetTile];
-            bool mixed = false, crossingAssassin = false;
+            bool mixed = false, crossingAssassin = false, differentComponent = false;
             foreach (int id in units)
             {
                 if (!TryReadManualAttackMember(id, command.TribeId, out GameUnit* unit)) continue;
                 mixed |= unit->r_UnitChimp != eChimps.CHIMP_TYPE_ARAB_ASSASIN;
-                if (CanUseAssassinClimb(unit) && TryReadManualAttackStart(unit, out int start) && pathRegionGrid[start] != targetRegion)
-                    crossingAssassin = true;
+                if (!TryReadManualAttackStart(unit, out int start) || pathRegionGrid[start] == targetRegion) continue;
+                differentComponent = true;
+                crossingAssassin |= CanUseAssassinClimb(unit);
             }
-            if (!mixed || !crossingAssassin) return;
+            if (wallTarget ? !differentComponent : !mixed || !crossingAssassin) return;
 
             Span<int> candidates = stackalloc int[24];
-            int candidateCount = CaptureManualUnitAttackPositions(targetTile, targetRegion, candidates);
+            int candidateCount = CaptureManualUnitAttackPositions(targetTile, targetRegion, wallTarget, candidates);
             if (candidateCount == 0) return;
             var routes = new Dictionary<int, ManualUnitAttackRoute>(units.Length);
-            var ordinaryRegions = new Dictionary<(int Source, int Mode), bool>();
+            var ordinaryRegions = new Dictionary<(int Player, int Source, int Mode), bool>();
             IntPtr tileManager = GameTileManagerAPI.Instance.GetTileManager();
             bool moatPossible = TraversalEnabled && tileManager != IntPtr.Zero &&
                 *(int*)((byte*)tileManager + MoatRecordCountOffset) != 0;
@@ -66,24 +68,27 @@ namespace Pathfinding.UnitCommands
             {
                 // Confirm a cross-component climb before probing any ordinary companion.
                 // A failed climbing order does not add native searches for the rest of the group.
-                foreach (int id in units)
+                if (!wallTarget)
                 {
-                    if (!TryReadManualAttackMember(id, command.TribeId, out GameUnit* unit) || !CanUseAssassinClimb(unit) ||
-                        !TryReadManualAttackStart(unit, out int start) || pathRegionGrid[start] == targetRegion) continue;
-                    ManualUnitAttackRoute route = ResolveManualUnitAttackPosition(id, unit, start, targetRegion,
-                        candidates.Slice(0, candidateCount), ordinaryRegions, moatPossible);
-                    routes.Add(id, route);
-                    if (!route.Climb) continue;
-                    foundClimb = true;
-                    break;
+                    foreach (int id in units)
+                    {
+                        if (!TryReadManualAttackMember(id, command.TribeId, out GameUnit* unit) || !CanUseAssassinClimb(unit) ||
+                            !TryReadManualAttackStart(unit, out int start) || pathRegionGrid[start] == targetRegion) continue;
+                        ManualUnitAttackRoute route = ResolveManualUnitAttackPosition(id, unit, start, targetRegion,
+                            candidates.Slice(0, candidateCount), ordinaryRegions, moatPossible, wallTarget: false);
+                        routes.Add(id, route);
+                        if (!route.Climb) continue;
+                        foundClimb = true;
+                        break;
+                    }
+                    if (!foundClimb) return;
                 }
-                if (!foundClimb) return;
                 foreach (int id in units)
                 {
                     if (routes.ContainsKey(id) || !TryReadManualAttackMember(id, command.TribeId, out GameUnit* unit) ||
                         !IsManualUnitAttackMelee(unit->r_UnitChimp)) continue;
                     ManualUnitAttackRoute route = TryReadManualAttackStart(unit, out int start)
-                        ? ResolveManualUnitAttackPosition(id, unit, start, targetRegion, candidates.Slice(0, candidateCount), ordinaryRegions, moatPossible)
+                        ? ResolveManualUnitAttackPosition(id, unit, start, targetRegion, candidates.Slice(0, candidateCount), ordinaryRegions, moatPossible, wallTarget)
                         : new ManualUnitAttackRoute(unit->r_GlobalId, 0, false);
                     routes.Add(id, route);
                 }
@@ -103,13 +108,13 @@ namespace Pathfinding.UnitCommands
             return IsValidTileId(start);
         }
 
-        private int CaptureManualUnitAttackPositions(int targetTile, int targetRegion, Span<int> candidates)
+        private int CaptureManualUnitAttackPositions(int targetTile, int targetRegion, bool wallTarget, Span<int> candidates)
         {
             var tiles = GameTileManagerAPI.Instance;
             var target = tiles.GetTileVectorFromId(targetTile);
             int count = 0;
             // DBC60's attack slots are within two tiles of the target and less than 32 height units apart.
-            // This mixed climb case uses clear ground on the target's component, away from structure footprints.
+            // A plain wall has no building elevation offset. Linked roofs require the native footprint rule.
             for (int distance = 2; distance >= 1; distance--)
             for (int dy = -distance; dy <= distance; dy++)
             for (int dx = -distance; dx <= distance; dx++)
@@ -121,14 +126,14 @@ namespace Pathfinding.UnitCommands
                 if (!IsValidTileId(approach) || pathRegionGrid[approach] != targetRegion ||
                     nativeBuildingLayer[approach] != 0 || IsCompletedMoatTile(approach) ||
                     Math.Abs(nativeHeightLayer[targetTile] - nativeHeightLayer[approach]) >= 32 ||
-                    !IsWalkableBuildingApproachEndpoint(approach)) continue;
+                    !(wallTarget ? IsFortificationRoofDestination(approach) : IsWalkableBuildingApproachEndpoint(approach))) continue;
                 candidates[count++] = approach;
             }
             return count;
         }
 
         private ManualUnitAttackRoute ResolveManualUnitAttackPosition(int unitId, GameUnit* unit, int start, int targetRegion,
-            ReadOnlySpan<int> candidates, Dictionary<(int Source, int Mode), bool> ordinaryRegions, bool moatPossible)
+            ReadOnlySpan<int> candidates, Dictionary<(int Player, int Source, int Mode), bool> ordinaryRegions, bool moatPossible, bool wallTarget)
         {
             bool assassin = CanUseAssassinClimb(unit);
             bool dryPossible = true;
@@ -137,9 +142,10 @@ namespace Pathfinding.UnitCommands
             if (!assassin && source > 0 && source != targetRegion && !IsCompletedMoatTile(start) &&
                 originalRegionPairReachability != null && CanUseVanillaRegionRejection())
             {
-                var key = (source, unchecked((int)(short)unit->r_PathConnectionMode));
+                int mode = unchecked((short)unit->r_PathConnectionMode);
+                var key = (player, source, mode);
                 if (!ordinaryRegions.TryGetValue(key, out dryPossible))
-                    ordinaryRegions[key] = dryPossible = QueryGroupRegionPreservingState(player, source, targetRegion, key.Item2) != 0;
+                    ordinaryRegions[key] = dryPossible = QueryGroupRegionPreservingState(player, source, targetRegion, mode) != 0;
             }
             if (!dryPossible && !wetPossible) return new ManualUnitAttackRoute(unit->r_GlobalId, 0, false);
 
@@ -152,8 +158,10 @@ namespace Pathfinding.UnitCommands
                 var position = tiles.GetTileVectorFromId(approach);
                 if (!IsMovementSurfaceAllowed(surface, approach) || IsForbiddenMoveDestination(player, position.X, position.Y)) continue;
                 if (approach == start) return new ManualUnitAttackRoute(unit->r_GlobalId, approach, false);
+                if (wallTarget && source == targetRegion && HasDirectWallAttackRoute(start, position.X, position.Y, targetRegion, player, surface))
+                    return new ManualUnitAttackRoute(unit->r_GlobalId, approach, false);
                 if (dryPossible && ProbeNativeManualPath(unitId, position.X, position.Y, out bool ladder, fromMovementStart: true))
-                    return new ManualUnitAttackRoute(unit->r_GlobalId, approach, assassin && !ladder);
+                    return new ManualUnitAttackRoute(unit->r_GlobalId, approach, assassin && !ladder && (!wallTarget || source != targetRegion));
                 if (wetPossible) legal[legalCount++] = approach;
             }
             var origin = tiles.GetTileVectorFromId(start);
@@ -171,6 +179,28 @@ namespace Pathfinding.UnitCommands
                 return new ManualUnitAttackRoute(unit->r_GlobalId, approach, false, plan);
             }
             return new ManualUnitAttackRoute(unit->r_GlobalId, 0, false);
+        }
+
+        private bool HasDirectWallAttackRoute(int start, int targetX, int targetY, int region, int player, RouteSurfaceClass surface)
+        {
+            var tiles = GameTileManagerAPI.Instance;
+            var origin = tiles.GetTileVectorFromId(start);
+            int x = origin.X, y = origin.Y, tile = start;
+            // Positive witness only. A different direction, portal, or longer detour stays in the native probe.
+            if (Math.Max(Math.Abs(targetX - x), Math.Abs(targetY - y)) > 16) return false;
+            while (x != targetX || y != targetY)
+            {
+                int dx = Math.Sign(targetX - x), dy = Math.Sign(targetY - y);
+                int direction = dy < 0 ? (dx < 0 ? 7 : dx) : dy > 0 ? 4 - dx : dx > 0 ? 2 : 6;
+                if ((nativeMovementMasks[tile] & nativeDirectionMasks[direction]) == 0) return false;
+                x += dx;
+                y += dy;
+                tile = tiles.GetTileId(x, y);
+                if (!IsFortificationRoofDestination(tile) || pathRegionGrid[tile] != region ||
+                    nativeBuildingLayer[tile] != 0 || !IsMovementSurfaceAllowed(surface, tile) ||
+                    IsForbiddenMoveDestination(player, x, y)) return false;
+            }
+            return true;
         }
 
         private static bool IsManualUnitAttackMelee(eChimps type)

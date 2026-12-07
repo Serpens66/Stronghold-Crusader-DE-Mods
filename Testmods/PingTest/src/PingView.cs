@@ -393,8 +393,8 @@ namespace PingTest
             internal Marker(int x, int y, long start, Brush player)
             {
                 X = x; Y = y; Start = start;
-                World = new Pulse(player);
-                Radar = new Pulse(player);
+                World = new Pulse(player, expansionScale: 3, strokeScale: 2);
+                Radar = new Pulse(player, expansionScale: 1, strokeScale: 1);
                 EdgeGlow = Dot(player, player);
                 EdgeCore = Dot(player, Brushes.Black);
             }
@@ -416,12 +416,14 @@ namespace PingTest
         {
             internal readonly Ellipse Core;
             private readonly Ellipse firstRing, secondRing;
+            private readonly double diameterGrowth;
 
-            internal Pulse(Brush player)
+            internal Pulse(Brush player, double expansionScale, float strokeScale)
             {
+                diameterGrowth = 56 * expansionScale;
                 Core = Dot(player, Brushes.Black);
-                firstRing = new Ellipse { Stroke = player, StrokeThickness = 2, Opacity = 0 };
-                secondRing = new Ellipse { Stroke = player, StrokeThickness = 1.5f, Opacity = 0 };
+                firstRing = new Ellipse { Stroke = player, StrokeThickness = 2 * strokeScale, Opacity = 0 };
+                secondRing = new Ellipse { Stroke = player, StrokeThickness = 1.5f * strokeScale, Opacity = 0 };
             }
 
             internal void Draw(double x, double y, double coreDiameter, double age, double fade)
@@ -429,8 +431,8 @@ namespace PingTest
                 double first = age % 1.2 / 1.2;
                 double second = (first + 0.5) % 1;
                 Circle(Core, x, y, coreDiameter, fade);
-                Circle(firstRing, x, y, 4 + first * 56, fade * (1 - first));
-                Circle(secondRing, x, y, 4 + second * 56, fade * (1 - second));
+                Circle(firstRing, x, y, 4 + first * diameterGrowth, fade * (1 - first));
+                Circle(secondRing, x, y, 4 + second * diameterGrowth, fade * (1 - second));
             }
 
             internal void Hide() => Core.Opacity = firstRing.Opacity = secondRing.Opacity = 0;

@@ -89,7 +89,8 @@ namespace Pathfinding.Engine
                           (uint)probe.TargetX < MapWidth && (uint)probe.TargetY < MapWidth &&
                           runtime.movementTargetAvailability[probe.TargetY * MapWidth + probe.TargetX] != 0 &&
                           (runtime.tileFlags[probe.TargetTileId] & MovementBlockedLowTileFlagMask) == 0 &&
-                          TryProbeFastCursorRoute(probe.PlayerId, probe.StartTileId, probe.TargetTileId, entry.Key.Surface, out summary);
+                          TryProbeFastCursorRoute(probe.PlayerId, probe.StartTileId, probe.TargetTileId, entry.Key.Surface, out summary,
+                              allowWetWitness: directMove && member.CanDig);
                     if (!reached || (!member.CanDig && !summary.ReachedWithoutMoat)) continue;
                     group.ObservedRoute.MergeObservations(summary);
                     group.LegallyReachableUnits += entry.Value.Count;
@@ -112,14 +113,19 @@ namespace Pathfinding.Engine
             AttackCursorPairScope scope,
             out bool normalReachable,
             out bool friendlyMoatSeparated,
-            out RouteProbeSummary summary)
+            out RouteProbeSummary summary, bool allowWetWitness = false)
         {
             normalReachable = false; friendlyMoatSeparated = false; summary = default;
             if (scope == null || (uint)scope.TargetX >= MapWidth || (uint)scope.TargetY >= MapWidth ||
                 !IsValidTileId(scope.TargetTileId) || runtime.movementTargetAvailability[scope.TargetY * MapWidth + scope.TargetX] == 0 ||
                 (runtime.tileFlags[scope.TargetTileId] & MovementBlockedLowTileFlagMask) != 0)
             { runtime.RecordCursorDecision("invalid-move-target", scope); return false; }
-            if (!runtime.ProbeCursorConnectivity(scope.PlayerId, scope.StartTileId, scope.TargetTileId, out summary)) return false;
+            if (allowWetWitness && !IsSamePositiveGroundRegion(scope.StartTileId, scope.TargetTileId))
+            {
+                if (!TryProbeFastCursorRoute(scope.PlayerId, scope.StartTileId, scope.TargetTileId, RouteSurfaceClass.Any,
+                    out summary, allowWetWitness: true)) return false;
+            }
+            else if (!runtime.ProbeCursorConnectivity(scope.PlayerId, scope.StartTileId, scope.TargetTileId, out summary)) return false;
             normalReachable = summary.ReachedWithoutMoat;
             friendlyMoatSeparated = summary.ReachedWithMoat && !normalReachable;
             return true;
@@ -152,7 +158,7 @@ namespace Pathfinding.Engine
             bool normal, friendly;
             if (scope.FallbackKind == CursorPairFallbackKind.DirectTile)
             {
-                return TryProbeDirectCursorRoute(scope, out normal, out friendly, out summary) && (normal || friendly);
+                return TryProbeDirectCursorRoute(scope, out normal, out friendly, out summary, allowWetWitness: canDig) && (normal || friendly);
             }
             if (scope.FallbackKind == CursorPairFallbackKind.UnitApproach)
                 return TryProbeUnitApproachCursorRoute(scope, out normal, out friendly, out summary) && (normal || friendly);

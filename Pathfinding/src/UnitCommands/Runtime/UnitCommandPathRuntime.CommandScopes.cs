@@ -285,6 +285,8 @@ namespace Pathfinding.UnitCommands
             public bool PublishedUsesMoat { get; set; }
             public WeightedMoatEncodedRoute QualifiedTerminalRoute { get; set; }
             public QualifiedMovementRoute QualifiedRoute { get; set; }
+            internal WetLadderRoute WetLadder { get; set; }
+            internal bool WetLadderApplied { get; set; }
             public WeightedMoatRouteSummary QualifiedTerminalSummary { get; set; }
             public int PlayerId { get; set; } = -1;
             public uint UnitGlobalId { get; set; }

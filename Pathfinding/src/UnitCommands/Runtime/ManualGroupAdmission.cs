@@ -285,6 +285,8 @@ namespace Pathfinding.UnitCommands
                 PlayerId = batch.Player, UnitGlobalId = unit->r_GlobalId, IdentityBound = true
             };
             ManualRegionAdmission result = Traversal.ClassifyManualMoatRoute(plan, unit, ref remaining, ref refreshed);
+            if (result != ManualRegionAdmission.Reachable && TryFindWetLadderRoute(unit, id, plan, batch.X, batch.Y, ref remaining, ref refreshed))
+                result = ManualRegionAdmission.Reachable;
             if (result == ManualRegionAdmission.Reachable)
             {
                 var routes = batch.MoatRoutes as Dictionary<int, PlanScope>;
@@ -482,11 +484,19 @@ namespace Pathfinding.UnitCommands
             return QueryGroupRegionPreservingState(player, source, target, mode);
         }
 
-        private int QueryGroupRegionPreservingState(int player, int source, int target, int mode)
+        private int QueryGroupRegionPreservingState(int player, int source, int target, int mode) =>
+            QueryGroupRegionPreservingState(player, source, target, mode, out _);
+
+        private int QueryGroupRegionPreservingState(int player, int source, int target, int mode, out bool usesPortals)
         {
             byte* manager = (byte*)nativePathManager;
             int fallback = *(int*)(manager + 0x98), state = *(int*)(manager + 0xC0), counter = *(int*)(manager + 0xC4);
-            try { return originalRegionPairReachability(nativePathManager, player, source, target, mode); }
+            try
+            {
+                int next = originalRegionPairReachability(nativePathManager, player, source, target, mode);
+                usesPortals = *(int*)(manager + 0xC0) == 1;
+                return next;
+            }
             finally { *(int*)(manager + 0x98) = fallback; *(int*)(manager + 0xC0) = state; *(int*)(manager + 0xC4) = counter; }
         }
 

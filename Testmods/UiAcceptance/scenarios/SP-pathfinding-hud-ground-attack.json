@@ -24,9 +24,11 @@
     {"id":"classic","do":"Relay.Controls","args":["left"],"stopOnFail":true},
     {"id":"classic-ground-attack","do":"PathfindingRegression.HudGroundAttack","timeoutMs":12000},
     {"id":"classic-shift-ground-attack","do":"PathfindingRegression.HudGroundAttack","args":["shift"],"timeoutMs":12000},
+    {"id":"classic-prefilled-ground-attack","do":"PathfindingRegression.HudGroundAttack","args":["ordinary","prefilled"],"timeoutMs":35000},
     {"id":"modern","do":"Relay.Controls","args":["right"],"stopOnFail":true},
     {"id":"modern-ground-attack","do":"PathfindingRegression.HudGroundAttack","timeoutMs":12000},
     {"id":"modern-shift-ground-attack","do":"PathfindingRegression.HudGroundAttack","args":["shift"],"timeoutMs":12000},
+    {"id":"modern-prefilled-shift-ground-attack","do":"PathfindingRegression.HudGroundAttack","args":["shift","prefilled"],"timeoutMs":35000},
     {"id":"restore-controls","do":"Relay.Controls","args":["restore"],"stopOnFail":true}
   ]
 }

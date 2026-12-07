@@ -376,6 +376,15 @@ namespace Pathfinding.UnitCommands
                         rejection = "start";
                     else if (targetX < 0 || targetX >= MapWidth || targetY < 0 || targetY >= MapWidth)
                         rejection = "target";
+                    else if (request.WetLadderApplied && request.WetLadder?.Prefix is PlanScope prefix &&
+                        prefix.TargetX == targetX && prefix.TargetY == targetY &&
+                        GetReusableQualifiedRoute(prefix, unit) != null)
+                    {
+                        prefix.FriendlyRouteQualified = true;
+                        prefix.ModeObserved = request.ModeObserved;
+                        prefix.ManualMoatAdmission = true;
+                        return prefix;
+                    }
                     else if (request.TargetX == targetX && request.TargetY == targetY &&
                         request.RouteStartX == startX && request.RouteStartY == startY)
                         return request;

@@ -1,12 +1,14 @@
-Crash Diagnostics 0.1.6
+Crash Diagnostics 0.1.8
 
 Linux
 1. Das Spiel schließen. Das neue Archiv in einen frischen Ordner entpacken.
-2. „Stronghold Crusader mit Diagnose starten 0.1.6“ doppelklicken.
+2. „Stronghold Crusader mit Diagnose starten 0.1.8“ doppelklicken.
    Falls gefragt, „Als Programm ausführen“ wählen.
 3. Nach dem Vorfall die Datei Diagnose.zip aus dem geöffneten Ordner schicken.
 
 Der Starter aktualisiert den Diagnosemod selbst. SerpsMods muss installiert sein.
+Der Linux-Client sieht mit Umschalt+F8 seinen Speicherstatus im eigenen
+Chat. Bei einem starken Anstieg erscheint dort einmal automatisch ein Hinweis.
 Alte Starter in anderen Ordnern und ihre Verknüpfungen kannst du löschen.
 Wenn das Spiel hängt oder sich der Ordner nicht öffnet, denselben Starter
 noch einmal öffnen und das angezeigte ZIP schicken.

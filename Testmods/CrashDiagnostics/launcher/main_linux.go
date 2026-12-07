@@ -28,7 +28,8 @@ func removeLegacyStarter() error {
 	if err != nil {
 		return nil
 	}
-	for _, name := range []string{"Stronghold Crusader mit Diagnose starten", "Stronghold Crusader mit Diagnose starten 0.1.5"} {
+	for _, name := range []string{"Stronghold Crusader mit Diagnose starten", "Stronghold Crusader mit Diagnose starten 0.1.5",
+		"Stronghold Crusader mit Diagnose starten 0.1.6", "Stronghold Crusader mit Diagnose starten 0.1.7"} {
 		if err := removeKnownStarter(filepath.Join(filepath.Dir(self), name)); err != nil {
 			return err
 		}
@@ -57,7 +58,9 @@ func removeKnownStarter(path string) error {
 	switch hex.EncodeToString(hash.Sum(nil)) {
 	case "4448bbe814bb1a7ae3dc6736d62f6fb64ef3cbd65eb72fe87297ef86773da68d",
 		"0aa6762c73783eba37948c478cf618c5ca2bd60a08af26dde43e29bfe8bdc5be",
-		"7ae9e8e7b649760e9eabb6e7b06213287a2cd8bca41b3596345c11b71d1a9bfa":
+		"7ae9e8e7b649760e9eabb6e7b06213287a2cd8bca41b3596345c11b71d1a9bfa",
+		"b490412971559cc277218cdbb30d2830fd423a5a503250821f19e626df9ff22c",
+		"c8e4d81415857676cbbeb8d67b2a1376448ba09d608ef2be92a95531c492fb22":
 		latest, err := os.Lstat(path)
 		if err == nil && os.SameFile(info, latest) {
 			return os.Remove(path)

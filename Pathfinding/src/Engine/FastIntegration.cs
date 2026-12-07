@@ -3,6 +3,7 @@ using static Pathfinding.UnitCommands.UnitCommandPathRuntime;
 using System;
 using System.Collections.Generic;
 using SHCDESE.API;
+using SHCDESE.Interop;
 
 namespace Pathfinding.Engine
 {
@@ -67,8 +68,27 @@ namespace Pathfinding.Engine
             out RouteProbeSummary summary) =>
             TryProbeFastCursorRoute(playerId, startTileId, targetTileId, RouteSurfaceClass.Any, out summary);
 
+        internal override bool TryProbeManualMoatLadderCursorRoute(int playerId, GameUnit* unit, int targetX, int targetY,
+            ref int remaining)
+        {
+            GetNativeMovementStart(unit, out int x, out int y);
+            if (remaining <= 0 || (uint)x >= MapWidth || (uint)y >= MapWidth ||
+                (uint)targetX >= MapWidth || (uint)targetY >= MapWidth) return false;
+            RouteSurfaceClass surface = runtime.ResolveMovementSurface(unit);
+            FastRoutingState state = GetFastRouting(true);
+            RefreshFastRouting(state);
+            using var lease = state.Pool.Acquire(new FastFieldKey(playerId, targetY * MapWidth + targetX, false, surface: surface),
+                enableReservedFields: true);
+            if (lease?.Field is not FastRouteField field) return false;
+            int start = y * MapWidth + x;
+            long before = field.Work;
+            FastRouteStatus status = field.Advance(start, remaining);
+            remaining -= (int)Math.Max(1, field.Work - before);
+            return status == FastRouteStatus.Found && field.RouteUsesMoat(start);
+        }
+
         private bool TryProbeFastCursorRoute(int playerId, int startTileId, int targetTileId,
-            RouteSurfaceClass surface, out RouteProbeSummary summary)
+            RouteSurfaceClass surface, out RouteProbeSummary summary, bool allowWetWitness = false)
         {
             summary = new RouteProbeSummary(playerId);
             if (!IsValidTileId(startTileId) || !IsValidTileId(targetTileId)) return false;
@@ -76,23 +96,43 @@ namespace Pathfinding.Engine
             var b = GameTileManagerAPI.Instance.GetTileVectorFromId(targetTileId);
             int start = a.Y * MapWidth + a.X, target = b.Y * MapWidth + b.X;
             FastRoutingState state = GetFastRouting(true); RefreshFastRouting(state);
+            summary.StartRegion = runtime.pathRegionGrid[startTileId];
+            summary.TargetRegion = runtime.pathRegionGrid[targetTileId];
+            if (allowWetWitness && TryProveShortMoatCursorRoute(playerId, start, target, surface, ref summary))
+                return true;
             using (var ground = state.Pool.Acquire(new FastFieldKey(playerId, target, true, surface: surface)))
             {
                 // Separate UI state cannot consume simulation budgets or seed its fields.
-                FastRouteStatus status = ground?.Field.Advance(start, 8192, int.MaxValue) ?? FastRouteStatus.Pending;
-                summary.StartRegion = runtime.pathRegionGrid[startTileId]; summary.TargetRegion = runtime.pathRegionGrid[targetTileId];
-                if (status == FastRouteStatus.Pending) return false;
+                const int cursorWork = 8192;
+                int dryWork = allowWetWitness ? cursorWork / 2 : cursorWork;
+                FastRouteStatus status = ground?.Field.Advance(start, dryWork, int.MaxValue) ?? FastRouteStatus.Pending;
+                if (status == FastRouteStatus.Pending && !allowWetWitness) return false;
                 summary.ReachedWithoutMoat = status == FastRouteStatus.Found;
                 if (summary.ReachedWithoutMoat)
                 { summary.AttackProbeEvaluated = summary.RouteFound = true; summary.RouteDistance = ground.Field.Distance(start); return true; }
                 using var friendly = state.Pool.Acquire(new FastFieldKey(playerId, target, false, surface: surface));
-                status = friendly?.Field.Advance(start, 8192) ?? FastRouteStatus.Pending;
+                status = friendly?.Field.Advance(start, allowWetWitness ? cursorWork - dryWork : cursorWork) ?? FastRouteStatus.Pending;
                 summary.AttackProbeEvaluated = status != FastRouteStatus.Pending;
-                summary.RouteFound = summary.ReachedWithMoat = status == FastRouteStatus.Found;
+                summary.RouteFound = status == FastRouteStatus.Found;
+                summary.ReachedWithMoat = summary.RouteFound && ((FastRouteField)friendly.Field).RouteUsesMoat(start);
+                summary.ReachedWithoutMoat = summary.RouteFound && !summary.ReachedWithMoat;
                 summary.RouteDistance = summary.RouteFound ? friendly.Field.Distance(start) : int.MaxValue;
-                summary.FriendlyMoatTiles = summary.RouteFound ? 1 : 0;
+                summary.FriendlyMoatTiles = summary.ReachedWithMoat ? 1 : 0;
                 return summary.RouteFound;
             }
+        }
+
+        private bool TryProveShortMoatCursorRoute(int player, int start, int target, RouteSurfaceClass surface,
+            ref RouteProbeSummary summary)
+        {
+            if (!runtime.cursorTopologies.ContainsKey(player)) EnsureCursorTopology(player, false);
+            Span<byte> packed = stackalloc byte[ShortMoatProbeEdges / 2];
+            if (!TryTraceShortMoatRoute(player, start, target, surface, packed, out int steps, out int wet))
+                return false;
+            summary.AttackProbeEvaluated = summary.RouteFound = summary.ReachedWithMoat = true;
+            summary.RouteDistance = steps;
+            summary.FriendlyMoatTiles = wet;
+            return true;
         }
 
         internal override void LogAndResetFastMoatMetrics()

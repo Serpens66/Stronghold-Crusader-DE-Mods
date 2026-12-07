@@ -24,6 +24,7 @@ namespace UiAcceptance
             Runner.Register("PathfindingRegression.ClosedWall", RegressionClosedWall);
             Runner.Register("PathfindingRegression.IsolateWallApproach", RegressionIsolateWallApproach);
             Runner.Register("PathfindingRegression.AttachLadder", RegressionAttachLadder);
+            Runner.Register("PathfindingRegression.DetachLadder", RegressionDetachLadder);
             Runner.Register("PathfindingRegression.LadderMove", RegressionLadderMove);
             Runner.Register("PathfindingRegression.AttackUnitBehindWall", RegressionAttackUnitBehindWall);
             Runner.Register("PathfindingRegression.AttackBuildingBehindWall", RegressionAttackBuildingBehindWall);
@@ -131,6 +132,26 @@ namespace UiAcceptance
                     (ladder->r_PathComponentA == outsideRegion && ladder->r_PathComponentB == wallRegion ||
                      ladder->r_PathComponentB == outsideRegion && ladder->r_PathComponentA == wallRegion);
             }
+        }
+
+        private static IEnumerable<Wait> RegressionDetachLadder(Step step)
+        {
+            int id = regressionLadderId;
+            uint global = regressionLadderGlobalId;
+            Runner.Require(id > 0 && global != 0, "this fixture has no ladder to remove");
+            RemoveRegressionActor(id, global);
+            yield return new Until("the removed ladder no longer publishes a portal", () => RegressionLadderPortalRemoved(id, global));
+            regressionLadderId = 0;
+            regressionLadderGlobalId = 0;
+            AcceptLog.Info($"PATHFINDING_REGRESSION_LADDER_DETACHED unit={id}/{global}");
+        }
+
+        private static unsafe bool RegressionLadderPortalRemoved(int id, uint global)
+        {
+            lock (HuntSteps.Engine())
+                return !IsRegressionActorAlive(id, global) &&
+                    (!GamePathingManagerAPI.Instance.TryGetPathConnectionRecordByUnitId(id, out PathConnectionRecord* record) ||
+                     record->r_SubjectGlobalId != global || record->r_IsActive == 0);
         }
 
         private static IEnumerable<Wait> RegressionLadderMove(Step step)
@@ -317,12 +338,22 @@ namespace UiAcceptance
         private static IEnumerable<Wait> RegressionLadderAttack(Step step)
         {
             bool viaClick = step.Arg(0, "click") != "native";
+            bool expectLadderPush = step.Arg(1, "safe") == "push";
             var wall = (X: west, Y: wallCenter.Y);
             var target = (X: east, Y: wallCenter.Y);
             var start = (X: west - 4, Y: wallCenter.Y + 2);
             Runner.Require(RegressionLadderConnects(wall, RegressionRegion(start), RegressionRegion(target)),
                 "the far wall target must be on the crest reached by the attached ladder");
-            int defender = SpawnRegressionActor(enemy, target, eChimps.CHIMP_TYPE_SPEARMAN, onWall: true);
+            if (!expectLadderPush)
+            {
+                var pushers = new List<int>();
+                lock (HuntSteps.Engine())
+                    GameUnitManagerAPI.Instance.GetAllUnits(pushers, AliveState.IsAlive, eChimps.CHIMP_TYPE_SPEARMAN,
+                        PlayerRelationship.Enemy, owner);
+                Runner.Require(pushers.Count == 0, "the uncontested-ladder attack fixture must have no hostile Spearmen");
+            }
+            int defender = SpawnRegressionActor(enemy, target,
+                expectLadderPush ? eChimps.CHIMP_TYPE_SPEARMAN : eChimps.CHIMP_TYPE_SWORDSMAN, onWall: true);
             int maceman = SpawnRegressionActor(owner, start, eChimps.CHIMP_TYPE_MACEMAN);
             uint defenderGlobal = ReadRegressionActorIdentity(defender), macemanGlobal = ReadRegressionActorIdentity(maceman);
             try
@@ -347,27 +378,76 @@ namespace UiAcceptance
                         AcceptLog.Info($"PATHFINDING_REGRESSION_LADDER_ATTACK_DELETE target={maceman}/{macemanGlobal} actor={DescribeRegressionActor(maceman)}");
                 }))
                 {
-                    bool marked = false;
+                    bool marked = false, boundClimb = false, ladderFell = false;
+                    string previousLadderState = null;
                     foreach (Wait wait in RegressionAttack(target, TribeAICommand.AttackUnit, defender, defenderGlobal, maceman,
                         () => GamePlayerManagerAPI.Instance.GetHoveredUnitId() == defender,
                         () =>
                         {
+                            string ladderState = ReadRegressionLadderAttackState(maceman, macemanGlobal,
+                                out bool climbing, out bool ladderFalling, out bool actorFalling);
+                            boundClimb |= climbing;
+                            ladderFell |= ladderFalling;
+                            if (ladderState != previousLadderState)
+                            {
+                                previousLadderState = ladderState;
+                                AcceptLog.Info($"PATHFINDING_REGRESSION_LADDER_ATTACK_STATE {ladderState} actor={DescribeRegressionActor(maceman)}");
+                            }
                             if (!IsRegressionActorAlive(maceman, macemanGlobal))
                             {
                                 if (!marked)
                                     AcceptLog.Info($"PATHFINDING_REGRESSION_LADDER_ATTACK_MARKED actor={DescribeRegressionActor(maceman)}");
                                 marked = true;
-                                return false;
+                                return expectLadderPush && boundClimb && ladderFell && actorFalling && ReadRegressionUnitHealth(defender) == hitPoints;
                             }
                             return IsOnWall(maceman) && PathfindingShiftOrders.Tile(maceman).X >= wallCenter.X &&
-                                ReadRegressionUnitHealth(defender) < hitPoints;
-                        }, viaClick)) yield return wait;
+                                !expectLadderPush && ReadRegressionUnitHealth(defender) < hitPoints;
+                        }, viaClick, expectLadderPush ? "the pushed ladder retires and its undamaged climber falls" : null)) yield return wait;
                 }
             }
             finally
             {
                 RemoveRegressionActor(maceman, macemanGlobal);
                 RemoveRegressionActor(defender, defenderGlobal);
+            }
+            yield return new Until("both ladder attack actors retired and released the fixture tiles", () =>
+            {
+                lock (HuntSteps.Engine())
+                    return RegressionIdentityRemoved(maceman, macemanGlobal) && RegressionIdentityRemoved(defender, defenderGlobal) &&
+                        UnitIdAtRegressionTile(start) == 0 && UnitIdAtRegressionTile(target) == 0;
+            });
+        }
+
+        private static unsafe bool RegressionIdentityRemoved(int id, uint global) =>
+            !UnitAccess.TryGetById(id, out GameUnit* unit, out _) || unit == null || unit->r_GlobalId != global;
+
+        private static string ReadRegressionLadderAttackState(int actor, uint global) =>
+            ReadRegressionLadderAttackState(actor, global, out _, out _, out _);
+
+        private static unsafe string ReadRegressionLadderAttackState(int actor, uint global,
+            out bool climbing, out bool ladderFalling, out bool actorFalling)
+        {
+            lock (HuntSteps.Engine())
+            {
+                climbing = ladderFalling = actorFalling = false;
+                if (!UnitAccess.TryGetById(actor, out GameUnit* unit, out _) || unit == null || unit->r_GlobalId != global)
+                    return "actor-removed";
+                var records = GamePathingManagerAPI.Instance.GetPathConnectionRecords();
+                int slot = unit->r_SelectedConnectionRecordId;
+                PathConnectionRecord record = slot > 0 && slot < records.Length ? records[slot] : default;
+                bool ladderPresent = UnitAccess.TryGetById(regressionLadderId, out GameUnit* ladder, out _) && ladder != null &&
+                    ladder->r_GlobalId == regressionLadderGlobalId;
+                // Native 19AB10 reads phase and signed progress before marking a fall on a record mismatch.
+                const int fallingAIState = 0x70;
+                climbing = unit->r_InterestingTodo1 == 1 && record.r_IsActive == 1 &&
+                    record.r_RecordGlobalId == unit->r_SelectedConnectionRecordGlobalId && record.r_SubjectGlobalId == regressionLadderGlobalId;
+                ladderFalling = ladderPresent && ladder->r_AIState == fallingAIState && ladder->r_IsKilledByProjectile != 0;
+                actorFalling = record.r_IsActive == 0 && unit->r_AIState == fallingAIState && unit->r_IsKilledByProjectile != 0 &&
+                    unit->r_CurrentHealth == unit->r_MaxHealth;
+                return $"phase={unit->r_InterestingTodo1} progress={unchecked((short)unit->N000000BF)} action={unit->r_AIState} " +
+                    $"actorPortal={slot}/{unit->r_SelectedConnectionRecordGlobalId} deathMarker={unit->r_IsKilledByProjectile} " +
+                    $"livePortal={record.r_IsActive}/{record.r_RecordGlobalId}/{record.r_IsEnabledOrOpen} users={record.r_RegisteredUnitCount} " +
+                    $"ladderSubject={record.r_UnitId}/{record.r_SubjectGlobalId} stagedLadderAction={(ladderPresent ? ladder->r_AIState : -1)}";
             }
         }
 
@@ -761,7 +841,7 @@ namespace UiAcceptance
         }
 
         private static IEnumerable<Wait> RegressionAttack((int X, int Y) target, TribeAICommand command, int subject, uint global,
-            int actor, Func<bool> hoverMatches, Func<bool> physicalResult, bool viaClick = true)
+            int actor, Func<bool> hoverMatches, Func<bool> physicalResult, bool viaClick = true, string physicalWaitLabel = null)
         {
             int tribe = RegressionTribe(actor);
             bool delivered = false;
@@ -796,7 +876,7 @@ namespace UiAcceptance
                 bool completed = false;
                 try
                 {
-                    yield return new Until($"actor {actor} crossed the barrier and damaged {subject}/{global}", physicalResult);
+                    yield return new Until(physicalWaitLabel ?? $"actor {actor} crossed the barrier and damaged {subject}/{global}", physicalResult);
                     completed = true;
                 }
                 finally

@@ -6,19 +6,40 @@ using SHCDESE.Interop.Enums;
 
 namespace SHCDESE.Interop.Enums
 {
-    internal enum PathConnectionClass { LadderClimb = 1 }
+    internal enum PathConnectionClass { LadderClimb = 1, GatehouseBig = 3, GatehouseSmall = 4, Connection6 = 6 }
     internal enum PathConnectionQueryMode { ExcludeLadderClimb, IncludeAll, LadderClimbOnly }
 }
 
 namespace SHCDESE.Interop
 {
+    internal struct GameBuilding
+    {
+        internal CommandFixture.AliveState r_AliveState;
+        internal uint r_GlobalId;
+    }
+
     internal struct PathConnectionRecord
     {
         internal int r_IsActive, r_UnitId, r_IsEnabledOrOpen, r_RegisteredUnitCount, r_OwnerOrAccessPlayerId;
         internal int r_EntryTileId, r_EntryTilePositionX, r_EntryTilePositionY;
         internal int r_ExitTileId, r_ExitTilePositionX, r_ExitTilePositionY, r_PathComponentA, r_PathComponentB;
-        internal uint r_SubjectGlobalId;
+        internal int r_PathComponentC, r_BuildingId;
+        internal uint r_SubjectGlobalId, r_RecordGlobalId;
         internal PathConnectionClass r_ConnectionClass;
+    }
+}
+
+namespace APIShared
+{
+    internal static unsafe class BuildingAccess
+    {
+        internal static GameBuilding* Gate;
+        internal static bool TryGetById(int id, out GameBuilding* building, out int unused)
+        {
+            unused = 0;
+            building = id == 12 ? Gate : null;
+            return building != null;
+        }
     }
 }
 
@@ -29,6 +50,7 @@ namespace CommandFixture
         internal static readonly GamePathingManagerAPI Instance = new();
         internal readonly PathConnectionRecord[] Records = new PathConnectionRecord[4];
         internal Span<PathConnectionRecord> GetPathConnectionRecords() => Records;
+        internal bool CanUnitTypeUsePathConnectionClass(eChimps type, PathConnectionClass connectionClass) => true;
     }
 
     public unsafe partial class UnitCommandPathRuntime
@@ -71,7 +93,7 @@ namespace CommandFixture
                 records[2] = MakeRecord(3, 15, 16, 5, 6);
 
                 var actorBefore = new ReadOnlySpan<byte>(units + 1, sizeof(GameUnit)).ToArray();
-                bool blockedEntry = false, blockedExit = false;
+                bool blockedEntry = false, blockedExit = false, gateDryLeg = false;
                 int firstStart = 0;
                 int crossComponentCalls = 0;
                 var legs = new List<string>();
@@ -84,6 +106,9 @@ namespace CommandFixture
                     if (source == target)
                         return blockedEntry && x == 10 || blockedExit && x == 12 ? 0 : 1;
 
+                    bool gateFirst = source == 4 && records[1].r_ConnectionClass == PathConnectionClass.GatehouseSmall;
+                    if (gateFirst && x == 11) return gateDryLeg ? 1 : 0;
+
                     crossComponentCalls++;
                     if (source == 4) firstStart = actor->r_CurrentTilePositionX;
                     // Simulate 18E1E0: E2610/DF720 choose a ladder approach, then the dry
@@ -93,7 +118,7 @@ namespace CommandFixture
                     {
                         ObserveFinalRegionPairReachability(new APIShared.Pathfinding.PclReachabilityResult((IntPtr)manager,
                             1, source, target, actor->r_PathConnectionMode, next, next));
-                        *(int*)(manager + 0x18) = source == 4 ? 10 : 15;
+                        *(int*)(manager + 0x18) = source == 4 ? gateFirst ? 11 : 10 : 15;
                         *(int*)(manager + 0x1C) = 10;
                         *(int*)(manager + 0xC0) = 1;
                     }
@@ -158,11 +183,72 @@ namespace CommandFixture
                 units[1].r_PathConnectionMode = (ushort)PathConnectionQueryMode.ExcludeLadderClimb;
                 Check(!ProbeNativeManualPath(1, 12, 10) && crossComponentCalls == callsBefore + 1,
                     "a non-climbing movement profile never stages a ladder probe");
-                Console.WriteLine("PASS: native ladder probe legs, multiple transitions, topology/identity guards and scratch restoration.");
+
+                units[1].r_PathConnectionMode = (ushort)PathConnectionQueryMode.IncludeAll;
+                records[1] = MakeRecord(2, 10, 11, 4, 5);
+                records[1].r_ConnectionClass = PathConnectionClass.GatehouseSmall;
+                records[1].r_PathComponentC = 7;
+                records[1].r_BuildingId = 12;
+                records[2] = MakeRecord(3, 15, 16, 5, 6);
+                GameBuilding gate = new() { r_AliveState = AliveState.IsAlive, r_GlobalId = records[1].r_SubjectGlobalId };
+                APIShared.BuildingAccess.Gate = &gate;
+                gateDryLeg = true;
+                legs.Clear();
+                Check(ProbeNativeManualPath(1, 17, 10, out usedLadder) && usedLadder &&
+                    legs.Contains("8/4 to 11/5") && legs.Contains("11/5 to 15/5"),
+                    $"mandatory gate must cross to its far endpoint before the ladder: {string.Join(", ", legs)}");
+                gateDryLeg = false;
+                Check(!ProbeNativeManualPath(1, 17, 10), "a closed directional dry gate leg cannot qualify the ladder");
+                gateDryLeg = true;
+                gate.r_GlobalId++;
+                Check(!ProbeNativeManualPath(1, 17, 10), "a stale gate record cannot qualify the ladder");
+                gate.r_GlobalId--;
+                records[1].r_RegisteredUnitCount = 50;
+                Check(!ProbeNativeManualPath(1, 17, 10), "a full gate portal cannot qualify the ladder");
+
+                records[1] = default;
+                records[2].r_RecordGlobalId = 24;
+                units[1].Digger = true;
+                TraversalEnabled = true;
+                Traversal = new MaintenanceProvider { WetPrefix = (x, y) => x == 15 && y == 10 };
+                originalRegionPairReachability = (_, _, source, target, _) =>
+                {
+                    *(int*)(manager + 0xC0) = source == 5 && target == 6 ? 1 : 0;
+                    return source == 5 && target == 6 ? 6 : 0;
+                };
+                int remaining = 0;
+                bool refreshed = false;
+                var destinationPlan = new PlanScope(1, 17, 10);
+                legs.Clear();
+                Check(TryFindWetLadderRoute(units + 1, 1, destinationPlan, 17, 10, ref remaining, ref refreshed) &&
+                    destinationPlan.WetLadder is { Component: 5, Next: 6, Slot: 2, RecordIdentity: 24 } &&
+                    destinationPlan.WetLadder.Prefix is { TargetX: 15, RouteStartX: 9, ExactRouteEndpoints: true } &&
+                    legs.Contains("16/6 to 17/6"), "bounded wet prefix still binds the real start and ladder entrance with no field budget left");
+                Check(TryFindWetLadderRoute(units + 1, 1, null, 17, 10, ref remaining, ref refreshed),
+                    "the bounded wet cursor proof reaches the same far tile through the ladder");
+                Check(MatchesWetLadderChoice(units + 1, destinationPlan.WetLadder), "the execution rechecks the exact ladder slot");
+                records[2].r_RecordGlobalId++;
+                Check(!MatchesWetLadderChoice(units + 1, destinationPlan.WetLadder), "a replacement portal does not inherit the staged prefix");
+                Traversal.WetPrefix = (x, y) => false;
+                Check(!TryFindWetLadderRoute(units + 1, 1, null, 17, 10, ref remaining, ref refreshed),
+                    "a connected dry ladder is insufficient when the owner's wet prefix is blocked");
+                Traversal.CursorWetPrefix = (x, y) => x == 15 && y == 10;
+                var cursorSearch = new WetLadderCursorSearch { Remaining = 2 };
+                Check(TryFindWetLadderRoute(units + 1, 1, null, 17, 10, ref remaining, ref refreshed, ref cursorSearch) &&
+                    cursorSearch.Remaining == 1, "the alternative exact reverse-field entrance uses the group's shared cursor budget");
+                cursorSearch.Remaining = 0;
+                Check(!TryFindWetLadderRoute(units + 1, 1, null, 17, 10, ref remaining, ref refreshed, ref cursorSearch),
+                    "exhausting a cursor slice cannot invent an eligible route");
+                Traversal.WetPrefix = (x, y) => x == 15 && y == 10;
+                TraversalEnabled = false;
+                Check(!TryFindWetLadderRoute(units + 1, 1, destinationPlan, 17, 10, ref remaining, ref refreshed),
+                    "turning off additional moat traversal removes the wet prefix");
+                Console.WriteLine("PASS: native gate and ladder probe legs, multiple transitions, topology/identity guards and scratch restoration.");
             }
             finally
             {
                 Array.Clear(records);
+                APIShared.BuildingAccess.Gate = null;
                 APIShared.UnitAccess.UnitCapacity = previousCapacity;
                 APIShared.UnitAccess.Units = null;
                 NativeMemory.Free(nativeProbeRectangle);

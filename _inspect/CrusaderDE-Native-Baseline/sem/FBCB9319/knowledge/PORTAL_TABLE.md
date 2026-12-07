@@ -124,3 +124,39 @@ under `.work/t/bridge-accept/` (dated observations).
   `0xF4540`. During that window region queries through the portals use stale ids (all
   portals, Vanilla). Observed 2026-11-17 in an acceptance pause: gate 600 portal C = 91 while
   the footprint tile and the corridor were region 92; the next runs showed C = 92.
+
+## Portal selection and climb continuation (2026-12-07)
+
+Confirmed against the `FBCB9319` decompile of `0xDF720`, `0x79C0`, `0xE7C40`,
+`0x18E1E0`, `0x196280`, `0x1988F0`, and `0x19AB10`.
+
+- With path manager `+0xC0` equal to zero `DF720` returns sentinel 200. Otherwise
+  it considers enabled ladder records inside the live bound whose directional A/B
+  pair matches its source and next component and whose class the unit can use.
+  The score is maximum axis distance from the actor's current tile (`0x79C0`
+  writes it, distinct from its return value) plus eight per registered participant.
+  The first strictly improved score below 1000 wins. It writes the near endpoint
+  to manager `+0x18/+0x1C`.
+- If no ladder wins, `DF720` scans slots 1 through 199 for the first active, enabled
+  connection that the actor can use with positive C and A or B equal to the next
+  component. A wins when both match. It writes that matching endpoint instead,
+  which is the far side when following a ground gate link.
+- `18E1E0` probes to the original target after portal selection. `196280` retains
+  the original request in the unit and builds to the selected endpoint when
+  `F4630` returns 1. In `196280`'s completed-moat branch, the result of `E7C40`
+  supplies the source component for both `E2610` and `DF720` if it differs from
+  the final component. The builder still starts at the actual current/Next2 tile
+  selected by `196280`.
+- `1988F0` sets the stage to 1 from an active type-1 portal and the ladderman still
+  listed as its subject on the access tile. `19AB10` advances the climb after the
+  96-update counter passes its boundary. At progress 5 it commits the exit and
+  replans toward the original stored target. If the record becomes inactive or
+  its serial differs from the actor's stored serial during stage 1, nonnegative
+  progress instead sets action `0x70` and the actor's death marker while leaving
+  its health intact at that write. A negative progress value cancels the phase
+  without the falling state.
+- The Spearman handler `0x143400` uses `0x18CD10` to find and push an adjacent
+  hostile Ladderman in installed state 3. The push makes the Ladderman fall.
+  `D7D50` then retires the portal. A climber that still holds the former serial
+  falls through the ordinary `19AB10` check even at full health. The Spearman
+  push caller is also documented in [UNIT_VOICES.md](UNIT_VOICES.md).

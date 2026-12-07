@@ -100,7 +100,7 @@ namespace Pathfinding.UnitCommands
             if (frame == null || activeMoatWorkSelection != null || activeAttackApproachDiagnostic != null) return false;
             frame.RegionReached = true;
             PlanScope plan = GetUnitMovePlan(frame, frame.Args.UnitId);
-            if (plan == null || pathManager != nativePathManager || vanilla != 0) return true;
+            if (plan == null || pathManager != nativePathManager || (vanilla != 0 && plan.WetLadder == null)) return true;
             if (!APIShared.UnitAccess.TryGetById(plan.UnitId, out GameUnit* unit, out _) || unit == null)
                 return true;
             GetNativeMovementStart(unit, out int actualX, out int actualY);
@@ -109,6 +109,14 @@ namespace Pathfinding.UnitCommands
                 plan.PlayerId == playerId && *moatPathMode == 1 &&
                 actualX == startX && actualY == startY && IsValidTileId(tile) &&
                 targetRegion > 0 && targetRegion <= MaximumRegionId && pathRegionGrid[tile] == targetRegion;
+            if (plan.WetLadder is WetLadderRoute ladder)
+            {
+                plan.WetLadderApplied = valid && GetReusableQualifiedRoute(ladder.Prefix, unit) != null && MatchesWetLadderChoice(unit, ladder);
+                // 196280 uses this return as the portal source when it differs
+                // from the final component; the builder retains the real start.
+                if (plan.WetLadderApplied) result = ladder.Component;
+                return true;
+            }
             if (!valid) return false;
             result = targetRegion;
             return true;

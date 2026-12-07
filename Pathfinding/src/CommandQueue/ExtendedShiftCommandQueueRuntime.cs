@@ -38,6 +38,8 @@ namespace Pathfinding
         private const int ReferenceDrawSubmissionRva = 0x417A0;
         private const int GameTribeSize = 0x688;
         private const int MaximumNativeMovementWaypoints = 10;
+        private const string NativeMoveChoreSource = "vanilla-chore-17";
+        private const ushort SettledMovementSubstep = 8;
         // Native movement code addresses these as manager + tribeId * 0x688 +
         // 0x5DC/0x5DE. A public GameTribe* starts 0x2A bytes later.
         private const int MovementWaypointIndexOffset = QueueNativeContract.GameTribeWaypointIndexOffset;
@@ -483,7 +485,7 @@ namespace Pathfinding
                 moveChoreHandlerHook.Original();
                 return;
             }
-            using (new FormationMoveSupport.SourceScope("vanilla-chore-17"))
+            using (new FormationMoveSupport.SourceScope(NativeMoveChoreSource))
                 moveChoreHandlerHook.Original();
         }
 
@@ -680,6 +682,10 @@ namespace Pathfinding
                 return;
             }
 
+            // Only native recipients of a ground attack supersede their earlier work.
+            // Resolve this after the last mutable Pre handler has accepted the order.
+            if (args.AICommand == TribeAICommand.AttackTilePosition) return;
+
             // AI orders can never originate from Shift input and must not touch queue state.
             bool aiOwned = IsAiOwnedAliveTribe(args.TribeId);
             if (realMultiplayer)
@@ -781,8 +787,10 @@ namespace Pathfinding
 
         private void OnFinalAcceptedTarget(TribeIssueOrderWithTargetEventArgs args)
         {
-            if (!previouslyVetoedTargets.TryGetValue(args, out object veto)) return;
-            previouslyVetoedTargets.Remove(args);
+            bool groundAttack = args.AICommand == TribeAICommand.AttackTilePosition;
+            if (previouslyVetoedTargets.TryGetValue(args, out object veto))
+                previouslyVetoedTargets.Remove(args);
+            else if (!groundAttack) return;
             if (!installed || internalDispatch ||
                 args.SkipOriginalFunction || args.Phase != EventHookPhase.Pre) return;
             // The queue subscriber saw a veto, but a later subscriber restored native
@@ -798,7 +806,7 @@ namespace Pathfinding
             if (IsAiOwnedAliveTribe(args.TribeId) || (multiplayer && !MultiplayerQueueAdmitted)) return;
             GameTribe* tribe;
             if (!multiplayer && (!FeatureEnabled || !IsLocalSelectedTribe(args.TribeId, out tribe))) return;
-            CancelQueuesForTribeUnits(args.TribeId);
+            CancelQueuesForTribeUnits(args.TribeId, groundAttack);
             if (TryGetAliveTribe(args.TribeId, out tribe) &&
                 QueueCommandClassifier.TryClassifyTarget((int)args.AICommand, out QueueCommandKind kind))
                 observedAttacks[args.TribeId] = new ObservedAttack(tribe->r_GlobalId,
@@ -821,9 +829,16 @@ namespace Pathfinding
                 IsAiOwnedAliveTribe(args.TribeId)) return false;
             if (IsRealMultiplayer())
                 return QueueNativeContract.TryDecodeQueuedMoveType((int)args.MoveType, out _);
-            return FeatureEnabled && IsShiftPressed() && !UnitCommandPathAPI.FormationDispatchActive &&
+            return FeatureEnabled && IsSinglePlayerShiftMove(args, FormationMoveSupport.Source == NativeMoveChoreSource) &&
                 IsLocalSelectedTribe(args.TribeId, out _);
         }
+
+        private bool IsSinglePlayerShiftMove(TribeIssueOrderMoveHereEventArgs args, bool fromNativeMoveChore) =>
+            !UnitCommandPathAPI.FormationDispatchActive &&
+            // Chore 17 preserves Shift at click time, even if execution happens after key-up.
+            (fromNativeMoveChore
+                ? args.IsNewOrder && args.IsPatrolPath == (short)TribePatrolMode.PatrolOnce
+                : IsShiftPressed());
 
         private void OnTribeAssignUnit(TribeAssignUnitEventArgs args)
         {
@@ -1060,7 +1075,8 @@ namespace Pathfinding
             if (!IsLocalSelectedTribe(args.TribeId, out GameTribe* tribe))
                 return;
 
-            if (!IsShiftPressed() || UnitCommandPathAPI.FormationDispatchActive)
+            bool fromNativeMoveChore = FormationMoveSupport.Source == NativeMoveChoreSource;
+            if (!IsSinglePlayerShiftMove(args, fromNativeMoveChore))
             {
                 observedAttacks.Remove(args.TribeId);
                 CancelQueuesForTribeUnits(args.TribeId);
@@ -1074,7 +1090,7 @@ namespace Pathfinding
                 args.TileX,
                 args.TileY,
                 (int)args.MoveType);
-            bool duplicateEvent = TryConsumeExpectedMoveSignal(
+            bool duplicateEvent = !fromNativeMoveChore && TryConsumeExpectedMoveSignal(
                 expectedMoveEvents, args.TribeId, command);
             if (!duplicateEvent)
             {
@@ -1082,10 +1098,10 @@ namespace Pathfinding
                 {
                     RecordQueueFull(args.TribeId, command);
                 }
-                else
+                else if (!fromNativeMoveChore)
                 {
-                    // The already-created input chore can still reach the native append helper
-                    // even though this order callback is skipped. Match it there and suppress it.
+                    // The native first click emits only Chore 17. Other move sources can
+                    // pair with the append event and still need duplicate suppression.
                     expectedMoveChores.Add(new RuntimeExpectedMove(
                         args.TribeId, command, unchecked(currentTick + ExpectedMoveChoreLifetimeTicks)));
                 }
@@ -1531,12 +1547,27 @@ namespace Pathfinding
             {
                 QueueUnitIdentity member = members[i];
                 if (!TryGetLivingUnit(member, out GameUnit* unit) || unit->r_TribeId != state.BoundTribeId) continue;
-                if (traversal?.HasPendingUnit(member.UnitId, member.GlobalId) == true ||
-                    (unit->r_AI_LastIssuedTribeCommand == (ushort)TribeAICommand.MoveHerePosition &&
-                     unit->r_PathPlanStateBitFlags != 0 && unit->r_CurrentPathPlanIndex < unit->r_PathPlanLength))
+                if (traversal?.HasPendingUnit(member.UnitId, member.GlobalId) == true || IsNativeMoveInProgress(in *unit))
                     return true;
             }
             return false;
+        }
+
+        private static bool IsNativeMoveInProgress(in GameUnit unit)
+        {
+            if (unit.r_AI_LastIssuedTribeCommand != (ushort)TribeAICommand.MoveHerePosition) return false;
+            if (unit.r_PathPlanStateBitFlags != 0 && unit.r_CurrentPathPlanIndex < unit.r_PathPlanLength) return true;
+
+            // 1855A0 consumes the last direction before moving to its tile. Only the
+            // live walking states (2 and 4) continue processing that step.
+            if (unit.r_PathPlanStateBitFlags is 2 or 4 &&
+                (unit.r_MovementSubstep < SettledMovementSubstep ||
+                 unit.r_NextTilePositionX2 != unit.r_CurrentTilePositionX ||
+                 unit.r_NextTilePositionY2 != unit.r_CurrentTilePositionY)) return true;
+
+            // The Assassin state machine suspends ordinary stepping until the climb ends.
+            return unit.r_UnitChimp == eChimps.CHIMP_TYPE_ARAB_ASSASIN &&
+                AssassinClimbCancellationPolicy.IsClimbingState(unit.r_AIState);
         }
 
         private bool Dispatch(int tribeId, QueueCommand command)
@@ -1715,13 +1746,13 @@ namespace Pathfinding
             expectedMoveEvents.RemoveAll(signal => signal.TribeId == tribeId);
         }
 
-        private void CancelQueuesForTribeUnits(int tribeId)
+        private void CancelQueuesForTribeUnits(int tribeId, bool groundAttackOnly = false)
         {
             QueueWorkBuffers buffers = RentWorkBuffers();
             try
             {
                 List<QueueUnitIdentity> affected = buffers.Members;
-                CaptureTribeMembers(tribeId, affected);
+                CaptureTribeMembers(tribeId, affected, groundAttackOnly);
                 int removedMembers = 0;
                 int removedCohorts = 0;
                 foreach (QueueUnitIdentity member in affected)
@@ -2228,13 +2259,15 @@ namespace Pathfinding
             return global != 0 ? global : left.CohortId.CompareTo(right.CohortId);
         }
 
-        private static void CaptureTribeMembers(int tribeId, List<QueueUnitIdentity> members)
+        private static void CaptureTribeMembers(int tribeId, List<QueueUnitIdentity> members, bool groundAttackOnly = false)
         {
             Span<GameUnit> units = GameUnitManagerAPI.Instance.GetUnitsAsSpan();
             for (int spanIndex = 0; spanIndex < units.Length; spanIndex++)
             {
                 ref GameUnit unit = ref units[spanIndex];
-                if (!APIShared.UnitAccess.IsReallyAlive(in unit) || unit.r_TribeId != tribeId)
+                if (unit.r_TribeId != tribeId || !(groundAttackOnly
+                    ? NativeGroundAttackAdmission.CanReceive(in unit)
+                    : APIShared.UnitAccess.IsReallyAlive(in unit)))
                     continue;
                 int unitId = spanIndex + 1;
                 members.Add(new QueueUnitIdentity(unitId, unit.r_GlobalId));

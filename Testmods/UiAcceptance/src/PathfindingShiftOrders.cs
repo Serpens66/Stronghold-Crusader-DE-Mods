@@ -26,6 +26,7 @@ namespace UiAcceptance
         private readonly (int X, int Y)[] destinations;
         private readonly List<((int X, int Y) Target, (int X, int Y)[] Starts, bool Vetoed)> issued =
             new List<((int X, int Y), (int X, int Y)[], bool)>();
+        private ((int X, int Y) Target, (int X, int Y)[] Starts)? nativeFirstMove;
         private IDictionary cohorts;
         private bool submitted;
         private object queueRuntime;
@@ -116,17 +117,35 @@ namespace UiAcceptance
 
         private void Observe(TribeIssueOrderMoveHereEventArgs args)
         {
-            if (!submitted || shiftForInsertion || args.Phase != EventHookPhase.Pre ||
+            if (!submitted || shiftForInsertion ||
                 !destinations.Contains((args.TileX, args.TileY)) || ReadTribe(units[0]) != args.TribeId)
                 return;
             bool fromQueue = internalDispatch == null || (bool)internalDispatch.GetValue(queueRuntime);
-            // With an empty queue, Vanilla can start the first Shift movement directly.
-            // Every later movement must come from the queue's execution callback.
-            if (!fromQueue && (issued.Count != 0 || args.SkipOriginalFunction)) return;
-            var starts = units.Select(Tile).ToArray();
-            issued.Add(((args.TileX, args.TileY), starts, args.SkipOriginalFunction));
-            AcceptLog.Info($"PATHFINDING_SHIFT_EXECUTE index={issued.Count} target={issued[issued.Count - 1].Target} " +
-                $"starts={string.Join(", ", starts)} queued={fromQueue} veto={args.SkipOriginalFunction}");
+            var target = (args.TileX, args.TileY);
+            if (fromQueue)
+            {
+                if (args.Phase == EventHookPhase.Pre)
+                    RecordDispatch(target, units.Select(Tile).ToArray(), fromQueue, args.SkipOriginalFunction);
+                return;
+            }
+
+            // Older builds can execute the first click immediately. A native Pre can also
+            // be intercepted to enqueue it; only the corresponding Post proves execution.
+            if (issued.Count != 0) return;
+            if (args.Phase == EventHookPhase.Pre)
+                nativeFirstMove = (target, units.Select(Tile).ToArray());
+            else if (args.Phase == EventHookPhase.Post && nativeFirstMove is { } first && first.Target == target)
+            {
+                nativeFirstMove = null;
+                RecordDispatch(target, first.Starts, fromQueue, args.ReturnValue == 0);
+            }
+        }
+
+        private void RecordDispatch((int X, int Y) target, (int X, int Y)[] starts, bool fromQueue, bool vetoed)
+        {
+            issued.Add((target, starts, vetoed));
+            AcceptLog.Info($"PATHFINDING_SHIFT_EXECUTE index={issued.Count} target={target} " +
+                $"starts={string.Join(", ", starts)} queued={fromQueue} veto={vetoed}");
         }
 
         private void ObserveUnit(UnitMoveHereEventArgs args)
@@ -173,6 +192,7 @@ namespace UiAcceptance
                 foreach (int id in units)
                     if (UnitAccess.TryGetById(id, out GameUnit* unit, out _) && UnitAccess.IsReallyAlive(unit))
                         AcceptLog.Info($"PATHFINDING_SHIFT_PENDING_UNIT id={id} tile=({unit->r_CurrentTilePositionX},{unit->r_CurrentTilePositionY}) " +
+                            $"next=({unit->r_NextTilePositionX2},{unit->r_NextTilePositionY2}) ai={unit->r_AIState} " +
                             $"target=({unit->r_TargetTilePositionX},{unit->r_TargetTilePositionY}) path={unit->r_CurrentPathPlanIndex}/{unit->r_PathPlanLength}/{unit->r_PathPlanStateBitFlags} " +
                             $"action={unit->r_AI_LastIssuedTribeCommand} substep={unit->r_MovementSubstep}");
             }

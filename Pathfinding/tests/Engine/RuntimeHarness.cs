@@ -29,9 +29,12 @@ namespace EngineHarness
             CHIMP_TYPE_TUNNELER = 5, CHIMP_TYPE_ARCHER = 22, CHIMP_TYPE_SPEARMAN = 24, CHIMP_TYPE_PIKEMAN = 25,
             CHIMP_TYPE_MACEMAN = 26, CHIMP_TYPE_SWORDSMAN = 27, CHIMP_TYPE_ENGINEER = 30, CHIMP_TYPE_MONK = 37,
             CHIMP_TYPE_ARAB_SLAVE = 71, CHIMP_TYPE_ARAB_SWORDSMAN = 75, CHIMP_TYPE_BEDOUIN_EUNUCH = 80,
-            CHIMP_TYPE_BEDOUIN_SAPPER = 84, CHIMP_TYPE_BEDOUIN_DEMOLISHER = 85;
+            CHIMP_TYPE_BEDOUIN_SAPPER = 84, CHIMP_TYPE_BEDOUIN_DEMOLISHER = 85,
+            CHIMP_TYPE_XBOWMAN = 0x17, CHIMP_TYPE_ARCHER_debug = 0x26, CHIMP_TYPE_ARAB_BOW = 0x46,
+            CHIMP_TYPE_ARAB_SLINGER = 0x48, CHIMP_TYPE_ARAB_GRENADIER = 0x4C,
+            CHIMP_TYPE_BEDOUIN_AMBUSHER = 0x51, CHIMP_TYPE_BEDOUIN_SKIRMISHER = 0x52;
     }
-    internal enum TribeAICommand { Move, AttackUnit=4, AttackBuilding=5, DigMoatTileId = 6, Unknown7 = 7 }
+    internal enum TribeAICommand { Move, AttackUnit=4, AttackTilePosition=5, DigMoatTileId = 6, Unknown7 = 7, AttackBuilding=9 }
     internal enum EventHookPhase { Pre, Post }
     internal class UnitMoveHereEventArgs
     {
@@ -66,7 +69,7 @@ namespace EngineHarness
         public int r_IsKilledByProjectile;
         public int r_CurrentSpeed;
         public ushort N000000D8, N000000DB;
-        public ushort r_InterestingTodo1, N00000573;
+        public ushort r_InterestingTodo1, N00000573, r_IsMannedByEngineer;
         public byte N000001F6_3;
     }
     internal struct GameCursorManager { public uint r_HoverOverBuildingId,r_HoverOverUnitId,r_HoverOverBuildingTileId,r_MouseTileId2,r_HoveringOverWall,r_MouseTileId,r_MouseTileX,r_MouseTileY; }
@@ -177,6 +180,8 @@ namespace EngineHarness
         // native gate and scoped decisions run in FriendlyMoatMovement.Tests.
         private IntPtr manualAdmissionSlot;
         private sealed class DryAdmissionBoundary { internal bool CommonEntered; internal IntPtr NativeState; internal int Tribe,X,Y,Player; internal HashSet<int> AssassinClimbers; }
+        private sealed class WetLadderRoute { internal PlanScope Prefix; internal int Component; }
+        private static bool MatchesWetLadderChoice(GameUnit* unit, WetLadderRoute ladder) => true;
         private DryAdmissionBoundary manualAdmission;
         private bool RequiresManualMemberDispatch(int tribe,int x,int y)=>false;
         private bool CanRestoreManualAdmission(IntPtr state)=>state==IntPtr.Zero;
@@ -885,6 +890,32 @@ namespace EngineHarness
                 weightedMoatRoutePlanner.GetMoatRelationship(1, 1013) == CompletedMoatRelationship.Friendly,
                 "the cache also works when an enemy reads the moat first after reset");
             weightedMoatRoutePlanner.ResetClassifications();
+            Check(TryProbeFastCursorRoute(1, 1017, 1010, RouteSurfaceClass.Any, out RouteProbeSummary cold, allowWetWitness: true) &&
+                cold.ReachedWithMoat && cold.RouteDistance == 7,
+                "the first cursor query certifies the short allied-moat route");
+            Check(!TryProbeShortManualMoatRoute(2, unit, 10, 10),
+                "the short witness does not authorize an enemy moat");
+            FastRoutePool cursorPool = GetFastRouting(true).Pool;
+            for (int target = 8011; target <= 8013; target++)
+                using (cursorPool.Acquire(new FastFieldKey(1, target, true))) { }
+            long twoCursorFields = 2L * MapWidth * MapWidth * 9;
+            Check(cursorPool.BufferBytes == twoCursorFields,
+                "ordinary cursor lookups keep the original two-field capacity even across three targets");
+            int ladderCursorBudget = 1;
+            Check(!TryProbeManualMoatLadderCursorRoute(1, unit, 10, 10, ref ladderCursorBudget) && ladderCursorBudget == 0,
+                "the ladder entrance cursor debits the assigned reverse-field slice");
+            using (FastFieldLease directDry = fastCursorRouting.Pool.Acquire(new FastFieldKey(1, 8011, true)))
+            using (FastFieldLease directWet = fastCursorRouting.Pool.Acquire(new FastFieldKey(1, 8011, false)))
+                Check(directDry != null && directWet != null, "both normal cursor fields remain available during a ladder proof");
+            using (FastFieldLease ladder = fastCursorRouting.Pool.Acquire(new FastFieldKey(1, 8010, false)))
+                Check(ladder.Field.Work == 1, "normal cursor fields do not evict pending ladder entrance work");
+            Check(cursorPool.BufferBytes == twoCursorFields / 2 * 3, "only the composed ladder lookup enables the reserved field");
+            ladderCursorBudget = 1000;
+            Check(TryProbeManualMoatLadderCursorRoute(1, unit, 10, 10, ref ladderCursorBudget) && ladderCursorBudget < 1000,
+                "a later ladder entrance cursor query resumes the pending friendly field");
+            ladderCursorBudget = 3;
+            Check(TryProbeManualMoatLadderCursorRoute(1, unit, 10, 10, ref ladderCursorBudget) && ladderCursorBudget == 2,
+                "a warm ladder entrance cursor field uses only one budget unit for the lookup");
             enemyTiles.Clear();
             enemyPlayerId = 0;
             fastSimulationRouting = null;
@@ -892,7 +923,12 @@ namespace EngineHarness
 
             var warm = new PlanScope(1, 10, 10) { PlayerId = 1 };
             bool refreshed = false;
-            int budget = 1000;
+            int budget = 1;
+            Check(ClassifyManualMoatRoute(warm, unit, ref budget, ref refreshed) == ManualRegionAdmission.Reachable &&
+                warm.QualifiedRoute.Route.DirectionCount == 7 && warm.QualifiedRoute.Summary.MoatEdges > 0,
+                "manual movement can publish a verified short route when the shared reverse field is cold");
+            refreshed = false;
+            budget = 1000;
             Check(ClassifyManualMoatRoute(warm, unit, ref budget, ref refreshed) == ManualRegionAdmission.Reachable &&
                 warm.QualifiedRoute.Route.DirectionCount == 7, "manual moat fixture caches the straight route");
 

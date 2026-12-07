@@ -30,17 +30,25 @@ string EnumSource(string name)
     return "public enum " + name + " : " + Enum.GetUnderlyingType(type).FullName + " {" + fields + "}";
 }
 string enums = "using System; namespace SHCDESE.Interop {" + EnumSource("eGoods") + EnumSource("eChimps") + "}"
-    + "namespace SHCDESE.Interop.Enums {" + EnumSource("TribePatrolMode") + EnumSource("TribeMoveType") + "}";
+    + "namespace SHCDESE.Interop.Enums {" + EnumSource("TribePatrolMode") + EnumSource("TribeMoveType") + EnumSource("TribeAICommand") + "}";
 var queueTree = Parse(Read("Pathfinding/src/CommandQueue/ExtendedShiftCommandQueueRuntime.cs"));
 string[] names = { "HandleMoveChore", "HandleTargetOrderChore", "ShouldMarkOutgoingMultiplayerOrder", "OnMoveOrderCore",
-    "AppendMovementWaypointCore", "TryEnqueueSynchronizedCommand", "CancelQueueForPatrol", "MaintainMultiplayerQueue" };
+    "AppendMovementWaypointCore", "TryEnqueueSynchronizedCommand", "CancelQueueForPatrol", "MaintainMultiplayerQueue",
+    "DefersMoveOrder", "IsSinglePlayerShiftMove", "IsNativeMoveInProgress" };
 string members = string.Join("\n", queueTree.DescendantNodes().OfType<MethodDeclarationSyntax>()
     .Where(m => names.Contains(m.Identifier.Text)).Select(m => m.ToFullString()));
 string queueDoubles = """
 using System; using System.Collections.Generic; using System.Runtime.InteropServices;
 using SHCDESE.Interop.Enums;
 namespace SHCDESE.EventAPI { public enum EventHookPhase { Pre,Post } }
-namespace SHCDESE.Interop { public struct GameTribe {} }
+namespace SHCDESE.Interop {
+ public struct GameTribe {}
+ public struct GameUnit {
+  public ushort r_AI_LastIssuedTribeCommand,r_AIState,r_PathPlanStateBitFlags,r_CurrentPathPlanIndex,r_PathPlanLength,r_MovementSubstep;
+  public ushort r_NextTilePositionX2,r_NextTilePositionY2,r_CurrentTilePositionX,r_CurrentTilePositionY;
+  public eChimps r_UnitChimp;
+ }
+}
 namespace SHCDESE.EventAPI.Tribes {
  public class TribeIssueOrderMoveHereEventArgs {
   public SHCDESE.EventAPI.EventHookPhase Phase=SHCDESE.EventAPI.EventHookPhase.Pre;
@@ -52,19 +60,22 @@ namespace Shared { internal static class MissionEvents { internal static bool Cl
  public static class DebugLogHelper { public static bool DiagnosticsEnabled => true;  public static void LogErrorLimited(object l,string p,string m){} } }
 namespace Pathfinding.UnitCommands {
  static class UnitCommandPathAPI { public static bool FormationDispatchActive; }
+ static class FormationMoveSupport { public static string Source; }
  static class SimulationAgreement {public static int Faults;public static void ReportFault(string reason)=>Faults++;}
  enum QueueCommandKind { Move }
  class QueueCommand { public QueueCommand(QueueCommandKind k,int x,int y,int mode){} }
  class RuntimeExpectedMove { public int TribeId;public RuntimeExpectedMove(int t,QueueCommand c,int expires){TribeId=t;} }
- unsafe class QueueFixture {
+ unsafe partial class QueueFixture {
   __MEMBERS__
+  const string NativeMoveChoreSource = "vanilla-chore-17";
+  const ushort SettledMovementSubstep = 8;
   bool installed=true,internalDispatch=false,multiplayerSynchronizationReady=true,multiplayerMarkerFailureLogged;
   bool MultiplayerQueueAdmitted=true;
   bool IsMultiplayerReady=>multiplayerSynchronizationReady;
   bool FeatureEnabled=true,Multiplayer,Shift=true,Ai,Selected=true;int currentTick,ExpectedMoveChoreLifetimeTicks=2;
   object log;IntPtr choreModePointer,choreTribeIdPointer,choreCommandOrTileXPointer,choreMoveTypePointer,chorePatrolModePointer;
   List<RuntimeExpectedMove> expectedMoveChores=new(),expectedMoveEvents=new();HashSet<int> observedAttacks=new();
-  Dictionary<int,int> queued=new(); int OriginalCalls,LastMarker,AppendCalls; (int,int,ushort,ushort,int,short) Appended;
+  Dictionary<int,int> queued=new(); int OriginalCalls,LastMarker,AppendCalls,DuplicateSignalChecks; (int,int,ushort,ushort,int,short) Appended;
   Action<IntPtr,int,ushort,ushort,int,short> originalSharedAppend;
   Action originalSharedTarget;
   bool IsRealMultiplayer()=>Multiplayer;bool IsShiftPressed()=>Shift;bool IsAiOwnedAliveTribe(int id)=>Ai;
@@ -73,7 +84,7 @@ namespace Pathfinding.UnitCommands {
   bool TryApplyQueuedCommand(int id,SHCDESE.Interop.GameTribe* t,QueueCommand c){queued[id]=queued.GetValueOrDefault(id)+1;return true;}
   void CancelQueuesForTribeUnits(int id)=>queued.Remove(id);
   bool HasQueuedUnitInTribe(int id)=>queued.ContainsKey(id);
-  bool TryConsumeExpectedMoveSignal(List<RuntimeExpectedMove> s,int id,QueueCommand c)=>false;
+  bool TryConsumeExpectedMoveSignal(List<RuntimeExpectedMove> s,int id,QueueCommand c){DuplicateSignalChecks++;return false;}
   void RecordQueueFull(int id,QueueCommand c)=>throw new Exception("Unexpected queue full");
   bool ShouldLogUnexpectedOnce(string s)=>true;
   void LogMultiplayerMarkerFailure(string s,Exception e)=>throw new Exception(s,e);
@@ -157,18 +168,98 @@ namespace Pathfinding.UnitCommands {
  }
 }
 """;
+const string singlePlayerFirstShift = """
+using System;
+using System.Collections.Generic;
+using SHCDESE.EventAPI.Tribes;
+using SHCDESE.Interop;
+using SHCDESE.Interop.Enums;
+
+namespace Pathfinding.UnitCommands;
+
+unsafe partial class QueueFixture
+{
+    public static void RunSinglePlayerFirstShift()
+    {
+        foreach (bool shift in new[] { false, true })
+        {
+            FormationMoveSupport.Source = NativeMoveChoreSource;
+            var first = new TribeIssueOrderMoveHereEventArgs { IsPatrolPath = (short)TribePatrolMode.PatrolOnce };
+            var fixture = new QueueFixture { Shift = shift };
+            Check(fixture.DefersMoveOrder(first), "The recorded first Shift waypoint must defer route admission");
+            fixture.OnMoveOrderCore(first);
+            Check(first.SkipOriginalFunction && fixture.queued.GetValueOrDefault(7) == 1,
+                "The first native Shift waypoint must be consumed after key-up as well as while held");
+            Check(fixture.DuplicateSignalChecks == 0 && fixture.expectedMoveChores.Count == 0,
+                "Chore 17 must not consume or create a paired append signal");
+
+            fixture.AppendMovementWaypointCore(IntPtr.Zero, 7, 10, 20, 2, (short)TribePatrolMode.PatrolOnce);
+            Check(fixture.queued.GetValueOrDefault(7) == 2, "A second click on the same tile is a separate waypoint");
+
+            var ordinary = new TribeIssueOrderMoveHereEventArgs();
+            Check(!fixture.DefersMoveOrder(ordinary), "A later Shift press cannot change the ordinary native move");
+            fixture.OnMoveOrderCore(ordinary);
+            Check(!ordinary.SkipOriginalFunction && fixture.queued.Count == 0, "Ordinary native move still supersedes the queue");
+
+            first = new TribeIssueOrderMoveHereEventArgs { IsPatrolPath = (short)TribePatrolMode.PatrolOnce, IsNewOrder = false };
+            Check(!fixture.DefersMoveOrder(first), "A native continuation must not insert a new waypoint");
+            fixture.OnMoveOrderCore(first);
+            Check(!first.SkipOriginalFunction && fixture.queued.Count == 0, "A native continuation still executes normally");
+
+            FormationMoveSupport.Source = null;
+            ordinary = new TribeIssueOrderMoveHereEventArgs();
+            Check(fixture.DefersMoveOrder(ordinary) == shift, "A direct API order still uses its live Shift input");
+            fixture.OnMoveOrderCore(ordinary);
+            Check(ordinary.SkipOriginalFunction == shift && fixture.queued.GetValueOrDefault(7) == (shift ? 1 : 0),
+                "The direct API insertion must agree with admission");
+        }
+    }
+
+    public static void RunMovementProgress()
+    {
+        var unit = new GameUnit
+        {
+            r_AI_LastIssuedTribeCommand = (ushort)TribeAICommand.MoveHerePosition,
+            r_UnitChimp = eChimps.CHIMP_TYPE_ARAB_ASSASIN,
+            r_PathPlanStateBitFlags = 2, r_CurrentPathPlanIndex = 2, r_PathPlanLength = 2,
+            r_CurrentTilePositionX = 328, r_CurrentTilePositionY = 161,
+            r_NextTilePositionX2 = 329, r_NextTilePositionY2 = 161
+        };
+        Check(IsNativeMoveInProgress(in unit), "A consumed final direction can still be one physical tile away");
+        unit.r_NextTilePositionX2 = 328;
+        Check(IsNativeMoveInProgress(in unit), "A final step waiting for its transition is still active");
+        unit.r_MovementSubstep = 8;
+        unit.r_PathPlanStateBitFlags = 0;
+        foreach (ushort climb in new ushort[] { 126, 127, 128, 129 })
+        {
+            unit.r_AIState = climb;
+            Check(IsNativeMoveInProgress(in unit), "A native Assassin climb can suspend ordinary route stepping");
+        }
+        unit.r_AIState = 101;
+        Check(!IsNativeMoveInProgress(in unit), "A finished climb does not hold the next waypoint");
+        unit.r_PathPlanStateBitFlags = 5;
+        unit.r_NextTilePositionX2 = 329;
+        Check(!IsNativeMoveInProgress(in unit), "A terminal route with no steps remaining does not block the suffix");
+        unit.r_PathPlanStateBitFlags = 4;
+        unit.r_CurrentPathPlanIndex = 1;
+        Check(IsNativeMoveInProgress(in unit), "Ordinary remaining route steps still hold the queue");
+        unit.r_AI_LastIssuedTribeCommand = (ushort)TribeAICommand.AttackUnit;
+        Check(!IsNativeMoveInProgress(in unit), "An unrelated attack does not masquerade as the move waypoint");
+    }
+}
+""";
 string queueUsings = "using SHCDESE.Interop;using SHCDESE.EventAPI;using SHCDESE.EventAPI.Tribes;";
-Run("Patrol", new[] { enums, Read("Pathfinding/src/UnitCommands/Movement/QueueNativeContract.cs"),
-    queueUsings + queueDoubles.Replace("__MEMBERS__", members) }, "Pathfinding.UnitCommands.QueueFixture");
-
-if (!baseline)
-    Run("MultiplayerQueue", new[] { enums, Read("Pathfinding/src/UnitCommands/Movement/QueueNativeContract.cs"),
-        queueUsings + queueDoubles.Replace("__MEMBERS__", members) }, "Pathfinding.UnitCommands.QueueFixture", "RunAgreement");
-
+string[] queueSources = { enums, Read("Pathfinding/src/UnitCommands/Movement/QueueNativeContract.cs"),
+    Read("Pathfinding/src/Assassins/AssassinClimbCancellationPolicy.cs"), queueUsings + queueDoubles.Replace("__MEMBERS__", members) };
+Run("Patrol", queueSources, "Pathfinding.UnitCommands.QueueFixture");
 
 if (!baseline)
 {
-    // The Waterboy initialization fixture stays with BugfixesAndQoL.
+    Run("MultiplayerQueue", queueSources, "Pathfinding.UnitCommands.QueueFixture", "RunAgreement");
+    Run("SinglePlayerFirstShift", queueSources.Append(singlePlayerFirstShift),
+        "Pathfinding.UnitCommands.QueueFixture", "RunSinglePlayerFirstShift");
+    Run("ShiftMovementProgress", queueSources.Append(singlePlayerFirstShift),
+        "Pathfinding.UnitCommands.QueueFixture", "RunMovementProgress");
 }
 
 void Run(string name, IEnumerable<string> sources, string typeName, string methodName = "Run")

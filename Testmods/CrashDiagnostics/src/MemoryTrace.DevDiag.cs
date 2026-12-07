@@ -163,6 +163,8 @@ namespace CrashDiagnostics
         private void UpdateMemoryMission(MissionLifecycleNotification notification)
         {
             var context = notification.Context;
+            Volatile.Write(ref memoryMultiplayerClient,
+                notification.Kind == MissionLifecycleKind.Start && context.Mode.IsRealMultiplayer && context.IsHost == false ? 1 : 0);
             if (notification.Kind == MissionLifecycleKind.Start || notification.Kind == MissionLifecycleKind.End)
                 Volatile.Write(ref memoryTick, -1);
             Volatile.Write(ref memoryMission, context.SessionId.ToString(CultureInfo.InvariantCulture) +
@@ -177,6 +179,8 @@ namespace CrashDiagnostics
             ObserveAllocationProfiler(now);
             if (now < memoryDue) return;
             memoryDue = now + Stopwatch.Frequency * 5;
+            long used;
+            int collections;
             try
             {
                 file.Position = (++memorySlot * MemoryRecordWidth);
@@ -187,10 +191,12 @@ namespace CrashDiagnostics
                     Log("MEMORY_MISSION " + mission);
                     reportedMemoryMission = mission;
                 }
+                used = Profiler.GetMonoUsedSizeLong();
+                collections = GC.CollectionCount(0);
                 string values = string.Format(CultureInfo.InvariantCulture, "{0:o},{1},{2},{3},{4},{5},{6},{7},{8},{9}",
-                    DateTime.UtcNow, Profiler.GetMonoUsedSizeLong(), Profiler.GetMonoHeapSizeLong(),
+                    DateTime.UtcNow, used, Profiler.GetMonoHeapSizeLong(),
                     Profiler.GetTotalAllocatedMemoryLong(), Profiler.GetTotalReservedMemoryLong(),
-                    GC.CollectionCount(0), GC.MaxGeneration >= 1 ? GC.CollectionCount(1) : 0,
+                    collections, GC.MaxGeneration >= 1 ? GC.CollectionCount(1) : 0,
                     GC.MaxGeneration >= 2 ? GC.CollectionCount(2) : 0,
                     -1,
                     mission);
@@ -206,7 +212,9 @@ namespace CrashDiagnostics
                 memoryTrace = null;
                 ReportMemoryFailure("memory trace", error);
                 DisposeMemoryFile(file, false);
+                return;
             }
+            UpdateMemoryChat(now, used, collections);
         }
 
         private static string CaptureMemoryOwners()
@@ -309,6 +317,7 @@ namespace CrashDiagnostics
             try
             {
                 Log("MEMORY_MANAGED_SHUTDOWN");
+                Volatile.Write(ref memoryMultiplayerClient, 0);
                 memoryDue = 0;
                 allocationProfilerDue = 0;
                 SampleMemoryTrace();

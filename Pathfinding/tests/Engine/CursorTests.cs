@@ -132,6 +132,32 @@ namespace EngineHarness
                 "UnitAttack mode preserves the native group query on unclaimed commands");
             Console.WriteLine("PASS: mixed UnitAttack filter, score-1 position conversion and mode selection assembled from production.");
 
+            Instruction[] wallCandidates = DecodeCommands(0x1206E4, "3935BE82FA050F8430140000488B442440",
+                (asm, original) => EmitManualWallAttackCandidates(asm, original, callback));
+            Check(wallCandidates.Any(i => i.Mnemonic == Mnemonic.Mov && i.Op0Register == Register.R8D && i.Op1Register == Register.R14D) &&
+                wallCandidates.Any(i => i.Mnemonic == Mnemonic.Mov && i.MemoryBase == Register.RSP && i.MemoryDisplacement64 == 0x12C &&
+                    i.Op1Register == Register.EAX) &&
+                wallCandidates.Any(i => i.IsIPRelativeMemoryOperand && i.IPRelativeMemoryAddress == library + 0x60C89A8) &&
+                wallCandidates.Any(i => i.IsJccShortOrNear && i.NearBranchTarget == library + 0x121B20),
+                "the wall adapter passes the original tile, preserves the first native pair gate and binds its decision to the stack frame");
+            ulong skipWall = library + 0x120BC6;
+            Instruction[] wall = DecodeCommands(0x120AAE, "4D6347FC4585C00F840B0100004B0FBF9442A4E2AA03",
+                (asm, original) => EmitManualWallAttackChoice(asm, original, callback, skipWall));
+            Check(wall.Any(i => i.Mnemonic == Mnemonic.Cmp && i.MemoryBase == Register.RSP && i.MemoryDisplacement64 == 0x5C) &&
+                wall.Any(i => i.Mnemonic == Mnemonic.Cmp && i.MemoryBase == Register.R15 && i.Op1Register == Register.R14D) &&
+                wall.Count(i => i.IsJccShortOrNear && i.NearBranchTarget == skipWall) == 2,
+                "both a mismatched exact tile and a missing native approach bypass melee publication");
+            Check(wall.Any(i => i.Mnemonic == Mnemonic.Lea && i.Op0Register == Register.R15 &&
+                    i.MemoryBase == Register.RSP && i.MemoryDisplacement64 == 0x154),
+                "the approved wet member receives its own exact pair in the current stack frame");
+            Instruction[] nextWall = DecodeCommands(0x120BC6, "488BAC24D0000000488B442440448BAC24E8000000",
+                (asm, original) => EmitWetWallAttackNextMember(asm, original));
+            Check(nextWall.Any(i => i.Mnemonic == Mnemonic.Lea && i.Op0Register == Register.RAX &&
+                    i.MemoryBase == Register.RSP && i.MemoryDisplacement64 == 0x90) &&
+                nextWall.Any(i => i.Mnemonic == Mnemonic.Mov && i.Op0Register == Register.R15 && i.MemoryBase == Register.RAX),
+                "the wet pair preserves the native candidate stream for the next member");
+            RunWallAttackCandidateContract();
+
             Instruction[] DecodeCommands(int site, string bytes, Action<Assembler, Instruction[]> emit)
             {
                 var original = Decode(Decoder.Create(64, new ByteArrayCodeReader(Convert.FromHexString(bytes))),
@@ -156,6 +182,28 @@ namespace EngineHarness
                 }
                 return instructions.ToArray();
             }
+        }
+
+        private static void RunWallAttackCandidateContract()
+        {
+            byte[] buffer = new byte[PathManagerFloodResultTileOffset + VanillaAttackFloodResultCapacity * PathManagerFloodResultStride];
+            fixed (byte* manager = buffer)
+            {
+                const int target = 80118;
+                WriteBuildingApproachCandidate(manager, 0, new BuildingApproachCandidate(80114, 80113, 1));
+                WriteBuildingApproachCandidate(manager, 1, new BuildingApproachCandidate(80684, 80685, 2));
+                WriteBuildingApproachCandidate(manager, 2, new BuildingApproachCandidate(80117, target, 4));
+                WriteBuildingApproachCandidate(manager, 3, new BuildingApproachCandidate(80686, target, 6));
+                byte[] original = (byte[])buffer.Clone();
+                KeepExactWallAttackCandidates(manager, target - 3);
+                Check(buffer.SequenceEqual(original), "no exact candidate preserves the native first pair for special units");
+                KeepExactWallAttackCandidates(manager, target);
+                BuildingApproachCandidate[] kept = CaptureBuildingApproachCandidates((IntPtr)manager);
+                Check(kept.Length == 2 && kept[0].ApproachTileId == 80117 && kept[0].FootprintTileId == target && kept[0].Score == 4 &&
+                    kept[1].ApproachTileId == 80686 && kept[1].FootprintTileId == target && kept[1].Score == 6,
+                    "two native accepted exact contacts preserve order and scores and cannot spill into a neighbour");
+            }
+            Console.WriteLine("PASS: manual wall-attack adapters preserve exact target identity and special native branches.");
         }
 
         private void FillSelectionTests()

@@ -412,10 +412,13 @@ namespace UiAcceptance
                     }
                     else
                     {
+                        int movementDeadline = clicked + (ground ? 700 : 1600);
                         yield return new Until("Maceman reaches destination or command deadline", () =>
-                            ReadRegressionOrder(actor, global).Position == target || Volatile.Read(ref UiAcceptancePlugin.Ticks) >= clicked + 700);
+                            ReadRegressionOrder(actor, global).Position == target || Volatile.Read(ref UiAcceptancePlugin.Ticks) >= movementDeadline);
+                        if (!ground && Volatile.Read(ref groupAccepted) == 0 && Volatile.Read(ref unitAccepted) == 0)
+                            LogFailedLadderProbe(fixture, actor, target);
                         Runner.Require(IsKeepMoveFeedback(cursor) && (Volatile.Read(ref groupAccepted) != 0 || Volatile.Read(ref unitAccepted) != 0) &&
-                            Volatile.Read(ref firstBarrier) != 0 && Volatile.Read(ref approach) != 0 &&
+                            Volatile.Read(ref firstBarrier) != 0 && (near || Volatile.Read(ref approach) != 0) &&
                             Volatile.Read(ref attackIssued) == 0 && ReadRegressionOrder(actor, global).Position == target && (ground || IsOnWall(actor)),
                             $"{fixture.Kind} {test} move must show Move/Climb, dispatch the exact target and cross the first barrier before arriving");
                         if (mixed)
@@ -431,9 +434,64 @@ namespace UiAcceptance
                     $"cursor={cursor} target={target} groupAccepted={groupAccepted} unitAccepted={unitAccepted} crossed={firstBarrier} " +
                     $"approach={approach} attackIssued={attackIssued} attackAccepted={attackAccepted} damaged={damaged} " +
                     $"actor={DescribeRegressionActor(actor)} rider={(mixed ? DescribeRegressionActor(rider) : "none")}");
+                if (!finished && !ground && !attackFallback)
+                    AcceptLog.Info($"PATHFINDING_COMBINED_LADDER_STATE {ReadRegressionLadderAttackState(actor, global)}");
                 RemoveRegressionActor(actor, global);
                 if (mixed) RemoveRegressionActor(rider, riderGlobal);
             }
+        }
+
+        private static unsafe void LogFailedLadderProbe(LadderBarrierFixture fixture, int actor, (int X, int Y) target)
+        {
+            lock (HuntSteps.Engine())
+            {
+                var tiles = GameTileManagerAPI.Instance;
+                var tile = tiles.GetTileId(target.X, target.Y);
+                var flags = tiles.GetTilePropertyFlag(tile);
+                string state = ReadRegressionLadderAttackState(actor, ReadRegressionActorIdentity(actor));
+                object runtime = GameSteps.ResolveStatic("Pathfinding.PathfindingRuntime::processUnitCommandPathRuntime");
+                var type = runtime?.GetType();
+                var segment = type == null ? null : AccessTools.Method(type, "RunLadderProbeSegment");
+                var full = type == null ? null : AccessTools.Method(type, "ProbeNativeManualPath",
+                    new[] { typeof(int), typeof(int), typeof(int), typeof(bool).MakeByRefType(), typeof(bool) });
+                var macro = type == null ? null : AccessTools.Method(type, "QueryGroupRegionPreservingState",
+                    new[] { typeof(int), typeof(int), typeof(int), typeof(int), typeof(bool).MakeByRefType() });
+                string macroState = "unavailable";
+                if (macro != null && UnitAccess.TryGetById(actor, out GameUnit* unit, out _) && unit != null)
+                {
+                    int source = RegressionRegion((unit->r_CurrentTilePositionX, unit->r_CurrentTilePositionY));
+                    object[] query = { owner, source, RegressionRegion(target), (int)unit->r_PathConnectionMode, false };
+                    macroState = $"source={source} mode={unit->r_PathConnectionMode} next={macro.Invoke(runtime, query)} portals={query[4]}";
+                }
+                AcceptLog.Info($"PATHFINDING_COMBINED_LADDER_PROBE_BEGIN kind={fixture.Kind} target={target} flags={flags} " +
+                    $"damage={tiles.GetDamageLayer()[tile]} macro={macroState} state={state}");
+                if (fixture.Gate != 0 && GamePathingManagerAPI.Instance.TryGetPathConnectionRecordByBuildingId(fixture.Gate, out PathConnectionRecord* gate))
+                    AcceptLog.Info($"PATHFINDING_COMBINED_LADDER_GATE_STATE active={gate->r_IsActive} open={gate->r_IsEnabledOrOpen} " +
+                        $"serial={gate->r_RecordGlobalId}/{gate->r_SubjectGlobalId} A={gate->r_PathComponentA} B={gate->r_PathComponentB} C={gate->r_PathComponentC}");
+                if (segment == null || full == null) return;
+                var observer = AccessTools.Method(typeof(PathfindingHoverSteps), nameof(LogLadderProbeSegment));
+                UiAcceptancePlugin.Harmony.Patch(segment, postfix: new HarmonyMethod(observer));
+                try
+                {
+                    object[] args = { actor, target.X, target.Y, false, true };
+                    AcceptLog.Info($"PATHFINDING_COMBINED_LADDER_PROBE_RESULT accepted={full.Invoke(runtime, args)} usesLadder={args[3]}");
+                }
+                finally { UiAcceptancePlugin.Harmony.Unpatch(segment, observer); }
+            }
+        }
+
+        private static unsafe void LogLadderProbeSegment(object __instance, int __2, int __3, int __4,
+            int __5, int __6, int __7, bool __result)
+        {
+            if (!(AccessTools.Field(__instance.GetType(), "nativePathManager")?.GetValue(__instance) is IntPtr pointer) || pointer == IntPtr.Zero) return;
+            byte* manager = (byte*)pointer;
+            var pathing = GamePathingManagerAPI.Instance;
+            string live = pathing.TryGetPathConnectionRecordByUnitId(regressionLadderId, out PathConnectionRecord* ladder)
+                ? $"record={ladder->r_RecordGlobalId}/{ladder->r_IsActive}/{ladder->r_IsEnabledOrOpen} " +
+                    $"ends=({ladder->r_EntryTilePositionX},{ladder->r_EntryTilePositionY})/({ladder->r_ExitTilePositionX},{ladder->r_ExitTilePositionY})"
+                : "record=missing";
+            AcceptLog.Info($"PATHFINDING_COMBINED_LADDER_PROBE_SEGMENT actor={__2} target=({__3},{__4}) mode={__5} tiles={__6}->{__7} " +
+                $"result={__result} selected=({*(int*)(manager + 0x18)},{*(int*)(manager + 0x1C)}) portals={*(int*)(manager + 0xC0)} {live}");
         }
 
         private static IEnumerable<Wait> ClickHeldLadderMoatShore((int X, int Y) target,

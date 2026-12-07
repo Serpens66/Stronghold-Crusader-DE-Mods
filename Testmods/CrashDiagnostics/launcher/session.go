@@ -17,7 +17,7 @@ import (
 )
 
 const (
-	diagnosticVersion  = "0.1.6"
+	diagnosticVersion  = "0.1.8"
 	diagnosticProtocol = "1"
 	requestFile        = "CrashDiagnostics.Request.txt"
 	monoAllocationFile = "CrashDiagnostics.Allocations.bin"

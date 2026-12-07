@@ -43,6 +43,8 @@ namespace Pathfinding.Engine
             internal long Use;
         }
         private readonly int width, height, capacity;
+        private readonly int initialCapacity;
+        private int activeCapacity;
         private readonly Func<FastFieldKey, MoatSearchEdge> edges;
         private readonly List<Entry> entries = new List<Entry>();
         private long use;
@@ -50,7 +52,7 @@ namespace Pathfinding.Engine
         private readonly Func<Func<FastFieldKey>, MoatSearchEdge, IFastRouteField> factory;
         internal int PendingGroupCapacity => Math.Max(1, (capacity - 2) / 2);
         internal FastRoutePool(int width, int height, long budget, Func<FastFieldKey, MoatSearchEdge> edges,
-            Func<Func<FastFieldKey>, MoatSearchEdge, IFastRouteField> factory = null, long fieldBytes = 0)
+            Func<Func<FastFieldKey>, MoatSearchEdge, IFastRouteField> factory = null, long fieldBytes = 0, int reservedFields = 0)
         {
             if (width <= 0 || height <= 0 || (long)width * height > int.MaxValue)
                 throw new ArgumentOutOfRangeException(nameof(width));
@@ -59,14 +61,17 @@ namespace Pathfinding.Engine
             this.factory = factory ?? ((key, edge) => new FastRouteField(width, height, edge));
             capacity = (int)Math.Min(int.MaxValue, budget / this.fieldBytes);
             if (capacity < 1) throw new ArgumentOutOfRangeException(nameof(budget));
+            if (reservedFields < 0 || reservedFields >= capacity) throw new ArgumentOutOfRangeException(nameof(reservedFields));
+            activeCapacity = initialCapacity = capacity - reservedFields;
         }
         internal long BufferBytes => (long)entries.Count * fieldBytes;
         internal long Builds { get; private set; }
         internal long Hits { get; private set; }
         internal long Invalidations { get; private set; }
 
-        internal FastFieldLease Acquire(FastFieldKey key)
+        internal FastFieldLease Acquire(FastFieldKey key, bool enableReservedFields = false)
         {
+            if (enableReservedFields) activeCapacity = capacity;
             Entry oldest = null;
             foreach (Entry entry in entries)
             {
@@ -74,7 +79,7 @@ namespace Pathfinding.Engine
                 { Hits++; entry.Use = ++use; return new FastFieldLease(this, entry); }
                 if (entry.Pins == 0 && (oldest == null || entry.Use < oldest.Use)) oldest = entry;
             }
-            if (entries.Count < capacity)
+            if (entries.Count < activeCapacity)
             {
                 oldest = new Entry();
                 // The delegate closes over its pooled entry, not a previous request key.
@@ -126,7 +131,7 @@ namespace Pathfinding.Engine
                 if (entry.Pins != 0) throw new InvalidOperationException("Owned Fast field cleared.");
                 entry.Field.Cancel();
             }
-            entries.Clear(); use = 0;
+            entries.Clear(); use = 0; activeCapacity = initialCapacity;
         }
     }
 }

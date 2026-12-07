@@ -192,6 +192,7 @@ namespace Pathfinding.UnitCommands
             if (args.Phase == EventHookPhase.Pre)
                 {
                     BeginDirectFillCommand(args);
+                    BeginWetWallAttack(args);
                     RemoveTrackedAttacksForTribe(args.TribeId, "new-target-command");
                     RemoveTrackedPathfindingsForTribe(args.TribeId, "new-target-command");
                     if (IsAttackCommand(args.AICommand))
@@ -279,7 +280,10 @@ namespace Pathfinding.UnitCommands
             finally
             {
                 if (args.Phase == EventHookPhase.Post)
+                {
                     EndDirectFillCommand(args);
+                    EndWetWallAttack(args);
+                }
                 if (args.Phase == EventHookPhase.Post && IsAttackCommand(args.AICommand))
                 {
                     AttackCommandScope scope = activeAttackCommand;

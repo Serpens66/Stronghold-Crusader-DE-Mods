@@ -101,7 +101,7 @@ if (!File.Exists(apiSharedPath))
 string[] runtimeSourceNames =
 {
     "AssassinSelectionAdapters.cs", "FortificationMovePriority.cs", "ManualBuildingAttackDispatch.cs", "ManualBuildingAttackApproach.cs",
-    "ManualUnitAttackDispatch.cs",
+    "ManualUnitAttackDispatch.cs", "ManualWallAttackDispatch.cs", "ManualWallAttackApproach.cs", "NativeGroundAttackAdmission.cs",
     "CursorConnectivity.cs", "CursorRegionGraph.cs", "DirectMoatCommandScopes.cs", "ForbiddenMoveTargets.cs",
     "AnchorRouting.cs", "MovementSurfaces.cs", "RouteReplanWatch.cs", "FireEscape.cs", "SoldierTribeMoves.cs", "MovementCaseSave.cs", "AnchorEdgeMemo.cs", "PlagueDamageModel.cs", "GroundFailureProofs.cs", "MoatFailureProofs.cs", "FastIntegration.cs", "DigWorkFallback.cs", "IFastRouteField.cs", "FastRouteField.cs", "BuildingCursorSearch.cs", "FastCommandQueue.cs", "FastRoutePool.cs", "FastTraversalCache.cs",
     "FastMoatRouting.cs", "FastMovementScheduler.cs", "FastGroupDistribution.cs", "FillWeightedRoutes.cs",
@@ -132,6 +132,7 @@ var methods = new HashSet<string>(new[] {
     "TryAllowDigWorkRegionPair", "TryAllowDigWorkRegionSearch",
     "EmitSelectionCallAdapter", "EmitFortificationChoice", "EmitSaveCommandChoiceRegisters", "EmitRestoreCommandChoiceRegisters",
     "EmitManualUnitAttackFilter", "EmitManualUnitAttackChoice", "EmitManualUnitAttackMode",
+    "EmitManualWallAttackCandidates", "EmitManualWallAttackChoice", "EmitWetWallAttackNextMember", "KeepExactWallAttackCandidates",
     "EmitLeaveCommandChoiceFrame", "EmitManualBuildingAttackChoice", "EmitManualBuildingAttackMode", "EmitManualBuildingAttackNextMember",
     "LogDetailedInfo",
     "EnsureMoveCommandGroupSummary",
@@ -168,7 +169,7 @@ var types = new HashSet<string>(new[] {
 var properties = new HashSet<string>(new[] { "CurrentOptions", "ExtensionsEnabled", "RequiredOnlyMode" });
 var constants = new HashSet<string>(new[] {
     "ForbiddenGroundCursorResult", "preferredKeepCursorWitness", "priorityFortificationWitness",
-    "NativeBuildingAttackPairFrameOffset", "CommandChoiceFrameSize",
+    "NativeBuildingAttackPairFrameOffset", "CommandChoiceFrameSize", "WallOrderExactFrameOffset", "WetWallPairFrameOffset",
     "buildingFallbackWorkBuffers", "DetailedDiagnosticsEnabled", "assassinExactPublicationLogged",
     "movementSurfaceBuildingWhitelist", "movementSurfaceBuildingTypes", "movementSurfaceBuildingTypeCount",
     "VanillaUnreachableCandidateScore", "buildingCandidateFields", "BuildingContextBlockingTileFlagMask", "VanillaAttackFloodResultCapacity", "PathManagerFloodGenerationOffset", "PathManagerFloodDepthOffset", "PathManagerFloodQueueHeadOffset", "PathManagerFloodQueueTailOffset", "PathManagerFloodResultTileOffset", "PathManagerFloodResultStride", "BuildingCandidateApproachTileOffset", "BuildingCandidateFootprintTileOffset", "BuildingCandidateScoreOffset",
@@ -306,6 +307,7 @@ var compilation = CSharpCompilation.Create("Assembly-CSharp", new[] {
     CSharpSyntaxTree.ParseText(RuntimeSource("BuildingCursorSearch.cs")),
     CSharpSyntaxTree.ParseText(RuntimeSource("BuildingCursorPreview.cs")),
     CSharpSyntaxTree.ParseText(RuntimeSource("FastCommandQueue.cs")),
+    CSharpSyntaxTree.ParseText(RuntimeSource("NativeGroundAttackAdmission.cs").Replace("using SHCDESE.Interop;", "")),
     CSharpSyntaxTree.ParseText(RuntimeSource("FastRoutePool.cs")),
     CSharpSyntaxTree.ParseText(RuntimeSource("FastTraversalCache.cs")),
     CSharpSyntaxTree.ParseText(RuntimeSource("FastMoatRouting.cs").Replace("using SHCDESE.API;", "").Replace("using SHCDESE.Interop;", "")),

@@ -1,11 +1,15 @@
 using CrusaderDE;
+using HarmonyLib;
 using R3;
 using SHCDESE.API;
 using SHCDESE.EventAPI;
 using SHCDESE.EventAPI.Projectiles;
+using SHCDESE.EventAPI.Units;
 using SHCDESE.Interop;
 using SHCDESE.Interop.Enums;
+using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 
 namespace UiAcceptance
@@ -99,6 +103,7 @@ namespace UiAcceptance
         private static IEnumerable<Wait> RegressionHudGroundAttack(Step step)
         {
             bool shift = step.Arg(0, "") == "shift";
+            bool prefilled = step.Arg(1, "") == "prefilled";
             var start = (X: west - 8, Y: wallCenter.Y - 4);
             var meleeStart = (X: start.X, Y: start.Y + 1);
             var target = (X: start.X + 4, Y: start.Y);
@@ -111,20 +116,71 @@ namespace UiAcceptance
             {
                 foreach (Wait wait in SelectRegressionPair("capable-first", archer, maceman)) yield return wait;
                 int tribe = RegressionTribe(archer);
+                (int X, int Y) oldWaypoint = default;
+                if (prefilled)
+                {
+                    int component = RegressionRegion(start);
+                    var remote = Enumerable.Range(18, 12)
+                        .SelectMany(distance => Enumerable.Range(-4, 9).Select(y => (X: start.X - distance, Y: start.Y + y)))
+                        .FirstOrDefault(tile => IsFreeGround(tile.X, tile.Y) && RegressionRegion(tile) == component);
+                    oldWaypoint = Enumerable.Range(3, 5).Select(y => (X: start.X, Y: start.Y + y))
+                        .FirstOrDefault(tile => IsFreeGround(tile.X, tile.Y) && RegressionRegion(tile) == component);
+                    Runner.Require(remote != default && oldWaypoint != default, "prefilled HUD fixture needs remote and local dry targets");
+                    QueueHudGroundWaypoints(tribe, remote, oldWaypoint);
+                    yield return new Until("both actors start the long Move with the old waypoint still pending", () =>
+                    {
+                        lock (HuntSteps.Engine())
+                        {
+                            var melee = ReadRegressionOrder(maceman, macemanGlobal);
+                            return HudGroundPendingWaypoints(archer, archerGlobal) == 1 &&
+                                HudGroundPendingWaypoints(maceman, macemanGlobal) == 1 &&
+                                melee.AIOrder == (int)TribeAICommand.MoveHerePosition && melee.Target.X < start.X - 10 &&
+                                melee.Position != melee.Target;
+                        }
+                    });
+                }
                 var previous = ReadRegressionOrder(maceman, macemanGlobal);
+                var orderAtAttack = previous;
                 bool moved = false, attacked = false, fired = false;
+                bool sawAttackPre = false, keptMeleeOrder = false;
+                bool macemanMoved = false, archerMoved = false;
+                (int Archer, int Maceman) queuesBeforeAttack = (-1, -1);
+                (int Archer, int Maceman) queuesAtAttack = (-1, -1);
                 using (TribeR3EventHooks.OnTribeIssueOrderMoveHere.Observable.Subscribe(args =>
                 {
-                    if (args.Phase == EventHookPhase.Pre && args.TribeId == tribe) moved = true;
+                    if (args.Phase == EventHookPhase.Pre && args.TribeId == tribe &&
+                        (!prefilled || (args.TileX, args.TileY) == target)) moved = true;
                 }))
                 using (TribeR3EventHooks.OnTribeIssueOrderWithTarget.Observable.Subscribe(args =>
                 {
-                    if (args.Phase == EventHookPhase.Post && args.TribeId == tribe && args.AICommand == TribeAICommand.AttackTilePosition &&
-                        (args.TargetValue1, args.TargetValue2) == target && args.ReturnValue == 1) attacked = true;
+                    if (args.TribeId != tribe || args.AICommand != TribeAICommand.AttackTilePosition ||
+                        (args.TargetValue1, args.TargetValue2) != target) return;
+                    if (prefilled && args.Phase == EventHookPhase.Pre)
+                    {
+                        orderAtAttack = ReadRegressionOrder(maceman, macemanGlobal);
+                        queuesBeforeAttack = (HudGroundPendingWaypoints(archer, archerGlobal),
+                            HudGroundPendingWaypoints(maceman, macemanGlobal));
+                        sawAttackPre = true;
+                    }
+                    if (args.Phase != EventHookPhase.Post || args.ReturnValue != 1) return;
+                    if (prefilled)
+                    {
+                        queuesAtAttack = (HudGroundPendingWaypoints(archer, archerGlobal),
+                            HudGroundPendingWaypoints(maceman, macemanGlobal));
+                        keptMeleeOrder = sawAttackPre && ReadRegressionOrder(maceman, macemanGlobal) == orderAtAttack;
+                    }
+                    attacked = true;
                 }))
                 using (ProjectileR3EventHooks.OnProjectileSpawn.Observable.Subscribe(args =>
                 {
-                    if (args.Phase == EventHookPhase.Post && args.SourceUnitId == archer && args.ReturnValue > 0) fired = true;
+                    if (attacked && args.Phase == EventHookPhase.Post && args.SourceUnitId == archer && args.ReturnValue > 0) fired = true;
+                }))
+                using (UnitR3EventHooks.OnUnitMoveHere.Observable.Subscribe(args =>
+                {
+                    if (!prefilled || args.Phase != EventHookPhase.Post || args.ReturnValue != 1 ||
+                        (args.TileX, args.TileY) != oldWaypoint) return;
+                    if (args.UnitId == maceman) macemanMoved = true;
+                    if (args.UnitId == archer) archerMoved = true;
                 }))
                 {
                     MainViewModel.Instance.ButtonUnitAttackHereCommand.Execute(null);
@@ -137,14 +193,69 @@ namespace UiAcceptance
                     var current = ReadRegressionOrder(maceman, macemanGlobal);
                     AcceptLog.Info($"PATHFINDING_REGRESSION_HUD_GROUND shift={shift} target={target} cursor={cursor} attack={attacked} fired={fired} " +
                         $"move={moved} macemanBefore={previous} macemanAfter={current} mode={AttackHereSteps.ReadModes()}");
-                    Runner.Require(cursor == (0x6B, 0x20, 9, 0) && !moved && current == previous && AttackHereSteps.ReadModes() == (1, 1),
+                    Runner.Require(cursor == (0x6B, 0x20, 9, 0) && !moved && AttackHereSteps.ReadModes() == (1, 1) &&
+                        (prefilled ? keptMeleeOrder : current == previous),
                         "HUD ground Attack ordered movement or changed the Maceman that cannot attack the ground");
+                    if (prefilled)
+                    {
+                        Runner.Require(queuesBeforeAttack == (1, 1) && queuesAtAttack == (0, 1),
+                            $"HUD ground attack must retire only the Archer's old waypoint, observed={queuesBeforeAttack}->{queuesAtAttack}");
+                        yield return new Until("the excluded Maceman executes the previous queued waypoint",
+                            () => macemanMoved && ReadRegressionOrder(maceman, macemanGlobal).Position == oldWaypoint &&
+                                HudGroundPendingWaypoints(maceman, macemanGlobal) == 0);
+                        Runner.Require(!archerMoved && HudGroundPendingWaypoints(archer, archerGlobal) == 0,
+                            "the Archer received the superseded waypoint after shooting");
+                        AcceptLog.Info($"PATHFINDING_REGRESSION_HUD_PREFILLED shift={shift} queuesBefore={queuesBeforeAttack} queuesAfter={queuesAtAttack} " +
+                            $"waypoint={oldWaypoint} macemanArrived={macemanMoved} archerMoved={archerMoved}");
+                    }
                 }
             }
             finally
             {
                 RemoveRegressionActor(archer, archerGlobal);
                 RemoveRegressionActor(maceman, macemanGlobal);
+            }
+        }
+
+        private static void QueueHudGroundWaypoints(int tribe, (int X, int Y) first, (int X, int Y) last)
+        {
+            lock (HuntSteps.Engine())
+            {
+                var director = EditorDirector.instance;
+                Runner.Require(director != null, "HUD waypoint setup needs the native input context");
+                bool shift = director.shiftPressed;
+                try
+                {
+                    director.shiftPressed = true;
+                    Runner.Require(GameTribeManagerAPI.Instance.IssueMoveHereCommand(tribe, first.X, first.Y,
+                        tribeMoveType: TribeMoveType.DefaultInSync), "the long first waypoint was refused");
+                    Runner.Require(GameTribeManagerAPI.Instance.IssueMoveHereCommand(tribe, last.X, last.Y,
+                        tribeMoveType: TribeMoveType.DefaultInSync), "the previous waypoint was refused");
+                }
+                finally { director.shiftPressed = shift; }
+            }
+        }
+
+        private static int HudGroundPendingWaypoints(int id, uint global)
+        {
+            lock (HuntSteps.Engine())
+            {
+                object queue = GameSteps.ResolveStatic("Pathfinding.PathfindingRuntime::processExtendedShiftCommandQueueRuntime");
+                Runner.Require(queue != null, "HUD prefilled test needs the live extended Shift queue");
+                var cohorts = AccessTools.Field(queue.GetType(), "cohorts")?.GetValue(queue) as IDictionary;
+                Runner.Require(cohorts != null, "extended Shift cohorts are unavailable to the test");
+                foreach (object cohort in cohorts.Values)
+                {
+                    var type = cohort.GetType();
+                    foreach (object member in (IEnumerable)AccessTools.Property(type, "Members").GetValue(cohort))
+                    {
+                        var identity = member.GetType();
+                        if ((int)AccessTools.Property(identity, "UnitId").GetValue(member) == id &&
+                            (uint)AccessTools.Property(identity, "GlobalId").GetValue(member) == global)
+                            return (int)AccessTools.Property(type, "PendingCount").GetValue(cohort);
+                    }
+                }
+                return 0;
             }
         }
 

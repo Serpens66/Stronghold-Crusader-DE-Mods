@@ -141,7 +141,7 @@ namespace Pathfinding.UnitCommands
                     inherited.TargetY != frame.Args.TileY))
                     inherited = null;
                 PlanScope admitted = FindManualMoatPlan(unitId, frame.Args.TileX, frame.Args.TileY);
-                bool useAdmittedRoute = admitted != null && GetReusableQualifiedRoute(admitted, unit) != null;
+                bool useAdmittedRoute = GetReusableQualifiedRoute(admitted?.WetLadder?.Prefix ?? admitted, unit) != null;
                 if (useAdmittedRoute) inherited = admitted;
                 frame.InheritedPlan = inherited;
                 frame.Plan = CopyMovementPlan(inherited, unitId, frame.Args.TileX, frame.Args.TileY);
@@ -178,7 +178,10 @@ namespace Pathfinding.UnitCommands
             result.MoatWorkSearch = source.MoatWorkSearch;
             result.MoatWorkTargetTileId = source.MoatWorkTargetTileId;
             if (source.TargetX == targetX && source.TargetY == targetY)
+            {
                 result.QualifiedRoute = source.QualifiedRoute;
+                result.WetLadder = source.WetLadder;
+            }
             return result;
         }
 

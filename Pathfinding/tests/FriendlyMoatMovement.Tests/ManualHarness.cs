@@ -102,7 +102,14 @@ namespace CommandFixture
             internal void InvalidateFastMoatDirections()=>DirectionInvalidations++;
             internal void LogAndResetFastMoatMetrics()=>Resets++;
             internal ManualRegionAdmission MoatVerdict;
-            internal ManualRegionAdmission ClassifyManualMoatRoute(PlanScope plan, GameUnit* unit, ref int remaining, ref bool refreshed) => MoatVerdict;
+            internal Func<int, int, bool> WetPrefix = null;
+            internal Func<int, int, bool> CursorWetPrefix = null;
+            internal bool TryProbeShortManualMoatRoute(int player, GameUnit* unit, int x, int y) => WetPrefix?.Invoke(x, y) == true;
+            internal bool TryProbeManualMoatLadderCursorRoute(int player, GameUnit* unit, int x, int y, ref int remaining) =>
+                remaining > 0 && --remaining >= 0 && CursorWetPrefix?.Invoke(x, y) == true;
+            internal bool TryPrepareShortManualMoatRoute(PlanScope plan, GameUnit* unit) => WetPrefix?.Invoke(plan.TargetX, plan.TargetY) == true;
+            internal ManualRegionAdmission ClassifyManualMoatRoute(PlanScope plan, GameUnit* unit, ref int remaining, ref bool refreshed) =>
+                WetPrefix == null ? MoatVerdict : WetPrefix(plan.TargetX, plan.TargetY) ? ManualRegionAdmission.Reachable : ManualRegionAdmission.Excluded;
         }
         private MoveCommandScope activeMoveCommand;
         private AttackCommandScope activeAttackCommand;
@@ -122,13 +129,14 @@ namespace CommandFixture
         private sealed class AttackApproachDiagnosticScope {}
         private sealed class BuildingApproachPerformanceScope {}
         private sealed class BuildingConsumerPerformanceScope {}
-        private sealed class PlanScope
+        internal sealed class PlanScope
         {
             internal PlanScope() {}
-            internal PlanScope(int id,int x,int y) {}
-            internal int PlayerId;
+            internal PlanScope(int id,int x,int y) { TargetX=x; TargetY=y; }
+            internal int PlayerId, TargetX, TargetY, RouteStartX, RouteStartY;
             internal uint UnitGlobalId;
-            internal bool IdentityBound;
+            internal bool IdentityBound, ExactRouteEndpoints;
+            internal WetLadderRoute WetLadder;
         }
         private sealed class UnitMoveFrame {internal bool Stale;}
         private UnitMoveFrame GetCurrentUnitMoveFrame(){if(unitMoveFrame?.Stale==true)unitMoveFrame=null;return unitMoveFrame;}

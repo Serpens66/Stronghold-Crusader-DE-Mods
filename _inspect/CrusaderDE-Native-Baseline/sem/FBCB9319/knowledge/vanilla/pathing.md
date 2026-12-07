@@ -360,6 +360,10 @@ All confirmed static from complete handler bodies ([MTA](../MOAT_TRAVERSAL_ALL_U
 - BugfixesAndQoL: gate policy, Assassin climb/descent/captured-gate protection, formation fallback, member lookup, rally terrain fix -> [mods/pathing.md#bugfixesandqol](../mods/pathing.md#bugfixesandqol).
 - Testmods (EnemyGatePathfindingTest, EnemyBridgePathTest, TrappedUnitRescueTest, PlayerControlRelayTest, PerfProbe, AssassinAttackControlTest, MoatMove) -> [mods/pathing.md#testmods](../mods/pathing.md#testmods).
 
+## Portal transitions from a completed-moat approach
+
+The completed-moat branch of `0x196280` uses `0xE7C40`'s returned dry component for both the macro query and portal selection if it differs from the target component. The actual current/Next2 tile still starts the builder. `0xDF720` uses the real Current tile to rank ladders and can fall back to the far side of a gate. `0x19AB10` compares the slot's live serial before progressing and replans to the stored final target after completing the climb. [confirmed, static] ([Portal table](../PORTAL_TABLE.md#portal-selection-and-climb-continuation-2026-12-07))
+
 ## Sources
 
 - [ASSASSIN_ATTACK_CONTROL_TEST.md](../ASSASSIN_ATTACK_CONTROL_TEST.md) (AAC): mod test record; Vanilla facts on `0x16CD70`, state 107 damage, `0x122800` retarget.
