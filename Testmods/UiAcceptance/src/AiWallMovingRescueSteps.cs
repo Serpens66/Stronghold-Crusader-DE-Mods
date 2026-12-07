@@ -64,7 +64,7 @@ namespace UiAcceptance
                 catch (System.Exception error) { Volatile.Write(ref failure, error.Message); }
             }
 
-            private void CheckMovingResult()
+            private void CheckMovingResult(int? observationTick = null)
             {
                 var tiles = GameTileManagerAPI.Instance;
                 int goal = tiles.GetTileId(GoalX, GoalY);
@@ -78,7 +78,7 @@ namespace UiAcceptance
                     $"the actor did not settle at its original target: current={unit->r_CurrentPositionTileId} goal={goal} " +
                     $"next={unit->r_NextPositionTileId2} flags={unit->r_PathPlanStateBitFlags} substep={unit->r_MovementSubstep} " +
                     $"target=({unit->r_TargetTilePositionX2},{unit->r_TargetTilePositionY2})");
-                Volatile.Write(ref result, $"wallTick={WallTick} rescueTick={relocationTick} reissueTick={reissueTick} settledTick={EndTick} " +
+                Volatile.Write(ref result, $"wallTick={WallTick} rescueTick={relocationTick} reissueTick={reissueTick} settledTick={observationTick ?? EndTick} " +
                     $"player={Owner} frame={Frame} source={Tile} originalNext={originalNext} substep={originalSubstep} " +
                     $"unit={unitId}/{globalId} tribe={tribeId}/{tribeGlobal} hp={health} goal=({GoalX},{GoalY}) " +
                     $"relocated=({movedX},{movedY}) sourceCount=0 destinationCount=1 postHeight={postHeight} rescues=1 reissues=1");

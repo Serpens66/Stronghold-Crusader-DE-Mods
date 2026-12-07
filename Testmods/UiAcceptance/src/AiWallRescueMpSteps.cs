@@ -20,6 +20,7 @@ namespace UiAcceptance
         private static readonly AiWallRescueProbe IsolatedWallRescue = new AiWallRescueProbe(true);
         private static readonly AiWallRescueProbe IsolatedWallControl = new AiWallRescueProbe(true, rescueEnabled: false);
         private static readonly AiWallRescueProbe MovingWallRescue = new AiWallRescueProbe(true, moving: true);
+        private static readonly AiWallRescueProbe ParkedWallRescue = new AiWallRescueProbe(true, moving: true, parkedSave: true);
 
         private static void RegisterAiWallRescueMp()
         {
@@ -33,6 +34,9 @@ namespace UiAcceptance
             Runner.Register("AiWallRescue.ObserveVanillaControl", _ => ObserveAiWallRescue(IsolatedWallControl));
             Runner.Register("AiWallRescue.ArmMoving", _ => ArmAiWallRescue(MovingWallRescue));
             Runner.Register("AiWallRescue.ObserveMoving", _ => ObserveAiWallRescue(MovingWallRescue));
+            Runner.Register("AiWallRescue.ArmParkedSave", _ => ArmAiWallRescue(ParkedWallRescue));
+            Runner.Register("AiWallRescue.ExpectParkedSave", _ => ExpectParkedSave());
+            Runner.Register("AiWallRescue.ExpectParkedReload", _ => ObserveAiWallRescue(ParkedWallRescue));
         }
 
         private static void ReadAiWallRescueClientSetting()
@@ -76,7 +80,7 @@ namespace UiAcceptance
             private const BindingFlags PrivateInstance = BindingFlags.Instance | BindingFlags.NonPublic;
             private readonly int Frame, SpawnTick, WallTick, EndTick;
             private readonly string Registration;
-            private readonly bool rescueEnabled, moving;
+            private readonly bool rescueEnabled, moving, parkedSave;
             private UnitRelocationPolicyRegistration relocation;
             private object feature, runtime;
             private MethodInfo snapshotUnit, ownsWallPre;
@@ -88,17 +92,18 @@ namespace UiAcceptance
             private ushort aiState, targetX, targetY;
             private string failure, result;
 
-            internal AiWallRescueProbe(bool isolated, bool rescueEnabled = true, bool moving = false)
+            internal AiWallRescueProbe(bool isolated, bool rescueEnabled = true, bool moving = false, bool parkedSave = false)
             {
                 Isolated = isolated;
                 this.rescueEnabled = rescueEnabled;
                 this.moving = moving;
+                this.parkedSave = parkedSave;
                 // Stock Wolf run 056 and isolated DoNothing run 072 both built this tile naturally.
                 Frame = isolated ? StableFrame : 17;
                 SpawnTick = isolated ? 450 : 1700;
                 WallTick = isolated ? 454 : 1704;
                 EndTick = moving ? 750 : isolated ? 470 : 1720;
-                Registration = moving ? "ai-wall-moving-rescue-mp" :
+                Registration = parkedSave ? "ai-wall-parked-save-mp" : moving ? "ai-wall-moving-rescue-mp" :
                     rescueEnabled ? (isolated ? "ai-wall-rescue-isolated-mp" : "ai-wall-rescue-mp") : "ai-wall-vanilla-control-mp";
             }
 
@@ -138,6 +143,7 @@ namespace UiAcceptance
                     out string worldReason, sources: Sources, enabled: () => Volatile.Read(ref armed) && !Done), worldReason);
                 if (moving) Runner.Require(UnitMoveEvents.TryRegister(UiAcceptancePlugin.Guid, Registration, this,
                     out string moveReason, enabled: () => Volatile.Read(ref armed) && !Done), moveReason);
+                if (parkedSave) ArmParkedSave();
                 Runner.Require(SimulationTickEvents.TryRegister(UiAcceptancePlugin.Guid, Registration, OnTick, out string tickReason), tickReason);
                 relocation.SetEnabled(true);
                 Volatile.Write(ref armed, true);
@@ -149,11 +155,13 @@ namespace UiAcceptance
                 Volatile.Write(ref lastTick, tick);
                 try
                 {
+                    if (parkedSave && ObserveParkedReload(tick)) return;
                     if (tick == SpawnTick) Spawn();
                     if (moving && tick == MoveTick) StartMovement();
                     if (tick > WallTick)
                         Runner.Require(completedWall, "fixture did not reproduce the autonomous wall at tick " + WallTick);
-                    if (tick == EndTick) CheckResult();
+                    if (parkedSave) ObserveParkedSource(tick);
+                    else if (tick == EndTick) CheckResult();
                 }
                 catch (Exception error) { Volatile.Write(ref failure, "tick " + tick + ": " + error.Message); }
             }
@@ -356,6 +364,7 @@ namespace UiAcceptance
             {
                 Volatile.Write(ref armed, false);
                 relocation?.SetEnabled(false);
+                parkedVeto?.Dispose();
                 AcceptLog.Info($"AI_WALL_RESCUE_WINDOW lastTick={Volatile.Read(ref lastTick)} unit={unitId}/{globalId} " +
                     $"nativeWall={nativeWall} completedWall={completedWall} relocationCalls={relocationCalls} failure={Failure ?? "none"}");
                 if (Result != null) AcceptLog.Info("AI_WALL_RESCUE_RESULT " + Result);

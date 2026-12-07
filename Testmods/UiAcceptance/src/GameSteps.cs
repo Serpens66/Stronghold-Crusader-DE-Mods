@@ -34,6 +34,7 @@ namespace UiAcceptance
             Runner.Register("ModSettingsDefaults", ModSettingsDefaults);
             Runner.Register("RandomEvents", RandomEventsSwitch);
             Runner.Register("ExpectModSetting", ExpectModSetting);
+            Runner.Register("WaitModSetting", WaitModSetting);
             Runner.Register("Log", s => Do(() => AcceptLog.Info("NOTE " + string.Join(" ", s.Args))));
             Runner.Register("Describe", s => Do(Describe));
             Runner.Register("DumpSettings", s => Do(() => DumpSettings(s.Arg(0))));
@@ -429,6 +430,15 @@ namespace UiAcceptance
             Runner.Require(string.Equals(Convert.ToString(value, CultureInfo.InvariantCulture), step.Arg(2), StringComparison.OrdinalIgnoreCase),
                 step.Arg(1) + "=" + value + ", expected " + step.Arg(2));
             yield break;
+        }
+
+        private static IEnumerable<Wait> WaitModSetting(Step step)
+        {
+            object model = ResolveStatic(step.Arg(0));
+            string name = step.Arg(1), expected = step.Arg(2);
+            PropertyInfo property = model.GetType().GetProperty(name) ?? throw new StepFailure("no property " + name);
+            yield return new Until(name + "=" + expected, () => string.Equals(
+                Convert.ToString(property.GetValue(model, null), CultureInfo.InvariantCulture), expected, StringComparison.OrdinalIgnoreCase));
         }
 
         // "Namespace.Type::StaticMember.InstanceMember..." (properties or fields, public or not;
