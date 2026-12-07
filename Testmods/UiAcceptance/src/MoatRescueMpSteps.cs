@@ -15,11 +15,27 @@ namespace UiAcceptance
     internal static partial class LobbySteps
     {
         private static MoatRescueProbe moatRescue;
+        private const int SingleCellWidth = 1, CompleteMoatOperation = 2;
+        private delegate long MoatBrush(IntPtr manager, int issuer, int packedTile, int y, int width, int flags, int operation, byte auxiliary);
+
+        private static MoatBrush ResolveMoatBrush()
+        {
+            var owner = typeof(GameTileManagerAPI).Assembly.GetType("SHCDESE.Detours.BulkMapEditorDetours", true);
+            var method = owner.GetMethod("c_game_editor_brush_set_tiletype_hook_impl", BindingFlags.Static | BindingFlags.Public,
+                null, new[] { typeof(IntPtr), typeof(int), typeof(int), typeof(int), typeof(int), typeof(int), typeof(int), typeof(byte) }, null);
+            Runner.Require(method?.ReturnType == typeof(long), "the installed Extender's single-cell brush signature is unavailable");
+            return (MoatBrush)Delegate.CreateDelegate(typeof(MoatBrush), method);
+        }
+
+        private static void CompleteSingleMoat(MoatBrush brush, int player, int tile, int y) =>
+            brush(GameTileManagerAPI.Instance.GetTileManager(), player, tile, y, SingleCellWidth, unchecked((int)TilePropertyFlag.IsMoat),
+                CompleteMoatOperation, 0);
 
         private static void RegisterMoatRescueMp()
         {
             Runner.Register("MoatRescue.Arm", ArmMoatRescue);
             Runner.Register("MoatRescue.Observe", ObserveMoatRescue);
+            RegisterPeasantMoat();
         }
 
         private static IEnumerable<Wait> ArmMoatRescue(Step step)
@@ -46,9 +62,7 @@ namespace UiAcceptance
             // Just north of the qualified AIV wall field and within the same AI keep's moat range.
             private const int X = IsolatedWallX, Y = IsolatedWallY - 1;
             private const int SpawnTick = 120, BrushTick = 124, FinalTick = 400;
-            private const int SingleCellWidth = 1, CompleteMoatOperation = 2;
             private const eChimps Type = eChimps.CHIMP_TYPE_SPEARMAN;
-            private delegate long MoatBrush(IntPtr manager, int issuer, int packedTile, int y, int width, int flags, int operation, byte auxiliary);
             private readonly int player;
             private MoatBrush brush;
             private UnitRelocationPolicyRegistration relocation;
@@ -66,11 +80,7 @@ namespace UiAcceptance
 
             internal void Arm()
             {
-                var owner = typeof(GameTileManagerAPI).Assembly.GetType("SHCDESE.Detours.BulkMapEditorDetours", true);
-                var method = owner.GetMethod("c_game_editor_brush_set_tiletype_hook_impl", BindingFlags.Static | BindingFlags.Public,
-                    null, new[] { typeof(IntPtr), typeof(int), typeof(int), typeof(int), typeof(int), typeof(int), typeof(int), typeof(byte) }, null);
-                Runner.Require(method?.ReturnType == typeof(long), "the installed Extender's single-cell brush signature is unavailable");
-                brush = (MoatBrush)Delegate.CreateDelegate(typeof(MoatBrush), method);
+                brush = ResolveMoatBrush();
                 Runner.Require((WorldMutationEvents.AvailableSources & WorldMutationSource.EditorTileType) != 0,
                     "the native brush observer is unavailable");
                 Runner.Require(WorldMutationEvents.TryRegister(UiAcceptancePlugin.Guid, Registration, this, out string reason,
@@ -91,9 +101,7 @@ namespace UiAcceptance
                     if (tick == SpawnTick) Spawn();
                     if (tick == BrushTick)
                     {
-                        var tiles = GameTileManagerAPI.Instance;
-                        brush(tiles.GetTileManager(), player, source, Y, SingleCellWidth, unchecked((int)TilePropertyFlag.IsMoat),
-                            CompleteMoatOperation, 0);
+                        CompleteSingleMoat(brush, player, source, Y);
                         if (!Done) Runner.Require(completedBrush && calls == 0, "the native brush did not complete before deferred recovery");
                     }
                     if (tick == FinalTick) Settle(tick);

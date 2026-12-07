@@ -377,7 +377,7 @@ namespace UiAcceptance
 
         private static (int X, int Y) HostKeepPosition() => KeepPosition(LocalPausePlayer());
 
-        private static unsafe (int X, int Y) KeepPosition(int player)
+        internal static unsafe (int X, int Y) KeepPosition(int player)
         {
             int keepId = GamePlayerManagerAPI.Instance.GetPlayerKeepId(player);
             if (!BuildingAccess.TryGetById(keepId, out GameBuilding* keep, out var failure))
@@ -389,7 +389,7 @@ namespace UiAcceptance
         private static (int X, int Y)? FindPad((int X, int Y) origin, bool grass, params (int X, int Y)[] reserved) =>
             FindPadMatching(origin, point => !Array.Exists(reserved, other => PadsOverlap(point, other)) && IsClearPad(point, grass));
 
-        private static (int X, int Y)? FindPadMatching((int X, int Y) origin, Func<(int X, int Y), bool> matches)
+        internal static (int X, int Y)? FindPadMatching((int X, int Y) origin, Func<(int X, int Y), bool> matches)
         {
             // Search near the keep first, then widen the search on the loaded map.
             for (int radius = 12; radius <= 180; radius += 3)
@@ -403,7 +403,7 @@ namespace UiAcceptance
             return null;
         }
 
-        private static bool IsClearPad((int X, int Y) point, bool grass)
+        internal static bool IsClearPad((int X, int Y) point, bool grass)
         {
             if (grass) return TerrainMatches(point, dug: false, vacancy: true);
             var tiles = GameTileManagerAPI.Instance;
