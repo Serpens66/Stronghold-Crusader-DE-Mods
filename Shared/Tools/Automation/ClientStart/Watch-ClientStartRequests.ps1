@@ -17,6 +17,8 @@ $logPath = Join-Path $folder 'watcher.log'
 $steamAppId = 3024040
 $gameProcess = 'Stronghold Crusader Definitive Edition'
 $gameExe = Join-Path $gameDirectory ($gameProcess + '.exe')
+$gameLog = Join-Path $gameDirectory 'BepInEx\LogOutput.log'
+Add-Type -Path (Join-Path $folder 'GameProcessHandles.cs')
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 $runLabel = $null
 $launchTime = $null
@@ -59,6 +61,31 @@ function Get-SteamGameState {
     'Unknown'
 }
 
+function Get-GameLogState {
+    try {
+        $stream = [IO.File]::Open($gameLog, 'Open', 'Read', 'Read')
+        $stream.Dispose()
+        'released'
+    } catch [IO.FileNotFoundException] { 'released' }
+    catch [IO.DirectoryNotFoundException] { 'released' }
+    catch [IO.IOException] {
+        if (($_.Exception.GetBaseException().HResult -band 0xffff) -in 32, 33) { 'locked' }
+        else { 'unavailable' }
+    } catch { 'unavailable' }
+}
+
+function Confirm-GameStopped([string]$Outcome, [int]$TimeoutSeconds = 12) {
+    if ($Outcome -cnotin 'CLOSED', 'TERMINATED', 'ALREADY-EXITED') { return $Outcome }
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    do {
+        $steam = Get-SteamGameState
+        $gameLogState = Get-GameLogState
+        if ($steam -ceq 'Stopped' -and $gameLogState -ceq 'released') { return $Outcome }
+        Start-Sleep -Milliseconds 250
+    } while ($clock.Elapsed.TotalSeconds -lt $TimeoutSeconds)
+    "FAILED exit-unconfirmed process=$Outcome steam=$steam log=$gameLogState"
+}
+
 function Invoke-StartRequest([string]$Text) {
     $envelope = [regex]::Match($Text, '^v1 ([A-Za-z0-9-]{1,64}) (\S+)$')
     if (-not $envelope.Success) { Complete-StartRequest 'invalid' 'REFUSED invalid-start-request'; return }
@@ -85,6 +112,11 @@ function Invoke-StartRequest([string]$Text) {
     $steamState = Get-SteamGameState
     if ($steamState -cne 'Stopped') {
         Complete-StartRequest $label ('REFUSED steam-app-' + $steamState.ToLowerInvariant())
+        return
+    }
+    $gameLogState = Get-GameLogState
+    if ($gameLogState -cne 'released') {
+        Complete-StartRequest $label ('REFUSED game-log-' + $gameLogState)
         return
     }
     # Same launch path as the client's modded launcher: Steam starts the final game process.
@@ -142,7 +174,7 @@ function Close-GameProcess([Diagnostics.Process]$Game) {
 }
 
 function Invoke-ExplicitCloseRequest {
-    $outcome = 'ALREADY-EXITED'
+    $outcomes = @()
     $failures = @()
     foreach ($candidate in @(Get-Process -Name $gameProcess -ErrorAction SilentlyContinue)) {
         try {
@@ -153,26 +185,47 @@ function Invoke-ExplicitCloseRequest {
             if ($candidate.HasExited) { continue }
             if (-not $path) { throw 'executable path unavailable' }
             if ($path -ine $gameExe) { continue }
-            $result = Close-GameProcess $candidate
-            if ($result -like 'FAILED *') { throw $result.Substring(7) }
-            if ($result -ceq 'TERMINATED' -or ($result -ceq 'CLOSED' -and $outcome -ceq 'ALREADY-EXITED')) {
-                $outcome = $result
-            }
+            $outcomes += Close-GameProcess $candidate
         } catch {
-            $failure = $_.Exception.Message
-            try { if ($candidate.HasExited) { continue } } catch { }
-            $failures += "PID $($candidate.Id): $failure"
+            try {
+                # MainModule and the managed Process handle may require more rights
+                # than querying and stopping the exact executable through Win32.
+                $outcomes += [Shcde.ClientStart.GameProcessHandles]::StopExact($candidate.Id, $gameExe, 0)
+            } catch { $failures += "PID $($candidate.Id): $($_.Exception.Message)" }
         } finally {
             $candidate.Dispose()
         }
     }
-    if ($failures.Count) { return 'FAILED ' + ($failures -join '; ') }
-    $outcome
+    $gameLogState = Get-GameLogState
+    if ($gameLogState -eq 'locked' -or (Get-SteamGameState) -eq 'Running') {
+        try {
+            # A name lookup alone missed the live run while its log was locked.
+            # Restart Manager supplies possible file owners, never authority to stop them.
+            $resources = @($gameExe, $gameLog | Where-Object { [IO.File]::Exists($_) })
+            foreach ($owner in [Shcde.ClientStart.GameProcessHandles]::FindFileUsers($resources)) {
+                try {
+                    $result = [Shcde.ClientStart.GameProcessHandles]::StopExact($owner.ProcessId, $gameExe, $owner.CreatedFileTime)
+                    Write-WatcherLog "game file user PID $($owner.ProcessId): $result"
+                    $outcomes += $result
+                } catch { $failures += "game file user PID $($owner.ProcessId): $($_.Exception.Message)" }
+            }
+        } catch { $failures += 'game file user discovery: ' + $_.Exception.Message }
+    }
+    $failures += @($outcomes | Where-Object { $_ -like 'FAILED *' })
+    $outcome = if ($outcomes -ccontains 'TERMINATED') { 'TERMINATED' }
+        elseif ($outcomes -ccontains 'CLOSED') { 'CLOSED' } else { 'ALREADY-EXITED' }
+    $confirmed = Confirm-GameStopped $outcome
+    if ($failures.Count) {
+        if ($confirmed -like 'FAILED *') { return $confirmed + ' (' + ($failures -join '; ') + ')' }
+        return 'FAILED ' + ($failures -join '; ')
+    }
+    $confirmed
 }
 
 function Read-WatcherRequest([string]$Path) {
-    try { [IO.File]::ReadAllText($Path, $utf8).Trim() }
-    finally { Remove-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue }
+    $text = [IO.File]::ReadAllText($Path, $utf8).Trim()
+    Remove-Item -LiteralPath $Path -Force
+    $text
 }
 
 function Complete-StopRequest([string]$Request, [string]$Result, [switch]$Explicit) {
@@ -180,7 +233,7 @@ function Complete-StopRequest([string]$Request, [string]$Result, [switch]$Explic
     if ($label -notmatch '^[A-Za-z0-9-]{1,64}$') { $label = 'invalid'; $outcome = 'REFUSED invalid-label' }
     else {
         try {
-            $outcome = if ($Explicit) { Invoke-ExplicitCloseRequest } else { Invoke-StopRequest $label }
+            $outcome = if ($Explicit) { Invoke-ExplicitCloseRequest } else { Confirm-GameStopped (Invoke-StopRequest $label) }
         } catch { $outcome = 'FAILED ' + $_.Exception.Message }
     }
     Write-WatcherFile $Result ($label + ' ' + $outcome)
@@ -191,14 +244,14 @@ $created = $false
 $mutex = New-Object System.Threading.Mutex($true, 'Local\SHCDE.ClientStartWatcher', [ref]$created)
 if (-not $created) { Write-Host 'The client start watcher is already running.'; exit 0 }
 try {
-    Write-WatcherLog ('watcher started; game directory ' + $gameDirectory + '; close this window to stop it')
+    Write-WatcherLog ('watcher v2 started; game directory ' + $gameDirectory + '; close this window to stop it')
     $lastBeat = [DateTime]::MinValue
     while ($true) {
         try {
             if (([DateTime]::UtcNow - $lastBeat).TotalSeconds -ge 5) {
                 $lastBeat = [DateTime]::UtcNow
                 $stamp = $lastBeat.ToString('o', [Globalization.CultureInfo]::InvariantCulture)
-                Write-WatcherFile $steamStatePath ('v1 ' + $stamp + ' ' + (Get-SteamGameState)) -AtomicReplace
+                Write-WatcherFile $steamStatePath ('v2 ' + $stamp + ' ' + (Get-SteamGameState)) -AtomicReplace
                 Write-WatcherFile $alivePath $stamp -AtomicReplace
             }
             Find-LaunchedGame

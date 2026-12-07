@@ -8,7 +8,7 @@ function Install-ClientStartWatcher([string]$ClientRoot) {
     $source = Join-Path $PSScriptRoot 'ClientStart'
     $target = Get-ClientStartFolder $ClientRoot
     [void][IO.Directory]::CreateDirectory($target)
-    foreach ($name in 'Watch-ClientStartRequests.ps1', 'Start-ClientStartWatcher.bat') {
+    foreach ($name in 'GameProcessHandles.cs', 'Watch-ClientStartRequests.ps1', 'Start-ClientStartWatcher.bat') {
         Copy-Item -LiteralPath (Join-Path $source $name) -Destination (Join-Path $target $name) -Force
     }
     $target
@@ -36,7 +36,7 @@ function Get-ClientSteamGameState([string]$ClientRoot) {
     try {
         $heartbeat = [IO.File]::ReadAllText((Join-Path $folder 'watcher.alive'), [Text.Encoding]::UTF8).Trim()
         $raw = [IO.File]::ReadAllText((Join-Path $folder 'watcher.steam-state'), [Text.Encoding]::UTF8).Trim()
-        $state = [regex]::Match($raw, '^v1 (\S+) (Stopped|Running|Unknown)$')
+        $state = [regex]::Match($raw, '^v2 (\S+) (Stopped|Running|Unknown)$')
         if (-not $state.Success) { return [pscustomobject]@{ State = 'Unsupported'; Stamp = $stamp; Fresh = $false } }
         $sample = $state.Groups[1].Value
         if ($sample -ceq $heartbeat -and [DateTime]::TryParseExact($sample, 'o', [Globalization.CultureInfo]::InvariantCulture,
