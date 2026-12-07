@@ -122,11 +122,16 @@ namespace UiAcceptance
             // its next simulation callback, leaving a short lead before the checksum.
             private const int NativeChecksumPeriod = 200, ArrivalSearchStart = 570, LastArrivalChecksum = 1800;
             private const int EarliestChecksumLead = 8, LatestChecksumLead = 3, ArrivalRepairGrace = 140;
+            private const int ArrivalCleanWakeGrace = 2 * NativeChecksumPeriod;
+            // The paired fixtures have reached the native repair fence 16 ticks after
+            // the checksum. RecoveryTick visits 32 worker ledger slots per native tick.
+            private const int ObservedRepairLead = 16, ResumeSlotVisitsPerTick = 32;
             private object arrivalLedgerBefore, queuedWaitingTicket, originalWaitingTicket;
-            private int arrivalQueuedTick, arrivalChecksumTick, arrivalRepairTick, arrivalVetoCount;
+            private int arrivalQueuedTick, arrivalChecksumTick, arrivalRepairTick, arrivalVetoCount, controlledWakeVetoCount;
             private long arrivalGenerationBefore, arrivalLogStart, arrivalLedgerGeneration;
             private string arrivalSchedule;
-            private bool arrivalFrozen, arrivalRebound;
+            private (int Cursor, int Remaining) arrivalDirtyBudget;
+            private bool arrivalFrozen, arrivalRebound, observedNaturalWake;
             internal object PreviousWaitingTicket => Volatile.Read(ref originalWaitingTicket);
             internal long PreviousWaitingSession => originalSession;
 
@@ -142,14 +147,11 @@ namespace UiAcceptance
                     return false;
                 }
                 if (!allowRetry && tick > arrivalRepairTick)
-                {
-                    VerifyRestoredWaiting();
-                    ChangeTerrainAndRelease(tick);
-                }
+                    WaitForControlledArrivalWake(tick);
                 if (allowRetry && tick == wakeTick + FinishOffset)
                 {
                     var slots = (IDictionary)ReadInternal(Ledger(), "slotByUnit");
-                    Runner.Require(!slots.Contains(unitId) && reissueTick > wakeTick && vetoes.Count == arrivalVetoCount,
+                    Runner.Require(!slots.Contains(unitId) && reissueTick > wakeTick && vetoes.Count == controlledWakeVetoCount,
                         "the selected terrain change did not release and complete the repaired arrival shield");
                     RequireArrivalTransfer(arrivalLogStart);
                     CheckMovingResult(tick);
@@ -158,6 +160,36 @@ namespace UiAcceptance
                         $"reissueTick={reissueTick} relocations={relocationCalls} orderReleased=True");
                 }
                 return true;
+            }
+
+            private void WaitForControlledArrivalWake(int tick)
+            {
+                object ledger = Ledger();
+                var budget = ArrivalDirtyBudget(ledger);
+                object entry = ArrivalEntry(ledger);
+                Runner.Require(entry != null && (int)ReadInternal(ledger, "Count") == 1 &&
+                    (int)ReadInternal(ledger, "ReservedCount") == 0 && relocationCalls == 1 && reissueCalls == 0,
+                    "the transferred arrival shield was lost or accepted a move before the controlled geometry change");
+                if (!observedNaturalWake && vetoes.Count > arrivalVetoCount)
+                {
+                    observedNaturalWake = true;
+                    AcceptLog.Info($"OBSERVE run={AcceptLog.RunId} session={session} tick={tick} label=arrival-shield-resync-natural-retry " +
+                        $"repairTick={arrivalRepairTick} carriedDirty={arrivalDirtyBudget.Remaining} {ArrivalWindowState(ledger)}");
+                }
+                if (budget.Remaining != 0 || !TryReadWaiting(ledger))
+                {
+                    if (tick >= arrivalRepairTick + ArrivalCleanWakeGrace)
+                        throw new InvalidOperationException("the restored arrival shield did not settle into a clean waiting state: " +
+                            ArrivalWindowState(ledger));
+                    return;
+                }
+                VerifyRestoredWaiting();
+                controlledWakeVetoCount = vetoes.Count;
+                AcceptLog.Info($"OBSERVE run={AcceptLog.RunId} session={session} tick={tick} label=arrival-shield-resync-wake-baseline " +
+                    $"repairTick={arrivalRepairTick} unit={unitId}/{globalId} carriedDirty={arrivalDirtyBudget.Remaining} " +
+                    $"carriedCursor={arrivalDirtyBudget.Cursor} readyCursor={budget.Cursor} dirty=0 waiting=True " +
+                    $"preControlVetoes={controlledWakeVetoCount - arrivalVetoCount}");
+                ChangeTerrainAndRelease(tick);
             }
 
             private void FindWaitingRepairWindow(int tick)
@@ -169,18 +201,29 @@ namespace UiAcceptance
 
                 int checksum = tick + lead;
                 object ledger = Ledger();
-                if (ParkedSourceReady && (int)ReadInternal(ledger, "dirtyRemaining") == 0 && TryReadWaiting(ledger))
+                object entry = ArrivalEntry(ledger);
+                if (ParkedSourceReady && entry != null && (int)ReadInternal(ledger, "dirtyRemaining") == 0)
                 {
-                    Runner.Require(Digest(ledger) == parkedDigest, "the original arrival-shield receipt changed before queuing repair");
-                    RequireRescueAdmission(feature, true);
-                    queuedWaitingTicket = ReadInternal(ArrivalEntry(ledger), "Ticket");
-                    arrivalLogStart = AcceptLog.Position;
-                    QueueArrivalRepair(session);
-                    arrivalQueuedTick = tick;
-                    arrivalChecksumTick = checksum;
-                    AcceptLog.Info($"OBSERVE run={AcceptLog.RunId} session={session} tick={tick} label=arrival-shield-resync-queued " +
-                        $"checksum={checksum} unit={unitId}/{globalId} digest={parkedDigest} {ArrivalWindowState(ledger)}");
-                    return;
+                    bool waiting = TryReadWaiting(ledger);
+                    if (waiting)
+                        Runner.Require(Digest(ledger) == parkedDigest, "the original arrival-shield receipt changed before queuing repair");
+                    long expectedWaitTick = waiting ? tick : ProjectFinalArrivalRetry(tick, ledger, entry);
+                    if (expectedWaitTick < checksum + ObservedRepairLead)
+                    {
+                        var actor = ReadActor();
+                        Runner.Require(actor->r_PathPlanStateBitFlags == 5 && actor->r_MovementSubstep == 8,
+                            "the original actor lost its native arrival shield before queuing repair");
+                        RequireRescueAdmission(feature, true);
+                        queuedWaitingTicket = ReadInternal(entry, "Ticket");
+                        arrivalLogStart = AcceptLog.Position;
+                        QueueArrivalRepair(session);
+                        arrivalQueuedTick = tick;
+                        arrivalChecksumTick = checksum;
+                        AcceptLog.Info($"OBSERVE run={AcceptLog.RunId} session={session} tick={tick} label=arrival-shield-resync-queued " +
+                            $"checksum={checksum} unit={unitId}/{globalId} expectedWaitTick={expectedWaitTick} sourceDigest={parkedDigest} " +
+                            ArrivalWindowState(ledger));
+                        return;
+                    }
                 }
                 if (lead == LatestChecksumLead)
                 {
@@ -188,6 +231,26 @@ namespace UiAcceptance
                     AcceptLog.Info($"ARRIVAL_RESYNC_WINDOW_MISSED tick={tick} checksum={checksum} {state}");
                     Runner.Require(checksum < LastArrivalChecksum, "no undisturbed waiting arrival shield reached a native checksum window: " + state);
                 }
+            }
+
+            private long ProjectFinalArrivalRetry(int tick, object ledger, object entry)
+            {
+                if (!(bool)ReadInternal(entry, "Parked") || (bool)ReadInternal(entry, "Waiting") ||
+                    (int)ReadInternal(entry, "Retries") != RetryLimit - 1 ||
+                    (int)ReadInternal(ledger, "Count") != 1 || (int)ReadInternal(ledger, "ReservedCount") != 0)
+                    return long.MaxValue;
+
+                // This chooses only when to send the checksum difference. The native
+                // ledger still has to enter Waiting normally before the real repair.
+                int capacity = ((Array)ReadInternal(ledger, "entries")).Length;
+                int slot = (int)((IDictionary)ReadInternal(ledger, "slotByUnit"))[unitId];
+                int cursor = (int)ReadInternal(ledger, "cursor");
+                int nextVisit = (slot + capacity - cursor) % capacity / ResumeSlotVisitsPerTick + 1;
+                int sweep = capacity / ResumeSlotVisitsPerTick;
+                long due = (long)ReadInternal(entry, "Due");
+                long clock = (long)ReadInternal(ReadInternal(feature, "workers"), "clock");
+                long ticksAfterFirstVisit = Math.Max(0, due - clock - nextVisit);
+                return tick + nextVisit + (ticksAfterFirstVisit + sweep - 1) / sweep * sweep;
             }
 
             internal void BeforeArrivalRepair()
@@ -201,13 +264,13 @@ namespace UiAcceptance
                         "repair missed the original waiting arrival shield and native world");
                     arrivalLedgerBefore = Ledger();
                     Runner.Require(TryReadWaiting(arrivalLedgerBefore) && Digest(arrivalLedgerBefore) == parkedDigest &&
-                        (int)ReadInternal(arrivalLedgerBefore, "dirtyRemaining") == 0 &&
                         ReferenceEquals(ReadInternal(ArrivalEntry(arrivalLedgerBefore), "Ticket"), queuedWaitingTicket),
                         $"the queued arrival shield was not still waiting at the native repair fence: " +
                         $"queued={arrivalQueuedTick} checksum={arrivalChecksumTick} tick={arrivalRepairTick} {ArrivalWindowState(arrivalLedgerBefore)}");
                     var slots = (IDictionary)ReadInternal(arrivalLedgerBefore, "slotByUnit");
                     Volatile.Write(ref originalWaitingTicket, queuedWaitingTicket);
                     arrivalSchedule = ArrivalSchedule(arrivalLedgerBefore);
+                    arrivalDirtyBudget = ArrivalDirtyBudget(arrivalLedgerBefore);
                     arrivalLedgerGeneration = (long)ReadInternal(arrivalLedgerBefore, "generation");
                     arrivalVetoCount = vetoes.Count;
                     AcceptLog.Info($"OBSERVE run={AcceptLog.RunId} session={session} tick={arrivalRepairTick} label=arrival-shield-repair-source " +
@@ -231,9 +294,13 @@ namespace UiAcceptance
                 {
                     Runner.Require(arrivalRepairTick != 0, "arrival repair freeze ran without its source observation");
                     ReadFrozenArrivalState(feature, ReadInternal(feature, "workers"));
-                    int count = (int)ReadInternal(Ledger(), "Count");
-                    Runner.Require(count == (UiAcceptancePlugin.Missions.Current.IsHost == true ? 1 : 0),
-                        "the frozen repair did not observe the managed-only client withdrawal");
+                    object ledger = Ledger();
+                    int count = (int)ReadInternal(ledger, "Count");
+                    Runner.Require(count == (UiAcceptancePlugin.Missions.Current.IsHost == true ? 1 : 0) &&
+                        ArrivalDirtyBudget(ledger) == arrivalDirtyBudget,
+                        "the frozen repair changed the dirty budget or missed the managed-only client withdrawal");
+                    AcceptLog.Info($"OBSERVE run={AcceptLog.RunId} session={session} tick={arrivalRepairTick} label=arrival-shield-frozen-budget " +
+                        $"cursor={arrivalDirtyBudget.Cursor} dirty={arrivalDirtyBudget.Remaining}");
                     arrivalFrozen = true;
                 }
                 catch (Exception error) { Volatile.Write(ref failure, "frozen arrival repair: " + error.Message); }
@@ -252,14 +319,19 @@ namespace UiAcceptance
                     object workers = ReadInternal(feature, "workers"), ledger = Ledger();
                     VerifyRestoredWaiting();
                     Runner.Require(!ReferenceEquals(ledger, arrivalLedgerBefore) && arrivalSchedule == ArrivalSchedule(ledger) &&
+                        ArrivalDirtyBudget(ledger) == arrivalDirtyBudget &&
                         (long)ReadInternal(ledger, "generation") == arrivalLedgerGeneration + 1 &&
                         (long)ReadInternal(workers, "world") == generation && (long)ReadInternal(workers, "session") == session &&
                         (int)ReadInternal(workers, "lastNativeTick") == arrivalRepairTick &&
                         vetoes.Count == arrivalVetoCount && relocationCalls == 1 && reissueCalls == 0,
                         "the authoritative waiting state, scheduler or native work changed across repair");
                     RequireRescueAdmission(feature, true);
+                    int slot = (int)((IDictionary)ReadInternal(ledger, "slotByUnit"))[unitId];
+                    int capacity = ((Array)ReadInternal(ledger, "entries")).Length;
+                    bool carriedSweepReachesSlot = (slot + capacity - arrivalDirtyBudget.Cursor) % capacity < arrivalDirtyBudget.Remaining;
                     AcceptLog.Info($"OBSERVE run={AcceptLog.RunId} session={session} tick={arrivalRepairTick} label=arrival-shield-repaired " +
-                        $"unit={unitId}/{globalId} flags=5 newWorld=True ownedDuringRepair=0 digest={parkedDigest} {arrivalSchedule}");
+                        $"unit={unitId}/{globalId} flags=5 newWorld=True ownedDuringRepair=0 digest={parkedDigest} " +
+                        $"carriedSweepReachesSlot={carriedSweepReachesSlot} {arrivalSchedule}");
                     arrivalRebound = true;
                 }
                 catch (Exception error) { Volatile.Write(ref failure, "after arrival repair: " + error.Message); }
@@ -282,6 +354,9 @@ namespace UiAcceptance
                 var slots = (IDictionary)ReadInternal(ledger, "slotByUnit");
                 return slots.Contains(unitId) ? ((Array)ReadInternal(ledger, "entries")).GetValue((int)slots[unitId]) : null;
             }
+
+            private static (int Cursor, int Remaining) ArrivalDirtyBudget(object ledger) =>
+                ((int)ReadInternal(ledger, "cursor"), (int)ReadInternal(ledger, "dirtyRemaining"));
 
             private string ArrivalWindowState(object ledger)
             {
