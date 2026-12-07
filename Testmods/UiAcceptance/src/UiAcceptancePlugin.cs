@@ -23,7 +23,7 @@ namespace UiAcceptance
     [BepInDependency("SerpsMods_Serp", BepInDependency.DependencyFlags.SoftDependency)]
     public sealed class UiAcceptancePlugin : BaseUnityPlugin
     {
-        public const string Guid = "UiAcceptance_Serp", Name = "UiAcceptance", Version = "0.1.28";
+        public const string Guid = "UiAcceptance_Serp", Name = "UiAcceptance", Version = "0.1.30";
         internal static ManualLogSource Log;
         internal static Harmony Harmony;
         internal static IMissionLifecycleCapability Missions;
@@ -59,6 +59,8 @@ namespace UiAcceptance
                     LordVariantSteps.ConfigureStartup(Path.GetDirectoryName(Info.Location));
                 if (scenario.Steps.Exists(step => step.Do == AttackHereSteps.FixtureStep))
                     AttackHereStopQueue.ConfigureStartup();
+                if (scenario.Steps.Exists(step => step.Do == "MoatRescue.ArmResync"))
+                    SHCDESE.API.LowLevel.CrusaderLibrary.Instance.LibraryLoaded += LobbySteps.RegisterMoatResyncAtNativeStartup;
                 Harmony = new Harmony(Guid);
                 Steps.RegisterAll();
                 var api = ApiShared.ForMod(Guid);

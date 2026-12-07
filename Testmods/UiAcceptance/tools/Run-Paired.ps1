@@ -33,7 +33,8 @@ PASS requires all of:
   - each log: exactly one "ACCEPT run=<label> step=SUMMARY ..." line, and it is "SUMMARY PASS ... failed=0 skipped=0";
   - no unexpected MOD_FAILURE line in either log since this run's game start. Successful route-rejection, Coop timeout
     and post-confirmation save probes each expect one specific failure on the affected peer. The raw lines remain in result.json;
-  - no line matching (?i)desync|out of sync in either log from that side's first "run=<label>" line on;
+  - no line matching (?i)desync|out of sync in either log from that side's first "run=<label>" line on,
+    except the exact MakeDesync markers in the dedicated one-repair moat probe;
   - OBSERVE lines for this run ("OBSERVE run=<label> session= tick=<t> label=<l> ..."): per (tick, label) present on both
     sides, the payloads from "label=" on are identical (lines on one side only are not comparable, no failure);
   - settings and saves restored and verified on both PCs (no deferred recovery); plugins and patchers as well,
@@ -2580,7 +2581,25 @@ try {
                 }
             }
             if ($unexpectedModFailures.Count) { $failures.Add("${name}: $($unexpectedModFailures.Count) unexpected MOD_FAILURE line(s)") }
-            if ($found.Desync.Count) { $failures.Add("${name}: $($found.Desync.Count) desync/out-of-sync line(s)") }
+            $unexpectedDesync = $found.Desync
+            if ($scenario.Does -ccontains 'MoatRescue.ArmResync') {
+                $marker = '\[Info\s*:MakeDesync\]\s+\[[0-9:.]+\]\s+MAKE_DESYNC_'
+                $mode = if ($name -eq 'host') { 'observe' } else { 'vanilla' }
+                $started = @($found.Desync | Where-Object { $_ -match ($marker + "RESYNC_STARTED mode=$mode tick=[0-9]+$") })
+                $completed = @($found.Desync | Where-Object { $_ -match ($marker + "RESYNC_COMPLETED mode=$mode tick=[0-9]+ elapsedMs=[0-9]+") })
+                $applied = @($found.Desync | Where-Object { $_ -match ($marker + 'APPLIED session=[0-9]+ mode=vanilla tick=[0-9]+ ') })
+                $expectedApplies = if ($name -eq 'client') { 1 } else { 0 }
+                if ($started.Count -ne 1 -or $completed.Count -ne 1 -or $applied.Count -ne $expectedApplies -or
+                    ($name -eq 'client' -and $completed[0] -notmatch ' restored=True$')) {
+                    $failures.Add("${name}: expected exactly one native repair with the deliberate client checksum change restored")
+                }
+                $expectedMarkers = $started + $completed + $applied + @($found.Desync | Where-Object {
+                    $_ -match ($marker + '(FIRST_TICK session=[0-9]+ tick=[0-9]+ host=(True|False)|ARMED session=[0-9]+ mode=vanilla)$') -or
+                    $_ -match ($marker + 'MARKET_BOUNDARY stage=(start|complete) pendingUnchanged=True activeBefore=[0-9]+ activeAfter=[0-9]+ partialBefore=[0-9]+ writer=[0-9]+ receipt=[0-9]+ pass=True$')
+                })
+                $unexpectedDesync = @($found.Desync | Where-Object { $_ -cnotin $expectedMarkers })
+            }
+            if ($unexpectedDesync.Count) { $failures.Add("${name}: $($unexpectedDesync.Count) unexpected desync/out-of-sync line(s)") }
         }
         $observeCompare = Compare-PairedObserve $findings.host.Observed $findings.client.Observed
         if (@($observeCompare.Mismatches).Count) { $failures.Add("OBSERVE differs between host and client for: " + ((@($observeCompare.Mismatches) | ForEach-Object { $_.Key }) -join ', ')) }

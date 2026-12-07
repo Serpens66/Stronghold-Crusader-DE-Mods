@@ -33,17 +33,18 @@ namespace UiAcceptance
 
         private static void RegisterMoatRescueMp()
         {
-            Runner.Register("MoatRescue.Arm", ArmMoatRescue);
+            Runner.Register("MoatRescue.Arm", _ => ArmMoatRescue(false, false));
+            Runner.Register("MoatRescue.ArmResync", step => ArmMoatRescue(true, step.Arg(0, "") == "transfer"));
             Runner.Register("MoatRescue.Observe", ObserveMoatRescue);
             RegisterPeasantMoat();
             RegisterMillerMoat();
         }
 
-        private static IEnumerable<Wait> ArmMoatRescue(Step step)
+        private static IEnumerable<Wait> ArmMoatRescue(bool testRepair, bool forceTransfer)
         {
             int player = 0;
             yield return new Until("published Cyclades fixture", () => MatchIsolatedWallLobby(out player, out _));
-            moatRescue = new MoatRescueProbe(player);
+            moatRescue = new MoatRescueProbe(player, testRepair, forceTransfer);
             moatRescue.Arm();
         }
 
@@ -55,16 +56,19 @@ namespace UiAcceptance
             probe.Check();
         }
 
-        private sealed unsafe class MoatRescueProbe : IWorldMutationObserver, IWorldMutationInvocation,
+        private sealed unsafe partial class MoatRescueProbe : IWorldMutationObserver, IWorldMutationInvocation,
             IUnitMoveObserver, IUnitMoveInvocation
         {
             private const string Registration = "standing-soldier-moat-mp";
             private const string RescueOwner = "BugfixesAndQoL_Serp";
             // Just north of the qualified AIV wall field and within the same AI keep's moat range.
             private const int X = IsolatedWallX, Y = IsolatedWallY - 1;
-            private const int SpawnTick = 120, BrushTick = 124, FinalTick = 400;
             private const eChimps Type = eChimps.CHIMP_TYPE_SPEARMAN;
             private readonly int player;
+            private readonly bool testRepair;
+            private int SpawnTick => testRepair ? 2001 : 120;
+            private int BrushTick => testRepair ? 2005 : 124;
+            private int FinalTick => testRepair ? 2280 : 400;
             private MoatBrush brush;
             private UnitRelocationPolicyRegistration relocation;
             private string fault;
@@ -73,7 +77,12 @@ namespace UiAcceptance
             private uint global, tribeGlobal, hp;
             private long session, nativeResult;
 
-            internal MoatRescueProbe(int player) { this.player = player; }
+            internal MoatRescueProbe(int player, bool testRepair, bool forceTransfer)
+            {
+                this.player = player;
+                this.testRepair = testRepair;
+                this.forceTransfer = forceTransfer;
+            }
             internal bool Done => Volatile.Read(ref fault) != null || Volatile.Read(ref passed);
             private bool Active => Volatile.Read(ref active) && !Done;
             internal void Check() => Runner.Require(Volatile.Read(ref passed), Volatile.Read(ref fault) ?? "the moat probe was interrupted");
@@ -82,6 +91,7 @@ namespace UiAcceptance
             internal void Arm()
             {
                 brush = ResolveMoatBrush();
+                if (testRepair) PrepareRepair();
                 Runner.Require((WorldMutationEvents.AvailableSources & WorldMutationSource.EditorTileType) != 0,
                     "the native brush observer is unavailable");
                 Runner.Require(WorldMutationEvents.TryRegister(UiAcceptancePlugin.Guid, Registration, this, out string reason,
@@ -99,6 +109,7 @@ namespace UiAcceptance
                 if (!Active) return;
                 try
                 {
+                    if (testRepair && tick == RepairInjectionTick) QueueRepair();
                     if (tick == SpawnTick) Spawn();
                     if (tick == BrushTick)
                     {
@@ -200,6 +211,7 @@ namespace UiAcceptance
                 try
                 {
                     ++calls;
+                    RequireOutsideRepair();
                     var tiles = GameTileManagerAPI.Instance;
                     target = tiles.GetTileId(completion.Context.X, completion.Context.Y);
                     nativeResult = completion.NativeResult;
@@ -218,6 +230,8 @@ namespace UiAcceptance
             {
                 if (!Active || context.UnitId != id || context.GlobalId != global) return false;
                 ++relocated;
+                if (testRepair && APIShared.Multiplayer.MultiplayerResyncEvents.IsInProgress)
+                    Volatile.Write(ref fault, "the soldier was relocated during native repair");
                 if (context.OriginOwnerGuid != RescueOwner || calls != 1 || nativeResult != 0 ||
                     GameTileManagerAPI.Instance.GetTileId(context.TargetX, context.TargetY) != target)
                     Volatile.Write(ref fault, "an unexpected or duplicated move attempted to relocate the soldier");
@@ -226,6 +240,7 @@ namespace UiAcceptance
 
             private void Settle(int tick)
             {
+                if (testRepair) VerifyRepair();
                 var unit = ReadActor();
                 var tiles = GameTileManagerAPI.Instance;
                 Runner.Require(completedBrush && calls == 1 && relocated == (nativeResult == 0 ? 1 : 0) &&
