@@ -662,6 +662,24 @@ Steam gibt private Lobbys über den Freundesstatus nicht preis, daher der Weg ü
 - Für einen KI-Verhaltenstest die konkrete AIV- und AIC-Datei festlegen. Prüfe im Spiel die übertragene Variante für den tatsächlichen KI-Spielerslot und vergleiche sie auf Host und Client. Für den Teilauftrag reicht weder ein passender Lordname noch ein Kaufauftrag über fünf Waffen. Der Resync muss den verlangten Zwischenstand mit Teilgutschrift tatsächlich treffen.
 - Behandle Lobby-Einstellungen und Bereitmeldung als eigene Schritte. Der Host wurde zu früh vom Abgleich der Produktionsregeln blockiert. Der anschließende Lauf konnte starten, als der Host erst nach der Bereitmeldung des Clients selbst bereit meldete. Sichere beim Abbruch beide Logs und stelle die temporäre Startkonfiguration nach dem Prozessende zurück.
 
+#### Multiplayer-Abnahme vom 06.–07. Dezember 2026
+
+Auf dem Windows-Host und auf `LENOVO_SERP` bestanden **19 von 19 durchführbaren Prüfpunkten**. Die Abschlussläufe verwendeten APIShared 0.87.1, BugfixesAndQoL 1.0.255, Fixes 1.31.1 und zuletzt UiAcceptance 0.1.46.
+
+- **Koop-Start und Paketabgleich.** Eigenständige und ExtendedData-Koop-Trails übernahmen die Hostwerte. Bei fehlender Bestätigung blieben Starts aus, gültige Wiederholungen und die automatische Folgemission starteten je einmal. Abweichende Paketregistrierungen blockierten den Start, unterschiedliche private Voreinstellungen bei identischen Mods waren zulässig. [Koop-Start](.work/a/paired/084/result.json) · [Paketabweichung](.work/a/paired/018/result.json) · [Private Voreinstellungen](.work/a/paired/041/result.json)
+- **Laden und KI-Ställe.** Gespeicherte Einstellungen und beide Kompatibilitätsberichte lagen beim Laden vor. Neuversuche nach Abbruch funktionierten auch bei verspäteter Abbruchmeldung. Der Host bestimmte die Stallregel, einschließlich verweigerter Freigabe. Sofortbau, Wiederaufbau nach dem Laden und Direktneustart ergaben auf beiden PCs denselben Zustand. [Laden](.work/a/paired/028/result.json) · [Neuversuch](.work/a/paired/081/result.json) · [Wiederaufbau](.work/a/paired/089/result.json) · [Hostwert](.work/a/paired/102/result.json) · [Direktneustart](.work/a/paired/058/result.json)
+- **Spielaktionen.** Pingmarker, Radarwellen, Horn und Stummschaltung funktionierten beidseitig. Belagerungsmunition, Gebäudepause, AutoSend, Flächenbau und -abriss, Grabenlinie, Torhaus-Automatik, Assassinen-Klettern, Burgvorschau und Aufgeben wurden im Spiel bestätigt. [Ping](.work/a/paired/109/result.json) · [Spielaktionen und Laufnummern](#spielaktionen-der-multiplayer-abnahme)
+- **Einheitenrettung und Resync.** Stehende und bewegte Soldaten sowie bemannte Geschütze, zivile Entfernung und Grabenbefreiung bestanden. Reguläres Laden und echter Resync erhielten offene Aufträge. Ein leeres Hostarchiv verwarf alte Client-Belege. Boden- und Reiterkorrektur wurden unabhängig freigegeben. Der ursprüngliche Fixes-Belegungsfehler war bei ausgeschalteter BQoL-Rettung reproduzierbar. [Rettungsabnahme](BugfixesAndQoL/docs/TrappedUnitRescue.Acceptance.md#windows-mehrspielerabnahme-vom-07-dezember-2026)
+- **KI-Belagerungszelte.** Bei ausgeschaltetem Host-Schalter akzeptierten beide PCs den vorgeschobenen Kandidaten `(466,386)`. Mit aktiver Richtungskorrektur wiesen beide denselben Kandidaten ab und bestätigten Bau und Besatzung des Ausweichzelts bei `(477,373)`. Bei einseitig fehlender Bereitschaft griff die ursprüngliche Standortwahl. Alle 31 Zeltmesspunkte des Abschlusslaufs stimmten überein. [Gegenproben](.work/a/paired/119/result.json) · [Standortvergleich](.work/a/paired/121/result.json)
+
+Der ursprüngliche Koop-Absturz unter Linux/Proton und seine Crash-Diagnose bleiben ungeprüft. Für eigene Tests steht kein Linux-/Proton-Client zur Verfügung. Die Windows-Läufe bestimmen die Ursache des ursprünglichen Absturzes nicht. [Crash-Diagnostics-Installation](Testmods/CrashDiagnostics/Installation.txt)
+
+Beide Spiele wurden beendet. Einstellungen, Spielstände, Plugins und Patchers wurden auf beiden PCs wiederhergestellt und geprüft. Die ausführliche ehemalige Checkliste ist im Git-Stand `60c653fe8` erhalten. [Rücksicherung](.work/a/paired/121/final-restoration.txt)
+
+##### Spielaktionen der Multiplayer-Abnahme
+
+Belagerungsmunition [049](.work/a/paired/049/Player.log), Gebäudepause und Torhaus-Automatik [052](.work/a/paired/052/result.json), AutoSend [041](.work/a/paired/041/result.json), Flächenabriss und Grabenlinie [040](.work/a/paired/040/result.json), Steinbruch-Flächenbau [047](.work/a/paired/047/result.json), Assassinen-Klettern [071](.work/a/paired/071/result.json), Burgvorschau [077](.work/a/paired/077/result.json) und Aufgeben [031](.work/a/paired/031/result.json).
+
 ### Native Stellen vor dem Einbau prüfen
 
 Vor einem Hook die Bytes lesen, nicht nur Dekompilat. Python ohne Zusatzaufwand (`capstone`, `pefile`):
