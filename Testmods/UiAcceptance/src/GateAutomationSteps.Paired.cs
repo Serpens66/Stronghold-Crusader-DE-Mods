@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading;
 using APIShared;
 using APIShared.Simulation;
+using CrusaderDE;
 using SHCDESE.API;
 using SHCDESE.Interop;
 using SHCDESE.Interop.Enums;
@@ -25,6 +26,7 @@ namespace UiAcceptance
         {
             Runner.Register("Gate.ArmPaired", ArmPairedGate);
             Runner.Register("Gate.ObservePaired", ObservePairedGate);
+            Runner.Register("Gate.SelectPaired", SelectPairedGate);
             Runner.Register("Gate.ExpectPairedManual", ExpectPairedManual);
         }
 
@@ -98,6 +100,33 @@ namespace UiAcceptance
                 Runner.Require(site == pairedGateSite, "the synchronized gate's registered tile changed");
                 id = fixtureId;
                 return true;
+            }
+        }
+
+        private static IEnumerable<Wait> SelectPairedGate(Step step)
+        {
+            var mission = UiAcceptancePlugin.Missions.Current;
+            Runner.Require(mission?.Mode.IsRealMultiplayer == true && mission.IsHost == true &&
+                mission.LocalPlayerId == GateHost && mission.SessionId == pairedGateSession,
+                "the host must select its synchronized gate in the fixture mission");
+            int id = Gate(PairedGateLabel);
+            SelectGateInVanilla(id);
+            yield return new Until("Vanilla building panel showing synchronized gate " + id, () =>
+                GameData.Instance?.lastGameState?.in_structure == id && MainViewModel.Instance.Show_HUD_Building);
+            AcceptLog.Info($"GATE_PAIRED_SELECTED owner={GateHost} slot={id} global={pairedGateGlobal}");
+        }
+
+        private static void SelectGateInVanilla(int id)
+        {
+            lock (HuntSteps.Engine())
+            {
+                Runner.Require(TryObservePairedGate(out int observed, out _) && observed == id,
+                    "the host no longer has the single registered gate");
+                if (!BuildingAccess.TryGetById(id, out GameBuilding* gate, out var failure))
+                    throw new StepFailure("the paired gate is unavailable for selection: " + failure);
+                Runner.Require(gate->r_CapturedByPlayerId == 0, "Vanilla blocks selection of the captured paired gate");
+                // Same local building-selection path as Vanilla's hotkeys. The only matching building is the fixture gate.
+                EngineInterface.GameAction(Enums.GameActionCommand.SelectBuildingType, (int)GateType, -1);
             }
         }
 

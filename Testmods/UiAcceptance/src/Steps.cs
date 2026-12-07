@@ -15,6 +15,9 @@ namespace UiAcceptance
             LobbySteps.RegisterStableAccessChecks();
             LobbySteps.RegisterStableAccessFaultChecks();
             LobbySteps.RegisterStableAccessSaveChecks();
+            LobbySteps.RegisterStableAccessPostConfirmationChecks();
+            LobbySteps.RegisterCastlePlannerChecks();
+            AssassinClimbMpSteps.Register();
             EditorBrushSteps.Register();
             BuildPreviewSteps.Register();
             PairedResyncSteps.Register();

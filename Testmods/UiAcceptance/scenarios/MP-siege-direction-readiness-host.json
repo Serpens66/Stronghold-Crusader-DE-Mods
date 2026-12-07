@@ -1,0 +1,36 @@
+{
+  "enabled": true,
+  "series": "MP-siege-direction-readiness-host",
+  "role": "host",
+  "relay": [
+    { "from": "client", "step": "fallback", "checkpoint": "client-fallback" },
+    { "from": "client", "step": "restore", "checkpoint": "client-restored" },
+    { "from": "client", "step": "active", "checkpoint": "client-active" }
+  ],
+  "steps": [
+    { "id": "menu", "do": "WaitMainMenu", "timeoutMs": 180000, "stopOnFail": true, "allowErrors": true },
+    { "id": "enable-bugfixes", "do": "SetModSetting", "args": ["BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings", "EnableMod", "true"], "stopOnFail": true },
+    { "id": "prepare", "do": "SiegeDirection.Prepare", "args": ["ready"], "stopOnFail": true },
+    { "id": "lobby-first", "do": "Mp.Host", "args": ["DoHostDefault", "private"], "timeoutMs": 70000, "stopOnFail": true },
+    { "id": "map-first", "do": "Lobby.SelectMap", "args": ["4spielerkarte.map"], "stopOnFail": true },
+    { "id": "members-first", "do": "Mp.WaitMembers", "args": ["2"], "timeoutMs": 300000, "stopOnFail": true },
+    { "id": "ready-first", "do": "Mp.Ready", "args": ["after-peers"], "timeoutMs": 180000, "stopOnFail": true, "allowErrors": true },
+    { "id": "play-first", "do": "Lobby.Play", "timeoutMs": 240000, "stopOnFail": true },
+    { "id": "mp-first", "do": "Mp.ExpectRealMultiplayer", "stopOnFail": true },
+    { "id": "ticks-first", "do": "WaitTicks", "args": ["180"], "timeoutMs": 60000, "stopOnFail": true },
+    { "id": "fallback", "do": "SiegeDirection.Expect", "args": ["false", "true"], "stopOnFail": true },
+    { "id": "client-fallback", "do": "Paired.WaitCheckpoint", "args": ["client-fallback"], "timeoutMs": 90000, "stopOnFail": true },
+    { "id": "leave-first", "do": "QuitToMenu", "timeoutMs": 50000, "stopOnFail": true },
+    { "id": "client-restored", "do": "Paired.WaitCheckpoint", "args": ["client-restored"], "timeoutMs": 120000, "stopOnFail": true },
+    { "id": "lobby-second", "do": "Mp.Host", "args": ["DoHostDefault", "private"], "timeoutMs": 70000, "stopOnFail": true },
+    { "id": "map-second", "do": "Lobby.SelectMap", "args": ["4spielerkarte.map"], "stopOnFail": true },
+    { "id": "members-second", "do": "Mp.WaitMembers", "args": ["2"], "timeoutMs": 300000, "stopOnFail": true },
+    { "id": "ready-second", "do": "Mp.Ready", "args": ["after-peers"], "timeoutMs": 180000, "stopOnFail": true, "allowErrors": true },
+    { "id": "play-second", "do": "Lobby.Play", "timeoutMs": 240000, "stopOnFail": true },
+    { "id": "mp-second", "do": "Mp.ExpectRealMultiplayer", "stopOnFail": true },
+    { "id": "ticks-second", "do": "WaitTicks", "args": ["180"], "timeoutMs": 60000, "stopOnFail": true },
+    { "id": "active", "do": "SiegeDirection.Expect", "args": ["true", "true"], "stopOnFail": true },
+    { "id": "client-active", "do": "Paired.WaitCheckpoint", "args": ["client-active"], "timeoutMs": 90000, "stopOnFail": true },
+    { "id": "leave-final", "do": "QuitToMenu", "timeoutMs": 50000, "stopOnFail": true }
+  ]
+}

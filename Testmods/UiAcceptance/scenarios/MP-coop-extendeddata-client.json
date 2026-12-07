@@ -9,6 +9,7 @@
   "steps": [
     { "id": "menu", "do": "WaitMainMenu", "timeoutMs": 180000, "stopOnFail": true },
     { "id": "extendeddata", "do": "ExpectPlugin", "args": ["ExtendedData_Serp", "present"], "stopOnFail": true },
+    { "id": "castleplanner", "do": "ExpectPlugin", "args": ["CastlePlanner_Serp", "present"], "stopOnFail": true },
     { "id": "start-mark", "do": "Mark", "args": ["start"] },
     { "id": "join", "do": "Mp.Follow", "args": ["lobby"], "timeoutMs": 180000, "stopOnFail": true },
     { "id": "ready", "do": "Mp.Ready", "timeoutMs": 180000, "allowErrors": true, "stopOnFail": true },

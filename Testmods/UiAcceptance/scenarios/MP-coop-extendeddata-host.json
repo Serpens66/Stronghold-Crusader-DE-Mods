@@ -10,6 +10,7 @@
   "steps": [
     { "id": "menu", "do": "WaitMainMenu", "timeoutMs": 180000, "stopOnFail": true },
     { "id": "extendeddata", "do": "ExpectPlugin", "args": ["ExtendedData_Serp", "present"], "stopOnFail": true },
+    { "id": "castleplanner", "do": "ExpectPlugin", "args": ["CastlePlanner_Serp", "present"], "stopOnFail": true },
     { "id": "enable-extendeddata", "do": "SetModSetting", "args": ["ExtendedData.ExtendedDataPlugin::runtime.settings", "EnableMod", "true"], "stopOnFail": true },
     { "id": "enable-coop", "do": "SetModSetting", "args": ["ExtendedData.ExtendedDataPlugin::runtime.settings", "EnableCoopPackages", "true"], "stopOnFail": true },
     { "id": "enable-mission-settings", "do": "SetModSetting", "args": ["ExtendedData.ExtendedDataPlugin::runtime.settings", "EnableMissionModSettings", "true"], "stopOnFail": true },

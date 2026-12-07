@@ -1,0 +1,30 @@
+{
+  "enabled": true,
+  "series": "MP-siege-direction-readiness-client",
+  "role": "client",
+  "relay": [
+    { "from": "host", "step": "leave-first", "checkpoint": "host-left-first" },
+    { "from": "host", "step": "leave-final", "checkpoint": "host-left-final" }
+  ],
+  "steps": [
+    { "id": "menu", "do": "WaitMainMenu", "timeoutMs": 180000, "stopOnFail": true, "allowErrors": true },
+    { "id": "prepare", "do": "SiegeDirection.Prepare", "args": ["withhold"], "stopOnFail": true },
+    { "id": "lobby-first", "do": "Mp.Follow", "args": ["lobby"], "timeoutMs": 300000, "stopOnFail": true },
+    { "id": "ready-first", "do": "Mp.Ready", "timeoutMs": 180000, "stopOnFail": true, "allowErrors": true },
+    { "id": "play-first", "do": "Mp.Follow", "args": ["mission"], "timeoutMs": 240000, "stopOnFail": true },
+    { "id": "mp-first", "do": "Mp.ExpectRealMultiplayer", "stopOnFail": true },
+    { "id": "ticks-first", "do": "WaitTicks", "args": ["120"], "timeoutMs": 60000, "stopOnFail": true },
+    { "id": "fallback", "do": "SiegeDirection.Expect", "args": ["false", "false"], "stopOnFail": true },
+    { "id": "host-left-first", "do": "Paired.WaitCheckpoint", "args": ["host-left-first"], "timeoutMs": 120000, "stopOnFail": true },
+    { "id": "leave-first", "do": "QuitToMenu", "timeoutMs": 50000, "stopOnFail": true },
+    { "id": "restore", "do": "SiegeDirection.Restore", "stopOnFail": true },
+    { "id": "lobby-second", "do": "Mp.Follow", "args": ["lobby", "fresh"], "timeoutMs": 300000, "stopOnFail": true },
+    { "id": "ready-second", "do": "Mp.Ready", "timeoutMs": 180000, "stopOnFail": true, "allowErrors": true },
+    { "id": "play-second", "do": "Mp.Follow", "args": ["mission", "fresh"], "timeoutMs": 240000, "stopOnFail": true },
+    { "id": "mp-second", "do": "Mp.ExpectRealMultiplayer", "stopOnFail": true },
+    { "id": "ticks-second", "do": "WaitTicks", "args": ["120"], "timeoutMs": 60000, "stopOnFail": true },
+    { "id": "active", "do": "SiegeDirection.Expect", "args": ["true", "true"], "stopOnFail": true },
+    { "id": "host-left-final", "do": "Paired.WaitCheckpoint", "args": ["host-left-final"], "timeoutMs": 120000, "stopOnFail": true },
+    { "id": "leave-final", "do": "QuitToMenu", "timeoutMs": 50000, "stopOnFail": true }
+  ]
+}

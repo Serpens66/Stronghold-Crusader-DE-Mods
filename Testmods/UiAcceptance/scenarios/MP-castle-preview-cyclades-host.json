@@ -1,0 +1,37 @@
+{
+  "enabled": true,
+  "quitWhenDone": true,
+  "series": "MP-castle-preview-cyclades",
+  "role": "host",
+  "relay": [
+    {"from": "client", "step": "arm-stall", "checkpoint": "client-preview-ready"},
+    {"from": "client", "step": "restart-stall-proof", "checkpoint": "client-restart-complete"}
+  ],
+  "steps": [
+    {"id": "menu", "do": "WaitMainMenu", "timeoutMs": 180000, "stopOnFail": true},
+    {"id": "castle-planner", "do": "ExpectPlugin", "args": ["CastlePlanner_Serp"], "stopOnFail": true},
+    {"id": "set-EnableClientFeatures", "do": "SetModSetting", "args": ["CastlePlanner.CastlePlannerPlugin::processSettings", "EnableClientFeatures", "true"], "stopOnFail": true},
+    {"id": "set-Blueprints", "do": "SetModSetting", "args": ["CastlePlanner.CastlePlannerPlugin::processSettings", "Blueprints", "true"], "stopOnFail": true},
+    {"id": "set-EnableMod", "do": "SetModSetting", "args": ["CastlePlanner.CastlePlannerPlugin::processSettings", "EnableMod", "true"], "stopOnFail": true},
+    {"id": "set-SpawnCastle", "do": "SetModSetting", "args": ["CastlePlanner.CastlePlannerPlugin::processSettings", "SpawnCastle", "true"], "stopOnFail": true},
+    {"id": "set-SpawnBuildings", "do": "SetModSetting", "args": ["CastlePlanner.CastlePlannerPlugin::processSettings", "SpawnBuildings", "true"], "stopOnFail": true},
+    {"id": "set-AllowRotation", "do": "SetModSetting", "args": ["CastlePlanner.CastlePlannerPlugin::processSettings", "AllowRotation", "true"], "stopOnFail": true},
+    {"id": "bqol", "do": "ExpectPlugin", "args": ["BugfixesAndQoL_Serp"], "stopOnFail": true},
+    {"id": "set-AllowAiStablesWithoutAccess", "do": "SetModSetting", "args": ["BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings", "AllowAiStablesWithoutAccess", "true"], "stopOnFail": true},
+    {"id": "set-InaccessibleAIBuildingDemolitionProtection", "do": "SetModSetting", "args": ["BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings", "InaccessibleAIBuildingDemolitionProtection", "0"], "stopOnFail": true},
+    {"id": "host", "do": "Mp.Host", "args": ["DoHostDefault", "private"], "timeoutMs": 70000, "stopOnFail": true},
+    {"id": "map", "do": "Lobby.SelectMap", "args": ["Cyclades.map"], "stopOnFail": true},
+    {"id": "setup-stall", "do": "StableAccess.Setup", "timeoutMs": 300000, "stopOnFail": true},
+    {"id": "ready", "do": "Mp.Ready", "args": ["after-peers"], "timeoutMs": 180000, "stopOnFail": true, "allowErrors": true},
+    {"id": "play", "do": "Lobby.Play", "timeoutMs": 240000, "stopOnFail": true},
+    {"id": "real-mp", "do": "Mp.ExpectRealMultiplayer", "stopOnFail": true},
+    {"id": "preview", "do": "CastlePlanner.PreparePreview", "args": ["Cyclades.map", "90"], "timeoutMs": 80000, "stopOnFail": true},
+    {"id": "arm-stall", "do": "CastlePlanner.ArmRestartStall", "timeoutMs": 15000, "stopOnFail": true},
+    {"id": "client-preview-ready", "do": "Paired.WaitCheckpoint", "args": ["client-preview-ready"], "timeoutMs": 60000, "stopOnFail": true},
+    {"id": "confirm", "do": "CastlePlanner.ConfirmPreview", "timeoutMs": 20000, "stopOnFail": true},
+    {"id": "restart", "do": "CastlePlanner.ExpectRestart", "timeoutMs": 110000, "stopOnFail": true},
+    {"id": "restart-stall-proof", "do": "StableAccess.Verify", "timeoutMs": 110000, "stopOnFail": true},
+    {"id": "client-restart-complete", "do": "Paired.WaitCheckpoint", "args": ["client-restart-complete"], "timeoutMs": 130000, "stopOnFail": true},
+    {"id": "leave", "do": "QuitToMenu", "timeoutMs": 50000, "stopOnFail": true}
+  ]
+}

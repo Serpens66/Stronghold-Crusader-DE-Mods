@@ -38,6 +38,7 @@ namespace UiAcceptance
             Runner.Register("Paired.SelectBothPausePairs", SelectBothPausePairs);
             Runner.Register("Paired.BuildOwnPausePair", BuildOwnPausePair);
             Runner.Register("Paired.ToggleOwnPausePair", ToggleOwnPausePair);
+            Runner.Register("Paired.CheckForeignPause", CheckForeignPause);
             Runner.Register("Paired.CheckBothPausePairs", CheckBothPausePairs);
             Runner.Register("Paired.AutoSendPause", AutoSendPause);
             Runner.Register("Paired.TrackClientLord", TrackClientLord);
@@ -285,6 +286,47 @@ namespace UiAcceptance
             int sent = unchecked((int)sequence.GetValue(hook) - before);
             Runner.Require(sent == 1, $"player {player} {action} issued {sent} synchronized pause operations, expected one");
             AcceptLog.Info($"PAIRED_BUILDING_COMMAND player={player} action={action} clicks={(single ? 2 : 1)} operations={sent}");
+        }
+
+        private static IEnumerable<Wait> CheckForeignPause(Step step)
+        {
+            int player = LocalPausePlayer();
+            RequireHuts();
+            var target = UiAcceptancePlugin.Missions.Current.IsHost == true ? buildingB : buildingA;
+            var sibling = SiblingPad(target);
+            var tiles = GameTileManagerAPI.Instance;
+            int id;
+            (int Global, int Owner, bool Sleeping) beforeTarget, beforeSibling;
+            lock (Gate())
+            {
+                id = tiles.GetTileBuildingId(tiles.GetTileId(target.X, target.Y));
+                beforeTarget = BuildingAt(target);
+                beforeSibling = BuildingAt(sibling);
+                Runner.Require(id > 0 && beforeTarget.Owner > 0 && beforeTarget.Owner != player &&
+                    beforeSibling.Owner == beforeTarget.Owner && !beforeTarget.Sleeping && !beforeSibling.Sleeping,
+                    "two active foreign huts are required for the pause control check");
+                GamePlayerManagerAPI.Instance.SetScreenCenterToBuilding(id);
+            }
+
+            var hook = PauseHook();
+            var sequence = hook.GetType().GetField("nextOperationId", BindingFlags.Instance | BindingFlags.NonPublic);
+            Runner.Require(sequence?.FieldType == typeof(int), "pause operation counter contract changed");
+            int before = (int)sequence.GetValue(hook);
+            foreach (var wait in InputSteps.ClickTile(target.X, target.Y)) yield return wait;
+            var view = MainViewModel.Instance;
+            int selected = GameData.Instance.lastGameState.in_structure;
+            var panel = view.HUDBuildingPanel;
+            bool visible = panel?.RefBuildingZZZButtonOn?.IsVisible == true || panel?.RefBuildingZZZButtonOff?.IsVisible == true;
+            bool offered = selected == id && view.Show_HUD_Building && visible && view.ButtonBuildingZZZCommand?.CanExecute(null) == true;
+            Runner.Require(!offered, "the pause control was available for a foreign hut");
+            lock (Gate())
+                Runner.Require(BuildingAt(target) == beforeTarget && BuildingAt(sibling) == beforeSibling,
+                    "the foreign huts changed during the click");
+            Runner.Require((int)sequence.GetValue(hook) == before, "clicking the foreign hut issued a synchronized pause operation");
+            AcceptLog.Info($"PAIRED_BUILDING_FOREIGN player={player} owner={beforeTarget.Owner} id={id}/{beforeTarget.Global} selected={selected} offered={offered}");
+            var home = UiAcceptancePlugin.Missions.Current.IsHost == true ? buildingA : buildingB;
+            lock (Gate())
+                GamePlayerManagerAPI.Instance.SetScreenCenterToBuilding(tiles.GetTileBuildingId(tiles.GetTileId(home.X, home.Y)));
         }
 
         private static IEnumerable<Wait> SelectFixture(Step step)

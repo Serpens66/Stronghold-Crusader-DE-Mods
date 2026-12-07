@@ -1,0 +1,26 @@
+{
+  "enabled": true,
+  "quitWhenDone": true,
+  "series": "MP-castle-preview",
+  "role": "client",
+  "relay": [
+    {"from": "host", "step": "preview", "checkpoint": "host-preview-ready"},
+    {"from": "host", "step": "leave", "checkpoint": "host-left"}
+  ],
+  "steps": [
+    {"id": "menu", "do": "WaitMainMenu", "timeoutMs": 180000, "stopOnFail": true},
+    {"id": "castle-planner", "do": "ExpectPlugin", "args": ["CastlePlanner_Serp"], "stopOnFail": true},
+    {"id": "set-EnableClientFeatures", "do": "SetModSetting", "args": ["CastlePlanner.CastlePlannerPlugin::processSettings", "EnableClientFeatures", "true"], "stopOnFail": true},
+    {"id": "set-Blueprints", "do": "SetModSetting", "args": ["CastlePlanner.CastlePlannerPlugin::processSettings", "Blueprints", "true"], "stopOnFail": true},
+    {"id": "join", "do": "Mp.Follow", "args": ["lobby"], "timeoutMs": 300000, "stopOnFail": true},
+    {"id": "ready", "do": "Mp.Ready", "timeoutMs": 180000, "stopOnFail": true, "allowErrors": true},
+    {"id": "play", "do": "Mp.Follow", "args": ["mission"], "timeoutMs": 240000, "stopOnFail": true},
+    {"id": "real-mp", "do": "Mp.ExpectRealMultiplayer", "stopOnFail": true},
+    {"id": "preview", "do": "CastlePlanner.PreparePreview", "args": ["4spielerkarte.map", "180"], "timeoutMs": 80000, "stopOnFail": true},
+    {"id": "host-preview-ready", "do": "Paired.WaitCheckpoint", "args": ["host-preview-ready"], "timeoutMs": 60000, "stopOnFail": true},
+    {"id": "confirm", "do": "CastlePlanner.ConfirmPreview", "timeoutMs": 20000, "stopOnFail": true},
+    {"id": "restart", "do": "CastlePlanner.ExpectRestart", "timeoutMs": 110000, "stopOnFail": true},
+    {"id": "host-left", "do": "Paired.WaitCheckpoint", "args": ["host-left"], "timeoutMs": 130000, "stopOnFail": true},
+    {"id": "leave", "do": "QuitToMenu", "timeoutMs": 50000, "stopOnFail": true}
+  ]
+}

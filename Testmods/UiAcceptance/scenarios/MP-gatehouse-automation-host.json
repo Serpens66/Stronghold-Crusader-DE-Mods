@@ -22,7 +22,7 @@
     {"id": "settle", "do": "WaitTicks", "args": ["120"], "timeoutMs": 60000, "stopOnFail": true},
     {"id": "own-gate", "do": "Gate.ObservePaired", "timeoutMs": 25000, "stopOnFail": true},
     {"id": "client-gate-observed", "do": "Paired.WaitCheckpoint", "args": ["client-gate-observed"], "timeoutMs": 45000, "stopOnFail": true},
-    {"id": "open-gate", "do": "Gate.Click", "args": ["paired"], "timeoutMs": 20000, "stopOnFail": true},
+    {"id": "open-gate", "do": "Gate.SelectPaired", "timeoutMs": 20000, "stopOnFail": true},
     {"id": "button", "do": "Gate.ExpectButton", "args": ["paired"], "timeoutMs": 20000, "stopOnFail": true},
     {"id": "automatic-ui", "do": "Gate.ExpectManual", "args": ["false"], "timeoutMs": 15000, "stopOnFail": true},
     {"id": "automatic-native", "do": "Gate.ExpectPairedManual", "args": ["false"], "timeoutMs": 15000, "stopOnFail": true},
