@@ -69,13 +69,22 @@ namespace UiAcceptance
             var query = CastleElement<TextBox>(root, "CastlePlannerCastleSearchTextBox");
             var list = CastleElement<ListBox>(root, "CastlePlannerCastleSearchResults");
             yield return new Until("the CastlePlanner search popup", () => popup?.IsOpen == true && query?.IsVisible == true && list?.IsVisible == true);
-            query.Text = CastleAsset;
+            var choices = (IEnumerable<string>)CastleRead(preview, "CastleChoices");
+            string castle = choices.SingleOrDefault(value =>
+                value.StartsWith("[Vanilla] ", StringComparison.Ordinal) && value.EndsWith(CastleAsset, StringComparison.OrdinalIgnoreCase));
+            Runner.Require(castle != null, "the packaged vanilla castle is missing from CastlePlanner's preview choices");
+            var settings = CastleRuntime("processSettings");
+            var displayName = settings.GetType().GetMethod("GetCastleDisplayName", BindingFlags.Instance | BindingFlags.NonPublic);
+            string display = displayName?.Invoke(settings, new object[] { castle }) as string;
+            Runner.Require(!string.IsNullOrWhiteSpace(display), "CastlePlanner did not provide the castle's displayed name");
+            query.Text = display;
+            AcceptLog.Info($"CASTLE_MP_SEARCH role={Runner.Active.Role} choice={castle} display={display}");
             ListBoxItem option = null;
             yield return new Until("the rendered built-in castle search result", () =>
             {
                 for (int i = 0; i < list.Items.Count; i++)
                 {
-                    if (!(list.Items[i] is string entry) || entry.IndexOf(CastleAsset, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                    if (!(list.Items[i] is string entry) || !string.Equals(entry, display, StringComparison.Ordinal)) continue;
                     option = list.ItemContainerGenerator.ContainerFromIndex(i) as ListBoxItem;
                     return option?.IsVisible == true && option.ActualWidth > 0 && option.ActualHeight > 0;
                 }
@@ -84,7 +93,7 @@ namespace UiAcceptance
             foreach (var wait in InputSteps.ClickElement(option, "CastlePlanner " + CastleAsset)) yield return wait;
             yield return new Until("the ordinary selection closed the search and updated the production preview", () =>
                 !popup.IsOpen && CastleRead(preview, "SelectedChoice") is string choice &&
-                choice.IndexOf(CastleAsset, StringComparison.OrdinalIgnoreCase) >= 0);
+                string.Equals(choice, castle, StringComparison.Ordinal));
 
             var rotation = CastleElement<ComboBox>(root, "CastlePlannerRotationComboBox");
             yield return new Until("the CastlePlanner rotation selector", () =>

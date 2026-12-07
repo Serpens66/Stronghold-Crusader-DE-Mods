@@ -74,27 +74,31 @@ namespace UiAcceptance
         private static IEnumerable<Wait> ArmAiWallQualification(Step step)
         {
             int player = 0;
-            yield return new Until("published two-human Cyclades lobby with fixed stock Wolf and prebuild off", () =>
-            {
-                if (!LobbyReady() || HumanMembers() != 2 || Lobby.currentLobby.CountAIPlayers() != 1) return false;
-                var room = Lobby.currentLobby;
-                if (!string.Equals(room.mapFileName, "Cyclades", StringComparison.OrdinalIgnoreCase)) return false;
-                var ai = room.members.Single(member => !IsHuman(member) && !member.dummyToBeKicked);
-                player = room.getThisPlayerFromSteamID(ai.GetSteamID());
-                string[] payloads = { room.AIVDataPlayer2, room.AIVDataPlayer3, room.AIVDataPlayer4,
-                    room.AIVDataPlayer5, room.AIVDataPlayer6, room.AIVDataPlayer7, room.AIVDataPlayer8 };
-                if (player < 2 || player > payloads.Length + 1 || string.IsNullOrEmpty(payloads[player - 2])) return false;
-                var info = new FRONT_Multiplayer.MPAIVInfo();
-                info.decode(payloads[player - 2]);
-                var setup = new EngineInterface.MultiplayerSetupData();
-                setup.FromString(room.settings);
-                return info.builtIn && info.lordType == WallQualifyWolf && info.rotation == WallQualifyRotation &&
-                    setup.advopt_pre_build == 0 && setup.peacetime == 60 && setup.starting_gamespeed == 80 &&
-                    setup.start_keep_location_order[WallQualifyKeepSlot] == player - 1;
-            });
+            yield return new Until("published two-human Cyclades lobby with fixed stock Wolf and prebuild off",
+                () => MatchPublishedAiWallQualification(out player));
             WallQualification.Arm(player);
             AcceptLog.Info("AI_WALL_QUALIFY_SETUP role=" + Runner.Active.Role + " map=Cyclades wolf=" + player +
                 " selector=100 prebuild=0 speed=80 firstTick=" + WallQualifyMinTick + " lastTick=" + WallQualifyMaxTick);
+        }
+
+        private static bool MatchPublishedAiWallQualification(out int player)
+        {
+            player = 0;
+            if (!LobbyReady() || HumanMembers() != 2 || Lobby.currentLobby.CountAIPlayers() != 1) return false;
+            var room = Lobby.currentLobby;
+            if (!string.Equals(room.mapFileName, "Cyclades", StringComparison.OrdinalIgnoreCase)) return false;
+            var ai = room.members.Single(member => !IsHuman(member) && !member.dummyToBeKicked);
+            player = room.getThisPlayerFromSteamID(ai.GetSteamID());
+            string[] payloads = { room.AIVDataPlayer2, room.AIVDataPlayer3, room.AIVDataPlayer4,
+                room.AIVDataPlayer5, room.AIVDataPlayer6, room.AIVDataPlayer7, room.AIVDataPlayer8 };
+            if (player < 2 || player > payloads.Length + 1 || string.IsNullOrEmpty(payloads[player - 2])) return false;
+            var info = new FRONT_Multiplayer.MPAIVInfo();
+            info.decode(payloads[player - 2]);
+            var setup = new EngineInterface.MultiplayerSetupData();
+            setup.FromString(room.settings);
+            return info.builtIn && info.lordType == WallQualifyWolf && info.rotation == WallQualifyRotation &&
+                setup.advopt_pre_build == 0 && setup.peacetime == 60 && setup.starting_gamespeed == 80 &&
+                setup.start_keep_location_order[WallQualifyKeepSlot] == player - 1;
         }
 
         private static IEnumerable<Wait> ObserveAiWallQualification(Step step)

@@ -217,8 +217,15 @@ function Get-SaveEvidenceMode($HostScenario, $ClientScenario, [bool]$ManualRun) 
         if ($HostScenario.Does -contains 'Mp.SaveConfirmed') { return 'lord-data' }
         return 'none'
     }
-    if ($HostScenario.Data.saveEvidence -cne 'round-trip' -or $ManualRun) {
-        throw 'Explicit saveEvidence must be round-trip in an automated paired scenario.'
+    $mode = [string]$HostScenario.Data.saveEvidence
+    if ($mode -cnotin @('round-trip', 'round-trip-late-rejection') -or $ManualRun) {
+        throw 'Explicit saveEvidence must be round-trip or round-trip-late-rejection in an automated paired scenario.'
+    }
+    if ($mode -ceq 'round-trip-late-rejection' -and (
+            'StableSaveFault.ExpectHostNativeWaiting' -cnotin $HostScenario.Does -or
+            'StableSaveFault.ExpectRetryToken' -cnotin $HostScenario.Does -or
+            'StableSaveFault.ExpectRetryToken' -cnotin $ClientScenario.Does)) {
+        throw 'Late rejection evidence requires the qualified waiting host and both retry token checks.'
     }
     foreach ($requirement in @(
         @{ Scenario = $HostScenario; Step = 'Mp.SaveConfirmed' },
@@ -235,7 +242,7 @@ function Get-SaveEvidenceMode($HostScenario, $ClientScenario, [bool]$ManualRun) 
             throw "Round-trip save evidence requires one $($requirement.Step) step using the default run save name and stopOnFail=true."
         }
     }
-    return 'round-trip'
+    return $mode
 }
 
 function Get-RelayRules {
@@ -1089,7 +1096,48 @@ function Get-SideFindings($Side) {
     }
 }
 
-function Test-MultiplayerSaveRoundTrip($Side, $Observed, [string]$ExpectedName) {
+function Test-LateStableSaveEvidence($Side, $Loads, [string]$RunLabel) {
+    $problems = New-Object 'System.Collections.Generic.List[string]'
+    $lines = $Side.Tail.Lines
+    $retry = @($lines | Select-String '\bAI_STABLE_SAVE_FAULT_RETRY retired=([0-9a-f]{32}) retry=([0-9a-f]{32})$')
+    if ($retry.Count -ne 1) {
+        return [ordered]@{ Problems = @('Expected one retired and replacement save token pair.'); Retired = $null; Retry = $null; AbortedTick = $null }
+    }
+    $oldToken = $retry[0].Matches[0].Groups[1].Value
+    $newToken = $retry[0].Matches[0].Groups[2].Value
+    if ($oldToken -ceq $newToken) { $problems.Add('Retried save reused the rejected preparation token.') }
+    $abortedTick = $null
+    if ($Side.Name -ceq 'host') {
+        $wait = @($lines | Select-String ("\bAI_STABLE_SAVE_FAULT_NATIVE_WAIT token=$oldToken session=(\d+) archiveTick=(\d+)$"))
+        if ($Loads.Count -ne 2 -or $wait.Count -ne 1 -or $wait[0].Matches[0].Groups[1].Value -cne $Loads[0].Session) {
+            $problems.Add('Expected the qualified native waiting host session followed by exactly one restored session.')
+        } else {
+            $session = $Loads[0].Session
+            $abortedTick = [long]$wait[0].Matches[0].Groups[2].Value
+            $retired = @($lines | Select-String ("\bAI_STABLE_SAVE_FAULT_BOUND_RETIRED token=$oldToken session=$session archiveTick=$abortedTick simulationTicks=0$"))
+            if ($retired.Count -ne 1) { $problems.Add('The native waiting host did not prove retirement without simulation ticks.') }
+        }
+    } else {
+        $confirmed = @($lines | Select-String "\bAI_STABLE_SAVE_FAULT_CONFIRMED token=$oldToken$")
+        $wait = @($lines | Select-String "\bAI_STABLE_SAVE_FAULT_NATIVE_WAIT_RECEIVED token=$oldToken$")
+        $injected = @($lines | Select-String "\bAI_STABLE_SAVE_FAULT_INJECTED token=$oldToken .* phase=BeforeLoad$")
+        $ended = @($lines | Select-String "\bAI_STABLE_SAVE_FAULT_ENDED token=$oldToken reason=Local simulation capability readiness changed after the multiplayer agreement\.$")
+        if ($Loads.Count -ne 1 -or $confirmed.Count -ne 1 -or $wait.Count -ne 1 -or $injected.Count -ne 1 -or $ended.Count -ne 1 -or
+            $confirmed[0].LineNumber -ge $wait[0].LineNumber -or $wait[0].LineNumber -ge $injected[0].LineNumber -or
+            $injected[0].LineNumber -ge $ended[0].LineNumber) {
+            $problems.Add('The client did not prove confirmation, host waiting, the injected fault and retirement in that order before retrying.')
+        }
+    }
+    if ($Loads.Count -gt 0) {
+        $session = [regex]::Escape($Loads[-1].Session)
+        $run = [regex]::Escape($RunLabel)
+        $loaded = @($lines | Select-String "\bOBSERVE run=$run session=$session tick=\d+ label=cyclades-stable-save archiveTick=\d+ token=$newToken(?:\s|$)")
+        if ($loaded.Count -ne 1) { $problems.Add('The successful retry session lacks its token-bound stall and clock observation.') }
+    }
+    return [ordered]@{ Problems = $problems.ToArray(); Retired = $oldToken; Retry = $newToken; AbortedTick = $abortedTick }
+}
+
+function Test-MultiplayerSaveRoundTrip($Side, $Observed, [string]$ExpectedName, [string]$LateRejectionRun) {
     $problems = New-Object 'System.Collections.Generic.List[string]'
     $archive = $Side.ArchivedSave
     $expectedArchive = $Side.Name + '-' + $ExpectedName
@@ -1098,6 +1146,12 @@ function Test-MultiplayerSaveRoundTrip($Side, $Observed, [string]$ExpectedName) 
         $problems.Add("Missing verified archive copy $expectedArchive")
     }
     $load = @($Observed.Missions | Where-Object { $_.Mp -and $_.Save -and -not $_.Editor })
+    $late = $null
+    if ($LateRejectionRun) {
+        $late = Test-LateStableSaveEvidence $Side $load $LateRejectionRun
+        foreach ($issue in $late.Problems) { $problems.Add($issue) }
+        if ($Side.Name -ceq 'host' -and $load.Count -eq 2) { $load = @($load[1]) }
+    }
     $tick = $null
     if ($load.Count -ne 1 -or $load[0].Line -notmatch '\brealNetworkGameMembers=([2-9]|[1-9]\d+)(?:,|\s|$)') {
         $problems.Add('Expected one restored multiplayer mission with at least two human peers.')
@@ -1107,7 +1161,9 @@ function Test-MultiplayerSaveRoundTrip($Side, $Observed, [string]$ExpectedName) 
         if ($anchors.Count -eq 1) { $tick = [long]$anchors[0].Matches[0].Groups[1].Value }
         else { $problems.Add('Expected one native tick at the restored mission anchor.') }
     }
-    return [ordered]@{ Path = $archive; Ok = $problems.Count -eq 0; Problems = $problems.ToArray(); ArchiveTick = $tick }
+    $result = [ordered]@{ Path = $archive; Ok = $problems.Count -eq 0; Problems = $problems.ToArray(); ArchiveTick = $tick }
+    if ($late) { $result.LateRejection = $late }
+    return $result
 }
 
 function Read-JsonText([string]$Text) { return $Text | ConvertFrom-Json }
@@ -2469,16 +2525,23 @@ try {
             $saveCheck = [ordered]@{}
             foreach ($side in @($hostSide, $clientSide)) {
                 try {
-                    $saveCheck[$side.Name] = if ($saveEvidenceMode -eq 'round-trip') {
-                        Test-MultiplayerSaveRoundTrip $side $findings[$side.Name].Observed $testSaveName
+                    $saveCheck[$side.Name] = if ($saveEvidenceMode -in @('round-trip', 'round-trip-late-rejection')) {
+                        $lateRejectionRun = if ($saveEvidenceMode -eq 'round-trip-late-rejection') { $label } else { '' }
+                        Test-MultiplayerSaveRoundTrip $side $findings[$side.Name].Observed $testSaveName $lateRejectionRun
                     } else { Test-LordSave $side.ArchivedSave }
                 }
                 catch { $saveCheck[$side.Name] = [ordered]@{ Path = $side.ArchivedSave; Ok = $false; Problems = @('save check error: ' + $_.Exception.Message) } }
                 if (-not $saveCheck[$side.Name].Ok) { $failures.Add("$($side.Name) save: " + (@($saveCheck[$side.Name].Problems) -join '; ')) }
             }
-            if ($saveEvidenceMode -eq 'round-trip' -and $saveCheck.host.Ok -and $saveCheck.client.Ok -and
+            if ($saveEvidenceMode -in @('round-trip', 'round-trip-late-rejection') -and $saveCheck.host.Ok -and $saveCheck.client.Ok -and
                 $saveCheck.host.ArchiveTick -ne $saveCheck.client.ArchiveTick) {
                 $failures.Add("The restored native tick differs between host ($($saveCheck.host.ArchiveTick)) and client ($($saveCheck.client.ArchiveTick)).")
+            }
+            if ($saveEvidenceMode -eq 'round-trip-late-rejection' -and $saveCheck.host.Ok -and $saveCheck.client.Ok -and (
+                $saveCheck.host.LateRejection.Retired -cne $saveCheck.client.LateRejection.Retired -or
+                $saveCheck.host.LateRejection.Retry -cne $saveCheck.client.LateRejection.Retry -or
+                $saveCheck.host.LateRejection.AbortedTick -ne $saveCheck.host.ArchiveTick)) {
+                $failures.Add('The peers did not share the rejected and retried tokens or the waiting host loaded a different archive tick.')
             }
         }
         $result = [ordered]@{

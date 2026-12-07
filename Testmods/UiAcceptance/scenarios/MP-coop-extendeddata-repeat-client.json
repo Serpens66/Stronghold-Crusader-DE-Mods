@@ -1,0 +1,31 @@
+{
+  "enabled": true,
+  "quitWhenDone": true,
+  "series": "MP-coop-extendeddata-repeat",
+  "role": "client",
+  "relay": [
+    {"from":"host","step":"repeat-play","checkpoint":"repeat-checked"},
+    {"from":"host","step":"leave","checkpoint":"host-left"}
+  ],
+  "steps": [
+    {"id":"menu","do":"WaitMainMenu","timeoutMs":180000,"stopOnFail":true},
+    {"id":"extendeddata","do":"ExpectPlugin","args":["ExtendedData_Serp","present"],"stopOnFail":true},
+    {"id":"castleplanner","do":"ExpectPlugin","args":["CastlePlanner_Serp","present"],"stopOnFail":true},
+    {"id":"start-mark","do":"Mark","args":["start"]},
+    {"id":"join","do":"Mp.Follow","args":["lobby"],"timeoutMs":180000,"stopOnFail":true},
+    {"id":"ready","do":"Mp.Ready","timeoutMs":180000,"allowErrors":true,"stopOnFail":true},
+    {"id":"real-package-wait","do":"WaitSince","args":["start","\\[HandleLobbyChatMessage\\].*Message=\\[\\[Mods\\] (Please wait|Bitte warten):.*(Coop mission is loading for|Koop-Mission wird geladen bei)","1"],"timeoutMs":45000,"stopOnFail":true},
+    {"id":"repeat-mark","do":"Mark","args":["repeat"],"stopOnFail":true},
+    {"id":"repeat-checked","do":"Paired.WaitCheckpoint","args":["repeat-checked"],"timeoutMs":60000,"stopOnFail":true},
+    {"id":"no-repeat","do":"ExpectSince","args":["repeat","\\[HandleLobbyChatMessage\\].*Message=\\[\\[Mods\\] (Please wait|Bitte warten):","0","0"],"stopOnFail":true},
+    {"id":"one-package-wait","do":"ExpectSince","args":["start","\\[HandleLobbyChatMessage\\].*Message=\\[\\[Mods\\] (Please wait|Bitte warten):.*(Coop mission is loading for|Koop-Mission wird geladen bei)","1","1"],"stopOnFail":true},
+    {"id":"no-premature-start","do":"ExpectSince","args":["start","Mission started session=","0","0"],"stopOnFail":true},
+    {"id":"play","do":"WaitMission","args":["any"],"timeoutMs":240000,"stopOnFail":true},
+    {"id":"ticks","do":"WaitTicks","args":["180"],"timeoutMs":60000,"stopOnFail":true},
+    {"id":"final-settings","do":"ExpectModSetting","args":["BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings","MultiplayerGameSpeedMaximum","120"],"stopOnFail":true},
+    {"id":"one-start","do":"ExpectSince","args":["start","Mission started session=","1","1"],"stopOnFail":true},
+    {"id":"mission-checked","do":"Coop.ExpectExtendedDataMission","args":["1","A6B78DC2CCFBE0199C5C5927D3A2EEDD466AA5C686362AE3993E9B2B4F884526"],"stopOnFail":true},
+    {"id":"host-left","do":"Paired.WaitCheckpoint","args":["host-left"],"timeoutMs":90000,"stopOnFail":true},
+    {"id":"leave","do":"QuitToMenu","args":["frontend"],"timeoutMs":50000,"stopOnFail":true}
+  ]
+}

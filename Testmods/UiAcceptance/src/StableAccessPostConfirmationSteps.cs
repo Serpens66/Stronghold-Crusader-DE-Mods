@@ -26,16 +26,20 @@ namespace UiAcceptance
             Runner.Register("StableSaveFault.ExpectRejected", ExpectStableSaveFaultRejected);
             Runner.Register("StableSaveFault.Clear", _ => GameSteps.Do(ClearStableSaveFault));
             Runner.Register("StableSaveFault.ExpectRetryToken", _ => GameSteps.Do(() => stablePostConfirmation.CheckRetry()));
+            RegisterStableAccessLateConfirmationChecks();
         }
 
-        private static IEnumerable<Wait> ArmStableSaveFault(Step step)
+        private static IEnumerable<Wait> ArmStableSaveFault(Step step) => ArmStableSaveFault(lateHost: false);
+
+        private static IEnumerable<Wait> ArmStableSaveFault(bool lateHost)
         {
             Runner.Require(LobbyReady() && stablePostConfirmation == null && MultiplayerSavePreparation.Current == null,
                 "the post-confirmation probe requires a new lobby without an active save preparation");
-            var trial = new PostConfirmationTrial(Lobby, Interlocked.Read(ref UiAcceptancePlugin.StartedSession));
+            var trial = new PostConfirmationTrial(Lobby, Interlocked.Read(ref UiAcceptancePlugin.StartedSession), lateHost);
             Runner.Require(MultiplayerSavePreparation.TryRegisterObserver(UiAcceptancePlugin.Guid, StablePostConfirmationId,
                 trial.OnPreparation, out string error, replayCurrent: false), error);
-            Runner.Require(UiAcceptancePlugin.Missions.TryRegisterObserver(StablePostConfirmationId, null, null,
+            Runner.Require(UiAcceptancePlugin.Missions.TryRegisterObserver(StablePostConfirmationId, null,
+                lateHost ? trial.OnLateMissionEnd : null,
                 trial.OnInitialization, out var diagnostic), diagnostic?.Reason);
             stablePostConfirmation = trial;
             yield break;
@@ -80,11 +84,12 @@ namespace UiAcceptance
             trial.ClearAfterLeaving();
         }
 
-        private sealed class PostConfirmationTrial
+        private sealed partial class PostConfirmationTrial
         {
             private readonly FRONT_Multiplayer owner;
             private readonly Platform_Multiplayer.MPLobby lobby;
             private readonly long originalSession;
+            private readonly bool lateHost;
             private readonly string unavailableSentinel = new string("UiAcceptance save-native stable readiness fault".ToCharArray());
             private readonly FieldInfo startTime;
             private readonly FieldInfo unavailable;
@@ -93,19 +98,20 @@ namespace UiAcceptance
             private string token, retryToken, issue;
             private bool hostHeld, clientConfirmed, clientInjected, clientRestored, nativeLoadEntered, nativeLoaded, finished, cleared;
 
-            internal PostConfirmationTrial(FRONT_Multiplayer owner, long originalSession)
+            internal PostConfirmationTrial(FRONT_Multiplayer owner, long originalSession, bool lateHost)
             {
                 this.owner = owner;
                 lobby = owner.currentLobby;
                 this.originalSession = originalSession;
+                this.lateHost = lateHost;
                 IsHost = lobby.isHost;
                 const BindingFlags privateStatic = BindingFlags.Static | BindingFlags.NonPublic;
-                if (IsHost)
+                if (IsHost && !lateHost)
                 {
                     startTime = typeof(FRONT_Multiplayer).GetField("startGameTime", BindingFlags.Instance | BindingFlags.NonPublic);
                     Runner.Require(startTime?.FieldType == typeof(DateTime), "the Vanilla host-only load timer is unavailable");
                 }
-                else
+                else if (!IsHost)
                 {
                     var runtime = typeof(AiBuildingAccessExemptions).Assembly.GetType("APIShared.Buildings.AiBuildingAccessNativeRuntime", true);
                     unavailable = runtime.GetField("unavailable", privateStatic);
@@ -140,6 +146,11 @@ namespace UiAcceptance
                     {
                         Runner.Require(ReferenceEquals(owner.currentLobby, lobby), "the original host lobby was replaced before release");
                         string decision = RequireAgreedStableRule();
+                        if (lateHost)
+                        {
+                            AcceptLog.Info($"AI_STABLE_SAVE_FAULT_RELEASED token={token} decision={decision} hostNativeHeld=False");
+                            return;
+                        }
                         // Keep the live lobby and Steam traffic active. Only the ordinary Vanilla
                         // host-side StartSave timer is postponed until this old lobby is left.
                         originalStart = (DateTime)startTime.GetValue(owner);
@@ -151,9 +162,13 @@ namespace UiAcceptance
                     {
                         clientConfirmed = true;
                         AcceptLog.Info($"AI_STABLE_SAVE_FAULT_CONFIRMED token={token}");
+                        if (lateHost) WaitForNativeHost();
                     }
                     else if (snapshot.Phase == MultiplayerSavePreparationPhase.Ended)
                     {
+                        // The late host completes managed loading before its simulation starts.
+                        // Its preparation scope closes normally; the mission end proves recovery.
+                        if (IsHost && lateHost && snapshot.EndReason == MultiplayerSavePreparationEndReason.ScopeFinished) return;
                         if (!IsHost && clientInjected) RestoreClientReadiness();
                         Runner.Require(snapshot.EndReason == MultiplayerSavePreparationEndReason.Rejected &&
                             (snapshot.Detail == StableLateLocalReason || snapshot.Detail == StableLatePeerReason ||
@@ -172,9 +187,14 @@ namespace UiAcceptance
                     MultiplayerSavePreparation.Current?.OperationId != token) return;
                 try
                 {
-                    if (notification.Phase == MissionInitializationPhase.NativeLoaded) nativeLoaded = true;
+                    if (notification.Phase == MissionInitializationPhase.NativeLoaded)
+                    {
+                        nativeLoaded = true;
+                        if (IsHost && lateHost) RecordLateHostNativeLoad(notification.Context);
+                    }
                     if (notification.Phase != MissionInitializationPhase.BeforeLoad) return;
                     nativeLoadEntered = true;
+                    if (IsHost && lateHost) return;
                     Runner.Require(!IsHost && clientConfirmed, "the host reached native admission or the client lacked confirmed preparation");
                     string decision = RequireAgreedStableRule();
                     Runner.Require(unavailable.GetValue(null) == null && AiBuildingAccessExemptions.IsAvailable,
@@ -191,6 +211,11 @@ namespace UiAcceptance
             internal void Check()
             {
                 Runner.Require(issue == null, issue);
+                if (IsHost && lateHost)
+                {
+                    CheckLateHostRecovery();
+                    return;
+                }
                 Runner.Require(finished && MultiplayerSavePreparation.Current == null && !nativeLoaded &&
                     Interlocked.Read(ref UiAcceptancePlugin.StartedSession) == originalSession &&
                     (IsHost ? hostHeld && !nativeLoadEntered : clientConfirmed && clientInjected && clientRestored && nativeLoadEntered),

@@ -11,6 +11,7 @@ namespace UiAcceptance
             ModKeybindSteps.Register();
             ProbeSteps.Register();
             LobbySteps.Register();
+            LobbySteps.RegisterExtendedDataRepeatChecks();
             LobbySteps.RegisterPacketRouteChecks();
             LobbySteps.RegisterStableAccessChecks();
             LobbySteps.RegisterStableAccessFaultChecks();
