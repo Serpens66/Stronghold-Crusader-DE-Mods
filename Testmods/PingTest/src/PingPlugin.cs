@@ -11,7 +11,7 @@ using UnityEngine;
 
 namespace PingTest
 {
-    [BepInPlugin(Guid, "PingTest", "0.1.0")]
+    [BepInPlugin(Guid, "PingTest", "0.1.2")]
     [BepInDependency("000shcdese", "2.14.0")]
     [BepInDependency("APIShared_Serp", "0.80.0")]
     public sealed class PingPlugin : BaseUnityPlugin

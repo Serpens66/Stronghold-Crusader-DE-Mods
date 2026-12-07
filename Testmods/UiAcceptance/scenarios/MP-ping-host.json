@@ -11,7 +11,7 @@
   ],
   "steps": [
     {"id": "menu", "do": "WaitMainMenu", "timeoutMs": 180000, "stopOnFail": true},
-    {"id": "ping-test", "do": "ExpectPlugin", "args": ["PingTest_Serp", "0.1.0"], "stopOnFail": true},
+    {"id": "ping-test", "do": "ExpectPlugin", "args": ["PingTest_Serp", "0.1.2"], "stopOnFail": true},
     {"id": "host", "do": "Mp.Host", "args": ["DoHostDefault", "private"], "timeoutMs": 70000, "stopOnFail": true},
     {"id": "map", "do": "Lobby.SelectMap", "args": ["4spielerkarte.map"], "stopOnFail": true},
     {"id": "members", "do": "Mp.WaitMembers", "args": ["2"], "timeoutMs": 300000, "stopOnFail": true},

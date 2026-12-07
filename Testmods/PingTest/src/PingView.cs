@@ -215,8 +215,14 @@ namespace PingTest
         private static Image RadarImage(MainViewModel main)
         {
             var image = main?.HUDRoot?.RefRadarMapImage;
-            return image != null && main.RadarLoaded && image.IsVisible &&
-                main.HUDRoot.RefRadarME?.Opacity == 0 ? image : null;
+            if (image == null || !main.RadarLoaded || !image.IsVisible) return null;
+
+            var media = main.HUDRoot.RefRadarME;
+            // The notification player starts at opacity 1. Only live Vanilla playback covers the radar.
+            if (media != null && media.IsVisible && media.Opacity > 0 &&
+                SFXManager.instance?.binkIsPlaying == true && !string.IsNullOrEmpty(media.Source?.OriginalString))
+                return null;
+            return image;
         }
 
         internal static bool TryRadarPointer(MainViewModel main, Vector3 pointer, out PingPoint uv)

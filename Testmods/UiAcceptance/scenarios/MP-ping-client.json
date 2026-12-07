@@ -9,7 +9,7 @@
   ],
   "steps": [
     {"id": "menu", "do": "WaitMainMenu", "timeoutMs": 180000, "stopOnFail": true},
-    {"id": "ping-test", "do": "ExpectPlugin", "args": ["PingTest_Serp", "0.1.0"], "stopOnFail": true},
+    {"id": "ping-test", "do": "ExpectPlugin", "args": ["PingTest_Serp", "0.1.2"], "stopOnFail": true},
     {"id": "join", "do": "Mp.Follow", "args": ["lobby"], "timeoutMs": 300000, "stopOnFail": true},
     {"id": "ready", "do": "Mp.Ready", "timeoutMs": 180000, "stopOnFail": true, "allowErrors": true},
     {"id": "play", "do": "Mp.Follow", "args": ["mission"], "timeoutMs": 240000, "stopOnFail": true},
