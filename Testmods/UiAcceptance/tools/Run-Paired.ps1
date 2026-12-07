@@ -2348,6 +2348,7 @@ try {
         $hostExitWatch = $null
         $seenWindow = $false
         $clientRunningSeen = $false
+        $clientLaunchWatch = $null
         $nextBeat = $heartbeatSeconds
         $lobbyRegex = 'MP_HOST lobby=(\d+) run=' + $labelPattern + '(\s|$)'
         $acceptRegex = $runRegex + '(\S+) (PASS|FAIL)\b'
@@ -2399,6 +2400,7 @@ try {
                                     throw ("The client start watcher did not start the client game ($($clientStart.Detail)). " +
                                         'Start _Automation\Start-ClientStartWatcher.bat on the client and run again.')
                                 }
+                                $clientLaunchWatch = [Diagnostics.Stopwatch]::StartNew()
                                 Write-ProgressLine 'The client start watcher submitted the game start after Steam confirmed the app stopped.'
                             }
                         }
@@ -2429,6 +2431,13 @@ try {
                 elseif (-not $clientRunning -and $clientRunningSeen -and -not $clientSide.Summary) {
                     Update-LogTail $clientSide.Tail
                     if (-not @($clientSide.Tail.Lines | Where-Object { $_ -match ($runRegex + 'SUMMARY ') }).Count) { throw 'The client game exited without its SUMMARY.' }
+                }
+                elseif (-not $clientRunning -and -not $clientRunningSeen -and $clientLaunchWatch -and
+                    $clientLaunchWatch.Elapsed.TotalSeconds -ge 90 -and $clientSide.Tail.Lines.Count -eq 0) {
+                    $steam = Get-ClientSteamGameState $ClientRoot
+                    if ($steam.Fresh -and $steam.State -ceq 'Stopped') {
+                        throw 'Steam still reports the client game stopped 90 s after the start request, with no new game log.'
+                    }
                 }
             }
             if ($watch.Elapsed.TotalSeconds -ge $nextBeat) {
@@ -2490,7 +2499,13 @@ try {
                     $clientStop = [pscustomobject]@{ Stopped = $false; Detail = $_.Exception.Message }
                     Write-ProgressLine ('Client stop failed: ' + $clientStop.Detail)
                 }
-                $clientSide.Exited = $clientStop.Stopped -and (Test-LogUnlocked $clientSide.Log)
+                $clientExitConfirmed = $clientStop.Stopped
+                if (-not $clientExitConfirmed -and $clientStop.Detail -ceq 'REFUSED process-unconfirmed') {
+                    # The watcher found no process for this run after the launch grace.
+                    $steam = Get-ClientSteamGameState $ClientRoot
+                    $clientExitConfirmed = $steam.Fresh -and $steam.State -ceq 'Stopped'
+                }
+                $clientSide.Exited = $clientExitConfirmed -and (Test-LogUnlocked $clientSide.Log)
                 if (-not $clientSide.Exited) { $failures.Add('Client exit unconfirmed after stop request: ' + $clientStop.Detail) }
                 elseif (-not $runError) { $failures.Add('Client game did not exit on its own: ' + $clientStop.Detail) }
             }
@@ -2524,7 +2539,7 @@ try {
                 if ($side.Deferred) {
                     $how = if ($side.LayoutActive) { "run Run-Paired.ps1 -RestoreLayout (or the next run, which completes it first); session $($side.SessionPath)" }
                         else { "restore from $($side.Rollback) and $backup as described in $(Join-Path $run 'recovery.json')" }
-                    Write-Warning ("DEFERRED RECOVERY: the $($side.Name) game still holds its log. Nothing was restored on the $($side.Name). After it exits, $how.")
+                    Write-Warning ("DEFERRED RECOVERY: exit was not confirmed on $($side.Name). Nothing was restored there. Once the game is closed, $how.")
                 }
                 foreach ($message in $side.RestoreErrors) { Write-ProgressLine ('RESTORE ERROR: ' + $message) }
             }
