@@ -36,6 +36,7 @@ namespace UiAcceptance
             Runner.Require(LobbyReady() && stablePostConfirmation == null && MultiplayerSavePreparation.Current == null,
                 "the post-confirmation probe requires a new lobby without an active save preparation");
             var trial = new PostConfirmationTrial(Lobby, Interlocked.Read(ref UiAcceptancePlugin.StartedSession), lateHost);
+            if (lateHost) trial.ArmRetiredSaveCancellation();
             Runner.Require(MultiplayerSavePreparation.TryRegisterObserver(UiAcceptancePlugin.Guid, StablePostConfirmationId,
                 trial.OnPreparation, out string error, replayCurrent: false), error);
             Runner.Require(UiAcceptancePlugin.Missions.TryRegisterObserver(StablePostConfirmationId, null,
@@ -237,6 +238,7 @@ namespace UiAcceptance
             {
                 Runner.Require(cleared && retryToken != null && retryToken != token,
                     "the successful retry did not confirm a distinct save preparation");
+                if (lateHost) CheckRetiredSaveCancellation();
                 AcceptLog.Info($"AI_STABLE_SAVE_FAULT_RETRY retired={token} retry={retryToken}");
             }
 
