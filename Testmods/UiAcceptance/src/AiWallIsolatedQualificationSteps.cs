@@ -213,7 +213,7 @@ namespace UiAcceptance
             }
 
             // The outgoing mask and each of the eight neighbor masks taken in native direction order.
-            private static string ReadConnections(out byte combined)
+            internal static string ReadConnections(out byte combined)
             {
                 var path = GamePathingManagerAPI.Instance;
                 var masks = new string[9];

@@ -16,13 +16,16 @@ namespace UiAcceptance
 {
     internal static partial class LobbySteps
     {
-        private static readonly AiWallRescueProbe WallRescue = new AiWallRescueProbe();
+        private static readonly AiWallRescueProbe WallRescue = new AiWallRescueProbe(false);
+        private static readonly AiWallRescueProbe IsolatedWallRescue = new AiWallRescueProbe(true);
 
         private static void RegisterAiWallRescueMp()
         {
             Runner.Register("AiWallRescue.ReadClientSetting", _ => GameSteps.Do(ReadAiWallRescueClientSetting));
-            Runner.Register("AiWallRescue.Arm", ArmAiWallRescue);
-            Runner.Register("AiWallRescue.Observe", ObserveAiWallRescue);
+            Runner.Register("AiWallRescue.Arm", _ => ArmAiWallRescue(WallRescue));
+            Runner.Register("AiWallRescue.Observe", _ => ObserveAiWallRescue(WallRescue));
+            Runner.Register("AiWallRescue.ArmIsolated", _ => ArmAiWallRescue(IsolatedWallRescue));
+            Runner.Register("AiWallRescue.ObserveIsolated", _ => ObserveAiWallRescue(IsolatedWallRescue));
         }
 
         private static void ReadAiWallRescueClientSetting()
@@ -34,35 +37,37 @@ namespace UiAcceptance
             AcceptLog.Info("AI_WALL_RESCUE_LOCAL_SETTING EnableTrappedUnitRescue=" + value);
         }
 
-        private static IEnumerable<Wait> ArmAiWallRescue(Step step)
+        private static IEnumerable<Wait> ArmAiWallRescue(AiWallRescueProbe probe)
         {
             int player = 0;
-            yield return new Until("published Cyclades Wolf fixture", () => MatchPublishedAiWallQualification(out player));
-            WallRescue.Arm(player);
+            yield return new Until("published Cyclades wall fixture", () => probe.Isolated
+                ? MatchIsolatedWallLobby(out player, out _)
+                : MatchPublishedAiWallQualification(out player));
+            probe.Arm(player);
         }
 
-        private static IEnumerable<Wait> ObserveAiWallRescue(Step step)
+        private static IEnumerable<Wait> ObserveAiWallRescue(AiWallRescueProbe probe)
         {
             try
             {
                 Runner.Require(UiAcceptancePlugin.Missions.Current?.Mode.IsRealMultiplayer == true,
                     "the soldier rescue requires a real multiplayer mission");
-                yield return new Until("the synchronized standing soldier's autonomous wall and rescue", () => WallRescue.Done);
+                yield return new Until("the synchronized standing soldier's autonomous wall and rescue", () => probe.Done);
             }
-            finally { WallRescue.ReportAndDisarm(); }
-            Runner.Require(WallRescue.Result != null, WallRescue.Failure ?? "the standing soldier rescue window did not complete");
+            finally { probe.ReportAndDisarm(); }
+            Runner.Require(probe.Result != null, probe.Failure ?? "the standing soldier rescue window did not complete");
         }
 
         private sealed unsafe class AiWallRescueProbe : IWorldMutationObserver, IWorldMutationInvocation
         {
-            // Both peers observed this stock Cyclades/Wolf AIV wall in qualification run 056.
-            private const int Wolf = 3, X = 436, Y = 441, Tile = 191955, Frame = 17;
-            private const int SpawnTick = 1700, WallTick = 1704, EndTick = 1720, WallHeight = 98;
+            private const int Owner = 3, X = IsolatedWallX, Y = IsolatedWallY, Tile = IsolatedWallTile, WallHeight = 98;
             private const ushort SettledSubstep = 8;
             private const eChimps UnitType = eChimps.CHIMP_TYPE_SPEARMAN;
-            private const string BugfixesGuid = "BugfixesAndQoL_Serp", Registration = "ai-wall-rescue-mp";
+            private const string BugfixesGuid = "BugfixesAndQoL_Serp";
             private const WorldMutationSource Sources = WorldMutationSource.AivBuildStep | WorldMutationSource.AiWall;
             private const BindingFlags PrivateInstance = BindingFlags.Instance | BindingFlags.NonPublic;
+            private readonly int Frame, SpawnTick, WallTick, EndTick;
+            private readonly string Registration;
             private UnitRelocationPolicyRegistration relocation;
             private object feature, runtime;
             private MethodInfo snapshotUnit, ownsWallPre;
@@ -71,17 +76,29 @@ namespace UiAcceptance
             private bool armed, nativeWall, completedWall;
             private int unitId, tribeId, lastTick, nativeHeight, postHeight, relocationCalls, relocationTick, movedX, movedY;
             private uint globalId, health, tribeGlobal;
-            private ushort aiState;
+            private ushort aiState, targetX, targetY;
             private string failure, result;
 
+            internal AiWallRescueProbe(bool isolated)
+            {
+                Isolated = isolated;
+                // Stock Wolf run 056 and isolated DoNothing run 072 both built this tile naturally.
+                Frame = isolated ? StableFrame : 17;
+                SpawnTick = isolated ? 450 : 1700;
+                WallTick = isolated ? 454 : 1704;
+                EndTick = isolated ? 470 : 1720;
+                Registration = isolated ? "ai-wall-rescue-isolated-mp" : "ai-wall-rescue-mp";
+            }
+
+            internal bool Isolated { get; }
             internal string Failure => Volatile.Read(ref failure);
             internal string Result => Volatile.Read(ref result);
             internal bool Done => Failure != null || Result != null;
 
             internal void Arm(int player)
             {
-                Runner.Require(player == Wolf && (WorldMutationEvents.AvailableSources & Sources) == Sources,
-                    "the qualified Wolf slot or required observers are unavailable");
+                Runner.Require(player == Owner && (WorldMutationEvents.AvailableSources & Sources) == Sources,
+                    "the qualified AI slot or required observers are unavailable");
                 Runner.Require(Chainloader.PluginInfos.TryGetValue("fixes", out PluginInfo fixes) &&
                     fixes.Instance.GetType().Assembly.ManifestModule.ModuleVersionId == SiegeDirectionFixesModule,
                     "expected reviewed Fixes 1.31.1");
@@ -123,27 +140,27 @@ namespace UiAcceptance
             private void Spawn()
             {
                 var mission = UiAcceptancePlugin.Missions.Current;
-                Runner.Require(mission?.Mode.IsRealMultiplayer == true && GamePlayerManagerAPI.Instance.IsAIPlayer(Wolf),
-                    "the synchronized fixture requires the qualified Wolf AI in real multiplayer");
+                Runner.Require(mission?.Mode.IsRealMultiplayer == true && GamePlayerManagerAPI.Instance.IsAIPlayer(Owner),
+                    "the synchronized fixture requires the qualified AI in real multiplayer");
                 session = mission.SessionId;
                 var tiles = GameTileManagerAPI.Instance;
                 Runner.Require(tiles.GetTileId(X, Y) == Tile && tiles.GetTileUnitId(Tile) == 0 &&
                     tiles.IsTileWalkableAndUnoccupied(Tile) && !IsWall(), "the qualified wall source is no longer vacant ordinary ground");
                 var units = GameUnitManagerAPI.Instance;
                 var tribes = GameTribeManagerAPI.Instance;
-                unitId = checked((int)units.CreateUnitLocal(Wolf, Wolf, X, Y, tiles.GetTileHeight(Tile), UnitType));
+                unitId = checked((int)units.CreateUnitLocal(Owner, Owner, X, Y, tiles.GetTileHeight(Tile), UnitType));
                 Runner.Require(UnitAccess.TryGetById(unitId, out GameUnit* unit, out var lookup),
                     "the synchronized spearman spawn was unavailable: " + lookup);
                 // Native creation links the tile before the ordinary unit loop finishes NeedsInit.
                 Runner.Require((UnitAccess.IsReallyAlive(unit) ||
                     (unit->r_AliveState == AliveState.NeedsInit && unit->r_IsKilledByProjectile == 0)) &&
-                    unit->r_GlobalId != 0 && unit->r_UnitChimp == UnitType && unit->r_ControllableForPlayerId == Wolf &&
+                    unit->r_GlobalId != 0 && unit->r_UnitChimp == UnitType && unit->r_ControllableForPlayerId == Owner &&
                     unit->r_CurrentPositionTileId == Tile && unit->r_CurrentTilePositionX == X && unit->r_CurrentTilePositionY == Y &&
                     tiles.GetTileUnitId(Tile) == unitId && unit->r_InterestingTodo4MaybeRandomPathing == 0,
                     "invalid immediate spearman spawn: life=" + unit->r_AliveState + " unit=" + unitId + "/" + unit->r_GlobalId +
                     " tile=" + unit->r_CurrentPositionTileId + " tileHead=" + tiles.GetTileUnitId(Tile));
                 if (unit->r_TribeId > 0) tribes.UnassignUnit(unit->r_TribeId, unitId);
-                tribeId = checked((int)tribes.Create(Wolf, false));
+                tribeId = checked((int)tribes.Create(Owner, false));
                 Runner.Require(tribes.AssignUnit(tribeId, unitId), "could not assign the spearman to a dedicated ordinary tribe");
                 Runner.Require(tribes.TryGetTribeById(tribeId, out GameTribe* tribe) && tribe != null && tribe->r_GlobalId != 0,
                     "the dedicated tribe identity is unavailable");
@@ -156,7 +173,7 @@ namespace UiAcceptance
 
             public IWorldMutationInvocation TryBegin(WorldMutationContext context)
             {
-                if (context.PlayerId != Wolf || context.SessionId != session ||
+                if (context.PlayerId != Owner || context.SessionId != session ||
                     !SimulationTickEvents.TryGetCurrentTick(out int tick) || tick != WallTick) return null;
                 if (context.Source == WorldMutationSource.AivBuildStep)
                 {
@@ -168,17 +185,18 @@ namespace UiAcceptance
                 try
                 {
                     Runner.Require((bool)ownsWallPre.Invoke(feature, null), "the admitted rescue does not own Fixes Pre");
-                    ushort standingState = VerifyStanding(Tile, compareState: false);
+                    var standing = VerifyStanding(Tile, compareBaseline: false);
                     Runner.Require(!IsWall() && relocationCalls == 0, "the unit was already relocated or on a wall before the native build");
-                    object snapshot = snapshotUnit.Invoke(runtime, new object[] { unitId, false, false, Wolf });
+                    object snapshot = snapshotUnit.Invoke(runtime, new object[] { unitId, false, false, Owner });
                     Runner.Require(snapshot != null, "the production classifier could not snapshot the spearman");
                     var type = snapshot.GetType();
                     var unsupported = (string)type.GetField("Unsupported", PrivateInstance).GetValue(snapshot);
                     Runner.Require(unsupported == null && (bool)type.GetField("CurrentWasOrdinary", PrivateInstance).GetValue(snapshot),
                         "the standing spearman is not eligible for rescue: " + unsupported);
-                    aiState = standingState;
+                    (aiState, targetX, targetY) = standing;
                     AcceptLog.Info($"AI_WALL_RESCUE_BEFORE tick={tick} frame={Frame} tile={Tile} unit={unitId}/{globalId} " +
-                        $"hp={health} tribe={tribeId}/{tribeGlobal} state={aiState} idle=True sourceCount=1 fixesPreOwned=True");
+                        $"hp={health} tribe={tribeId}/{tribeGlobal} state={aiState} target=({targetX},{targetY}) " +
+                        "idle=True sourceCount=1 fixesPreOwned=True");
                     return this;
                 }
                 catch (Exception error) { Volatile.Write(ref failure, "before wall original: " + error.Message); return null; }
@@ -205,11 +223,12 @@ namespace UiAcceptance
                 {
                     var tiles = GameTileManagerAPI.Instance;
                     Runner.Require(outcome.IsCurrentWorld && outcome.ReturnedNormally && !outcome.ContainsOriginalFailure && IsWall() &&
-                        (tiles.GetWallOwnerLayer()[Tile] & 7) + 1 == Wolf, "autonomous Wolf wall did not survive its complete AIV batch");
+                        (tiles.GetWallOwnerLayer()[Tile] & 7) + 1 == Owner, "autonomous wall did not survive its complete AIV batch");
                     postHeight = tiles.GetTileHeight(Tile);
                     Runner.Require(postHeight == WallHeight, "post-batch wall height differs from qualified height " + WallHeight);
+                    VerifyIsolation("post");
                     completedWall = true;
-                    AcceptLog.Info($"AI_WALL_RESCUE_WALL tick={WallTick} frame={Frame} tile={Tile} owner={Wolf} nativeHeight={nativeHeight} postHeight={postHeight}");
+                    AcceptLog.Info($"AI_WALL_RESCUE_WALL tick={WallTick} frame={Frame} tile={Tile} owner={Owner} nativeHeight={nativeHeight} postHeight={postHeight}");
                 }
                 catch (Exception error) { Volatile.Write(ref failure, "after the AIV batch: " + error.Message); }
             }
@@ -219,7 +238,7 @@ namespace UiAcceptance
                 if (!Volatile.Read(ref armed) || context.UnitId != unitId || context.GlobalId != globalId) return false;
                 relocationCalls++;
                 if (!completedWall || context.Origin != UnitRelocationOrigin.ExplicitApiRequest || context.OriginOwnerGuid != BugfixesGuid ||
-                    context.ControllingPlayerId != Wolf || !SimulationTickEvents.TryGetCurrentTick(out relocationTick))
+                    context.ControllingPlayerId != Owner || !SimulationTickEvents.TryGetCurrentTick(out relocationTick))
                     Volatile.Write(ref failure, "the exact spearman received an unexpected relocation before or outside BugfixesAndQoL recovery");
                 movedX = context.TargetX;
                 movedY = context.TargetY;
@@ -229,6 +248,7 @@ namespace UiAcceptance
             private void CheckResult()
             {
                 var tiles = GameTileManagerAPI.Instance;
+                VerifyIsolation("settled");
                 Runner.Require(relocationCalls == 1 && relocationTick >= WallTick && relocationTick < EndTick,
                     "expected exactly one BugfixesAndQoL rescue of the original spearman after the wall");
                 int target = tiles.GetTileId(movedX, movedY);
@@ -236,18 +256,19 @@ namespace UiAcceptance
                     tiles.GetTileUnitId(Tile) == 0 && IsWall() && tiles.GetTileHeight(Tile) == WallHeight,
                     "the standing soldier's source wall or free destination did not retain the expected geometry and vacancy");
                 VerifyStanding(target);
-                Volatile.Write(ref result, $"wallTick={WallTick} rescueTick={relocationTick} settledTick={EndTick} player={Wolf} " +
+                Volatile.Write(ref result, $"wallTick={WallTick} rescueTick={relocationTick} settledTick={EndTick} player={Owner} " +
                     $"frame={Frame} source={Tile} destination={target} x={movedX} y={movedY} hp={health} unit={unitId}/{globalId} " +
-                    $"tribe={tribeId}/{tribeGlobal} state={aiState} sourceCount=0 destinationCount=1 nativeHeight={nativeHeight} postHeight={postHeight} rescues=1");
+                    $"tribe={tribeId}/{tribeGlobal} state={aiState} targetX={targetX} targetY={targetY} " +
+                    $"sourceCount=0 destinationCount=1 nativeHeight={nativeHeight} postHeight={postHeight} rescues=1");
             }
 
-            private ushort VerifyStanding(int expectedTile, bool compareState = true)
+            private (ushort State, ushort TargetX, ushort TargetY) VerifyStanding(int expectedTile, bool compareBaseline = true)
             {
                 var tiles = GameTileManagerAPI.Instance;
                 Runner.Require(UnitAccess.TryGetById(unitId, out GameUnit* unit, out var lookup), "spearman slot became unavailable: " + lookup);
                 Runner.Require(UnitAccess.IsReallyAlive(unit),
                     $"spearman is not fully alive: life={unit->r_AliveState} deathMarker={unit->r_IsKilledByProjectile}");
-                Runner.Require(unit->r_GlobalId == globalId && unit->r_UnitChimp == UnitType && unit->r_ControllableForPlayerId == Wolf,
+                Runner.Require(unit->r_GlobalId == globalId && unit->r_UnitChimp == UnitType && unit->r_ControllableForPlayerId == Owner,
                     $"spearman identity changed: global={unit->r_GlobalId}/{globalId} type={unit->r_UnitChimp} owner={unit->r_ControllableForPlayerId}");
                 Runner.Require(unit->r_CurrentHealth == health, $"spearman health changed: hp={unit->r_CurrentHealth}/{health}");
                 Runner.Require(unit->r_TribeId == tribeId, $"spearman tribe slot changed: actual={unit->r_TribeId} expected={tribeId}");
@@ -258,20 +279,33 @@ namespace UiAcceptance
                     tiles.GetTileId(unit->r_CurrentTilePositionX, unit->r_CurrentTilePositionY) == expectedTile,
                     $"spearman moved before the required observation: tile={unit->r_CurrentPositionTileId}/{expectedTile} " +
                     $"xy=({unit->r_CurrentTilePositionX},{unit->r_CurrentTilePositionY})");
-                Runner.Require(unit->r_PathPlanStateBitFlags == 0 && unit->r_MovementSubstep == SettledSubstep &&
-                    unit->r_TargetTilePositionX2 == unit->r_CurrentTilePositionX && unit->r_TargetTilePositionY2 == unit->r_CurrentTilePositionY,
+                Runner.Require(unit->r_PathPlanStateBitFlags == 0 && unit->r_MovementSubstep == SettledSubstep,
                     $"spearman is not idle: state={unit->r_AIState} pathFlags={unit->r_PathPlanStateBitFlags} substep={unit->r_MovementSubstep} " +
                     $"target=({unit->r_TargetTilePositionX2},{unit->r_TargetTilePositionY2})");
+                // A local rescue updates Current/Next but leaves the original idle target intact.
+                ushort expectedTargetX = compareBaseline ? targetX : unit->r_CurrentTilePositionX;
+                ushort expectedTargetY = compareBaseline ? targetY : unit->r_CurrentTilePositionY;
+                Runner.Require(unit->r_TargetTilePositionX2 == expectedTargetX && unit->r_TargetTilePositionY2 == expectedTargetY,
+                    $"spearman target changed: target=({unit->r_TargetTilePositionX2},{unit->r_TargetTilePositionY2}) " +
+                    $"expected=({expectedTargetX},{expectedTargetY})");
                 // In the audited unit layout the field at 0x29E links the next unit on this tile.
                 Runner.Require(tiles.GetTileUnitId(expectedTile) == unitId && unit->r_InterestingTodo4MaybeRandomPathing == 0,
                     $"spearman is not the sole tile occupant: tile={expectedTile} head={tiles.GetTileUnitId(expectedTile)} " +
                     $"next={unit->r_InterestingTodo4MaybeRandomPathing}");
-                Runner.Require(!compareState || unit->r_AIState == aiState,
+                Runner.Require(!compareBaseline || unit->r_AIState == aiState,
                     $"spearman AI state changed after the pre-wall idle baseline: state={unit->r_AIState}/{aiState}");
-                return unit->r_AIState;
+                return (unit->r_AIState, unit->r_TargetTilePositionX2, unit->r_TargetTilePositionY2);
             }
 
             private static bool IsWall() => (GameTileManagerAPI.Instance.GetTilePropertyFlag(Tile) & TilePropertyFlag.IsWall) != 0;
+
+            private void VerifyIsolation(string phase)
+            {
+                if (!Isolated) return;
+                string masks = IsolatedWallProbe.ReadConnections(out byte combined);
+                AcceptLog.Info($"AI_WALL_RESCUE_ISOLATION phase={phase} packed={masks}");
+                Runner.Require(combined == 0, "the isolated rescue wall retains a packed connection at " + phase + ": " + masks);
+            }
 
             internal void ReportAndDisarm()
             {
