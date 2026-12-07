@@ -27,6 +27,7 @@ namespace UiAcceptance
 
         private static void RegisterSiegeDirectionReadiness()
         {
+            RegisterSiegeTentQualification();
             Runner.Register("SiegeDirection.Prepare", step => GameSteps.Do(() => PrepareSiegeDirection(step.Arg(0))));
             Runner.Register("SiegeDirection.Restore", _ => GameSteps.Do(RestoreSiegeDirection));
             Runner.Register("SiegeDirection.Expect", step => GameSteps.Do(() => ExpectSiegeDirection(

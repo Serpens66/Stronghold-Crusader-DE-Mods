@@ -23,7 +23,7 @@ namespace UiAcceptance
     [BepInDependency("SerpsMods_Serp", BepInDependency.DependencyFlags.SoftDependency)]
     public sealed class UiAcceptancePlugin : BaseUnityPlugin
     {
-        public const string Guid = "UiAcceptance_Serp", Name = "UiAcceptance", Version = "0.1.33";
+        public const string Guid = "UiAcceptance_Serp", Name = "UiAcceptance", Version = "0.1.37";
         internal static ManualLogSource Log;
         internal static Harmony Harmony;
         internal static IMissionLifecycleCapability Missions;

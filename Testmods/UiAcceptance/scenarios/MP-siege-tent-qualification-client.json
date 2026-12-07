@@ -1,0 +1,21 @@
+{
+  "enabled": true,
+  "series": "MP-siege-tent-qualification",
+  "role": "client",
+  "relay": [
+    { "from": "host", "step": "setup", "checkpoint": "siege-tent-setup" },
+    { "from": "host", "step": "leave", "checkpoint": "host-left-siege-tent" }
+  ],
+  "steps": [
+    { "id": "menu", "do": "WaitMainMenu", "timeoutMs": 180000, "stopOnFail": true },
+    { "id": "join", "do": "Mp.Follow", "args": ["lobby"], "timeoutMs": 300000, "stopOnFail": true },
+    { "id": "setup", "do": "Paired.WaitCheckpoint", "args": ["siege-tent-setup"], "timeoutMs": 180000, "stopOnFail": true },
+    { "id": "roster", "do": "SiegeTent.Arm", "timeoutMs": 60000, "stopOnFail": true },
+    { "id": "ready", "do": "Mp.Ready", "timeoutMs": 180000, "allowErrors": true, "stopOnFail": true },
+    { "id": "play", "do": "Mp.Follow", "args": ["mission"], "timeoutMs": 240000, "stopOnFail": true },
+    { "id": "real-mp", "do": "Mp.ExpectRealMultiplayer", "stopOnFail": true },
+    { "id": "observe", "do": "SiegeTent.Observe", "timeoutMs": 1200000, "stopOnFail": true },
+    { "id": "host-left", "do": "Paired.WaitCheckpoint", "args": ["host-left-siege-tent"], "timeoutMs": 90000, "stopOnFail": true },
+    { "id": "leave", "do": "QuitToMenu", "timeoutMs": 50000, "stopOnFail": true }
+  ]
+}

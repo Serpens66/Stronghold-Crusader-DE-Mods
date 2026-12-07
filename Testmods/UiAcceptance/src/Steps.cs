@@ -16,6 +16,7 @@ namespace UiAcceptance
             LobbySteps.RegisterStableAccessChecks();
             LobbySteps.RegisterStableAccessFaultChecks();
             LobbySteps.RegisterStableAccessSaveChecks();
+            LobbySteps.RegisterPendingRescueSaveChecks();
             LobbySteps.RegisterStableAccessPostConfirmationChecks();
             LobbySteps.RegisterCastlePlannerChecks();
             AssassinClimbMpSteps.Register();
@@ -44,6 +45,7 @@ namespace UiAcceptance
             ObserveSteps.Register();
             AutoSendConfigurationSteps.Register();
             PingTestSteps.Register();
+            PingHornSteps.Register();
             SkinVisualSteps.Register();
             LordVariantSteps.Register();
             LordVariantPerfSteps.Register();

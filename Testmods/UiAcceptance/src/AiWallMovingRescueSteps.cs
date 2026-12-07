@@ -28,6 +28,7 @@ namespace UiAcceptance
             {
                 var unit = ReadActor();
                 var tiles = GameTileManagerAPI.Instance;
+                if (siege) CheckMountedCrew(Tile);
                 int current = (int)unit->r_CurrentPositionTileId, next = (int)unit->r_NextPositionTileId2;
                 int flags = unit->r_PathPlanStateBitFlags, substep = unit->r_MovementSubstep;
                 Runner.Require(current == Tile && tiles.GetTileUnitId(Tile) == unitId && next != current &&
@@ -78,6 +79,12 @@ namespace UiAcceptance
                     $"the actor did not settle at its original target: current={unit->r_CurrentPositionTileId} goal={goal} " +
                     $"next={unit->r_NextPositionTileId2} flags={unit->r_PathPlanStateBitFlags} substep={unit->r_MovementSubstep} " +
                     $"target=({unit->r_TargetTilePositionX2},{unit->r_TargetTilePositionY2})");
+                if (siege)
+                {
+                    Runner.Require(unit->r_PathPlanStateBitFlags == 0 && unit->r_MovementSubstep == SettledSubstep,
+                        "the catapult has not settled at its original target");
+                    ReportSiege(goal);
+                }
                 Volatile.Write(ref result, $"wallTick={WallTick} rescueTick={relocationTick} reissueTick={reissueTick} settledTick={observationTick ?? EndTick} " +
                     $"player={Owner} frame={Frame} source={Tile} originalNext={originalNext} substep={originalSubstep} " +
                     $"unit={unitId}/{globalId} tribe={tribeId}/{tribeGlobal} hp={health} goal=({GoalX},{GoalY}) " +

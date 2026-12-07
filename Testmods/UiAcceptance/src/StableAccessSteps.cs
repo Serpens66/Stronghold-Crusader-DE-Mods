@@ -33,6 +33,7 @@ namespace UiAcceptance
             Runner.Register("StableAccess.Setup", SetupStableFixture);
             Runner.Register("StableAccess.Armed", ArmStableFixture);
             Runner.Register("StableAccess.Verify", VerifyStableFixture);
+            RegisterStableAccessClientProfileChecks();
         }
 
         private static IEnumerable<Wait> SetupStableFixture(Step step)

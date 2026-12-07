@@ -3,12 +3,12 @@
   "series": "MP-ai-stable-access",
   "role": "host",
   "relay": [
-    { "from": "client", "step": "verify-on", "checkpoint": "client-tested-on" },
-    { "from": "client", "step": "verify-off", "checkpoint": "client-tested-off" }
+    { "from": "client", "step": "profile-on", "checkpoint": "client-tested-on" },
+    { "from": "client", "step": "profile-off", "checkpoint": "client-tested-off" }
   ],
   "steps": [
     { "id": "menu", "do": "WaitMainMenu", "timeoutMs": 180000, "stopOnFail": true },
-    { "id": "api-version", "do": "ExpectPlugin", "args": ["APIShared_Serp", "0.87.0"], "stopOnFail": true },
+    { "id": "api-version", "do": "ExpectPlugin", "args": ["APIShared_Serp", "0.87.1"], "stopOnFail": true },
     { "id": "bqol-version", "do": "ExpectPlugin", "args": ["BugfixesAndQoL_Serp", "1.0.255"], "stopOnFail": true },
     { "id": "enable-bqol", "do": "SetModSetting", "args": ["BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings", "EnableMod", "true"], "stopOnFail": true },
     { "id": "demolition-vanilla", "do": "SetModSetting", "args": ["BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings", "InaccessibleAIBuildingDemolitionProtection", "0"], "stopOnFail": true },

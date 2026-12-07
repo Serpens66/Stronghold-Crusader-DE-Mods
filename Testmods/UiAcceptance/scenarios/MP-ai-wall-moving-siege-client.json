@@ -1,0 +1,24 @@
+{
+  "enabled": true,
+  "quitWhenDone": true,
+  "series": "MP-ai-wall-moving-siege",
+  "role": "client",
+  "relay": [
+    {"from":"host","step":"leave","checkpoint":"host-left-moving-siege"}
+  ],
+  "steps": [
+    {"id":"menu","do":"WaitMainMenu","timeoutMs":180000,"stopOnFail":true},
+    {"id":"api-version","do":"ExpectPlugin","args":["APIShared_Serp","0.87.1"],"stopOnFail":true},
+    {"id":"local-profile","do":"StableAccess.ClientProfileOff","stopOnFail":true},
+    {"id":"lobby","do":"Mp.Follow","args":["lobby"],"timeoutMs":300000,"stopOnFail":true},
+    {"id":"arm","do":"AiWallRescue.ArmMovingSiege","timeoutMs":300000,"stopOnFail":true},
+    {"id":"ready","do":"Mp.Ready","timeoutMs":180000,"allowErrors":true,"stopOnFail":true},
+    {"id":"play","do":"Mp.Follow","args":["mission"],"timeoutMs":240000,"stopOnFail":true},
+    {"id":"mp","do":"Mp.ExpectRealMultiplayer","stopOnFail":true},
+    {"id":"effective-rescue","do":"StableAccess.ExpectClientProfile","args":["true","EnableTrappedUnitRescue"],"stopOnFail":true},
+    {"id":"observe-siege","do":"AiWallRescue.ObserveMovingSiege","timeoutMs":90000,"stopOnFail":true},
+    {"id":"host-left","do":"Paired.WaitCheckpoint","args":["host-left-moving-siege"],"timeoutMs":90000,"stopOnFail":true},
+    {"id":"leave","do":"QuitToMenu","timeoutMs":50000,"stopOnFail":true},
+    {"id":"profile-file","do":"StableAccess.VerifyClientProfileFile","stopOnFail":true}
+  ]
+}
