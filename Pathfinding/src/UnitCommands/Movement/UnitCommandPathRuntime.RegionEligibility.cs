@@ -83,6 +83,19 @@ namespace Pathfinding.UnitCommands
                 if (!bypass)
                     return vanillaResult;
 
+                if (plan.AttackMovementQualified)
+                {
+                    // The direct 196280 attack path has no MoveHere frame. Its plan
+                    // authorizes this exact failed region query from the mode callback.
+                    if (pathManager != nativePathManager || plan.PlayerId != movementClass ||
+                        !plan.IdentityBound || plan.UnitGlobalId != unit->r_GlobalId ||
+                        plan.RouteStartX != startX || plan.RouteStartY != startY)
+                        return vanillaResult;
+                    int tile = GameTileManagerAPI.Instance.GetTileId(plan.TargetX, plan.TargetY);
+                    if (!IsValidTileId(tile) || pathRegionGrid[tile] != targetRegion)
+                        return vanillaResult;
+                }
+
                 if (ShouldLogUnitPipeline)
                     LogMovementContext(
                         $"stage=region movementClass={movementClass} start=({startX},{startY}) " +

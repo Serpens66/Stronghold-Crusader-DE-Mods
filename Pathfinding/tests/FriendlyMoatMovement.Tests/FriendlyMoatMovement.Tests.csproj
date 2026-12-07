@@ -12,6 +12,7 @@
     <Compile Remove="ManualRejectHarness.cs" />
     <Compile Remove="ManualGroundHarness.cs" />
     <Compile Remove="ManualRecoveryHarness.cs" />
+    <Compile Remove="ManualLadderHarness.cs" />
     <Compile Include="..\..\src\UnitCommands\Runtime\ManualRegionAdmissionBatch.cs" Link="ManualRegionAdmissionBatch.cs" />
     <Compile Include="..\..\src\UnitCommands\Native\ManualGroupAdmissionGate.cs" Link="ManualGroupAdmissionGate.cs" />
     <Compile Include="..\..\src\Core\Native\DemandGatedContextHook.cs" Link="DemandGatedContextHook.cs" />

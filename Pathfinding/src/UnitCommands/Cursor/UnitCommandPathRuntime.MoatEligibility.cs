@@ -209,6 +209,11 @@ namespace Pathfinding.UnitCommands
             {
                 if (callSiteRva == 0x8F325 && IsForbiddenGroundCursorDestination(selectionState, nativeRepresentative))
                     return ForbiddenGroundCursorResult;
+                if (callSiteRva == 0x8F325 && TryConsumeFortificationMove(out AttackCursorPairScope fortificationMove))
+                {
+                    pendingAttackCursorPair = fortificationMove;
+                    return vanillaResult != 0 ? vanillaResult : 1;
+                }
                 if (callSiteRva == 0x8F325 &&
                     TryPrepareKeepMoveCursor(selectionState, nativeRepresentative, out AttackCursorPairScope keepMove))
                 {

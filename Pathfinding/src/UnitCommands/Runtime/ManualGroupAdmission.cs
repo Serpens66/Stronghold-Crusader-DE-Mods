@@ -169,7 +169,8 @@ namespace Pathfinding.UnitCommands
                      formationRuntime?.HasPendingFormation(args) == true);
                 bool exactEligible = admittedCommand && ManualCommandsEnabled;
                 bool traversalOnly = admittedCommand && TraversalEnabled && !ManualCommandsEnabled;
-                bool structureTarget = (tileFlags[tile] & (uint)TilePropertyFlag.IsWall) != 0 || IsKeepMoveSurface(tile);
+                bool structureTarget = (tileFlags[tile] & (uint)TilePropertyFlag.IsWall) != 0 ||
+                    IsKeepMoveSurface(tile) || IsFortificationRoofDestination(tile);
                 int climbers = 0;
                 bool needsExactRoute = false;
                 for (int ordinal = 0; ordinal < count; ordinal++)
@@ -230,8 +231,10 @@ namespace Pathfinding.UnitCommands
             const uint wallFlag = (uint)TilePropertyFlag.IsWall;
             bool climber = CanUseAssassinClimb(unit);
             bool startsOnWall = IsValidTileId(start) && (tileFlags[start] & wallFlag) != 0;
-            bool startsOnKeep = exactEligible && (IsKeepMoveSurface(start) || (current != start && IsKeepMoveSurface(current)));
-            needsExactRoute |= startsOnKeep;
+            bool startsOnStructure = exactEligible && (startsOnWall || IsKeepMoveSurface(start) ||
+                IsFortificationRoofDestination(start) || (current != start &&
+                (IsKeepMoveSurface(current) || IsFortificationRoofDestination(current))));
+            needsExactRoute |= startsOnStructure;
             if (climber)
             {
                 climbers++;
@@ -248,8 +251,7 @@ namespace Pathfinding.UnitCommands
                 GameTileManagerAPI.Instance.GetTileId(unit->r_CurrentTilePositionX, unit->r_CurrentTilePositionY) ==
                     current &&
                 IsValidTileId(current) && !IsCompletedMoatTile(current) &&
-                ((tileFlags[start] & CursorSpecialStructureTileFlagMask) == 0 ||
-                    (exactEligible && ((climber && startsOnWall) || startsOnKeep))) &&
+                ((tileFlags[start] & CursorSpecialStructureTileFlagMask) == 0 || startsOnStructure) &&
                 ((tileFlags[tile] & CursorSpecialStructureTileFlagMask) == 0 || (exactEligible && structureTarget)) &&
                 (exactEligible || traversalOnly || (int)unit->r_UnitChimp != (int)eChimps.CHIMP_TYPE_ARAB_ASSASIN);
             batch.Add(id, unit->r_GlobalId, ordinary ? unchecked((short)pathRegionGrid[start]) : 0,
@@ -264,9 +266,9 @@ namespace Pathfinding.UnitCommands
             int tile = GameTileManagerAPI.Instance.GetTileId(batch.X, batch.Y);
             if (!MovementSurfacePolicy.Allows(ResolveMovementSurface(unit), ReadMovementSurfaceTile(tile)))
                 return ManualRegionAdmission.Excluded;
-            if (ProbeNativeManualPath(id, batch.X, batch.Y, fromMovementStart: true))
+            if (ProbeNativeManualPath(id, batch.X, batch.Y, out bool usedLadder, fromMovementStart: true))
             {
-                if (CanUseAssassinClimb(unit)) (batch.AssassinClimbers ??= new HashSet<int>()).Add(id);
+                if (!usedLadder && CanUseAssassinClimb(unit)) (batch.AssassinClimbers ??= new HashSet<int>()).Add(id);
                 return ManualRegionAdmission.Reachable;
             }
             return TraversalEnabled && CanDigMoat(unit)

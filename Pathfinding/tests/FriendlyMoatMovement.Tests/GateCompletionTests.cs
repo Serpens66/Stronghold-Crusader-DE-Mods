@@ -52,7 +52,7 @@ class Policy : IEnemyGatePathPolicy {
  }
 }
 public partial class Fixture {
- int calls, errors; Action body; static int checks;
+ int calls, errors, seeds; Action body; static int checks;
  static void Check(bool value) { checks++;if(!value)throw new Exception("gate wrapper assertion "+checks); }
  void Core() { calls++;body?.Invoke(); }
  int ResolveEnemyGateBuildingPlayer(int player,int tribe)=>player;
@@ -65,6 +65,7 @@ public partial class Fixture {
  void ObserveAttackApproachFloodBuilderWithMoat(IntPtr p,int t,int c,uint x,uint y,int n,int r,int m)=>Core();
  void ObserveBuildingApproachBuilderWithMoat(IntPtr p,int t,int b,int n,int r,int m)=>Core();
  void ObserveBuildingCandidateConsumerWithMoat(IntPtr p,int t,int v)=>Core();
+ void TrySeedManualBuildingAttackApproach(int tribe) { Check(tribe==10); seeds++; }
  void StageDirectCursorMoveWithOwnerRouteCore(IntPtr p,int t,int x,int y,int c,int f)=>Core();
  /* ACTUAL */
  void Call(int index) {
@@ -82,6 +83,7 @@ public partial class Fixture {
    if(fail==1) f.body=()=>throw expected;
    Exception observed=null;try{f.Call(index);}catch(Exception e){observed=e;}
    Check(ReferenceEquals(observed,fail==1?expected:null));Check(f.calls==1);
+   Check(f.seeds==(index==2&&fail==0?1:0));
    Check(p.Depth==0 && p.Enters==enabled && p.Exits==enabled);
    if(enabled==1)Check(p.Completed.Count==1 && p.Completed[0]==(fail==0));
   }

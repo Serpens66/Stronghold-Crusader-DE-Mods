@@ -28,6 +28,7 @@ var proofDiag=CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pat
 var ground=CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfinding/src/UnitCommands/Cursor/CursorGroundRejectRuntime.cs")), options, "CursorGroundRejectRuntime.cs");
 var region=CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfinding/src/UnitCommands/Attack/UnitCommandPathRuntime.RegionFallback.cs")), options);
 var recovery=CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfinding/src/UnitCommands/Runtime/ManualGroupAdmission.cs")), options);
+var ladder=CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfinding/src/UnitCommands/Runtime/ManualLadderProbe.cs")), options);
 var admissionNames = new HashSet<string> { "BeginManualGroupAdmission", "IssueQueuedMove", "QueuedMoveDispatch", "queuedMoveDispatch", "ConsumeQueuedMoveDispatch", "EndManualGroupAdmission", "RequiresManualMemberDispatch", "QueryManualGroupRegion",
     "AddManualAdmissionMember", "ClassifyManualMoatMember", "ClassifySpecialManualMember", "FindManualMoatPlan", "IsAdmittedAssassinClimber", "QueryGroupRegionPreservingState", "QueryPreviewGroupRegion", "CapturePreviewFormationAdmission",
     "FilterFormationMembers", "ApplyDefaultGroupDestination", "PrepareDefaultGroupDestinations", "TryRejectPreparedFormationWithoutSlots", "UsesExactManualDestinations", "RejectPreparedMove", "manualAdmissionReady", "manualAdmissionPool", "manualAdmission", "manualAdmissionGeneration", "AdmitFormationMembers", "manualPlayerMove", "ManualPlayerMoveFrame" };
@@ -36,9 +37,9 @@ names.Add("queueDefersMove");
 var unitMovement=CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfinding/src/UnitCommands/Movement/UnitMovementContext.cs")), options);
 names.Add("ObserveFinalRegionPairReachability");
 names.Add("TransformScopedRegionPairReachability");
-var members=(diagnostic ? new[]{syntax,permanent,traversal,proof,proofDiag,region,ground,recovery} : new[]{syntax,permanent,traversal,proof,region,ground,recovery}).SelectMany(t=>t.GetRoot().DescendantNodes().OfType<ClassDeclarationSyntax>()
+var members=(diagnostic ? new[]{syntax,permanent,traversal,proof,proofDiag,region,ground,recovery,ladder} : new[]{syntax,permanent,traversal,proof,region,ground,recovery,ladder}).SelectMany(t=>t.GetRoot().DescendantNodes().OfType<ClassDeclarationSyntax>()
     .Single(c=>c.Identifier.Text=="UnitCommandPathRuntime").Members).Where(m=>m switch {
-        _ when m.SyntaxTree==proof || m.SyntaxTree==proofDiag || m.SyntaxTree==ground=>true,
+        _ when m.SyntaxTree==proof || m.SyntaxTree==proofDiag || m.SyntaxTree==ground || m.SyntaxTree==ladder=>true,
         MethodDeclarationSyntax method when m.SyntaxTree==recovery=>admissionNames.Contains(method.Identifier.Text),
         FieldDeclarationSyntax field when m.SyntaxTree==recovery=>field.Declaration.Variables.Any(v=>admissionNames.Contains(v.Identifier.Text)),
         StructDeclarationSyntax type when m.SyntaxTree==recovery=>admissionNames.Contains(type.Identifier.Text),
@@ -86,6 +87,7 @@ trees.Add(CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfin
 trees.Add(CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfinding/tests/FriendlyMoatMovement.Tests/ManualRejectHarness.cs")), options));
 trees.Add(CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfinding/tests/FriendlyMoatMovement.Tests/ManualGroundHarness.cs")), options));
 trees.Add(CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfinding/tests/FriendlyMoatMovement.Tests/ManualRecoveryHarness.cs")), options));
+trees.Add(CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfinding/tests/FriendlyMoatMovement.Tests/ManualLadderHarness.cs")), options));
 trees.Add(CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfinding/src/UnitCommands/Runtime/ManualRegionAdmissionBatch.cs")), options));
 var references=((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES"))!.Split(Path.PathSeparator)
     .Select(p=>MetadataReference.CreateFromFile(p));

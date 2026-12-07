@@ -563,6 +563,9 @@ namespace Pathfinding.UnitCommands
                 new HashSet<string>(StringComparer.Ordinal);
             public Dictionary<int, HashSet<int>> PublishedBuildingApproaches { get; } =
                 new Dictionary<int, HashSet<int>>();
+            internal BuildingApproachCandidate[] ManualBuildingAttackApproaches;
+            internal PlanScope ManualBuildingAttackPlan;
+            internal Dictionary<int, ManualUnitAttackRoute> ManualUnitAttackRoutes;
             public HashSet<LadderRegionTransition> PositiveLadderRegionTransitions { get; } =
                 new HashSet<LadderRegionTransition>();
             public HashSet<int> PublishedUnitAttackApproaches { get; } = new HashSet<int>();

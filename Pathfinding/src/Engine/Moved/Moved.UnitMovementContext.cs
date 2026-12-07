@@ -77,6 +77,40 @@ namespace Pathfinding.Engine
                     else if (requestPlan.ManualMoatAdmission)
                         requestPlan.QualifiedRoute = admittedRoute;
                 }
+
+                RouteProbeSummary attackSummary = default;
+                string attackRejection = "no-active-attack-command";
+                if (!plannerQualified && activeAttackCommand != null &&
+                    TryQualifyAttackMovementPlan(unitId, unit, vanillaResult,
+                        out PlanScope attackPlan, out attackSummary, out attackRejection) &&
+                    (requestPlan == null || (attackPlan.TargetX == requestPlan.TargetX && attackPlan.TargetY == requestPlan.TargetY)))
+                {
+                    plan = attackPlan;
+                    GetNativeMovementStart(unit, out int attackStartX, out int attackStartY);
+                    plan.RouteStartX = attackStartX;
+                    plan.RouteStartY = attackStartY;
+                    plan.UnitGlobalId = unit->r_GlobalId;
+                    plan.IdentityBound = true;
+                    plannerQualified = true;
+                    if (requestPlan == null)
+                    {
+                        // 11E960 calls 196280 directly. Pass its exact approach to the
+                        // existing region and builder consumers even outside MoveHere.
+                        pendingPlan = plan;
+                        if (activePlan?.UnitId == unitId && activePlan.TargetX == plan.TargetX &&
+                            activePlan.TargetY == plan.TargetY)
+                            activePlan = plan;
+                    }
+                    try
+                    {
+                        LogAttackScopeDecision("attack-scope-qualified", unitId, unit, vanillaResult,
+                            attackRejection, attackSummary);
+                    }
+                    catch
+                    {
+                        // Qualification remains valid even if diagnostics fail.
+                    }
+                }
                 if (!plannerQualified && requestPlan != null)
                 {
                     requestPlan.ModeObserved = true;
@@ -86,17 +120,6 @@ namespace Pathfinding.Engine
                         activeMoveCommand.ModeCalls++;
                     fastVanillaBypasses++;
                     return vanillaResult;
-                }
-
-                // Preserve attack endpoint qualification before the generic unit branch can return.
-                if (!plannerQualified && TryQualifyAttackMovementPlan(unitId, unit, vanillaResult,
-                    out PlanScope attackPlan, out _, out _) &&
-                    (requestPlan == null || (attackPlan.TargetX == requestPlan.TargetX && attackPlan.TargetY == requestPlan.TargetY)))
-                {
-                    plan = attackPlan;
-                    GetNativeMovementStart(unit, out int attackStartX, out int attackStartY);
-                    plan.RouteStartX = attackStartX; plan.RouteStartY = attackStartY;
-                    plannerQualified = true;
                 }
 
                 if (!plannerQualified && requestPlan != null && vanillaResult == 0 &&
@@ -150,41 +173,21 @@ namespace Pathfinding.Engine
 
                 if (!plannerQualified)
                 {
-                    if (!TryQualifyAttackMovementPlan(
-                        unitId, unit, vanillaResult, out plan, out RouteProbeSummary attackSummary,
-                        out string rejectionReason))
+                    if (activeAttackCommand != null || IsAttackCommand(
+                        (TribeAICommand)unit->r_AI_LastIssuedTribeCommand))
                     {
-                        if (activeAttackCommand != null || IsAttackCommand(
-                            (TribeAICommand)unit->r_AI_LastIssuedTribeCommand))
+                        try
                         {
-                            try
-                            {
-                                LogAttackScopeDecision(
-                                    "attack-scope-rejected", unitId, unit, vanillaResult,
-                                    rejectionReason, attackSummary);
-                            }
-                            catch
-                            {
-                                // Rejection diagnostics must not affect Vanilla behavior.
-                            }
+                            LogAttackScopeDecision("attack-scope-rejected", unitId, unit, vanillaResult,
+                                attackRejection, attackSummary);
                         }
-                        LogUnscopedAttackMode(unitId, unit, vanillaResult);
-                        return vanillaResult;
+                        catch
+                        {
+                            // Rejection diagnostics must not affect Vanilla behavior.
+                        }
                     }
-
-                    plannerQualified = true;
-                    if (requestPlan == null)
-                        pendingPlan = plan;
-                    try
-                    {
-                        LogAttackScopeDecision(
-                            "attack-scope-qualified", unitId, unit, vanillaResult,
-                            rejectionReason, attackSummary);
-                    }
-                    catch
-                    {
-                        // Qualification remains valid even if diagnostics fail.
-                    }
+                    LogUnscopedAttackMode(unitId, unit, vanillaResult);
+                    return vanillaResult;
                 }
 
                 runtime.MarkTrackedAttackPipeline(

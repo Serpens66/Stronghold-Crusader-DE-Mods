@@ -35,6 +35,7 @@ namespace Pathfinding.Engine
             EnsureCursorTopology(template.PlayerId, false);
             cursorSources.Clear();
             bool directMove = template.FallbackKind == CursorPairFallbackKind.DirectTile;
+            bool buildingAttack = template.FallbackKind == CursorPairFallbackKind.BuildingApproach;
             Span<byte> moveSurfaceByType = stackalloc byte[(int)eChimps.CHIMP_NUM_TYPES];
             moveSurfaceByType.Clear();
             foreach (int id in ids)
@@ -42,7 +43,9 @@ namespace Pathfinding.Engine
                 if (!APIShared.UnitAccess.TryGetById(id, out GameUnit* unit, out _) || unit == null ||
                     !APIShared.UnitAccess.IsReallyAlive(unit) || unit->r_ControllableForPlayerId != template.PlayerId) continue;
                 group.SelectedUnits++;
-                bool canDig = runtime.CanDigMoat(unit);
+                // Ranged attacks keep their native range rule. Only command-9
+                // melee members can witness a new approach through the moat.
+                bool canDig = runtime.CanDigMoat(unit) && (!buildingAttack || IsManualBuildingMelee(unit));
                 if (canDig) group.DiggerUnits++;
                 int x = unit->r_CurrentTilePositionX, y = unit->r_CurrentTilePositionY;
                 RouteSurfaceClass surface = RouteSurfaceClass.Any;
@@ -69,30 +72,36 @@ namespace Pathfinding.Engine
                     cursorSources.Add(key, (new SelectedCursorUnitSnapshot(id, x, y, tile, canDig), 1));
             }
             AttackCursorPairScope probe = null;
-            foreach (var entry in cursorSources)
+            bool prioritizeDigger = buildingAttack && group.DiggerUnits != 0 && group.DiggerUnits != group.SelectedUnits;
+            int passes = prioritizeDigger ? 2 : 1;
+            for (int pass = 0; pass < passes && (!buildingAttack || boundScope == null); pass++)
             {
-                var member = entry.Value.Unit;
-                if (probe == null) probe = CreateCursorScopeForSnapshot(template, member);
-                else probe.SetSource(member);
-                RouteProbeSummary summary = default;
-                bool reached = entry.Key.Surface == RouteSurfaceClass.Any
-                    ? TryQualifyCursorScope(probe, out summary)
-                    : runtime.IsMovementSurfaceAllowed(entry.Key.Surface, probe.TargetTileId) &&
-                      (uint)probe.TargetX < MapWidth && (uint)probe.TargetY < MapWidth &&
-                      runtime.movementTargetAvailability[probe.TargetY * MapWidth + probe.TargetX] != 0 &&
-                      (runtime.tileFlags[probe.TargetTileId] & MovementBlockedLowTileFlagMask) == 0 &&
-                      TryProbeFastCursorRoute(probe.PlayerId, probe.StartTileId, probe.TargetTileId, entry.Key.Surface, out summary);
-                if (!reached || (!member.CanDig && !summary.ReachedWithoutMoat)) continue;
-                group.ObservedRoute.MergeObservations(summary);
-                group.LegallyReachableUnits += entry.Value.Count;
-                if (summary.ReachedWithMoat && !summary.ReachedWithoutMoat) group.FriendlyMoatSeparatedUnits += entry.Value.Count;
-                if (boundScope != null) continue;
-                boundScope = CreateCursorScopeForSnapshot(template, member);
-                group.RepresentativeUnitId = member.UnitId; group.RepresentativeStartX = member.StartX;
-                group.RepresentativeStartY = member.StartY; group.RepresentativeStartTileId = member.StartTileId;
-                group.RepresentativeCanDig = member.CanDig;
-                // Move preview needs a single legal member. Execution still admits members independently.
-                if (directMove) break;
+                foreach (var entry in cursorSources)
+                {
+                    var member = entry.Value.Unit;
+                    if (prioritizeDigger && member.CanDig != (pass == 0)) continue;
+                    if (probe == null) probe = CreateCursorScopeForSnapshot(template, member);
+                    else probe.SetSource(member);
+                    RouteProbeSummary summary = default;
+                    bool reached = entry.Key.Surface == RouteSurfaceClass.Any
+                        ? TryQualifyCursorScope(probe, member.CanDig, out summary)
+                        : runtime.IsMovementSurfaceAllowed(entry.Key.Surface, probe.TargetTileId) &&
+                          (uint)probe.TargetX < MapWidth && (uint)probe.TargetY < MapWidth &&
+                          runtime.movementTargetAvailability[probe.TargetY * MapWidth + probe.TargetX] != 0 &&
+                          (runtime.tileFlags[probe.TargetTileId] & MovementBlockedLowTileFlagMask) == 0 &&
+                          TryProbeFastCursorRoute(probe.PlayerId, probe.StartTileId, probe.TargetTileId, entry.Key.Surface, out summary);
+                    if (!reached || (!member.CanDig && !summary.ReachedWithoutMoat)) continue;
+                    group.ObservedRoute.MergeObservations(summary);
+                    group.LegallyReachableUnits += entry.Value.Count;
+                    if (summary.ReachedWithMoat && !summary.ReachedWithoutMoat) group.FriendlyMoatSeparatedUnits += entry.Value.Count;
+                    if (boundScope != null) continue;
+                    boundScope = CreateCursorScopeForSnapshot(template, member);
+                    group.RepresentativeUnitId = member.UnitId; group.RepresentativeStartX = member.StartX;
+                    group.RepresentativeStartY = member.StartY; group.RepresentativeStartTileId = member.StartTileId;
+                    group.RepresentativeCanDig = member.CanDig;
+                    // The cursor needs a witness. Dispatch still admits units individually.
+                    if (directMove || buildingAttack) break;
+                }
             }
             group.AllowFallback = boundScope != null;
             if (boundScope != null) { boundScope.GroupCursorAuthorized = true; boundScope.GroupSelectionSignature = token; }
@@ -135,6 +144,7 @@ namespace Pathfinding.Engine
 
         internal bool TryQualifyCursorScope(
             AttackCursorPairScope scope,
+            bool canDig,
             out RouteProbeSummary summary)
         {
             summary = default;
@@ -146,7 +156,7 @@ namespace Pathfinding.Engine
             }
             if (scope.FallbackKind == CursorPairFallbackKind.UnitApproach)
                 return TryProbeUnitApproachCursorRoute(scope, out normal, out friendly, out summary) && (normal || friendly);
-            return TryProbeBuildingApproachCursorRoute(scope, out normal, out friendly, out summary) && (normal || friendly);
+            return TryProbeBuildingApproachCursorRoute(scope, canDig, out normal, out friendly, out summary) && (normal || friendly);
         }
     }
 }

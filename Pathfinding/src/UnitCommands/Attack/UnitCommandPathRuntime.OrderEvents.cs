@@ -205,6 +205,8 @@ namespace Pathfinding.UnitCommands
                             args.TargetValue1,
                             args.TargetValue2,
                             MovementOptionsSnapshot.Capture(settings));
+                        if (args.AICommand == TribeAICommand.AttackUnit)
+                            PrepareManualUnitAttack(args, activeAttackCommand);
                         // Candidates feed only the friendly-moat attack scopes (Pathfinding).
                         if (activeAttackCommand.Options.TraversalEnabled &&
                             !activeAttackCommand.Options.RequiredOnly)

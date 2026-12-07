@@ -71,6 +71,16 @@ namespace Pathfinding.Engine
             AttackCommandScope scope = activeAttackCommand;
             if (scope == null || scope.MapEpoch != runtime.mapEpoch || !IsAttackCommand(scope.Command))
                 return false;
+            bool buildingAttack = IsBuildingAttackCommand(scope.Command);
+            if (buildingAttack)
+            {
+                IntPtr tileManager = GameTileManagerAPI.Instance.GetTileManager();
+                if (tileManager == IntPtr.Zero || *(int*)((byte*)tileManager + MoatRecordCountOffset) == 0)
+                {
+                    rejectionReason = "no-moat-records";
+                    return false;
+                }
+            }
             runtime.EnsureAttackCommandCandidates(scope);
             if (!runtime.CanDigMoat(unit))
             {
@@ -109,14 +119,43 @@ namespace Pathfinding.Engine
                 return false;
             }
 
+            PlanScope admitted = scope.ManualBuildingAttackPlan;
+            if (admitted == null && scope.ManualUnitAttackRoutes?.TryGetValue(unitId, out ManualUnitAttackRoute unitRoute) == true)
+                admitted = unitRoute.MoatPlan;
+            if (admitted != null && admitted.UnitId == unitId && admitted.UnitGlobalId == unit->r_GlobalId &&
+                admitted.TargetX == targetX && admitted.TargetY == targetY &&
+                runtime.GetReusableQualifiedRoute(admitted, unit) != null)
+            {
+                // The native per-member gate already proved this exact route before
+                // allowing the order writes in 11E960. The builder audits it live.
+                plan = admitted;
+                rejectionReason = "native-attack-approach-admitted";
+                return true;
+            }
+
+            int targetTileId = GameTileManagerAPI.Instance.GetTileId(targetX, targetY);
+            if (buildingAttack && !APIShared.Pathfinding.RouteTileRules.HasRules &&
+                runtime.ResolveMovementSurface(unit) == RouteSurfaceClass.Any)
+            {
+                GetNativeMovementStart(unit, out int startX, out int startY);
+                if ((uint)startX < MapWidth && (uint)startY < MapWidth &&
+                    IsSamePositiveGroundRegion(GameTileManagerAPI.Instance.GetTileId(startX, startY), targetTileId))
+                {
+                    rejectionReason = "native-ground-approach";
+                    return false;
+                }
+            }
+
             plan = new PlanScope(unitId, targetX, targetY)
             {
                 PlayerId = unit->r_ControllableForPlayerId,
                 AttackMovementQualified = true
             };
-            int targetTileId = GameTileManagerAPI.Instance.GetTileId(targetX, targetY);
             bool nativeUnitApproach = scope.Command == TribeAICommand.AttackUnit &&
                 scope.PublishedUnitAttackApproaches.Contains(targetTileId);
+            bool reservedBuildingApproach = buildingAttack &&
+                GameTileManagerAPI.Instance.GetTileBuildingId(targetTileId) != 0 &&
+                runtime.IsPublishedWalkableBuildingApproach(unitId, targetTileId);
             bool routeQualified = nativeUnitApproach
                 ? TryFindRequiredFriendlyCompletedMoatRouteToEndpoint(
                     plan,
@@ -124,7 +163,8 @@ namespace Pathfinding.Engine
                     false,
                     out summary,
                     out _)
-                : runtime.TryFindRequiredFriendlyCompletedMoatRouteForPlan(plan, out summary);
+                : runtime.TryFindRequiredFriendlyCompletedMoatRouteForPlan(
+                    plan, exactTarget: buildingAttack, allowReservedTarget: reservedBuildingApproach, out summary);
             if (!routeQualified)
             {
                 plan = null;

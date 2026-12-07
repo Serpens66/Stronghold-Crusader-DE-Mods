@@ -122,7 +122,7 @@ namespace UiAcceptance
             ObserveHoverBoundary(runtime.GetType(), "ObserveCursorTilePairFallbackSelection", HoverPath.SelectionAdapter, nameof(BeforeAdapterPath));
             UiAcceptancePlugin.Harmony.Patch(AccessTools.Method(runtime.GetType(), "ObserveCursorTilePairFallbackSelection"),
                 postfix: new HarmonyMethod(typeof(PathfindingHoverSteps), nameof(ObserveWallSelection)));
-            UiAcceptancePlugin.Harmony.Patch(AccessTools.Method(runtime.GetType(), "ProbeNativeManualPath"),
+            UiAcceptancePlugin.Harmony.Patch(ResolveManualPathProbe(runtime.GetType()),
                 postfix: new HarmonyMethod(typeof(PathfindingHoverSteps), nameof(ObserveWallNativePath)));
             UiAcceptancePlugin.Harmony.Patch(AccessTools.Method(runtime.GetType().Assembly.GetType("Pathfinding.AssassinPathfindingRuntime"),
                 "RejectUnreachableCursorClimb"), postfix: new HarmonyMethod(typeof(PathfindingHoverSteps), nameof(ObserveWallField)));

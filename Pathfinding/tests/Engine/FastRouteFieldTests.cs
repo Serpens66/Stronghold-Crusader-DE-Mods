@@ -113,7 +113,7 @@ namespace EngineHarness
                         if (friendly.Advance(start, count, 2000) == FastRouteStatus.Found)
                             friendlyDistance = Math.Min(friendlyDistance, friendly.Distance(start));
                     }
-                    FastRouteStatus result = preview.Probe(start, revision, false, out bool wet, out int distance);
+                    FastRouteStatus result = preview.Probe(start, revision, false, true, out bool wet, out int distance);
                     bool expectedWet = groundDistance == int.MaxValue && friendlyDistance < int.MaxValue;
                     int expectedDistance = expectedWet ? friendlyDistance : groundDistance;
                     Check(result == (expectedDistance == int.MaxValue ? FastRouteStatus.NoRoute : FastRouteStatus.Found) &&
@@ -130,35 +130,55 @@ namespace EngineHarness
 
             bool NoGround(int from, int to, int direction, out bool moat, out bool structure)
             { moat = structure = false; return false; }
+            bool WetForward(int from, int to, int direction, out bool moat, out bool structure)
+            { moat = true; structure = false; return to == from + 1; }
 
             var search = new BuildingCursorSearch(10000, 1, Forward, Forward);
             search.Reset(new[] { 9999, 9998 });
-            Check(search.Probe(0, 1, false, out _, out _) == FastRouteStatus.Pending &&
+            Check(search.Probe(0, 1, false, false, out _, out _) == FastRouteStatus.Pending &&
                 search.Expanded == 8192, "building preview has one bounded budget across both policies");
-            Check(search.Probe(1, 1, false, out _, out _) == FastRouteStatus.Pending &&
+            Check(search.Probe(1, 1, false, false, out _, out _) == FastRouteStatus.Pending &&
                 search.Expanded == 8192, "another member in the same run gets no extra budget");
-            Check(search.Probe(0, 1, true, out bool wet, out int distance) == FastRouteStatus.Found &&
+            Check(search.Probe(0, 1, true, false, out bool wet, out int distance) == FastRouteStatus.Found &&
                 !wet && distance == 9998, "release finishes pending search and sees the nearest directed root");
             search.Reset(new[] { 9999 });
-            Check(search.Probe(0, 1, false, out _, out _) == FastRouteStatus.Pending &&
+            Check(search.Probe(0, 1, false, false, out _, out _) == FastRouteStatus.Pending &&
                 search.Expanded == 0, "changing a root cannot replenish the current run budget");
-            Check(search.Probe(0, 2, false, out _, out _) == FastRouteStatus.Pending &&
+            Check(search.Probe(0, 2, false, false, out _, out _) == FastRouteStatus.Pending &&
                 search.Expanded == 8192, "next engine run resumes the building preview budget");
-            Check(search.Probe(0, 3, false, out wet, out distance) == FastRouteStatus.Found &&
+            Check(search.Probe(0, 3, false, false, out wet, out distance) == FastRouteStatus.Found &&
                 !wet && distance == 9999, "later run finishes retained frontier without restarting");
 
-            var separated = new BuildingCursorSearch(3000, 1, NoGround, Forward);
+            var separated = new BuildingCursorSearch(3000, 1, NoGround, WetForward);
             separated.Reset(new[] { 2999, 2000 });
-            Check(separated.Probe(0, 1, false, out wet, out distance) == FastRouteStatus.Found &&
+            Check(separated.Probe(0, 1, false, true, out wet, out distance) == FastRouteStatus.Found &&
                 wet && distance == 2000, "friendly route can use one of several roots at the length boundary");
-            Check(separated.Probe(2001, 1, false, out wet, out distance) == FastRouteStatus.Found &&
+            Check(separated.Probe(2001, 1, false, true, out wet, out distance) == FastRouteStatus.Found &&
                 wet && distance == 998, "a root behind the unit does not confer reverse reachability");
             separated.Reset(new[] { 2999 });
-            Check(separated.Probe(0, 2, false, out _, out _) == FastRouteStatus.TooLong,
+            Check(separated.Probe(0, 2, false, true, out _, out _) == FastRouteStatus.TooLong,
                 "friendly route retains the original length limit");
             separated.Reset(new[] { 0 });
-            Check(separated.Probe(2999, 3, false, out _, out _) == FastRouteStatus.NoRoute,
+            Check(separated.Probe(2999, 3, false, true, out _, out _) == FastRouteStatus.NoRoute,
                 "a fully explored directed query can reject");
+
+            const int wideRoot = 9999, moatStart = 19999;
+            bool AcrossMoat(int from, int to, int direction, out bool moat, out bool structure)
+            {
+                moat = from == moatStart && to == wideRoot;
+                structure = false;
+                return moat || (from < wideRoot && to == from + 1);
+            }
+            var wideGround = new BuildingCursorSearch(10000, 2, Forward, AcrossMoat);
+            wideGround.Reset(new[] { wideRoot });
+            Check(wideGround.Probe(moatStart, 1, false, true, out wet, out distance) == FastRouteStatus.Found &&
+                wet && distance == 1 && wideGround.Expanded < 8192,
+                "the first hover finds a nearby legal wet route while the large dry exterior is still pending");
+            int settled = wideGround.Expanded;
+            Check(wideGround.Probe(moatStart, 2, false, true, out wet, out distance) == FastRouteStatus.Found &&
+                wet && distance == 1 && wideGround.Expanded == settled, "stationary hover reuses the actual wet witness");
+            Check(wideGround.Probe(moatStart, 2, false, false, out wet, out _) == FastRouteStatus.NoRoute && !wet,
+                "a non-digger at the same start cannot use the retained wet witness");
         }
     }
 }

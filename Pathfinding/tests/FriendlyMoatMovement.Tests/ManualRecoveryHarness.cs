@@ -20,7 +20,9 @@ namespace CommandFixture
         private IntPtr manualAdmissionSlot;
         private const uint CursorSpecialStructureTileFlagMask = 0x10000300;
         private readonly HashSet<int> keepMoveSurfaces = new();
+        private readonly HashSet<int> fortificationRoofSurfaces = new();
         private bool IsKeepMoveSurface(int tile) => keepMoveSurfaces.Contains(tile);
+        private bool IsFortificationRoofDestination(int tile) => fortificationRoofSurfaces.Contains(tile);
         private static class MovementSurfacePolicy { internal static bool Allows(int profile, byte tile) => true; }
         private int ResolveMovementSurface(GameUnit* unit) => 0;
         private byte ReadMovementSurfaceTile(int tile) => 0x80;
@@ -211,7 +213,28 @@ namespace CommandFixture
                 roofParent = BeginManualGroupAdmission(new());
                 Check(!manualAdmission.Supported && probes == 2, "unrelated elevated structures keep their original dispatch policy");
                 EndManualGroupAdmission(roofParent);
+
+                fortificationRoofSurfaces.Add(16020);
+                manualPlayerMove = new ManualPlayerMoveFrame { Valid = true, Tribe = 1 };
+                var towerOrder = new TribeIssueOrderMoveHereEventArgs();
+                roofParent = BeginManualGroupAdmission(towerOrder);
+                Check(manualAdmission.RequiresMemberDispatch && UsesExactManualDestinations(towerOrder) && probes == 4 &&
+                    manualAdmission.AssassinClimbers.Contains(1) && manualAdmission.IsExcluded(2, units[2].r_GlobalId),
+                    "an elevated fortification roof uses the same exact admission as the cursor's roof witness");
+                EndManualGroupAdmission(roofParent);
+
                 tileFlags[16020] = 0;
+                fortificationRoofSurfaces.Clear();
+                tileFlags[80106] = 0x10000000;
+                fortificationRoofSurfaces.Add(80106);
+                manualPlayerMove = new ManualPlayerMoveFrame { Valid = true, Tribe = 1 };
+                roofParent = BeginManualGroupAdmission(new());
+                Check(manualAdmission.RequiresMemberDispatch && probes == 6 &&
+                    manualAdmission.IsExcluded(2, units[2].r_GlobalId),
+                    "an actor whose real movement start is on a fortification roof can leave it on an exact route");
+                EndManualGroupAdmission(roofParent);
+                tileFlags[80106] = 0;
+                fortificationRoofSurfaces.Clear();
                 AssassinClimbingAllowed = null;
                 manualPlayerMove = default;
                 originalCentralMovementPlan = (m,id,x,y) => { probes++; throw new Exception("Forbidden full path probe"); };

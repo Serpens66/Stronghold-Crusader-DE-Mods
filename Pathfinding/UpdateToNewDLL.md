@@ -1435,3 +1435,97 @@ budget is per engine run, including paused runs that still dispatch cursor input
 #### Shared Assassin cursor reachability (2026-12-06, contract `0x01000004`)
 
 `bfq_assassin_cursor_reaches` resumes a reverse flood from the current cursor target over the existing Assassin edge predicates. The caller invalidates this field on a new target, mission, tick, placement revision or climb-endpoint policy. Its queue and seen tiles are independent of the simulation's route fields. Exhausting it can reject any unseen selected Assassin without running that unit's native planner. A seen start still needs the exact unit probe and the current gate policy. The native cursor result and the synchronized command own their respective permissions.
+
+### Manual movement probe through installed ladders
+
+Reference SHA-256 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`.
+`ManualLadderProbe` uses the existing `18E1E0` scratch snapshot and no new native
+hook. The passive `E2610` observer retains the next PCL for the one pending
+player/source/target/mode query. At a failed final-tile probe, manager `+0xC0`
+must select the ladder-inclusive path and `DF720` must have written the approach
+X/Y at manager `+0x18/+0x1C`. Both must match a type-1 record in the bounded
+live table refreshed by `F4540` and `D7D50`. `196280` instead plans the first leg
+via `F4630`, which reserves one of 50 actor slots. The probe checks the dry legs
+and capacity without invoking `F4630`. The existing snapshot restores the unit
+and path manager after all legs.
+
+On a new hash re-audit `18E1E0`, `E2610`, `DF720`, `E2F60`, `196280`, `F4630`
+and `19AB10` together. Confirm table lifetime, identity and capacity checks,
+selected approach fields, query direction/mode, path-manager write closure,
+and the start and exit position fields. Verify physical arrival on a low wall
+using an installed sole own ladder, from singleton and mixed selections.
+
+### Mixed Assassin AttackUnit dispatch
+
+Reference SHA-256 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`.
+Only `11E960` case 4 uses these adapters. The tribe target-order Pre event
+qualifies each applicable member and the target identity before native stores.
+The feature is active for a mixed human group with a proved Assassin route
+from another component to a stationary target on dry ground. It tests dry
+approaches first and can bind an exact friendly-moat approach for another
+member when traversal is enabled. The native builder revalidates the live
+plan, unit identity and final tile before reusing a qualified moat route.
+
+| Displaced span | Command frame | Decided continuation |
+|---|---|---|
+| `11EBE6..11EBF5` | EDX is the active unit ID | Excluded member goes to `11ED82` before the two-word reset at `11EC00`. The BugfixesAndQoL healer classifier starts at `11EBF5` |
+| `11EF87..11EFBB` | R10D is the same member's ID, R15 points to the native candidate score | An exact attack tile goes through the native tile-to-X/Y calculation and the score-1 fallthrough at `11EFBB`. Exclusions go to `11F11D` |
+| `11F052..11F060` | `[RSP+0x48]` is the current member's ID | An exact Assassin climb supplies the successful result of the all-Assassin check, and the original branch writes `manager+0x88` |
+
+Re-audit the 11E960 case-4 eligibility and type maps, full spans and incoming
+branches, 118310's target position, `DBC60`'s score-1 height and radius, and the
+mode and start contract in `196280`. Verify single and mixed real clicks and
+synchronized commands while watching the blocked member's original order.
+
+#### Limits of the combined route proof (2026-12-07)
+
+- **Gate before a required ladder.** The segmented probe accepts only a
+  selected live type-1 record for each component transition. `DF720` can
+  instead choose the enabled gate fallback at `DF8F1..DF9BF`. If that gate
+  is first and the full dry `18E1E0` query fails because of a later required
+  ladder, the segmented check cannot authorize the route. An exact native
+  dry continuation after a ladder can still take a gate when `18E1E0`
+  succeeds from the ladder exit. The code confirms the missing first-gate
+  proof. A controlled gate-to-ladder game case is pending.
+- **Required friendly moat before a ladder.** The segmented probe uses dry
+  native approach legs inside the isolated manual probe. Friendly-moat
+  routing operates on tile-direction edges and does not add transitions
+  from the native ladder table. A route that needs additional friendly-moat
+  permission before the ladder therefore has no combined proof. Starts
+  already in a completed moat take the old native `E7C40`/`18E1E0` path.
+  Specific native egress successes still need a separate game comparison.
+- **Moving or elevated AttackUnit targets.** `118310` uses the target's
+  current tile until native path state 2, when it predicts a future tile from
+  the active plan. The new mixed-Assassin fallback only resolves stationary
+  dry ground, so the movement predictor and elevated unit targets continue
+  through the native command. `DBC60` also adds the native building-type
+  height offset for its elevated contact tiles. Neither category has an
+  end-to-end pass with the new fallback. F009-2's single Maceman attack on a
+  hostile unit on the far wall had an Attack cursor and no verified damage or
+  arrival. The fixture still contained an interfering hostile unit, and that
+  result supplies no causal diagnosis or matched old-build comparison.
+
+  The isolated `controlNativeA` and `controlNativeF` scenarios then confirmed
+  a matched failure for that elevated unit target. The native direct attack
+  is accepted in both builds, the Maceman takes the same approach `(335,155)`,
+  and his old global identity is marked and deleted at `(328,161)` with full
+  health. The target's health remains 10000. No matching exposed melee or
+  projectile kill event was observed. The isolated click shows a climb cursor
+  in both builds even though the fixture resolves the hostile troop under the
+  cursor. This is separate from movement onto the wall using the same ladder.
+
+### Surface priority and synchronized building attacks
+
+On the reference `FBCB9319` image, the fortification choice at `0x8E207`
+can join vanilla's `0x8EF81` ground path only for the ordinary command
+mode and a proven route to the exact walkable roof. Re-audit the ground
+entry, `0x198C40`, `0x1811A0`, scratch fields and `0x8F325` selection
+adapter together. Keep the original attack flow when its check finds
+no eligible movement witness.
+
+The synchronized melee building attack uses `0x1201F4`, `0x12027E` and
+`0x120344` in `0x11E960`. Re-audit native member eligibility, the seed
+gate after `0x123090`, the three-word result stride and approach sentinel,
+and the stack locals used by the adapter. The paired footprint must
+stay intact through movement, native damage targeting and iterator
+continuation. See [the complete native branch notes](../_inspect/CrusaderDE-Native-Baseline/sem/FBCB9319/knowledge/MOVE_COMMAND_RELEASE.md).

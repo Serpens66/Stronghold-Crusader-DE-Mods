@@ -61,13 +61,14 @@ namespace UiAcceptance
             foreach (Wait wait in ClickKeep(attempt: 1, allow: true, fromInside: true)) yield return wait;
         }
 
-        private static IEnumerable<Wait> FinishKeepMoatTerrain()
+        private static IEnumerable<Wait> FinishKeepMoatTerrain(int moatOwner = 0)
         {
-            PlaceKeepMoat();
+            if (moatOwner == 0) moatOwner = owner;
+            PlaceKeepMoat(moatOwner);
             int placedAt = Volatile.Read(ref UiAcceptancePlugin.Ticks);
             yield return new Until("completed moat brush published", () =>
                 Volatile.Read(ref UiAcceptancePlugin.Ticks) >= placedAt + 20);
-            CheckKeepMoat();
+            CheckKeepMoat(moatOwner);
             CheckKeepMoatTopology();
         }
 
@@ -88,7 +89,7 @@ namespace UiAcceptance
             }
         }
 
-        private static void PlaceKeepMoat()
+        private static void PlaceKeepMoat(int moatOwner)
         {
             lock (HuntSteps.Engine())
             {
@@ -100,11 +101,11 @@ namespace UiAcceptance
                     for (int x = west; x < east; x += KeepMoatBrushWidth)
                     {
                         if (!IsKeepMoatBorder(x, y)) continue;
-                        EngineInterface.PlaceMapperItem(mapper, x + 1, y + 1, 0, owner, true, false, 1);
+                        EngineInterface.PlaceMapperItem(mapper, x + 1, y + 1, 0, moatOwner, true, false, 1);
                     }
                 }
                 finally { EngineInterface.StartMapperItem(0); }
-                AcceptLog.Info($"PATHFINDING_KEEP_MOAT_RING keep={keepId}/{keepGlobal} owner={owner} " +
+                AcceptLog.Info($"PATHFINDING_KEEP_MOAT_RING keep={keepId}/{keepGlobal} owner={moatOwner} " +
                     $"ring=({west},{north})..({east},{south})");
             }
         }
@@ -160,7 +161,7 @@ namespace UiAcceptance
             x < west + KeepMoatBrushWidth || x > east - KeepMoatBrushWidth ||
             y < north + KeepMoatBrushWidth || y > south - KeepMoatBrushWidth;
 
-        private static unsafe void CheckKeepMoat()
+        private static unsafe void CheckKeepMoat(int moatOwner)
         {
             lock (HuntSteps.Engine())
             {
@@ -173,7 +174,7 @@ namespace UiAcceptance
                     expected++;
                     TilePropertyFlag flags = tiles.GetTilePropertyFlag(tiles.GetTileId(p.X, p.Y));
                     bool hasRecord = tiles.TryGetMoatWorkTaskAtTile(p.X, p.Y, out var record) && !record.IsNull;
-                    if ((flags & TilePropertyFlag.IsMoat) != 0 && hasRecord && record.Pointer->r_OwnerPlayerId == owner)
+                    if ((flags & TilePropertyFlag.IsMoat) != 0 && hasRecord && record.Pointer->r_OwnerPlayerId == moatOwner)
                     {
                         valid++;
                         continue;
@@ -183,7 +184,7 @@ namespace UiAcceptance
                             ? $"owner={record.Pointer->r_OwnerPlayerId}/progress={record.Pointer->r_Progress}"
                             : "no moat record"));
                 }
-                Runner.Require(valid == expected, $"completed owner-{owner} Keep moat cells {valid}/{expected}; " +
+                Runner.Require(valid == expected, $"completed owner-{moatOwner} Keep moat cells {valid}/{expected}; " +
                     $"first gaps {string.Join("; ", invalid)}");
             }
         }

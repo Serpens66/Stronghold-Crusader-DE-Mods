@@ -87,8 +87,12 @@ namespace Pathfinding.UnitCommands
                 nativeProbeBatchSnapshot = false;
         }
 
-        internal bool ProbeNativeManualPath(int unitId, int x, int y, bool fromMovementStart = false)
+        internal bool ProbeNativeManualPath(int unitId, int x, int y, bool fromMovementStart = false) =>
+            ProbeNativeManualPath(unitId, x, y, out _, fromMovementStart);
+
+        private bool ProbeNativeManualPath(int unitId, int x, int y, out bool usedLadder, bool fromMovementStart = false)
         {
+            usedLadder = false;
             if (nativeManualProbe || (uint)x >= MapWidth || (uint)y >= MapWidth ||
                 !APIShared.UnitAccess.TryGetById(unitId, out GameUnit* unit, out _) ||
                 unit == null || !APIShared.UnitAccess.IsReallyAlive(unit) ||
@@ -138,11 +142,7 @@ namespace Pathfinding.UnitCommands
                     unit->r_CurrentTilePositionY = (ushort)startY;
                     unit->r_CurrentPositionTileId = (uint)start;
                 }
-                // Use this unit's climbing capability, never a parent's search modes.
-                *(int*)(manager + 0x80) = 0;
-                *(int*)(manager + 0x84) = 0;
-                *(int*)(manager + 0x88) = CanUseAssassinClimb(unit) ? 1 : 0;
-                return originalCentralMovementPlan((IntPtr)nativeUnitManager, unitId, x, y) > 0;
+                return ProbeNativePathWithLadderSegments(manager, unit, unitId, x, y, out usedLadder);
             }
             finally
             {
@@ -297,6 +297,7 @@ namespace Pathfinding.UnitCommands
             // moved, dead or deselected witness cannot authorize the target.
             int first = keepMove ? Math.Max(0, Array.IndexOf(ids, preferredKeepCursorWitness)) : 0;
             int tick = CaptureCurrentGameTick();
+            Dictionary<(int Source, int Mode), bool> ladderStarts = null;
             using var cursorRejectScope = BeginCursorRejectBatch(batch, ids.Length);
             if (batch) BeginNativeProbeBatch();
             try
@@ -320,7 +321,8 @@ namespace Pathfinding.UnitCommands
                     else
                     {
                         if (ids.Length > 1 && CanUseAssassinClimb(unit) && AssassinCursorRuntime?.RejectUnreachableCursorClimb(
-                            unit, template.TargetX, template.TargetY, tick, placementRevision) == true) continue;
+                            unit, template.TargetX, template.TargetY, tick, placementRevision) == true &&
+                            !CanProbeLadderAfterRejectedClimb(unit, template.TargetTileId, ref ladderStarts)) continue;
                         reachable = ProbeNativeCursorPath(id, template.TargetX, template.TargetY);
                     }
                     if (!reachable) continue;

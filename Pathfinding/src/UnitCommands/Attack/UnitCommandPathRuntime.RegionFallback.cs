@@ -54,6 +54,7 @@ namespace Pathfinding.UnitCommands
             int movementClass = query.Player, sourceRegion = query.FirstComponent;
             int targetRegion = query.SecondComponent, routeKind = query.Mode;
             int vanillaResult = query.OriginalResult, result = query.CurrentResult;
+            ObserveNativeLadderProbeRegion(pathManager, movementClass, sourceRegion, targetRegion, routeKind, result);
             ObserveCursorRegionReject(pathManager, movementClass, sourceRegion, targetRegion, routeKind, result);
             EnemyBridgeDiagnosticBridge.ObserveRegion(movementClass, sourceRegion, targetRegion, routeKind, vanillaResult, result);
             try

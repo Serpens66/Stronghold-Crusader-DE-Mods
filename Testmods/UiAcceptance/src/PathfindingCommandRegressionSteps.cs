@@ -1,0 +1,980 @@
+using APIShared;
+using CrusaderDE;
+using HarmonyLib;
+using R3;
+using SHCDESE.API;
+using SHCDESE.EventAPI;
+using SHCDESE.Interop;
+using SHCDESE.Interop.Enums;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using System.Threading;
+
+namespace UiAcceptance
+{
+    internal static partial class PathfindingHoverSteps
+    {
+        private static int regressionLadderId;
+        private static uint regressionLadderGlobalId;
+
+        private static void RegisterCommandRegressions()
+        {
+            Runner.Register("PathfindingRegression.ClosedWall", RegressionClosedWall);
+            Runner.Register("PathfindingRegression.IsolateWallApproach", RegressionIsolateWallApproach);
+            Runner.Register("PathfindingRegression.AttachLadder", RegressionAttachLadder);
+            Runner.Register("PathfindingRegression.LadderMove", RegressionLadderMove);
+            Runner.Register("PathfindingRegression.AttackUnitBehindWall", RegressionAttackUnitBehindWall);
+            Runner.Register("PathfindingRegression.AttackBuildingBehindWall", RegressionAttackBuildingBehindWall);
+            Runner.Register("PathfindingRegression.LadderAttack", RegressionLadderAttack);
+            Runner.Register("PathfindingRegression.FortificationPriority", RegressionFortificationPriority);
+            Runner.Register("PathfindingRegression.BuildingBeyondMoat", RegressionBuildingBeyondMoat);
+        }
+
+        private static IEnumerable<Wait> RegressionClosedWall(Step step)
+        {
+            RequireCursorLayout();
+            ReadEffectiveSettings(moats: true);
+            PrepareRegressionWallReference();
+            foreach (Wait wait in ClosedWallFixture(step)) yield return wait;
+        }
+
+        private static unsafe void PrepareRegressionWallReference()
+        {
+            lock (HuntSteps.Engine())
+            {
+                owner = HuntSteps.Local();
+                enemy = owner == 1 ? 2 : 1;
+                Runner.Require(!GamePlayerManagerAPI.Instance.IsPlayerAlliedTo(owner, enemy), "the wall fixture owner must be hostile");
+                BindFixtureKeep(enemy);
+                regressionLadderId = 0;
+                regressionLadderGlobalId = 0;
+            }
+        }
+
+        private static IEnumerable<Wait> RegressionIsolateWallApproach(Step step)
+        {
+            int lord = GamePlayerManagerAPI.Instance.GetLordUnitId(enemy);
+            uint global = ReadRegressionActorIdentity(lord);
+            (int X, int Y) safe;
+            lock (HuntSteps.Engine())
+            {
+                var start = PathfindingShiftOrders.Tile(lord);
+                safe = FindRegressionLordSafety(start);
+                int tribe = EnsureRegressionTribe(enemy, lord);
+                var tribes = GameTribeManagerAPI.Instance;
+                Runner.Require(tribes.SetStance(tribe, TribeStance.Hold) && tribes.SetAttackNearestUnit(tribe, false),
+                    "could not hold the hostile Lord away from the test actors");
+                GameUnitManagerAPI.Instance.MoveToTile(lord, safe.X, safe.Y);
+                AcceptLog.Info($"PATHFINDING_REGRESSION_INITIAL_GUARD actor={DescribeRegressionActor(lord)} safe={safe}");
+            }
+            yield return new Until("hostile Lord physically reached dry ground away from the ladder approach", () =>
+                IsRegressionActorAlive(lord, global) && PathfindingShiftOrders.Tile(lord) == safe);
+        }
+
+        private static (int X, int Y) FindRegressionLordSafety((int X, int Y) start)
+        {
+            int component = RegressionRegion(start);
+            var delta = (X: start.X - wallCenter.X, Y: start.Y - wallCenter.Y);
+            bool horizontal = Math.Abs(delta.X) >= Math.Abs(delta.Y);
+            int direction = Math.Sign(horizontal ? delta.X : delta.Y);
+            for (int distance = 15; distance <= 32; distance++)
+            for (int offset = -5; offset <= 5; offset++)
+            {
+                var point = horizontal ? (X: start.X + direction * distance, Y: start.Y + offset) :
+                    (X: start.X + offset, Y: start.Y + direction * distance);
+                if (IsFreeGround(point.X, point.Y) && RegressionRegion(point) == component)
+                    return point;
+            }
+            throw new StepFailure("could not find dry ground to park the hostile Lord away from the ladder approach");
+        }
+
+        private static IEnumerable<Wait> RegressionAttachLadder(Step step)
+        {
+            var wall = (X: west, Y: wallCenter.Y);
+            int outsideRegion = RegressionRegion((west - 2, wall.Y));
+            int wallRegion = RegressionRegion(wall);
+            Runner.Require(outsideRegion > 0 && wallRegion > 0 && outsideRegion != wallRegion,
+                $"ladder needs distinct land/wall components, found {outsideRegion}/{wallRegion}");
+            regressionLadderId = SpawnRegressionActor(owner, (west - 2, wall.Y), eChimps.CHIMP_TYPE_LADDERMAN);
+            yield return new Until("ladderman leaves native initialization", () => IsAlive(regressionLadderId));
+            regressionLadderGlobalId = WallUnitGlobalId(regressionLadderId);
+            lock (HuntSteps.Engine())
+            {
+                var tribes = GameTribeManagerAPI.Instance;
+                int tribe = EnsureRegressionTribe(owner, regressionLadderId);
+                Runner.Require(tribes.AttachLadderToWall(tribe, GameTileManagerAPI.Instance.GetTileId(wall.X, wall.Y)),
+                    "native AttachLadderToWall rejected the intended wall segment");
+            }
+            yield return new Until("own ladder connects the outside to the selected wall", () =>
+                RegressionLadderConnects(wall, outsideRegion, wallRegion));
+            AcceptLog.Info($"PATHFINDING_REGRESSION_LADDER owner={owner} unit={regressionLadderId}/{regressionLadderGlobalId} wall={wall} components={outsideRegion}/{wallRegion}");
+        }
+
+        private static unsafe bool RegressionLadderConnects((int X, int Y) wall, int outsideRegion, int wallRegion)
+        {
+            lock (HuntSteps.Engine())
+            {
+                var tiles = GameTileManagerAPI.Instance;
+                var pathing = GamePathingManagerAPI.Instance;
+                int wallTile = tiles.GetTileId(wall.X, wall.Y);
+                if (!pathing.TryGetPathConnectionRecordByUnitId(regressionLadderId, out PathConnectionRecord* ladder) ||
+                    ladder == null || ladder->r_ConnectionClass != PathConnectionClass.LadderClimb ||
+                    ladder->r_SubjectGlobalId != regressionLadderGlobalId || ladder->r_OwnerOrAccessPlayerId != owner || ladder->r_IsEnabledOrOpen == 0)
+                    return false;
+                return (ladder->r_EntryTileId == wallTile || ladder->r_ExitTileId == wallTile) &&
+                    (ladder->r_PathComponentA == outsideRegion && ladder->r_PathComponentB == wallRegion ||
+                     ladder->r_PathComponentB == outsideRegion && ladder->r_PathComponentA == wallRegion);
+            }
+        }
+
+        private static IEnumerable<Wait> RegressionLadderMove(Step step)
+        {
+            var terrain = (X: west, Y: wallCenter.Y);
+            var target = (X: west, Y: wallCenter.Y + 1);
+            bool mixed = step.Arg(0, "single") == "mixed";
+            string lead = step.Arg(1, "");
+            bool movingRider = mixed && step.Arg(2, "") == "moving-rider";
+            Runner.Require(RegressionLadderConnects(terrain, RegressionRegion((west - 2, terrain.Y)), RegressionRegion(target)),
+                "the attached owned ladder must connect the approach to the requested wall crest");
+            var start = (X: west - 4, target.Y);
+            var (maceman, rider) = mixed ? SpawnRegressionPair(lead, start, eChimps.CHIMP_TYPE_MACEMAN,
+                (start.X, start.Y + 1), eChimps.CHIMP_TYPE_ARAB_HORSEMAN) :
+                (SpawnRegressionActor(owner, start, eChimps.CHIMP_TYPE_MACEMAN), 0);
+            uint macemanGlobal = ReadRegressionActorIdentity(maceman), riderGlobal = mixed ? ReadRegressionActorIdentity(rider) : 0;
+            bool groupAccepted = false, unitAccepted = false, completed = false;
+            var observed = new List<string>();
+            try
+            {
+                foreach (Wait wait in SelectRegressionPair(lead, maceman, rider)) yield return wait;
+                (int X, int Y) rally = default;
+                if (movingRider)
+                {
+                    rally = FindLadderRegressionRally((start.X, start.Y + 1));
+                    lock (HuntSteps.Engine()) GameUnitManagerAPI.Instance.MoveToTile(rider, rally.X, rally.Y);
+                    yield return new Until("excluded rider retained a live route across the approach ground before the wall click", () =>
+                    {
+                        var state = ReadRegressionOrder(rider, riderGlobal);
+                        return state.Target == rally && state.Position != rally && state.PlanLength > 0;
+                    });
+                }
+                int tribe = RegressionTribe(maceman);
+                var before = mixed ? ReadRegressionOrder(rider, riderGlobal) : default;
+                if (mixed)
+                    AcceptLog.Info($"PATHFINDING_REGRESSION_EXCLUDED action=ladder-move actor={rider}/{riderGlobal} before={before}");
+                using (TribeR3EventHooks.OnTribeIssueOrderMoveHere.Observable.Subscribe(args =>
+                {
+                    if (args.Phase != EventHookPhase.Post || args.TribeId != tribe) return;
+                    lock (observed)
+                    {
+                        if (observed.Count < 8) observed.Add($"tribe@{args.TileX},{args.TileY}={args.ReturnValue}");
+                        if (args.ReturnValue == 1 && (args.TileX, args.TileY) == target) groupAccepted = true;
+                    }
+                }))
+                using (UnitR3EventHooks.OnUnitMoveHere.Observable.Subscribe(args =>
+                {
+                    if (args.Phase != EventHookPhase.Post || (args.UnitId != maceman && args.UnitId != rider)) return;
+                    lock (observed)
+                    {
+                        if (observed.Count < 8) observed.Add($"unit{args.UnitId}@{args.TileX},{args.TileY}={args.ReturnValue}");
+                        if (args.UnitId == maceman && args.ReturnValue == 1 && (args.TileX, args.TileY) == target) unitAccepted = true;
+                    }
+                }))
+                using (UnitR3EventHooks.OnUnitDelete.Observable.Subscribe(args =>
+                {
+                    if (mixed && args.Phase == EventHookPhase.Pre && args.UnitId == (uint)rider)
+                        AcceptLog.Info($"PATHFINDING_REGRESSION_EXCLUDED_DELETE action=ladder-move expected={rider}/{riderGlobal} " +
+                            $"actual={DescribeRegressionActor(rider)}");
+                }))
+                using (UnitR3EventHooks.OnUnitKilledByMelee.Observable.Subscribe(args =>
+                {
+                    if (mixed && args.Phase == EventHookPhase.Pre && args.AttackedUnitId == rider)
+                        AcceptLog.Info($"PATHFINDING_REGRESSION_EXCLUDED_KILL action=ladder-move expected={rider}/{riderGlobal} " +
+                            $"melee={DescribeRegressionActor(args.AttackingUnitId)}");
+                }))
+                using (UnitR3EventHooks.OnUnitKilledByProjectile.Observable.Subscribe(args =>
+                {
+                    if (mixed && args.Phase == EventHookPhase.Pre && args.AttackedUnitId == rider)
+                        AcceptLog.Info($"PATHFINDING_REGRESSION_EXCLUDED_KILL action=ladder-move expected={rider}/{riderGlobal} projectile={args.ProjectileId}");
+                }))
+                {
+                    (int File, int Image, int Command, int Detail) cursor = default;
+                    foreach (Wait wait in RegressionClick(target, () => CursorMatchesTile(target), actual => cursor = actual)) yield return wait;
+                    Runner.Require(IsKeepMoveFeedback(cursor), $"own ladder wall Move showed cursor {cursor}");
+                    if (movingRider)
+                    {
+                        var after = ReadRegressionOrder(rider, riderGlobal);
+                        Runner.Require(after.Target == rally && after.AIOrder == before.AIOrder && after.ContextTarget == before.ContextTarget,
+                            $"wall click changed the excluded rider's live order from {before} to {after}");
+                    }
+                    yield return new Until("Maceman traversed the only open ladder onto the wall", () =>
+                        PathfindingShiftOrders.Tile(maceman) == target && IsOnWall(maceman));
+                    lock (observed)
+                        Runner.Require(groupAccepted || unitAccepted, "ladder Move arrived without an accepted order to the exact wall destination");
+                    if (movingRider)
+                        yield return new Until("excluded rider completed its original ground move", () => ReadRegressionOrder(rider, riderGlobal).Position == rally);
+                    else if (mixed)
+                        Runner.Require(ReadRegressionOrder(rider, riderGlobal) == before, "wall Move changed the ineligible rider's order or position");
+                    completed = true;
+                }
+            }
+            finally
+            {
+                string finalActors = mixed ? $"maceman={DescribeRegressionActor(maceman)} rider={DescribeRegressionActor(rider)}" :
+                    $"maceman={DescribeRegressionActor(maceman)}";
+                lock (observed)
+                    AcceptLog.Info($"PATHFINDING_REGRESSION_LADDER_MOVE target={target} mixed={mixed} completed={completed} " +
+                        $"groupAccepted={groupAccepted} unitAccepted={unitAccepted} {finalActors} " +
+                        $"events=[{string.Join(", ", observed)}]");
+                RemoveRegressionActor(maceman, macemanGlobal);
+                if (mixed) RemoveRegressionActor(rider, riderGlobal);
+            }
+        }
+
+        private static (int X, int Y) FindLadderRegressionRally((int X, int Y) start)
+        {
+            int component = RegressionRegion(start);
+            for (int x = west - 14; x < west - 7; x++)
+                if (IsFreeGround(x, start.Y) && RegressionRegion((x, start.Y)) == component)
+                    return (x, start.Y);
+            throw new StepFailure("no dry ground rally for the moving rider outside the ladder enclosure");
+        }
+
+        private static IEnumerable<Wait> RegressionAttackUnitBehindWall(Step step)
+        {
+            var target = (X: west + 3, Y: wallCenter.Y + 2);
+            var attackStart = (X: west - 3, Y: target.Y);
+            Runner.Require(regressionLadderId == 0 && RegressionRegion(attackStart) != RegressionRegion(target),
+                "the Assassin target must be isolated by the closed wall, before a ladder is attached");
+            bool mixed = step.Arg(0, "mixed") != "single";
+            bool viaClick = step.Arg(1, "click") == "click";
+            string lead = step.Arg(2, "");
+            int defender = SpawnRegressionActor(enemy, target, eChimps.CHIMP_TYPE_SPEARMAN);
+            var (assassin, companion) = mixed ? SpawnRegressionPair(lead, attackStart, eChimps.CHIMP_TYPE_ARAB_ASSASIN,
+                (attackStart.X, attackStart.Y + 1), eChimps.CHIMP_TYPE_MACEMAN) :
+                (SpawnRegressionActor(owner, attackStart, eChimps.CHIMP_TYPE_ARAB_ASSASIN), 0);
+            uint defenderGlobal = ReadRegressionActorIdentity(defender), assassinGlobal = ReadRegressionActorIdentity(assassin);
+            uint companionGlobal = mixed ? ReadRegressionActorIdentity(companion) : 0;
+            try
+            {
+                foreach (Wait wait in SelectRegressionPair(lead, assassin, companion)) yield return wait;
+                foreach (Wait wait in HoldRegressionDefender(defender, target)) yield return wait;
+                uint hitPoints = ReadRegressionUnitHealth(defender);
+                var before = mixed ? ReadRegressionOrder(companion, companionGlobal) : default;
+                foreach (Wait wait in RegressionAttack(target, TribeAICommand.AttackUnit, defender, defenderGlobal, assassin,
+                    () => GamePlayerManagerAPI.Instance.GetHoveredUnitId() == defender,
+                    () => IsInsideWall(assassin) && ReadRegressionUnitHealth(defender) < hitPoints, viaClick)) yield return wait;
+                if (mixed) Runner.Require(ReadRegressionOrder(companion, companionGlobal) == before,
+                    "mixed Attack changed an excluded Maceman's order or position");
+            }
+            finally
+            {
+                RemoveRegressionActor(assassin, assassinGlobal);
+                if (mixed) RemoveRegressionActor(companion, companionGlobal);
+                RemoveRegressionActor(defender, defenderGlobal);
+            }
+        }
+
+        private static IEnumerable<Wait> RegressionAttackBuildingBehindWall(Step step)
+        {
+            string lead = step.Arg(0);
+            var target = FindRegressionBuildingSite(west + 4, east - 4, north + 2, south - 3, eMappers.MAPPER_HOVEL);
+            var start = (X: west - 3, Y: wallCenter.Y + 2);
+            int outside = RegressionRegion(start), inside = RegressionRegion((west + 1, target.Y));
+            Runner.Require(regressionLadderId == 0 && outside > 0 && inside > 0 && outside != inside,
+                $"the hostile Hovel needs a closed dry wall with no ladder, outside={outside} inside={inside}");
+            PlaceRegressionBuilding(target, eMappers.MAPPER_HOVEL);
+            yield return new Until("hostile hovel is live inside the closed wall", () => RegressionBuildingGlobal(target) != 0);
+            int building = BuildingIdAtRegressionTile(target);
+            uint buildingGlobal = RegressionBuildingGlobal(target);
+            int health = ReadRegressionBuildingHealth(building, buildingGlobal);
+            var (assassin, companion) = SpawnRegressionPair(lead, start, eChimps.CHIMP_TYPE_ARAB_ASSASIN,
+                (start.X, start.Y + 1), eChimps.CHIMP_TYPE_MACEMAN);
+            uint assassinGlobal = ReadRegressionActorIdentity(assassin), companionGlobal = ReadRegressionActorIdentity(companion);
+            try
+            {
+                foreach (Wait wait in SelectRegressionPair(lead, assassin, companion)) yield return wait;
+                var before = ReadRegressionOrder(companion, companionGlobal);
+                foreach (Wait wait in RegressionAttack(target, TribeAICommand.AttackBuilding, building, buildingGlobal, assassin,
+                    () => GamePlayerManagerAPI.Instance.GetHoveredBuildingId() == building,
+                    () => IsRegressionActorAlive(assassin, assassinGlobal) && IsInsideWall(assassin) &&
+                        ReadRegressionBuildingHealth(building, buildingGlobal) < health)) yield return wait;
+                Runner.Require(ReadRegressionOrder(companion, companionGlobal) == before,
+                    "building Attack across a closed wall changed the excluded Maceman's order or position");
+            }
+            finally
+            {
+                RemoveRegressionActor(assassin, assassinGlobal);
+                RemoveRegressionActor(companion, companionGlobal);
+            }
+        }
+
+        private static IEnumerable<Wait> RegressionLadderAttack(Step step)
+        {
+            bool viaClick = step.Arg(0, "click") != "native";
+            var wall = (X: west, Y: wallCenter.Y);
+            var target = (X: east, Y: wallCenter.Y);
+            var start = (X: west - 4, Y: wallCenter.Y + 2);
+            Runner.Require(RegressionLadderConnects(wall, RegressionRegion(start), RegressionRegion(target)),
+                "the far wall target must be on the crest reached by the attached ladder");
+            int defender = SpawnRegressionActor(enemy, target, eChimps.CHIMP_TYPE_SPEARMAN, onWall: true);
+            int maceman = SpawnRegressionActor(owner, start, eChimps.CHIMP_TYPE_MACEMAN);
+            uint defenderGlobal = ReadRegressionActorIdentity(defender), macemanGlobal = ReadRegressionActorIdentity(maceman);
+            try
+            {
+                foreach (Wait wait in HoldRegressionDefender(defender, target)) yield return wait;
+                foreach (Wait wait in SelectRegressionActors(new[] { maceman })) yield return wait;
+                uint hitPoints = ReadRegressionUnitHealth(defender);
+                using (UnitR3EventHooks.OnUnitKilledByMelee.Observable.Subscribe(args =>
+                {
+                    if (args.Phase == EventHookPhase.Pre && args.AttackedUnitId == maceman)
+                        AcceptLog.Info($"PATHFINDING_REGRESSION_LADDER_ATTACK_KILL target={maceman}/{macemanGlobal} " +
+                            $"melee={DescribeRegressionActor(args.AttackingUnitId)}");
+                }))
+                using (UnitR3EventHooks.OnUnitKilledByProjectile.Observable.Subscribe(args =>
+                {
+                    if (args.Phase == EventHookPhase.Pre && args.AttackedUnitId == maceman)
+                        AcceptLog.Info($"PATHFINDING_REGRESSION_LADDER_ATTACK_KILL target={maceman}/{macemanGlobal} projectile={args.ProjectileId}");
+                }))
+                using (UnitR3EventHooks.OnUnitDelete.Observable.Subscribe(args =>
+                {
+                    if (args.Phase == EventHookPhase.Pre && args.UnitId == (uint)maceman)
+                        AcceptLog.Info($"PATHFINDING_REGRESSION_LADDER_ATTACK_DELETE target={maceman}/{macemanGlobal} actor={DescribeRegressionActor(maceman)}");
+                }))
+                {
+                    bool marked = false;
+                    foreach (Wait wait in RegressionAttack(target, TribeAICommand.AttackUnit, defender, defenderGlobal, maceman,
+                        () => GamePlayerManagerAPI.Instance.GetHoveredUnitId() == defender,
+                        () =>
+                        {
+                            if (!IsRegressionActorAlive(maceman, macemanGlobal))
+                            {
+                                if (!marked)
+                                    AcceptLog.Info($"PATHFINDING_REGRESSION_LADDER_ATTACK_MARKED actor={DescribeRegressionActor(maceman)}");
+                                marked = true;
+                                return false;
+                            }
+                            return IsOnWall(maceman) && PathfindingShiftOrders.Tile(maceman).X >= wallCenter.X &&
+                                ReadRegressionUnitHealth(defender) < hitPoints;
+                        }, viaClick)) yield return wait;
+                }
+            }
+            finally
+            {
+                RemoveRegressionActor(maceman, macemanGlobal);
+                RemoveRegressionActor(defender, defenderGlobal);
+            }
+        }
+
+        private static IEnumerable<Wait> HoldRegressionDefender(int defender, (int X, int Y) tile)
+        {
+            yield return new Until("enemy attack target is live", () => IsAlive(defender));
+            lock (HuntSteps.Engine())
+            {
+                int tribe = EnsureRegressionTribe(enemy, defender);
+                Runner.Require(PathfindingShiftOrders.Tile(defender) == tile,
+                    $"the enemy attack target has moved away from its fixture tile: {DescribeRegressionActor(defender)}");
+                Runner.Require(GameTribeManagerAPI.Instance.SetStance(tribe, TribeStance.Hold),
+                    "the enemy fixture must hold its target tile until melee contact");
+            }
+        }
+
+        private static int EnsureRegressionTribe(int player, int actor)
+        {
+            int tribe = RegressionTribe(actor);
+            if (tribe != 0) return tribe;
+            var tribes = GameTribeManagerAPI.Instance;
+            tribe = checked((int)tribes.Create(player));
+            Runner.Require(tribe > 0 && tribes.AssignUnit(tribe, actor) && RegressionTribe(actor) == tribe,
+                $"failed to assign fixture actor {actor} to its native tribe");
+            return tribe;
+        }
+
+        private static IEnumerable<Wait> RegressionFortificationPriority(Step step)
+        {
+            string kind = step.Arg(0);
+            string lead = step.Arg(1, "");
+            int buildingId = 0;
+            (int X, int Y) sourceTile, start, target;
+            if (kind == "wall")
+            {
+                target = (west, wallCenter.Y - 3);
+                sourceTile = (west - 3, target.Y);
+                start = (west - 3, target.Y + 1);
+                Runner.Require(regressionLadderId == 0 && RegressionRegion(start) != RegressionRegion(target),
+                    "wall priority fixture must be closed to foot troops before adding its ladder");
+            }
+            else
+            {
+                eMappers mapper = kind == "tower" ? eMappers.MAPPER_TOWER2 : eMappers.MAPPER_GATE_STONE1A;
+                var location = FindRegressionBuildingSite(west - 24, west - 8, wallCenter.Y - 11, wallCenter.Y + 11, mapper);
+                PlaceRegressionBuilding(location, mapper);
+                yield return new Until($"hostile {kind} exists at its staged footprint", () => RegressionBuildingGlobal(location) != 0);
+                buildingId = BuildingIdAtRegressionTile(location);
+                (sourceTile, target, start) = RegressionRoofSites(buildingId, location);
+            }
+
+            // First prove that the ground attacker alone can damage this same structure.
+            eChimps groundAttackerType = kind == "wall" ? eChimps.CHIMP_TYPE_MACEMAN : eChimps.CHIMP_TYPE_KNIGHT;
+            int attacker = SpawnRegressionActor(owner, start, groundAttackerType);
+            uint attackerGlobal = ReadRegressionActorIdentity(attacker);
+            try
+            {
+                foreach (Wait wait in SelectRegressionActors(new[] { attacker })) yield return wait;
+                foreach (Wait wait in RegressionAttackFortification(kind, target, buildingId, attacker)) yield return wait;
+            }
+            finally { RemoveRegressionActor(attacker, attackerGlobal); }
+            yield return new Until("the attack-only control actor is removed", () => !IsRegressionActorAlive(attacker, attackerGlobal));
+
+            bool roofProven = buildingId == 0;
+            if (!roofProven)
+                foreach (Wait wait in ProveRegressionRoofRoute(kind, buildingId, sourceTile, target, result => roofProven = result)) yield return wait;
+
+            var (climber, companion) = SpawnRegressionPair(lead, sourceTile, eChimps.CHIMP_TYPE_ARAB_ASSASIN,
+                start, groundAttackerType, buildingId);
+            uint climberGlobal = ReadRegressionActorIdentity(climber), companionGlobal = ReadRegressionActorIdentity(companion);
+            try
+            {
+                foreach (Wait wait in SelectRegressionPair(lead, climber, companion)) yield return wait;
+                if (buildingId != 0)
+                    Runner.Require(IsRegressionActorOnRoof(climber, buildingId, sourceTile),
+                        $"mixed {kind} climber does not stand at the verified source elevation: {DescribeRegressionActor(climber)}");
+                var before = ReadRegressionOrder(companion, companionGlobal);
+                int tribe = RegressionTribe(climber);
+                bool moved = false, attacked = false;
+                using (TribeR3EventHooks.OnTribeIssueOrderMoveHere.Observable.Subscribe(args =>
+                {
+                    if (args.Phase == EventHookPhase.Post && args.TribeId == tribe && args.ReturnValue == 1 &&
+                        (args.TileX, args.TileY) == target) moved = true;
+                }))
+                using (TribeR3EventHooks.OnTribeIssueOrderWithTarget.Observable.Subscribe(args =>
+                {
+                    if (args.Phase == EventHookPhase.Post && args.TribeId == tribe &&
+                        (args.AICommand == TribeAICommand.AttackBuilding || args.AICommand == TribeAICommand.AttackWallTileId)) attacked = true;
+                }))
+                {
+                    (int File, int Image, int Command, int Detail) cursor = default;
+                    foreach (Wait wait in RegressionClick(target, () => RegressionFortificationHover(kind, target, buildingId),
+                        actual =>
+                        {
+                            cursor = actual;
+                            AcceptLog.Info($"PATHFINDING_REGRESSION_FORTIFICATION_PICK kind={kind} building={buildingId} " +
+                                DescribeRegressionCursor(target));
+                        })) yield return wait;
+                    Runner.Require(roofProven, $"fixture did not prove a direct native Move route to the exact {kind} roof tile");
+                    Runner.Require(IsKeepMoveFeedback(cursor) && !attacked,
+                        $"reachable {kind} roof must offer Move rather than Attack, got {cursor} attack={attacked}");
+                    yield return new Until($"native Move reached the exact {kind} roof", () => moved && PathfindingShiftOrders.Tile(climber) == target);
+                    Runner.Require(!attacked && ReadRegressionOrder(companion, companionGlobal) == before,
+                        $"choosing Move to {kind} assigned an attack or changed the excluded ground attacker's order");
+                }
+            }
+            finally
+            {
+                RemoveRegressionActor(climber, climberGlobal);
+                RemoveRegressionActor(companion, companionGlobal);
+            }
+            AcceptLog.Info($"PATHFINDING_REGRESSION_RESULT fortification-priority kind={kind} tile={target} building={buildingId}");
+        }
+
+        private static IEnumerable<Wait> ProveRegressionRoofRoute(string kind, int buildingId,
+            (int X, int Y) source, (int X, int Y) target, Action<bool> record)
+        {
+            int assassin = SpawnRegressionActor(owner, source, eChimps.CHIMP_TYPE_ARAB_ASSASIN, buildingId);
+            uint global = ReadRegressionActorIdentity(assassin);
+            bool accepted = false;
+            try
+            {
+                foreach (Wait wait in SelectRegressionActors(new[] { assassin })) yield return wait;
+                Runner.Require(IsRegressionActorOnRoof(assassin, buildingId, source),
+                    $"native roof control failed to place the Assassin on {kind}: {DescribeRegressionActor(assassin)}");
+                using (UnitR3EventHooks.OnUnitMoveHere.Observable.Subscribe(args =>
+                {
+                    if (args.Phase == EventHookPhase.Post && args.UnitId == assassin && (args.TileX, args.TileY) == target && args.ReturnValue == 1)
+                        accepted = true;
+                }))
+                {
+                    int startTick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                    lock (HuntSteps.Engine()) GameUnitManagerAPI.Instance.MoveToTile(assassin, target.X, target.Y);
+                    yield return new Until("direct native Assassin roof control settled", () =>
+                        IsRegressionActorOnRoof(assassin, buildingId, target) || Volatile.Read(ref UiAcceptancePlugin.Ticks) >= startTick + 150);
+                    bool arrived = IsRegressionActorOnRoof(assassin, buildingId, target);
+                    record(accepted && arrived);
+                    AcceptLog.Info($"PATHFINDING_REGRESSION_ROOF_CONTROL kind={kind} source={source} target={target} " +
+                        $"accepted={accepted} arrived={arrived} actor={DescribeRegressionActor(assassin)}");
+                }
+            }
+            finally { RemoveRegressionActor(assassin, global); }
+            yield return new Until("the direct roof control actor is removed", () => !IsRegressionActorAlive(assassin, global));
+        }
+
+        private static unsafe bool IsRegressionActorOnRoof(int id, int buildingId, (int X, int Y) tile)
+        {
+            lock (HuntSteps.Engine())
+            {
+                var tiles = GameTileManagerAPI.Instance;
+                int tileId = tiles.GetTileId(tile.X, tile.Y);
+                return UnitAccess.TryGetById(id, out GameUnit* unit, out _) && UnitAccess.IsReallyAlive(unit) &&
+                    (unit->r_CurrentTilePositionX, unit->r_CurrentTilePositionY) == tile && tiles.GetTileBuildingId(tileId) == buildingId &&
+                    unit->r_HeightElevation == tiles.GetTileHeight(tileId);
+            }
+        }
+
+        private static IEnumerable<Wait> RegressionAttackFortification(string kind, (int X, int Y) target, int buildingId, int attacker)
+        {
+            if (kind != "wall")
+            {
+                uint global = RegressionBuildingGlobal(target);
+                int health = ReadRegressionBuildingHealth(buildingId, global);
+                foreach (Wait wait in RegressionAttack(target, TribeAICommand.AttackBuilding, buildingId, global, attacker,
+                    () => RegressionFortificationHover(kind, target, buildingId),
+                    () => ReadRegressionBuildingHealth(buildingId, global) < health)) yield return wait;
+                yield break;
+            }
+
+            var tiles = GameTileManagerAPI.Instance;
+            int tileId = tiles.GetTileId(target.X, target.Y);
+            byte damage = tiles.GetDamageLayer()[tileId];
+            foreach (Wait wait in RegressionAttack(target, TribeAICommand.AttackWallTileId, tileId, 0, attacker,
+                () => RegressionFortificationHover(kind, target, buildingId),
+                () => tiles.GetDamageLayer()[tileId] != damage)) yield return wait;
+        }
+
+        private static bool RegressionFortificationHover(string kind, (int X, int Y) target, int buildingId) => kind == "wall"
+            ? CursorMatchesTile(target) && GamePlayerManagerAPI.Instance.GetHoveredBuildingId() == 0
+            : GamePlayerManagerAPI.Instance.GetHoveredBuildingId() == buildingId;
+
+        private static unsafe string DescribeRegressionCursor((int X, int Y) target)
+        {
+            lock (HuntSteps.Engine())
+            {
+                var tiles = GameTileManagerAPI.Instance;
+                var cursor = GamePlayerManagerAPI.Instance.GetCursorManager().Pointer;
+                if (cursor == null) return "cursor=missing";
+                int expected = tiles.GetTileId(target.X, target.Y);
+                string tileState = DescribeRegressionCursorTile(expected);
+                int picked = unchecked((int)cursor->r_MouseTileId2);
+                return $"requested={target}/{expected} {tileState} mouse=({cursor->r_MouseTileX},{cursor->r_MouseTileY}) " +
+                    $"tile0={cursor->r_MouseTileId} tile2={picked} {DescribeRegressionCursorTile(picked)} " +
+                    $"buildingTile={cursor->r_HoverOverBuildingTileId} hoverBuilding={cursor->r_HoverOverBuildingId} " +
+                    $"hoverUnit={cursor->r_HoverOverUnitId} hoverWall={cursor->r_HoveringOverWall} mode={ReadRegressionCommandMode()}";
+            }
+        }
+
+        private static unsafe string DescribeRegressionCursorTile(int tile)
+        {
+            const int nativeAvailabilityWidth = 800;
+            var tiles = GameTileManagerAPI.Instance;
+            var regions = tiles.GetPathConnectionLayer();
+            if ((uint)tile >= regions.Length) return "[invalid tile]";
+            var coordinate = tiles.GetTileVectorFromId(tile);
+            var runtime = GameSteps.ResolveStatic("Pathfinding.PathfindingRuntime::processUnitCommandPathRuntime");
+            int availability = -1;
+            if (runtime != null && (uint)coordinate.X < nativeAvailabilityWidth && (uint)coordinate.Y < nativeAvailabilityWidth &&
+                AccessTools.Field(runtime.GetType(), "movementTargetAvailability")?.GetValue(runtime) is Pointer boxed)
+            {
+                var data = (byte*)Pointer.Unbox(boxed);
+                if (data != null) availability = data[coordinate.Y * nativeAvailabilityWidth + coordinate.X];
+            }
+            return $"[point={coordinate.X},{coordinate.Y} flags=0x{(uint)tiles.GetTilePropertyFlag(tile):X} " +
+                $"height={tiles.GetTileHeight(tile)} region={regions[tile]} footprint={tiles.GetTileBuildingId(tile)} available={availability}]";
+        }
+
+        private static object ReadRegressionCommandMode()
+        {
+            var runtime = GameSteps.ResolveStatic("Pathfinding.PathfindingRuntime::processUnitCommandPathRuntime");
+            var mode = runtime == null ? null : AccessTools.Field(runtime.GetType(), "manualGroundCommandMode")?.GetValue(runtime);
+            return mode == null ? null : AccessTools.Method(mode.GetType(), "Read", Type.EmptyTypes)?.Invoke(mode, null);
+        }
+
+        private static unsafe ((int X, int Y) RoofStart, (int X, int Y) RoofTarget, (int X, int Y) GroundStart)
+            RegressionRoofSites(int buildingId, (int X, int Y) location)
+        {
+            lock (HuntSteps.Engine())
+            {
+                if (!BuildingAccess.TryGetById(buildingId, out GameBuilding* entry, out _) || entry == null)
+                    throw new StepFailure("roof fixture lost its building identity");
+                var tiles = GameTileManagerAPI.Instance;
+                int startX = entry->r_TilePositionXBegin, startY = entry->r_TilePositionYBegin;
+                int size = (int)entry->r_OccupyTileGridSize;
+                var roofs = new List<((int X, int Y) Tile, int Region)>();
+                for (int y = startY; y < startY + size; y++)
+                for (int x = startX; x < startX + size; x++)
+                {
+                    int tileId = tiles.GetTileId(x, y);
+                    if (tiles.GetTileBuildingId(tileId) == buildingId &&
+                        (tiles.GetTilePropertyFlag(tileId) & (TilePropertyFlag.IsElevated | TilePropertyFlag.IsWall)) != 0 &&
+                        RegressionRegion((x, y)) > 0) roofs.Add(((x, y), RegressionRegion((x, y))));
+                }
+                var target = roofs.OrderBy(roof => Math.Abs(roof.Tile.X - location.X) + Math.Abs(roof.Tile.Y - location.Y))
+                    .FirstOrDefault(candidate => roofs.Any(roof => roof.Tile != candidate.Tile && roof.Region == candidate.Region));
+                Runner.Require(target.Region > 0, "fortification must expose two standable roof tiles in a shared component");
+                var first = roofs.First(roof => roof.Tile != target.Tile && roof.Region == target.Region);
+                var ground = (X: startX - 3, Y: target.Tile.Y);
+                Runner.Require(IsFreeGround(ground.X, ground.Y), "fortification ground attacker must start on ordinary land");
+                AcceptLog.Info($"PATHFINDING_REGRESSION_ROOF building={buildingId} roof={first.Tile}->{target.Tile} " +
+                    $"ground={ground} components={target.Region}/{RegressionRegion(ground)}");
+                return (first.Tile, target.Tile, ground);
+            }
+        }
+
+        private static IEnumerable<Wait> RegressionBuildingBeyondMoat(Step step)
+        {
+            int moatOwner = PrepareRegressionMoatFixture(step.Arg(0, "own") == "allied");
+            string lead = step.Arg(1, "");
+            Runner.Require(!GamePlayerManagerAPI.Instance.IsPlayerAlliedTo(owner, enemy), "moat attack target must belong to a hostile player");
+            foreach (Wait wait in FinishKeepMoatTerrain(moatOwner)) yield return wait;
+            var target = FindRegressionBuildingSite(east + 4, east + 15, north + 2, south - 3, eMappers.MAPPER_HOVEL);
+            PlaceRegressionBuilding(target, eMappers.MAPPER_HOVEL);
+            yield return new Until("hostile hovel is live outside the completed own moat", () => RegressionBuildingGlobal(target) != 0);
+            int buildingId = BuildingIdAtRegressionTile(target);
+            uint global = RegressionBuildingGlobal(target);
+            int health = ReadRegressionBuildingHealth(buildingId, global);
+            var start = FindKeepInteriorStart((west + KeepMoatBrushWidth, north + KeepMoatBrushWidth,
+                east - KeepMoatBrushWidth, south - KeepMoatBrushWidth));
+            var attackShore = (target.X - 1, target.Y);
+            Runner.Require(RegressionRegion(attackShore) > 0 && RegressionRegion(start) != RegressionRegion(attackShore),
+                "the hovel approach and interior start must lie on opposite sides of the completed moat");
+            var (maceman, rider) = SpawnRegressionPair(lead, start, eChimps.CHIMP_TYPE_MACEMAN,
+                (start.X + 1, start.Y), eChimps.CHIMP_TYPE_KNIGHT);
+            uint macemanGlobal = ReadRegressionActorIdentity(maceman), riderGlobal = ReadRegressionActorIdentity(rider);
+            try
+            {
+                if (step.Arg(2, "") == "blocked-control")
+                    foreach (Wait wait in RejectRegressionMoatAttack(target, buildingId, global, rider, riderGlobal)) yield return wait;
+                foreach (Wait wait in SelectRegressionPair(lead, maceman, rider)) yield return wait;
+                var before = ReadRegressionOrder(rider, riderGlobal);
+                foreach (Wait wait in RegressionAttack(target, TribeAICommand.AttackBuilding, buildingId, global, maceman,
+                    () => GamePlayerManagerAPI.Instance.GetHoveredBuildingId() == buildingId,
+                    () => PathfindingShiftOrders.Tile(maceman).X > east && ReadRegressionBuildingHealth(buildingId, global) < health)) yield return wait;
+                Runner.Require(ReadRegressionOrder(rider, riderGlobal) == before, "attack across the moat changed the excluded rider's order or position");
+            }
+            finally
+            {
+                RemoveRegressionActor(maceman, macemanGlobal);
+                RemoveRegressionActor(rider, riderGlobal);
+            }
+        }
+
+        private static IEnumerable<Wait> RejectRegressionMoatAttack((int X, int Y) target, int buildingId, uint global, int rider, uint riderGlobal)
+        {
+            foreach (Wait wait in SelectRegressionActors(new[] { rider })) yield return wait;
+            var before = ReadRegressionOrder(rider, riderGlobal);
+            int tribe = RegressionTribe(rider);
+            bool accepted = false;
+            using (TribeR3EventHooks.OnTribeIssueOrderWithTarget.Observable.Subscribe(args =>
+            {
+                if (args.Phase == EventHookPhase.Post && args.TribeId == tribe && args.AICommand == TribeAICommand.AttackBuilding &&
+                    args.TargetValue1 == buildingId && args.TargetValue2 == unchecked((int)global) && args.ReturnValue == 1) accepted = true;
+            }))
+            {
+                int health = ReadRegressionBuildingHealth(buildingId, global);
+                (int File, int Image, int Command, int Detail) cursor = default;
+                foreach (Wait wait in RegressionClick(target, () => GamePlayerManagerAPI.Instance.GetHoveredBuildingId() == buildingId,
+                    actual => cursor = actual)) yield return wait;
+                int tick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                yield return new Until("the blocked native Attack has made no change after dispatch", () =>
+                    Volatile.Read(ref UiAcceptancePlugin.Ticks) >= tick + 20);
+                Runner.Require(cursor == (0xAC, 0x41, 0x11, -10) && !accepted && ReadRegressionOrder(rider, riderGlobal) == before &&
+                    ReadRegressionBuildingHealth(buildingId, global) == health,
+                    $"all-excluded moat Attack changed state: cursor={cursor} accepted={accepted} actor={DescribeRegressionActor(rider)}");
+                AcceptLog.Info($"PATHFINDING_REGRESSION_RESULT blocked-moat-attack target={buildingId}/{global} actor={rider}/{riderGlobal} oldOrder={before}");
+            }
+        }
+
+        private static unsafe int PrepareRegressionMoatFixture(bool allied)
+        {
+            RequireCursorLayout();
+            ReadEffectiveSettings(moats: true);
+            Runner.Require(APIShared.Simulation.PeaceTimeState.TryGetActive(out bool peace) && !peace,
+                "the moat attack requires peace time disabled");
+            lock (HuntSteps.Engine())
+            {
+                var players = GamePlayerManagerAPI.Instance;
+                owner = HuntSteps.Local();
+                int[] others = players.GetAlivePlayerIds().Where(id => id != owner && players.GetPlayerKeepId(id) > 0)
+                    .OrderBy(id => id).ToArray();
+                Runner.Require(others.Length >= (allied ? 2 : 1), "the moat attack fixture requires a separate target owner");
+                int moatOwner = allied ? others[0] : owner;
+                enemy = allied ? others[1] : others[0];
+                if (allied)
+                {
+                    int localTeam = players.GetPlayerTeam(owner);
+                    if (localTeam == 0)
+                    {
+                        players.SetPlayerTeam(owner, 1);
+                        localTeam = 1;
+                    }
+                    players.SetPlayerTeam(enemy, localTeam == 1 ? 2 : 1);
+                    players.SetPlayerTeam(moatOwner, localTeam);
+                    Runner.Require(players.IsPlayerAlliedTo(owner, moatOwner), "the moat owner and selected attackers must be allies");
+                }
+                BindFixtureKeep(moatOwner);
+                FindKeepMoatBounds();
+                source = FindKeepMoatStart();
+                return moatOwner;
+            }
+        }
+
+        private static (int X, int Y) FindRegressionBuildingSite(int minX, int maxX, int minY, int maxY, eMappers mapper)
+        {
+            var tiles = GameTileManagerAPI.Instance;
+            int footprint = BuildingScales.GetScale(mapper);
+            for (int y = minY; y <= maxY; y++)
+            for (int x = minX; x <= maxX; x++)
+                if (IsFreeGround(x, y) && Enumerable.Range(y - 1, footprint + 2).All(row =>
+                    Enumerable.Range(x - 3, footprint + 4).All(column => IsFreeGround(column, row) &&
+                        tiles.GetTileHeight(tiles.GetTileId(column, row)) == tiles.GetTileHeight(tiles.GetTileId(x, y)))))
+                    return (x, y);
+            throw new StepFailure($"no clear flat regression footprint for {mapper}");
+        }
+
+        private static IEnumerable<Wait> RegressionAttack((int X, int Y) target, TribeAICommand command, int subject, uint global,
+            int actor, Func<bool> hoverMatches, Func<bool> physicalResult, bool viaClick = true)
+        {
+            int tribe = RegressionTribe(actor);
+            bool delivered = false;
+            long result = 0;
+            using (TribeR3EventHooks.OnTribeIssueOrderWithTarget.Observable.Subscribe(args =>
+            {
+                if (args.Phase == EventHookPhase.Post && args.TribeId == tribe && args.AICommand == command &&
+                    args.TargetValue1 == subject && (global == 0 || args.TargetValue2 == unchecked((int)global)))
+                {
+                    result = args.ReturnValue;
+                    delivered = true;
+                }
+            }))
+            {
+                if (viaClick)
+                {
+                    (int File, int Image, int Command, int Detail) cursor = default;
+                    foreach (Wait wait in RegressionClick(target, hoverMatches, actual => cursor = actual,
+                        command == TribeAICommand.AttackUnit ? subject : 0)) yield return wait;
+                    // Native object attacks publish this command and sprite; movement can share them with detail zero.
+                    Runner.Require(cursor.File == 0x6B && cursor.Image == 0x20 && cursor.Command == 9 && cursor.Detail > 0,
+                        $"{command} cursor for {subject}/{global} was {cursor}");
+                }
+                else
+                {
+                    lock (HuntSteps.Engine())
+                        Runner.Require(GameTribeManagerAPI.Instance.IssueTargettedCommand(tribe, command, subject, unchecked((int)global)),
+                            $"native direct control rejected {command} for {subject}/{global}");
+                }
+                yield return new Until($"native {command} posted for {subject}/{global}", () => delivered);
+                Runner.Require(result == 1, $"native {command} returned {result} for {subject}/{global}");
+                bool completed = false;
+                try
+                {
+                    yield return new Until($"actor {actor} crossed the barrier and damaged {subject}/{global}", physicalResult);
+                    completed = true;
+                }
+                finally
+                {
+                    if (!completed)
+                    {
+                        string health = command switch
+                        {
+                            TribeAICommand.AttackUnit => ReadRegressionUnitHealth(subject).ToString(),
+                            TribeAICommand.AttackBuilding => ReadRegressionBuildingHealth(subject, global).ToString(),
+                            _ => "n/a"
+                        };
+                        AcceptLog.Info($"PATHFINDING_REGRESSION_ATTACK_PENDING command={command} target={subject}/{global} " +
+                            $"input={(viaClick ? "click" : "direct")} actor={DescribeRegressionActor(actor)} result={result} targetHealth={health}");
+                    }
+                }
+            }
+            AcceptLog.Info($"PATHFINDING_REGRESSION_RESULT command={command} input={(viaClick ? "click" : "direct")} target={subject}/{global} tile={target} actor={actor} result={result}");
+        }
+
+        private static IEnumerable<Wait> RegressionClick((int X, int Y) target, Func<bool> hoverMatches,
+            Action<(int File, int Image, int Command, int Detail)> recordCursor, int unitId = 0)
+        {
+            GamePlayerManagerAPI.Instance.SetScreenCenterToTilePosition(new System.Numerics.Vector2(target.X, target.Y));
+            lock (HuntSteps.Engine())
+            {
+                if (unitId == 0) InputSteps.HoverMapTile(target.X, target.Y);
+                else InputSteps.HoverMapUnit(target.X, target.Y, unitId);
+            }
+            bool loggedMiss = false;
+            try
+            {
+                int hoverTick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                yield return new Until("native hover resolved the actual regression fixture target", () =>
+                {
+                    lock (HuntSteps.Engine())
+                    {
+                        int elapsed = Volatile.Read(ref UiAcceptancePlugin.Ticks) - hoverTick;
+                        if (elapsed < 4) return false;
+                        if (hoverMatches()) return true;
+                        if (elapsed >= 20 && !loggedMiss)
+                        {
+                            loggedMiss = true;
+                            var player = GamePlayerManagerAPI.Instance;
+                            AcceptLog.Info($"PATHFINDING_REGRESSION_HOVER_MISS target={target} expectedUnit={unitId} " +
+                                $"tileUnit={UnitIdAtRegressionTile(target)} rawUnit={player.GetHoveredUnitId()} " +
+                                $"building={player.GetHoveredBuildingId()} feedback={ReadCursorFeedback()}");
+                        }
+                        Runner.Require(elapsed < 120, "native target under the cursor did not match the fixture after 120 simulation ticks");
+                        return false;
+                    }
+                });
+                var cursor = ReadCursorFeedback();
+                recordCursor(cursor);
+                AcceptLog.Info($"PATHFINDING_REGRESSION_CURSOR target={target} feedback={cursor}");
+                foreach (Wait wait in InputSteps.ClickTile(target.X, target.Y, !ConfigSettings.Settings_SH1RTSControls)) yield return wait;
+            }
+            finally { lock (HuntSteps.Engine()) InputSteps.ClearMapHover(); }
+        }
+
+        private static IEnumerable<Wait> SelectRegressionActors(int[] actors, int expectedLeader = 0)
+        {
+            yield return new Until("all command fixture actors are spawned", () => actors.All(IsAlive));
+            int start = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+            Runner.Require(GamePlayerManagerAPI.Instance.SetSelectedChimps(actors.ToList()), "regression fixture selection refused");
+            yield return new Until("native roster contains exactly the intended command actors", () =>
+                Volatile.Read(ref UiAcceptancePlugin.Ticks) >= start + 4 &&
+                LocalSelectionAPI.TryCapture(owner, out var selection) && selection.Count == actors.Length &&
+                Enumerable.Range(0, selection.Count).All(i => actors.Contains(selection[i].UnitId)) &&
+                actors.All(id => RegressionTribe(id) > 0 && RegressionTribe(id) == RegressionTribe(actors[0])));
+            if (actors.Length > 1 && LocalSelectionAPI.TryCapture(owner, out var roster))
+            {
+                int tribe = RegressionTribe(actors[0]);
+                int leader = GameTribeManagerAPI.Instance.GetLeaderUnitId(tribe);
+                AcceptLog.Info($"PATHFINDING_REGRESSION_SELECTION request=[{string.Join(",", actors)}] tribe={tribe} " +
+                    $"roster=[{string.Join(",", Enumerable.Range(0, roster.Count).Select(i => roster[i].UnitId))}] " +
+                    $"leader={leader} expectedLeader={expectedLeader}");
+                Runner.Require(expectedLeader == 0 || leader == expectedLeader,
+                    $"native tribe chose leader {leader}, expected {expectedLeader} from fixture creation order");
+            }
+        }
+
+        private static IEnumerable<Wait> SelectRegressionPair(string lead, int capable, int companion)
+        {
+            if (companion == 0) return SelectRegressionActors(new[] { capable });
+            if (lead == "capable-first") return SelectRegressionActors(new[] { capable, companion }, capable);
+            return SelectRegressionActors(new[] { companion, capable }, lead == "companion-first" ? companion : 0);
+        }
+
+        private static (int Capable, int Companion) SpawnRegressionPair(string lead,
+            (int X, int Y) capableTile, eChimps capableType, (int X, int Y) companionTile,
+            eChimps companionType, int onBuilding = 0)
+        {
+            // Native roster sorting has used unit IDs even if the original drag order differed.
+            if (lead == "companion-first")
+            {
+                int companion = SpawnRegressionActor(owner, companionTile, companionType);
+                return (SpawnRegressionActor(owner, capableTile, capableType, onBuilding), companion);
+            }
+            return (SpawnRegressionActor(owner, capableTile, capableType, onBuilding),
+                SpawnRegressionActor(owner, companionTile, companionType));
+        }
+
+        private static unsafe int SpawnRegressionActor(int player, (int X, int Y) tile, eChimps type, int onBuilding = 0, bool onWall = false)
+        {
+            lock (HuntSteps.Engine())
+            {
+                var tiles = GameTileManagerAPI.Instance;
+                bool clear = onWall ? IsStressWall(tiles, tile.X, tile.Y) && UnitIdAtRegressionTile(tile) == 0 :
+                    onBuilding == 0 ? IsFreeGround(tile.X, tile.Y) :
+                        BuildingIdAtRegressionTile(tile) == onBuilding && UnitIdAtRegressionTile(tile) == 0;
+                Runner.Require(clear,
+                    $"regression fixture spawn {tile} is occupied or not on the required surface");
+                int unitId = checked((int)GameUnitManagerAPI.Instance.CreateUnitLocal(player, player, tile.X, tile.Y,
+                    tiles.GetTileHeight(tiles.GetTileId(tile.X, tile.Y)), type));
+                Runner.Require(unitId > 0 && UnitAccess.TryGetById(unitId, out GameUnit* unit, out _) && unit != null &&
+                    unit->r_UnitChimp == type && (unit->r_CurrentTilePositionX, unit->r_CurrentTilePositionY) == tile,
+                    $"regression fixture did not create {type} at {tile}");
+                return unitId;
+            }
+        }
+
+        private static void PlaceRegressionBuilding((int X, int Y) tile, eMappers mapper)
+        {
+            lock (HuntSteps.Engine())
+                GameBuildingManagerAPI.Instance.CreatePrefab(enemy, tile.X, tile.Y, mapper, BuildingScales.GetScale(mapper), 0, true, true);
+        }
+
+        private static int UnitIdAtRegressionTile((int X, int Y) tile)
+        {
+            var tiles = GameTileManagerAPI.Instance;
+            return tiles.GetTileUnitId(tiles.GetTileId(tile.X, tile.Y));
+        }
+
+        private static int BuildingIdAtRegressionTile((int X, int Y) tile)
+        {
+            var tiles = GameTileManagerAPI.Instance;
+            return tiles.GetTileBuildingId(tiles.GetTileId(tile.X, tile.Y));
+        }
+
+        private static unsafe uint RegressionBuildingGlobal((int X, int Y) tile)
+        {
+            int building = BuildingIdAtRegressionTile(tile);
+            return BuildingAccess.TryGetById(building, out GameBuilding* entry, out _) && entry != null &&
+                entry->r_AliveState == AliveState.IsAlive && entry->r_PlayerIdOwner == enemy ? entry->r_GlobalId : 0;
+        }
+
+        private static unsafe int ReadRegressionBuildingHealth(int id, uint global) =>
+            BuildingAccess.TryGetById(id, out GameBuilding* entry, out _) && entry != null && entry->r_GlobalId == global
+                ? entry->r_CurrentHealth : 0;
+
+        private static unsafe uint ReadRegressionUnitHealth(int id) =>
+            UnitAccess.TryGetById(id, out GameUnit* entry, out _) && entry != null && UnitAccess.IsReallyAlive(entry) ? entry->r_CurrentHealth : 0;
+
+        private static unsafe int RegressionTribe(int id) =>
+            UnitAccess.TryGetById(id, out GameUnit* unit, out _) && unit != null && UnitAccess.IsReallyAlive(unit) ? unit->r_TribeId : 0;
+
+        private static unsafe bool IsRegressionActorAlive(int id, uint global)
+        {
+            lock (HuntSteps.Engine())
+                return UnitAccess.TryGetById(id, out GameUnit* unit, out _) && UnitAccess.IsReallyAlive(unit) && unit->r_GlobalId == global;
+        }
+
+        private static unsafe uint ReadRegressionActorIdentity(int id)
+        {
+            lock (HuntSteps.Engine())
+            {
+                // Native creation assigns the global ID before advancing the unit's NeedsInit state.
+                Runner.Require(UnitAccess.TryGetById(id, out GameUnit* unit, out _) && unit != null && unit->r_GlobalId != 0,
+                    $"native fixture spawn did not publish an identity for actor {id}");
+                return unit->r_GlobalId;
+            }
+        }
+
+        private static unsafe string DescribeRegressionActor(int id)
+        {
+            lock (HuntSteps.Engine())
+                return UnitAccess.TryGetById(id, out GameUnit* unit, out _) && unit != null
+                    ? $"{id}/{unit->r_GlobalId} {unit->r_UnitChimp} {unit->r_AliveState} tribe={unit->r_TribeId} hp={unit->r_CurrentHealth} " +
+                        $"deathMarker={unit->r_IsKilledByProjectile} " +
+                        $"tile=({unit->r_CurrentTilePositionX},{unit->r_CurrentTilePositionY}) baseHeight={unit->r_HeightElevation} " +
+                        $"standingAddition={unit->N0000006A} " +
+                        $"target=({unit->r_TargetTilePositionX2},{unit->r_TargetTilePositionY2}) " +
+                        $"order={unit->r_AI_LastIssuedTribeCommand} plan={unit->r_CurrentPathPlanIndex}/{unit->r_PathPlanLength}"
+                    : $"{id}/removed";
+        }
+
+        private static int RegressionRegion((int X, int Y) tile)
+        {
+            var tiles = GameTileManagerAPI.Instance;
+            return tiles.GetPathConnectionLayer()[tiles.GetTileId(tile.X, tile.Y)];
+        }
+
+        private static unsafe ((int X, int Y) Position, (int X, int Y) Target, int AIOrder, uint ContextTarget,
+            int PlanIndex, int PlanLength) ReadRegressionOrder(int id, uint global)
+        {
+            lock (HuntSteps.Engine())
+            {
+                if (!UnitAccess.TryGetById(id, out GameUnit* unit, out _) || unit == null || !UnitAccess.IsReallyAlive(unit) || unit->r_GlobalId != global)
+                    throw new StepFailure($"excluded actor identity changed: expected={id}/{global} actual={DescribeRegressionActor(id)}");
+                return ((unit->r_CurrentTilePositionX, unit->r_CurrentTilePositionY), (unit->r_TargetTilePositionX2, unit->r_TargetTilePositionY2),
+                    unit->r_AI_LastIssuedTribeCommand, unit->r_AI_ContextTargetUnitGlobalId, unit->r_CurrentPathPlanIndex, unit->r_PathPlanLength);
+            }
+        }
+
+        private static void RemoveRegressionActor(int id, uint global)
+        {
+            lock (HuntSteps.Engine()) DeleteWallActor(id, global);
+        }
+    }
+}

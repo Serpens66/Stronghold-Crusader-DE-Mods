@@ -445,3 +445,37 @@ steps with mouse input. The Assassin was on the wall at `(329,161)` before
 the second command ran and was inside at `(331,161)` before the return
 command ran. The other three units retained their starting positions
 through both commands. All four reached the final exterior rally.
+
+## 2026-12-07: surface priority and the building attack pair
+
+`8C5F0` has already resolved the native mouse target and selected a
+representative at `8E207` in the ordinary object branch. The explicit
+attack-mode selection at `8DCB0` reaches the shared evaluator through
+its own branch. The ordinary movement flow enters at `8EF81`,
+including from the successful native fortification climb at `8E31E`.
+That entry loads its own ground dispatcher state, applies the regular
+ground permission and uses `8F325` / `8F350` for the selection and exact
+tile pair. The native object attack instead uses `B70C0` at `8DFF6`,
+followed by distance and target-type checks before it publishes Attack.
+The target gate `198C40` uses the footprint counters established by
+`069850` at `60AD508` (indexes 0, 2 and 3). The selection gate `1811A0`
+uses the native executing-unit iterator field. A supplemental route
+probe preserves both sets of scratch fields if it evaluates these gates
+before the ground dispatcher runs.
+
+`11E960` calls `DA020` and `123090` to prepare building attack candidates.
+The first footprint at `60C89A8` gates entry into the latter movement
+loop. In that loop `R15` points at the current footprint, with its
+approach four bytes earlier and a 12-byte record stride. The member ID
+in `R12D` is already through the native role, alive and state checks at
+`1201F4`. This is the last point to reject a missing approach before
+the actor's movement and AI state are touched at `120223`. `12027E`
+selects climb mode for the whole tribe via `117820`. `1202B9` calls
+`196280` for the member's path, and `120311` reads the corresponding
+footprint for the attack fields. It is unsafe to supply an approach
+from an unrelated building or to advance the native list on rejection.
+The native frame locals at `+70h..+87h` are free in this building case.
+A scoped pair in those locals can drive the original assignment and
+give `120344` the exact native continuation without modifying the
+native list. The earlier ranged branch in this case has its own target
+and path rules and is outside this melee assignment.

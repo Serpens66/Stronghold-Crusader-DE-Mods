@@ -453,8 +453,11 @@ namespace Pathfinding.Engine
             if (TryAnchorGroupRoute(plan, reserved, sx, sy, out summary, out bool anchorMoat, false)) return anchorMoat;
             // Anchor mode without a core answer (outside group moves: combat resume, AI orders
             // before their mask is ready) keeps Vanilla's result instead of a synchronous Fast
-            // field (up to 930 ms per query with AI armies, 29.10.2026). Moat work keeps Fast.
-            if (anchorAvailable && !plan.MoatWorkMovement)
+            // field (up to 930 ms per query with AI armies, 29.10.2026). Moat work
+            // and an exact published building attack approach can need the field.
+            bool buildingAttackApproach = plan.AttackMovementQualified && activeAttackCommand != null &&
+                IsBuildingAttackCommand(activeAttackCommand.Command);
+            if (anchorAvailable && !plan.MoatWorkMovement && !buildingAttackApproach)
             {
                 fastAnchorSkips++;
                 summary = FastSummary(plan.PlayerId, sx, sy, plan.TargetX, plan.TargetY, false, default);

@@ -100,7 +100,8 @@ if (!File.Exists(apiSharedPath))
     throw new FileNotFoundException("APIShared test reference is required; build and install APIShared first.", apiSharedPath);
 string[] runtimeSourceNames =
 {
-    "AssassinSelectionAdapters.cs",
+    "AssassinSelectionAdapters.cs", "FortificationMovePriority.cs", "ManualBuildingAttackDispatch.cs", "ManualBuildingAttackApproach.cs",
+    "ManualUnitAttackDispatch.cs",
     "CursorConnectivity.cs", "CursorRegionGraph.cs", "DirectMoatCommandScopes.cs", "ForbiddenMoveTargets.cs",
     "AnchorRouting.cs", "MovementSurfaces.cs", "RouteReplanWatch.cs", "FireEscape.cs", "SoldierTribeMoves.cs", "MovementCaseSave.cs", "AnchorEdgeMemo.cs", "PlagueDamageModel.cs", "GroundFailureProofs.cs", "MoatFailureProofs.cs", "FastIntegration.cs", "DigWorkFallback.cs", "IFastRouteField.cs", "FastRouteField.cs", "BuildingCursorSearch.cs", "FastCommandQueue.cs", "FastRoutePool.cs", "FastTraversalCache.cs",
     "FastMoatRouting.cs", "FastMovementScheduler.cs", "FastGroupDistribution.cs", "FillWeightedRoutes.cs",
@@ -126,10 +127,12 @@ SplitContracts.Validate(root);
 
 var methods = new HashSet<string>(new[] {
     "TryPrepareKeepMoveCursor", "TryQualifyKeepMoveEndpoint", "TryReadKeepMoveTarget", "TryPublishKeepMoveCursor",
-    "TryReadLivingKeep", "IsKeepMoveSurface",
-    "IsForbiddenMoveDestination", "IsForbiddenGroundCursorDestination",
+    "TryReadLivingKeep", "IsKeepMoveSurface", "TryConsumeFortificationMove", "TryReadFortificationRoof", "IsFortificationBuilding",
+    "IsForbiddenMoveDestination", "IsForbiddenGroundCursorDestination", "IsManualBuildingMelee",
     "TryAllowDigWorkRegionPair", "TryAllowDigWorkRegionSearch",
-    "EmitSelectionCallAdapter",
+    "EmitSelectionCallAdapter", "EmitFortificationChoice", "EmitSaveCommandChoiceRegisters", "EmitRestoreCommandChoiceRegisters",
+    "EmitManualUnitAttackFilter", "EmitManualUnitAttackChoice", "EmitManualUnitAttackMode",
+    "EmitLeaveCommandChoiceFrame", "EmitManualBuildingAttackChoice", "EmitManualBuildingAttackMode", "EmitManualBuildingAttackNextMember",
     "LogDetailedInfo",
     "EnsureMoveCommandGroupSummary",
     "TryApplyBuildingConsumerFallback", "IsLegalBuildingCandidate", "BuildingCandidateEdge", "TryCaptureOrderedActiveGroupUnits", "CaptureBuildingApproachCandidates", "CaptureBuildingApproachBuffer", "RestoreBuildingApproachBuffer", "WriteBuildingApproachCandidates", "WriteBuildingApproachCandidate", "PublishBuildingApproachPairs", "TryGetPublishedBuildingFootprint", "MatchesSynchronousAttackMovementContext", "TryGetUnitAttackMoveTile", "IsValidBuildingApproachPair", "IsWalkableBuildingApproachEndpoint", "IsExactBuildingContextTile", "TryValidateHostileBuildingTarget",
@@ -164,7 +167,8 @@ var types = new HashSet<string>(new[] {
 });
 var properties = new HashSet<string>(new[] { "CurrentOptions", "ExtensionsEnabled", "RequiredOnlyMode" });
 var constants = new HashSet<string>(new[] {
-    "ForbiddenGroundCursorResult", "preferredKeepCursorWitness",
+    "ForbiddenGroundCursorResult", "preferredKeepCursorWitness", "priorityFortificationWitness",
+    "NativeBuildingAttackPairFrameOffset", "CommandChoiceFrameSize",
     "buildingFallbackWorkBuffers", "DetailedDiagnosticsEnabled", "assassinExactPublicationLogged",
     "movementSurfaceBuildingWhitelist", "movementSurfaceBuildingTypes", "movementSurfaceBuildingTypeCount",
     "VanillaUnreachableCandidateScore", "buildingCandidateFields", "BuildingContextBlockingTileFlagMask", "VanillaAttackFloodResultCapacity", "PathManagerFloodGenerationOffset", "PathManagerFloodDepthOffset", "PathManagerFloodQueueHeadOffset", "PathManagerFloodQueueTailOffset", "PathManagerFloodResultTileOffset", "PathManagerFloodResultStride", "BuildingCandidateApproachTileOffset", "BuildingCandidateFootprintTileOffset", "BuildingCandidateScoreOffset",

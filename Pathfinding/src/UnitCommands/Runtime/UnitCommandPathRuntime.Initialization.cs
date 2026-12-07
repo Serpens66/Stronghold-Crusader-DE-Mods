@@ -632,6 +632,9 @@ namespace Pathfinding.UnitCommands
                 TryInstallMoatWorkTargetSelection(memory, libraryBase);
                 InstallConnectivityAndRecovery(memory, libraryBase);
                 InstallManualGroupAdmission(memory, libraryBase);
+                TryInstallFortificationMovePriority(memory, libraryBase);
+                TryInstallManualBuildingAttackDispatch(memory, libraryBase);
+                TryInstallManualUnitAttackDispatch(memory, libraryBase);
 #if SERP_DEVDIAG
                 if (!APIShared.ApiShared.ForMod(PathfindingPlugin.PluginGuid).Ui.TryRegisterBeforeRender(
                     "cursor-performance-diagnostics", ObserveCursorPerformance,

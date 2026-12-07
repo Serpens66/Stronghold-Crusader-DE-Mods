@@ -46,6 +46,7 @@ namespace CommandFixture
         internal bool Ai;
         internal bool IsAIPlayer(int id) => Ai;
         internal bool IsPlayerIdValid(int id) => id>=1 && id<=8;
+        internal bool IsPlayerAlliedTo(int first, int second) => first == second || first == 1 && second == 2;
     }
     internal sealed class GameTileManagerView { internal byte[] PathEdgeMaskGrid=new byte[640000]; internal ushort[] PathConnectionGrid=new ushort[640000]; internal int[] LogicGrid=new int[640000]; }
     internal sealed class GameTileManagerAPI
@@ -171,6 +172,7 @@ namespace CommandFixture
             new UnitCommandPathRuntime().RejectTests();
             new UnitCommandPathRuntime().GroundTests();
             new UnitCommandPathRuntime().RecoveryTests();
+            new UnitCommandPathRuntime().LadderTests();
             Console.WriteLine($"PASS: {assertions} actual manual-path and mixed-group assertions.");
         }
         private void DispatchTests()

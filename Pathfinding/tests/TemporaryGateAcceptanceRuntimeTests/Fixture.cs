@@ -128,6 +128,12 @@ namespace Pathfinding.GateRouting {
         private void ObserveEnemyGateAssassinBuilding(IEnemyGatePathPolicy p,int t,int b,int r,int m){}
         private void ObserveBuildingApproachBuilderWithMoat(IntPtr m,int t,int b,int n,int pcl,int p)=>originalBuilding(m,t,b,n,pcl,p);
         private void ObserveBuildingCandidateConsumerWithMoat(IntPtr m,int t,int v)=>originalConsumer(m,t,v);
+        private int seeds;
+        private void TrySeedManualBuildingAttackApproach(int tribe)
+        {
+            if (tribe != 37 || Calls != 1 || Releases != 0) throw new Exception("consumer seed ordering");
+            seeds++;
+        }
         /* ACTUAL_STANDALONE_METHODS */
         internal bool RunInactive()
         { GateRoutingFeature.IsActive=false;try{FilterAlternateConsumer(IntPtr.Zero,37,1);return Calls==1&&Releases==0&&attackOrderDiagnostics.Begins==0;}finally{GateRoutingFeature.IsActive=true;} }
@@ -135,7 +141,7 @@ namespace Pathfinding.GateRouting {
             ThrowNative=failNative;attackOrderDiagnostics.ThrowBegin=failObserver;bool threw=false;
             try{if(mode==0)ObserveBuildingApproachBuilder(IntPtr.Zero,37,578,1,2,2);else if(mode==1)ObserveBuildingCandidateConsumer(IntPtr.Zero,37,1);else FilterAlternateConsumer(IntPtr.Zero,37,1);}
             catch(InvalidOperationException){threw=true;}
-            return Calls==1&&Releases==1&&LastPlayer==5&&attackOrderDiagnostics.Begins==1&&attackOrderDiagnostics.Ends==1&&attackOrderDiagnostics.LastCompleted==!failNative&&threw==failNative;
+            return Calls==1&&Releases==1&&LastPlayer==5&&attackOrderDiagnostics.Begins==1&&attackOrderDiagnostics.Ends==1&&attackOrderDiagnostics.LastCompleted==!failNative&&threw==failNative&&seeds==(mode==1&&!failNative?1:0);
         }
     }
 }

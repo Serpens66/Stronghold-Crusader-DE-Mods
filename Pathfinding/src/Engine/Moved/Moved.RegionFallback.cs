@@ -32,8 +32,9 @@ namespace Pathfinding.Engine
         {
             try
             {
-                scope.ObserveRegionPair(
-                    movementClass, sourceRegion, targetRegion, routeKind, vanillaResult);
+                if (DetailedDiagnosticsEnabled)
+                    scope.ObserveRegionPair(
+                        movementClass, sourceRegion, targetRegion, routeKind, vanillaResult);
 
                 if (vanillaResult == 0 && scope.Kind == AttackApproachKind.UnitFlood &&
                     scope.Command == TribeAICommand.AttackUnit)
@@ -262,6 +263,8 @@ namespace Pathfinding.Engine
             IntPtr tileManager = GameTileManagerAPI.Instance.GetTileManager();
             if (tileManager == IntPtr.Zero)
                 return AttackRegionFallbackDecision.Reject("missing-tile-manager");
+            if (*(int*)((byte*)tileManager + MoatRecordCountOffset) == 0)
+                return AttackRegionFallbackDecision.Reject("no-moat-records");
             if (!runtime.TryCaptureOrderedActiveGroupUnits(
                     runtime.nativeTribeManager, scope.TribeId, out int[] groupUnitIds))
             {
@@ -383,52 +386,48 @@ namespace Pathfinding.Engine
 
             long started = (DetailedDiagnosticsEnabled ? Stopwatch.GetTimestamp() : 0L);
             Dictionary<int, List<int>> byRegion = new Dictionary<int, List<int>>();
-            Dictionary<int, HashSet<int>> seenByRegion = new Dictionary<int, HashSet<int>>();
             int footprintTiles = 0;
             int approachTiles = 0;
+            int inspected = 0;
 
-            // DA020 pairs an approach tile with one of four cardinal StructureGrid tiles.
-            // Index the target building once instead of rescanning every native tile for
-            // every E2610 region pair. Do not use the smaller building record bounds: some
-            // valid, walkable reservations lie outside them.
-            for (int footprintTileId = 0; footprintTileId < NativeTileCount; footprintTileId++)
+            // DA020 reads C0270's native ring tables (sizes 1..13) around the
+            // building origin with margin 0 and shift 1. Their full candidate
+            // envelope is X -1..13, Y -2..13. Pair each cell with the actual
+            // StructureGrid, including reservations beyond the record bounds.
+            var tiles = GameTileManagerAPI.Instance;
+            int minX = Math.Max(0, building->r_TilePositionXBegin - 1);
+            int minY = Math.Max(0, building->r_TilePositionYBegin - 2);
+            int maxX = Math.Min(MapWidth - 1, building->r_TilePositionXBegin + 13);
+            int maxY = Math.Min(MapWidth - 1, building->r_TilePositionYBegin + 13);
+            for (int y = minY; y <= maxY; y++)
             {
-                if (!runtime.IsExactBuildingContextTile(buildingId, building, footprintTileId))
-                    continue;
-                footprintTiles++;
-
-                UnmanagedVector2<ushort> footprint =
-                    GameTileManagerAPI.Instance.GetTileVectorFromId(footprintTileId);
-                int footprintX = footprint.X;
-                int footprintY = footprint.Y;
-                for (int index = 0; index < 4; index++)
+                for (int x = minX; x <= maxX; x++)
                 {
-                    int approachX = footprintX + EndpointNeighbourX[index];
-                    int approachY = footprintY + EndpointNeighbourY[index];
-                    if (approachX < 0 || approachX >= MapWidth ||
-                        approachY < 0 || approachY >= MapWidth)
-                    {
-                        continue;
-                    }
-
-                    int approachTileId = GameTileManagerAPI.Instance.GetTileId(
-                        approachX, approachY);
+                    inspected++;
+                    int approachTileId = tiles.GetTileId(x, y);
                     if (!runtime.IsWalkableBuildingApproachEndpoint(approachTileId))
                         continue;
                     int region = runtime.pathRegionGrid[approachTileId];
                     if (region <= 0 || region > MaximumRegionId)
                         continue;
-
-                    if (!seenByRegion.TryGetValue(region, out HashSet<int> seen))
+                    for (int index = 0; index < 4; index++)
                     {
-                        seen = new HashSet<int>();
-                        seenByRegion.Add(region, seen);
-                        byRegion.Add(region, new List<int>());
+                        int footprintX = x + EndpointNeighbourX[index];
+                        int footprintY = y + EndpointNeighbourY[index];
+                        if ((uint)footprintX >= MapWidth || (uint)footprintY >= MapWidth ||
+                            !runtime.IsExactBuildingContextTile(buildingId, building, tiles.GetTileId(footprintX, footprintY)))
+                            continue;
+
+                        footprintTiles++;
+                        if (!byRegion.TryGetValue(region, out List<int> regionTiles))
+                        {
+                            regionTiles = new List<int>();
+                            byRegion.Add(region, regionTiles);
+                        }
+                        regionTiles.Add(approachTileId);
+                        approachTiles++;
+                        break;
                     }
-                    if (!seen.Add(approachTileId))
-                        continue;
-                    byRegion[region].Add(approachTileId);
-                    approachTiles++;
                 }
             }
 
@@ -436,7 +435,7 @@ namespace Pathfinding.Engine
             {
                 performance.IndexElapsedTicks += (DetailedDiagnosticsEnabled ? Stopwatch.GetTimestamp() : 0L) - started;
                 performance.IndexScans++;
-                performance.IndexedNativeTiles += NativeTileCount;
+                performance.IndexedNativeTiles += inspected;
                 performance.IndexedFootprintTiles = footprintTiles;
                 performance.IndexedApproachTiles = approachTiles;
                 performance.ApproachTilesByRegion = byRegion;

@@ -25,7 +25,11 @@ namespace EngineHarness
             CHIMP_TYPE_SIEGE_TOWER = 0x3A, CHIMP_TYPE_BATTERING_RAM = 0x3B, CHIMP_TYPE_PORTABLE_SHIELD = 0x3C, CHIMP_TYPE_BALLISTA = 0x3D,
             CHIMP_TYPE_ARAB_BALLISTA = 0x4D, CHIMP_TYPE_HEALER = 34, CHIMP_TYPE_LORD = 55,
             CHIMP_TYPE_KNIGHT = 28, CHIMP_TYPE_LADDERMAN = 29, CHIMP_TYPE_ARAB_HORSEMAN = 74,
-            CHIMP_TYPE_BEDOUIN_CAMEL_LANCER = 78, CHIMP_TYPE_BEDOUIN_HEAVY_CAMEL = 83, CHIMP_NUM_TYPES = 89;
+            CHIMP_TYPE_BEDOUIN_CAMEL_LANCER = 78, CHIMP_TYPE_BEDOUIN_HEAVY_CAMEL = 83, CHIMP_NUM_TYPES = 89,
+            CHIMP_TYPE_TUNNELER = 5, CHIMP_TYPE_ARCHER = 22, CHIMP_TYPE_SPEARMAN = 24, CHIMP_TYPE_PIKEMAN = 25,
+            CHIMP_TYPE_MACEMAN = 26, CHIMP_TYPE_SWORDSMAN = 27, CHIMP_TYPE_ENGINEER = 30, CHIMP_TYPE_MONK = 37,
+            CHIMP_TYPE_ARAB_SLAVE = 71, CHIMP_TYPE_ARAB_SWORDSMAN = 75, CHIMP_TYPE_BEDOUIN_EUNUCH = 80,
+            CHIMP_TYPE_BEDOUIN_SAPPER = 84, CHIMP_TYPE_BEDOUIN_DEMOLISHER = 85;
     }
     internal enum TribeAICommand { Move, AttackUnit=4, AttackBuilding=5, DigMoatTileId = 6, Unknown7 = 7 }
     internal enum EventHookPhase { Pre, Post }
@@ -180,6 +184,8 @@ namespace EngineHarness
         private bool TryQualifyNativeMoatStart(PlanScope p,out RouteProbeSummary s) { s=default; return false; }
         private Func<int,int,int,bool> nativeManualPathProbe;
         private bool ProbeNativeManualPath(int id,int x,int y,bool fromMovementStart = false)=>nativeManualPathProbe?.Invoke(id,x,y)==true;
+        private bool ProbeNativeManualPath(int id,int x,int y,out bool usedLadder,bool fromMovementStart = false)
+        { usedLadder=false; return ProbeNativeManualPath(id,x,y,fromMovementStart); }
         private bool ProbeNativeCursorConnectivity(int p,int a,int b,out RouteProbeSummary s) { s=default;return false; }
         // The ordinary manual-cursor family executes in FriendlyMoatMovement.Tests;
         // this fixture isolates the existing traversal provider, like its exact-probe seam below.
@@ -216,7 +222,7 @@ namespace EngineHarness
         private static void ValidatePin(ReadOnlySpan<byte> memory, int rva, string hex, string name) =>
             throw new InvalidOperationException("The grid fixture does not install native bindings.");
 
-        private bool TryProbeBuildingApproachCursorRoute(AttackCursorPairScope s,out bool n,out bool f,out RouteProbeSummary r) { n=f=false;r=default;return false; }
+        private bool TryProbeBuildingApproachCursorRoute(AttackCursorPairScope s,bool canDig,out bool n,out bool f,out RouteProbeSummary r) { n=f=false;r=default;return false; }
         private long nativeModeEntries, preBuilderFailures, preBuilderRecovered;
         private readonly Dictionary<string,long> preBuilderRejections=new Dictionary<string,long>();
         private void LogUnitWithoutBuilder(UnitMoveFrame frame, long result) {}
@@ -382,9 +388,15 @@ namespace EngineHarness
         }
         private bool IsFriendlyCompletedMoatForWeightedShadow(int player, int tile) =>
             IsCompletedMoatTile(tile) && ResolveCompletedMoatRelationship(player, tile) == CompletedMoatRelationship.Friendly;
+        private PlanScope qualifiedAttackProbe;
         private bool TryQualifyAttackMovementPlan(int id, GameUnit* u, int vanilla,
             out PlanScope p, out RouteProbeSummary s, out string reason)
-        { p = null; s = default; reason = "fixture-no-attack"; return false; }
+        {
+            p = qualifiedAttackProbe?.UnitId == id ? qualifiedAttackProbe : null;
+            s = default;
+            reason = p == null ? "fixture-no-attack" : "fixture-qualified-attack";
+            return p != null;
+        }
         private static bool IsAttackCommand(TribeAICommand c) => false;
         private static void LogPipelineDiagnostic(string s) { }
         private static void LogMovementContext(string s) { }
@@ -552,6 +564,69 @@ namespace EngineHarness
                     "foreign player context cannot use the scoped group mode");
                 activeLadderAttackProbe = null;
                 originalRegionPairReachability = null;
+
+                // Native building attacks call 196280 directly. They have no UnitMoveHere
+                // frame or central planner; the qualifying mode call must hand F4930 its plan.
+                foreach (var role in new[] { (eChimps.CHIMP_TYPE_MACEMAN, true), (eChimps.CHIMP_TYPE_ARAB_ASSASIN, true),
+                    (eChimps.CHIMP_TYPE_ARCHER, false), (eChimps.CHIMP_TYPE_ENGINEER, false) })
+                {
+                    var attacker = new GameUnit { r_UnitChimp = role.Item1 };
+                    Check(IsManualBuildingMelee(&attacker) == role.Item2,
+                        "building preview moat capability also requires a native melee attack assignment");
+                }
+                activeMoveCommand = null;
+                activeAttackCommand = new AttackCommandScope { Command = TribeAICommand.AttackBuilding };
+                qualifiedAttackProbe = new PlanScope(1, 17, 10)
+                {
+                    PlayerId = 1,
+                    AttackMovementQualified = true
+                };
+                anchorAvailable = true;
+                try
+                {
+                    Check(!TryFindFastRequiredRoute(new PlanScope(1, 17, 10), false, true, out _),
+                        "ordinary out-of-task route still defers to the native planner with Anchor active");
+                    Check(TryFindFastRequiredRoute(qualifiedAttackProbe, false, true, out RouteProbeSummary wetAttack) &&
+                        wetAttack.RouteDistance == 7 && wetAttack.FriendlyMoatTiles > 0,
+                        "published building attack approach retains an exact wet route without an Anchor task");
+                    qualifiedAttackProbe.FriendlyRouteQualified = true;
+                }
+                finally
+                {
+                    anchorAvailable = false;
+                    ResetFastTraversalCaches();
+                }
+                *(byte**)(manager + PathManagerOutputBufferOffset) =
+                    nativeUnitManager + NativeUnitPathBufferOffset + NativeUnitPathBufferStride;
+                Check(GetCurrentUnitMoveFrame() == null && activePlan == null && pendingPlan == null,
+                    "direct building attack starts outside a MoveHere frame");
+                Check(EnableCompletedMoatModeForScopedMovement((IntPtr)nativeUnitManager, 1) == 1,
+                    "direct building attack authorizes friendly moat mode");
+                Check(GetBuilderPlan(nativePathManager) == qualifiedAttackProbe &&
+                    qualifiedAttackProbe.ModeObserved && qualifiedAttackProbe.RouteStartX == 10,
+                    "direct building attack hands its qualified approach to the actual unit buffer");
+                *moatPathMode = 1;
+                int approachRegion = pathRegionGrid[GameTileManagerAPI.Instance.GetTileId(17, 10)];
+                Check(approachRegion > 0 && AllowBuilderAfterFailedRegionSearch(nativePathManager,
+                        1, approachRegion, 10, 10) == approachRegion,
+                    "direct building attack permits its exact failed region query");
+                Check(AllowBuilderAfterFailedRegionSearch(nativePathManager, 2, approachRegion, 10, 10) == 0 &&
+                    AllowBuilderAfterFailedRegionSearch(nativePathManager, 1, approachRegion, 11, 10) == 0 &&
+                    AllowBuilderAfterFailedRegionSearch(nativePathManager, 1, approachRegion + 1, 10, 10) == 0,
+                    "other region queries cannot reuse the direct building attack plan");
+                *(int*)(manager + PathManagerRouteVariantOffset) = 0;
+                originalPathBuilder = (_, _, _) => 0;
+                int attackLength = BuildPathWithCompletedMoatRouteVariant(nativePathManager, 1, 1);
+                byte* attackBuffer = nativeUnitManager + NativeUnitPathBufferOffset + NativeUnitPathBufferStride;
+                Check(attackLength == 7 && *moatPathMode == 1 && attackBuffer[0] == 0x22,
+                    "direct building attack publishes a live audited seven-step moat path to the unit buffer");
+                new Span<byte>(attackBuffer, NativeUnitPathBufferStride).Clear();
+                *(int*)(manager + PathManagerOutputLengthOffset) = 0;
+                *moatPathMode = 0;
+                Check(EnableCompletedMoatModeForScopedMovement((IntPtr)nativeUnitManager, 2) == 0 &&
+                    pendingPlan == null, "unqualified second attack member does not inherit the first plan");
+                activeAttackCommand = null;
+                qualifiedAttackProbe = null;
 
                 // A completed friendly-moat endpoint is an immediate cheap exclusion proof.
                 tileFlags[1010] = CompletedMoatTileFlag;

@@ -29,6 +29,7 @@ namespace Pathfinding.Engine
     {
         internal bool TryProbeBuildingApproachCursorRoute(
             AttackCursorPairScope scope,
+            bool canDig,
             out bool normalReachable,
             out bool friendlyMoatSeparated,
             out RouteProbeSummary summary)
@@ -126,7 +127,7 @@ namespace Pathfinding.Engine
 
             if (useBuildingSearch && candidateObserved)
             {
-                summary = ProbeBuildingPreview(scope, run);
+                summary = ProbeBuildingPreview(scope, run, canDig);
                 normalReachable = summary.ReachedWithoutMoat;
                 friendlyMoatSeparated = summary.ReachedWithMoat;
                 return true;

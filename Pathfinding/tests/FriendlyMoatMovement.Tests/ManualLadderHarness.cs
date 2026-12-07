@@ -1,0 +1,184 @@
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using SHCDESE.Interop;
+using SHCDESE.Interop.Enums;
+
+namespace SHCDESE.Interop.Enums
+{
+    internal enum PathConnectionClass { LadderClimb = 1 }
+    internal enum PathConnectionQueryMode { ExcludeLadderClimb, IncludeAll, LadderClimbOnly }
+}
+
+namespace SHCDESE.Interop
+{
+    internal struct PathConnectionRecord
+    {
+        internal int r_IsActive, r_UnitId, r_IsEnabledOrOpen, r_RegisteredUnitCount, r_OwnerOrAccessPlayerId;
+        internal int r_EntryTileId, r_EntryTilePositionX, r_EntryTilePositionY;
+        internal int r_ExitTileId, r_ExitTilePositionX, r_ExitTilePositionY, r_PathComponentA, r_PathComponentB;
+        internal uint r_SubjectGlobalId;
+        internal PathConnectionClass r_ConnectionClass;
+    }
+}
+
+namespace CommandFixture
+{
+    internal sealed class GamePathingManagerAPI
+    {
+        internal static readonly GamePathingManagerAPI Instance = new();
+        internal readonly PathConnectionRecord[] Records = new PathConnectionRecord[4];
+        internal Span<PathConnectionRecord> GetPathConnectionRecords() => Records;
+    }
+
+    public unsafe partial class UnitCommandPathRuntime
+    {
+        private int disallowedLadderTile = -1;
+
+        private bool IsMovementSurfaceAllowed(int profile, int tile) => tile != disallowedLadderTile;
+
+        private void LadderTests()
+        {
+            GameUnit* units = (GameUnit*)NativeMemory.AllocZeroed(4 * (nuint)sizeof(GameUnit));
+            byte* allocation = (byte*)NativeMemory.AllocZeroed(NativeProbeManagerBytes + 0x18);
+            byte* manager = allocation + 0x18;
+            nativeProbeGrid = (byte*)NativeMemory.AllocZeroed(NativeProbeGridBytes);
+            nativeProbeRectangle = (byte*)NativeMemory.AllocZeroed(0x20);
+            var records = GamePathingManagerAPI.Instance.Records;
+            int previousCapacity = APIShared.UnitAccess.UnitCapacity;
+            try
+            {
+                APIShared.UnitAccess.Units = units;
+                APIShared.UnitAccess.UnitCapacity = 4;
+                nativeUnitManager = (byte*)units;
+                nativePathManager = (IntPtr)manager;
+                *(int*)manager = 3;
+                for (int id = 1; id <= 3; id++)
+                    units[id].r_GlobalId = (uint)(100 + id);
+                units[2].r_AIState = units[3].r_AIState = NativeInstalledLadderState;
+                units[1].r_ControllableForPlayerId = 1;
+                units[1].r_PathConnectionMode = (ushort)PathConnectionQueryMode.IncludeAll;
+                units[1].r_CurrentTilePositionX = 8;
+                units[1].r_CurrentTilePositionY = 10;
+                units[1].r_CurrentPositionTileId = 8008;
+                units[1].r_NextTilePositionX2 = 9;
+                units[1].r_NextTilePositionY2 = 10;
+                units[1].r_MovementSubstep = 7;
+                pathRegionGrid[8008] = pathRegionGrid[8009] = pathRegionGrid[8010] = 4;
+                pathRegionGrid[8011] = pathRegionGrid[8012] = pathRegionGrid[8013] = pathRegionGrid[8015] = 5;
+                pathRegionGrid[8016] = pathRegionGrid[8017] = 6;
+                records[1] = MakeRecord(2, 10, 11, 4, 5);
+                records[2] = MakeRecord(3, 15, 16, 5, 6);
+
+                var actorBefore = new ReadOnlySpan<byte>(units + 1, sizeof(GameUnit)).ToArray();
+                bool blockedEntry = false, blockedExit = false;
+                int firstStart = 0;
+                int crossComponentCalls = 0;
+                var legs = new List<string>();
+                originalCentralMovementPlan = (ptr, id, x, y) =>
+                {
+                    GameUnit* actor = units + id;
+                    int source = pathRegionGrid[actor->r_CurrentPositionTileId];
+                    int target = pathRegionGrid[y * 800 + x];
+                    legs.Add($"{actor->r_CurrentTilePositionX}/{source} to {x}/{target}");
+                    if (source == target)
+                        return blockedEntry && x == 10 || blockedExit && x == 12 ? 0 : 1;
+
+                    crossComponentCalls++;
+                    if (source == 4) firstStart = actor->r_CurrentTilePositionX;
+                    // Simulate 18E1E0: E2610/DF720 choose a ladder approach, then the dry
+                    // F4930 call to the original destination returns failure across PCLs.
+                    int next = source == 4 ? 5 : 6;
+                    if (source < 6)
+                    {
+                        ObserveFinalRegionPairReachability(new APIShared.Pathfinding.PclReachabilityResult((IntPtr)manager,
+                            1, source, target, actor->r_PathConnectionMode, next, next));
+                        *(int*)(manager + 0x18) = source == 4 ? 10 : 15;
+                        *(int*)(manager + 0x1C) = 10;
+                        *(int*)(manager + 0xC0) = 1;
+                    }
+                    return 0;
+                };
+
+                Check(ProbeNativeManualPath(1, 12, 10, out bool usedLadder) && usedLadder && firstStart == 8,
+                    "single foot soldier can prove a portal route from its cursor start");
+                legs.Clear();
+                Check(ProbeNativeManualPath(1, 17, 10, out usedLadder, fromMovementStart: true) && usedLadder,
+                    $"ordered movement accepts both ladder transitions: {string.Join(", ", legs)}");
+                Check(firstStart == 9, $"ordered movement checks the live next step (observed X={firstStart})");
+                Check(new ReadOnlySpan<byte>(units + 1, sizeof(GameUnit)).SequenceEqual(actorBefore) &&
+                    *(int*)(manager + 0x18) == 0 && *(int*)(manager + 0x1C) == 0 && *(int*)(manager + 0xC0) == 0 &&
+                    records[1].r_RegisteredUnitCount == 0 && records[2].r_RegisteredUnitCount == 0,
+                    "the ladder proof restores actor and builder state and reserves no portal slot");
+
+                blockedEntry = true;
+                Check(!ProbeNativeManualPath(1, 12, 10), "ladder without a traversable first tile leg is excluded");
+                blockedEntry = false;
+                blockedExit = true;
+                Check(!ProbeNativeManualPath(1, 12, 10), "ladder without a legal dry route from the far exit is excluded");
+                blockedExit = false;
+                disallowedLadderTile = 8011;
+                Check(!ProbeNativeManualPath(1, 12, 10), "ladder does not bypass the actor's entry surface policy");
+                disallowedLadderTile = -1;
+
+                records[1].r_OwnerOrAccessPlayerId = 2;
+                Check(ProbeNativeManualPath(1, 12, 10), "allied currently selected ladder is usable");
+                records[1].r_OwnerOrAccessPlayerId = 3;
+                Check(!ProbeNativeManualPath(1, 12, 10), "enemy ladder does not become an authorized transition");
+                records[1].r_OwnerOrAccessPlayerId = 1;
+                records[1].r_IsEnabledOrOpen = 0;
+                Check(!ProbeNativeManualPath(1, 12, 10), "removed portal is excluded immediately");
+                records[1].r_IsEnabledOrOpen = 1;
+                units[2].r_AIState = 0;
+                Check(!ProbeNativeManualPath(1, 12, 10), "ladder whose installed state ended is excluded before portal refresh");
+                units[2].r_AIState = NativeInstalledLadderState;
+                records[1].r_SubjectGlobalId--;
+                Check(!ProbeNativeManualPath(1, 12, 10), "a reused ladder slot does not authorize an old route");
+                records[1].r_SubjectGlobalId++;
+                records[1].r_RegisteredUnitCount = 50;
+                Check(!ProbeNativeManualPath(1, 12, 10), "full portal does not produce a false executable witness");
+                records[2] = MakeRecord(3, 10, 13, 4, 5);
+                disallowedLadderTile = 8013;
+                Check(!ProbeNativeManualPath(1, 12, 10), "shared approaches honor the portal that native load ranking selects");
+                records[2].r_RegisteredUnitCount = 1;
+                records[1].r_RegisteredUnitCount = 1;
+                Check(ProbeNativeManualPath(1, 12, 10), "shared approach ties use the first portal, as DF720 does");
+
+                int macroChecks = 0;
+                originalRegionPairReachability = (_, _, _, target, _) => { macroChecks++; return target == 5 ? 5 : 0; };
+                Dictionary<(int Source, int Mode), bool> ladderStarts = null;
+                Check(CanProbeLadderAfterRejectedClimb(units + 1, 8012, ref ladderStarts) &&
+                    CanProbeLadderAfterRejectedClimb(units + 1, 8012, ref ladderStarts) && macroChecks == 1,
+                    "climb-only rejection preserves the live ladder witness with one macro check per source profile");
+                ladderStarts = null;
+                Check(!CanProbeLadderAfterRejectedClimb(units + 1, 8017, ref ladderStarts) && macroChecks == 2,
+                    "irrelevant ladder does not enable full probes for an unrelated target");
+
+                int callsBefore = crossComponentCalls;
+                units[1].r_PathConnectionMode = (ushort)PathConnectionQueryMode.ExcludeLadderClimb;
+                Check(!ProbeNativeManualPath(1, 12, 10) && crossComponentCalls == callsBefore + 1,
+                    "a non-climbing movement profile never stages a ladder probe");
+                Console.WriteLine("PASS: native ladder probe legs, multiple transitions, topology/identity guards and scratch restoration.");
+            }
+            finally
+            {
+                Array.Clear(records);
+                APIShared.UnitAccess.UnitCapacity = previousCapacity;
+                APIShared.UnitAccess.Units = null;
+                NativeMemory.Free(nativeProbeRectangle);
+                NativeMemory.Free(nativeProbeGrid);
+                NativeMemory.Free(allocation);
+                NativeMemory.Free(units);
+            }
+        }
+
+        private static PathConnectionRecord MakeRecord(int id, int near, int far, int a, int b) => new()
+        {
+            r_IsActive = 1, r_ConnectionClass = PathConnectionClass.LadderClimb, r_IsEnabledOrOpen = 1,
+            r_UnitId = id, r_SubjectGlobalId = (uint)(100 + id), r_OwnerOrAccessPlayerId = 1,
+            r_EntryTileId = 8000 + near, r_EntryTilePositionX = near, r_EntryTilePositionY = 10,
+            r_ExitTileId = 8000 + far, r_ExitTilePositionX = far, r_ExitTilePositionY = 10,
+            r_PathComponentA = a, r_PathComponentB = b
+        };
+    }
+}

@@ -18,21 +18,24 @@ namespace Pathfinding.Engine
     // state, unit pointers, timers or publication side effects belong in this class.
     internal sealed class FastRouteField : IFastRouteField
     {
+        private const byte MoatOnRoute = 0x80;
         internal static readonly int[] Dx = { 0, 1, 1, 1, 0, -1, -1, -1 };
         internal static readonly int[] Dy = { -1, -1, 0, 1, 1, 1, 0, -1 };
         private readonly int width, height;
         private readonly MoatSearchEdge edge;
+        private readonly bool trackMoat;
         private readonly int[] distances, queue;
         private readonly byte[] nextDirections;
         private int head, tail, destination = -1;
         private bool cancelled;
 
-        internal FastRouteField(int width, int height, MoatSearchEdge edge)
+        internal FastRouteField(int width, int height, MoatSearchEdge edge, bool trackMoat = false)
         {
             if (width <= 0 || height <= 0 || (long)width * height > int.MaxValue)
                 throw new ArgumentOutOfRangeException(nameof(width));
             this.width = width; this.height = height;
             this.edge = edge ?? throw new ArgumentNullException(nameof(edge));
+            this.trackMoat = trackMoat;
             distances = new int[width * height];
             queue = new int[distances.Length];
             nextDirections = new byte[distances.Length];
@@ -44,6 +47,7 @@ namespace Pathfinding.Engine
         public long BufferBytes => (long)distances.Length * 9;
         public bool HasDiscovered(int node) => (uint)node < distances.Length && distances[node] != 0;
         public int Distance(int node) => HasDiscovered(node) ? distances[node] - 1 : -1;
+        internal bool RouteUsesMoat(int node) => HasDiscovered(node) && (nextDirections[node] & MoatOnRoute) != 0;
         public bool Exhausted => destination >= 0 && head == tail && !cancelled;
 
         // Native low-nibble-first format, without allocating an intermediate node path.
@@ -59,7 +63,7 @@ namespace Pathfinding.Engine
             int node = start;
             for (int i = 0; i < length; i++)
             {
-                int direction = nextDirections[node];
+                int direction = nextDirections[node] & 7;
                 buffer[i >> 1] |= (byte)(direction << ((i & 1) * 4));
                 node += Dy[direction] * width + Dx[direction];
             }
@@ -75,6 +79,7 @@ namespace Pathfinding.Engine
             for (int i = 0; i < tail; i++) distances[queue[i]] = 0;
             head = tail = 0; cancelled = false; destination = target;
             distances[target] = 1;
+            nextDirections[target] = 0;
             queue[tail++] = target;
         }
 
@@ -88,6 +93,7 @@ namespace Pathfinding.Engine
                 if ((uint)root >= distances.Length) throw new ArgumentOutOfRangeException(nameof(roots));
                 if (distances[root] != 0) continue;
                 if (destination < 0) destination = root;
+                nextDirections[root] = 0;
                 distances[root] = 1; queue[tail++] = root;
             }
         }
@@ -124,9 +130,11 @@ namespace Pathfinding.Engine
                     int predecessor = ny * width + nx;
                     if (distances[predecessor] != 0) continue;
                     int originalDirection = (d + 4) & 7;
-                    if (!edge(predecessor, node, originalDirection, out _, out _)) continue;
+                    if (!edge(predecessor, node, originalDirection, out bool moat, out _)) continue;
                     distances[predecessor] = distances[node] + 1;
-                    nextDirections[predecessor] = (byte)originalDirection;
+                    nextDirections[predecessor] = trackMoat
+                        ? (byte)(originalDirection | (moat ? MoatOnRoute : nextDirections[node] & MoatOnRoute))
+                        : (byte)originalDirection;
                     queue[tail++] = predecessor;
                 }
                 head++; expanded++;
@@ -149,7 +157,7 @@ namespace Pathfinding.Engine
                 result[i] = node;
                 if (i + 1 < length)
                 {
-                    int d = nextDirections[node];
+                    int d = nextDirections[node] & 7;
                     node += Dy[d] * width + Dx[d];
                 }
             }

@@ -12,6 +12,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Threading;
 
@@ -91,7 +92,7 @@ namespace UiAcceptance
             Type runtime = found ? pathfinding.Instance?.GetType().Assembly.GetType("Pathfinding.UnitCommands.UnitCommandPathRuntime") : null;
             var cursor = runtime == null ? null : AccessTools.Method(runtime, "AllowBuildingCursorThroughCompletedMoat",
                 new[] { typeof(IntPtr), typeof(int), typeof(int) });
-            var probe = runtime == null ? null : AccessTools.Method(runtime, "ProbeNativeManualPath");
+            var probe = runtime == null ? null : ResolveManualPathProbe(runtime);
             Runner.Require(cursor != null && probe != null, "Pathfinding cursor instrumentation target unavailable");
             // Use the live process-owned runtime for the companion query. This does
             // not rebind or write the published native entry.
@@ -109,6 +110,14 @@ namespace UiAcceptance
                 prefix: new HarmonyMethod(typeof(PathfindingHoverSteps), nameof(BeforeEngineRun)) { priority = Priority.First },
                 finalizer: new HarmonyMethod(typeof(PathfindingHoverSteps), nameof(AfterEngineRun)) { priority = Priority.Last });
             instrumented = true;
+        }
+
+        private static MethodInfo ResolveManualPathProbe(Type runtime)
+        {
+            // Count the implementation once, even when the four-argument overload forwards to it.
+            return AccessTools.Method(runtime, "ProbeNativeManualPath",
+                new[] { typeof(int), typeof(int), typeof(int), typeof(bool).MakeByRefType(), typeof(bool) }) ??
+                AccessTools.Method(runtime, "ProbeNativeManualPath", new[] { typeof(int), typeof(int), typeof(int), typeof(bool) });
         }
 
         private static void BeforeBuildingCursor(int __1, out long __state)
@@ -159,6 +168,7 @@ namespace UiAcceptance
             Runner.Register("PathfindingHover.ShiftWall", ShiftWall);
             Runner.Register("PathfindingHover.KeepMoat", KeepMoat);
             Runner.Register("PathfindingHover.KeepWallMoat", KeepWallMoat);
+            RegisterCommandRegressions();
             RegisterStressSteps();
         }
 

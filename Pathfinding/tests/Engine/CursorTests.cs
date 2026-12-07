@@ -74,6 +74,88 @@ namespace EngineHarness
                 }
             }
             Console.WriteLine("PASS: six actual SE selection adapters assembled; live call, branches and RIP addresses preserved.");
+            RunManualActionMachineContract(library, stub);
+        }
+
+        private static void RunManualActionMachineContract(ulong library, ulong stub)
+        {
+            const ulong callback = 0x123456789ABCDEF0;
+            ulong skipMember = library + 0x120344;
+            ulong ground = library + 0x8EF81;
+            Instruction[] roof = DecodeCommands(0x8E207, "80BC24E8000000004C63F00F859D000000",
+                (asm, original) => EmitFortificationChoice(asm, original, callback, ground));
+            Check(roof.Any(i => i.IsJmpShortOrNear && i.NearBranchTarget == ground) &&
+                roof.Any(i => i.IsJccShortOrNear && i.NearBranchTarget == library + 0x8E2B5) &&
+                roof.Any(i => i.Mnemonic == Mnemonic.Mov && i.Op0Register == Register.EDX && i.Op1Register == Register.EAX),
+                "roof priority preserves both the native object route and the native ground route");
+
+            Instruction[] choice = DecodeCommands(0x1201F4, "49636FFC85ED0F8444010000490FBF9468A4E2AA03",
+                (asm, original) => EmitManualBuildingAttackChoice(asm, original, callback, skipMember));
+            Check(choice.Any(i => i.IsJmpShortOrNear && i.NearBranchTarget == skipMember) &&
+                choice.Any(i => i.IsJccShortOrNear && i.NearBranchTarget == skipMember) &&
+                choice.Any(i => i.Mnemonic == Mnemonic.Lea && i.Op0Register == Register.R15 &&
+                    i.MemoryBase == Register.RSP && i.MemoryDisplacement64 == 0x144),
+                "building dispatch preserves native rejection and publishes an accepted pair on the current stack");
+
+            Instruction[] mode = DecodeCommands(0x12027E, "E89D75FFFF85C0B8010000007408",
+                (asm, original) => EmitManualBuildingAttackMode(asm, original));
+            Check(mode.Any(i => i.Code == Code.Call_rel32_64 && i.NearBranchTarget == library + 0x117820) &&
+                mode.Any(i => i.IsJccShortOrNear && i.NearBranchTarget == library + 0x120294),
+                "ordinary building dispatch keeps the native climb mode call and both native continuations");
+
+            Instruction[] next = DecodeCommands(0x120344, "488BAC24D0000000488B442440448B642448",
+                (asm, original) => EmitManualBuildingAttackNextMember(asm, original));
+            Check(next.Any(i => i.Mnemonic == Mnemonic.Lea && i.Op0Register == Register.RAX &&
+                    i.MemoryBase == Register.RSP && i.MemoryDisplacement64 == 0x88) &&
+                next.Any(i => i.Mnemonic == Mnemonic.Mov && i.Op0Register == Register.R15 && i.MemoryBase == Register.RAX),
+                "only the synthesized pair continuation restores the saved native iterator");
+            Console.WriteLine("PASS: fortification and building-command adapters preserve native branch and stack contracts.");
+
+            ulong skipAttackFilter = library + 0x11ED82, skipAttackChoice = library + 0x11F11D;
+            Instruction[] unitFilter = DecodeCommands(0x11EBE6, "6683BC1FF6080000010F848D010000",
+                (asm, original) => EmitManualUnitAttackFilter(asm, original, callback, skipAttackFilter));
+            Check(unitFilter.Any(i => i.IsJmpShortOrNear && i.NearBranchTarget == skipAttackFilter) &&
+                unitFilter.Any(i => i.IsJccShortOrNear && i.NearBranchTarget == skipAttackFilter) &&
+                unitFilter.Any(i => i.Mnemonic == Mnemonic.Cmp && i.MemoryBase == Register.RDI && i.MemoryDisplacement64 == 0x8F6),
+                "the excluded UnitAttack member bypasses the native stores before either healer classifier; other cases replay the eligibility test");
+            Instruction[] unitChoice = DecodeCommands(0x11EF87,
+                "49636FFC85ED0F848A010000490FBF946BA4E2AA034969FA90040000488D0C52899424D0000000412BAC8B2CFF02044139377426",
+                (asm, original) => EmitManualUnitAttackChoice(asm, original, callback, skipAttackChoice));
+            Check(unitChoice.Any(i => i.IsJmpShortOrNear && i.NearBranchTarget == skipAttackChoice) &&
+                unitChoice.Any(i => i.IsJccShortOrNear && i.NearBranchTarget == library + 0x11EFE1) &&
+                unitChoice.Count(i => i.Mnemonic == Mnemonic.Sub && i.Op0Register == Register.EBP) == 2,
+                "exact UnitAttack replacement and native path share coordinate conversion, with native score preserved when unclaimed");
+            Instruction[] unitMode = DecodeCommands(0x11F052, "E8C987FFFF85C0B8010000007408",
+                (asm, original) => EmitManualUnitAttackMode(asm, original, callback));
+            Check(unitMode.Any(i => i.Code == Code.Call_rel32_64 && i.NearBranchTarget == library + 0x117820) &&
+                unitMode.Any(i => i.IsJccShortOrNear && i.NearBranchTarget == library + 0x11F068),
+                "UnitAttack mode preserves the native group query on unclaimed commands");
+            Console.WriteLine("PASS: mixed UnitAttack filter, score-1 position conversion and mode selection assembled from production.");
+
+            Instruction[] DecodeCommands(int site, string bytes, Action<Assembler, Instruction[]> emit)
+            {
+                var original = Decode(Decoder.Create(64, new ByteArrayCodeReader(Convert.FromHexString(bytes))),
+                    library + (uint)site, bytes.Length / 2);
+                var assembler = new Assembler(64);
+                emit(assembler, original);
+                using var buffer = new MemoryStream();
+                assembler.Assemble(new StreamCodeWriter(buffer), stub);
+                byte[] encoded = buffer.ToArray();
+                return Decode(Decoder.Create(64, new ByteArrayCodeReader(encoded)), stub, encoded.Length);
+            }
+
+            static Instruction[] Decode(Decoder decoder, ulong start, int length)
+            {
+                decoder.IP = start;
+                var instructions = new List<Instruction>();
+                while (decoder.IP < start + (uint)length)
+                {
+                    decoder.Decode(out Instruction instruction);
+                    Check(instruction.Code != Code.INVALID, "manual command adapter contains only valid instructions");
+                    instructions.Add(instruction);
+                }
+                return instructions.ToArray();
+            }
         }
 
         private void FillSelectionTests()
@@ -435,6 +517,24 @@ namespace EngineHarness
                         "a positive native selection cannot evade a forbidden hovered Keep target through its doorway");
                 }
                 finally { rules.ClearAll(); }
+
+                keep.r_BuildingType = eStructs.STRUCT_TOWER2;
+                movementTargetAvailability[10 * 800 + 18] = 1;
+                AimAtRoof();
+                priorityFortificationWitness = new AttackCursorPairScope(mapEpoch, 1, 1, 10, 10, start,
+                    18, 10, roof, CursorPairFallbackKind.DirectTile, 1, keep.r_GlobalId, keep.r_PlayerIdOwner, keep.r_BuildingType)
+                {
+                    QualifiedTick = CaptureCurrentGameTick(), QualifiedPlacementRevision = placementRevision,
+                    HasCompletedGroupWitness = true
+                };
+                Check(TryReadFortificationRoof(roof, 1, out _), "tower roof is a valid fortification target");
+                AttackCursorPairScope preferredMove;
+                Check(TryConsumeFortificationMove(out preferredMove) &&
+                    preferredMove.TargetTileId == roof && !TryConsumeFortificationMove(out _),
+                    "a matching reachable tower roof gets one movement witness, bound to the exact tile");
+                priorityFortificationWitness = preferredMove;
+                keep.r_GlobalId++;
+                Check(!TryConsumeFortificationMove(out _), "tower roof witness expires when the building slot is reused");
             }
             finally
             {

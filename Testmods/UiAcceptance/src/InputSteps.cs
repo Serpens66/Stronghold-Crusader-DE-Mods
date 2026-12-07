@@ -139,14 +139,31 @@ namespace UiAcceptance
         private static readonly FieldInfo MouseTileMapVector = AccessTools.Field(typeof(MainControls), "mouseTileMapVector");
         private static readonly FieldInfo MouseOffWorld = AccessTools.Field(typeof(MainControls), "offWorld");
         private static (int X, int Y)? mapHover;
+        private static int mapHoverUnit;
+        private static readonly FieldInfo MapTroopVisuals = AccessTools.Field(typeof(GameMap), "chimps");
+        private static int? previousMapBuildingDepth;
 
         internal static void HoverMapTile(int x, int y)
         {
             EnsureMapInput();
             mapHover = (x, y);
+            mapHoverUnit = 0;
         }
 
-        internal static void ClearMapHover() => mapHover = null;
+        internal static void HoverMapUnit(int x, int y, int unitId)
+        {
+            HoverMapTile(x, y);
+            mapHoverUnit = unitId;
+        }
+
+        internal static void ClearMapHover()
+        {
+            if (previousMapBuildingDepth.HasValue && MainControls.instance != null)
+                MainControls.instance.mouseTileClickDepth = previousMapBuildingDepth.Value;
+            previousMapBuildingDepth = null;
+            mapHover = null;
+            mapHoverUnit = 0;
+        }
         private static bool patched;
         internal static int BuildingHoverCalls { get; private set; }
         internal static int BuildingHoverStatus { get; private set; }
@@ -195,10 +212,50 @@ namespace UiAcceptance
             {
                 var harmony = UiAcceptancePlugin.Harmony;
                 harmony.Patch(AccessTools.Method(typeof(EditorDirector), "preDLLCallActions"),
+                    prefix: new HarmonyMethod(typeof(InputSteps), nameof(PickMapHoverUnit)) { priority = Priority.First },
                     postfix: new HarmonyMethod(typeof(InputSteps), nameof(AfterPreDll)) { priority = Priority.First });
                 harmony.Patch(AccessTools.Method(typeof(EditorDirector), "getMouseStateForEngine"),
                     postfix: new HarmonyMethod(typeof(InputSteps), nameof(AfterMouseState)) { priority = Priority.First });
                 patched = true;
+            }
+        }
+
+        private static void PickMapHoverUnit(EditorDirector __instance, ref int[] ___underCursorChimpList)
+        {
+            if (mapHoverUnit == 0) return;
+            var camera = UnityEngine.Camera.main;
+            if (GameMap.instance == null || camera == null ||
+                !(MapTroopVisuals?.GetValue(GameMap.instance) is Dictionary<int, Chimp> drawn) ||
+                !drawn.TryGetValue(mapHoverUnit, out Chimp actor)) return;
+            // Same body-center input as Relay.PickCheck. The API position alone points at the sprite foot.
+            var screen = camera.WorldToScreenPoint(actor.position + new Vector3(0, actor.bodyHeight / 2f, 0));
+            var center = new Vector2(screen.x, screen.y);
+            var margin = new Vector2(12f, 12f);
+            int[] picked = null;
+            int depth = -1;
+            try
+            {
+                GameMap.instance.grabTroopsOnScreen(center - margin, center + margin, ref picked, center, ref depth);
+            }
+            catch (InvalidOperationException failure) when (failure.Message.IndexOf("Collection was modified", StringComparison.Ordinal) >= 0)
+            {
+                // The render thread changed the visual list. Leave this tick to the normal picker and retry next tick.
+                return;
+            }
+            if (picked == null || picked.Length == 0 || picked[0] != mapHoverUnit) return;
+            // These are the real managed picker outputs consumed by TroopSelection and DLL_RunTick respectively.
+            ___underCursorChimpList = picked;
+            __instance.lastTroopOverDepth = depth;
+            if (mapHover is { } tile && MainControls.instance != null)
+            {
+                var tiles = GameTileManagerAPI.Instance;
+                if (tiles.GetTileBuildingId(tiles.GetTileId(tile.X, tile.Y)) == 0)
+                {
+                    // This synthetic cursor is on exposed ground. Discard the real OS cursor's building depth;
+                    // EngineInterface.run passes mouseTileClickDepth minus 49 to the native object picker.
+                    previousMapBuildingDepth ??= MainControls.instance.mouseTileClickDepth;
+                    MainControls.instance.mouseTileClickDepth = short.MinValue + 1 + 49;
+                }
             }
         }
 

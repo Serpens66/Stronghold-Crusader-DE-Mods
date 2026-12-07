@@ -80,3 +80,70 @@ probe. No smaller buffer, expanded batch lifetime, or extra native search follow
 Dry mixed-group command recovery uses a separate macro-query write closure, not
 a reduced 18E1E0 snapshot. See [MANUAL_GROUP_REGION_RECOVERY.md](MANUAL_GROUP_REGION_RECOVERY.md)
 for the full E2610 machine audit, three-int restoration and command Post ordering.
+
+## Manual movement through an installed ladder
+
+Vanilla audit for installed hash `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`, 2026-12-07.
+
+- `D8510` creates a type-1 portal for a placed ladder. `F4540` refreshes the
+  portal table and `D7D50` checks the live ladder slot, matching subject identity,
+  active state and endpoints. The Script Extender connection record exposes both
+  signed component IDs, owner, enabled state and actor registrations.
+- `E2610` includes same-team active type-1 connections in modes 1 and 2. Mode 0
+  excludes them. It returns the next component, and `manager+0xC0` is 1 after
+  consuming the ladder-included branch. `DF720` checks unit access, ranks matching
+  ladders from the live unit position by distance plus eight times registration
+  count with ties by slot order, and writes the selected approach's X/Y into
+  `manager+0x18/+0x1C`.
+- Both `18E1E0` and `196280` call `E2610` and `DF720` for cross-component moves.
+  `18E1E0` submits the original destination to `F4930`. `F4930`'s ordinary dry
+  component check `E2F60` excludes type 1, so a ladder-only bridge can fail the
+  probe even after a valid approach was found. `196280` hands the approach to
+  `F4630` (50 actor slots per portal) and plans the first leg. `19AB10` handles
+  traversal and calls `196280` again with the original destination after exit.
+- `8F1BF` queries the same bidirectional portal graph from destination to
+  representative start in native hover. `11B520` queries from source to
+  destination before the mixed-group move dispatcher reaches `196280`. A
+  successful hover or group region query only proves the macro connection.
+
+Pathfinding performs exact dry legs to each verified selected ladder endpoint
+and from the far endpoint toward the original destination inside the original
+`18E1E0` scratch snapshot. It uses the live table and the passive query result,
+checks that the destination component and approach agree, and invokes no
+registration routine. A cursor leg uses `Current`, and a dispatch leg uses
+the `196280` start (which can be `Next2`). See
+[CRENELATED_WALLS.md](CRENELATED_WALLS.md) for the historical controlled
+Vanilla movement comparison before and after the own ladder was installed.
+
+## AttackUnit command and mixed-group climb mode
+
+Vanilla audit for installed hash `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`, 2026-12-07.
+
+- `11E960` case 4 verifies the target unit's global identity and iterates live
+  group members. `11EC00` clears the two unit words at `+0xEC/+0xEE` before its
+  unit-type dispatch. Native filters on the way to that store include the
+  kill marker, unit byte `+0x40F` and `+0x29A`. Ranged and siege branches may
+  publish a target even if no member needs a melee approach.
+- `11EE47` calls `DBC60` with the leader's component and control player. The
+  bounded reverse flood uses the same component, `E2610` mode 0, and, only for
+  the group predicate `117820`, the `E2CA0` fallback. It emits compact
+  12-byte candidates at manager `+0x1B344`. Under the normal height comparison,
+  positions at distance two and then one have action score 1. More distant
+  positions hold score 0 and are movement only.
+- `11EF87` reads the candidate tile and `11EF8D` skips the member when that
+  value is zero. It advances the pointer only after consuming an entry, so a
+  zero entry stops consumption by all later units. For movement-only entries
+  it clears the unit's AttackUnit command. For attack entries it writes the
+  target unit and global ID.
+- `11F052` computes group-wide `117820` again before setting `manager+0x88` at
+  `11F060`/`11F06E` and calling `196280` at `11F08A`. A later movement-mode
+  override alone cannot recover a missing attack candidate or prevent the
+  prior word and command stores. Excluding a member without mutating its old
+  command requires a decision before `11EC00` and before candidate assignment.
+
+The installed BugfixesAndQoL healer type adapters occupy `11EBF5..11EC07`
+and `11EF39..11EF49` when the feature has been installed. Pathfinding's
+pre-mutation window is `11EBE6..11EBF5`. It replays the native `+0x29A`
+eligibility test for other members and has the unchanged skip destination
+`11ED82`. Disassembly of the full `.text` found no direct branch into the
+interiors of this window or of `11EF87..11EFBB` and `11F052..11F060`.

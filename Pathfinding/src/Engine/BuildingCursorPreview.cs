@@ -45,7 +45,7 @@ namespace Pathfinding.Engine
                 "release and command dispatcher");
         }
 
-        private RouteProbeSummary ProbeBuildingPreview(AttackCursorPairScope scope, long run)
+        private RouteProbeSummary ProbeBuildingPreview(AttackCursorPairScope scope, long run, bool canDig)
         {
             var summary = new RouteProbeSummary(scope.PlayerId);
             if (!IsValidTileId(scope.StartTileId)) return summary;
@@ -69,7 +69,7 @@ namespace Pathfinding.Engine
             // the inactive scheme is harmless and keeps the decision timing exact.
             bool release = *buildingPreviewLeftState == 3 || *buildingPreviewRightUp != 0;
             int expandedBefore = buildingPreviewSearch.Expanded;
-            FastRouteStatus status = buildingPreviewSearch.Probe(tile.Y * MapWidth + tile.X, run, release,
+            FastRouteStatus status = buildingPreviewSearch.Probe(tile.Y * MapWidth + tile.X, run, release, canDig,
                 out bool usesMoat, out int distance);
             Shared.DevDiag.Count("moat.buildingCursor.expandedNodes", buildingPreviewSearch.Expanded - expandedBefore);
             summary.StartRegion = runtime.pathRegionGrid[scope.StartTileId];

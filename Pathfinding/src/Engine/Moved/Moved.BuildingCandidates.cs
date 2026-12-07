@@ -42,12 +42,21 @@ namespace Pathfinding.Engine
                 AttackCommandScope command = activeAttackCommand;
                 if (!runtime.disposed && pathManager != IntPtr.Zero && command != null &&
                     command.MapEpoch == runtime.mapEpoch && command.TribeId == tribeId &&
-                    IsBuildingAttackCommand(command.Command) &&
-                    !command.Options.RequiredOnly)
+                    command.TargetValue1 == buildingId && IsBuildingAttackCommand(command.Command))
                 {
-                    runtime.EnsureAttackCommandCandidates(command);
-                    ResolveAttackApproachRepresentative(
-                        command, out int unitId, out int playerId, out eChimps unitType);
+                    int unitId = 0, playerId = -1;
+                    eChimps unitType = default;
+                    AttackApproachState before = default;
+                    if (DetailedDiagnosticsEnabled || !command.Options.RequiredOnly)
+                    {
+                        runtime.EnsureAttackCommandCandidates(command);
+                        ResolveAttackApproachRepresentative(command, out unitId, out playerId, out unitType);
+                        before = CaptureAttackApproachState(pathManager,
+                            requirePairedResult: true, requireReachableScore: false);
+                    }
+                    // The producer filters its perimeter by E2610 before the consumer can
+                    // score any tile. Even in RequiredOnly mode allow a proven wet approach
+                    // into that candidate list while retaining the native ring and height checks.
                     scope = new AttackApproachDiagnosticScope(
                         command,
                         AttackApproachKind.BuildingApproach,
@@ -63,10 +72,7 @@ namespace Pathfinding.Engine
                         unitId,
                         playerId,
                         unitType,
-                        CaptureAttackApproachState(
-                            pathManager,
-                            requirePairedResult: true,
-                            requireReachableScore: false));
+                        before);
                     performance = new BuildingApproachPerformanceScope(
                         command.Sequence, buildingId);
                     activeAttackApproachDiagnostic = scope;
@@ -91,7 +97,7 @@ namespace Pathfinding.Engine
             {
                 if (performance != null && started != 0)
                     performance.TotalElapsedTicks = (DetailedDiagnosticsEnabled ? Stopwatch.GetTimestamp() : 0L) - started;
-                if (scope != null)
+                if (scope != null && DetailedDiagnosticsEnabled)
                 {
                     try
                     {
@@ -272,9 +278,11 @@ namespace Pathfinding.Engine
                         LadderBuildingCandidateRestoreResult ladderRestore =
                             runtime.RestoreVanillaLadderBuildingCandidates(
                                 fastCommand, tribeManager, vanillaCandidates);
+                        // A native candidate can be dry for the leader and wet for a
+                        // separated digger. Bind the real approaches for each later planner.
+                        PublishBuildingApproachPairs(fastCommand, runtime.nativePathManager);
                         if (ladderRestore.RestoredPairs > 0)
                         {
-                            PublishBuildingApproachPairs(fastCommand, runtime.nativePathManager);
                             runtime.LogCommandDiagnostic(
                                 $"stage=building-consumer-ladder commandSeq={fastCommand.Sequence} " +
                                 $"building={fastCommand.TargetValue1}/{fastCommand.TargetValue2} " +
