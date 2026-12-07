@@ -18,14 +18,17 @@ namespace UiAcceptance
     {
         private static readonly AiWallRescueProbe WallRescue = new AiWallRescueProbe(false);
         private static readonly AiWallRescueProbe IsolatedWallRescue = new AiWallRescueProbe(true);
+        private static readonly AiWallRescueProbe IsolatedWallControl = new AiWallRescueProbe(true, rescueEnabled: false);
 
         private static void RegisterAiWallRescueMp()
         {
             Runner.Register("AiWallRescue.ReadClientSetting", _ => GameSteps.Do(ReadAiWallRescueClientSetting));
             Runner.Register("AiWallRescue.Arm", _ => ArmAiWallRescue(WallRescue));
             Runner.Register("AiWallRescue.Observe", _ => ObserveAiWallRescue(WallRescue));
-            Runner.Register("AiWallRescue.ArmIsolated", _ => ArmAiWallRescue(IsolatedWallRescue));
+            Runner.Register("AiWallRescue.ArmIsolated", step => ArmAiWallRescue(IsolatedWallRescue, step.Arg(0, "with-fixes")));
             Runner.Register("AiWallRescue.ObserveIsolated", _ => ObserveAiWallRescue(IsolatedWallRescue));
+            Runner.Register("AiWallRescue.ArmVanillaControl", _ => ArmAiWallRescue(IsolatedWallControl, "without-fixes"));
+            Runner.Register("AiWallRescue.ObserveVanillaControl", _ => ObserveAiWallRescue(IsolatedWallControl));
         }
 
         private static void ReadAiWallRescueClientSetting()
@@ -37,13 +40,14 @@ namespace UiAcceptance
             AcceptLog.Info("AI_WALL_RESCUE_LOCAL_SETTING EnableTrappedUnitRescue=" + value);
         }
 
-        private static IEnumerable<Wait> ArmAiWallRescue(AiWallRescueProbe probe)
+        private static IEnumerable<Wait> ArmAiWallRescue(AiWallRescueProbe probe, string layout = "with-fixes")
         {
+            Runner.Require(layout == "with-fixes" || layout == "without-fixes", "unknown wall rescue test layout: " + layout);
             int player = 0;
             yield return new Until("published Cyclades wall fixture", () => probe.Isolated
                 ? MatchIsolatedWallLobby(out player, out _)
                 : MatchPublishedAiWallQualification(out player));
-            probe.Arm(player);
+            probe.Arm(player, layout == "without-fixes");
         }
 
         private static IEnumerable<Wait> ObserveAiWallRescue(AiWallRescueProbe probe)
@@ -52,7 +56,7 @@ namespace UiAcceptance
             {
                 Runner.Require(UiAcceptancePlugin.Missions.Current?.Mode.IsRealMultiplayer == true,
                     "the soldier rescue requires a real multiplayer mission");
-                yield return new Until("the synchronized standing soldier's autonomous wall and rescue", () => probe.Done);
+                yield return new Until("the synchronized standing soldier's autonomous wall outcome", () => probe.Done);
             }
             finally { probe.ReportAndDisarm(); }
             Runner.Require(probe.Result != null, probe.Failure ?? "the standing soldier rescue window did not complete");
@@ -68,26 +72,28 @@ namespace UiAcceptance
             private const BindingFlags PrivateInstance = BindingFlags.Instance | BindingFlags.NonPublic;
             private readonly int Frame, SpawnTick, WallTick, EndTick;
             private readonly string Registration;
+            private readonly bool rescueEnabled;
             private UnitRelocationPolicyRegistration relocation;
             private object feature, runtime;
             private MethodInfo snapshotUnit, ownsWallPre;
             private WorldMutationContext wallFrame;
             private long session;
-            private bool armed, nativeWall, completedWall;
+            private bool armed, nativeWall, completedWall, withoutFixes;
             private int unitId, tribeId, lastTick, nativeHeight, postHeight, relocationCalls, relocationTick, movedX, movedY;
             private uint globalId, health, tribeGlobal;
             private ushort aiState, targetX, targetY;
             private string failure, result;
 
-            internal AiWallRescueProbe(bool isolated)
+            internal AiWallRescueProbe(bool isolated, bool rescueEnabled = true)
             {
                 Isolated = isolated;
+                this.rescueEnabled = rescueEnabled;
                 // Stock Wolf run 056 and isolated DoNothing run 072 both built this tile naturally.
                 Frame = isolated ? StableFrame : 17;
                 SpawnTick = isolated ? 450 : 1700;
                 WallTick = isolated ? 454 : 1704;
                 EndTick = isolated ? 470 : 1720;
-                Registration = isolated ? "ai-wall-rescue-isolated-mp" : "ai-wall-rescue-mp";
+                Registration = rescueEnabled ? (isolated ? "ai-wall-rescue-isolated-mp" : "ai-wall-rescue-mp") : "ai-wall-vanilla-control-mp";
             }
 
             internal bool Isolated { get; }
@@ -95,16 +101,22 @@ namespace UiAcceptance
             internal string Result => Volatile.Read(ref result);
             internal bool Done => Failure != null || Result != null;
 
-            internal void Arm(int player)
+            internal void Arm(int player, bool expectNoFixes)
             {
                 Runner.Require(player == Owner && (WorldMutationEvents.AvailableSources & Sources) == Sources,
                     "the qualified AI slot or required observers are unavailable");
-                Runner.Require(Chainloader.PluginInfos.TryGetValue("fixes", out PluginInfo fixes) &&
-                    fixes.Instance.GetType().Assembly.ManifestModule.ModuleVersionId == SiegeDirectionFixesModule,
-                    "expected reviewed Fixes 1.31.1");
-                Runner.Require(fixes.Instance.Config.TryGetEntry<bool>("UnstuckUnitsOnAIBuiltWall", "Enabled", out var enabled) && enabled.Value &&
-                    fixes.Instance.Config.TryGetEntry<bool>("UnstuckUnitsOnAIBuiltWall", "FilterOnlySiegeUnits", out var filter) &&
-                    !filter.Value, "Fixes Pre must apply to the spearman in its baseline configuration");
+                withoutFixes = expectNoFixes;
+                bool hasFixes = Chainloader.PluginInfos.TryGetValue("fixes", out PluginInfo fixes);
+                if (withoutFixes)
+                    Runner.Require(!hasFixes, "the Vanilla control requires Fixes to be absent on both peers");
+                else
+                {
+                    Runner.Require(hasFixes && fixes.Instance.GetType().Assembly.ManifestModule.ModuleVersionId == SiegeDirectionFixesModule,
+                        "expected reviewed Fixes 1.31.1");
+                    Runner.Require(fixes.Instance.Config.TryGetEntry<bool>("UnstuckUnitsOnAIBuiltWall", "Enabled", out var enabled) && enabled.Value &&
+                        fixes.Instance.Config.TryGetEntry<bool>("UnstuckUnitsOnAIBuiltWall", "FilterOnlySiegeUnits", out var filter) &&
+                        !filter.Value, "Fixes Pre must apply to the spearman in its baseline configuration");
+                }
                 Runner.Require(Chainloader.PluginInfos.TryGetValue(BugfixesGuid, out PluginInfo bugfixes), "BugfixesAndQoL is not loaded");
                 Type type = bugfixes.Instance.GetType().Assembly.GetType("BugfixesAndQoL.TrappedUnitRescue.TrappedUnitRescueFeature", true);
                 feature = type.GetField("processOwner", BindingFlags.Static | BindingFlags.NonPublic)?.GetValue(null);
@@ -184,7 +196,8 @@ namespace UiAcceptance
                     wallFrame == null || context.ParentInvocationId != wallFrame.InvocationId) return null;
                 try
                 {
-                    Runner.Require((bool)ownsWallPre.Invoke(feature, null), "the admitted rescue does not own Fixes Pre");
+                    Runner.Require((bool)ownsWallPre.Invoke(feature, null) == rescueEnabled,
+                        "BugfixesAndQoL ground rescue admission differs from the requested case");
                     var standing = VerifyStanding(Tile, compareBaseline: false);
                     Runner.Require(!IsWall() && relocationCalls == 0, "the unit was already relocated or on a wall before the native build");
                     object snapshot = snapshotUnit.Invoke(runtime, new object[] { unitId, false, false, Owner });
@@ -196,7 +209,7 @@ namespace UiAcceptance
                     (aiState, targetX, targetY) = standing;
                     AcceptLog.Info($"AI_WALL_RESCUE_BEFORE tick={tick} frame={Frame} tile={Tile} unit={unitId}/{globalId} " +
                         $"hp={health} tribe={tribeId}/{tribeGlobal} state={aiState} target=({targetX},{targetY}) " +
-                        "idle=True sourceCount=1 fixesPreOwned=True");
+                        $"idle=True sourceCount=1 rescueEnabled={rescueEnabled} " + (withoutFixes ? "fixes=absent" : "fixesPreOwned=True"));
                     return this;
                 }
                 catch (Exception error) { Volatile.Write(ref failure, "before wall original: " + error.Message); return null; }
@@ -225,7 +238,8 @@ namespace UiAcceptance
                     Runner.Require(outcome.IsCurrentWorld && outcome.ReturnedNormally && !outcome.ContainsOriginalFailure && IsWall() &&
                         (tiles.GetWallOwnerLayer()[Tile] & 7) + 1 == Owner, "autonomous wall did not survive its complete AIV batch");
                     postHeight = tiles.GetTileHeight(Tile);
-                    Runner.Require(postHeight == WallHeight, "post-batch wall height differs from qualified height " + WallHeight);
+                    int expectedHeight = withoutFixes ? nativeHeight : WallHeight;
+                    Runner.Require(postHeight == expectedHeight, "post-batch wall height differs from expected height " + expectedHeight);
                     VerifyIsolation("post");
                     completedWall = true;
                     AcceptLog.Info($"AI_WALL_RESCUE_WALL tick={WallTick} frame={Frame} tile={Tile} owner={Owner} nativeHeight={nativeHeight} postHeight={postHeight}");
@@ -249,11 +263,21 @@ namespace UiAcceptance
             {
                 var tiles = GameTileManagerAPI.Instance;
                 VerifyIsolation("settled");
+                if (!rescueEnabled)
+                {
+                    Runner.Require(relocationCalls == 0 && IsWall() && tiles.GetTileHeight(Tile) == postHeight,
+                        "the disabled rescue changed relocation or wall state");
+                    VerifyStanding(Tile);
+                    Volatile.Write(ref result, $"wallTick={WallTick} settledTick={EndTick} player={Owner} frame={Frame} " +
+                        $"source={Tile} unit={unitId}/{globalId} tribe={tribeId}/{tribeGlobal} hp={health} state={aiState} " +
+                        $"targetX={targetX} targetY={targetY} sourceCount=1 nativeHeight={nativeHeight} postHeight={postHeight} rescues=0 fixes=absent");
+                    return;
+                }
                 Runner.Require(relocationCalls == 1 && relocationTick >= WallTick && relocationTick < EndTick,
                     "expected exactly one BugfixesAndQoL rescue of the original spearman after the wall");
                 int target = tiles.GetTileId(movedX, movedY);
                 Runner.Require(target != Tile && tiles.IsValidTileId(target) && tiles.IsTileWalkableAndUnoccupied(target) &&
-                    tiles.GetTileUnitId(Tile) == 0 && IsWall() && tiles.GetTileHeight(Tile) == WallHeight,
+                    tiles.GetTileUnitId(Tile) == 0 && IsWall() && tiles.GetTileHeight(Tile) == postHeight,
                     "the standing soldier's source wall or free destination did not retain the expected geometry and vacancy");
                 VerifyStanding(target);
                 Volatile.Write(ref result, $"wallTick={WallTick} rescueTick={relocationTick} settledTick={EndTick} player={Owner} " +
