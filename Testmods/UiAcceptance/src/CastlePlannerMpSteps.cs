@@ -104,8 +104,26 @@ namespace UiAcceptance
             Runner.Require(direction != null, "CastlePlanner rotation choice is unavailable: " + angle);
             rotation.SelectedItem = direction;
             int rendering = 0;
-            yield return new Until("active castle preview renderers for the chosen rotation", () =>
-                (int)CastleRead(preview, "SelectedNativeRotation") == angle / 45 && (rendering = CastleRendererCount(angle)) > 0);
+            bool waitingOnConnection = false;
+            var view = MainViewModel.Instance;
+            yield return new Until("an uncovered world and active castle preview renderers for the chosen rotation", () =>
+            {
+                if (view.Show_MP_LoadingBlack)
+                {
+                    if (!waitingOnConnection)
+                    {
+                        AcceptLog.Info($"CASTLE_MP_PREVIEW_WAIT session={source.SessionId} slot={source.LocalPlayerId} " +
+                            "waiting for the Vanilla multiplayer connection blackout (Show_MP_LoadingBlack).");
+                        waitingOnConnection = true;
+                    }
+                    return false;
+                }
+                return !view.Show_BlackOut && root.IsVisible &&
+                    (int)CastleRead(preview, "SelectedNativeRotation") == angle / 45 && (rendering = CastleRendererCount(angle)) > 0;
+            });
+            yield return NextFrame.Instance;
+            Runner.Require(!view.Show_MP_LoadingBlack && !view.Show_BlackOut && root.IsVisible,
+                "the castle preview became covered before its screenshot");
             AcceptLog.Info($"CASTLE_MP_PREVIEW session={source.SessionId} slot={source.LocalPlayerId} map={map} " +
                 $"choice={CastleRead(preview, "SelectedChoice")} rotation={angle} renderers={rendering}");
             GameSteps.CaptureScreenshot("castle-preview-" + Runner.Active.Role);

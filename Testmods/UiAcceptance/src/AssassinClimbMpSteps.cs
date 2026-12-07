@@ -21,7 +21,7 @@ namespace UiAcceptance
         private const int Climber = 1, Defender = 2;
         // In the audited native move state machine, 126 hooks the wall and 127 animates the ascent.
         private const int HookingWall = 126, AscendingWall = 127;
-        private static int fixtureTick, actorId, wallX, wallY, sourceHeight;
+        private static int fixtureTick, actorReadyTick, actorId, wallX, wallY, sourceHeight;
         private static uint actorGlobal;
         private static long fixtureSession;
         private static bool built, watching, arrived;
@@ -89,9 +89,14 @@ namespace UiAcceptance
                 {
                     fixtureSession = mission.SessionId;
                     BuildFixture();
+                }
+                if (fixtureSession != mission.SessionId) return;
+                if (!built && tick > fixtureTick && IsActorReady())
+                {
+                    actorReadyTick = tick;
                     Volatile.Write(ref built, true);
                 }
-                if (fixtureSession == mission.SessionId && Volatile.Read(ref watching) && !arrived)
+                if (Volatile.Read(ref watching) && !arrived)
                     ReadAscent(tick);
             }
             catch (Exception error) { Volatile.Write(ref failure, error.Message); }
@@ -119,13 +124,35 @@ namespace UiAcceptance
             int source = tiles.GetTileId(wallX - 3, wallY);
             actorId = checked((int)GameUnitManagerAPI.Instance.CreateUnitLocal(Climber, Climber, wallX - 3, wallY,
                 tiles.GetTileHeight(source), eChimps.CHIMP_TYPE_ARAB_ASSASIN));
-            Runner.Require(UnitAccess.TryGetById(actorId, out GameUnit* unit, out _) && UnitAccess.IsReallyAlive(unit) &&
-                unit->r_GlobalId != 0 && unit->r_UnitChimp == eChimps.CHIMP_TYPE_ARAB_ASSASIN &&
-                unit->r_ControllableForPlayerId == Climber && unit->r_CurrentTilePositionX == wallX - 3 &&
-                unit->r_CurrentTilePositionY == wallY, "the synchronized Assassin fixture did not spawn on the expected ground cell");
+            Runner.Require(UnitAccess.TryGetById(actorId, out GameUnit* unit, out var lookup),
+                $"Assassin lookup after synchronized spawn failed: id={actorId} tile={source} lookup={lookup}");
             actorGlobal = unit->r_GlobalId;
-            sourceHeight = unit->r_HeightElevation;
+            string observed = $"id={actorId}/{actorGlobal} state={unit->r_AliveState} " +
+                $"type={unit->r_UnitChimp} owner={unit->r_ControllableForPlayerId} " +
+                $"position=({unit->r_CurrentTilePositionX},{unit->r_CurrentTilePositionY}) expected=({wallX - 3},{wallY})";
+            Runner.Require(IsFixtureActorOnGround(unit),
+                "the synchronized Assassin fixture did not spawn on the expected ground cell: " + observed);
+            AcceptLog.Info($"ASSASSIN_MP_BIRTH tick={fixtureTick} {observed}");
         }
+
+        private static unsafe bool IsActorReady()
+        {
+            Runner.Require(UnitAccess.TryGetById(actorId, out GameUnit* unit, out var lookup),
+                $"Assassin lookup during initialization failed: id={actorId} lookup={lookup}");
+            Runner.Require(IsFixtureActorOnGround(unit),
+                $"Assassin {actorId}/{actorGlobal} changed identity, owner or ground cell during initialization");
+            // Vanilla allocates the slot in NeedsInit and activates it in the simulation update.
+            if (unit->r_AliveState == AliveState.NeedsInit) return false;
+            Runner.Require(UnitAccess.IsReallyAlive(unit),
+                $"Assassin {actorId}/{actorGlobal} failed to become operational: state={unit->r_AliveState}");
+            sourceHeight = unit->r_HeightElevation;
+            return true;
+        }
+
+        private static unsafe bool IsFixtureActorOnGround(GameUnit* unit) =>
+            actorGlobal != 0 && unit->r_GlobalId == actorGlobal && unit->r_UnitChimp == eChimps.CHIMP_TYPE_ARAB_ASSASIN &&
+            unit->r_ControllableForPlayerId == Climber && unit->r_CurrentTilePositionX == wallX - 3 &&
+            unit->r_CurrentTilePositionY == wallY;
 
         private static (int X, int Y)? FindWallSite(int keepX, int keepY)
         {
@@ -173,12 +200,12 @@ namespace UiAcceptance
 
         private static IEnumerable<Wait> WaitFixture(Step step)
         {
-            yield return new Until("same-tick enemy wall and Assassin", () => { ThrowAssassinFailure(); return Volatile.Read(ref built); });
+            yield return new Until("same-tick enemy wall and operational Assassin", () => { ThrowAssassinFailure(); return Volatile.Read(ref built); });
             lock (HuntSteps.Engine())
                 Runner.Require(!GamePathingManagerAPI.Instance.HasPathEdge(wallX - 1, wallY, PackedPathDirection.East) &&
                     !GamePathingManagerAPI.Instance.HasPathEdge(wallX, wallY, PackedPathDirection.West),
                     "the ground and rooftop have an ordinary step; that would not prove climbing");
-            AcceptLog.Info($"ASSASSIN_MP_FIXTURE tick={fixtureTick} unit={actorId}/{actorGlobal} owner={Climber} wallOwner={Defender} " +
+            AcceptLog.Info($"ASSASSIN_MP_FIXTURE tick={fixtureTick} readyTick={actorReadyTick} unit={actorId}/{actorGlobal} owner={Climber} wallOwner={Defender} " +
                 $"ground=({wallX - 3},{wallY}) roof=({wallX},{wallY})");
         }
 
@@ -191,13 +218,27 @@ namespace UiAcceptance
             int before = Volatile.Read(ref UiAcceptancePlugin.Ticks);
             Runner.Require(GamePlayerManagerAPI.Instance.SetSelectedChimps(new List<int> { actorId }), "the owner's Assassin selection was refused");
             Button button = null;
-            yield return new Until("the selected Assassin's visible climb action", () =>
+            string previousHudState = null;
+            yield return new Until("the selected Assassin's visible climb action in the troop action overlay", () =>
             {
-                var panel = MainViewModel.Instance.HUDTroopPanel;
-                button = panel == null ? null : FindAssassinButton(panel, model);
-                return Volatile.Read(ref UiAcceptancePlugin.Ticks) >= before + 4 &&
-                    LocalSelectionAPI.TryCapture(Climber, out var selection) && selection.Count == 1 && selection[0].UnitId == actorId &&
-                    button?.IsVisible == true && button.IsEnabled && button.ActualWidth > 0;
+                var main = MainViewModel.Instance;
+                var overlay = FindTroopActionOverlay(main.HUDRoot);
+                button = overlay == null ? null : FindAssassinButton(overlay, model);
+                bool selected = LocalSelectionAPI.TryCapture(Climber, out var selection) &&
+                    selection.Count == 1 && selection[0].UnitId == actorId;
+                bool selectionSettled = Volatile.Read(ref UiAcceptancePlugin.Ticks) >= before + 4;
+                bool sized = button != null && button.ActualWidth > 0;
+                string hudState = $"selected={selected} selectionCount={selection?.Count ?? -1} settled={selectionSettled} " +
+                    $"troopsHud={main.Show_HUD_Troops} requested={ReadAssassin(model, "WantsVisibility")} " +
+                    $"overlayFound={overlay != null} overlayVisible={overlay?.IsVisible == true} " +
+                    $"buttonFound={button != null} buttonVisible={button?.IsVisible == true} " +
+                    $"buttonEnabled={button?.IsEnabled == true} buttonSized={sized}";
+                if (!string.Equals(hudState, previousHudState, StringComparison.Ordinal))
+                {
+                    AcceptLog.Info($"ASSASSIN_MP_HUD unit={actorId}/{actorGlobal} {hudState}");
+                    previousHudState = hudState;
+                }
+                return selectionSettled && selected && button?.IsVisible == true && button.IsEnabled && sized;
             });
             Runner.Require(((Visibility)ReadAssassin(model, "ForbiddenMarkVisibility") != Visibility.Visible) == currentlyAllowed,
                 "the actual troop action shows the wrong starting state");
@@ -289,6 +330,14 @@ namespace UiAcceptance
             if (!UnitAccess.TryGetById(actorId, out GameUnit* unit, out _)) return "Assassin missing";
             return $"moveCalls={moveCalls} moveResult={moveResult} hookTick={hookTick} ascentTick={ascentTick} " +
                 $"position=({unit->r_CurrentTilePositionX},{unit->r_CurrentTilePositionY}) height={unit->r_HeightElevation} state={unit->r_AIState}";
+        }
+
+        private static Canvas FindTroopActionOverlay(DependencyObject hudRoot)
+        {
+            for (DependencyObject node = hudRoot; node != null; node = VisualTreeHelper.GetParent(node))
+                if (node is IngameUIScreens screens && screens.Content is Grid root)
+                    return root.Children.OfType<Canvas>().FirstOrDefault(canvas => canvas.Name == "APISharedTroopActionsOverlay");
+            return null;
         }
 
         private static Button FindAssassinButton(DependencyObject root, object model)

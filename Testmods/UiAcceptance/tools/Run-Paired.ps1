@@ -50,6 +50,9 @@ apply, reuse or rebuild the layout). It changes nothing. Combined with -RestoreL
   settings.msgpack in a directory named for its mod GUID. The runner snapshots and restores the host
   APIShared settings as usual. The client's private profile remains untouched.
 
+-ArchivedClientSaveList names a text file listing previously verified paired client save archives, one path per line.
+  Recovery can remove a cloud-restored copy only when its filename and live hash match an archive on that list.
+
 -Manual: the user plays both games by hand (one normal Steam start per PC); the runner prepares, observes and evaluates.
   Usage: Run-Paired.ps1 -Manual -PluginLayout <dir> -ApiPluginPackage <dir> -ApiPatcherPackage <dll>
          [-HostScenario <json>] [-ClientScenario <json>] [-TimeoutMinutes 120] [-DryRun]
@@ -83,6 +86,7 @@ param(
     [string]$ApiPluginPackage,
     [string]$ApiPatcherPackage,
     [string]$HostStartupProfile,
+    [string]$ArchivedClientSaveList,
     [string]$ClientRoot = '\\LENOVO_SERP\Stronghold Crusader Definitive Edition',
     [string]$ClientUserRoot = '\\LENOVO_SERP\Firefly Studios\Stronghold Crusader Definitive Edition',
     [string]$HostRoot = 'E:\ProgrammeE\Steam\steamapps\common\Stronghold Crusader Definitive Edition',
@@ -115,6 +119,22 @@ if (-not $RestoreLayout) {
 . (Join-Path $workspace 'Shared/Tools/Automation/InGameTest.Transaction.ps1')
 . (Join-Path $workspace 'Shared/Tools/Automation/InGameTest.ClientStart.ps1')
 Add-Type -AssemblyName System.IO.Compression
+
+$archivedClientSaveHashes = @{}
+if ($ArchivedClientSaveList) {
+    $archiveRoot = [IO.Path]::GetFullPath((Join-Path $workspace '.work/a/paired')).TrimEnd('\') + '\'
+    foreach ($line in Get-Content -LiteralPath $ArchivedClientSaveList) {
+        if ([string]::IsNullOrWhiteSpace($line)) { continue }
+        $archive = (Resolve-Path -LiteralPath $line.Trim()).Path
+        $basename = [IO.Path]::GetFileName($archive)
+        if (-not $archive.StartsWith($archiveRoot, [StringComparison]::OrdinalIgnoreCase) -or
+            $basename -notmatch '^client-(SerpAcceptance-paired-[0-9a-f]{12}\.msv)$') {
+            throw "Not a paired client save archive: $archive"
+        }
+        $name = $Matches[1]
+        $archivedClientSaveHashes[$name] = Get-ApiRepositoryHash $archive
+    }
+}
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
 $gameName = 'Stronghold Crusader Definitive Edition'
@@ -1020,6 +1040,17 @@ function Complete-SideSaves($Side, [string]$SaveName = $testSaveName, [string]$E
         $Side.ArchivedSave = $artifact
         [IO.File]::Delete($source)
         $actual.Files.Remove($relative)
+    }
+    if ($Side.Name -ceq 'client' -and $archivedClientSaveHashes.Count -gt 0) {
+        foreach ($name in $archivedClientSaveHashes.Keys) {
+            if ($expected.Files.ContainsKey($name) -or -not $actual.Files.ContainsKey($name)) { continue }
+            $source = Join-Path $Side.Saves $name
+            $digest = $archivedClientSaveHashes[$name]
+            if ($actual.Files[$name] -cne $digest -or (Get-ApiRepositoryHash $source) -cne $digest) { continue }
+            [IO.File]::Delete($source)
+            $actual.Files.Remove($name)
+            Write-ProgressLine "Client cloud-restored test save removed after archive hash comparison: $name."
+        }
     }
     $problems = New-Object 'System.Collections.Generic.List[string]'
     foreach ($relative in $actual.Files.Keys) {
@@ -2495,6 +2526,7 @@ try {
                     $expectedFailures = @{
                         'PacketRoutes.ExpectRejectedStart' = '^\[Error\s*:\s*APIShared\].*MOD_FAILURE mod=APIShared; feature=APIShared\.Networking\.PacketRouteAgreement\.ReportWhenChanged; cause=[0-9A-F]+; detail=PACKET_ROUTE_AGREEMENT: APIShared packet channels differ for '
                         'Coop.DelayConfirmation' = '^\[Error\s*:\s*Bugfixes and QoL\].*MOD_FAILURE mod=Bugfixes and QoL; feature=TrailCustomizationFeature\.FailLaunchAttempt; cause=[0-9A-F]+; detail=COOP_TRAIL_LAUNCH_FAILED .* reason=Client confirmation was not received within 10 seconds\.$'
+                        'StableSaveFault.ExpectHostNativeWaiting' = '^\[Error\s*:\s*APIShared\].*MOD_FAILURE mod=APIShared; feature=APIShared\.Economy\.WorkerProductionWorldSafety\.QueueTermination; cause=[0-9A-F]+; detail=WORKER_PRODUCTION_WORLD_BLOCKED: A multiplayer peer could not admit the agreed AI building access rules\.$'
                     }
                 } else {
                     $scenario = $clientSide.Scenario

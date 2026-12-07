@@ -132,9 +132,16 @@ namespace UiAcceptance
                 var units = GameUnitManagerAPI.Instance;
                 var tribes = GameTribeManagerAPI.Instance;
                 unitId = checked((int)units.CreateUnitLocal(Wolf, Wolf, X, Y, tiles.GetTileHeight(Tile), UnitType));
-                Runner.Require(UnitAccess.TryGetById(unitId, out GameUnit* unit, out _) && UnitAccess.IsReallyAlive(unit) &&
-                    unit->r_GlobalId != 0 && unit->r_UnitChimp == UnitType && unit->r_ControllableForPlayerId == Wolf,
-                    "the synchronized spearman spawn was not validated");
+                Runner.Require(UnitAccess.TryGetById(unitId, out GameUnit* unit, out var lookup),
+                    "the synchronized spearman spawn was unavailable: " + lookup);
+                // Native creation links the tile before the ordinary unit loop finishes NeedsInit.
+                Runner.Require((UnitAccess.IsReallyAlive(unit) ||
+                    (unit->r_AliveState == AliveState.NeedsInit && unit->r_IsKilledByProjectile == 0)) &&
+                    unit->r_GlobalId != 0 && unit->r_UnitChimp == UnitType && unit->r_ControllableForPlayerId == Wolf &&
+                    unit->r_CurrentPositionTileId == Tile && unit->r_CurrentTilePositionX == X && unit->r_CurrentTilePositionY == Y &&
+                    tiles.GetTileUnitId(Tile) == unitId && unit->r_InterestingTodo4MaybeRandomPathing == 0,
+                    "invalid immediate spearman spawn: life=" + unit->r_AliveState + " unit=" + unitId + "/" + unit->r_GlobalId +
+                    " tile=" + unit->r_CurrentPositionTileId + " tileHead=" + tiles.GetTileUnitId(Tile));
                 if (unit->r_TribeId > 0) tribes.UnassignUnit(unit->r_TribeId, unitId);
                 tribeId = checked((int)tribes.Create(Wolf, false));
                 Runner.Require(tribes.AssignUnit(tribeId, unitId), "could not assign the spearman to a dedicated ordinary tribe");
@@ -143,8 +150,8 @@ namespace UiAcceptance
                 globalId = unit->r_GlobalId;
                 health = unit->r_CurrentHealth;
                 tribeGlobal = tribe->r_GlobalId;
-                aiState = unit->r_AIState;
-                AcceptLog.Info($"AI_WALL_RESCUE_SPAWN tick={SpawnTick} unit={unitId}/{globalId} tribe={tribeId}/{tribeGlobal} hp={health}");
+                AcceptLog.Info($"AI_WALL_RESCUE_SPAWN tick={SpawnTick} unit={unitId}/{globalId} life={unit->r_AliveState} " +
+                    $"tile={Tile} sourceCount=1 tribe={tribeId}/{tribeGlobal} hp={health}");
             }
 
             public IWorldMutationInvocation TryBegin(WorldMutationContext context)
@@ -161,7 +168,7 @@ namespace UiAcceptance
                 try
                 {
                     Runner.Require((bool)ownsWallPre.Invoke(feature, null), "the admitted rescue does not own Fixes Pre");
-                    VerifyStanding(Tile);
+                    ushort standingState = VerifyStanding(Tile, compareState: false);
                     Runner.Require(!IsWall() && relocationCalls == 0, "the unit was already relocated or on a wall before the native build");
                     object snapshot = snapshotUnit.Invoke(runtime, new object[] { unitId, false, false, Wolf });
                     Runner.Require(snapshot != null, "the production classifier could not snapshot the spearman");
@@ -169,8 +176,9 @@ namespace UiAcceptance
                     var unsupported = (string)type.GetField("Unsupported", PrivateInstance).GetValue(snapshot);
                     Runner.Require(unsupported == null && (bool)type.GetField("CurrentWasOrdinary", PrivateInstance).GetValue(snapshot),
                         "the standing spearman is not eligible for rescue: " + unsupported);
+                    aiState = standingState;
                     AcceptLog.Info($"AI_WALL_RESCUE_BEFORE tick={tick} frame={Frame} tile={Tile} unit={unitId}/{globalId} " +
-                        $"hp={health} tribe={tribeId}/{tribeGlobal} idle=True sourceCount=1 fixesPreOwned=True");
+                        $"hp={health} tribe={tribeId}/{tribeGlobal} state={aiState} idle=True sourceCount=1 fixesPreOwned=True");
                     return this;
                 }
                 catch (Exception error) { Volatile.Write(ref failure, "before wall original: " + error.Message); return null; }
@@ -233,21 +241,34 @@ namespace UiAcceptance
                     $"tribe={tribeId}/{tribeGlobal} state={aiState} sourceCount=0 destinationCount=1 nativeHeight={nativeHeight} postHeight={postHeight} rescues=1");
             }
 
-            private void VerifyStanding(int expectedTile)
+            private ushort VerifyStanding(int expectedTile, bool compareState = true)
             {
                 var tiles = GameTileManagerAPI.Instance;
-                Runner.Require(UnitAccess.TryGetById(unitId, out GameUnit* unit, out _) && UnitAccess.IsReallyAlive(unit) &&
-                    unit->r_GlobalId == globalId && unit->r_CurrentHealth == health && unit->r_UnitChimp == UnitType &&
-                    unit->r_ControllableForPlayerId == Wolf && unit->r_TribeId == tribeId && unit->r_AIState == aiState &&
-                    GameTribeManagerAPI.Instance.TryGetTribeById(tribeId, out GameTribe* tribe) && tribe != null && tribe->r_GlobalId == tribeGlobal,
-                    "the original spearman identity, health, tribe or state changed");
-                // In the audited unit layout the field at 0x29E links the next unit on this tile.
+                Runner.Require(UnitAccess.TryGetById(unitId, out GameUnit* unit, out var lookup), "spearman slot became unavailable: " + lookup);
+                Runner.Require(UnitAccess.IsReallyAlive(unit),
+                    $"spearman is not fully alive: life={unit->r_AliveState} deathMarker={unit->r_IsKilledByProjectile}");
+                Runner.Require(unit->r_GlobalId == globalId && unit->r_UnitChimp == UnitType && unit->r_ControllableForPlayerId == Wolf,
+                    $"spearman identity changed: global={unit->r_GlobalId}/{globalId} type={unit->r_UnitChimp} owner={unit->r_ControllableForPlayerId}");
+                Runner.Require(unit->r_CurrentHealth == health, $"spearman health changed: hp={unit->r_CurrentHealth}/{health}");
+                Runner.Require(unit->r_TribeId == tribeId, $"spearman tribe slot changed: actual={unit->r_TribeId} expected={tribeId}");
+                Runner.Require(GameTribeManagerAPI.Instance.TryGetTribeById(tribeId, out GameTribe* tribe) && tribe != null,
+                    "the original spearman tribe became unavailable");
+                Runner.Require(tribe->r_GlobalId == tribeGlobal, $"spearman tribe identity changed: global={tribe->r_GlobalId}/{tribeGlobal}");
                 Runner.Require(unit->r_CurrentPositionTileId == expectedTile &&
-                    tiles.GetTileId(unit->r_CurrentTilePositionX, unit->r_CurrentTilePositionY) == expectedTile &&
-                    unit->r_PathPlanStateBitFlags == 0 && unit->r_MovementSubstep == SettledSubstep &&
-                    unit->r_TargetTilePositionX2 == unit->r_CurrentTilePositionX && unit->r_TargetTilePositionY2 == unit->r_CurrentTilePositionY &&
-                    tiles.GetTileUnitId(expectedTile) == unitId && unit->r_InterestingTodo4MaybeRandomPathing == 0,
-                    "fixture soldier is not settled and alone in the expected tile occupancy chain");
+                    tiles.GetTileId(unit->r_CurrentTilePositionX, unit->r_CurrentTilePositionY) == expectedTile,
+                    $"spearman moved before the required observation: tile={unit->r_CurrentPositionTileId}/{expectedTile} " +
+                    $"xy=({unit->r_CurrentTilePositionX},{unit->r_CurrentTilePositionY})");
+                Runner.Require(unit->r_PathPlanStateBitFlags == 0 && unit->r_MovementSubstep == SettledSubstep &&
+                    unit->r_TargetTilePositionX2 == unit->r_CurrentTilePositionX && unit->r_TargetTilePositionY2 == unit->r_CurrentTilePositionY,
+                    $"spearman is not idle: state={unit->r_AIState} pathFlags={unit->r_PathPlanStateBitFlags} substep={unit->r_MovementSubstep} " +
+                    $"target=({unit->r_TargetTilePositionX2},{unit->r_TargetTilePositionY2})");
+                // In the audited unit layout the field at 0x29E links the next unit on this tile.
+                Runner.Require(tiles.GetTileUnitId(expectedTile) == unitId && unit->r_InterestingTodo4MaybeRandomPathing == 0,
+                    $"spearman is not the sole tile occupant: tile={expectedTile} head={tiles.GetTileUnitId(expectedTile)} " +
+                    $"next={unit->r_InterestingTodo4MaybeRandomPathing}");
+                Runner.Require(!compareState || unit->r_AIState == aiState,
+                    $"spearman AI state changed after the pre-wall idle baseline: state={unit->r_AIState}/{aiState}");
+                return unit->r_AIState;
             }
 
             private static bool IsWall() => (GameTileManagerAPI.Instance.GetTilePropertyFlag(Tile) & TilePropertyFlag.IsWall) != 0;

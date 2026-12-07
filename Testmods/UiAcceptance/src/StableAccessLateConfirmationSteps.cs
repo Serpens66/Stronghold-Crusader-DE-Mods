@@ -78,17 +78,31 @@ namespace UiAcceptance
                 // This bounded test-only hold is after the client acknowledgement, so host
                 // native loading and the separate runner can continue without this callback.
                 string path = Path.Combine(Paths.ConfigPath, "UiAcceptance", AcceptLog.RunId + "-" + StableHostNativeCheckpoint + ".ok");
+                string expected = AcceptLog.RunId + "\r\n";
                 var watch = Stopwatch.StartNew();
+                IOException lastReadError = null;
                 while (watch.ElapsedMilliseconds < 12000)
                 {
-                    if (File.Exists(path) && string.Equals(File.ReadAllText(path).Trim(), AcceptLog.RunId, StringComparison.Ordinal))
+                    try
                     {
-                        AcceptLog.Info($"AI_STABLE_SAVE_FAULT_NATIVE_WAIT_RECEIVED token={token}");
-                        return;
+                        if (File.Exists(path))
+                        {
+                            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                            using var reader = new StreamReader(stream);
+                            Runner.Require(string.Equals(reader.ReadToEnd(), expected, StringComparison.Ordinal),
+                                "the host native checkpoint does not identify this paired run");
+                            var preparation = MultiplayerSavePreparation.Current;
+                            Runner.Require(preparation?.OperationId == token && preparation.Phase == MultiplayerSavePreparationPhase.NativeLoading,
+                                "the confirmed client save preparation changed while waiting for the host");
+                            AcceptLog.Info($"AI_STABLE_SAVE_FAULT_NATIVE_WAIT_RECEIVED token={token}");
+                            return;
+                        }
                     }
+                    catch (IOException error) { lastReadError = error; }
                     Thread.Sleep(20);
                 }
-                throw new StepFailure("the host did not prove its native waiting state within the bounded client hold");
+                throw new StepFailure("the host did not prove its native waiting state within the bounded client hold" +
+                    (lastReadError == null ? "" : "; last checkpoint read: " + lastReadError.Message));
             }
 
             internal void OnLateMissionEnd(MissionLifecycleNotification notification)
