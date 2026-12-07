@@ -23,6 +23,7 @@ namespace UiAcceptance
 
         private static void RegisterAiWallRescueMp()
         {
+            RegisterMoatRescueMp();
             Runner.Register("AiWallRescue.ReadClientSetting", _ => GameSteps.Do(ReadAiWallRescueClientSetting));
             Runner.Register("AiWallRescue.Arm", _ => ArmAiWallRescue(WallRescue));
             Runner.Register("AiWallRescue.Observe", _ => ObserveAiWallRescue(WallRescue));

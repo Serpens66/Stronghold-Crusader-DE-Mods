@@ -1,0 +1,32 @@
+{
+  "enabled": true,
+  "quitWhenDone": true,
+  "series": "MP-standing-moat-rescue",
+  "role": "client",
+  "relay": [
+    {"from":"host","step":"leave-on","checkpoint":"host-left-wall-on"},
+    {"from":"host","step":"leave-moat","checkpoint":"host-left-wall-moat"}
+  ],
+  "steps": [
+    {"id":"menu","do":"WaitMainMenu","timeoutMs":180000,"stopOnFail":true},
+    {"id":"read-local-rescue","do":"AiWallRescue.ReadClientSetting","stopOnFail":true},
+    {"id":"lobby-on","do":"Mp.Follow","args":["lobby"],"timeoutMs":300000,"stopOnFail":true},
+    {"id":"arm-on","do":"AiWallRescue.ArmIsolated","timeoutMs":300000,"stopOnFail":true},
+    {"id":"ready-on","do":"Mp.Ready","timeoutMs":180000,"allowErrors":true,"stopOnFail":true},
+    {"id":"play-on","do":"Mp.Follow","args":["mission"],"timeoutMs":240000,"stopOnFail":true},
+    {"id":"mp-on","do":"Mp.ExpectRealMultiplayer","stopOnFail":true},
+    {"id":"rule-on","do":"ExpectModSetting","args":["BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings","EnableTrappedUnitRescue","true"],"stopOnFail":true},
+    {"id":"observe-on","do":"AiWallRescue.ObserveIsolated","timeoutMs":90000,"stopOnFail":true},
+    {"id":"host-left-on","do":"Paired.WaitCheckpoint","args":["host-left-wall-on"],"timeoutMs":90000,"stopOnFail":true},
+    {"id":"leave-on","do":"QuitToMenu","timeoutMs":50000,"stopOnFail":true},
+    {"id":"lobby-moat","do":"Mp.Follow","args":["lobby","fresh"],"timeoutMs":300000,"stopOnFail":true},
+    {"id":"arm-moat","do":"MoatRescue.Arm","timeoutMs":300000,"stopOnFail":true},
+    {"id":"ready-moat","do":"Mp.Ready","timeoutMs":180000,"allowErrors":true,"stopOnFail":true},
+    {"id":"play-moat","do":"Mp.Follow","args":["mission","fresh"],"timeoutMs":240000,"stopOnFail":true},
+    {"id":"mp-moat","do":"Mp.ExpectRealMultiplayer","stopOnFail":true},
+    {"id":"rule-moat","do":"ExpectModSetting","args":["BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings","EnableTrappedUnitRescue","true"],"stopOnFail":true},
+    {"id":"observe-moat","do":"MoatRescue.Observe","timeoutMs":90000,"stopOnFail":true},
+    {"id":"host-left-moat","do":"Paired.WaitCheckpoint","args":["host-left-wall-moat"],"timeoutMs":90000,"stopOnFail":true},
+    {"id":"leave-moat","do":"QuitToMenu","timeoutMs":50000,"stopOnFail":true}
+  ]
+}

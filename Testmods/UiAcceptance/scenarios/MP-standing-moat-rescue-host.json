@@ -1,0 +1,39 @@
+{
+  "enabled": true,
+  "quitWhenDone": true,
+  "series": "MP-standing-moat-rescue",
+  "role": "host",
+  "relay": [
+    {"from":"client","step":"observe-on","checkpoint":"client-wall-on"},
+    {"from":"client","step":"observe-moat","checkpoint":"client-wall-moat"}
+  ],
+  "steps": [
+    {"id":"menu","do":"WaitMainMenu","timeoutMs":180000,"stopOnFail":true},
+    {"id":"enable-bqol","do":"SetModSetting","args":["BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings","EnableMod","true"],"stopOnFail":true},
+    {"id":"enable-rescue","do":"SetModSetting","args":["BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings","EnableTrappedUnitRescue","true"],"stopOnFail":true},
+    {"id":"host-on","do":"Mp.Host","args":["DoHostDefault","private"],"timeoutMs":70000,"stopOnFail":true},
+    {"id":"map-on","do":"Lobby.SelectMap","args":["Cyclades.map"],"stopOnFail":true},
+    {"id":"setup-on","do":"StableAccess.Setup","timeoutMs":300000,"stopOnFail":true},
+    {"id":"plan-on","do":"AiWallIsolated.Prepare","timeoutMs":60000,"stopOnFail":true},
+    {"id":"arm-on","do":"AiWallRescue.ArmIsolated","timeoutMs":60000,"stopOnFail":true},
+    {"id":"ready-on","do":"Mp.Ready","args":["after-peers"],"timeoutMs":180000,"allowErrors":true,"stopOnFail":true},
+    {"id":"play-on","do":"Lobby.Play","timeoutMs":240000,"stopOnFail":true},
+    {"id":"mp-on","do":"Mp.ExpectRealMultiplayer","stopOnFail":true},
+    {"id":"rule-on","do":"ExpectModSetting","args":["BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings","EnableTrappedUnitRescue","true"],"stopOnFail":true},
+    {"id":"observe-on","do":"AiWallRescue.ObserveIsolated","timeoutMs":90000,"stopOnFail":true},
+    {"id":"client-on","do":"Paired.WaitCheckpoint","args":["client-wall-on"],"timeoutMs":90000,"stopOnFail":true},
+    {"id":"leave-on","do":"QuitToMenu","timeoutMs":50000,"stopOnFail":true},
+    {"id":"host-moat","do":"Mp.Host","args":["DoHostDefault","private"],"timeoutMs":70000,"stopOnFail":true},
+    {"id":"map-moat","do":"Lobby.SelectMap","args":["Cyclades.map"],"stopOnFail":true},
+    {"id":"setup-moat","do":"StableAccess.Setup","timeoutMs":300000,"stopOnFail":true},
+    {"id":"plan-moat","do":"AiWallIsolated.Prepare","timeoutMs":60000,"stopOnFail":true},
+    {"id":"arm-moat","do":"MoatRescue.Arm","timeoutMs":60000,"stopOnFail":true},
+    {"id":"ready-moat","do":"Mp.Ready","args":["after-peers"],"timeoutMs":180000,"allowErrors":true,"stopOnFail":true},
+    {"id":"play-moat","do":"Lobby.Play","timeoutMs":240000,"stopOnFail":true},
+    {"id":"mp-moat","do":"Mp.ExpectRealMultiplayer","stopOnFail":true},
+    {"id":"rule-moat","do":"ExpectModSetting","args":["BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings","EnableTrappedUnitRescue","true"],"stopOnFail":true},
+    {"id":"observe-moat","do":"MoatRescue.Observe","timeoutMs":90000,"stopOnFail":true},
+    {"id":"client-moat","do":"Paired.WaitCheckpoint","args":["client-wall-moat"],"timeoutMs":90000,"stopOnFail":true},
+    {"id":"leave-moat","do":"QuitToMenu","timeoutMs":50000,"stopOnFail":true}
+  ]
+}
