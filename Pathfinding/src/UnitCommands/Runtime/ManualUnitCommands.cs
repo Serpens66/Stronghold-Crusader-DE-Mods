@@ -87,7 +87,7 @@ namespace Pathfinding.UnitCommands
                 nativeProbeBatchSnapshot = false;
         }
 
-        internal bool ProbeNativeManualPath(int unitId, int x, int y)
+        internal bool ProbeNativeManualPath(int unitId, int x, int y, bool fromMovementStart = false)
         {
             if (nativeManualProbe || (uint)x >= MapWidth || (uint)y >= MapWidth ||
                 !APIShared.UnitAccess.TryGetById(unitId, out GameUnit* unit, out _) ||
@@ -126,6 +126,18 @@ namespace Pathfinding.UnitCommands
             activeBuildingApproachPerformance = null; activeBuildingConsumerPerformance = null;
             try
             {
+                if (fromMovementStart)
+                {
+                    // 18E1E0 reads Current, while 196280 can start at Next2.
+                    // The unit copy in finally restores all three fields.
+                    GetNativeMovementStart(unit, out int startX, out int startY);
+                    if ((uint)startX >= MapWidth || (uint)startY >= MapWidth) return false;
+                    int start = GameTileManagerAPI.Instance.GetTileId(startX, startY);
+                    if (!IsValidTileId(start)) return false;
+                    unit->r_CurrentTilePositionX = (ushort)startX;
+                    unit->r_CurrentTilePositionY = (ushort)startY;
+                    unit->r_CurrentPositionTileId = (uint)start;
+                }
                 // Use this unit's climbing capability, never a parent's search modes.
                 *(int*)(manager + 0x80) = 0;
                 *(int*)(manager + 0x84) = 0;
@@ -269,6 +281,8 @@ namespace Pathfinding.UnitCommands
             }
         }
 
+        private int preferredKeepCursorWitness;
+
         internal bool TryQualifyNativeSelection(AttackCursorPairScope template, int[] ids, string token,
             out AttackCursorPairScope bound, out CursorGroupRouteSummary group)
         {
@@ -277,43 +291,52 @@ namespace Pathfinding.UnitCommands
             // Tile probes run back to back with only managed reads between them. The building
             // branch runs native B70C0 between its probes and therefore keeps per-probe copies.
             bool batch = template.FallbackKind != CursorPairFallbackKind.BuildingApproach;
+            bool directMove = template.FallbackKind == CursorPairFallbackKind.DirectTile;
+            bool keepMove = directMove && template.BuildingId > 0;
+            // Try the previous Keep witness first. The live probe still decides; a
+            // moved, dead or deselected witness cannot authorize the target.
+            int first = keepMove ? Math.Max(0, Array.IndexOf(ids, preferredKeepCursorWitness)) : 0;
             int tick = CaptureCurrentGameTick();
             using var cursorRejectScope = BeginCursorRejectBatch(batch, ids.Length);
             if (batch) BeginNativeProbeBatch();
             try
             {
-            foreach (int id in ids)
-            {
-                if (!APIShared.UnitAccess.TryGetById(id, out GameUnit* unit, out _) || unit == null ||
-                    !APIShared.UnitAccess.IsReallyAlive(unit) || unit->r_ControllableForPlayerId != template.PlayerId) continue;
-                if (template.FriendlyGroundMove && !CanUseAssassinClimb(unit)) continue;
-                group.SelectedUnits++;
-                if (CanDigMoat(unit)) group.DiggerUnits++;
-                var source = new SelectedCursorUnitSnapshot(id, unit->r_CurrentTilePositionX,
-                    unit->r_CurrentTilePositionY, unchecked((int)unit->r_CurrentPositionTileId), CanDigMoat(unit));
-                AttackCursorPairScope probe = CreateCursorScopeForSnapshot(template, source);
-                bool reachable;
-                if (template.FallbackKind == CursorPairFallbackKind.BuildingApproach)
-                    reachable = originalBuildingCursorReachability != null &&
-                        CallBuildingCursorWithRegions((IntPtr)GameBuildingManagerAPI.Instance.GetBuildingManager().Pointer, template.BuildingId, id) != 0;
-                else
+                for (int offset = 0; offset < ids.Length; offset++)
                 {
-                    if (ids.Length > 1 && CanUseAssassinClimb(unit) && AssassinCursorRuntime?.RejectUnreachableCursorClimb(
-                        unit, template.TargetX, template.TargetY, tick, placementRevision) == true) continue;
-                    reachable = ProbeNativeCursorPath(id, template.TargetX, template.TargetY);
+                    int index = first + offset;
+                    if (index >= ids.Length) index -= ids.Length;
+                    int id = ids[index];
+                    if (!APIShared.UnitAccess.TryGetById(id, out GameUnit* unit, out _) || unit == null ||
+                        !APIShared.UnitAccess.IsReallyAlive(unit) || unit->r_ControllableForPlayerId != template.PlayerId) continue;
+                    if (directMove && !CanWitnessGroundMove(unit)) continue;
+                    if (template.FriendlyGroundMove && !CanUseAssassinClimb(unit)) continue;
+                    group.SelectedUnits++;
+                    bool canDig = CanDigMoat(unit);
+                    if (canDig) group.DiggerUnits++;
+                    bool reachable;
+                    if (!batch)
+                        reachable = originalBuildingCursorReachability != null &&
+                            CallBuildingCursorWithRegions((IntPtr)GameBuildingManagerAPI.Instance.GetBuildingManager().Pointer, template.BuildingId, id) != 0;
+                    else
+                    {
+                        if (ids.Length > 1 && CanUseAssassinClimb(unit) && AssassinCursorRuntime?.RejectUnreachableCursorClimb(
+                            unit, template.TargetX, template.TargetY, tick, placementRevision) == true) continue;
+                        reachable = ProbeNativeCursorPath(id, template.TargetX, template.TargetY);
+                    }
+                    if (!reachable) continue;
+                    var source = new SelectedCursorUnitSnapshot(id, unit->r_CurrentTilePositionX,
+                        unit->r_CurrentTilePositionY, unchecked((int)unit->r_CurrentPositionTileId), canDig);
+                    bound = CreateCursorScopeForSnapshot(template, source);
+                    group.LegallyReachableUnits = 1;
+                    group.RepresentativeUnitId = id;
+                    group.RepresentativeStartX = source.StartX;
+                    group.RepresentativeStartY = source.StartY;
+                    group.RepresentativeStartTileId = source.StartTileId;
+                    group.RepresentativeCanDig = canDig;
+                    if (keepMove) preferredKeepCursorWitness = id;
+                    // Dispatch still visits every member from its own actual start.
+                    break;
                 }
-                if (!reachable) continue;
-                group.LegallyReachableUnits++;
-                if (bound == null)
-                {
-                    bound = probe; group.RepresentativeUnitId = id;
-                    group.RepresentativeStartX = source.StartX; group.RepresentativeStartY = source.StartY;
-                    group.RepresentativeStartTileId = source.StartTileId; group.RepresentativeCanDig = source.CanDig;
-                }
-                // Cursor permission needs one witness. Native dispatch subsequently
-                // visits every member; UI probes never seed its route ownership.
-                break;
-            }
             }
             finally { if (batch) EndNativeProbeBatch(); }
             group.AllowFallback = bound != null;

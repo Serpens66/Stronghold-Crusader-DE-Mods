@@ -30,7 +30,7 @@ namespace Pathfinding.UnitCommands
         {
             // This synthetic group-only query immediately selects 118E00 on zero;
             // none of the skipped E7C40 flood outputs is consumed by that branch.
-            if (manualAdmission != null && IsMixedManualGroup(manualAdmission.Tribe, manualAdmission.X, manualAdmission.Y) &&
+            if (manualAdmission != null && RequiresManualMemberDispatch(manualAdmission.Tribe, manualAdmission.X, manualAdmission.Y) &&
                 pathManager == nativePathManager && movementClass == manualAdmission.Player &&
                 GameTribeManagerAPI.Instance.TryGetTribeById(manualAdmission.Tribe, out GameTribe* admissionTribe) && admissionTribe != null &&
                 APIShared.UnitAccess.TryGetById(admissionTribe->r_LeaderUnitId, out GameUnit* admissionLeader, out _) && admissionLeader != null &&
@@ -343,7 +343,7 @@ namespace Pathfinding.UnitCommands
 
             MoveCommandScope command = activeMoveCommand;
             if (command != null && tribeManager == nativeTribeManager &&
-                IsMixedManualGroup(tribeId, command.TargetX, command.TargetY) &&
+                RequiresManualMemberDispatch(tribeId, command.TargetX, command.TargetY) &&
                 GameTribeManagerAPI.Instance.TryGetTribeById(tribeId, out GameTribe* admissionTribe) && admissionTribe != null)
                 return admissionTribe->r_LeaderUnitId;
             if (command?.NativeCommonFallback == true && tribeManager == nativeTribeManager &&

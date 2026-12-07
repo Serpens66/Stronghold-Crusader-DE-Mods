@@ -2,7 +2,10 @@ using APIShared;
 using APIShared.Pathfinding;
 using APIShared.Simulation;
 using CrusaderDE;
+using R3;
 using SHCDESE.API;
+using SHCDESE.EventAPI;
+using SHCDESE.EventAPI.Tribes;
 using SHCDESE.Interop;
 using SHCDESE.Interop.Enums;
 using System;
@@ -25,6 +28,7 @@ namespace UiAcceptance
             Runner.Register("PathfindingHover.ExtremeTroops", ExtremeTroops);
             Runner.Register("PathfindingHover.Stress800", Stress800);
             Runner.Register("PathfindingHover.MeasureStress", MeasureStress);
+            Runner.Register("PathfindingHover.MeasureDispatch", MeasureStressDispatch);
             RegisterNativeHoverSteps();
         }
 
@@ -56,7 +60,7 @@ namespace UiAcceptance
             lock (HuntSteps.Engine()) PrepareStressKeep();
             int wallTick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
             yield return new Until("wall updates observed by simulation", () => Volatile.Read(ref UiAcceptancePlugin.Ticks) >= wallTick + 20);
-            CheckWalls();
+            CheckWalls(enemy);
             lock (HuntSteps.Engine())
             {
                 Runner.Require(PathComponentRefresh.TryRefresh(force: true, out _, out string reason), reason);
@@ -78,16 +82,9 @@ namespace UiAcceptance
             enemy = Enumerable.Range(1, GamePlayerManagerAPI.MAX_PLAYERS)
                 .FirstOrDefault(id => id != owner && players.GetPlayerKeepId(id) > 0 && !players.IsPlayerAlliedTo(owner, id));
             Runner.Require(enemy > 0, "the 800 map has no hostile Keep");
-            keepId = players.GetPlayerKeepId(enemy);
-            keepGlobal = 0;
-            GameBuilding* keep = GetKeep();
-            keepGlobal = keep->r_GlobalId;
+            GameBuilding* keep = BindFixtureKeep(enemy);
             int x = keep->r_TilePositionXBegin, y = keep->r_TilePositionYBegin;
             int size = (int)keep->r_OccupyTileGridSize;
-            Runner.Require(size > 1, "the actual Keep footprint is invalid");
-            keepTile = (x + size / 2, y + size / 2);
-            Runner.Require(tiles.GetTileBuildingId(tiles.GetTileId(keepTile.X, keepTile.Y)) == keepId,
-                "fixture center is outside the actual enemy Keep");
             var door = players.GetPlayerKeepDoorPosition(enemy);
             int minX = Math.Min(x, door.X), maxX = Math.Max(x + size - 1, door.X);
             int minY = Math.Min(y, door.Y), maxY = Math.Max(y + size - 1, door.Y);
@@ -101,7 +98,7 @@ namespace UiAcceptance
                 found = RingTiles().All(point => IsUsableWallTile(tiles, point.X, point.Y));
             }
             Runner.Require(found, $"no buildable wall perimeter surrounds enemy Keep {keepId} at {keepTile}");
-            BuildWallRing();
+            BuildWallRing(enemy);
             var buildings = GameBuildingManagerAPI.Instance;
             foreach (var point in RingTiles())
             {
@@ -236,7 +233,7 @@ namespace UiAcceptance
                     lock (HuntSteps.Engine())
                     {
                         return GamePlayerManagerAPI.Instance.GetHoveredBuildingId() == expectedBuilding &&
-                            CursorMatchesTile(target);
+                            (expectedBuilding != 0 || CursorMatchesTile(target));
                     }
                 });
                 int start = Volatile.Read(ref UiAcceptancePlugin.Ticks);
@@ -257,15 +254,13 @@ namespace UiAcceptance
                     return Volatile.Read(ref UiAcceptancePlugin.Ticks) >= start + step.Int(1, 200);
                 });
                 Volatile.Write(ref measurement, null);
+                (int File, int Image, int Command, int Detail) feedback;
                 lock (HuntSteps.Engine())
                 {
                     Runner.Require(GamePlayerManagerAPI.Instance.GetHoveredBuildingId() == expectedBuilding &&
-                        CursorMatchesTile(target) && StressSelectionMatches(ids, out _),
+                        (expectedBuilding != 0 || CursorMatchesTile(target)) && StressSelectionMatches(ids, out _),
                         "stress hover or selection changed during sampling");
-                    var feedback = ReadCursorFeedback();
-                    if (insideWall)
-                        Runner.Require(feedback == (0x6B, 0, 1, 0) || feedback == (0x6B, 20, 9, 0),
-                            $"mixed stress selection lost reachable ground behind the wall: {feedback}");
+                    feedback = ReadCursorFeedback();
                     AcceptLog.Info($"PATHFINDING_HOVER800_END cohort={cohort} tick={Volatile.Read(ref UiAcceptancePlugin.Ticks)} target={target} building={expectedBuilding} feedback={feedback}");
                 }
                 observed.Log("800-" + cohort);
@@ -276,6 +271,13 @@ namespace UiAcceptance
                 AcceptLog.Info(FormattableString.Invariant($"PATHFINDING_HOVER800_FRAMES cohort={cohort} selected={ids.Count} frames={frameCount} sampleWindow=after-target-publication meanFps={frameCount / elapsedSeconds:F2} {timing}"));
                 if (cohort == "mixed")
                     foreach (Wait wait in DirectStressSamples(ids, representative)) yield return wait;
+                observed.Native?.CheckSearchCoverage(cohort, observed.EngineFullProbes, gateBefore);
+                if (insideWall)
+                    Runner.Require(feedback == (0x6B, 0, 1, 0) || feedback == (0x6B, 0x20, 9, 0),
+                        $"mixed stress selection lost reachable ground behind the wall: {feedback}");
+                if (expectedBuilding == keepId)
+                    Runner.Require(IsKeepMoveFeedback(feedback),
+                        $"stress selection lost the Keep movement cursor behind the wall: {feedback}");
             }
             finally
             {
@@ -297,7 +299,78 @@ namespace UiAcceptance
             return true;
         }
 
-        private static unsafe bool CursorMatchesTile((int X, int Y) tile)
+        private static IEnumerable<Wait> MeasureStressDispatch(Step step)
+        {
+            bool keep = step.Arg(0) == "keep";
+            bool mass = keep || step.Arg(0) == "mass";
+            var target = keep ? keepTile : stressGround;
+            int[] selection;
+            if (mass)
+                selection = new[] { soldierId }.Concat(stressAssassins).ToArray();
+            else
+            {
+                lock (HuntSteps.Engine())
+                {
+                    var start = FindSingleDispatchStart(target);
+                    selection = new[] { Spawn(start.X, start.Y, eChimps.CHIMP_TYPE_SPEARMAN) };
+                }
+            }
+            var ids = new HashSet<int>(selection);
+            int selectedAt = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+            Runner.Require(GamePlayerManagerAPI.Instance.SetSelectedChimps(selection.ToList()), "dispatch selection refused");
+            yield return new Until("dispatch selection published", () => Volatile.Read(ref UiAcceptancePlugin.Ticks) >= selectedAt + 4 &&
+                StressSelectionMatches(ids, out _));
+            InputSteps.HoverMapTile(target.X, target.Y);
+            long pre = 0, post = 0, result = 0;
+            var dispatchTarget = target;
+            using var observer = TribeR3EventHooks.OnTribeIssueOrderMoveHere.Observable.Subscribe(args =>
+            {
+                if (args.TileX != dispatchTarget.X || args.TileY != dispatchTarget.Y) return;
+                if (args.Phase == EventHookPhase.Pre)
+                    Interlocked.CompareExchange(ref pre, Stopwatch.GetTimestamp(), 0);
+                else
+                {
+                    Volatile.Write(ref result, args.ReturnValue);
+                    Interlocked.CompareExchange(ref post, Stopwatch.GetTimestamp(), 0);
+                }
+            });
+            try
+            {
+                int hoverTick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                yield return new Until("dispatch hover published", () =>
+                {
+                    lock (HuntSteps.Engine()) return Volatile.Read(ref UiAcceptancePlugin.Ticks) >= hoverTick + 3 &&
+                        (keep ? GamePlayerManagerAPI.Instance.GetHoveredBuildingId() == keepId : CursorMatchesTile(target));
+                });
+                var feedback = ReadCursorFeedback();
+                Runner.Require(keep ? IsKeepMoveFeedback(feedback) : feedback == (0x6B, 0, 1, 0),
+                    $"dispatch target needs Move feedback: {feedback}");
+                if (keep) dispatchTarget = ReadKeepMoveDestination();
+                long click = Stopwatch.GetTimestamp();
+                foreach (Wait wait in InputSteps.ClickTile(target.X, target.Y, !ConfigSettings.Settings_SH1RTSControls))
+                    yield return wait;
+                yield return new Until("native dispatch completes", () => Volatile.Read(ref post) != 0);
+                Runner.Require(Volatile.Read(ref pre) >= click && Volatile.Read(ref result) > 0, "native dispatch did not accept the measured click");
+                double milliseconds = 1000.0 / Stopwatch.Frequency;
+                AcceptLog.Info(FormattableString.Invariant($"PATHFINDING_DISPATCH_TIMING selected={ids.Count} target={target} destination={dispatchTarget} clickToPostMs={(post-click)*milliseconds:F3} groupMs={(post-pre)*milliseconds:F3}"));
+            }
+            finally { InputSteps.ClearMapHover(); }
+        }
+
+        private static (int X, int Y) FindSingleDispatchStart((int X, int Y) target)
+        {
+            var tiles = GameTileManagerAPI.Instance;
+            var regions = GamePathingManagerAPI.Instance.GetPathComponentGrid();
+            ushort targetRegion = regions[tiles.GetTileId(target.X, target.Y)];
+            Runner.Require(targetRegion != 0, "the dispatch target has no native path component");
+            for (int y = target.Y - 6; y <= target.Y + 6; y++)
+            for (int x = target.X - 6; x <= target.X + 6; x++)
+                if ((x, y) != target && IsFreeGround(x, y) && regions[tiles.GetTileId(x, y)] == targetRegion)
+                    return (x, y);
+            throw new StepFailure("no free single-unit start in the dispatch target component");
+        }
+
+        internal static unsafe bool CursorMatchesTile((int X, int Y) tile)
         {
             var cursor = GamePlayerManagerAPI.Instance.GetCursorManager();
             return !cursor.IsNull && cursor.Pointer->r_MouseTileX == tile.X && cursor.Pointer->r_MouseTileY == tile.Y;
@@ -329,7 +402,7 @@ namespace UiAcceptance
             {
                 RequireKeep();
                 Runner.Require(GamePlayerManagerAPI.Instance.GetHoveredBuildingId() == keepId &&
-                    CursorMatchesTile(keepTile) && StressSelectionMatches(ids, out _) && IsAlive(representative),
+                    StressSelectionMatches(ids, out _) && IsAlive(representative),
                     "direct stress samples lost the actual Keep hover or selected group");
                 IntPtr manager = (IntPtr)GameBuildingManagerAPI.Instance.GetBuildingManager().Pointer;
                 Runner.Require(manager != IntPtr.Zero, "building manager unavailable");

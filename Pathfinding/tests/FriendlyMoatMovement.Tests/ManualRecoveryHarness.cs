@@ -7,7 +7,7 @@ using Pathfinding.UnitCommands;
 namespace APIShared.Internal {internal static class GroundMovePreviewEligibility {internal const int OrdinaryMoveCommandMode=1;}}
 namespace APIShared.GameModes { internal static class GameModeHelper { internal static bool Editor; internal static bool IsMapEditor()=>Editor; } }
 namespace SHCDESE.Interop { internal enum eChimps { CHIMP_TYPE_ARAB_ASSASIN = 73, CHIMP_TYPE_TREBUCHET=40,CHIMP_TYPE_MANGONEL=41,CHIMP_TYPE_BALLISTA=61 } }
-namespace SHCDESE.Interop.Enums { internal enum TilePropertyFlag : uint { IsWall = 0x100 } }
+namespace SHCDESE.Interop.Enums { internal enum TilePropertyFlag : uint { IsWall = 0x100 } internal enum TribePatrolMode : short { None = 0, PatrolOnce = -1, PatrolInfinite = 1 } }
 namespace CommandFixture
 {
     internal struct FormationUnit { internal int UnitId; internal uint GlobalId; }
@@ -19,6 +19,8 @@ namespace CommandFixture
         private Func<int,int,int,int,int> manualRegionQuery;
         private IntPtr manualAdmissionSlot;
         private const uint CursorSpecialStructureTileFlagMask = 0x10000300;
+        private readonly HashSet<int> keepMoveSurfaces = new();
+        private bool IsKeepMoveSurface(int tile) => keepMoveSurfaces.Contains(tile);
         private static class MovementSurfacePolicy { internal static bool Allows(int profile, byte tile) => true; }
         private int ResolveMovementSurface(GameUnit* unit) => 0;
         private byte ReadMovementSurfaceTile(int tile) => 0x80;
@@ -28,7 +30,10 @@ namespace CommandFixture
             int firstAssertion = assertions;
             GameUnit* units = (GameUnit*)NativeMemory.AllocZeroed(1301 * (nuint)sizeof(GameUnit));
             GameTribe* tribe = (GameTribe*)NativeMemory.AllocZeroed((nuint)sizeof(GameTribe));
-            byte* manager = (byte*)NativeMemory.AllocZeroed(0x200);
+            byte* allocation = (byte*)NativeMemory.AllocZeroed(NativeProbeManagerBytes + 0x18);
+            byte* manager = allocation + 0x18;
+            nativeProbeGrid = (byte*)NativeMemory.AllocZeroed(NativeProbeGridBytes);
+            nativeProbeRectangle = (byte*)NativeMemory.AllocZeroed(0x20);
             movementTargetAvailability = (byte*)NativeMemory.Alloc(800*800);
             tileFlags = (uint*)NativeMemory.AllocZeroed(800*800*sizeof(uint));
             int queries = 0, probes = 0;
@@ -174,6 +179,43 @@ namespace CommandFixture
                 formationRuntime=new FormationRuntime{Prepared=true};PrepareDefaultGroupDestinations(explicitOrder);
                 Check(!manualAdmission.DefaultSlotsPrepared&&!explicitOrder.SkipOriginalFunction,"Explicit formation never receives a second default plan");
                 formationRuntime=null;EndManualGroupAdmission(scarcityParent);
+
+                Setup(2, 2);
+                tileFlags[16020] = 0x10000000;
+                keepMoveSurfaces.Add(16020);
+                units[1].r_UnitChimp = 73;
+                units[1].r_PathPlanStateBitFlags = 2;
+                units[1].r_NextTilePositionX2 = 106;
+                units[1].r_NextTilePositionY2 = 100;
+                pathRegionGrid[80106] = 7;
+                AssassinClimbingAllowed = _ => true;
+                originalCentralMovementPlan = (_, id, _, _) =>
+                {
+                    probes++;
+                    if (id != 1) return 0;
+                    Check(units[id].r_CurrentTilePositionX == 106 && units[id].r_CurrentPositionTileId == 80106,
+                        "exact Keep dispatch probes a moving actor's native Next2 start");
+                    return 1;
+                };
+                manualPlayerMove = new ManualPlayerMoveFrame { Valid = true, Tribe = 1 };
+                var roofOrder = new TribeIssueOrderMoveHereEventArgs();
+                var roofParent = BeginManualGroupAdmission(roofOrder);
+                Check(manualAdmission.RequiresMemberDispatch && UsesExactManualDestinations(roofOrder) && probes == 2 &&
+                    manualAdmission.AssassinClimbers.Contains(1) && manualAdmission.IsExcluded(2, units[2].r_GlobalId),
+                    "a mixed Keep roof move applies the per-member exact result before native writes");
+                Check(units[1].r_CurrentTilePositionX == 101 && units[1].r_CurrentPositionTileId == 80101,
+                    "the exact probe restores the moving actor's real position");
+                EndManualGroupAdmission(roofParent);
+                keepMoveSurfaces.Clear();
+                manualPlayerMove = new ManualPlayerMoveFrame { Valid = true, Tribe = 1 };
+                roofParent = BeginManualGroupAdmission(new());
+                Check(!manualAdmission.Supported && probes == 2, "unrelated elevated structures keep their original dispatch policy");
+                EndManualGroupAdmission(roofParent);
+                tileFlags[16020] = 0;
+                AssassinClimbingAllowed = null;
+                manualPlayerMove = default;
+                originalCentralMovementPlan = (m,id,x,y) => { probes++; throw new Exception("Forbidden full path probe"); };
+
                 Setup(8,4);cursorGroundContractReady=true;var cursor=new AttackCursorPairScope();
                 Check(TryQualifySameRegionSelection(cursor,Enumerable.Range(1,8).ToArray(),"full-selection",out var witness,out var summary)&&witness.UnitId==5&&summary.AllowFallback&&probes==0,"Cursor finds reachable member after excluded leader without path probes");
                 units[5].N000000DB=0;
@@ -201,7 +243,7 @@ namespace CommandFixture
 
                 Setup(2,1);unitMoveFrame=new UnitMoveFrame{Stale=true};
                 var staleParent=BeginManualGroupAdmission(new());
-                Check(manualAdmission?.Mixed==true,"Skipped/stale prior unit invocation is pruned before new group admission");
+                Check(manualAdmission?.RequiresMemberDispatch==true,"Skipped/stale prior unit invocation is pruned before new group admission");
                 EndManualGroupAdmission(staleParent);
                 Setup(2,1);unitMoveFrame=new UnitMoveFrame();staleParent=BeginManualGroupAdmission(new());
                 Check(manualAdmission==null,"Live nested unit invocation still retains native ownership");
@@ -262,13 +304,13 @@ namespace CommandFixture
                 Traversal.MoatVerdict=ManualRegionAdmission.Reachable;
                 manualPlayerMove=new ManualPlayerMoveFrame{Valid=true,Tribe=1};
                 outer=BeginManualGroupAdmission(new());
-                Check(manualAdmission.Mixed && manualAdmission.Reachable==2 && manualAdmission.IsExcluded(1,units[1].r_GlobalId) &&
+                Check(manualAdmission.RequiresMemberDispatch && manualAdmission.Reachable==2 && manualAdmission.IsExcluded(1,units[1].r_GlobalId) &&
                     !manualAdmission.IsExcluded(2,units[2].r_GlobalId) && !manualAdmission.IsExcluded(3,units[3].r_GlobalId),
                     "one dry region answer still partitions a proven digger, blocked non-digger and shore member");
                 Check(queries==1 && probes==0,"friendly proof does not poison the dry region cache or run a native full probe");
-                Check(IsMixedManualGroup(1,20,20),"the matching player move can enter the native per-unit path");
+                Check(RequiresManualMemberDispatch(1,20,20),"the matching player move can enter the native per-unit path");
                 APIShared.Pathfinding.RouteTileRules.Version++;
-                Check(!IsMixedManualGroup(1,20,20),"a new route-rule revision invalidates the resolved group");
+                Check(!RequiresManualMemberDispatch(1,20,20),"a new route-rule revision invalidates the resolved group");
                 EndManualGroupAdmission(outer);
 
                 Setup(3,2);
@@ -284,7 +326,7 @@ namespace CommandFixture
                     var parent=BeginManualGroupAdmission(args);
                     try
                     {
-                        Check(manualAdmission.Mixed && manualAdmission.Reachable==2 &&
+                        Check(manualAdmission.RequiresMemberDispatch && manualAdmission.Reachable==2 &&
                             manualAdmission.IsExcluded(1,units[1].r_GlobalId),
                             "a matched queued waypoint enables the per-member moat route");
                         Check(!ConsumeQueuedMoveDispatch(args),"the same event cannot claim the queued move twice");
@@ -305,11 +347,67 @@ namespace CommandFixture
                 }
                 finally { GameTribeManagerAPI.Instance.Move=null; }
 
+                foreach (short patrol in new short[] { -1, 1 })
+                {
+                    Setup(1, 1);
+                    TraversalEnabled = true;
+                    units[1].Digger = true;
+                    Traversal.MoatVerdict = ManualRegionAdmission.Reachable;
+                    manualPlayerMove = new ManualPlayerMoveFrame { Valid = true, Tribe = 1 };
+                    outer = BeginManualGroupAdmission(new() { IsPatrolPath = patrol });
+                    Check(manualAdmission.RequiresMemberDispatch == (patrol == -1),
+                        "a first one-pass native waypoint qualifies but a looping patrol retains its native path");
+                    EndManualGroupAdmission(outer);
+                }
+
+                foreach (int count in new[] { 1, 4 })
+                {
+                    Setup(count, count);
+                    TraversalEnabled=true;
+                    for (int id=1; id<=count; id++) units[id].Digger=true;
+                    Traversal.MoatVerdict=ManualRegionAdmission.Reachable;
+                    manualPlayerMove=new ManualPlayerMoveFrame{Valid=true,Tribe=1};
+                    var command=new TribeIssueOrderMoveHereEventArgs();
+                    outer=BeginManualGroupAdmission(command);
+                    Check(manualAdmission.RequiresMemberDispatch && manualAdmission.Reachable==count &&
+                        manualAdmission.Excluded==0 && RequiresManualMemberDispatch(1,20,20) &&
+                        UsesExactManualDestinations(command),
+                        "even a lone digger or homogeneous group needs exact handoff of admitted moat routes");
+                    PrepareDefaultGroupDestinations(command);
+                    Check(!manualAdmission.DefaultSlotsPrepared && !command.SkipOriginalFunction && queries==1 && probes==0,
+                        "an all-wet group uses its verified target without building or vetoing ordinary slots");
+                    manualAdmission.CommonEntered=true;
+                    Marshal.WriteIntPtr(manualAdmissionSlot,manualAdmission.NativeState);
+                    Check(FindManualMoatPlan(count,20,20)!=null && FindManualMoatPlan(count,21,20)==null,
+                        "the homogeneous route is consumed only for the matching native unit target");
+                    Marshal.WriteIntPtr(manualAdmissionSlot,IntPtr.Zero);
+                    EndManualGroupAdmission(outer);
+                }
+
+                foreach (bool assassinOnDestinationShore in new[] { false, true })
+                {
+                    Setup(2, assassinOnDestinationShore ? 1 : 2);
+                    ManualCommandsEnabled = false;
+                    TraversalEnabled = true;
+                    units[1].Digger = true;
+                    units[2].r_UnitChimp = 73;
+                    AssassinClimbingAllowed = _ => true;
+                    Traversal.MoatVerdict = ManualRegionAdmission.Reachable;
+                    manualPlayerMove = new ManualPlayerMoveFrame { Valid = true, Tribe = 1 };
+                    outer = BeginManualGroupAdmission(new());
+                    Check(manualAdmission.RequiresMemberDispatch && manualAdmission.HasQualifiedMoatRoutes &&
+                        manualAdmission.AssassinClimbers?.Count is null or 0 && probes == 0 &&
+                        manualAdmission.IsExcluded(2, units[2].r_GlobalId) == !assassinOnDestinationShore,
+                        "traversal-only orders still move the digger and determine the Assassin's native dry movement without enabling climbing");
+                    EndManualGroupAdmission(outer);
+                    AssassinClimbingAllowed = null;
+                }
+
                 Setup(3,0);
                 TraversalEnabled=true; units[2].Digger=true; units[3].N000000DB=0;
                 manualPlayerMove=new ManualPlayerMoveFrame{Valid=true,Tribe=1};
                 outer=BeginManualGroupAdmission(new());
-                Check(!manualAdmission.Mixed && manualAdmission.Reachable==2 && manualAdmission.Excluded==1,
+                Check(!manualAdmission.RequiresMemberDispatch && manualAdmission.Reachable==2 && manualAdmission.Excluded==1,
                     "an immobile member alone does not force the mixed traversal path");
                 EndManualGroupAdmission(outer);
 
@@ -330,7 +428,7 @@ namespace CommandFixture
                 EndManualGroupAdmission(outer);queueDefersMove=null;
                 Setup(2,1);var rewritten=new TribeIssueOrderMoveHereEventArgs();outer=BeginManualGroupAdmission(rewritten);
                 rewritten.TileX++;
-                Check(!IsMixedManualGroup(1,20,20),"a later subscriber's retarget cannot reuse the mask");
+                Check(!RequiresManualMemberDispatch(1,20,20),"a later subscriber's retarget cannot reuse the mask");
                 EndManualGroupAdmission(outer);
                 Setup(2,2);manualPlayerMove=new ManualPlayerMoveFrame{Valid=true,Tribe=1};
                 outer=BeginManualGroupAdmission(new());
@@ -351,7 +449,9 @@ namespace CommandFixture
             {
                 if(manualAdmissionSlot!=IntPtr.Zero)Marshal.FreeHGlobal(manualAdmissionSlot);manualAdmissionSlot=IntPtr.Zero;
                 manualAdmission=null;manualAdmissionReady=false;activeAttackCommand=null;activePlan=null;pendingPlan=null;
-                NativeMemory.Free(units);NativeMemory.Free(tribe);NativeMemory.Free(manager);
+                NativeMemory.Free(units);NativeMemory.Free(tribe);NativeMemory.Free(allocation);
+                NativeMemory.Free(nativeProbeGrid); NativeMemory.Free(nativeProbeRectangle);
+                nativeProbeGrid = nativeProbeRectangle = null;
                 NativeMemory.Free(movementTargetAvailability);NativeMemory.Free(tileFlags);
                 APIShared.UnitAccess.Units=null;APIShared.UnitAccess.UnitCapacity=3;GameTribeManagerAPI.Instance.Tribe=null;
             }

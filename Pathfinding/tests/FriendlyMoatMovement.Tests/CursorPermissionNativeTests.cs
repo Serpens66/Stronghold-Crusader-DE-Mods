@@ -22,8 +22,10 @@ internal static class CursorPermissionNativeTests
             "Pathfinding/src/UnitCommands/Integration/AssassinSelectionAdapters.cs")));
         var methods = syntax.GetRoot().DescendantNodes().OfType<MethodDeclarationSyntax>().ToArray();
         var emitter = methods.Single(m => m.Identifier.Text == "EmitSelectionCallAdapter");
+        var vetoResultDeclaration = syntax.GetRoot().DescendantNodes().OfType<FieldDeclarationSyntax>()
+            .Single(field => field.Declaration.Variables.Any(variable => variable.Identifier.Text == "ForbiddenGroundCursorResult"));
         string source = "using System; using Iced.Intel; using static Iced.Intel.AssemblerRegisters; " +
-            "public static class ActualCursorEmitter {" + emitter.ToFullString() +
+            "public static class ActualCursorEmitter {" + vetoResultDeclaration.ToFullString() + emitter.ToFullString() +
             "public static void Emit(Assembler a, Instruction[] i, ulong c, int s) => EmitSelectionCallAdapter(a,i,c,s);}";
         var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
             .Append(typeof(Assembler).Assembly.Location).Distinct().Select(p => MetadataReference.CreateFromFile(p));
@@ -64,7 +66,7 @@ internal static class CursorPermissionNativeTests
         foreach (int site in new[] { 0x8D724, 0x8E2B8, 0x8E550, 0x8F325, 0xB7161, 0xB7321 })
         foreach (int permission in new[] { 0, 1 })
         foreach (int representative in new[] { 0, 2713 })
-        foreach (long originalResult in new[] { 0L, 7L, 0x100000001L, -1L })
+        foreach (long originalResult in new[] { 0L, 7L, 0x100000001L, -1L, long.MinValue })
         {
             var original = ExecutableFunction.Create(a => { a.mov(rax, unchecked((ulong)originalResult)); a.ret(); });
             int calls = 0;
@@ -77,18 +79,28 @@ internal static class CursorPermissionNativeTests
                     throw new Exception("Production adapter corrupted Win64 decision arguments");
                 return observedResult;
             };
+            bool policyVeto = site == 0x8F325 && originalResult == long.MinValue;
             ulong callback = unchecked((ulong)Marshal.GetFunctionPointerForDelegate(decision).ToInt64());
             var call = Instruction.CreateBranch(Code.Call_rel32_64, original.Address);
             var fixture = ExecutableFunction.Create(a =>
             {
-                a.push(r14); a.push(r15); a.sub(rsp, 8);
-                a.mov(r14d, representative); a.mov(r15d, permission); a.mov(rcx, 123);
+                a.push(rbx); a.push(r14); a.push(r15);
+                a.mov(ebx, 1); a.mov(r14d, representative); a.mov(r15d, permission); a.mov(rcx, 123);
                 emit(a, new[] { call }, callback, site);
-                a.add(rsp, 8); a.pop(r15); a.pop(r14); a.ret();
+                var incorrect = a.CreateLabel();
+                var done = a.CreateLabel();
+                a.cmp(ebx, policyVeto ? 0 : 1);
+                a.jne(incorrect);
+                a.cmp(r15d, policyVeto ? 0 : permission);
+                a.je(done);
+                a.Label(ref incorrect);
+                a.mov(rax, 12345);
+                a.Label(ref done);
+                a.pop(r15); a.pop(r14); a.pop(rbx); a.ret();
             });
             roots.Add(original); roots.Add(decision); roots.Add(fixture);
-            if (fixture.GetDelegate<Entry>()() != originalResult || calls != 1)
-                throw new Exception("Production selection adapter changed result width or call count");
+            if (fixture.GetDelegate<Entry>()() != (policyVeto ? 0 : originalResult) || calls != 1)
+                throw new Exception("Production selection adapter changed the cursor decision, native flags or call count");
             executions++;
         }
         Console.WriteLine($"PASS: native ground permission producers and {executions} executed production Win64 adapters; six sites, R15D and R14D, full-width results.");

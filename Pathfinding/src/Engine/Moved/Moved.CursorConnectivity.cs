@@ -12,8 +12,8 @@ namespace Pathfinding.Engine
     // Moved from Pathfinding CursorConnectivity.cs: friendly-moat code runs only with Pathfinding.
     internal sealed unsafe partial class FriendlyMoatTraversalProvider
     {
-        internal readonly Dictionary<int, SelectedCursorUnitSnapshot> cursorSources = new Dictionary<int, SelectedCursorUnitSnapshot>();
-        internal readonly Dictionary<int, int> cursorSourceCounts = new Dictionary<int, int>();
+        private readonly Dictionary<(int Node, bool CanDig, RouteSurfaceClass Surface), (SelectedCursorUnitSnapshot Unit, int Count)>
+            cursorSources = new Dictionary<(int, bool, RouteSurfaceClass), (SelectedCursorUnitSnapshot, int)>();
         internal long cursorQueries,cursorQueryTicks,cursorTopologyTicks;
         // Read by Pathfinding's DEVDIAG cursor performance summary.
         internal override long CursorQueryCount => cursorQueries;
@@ -141,7 +141,13 @@ namespace Pathfinding.Engine
                     if (a == b || GamePlayerManagerAPI.Instance.IsPlayerAlliedTo(a, b))
                         diplomacy |= 1UL << ((a - 1) * 8 + b - 1);
             string rebuildReason = null;
-            if (runtime.cursorDiplomacy != diplomacy) { runtime.cursorTopologies.Clear(); runtime.cursorDiplomacy = diplomacy; rebuildReason = "diplomacy"; }
+            if (runtime.cursorDiplomacy != diplomacy)
+            {
+                runtime.weightedMoatRoutePlanner.ResetClassifications();
+                runtime.cursorTopologies.Clear();
+                runtime.cursorDiplomacy = diplomacy;
+                rebuildReason = "diplomacy";
+            }
             int generation = *(int*)((byte*)runtime.nativePathManager + 0x74);
             if (!runtime.cursorTopologies.TryGetValue(player, out CursorTopology topology) ||
                 topology.Epoch != runtime.mapEpoch || topology.RegionGeneration != generation)

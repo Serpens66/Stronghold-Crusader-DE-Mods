@@ -8,6 +8,20 @@ namespace Pathfinding.UnitCommands
 {
     internal sealed unsafe partial class UnitCommandPathRuntime
     {
+        private bool IsForbiddenMoveDestination(int player, int x, int y) =>
+            EngineEnabled && RouteTileRules.HasRules && (uint)(player - 1) < 8 &&
+            (uint)x < MapWidth && (uint)y < MapWidth &&
+            RouteTileRules.GetEffect(x, y, player, out _) == RouteTileEffect.Forbidden;
+
+        private bool IsForbiddenGroundCursorDestination(IntPtr selectionState, int unitId)
+        {
+            if (!EngineEnabled || !RouteTileRules.HasRules || selectionState != (IntPtr)nativeUnitManager ||
+                manualGroundCommandMode?.Read() != APIShared.Internal.GroundMovePreviewEligibility.OrdinaryMoveCommandMode ||
+                unitId <= 0 || !APIShared.UnitAccess.TryGetById(unitId, out GameUnit* unit, out _) ||
+                !APIShared.UnitAccess.IsReallyAlive(unit)) return false;
+            return IsForbiddenMoveDestination(unit->r_ControllableForPlayerId, *cursorTargetX, *cursorTargetY);
+        }
+
         // Reject only a verified rule of the active engine's real group owner. This is a
         // command boundary, not a replacement target search or a change to Vanilla's APIs.
         private bool IsForbiddenMoveTarget(int tribeId, int x, int y)
@@ -18,8 +32,7 @@ namespace Pathfinding.UnitCommands
                     (uint)x >= MapWidth || (uint)y >= MapWidth ||
                     !GameTribeManagerAPI.Instance.TryGetTribeById(tribeId, out GameTribe* tribe) || tribe == null ||
                     tribe->r_AliveState != AliveState.IsAlive) return false;
-                int player = tribe->r_PlayerIdOwner;
-                return player >= 1 && player <= 8 && RouteTileRules.GetEffect(x, y, player, out _) == RouteTileEffect.Forbidden;
+                return IsForbiddenMoveDestination(tribe->r_PlayerIdOwner, x, y);
             }
             catch (Exception exception)
             {

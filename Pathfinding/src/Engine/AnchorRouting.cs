@@ -977,7 +977,13 @@ namespace Pathfinding.Engine
                     anchorAccessChanges++;
                     for (int p = 1; p <= 8; p++) if (anchorMaps[p] != null) RefreshAnchorBlocked(p);
                     // Alliances changed: every mask may differ (completed enemy moats, friendly gates).
-                    if (diplomacy != anchorDiplomacy) { Shared.DevDiag.Log(() => $"pf-resweep source=diplomacy tick={tick}"); anchorResweepDiplomacy++; ResweepAnchorMasks(); }
+                    if (diplomacy != anchorDiplomacy)
+                    {
+                        runtime.weightedMoatRoutePlanner.ResetClassifications();
+                        Shared.DevDiag.Log(() => $"pf-resweep source=diplomacy tick={tick}");
+                        anchorResweepDiplomacy++;
+                        ResweepAnchorMasks();
+                    }
                     else
                     {
                         // count is the native table's highest used id + 1 (F4540, FBCB9319), not an entry

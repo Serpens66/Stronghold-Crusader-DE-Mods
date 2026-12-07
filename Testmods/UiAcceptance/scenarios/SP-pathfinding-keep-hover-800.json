@@ -26,6 +26,7 @@
     {"id":"ground","do":"PathfindingHover.MeasureStress","args":["ground","200"],"timeoutMs":120000,"stopOnFail":true},
     {"id":"mixed","do":"PathfindingHover.MeasureStress","args":["mixed","200"],"timeoutMs":120000,"stopOnFail":true},
     {"id":"assassins","do":"PathfindingHover.MeasureStress","args":["assassins","200"],"timeoutMs":120000,"stopOnFail":true},
+    {"id":"dispatch-keep","do":"PathfindingHover.MeasureDispatch","args":["keep"],"timeoutMs":120000,"stopOnFail":true},
     {"id":"back","do":"QuitToMenu","timeoutMs":30000,"stopOnFail":true},
     {"id":"restore-random-events","do":"RandomEvents","args":["on"]}
   ]

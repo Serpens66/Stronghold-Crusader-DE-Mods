@@ -32,6 +32,14 @@ namespace Pathfinding.UnitCommands
         {
             boundScope = null; group = default;
             if (!ExtensionsEnabled || template == null || !TryCaptureSelectedGroup(template.PlayerId, out int[] ids, out string token)) return false;
+            return TryQualifyCapturedGroupCursorRoute(template, ids, token, out boundScope, out group);
+        }
+
+        private bool TryQualifyCapturedGroupCursorRoute(AttackCursorPairScope template, int[] ids, string token,
+            out AttackCursorPairScope boundScope, out CursorGroupRouteSummary group)
+        {
+            boundScope = null;
+            group = default;
             group.SelectionSignature = token;
             if (ManualCommandsEnabled && TryQualifySameRegionSelection(template, ids, token, out boundScope, out group))
                 return true;
@@ -118,6 +126,12 @@ namespace Pathfinding.UnitCommands
             return scope.TargetTileId == targetTileId;
         }
 
+        internal static bool CanWitnessGroundMove(GameUnit* unit) =>
+            unit->N000000DB != 0 &&
+            (int)unit->r_UnitChimp != (int)eChimps.CHIMP_TYPE_TREBUCHET &&
+            (int)unit->r_UnitChimp != (int)eChimps.CHIMP_TYPE_MANGONEL &&
+            (int)unit->r_UnitChimp != (int)eChimps.CHIMP_TYPE_BALLISTA;
+
         private bool TryQualifySameRegionSelection(AttackCursorPairScope template, int[] ids, string token,
             out AttackCursorPairScope bound, out CursorGroupRouteSummary group)
         {
@@ -134,11 +148,7 @@ namespace Pathfinding.UnitCommands
                     continue;
                 group.SelectedUnits++;
                 if (CanDigMoat(unit)) group.DiggerUnits++;
-                int type = (int)unit->r_UnitChimp;
-                if (unit->N000000DB == 0 || type == (int)SHCDESE.Interop.eChimps.CHIMP_TYPE_ARAB_ASSASIN ||
-                    type == (int)SHCDESE.Interop.eChimps.CHIMP_TYPE_TREBUCHET ||
-                    type == (int)SHCDESE.Interop.eChimps.CHIMP_TYPE_MANGONEL ||
-                    type == (int)SHCDESE.Interop.eChimps.CHIMP_TYPE_BALLISTA ||
+                if (!CanWitnessGroundMove(unit) || (int)unit->r_UnitChimp == (int)eChimps.CHIMP_TYPE_ARAB_ASSASIN ||
                     TryRejectCursorNativeTarget(unit, template.TargetX, template.TargetY)) continue;
                 int current = unchecked((int)unit->r_CurrentPositionTileId);
                 if ((uint)unit->r_CurrentTilePositionX >= MapWidth || (uint)unit->r_CurrentTilePositionY >= MapWidth ||

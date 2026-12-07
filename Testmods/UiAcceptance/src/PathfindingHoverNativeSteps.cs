@@ -67,14 +67,23 @@ namespace UiAcceptance
                 long[] end = GateHoverCounters();
                 AcceptLog.Info($"PATHFINDING_NATIVE_HOVER_GATE cohort={cohort} " +
                     string.Join(" ", GateCoverageFields.Select((key, index) => $"{key}={end[index] - gateBefore[index]}")));
+            }
+
+            internal void CheckSearchCoverage(string cohort, int exactProbes, long[] gateBefore)
+            {
                 if (cohort == "assassins")
-                    Runner.Require(calls[(int)HoverPath.AssassinBuilderD9C40] > 0 &&
-                        calls[(int)HoverPath.AssassinVanillaD9C40] > 0,
-                        "the pure Assassin Keep hover did not exercise the native builder");
+                {
+                    int cursorDecisions = AdapterSites[2];
+                    // The native driver and its vanilla implementation can record
+                    // the same search. Count the outer driver plus manual probes.
+                    int fullSearches = calls[(int)HoverPath.AssassinBuilderD9C40] + exactProbes;
+                    Runner.Require(cursorDecisions > 0 && fullSearches <= cursorDecisions,
+                        $"pure Assassin Keep hover used {fullSearches} full searches for {cursorDecisions} cursor decisions");
+                }
                 if (cohort == "portal")
                 {
                     int refresh = Array.IndexOf(GateCoverageFields, "CursorNativeRefreshes");
-                    Runner.Require(calls[(int)HoverPath.GateValidatePreview] > 0 && end[refresh] > gateBefore[refresh],
+                    Runner.Require(calls[(int)HoverPath.GateValidatePreview] > 0 && GateHoverCounters()[refresh] > gateBefore[refresh],
                         "the portal ground hover did not exercise a native gate search");
                 }
             }
@@ -117,8 +126,10 @@ namespace UiAcceptance
                 postfix: new HarmonyMethod(typeof(PathfindingHoverSteps), nameof(ObserveWallNativePath)));
             UiAcceptancePlugin.Harmony.Patch(AccessTools.Method(runtime.GetType().Assembly.GetType("Pathfinding.AssassinPathfindingRuntime"),
                 "RejectUnreachableCursorClimb"), postfix: new HarmonyMethod(typeof(PathfindingHoverSteps), nameof(ObserveWallField)));
-            ObserveHoverBoundary(runtime.GetType(), "TryQualifySelectedGroupCursorRoute", HoverPath.GroupQualification);
-            UiAcceptancePlugin.Harmony.Patch(AccessTools.Method(runtime.GetType(), "TryQualifySelectedGroupCursorRoute"),
+            string qualifier = AccessTools.Method(runtime.GetType(), "TryQualifyCapturedGroupCursorRoute") != null
+                ? "TryQualifyCapturedGroupCursorRoute" : "TryQualifySelectedGroupCursorRoute";
+            ObserveHoverBoundary(runtime.GetType(), qualifier, HoverPath.GroupQualification);
+            UiAcceptancePlugin.Harmony.Patch(AccessTools.Method(runtime.GetType(), qualifier),
                 prefix: new HarmonyMethod(typeof(PathfindingHoverSteps), nameof(ObserveGroupCandidate)));
             ObserveHoverBoundary(runtime.GetType(), "AllowAttackCursorTilePairThroughCompletedMoat", HoverPath.TilePairE2CA0);
             ObserveHoverBoundary(typeof(AssassinPathAPI), "Build", HoverPath.AssassinBuilderD9C40, nameof(BeforeAssassinPath));

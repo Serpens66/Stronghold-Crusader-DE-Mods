@@ -301,6 +301,20 @@ namespace CommandFixture
                         ReferenceEquals(activeMoveCommand,parent) && ReferenceEquals(activePlan,plan),
                         "cursor path leaves complete native and managed context unchanged");
                 }
+                GameUnit standing = units[1];
+                units[1].r_MovementSubstep = 7;
+                units[1].r_NextTilePositionX2 = 11;
+                units[1].r_NextTilePositionY2 = 12;
+                int nextTile = GameTileManagerAPI.Instance.GetTileId(11, 12);
+                originalCentralMovementPlan = (_, id, _, _) => units[id].r_CurrentTilePositionX == 11 &&
+                    units[id].r_CurrentTilePositionY == 12 && units[id].r_CurrentPositionTileId == (uint)nextTile ? 1 : 0;
+                Check(!ProbeNativeManualPath(1,20,20) && ProbeNativeManualPath(1,20,20,fromMovementStart:true),
+                    "dispatch classifies the exact Next2 start and cursor classifies the current tile");
+                Check(units[1].r_CurrentTilePositionX == standing.r_CurrentTilePositionX &&
+                    units[1].r_CurrentTilePositionY == standing.r_CurrentTilePositionY &&
+                    units[1].r_CurrentPositionTileId == standing.r_CurrentPositionTileId,
+                    "dispatch probe restores current position and packed tile ID");
+                units[1] = standing;
                 units[1].r_UnitChimp = (int)SHCDESE.Interop.eChimps.CHIMP_TYPE_ARAB_ASSASIN;
                 bool allowClimb = true;
                 AssassinClimbingAllowed = player => player == 1 && allowClimb;

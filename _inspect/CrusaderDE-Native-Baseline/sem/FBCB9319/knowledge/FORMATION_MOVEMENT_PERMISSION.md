@@ -106,3 +106,20 @@ At `8F350`, the ground cursor uses the selected representative's live tile
 and calls `E2CA0` with `R9B=1`. At `E2D00`, a nonzero fourth argument skips
 the PCL-pair cache. The building approach call instead passes zero, allowing
 the native cache to share results between candidate tiles in the footprint.
+
+## 2026-12-07: hard Move target veto at the selection adapter
+
+The installed native image remains FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2.
+At 8F325 the earlier reachability result is still in EBX and the target and
+selection permission is still in R15D. Returning zero from 196870 alone can
+still take 8F367 with a positive EBX, or let 8F370 reach the elevated-start
+recovery. Clearing EAX, EBX and R15D at the existing adapter takes the native
+8F3DA ground rejection in both cases. The native dispatch stages no Move on
+that branch. Other selection adapter call sites retain the full-width result
+and both nonvolatile registers.
+
+Pathfinding uses this exit for an active `RouteTileRules.Forbidden` entry on
+the requested coordinate in ordinary Move mode, matching the synchronized
+group boundary's owner-policy check. The production emitter fixture executes
+the original Win64 displaced call with and without that decision for all six
+sites and verifies that the two registers change only in the ground branch.

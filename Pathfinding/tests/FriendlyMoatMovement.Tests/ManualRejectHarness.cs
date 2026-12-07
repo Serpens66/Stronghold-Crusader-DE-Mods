@@ -143,7 +143,7 @@ namespace CommandFixture
             {
                 nativePathManager=(IntPtr)(allocation+0x18);nativeUnitManager=(byte*)units;
                 APIShared.UnitAccess.Units=units;APIShared.UnitAccess.UnitCapacity=551;
-                for(int i=1;i<=550;i++) { units[i].r_GlobalId=(uint)i;units[i].r_ControllableForPlayerId=1;units[i].r_CurrentTilePositionX=10;units[i].r_CurrentTilePositionY=10;units[i].r_CurrentPositionTileId=8010;units[i].r_NextTilePositionX2=21;units[i].r_NextTilePositionY2=10; }
+                for(int i=1;i<=550;i++) { units[i].r_GlobalId=(uint)i;units[i].r_ControllableForPlayerId=1;units[i].r_CurrentTilePositionX=10;units[i].r_CurrentTilePositionY=10;units[i].r_CurrentPositionTileId=8010;units[i].r_NextTilePositionX2=21;units[i].r_NextTilePositionY2=10;units[i].N000000DB=1; }
                 pathRegionGrid[8010]=1;pathRegionGrid[8021]=3;pathRegionGrid[16020]=2;
                 effectiveRegionOverride=1;
                 Check(TransformScopedRegionPairReachability(new PclReachabilityResult(nativePathManager,1,1,2,0,0,37))==null &&

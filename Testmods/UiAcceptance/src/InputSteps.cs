@@ -133,7 +133,7 @@ namespace UiAcceptance
         // clears it for that pass, as a real click on the map would; otherwise the result depends on where the user's
         // cursor happens to be, and on a hidden desktop it always counts as over the UI.
         private static int clickX = -1, clickY = -1, clickState;
-        private static bool rightClick;
+        private static bool rightClick, shiftClick;
         private static (int X, int Y, int Mapper, int Owner)? buildingHover;
         private static bool synchronizeBuildingCursor;
         private static readonly FieldInfo MouseTileMapVector = AccessTools.Field(typeof(MainControls), "mouseTileMapVector");
@@ -152,15 +152,26 @@ namespace UiAcceptance
         internal static int BuildingHoverStatus { get; private set; }
         private static IEnumerable<Wait> MapClick(Step step) => ClickTile(step.Int(0), step.Int(1));
 
-        internal static IEnumerable<Wait> ClickTile(int x, int y, bool rightButton = false)
+        internal static IEnumerable<Wait> ClickTile(int x, int y, bool rightButton = false, bool shift = false)
         {
             EnsureMapInput();
-            clickX = x; clickY = y; rightClick = rightButton;
+            var director = EditorDirector.instance;
+            bool previousShift = director != null && director.shiftPressed;
+            clickX = x; clickY = y; rightClick = rightButton; shiftClick = shift;
             clickState = 1;
-            // At high speed the engine can read down and up between two frames: wait until it left the down state.
-            yield return new Until("engine read the button-down", () => clickState != 1);
-            yield return new Until("engine read the button-up", () => clickState == 0);
-            clickX = clickY = -1;
+            try
+            {
+                // At high speed the engine can read down and up between rendered frames.
+                yield return new Until("engine read the button-down", () => clickState != 1);
+                yield return new Until("engine read the button-up", () => clickState == 0);
+            }
+            finally
+            {
+                clickX = clickY = -1;
+                clickState = 0;
+                shiftClick = false;
+                if (shift && director != null) director.shiftPressed = previousShift;
+            }
             yield return new Delay(200);
         }
 
@@ -191,7 +202,7 @@ namespace UiAcceptance
             }
         }
 
-        private static void AfterPreDll(ref int mouseOverX, ref int mouseOverY, ref bool ___overNoesisUI)
+        private static void AfterPreDll(EditorDirector __instance, ref int mouseOverX, ref int mouseOverY, ref bool ___overNoesisUI)
         {
             if (buildingHover is { } hover)
             {
@@ -216,6 +227,7 @@ namespace UiAcceptance
                 mouseOverX = tile.X; mouseOverY = tile.Y;
             }
             if (clickX < 0) return;
+            if (shiftClick) __instance.shiftPressed = true;
             ___overNoesisUI = false;
             mouseOverX = clickX; mouseOverY = clickY;
         }

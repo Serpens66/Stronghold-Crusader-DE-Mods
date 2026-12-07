@@ -25,7 +25,11 @@
     {"id":"ticks","do":"WaitTicks","args":["100"],"timeoutMs":15000,"stopOnFail":true},
     {"id":"fixture","do":"PathfindingHover.Stress800","args":["2500"],"timeoutMs":120000,"stopOnFail":true},
     {"id":"closed-wall","do":"PathfindingHover.ClosedWallFixture","timeoutMs":15000,"stopOnFail":true},
-    {"id":"shift-waypoints","do":"PathfindingHover.ShiftWall","timeoutMs":65000,"stopOnFail":true},
+    {"id":"command-button","do":"Relay.Controls","args":["left"],"stopOnFail":true},
+    {"id":"shift-waypoints","do":"PathfindingHover.ShiftWall","args":["mouse"],"timeoutMs":65000,"stopOnFail":true},
+    {"id":"alternate-command-button","do":"Relay.Controls","args":["right"],"stopOnFail":true},
+    {"id":"shift-waypoints-repeat","do":"PathfindingHover.ShiftWall","args":["mouse"],"timeoutMs":65000,"stopOnFail":true},
+    {"id":"restore-command-button","do":"Relay.Controls","args":["restore"]},
     {"id":"back","do":"QuitToMenu","timeoutMs":30000,"stopOnFail":true},
     {"id":"restore-random-events","do":"RandomEvents","args":["on"]}
   ]

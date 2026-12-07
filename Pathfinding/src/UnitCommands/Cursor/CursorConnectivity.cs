@@ -89,7 +89,8 @@ namespace Pathfinding.UnitCommands
             // query includes climbing and reuses the native cache across footprint tiles.
             if (unit->r_UnitChimp == eChimps.CHIMP_TYPE_ARAB_ASSASIN) return false;
             if (ProbeCursorConnectivity(scope.PlayerId, nativeStart, candidate, out RouteProbeSummary summary))
-                result = summary.RouteFound ? 1 : 0;
+                result = summary.ReachedWithoutMoat ||
+                    (TraversalEnabled && CanDigMoat(unit) && summary.ReachedWithMoat) ? 1 : 0;
             return true;
         }
         internal int[] selectedCursorIds = Array.Empty<int>();

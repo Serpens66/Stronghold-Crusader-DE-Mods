@@ -64,7 +64,11 @@ namespace Pathfinding.Engine
         }
 
         internal override bool TryProbeFastCursorRoute(int playerId, int startTileId, int targetTileId,
-            out RouteProbeSummary summary)
+            out RouteProbeSummary summary) =>
+            TryProbeFastCursorRoute(playerId, startTileId, targetTileId, RouteSurfaceClass.Any, out summary);
+
+        private bool TryProbeFastCursorRoute(int playerId, int startTileId, int targetTileId,
+            RouteSurfaceClass surface, out RouteProbeSummary summary)
         {
             summary = new RouteProbeSummary(playerId);
             if (!IsValidTileId(startTileId) || !IsValidTileId(targetTileId)) return false;
@@ -72,8 +76,7 @@ namespace Pathfinding.Engine
             var b = GameTileManagerAPI.Instance.GetTileVectorFromId(targetTileId);
             int start = a.Y * MapWidth + a.X, target = b.Y * MapWidth + b.X;
             FastRoutingState state = GetFastRouting(true); RefreshFastRouting(state);
-            using (var ground = state.Pool.Acquire(new FastFieldKey(playerId, target, true)))
-            using (var friendly = state.Pool.Acquire(new FastFieldKey(playerId, target, false)))
+            using (var ground = state.Pool.Acquire(new FastFieldKey(playerId, target, true, surface: surface)))
             {
                 // Separate UI state cannot consume simulation budgets or seed its fields.
                 FastRouteStatus status = ground?.Field.Advance(start, 8192, int.MaxValue) ?? FastRouteStatus.Pending;
@@ -82,6 +85,7 @@ namespace Pathfinding.Engine
                 summary.ReachedWithoutMoat = status == FastRouteStatus.Found;
                 if (summary.ReachedWithoutMoat)
                 { summary.AttackProbeEvaluated = summary.RouteFound = true; summary.RouteDistance = ground.Field.Distance(start); return true; }
+                using var friendly = state.Pool.Acquire(new FastFieldKey(playerId, target, false, surface: surface));
                 status = friendly?.Field.Advance(start, 8192) ?? FastRouteStatus.Pending;
                 summary.AttackProbeEvaluated = status != FastRouteStatus.Pending;
                 summary.RouteFound = summary.ReachedWithMoat = status == FastRouteStatus.Found;

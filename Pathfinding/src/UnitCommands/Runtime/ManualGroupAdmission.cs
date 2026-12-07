@@ -131,7 +131,7 @@ namespace Pathfinding.UnitCommands
             bool ownsPlayerFrame = manualPlayerMove.Valid && !manualPlayerMove.GroupSeen && manualPlayerMove.Tribe == args.TribeId;
             if (ownsPlayerFrame) { manualPlayerMove.GroupSeen = true; manualPlayerMove.GroupArguments = args; }
             manualAdmission = null; // Irrelevant nested calls never inherit a parent's decision.
-            if (!manualAdmissionReady || !ManualCommandsEnabled || nativeManualProbe || args.SkipOriginalFunction ||
+            if (!manualAdmissionReady || (!ManualCommandsEnabled && !TraversalEnabled) || nativeManualProbe || args.SkipOriginalFunction ||
                 !CanUseVanillaRegionRejection() ||
                 queueDefersMove?.Invoke(args) == true ||
                 activeAttackCommand != null || activeDirectFillCommand != null || activeMoatWorkSelection != null ||
@@ -160,19 +160,25 @@ namespace Pathfinding.UnitCommands
             {
                 int count = tribe->r_UnitsInGroup;
                 if (count > ManualRegionAdmissionBatch.Capacity) { batch.Supported = false; return parent; }
-                bool exactEligible = args.IsPatrolPath == 0 &&
+                // The first native Shift waypoint is a new player order with the
+                // one-pass patrol sentinel. Its route starts now, like an ordinary Move.
+                bool opensNativeWaypointSequence = ownsPlayerFrame && args.IsNewOrder &&
+                    args.IsPatrolPath == (short)TribePatrolMode.PatrolOnce;
+                bool admittedCommand = (args.IsPatrolPath == (short)TribePatrolMode.None || opensNativeWaypointSequence) &&
                     (ownsQueuedDispatch || (ownsPlayerFrame && formationRuntime?.IsDispatching != true) ||
                      formationRuntime?.HasPendingFormation(args) == true);
-                bool wallTarget = (tileFlags[tile] & (uint)SHCDESE.Interop.Enums.TilePropertyFlag.IsWall) != 0;
+                bool exactEligible = admittedCommand && ManualCommandsEnabled;
+                bool traversalOnly = admittedCommand && TraversalEnabled && !ManualCommandsEnabled;
+                bool structureTarget = (tileFlags[tile] & (uint)TilePropertyFlag.IsWall) != 0 || IsKeepMoveSurface(tile);
                 int climbers = 0;
-                bool climberNeedsExactRoute = false;
+                bool needsExactRoute = false;
                 for (int ordinal = 0; ordinal < count; ordinal++)
                 {
                     int id = getGroupUnitId(nativeTribeManager, args.TribeId, ordinal);
-                    AddManualAdmissionMember(batch, id, tile, exactEligible, ref climbers, ref climberNeedsExactRoute);
+                    AddManualAdmissionMember(batch, id, tile, exactEligible, traversalOnly, structureTarget, ref climbers, ref needsExactRoute);
                 }
-                if (exactEligible && !batch.HasSpecialMember && batch.Count > 1 && climbers < batch.Count &&
-                    (wallTarget || climberNeedsExactRoute))
+                if (exactEligible && !batch.HasSpecialMember && climbers < batch.Count &&
+                    (structureTarget || needsExactRoute))
                 {
                     batch.MoatRuleVersion = APIShared.Pathfinding.RouteTileRules.Version;
                     int remaining = 32768;
@@ -181,17 +187,18 @@ namespace Pathfinding.UnitCommands
                     try { batch.EvaluateExact(id => ClassifySpecialManualMember(batch, id, ref remaining, ref refreshed)); }
                     finally { EndNativeProbeBatch(); }
                 }
-                else if (climbers != 0 || wallTarget) batch.Supported = false;
-                else if (TraversalEnabled && batch.HasGroundOnlyMember && !batch.HasSpecialMember && (ownsPlayerFrame || ownsQueuedDispatch) &&
-                    args.IsPatrolPath == 0 && formationRuntime?.IsDispatching != true)
+                else if (structureTarget || needsExactRoute || (climbers != 0 && climbers == batch.Count))
+                    batch.Supported = false;
+                else if (TraversalEnabled && batch.HasMoatMember && !batch.HasSpecialMember && admittedCommand)
                 {
                     batch.MoatRuleVersion = APIShared.Pathfinding.RouteTileRules.Version;
                     int remaining = 32768;
                     bool refreshed = false;
                     batch.Evaluate(batch.Player, unchecked((short)pathRegionGrid[tile]), manualRegionQuery,
                         id => ClassifyManualMoatMember(batch, id, ref remaining, ref refreshed));
+                    if (!ManualCommandsEnabled && !batch.HasQualifiedMoatRoutes) batch.Supported = false;
                 }
-                else if (batch.HasMoatMember) batch.Supported = false;
+                else if (batch.HasMoatMember || !ManualCommandsEnabled) batch.Supported = false;
                 else batch.Evaluate(batch.Player, unchecked((short)pathRegionGrid[tile]), manualRegionQuery);
                 if (batch.Supported) batch.Publish(manualThreadToken(), (IntPtr)nativeUnitManager);
                 if (batch.RejectAll)
@@ -212,7 +219,7 @@ namespace Pathfinding.UnitCommands
         }
 
         private void AddManualAdmissionMember(ManualRegionAdmissionBatch batch, int id, int tile, bool exactEligible,
-            ref int climbers, ref bool climberNeedsExactRoute)
+            bool traversalOnly, bool structureTarget, ref int climbers, ref bool needsExactRoute)
         {
             if (!APIShared.UnitAccess.TryGetById(id, out GameUnit* unit, out _) || unit == null || !APIShared.UnitAccess.IsReallyAlive(unit)) return;
             GetNativeMovementStart(unit, out int x, out int y);
@@ -220,13 +227,17 @@ namespace Pathfinding.UnitCommands
             int start = valid ? GameTileManagerAPI.Instance.GetTileId(x, y) : -1;
             bool canCrossMoat = TraversalEnabled && CanDigMoat(unit);
             int current = unchecked((int)unit->r_CurrentPositionTileId);
-            uint wallFlag = (uint)SHCDESE.Interop.Enums.TilePropertyFlag.IsWall;
+            const uint wallFlag = (uint)TilePropertyFlag.IsWall;
             bool climber = CanUseAssassinClimb(unit);
             bool startsOnWall = IsValidTileId(start) && (tileFlags[start] & wallFlag) != 0;
+            bool startsOnKeep = exactEligible && (IsKeepMoveSurface(start) || (current != start && IsKeepMoveSurface(current)));
+            needsExactRoute |= startsOnKeep;
             if (climber)
             {
                 climbers++;
-                climberNeedsExactRoute |= IsValidTileId(start) &&
+                // Vanilla's common branch enables climb mode only for an all-Assassin group.
+                // A traversal-only wet group can classify ordinary dry Assassin members without widening that mode.
+                needsExactRoute |= !traversalOnly && IsValidTileId(start) &&
                     (pathRegionGrid[start] != pathRegionGrid[tile] || startsOnWall ||
                      (IsValidTileId(current) && (tileFlags[current] & wallFlag) != 0));
             }
@@ -238,10 +249,9 @@ namespace Pathfinding.UnitCommands
                     current &&
                 IsValidTileId(current) && !IsCompletedMoatTile(current) &&
                 ((tileFlags[start] & CursorSpecialStructureTileFlagMask) == 0 ||
-                    (exactEligible && climber && startsOnWall)) &&
-                ((tileFlags[tile] & CursorSpecialStructureTileFlagMask) == 0 ||
-                    (exactEligible && (tileFlags[tile] & (uint)SHCDESE.Interop.Enums.TilePropertyFlag.IsWall) != 0)) &&
-                (exactEligible || (int)unit->r_UnitChimp != (int)SHCDESE.Interop.eChimps.CHIMP_TYPE_ARAB_ASSASIN);
+                    (exactEligible && ((climber && startsOnWall) || startsOnKeep))) &&
+                ((tileFlags[tile] & CursorSpecialStructureTileFlagMask) == 0 || (exactEligible && structureTarget)) &&
+                (exactEligible || traversalOnly || (int)unit->r_UnitChimp != (int)eChimps.CHIMP_TYPE_ARAB_ASSASIN);
             batch.Add(id, unit->r_GlobalId, ordinary ? unchecked((short)pathRegionGrid[start]) : 0,
                 unchecked((short)unit->r_PathConnectionMode), ordinary, unit->N000000DB != 0, canCrossMoat);
         }
@@ -254,7 +264,7 @@ namespace Pathfinding.UnitCommands
             int tile = GameTileManagerAPI.Instance.GetTileId(batch.X, batch.Y);
             if (!MovementSurfacePolicy.Allows(ResolveMovementSurface(unit), ReadMovementSurfaceTile(tile)))
                 return ManualRegionAdmission.Excluded;
-            if (ProbeNativeManualPath(id, batch.X, batch.Y))
+            if (ProbeNativeManualPath(id, batch.X, batch.Y, fromMovementStart: true))
             {
                 if (CanUseAssassinClimb(unit)) (batch.AssassinClimbers ??= new HashSet<int>()).Add(id);
                 return ManualRegionAdmission.Reachable;
@@ -324,9 +334,9 @@ namespace Pathfinding.UnitCommands
             try
             {
                 int climbers = 0;
-                bool climberNeedsExactRoute = false;
+                bool needsExactRoute = false;
                 foreach (FormationUnit unit in units)
-                    AddManualAdmissionMember(batch, unit.UnitId, tile, false, ref climbers, ref climberNeedsExactRoute);
+                    AddManualAdmissionMember(batch, unit.UnitId, tile, false, false, false, ref climbers, ref needsExactRoute);
                 if (batch.Count != units.Length || batch.HasMoatMember) return units;
                 batch.Evaluate(batch.Player, unchecked((short)pathRegionGrid[tile]), QueryPreviewGroupRegion);
                 if (!batch.Supported || batch.Excluded == 0) return units;
@@ -358,7 +368,8 @@ namespace Pathfinding.UnitCommands
         internal bool UsesExactManualDestinations(TribeIssueOrderMoveHereEventArgs args)
         {
             ManualRegionAdmissionBatch batch = manualAdmission;
-            return batch?.Mixed == true && batch.ExactDestinations && ReferenceEquals(batch.NativeArguments, args) &&
+            return batch?.RequiresMemberDispatch == true && (batch.ExactDestinations || batch.HasQualifiedMoatRoutes) &&
+                ReferenceEquals(batch.NativeArguments, args) &&
                 batch.Epoch == mapEpoch && batch.Tick == CaptureCurrentGameTick() && batch.Revision == placementRevision;
         }
 
@@ -375,7 +386,8 @@ namespace Pathfinding.UnitCommands
         private void PrepareDefaultGroupDestinations(TribeIssueOrderMoveHereEventArgs args)
         {
             ManualRegionAdmissionBatch batch = manualAdmission;
-            if (args.SkipOriginalFunction || batch?.Mixed != true || batch.ExactDestinations ||
+            if (args.SkipOriginalFunction || batch?.RequiresMemberDispatch != true || batch.ExactDestinations ||
+                (batch.MoatRoutes is Dictionary<int, PlanScope> routes && routes.Count == batch.Reachable) ||
                 batch.Tribe != args.TribeId || batch.X != args.TileX || batch.Y != args.TileY ||
                 formationRuntime?.HasPreparedFormation(args) == true) return;
             try
@@ -407,7 +419,7 @@ namespace Pathfinding.UnitCommands
         private void ApplyDefaultGroupDestination(SHCDESE.EventAPI.Units.UnitMoveHereEventArgs args)
         {
             ManualRegionAdmissionBatch batch = manualAdmission;
-            if (args.SkipOriginalFunction || GetCurrentUnitMoveFrame() != null || batch?.Mixed != true || !batch.CommonEntered ||
+            if (args.SkipOriginalFunction || GetCurrentUnitMoveFrame() != null || batch?.RequiresMemberDispatch != true || !batch.CommonEntered ||
                 (batch.MoatRoutes is Dictionary<int, PlanScope> wet && wet.ContainsKey(args.UnitId)) ||
                 args.TileX != batch.X || args.TileY != batch.Y ||
                 batch.Epoch != mapEpoch || batch.Tick != CaptureCurrentGameTick() || batch.Revision != placementRevision ||
@@ -421,8 +433,8 @@ namespace Pathfinding.UnitCommands
             unit->r_AttackMoveToTargetTileY = (ushort)y;
         }
 
-        private bool IsMixedManualGroup(int tribe, int x, int y) => manualAdmissionReady && !disposed &&
-            manualAdmission?.Mixed == true && !manualAdmission.CommonEntered && manualAdmission.Tribe == tribe &&
+        private bool RequiresManualMemberDispatch(int tribe, int x, int y) => manualAdmissionReady && !disposed &&
+            manualAdmission?.RequiresMemberDispatch == true && !manualAdmission.CommonEntered && manualAdmission.Tribe == tribe &&
             manualAdmission.X == x && manualAdmission.Y == y && manualAdmission.Epoch == mapEpoch &&
             manualAdmission.Tick == CaptureCurrentGameTick() && manualAdmission.Revision == placementRevision &&
             (manualAdmission.MoatRuleVersion < 0 || manualAdmission.MoatRuleVersion == APIShared.Pathfinding.RouteTileRules.Version) &&

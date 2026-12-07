@@ -12,7 +12,7 @@ foreach (bool diagnostic in new[] { false, true })
 var options = new CSharpParseOptions(preprocessorSymbols: diagnostic ? new[] { "SERP_DEVDIAG" } : Array.Empty<string>());
 var syntax=CSharpSyntaxTree.ParseText(File.ReadAllText(path), options);
 var names=new HashSet<string> {"nativeManualProbe","manualCommandContexts","ManualCommandContext",
-    "nativeCursorAnswers","nativeCursorAnswerTick","NativeCursorProbeKey","ProbeNativeCursorPath","TryQualifyNativeSelection",
+    "nativeCursorAnswers","nativeCursorAnswerTick","preferredKeepCursorWitness","NativeCursorProbeKey","ProbeNativeCursorPath","TryQualifyNativeSelection",
     "RejectOrdinaryBuildingCursorPair",
     "NativeProbeManagerBytes","NativeProbeGridBytes","nativeProbeGrid","nativeProbeRectangle",
     "nativeProbeManagerBackup","nativeProbeGridBackup","nativeProbeRectangleBackup","nativeProbeMemoryHelperBackup",
@@ -28,9 +28,9 @@ var proofDiag=CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pat
 var ground=CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfinding/src/UnitCommands/Cursor/CursorGroundRejectRuntime.cs")), options, "CursorGroundRejectRuntime.cs");
 var region=CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfinding/src/UnitCommands/Attack/UnitCommandPathRuntime.RegionFallback.cs")), options);
 var recovery=CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfinding/src/UnitCommands/Runtime/ManualGroupAdmission.cs")), options);
-var admissionNames = new HashSet<string> { "BeginManualGroupAdmission", "IssueQueuedMove", "QueuedMoveDispatch", "queuedMoveDispatch", "ConsumeQueuedMoveDispatch", "EndManualGroupAdmission", "IsMixedManualGroup", "QueryManualGroupRegion",
+var admissionNames = new HashSet<string> { "BeginManualGroupAdmission", "IssueQueuedMove", "QueuedMoveDispatch", "queuedMoveDispatch", "ConsumeQueuedMoveDispatch", "EndManualGroupAdmission", "RequiresManualMemberDispatch", "QueryManualGroupRegion",
     "AddManualAdmissionMember", "ClassifyManualMoatMember", "ClassifySpecialManualMember", "FindManualMoatPlan", "IsAdmittedAssassinClimber", "QueryGroupRegionPreservingState", "QueryPreviewGroupRegion", "CapturePreviewFormationAdmission",
-    "FilterFormationMembers", "ApplyDefaultGroupDestination", "PrepareDefaultGroupDestinations", "TryRejectPreparedFormationWithoutSlots", "RejectPreparedMove", "manualAdmissionReady", "manualAdmissionPool", "manualAdmission", "manualAdmissionGeneration", "AdmitFormationMembers", "manualPlayerMove", "ManualPlayerMoveFrame" };
+    "FilterFormationMembers", "ApplyDefaultGroupDestination", "PrepareDefaultGroupDestinations", "TryRejectPreparedFormationWithoutSlots", "UsesExactManualDestinations", "RejectPreparedMove", "manualAdmissionReady", "manualAdmissionPool", "manualAdmission", "manualAdmissionGeneration", "AdmitFormationMembers", "manualPlayerMove", "ManualPlayerMoveFrame" };
 names.Add("moveAdmissionParents");
 names.Add("queueDefersMove");
 var unitMovement=CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfinding/src/UnitCommands/Movement/UnitMovementContext.cs")), options);
@@ -48,7 +48,7 @@ var members=(diagnostic ? new[]{syntax,permanent,traversal,proof,proofDiag,regio
         FieldDeclarationSyntax field=>field.Declaration.Variables.Any(v=>names.Contains(v.Identifier.Text)),
         _=>false}).ToArray();
 var selectionSyntax=CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfinding/src/UnitCommands/Cursor/UnitCommandPathRuntime.Selection.cs")));
-members=members.Concat(selectionSyntax.GetRoot().DescendantNodes().OfType<MethodDeclarationSyntax>().Where(m=>new[]{"TryQualifySameRegionSelection","TryGetOwnCursorUnit","TryBindFriendlyGroundCursor"}.Contains(m.Identifier.Text))).ToArray();
+members=members.Concat(selectionSyntax.GetRoot().DescendantNodes().OfType<MethodDeclarationSyntax>().Where(m=>new[]{"CanWitnessGroundMove","TryQualifySameRegionSelection","TryGetOwnCursorUnit","TryBindFriendlyGroundCursor"}.Contains(m.Identifier.Text))).ToArray();
 members = members.Append(unitMovement.GetRoot().DescendantNodes().OfType<MethodDeclarationSyntax>().Single(m=>m.Identifier.Text=="GetNativeMovementStart")).ToArray();
 // Exercise the actual native fallback dispatch before the unrelated addon
 // qualification branches. These original-first prefixes are the command seam.
@@ -65,7 +65,7 @@ foreach(var (name,count,guard) in new[] {
     fallbackPrefixes.Add(method.WithBody(method.Body.WithStatements(SyntaxFactory.List(
         method.Body.Statements.Take(count).Append(SyntaxFactory.ParseStatement("return vanillaResult;"))))));
 }
-string source="using Pathfinding;using Pathfinding.UnitCommands;using APIShared;using APIShared.Pathfinding;using SHCDESE.Interop.Enums;using System;using System.Collections.Generic;using System.Runtime.InteropServices;namespace CommandFixture { public unsafe partial class UnitCommandPathRuntime {"+
+string source="using Pathfinding;using Pathfinding.UnitCommands;using APIShared;using APIShared.Pathfinding;using SHCDESE.Interop;using SHCDESE.Interop.Enums;using System;using System.Collections.Generic;using System.Runtime.InteropServices;namespace CommandFixture { public unsafe partial class UnitCommandPathRuntime {"+
     string.Join("\n",members.Select(m=>m.ToFullString()).Concat(fallbackPrefixes.Select(m=>m.ToFullString()))).Replace("SHCDESE.EventAPI.Units.","").Replace("SHCDESE.EventAPI.Tribes.","")
         .Replace("SHCDESE.EventAPI.","")+"}}";
 // DEVDIAG measurement calls compile to nothing in production; the fixture only needs the API shape.

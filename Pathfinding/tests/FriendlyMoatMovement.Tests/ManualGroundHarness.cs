@@ -42,7 +42,7 @@ namespace CommandFixture
                 for(int d=0;d<8;d++)nativeDirectionMasks[d]=(byte)(1<<d);
                 for(int t=8010;t<=8020;t++)nativeMovementMasks[t]=(byte)((t<8020?4:0)|(t>8010?64:0));
                 for(int i=1;i<=550;i++)
-                { units[i].r_GlobalId=(uint)i;units[i].r_ControllableForPlayerId=1;units[i].r_CurrentTilePositionX=10;units[i].r_CurrentTilePositionY=10;units[i].r_CurrentPositionTileId=8010;units[i].r_UnitChimp=26; }
+                { units[i].r_GlobalId=(uint)i;units[i].r_ControllableForPlayerId=1;units[i].r_CurrentTilePositionX=10;units[i].r_CurrentTilePositionY=10;units[i].r_CurrentPositionTileId=8010;units[i].r_UnitChimp=26;units[i].N000000DB=1; }
                 pathRegionGrid[8010]=pathRegionGrid[16020]=1;
                 originalRegionPairReachability=(m,p,s,t,k)=>s==t?s:0;
                 cursorRejectContractReady=cursorGroundContractReady=true;

@@ -24,14 +24,12 @@ namespace UiAcceptance
         private const int CursorFile = 0x60AD54C, CursorImage = 0x60AD548;
         private const int CursorCommand = 0x60AD55C, CursorDetail = 0x60AD560;
 
-        private static int owner, enemy, keepId, soldierId, laterSoldierId;
+        private static int owner, enemy, keepOwner, keepId, soldierId, laterSoldierId;
         private static readonly int[] OutsideAssassins = new int[8];
         private static readonly int[] InsideAssassins = new int[8];
         private static uint keepGlobal;
         private static (int X, int Y) keepTile, source, wallCenter;
         private static int west, east, north, south;
-        private static IDisposable orders;
-        private static int acceptedOrders;
         private delegate int BuildingCursorQuery(IntPtr manager, int buildingId, int unitId);
 
         private static bool instrumented;
@@ -93,8 +91,7 @@ namespace UiAcceptance
             Type runtime = found ? pathfinding.Instance?.GetType().Assembly.GetType("Pathfinding.UnitCommands.UnitCommandPathRuntime") : null;
             var cursor = runtime == null ? null : AccessTools.Method(runtime, "AllowBuildingCursorThroughCompletedMoat",
                 new[] { typeof(IntPtr), typeof(int), typeof(int) });
-            var probe = runtime == null ? null : AccessTools.Method(runtime, "ProbeNativeManualPath",
-                new[] { typeof(int), typeof(int), typeof(int) });
+            var probe = runtime == null ? null : AccessTools.Method(runtime, "ProbeNativeManualPath");
             Runner.Require(cursor != null && probe != null, "Pathfinding cursor instrumentation target unavailable");
             // Use the live process-owned runtime for the companion query. This does
             // not rebind or write the published native entry.
@@ -160,6 +157,8 @@ namespace UiAcceptance
             Runner.Register("PathfindingHover.ClosedWallFixture", ClosedWallFixture);
             Runner.Register("PathfindingHover.GroundBehindWall", GroundBehindWall);
             Runner.Register("PathfindingHover.ShiftWall", ShiftWall);
+            Runner.Register("PathfindingHover.KeepMoat", KeepMoat);
+            Runner.Register("PathfindingHover.KeepWallMoat", KeepWallMoat);
             RegisterStressSteps();
         }
 
@@ -177,7 +176,7 @@ namespace UiAcceptance
 
             int wallTick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
             yield return new Until("published wall geometry", () => Volatile.Read(ref UiAcceptancePlugin.Ticks) >= wallTick + 20);
-            CheckWalls();
+            CheckWalls(enemy);
             yield return new Until("wall ring and isolated Keep approach published", IsRingReady);
             SpawnUnits();
             yield return new Until("fixture troops spawned", () =>
@@ -188,14 +187,14 @@ namespace UiAcceptance
             });
         }
 
-        internal static void ReadEffectiveSettings(bool moats)
+        internal static void ReadEffectiveSettings(bool moats, bool manualCommands = true)
         {
             object model = GameSteps.ResolveStatic("Pathfinding.PathfindingPlugin::processRoot.Settings");
             Type type = model.GetType();
             var expected = new Dictionary<string, bool>
             {
                 ["EnableMod"] = true,
-                ["EnableImprovedManualUnitCommands"] = true,
+                ["EnableImprovedManualUnitCommands"] = manualCommands,
                 ["EnableFriendlyMoatTraversal"] = moats,
                 ["EnableImprovedAssassinPathfinding"] = true,
                 ["EnablePathfindingCore"] = true
@@ -220,19 +219,13 @@ namespace UiAcceptance
                 // The coordinates are the accepted enemy wall fixture in
                 // AiGroupAdmissionTest/Fixture.EngageWall.cs on 4spielerkarte.map.
                 west = 394; east = 417; north = 269; south = 291;
-                keepId = players.GetPlayerKeepId(enemy);
-                keepGlobal = 0;
-                GameBuilding* keep = GetKeep();
-                keepGlobal = keep->r_GlobalId;
+                GameBuilding* keep = BindFixtureKeep(enemy);
                 int width = (int)keep->r_OccupyTileGridSize;
                 int x = keep->r_TilePositionXBegin, y = keep->r_TilePositionYBegin;
                 Runner.Require(width > 1 && x > west && x + width - 1 < east && y > north && y + width - 1 < south,
                     $"the actual enemy Keep footprint {x},{y}+{width} is outside the verified enclosure");
-                keepTile = (x + width / 2, y + width / 2);
-                Runner.Require(tiles.GetTileBuildingId(tiles.GetTileId(keepTile.X, keepTile.Y)) == keepId,
-                    "fixture center is outside the actual enemy Keep");
                 source = FindSource();
-                BuildWallRing();
+                BuildWallRing(enemy);
                 AcceptLog.Info($"PATHFINDING_HOVER_FIXTURE map={tiles.GetCurrentMapSize()} keep={keepId}/{keepGlobal} enemy={enemy} tile={keepTile} ring={west},{north}..{east},{south} source={source}");
             }
         }
@@ -252,22 +245,22 @@ namespace UiAcceptance
             }
         }
 
-        private static void BuildWallRing()
+        private static void BuildWallRing(int wallOwner)
         {
             var buildings = GameBuildingManagerAPI.Instance;
             var players = GamePlayerManagerAPI.Instance;
-            int before = players.GetGoodAmount(enemy, eGoods.STORED_STONE_BLOCKS);
-            for (int i = 0; i < 15; i++) players.TryAddGood(enemy, eGoods.STORED_STONE_BLOCKS, 25);
-            int after = players.GetGoodAmount(enemy, eGoods.STORED_STONE_BLOCKS);
+            int before = players.GetGoodAmount(wallOwner, eGoods.STORED_STONE_BLOCKS);
+            for (int i = 0; i < 15; i++) players.TryAddGood(wallOwner, eGoods.STORED_STONE_BLOCKS, 25);
+            int after = players.GetGoodAmount(wallOwner, eGoods.STORED_STONE_BLOCKS);
             Runner.Require(after >= 2 * (east - west + south - north), $"wall owner lacks stone, before={before} after={after}");
-            buildings.CreateWall(enemy, west, south, east, south, eMappers.MAPPER_WALL);
-            buildings.CreateWall(enemy, west, north, east, north, eMappers.MAPPER_WALL);
-            buildings.CreateWall(enemy, west, north, west, south, eMappers.MAPPER_WALL);
-            buildings.CreateWall(enemy, east, north, east, south, eMappers.MAPPER_WALL);
-            AcceptLog.Info($"PATHFINDING_HOVER_WALLS owner={enemy} stone={before}/{after}/{players.GetGoodAmount(enemy, eGoods.STORED_STONE_BLOCKS)}");
+            buildings.CreateWall(wallOwner, west, south, east, south, eMappers.MAPPER_WALL);
+            buildings.CreateWall(wallOwner, west, north, east, north, eMappers.MAPPER_WALL);
+            buildings.CreateWall(wallOwner, west, north, west, south, eMappers.MAPPER_WALL);
+            buildings.CreateWall(wallOwner, east, north, east, south, eMappers.MAPPER_WALL);
+            AcceptLog.Info($"PATHFINDING_HOVER_WALLS owner={wallOwner} stone={before}/{after}/{players.GetGoodAmount(wallOwner, eGoods.STORED_STONE_BLOCKS)}");
         }
 
-        private static void CheckWalls()
+        private static void CheckWalls(int wallOwner)
         {
             lock (HuntSteps.Engine())
             {
@@ -278,7 +271,7 @@ namespace UiAcceptance
                     int tile = tiles.GetTileId(point.X, point.Y);
                     TilePropertyFlag flags = tiles.GetTilePropertyFlag(tile);
                     int ownerAtTile = (tiles.GetWallOwnerLayer()[tile] & 7) + 1;
-                    if ((flags & TilePropertyFlag.IsWall) != 0 && ownerAtTile == enemy) continue;
+                    if ((flags & TilePropertyFlag.IsWall) != 0 && ownerAtTile == wallOwner) continue;
                     failures.Add($"{point.X},{point.Y}/id={tile}/flags={flags}/owner={ownerAtTile}/height={tiles.GetTileHeight(tile)}/building={tiles.GetTileBuildingId(tile)}");
                 }
                 Runner.Require(failures.Count == 0,
@@ -340,7 +333,7 @@ namespace UiAcceptance
                 var tiles = GameTileManagerAPI.Instance;
                 var components = GamePathingManagerAPI.Instance.GetPathComponentGrid();
                 int start = tiles.GetTileId(source.X, source.Y);
-                var entrance = GamePlayerManagerAPI.Instance.GetPlayerKeepDoorPosition(enemy);
+                var entrance = GamePlayerManagerAPI.Instance.GetPlayerKeepDoorPosition(keepOwner);
                 int approach = tiles.GetTileId(entrance.X, entrance.Y);
                 return entrance.X > west && entrance.X < east && entrance.Y > north && entrance.Y < south &&
                     (uint)start < (uint)components.Length && (uint)approach < (uint)components.Length &&
@@ -365,8 +358,24 @@ namespace UiAcceptance
         private static unsafe GameBuilding* GetKeep()
         {
             if (!BuildingAccess.TryGetById(keepId, out GameBuilding* keep, out _) || keep == null ||
-                keep->r_PlayerIdOwner != enemy || (keepGlobal != 0 && keep->r_GlobalId != keepGlobal))
+                keep->r_PlayerIdOwner != keepOwner || (keepGlobal != 0 && keep->r_GlobalId != keepGlobal))
                 throw new StepFailure("fixture Keep identity changed");
+            return keep;
+        }
+
+        private static unsafe GameBuilding* BindFixtureKeep(int player)
+        {
+            keepOwner = player;
+            keepId = GamePlayerManagerAPI.Instance.GetPlayerKeepId(player);
+            keepGlobal = 0;
+            GameBuilding* keep = GetKeep();
+            keepGlobal = keep->r_GlobalId;
+            int width = checked((int)keep->r_OccupyTileGridSize);
+            Runner.Require(keepGlobal != 0 && width > 1, "the native Keep fixture needs a living building identity");
+            keepTile = (keep->r_TilePositionXBegin + width / 2, keep->r_TilePositionYBegin + width / 2);
+            var tiles = GameTileManagerAPI.Instance;
+            Runner.Require(tiles.GetTileBuildingId(tiles.GetTileId(keepTile.X, keepTile.Y)) == keepId,
+                "fixture center is outside the actual Keep");
             return keep;
         }
 
@@ -414,50 +423,158 @@ namespace UiAcceptance
                 AcceptLog.Info($"PATHFINDING_HOVER_BEGIN cohort={cohort} tick={start} target={keepId}/{keepGlobal} requested={string.Join(",", selection)} actual={actualOrder}");
                 yield return new Until("stationary world hover ticks", () => Volatile.Read(ref UiAcceptancePlugin.Ticks) >= start + count);
 
-                bool observedAttack;
+                bool observedMove, observedReject;
+                (int X, int Y) destination;
                 lock (HuntSteps.Engine())
                 {
                     Volatile.Write(ref measurement, null);
                     RequireKeep();
                     var (file, sprite, command, detail) = ReadCursorFeedback();
-                    observedAttack = file == 0x6B && sprite == 0x20 && command == 9 && detail == 1;
-                    AcceptLog.Info($"PATHFINDING_HOVER_END cohort={cohort} tick={Volatile.Read(ref UiAcceptancePlugin.Ticks)} target={GamePlayerManagerAPI.Instance.GetHoveredBuildingId()} file={file} image={sprite} command={command} detail={detail} attack={observedAttack}");
+                    observedMove = IsKeepMoveFeedback((file, sprite, command, detail));
+                    observedReject = (file, sprite, command, detail) == (0xAC, 0x41, 0x11, -10);
+                    destination = ReadKeepMoveDestination();
+                    AcceptLog.Info($"PATHFINDING_HOVER_END cohort={cohort} tick={Volatile.Read(ref UiAcceptancePlugin.Ticks)} target={GamePlayerManagerAPI.Instance.GetHoveredBuildingId()} file={file} image={sprite} command={command} detail={detail} move={observedMove} destination={destination}");
                     Runner.Require(GamePlayerManagerAPI.Instance.GetHoveredBuildingId() == keepId,
                         "native hover lost the Keep target for " + cohort);
                 }
 
                 observed.Log(cohort);
-                Runner.Require(!mustReject || !observedAttack, "ordinary soldier was offered attack through the closed ring");
+                Runner.Require(mustReject ? observedReject : observedMove,
+                    $"incorrect Keep movement cursor for {cohort}: expectedMove={!mustReject}");
                 if (cohort == "soldier" || cohort == "outside-mixed")
                     foreach (Wait wait in DirectSamples(cohort, selection)) yield return wait;
 
                 if (!click) yield break;
-                if (!observedAttack)
+                Runner.Require(observedMove && destination.X > west && destination.X < east &&
+                    destination.Y > north && destination.Y < south,
+                    $"Keep movement target must be inside the verified ring: {destination}");
+                int[] eligible = cohort == "outside-mixed" ? OutsideAssassins : InsideAssassins;
+                if (cohort == "outside-mixed")
+                    Runner.Require(eligible.All(id => !IsInsideWall(id)),
+                        "the outside Keep cohort already passed the wall");
+                int excluded = selection.Contains(soldierId) ? soldierId : laterSoldierId;
+                var excludedStart = PathfindingShiftOrders.Tile(excluded);
+                var starts = eligible.Select(PathfindingShiftOrders.Tile).ToArray();
+                int acceptedOrders = 0;
+                var unitOrders = new List<string>();
+                var groupPhases = new List<string>();
+                var acceptedMembers = new HashSet<int>();
+                var unitStates = new List<string>();
+                using var observedUnits = UnitR3EventHooks.OnUnitMoveHere.Observable.Subscribe(args =>
                 {
-                    AcceptLog.Info($"PATHFINDING_HOVER_CLICK_SKIPPED cohort={cohort} native attack cursor unavailable");
-                    yield break;
-                }
-                Volatile.Write(ref acceptedOrders, 0);
-                orders = TribeR3EventHooks.OnTribeIssueOrderWithTarget.Observable.Subscribe(args =>
-                {
-                    if (args.Phase == EventHookPhase.Post && args.AICommand == TribeAICommand.AttackBuilding &&
-                        args.TargetValue1 == keepId && unchecked((uint)args.TargetValue2) == keepGlobal)
-                        Interlocked.Increment(ref acceptedOrders);
+                    if (!selection.Contains(args.UnitId)) return;
+                    lock (unitOrders)
+                    {
+                        if (args.Phase == EventHookPhase.Post && args.ReturnValue != 0 &&
+                            (args.TileX, args.TileY) == destination)
+                            acceptedMembers.Add(args.UnitId);
+                        if (unitOrders.Count < selection.Length * 4)
+                            unitOrders.Add($"{args.Phase}:{args.UnitId}@{args.TileX},{args.TileY}" +
+                                $" result={args.ReturnValue} skip={args.SkipOriginalFunction}");
+                    }
                 });
-                foreach (var wait in InputSteps.ClickTile(keepTile.X, keepTile.Y, !ConfigSettings.Settings_SH1RTSControls))
-                    yield return wait;
-                yield return new Until("native building attack command delivered", () => Volatile.Read(ref acceptedOrders) != 0);
-                AcceptLog.Info($"PATHFINDING_HOVER_CLICK orders={Volatile.Read(ref acceptedOrders)} target={keepId}");
+                unitStates.Add(CaptureKeepMoveState(cohort, "before-click", selection));
+                lock (HuntSteps.Engine())
+                {
+                    var tiles = GameTileManagerAPI.Instance;
+                    int tile = tiles.GetTileId(destination.X, destination.Y);
+                    var regions = GamePathingManagerAPI.Instance.GetPathComponentGrid();
+                    AcceptLog.Info($"PATHFINDING_KEEP_DESTINATION cohort={cohort} tile={tile} " +
+                        $"flags={tiles.GetTilePropertyFlag(tile)} pcl={regions[tile]} " +
+                        $"height={tiles.GetTileHeight(tile)} building={tiles.GetTileBuildingId(tile)}");
+                }
+                using (TribeR3EventHooks.OnTribeIssueOrderMoveHere.Observable.Subscribe(args =>
+                {
+                    if ((args.TileX, args.TileY) != destination || args.TribeId != KeepActorTribe(eligible[0])) return;
+                    lock (unitOrders)
+                        if (groupPhases.Count < 8)
+                            groupPhases.Add($"{args.Phase} result={args.ReturnValue} skip={args.SkipOriginalFunction}");
+                    if (args.Phase == EventHookPhase.Post && args.ReturnValue != 0)
+                        Interlocked.Increment(ref acceptedOrders);
+                }))
+                {
+                    bool completed = false;
+                    try
+                    {
+                        foreach (var wait in InputSteps.ClickTile(keepTile.X, keepTile.Y, !ConfigSettings.Settings_SH1RTSControls))
+                            yield return wait;
+                        yield return new Until("native Keep movement command delivered", () => Volatile.Read(ref acceptedOrders) != 0);
+                        unitStates.Add(CaptureKeepMoveState(cohort, "group-accepted", selection));
+                        int nextSample = Volatile.Read(ref UiAcceptancePlugin.Ticks) + 100;
+                        yield return new Until("an Assassin reaches the anchored Keep destination", () =>
+                        {
+                            int tick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                            if (tick >= nextSample)
+                            {
+                                unitStates.Add(CaptureKeepMoveState(cohort, "in-motion", selection));
+                                nextSample = tick + 100;
+                            }
+                            return eligible.Select(PathfindingShiftOrders.Tile).Where((point, index) => point != starts[index]).Any(point =>
+                                Math.Abs(point.X - destination.X) + Math.Abs(point.Y - destination.Y) <= 3);
+                        });
+                        Runner.Require(PathfindingShiftOrders.Tile(excluded) == excludedStart,
+                            "the outside soldier accepted an unreachable Keep movement");
+                        lock (unitOrders)
+                            AcceptLog.Info($"PATHFINDING_HOVER_CLICK cohort={cohort} orders={Volatile.Read(ref acceptedOrders)} " +
+                                $"target={keepId} destination={destination} units={acceptedMembers.Count}/{selection.Length}");
+                        completed = true;
+                    }
+                    finally
+                    {
+                        if (!completed)
+                        {
+                            unitStates.Add(CaptureKeepMoveState(cohort, "after-click", selection));
+                            foreach (string state in unitStates) AcceptLog.Info(state);
+                            lock (unitOrders)
+                                AcceptLog.Info($"PATHFINDING_KEEP_UNIT_ORDERS cohort={cohort} " +
+                                    $"orders={Volatile.Read(ref acceptedOrders)} destination={destination} " +
+                                    $"group={string.Join("; ", groupPhases)} units={string.Join("; ", unitOrders)}");
+                        }
+                    }
+                }
             }
             finally
             {
-                orders?.Dispose();
-                orders = null;
                 lock (HuntSteps.Engine())
                 {
                     Volatile.Write(ref measurement, null);
                     InputSteps.ClearMapHover();
                 }
+            }
+        }
+
+        private static bool IsKeepMoveFeedback((int File, int Image, int Command, int Detail) feedback) =>
+            feedback == (0x6B, 0, 1, 0) || feedback == (0x6B, 0x20, 9, 0) ||
+            feedback == (0xAC, 0xB5, 1, -1);
+
+        private static unsafe (int X, int Y) ReadKeepMoveDestination()
+        {
+            var cursor = GamePlayerManagerAPI.Instance.GetCursorManager();
+            return (unchecked((int)cursor.Pointer->r_MouseTileX), unchecked((int)cursor.Pointer->r_MouseTileY));
+        }
+
+        private static unsafe int KeepActorTribe(int id) =>
+            UnitAccess.TryGetById(id, out GameUnit* unit, out _) && UnitAccess.IsReallyAlive(unit)
+                ? unit->r_TribeId : 0;
+
+        private static unsafe string CaptureKeepMoveState(string cohort, string phase, int[] selection)
+        {
+            lock (HuntSteps.Engine())
+            {
+                var observations = new List<string>(selection.Length);
+                foreach (int id in selection)
+                {
+                    if (!UnitAccess.TryGetById(id, out GameUnit* unit, out _) || unit == null) continue;
+                    observations.Add($"{id}/{unit->r_GlobalId} tribe={unit->r_TribeId} alive={unit->r_AliveState} " +
+                        $"tile={unit->r_CurrentTilePositionX},{unit->r_CurrentTilePositionY},{unit->r_HeightElevation} " +
+                        $"next={unit->r_NextTilePositionX2},{unit->r_NextTilePositionY2} " +
+                        $"target={unit->r_TargetTilePositionX2},{unit->r_TargetTilePositionY2} " +
+                        $"path={unit->r_CurrentPathPlanIndex}/{unit->r_PathPlanLength}/{unit->r_PathPlanStateBitFlags} " +
+                        $"move={unit->r_MovementSubstep} mode={unit->r_PathConnectionMode} " +
+                        $"ai={unit->r_AIState}/{unit->r_AI_LastIssuedTribeCommand}");
+                }
+                return $"PATHFINDING_KEEP_UNIT_STATE cohort={cohort} phase={phase} " +
+                    $"tick={Volatile.Read(ref UiAcceptancePlugin.Ticks)} {string.Join("; ", observations)}";
             }
         }
 
@@ -478,14 +595,14 @@ namespace UiAcceptance
                 Runner.Require(wallCenter != default, "no clear flat site for the independent wall fixture");
                 west = wallCenter.X - half; east = wallCenter.X + half;
                 north = wallCenter.Y - half; south = wallCenter.Y + half;
-                BuildWallRing();
+                BuildWallRing(enemy);
                 foreach (var point in RingTiles())
                     if (!IsStressWall(tiles, point.X, point.Y))
                         GameBuildingManagerAPI.Instance.CreateWall(enemy, point.X, point.Y, point.X, point.Y, eMappers.MAPPER_WALL);
             }
             int tick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
             yield return new Until("independent wall geometry published", () => Volatile.Read(ref UiAcceptancePlugin.Ticks) >= tick + 20);
-            CheckWalls();
+            CheckWalls(enemy);
             lock (HuntSteps.Engine())
             {
                 Runner.Require(PathComponentRefresh.TryRefresh(force: true, out _, out string reason), reason);
@@ -581,7 +698,7 @@ namespace UiAcceptance
                     $"units={companion}/{assassin} selectionCalls={trace.Calls} permission={trace.Permission} representative={trace.Representative} " +
                     $"selectionResult={trace.Original}->{trace.Effective} fieldRejects={trace.FieldRejected}/{trace.FieldCalls} " +
                     $"nativePathCalls={trace.NativePathCalls} lastNativePath={trace.NativePathUnit}/{trace.NativePathReached} candidate={trace.Candidate} {trace.TargetState}");
-                Runner.Require(feedback == (0x6B, 0, 1, 0) || feedback == (0x6B, 20, 9, 0) ||
+                Runner.Require(feedback == (0x6B, 0, 1, 0) || feedback == (0x6B, 0x20, 9, 0) ||
                     (wallTop && feedback == (0xAC, 181, 1, -1)),
                     "Assassin could not receive a move command at the wall test target");
                 if (formation)
@@ -612,7 +729,7 @@ namespace UiAcceptance
                     var secondFeedback = ReadCursorFeedback();
                     AcceptLog.Info($"PATHFINDING_WALL_FOLLOW_UP target={inside} feedback={secondFeedback} onWall={IsOnWall(assassin)}");
                     Runner.Require(IsOnWall(assassin), "Assassin left the wall before the second command");
-                    Runner.Require(secondFeedback == (0x6B, 0, 1, 0) || secondFeedback == (0x6B, 20, 9, 0),
+                    Runner.Require(secondFeedback == (0x6B, 0, 1, 0) || secondFeedback == (0x6B, 0x20, 9, 0),
                         "mixed group cannot issue a follow-up move from the wall");
                     foreach (Wait wait in InputSteps.ClickTile(inside.X, inside.Y, !ConfigSettings.Settings_SH1RTSControls))
                         yield return wait;
@@ -656,7 +773,8 @@ namespace UiAcceptance
                 units = approaches.Select((p, index) => Spawn(p.X, p.Y, kinds[index])).ToArray();
             }
             using var queue = new PathfindingShiftOrders(units, top, inside, outside);
-            foreach (var wait in queue.SelectAndEnqueue(owner)) yield return wait;
+            foreach (var wait in queue.SelectAndEnqueue(owner, viaMouse: step.Arg(0, "") == "mouse")) yield return wait;
+            uint[] globals = units.Select(WallUnitGlobalId).ToArray();
             var start = queue.InitialTiles;
             yield return new Until("wall top, interior and return waypoints were executed", () => queue.Count >= 3);
             queue.Starts(0, top);
@@ -677,6 +795,11 @@ namespace UiAcceptance
             Runner.Require(queue.Count == 3, "a queued wall command ran more than once");
             AcceptLog.Info($"PATHFINDING_SHIFT_WALL completed={queue.Count} sequence=wall,interior,exterior " +
                 $"final={string.Join(", ", units.Select(PathfindingShiftOrders.Tile))}");
+            lock (HuntSteps.Engine())
+                for (int i = 0; i < units.Length; i++)
+                    DeleteWallActor(units[i], globals[i]);
+            yield return new Until("wall waypoint actors removed before the next selection", () =>
+                !units.Where((id, i) => WallUnitGlobalId(id) == globals[i] && globals[i] != 0).Any());
         }
 
         private static unsafe void DeleteWallActor(int id, uint globalId)

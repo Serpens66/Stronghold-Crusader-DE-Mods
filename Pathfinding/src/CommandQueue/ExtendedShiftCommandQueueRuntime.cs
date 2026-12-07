@@ -34,7 +34,6 @@ namespace Pathfinding
         private ConditionalWeakTable<TribeIssueOrderWithTargetEventArgs, object> previouslyVetoedTargets =
             new ConditionalWeakTable<TribeIssueOrderWithTargetEventArgs, object>();
         private const int ReferenceWaypointAppendRva = 0x11C3A0;
-        private const int ReferenceMovementCompleteRva = 0x1178D0;
         private const int ReferenceTribeOverlayRenderRva = 0x1222A0;
         private const int ReferenceDrawSubmissionRva = 0x417A0;
         private const int GameTribeSize = 0x688;
@@ -64,10 +63,6 @@ namespace Pathfinding
             "49 03 D3 66 41 FF C3 66 44 89 84 91 B4 05 00 00 66 44 89 8C 91 B6 05 00 00 " +
             "48 03 C8 0F B7 44 24 30 66 44 89 99 DE 05 00 00 66 89 81 82 05 00 00 C3";
 
-        private const string MovementCompletePattern =
-            "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 48 89 7C 24 20 41 56 48 83 EC 20 " +
-            "48 63 F2 33 DB 48 69 FE 88 06 00 00 48 8B E9 66 3B 5C 0F 5C 7D 58";
-
         private const string TribeOverlayRenderPattern =
             "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 41 54 41 55 41 56 41 57 " +
             "48 83 EC 40 4C 63 E2 4C 8D 2D FA FA 8E 03 4D 69 F4 88 06 00 00 4C 8B F9";
@@ -75,9 +70,6 @@ namespace Pathfinding
         private const string DrawSubmissionPattern =
             "48 89 5C 24 08 48 89 74 24 10 48 89 7C 24 18 48 63 5C 24 30 41 8B F1 48 63 B9 " +
             "48 22 62 00 44 8B DA 4C 8B D1 85 DB 0F 88 AC 00 00 00 81 FF FA 00";
-
-        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-        private delegate long IsTribeMovementCompleteDelegate(IntPtr tribeManager, int tribeId);
 
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         private delegate void ChoreHandlerDelegate();
@@ -113,7 +105,6 @@ namespace Pathfinding
         private readonly DetourHandle<ChoreHandlerDelegate> moveChoreHandlerHook =
             new DetourHandle<ChoreHandlerDelegate>();
 
-        private IsTribeMovementCompleteDelegate isTribeMovementComplete;
         private IntPtr tribeManagerPointer;
         private IntPtr choreModePointer;
         private IntPtr choreTribeIdPointer;
@@ -239,20 +230,6 @@ namespace Pathfinding
                     $"Waypoint helper resolved at unexpected RVA 0x{resolution.Rva:X}.");
             }
 
-            Shared.NativeResolution movementCompleteResolution = Shared.NativePatternResolver.ResolveUnique(
-                memory,
-                MovementCompletePattern,
-                ReferenceMovementCompleteRva,
-                referenceHashMatches,
-                name: "Vanilla tribe-movement completion predicate",
-                log: null);
-            if (movementCompleteResolution.Rva != ReferenceMovementCompleteRva)
-            {
-                throw new InvalidOperationException(
-                    $"Movement completion predicate resolved at unexpected RVA " +
-                    $"0x{movementCompleteResolution.Rva:X}.");
-            }
-
             Shared.NativeResolution overlayRenderResolution = Shared.NativePatternResolver.ResolveUnique(
                 memory,
                 TribeOverlayRenderPattern,
@@ -266,9 +243,6 @@ namespace Pathfinding
                     $"Tribe overlay renderer resolved at unexpected RVA 0x{overlayRenderResolution.Rva:X}.");
             }
 
-            isTribeMovementComplete = (IsTribeMovementCompleteDelegate)Marshal.GetDelegateForFunctionPointer(
-                libraryHandle + ReferenceMovementCompleteRva,
-                typeof(IsTribeMovementCompleteDelegate));
             tribeManagerPointer = new IntPtr(GameTribeManagerAPI.Instance.GetTribeManager().Pointer);
 
             nativeTransaction = new HookTransaction(
@@ -323,7 +297,6 @@ namespace Pathfinding
                 Shared.DebugLogHelper.LogDebug(
                     log,
                     $"INITIALIZED: waypointRva=0x{resolution.Rva:X}, functionSize=71, " +
-                    $"movementCompleteRva=0x{movementCompleteResolution.Rva:X}, " +
                     $"overlayRenderRva=0x{overlayRenderResolution.Rva:X}, " +
                     "tribeUnassign=SHCDESE-2.3.0-wrapper, " +
                     $"drawFilterInstalled={overlayRenderer.DrawFilterInstalled}, " +
@@ -844,7 +817,7 @@ namespace Pathfinding
         // waypoint is checked when executed, not against its insertion-time start.
         private bool DefersMoveOrder(TribeIssueOrderMoveHereEventArgs args)
         {
-            if (!installed || internalDispatch || args.IsPatrolPath != 0 ||
+            if (!installed || internalDispatch || args.IsPatrolPath == (short)TribePatrolMode.PatrolInfinite ||
                 IsAiOwnedAliveTribe(args.TribeId)) return false;
             if (IsRealMultiplayer())
                 return QueueNativeContract.TryDecodeQueuedMoveType((int)args.MoveType, out _);
@@ -1212,7 +1185,9 @@ namespace Pathfinding
                     if (TryConsumeExpectedMoveSignal(expectedMoveChores, tribeId, command))
                         return;
 
-                    if ((HasQueuedUnitInTribe(tribeId) || IsShiftPressed()) &&
+                    // A normal Shift append carries the native one-pass sentinel.
+                    // Its Chore can execute after the Shift key has been released.
+                    if ((moveMode == (short)TribePatrolMode.PatrolOnce || HasQueuedUnitInTribe(tribeId) || IsShiftPressed()) &&
                         IsLocalSelectedTribe(tribeId, out GameTribe* selectedTribe))
                     {
                         if (TryApplyQueuedCommand(tribeId, selectedTribe, command))
@@ -1460,7 +1435,7 @@ namespace Pathfinding
             if (state.WaitForVanillaMovement)
             {
                 state.UpdateVanillaVisualProgress(ReadMovementWaypointIndex(tribe));
-                if (!HasCompletedMovementSequence(tribeId, tribe))
+                if (!HasCompletedMovementSequence(state, tribe))
                     return;
 
                 state.WaitForVanillaMovement = false;
@@ -1501,7 +1476,7 @@ namespace Pathfinding
                 if (state.Active != null)
                 {
                     bool complete = state.Active.Kind == QueueCommandKind.Move
-                        ? HasCompletedMovementSequence(tribeId, tribe)
+                        ? HasCompletedMovementSequence(state, tribe)
                         : !IsTargetAlive(state.Active);
                     if (!complete)
                         return;
@@ -1538,24 +1513,30 @@ namespace Pathfinding
                 RemoveCohort(cohortId);
         }
 
-        private bool HasCompletedMovementSequence(int tribeId, GameTribe* tribe)
+        private static bool HasCompletedMovementSequence(TribeQueueState state, GameTribe* tribe)
+        {
+            // Vanilla advances recorded waypoints only while its patrol mode is active.
+            // An individually dispatched move may leave unused slots in the tribe.
+            return (ReadMovementMode(tribe) == (short)TribePatrolMode.None || ReadMovementWaypointCount(tribe) == 0) &&
+                !HasIndividualMovement(state);
+        }
+
+        private static bool HasIndividualMovement(TribeQueueState state)
         {
             UnitCommandTraversalProvider traversal = UnitCommandPathAPI.Traversal;
-            if (traversal != null)
+            // The common group mover (118E00) starts per-unit paths without
+            // publishing native tribe waypoint bookkeeping. Check our own members.
+            var members = state.Members;
+            for (int i = 0; i < members.Count; i++)
             {
-                // Per tick and waiting cohort: test members during the scan instead of collecting
-                // them first (HasPendingUnit is a pure query, so stopping early is equivalent).
-                Span<GameUnit> units = GameUnitManagerAPI.Instance.GetUnitsAsSpan();
-                for (int spanIndex = 0; spanIndex < units.Length; spanIndex++)
-                {
-                    ref GameUnit unit = ref units[spanIndex];
-                    if (APIShared.UnitAccess.IsReallyAlive(in unit) && unit.r_TribeId == tribeId &&
-                        traversal.HasPendingUnit(spanIndex + 1, unit.r_GlobalId))
-                        return false;
-                }
+                QueueUnitIdentity member = members[i];
+                if (!TryGetLivingUnit(member, out GameUnit* unit) || unit->r_TribeId != state.BoundTribeId) continue;
+                if (traversal?.HasPendingUnit(member.UnitId, member.GlobalId) == true ||
+                    (unit->r_AI_LastIssuedTribeCommand == (ushort)TribeAICommand.MoveHerePosition &&
+                     unit->r_PathPlanStateBitFlags != 0 && unit->r_CurrentPathPlanIndex < unit->r_PathPlanLength))
+                    return true;
             }
-            return ReadMovementMode(tribe) == 0 &&
-                isTribeMovementComplete(tribeManagerPointer, tribeId) == 1;
+            return false;
         }
 
         private bool Dispatch(int tribeId, QueueCommand command)
@@ -1692,9 +1673,8 @@ namespace Pathfinding
             ushort nativeWaypointCount = ReadMovementWaypointCount(tribe);
             bool hasExternalAttack = observedAttacks.TryGetValue(tribeId, out ObservedAttack observed) &&
                 observed.TribeGlobalId == tribe->r_GlobalId && IsTargetAlive(observed.Command);
-            state.WaitForVanillaMovement = !hasExternalAttack && nativeWaypointCount != 0 &&
-                !HasCompletedMovementSequence(tribeId, tribe);
-            if (state.WaitForVanillaMovement)
+            state.WaitForVanillaMovement = !hasExternalAttack && !HasCompletedMovementSequence(state, tribe);
+            if (state.WaitForVanillaMovement && ReadMovementMode(tribe) != (short)TribePatrolMode.None)
                 CaptureVanillaVisualSlots(state, tribe, nativeWaypointCount);
             if (hasExternalAttack)
                 state.ExternalAttack = observed.Command;

@@ -13,7 +13,8 @@ internal static class ForbiddenMoveTargetTests
             "Pathfinding/src/UnitCommands/Runtime/ForbiddenMoveTargets.cs"))).GetRoot();
         string members = string.Join("\n", dispatch.DescendantNodes().OfType<MethodDeclarationSyntax>()
             .Where(m => m.Identifier.Text is "DispatchPlayerMove" or "DispatchMoveEvent" or "DispatchAppend")
-            .Concat(guard.DescendantNodes().OfType<MethodDeclarationSyntax>()).Select(m => m.ToFullString()));
+            .Concat(guard.DescendantNodes().OfType<MethodDeclarationSyntax>()
+                .Where(m => m.Identifier.Text is "IsForbiddenMoveTarget" or "IsForbiddenMoveDestination")).Select(m => m.ToFullString()));
         var frame = CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,
             "Pathfinding/src/UnitCommands/Runtime/ManualGroupAdmission.cs"))).GetRoot();
         members += frame.DescendantNodes().OfType<StructDeclarationSyntax>().Single(m => m.Identifier.Text == "ManualPlayerMoveFrame").ToFullString();

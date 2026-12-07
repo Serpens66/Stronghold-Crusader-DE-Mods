@@ -25,7 +25,7 @@ namespace EngineHarness
             CHIMP_TYPE_SIEGE_TOWER = 0x3A, CHIMP_TYPE_BATTERING_RAM = 0x3B, CHIMP_TYPE_PORTABLE_SHIELD = 0x3C, CHIMP_TYPE_BALLISTA = 0x3D,
             CHIMP_TYPE_ARAB_BALLISTA = 0x4D, CHIMP_TYPE_HEALER = 34, CHIMP_TYPE_LORD = 55,
             CHIMP_TYPE_KNIGHT = 28, CHIMP_TYPE_LADDERMAN = 29, CHIMP_TYPE_ARAB_HORSEMAN = 74,
-            CHIMP_TYPE_BEDOUIN_CAMEL_LANCER = 78, CHIMP_TYPE_BEDOUIN_HEAVY_CAMEL = 83;
+            CHIMP_TYPE_BEDOUIN_CAMEL_LANCER = 78, CHIMP_TYPE_BEDOUIN_HEAVY_CAMEL = 83, CHIMP_NUM_TYPES = 89;
     }
     internal enum TribeAICommand { Move, AttackUnit=4, AttackBuilding=5, DigMoatTileId = 6, Unknown7 = 7 }
     internal enum EventHookPhase { Pre, Post }
@@ -61,7 +61,7 @@ namespace EngineHarness
         public int r_SelectionAllowed;
         public int r_IsKilledByProjectile;
         public int r_CurrentSpeed;
-        public ushort N000000D8;
+        public ushort N000000D8, N000000DB;
         public ushort r_InterestingTodo1, N00000573;
         public byte N000001F6_3;
     }
@@ -109,6 +109,10 @@ namespace EngineHarness
         public bool IsPlayerIdValid(int id) => id > 0 && id <= 8;
         public bool IsPlayerAlliedTo(int a, int b) => a == b;
         public int GetLocalPlayerId() => 1;
+        public int KeepId;
+        public UnmanagedVector2<int> KeepDoor;
+        public int GetPlayerKeepId(int player) => KeepId;
+        public UnmanagedVector2<int> GetPlayerKeepDoorPosition(int player) => KeepDoor;
         public SelectedUnitInfo[] GetSelectedChimps()
         {
             int[] selected = EngineInterface.Selection;
@@ -131,6 +135,7 @@ namespace EngineHarness
         public ushort* Buildings;
         public ushort GetTileBuildingId(int tile) => Buildings[tile];
         public int GetTileId(int x, int y) => x >= 0 && x < 800 && y >= 0 && y < 800 ? Rows[y * 3] + x : -1;
+        public bool IsTileInsideMapBounds(int x, int y) => (uint)x < 800 && (uint)y < 800;
         public GameTileManagerView TileManager = new GameTileManagerView();
         public IntPtr GetTileManager() => TileManager;
         public readonly Dictionary<int,int> Occupants = new Dictionary<int,int>();
@@ -169,12 +174,12 @@ namespace EngineHarness
         private IntPtr manualAdmissionSlot;
         private sealed class DryAdmissionBoundary { internal bool CommonEntered; internal IntPtr NativeState; internal int Tribe,X,Y,Player; internal HashSet<int> AssassinClimbers; }
         private DryAdmissionBoundary manualAdmission;
-        private bool IsMixedManualGroup(int tribe,int x,int y)=>false;
+        private bool RequiresManualMemberDispatch(int tribe,int x,int y)=>false;
         private bool CanRestoreManualAdmission(IntPtr state)=>state==IntPtr.Zero;
         private void InvalidateManualGroupAdmission(){}
         private bool TryQualifyNativeMoatStart(PlanScope p,out RouteProbeSummary s) { s=default; return false; }
         private Func<int,int,int,bool> nativeManualPathProbe;
-        private bool ProbeNativeManualPath(int id,int x,int y)=>nativeManualPathProbe?.Invoke(id,x,y)==true;
+        private bool ProbeNativeManualPath(int id,int x,int y,bool fromMovementStart = false)=>nativeManualPathProbe?.Invoke(id,x,y)==true;
         private bool ProbeNativeCursorConnectivity(int p,int a,int b,out RouteProbeSummary s) { s=default;return false; }
         // The ordinary manual-cursor family executes in FriendlyMoatMovement.Tests;
         // this fixture isolates the existing traversal provider, like its exact-probe seam below.
@@ -450,7 +455,7 @@ namespace EngineHarness
                 GameUnit* units = (GameUnit*)Alloc(1025 * sizeof(GameUnit));
                 GameUnitManagerAPI.Instance.Units = units;
                 for (int id = 1; id <= 1000; id++)
-                    units[id] = new GameUnit { Digger = true, r_ControllableForPlayerId = 1,
+                    units[id] = new GameUnit { Digger = true, N000000DB = 1, r_ControllableForPlayerId = 1,
                         r_CurrentTilePositionX = 10, r_CurrentTilePositionY = 10,
                         r_NextTilePositionX2 = 10, r_NextTilePositionY2 = 10, r_MovementSubstep = 8 };
                 nativeUnitManager = (byte*)Alloc(NativeUnitPathBufferOffset + 1025 * NativeUnitPathBufferStride);
@@ -755,8 +760,74 @@ namespace EngineHarness
                 AnchorIntegrationTests();
                 FillFormationTests();
                 BuildingCandidateTests();
+                ManualMoatRetriesAfterLiveEdgeChange(rows, masks, units + 1);
             }
             finally { foreach (var p in allocations) NativeMemory.Free((void*)p); }
+        }
+
+        private void ManualMoatRetriesAfterLiveEdgeChange(int* rows, byte* masks, GameUnit* unit)
+        {
+            // A shortest straight route crosses row 10's moat. Row 11 provides a
+            // longer approach to the same moat if the live straight edge closes.
+            rows[10 * 3] = 1000;
+            rows[11 * 3] = 1800;
+            for (int x = 10; x <= 17; x++)
+            {
+                tileFlags[1000 + x] = OrdinaryWalkableTileFlag;
+                nativeHeightLayer[1000 + x] = 0;
+                nativeBuildingLayer[1000 + x] = 0;
+                masks[1000 + x] = 0x44;
+            }
+            tileFlags[1013] = CompletedMoatTileFlag;
+            masks[1017] |= 1 << 4;
+            for (int x = 15; x <= 17; x++)
+            {
+                tileFlags[1800 + x] = OrdinaryWalkableTileFlag;
+                nativeHeightLayer[1800 + x] = 0;
+                nativeBuildingLayer[1800 + x] = 0;
+                masks[1800 + x] = 1 << 6;
+            }
+            masks[1815] = 1 << 0;
+            unit->r_CurrentTilePositionX = 17;
+            unit->r_CurrentTilePositionY = 10;
+            unit->r_MovementSubstep = 8;
+            unit->r_PathPlanStateBitFlags = 0;
+            weightedMoatRoutePlanner.AllowAdditionalMoatEntry = () => true;
+            weightedMoatRoutePlanner.SetSearchSession(null, -1, mapEpoch, tick);
+            enemyTiles.Clear();
+            enemyTiles.Add(1013);
+            enemyPlayerId = 2;
+            for (int repeat = 0; repeat < 5; repeat++)
+            {
+                Check(weightedMoatRoutePlanner.GetMoatRelationship(1, 1013) == CompletedMoatRelationship.Friendly &&
+                    weightedMoatRoutePlanner.GetMoatRelationship(2, 1013) == CompletedMoatRelationship.Enemy &&
+                    weightedMoatRoutePlanner.GetMoatRelationship(3, 1013) == CompletedMoatRelationship.Friendly,
+                    "evaluating the same completed moat alternately for allies and enemies uses the current player");
+            }
+            Check(weightedMoatRoutePlanner.classifiedCount == 1, "player changes track a classified tile for reset only once");
+            weightedMoatRoutePlanner.ResetClassifications();
+            Check(weightedMoatRoutePlanner.GetMoatRelationship(2, 1013) == CompletedMoatRelationship.Enemy &&
+                weightedMoatRoutePlanner.GetMoatRelationship(1, 1013) == CompletedMoatRelationship.Friendly,
+                "the cache also works when an enemy reads the moat first after reset");
+            weightedMoatRoutePlanner.ResetClassifications();
+            enemyTiles.Clear();
+            enemyPlayerId = 0;
+            fastSimulationRouting = null;
+            cursorTopologies.Clear();
+
+            var warm = new PlanScope(1, 10, 10) { PlayerId = 1 };
+            bool refreshed = false;
+            int budget = 1000;
+            Check(ClassifyManualMoatRoute(warm, unit, ref budget, ref refreshed) == ManualRegionAdmission.Reachable &&
+                warm.QualifiedRoute.Route.DirectionCount == 7, "manual moat fixture caches the straight route");
+
+            masks[1016] &= 0xBF; // No notification: reproduce the live audit discovering the stale edge.
+            var repaired = new PlanScope(1, 10, 10) { PlayerId = 1 };
+            refreshed = false;
+            budget = 1000;
+            Check(ClassifyManualMoatRoute(repaired, unit, ref budget, ref refreshed) == ManualRegionAdmission.Reachable &&
+                repaired.QualifiedRoute.Route.DirectionCount == 9 && repaired.QualifiedRoute.Summary.MoatEdges > 0,
+                "the same command repairs its stale Fast edge and takes the still-legal detour through the moat");
         }
 
         private void TestUnitMovePipeline(byte* manager, GameUnit* units)
@@ -1246,7 +1317,7 @@ namespace EngineHarness
 
 public static class EngineInterface { private static int[] selectedChimps = Array.Empty<int>(); public static int[] Selection { get=>selectedChimps; set=>selectedChimps=value; } }
 namespace EngineHarness {
-    internal struct GameBuilding { public uint r_GlobalId; public AliveState r_AliveState; public int r_PlayerIdOwner, r_BuildingType; public ushort r_TilePositionXBegin, r_TilePositionYBegin; public uint r_OccupyTileGridSize, r_OccupiedTileIdsArrayBegin; }
+    internal struct GameBuilding { public uint r_GlobalId; public AliveState r_AliveState; public int r_PlayerIdOwner; public eStructs r_BuildingType; public ushort r_TilePositionXBegin, r_TilePositionYBegin; public uint r_OccupyTileGridSize, r_OccupiedTileIdsArrayBegin; }
     internal unsafe class GameBuildingManagerAPI {
         public static GameBuildingManagerAPI Instance = new GameBuildingManagerAPI();
         public GameBuilding* Building;
@@ -1299,7 +1370,7 @@ namespace APIShared.GameModes { internal static class GameModeHelper { internal 
 namespace EngineHarness {
  internal enum TribeStance : ushort { Hold = 0, Defensive = 1, Aggressive = 2 }
  internal enum TribeMoveType { NoChange = 0, DefaultInSync = 1, Fast = -255 }
- internal enum TilePropertyFlag { PitchTrap = 1 << 3 }
+ internal enum TilePropertyFlag { PitchTrap = 1 << 3, IsWall = 1 << 8 }
  internal unsafe struct GameTribe {
   public int r_LeaderUnitId, r_PlayerIdOwner, r_UnitsInGroup;
   public uint r_GlobalId;

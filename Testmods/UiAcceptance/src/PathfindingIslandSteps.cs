@@ -22,27 +22,159 @@ namespace UiAcceptance
         private const int OuterHalfHeight = 16;
         private const int InnerHalfWidth = 1;
         private const int InnerHalfHeight = 13;
-        private static int owner;
+        private static int owner, moatOwner;
+        private static bool friendlyMoat;
         private static (int X, int Y) island, target, priorTarget;
         private static int digger, blocked, outside;
 
         internal static void Register()
         {
+            Runner.Register("PathfindingIsland.PrepareCohorts", PrepareCohorts);
+            Runner.Register("PathfindingIsland.CrossCohort", CrossCohort);
             Runner.Register("PathfindingIsland.Move", Move);
             Runner.Register("PathfindingIsland.RepeatedCrossing", RepeatedCrossing);
             Runner.Register("PathfindingIsland.ShiftCrossing", ShiftCrossing);
+            Runner.Register("PathfindingIsland.ShiftBlocked", ShiftBlocked);
+        }
+
+        private static IEnumerable<Wait> PrepareCohorts(Step step) =>
+            PrepareRing(true, step.Arg(0, "own"), step.Arg(1, "manual") != "traversal-only");
+
+        private static IEnumerable<Wait> PrepareRing(bool moats, string ownership = "own", bool manualCommands = true)
+        {
+            PathfindingHoverSteps.RequireCursorLayout();
+            PathfindingHoverSteps.ReadEffectiveSettings(moats, manualCommands);
+            PlaceRing(ownership);
+            int placedAt = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+            yield return new Until("queued moat brush operations executed", () =>
+                Volatile.Read(ref UiAcceptancePlugin.Ticks) >= placedAt + 20);
+            CheckRing();
+        }
+
+        private static IEnumerable<Wait> CrossCohort(Step step)
+        {
+            string cohort = step.Arg(0);
+            var kinds = cohort switch
+            {
+                "single-maceman" => new[] { eChimps.CHIMP_TYPE_MACEMAN },
+                "macemen" => new[] { eChimps.CHIMP_TYPE_MACEMAN, eChimps.CHIMP_TYPE_MACEMAN },
+                "archers" => new[] { eChimps.CHIMP_TYPE_ARCHER, eChimps.CHIMP_TYPE_ARCHER },
+                "maceman-swordsman" => new[] { eChimps.CHIMP_TYPE_MACEMAN, eChimps.CHIMP_TYPE_SWORDSMAN },
+                _ => throw new ArgumentException($"unknown moat cohort {cohort}")
+            };
+            int y = island.Y + step.Int(1, 0);
+            var inside = (X: island.X, Y: y);
+            var shore = (X: island.X + 10, Y: y);
+            int[] selected;
+            uint[] globals;
+            lock (HuntSteps.Engine())
+            {
+                selected = kinds.Select((kind, i) => Spawn(inside.X,
+                    inside.Y + (kind == eChimps.CHIMP_TYPE_SWORDSMAN ? 5 : i + 1), kind)).ToArray();
+                globals = selected.Select(UnitGlobalId).ToArray();
+            }
+            try
+            {
+                foreach (Wait wait in SelectUnits(selected)) yield return wait;
+                Runner.Require(friendlyMoat == (moatOwner == owner || GamePlayerManagerAPI.Instance.IsPlayerAlliedTo(owner, moatOwner)),
+                    "moat owner team changed after the fixture was placed");
+                if (!friendlyMoat)
+                {
+                    foreach (Wait wait in CheckHostileCrossing(selected, shore)) yield return wait;
+                }
+                int crossings = selected.Length == 1 ? 3 : 2;
+                for (int attempt = 0; friendlyMoat && attempt < crossings; attempt++)
+                {
+                    bool entering = (attempt & 1) != 0;
+                    var destination = entering ? inside : shore;
+                    var before = selected.Select(Snapshot).ToArray();
+                    bool ExpectedToCross(int i) => kinds[i] != eChimps.CHIMP_TYPE_SWORDSMAN;
+                    bool Inside((int X, int Y) tile) => Math.Abs(tile.X - island.X) <= InnerHalfWidth &&
+                        Math.Abs(tile.Y - island.Y) <= InnerHalfHeight;
+                    bool MoverArrived(int i)
+                    {
+                        var tile = Snapshot(selected[i]).Tile;
+                        int tolerance = selected.Length == 1 ? 0 : BrushSpacing;
+                        return (entering ? Inside(tile) : tile.X > island.X + OuterHalfWidth) &&
+                            Math.Abs(tile.X - destination.X) + Math.Abs(tile.Y - destination.Y) <= tolerance;
+                    }
+
+                    Runner.Require(Enumerable.Range(0, selected.Length).Where(ExpectedToCross).All(i =>
+                        entering ? before[i].Tile.X > island.X + OuterHalfWidth : Inside(before[i].Tile)),
+                        $"{cohort} must start on the opposite shore before crossing toward {destination}");
+                    var trace = new MoveTrace(destination, selected);
+                    using var groups = TribeR3EventHooks.OnTribeIssueOrderMoveHere.Observable.Subscribe(trace.Group);
+                    using var units = UnitR3EventHooks.OnUnitMoveHere.Observable.Subscribe(trace.Unit);
+                    try
+                    {
+                        foreach (Wait wait in ClickWhenReady(destination)) yield return wait;
+                        int clickedAt = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                        yield return new Until("the simulation reported the move outcome or the observation window expired", () =>
+                            trace.HasOutcome || Volatile.Read(ref UiAcceptancePlugin.Ticks) >= clickedAt + 80);
+                        Runner.Require(trace.Delivered, $"accepted cursor did not deliver the {cohort} click to {destination}");
+                        Runner.Require(trace.Accepted, $"the simulation rejected the {cohort} move to {destination} after accepting the cursor");
+                        yield return new Until($"all eligible {cohort} units reach the opposite shore", () =>
+                            Enumerable.Range(0, selected.Length).Where(ExpectedToCross).All(MoverArrived));
+                        if (cohort == "maceman-swordsman")
+                        {
+                            var sword = Snapshot(selected[1]);
+                            if (entering)
+                                Runner.Require(Inside(sword.Tile) && sword.Tile != before[1].Tile,
+                                    "the swordsman already on the destination shore did not execute its local move");
+                            else
+                                Runner.Require(sword.Equals(before[1]), "mixed click changed the excluded swordsman's state");
+                        }
+                    }
+                    finally
+                    {
+                        trace.Log();
+                        AcceptLog.Info($"PATHFINDING_ISLAND_COHORT cohort={cohort} target={destination} entering={entering} " +
+                            $"before={string.Join(", ", before)} after={string.Join(", ", selected.Select(Snapshot))}");
+                    }
+                }
+            }
+            finally
+            {
+                lock (HuntSteps.Engine())
+                {
+                    InputSteps.ClearMapHover();
+                    for (int i = 0; i < selected.Length; i++)
+                        DeleteActor(selected[i], globals[i]);
+                }
+            }
+            yield return new Until("the cohort actors are removed", () =>
+                !selected.Where((id, i) => UnitGlobalId(id) == globals[i]).Any());
+        }
+
+        private static IEnumerable<Wait> CheckHostileCrossing(int[] selected, (int X, int Y) destination)
+        {
+            var before = selected.Select(Snapshot).ToArray();
+            var trace = new MoveTrace(destination, selected);
+            using var groups = TribeR3EventHooks.OnTribeIssueOrderMoveHere.Observable.Subscribe(trace.Group);
+            using var units = UnitR3EventHooks.OnUnitMoveHere.Observable.Subscribe(trace.Unit);
+            try
+            {
+                foreach (Wait wait in HoverForMove(destination, false)) yield return wait;
+                foreach (Wait wait in InputSteps.ClickTile(destination.X, destination.Y, !ConfigSettings.Settings_SH1RTSControls))
+                    yield return wait;
+                int clickedAt = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                yield return new Until("a hostile moat blocks the move for the observation window", () =>
+                    Volatile.Read(ref UiAcceptancePlugin.Ticks) >= clickedAt + 100);
+                Runner.Require(!trace.Delivered && selected.Select(Snapshot).SequenceEqual(before),
+                    "hostile-moat ground click delivered a move or changed an actor's state");
+            }
+            finally
+            {
+                trace.Log();
+                AcceptLog.Info($"PATHFINDING_ISLAND_HOSTILE target={destination} local={owner} moatOwner={moatOwner} " +
+                    $"before={string.Join(", ", before)} after={string.Join(", ", selected.Select(Snapshot))}");
+            }
         }
 
         private static IEnumerable<Wait> Move(Step step)
         {
             bool moats = step.Arg(0, "") == "moats";
-            PathfindingHoverSteps.RequireCursorLayout();
-            PathfindingHoverSteps.ReadEffectiveSettings(moats);
-            PlaceRing();
-            int placedAt = Volatile.Read(ref UiAcceptancePlugin.Ticks);
-            yield return new Until("queued moat brush operations executed", () =>
-                Volatile.Read(ref UiAcceptancePlugin.Ticks) >= placedAt + 20);
-            CheckRing();
+            foreach (Wait wait in PrepareRing(moats)) yield return wait;
             SpawnGroup();
 
             foreach (Wait wait in SelectUnits(blocked)) yield return wait;
@@ -56,7 +188,7 @@ namespace UiAcceptance
             var priorDigger = Snapshot(digger);
             var priorOutside = Snapshot(outside);
             AcceptLog.Info($"PATHFINDING_ISLAND_PRIOR_ORDER destination={priorTarget} state={previous}");
-            var trace = new MoveTrace();
+            var trace = new MoveTrace(target, new[] { outside, digger, blocked });
             using var groups = TribeR3EventHooks.OnTribeIssueOrderMoveHere.Observable.Subscribe(trace.Group);
             using var units = UnitR3EventHooks.OnUnitMoveHere.Observable.Subscribe(trace.Unit);
             try
@@ -203,7 +335,8 @@ namespace UiAcceptance
             var outsideTarget = (X: x + 3, Y: y);
             var insideAgain = (X: island.X, Y: y + 2);
             using var queue = new PathfindingShiftOrders(units, inside, outsideTarget, insideAgain);
-            foreach (var wait in queue.SelectAndEnqueue(owner)) yield return wait;
+            foreach (var wait in queue.SelectAndEnqueue(owner, viaMouse: step.Arg(0, "") == "mouse")) yield return wait;
+            uint[] globals = units.Select(UnitGlobalId).ToArray();
             var start = queue.InitialTiles;
             yield return new Until("the return and second entrance were dispatched", () => queue.Count >= 3);
 
@@ -225,6 +358,46 @@ namespace UiAcceptance
                 "second queued crossing changed an excluded unit or duplicated a waypoint");
             AcceptLog.Info($"PATHFINDING_SHIFT_MOAT completed={queue.Count} sequence=entry,exit,entry " +
                 $"final={string.Join(", ", units.Select(PathfindingShiftOrders.Tile))}");
+            lock (HuntSteps.Engine())
+                for (int i = 0; i < units.Length; i++)
+                    DeleteActor(units[i], globals[i]);
+            yield return new Until("moat waypoint actors removed before the next selection", () =>
+                !units.Where((id, i) => UnitGlobalId(id) == globals[i] && globals[i] != 0).Any());
+        }
+
+        private static IEnumerable<Wait> ShiftBlocked(Step step)
+        {
+            int x = island.X + OuterHalfWidth + 4, y = island.Y + 10;
+            var first = (X: x + 3, Y: y);
+            var blocked = (X: island.X, Y: y);
+            var last = (X: x + 1, Y: y + 3);
+            int[] units;
+            lock (HuntSteps.Engine())
+            {
+                units = new[] { Spawn(x, y, eChimps.CHIMP_TYPE_ARAB_HORSEMAN),
+                    Spawn(x, y + 1, eChimps.CHIMP_TYPE_ARAB_HORSEMAN) };
+            }
+            // Insert a waypoint that could become blocked after it was clicked. The
+            // simulation still receives it through the real Shift queue executor.
+            long logStart = AcceptLog.Position;
+            using var queue = new PathfindingShiftOrders(units, first, blocked, last);
+            foreach (Wait wait in queue.SelectAndEnqueue(owner)) yield return wait;
+            yield return new Until("both local waypoints and the blocked one were consumed", () => queue.Count >= 3);
+            queue.Starts(0, first);
+            var beforeBlocked = queue.Starts(1, blocked);
+            var afterBlocked = queue.Starts(2, last);
+            Runner.Require(queue.WasVetoed(1) && beforeBlocked.SequenceEqual(afterBlocked) && beforeBlocked.All(tile => tile.X > island.X + OuterHalfWidth) &&
+                !beforeBlocked.SequenceEqual(queue.InitialTiles), "blocked waypoint moved the riders or ran before the initial move");
+            yield return new Until("both riders reach the final local waypoint", () => units.Select(PathfindingShiftOrders.Tile).All(tile =>
+                Math.Abs(tile.X - last.X) + Math.Abs(tile.Y - last.Y) <= BrushSpacing));
+            yield return new Until("blocked waypoint left no queued commands", () => queue.Finished);
+            Runner.Require(queue.Count == 3, "the blocked waypoint was dispatched repeatedly");
+            string[] unexpectedErrors = AcceptLog.Errors(logStart).Where(error =>
+                !error.Contains("[GameTribeManagerAPI] [IssueMoveHereCommand]") ||
+                !error.Contains($"to position ({blocked.X}, {blocked.Y}). Result: 0")).ToArray();
+            Runner.Require(unexpectedErrors.Length == 0, "unexpected waypoint error: " + string.Join(" | ", unexpectedErrors));
+            step.AllowErrors = true; // The Extender reports an intentional Pre veto as a rejected API call.
+            AcceptLog.Info($"PATHFINDING_SHIFT_BLOCKED consumed={queue.Count} target={blocked} final={string.Join(", ", units.Select(PathfindingShiftOrders.Tile))}");
         }
 
         private static IEnumerable<Wait> SelectUnits(params int[] selected)
@@ -239,12 +412,19 @@ namespace UiAcceptance
 
         private static IEnumerable<Wait> ClickWhenReady((int X, int Y) destination)
         {
+            foreach (Wait wait in HoverForMove(destination, true)) yield return wait;
+            foreach (Wait wait in InputSteps.ClickTile(destination.X, destination.Y, !ConfigSettings.Settings_SH1RTSControls))
+                yield return wait;
+        }
+
+        private static IEnumerable<Wait> HoverForMove((int X, int Y) destination, bool allowed)
+        {
             GamePlayerManagerAPI.Instance.SetScreenCenterToTilePosition(new System.Numerics.Vector2(destination.X, destination.Y));
             lock (HuntSteps.Engine()) InputSteps.HoverMapTile(destination.X, destination.Y);
             int startTick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
             var timer = System.Diagnostics.Stopwatch.StartNew();
             var feedback = default((int File, int Image, int Command, int Detail));
-            bool matches = false;
+            bool matches = false, expectedFeedback = false;
             while (timer.ElapsedMilliseconds < 3500)
             {
                 yield return NextFrame.Instance;
@@ -253,12 +433,12 @@ namespace UiAcceptance
                     feedback = PathfindingHoverSteps.ReadCursorFeedback();
                     matches = CurrentTargetMatches(destination);
                 }
-                if (matches && Volatile.Read(ref UiAcceptancePlugin.Ticks) >= startTick + 3 && IsAcceptedMove(feedback)) break;
+                expectedFeedback = allowed ? IsAcceptedMove(feedback) : feedback == (0xAC, 0x41, 0x11, -10);
+                if (matches && Volatile.Read(ref UiAcceptancePlugin.Ticks) >= startTick + 3 && expectedFeedback) break;
             }
-            AcceptLog.Info($"PATHFINDING_ISLAND_CURSOR target={destination} matched={matches} feedback={feedback}");
-            Runner.Require(matches && IsAcceptedMove(feedback), "ground move cursor never authorized the actual island target");
-            foreach (Wait wait in InputSteps.ClickTile(destination.X, destination.Y, !ConfigSettings.Settings_SH1RTSControls))
-                yield return wait;
+            AcceptLog.Info($"PATHFINDING_ISLAND_CURSOR target={destination} matched={matches} allowed={allowed} feedback={feedback}");
+            Runner.Require(matches && expectedFeedback && Volatile.Read(ref UiAcceptancePlugin.Ticks) >= startTick + 3,
+                $"expected the actual island target to show {(allowed ? "an accepted move" : "an unreachable move")}");
         }
 
         private static bool IsAcceptedMove((int File, int Image, int Command, int Detail) value) =>
@@ -275,19 +455,47 @@ namespace UiAcceptance
 
         private sealed class MoveTrace
         {
+            private readonly (int X, int Y) destination;
+            private readonly int[] selected;
             private readonly List<string> observed = new List<string>();
+            private int matchingDispatches, completedDispatch, acceptedDispatch;
             internal int MatchingGroups;
+            internal bool Delivered => Volatile.Read(ref matchingDispatches) > 0;
+            internal bool HasOutcome => Volatile.Read(ref completedDispatch) > 0;
+            internal bool Accepted => Volatile.Read(ref acceptedDispatch) > 0;
+
+            internal MoveTrace((int X, int Y) destination, int[] selected)
+            {
+                this.destination = destination;
+                this.selected = selected;
+            }
 
             internal void Group(TribeIssueOrderMoveHereEventArgs args)
             {
-                if (args.TileX != target.X || args.TileY != target.Y) return;
-                if (args.Phase == EventHookPhase.Post) Interlocked.Increment(ref MatchingGroups);
-                Record($"group {args.Phase} tribe={args.TribeId} tile={args.TileX},{args.TileY} kind={args.MoveType} result={args.ReturnValue}");
+                if (args.TileX != destination.X || args.TileY != destination.Y) return;
+                Interlocked.Increment(ref matchingDispatches);
+                if (args.Phase == EventHookPhase.Post)
+                {
+                    Interlocked.Increment(ref MatchingGroups);
+                    if (args.ReturnValue > 0) Interlocked.Increment(ref acceptedDispatch);
+                    Interlocked.Increment(ref completedDispatch);
+                }
+                else if (args.SkipOriginalFunction) Interlocked.Increment(ref completedDispatch);
+                Record($"group {args.Phase} tribe={args.TribeId} tile={args.TileX},{args.TileY} kind={args.MoveType} result={args.ReturnValue} skip={args.SkipOriginalFunction}");
             }
 
             internal void Unit(UnitMoveHereEventArgs args)
             {
-                if (args.UnitId != outside && args.UnitId != digger && args.UnitId != blocked) return;
+                if (!selected.Contains(args.UnitId)) return;
+                if (args.TileX == destination.X && args.TileY == destination.Y)
+                {
+                    Interlocked.Increment(ref matchingDispatches);
+                    if (args.Phase == EventHookPhase.Post && args.ReturnValue > 0)
+                    {
+                        Interlocked.Increment(ref acceptedDispatch);
+                        Interlocked.Increment(ref completedDispatch);
+                    }
+                }
                 Record($"unit {args.Phase} id={args.UnitId} tile={args.TileX},{args.TileY} result={args.ReturnValue}");
             }
 
@@ -300,16 +508,38 @@ namespace UiAcceptance
             internal void Log()
             {
                 lock (observed)
-                    AcceptLog.Info($"PATHFINDING_ISLAND_DISPATCH groups={MatchingGroups} observed={string.Join(";", observed)}");
+                    AcceptLog.Info($"PATHFINDING_ISLAND_DISPATCH target={destination} matching={matchingDispatches} groups={MatchingGroups} observed={string.Join(";", observed)}");
             }
         }
 
-        private static void PlaceRing()
+        private static void PlaceRing(string ownership)
         {
             lock (HuntSteps.Engine())
             {
                 owner = HuntSteps.Local();
                 var player = GamePlayerManagerAPI.Instance;
+                moatOwner = owner;
+                friendlyMoat = ownership != "enemy";
+                if (ownership != "own")
+                {
+                    Runner.Require(ownership == "allied" || ownership == "enemy", "unknown moat fixture ownership " + ownership);
+                    int[] ais = player.GetAlivePlayerIds().Where(id => id != owner && player.GetPlayerKeepId(id) > 0)
+                        .OrderBy(id => id).ToArray();
+                    Runner.Require(ais.Length == 2 && ais.All(player.IsAIPlayer),
+                        $"foreign moat fixture needs two living AI players with Keeps, found {string.Join(", ", ais.Select(id => $"{id}/AI={player.IsAIPlayer(id)}"))}");
+                    moatOwner = ais[0];
+                    int localTeam = player.GetPlayerTeam(owner);
+                    if (localTeam == 0)
+                    {
+                        localTeam = 1;
+                        player.SetPlayerTeam(owner, localTeam);
+                    }
+                    int opposingTeam = localTeam == 1 ? 2 : 1;
+                    player.SetPlayerTeam(ais[1], opposingTeam);
+                    player.SetPlayerTeam(moatOwner, friendlyMoat ? localTeam : opposingTeam);
+                    Runner.Require(player.IsPlayerAlliedTo(owner, moatOwner) == friendlyMoat && !player.IsPlayerAlliedTo(owner, ais[1]),
+                        "moat owner team does not match the test case");
+                }
                 var keep = player.GetPlayerKeepPosition(owner);
                 bool found = false;
                 for (int distance = 15; distance <= 90 && !found; distance += BrushSpacing)
@@ -330,13 +560,14 @@ namespace UiAcceptance
                     for (int dx = -BrushSpacing; dx <= BrushSpacing; dx += BrushSpacing)
                     {
                         if (dx == 0 && Math.Abs(dy) < InnerHalfHeight) continue;
-                        EngineInterface.PlaceMapperItem(mapper, island.X + dx, island.Y + dy, 0, owner, true, false, 1);
+                        EngineInterface.PlaceMapperItem(mapper, island.X + dx, island.Y + dy, 0, moatOwner, true, false, 1);
                     }
                 }
                 finally { EngineInterface.StartMapperItem(0); }
                 target = (island.X + 10, island.Y);
                 priorTarget = (island.X - InnerHalfWidth, island.Y + InnerHalfHeight - 1);
-                AcceptLog.Info($"PATHFINDING_ISLAND_FIXTURE local={owner} island={island} target={target} priorTarget={priorTarget}");
+                AcceptLog.Info($"PATHFINDING_ISLAND_FIXTURE local={owner} moatOwner={moatOwner} ownership={ownership} " +
+                    $"island={island} target={target} priorTarget={priorTarget}");
             }
         }
 
@@ -356,7 +587,7 @@ namespace UiAcceptance
             return true;
         }
 
-        private static void CheckRing()
+        private static unsafe void CheckRing()
         {
             lock (HuntSteps.Engine())
             {
@@ -370,12 +601,17 @@ namespace UiAcceptance
                     int tile = tiles.GetTileId(x, y);
                     var flags = tiles.GetTilePropertyFlag(tile);
                     bool moat = (flags & TilePropertyFlag.IsMoat) != 0;
-                    if (moat) moatCount++;
+                    if (moat)
+                    {
+                        moatCount++;
+                        if (!tiles.TryGetMoatWorkTaskAtTile(x, y, out var record) || record.Pointer->r_OwnerPlayerId != moatOwner)
+                            failures.Add($"{x},{y}/id={tile}/expectedOwner={moatOwner}");
+                    }
                     if (moat != (Math.Abs(dx) > InnerHalfWidth || Math.Abs(dy) > InnerHalfHeight))
                         failures.Add($"{x},{y}/id={tile}/flags={flags}/height={tiles.GetTileHeight(tile)}");
                 }
                 Runner.Require(failures.Count == 0,
-                    $"moat brush produced {moatCount} moat cells, {failures.Count} misplaced cells: {string.Join(";", failures.Take(12))}");
+                    $"moat brush produced {moatCount} moat cells, {failures.Count} shape or owner mismatches: {string.Join(";", failures.Take(12))}");
 
                 int start = tiles.GetTileId(island.X, island.Y);
                 int destination = tiles.GetTileId(target.X, target.Y);
@@ -417,6 +653,19 @@ namespace UiAcceptance
                 unit->r_UnitChimp == type && unit->r_CurrentTilePositionX == x && unit->r_CurrentTilePositionY == y,
                 "island unit creation projected or skipped " + type);
             return id;
+        }
+
+        private static unsafe uint UnitGlobalId(int id)
+        {
+            lock (HuntSteps.Engine())
+                return UnitAccess.TryGetById(id, out GameUnit* unit, out _) && UnitAccess.IsReallyAlive(unit) ? unit->r_GlobalId : 0;
+        }
+
+        private static unsafe void DeleteActor(int id, uint globalId)
+        {
+            if (globalId != 0 && UnitAccess.TryGetById(id, out GameUnit* unit, out _) &&
+                UnitAccess.IsReallyAlive(unit) && unit->r_GlobalId == globalId)
+                unit->r_AliveState = AliveState.MarkedForDeletion;
         }
 
         private static bool FollowsPreviousOrder(((int X, int Y) Tile, (int X, int Y) Goal, (int X, int Y) Requested, bool HasLivePath) state) =>

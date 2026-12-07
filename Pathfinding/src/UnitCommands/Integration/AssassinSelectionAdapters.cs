@@ -16,6 +16,9 @@ namespace Pathfinding.UnitCommands
             IntPtr selectionState, long originalResult, int callSiteRva, int nativeGroundPermission,
             int nativeRepresentative);
 
+        // Only the 8F325 adapter interprets this private result.
+        internal const long ForbiddenGroundCursorResult = long.MinValue;
+
         internal SelectionResultDelegate selectionResultCallback;
         internal readonly HookHandle<X64InlineHook>[] selectionCallHooks =
         {
@@ -146,6 +149,19 @@ namespace Pathfinding.UnitCommands
             }
             asm.mov(rax, callback);
             asm.call(rax);
+            if (callSiteRva == 0x8F325)
+            {
+                // The native rejection uses both EBX (PCL result) and R15D
+                // (permission). Clearing both reaches 8F3DA without staging a move.
+                var originalResult = asm.CreateLabel();
+                asm.mov(r10, unchecked((ulong)ForbiddenGroundCursorResult));
+                asm.cmp(rax, r10);
+                asm.jne(originalResult);
+                asm.xor(eax, eax);
+                asm.xor(ebx, ebx);
+                asm.xor(r15d, r15d);
+                asm.Label(ref originalResult);
+            }
             asm.mov(__qword_ptr[rsp + 0x20], rax);
             asm.movdqu(xmm0, __xmmword_ptr[rsp + 0x60]);
             asm.movdqu(xmm1, __xmmword_ptr[rsp + 0x70]);

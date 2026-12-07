@@ -206,7 +206,8 @@ namespace Pathfinding.UnitCommands
                     int logicFlags = (uint)current.TileId < (uint)logic.Length
                         ? logic[current.TileId]
                         : 0x10000100;
-                    if (FormationModel.IsNativeVanillaSlotCandidate(
+                    if (movementTargetAvailability[current.Y * MapWidth + current.X] != 0 &&
+                        FormationModel.IsNativeVanillaSlotCandidate(
                             current.X - anchorX,
                             current.Y - anchorY,
                             current.PathDistance,

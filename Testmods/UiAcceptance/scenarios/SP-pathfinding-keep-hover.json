@@ -23,7 +23,7 @@
     {"id":"ticks","do":"WaitTicks","args":["100"],"timeoutMs":15000,"stopOnFail":true},
     {"id":"fixture","do":"PathfindingHover.Fixture","timeoutMs":20000,"stopOnFail":true},
     {"id":"soldier","do":"PathfindingHover.Measure","args":["soldier","100"],"timeoutMs":30000,"stopOnFail":false},
-    {"id":"outside-mixed","do":"PathfindingHover.Measure","args":["outside-mixed","100"],"timeoutMs":30000,"stopOnFail":false},
+    {"id":"outside-mixed","do":"PathfindingHover.Measure","args":["outside-mixed","100","click"],"timeoutMs":70000,"stopOnFail":false},
     {"id":"assassins","do":"PathfindingHover.Measure","args":["assassins","100"],"timeoutMs":30000,"stopOnFail":false},
     {"id":"soldier-first","do":"PathfindingHover.Measure","args":["soldier-first","100"],"timeoutMs":30000,"stopOnFail":false},
     {"id":"assassins-first","do":"PathfindingHover.Measure","args":["assassins-first","100","click"],"timeoutMs":30000,"stopOnFail":false},

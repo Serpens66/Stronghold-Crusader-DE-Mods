@@ -13,6 +13,7 @@ internal static class AnchorMoveVetoTests
             .GetRoot().DescendantNodes().OfType<MethodDeclarationSyntax>().Single(m => m.Identifier.Text == method).ToFullString();
         string members = ReadMethod("Pathfinding/src/UnitCommands/Native/PermanentCommandHooks.cs", "DispatchMoveEvent") +
             ReadMethod("Pathfinding/src/UnitCommands/Runtime/ForbiddenMoveTargets.cs", "IsForbiddenMoveTarget") +
+            ReadMethod("Pathfinding/src/UnitCommands/Runtime/ForbiddenMoveTargets.cs", "IsForbiddenMoveDestination") +
             ReadMethod("Pathfinding/src/Engine/FastMovementScheduler.cs", "OnAnchorMoveHere");
         string fixture = """
 using System; using System.Collections.Generic; using System.Diagnostics;

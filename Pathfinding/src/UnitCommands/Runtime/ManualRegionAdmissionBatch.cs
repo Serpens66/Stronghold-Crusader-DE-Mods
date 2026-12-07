@@ -28,7 +28,7 @@ namespace Pathfinding.UnitCommands
         // Retained with the permanent hook owner; never freed while a stub can read it.
         internal readonly IntPtr NativeState = Marshal.AllocHGlobal(HeaderBytes + (Capacity + 1) * EntryBytes);
         internal int Count, Reachable, Excluded, Queries;
-        internal bool Supported, HasGroundOnlyMember, HasMoatMember, HasSpecialMember, HasExcludedMovableMember;
+        internal bool Supported, HasMoatMember, HasSpecialMember, HasExcludedMovableMember;
         internal long Generation;
         internal int Tribe, X, Y, Player, Epoch, Tick;
         internal long Revision, MoatRuleVersion;
@@ -36,8 +36,10 @@ namespace Pathfinding.UnitCommands
         internal object NativeArguments, MoatRoutes;
         internal HashSet<int> AssassinClimbers;
         internal ManualRegionAdmissionBatch Parent;
-        internal bool Mixed => Supported && Reachable != 0 &&
-            (AssassinClimbers?.Count > 0 || (Excluded != 0 && (!HasMoatMember || HasExcludedMovableMember || ExactDestinations)));
+        internal bool HasQualifiedMoatRoutes => MoatRoutes != null;
+        internal bool RequiresMemberDispatch => Supported && Reachable != 0 &&
+            (HasQualifiedMoatRoutes || AssassinClimbers?.Count > 0 ||
+             (Excluded != 0 && (!HasMoatMember || HasExcludedMovableMember || ExactDestinations)));
         internal bool RejectAll => Supported && Count != 0 && Excluded == Count;
 
         internal ManualRegionAdmissionBatch()
@@ -50,7 +52,7 @@ namespace Pathfinding.UnitCommands
             Count = Reachable = Excluded = Queries = 0;
             Supported = true; CommonEntered = false; Generation = generation;
             DefaultSlotsPrepared = ExactDestinations = false; MoatRoutes = null; AssassinClimbers?.Clear();
-            HasGroundOnlyMember = HasMoatMember = HasSpecialMember = HasExcludedMovableMember = false;
+            HasMoatMember = HasSpecialMember = HasExcludedMovableMember = false;
             MoatRuleVersion = -1;
             answers.Clear();
         }
@@ -60,7 +62,6 @@ namespace Pathfinding.UnitCommands
             if (Count == Capacity) { Supported = false; return; }
             Members[Count++] = new Member { Id = id, GlobalId = globalId, Source = source, Mode = mode,
                 Decision = movable ? ManualRegionAdmission.Unknown : ManualRegionAdmission.Excluded, CanCrossMoat = canCrossMoat };
-            HasGroundOnlyMember |= movable && !canCrossMoat;
             HasMoatMember |= canCrossMoat;
             if (!ordinary || id <= 0 || id > Capacity || globalId == 0 || source <= 0)
                 Supported = false;

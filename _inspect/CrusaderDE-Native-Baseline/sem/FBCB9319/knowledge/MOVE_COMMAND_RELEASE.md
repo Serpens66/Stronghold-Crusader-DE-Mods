@@ -361,3 +361,87 @@ Vanilla in-game report from the user confirms the reset for free-ground attacks
 by ranged units and catapults, and the retained target mode after attacks on
 buildings and walls. Melee cannot target free ground. The native command queue,
 mode writes and cursor stores are confirmed by disassembly.
+
+## 2026-12-07: Keep movement and waypoint coordinates
+
+The canonical native hash above applies. The damageability checks at
+`0xC2280` and `0xC2190` use the DWORD table at RVA `0x2E6710`. Entries for
+Keep types `0x28` through `0x2C` are all zero. With ordinary troops and an
+enemy Keep, the generic building-attack path through `0xB70C0` is therefore
+unavailable. The distinct native branches for special siege selections and for
+the Lord at the player's own Keep still apply.
+
+Ordinary troops can reach the ground/structure movement decision at
+`0x8F325`. Its R15D permission retains the preceding `0x198C40` target veto
+and `0x1811A0` selection check. Once the tile pair at `0x8F350` succeeds,
+`0x8F419` emits file `0xAC`, image `0xB5`, command `1`, detail `-1` when
+the selected Keep roof sets the native wall-hover value to `1`. That
+climb cursor can release an ordinary Move. The accepted path at `0x8F64D`
+uses the native X/Y fields at `0x3A11E2C` and `0x3A11E30` for direct
+staging at `0x195E30` and for waypoint staging at `0x196CF0`. The
+corresponding routed tile ID at `0x3A11E28` is separate from the raw mouse
+tile at `0x3A11E38` and the hovered building ID at `0x3A11DE4`.
+
+The release-215 native trace recorded 200 `0x8F325` calls and no managed
+group qualification or `0xE2CA0` calls for the mixed Keep selection. The
+feedback was the unreachable tuple `(0xAC, 0x41, 0x11, -10)`. The
+December 7 `pass2-1-SP-pathfinding-keep-hover` run on `4spielerkarte.map`
+then observed the positive climb tuple on Keep `10/988` at `(403,278)`.
+The inside Assassin cohort with an outside spearman produced an accepted
+tribe Move to `(403,278)` and satisfied its arrival assertion. A direct
+`0xB70C0` probe against the same Keep is an independent attack-helper
+measurement and cannot establish the cursor or the order type.
+
+The later `check-2-SP-pathfinding-keep-hover` run measured the same Keep
+roof as ElevatedPosition in PCL 3. All eight outside Assassins received
+successful unit orders to `(403,278)` and started routes of 68 to 70 tiles.
+The leader climbed the closed enemy wall at `(417,284)` and reached the
+interior. At the arrival assertion all eight were inside the ring and
+the excluded spearman was still at `(467,278)`. The 25-step scenario
+passed. The previous 30-second step limit expired during the documented
+travel and climb sequence.
+
+The `scenariofinal-1-SP-pathfinding-keep-moat` run passed all 20 steps.
+A single Maceman reached the exact roof of the unobstructed own Keep at
+`(283,399)`. After the owned completed moat was stamped, the native path
+component refresh changed the exterior/door labels from `1/1` to `1/20`.
+The Horseman and Assassin alone received the unreachable tuple, and
+neither received a Move. With an eligible Maceman selected, hovering
+the same roof showed the normal movement tuple `(0x6B, 0, 1, 0)`.
+The click staged Move to the actual Keep door `(288,399)` and the
+Maceman arrived at that exact coordinate. Two mixed selections repeated
+the doorway command. Both diggers crossed into the enclosure and the
+Horseman and Assassin retained their outside positions.
+
+The `both-1-SP-pathfinding-keep-wall-moat` run passed all 20 steps with
+the same own Keep, a closed stone wall and a separate owned completed
+moat around the wall. The outside Horseman, Maceman, Assassin and Slave
+selection received the unreachable tuple, and none moved on the click.
+The same types selected inside the stone wall received the exact-roof
+climb cursor. The three foot troops approached the roof and the
+Horseman retained its starting tile.
+
+## 2026-12-07: native patrol state after a Shift movement
+
+The native tribe updater at `0x11A980` calls the all-members-arrived
+predicate `0x1178D0` and advances native waypoint indices only in nonzero
+patrol mode. On reaching the end of PatrolOnce, it resets the index and
+mode while the point count retains its previous value. The predicate
+`0x1178D0` visits every living member and calls `0x188340`. That leaf
+requires an idle path state and, with a nonzero selected connection
+record, the exact recorded target coordinates.
+
+The `releasecheck-1-SP-pathfinding-shift-wall` run recorded a successful
+Move for the Assassin to `(329,161)`. At timeout the Assassin was at that
+tile with path index/length/state `2/2/0`; excluded units remained idle
+at their starts. The tribe showed mode None, point count 3 and index 0.
+The residual count can coexist with a completed per-unit movement and a
+native patrol that will no longer advance. Mode governs whether to wait
+for an active native sequence. Live per-unit movement governs progress
+for the common mover's ordinary group order.
+
+The follow-up `finalsp-1-SP-pathfinding-shift-wall` run passed all 26
+steps with mouse input. The Assassin was on the wall at `(329,161)` before
+the second command ran and was inside at `(331,161)` before the return
+command ran. The other three units retained their starting positions
+through both commands. All four reached the final exterior rally.

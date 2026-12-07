@@ -290,7 +290,8 @@ namespace Pathfinding.Engine
         // anchor: the route comes from an anchor mask, audited with the anchor's gate rule; a
         // failed edge re-reads only the area of the stale node instead of every anchor mask.
         private bool TryFinishFastEncoded(int player, int start, int requestedTarget, byte[] bytes, int written, bool groundOnly,
-            int expanded, out WeightedMoatRouteSummary summary, out WeightedMoatEncodedRoute route, bool anchor = false, RouteSurfaceClass surface = RouteSurfaceClass.Any)
+            int expanded, out WeightedMoatRouteSummary summary, out WeightedMoatEncodedRoute route, bool anchor = false,
+            RouteSurfaceClass surface = RouteSurfaceClass.Any, FastTraversalCache staleEdgeCache = null)
         {
             route = default;
             if (!AuditRouteSurface(bytes, written, start, surface))
@@ -305,7 +306,9 @@ namespace Pathfinding.Engine
                     : FastLiveEdge(player, node, next, direction, groundOnly, out wet, out structure);
                 if (!live)
                 {
-                    MarkFastTopologyAll(anchorMasks: false); MarkAnchorArea(node);
+                    if (staleEdgeCache == null) MarkFastTopologyAll(anchorMasks: false);
+                    else staleEdgeCache.Mark(node);
+                    MarkAnchorArea(node);
                     summary = WeightedMoatRouteSummary.Failed("fast-live-edge-changed", 0); return false;
                 }
                 if (wet) moat++; if (structure) structures++; if ((direction & 1) != 0) diagonal++;
@@ -380,30 +383,44 @@ namespace Pathfinding.Engine
                 RefreshFastRouting(state);
                 refreshed = true;
             }
-            remaining--; // Count the lookup even when the reverse field already contains the answer.
             using (FastFieldLease lease = state.Pool.Acquire(new FastFieldKey(plan.PlayerId, target, false, surface: surface)))
             {
                 if (lease == null) return ManualRegionAdmission.Unknown;
                 var field = lease.Field;
-                long before = field.Work;
-                FastRouteStatus status = AdvanceFastField(lease, start, remaining);
-                remaining -= (int)(field.Work - before);
-                if (status == FastRouteStatus.NoRoute) return ManualRegionAdmission.Excluded;
-                if (status != FastRouteStatus.Found) return ManualRegionAdmission.Unknown;
-                int distance = field.Distance(start);
-                if (distance > remaining) return ManualRegionAdmission.Unknown;
-                remaining -= distance;
-                var bytes = new byte[(distance + 1) / 2];
-                if (field.WritePacked(start, bytes, out int count) != FastRouteStatus.Found ||
-                    !TryFinishFastEncoded(plan.PlayerId, start, target, bytes, count, false, field.Expanded,
-                        out WeightedMoatRouteSummary summary, out WeightedMoatEncodedRoute route, surface: surface) ||
-                    summary.MoatEdges == 0)
-                    return ManualRegionAdmission.Unknown;
-                plan.QualifiedRoute = new QualifiedMovementRoute(x, y, plan.TargetX, plan.TargetY, plan.PlayerId,
-                    runtime.mapEpoch, CaptureCurrentGameTick(), runtime.placementRevision, route, summary, default, false,
-                    surface, GetMovementSurfaceRevision(surface));
-                return ManualRegionAdmission.Reachable;
+                FastTraversalCache edgeCache = state.Maps[plan.PlayerId];
+                for (int attempt = 0; attempt < 2 && remaining > 0; attempt++)
+                {
+                    remaining--; // Count even a lookup of a cached result.
+                    long before = field.Work;
+                    FastRouteStatus status = AdvanceFastField(lease, start, remaining);
+                    remaining -= (int)(field.Work - before);
+                    if (status == FastRouteStatus.NoRoute) return ManualRegionAdmission.Excluded;
+                    if (status != FastRouteStatus.Found) return ManualRegionAdmission.Unknown;
+                    int distance = field.Distance(start);
+                    if (distance > remaining) return ManualRegionAdmission.Unknown;
+                    remaining -= distance;
+                    var bytes = new byte[(distance + 1) / 2];
+                    if (field.WritePacked(start, bytes, out int count) != FastRouteStatus.Found)
+                        return ManualRegionAdmission.Unknown;
+                    if (TryFinishFastEncoded(plan.PlayerId, start, target, bytes, count, false, field.Expanded,
+                        out WeightedMoatRouteSummary summary, out WeightedMoatEncodedRoute route, surface: surface, staleEdgeCache: edgeCache))
+                    {
+                        if (summary.MoatEdges == 0) return ManualRegionAdmission.Unknown;
+                        plan.QualifiedRoute = new QualifiedMovementRoute(x, y, plan.TargetX, plan.TargetY, plan.PlayerId,
+                            runtime.mapEpoch, CaptureCurrentGameTick(), runtime.placementRevision, route, summary, default, false,
+                            surface, GetMovementSurfaceRevision(surface));
+                        return ManualRegionAdmission.Reachable;
+                    }
+                    if (attempt != 0 || remaining == 0 ||
+                        (summary.Reason != "fast-live-edge-changed" && summary.Reason != "movement-surface-rejected"))
+                        return ManualRegionAdmission.Unknown;
+                    // This field can still hold a positive predecessor from an older word or surface.
+                    // Reread the rejected word, then rebuild the exact target with the same budget.
+                    RefreshFastRouting(state);
+                    field.Reset(target);
+                }
             }
+            return ManualRegionAdmission.Unknown;
         }
 
         internal override bool TryFindFastRequiredRoute(PlanScope plan, bool reserved, bool evaluateMissing, out RouteProbeSummary summary)

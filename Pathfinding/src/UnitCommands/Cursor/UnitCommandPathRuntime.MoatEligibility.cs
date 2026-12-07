@@ -196,8 +196,6 @@ namespace Pathfinding.UnitCommands
             int nativeRepresentative)
         {
             pendingAttackCursorPair = null;
-            if (vanillaResult != 0)
-                return vanillaResult;
             if (disposed || selectionState == IntPtr.Zero)
                 return vanillaResult;
             // A path witness may repair reachability, never the preceding native
@@ -205,10 +203,21 @@ namespace Pathfinding.UnitCommands
             if (callSiteRva == 0x8F325 && nativeGroundPermission == 0)
                 return vanillaResult;
             if (activeBuildingCursorConnectivity != null)
-                return 1;
+                return vanillaResult != 0 ? vanillaResult : 1;
 
             try
             {
+                if (callSiteRva == 0x8F325 && IsForbiddenGroundCursorDestination(selectionState, nativeRepresentative))
+                    return ForbiddenGroundCursorResult;
+                if (callSiteRva == 0x8F325 &&
+                    TryPrepareKeepMoveCursor(selectionState, nativeRepresentative, out AttackCursorPairScope keepMove))
+                {
+                    pendingAttackCursorPair = keepMove;
+                    return vanillaResult != 0 ? vanillaResult : 1;
+                }
+                if (vanillaResult != 0)
+                    return vanillaResult;
+
                 bool hasVanillaDiggerSelection = selectionCanDigMoat(selectionState) != 0;
 
                 bool reuseRepresentative = callSiteRva == 0x8F325 && selectionState == (IntPtr)nativeUnitManager &&
@@ -451,18 +460,28 @@ namespace Pathfinding.UnitCommands
                         return buildingResult;
                     if (scope != null && scope.MapEpoch == mapEpoch && useCache == 1 &&
                         scope.FallbackKind != CursorPairFallbackKind.BuildingApproach &&
-                        CursorStartMatchesBoundSelection(scope, selectedUnitTileId) && CursorScopeMatchesTargetTile(scope, targetTileId))
+                        CursorStartMatchesBoundSelection(scope, selectedUnitTileId))
                     {
-                        if (scope.HasCompletedGroupWitness && scope.QualifiedTick == CaptureCurrentGameTick() &&
-                            scope.QualifiedPlacementRevision == placementRevision)
+                        bool currentWitness = scope.HasCompletedGroupWitness &&
+                            scope.QualifiedTick == CaptureCurrentGameTick() &&
+                            scope.QualifiedPlacementRevision == placementRevision;
+                        if (scope.KeepMove)
                         {
-                            Shared.DevDiag.Count("manual.cursor.groupWitnessReused");
-                            return 1;
+                            if (currentWitness && TryPublishKeepMoveCursor(scope, targetTileId))
+                                return 1;
                         }
-                        if (TryQualifySelectedGroupCursorRoute(scope, out _, out CursorGroupRouteSummary group))
+                        else if (CursorScopeMatchesTargetTile(scope, targetTileId))
                         {
-                            RecordCursorDecision(group.AllowFallback ? "region-connected" : "no-region-connection", scope);
-                            return group.AllowFallback ? 1 : 0;
+                            if (currentWitness)
+                            {
+                                Shared.DevDiag.Count("manual.cursor.groupWitnessReused");
+                                return 1;
+                            }
+                            if (TryQualifySelectedGroupCursorRoute(scope, out _, out CursorGroupRouteSummary group))
+                            {
+                                RecordCursorDecision(group.AllowFallback ? "region-connected" : "no-region-connection", scope);
+                                return group.AllowFallback ? 1 : 0;
+                            }
                         }
                     }
                 }
@@ -506,6 +525,7 @@ namespace Pathfinding.UnitCommands
 
         internal sealed class AttackCursorPairScope
         {
+            internal bool KeepMove;
             internal bool HasCompletedGroupWitness;
             internal int QualifiedTick;
             internal long QualifiedPlacementRevision;

@@ -256,7 +256,7 @@ namespace EngineHarness
         private sealed class AttackApproachDiagnosticScope
         { public AttackCommandScope OwnerCommand; public int TribeId; }
         private static bool IsBuildingAttackCommand(TribeAICommand command) => command == TribeAICommand.AttackBuilding;
-        private static bool IsWallStairOrRampStructure(int type) => type==99;
+        private static bool IsWallStairOrRampStructure(eStructs type) => (int)type==99;
         private bool MatchesAttackTargetContext(GameUnit* unit,TribeAICommand command,int id,int global) => false;
 
         private void BuildingCandidateTests()

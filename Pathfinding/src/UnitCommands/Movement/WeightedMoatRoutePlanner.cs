@@ -1006,22 +1006,27 @@ namespace Pathfinding.UnitCommands
 
         internal CompletedMoatRelationship GetMoatRelationship(int playerId, int tileId)
         {
+            // This cache is shared by the cursor and by mask sweeps for several players.
+            // Keep the relative relationship in the low two bits and its player in the rest.
+            const int relationshipMask = 3;
+            const int playerShift = 2;
+            if ((uint)playerId > byte.MaxValue >> playerShift)
+                return resolveCompletedMoatRelationship(playerId, tileId);
             byte state = moatClassification[tileId];
-            if (state == 0)
+            if (state == 0 || state >> playerShift != playerId)
             {
                 CompletedMoatRelationship relationship =
                     resolveCompletedMoatRelationship(playerId, tileId);
-                state = relationship == CompletedMoatRelationship.Friendly
-                    ? (byte)1
-                    : relationship == CompletedMoatRelationship.Enemy ? (byte)2 : (byte)3;
-                moatClassification[tileId] = state;
-                classifiedTiles[classifiedCount++] = tileId;
+                int encoded = relationship == CompletedMoatRelationship.Friendly
+                    ? 1
+                    : relationship == CompletedMoatRelationship.Enemy ? 2 : 3;
+                if (state == 0) classifiedTiles[classifiedCount++] = tileId;
+                moatClassification[tileId] = (byte)((playerId << playerShift) | encoded);
+                return relationship;
             }
-            return state == 1
-                ? CompletedMoatRelationship.Friendly
-                : state == 2
-                    ? CompletedMoatRelationship.Enemy
-                    : CompletedMoatRelationship.Invalid;
+            int cached = state & relationshipMask;
+            return cached == 1 ? CompletedMoatRelationship.Friendly :
+                cached == 2 ? CompletedMoatRelationship.Enemy : CompletedMoatRelationship.Invalid;
         }
 
         internal void BeginReachabilityProbe() => ResetClassifications();

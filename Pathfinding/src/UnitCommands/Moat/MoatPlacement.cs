@@ -125,7 +125,7 @@ namespace Pathfinding.UnitCommands
             PlacementBatch previous = placementBatch;
             PlacementBatch batch = null;
             IntPtr previousAdmission = manualAdmissionSlot == IntPtr.Zero ? IntPtr.Zero : Marshal.ReadIntPtr(manualAdmissionSlot);
-            bool admit = manager == nativeTribeManager && IsMixedManualGroup(tribe, x, y);
+            bool admit = manager == nativeTribeManager && RequiresManualMemberDispatch(tribe, x, y);
             bool changesAssassinMode = admit && manualAdmission.AssassinClimbers?.Count > 0;
             int previousAssassinMode = changesAssassinMode ? *(int*)((byte*)nativePathManager + 0x88) : 0;
             if (admit) manualAdmission.CommonEntered = true;

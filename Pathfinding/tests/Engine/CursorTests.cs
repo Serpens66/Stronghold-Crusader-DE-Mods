@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.IO;
 using Iced.Intel;
+using APIShared.Pathfinding;
 
 namespace EngineHarness
 {
@@ -50,7 +51,6 @@ namespace EngineHarness
                 var adapter=new Assembler(64); EmitSelectionCallAdapter(adapter,instructions.ToArray(),0x123456789ABCDEF0,sites[site]);
                 using var buffer=new MemoryStream(); adapter.Assemble(new StreamCodeWriter(buffer),stub);
                 var emittedBytes=buffer.ToArray();
-                File.WriteAllBytes(Path.Combine(root,"_inspect","MoatMove",$"se26-selection-{sites[site]:X}.bin"),emittedBytes);
                 var outputDecoder=Decoder.Create(64,new ByteArrayCodeReader(emittedBytes)); outputDecoder.IP=stub;
                 var emittedInstructions=new List<Instruction>();
                 while(outputDecoder.IP<stub+(uint)emittedBytes.Length) { outputDecoder.Decode(out var i); Check(i.Code!=Code.INVALID,"selection adapter decode"); emittedInstructions.Add(i); }
@@ -307,6 +307,7 @@ namespace EngineHarness
                         "SE positive/nonzero result is unchanged, including full-width value");
                 }
                 Check(ObserveCursorTilePairFallbackSelection(IntPtr.Zero,0,0x8F325,1,-1)==0,"invalid selection does not gain access");
+                VerifyKeepMoveCursor(cursor, units);
             }
             finally
             {
@@ -315,6 +316,141 @@ namespace EngineHarness
                 cursorTargetX=cursorTargetY=null; pendingAttackCursorPair=null;
                 originalCursorTilePairReachability=savedPair;
                 NativeMemory.Free(coordinates); NativeMemory.Free(cursor);
+            }
+        }
+
+        private void VerifyKeepMoveCursor(GameCursorManager* cursor, GameUnit* units)
+        {
+            const int roof = 1018, doorway = 1017, start = 1010;
+            var buildings = GameBuildingManagerAPI.Instance;
+            var tiles = GameTileManagerAPI.Instance;
+            var players = GamePlayerManagerAPI.Instance;
+            GameBuilding keep = new GameBuilding { r_GlobalId = 100, r_AliveState = AliveState.IsAlive,
+                r_PlayerIdOwner = 2, r_BuildingType = eStructs.STRUCT_KEEP_TWO };
+            byte original = movementTargetAvailability[10 * 800 + 18];
+            ushort* originalLayer = tiles.Buildings;
+            ushort originalBuilding = nativeBuildingLayer[roof];
+            uint originalRoofFlags = tileFlags[roof];
+            bool originalFirstDigger = units[1].Digger, originalSecondDigger = units[2].Digger;
+            int currentType = units[1].r_UnitChimp;
+            buildings.Building = &keep;
+            tiles.Buildings = nativeBuildingLayer;
+            tiles.Buildings[roof] = 1;
+            tileFlags[roof] |= CursorSpecialStructureTileFlagMask;
+            players.KeepId = 1;
+            players.KeepDoor = new UnmanagedVector2<int> { X = 17, Y = 10 };
+            movementTargetAvailability[10 * 800 + 18] = 0;
+            cursor->r_HoverOverBuildingId = 1;
+            cursor->r_HoverOverBuildingTileId = roof;
+            cursor->r_MouseTileId = roof;
+            EngineInterface.Selection = new[] { 1, 0 };
+
+            void AimAtRoof()
+            {
+                cursor->r_MouseTileId2 = roof;
+                cursor->r_MouseTileX = 18;
+                cursor->r_MouseTileY = 10;
+                cursor->r_HoveringOverWall = 1;
+                *cursorTargetX = 18;
+            }
+
+            try
+            {
+                Check(IsKeepMoveSurface(roof) && !IsKeepMoveSurface(doorway),
+                    "the native structure layer distinguishes the actual elevated Keep from unrelated ground");
+                for (int repeat = 0; repeat < 2; repeat++)
+                {
+                    AimAtRoof();
+                    Check(ObserveCursorTilePairFallbackSelection((IntPtr)nativeUnitManager, 0, 0x8F325, 1, 1) == 1 &&
+                        pendingAttackCursorPair?.TargetTileId == doorway && cursor->r_MouseTileId2 == roof,
+                        "Keep hover arms the reachable doorway and retains the native clicked tile before the pair call");
+                    Check(AllowAttackCursorTilePairThroughCompletedMoat(nativePathManager, roof, start, 1) == 1 &&
+                        cursor->r_MouseTileId2 == doorway && cursor->r_MouseTileX == 17 && cursor->r_MouseTileY == 10 &&
+                        cursor->r_HoveringOverWall == 0 && cursor->r_HoverOverBuildingId == 1 && cursor->r_MouseTileId == roof,
+                        "the matched pair publishes doorway command coordinates while retaining the original Keep hover");
+                }
+
+                AimAtRoof();
+                units[1].Digger = false;
+                Check(!TryPrepareKeepMoveCursor((IntPtr)nativeUnitManager, 1, out _),
+                    "the same Keep doorway is unavailable to a group that cannot cross its friendly moat");
+                units[2].Digger = true;
+                EngineInterface.Selection = new[] { 1, 0, 2, 0 };
+                Check(TryPrepareKeepMoveCursor((IntPtr)nativeUnitManager, 1, out var wetWitness) &&
+                    wetWitness.UnitId == 2 && wetWitness.TargetTileId == doorway,
+                    "a selected second unit can witness the wet Keep doorway independently of the representative");
+
+                const int wall = 1015;
+                uint originalWallFlags = tileFlags[wall];
+                byte originalWallHeight = nativeHeightLayer[wall], originalWallMask = nativeMovementMasks[wall];
+                try
+                {
+                    // This fixture has a single corridor. A high wall without exits
+                    // between the moat and door removes its only wet approach.
+                    tileFlags[wall] |= (uint)TilePropertyFlag.IsWall;
+                    nativeHeightLayer[wall] = 100;
+                    nativeMovementMasks[wall] = 0;
+                    TileChanged(wall);
+                    Check(!TryPrepareKeepMoveCursor((IntPtr)nativeUnitManager, 1, out _),
+                        "moat eligibility cannot witness a Keep approach through an inaccessible wall");
+                }
+                finally
+                {
+                    tileFlags[wall] = originalWallFlags;
+                    nativeHeightLayer[wall] = originalWallHeight;
+                    nativeMovementMasks[wall] = originalWallMask;
+                    TileChanged(wall);
+                }
+                units[1].Digger = originalFirstDigger;
+                units[2].Digger = originalSecondDigger;
+                EngineInterface.Selection = new[] { 1, 0 };
+
+                AimAtRoof();
+                Check(ObserveCursorTilePairFallbackSelection((IntPtr)nativeUnitManager, 0, 0x8F325, 1, 1) == 1,
+                    "the Keep door was qualified before identity replacement");
+                keep.r_GlobalId++;
+                Check(AllowAttackCursorTilePairThroughCompletedMoat(nativePathManager, roof, start, 1) == 7 &&
+                    cursor->r_MouseTileId2 == roof, "a reused Keep ID cannot publish the old movement target");
+
+                AimAtRoof();
+                Check(ObserveCursorTilePairFallbackSelection((IntPtr)nativeUnitManager, 0, 0x8F325, 0, 1) == 0 &&
+                    pendingAttackCursorPair == null, "native Keep target veto keeps the movement witness unarmed");
+                units[1].r_UnitChimp = eChimps.CHIMP_TYPE_LORD;
+                Check(!TryPrepareKeepMoveCursor((IntPtr)nativeUnitManager, 1, out _),
+                    "Keep movement fallback preserves the native Lord interaction");
+                units[1].r_UnitChimp = currentType;
+
+                Check(RouteTileRules.TryRegister("tests.pathfinding", "keep-cursor-forbidden-door", out var rules, out _),
+                    "register forbidden Keep doorway");
+                try
+                {
+                    rules.Set(17, 10, RouteTileEffect.Forbidden, players: 1U << 1);
+                    Check(!TryPrepareKeepMoveCursor((IntPtr)nativeUnitManager, 1, out _),
+                        "the Keep doorway cannot bypass a forbidden movement destination");
+                    rules.Clear(17, 10);
+                    rules.Set(18, 10, RouteTileEffect.Forbidden, players: 1U << 1);
+                    AimAtRoof();
+                    Check(ObserveCursorTilePairFallbackSelection((IntPtr)nativeUnitManager, 1, 0x8F325, 1, 1) ==
+                        ForbiddenGroundCursorResult && pendingAttackCursorPair == null && cursor->r_MouseTileId2 == roof,
+                        "a positive native selection cannot evade a forbidden hovered Keep target through its doorway");
+                }
+                finally { rules.ClearAll(); }
+            }
+            finally
+            {
+                movementTargetAvailability[10 * 800 + 18] = original;
+                tiles.Buildings[roof] = originalBuilding;
+                tileFlags[roof] = originalRoofFlags;
+                tiles.Buildings = originalLayer;
+                buildings.Building = null;
+                players.KeepId = 0;
+                players.KeepDoor = default;
+                units[1].r_UnitChimp = currentType;
+                units[1].Digger = originalFirstDigger;
+                units[2].Digger = originalSecondDigger;
+                EngineInterface.Selection = new[] { 1, 0 };
+                *cursorTargetX = 17;
+                *cursor = default;
             }
         }
 
@@ -500,6 +636,22 @@ namespace EngineHarness
             originalBuildingCursorReachability=(manager,id,unit)=>AllowAttackCursorTilePairThroughCompletedMoat(nativePathManager,1010,1017,0);
             Check(CallBuildingCursorWithRegions(IntPtr.Zero,1,1)==1 && nativePairs==2 && activeBuildingCursorConnectivity==null,
                 "native building candidate uses reversed pair and restores scope");
+            bool originalDigger = first->Digger;
+            bool originalManualCommands = manualCommandsEnabled;
+            try
+            {
+                // This fake B70C0 calls E2CA0 directly. Enable the manual building adapter
+                // so a non-digger uses that bound pair, as in the actual mixed command path.
+                manualCommandsEnabled = true;
+                first->Digger = false;
+                Check(CallBuildingCursorWithRegions(IntPtr.Zero,1,1)==0 && nativePairs==2,
+                    "a friendly moat crossing alone cannot qualify a non-digger's building attack cursor");
+            }
+            finally
+            {
+                first->Digger = originalDigger;
+                manualCommandsEnabled = originalManualCommands;
+            }
             // Invalid IDs must not reach either API, including inside an outer scope.
             var cursorOriginal = originalBuildingCursorReachability;
             var outerCursor = new BuildingCursorConnectivityScope { UnitId=1, BuildingId=1, UnitGlobalId=first->r_GlobalId, BuildingGlobalId=42 };

@@ -329,6 +329,124 @@ namespace Pathfinding.UnitCommands
             buildingType == eStructs.STRUCT_STAIRS ||
             buildingType == eStructs.STRUCT_WAS_WALL;
 
+        private bool TryPrepareKeepMoveCursor(IntPtr selectionState, int nativeRepresentative,
+            out AttackCursorPairScope witness)
+        {
+            witness = null;
+            if (!ExtensionsEnabled || selectionState != (IntPtr)nativeUnitManager || nativeRepresentative <= 0 ||
+                manualGroundCommandMode?.Read() != APIShared.Internal.GroundMovePreviewEligibility.OrdinaryMoveCommandMode)
+                return false;
+
+            var players = GamePlayerManagerAPI.Instance;
+            GameCursorManager* cursor = players.GetCursorManager().Pointer;
+            if (cursor == null || cursor->r_HoverOverBuildingId == 0 ||
+                cursor->r_HoverOverUnitId != 0 ||
+                !APIShared.UnitAccess.TryGetById(nativeRepresentative, out GameUnit* unit, out _) ||
+                !APIShared.UnitAccess.IsReallyAlive(unit))
+                return false;
+
+            int requestedTile = unchecked((int)cursor->r_MouseTileId2);
+            int keepId = unchecked((int)cursor->r_HoverOverBuildingId);
+            int player = unit->r_ControllableForPlayerId;
+            if (!TryReadKeepMoveTarget(cursor, requestedTile, keepId, out GameBuilding* keep) ||
+                !TryCaptureSelectedGroup(player, out int[] ids, out string token))
+                return false;
+            foreach (int id in ids)
+                if (APIShared.UnitAccess.TryGetById(id, out GameUnit* selected, out _) &&
+                    APIShared.UnitAccess.IsReallyAlive(selected) && selected->r_ControllableForPlayerId == player &&
+                    selected->r_UnitChimp == eChimps.CHIMP_TYPE_LORD)
+                    return false; // Vanilla's Lord/Keep interaction follows the route check.
+
+            // A Keep sprite reaches Vanilla's movement branch. Prefer the actual clicked
+            // surface, then the native doorway of this exact Keep for an unreachable roof.
+            int owner = keep->r_PlayerIdOwner;
+            if (!TryQualifyKeepMoveEndpoint(nativeRepresentative, unit, keep, keepId, requestedTile, ids, token, out witness))
+            {
+                if (!players.IsPlayerIdValid(owner) || players.GetPlayerKeepId(owner) != keepId)
+                    return false;
+                var tiles = GameTileManagerAPI.Instance;
+                var door = players.GetPlayerKeepDoorPosition(owner);
+                if (!tiles.IsTileInsideMapBounds(door.X, door.Y))
+                    return false;
+                int doorTile = tiles.GetTileId(door.X, door.Y);
+                if (doorTile == requestedTile ||
+                    !TryQualifyKeepMoveEndpoint(nativeRepresentative, unit, keep, keepId, doorTile, ids, token, out witness))
+                    return false;
+            }
+            witness.KeepMove = true;
+            witness.CursorPairTargetTileId = requestedTile;
+            witness.QualifiedTick = CaptureCurrentGameTick();
+            witness.QualifiedPlacementRevision = placementRevision;
+            witness.HasCompletedGroupWitness = true;
+            return true;
+        }
+
+        private bool TryQualifyKeepMoveEndpoint(int unitId, GameUnit* unit, GameBuilding* keep,
+            int keepId, int tile, int[] ids, string token, out AttackCursorPairScope witness)
+        {
+            witness = null;
+            if (!IsWalkableBuildingApproachEndpoint(tile)) return false;
+            var point = GameTileManagerAPI.Instance.GetTileVectorFromId(tile);
+            int player = unit->r_ControllableForPlayerId;
+            if (IsForbiddenMoveDestination(player, point.X, point.Y)) return false;
+            var candidate = new AttackCursorPairScope(mapEpoch, unitId, player,
+                unit->r_CurrentTilePositionX, unit->r_CurrentTilePositionY,
+                unchecked((int)unit->r_CurrentPositionTileId), point.X, point.Y, tile,
+                CursorPairFallbackKind.DirectTile, keepId, keep->r_GlobalId, keep->r_PlayerIdOwner,
+                keep->r_BuildingType);
+            candidate.OrdinaryGroundMove = (tileFlags[tile] & CursorSpecialStructureTileFlagMask) == 0;
+            if (!TryQualifyCapturedGroupCursorRoute(candidate, ids, token, out witness, out CursorGroupRouteSummary group) ||
+                !group.AllowFallback || witness == null)
+                return false;
+            return true;
+        }
+
+        private bool TryReadKeepMoveTarget(GameCursorManager* cursor, int rawTile, int keepId,
+            out GameBuilding* keep)
+        {
+            keep = null;
+            if (cursor == null || keepId <= 0 || cursor->r_HoverOverBuildingId != (uint)keepId ||
+                !IsValidTileId(rawTile) || !TryReadLivingKeep(keepId, out keep))
+                return false;
+            var tiles = GameTileManagerAPI.Instance;
+            int hoverTile = unchecked((int)cursor->r_HoverOverBuildingTileId);
+            // Vanilla can mark the Keep roof itself as a climb surface. A separate
+            // wall in front of the sprite keeps its own target and feedback.
+            return tiles.GetTileBuildingId(rawTile) == keepId ||
+                (cursor->r_HoveringOverWall == 0 && IsValidTileId(hoverTile) &&
+                 tiles.GetTileBuildingId(hoverTile) == keepId);
+        }
+
+        private bool TryReadLivingKeep(int id, out GameBuilding* keep) =>
+            APIShared.BuildingAccess.TryGetById(id, out keep, out _) && keep != null &&
+            keep->r_AliveState == AliveState.IsAlive && keep->r_GlobalId != 0 &&
+            keep->r_BuildingType >= eStructs.STRUCT_KEEP_ONE && keep->r_BuildingType <= eStructs.STRUCT_KEEP_FIVE;
+
+        private bool IsKeepMoveSurface(int tile) =>
+            IsValidTileId(tile) && (tileFlags[tile] & CursorSpecialStructureTileFlagMask) != 0 &&
+            TryReadLivingKeep(nativeBuildingLayer[tile], out _);
+
+        private bool TryPublishKeepMoveCursor(AttackCursorPairScope witness, int requestedTile)
+        {
+            GameCursorManager* cursor = GamePlayerManagerAPI.Instance.GetCursorManager().Pointer;
+            if (witness.CursorPairTargetTileId != requestedTile ||
+                !TryReadKeepMoveTarget(cursor, requestedTile, witness.BuildingId, out GameBuilding* keep) ||
+                keep->r_GlobalId != witness.BuildingGlobalId || keep->r_PlayerIdOwner != witness.BuildingOwnerId ||
+                cursor->r_MouseTileId2 != (uint)requestedTile)
+                return false;
+            if (witness.TargetTileId != requestedTile)
+            {
+                // 8F350 resumes in 8C5F0. Its movement and waypoint stagers both
+                // serialize these coordinates; the separate raw sprite hit stays intact.
+                cursor->r_MouseTileId2 = (uint)witness.TargetTileId;
+                cursor->r_MouseTileX = (uint)witness.TargetX;
+                cursor->r_MouseTileY = (uint)witness.TargetY;
+                if ((tileFlags[witness.TargetTileId] & (uint)TilePropertyFlag.IsWall) == 0)
+                    cursor->r_HoveringOverWall = 0;
+            }
+            return true;
+        }
+
         internal bool TryValidateHostileBuildingTarget(
             int buildingId,
             uint buildingGlobalId,

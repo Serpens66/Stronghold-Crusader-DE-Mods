@@ -33,7 +33,10 @@ namespace Pathfinding.Engine
         {
             group = default; group.SelectionSignature = token;
             EnsureCursorTopology(template.PlayerId, false);
-            cursorSources.Clear(); cursorSourceCounts.Clear();
+            cursorSources.Clear();
+            bool directMove = template.FallbackKind == CursorPairFallbackKind.DirectTile;
+            Span<byte> moveSurfaceByType = stackalloc byte[(int)eChimps.CHIMP_NUM_TYPES];
+            moveSurfaceByType.Clear();
             foreach (int id in ids)
             {
                 if (!APIShared.UnitAccess.TryGetById(id, out GameUnit* unit, out _) || unit == null ||
@@ -42,30 +45,54 @@ namespace Pathfinding.Engine
                 bool canDig = runtime.CanDigMoat(unit);
                 if (canDig) group.DiggerUnits++;
                 int x = unit->r_CurrentTilePositionX, y = unit->r_CurrentTilePositionY;
+                RouteSurfaceClass surface = RouteSurfaceClass.Any;
+                if (directMove)
+                {
+                    if (!CanWitnessGroundMove(unit)) continue;
+                    GetNativeMovementStart(unit, out x, out y);
+                    int type = (int)unit->r_UnitChimp;
+                    if ((uint)type >= moveSurfaceByType.Length) continue;
+                    if (moveSurfaceByType[type] == 0)
+                        moveSurfaceByType[type] = (byte)((int)runtime.ResolveMovementSurface(unit) + 1);
+                    surface = (RouteSurfaceClass)(moveSurfaceByType[type] - 1);
+                }
                 if ((uint)x >= MapWidth || (uint)y >= MapWidth) continue;
-                int tile = GameTileManagerAPI.Instance.GetTileId(x, y), node = runtime.CursorNode(template.PlayerId, tile);
+                int tile = GameTileManagerAPI.Instance.GetTileId(x, y);
+                // Only unrestricted terrain members can share a component proof. Surface
+                // filters can disconnect two starts within the same native component.
+                int node = surface == RouteSurfaceClass.Any ? runtime.CursorNode(template.PlayerId, tile) : tile;
                 if (node < 0) continue;
-                int key = node * 2 + (canDig ? 1 : 0);
-                if (cursorSources.ContainsKey(key)) { cursorSourceCounts[key]++; continue; }
-                cursorSources.Add(key, new SelectedCursorUnitSnapshot(id, x, y, tile, canDig));
-                cursorSourceCounts[key] = 1;
+                var key = (node, canDig, surface);
+                if (cursorSources.TryGetValue(key, out var previous))
+                    cursorSources[key] = (previous.Unit, previous.Count + 1);
+                else
+                    cursorSources.Add(key, (new SelectedCursorUnitSnapshot(id, x, y, tile, canDig), 1));
             }
             AttackCursorPairScope probe = null;
             foreach (var entry in cursorSources)
             {
-                var member = entry.Value;
+                var member = entry.Value.Unit;
                 if (probe == null) probe = CreateCursorScopeForSnapshot(template, member);
                 else probe.SetSource(member);
-                if (!TryQualifyCursorScope(probe, out RouteProbeSummary summary)) continue;
-                if (!member.CanDig && !summary.ReachedWithoutMoat) continue;
+                RouteProbeSummary summary = default;
+                bool reached = entry.Key.Surface == RouteSurfaceClass.Any
+                    ? TryQualifyCursorScope(probe, out summary)
+                    : runtime.IsMovementSurfaceAllowed(entry.Key.Surface, probe.TargetTileId) &&
+                      (uint)probe.TargetX < MapWidth && (uint)probe.TargetY < MapWidth &&
+                      runtime.movementTargetAvailability[probe.TargetY * MapWidth + probe.TargetX] != 0 &&
+                      (runtime.tileFlags[probe.TargetTileId] & MovementBlockedLowTileFlagMask) == 0 &&
+                      TryProbeFastCursorRoute(probe.PlayerId, probe.StartTileId, probe.TargetTileId, entry.Key.Surface, out summary);
+                if (!reached || (!member.CanDig && !summary.ReachedWithoutMoat)) continue;
                 group.ObservedRoute.MergeObservations(summary);
-                group.LegallyReachableUnits += cursorSourceCounts[entry.Key];
-                if (summary.ReachedWithMoat && !summary.ReachedWithoutMoat) group.FriendlyMoatSeparatedUnits += cursorSourceCounts[entry.Key];
+                group.LegallyReachableUnits += entry.Value.Count;
+                if (summary.ReachedWithMoat && !summary.ReachedWithoutMoat) group.FriendlyMoatSeparatedUnits += entry.Value.Count;
                 if (boundScope != null) continue;
                 boundScope = CreateCursorScopeForSnapshot(template, member);
                 group.RepresentativeUnitId = member.UnitId; group.RepresentativeStartX = member.StartX;
                 group.RepresentativeStartY = member.StartY; group.RepresentativeStartTileId = member.StartTileId;
                 group.RepresentativeCanDig = member.CanDig;
+                // Move preview needs a single legal member. Execution still admits members independently.
+                if (directMove) break;
             }
             group.AllowFallback = boundScope != null;
             if (boundScope != null) { boundScope.GroupCursorAuthorized = true; boundScope.GroupSelectionSignature = token; }
