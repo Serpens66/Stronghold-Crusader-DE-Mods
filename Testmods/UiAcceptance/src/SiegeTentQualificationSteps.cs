@@ -419,17 +419,31 @@ namespace UiAcceptance
                 int away = -Math.Sign(alongX ? towardsX : towardsY);
                 int scale = BuildingScales.GetScale(mapper);
                 Runner.Require(scale == 3, "the reference mapper must use the reviewed three-by-three footprint");
-                int eligible = 0;
-                foreach (int distance in new[] { 7, 6, 8, 5 })
-                foreach (int lateral in new[] { 0, -1, 1, -2, 2 })
+                // Five tiles separate the reference's 3×3 from the 5×5 around every tested footprint tile.
+                // Eight is the Fixes reference radius. Keep the principal-axis positions first within each ring.
+                var offsets = from distance in new[] { 7, 6, 8, 5 }
+                              let axisX = alongX ? away * distance : 0
+                              let axisY = alongX ? 0 : away * distance
+                              from offset in
+                                  (from x in Enumerable.Range(-distance, 2 * distance + 1)
+                                   from y in Enumerable.Range(-distance, 2 * distance + 1)
+                                   where Math.Max(Math.Abs(x), Math.Abs(y)) == distance
+                                   orderby Math.Abs(x - axisX) + Math.Abs(y - axisY), x, y
+                                   select (X: x, Y: y))
+                              select offset;
+                int examined = 0, directionEligible = 0, footprintFree = 0, nativeRejected = 0, unconfirmed = 0;
+                string Counts() => $"examined={examined} directionEligible={directionEligible} footprintFree={footprintFree} " +
+                    $"nativeRejected={nativeRejected} unconfirmed={unconfirmed}";
+                foreach (var offset in offsets)
                 {
-                    int x = point.X + (alongX ? away * distance : lateral);
-                    int y = point.Y + (alongX ? lateral : away * distance);
+                    ++examined;
+                    int x = point.X + offset.X, y = point.Y + offset.Y;
                     int dx = targetX - x, dy = targetY - y;
                     int max = Math.Max(Math.Abs(dx), Math.Abs(dy));
-                    if (max < 4 || (point.X - x) * dx + (point.Y - y) * dy <= max || !ReferenceFootprintFree(tiles, x, y))
-                        continue;
-                    ++eligible;
+                    if (max < 4 || (point.X - x) * dx + (point.Y - y) * dy <= max) continue;
+                    ++directionEligible;
+                    if (!ReferenceFootprintFree(tiles, x, y)) continue;
+                    ++footprintFree;
                     int originX = x - 1, originY = y - 1;
                     int reportedId = 0;
                     placingReference = true;
@@ -445,18 +459,27 @@ namespace UiAcceptance
                     }
                     finally { placingReference = false; }
                     int occupied = tiles.GetTileBuildingId(tiles.GetTileId(x, y));
+                    if (occupied == 0 && reportedId == 0)
+                    {
+                        ++nativeRejected;
+                        continue;
+                    }
                     if (reportedId == 0) reportedId = occupied;
                     if (occupied != reportedId || !BuildingAccess.TryGetById(reportedId, out var tent, out _) ||
                         tent->r_PlayerIdOwner != attacker || tent->r_BuildingType != eStructs.STRUCT_SIEGE_TENT_CATAPULT ||
-                        tent->r_TilePositionXBegin != originX || tent->r_TilePositionYBegin != originY || tent->r_GlobalId == 0) continue;
+                        tent->r_TilePositionXBegin != originX || tent->r_TilePositionYBegin != originY || tent->r_GlobalId == 0)
+                    {
+                        ++unconfirmed;
+                        continue;
+                    }
                     referenceId = reportedId;
                     referenceGlobal = tent->r_GlobalId;
                     AcceptLog.Info($"SIEGE_TENT_REFERENCE tick={tick} saladin={attacker} id={referenceId}/{referenceGlobal} " +
-                        $"origin={originX},{originY} center={x},{y} enemy={enemy}@{targetX},{targetY} forward={point.X},{point.Y}");
+                        $"origin={originX},{originY} center={x},{y} enemy={enemy}@{targetX},{targetY} forward={point.X},{point.Y} {Counts()}");
                     return;
                 }
                 AcceptLog.Info($"SIEGE_TENT_REFERENCE_UNAVAILABLE tick={tick} enemy={enemy}@{targetX},{targetY} " +
-                    $"forward={point.X},{point.Y} eligible={eligible} reason=no-confirmed-placement");
+                    $"forward={point.X},{point.Y} {Counts()} reason=no-confirmed-placement");
             }
 
             private static bool ReferenceFootprintFree(GameTileManagerAPI tiles, int x, int y)
