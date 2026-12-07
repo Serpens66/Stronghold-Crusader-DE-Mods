@@ -1,0 +1,40 @@
+{
+  "enabled": true,
+  "quitWhenDone": true,
+  "series": "MP-gatehouse-automation",
+  "role": "host",
+  "relay": [
+    {"from": "client", "step": "gate-observed", "checkpoint": "client-gate-observed"},
+    {"from": "client", "step": "automatic-native", "checkpoint": "client-automatic-seen"},
+    {"from": "client", "step": "manual-native", "checkpoint": "client-manual-seen"},
+    {"from": "client", "step": "restored-native", "checkpoint": "client-restored-seen"}
+  ],
+  "steps": [
+    {"id": "menu", "do": "WaitMainMenu", "timeoutMs": 180000, "stopOnFail": true},
+    {"id": "extra-features", "do": "ExpectPlugin", "args": ["ExtraFeatures_Serp"], "stopOnFail": true},
+    {"id": "arm-gate", "do": "Gate.ArmPaired", "args": ["240"], "timeoutMs": 20000, "stopOnFail": true},
+    {"id": "host", "do": "Mp.Host", "args": ["DoHostDefault", "private"], "timeoutMs": 70000, "stopOnFail": true},
+    {"id": "map", "do": "Lobby.SelectMap", "args": ["4spielerkarte.map"], "stopOnFail": true},
+    {"id": "members", "do": "Mp.WaitMembers", "args": ["2"], "timeoutMs": 300000, "stopOnFail": true},
+    {"id": "ready", "do": "Mp.Ready", "args": ["after-peers"], "timeoutMs": 180000, "stopOnFail": true, "allowErrors": true},
+    {"id": "play", "do": "Lobby.Play", "timeoutMs": 240000, "stopOnFail": true},
+    {"id": "real-mp", "do": "Mp.ExpectRealMultiplayer", "stopOnFail": true},
+    {"id": "settle", "do": "WaitTicks", "args": ["120"], "timeoutMs": 60000, "stopOnFail": true},
+    {"id": "own-gate", "do": "Gate.ObservePaired", "timeoutMs": 25000, "stopOnFail": true},
+    {"id": "client-gate-observed", "do": "Paired.WaitCheckpoint", "args": ["client-gate-observed"], "timeoutMs": 45000, "stopOnFail": true},
+    {"id": "open-gate", "do": "Gate.Click", "args": ["paired"], "timeoutMs": 20000, "stopOnFail": true},
+    {"id": "button", "do": "Gate.ExpectButton", "args": ["paired"], "timeoutMs": 20000, "stopOnFail": true},
+    {"id": "automatic-ui", "do": "Gate.ExpectManual", "args": ["false"], "timeoutMs": 15000, "stopOnFail": true},
+    {"id": "automatic-native", "do": "Gate.ExpectPairedManual", "args": ["false"], "timeoutMs": 15000, "stopOnFail": true},
+    {"id": "client-automatic-seen", "do": "Paired.WaitCheckpoint", "args": ["client-automatic-seen"], "timeoutMs": 60000, "stopOnFail": true},
+    {"id": "set-manual", "do": "NoesisClick", "args": ["ExtraFeaturesGatehouseAutomationButton"], "timeoutMs": 15000, "stopOnFail": true},
+    {"id": "manual-ui", "do": "Gate.ExpectManual", "args": ["true"], "timeoutMs": 15000, "stopOnFail": true},
+    {"id": "manual-native", "do": "Gate.ExpectPairedManual", "args": ["true"], "timeoutMs": 15000, "stopOnFail": true},
+    {"id": "client-manual-seen", "do": "Paired.WaitCheckpoint", "args": ["client-manual-seen"], "timeoutMs": 60000, "stopOnFail": true},
+    {"id": "restore-automatic", "do": "NoesisClick", "args": ["ExtraFeaturesGatehouseAutomationButton"], "timeoutMs": 15000, "stopOnFail": true},
+    {"id": "restored-ui", "do": "Gate.ExpectManual", "args": ["false"], "timeoutMs": 15000, "stopOnFail": true},
+    {"id": "restored-native", "do": "Gate.ExpectPairedManual", "args": ["false"], "timeoutMs": 15000, "stopOnFail": true},
+    {"id": "client-restored-seen", "do": "Paired.WaitCheckpoint", "args": ["client-restored-seen"], "timeoutMs": 60000, "stopOnFail": true},
+    {"id": "leave", "do": "QuitToMenu", "timeoutMs": 50000, "stopOnFail": true}
+  ]
+}

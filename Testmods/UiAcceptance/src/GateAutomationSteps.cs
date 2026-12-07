@@ -11,7 +11,7 @@ namespace UiAcceptance
     // ExtraFeatures' "operate automatically" switch, an APIShared building panel section: on the local player's own gate
     // (Vanilla's selection, the local path) and on Spectator's test gate panel (an APIShared presenter whose clicks run as
     // building actions). ExtraFeatures is observed only through its button and the button's view model.
-    internal static unsafe class GateAutomationSteps
+    internal static unsafe partial class GateAutomationSteps
     {
         private const string ButtonName = "ExtraFeaturesGatehouseAutomationButton";
         // The former HUD_Buildings patch: Margin 0,100,600,0, right/top, 57x57 inside Vanilla's 800x170 gate panel.
@@ -26,6 +26,7 @@ namespace UiAcceptance
             Runner.Register("Gate.ExpectButton", ExpectButton);
             Runner.Register("Gate.ExpectNoButton", ExpectNoButton);
             Runner.Register("Gate.ExpectManual", ExpectManual);
+            RegisterPaired();
         }
 
         // args: label, owner ("local", "ai" for the first other player with a keep, or a player ID), mapper, struct, radius.

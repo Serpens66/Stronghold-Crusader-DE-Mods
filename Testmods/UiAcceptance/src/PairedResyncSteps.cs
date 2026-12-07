@@ -32,6 +32,7 @@ namespace UiAcceptance
             Runner.Register("Paired.RestartCount", RestartCount);
             Runner.Register("Paired.ExpectMarket", ExpectMarket);
             RegisterMoat();
+            RegisterConstruction();
         }
 
         private static IEnumerable<Wait> HostSettings(Step step)

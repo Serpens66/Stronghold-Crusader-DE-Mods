@@ -15,11 +15,15 @@ namespace UiAcceptance
     internal static class AutoSendDeliverySteps
     {
         private const int DeliveryAmount = 3;
-        private const eGoods TransferGood = eGoods.STORED_STONE_BLOCKS;
+        private const int StableStockTicks = 80;
+        private const eGoods TransferGood = eGoods.STORED_WOOD_PLANKS;
         private static int sender, recipient, sourceBefore, targetBefore;
         private static long revisionBefore;
-        private static bool baselineRegistered;
+        private static bool observersRegistered;
         private static BaselineCapture pendingBaseline;
+        private static long deliverySession;
+        private static AllyTransferResult deliveryReceipt;
+        private static int deliveryCalls;
 
         internal static void Register()
         {
@@ -73,11 +77,13 @@ namespace UiAcceptance
                 "the two configured AutoSend slots must be real peers in the mission");
             var runtime = new RuntimeAccess();
             yield return new Until("AutoSend received both ready epochs", () => runtime.Ready);
-            if (!baselineRegistered)
+            if (!observersRegistered)
             {
                 Runner.Require(SimulationTickEvents.TryRegister(UiAcceptancePlugin.Guid, "autosend-baseline", CaptureBaseline,
                     out string reason), reason);
-                baselineRegistered = true;
+                Runner.Require(AllyTransferEvents.TryRegister(UiAcceptancePlugin.Guid, "autosend-delivery", null, ObserveDelivery,
+                    out reason), reason);
+                observersRegistered = true;
             }
             var capture = new BaselineCapture(mission.SessionId, sender, recipient);
             Volatile.Write(ref pendingBaseline, capture);
@@ -87,32 +93,54 @@ namespace UiAcceptance
             targetBefore = capture.RecipientStock;
             revisionBefore = runtime.Revision;
             Runner.Require(sourceBefore >= DeliveryAmount && targetBefore >= 0 && revisionBefore == 0,
-                "stone gift requires starting stock and a clean rule state");
+                $"AutoSend requires starting stock and a clean rule state: good={TransferGood} " +
+                $"sender={sender}:{sourceBefore} recipient={recipient}:{targetBefore} revision={revisionBefore}");
+            Volatile.Write(ref deliveryCalls, 0);
+            Volatile.Write(ref deliveryReceipt, null);
+            Interlocked.Exchange(ref deliverySession, mission.SessionId);
             AcceptLog.Info($"PAIRED_AUTOSEND_BASELINE sender={sender}:{sourceBefore} recipient={recipient}:{targetBefore} good={TransferGood}");
         }
 
         private static void CaptureBaseline(int tick)
         {
-            var capture = Interlocked.Exchange(ref pendingBaseline, null);
+            var capture = Volatile.Read(ref pendingBaseline);
             if (capture == null) return;
             try
             {
                 if (UiAcceptancePlugin.LastContext?.SessionId != capture.Session)
                     capture.Failure = "AutoSend baseline mission changed";
-                else if (!GamePlayerManagerAPI.Instance.IsPlayerAlliedTo(capture.Sender, capture.Recipient))
-                    capture.Failure = "the two players are not allies";
-                else if (!AllyTransfers.TryGetCapacity(capture.Recipient, TransferGood, out var capacity, out string reason))
-                    capture.Failure = "stockpile capacity query failed: " + reason;
-                else if (capacity.FreeAmount < DeliveryAmount)
-                    capture.Failure = "the receiving stockpile needs at least three free stone places";
                 else
                 {
-                    capture.SenderStock = Stock(capture.Sender);
-                    capture.RecipientStock = capacity.AmountStored;
+                    int source = Stock(capture.Sender), target = Stock(capture.Recipient);
+                    // Starting stock may arrive in batches after mission start.
+                    if (source != capture.SenderStock || target != capture.RecipientStock)
+                    {
+                        capture.SenderStock = source;
+                        capture.RecipientStock = target;
+                        capture.UnchangedTicks = 0;
+                    }
+                    if (++capture.UnchangedTicks < StableStockTicks) return;
+                    if (!GamePlayerManagerAPI.Instance.IsPlayerAlliedTo(capture.Sender, capture.Recipient))
+                        capture.Failure = "the two players are not allies";
+                    else if (!AllyTransfers.TryGetCapacity(capture.Recipient, TransferGood, out var capacity, out string reason))
+                        capture.Failure = "stockpile capacity query failed: " + reason;
+                    else if (capacity.FreeAmount < DeliveryAmount || capacity.AmountStored != target)
+                        capture.Failure = $"the receiving stockpile has {capacity.FreeAmount} free places and {capacity.AmountStored} stored, expected {target} stored";
                 }
             }
             catch (Exception error) { capture.Failure = error.Message; }
-            finally { Volatile.Write(ref capture.Complete, true); }
+            Interlocked.CompareExchange(ref pendingBaseline, null, capture);
+            Volatile.Write(ref capture.Complete, true);
+        }
+
+        private static void ObserveDelivery(AllyTransferPostEventArgs args)
+        {
+            long session = Interlocked.Read(ref deliverySession);
+            var receipt = args.Result;
+            if (session == 0 || UiAcceptancePlugin.LastContext?.SessionId != session ||
+                receipt.SenderPlayerId != sender || receipt.RecipientPlayerId != recipient || receipt.Good != TransferGood) return;
+            Volatile.Write(ref deliveryReceipt, receipt);
+            Interlocked.Increment(ref deliveryCalls);
         }
 
         private static IEnumerable<Wait> Deliver(Step step)
@@ -128,14 +156,23 @@ namespace UiAcceptance
                 runtime.Edit("Enabled", 0, true);
             }
 
-            yield return new Until("the rule moved exactly three stone on this peer", () =>
+            yield return new Until($"the rule moved {DeliveryAmount} units of {TransferGood} on this peer", () =>
             {
                 lock (runtime.Gate)
                     return runtime.Revision == revisionBefore + 3 && Stock(sender) == sourceBefore - DeliveryAmount &&
-                        Stock(recipient) == targetBefore + DeliveryAmount;
+                        Stock(recipient) == targetBefore + DeliveryAmount && Volatile.Read(ref deliveryCalls) > 0;
             });
+            int observationTick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+            yield return new Until("another rule interval without a second delivery", () =>
+                Volatile.Read(ref UiAcceptancePlugin.Ticks) - observationTick >= 60);
+            int calls = Volatile.Read(ref deliveryCalls);
+            var receipt = Volatile.Read(ref deliveryReceipt);
+            Interlocked.Exchange(ref deliverySession, 0);
+            Runner.Require(calls == 1 && receipt.OriginalWasCalled && receipt.Status == AllyTransferStatus.Completed &&
+                receipt.SenderDebit == DeliveryAmount && receipt.RecipientCredit == DeliveryAmount,
+                $"expected one balanced native gift, saw {calls} calls and {receipt.Status}, debit={receipt.SenderDebit}, credit={receipt.RecipientCredit}");
             AcceptLog.Info($"PAIRED_AUTOSEND_DELIVERY local={mission.LocalPlayerId} sender={sender}:{sourceBefore - DeliveryAmount} " +
-                $"recipient={recipient}:{targetBefore + DeliveryAmount} good={TransferGood} amount={DeliveryAmount} revision={revisionBefore + 3}");
+                $"recipient={recipient}:{targetBefore + DeliveryAmount} good={TransferGood} amount={DeliveryAmount} revision={revisionBefore + 3} nativeCalls={calls}");
         }
 
         private static int Stock(int player) => GamePlayerManagerAPI.Instance.GetGoodAmount(player, TransferGood);
@@ -146,7 +183,7 @@ namespace UiAcceptance
             internal readonly int Sender, Recipient;
             internal bool Complete;
             internal string Failure;
-            internal int SenderStock, RecipientStock;
+            internal int SenderStock = -1, RecipientStock = -1, UnchangedTicks;
 
             internal BaselineCapture(long session, int sender, int recipient)
             {

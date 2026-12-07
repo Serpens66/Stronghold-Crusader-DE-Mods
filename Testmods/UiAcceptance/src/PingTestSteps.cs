@@ -156,12 +156,36 @@ namespace UiAcceptance
                         $"screen={pixel.ToString("F2")}/{Screen.width}x{Screen.height} " +
                         $"radarLoaded={main.RadarLoaded} radarImageVisible={hud?.RefRadarMapImage?.IsVisible} radarMovieOpacity={hud?.RefRadarME?.Opacity} " +
                         $"world={worldVisible}[{DescribePulse(world)}] radar={radarVisible}[{DescribePulse(radar)}]");
+                    if (!radarVisible) AcceptLog.Info($"PING_TEST_RADAR_CONTEXT {ping} {DescribeRadarContext(runtime, main)}");
                 }
                 return false;
             });
             AcceptLog.Info($"PING_TEST_VISUAL {ping} colour={Argb(colour)} world=marker+two-waves minimap=marker+two-waves");
             GameSteps.CaptureScreenshot(step.Arg(3));
             yield return new Delay(500);
+        }
+
+        private static string DescribeRadarContext(object runtime, MainViewModel main)
+        {
+            var view = Read(runtime, "view");
+            var image = main.HUDRoot?.RefRadarMapImage;
+            var media = main.HUDRoot?.RefRadarME;
+            Uri source = media?.Source;
+            string sourceKind = source == null ? "null" : string.IsNullOrEmpty(source.OriginalString) ? "empty" : "set";
+            var parent = image == null ? null : VisualTreeHelper.GetParent(image);
+            int panelIndex = parent is Panel host ? host.Children.IndexOf(image) : -1;
+            var selected = view.GetType().GetMethod("RadarImage", BindingFlags.Static | BindingFlags.NonPublic)
+                ?.Invoke(null, new object[] { main });
+            var canvas = Read(view, "minimap") as Canvas;
+            var capture = runtime.GetType().Assembly.GetType("PingTest.RadarCapture");
+            object projectionReady = capture?.GetMethod("TryGet", BindingFlags.Static | BindingFlags.NonPublic)
+                ?.Invoke(null, new object[] { null });
+            var sfx = SFXManager.instance;
+            return $"source={sourceKind} binkPlaying={sfx?.binkIsPlaying} binkRequest={sfx?.requestBinkPlayState} " +
+                $"imageLogicalParent={image?.Parent?.GetType().Name} imageVisualParent={parent?.GetType().Name} imageIndex={panelIndex} " +
+                $"productionImageAccepted={selected != null} imageSize={image?.ActualWidth}x{image?.ActualHeight} " +
+                $"canvasParent={canvas?.Parent?.GetType().Name} canvasSize={canvas?.Width}x{canvas?.Height} " +
+                $"canvasVisible={canvas?.IsVisible} canvasChildren={canvas?.Children.Count} projectionReady={projectionReady}";
         }
 
         private static IEnumerable<Wait> Mute(Step step)

@@ -13,6 +13,8 @@ namespace UiAcceptance
             LobbySteps.Register();
             LobbySteps.RegisterPacketRouteChecks();
             LobbySteps.RegisterStableAccessChecks();
+            LobbySteps.RegisterStableAccessFaultChecks();
+            LobbySteps.RegisterStableAccessSaveChecks();
             EditorBrushSteps.Register();
             BuildPreviewSteps.Register();
             PairedResyncSteps.Register();

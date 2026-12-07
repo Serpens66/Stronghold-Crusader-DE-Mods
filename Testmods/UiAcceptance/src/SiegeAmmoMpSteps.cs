@@ -1,12 +1,16 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Reflection;
 using System.Threading;
 using APIShared;
 using APIShared.Simulation;
 using CrusaderDE;
+using R3;
 using SHCDESE.API;
+using SHCDESE.EventAPI;
+using SHCDESE.EventAPI.Player;
 using SHCDESE.GameGlobals;
 using SHCDESE.Interop;
 using SHCDESE.Interop.Enums;
@@ -21,8 +25,14 @@ namespace UiAcceptance
         private static readonly int[,] UnitIds = new int[2, StartingAmmo.Length];
         private static readonly uint[,] GlobalIds = new uint[2, StartingAmmo.Length];
         private static readonly int[] StartingStone = new int[2];
+        private static readonly StoneDebit?[] PendingStoneDebits = new StoneDebit?[2];
+        private static readonly List<StoneDebit>[] StoneDebits = { new List<StoneDebit>(), new List<StoneDebit>() };
+        private static HashSet<long> receivedOperations;
+        private static MethodInfo applyRefill;
+        private static long fixtureSession;
         private static int fixtureTick, packageCost, packageAmmo, capacityCost;
         private static string fixtureFailure;
+        private static string witnessFailure;
         private static bool built;
 
         internal static void Register()
@@ -38,8 +48,15 @@ namespace UiAcceptance
                 "the paired siege fixture must arm before the mission");
             fixtureTick = step.Int(0);
             Runner.Require(fixtureTick > 0, "the siege fixture needs a positive simulation tick");
+            object feature = Feature();
+            const BindingFlags privateInstance = BindingFlags.Instance | BindingFlags.NonPublic;
+            receivedOperations = feature.GetType().GetField("processedOperations", privateInstance)?.GetValue(feature) as HashSet<long>;
+            applyRefill = feature.GetType().GetMethod("ApplyValidated", privateInstance);
+            Runner.Require(receivedOperations != null && applyRefill != null, "siege debit witness cannot identify the refill handler");
             Runner.Require(SimulationTickEvents.TryRegister(UiAcceptancePlugin.Guid, "siege-ammo-mp", OnTick,
                 out string reason, 900), reason);
+            // The Extender's static publisher owns this observer for the process. It only records the fixture mission.
+            PlayerR3EventHooks.OnPlayerSubtractResource.Observable.Subscribe(ObserveStoneDebit);
             AcceptLog.Info("SIEGE_AMMO_ARMED fixtureTick=" + fixtureTick);
             yield break;
         }
@@ -107,6 +124,7 @@ namespace UiAcceptance
                         GlobalIds[row, index] = unit->r_GlobalId;
                     }
                 }
+                Interlocked.Exchange(ref fixtureSession, UiAcceptancePlugin.Missions.Current.SessionId);
                 Volatile.Write(ref built, true);
             }
             catch (Exception error) { Volatile.Write(ref fixtureFailure, error.ToString()); }
@@ -133,17 +151,54 @@ namespace UiAcceptance
             var command = MainViewModel.Instance.ButtonUnitRechargeRockCommand;
             Runner.Require(command?.CanExecute(null) == true, "siege HUD refill command is unavailable");
             command.Execute(null);
-            Runner.Require((int)operation.GetValue(feature) == phase, "the HUD refill did not issue exactly one operation");
-            AcceptLog.Info($"SIEGE_AMMO_SENT player={player} operation={phase} idA={GlobalIds[row, pairIndex]} idB={GlobalIds[row, pairIndex + 1]}");
+            Runner.Require((int)operation.GetValue(feature) == phase, "the HUD refill did not allocate exactly one operation ID");
+            AcceptLog.Info($"SIEGE_AMMO_REQUESTED player={player} operation={phase} idA={GlobalIds[row, pairIndex]} idB={GlobalIds[row, pairIndex + 1]}");
         }
 
         private static bool IsSelected(int player, List<int> pair) => LocalSelectionAPI.TryCapture(player, out var selection) &&
             selection.Count == 2 && pair.Contains(selection[0].UnitId) && pair.Contains(selection[1].UnitId) &&
             selection[0].UnitId != selection[1].UnitId;
 
+        private static void ObserveStoneDebit(PlayerSubtractResourceEventArgs args)
+        {
+            if (!Volatile.Read(ref built) || args.Good != eGoods.STORED_STONE_BLOCKS ||
+                args.PlayerId < HostPlayer || args.PlayerId > ClientPlayer ||
+                UiAcceptancePlugin.Missions.Current?.SessionId != Interlocked.Read(ref fixtureSession)) return;
+            try
+            {
+                int player = args.PlayerId;
+                int row = player - HostPlayer;
+                // This event also covers ordinary construction and trades. Attribute it only to
+                // the synchronous production refill call, after its authenticated receipt was recorded.
+                if (!new StackTrace(false).GetFrames().Any(frame => applyRefill.Equals(frame.GetMethod()))) return;
+                int operation = receivedOperations.Where(key => key >> 32 == player).Select(key => unchecked((int)key)).DefaultIfEmpty().Max();
+                if (operation <= 0 || !SimulationTickEvents.TryGetCurrentTick(out int tick))
+                { witnessFailure = $"refill debit without a current operation or simulation tick for player {player}"; return; }
+                int amount = GamePlayerManagerAPI.Instance.GetGoodAmount(player, eGoods.STORED_STONE_BLOCKS);
+                if (args.Phase == EventHookPhase.Pre)
+                {
+                    if (PendingStoneDebits[row].HasValue)
+                    { witnessFailure = $"nested refill stone debit for player {player}, operation {operation}, tick {tick}"; return; }
+                    PendingStoneDebits[row] = new StoneDebit(operation, tick, args.Amount, args.DontSubtract, amount, amount);
+                }
+                else if (args.Phase == EventHookPhase.Post)
+                {
+                    var pending = PendingStoneDebits[row];
+                    PendingStoneDebits[row] = null;
+                    if (!pending.HasValue || pending.Value.Operation != operation || pending.Value.Tick != tick ||
+                        pending.Value.Requested != args.Amount || pending.Value.DontSubtract != args.DontSubtract)
+                    { witnessFailure = $"refill stone post-event mismatch for player {player}, operation {operation}, tick {tick}"; return; }
+                    var pre = pending.Value;
+                    StoneDebits[row].Add(new StoneDebit(operation, tick, args.Amount, args.DontSubtract, pre.Before, amount));
+                }
+            }
+            catch (Exception error) { witnessFailure = error.ToString(); }
+        }
+
         private static IEnumerable<Wait> Expect(Step step)
         {
-            LocalPlayer();
+            int local = LocalPlayer();
+            var elapsed = Stopwatch.StartNew();
             yield return new Until("simultaneous siege fixture", () =>
             {
                 string failure = Volatile.Read(ref fixtureFailure);
@@ -151,45 +206,90 @@ namespace UiAcceptance
                 return Volatile.Read(ref built);
             });
             object feature = Feature();
-            var processed = feature.GetType().GetField("processedOperations", BindingFlags.Instance | BindingFlags.NonPublic);
-            Runner.Require(processed?.FieldType == typeof(HashSet<long>), "siege Chore receipt field changed");
+            const BindingFlags fields = BindingFlags.Instance | BindingFlags.NonPublic;
+            var nextOperation = feature.GetType().GetField("nextOperationId", fields);
+            Runner.Require(nextOperation?.FieldType == typeof(int), "siege Chore observation contract changed");
             int hostPhase = step.Int(0), clientPhase = step.Int(1);
             Runner.Require(hostPhase >= 0 && hostPhase <= 3 && clientPhase >= 0 && clientPhase <= 3, "invalid siege observation phase");
             string hostEvidence = null, clientEvidence = null;
+            long nextSample = 0;
+            int nextProgress = 0;
+            int[] progressAt = { 2_000, 10_000, 25_000 };
+            int finalSample = Math.Max(0, step.TimeoutMs - 750);
             yield return new Until($"host siege phase {hostPhase} and client siege phase {clientPhase}", () =>
             {
+                long milliseconds = elapsed.ElapsedMilliseconds;
+                if (milliseconds < nextSample) return false;
+                nextSample = milliseconds + 100;
+                bool hostMatches, clientMatches;
+                string observation;
                 lock (HuntSteps.Engine())
                 {
-                    var operations = (HashSet<long>)processed.GetValue(feature);
-                    return Match(HostPlayer, hostPhase, operations, out hostEvidence) &&
-                        Match(ClientPlayer, clientPhase, operations, out clientEvidence);
+                    hostMatches = Match(HostPlayer, hostPhase, out hostEvidence);
+                    clientMatches = Match(ClientPlayer, clientPhase, out clientEvidence);
+                    int localOperation = (int)nextOperation.GetValue(feature);
+                    int runnerTicks = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                    observation = $"local={local} localAllocatedOperation={localOperation} runnerTicks={runnerTicks} " +
+                        $"host[{hostEvidence}] client[{clientEvidence}]";
+                    if (witnessFailure != null) throw new StepFailure(witnessFailure + ": " + observation);
                 }
+                if (hostMatches && clientMatches) return true;
+                if (milliseconds >= finalSample)
+                    throw new StepFailure("siege refill state did not converge: " + observation);
+                if (nextProgress < progressAt.Length && milliseconds >= progressAt[nextProgress])
+                {
+                    nextProgress++;
+                    AcceptLog.Info("SIEGE_AMMO_PENDING " + observation);
+                }
+                return false;
             });
             AcceptLog.Info("SIEGE_AMMO_CONFIRMED " + hostEvidence);
             AcceptLog.Info("SIEGE_AMMO_CONFIRMED " + clientEvidence);
         }
 
-        private static bool Match(int player, int phase, HashSet<long> operations, out string evidence)
+        private static bool Match(int player, int phase, out string evidence)
         {
-            evidence = null;
             int row = player - HostPlayer;
             int stone = GamePlayerManagerAPI.Instance.GetGoodAmount(player, eGoods.STORED_STONE_BLOCKS);
-            int spent = (phase >= 1 ? packageCost : 0) + (phase >= 2 ? capacityCost : 0);
-            if (stone != StartingStone[row] - spent || operations.Count(key => key >> 32 == player) != phase)
-                return false;
-            var actual = new int[StartingAmmo.Length];
+            var seen = receivedOperations.Where(key => key >> 32 == player).Select(key => unchecked((int)key)).OrderBy(id => id).ToArray();
+            var debits = StoneDebits[row];
+            int expectedDebitCount = Math.Min(phase, 2);
+            bool matches = seen.SequenceEqual(Enumerable.Range(1, phase)) &&
+                !PendingStoneDebits[row].HasValue && debits.Count == expectedDebitCount;
+            for (int index = 0; index < debits.Count; index++)
+            {
+                var debit = debits[index];
+                int cost = index == 0 ? packageCost : capacityCost;
+                matches &= debit.Operation == index + 1 && !debit.DontSubtract && debit.Requested == cost && debit.Delta == cost;
+            }
+            var observations = new string[StartingAmmo.Length];
             for (int index = 0; index < StartingAmmo.Length; index++)
             {
-                if (!UnitAccess.TryGetById(UnitIds[row, index], out GameUnit* unit, out _) || !UnitAccess.IsReallyAlive(unit) ||
-                    unit->r_GlobalId == 0 || unit->r_GlobalId != GlobalIds[row, index] || unit->r_ControllableForPlayerId != player ||
-                    unit->r_UnitChimp != eChimps.CHIMP_TYPE_CATAPULT) return false;
-                actual[index] = unit->r_StoneAmmoLeft | unit->r_StoneAmmoStacksLeft << 8;
+                int id = UnitIds[row, index];
+                uint expectedGlobal = GlobalIds[row, index];
                 int expected = ExpectedAmmo(row, index, phase);
-                if (actual[index] != expected) return false;
+                if (!UnitAccess.TryGetById(id, out GameUnit* unit, out var failure))
+                {
+                    observations[index] = $"id={id}/{expectedGlobal} missing={failure} expectedAmmo={expected}";
+                    matches = false;
+                    continue;
+                }
+                ushort packedAmmo = (ushort)(unit->r_StoneAmmoLeft | unit->r_StoneAmmoStacksLeft << 8);
+                bool alive = UnitAccess.IsReallyAlive(unit);
+                bool identityMatches = unit->r_GlobalId != 0 && unit->r_GlobalId == expectedGlobal;
+                bool eligible = alive && unit->r_ControllableForPlayerId == player && unit->r_UnitChimp == eChimps.CHIMP_TYPE_CATAPULT;
+                matches &= identityMatches && eligible && packedAmmo == expected;
+                observations[index] = $"id={id}/{unit->r_GlobalId} expectedGlobal={expectedGlobal} " +
+                    $"alive={alive} controller={unit->r_ControllableForPlayerId} type={unit->r_UnitChimp} eligible={eligible} " +
+                    $"ammo={packedAmmo} expectedAmmo={expected}";
             }
-            evidence = $"player={player} operations={phase} ids={GlobalIds[row, 0]},{GlobalIds[row, 1]},{GlobalIds[row, 2]},{GlobalIds[row, 3]} " +
-                $"ammo={string.Join(",", actual)} stone={StartingStone[row]}->{stone} package={packageAmmo}/{packageCost}";
-            return true;
+            int observedDebit = debits.Sum(debit => debit.Delta);
+            evidence = $"player={player} operations={seen.Length} expectedOperations={phase} operationIds={string.Join(",", seen)} " +
+                $"stone={StartingStone[row]}->{stone} observedDebit={observedDebit} otherNetStone={stone - StartingStone[row] + observedDebit} " +
+                $"expectedDebitCount={expectedDebitCount} debitWitness=({string.Join("; ", debits)}) " +
+                $"pendingDebit={PendingStoneDebits[row]?.ToString() ?? "none"} package={packageAmmo}/{packageCost} " +
+                $"units=({string.Join("; ", observations)})";
+            return matches;
         }
 
         private static int ExpectedAmmo(int row, int index, int phase)
@@ -220,5 +320,26 @@ namespace UiAcceptance
         }
 
         private static void RequireBuilt() => Runner.Require(Volatile.Read(ref built), "siege fixture was not built");
+
+        private readonly struct StoneDebit
+        {
+            internal readonly int Operation, Tick, Requested, Before, After;
+            internal readonly bool DontSubtract;
+
+            internal StoneDebit(int operation, int tick, int requested, bool dontSubtract, int before, int after)
+            {
+                Operation = operation;
+                Tick = tick;
+                Requested = requested;
+                DontSubtract = dontSubtract;
+                Before = before;
+                After = after;
+            }
+
+            internal int Delta => Before - After;
+
+            public override string ToString() =>
+                $"op={Operation} tick={Tick} requested={Requested} dontSubtract={DontSubtract} stock={Before}->{After} debit={Delta}";
+        }
     }
 }

@@ -13,7 +13,7 @@
     {"id":"menu","do":"WaitMainMenu","timeoutMs":180000,"stopOnFail":true},
     {"id":"arm","do":"SiegeAmmo.Arm","args":["180"],"timeoutMs":30000,"stopOnFail":true},
     {"id":"lobby","do":"Mp.Follow","args":["lobby"],"timeoutMs":300000,"stopOnFail":true},
-    {"id":"ready","do":"Mp.Ready","timeoutMs":180000,"stopOnFail":true},
+    {"id":"ready","do":"Mp.Ready","timeoutMs":180000,"allowErrors":true,"stopOnFail":true},
     {"id":"play","do":"Mp.Follow","args":["mission"],"timeoutMs":240000,"stopOnFail":true},
     {"id":"real-mp","do":"Mp.ExpectRealMultiplayer","timeoutMs":30000,"stopOnFail":true},
     {"id":"baseline","do":"SiegeAmmo.Expect","args":["0","0"],"timeoutMs":120000,"stopOnFail":true},

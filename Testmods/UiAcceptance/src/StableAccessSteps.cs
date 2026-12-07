@@ -85,14 +85,24 @@ namespace UiAcceptance
             var publish = typeof(FRONT_Multiplayer).GetMethod("UpdateHostInfo", StablePrivate, null, new[] { typeof(bool) }, null);
             Runner.Require(publish?.ReturnType == typeof(void), "Vanilla lobby publication is unavailable");
             publish.Invoke(Lobby, new object[] { false });
-            Runner.Require(StableLobbySetup(out _), "Vanilla did not publish the fixed setup and AIV");
+            Runner.Require(StableLobbySetup(out _, out string publicationIssue), "Cyclades publication: " + publicationIssue);
         }
 
         private static IEnumerable<Wait> ArmStableFixture(Step step)
         {
             bool enabled = step.Arg(0) == "on";
             int ai = 0;
-            yield return new Until("published Cyclades setup and matching stable AIV", () => StableLobbySetup(out ai));
+            string previousIssue = null;
+            yield return new Until("published Cyclades setup and matching stable AIV", () =>
+            {
+                if (StableLobbySetup(out ai, out string issue)) return true;
+                if (issue != previousIssue)
+                {
+                    AcceptLog.Info("AI_STABLE_SETUP_WAIT " + issue);
+                    previousIssue = issue;
+                }
+                return false;
+            });
             StableProbe.Arm(ai, enabled);
         }
 
@@ -105,30 +115,46 @@ namespace UiAcceptance
         private static int StablePlayerId(Platform_Multiplayer.MPLobbyMember member) =>
             Lobby.currentLobby.getThisPlayerFromSteamID(member.GetSteamID());
 
-        private static bool StableLobbySetup(out int ai)
+        private static bool StableLobbySetup(out int ai) => StableLobbySetup(out ai, out _);
+
+        private static bool StableLobbySetup(out int ai, out string issue)
         {
             ai = 0;
-            if (!LobbyReady() || HumanMembers() != 2 || Lobby.currentLobby.CountAIPlayers() != 1) return false;
+            issue = "the network lobby is not visible yet";
+            if (!LobbyReady()) return false;
             var room = Lobby.currentLobby;
+            int humans = HumanMembers(), ais = room.CountAIPlayers();
+            issue = $"roster humans={humans}, AI={ais}; expected two humans and one AI";
+            if (humans != 2 || ais != 1) return false;
+            // Vanilla publishes FileHeader.fileName, a basename without the .map suffix.
+            string expectedMapName = Path.GetFileNameWithoutExtension(StableMap);
+            issue = $"published map name '{room.mapFileName}', expected '{expectedMapName}'";
+            if (!string.Equals(room.mapFileName, expectedMapName, StringComparison.OrdinalIgnoreCase)) return false;
             var member = room.members.SingleOrDefault(candidate => !IsHuman(candidate) && !candidate.dummyToBeKicked);
+            issue = "the published AI did not resolve to a live lobby member";
             if (member == null) return false;
             ai = StablePlayerId(member);
             string[] encoded = { null, room.AIVDataPlayer2, room.AIVDataPlayer3, room.AIVDataPlayer4,
                 room.AIVDataPlayer5, room.AIVDataPlayer6, room.AIVDataPlayer7, room.AIVDataPlayer8 };
+            issue = $"no AIV payload for published AI player {ai}";
             if (ai < 2 || ai > encoded.Length || string.IsNullOrEmpty(encoded[ai - 1])) return false;
             var info = new FRONT_Multiplayer.MPAIVInfo();
             info.decode(encoded[ai - 1]);
+            issue = $"decoded AI player {ai}: lord='{info.lordName}', rotation={info.rotation}, variants={info.aivs.Count}, " +
+                $"firstAiv='{info.aivs.FirstOrDefault()?.AIVName}', hasAic={info.lordConfig != null}";
             if (info.lordName != StableLord || info.rotation != -1 - StableSelector || info.aivs.Count != 1 ||
                 info.aivs[0].AIVName != StableAiv || info.lordConfig == null) return false;
             var aiv = info.aivs[0];
             var data = aiv.data;
+            issue = $"published AIV for player {ai} has {data?.Length ?? 0} words and checksum {aiv.checksum:X16}; stall frame or checksum differs";
             if (data == null || data.Length < 4 || data[data.Length - 3] != (short)eMappers.MAPPER_STABLES ||
                 data[data.Length - 2] != StableOffset || aiv.checksum != StableAivChecksum(data)) return false;
             var setup = new EngineInterface.MultiplayerSetupData();
             setup.FromString(room.settings);
-            return string.Equals(Path.GetFileName(room.mapFileName), StableMap, StringComparison.OrdinalIgnoreCase) &&
-                setup.advopt_pre_build == 1 && setup.peacetime == 60 && setup.starting_gamespeed == 40 &&
-                setup.start_keep_location_order[StableKeepSlot] == ai - 1;
+            int keepSlotPlayer = setup.start_keep_location_order[StableKeepSlot];
+            issue = $"published settings prebuild={setup.advopt_pre_build}, peacetime={setup.peacetime}, " +
+                $"speed={setup.starting_gamespeed}, AI keep player index={keepSlotPlayer}, expected {ai - 1}";
+            return setup.advopt_pre_build == 1 && setup.peacetime == 60 && setup.starting_gamespeed == 40 && keepSlotPlayer == ai - 1;
         }
 
         private static void VerifyStableFile(string path, string expected)
