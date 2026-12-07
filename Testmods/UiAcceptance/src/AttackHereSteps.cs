@@ -296,14 +296,19 @@ namespace UiAcceptance
 
         private static void ExpectMode(int expected)
         {
+            var (current, saved) = ReadModes();
+            bool stillSelected = IsSelected();
+            AcceptLog.Info($"ATTACK_HERE_MODE unit={selected} selected={stillSelected} current={current} saved={saved} expected={expected}");
+            Runner.Require(current == expected && saved == expected && stillSelected, "unexpected native mode or selection");
+        }
+
+        internal static (int Current, int Saved) ReadModes()
+        {
             lock (HuntSteps.Engine())
             {
                 IntPtr image = GetModuleHandle("CrusaderDE.dll");
                 Runner.Require(image != IntPtr.Zero, "native library missing");
-                int current = Marshal.ReadInt32(image, CommandMode), saved = Marshal.ReadInt32(image, SavedMode);
-                bool stillSelected = IsSelected();
-                AcceptLog.Info($"ATTACK_HERE_MODE unit={selected} selected={stillSelected} current={current} saved={saved} expected={expected}");
-                Runner.Require(current == expected && saved == expected && stillSelected, "unexpected native mode or selection");
+                return (Marshal.ReadInt32(image, CommandMode), Marshal.ReadInt32(image, SavedMode));
             }
         }
 

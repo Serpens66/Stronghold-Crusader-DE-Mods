@@ -362,6 +362,37 @@ by ranged units and catapults, and the retained target mode after attacks on
 buildings and walls. Melee cannot target free ground. The native command queue,
 mode writes and cursor stores are confirmed by disassembly.
 
+## 2026-12-07: Attack Here and fortification movement priority
+
+The mode-5 branch bypasses the ordinary object choice at `0x8E207`. Its
+forced wall check calls `0xB72C0` from `0x8EC62`. That callee branches to a
+negative result when the Assassin selection predicate at `0xB7321` returns
+nonzero. A mixed selection with a route to the crest can therefore lose its
+attack cursor if a mod uses that movement witness to replace the predicate.
+The wall action uses the raw mouse tile at `0x3A11E38` for its eligibility
+checks and for the forced order at `0x8FC03`.
+
+Forced building command 36 and ordinary building command 9 enter the same
+melee selection and assignment in `0x11E960`. Both build approach slots from
+the native tribe leader's source region. Command 36 supplies movement class
+0 at `0x11FF6B`. Command 9 supplies the owner-derived class at `0x11FF73`.
+The later member loop at `0x1201F4` receives a paired approach/footprint.
+At `0x1202B9` the native `0x196280` return is ignored before the per-member
+attack context is written. Mode 5's ordinary troop cursor checks the
+damageability table at `0x8E0CD`. The receiving forced opcode does not
+repeat that cursor check and also serves special native targets.
+
+An accepted mode-5 ground click calls `0x195E30` at `0x8F7BA` before
+`0x199C30` at `0x8F7E9`. The first call serializes a separate Chore `0x11`
+Move. The second serializes Chore `0x24` with AttackTilePosition and its own
+target coordinates. Its receiver at `0x11F81B` assigns those coordinates to
+eligible ranged troops and manned siege engines. It skips ordinary melee.
+Both control schemes in `hud-base2` reproduced an Archer firing while the
+selected Maceman received the preliminary move and left his starting tile.
+Skipping the move stager leaves the later attack feedback and cursor reset
+intact. The other three native callers of `0x195E30` are at `0x8FD3C`,
+`0x8FDC6`, and `0x8FE54`, outside the mode-5 ground branch.
+
 ## 2026-12-07: Keep movement and waypoint coordinates
 
 The canonical native hash above applies. The damageability checks at

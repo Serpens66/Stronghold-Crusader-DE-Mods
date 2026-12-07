@@ -17,6 +17,7 @@ namespace Pathfinding.UnitCommands
         private const int ManualBuildingAttackChoiceRva = 0x1201F4;
         private const int ManualBuildingAttackModeRva = 0x12027E;
         private const int ManualBuildingAttackNextMemberRva = 0x120344;
+        private const int NativeBuildingDamageabilityRva = 0x2E6710;
         private const int NativeBuildingAttackPairFrameOffset = 0x70;
         private const int CommandChoiceFrameSize = 0xD0;
         private readonly HookHandle<X64InlineHook> manualBuildingAttackChoice = new HookHandle<X64InlineHook>();
@@ -137,17 +138,30 @@ namespace Pathfinding.UnitCommands
             AttackCommandScope command = activeAttackCommand;
             return manualBuildingAttackReady && !nativeManualProbe && (ManualCommandsEnabled || TraversalEnabled) &&
                 command != null && command.MapEpoch == mapEpoch && command.TribeId == tribeId &&
-                command.Command == TribeAICommand.AttackBuilding &&
+                IsBuildingAttackCommand(command.Command) &&
                 GameTribeManagerAPI.Instance.TryGetTribeById(tribeId, out GameTribe* tribe) && tribe != null &&
                 GamePlayerManagerAPI.Instance.IsPlayerIdValid(tribe->r_PlayerIdOwner) &&
                 (APIShared.GameModes.GameModeHelper.IsMapEditor() ||
-                 !GamePlayerManagerAPI.Instance.IsAIPlayer(tribe->r_PlayerIdOwner));
+                 !GamePlayerManagerAPI.Instance.IsAIPlayer(tribe->r_PlayerIdOwner)) &&
+                (command.Command == TribeAICommand.AttackBuilding ||
+                 (ManualCommandsEnabled && IsDamageableHostileForcedAttack(command, tribe->r_PlayerIdOwner)));
+        }
+
+        private bool IsDamageableHostileForcedAttack(AttackCommandScope command, int player)
+        {
+            // Mode 5 keeps its native behavior outside the hostile melee contract.
+            // 8E0CD uses this table for the ordinary troop branch of the Attack Here cursor.
+            if (!TryValidateHostileBuildingTarget(command.TargetValue1, unchecked((uint)command.TargetValue2),
+                player, out GameBuilding* building)) return false;
+            var damageability = (int*)(nativeHeightLayer - NativeHeightLayerRva + NativeBuildingDamageabilityRva);
+            int type = (int)building->r_BuildingType;
+            return (uint)type < 336 && damageability[type] != 0;
         }
 
         private int ChooseManualBuildingAttackApproach(int unitId, int* nativePair, int* frame)
         {
             AttackCommandScope command = activeAttackCommand;
-            if (!manualBuildingAttackReady || command == null || command.Command != TribeAICommand.AttackBuilding || nativeManualProbe)
+            if (!manualBuildingAttackReady || command == null || !IsBuildingAttackCommand(command.Command) || nativeManualProbe)
                 return 0;
             try
             {

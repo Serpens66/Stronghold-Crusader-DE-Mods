@@ -202,6 +202,11 @@ namespace Pathfinding.UnitCommands
             // selection/target veto. Clear pending state even when this query is rejected.
             if (callSiteRva == 0x8F325 && nativeGroundPermission == 0)
                 return vanillaResult;
+            // The forced wall attack branches to rejection when this predicate is true.
+            // A legal movement endpoint on the crest must not replace the wall attack's perimeter check.
+            if (callSiteRva == 0xB7321 && manualGroundCommandMode?.Read() ==
+                APIShared.Internal.NativeTroopCommandModeReader.AttackHereCommandMode)
+                return vanillaResult;
             if (activeBuildingCursorConnectivity != null)
                 return vanillaResult != 0 ? vanillaResult : 1;
 

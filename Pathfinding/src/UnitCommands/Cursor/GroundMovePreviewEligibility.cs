@@ -127,6 +127,7 @@ namespace APIShared.Internal
 
     internal sealed class NativeTroopCommandModeReader
     {
+        internal const int AttackHereCommandMode = 5;
         internal const int CommandModeRva = 0x67E8410;
         internal const int AttackHereSetupRva = 0x90729;
         internal const int CommandDispatcherReadRva = 0x8D323;

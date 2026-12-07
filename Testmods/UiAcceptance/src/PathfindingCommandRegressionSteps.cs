@@ -29,7 +29,11 @@ namespace UiAcceptance
             Runner.Register("PathfindingRegression.AttackBuildingBehindWall", RegressionAttackBuildingBehindWall);
             Runner.Register("PathfindingRegression.LadderAttack", RegressionLadderAttack);
             Runner.Register("PathfindingRegression.FortificationPriority", RegressionFortificationPriority);
+            Runner.Register("PathfindingRegression.HudGroundAttack", RegressionHudGroundAttack);
             Runner.Register("PathfindingRegression.BuildingBeyondMoat", RegressionBuildingBeyondMoat);
+            RegisterAttackTargetRegressions();
+            RegisterMovingAttackPerformance();
+            RegisterCombinedLadderRegressions();
         }
 
         private static IEnumerable<Wait> RegressionClosedWall(Step step)
@@ -395,11 +399,15 @@ namespace UiAcceptance
         {
             string kind = step.Arg(0);
             string lead = step.Arg(1, "");
+            string action = step.Arg(2, "");
+            bool shiftAttack = action == "hud-shift";
+            bool hudAttack = action == "hud" || shiftAttack;
             int buildingId = 0;
             (int X, int Y) sourceTile, start, target;
             if (kind == "wall")
             {
-                target = (west, wallCenter.Y - 3);
+                int wallOffset = int.Parse(step.Arg(3, "-3"), System.Globalization.CultureInfo.InvariantCulture);
+                target = (west, wallCenter.Y + wallOffset);
                 sourceTile = (west - 3, target.Y);
                 start = (west - 3, target.Y + 1);
                 Runner.Require(regressionLadderId == 0 && RegressionRegion(start) != RegressionRegion(target),
@@ -430,6 +438,14 @@ namespace UiAcceptance
             bool roofProven = buildingId == 0;
             if (!roofProven)
                 foreach (Wait wait in ProveRegressionRoofRoute(kind, buildingId, sourceTile, target, result => roofProven = result)) yield return wait;
+            if (kind == "wall" && hudAttack)
+                foreach (Wait wait in ProveOrdinaryWallMove(sourceTile, target)) yield return wait;
+            if (action == "hud-blocked")
+            {
+                Runner.Require(kind == "wall", "the blocked HUD fixture uses a wall that the Assassin can climb but cannot damage");
+                foreach (Wait wait in RegressionHudRejectWallAttack(sourceTile, target)) yield return wait;
+                yield break;
+            }
 
             var (climber, companion) = SpawnRegressionPair(lead, sourceTile, eChimps.CHIMP_TYPE_ARAB_ASSASIN,
                 start, groundAttackerType, buildingId);
@@ -440,6 +456,21 @@ namespace UiAcceptance
                 if (buildingId != 0)
                     Runner.Require(IsRegressionActorOnRoof(climber, buildingId, sourceTile),
                         $"mixed {kind} climber does not stand at the verified source elevation: {DescribeRegressionActor(climber)}");
+                Runner.Require(roofProven, $"fixture did not prove a direct native Move route to the exact {kind} roof tile");
+                if (hudAttack)
+                {
+                    try
+                    {
+                        foreach (Wait wait in RegressionHudFortificationAttack(kind, target, buildingId, climber, companion, shiftAttack))
+                            yield return wait;
+                    }
+                    finally
+                    {
+                        // The scenario enables the QoL toggle. A failed click must not arm the next fixture.
+                        if (AttackHereSteps.ReadModes() == (5, 5)) MainViewModel.Instance.ButtonUnitAttackHereCommand.Execute(null);
+                    }
+                    yield break;
+                }
                 var before = ReadRegressionOrder(companion, companionGlobal);
                 int tribe = RegressionTribe(climber);
                 bool moved = false, attacked = false;
@@ -462,7 +493,6 @@ namespace UiAcceptance
                             AcceptLog.Info($"PATHFINDING_REGRESSION_FORTIFICATION_PICK kind={kind} building={buildingId} " +
                                 DescribeRegressionCursor(target));
                         })) yield return wait;
-                    Runner.Require(roofProven, $"fixture did not prove a direct native Move route to the exact {kind} roof tile");
                     Runner.Require(IsKeepMoveFeedback(cursor) && !attacked,
                         $"reachable {kind} roof must offer Move rather than Attack, got {cursor} attack={attacked}");
                     yield return new Until($"native Move reached the exact {kind} roof", () => moved && PathfindingShiftOrders.Tile(climber) == target);
@@ -788,7 +818,7 @@ namespace UiAcceptance
         }
 
         private static IEnumerable<Wait> RegressionClick((int X, int Y) target, Func<bool> hoverMatches,
-            Action<(int File, int Image, int Command, int Detail)> recordCursor, int unitId = 0)
+            Action<(int File, int Image, int Command, int Detail)> recordCursor, int unitId = 0, bool shift = false)
         {
             GamePlayerManagerAPI.Instance.SetScreenCenterToTilePosition(new System.Numerics.Vector2(target.X, target.Y));
             lock (HuntSteps.Engine())
@@ -822,7 +852,7 @@ namespace UiAcceptance
                 var cursor = ReadCursorFeedback();
                 recordCursor(cursor);
                 AcceptLog.Info($"PATHFINDING_REGRESSION_CURSOR target={target} feedback={cursor}");
-                foreach (Wait wait in InputSteps.ClickTile(target.X, target.Y, !ConfigSettings.Settings_SH1RTSControls)) yield return wait;
+                foreach (Wait wait in InputSteps.ClickTile(target.X, target.Y, !ConfigSettings.Settings_SH1RTSControls, shift)) yield return wait;
             }
             finally { lock (HuntSteps.Engine()) InputSteps.ClearMapHover(); }
         }

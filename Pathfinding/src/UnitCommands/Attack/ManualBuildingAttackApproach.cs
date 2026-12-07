@@ -55,8 +55,8 @@ namespace Pathfinding.UnitCommands
         {
             switch (unit->r_UnitChimp)
             {
-                // Ordinary command 9 melee cases in 11E960. The ram has a separate
-                // approach before this branch; force-attack types keep their own rules.
+                // Building commands 9 and 36 share these melee cases in 11E960.
+                // The ram and other siege branches retain their native approach.
                 case eChimps.CHIMP_TYPE_TUNNELER:
                 case eChimps.CHIMP_TYPE_SPEARMAN:
                 case eChimps.CHIMP_TYPE_PIKEMAN:
@@ -86,7 +86,7 @@ namespace Pathfinding.UnitCommands
             assassinMode = false;
             AttackCommandScope command = activeAttackCommand;
             if (disposed || command == null || command.MapEpoch != mapEpoch ||
-                command.Command != TribeAICommand.AttackBuilding || nativeManualProbe ||
+                !IsBuildingAttackCommand(command.Command) || nativeManualProbe ||
                 !APIShared.UnitAccess.TryGetById(unitId, out GameUnit* unit, out _) || unit == null ||
                 unit->r_TribeId != command.TribeId || !APIShared.UnitAccess.IsReallyAlive(unit) ||
                 !TryValidateHostileBuildingTarget(command.TargetValue1, unchecked((uint)command.TargetValue2),

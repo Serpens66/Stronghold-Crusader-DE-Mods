@@ -1555,8 +1555,11 @@ namespace Shared {
  }
 }
 
-// Ordinary Move mode is the validated external cursor command contract.
-namespace APIShared.Internal { internal static class GroundMovePreviewEligibility {internal const int OrdinaryMoveCommandMode=1;} }
+// Command modes from the validated cursor contract.
+namespace APIShared.Internal {
+ internal static class GroundMovePreviewEligibility { internal const int OrdinaryMoveCommandMode = 1; }
+ internal static class NativeTroopCommandModeReader { internal const int AttackHereCommandMode = 5; }
+}
 
 // Native clock boundary shares the deterministic fixture's map tick.
 namespace Shared { internal static class MissionEvents {

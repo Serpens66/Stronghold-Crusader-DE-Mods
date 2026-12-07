@@ -26,6 +26,13 @@ namespace Pathfinding.UnitCommands
             int targetContext,
             int actionFlags)
         {
+            // In mode 5 only the 8F7BA ground-attack release calls this stager.
+            // Its separate Move chore would also order the melee members that cannot attack ground.
+            // The caller still posts AttackTilePosition and restores the ordinary cursor.
+            if (ManualCommandsEnabled && manualGroundCommandMode?.Read() ==
+                APIShared.Internal.NativeTroopCommandModeReader.AttackHereCommandMode)
+                return;
+
             IEnemyGatePathPolicy gate = BeginEnemyGateSearch(
                 ResolveEnemyGateCursorPlayer(tribeId),
                 EnemyGateSearchKind.CursorCommand, out object gateScope);

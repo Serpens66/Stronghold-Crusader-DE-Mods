@@ -31,6 +31,13 @@ interface IEnemyGatePathPolicy {
  void ExitNativeSearch(object token, EnemyGateSearchKind kind, bool completed, bool success);
 }
 static class EnemyGatePathPolicyBridge { public static IEnemyGatePathPolicy Current; }
+namespace APIShared.Internal {
+ sealed class NativeTroopCommandModeReader {
+  internal const int AttackHereCommandMode = 5;
+  internal int Mode = 1;
+  internal int Read() => Mode;
+ }
+}
 // Same [Conditional] contract as Shared/Runtime/Diagnostics/DevDiag.cs (no SERP_DEVDIAG here).
 namespace Shared { static class DevDiag {
  [System.Diagnostics.Conditional("SERP_DEVDIAG")] public static void Start(ref long started) {}
@@ -53,6 +60,8 @@ class Policy : IEnemyGatePathPolicy {
 }
 public partial class Fixture {
  int calls, errors, seeds; Action body; static int checks;
+ bool ManualCommandsEnabled = true;
+ readonly APIShared.Internal.NativeTroopCommandModeReader manualGroundCommandMode = new APIShared.Internal.NativeTroopCommandModeReader();
  static void Check(bool value) { checks++;if(!value)throw new Exception("gate wrapper assertion "+checks); }
  void Core() { calls++;body?.Invoke(); }
  int ResolveEnemyGateBuildingPlayer(int player,int tribe)=>player;
@@ -94,6 +103,15 @@ public partial class Fixture {
    Check(p.Completed.TrueForAll(v=>v));
    p.ThrowOnExit=true;f.Call(index);Check(f.errors==1 && p.Depth==0 && f.calls==3);
   }
+  var attackHere = new Fixture();
+  var policy = new Policy();
+  EnemyGatePathPolicyBridge.Current = policy;
+  attackHere.manualGroundCommandMode.Mode = APIShared.Internal.NativeTroopCommandModeReader.AttackHereCommandMode;
+  attackHere.Call(3);
+  Check(attackHere.calls == 0 && policy.Enters == 0 && policy.Exits == 0);
+  attackHere.ManualCommandsEnabled = false;
+  attackHere.Call(3);
+  Check(attackHere.calls == 1 && policy.Enters == 1 && policy.Exits == 1 && policy.Depth == 0);
   Console.WriteLine("PASS: "+checks+" actual gate-wrapper checks; native calls/results/exceptions preserved, passive mode and nested scopes.");
  }
 }

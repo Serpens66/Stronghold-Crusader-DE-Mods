@@ -1496,11 +1496,15 @@ synchronized commands while watching the blocked member's original order.
   Specific native egress successes still need a separate game comparison.
 - **Moving or elevated AttackUnit targets.** `118310` uses the target's
   current tile until native path state 2, when it predicts a future tile from
-  the active plan. The new mixed-Assassin fallback only resolves stationary
-  dry ground, so the movement predictor and elevated unit targets continue
-  through the native command. `DBC60` also adds the native building-type
-  height offset for its elevated contact tiles. Neither category has an
-  end-to-end pass with the new fallback. F009-2's single Maceman attack on a
+  the active plan. A tested variant reused that leaf with the native leader
+  and the unchanged target identity on dry points in the same component.
+  The leaf writes two output coordinates and does not change the unit, route,
+  tribe or path-manager state. The variant reached and damaged moving targets
+  with a mixed selection. It took about 993 ms for the 2,501-member split
+  cohort at the first synchronous dispatch, compared with about 4 ms and no
+  Assassin contact on the baseline. The adopted mixed-Assassin fallback
+  still applies to stationary dry ground only. `DBC60` adds the native
+  building-type height offset for its elevated contact tiles. F009-2's single Maceman attack on a
   hostile unit on the far wall had an Attack cursor and no verified damage or
   arrival. The fixture still contained an interfering hostile unit, and that
   result supplies no causal diagnosis or matched old-build comparison.
@@ -1529,3 +1533,17 @@ gate after `0x123090`, the three-word result stride and approach sentinel,
 and the stack locals used by the adapter. The paired footprint must
 stay intact through movement, native damage targeting and iterator
 continuation. See [the complete native branch notes](../_inspect/CrusaderDE-Native-Baseline/sem/FBCB9319/knowledge/MOVE_COMMAND_RELEASE.md).
+
+Attack Here uses command mode 5. Its `0x8EC62` wall check rejects a true
+Assassin selection predicate at `0xB7321`. Keep that native predicate in
+mode 5 regardless of any ordinary movement proof for the wall crest.
+ForceAttackBuilding shares the existing synchronized melee assignment.
+The manual approach override handles a validated hostile target from the
+native damageability table used at `0x8E0CD`. The original forced opcode
+and native special-target cases remain in effect.
+
+The existing `0x195E30` stager detour skips the mode-5 ground branch's
+preliminary Move when improved manual unit commands are active. On this
+image, `0x8F7BA` is its only callsite in mode 5. The ground release separately
+stages AttackTilePosition and restores its feedback. Re-audit all stager
+callers and the command-mode read before keeping this condition on a new DLL.
