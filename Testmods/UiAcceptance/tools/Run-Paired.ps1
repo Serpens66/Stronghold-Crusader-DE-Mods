@@ -46,6 +46,10 @@ PASS requires all of:
 -DryRun validates the inputs, inspects both PCs read-only and prints the plan (including whether each side would
 apply, reuse or rebuild the layout). It changes nothing. Combined with -RestoreLayout it shows what would be restored.
 
+-HostStartupProfile sets one saved APIShared profile before Unity starts. Supply a fixture file named
+  settings.msgpack in a directory named for its mod GUID. The runner snapshots and restores the host
+  APIShared settings as usual. The client's private profile remains untouched.
+
 -Manual: the user plays both games by hand (one normal Steam start per PC); the runner prepares, observes and evaluates.
   Usage: Run-Paired.ps1 -Manual -PluginLayout <dir> -ApiPluginPackage <dir> -ApiPatcherPackage <dll>
          [-HostScenario <json>] [-ClientScenario <json>] [-TimeoutMinutes 120] [-DryRun]
@@ -78,6 +82,7 @@ param(
     [string]$PluginLayout,
     [string]$ApiPluginPackage,
     [string]$ApiPatcherPackage,
+    [string]$HostStartupProfile,
     [string]$ClientRoot = '\\LENOVO_SERP\Stronghold Crusader Definitive Edition',
     [string]$ClientUserRoot = '\\LENOVO_SERP\Firefly Studios\Stronghold Crusader Definitive Edition',
     [string]$HostRoot = 'E:\ProgrammeE\Steam\steamapps\common\Stronghold Crusader Definitive Edition',
@@ -91,6 +96,7 @@ param(
 $ErrorActionPreference = 'Stop'
 if ($KeepLayout -and $RestoreLayout) { throw '-KeepLayout and -RestoreLayout cannot be combined.' }
 if ($Manual -and $RestoreLayout) { throw '-Manual and -RestoreLayout cannot be combined.' }
+if ($HostStartupProfile -and ($Manual -or $RestoreLayout)) { throw '-HostStartupProfile requires an automated game start.' }
 $workspace = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../..'))
 if ($Manual) {
     # Manual sessions always keep the layout for the rest of the series.
@@ -1756,6 +1762,18 @@ $documents = [Environment]::GetFolderPath('MyDocuments')
 if (-not $documents) { throw 'The Windows Documents folder could not be resolved.' }
 # All mods' personal settings: scenarios reset them (ModSettingsDefaults) and set test values (SetModSetting).
 $bfqSettings = Join-Path $documents 'SHCDE\APIShared'
+$startupProfileTarget = $null
+if ($HostStartupProfile) {
+    $startupProfileFile = Get-Item -LiteralPath $HostStartupProfile
+    $profileGuid = $startupProfileFile.Directory.Name
+    if ($startupProfileFile.PSIsContainer -or $startupProfileFile.Name -cne 'settings.msgpack' -or
+        $profileGuid -notmatch '^[A-Za-z0-9][A-Za-z0-9_.-]*$') {
+        throw 'Expected a startup profile fixture at <mod-guid>\settings.msgpack.'
+    }
+    $startupProfileTarget = Join-Path (Join-Path $bfqSettings $profileGuid) 'settings.msgpack'
+    $startupProfileBytes = [IO.File]::ReadAllBytes($startupProfileFile.FullName)
+    if ($startupProfileBytes.Length -eq 0) { throw 'The startup profile fixture is empty.' }
+}
 $lordSource = Join-Path $workspace 'Testmods\AIMarketAcceptance\Fixtures\SerpMarketRest4'
 $lordTarget = Join-Path $hostUserRoot ('CustomLords\' + $lordName)
 
@@ -1844,6 +1862,7 @@ if ($Manual) {
     Write-ProgressLine "Save evidence mode: $saveEvidenceMode"
 }
 Write-ProgressLine ("Layout identity $layoutIdentity. After the run: " + $(if ($KeepLayout) { 'keep the layout (-KeepLayout)' } else { 'restore plugins and patchers' }))
+if ($startupProfileTarget) { Write-ProgressLine "Host startup profile fixture: $($startupProfileFile.FullName) -> $startupProfileTarget" }
 
 if ($DryRun) {
     $blocking = New-Object 'System.Collections.Generic.List[string]'
@@ -2203,6 +2222,12 @@ try {
         $clientSide.Tail = New-LogTail $clientSide.Log
         $inputDesktop = [InGameTestDesktopHost]::InputDesktop()
         $desktopName = 'SerpTest_' + $label
+        if ($startupProfileTarget) {
+            $hostSide.Changed = $true
+            [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($startupProfileTarget))
+            [IO.File]::WriteAllBytes($startupProfileTarget, $startupProfileBytes)
+            Write-ProgressLine "Host startup profile staged: $profileGuid, SHA-256 $(Get-ApiRepositoryHash $startupProfileTarget)"
+        }
         # Desktop access without DESKTOP_SWITCHDESKTOP; SwitchDesktop is never called.
         $desktop = [InGameTestDesktopHost]::CreateDesktopW($desktopName, [IntPtr]::Zero, [IntPtr]::Zero, 0, 0xC3, [IntPtr]::Zero)
         if ($desktop -eq [IntPtr]::Zero) { throw (New-Object ComponentModel.Win32Exception) }

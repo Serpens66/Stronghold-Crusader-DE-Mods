@@ -1,0 +1,21 @@
+{
+  "enabled": true,
+  "quitWhenDone": true,
+  "series": "MP-coop-departure",
+  "role": "client",
+  "relay": [
+    { "from": "host", "step": "departure-cancelled", "checkpoint": "departure-cancelled" }
+  ],
+  "steps": [
+    { "id": "menu", "do": "WaitMainMenu", "timeoutMs": 180000, "stopOnFail": true },
+    { "id": "standalone", "do": "ExpectPlugin", "args": ["ExtendedData_Serp", "absent"], "stopOnFail": true },
+    { "id": "departure-lobby", "do": "Mp.Follow", "args": ["lobby"], "timeoutMs": 180000, "stopOnFail": true },
+    { "id": "departure-setup", "do": "Coop.ExpectSetup", "args": ["1", "1"], "timeoutMs": 90000, "stopOnFail": true },
+    { "id": "departure-mark", "do": "Mark", "args": ["departure"] },
+    { "id": "departure-ready", "do": "Mp.Ready", "timeoutMs": 90000, "allowErrors": true, "stopOnFail": true },
+    { "id": "departure-waiting", "do": "WaitMarker", "args": ["LOBBY_LAUNCH_RECEIVED.*(Waiting for the co-op partner to confirm the Trail mission|Der Koop-Partner bestätigt die Trail-Mission)"], "timeoutMs": 30000, "stopOnFail": true },
+    { "id": "depart", "do": "Mp.Leave", "stopOnFail": true },
+    { "id": "departure-cancelled", "do": "Paired.WaitCheckpoint", "args": ["departure-cancelled"], "timeoutMs": 30000, "stopOnFail": true },
+    { "id": "departure-no-start", "do": "ExpectSince", "args": ["departure", "Mission started session=", "0", "0"], "stopOnFail": true }
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "enabled": true,
+  "series": "MP-ai-stable-access",
+  "role": "client",
+  "relay": [
+    { "from": "host", "step": "leave-on", "checkpoint": "host-left-on" },
+    { "from": "host", "step": "leave-off", "checkpoint": "host-left-off" }
+  ],
+  "steps": [
+    { "id": "menu", "do": "WaitMainMenu", "timeoutMs": 180000, "stopOnFail": true },
+    { "id": "api-version", "do": "ExpectPlugin", "args": ["APIShared_Serp", "0.87.0"], "stopOnFail": true },
+    { "id": "bqol-version", "do": "ExpectPlugin", "args": ["BugfixesAndQoL_Serp", "1.0.255"], "stopOnFail": true },
+    { "id": "local-profile", "do": "DumpSettings", "args": ["BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings"], "stopOnFail": true },
+    { "id": "join-on", "do": "Mp.Follow", "args": ["lobby"], "timeoutMs": 300000, "stopOnFail": true },
+    { "id": "arm-on", "do": "StableAccess.Armed", "args": ["on"], "timeoutMs": 120000, "stopOnFail": true },
+    { "id": "ready-on", "do": "Mp.Ready", "timeoutMs": 180000, "allowErrors": true, "stopOnFail": true },
+    { "id": "play-on", "do": "Mp.Follow", "args": ["mission"], "timeoutMs": 240000, "stopOnFail": true },
+    { "id": "mp-on", "do": "Mp.ExpectRealMultiplayer", "stopOnFail": true },
+    { "id": "verify-on", "do": "StableAccess.Verify", "timeoutMs": 110000, "stopOnFail": true },
+    { "id": "host-left-on", "do": "Paired.WaitCheckpoint", "args": ["host-left-on"], "timeoutMs": 90000, "stopOnFail": true },
+    { "id": "leave-on", "do": "QuitToMenu", "timeoutMs": 50000, "stopOnFail": true },
+    { "id": "join-off", "do": "Mp.Follow", "args": ["lobby", "fresh"], "timeoutMs": 300000, "stopOnFail": true },
+    { "id": "arm-off", "do": "StableAccess.Armed", "args": ["off"], "timeoutMs": 120000, "stopOnFail": true },
+    { "id": "ready-off", "do": "Mp.Ready", "timeoutMs": 180000, "allowErrors": true, "stopOnFail": true },
+    { "id": "play-off", "do": "Mp.Follow", "args": ["mission", "fresh"], "timeoutMs": 240000, "stopOnFail": true },
+    { "id": "mp-off", "do": "Mp.ExpectRealMultiplayer", "stopOnFail": true },
+    { "id": "verify-off", "do": "StableAccess.Verify", "timeoutMs": 110000, "stopOnFail": true },
+    { "id": "host-left-off", "do": "Paired.WaitCheckpoint", "args": ["host-left-off"], "timeoutMs": 90000, "stopOnFail": true },
+    { "id": "leave-off", "do": "QuitToMenu", "timeoutMs": 50000, "stopOnFail": true }
+  ]
+}

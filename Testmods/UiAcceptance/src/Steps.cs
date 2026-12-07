@@ -12,9 +12,11 @@ namespace UiAcceptance
             ProbeSteps.Register();
             LobbySteps.Register();
             LobbySteps.RegisterPacketRouteChecks();
+            LobbySteps.RegisterStableAccessChecks();
             EditorBrushSteps.Register();
             BuildPreviewSteps.Register();
             PairedResyncSteps.Register();
+            AutoSendDeliverySteps.Register();
             RuntimeAiSteps.Register();
             RuntimeAiUiSteps.Register();
             RelaySteps.Register();
@@ -25,6 +27,7 @@ namespace UiAcceptance
             ArcherStartSteps.Register();
             HuntAiCastleSteps.Register();
             HuntMpSteps.Register();
+            SiegeAmmoMpSteps.Register();
             TannerSteps.Register();
             MissionReadinessSteps.Register();
             WorkerProductionSteps.Register();
@@ -33,6 +36,8 @@ namespace UiAcceptance
             LongMapSteps.Register();
             GateAutomationSteps.Register();
             ObserveSteps.Register();
+            AutoSendConfigurationSteps.Register();
+            PingTestSteps.Register();
             SkinVisualSteps.Register();
             LordVariantSteps.Register();
             LordVariantPerfSteps.Register();

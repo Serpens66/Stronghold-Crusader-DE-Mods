@@ -1,0 +1,38 @@
+{
+  "enabled": true,
+  "series": "MP-ai-stable-access",
+  "role": "host",
+  "relay": [
+    { "from": "client", "step": "verify-on", "checkpoint": "client-tested-on" },
+    { "from": "client", "step": "verify-off", "checkpoint": "client-tested-off" }
+  ],
+  "steps": [
+    { "id": "menu", "do": "WaitMainMenu", "timeoutMs": 180000, "stopOnFail": true },
+    { "id": "api-version", "do": "ExpectPlugin", "args": ["APIShared_Serp", "0.87.0"], "stopOnFail": true },
+    { "id": "bqol-version", "do": "ExpectPlugin", "args": ["BugfixesAndQoL_Serp", "1.0.255"], "stopOnFail": true },
+    { "id": "enable-bqol", "do": "SetModSetting", "args": ["BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings", "EnableMod", "true"], "stopOnFail": true },
+    { "id": "demolition-vanilla", "do": "SetModSetting", "args": ["BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings", "InaccessibleAIBuildingDemolitionProtection", "0"], "stopOnFail": true },
+    { "id": "enable-stall", "do": "SetModSetting", "args": ["BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings", "AllowAiStablesWithoutAccess", "true"], "stopOnFail": true },
+    { "id": "host-on", "do": "Mp.Host", "args": ["DoHostDefault", "private"], "timeoutMs": 70000, "stopOnFail": true },
+    { "id": "map-on", "do": "Lobby.SelectMap", "args": ["Cyclades.map"], "stopOnFail": true },
+    { "id": "setup-on", "do": "StableAccess.Setup", "timeoutMs": 300000, "stopOnFail": true },
+    { "id": "arm-on", "do": "StableAccess.Armed", "args": ["on"], "timeoutMs": 60000, "stopOnFail": true },
+    { "id": "ready-on", "do": "Mp.Ready", "args": ["after-peers"], "timeoutMs": 180000, "allowErrors": true, "stopOnFail": true },
+    { "id": "play-on", "do": "Lobby.Play", "timeoutMs": 240000, "stopOnFail": true },
+    { "id": "mp-on", "do": "Mp.ExpectRealMultiplayer", "stopOnFail": true },
+    { "id": "verify-on", "do": "StableAccess.Verify", "timeoutMs": 110000, "stopOnFail": true },
+    { "id": "client-on", "do": "Paired.WaitCheckpoint", "args": ["client-tested-on"], "timeoutMs": 90000, "stopOnFail": true },
+    { "id": "leave-on", "do": "QuitToMenu", "timeoutMs": 50000, "stopOnFail": true },
+    { "id": "disable-stall", "do": "SetModSetting", "args": ["BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings", "AllowAiStablesWithoutAccess", "false"], "stopOnFail": true },
+    { "id": "host-off", "do": "Mp.Host", "args": ["DoHostDefault", "private"], "timeoutMs": 70000, "stopOnFail": true },
+    { "id": "map-off", "do": "Lobby.SelectMap", "args": ["Cyclades.map"], "stopOnFail": true },
+    { "id": "setup-off", "do": "StableAccess.Setup", "timeoutMs": 300000, "stopOnFail": true },
+    { "id": "arm-off", "do": "StableAccess.Armed", "args": ["off"], "timeoutMs": 60000, "stopOnFail": true },
+    { "id": "ready-off", "do": "Mp.Ready", "args": ["after-peers"], "timeoutMs": 180000, "allowErrors": true, "stopOnFail": true },
+    { "id": "play-off", "do": "Lobby.Play", "timeoutMs": 240000, "stopOnFail": true },
+    { "id": "mp-off", "do": "Mp.ExpectRealMultiplayer", "stopOnFail": true },
+    { "id": "verify-off", "do": "StableAccess.Verify", "timeoutMs": 110000, "stopOnFail": true },
+    { "id": "client-off", "do": "Paired.WaitCheckpoint", "args": ["client-tested-off"], "timeoutMs": 90000, "stopOnFail": true },
+    { "id": "leave-off", "do": "QuitToMenu", "timeoutMs": 50000, "stopOnFail": true }
+  ]
+}

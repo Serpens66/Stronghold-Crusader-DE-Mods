@@ -35,6 +35,10 @@ namespace UiAcceptance
             Runner.Register("Paired.SelectPauseFixture", SelectPauseFixture);
             Runner.Register("Paired.PauseBuildings", PauseBuildings);
             Runner.Register("Paired.CheckPausedBuilding", CheckPausedBuilding);
+            Runner.Register("Paired.SelectBothPausePairs", SelectBothPausePairs);
+            Runner.Register("Paired.BuildOwnPausePair", BuildOwnPausePair);
+            Runner.Register("Paired.ToggleOwnPausePair", ToggleOwnPausePair);
+            Runner.Register("Paired.CheckBothPausePairs", CheckBothPausePairs);
             Runner.Register("Paired.AutoSendPause", AutoSendPause);
             Runner.Register("Paired.TrackClientLord", TrackClientLord);
             Runner.Register("Paired.ExpectClientLordDefeated", ExpectClientLordDefeated);
@@ -151,24 +155,10 @@ namespace UiAcceptance
         {
             RequireRole(host: true);
             RequirePauseMap();
-            int player = UiAcceptancePlugin.Missions.Current.LocalPlayerId ?? 0;
+            int player = LocalPausePlayer();
             RequireHuts();
             foreach (var point in new[] { buildingA, buildingB })
-            {
-                lock (Gate())
-                {
-                    Runner.Require(player > 0 && IsClearPad(point, grass: false),
-                        "production building fixture is occupied");
-                    int woodCost = GameBuildingManagerAPI.Instance.GetWoodCost(eStructs.STRUCT_WOODCUTTERS_HUT);
-                    int wood = GamePlayerManagerAPI.Instance.GetGoodAmount(player, eGoods.STORED_WOOD_PLANKS);
-                    Runner.Require(wood >= woodCost, $"the host needs {woodCost} wood for the woodcutter hut (has {wood})");
-                    PlaceMapper(eMappers.MAPPER_WOODSMAN, point.X, point.Y, player);
-                }
-                yield return new Until("woodcutter hut admitted", () =>
-                {
-                    lock (Gate()) return BuildingAt(point).Owner == player;
-                });
-            }
+                foreach (var wait in BuildPauseHut(point, player)) yield return wait;
 
             lock (Gate())
             {
@@ -188,6 +178,113 @@ namespace UiAcceptance
                     "the normal single-building pause Chore was not queued");
             }
             foreach (var wait in CheckPausedBuilding(step)) yield return wait;
+        }
+
+        private static IEnumerable<Wait> BuildPauseHut((int X, int Y) point, int player)
+        {
+            lock (Gate())
+            {
+                Runner.Require(IsClearPad(point, grass: false), "production building fixture is occupied at " + point);
+                int woodCost = GameBuildingManagerAPI.Instance.GetWoodCost(eStructs.STRUCT_WOODCUTTERS_HUT);
+                int wood = GamePlayerManagerAPI.Instance.GetGoodAmount(player, eGoods.STORED_WOOD_PLANKS);
+                Runner.Require(wood >= woodCost, $"player {player} needs {woodCost} wood for the woodcutter hut (has {wood})");
+                PlaceMapper(eMappers.MAPPER_WOODSMAN, point.X, point.Y, player);
+            }
+            yield return new Until("player " + player + " has a live woodcutter hut at " + point, () =>
+            {
+                lock (Gate()) return BuildingAt(point).Owner == player;
+            });
+        }
+
+        // The paired checkpoint carries two anchors. Each sibling is eight tiles to the east.
+        private static (int X, int Y) SiblingPad((int X, int Y) anchor) => (anchor.X + 8, anchor.Y);
+
+        private static int LocalPausePlayer()
+        {
+            RequirePauseMap();
+            int player = UiAcceptancePlugin.Missions.Current.LocalPlayerId ?? 0;
+            Runner.Require(player > 0, "local multiplayer player is unavailable");
+            return player;
+        }
+
+        private static IEnumerable<Wait> SelectBothPausePairs(Step step)
+        {
+            RequireRole(host: true);
+            int host = LocalPausePlayer();
+            int client = step.Int(0);
+            Runner.Require(client > 0 && client != host, "the client fixture requires a different player slot");
+            lock (Gate())
+            {
+                var hostAnchor = FindPadMatching(KeepPosition(host), point =>
+                    IsClearPad(point, grass: false) && IsClearPad(SiblingPad(point), grass: false));
+                Runner.Require(hostAnchor.HasValue, "no clear pair of woodcutter pads near the host keep");
+                var hostPads = new[] { hostAnchor.Value, SiblingPad(hostAnchor.Value) };
+                var clientAnchor = FindPadMatching(KeepPosition(client), point =>
+                    Array.TrueForAll(hostPads, pad => !PadsOverlap(pad, point) && !PadsOverlap(pad, SiblingPad(point))) &&
+                    IsClearPad(point, grass: false) && IsClearPad(SiblingPad(point), grass: false));
+                Runner.Require(clientAnchor.HasValue, "no clear pair of woodcutter pads near the client keep");
+                buildingA = hostAnchor.Value;
+                buildingB = clientAnchor.Value;
+                haveMoat = false;
+                haveHuts = true;
+            }
+            LogFixture();
+            yield break;
+        }
+
+        private static bool PadsOverlap((int X, int Y) first, (int X, int Y) second) =>
+            Math.Abs(first.X - second.X) < 8 && Math.Abs(first.Y - second.Y) < 8;
+
+        private static IEnumerable<Wait> BuildOwnPausePair(Step step)
+        {
+            int player = LocalPausePlayer();
+            Runner.Require(player == step.Int(0, player), "actual player slot differs from the layout");
+            RequireHuts();
+            var anchor = UiAcceptancePlugin.Missions.Current.IsHost == true ? buildingA : buildingB;
+            foreach (var wait in BuildPauseHut(anchor, player)) yield return wait;
+            foreach (var wait in BuildPauseHut(SiblingPad(anchor), player)) yield return wait;
+        }
+
+        private static IEnumerable<Wait> ToggleOwnPausePair(Step step)
+        {
+            int player = LocalPausePlayer();
+            RequireHuts();
+            string action = step.Arg(0);
+            Runner.Require(action == "single" || action == "type", "unknown building pause action: " + action);
+            bool single = action == "single";
+            var anchor = UiAcceptancePlugin.Missions.Current.IsHost == true ? buildingA : buildingB;
+            // Using the active sibling for the type command makes the requested type state asleep.
+            var target = single ? anchor : SiblingPad(anchor);
+            int localBuildingId;
+            lock (Gate())
+            {
+                var tiles = GameTileManagerAPI.Instance;
+                localBuildingId = tiles.GetTileBuildingId(tiles.GetTileId(target.X, target.Y));
+                Runner.Require(localBuildingId > 0 && BuildingAt(target).Owner == player && !BuildingAt(target).Sleeping,
+                    "the pause control requires the local player's live, active fixture hut");
+            }
+            foreach (var wait in InputSteps.ClickTile(target.X, target.Y)) yield return wait;
+            yield return new Until("local fixture hut selected by the normal map input", () =>
+                GameData.Instance?.lastGameState?.in_structure == localBuildingId);
+
+            var hook = PauseHook();
+            var sequence = hook.GetType().GetField("nextOperationId", BindingFlags.Instance | BindingFlags.NonPublic);
+            Runner.Require(sequence?.FieldType == typeof(int), "pause operation counter contract changed");
+            int before = (int)sequence.GetValue(hook);
+            var director = EditorDirector.instance;
+            var command = MainViewModel.Instance.ButtonBuildingZZZCommand;
+            Runner.Require(director != null && command?.CanExecute(null) == true, "building pause command is unavailable");
+            bool previousCtrl = director.ctrlPressed;
+            try
+            {
+                director.ctrlPressed = single;
+                command.Execute(null);
+                if (single) command.Execute(null);
+            }
+            finally { director.ctrlPressed = previousCtrl; }
+            int sent = unchecked((int)sequence.GetValue(hook) - before);
+            Runner.Require(sent == 1, $"player {player} {action} issued {sent} synchronized pause operations, expected one");
+            AcceptLog.Info($"PAIRED_BUILDING_COMMAND player={player} action={action} clicks={(single ? 2 : 1)} operations={sent}");
         }
 
         private static IEnumerable<Wait> SelectFixture(Step step)
@@ -225,34 +322,41 @@ namespace UiAcceptance
                 buildingA = firstHut.GetValueOrDefault();
                 buildingB = secondHut.GetValueOrDefault();
             }
+            LogFixture();
+        }
+
+        private static void LogFixture()
+        {
             AcceptLog.Info($"PAIRED_FIXTURE run={AcceptLog.RunId} moat={FormatPoint(moat, haveMoat)} " +
                 $"hutA={FormatPoint(buildingA, haveHuts)} hutB={FormatPoint(buildingB, haveHuts)}");
         }
 
         private static string FormatPoint((int X, int Y) point, bool available) => available ? $"{point.X},{point.Y}" : "none";
 
-        private static unsafe (int X, int Y) HostKeepPosition()
+        private static (int X, int Y) HostKeepPosition() => KeepPosition(LocalPausePlayer());
+
+        private static unsafe (int X, int Y) KeepPosition(int player)
         {
-            int host = UiAcceptancePlugin.Missions.Current.LocalPlayerId ?? 0;
-            Runner.Require(host > 0, "the local host player is unavailable");
-            int keepId = GamePlayerManagerAPI.Instance.GetPlayerKeepId(host);
+            int keepId = GamePlayerManagerAPI.Instance.GetPlayerKeepId(player);
             if (!BuildingAccess.TryGetById(keepId, out GameBuilding* keep, out var failure))
-                throw new StepFailure("the host keep is unavailable: " + failure);
-            Runner.Require(keep->r_PlayerIdOwner == host, "the reported keep does not belong to the host");
+                throw new StepFailure($"player {player}'s keep is unavailable: {failure}");
+            Runner.Require(keep->r_PlayerIdOwner == player, "the reported keep belongs to another player");
             return (keep->r_TilePositionXBegin, keep->r_TilePositionYBegin);
         }
 
-        private static (int X, int Y)? FindPad((int X, int Y) origin, bool grass, params (int X, int Y)[] reserved)
+        private static (int X, int Y)? FindPad((int X, int Y) origin, bool grass, params (int X, int Y)[] reserved) =>
+            FindPadMatching(origin, point => !Array.Exists(reserved, other => PadsOverlap(point, other)) && IsClearPad(point, grass));
+
+        private static (int X, int Y)? FindPadMatching((int X, int Y) origin, Func<(int X, int Y), bool> matches)
         {
-            // Search near the host first, then widen the search. All candidates are examined on the loaded map.
+            // Search near the keep first, then widen the search on the loaded map.
             for (int radius = 12; radius <= 180; radius += 3)
                 for (int dy = -radius; dy <= radius; dy += 3)
                     for (int dx = -radius; dx <= radius; dx += 3)
                     {
                         if (Math.Max(Math.Abs(dx), Math.Abs(dy)) != radius) continue;
                         var point = (X: origin.X + dx, Y: origin.Y + dy);
-                        if (Array.Exists(reserved, other => Math.Abs(point.X - other.X) < 8 && Math.Abs(point.Y - other.Y) < 8)) continue;
-                        if (IsClearPad(point, grass)) return point;
+                        if (matches(point)) return point;
                     }
             return null;
         }
@@ -325,6 +429,46 @@ namespace UiAcceptance
         {
             RequirePauseMap();
             RequireHuts();
+            var readOverrides = PauseOverrideReader();
+            string evidence = null;
+            yield return new Until("only woodcutter A has an active pause override", () =>
+            {
+                lock (Gate()) return PausePairEvidence(buildingA, buildingB, "single", readOverrides(), out evidence);
+            });
+            AcceptLog.Info("PAIRED_BUILDING_PAUSE_CONFIRMED " + evidence);
+        }
+
+        private static IEnumerable<Wait> CheckBothPausePairs(Step step)
+        {
+            int player = LocalPausePlayer();
+            bool isHost = UiAcceptancePlugin.Missions.Current.IsHost == true;
+            RequireHuts();
+            string hostPhase = step.Arg(0);
+            string clientPhase = step.Arg(1, hostPhase);
+            Runner.Require(IsPausePhase(hostPhase) && IsPausePhase(clientPhase), "unknown pause fixture phase");
+            var readOverrides = PauseOverrideReader();
+            string hostEvidence = null, clientEvidence = null;
+            yield return new Until($"host pair in phase {hostPhase} and client pair in phase {clientPhase}", () =>
+            {
+                lock (Gate())
+                {
+                    int hostOwner = BuildingAt(buildingA).Owner;
+                    int clientOwner = BuildingAt(buildingB).Owner;
+                    if (hostOwner <= 0 || clientOwner <= 0 || hostOwner == clientOwner ||
+                        (isHost ? hostOwner : clientOwner) != player) return false;
+                    var overrides = readOverrides();
+                    return PausePairEvidence(buildingA, SiblingPad(buildingA), hostPhase, overrides, out hostEvidence) &&
+                        PausePairEvidence(buildingB, SiblingPad(buildingB), clientPhase, overrides, out clientEvidence);
+                }
+            });
+            AcceptLog.Info($"PAIRED_BUILDING_PAIR phase={hostPhase} peer=host {hostEvidence}");
+            AcceptLog.Info($"PAIRED_BUILDING_PAIR phase={clientPhase} peer=client {clientEvidence}");
+        }
+
+        private static bool IsPausePhase(string phase) => phase == "initial" || phase == "single" || phase == "type";
+
+        private static Func<Dictionary<int, bool>> PauseOverrideReader()
+        {
             const BindingFlags privateInstance = BindingFlags.Instance | BindingFlags.NonPublic;
             object hook = PauseHook();
             var overrides = hook.GetType().GetField("overrides", privateInstance);
@@ -335,29 +479,33 @@ namespace UiAcceptance
             Runner.Require(globalId?.PropertyType == typeof(int) && isSleeping?.PropertyType == typeof(bool),
                 "single-building pause override store changed");
 
-            string evidence = null;
-            yield return new Until("only woodcutter A has an active pause override", () =>
+            return () =>
             {
-                lock (Gate())
+                var result = new Dictionary<int, bool>();
+                foreach (object entry in (Array)snapshot.Invoke(overrides.GetValue(hook), null))
                 {
-                    var first = BuildingAt(buildingA);
-                    var second = BuildingAt(buildingB);
-                    if (first.Global <= 0 || second.Global <= 0 || first.Global == second.Global || first.Owner <= 0 ||
-                        first.Owner != second.Owner || !first.Sleeping || second.Sleeping) return false;
-                    bool foundFirst = false;
-                    foreach (object entry in (Array)snapshot.Invoke(overrides.GetValue(hook), null))
-                    {
-                        int id = (int)globalId.GetValue(entry);
-                        if (id == second.Global) return false;
-                        if (id == first.Global) foundFirst = (bool)isSleeping.GetValue(entry);
-                    }
-                    if (!foundFirst) return false;
-                    evidence = $"owner={first.Owner} hutA={FormatPoint(buildingA, true)} idA={first.Global} " +
-                        $"hutB={FormatPoint(buildingB, true)} idB={second.Global}";
-                    return true;
+                    int id = (int)globalId.GetValue(entry);
+                    result.Add(id, (bool)isSleeping.GetValue(entry));
                 }
-            });
-            AcceptLog.Info("PAIRED_BUILDING_PAUSE_CONFIRMED " + evidence);
+                return result;
+            };
+        }
+
+        private static bool PausePairEvidence((int X, int Y) firstPad, (int X, int Y) secondPad, string phase,
+            Dictionary<int, bool> overrides, out string evidence)
+        {
+            evidence = null;
+            var first = BuildingAt(firstPad);
+            var second = BuildingAt(secondPad);
+            if (first.Global <= 0 || second.Global <= 0 || first.Global == second.Global || first.Owner <= 0 ||
+                first.Owner != second.Owner || first.Sleeping != (phase != "initial") || second.Sleeping != (phase == "type"))
+                return false;
+            bool overrideA = overrides.TryGetValue(first.Global, out bool overrideSleeping);
+            if (overrideA != (phase == "single") || (overrideA && !overrideSleeping) || overrides.ContainsKey(second.Global))
+                return false;
+            evidence = $"owner={first.Owner} hutA={FormatPoint(firstPad, true)} idA={first.Global} sleepingA={first.Sleeping} " +
+                $"hutB={FormatPoint(secondPad, true)} idB={second.Global} sleepingB={second.Sleeping} overrideA={overrideA}";
+            return true;
         }
 
         private static unsafe (int Global, int Owner, bool Sleeping) BuildingAt((int X, int Y) point)

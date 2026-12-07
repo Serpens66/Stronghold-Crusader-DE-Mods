@@ -1,0 +1,198 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using System.Threading;
+using APIShared.Economy;
+using APIShared.Simulation;
+using CrusaderDE;
+using HarmonyLib;
+using SHCDESE.API;
+using SHCDESE.Interop;
+
+namespace UiAcceptance
+{
+    internal static class AutoSendDeliverySteps
+    {
+        private const int DeliveryAmount = 3;
+        private const eGoods TransferGood = eGoods.STORED_STONE_BLOCKS;
+        private static int sender, recipient, sourceBefore, targetBefore;
+        private static long revisionBefore;
+        private static bool baselineRegistered;
+        private static BaselineCapture pendingBaseline;
+
+        internal static void Register()
+        {
+            Runner.Register("AutoSend.LobbyAllies", _ => LobbyAllies());
+            Runner.Register("AutoSend.Baseline", Baseline);
+            Runner.Register("AutoSend.Deliver", Deliver);
+        }
+
+        private static IEnumerable<Wait> LobbyAllies()
+        {
+            var lobby = MainViewModel.Instance.FRONTMultiplayer;
+            var session = lobby?.currentLobby;
+            Runner.Require(session?.isHost == true && session.CountHumanPlayers() == 2 && session.CountAIPlayers() == 0,
+                "the AutoSend lobby needs exactly two humans before adding an opponent");
+            var humans = session.members.ToArray();
+            var host = humans.Single(member => member.IsSelf());
+            var client = humans.Single(member => !member.IsSelf());
+            lobby.ButtonClicked("ShowAI");
+            // The Vanilla Add AI picker uses the zero-based index of the lord.
+            lobby.SkirmishAIAddClick(((int)AILords.SK_RAT - 1).ToString(System.Globalization.CultureInfo.InvariantCulture));
+            Runner.Require(session.CountAIPlayers() == 1, "the fixed opposing AI did not join");
+            var opponent = session.members.Single(member => !humans.Contains(member));
+
+            lobby.ButtonClicked("ShowTeams");
+            try
+            {
+                var order = GameSteps.Read(lobby.GetType(), lobby, "orderTeamMembers", BindingFlags.Instance | BindingFlags.NonPublic)
+                    as Platform_Multiplayer.MPLobbyMember[];
+                Runner.Require(order != null, "the lobby team picker did not populate");
+                int hostFace = Array.IndexOf(order, host), clientFace = Array.IndexOf(order, client);
+                Runner.Require(hostFace >= 0 && clientFace >= 0, "both humans must be in the team picker");
+                if (session.getTeam(host) != session.getTeam(client))
+                {
+                    lobby.ButtonClicked("TeamFace" + (clientFace + 1));
+                    lobby.ButtonClicked("TeamFace" + (hostFace + 1));
+                }
+            }
+            finally { MainViewModel.Instance.Show_SkirmishTeamsPanel = false; }
+            Runner.Require(session.getTeam(host) > 0 && session.getTeam(host) == session.getTeam(client) &&
+                session.getTeam(opponent) != session.getTeam(host), "both humans must be on the same team against the AI");
+            yield break;
+        }
+
+        private static IEnumerable<Wait> Baseline(Step step)
+        {
+            sender = step.Int(0);
+            recipient = step.Int(1);
+            var mission = UiAcceptancePlugin.Missions.Current;
+            Runner.Require(mission?.Mode.IsRealMultiplayer == true && mission.Mode.RealNetworkGameMembers == 2 &&
+                sender != recipient && (mission.LocalPlayerId == sender || mission.LocalPlayerId == recipient),
+                "the two configured AutoSend slots must be real peers in the mission");
+            var runtime = new RuntimeAccess();
+            yield return new Until("AutoSend received both ready epochs", () => runtime.Ready);
+            if (!baselineRegistered)
+            {
+                Runner.Require(SimulationTickEvents.TryRegister(UiAcceptancePlugin.Guid, "autosend-baseline", CaptureBaseline,
+                    out string reason), reason);
+                baselineRegistered = true;
+            }
+            var capture = new BaselineCapture(mission.SessionId, sender, recipient);
+            Volatile.Write(ref pendingBaseline, capture);
+            yield return new Until("the shared simulation sampled the allied stockpiles", () => Volatile.Read(ref capture.Complete));
+            Runner.Require(capture.Failure == null, capture.Failure);
+            sourceBefore = capture.SenderStock;
+            targetBefore = capture.RecipientStock;
+            revisionBefore = runtime.Revision;
+            Runner.Require(sourceBefore >= DeliveryAmount && targetBefore >= 0 && revisionBefore == 0,
+                "stone gift requires starting stock and a clean rule state");
+            AcceptLog.Info($"PAIRED_AUTOSEND_BASELINE sender={sender}:{sourceBefore} recipient={recipient}:{targetBefore} good={TransferGood}");
+        }
+
+        private static void CaptureBaseline(int tick)
+        {
+            var capture = Interlocked.Exchange(ref pendingBaseline, null);
+            if (capture == null) return;
+            try
+            {
+                if (UiAcceptancePlugin.LastContext?.SessionId != capture.Session)
+                    capture.Failure = "AutoSend baseline mission changed";
+                else if (!GamePlayerManagerAPI.Instance.IsPlayerAlliedTo(capture.Sender, capture.Recipient))
+                    capture.Failure = "the two players are not allies";
+                else if (!AllyTransfers.TryGetCapacity(capture.Recipient, TransferGood, out var capacity, out string reason))
+                    capture.Failure = "stockpile capacity query failed: " + reason;
+                else if (capacity.FreeAmount < DeliveryAmount)
+                    capture.Failure = "the receiving stockpile needs at least three free stone places";
+                else
+                {
+                    capture.SenderStock = Stock(capture.Sender);
+                    capture.RecipientStock = capacity.AmountStored;
+                }
+            }
+            catch (Exception error) { capture.Failure = error.Message; }
+            finally { Volatile.Write(ref capture.Complete, true); }
+        }
+
+        private static IEnumerable<Wait> Deliver(Step step)
+        {
+            var mission = UiAcceptancePlugin.Missions.Current;
+            var runtime = new RuntimeAccess();
+            if (mission.LocalPlayerId == sender)
+            {
+                runtime.Edit("Maximum", targetBefore + DeliveryAmount, false);
+                yield return new Until("the maximum rule edit was delivered", () => runtime.Revision == revisionBefore + 1);
+                runtime.Edit("Interval", 1, false);
+                yield return new Until("the interval rule edit was delivered", () => runtime.Revision == revisionBefore + 2);
+                runtime.Edit("Enabled", 0, true);
+            }
+
+            yield return new Until("the rule moved exactly three stone on this peer", () =>
+            {
+                lock (runtime.Gate)
+                    return runtime.Revision == revisionBefore + 3 && Stock(sender) == sourceBefore - DeliveryAmount &&
+                        Stock(recipient) == targetBefore + DeliveryAmount;
+            });
+            AcceptLog.Info($"PAIRED_AUTOSEND_DELIVERY local={mission.LocalPlayerId} sender={sender}:{sourceBefore - DeliveryAmount} " +
+                $"recipient={recipient}:{targetBefore + DeliveryAmount} good={TransferGood} amount={DeliveryAmount} revision={revisionBefore + 3}");
+        }
+
+        private static int Stock(int player) => GamePlayerManagerAPI.Instance.GetGoodAmount(player, TransferGood);
+
+        private sealed class BaselineCapture
+        {
+            internal readonly long Session;
+            internal readonly int Sender, Recipient;
+            internal bool Complete;
+            internal string Failure;
+            internal int SenderStock, RecipientStock;
+
+            internal BaselineCapture(long session, int sender, int recipient)
+            {
+                Session = session;
+                Sender = sender;
+                Recipient = recipient;
+            }
+        }
+
+        private sealed class RuntimeAccess
+        {
+            private readonly object runtime, epochs;
+            private readonly FieldInfo state, expectedMask;
+            private readonly MethodInfo isReady, getRevision, edit;
+            internal readonly object Gate;
+
+            internal RuntimeAccess()
+            {
+                var feature = AccessTools.TypeByName("BugfixesAndQoL.AutoSend.AutoSendFeature");
+                runtime = AccessTools.Field(feature, "runtime")?.GetValue(null);
+                Runner.Require(runtime != null, "AutoSend runtime is unavailable");
+                var type = runtime.GetType();
+                Gate = AccessTools.Field(type, "sync").GetValue(runtime);
+                state = AccessTools.Field(type, "state");
+                expectedMask = AccessTools.Field(type, "expectedMask");
+                epochs = AccessTools.Field(type, "epochs").GetValue(runtime);
+                isReady = AccessTools.Method(epochs.GetType(), "IsReady");
+                getRevision = AccessTools.Method(state.FieldType, "GetRevision");
+                edit = AccessTools.Method(type, "Edit");
+            }
+
+            internal bool Ready
+            {
+                get { lock (Gate) return (bool)isReady.Invoke(epochs, new[] { expectedMask.GetValue(runtime) }); }
+            }
+
+            internal long Revision
+            {
+                get { lock (Gate) return (long)getRevision.Invoke(state.GetValue(runtime), new object[] { sender }); }
+            }
+
+            internal void Edit(string operation, int amount, bool enabled)
+            {
+                var command = Enum.Parse(edit.GetParameters()[0].ParameterType, operation);
+                edit.Invoke(runtime, new[] { command, (object)recipient, (int)TransferGood, amount, enabled });
+            }
+        }
+    }
+}

@@ -4,6 +4,7 @@
   "series": "MP-coop-extendeddata",
   "role": "host",
   "relay": [
+    { "from": "client", "step": "fast-mark", "checkpoint": "fast-armed" },
     { "from": "client", "step": "mission-checked", "checkpoint": "client-tested" }
   ],
   "steps": [
@@ -19,6 +20,7 @@
     { "id": "packaged-setting", "do": "ExpectModSetting", "args": ["BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings", "MultiplayerGameSpeedMaximum", "90"], "stopOnFail": true },
     { "id": "host-setting-after-join", "do": "SetModSetting", "args": ["BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings", "MultiplayerGameSpeedMaximum", "120"], "stopOnFail": true },
     { "id": "ready", "do": "Mp.Ready", "args": ["after-peers"], "timeoutMs": 180000, "allowErrors": true, "stopOnFail": true },
+    { "id": "fast-armed", "do": "Paired.WaitCheckpoint", "args": ["fast-armed"], "timeoutMs": 30000, "stopOnFail": true },
     { "id": "start-mark", "do": "Mark", "args": ["start"] },
     { "id": "play", "do": "Lobby.Play", "timeoutMs": 240000, "stopOnFail": true },
     { "id": "ticks", "do": "WaitTicks", "args": ["180"], "timeoutMs": 60000, "stopOnFail": true },

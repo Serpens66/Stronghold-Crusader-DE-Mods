@@ -15,6 +15,8 @@ namespace UiAcceptance
     {
         private static readonly Regex CoopLaunchWaiting = new Regex(@"COOP_TRAIL_LAUNCH_WAITING.*attempt=(\d+)");
         private static readonly Regex CoopLaunchTimeout = new Regex(@"COOP_TRAIL_LAUNCH_FAILED.*attempt=(\d+).*within 10 seconds");
+        private static readonly Regex CoopLaunchAborted = new Regex(@"COOP_TRAIL_LAUNCH_RETIRED.*attempt=(\d+).*reason=(?:lobby-selection-or-partner-changed|trail-context-cleared|trail-setup-changed)");
+        private static readonly Regex CoopLaunchConfirmed = new Regex("COOP_TRAIL_LAUNCH_RETIRED.*reason=partner-confirmed");
         private static MethodInfo confirmCoopLaunch;
         private static DelayedConfirmation delayedConfirmation;
 
@@ -67,13 +69,52 @@ namespace UiAcceptance
                 yield return new Delay(2500);
                 ExpectSameCoopLobby(lobby, session);
                 Runner.Require(AcceptLog.Count(logStart, CoopLaunchTimeout) == 1 &&
-                    AcceptLog.Count(logStart, new Regex("COOP_TRAIL_LAUNCH_RETIRED.*reason=partner-confirmed")) == 0,
+                    AcceptLog.Count(logStart, CoopLaunchConfirmed) == 0,
                     "The late reply repeated the timeout or was accepted.");
                 string[] unexpectedErrors = AcceptLog.Errors(logStart).Where(error =>
                     !CoopLaunchTimeout.IsMatch(error) &&
                     !(error.Contains("LOBBY_LAUNCH_BLOCKED") && error.Contains("attempt=" + attempts[0] + " "))).ToArray();
                 Runner.Require(unexpectedErrors.Length == 0, "Unexpected error during the intentional timeout: " +
                     string.Join(" | ", unexpectedErrors));
+            }
+            finally { delayedConfirmation = null; }
+        }
+
+        private static IEnumerable<Wait> CancelCoopConfirmation(Step step)
+        {
+            Runner.Require(LobbyReady() && Lobby.currentLobby.isHost && FRONT_Multiplayer.coopGame && HumanMembers() == 2,
+                "A customized Coop host lobby with its real partner is required.");
+            InstallConfirmationDelay();
+            var lobby = Lobby.currentLobby;
+            long session = Interlocked.Read(ref UiAcceptancePlugin.StartedSession);
+            long logStart = AcceptLog.Position;
+            var delay = new DelayedConfirmation(Lobby);
+            delayedConfirmation = delay;
+            var clock = Stopwatch.StartNew();
+            try
+            {
+                Lobby.ButtonClicked("Play");
+                yield return new Until("the partner's authenticated Trail confirmation", () => delay.Packet != null);
+                yield return new Until("the partner leaves and the pending attempt retires", () =>
+                {
+                    Runner.Require(AcceptLog.Count(logStart, CoopLaunchTimeout) == 0,
+                        "The attempt timed out before the client left.");
+                    bool departed = !ReferenceEquals(Lobby?.currentLobby, lobby) || HumanMembers() == 1;
+                    return departed && AcceptLog.Count(logStart, CoopLaunchAborted) > 0;
+                });
+                long cancelledAt = clock.ElapsedMilliseconds;
+                List<long> attempts = AcceptLog.Numbers(logStart, CoopLaunchWaiting);
+                Runner.Require(cancelledAt < 10000 && attempts.Count == 1 &&
+                    AcceptLog.Numbers(logStart, CoopLaunchAborted).SequenceEqual(attempts),
+                    "The departing client must retire exactly the pending attempt before its deadline.");
+
+                delayedConfirmation = null;
+                confirmCoopLaunch.Invoke(delay.Feature, new[] { delay.Frontend, delay.Packet, delay.Sender });
+                yield return new Delay(Math.Max(0, 11500 - clock.ElapsedMilliseconds));
+                Runner.Require(Interlocked.Read(ref UiAcceptancePlugin.StartedSession) == session &&
+                    AcceptLog.Count(logStart, CoopLaunchTimeout) == 0 && AcceptLog.Count(logStart, CoopLaunchConfirmed) == 0,
+                    "The retired attempt accepted the departed client's reply, launched a mission, or reported a timeout.");
+                AcceptLog.Info("COOP_CONFIRMATION_DEPARTURE attempt=" + attempts[0] + " cancelledMs=" + cancelledAt);
             }
             finally { delayedConfirmation = null; }
         }

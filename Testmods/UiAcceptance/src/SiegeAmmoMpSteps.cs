@@ -1,0 +1,224 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using System.Threading;
+using APIShared;
+using APIShared.Simulation;
+using CrusaderDE;
+using SHCDESE.API;
+using SHCDESE.GameGlobals;
+using SHCDESE.Interop;
+using SHCDESE.Interop.Enums;
+
+namespace UiAcceptance
+{
+    internal static unsafe class SiegeAmmoMpSteps
+    {
+        private const int HostPlayer = 1, ClientPlayer = 2;
+        private static readonly int[] Players = { HostPlayer, ClientPlayer };
+        private static readonly ushort[] StartingAmmo = { 0, 4, short.MaxValue - 2, short.MaxValue - 1 };
+        private static readonly int[,] UnitIds = new int[2, StartingAmmo.Length];
+        private static readonly uint[,] GlobalIds = new uint[2, StartingAmmo.Length];
+        private static readonly int[] StartingStone = new int[2];
+        private static int fixtureTick, packageCost, packageAmmo, capacityCost;
+        private static string fixtureFailure;
+        private static bool built;
+
+        internal static void Register()
+        {
+            Runner.Register("SiegeAmmo.Arm", Arm);
+            Runner.Register("SiegeAmmo.Refill", Refill);
+            Runner.Register("SiegeAmmo.Expect", Expect);
+        }
+
+        private static IEnumerable<Wait> Arm(Step step)
+        {
+            Runner.Require(UiAcceptancePlugin.Missions.Current == null && (Runner.Active.Role == "host" || Runner.Active.Role == "client"),
+                "the paired siege fixture must arm before the mission");
+            fixtureTick = step.Int(0);
+            Runner.Require(fixtureTick > 0, "the siege fixture needs a positive simulation tick");
+            Runner.Require(SimulationTickEvents.TryRegister(UiAcceptancePlugin.Guid, "siege-ammo-mp", OnTick,
+                out string reason, 900), reason);
+            AcceptLog.Info("SIEGE_AMMO_ARMED fixtureTick=" + fixtureTick);
+            yield break;
+        }
+
+        private static void OnTick(int tick)
+        {
+            if (tick != fixtureTick || built || fixtureFailure != null || UiAcceptancePlugin.Missions.Current?.Mode.IsRealMultiplayer != true)
+                return;
+            try
+            {
+                var players = GamePlayerManagerAPI.Instance;
+                var tiles = GameTileManagerAPI.Instance;
+                var units = GameUnitManagerAPI.Instance;
+                var tribes = GameTribeManagerAPI.Instance;
+                var reserved = new HashSet<int>();
+                var pads = new Dictionary<int, List<(int X, int Y, int Height)>>();
+                var globals = GameGlobalsManager.Instance;
+                packageCost = globals.CatapultRestockStoneCost?.GetValue() ?? 0;
+                packageAmmo = globals.CatapultRestockStoneAmount?.GetValue() ?? 0;
+                Runner.Require(packageCost > 0 && packageAmmo > StartingAmmo[1], "unexpected configured siege package");
+                int missingAtCap = 2 * short.MaxValue - StartingAmmo[2] - StartingAmmo[3];
+                capacityCost = (missingAtCap * packageCost + packageAmmo - 1) / packageAmmo;
+
+                foreach (int player in Players)
+                {
+                    Runner.Require(!players.IsAIPlayer(player) && players.GetPlayerKeepId(player) > 0,
+                        "missing human keep for siege player " + player);
+                    var keep = players.GetPlayerKeepPosition(player);
+                    var free = pads[player] = new List<(int X, int Y, int Height)>();
+                    for (int dy = 8; dy <= 40 && free.Count < StartingAmmo.Length; dy += 4)
+                        for (int dx = -24; dx <= 24 && free.Count < StartingAmmo.Length; dx += 4)
+                        {
+                            int x = keep.X + dx, y = keep.Y + dy;
+                            if (!tiles.IsTileInsideMapBounds(x, y)) continue;
+                            int tile = tiles.GetTileId(x, y);
+                            if (tiles.IsTileWalkableAndUnoccupied(tile) && tiles.GetChimpLayer()[tile] == 0 && reserved.Add(tile))
+                                free.Add((x, y, tiles.GetTileHeight(tile)));
+                        }
+                    Runner.Require(free.Count == StartingAmmo.Length, "could not locate four clear siege positions for player " + player);
+                }
+
+                // Both peers allocate the same roster in player order on this agreed native tick.
+                foreach (int player in Players)
+                {
+                    int row = player - HostPlayer;
+                    int stone = players.GetGoodAmount(player, eGoods.STORED_STONE_BLOCKS);
+                    int requiredStone = packageCost + capacityCost;
+                    if (stone < requiredStone)
+                        Runner.Require(players.TryAddGood(player, eGoods.STORED_STONE_BLOCKS, requiredStone - stone),
+                            "could not stock the test player's stone");
+                    StartingStone[row] = players.GetGoodAmount(player, eGoods.STORED_STONE_BLOCKS);
+                    Runner.Require(StartingStone[row] >= requiredStone, "insufficient confirmed fixture stone for player " + player);
+                    for (int index = 0; index < StartingAmmo.Length; index++)
+                    {
+                        var pad = pads[player][index];
+                        int id = checked((int)units.CreateUnitLocal(player, player, pad.X, pad.Y, pad.Height, eChimps.CHIMP_TYPE_CATAPULT));
+                        if (!UnitAccess.TryGetById(id, out GameUnit* unit, out var failure))
+                            throw new StepFailure("catapult creation failed: " + failure);
+                        if (unit->r_TribeId > 0) tribes.UnassignUnit(unit->r_TribeId, id);
+                        Runner.Require(tribes.AssignUnit(checked((int)tribes.Create(player, false)), id), "catapult tribe assignment failed");
+                        unit->r_IsMannedByEngineer = 1;
+                        unit->r_StoneAmmoLeft = (byte)StartingAmmo[index];
+                        unit->r_StoneAmmoStacksLeft = (byte)(StartingAmmo[index] >> 8);
+                        UnitIds[row, index] = id;
+                        GlobalIds[row, index] = unit->r_GlobalId;
+                    }
+                }
+                Volatile.Write(ref built, true);
+            }
+            catch (Exception error) { Volatile.Write(ref fixtureFailure, error.ToString()); }
+        }
+
+        private static IEnumerable<Wait> Refill(Step step)
+        {
+            int player = LocalPlayer();
+            int phase = step.Int(0);
+            Runner.Require(phase >= 1 && phase <= 3, "invalid siege refill phase");
+            int row = player - HostPlayer;
+            int pairIndex = phase == 1 ? 0 : 2;
+            RequireBuilt();
+            var pair = new List<int> { UnitIds[row, pairIndex], UnitIds[row, pairIndex + 1] };
+            int selectionTick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+            Runner.Require(GamePlayerManagerAPI.Instance.SetSelectedChimps(pair), "siege selection request refused");
+            yield return new Until("both owned catapults selected", () =>
+                Volatile.Read(ref UiAcceptancePlugin.Ticks) >= selectionTick + 4 && IsSelected(player, pair));
+
+            object feature = Feature();
+            var operation = feature.GetType().GetField("nextOperationId", BindingFlags.Instance | BindingFlags.NonPublic);
+            Runner.Require(operation?.FieldType == typeof(int) && (int)operation.GetValue(feature) == phase - 1,
+                "unexpected prior local siege refill operation count");
+            var command = MainViewModel.Instance.ButtonUnitRechargeRockCommand;
+            Runner.Require(command?.CanExecute(null) == true, "siege HUD refill command is unavailable");
+            command.Execute(null);
+            Runner.Require((int)operation.GetValue(feature) == phase, "the HUD refill did not issue exactly one operation");
+            AcceptLog.Info($"SIEGE_AMMO_SENT player={player} operation={phase} idA={GlobalIds[row, pairIndex]} idB={GlobalIds[row, pairIndex + 1]}");
+        }
+
+        private static bool IsSelected(int player, List<int> pair) => LocalSelectionAPI.TryCapture(player, out var selection) &&
+            selection.Count == 2 && pair.Contains(selection[0].UnitId) && pair.Contains(selection[1].UnitId) &&
+            selection[0].UnitId != selection[1].UnitId;
+
+        private static IEnumerable<Wait> Expect(Step step)
+        {
+            LocalPlayer();
+            yield return new Until("simultaneous siege fixture", () =>
+            {
+                string failure = Volatile.Read(ref fixtureFailure);
+                if (failure != null) throw new StepFailure(failure);
+                return Volatile.Read(ref built);
+            });
+            object feature = Feature();
+            var processed = feature.GetType().GetField("processedOperations", BindingFlags.Instance | BindingFlags.NonPublic);
+            Runner.Require(processed?.FieldType == typeof(HashSet<long>), "siege Chore receipt field changed");
+            int hostPhase = step.Int(0), clientPhase = step.Int(1);
+            Runner.Require(hostPhase >= 0 && hostPhase <= 3 && clientPhase >= 0 && clientPhase <= 3, "invalid siege observation phase");
+            string hostEvidence = null, clientEvidence = null;
+            yield return new Until($"host siege phase {hostPhase} and client siege phase {clientPhase}", () =>
+            {
+                lock (HuntSteps.Engine())
+                {
+                    var operations = (HashSet<long>)processed.GetValue(feature);
+                    return Match(HostPlayer, hostPhase, operations, out hostEvidence) &&
+                        Match(ClientPlayer, clientPhase, operations, out clientEvidence);
+                }
+            });
+            AcceptLog.Info("SIEGE_AMMO_CONFIRMED " + hostEvidence);
+            AcceptLog.Info("SIEGE_AMMO_CONFIRMED " + clientEvidence);
+        }
+
+        private static bool Match(int player, int phase, HashSet<long> operations, out string evidence)
+        {
+            evidence = null;
+            int row = player - HostPlayer;
+            int stone = GamePlayerManagerAPI.Instance.GetGoodAmount(player, eGoods.STORED_STONE_BLOCKS);
+            int spent = (phase >= 1 ? packageCost : 0) + (phase >= 2 ? capacityCost : 0);
+            if (stone != StartingStone[row] - spent || operations.Count(key => key >> 32 == player) != phase)
+                return false;
+            var actual = new int[StartingAmmo.Length];
+            for (int index = 0; index < StartingAmmo.Length; index++)
+            {
+                if (!UnitAccess.TryGetById(UnitIds[row, index], out GameUnit* unit, out _) || !UnitAccess.IsReallyAlive(unit) ||
+                    unit->r_GlobalId == 0 || unit->r_GlobalId != GlobalIds[row, index] || unit->r_ControllableForPlayerId != player ||
+                    unit->r_UnitChimp != eChimps.CHIMP_TYPE_CATAPULT) return false;
+                actual[index] = unit->r_StoneAmmoLeft | unit->r_StoneAmmoStacksLeft << 8;
+                int expected = ExpectedAmmo(row, index, phase);
+                if (actual[index] != expected) return false;
+            }
+            evidence = $"player={player} operations={phase} ids={GlobalIds[row, 0]},{GlobalIds[row, 1]},{GlobalIds[row, 2]},{GlobalIds[row, 3]} " +
+                $"ammo={string.Join(",", actual)} stone={StartingStone[row]}->{stone} package={packageAmmo}/{packageCost}";
+            return true;
+        }
+
+        private static int ExpectedAmmo(int row, int index, int phase)
+        {
+            if (index >= 2) return phase >= 2 ? short.MaxValue : StartingAmmo[index];
+            if (phase == 0) return StartingAmmo[index];
+            int total = StartingAmmo[1] + packageAmmo;
+            int lowerId = GlobalIds[row, 0] < GlobalIds[row, 1] ? 0 : 1;
+            return total / 2 + (index == lowerId ? total % 2 : 0);
+        }
+
+        private static int LocalPlayer()
+        {
+            var mission = UiAcceptancePlugin.Missions.Current;
+            Runner.Require(mission?.Mode.IsRealMultiplayer == true, "siege fixture requires real multiplayer");
+            int wanted = mission.IsHost == true ? HostPlayer : ClientPlayer;
+            Runner.Require(mission.LocalPlayerId == wanted, "unexpected local player slot for siege fixture");
+            return wanted;
+        }
+
+        private static object Feature()
+        {
+            object mod = BepInEx.Bootstrap.Chainloader.PluginInfos["BugfixesAndQoL_Serp"].Instance;
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            object runtime = mod.GetType().GetField("runtime", flags)?.GetValue(mod);
+            object feature = runtime?.GetType().GetField("siegeAmmoRestockFeature", flags)?.GetValue(runtime);
+            return feature ?? throw new StepFailure("siege restock runtime is unavailable");
+        }
+
+        private static void RequireBuilt() => Runner.Require(Volatile.Read(ref built), "siege fixture was not built");
+    }
+}

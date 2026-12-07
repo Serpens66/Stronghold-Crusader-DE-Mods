@@ -1,0 +1,33 @@
+{
+  "enabled": true,
+  "quitWhenDone": true,
+  "series": "MP-ping-visual",
+  "role": "client",
+  "relay": [
+    {"from": "host", "step": "muted-host-visible", "checkpoint": "host-observed-muted-ping"},
+    {"from": "host", "step": "leave", "checkpoint": "host-left"}
+  ],
+  "steps": [
+    {"id": "menu", "do": "WaitMainMenu", "timeoutMs": 180000, "stopOnFail": true},
+    {"id": "ping-test", "do": "ExpectPlugin", "args": ["PingTest_Serp", "0.1.0"], "stopOnFail": true},
+    {"id": "join", "do": "Mp.Follow", "args": ["lobby"], "timeoutMs": 300000, "stopOnFail": true},
+    {"id": "ready", "do": "Mp.Ready", "timeoutMs": 180000, "stopOnFail": true, "allowErrors": true},
+    {"id": "play", "do": "Mp.Follow", "args": ["mission"], "timeoutMs": 240000, "stopOnFail": true},
+    {"id": "real-mp", "do": "Mp.ExpectRealMultiplayer", "stopOnFail": true},
+    {"id": "ticks", "do": "WaitTicks", "args": ["120"], "timeoutMs": 60000, "stopOnFail": true},
+    {"id": "center", "do": "PingTest.Center", "args": ["519", "389"], "timeoutMs": 20000, "stopOnFail": true},
+    {"id": "host-received", "do": "PingTest.Expect", "args": ["515", "385", "1", "ping-client-received"], "timeoutMs": 9000, "stopOnFail": true},
+    {"id": "client-send", "do": "PingTest.Place", "args": ["524", "385", "2"], "timeoutMs": 15000, "stopOnFail": true},
+    {"id": "client-local", "do": "PingTest.Expect", "args": ["524", "385", "2", "ping-client-local"], "timeoutMs": 9000, "stopOnFail": true},
+    {"id": "previous-pings-expired", "do": "PingTest.WaitClear", "timeoutMs": 18000, "stopOnFail": true},
+    {"id": "mute-host", "do": "PingTest.Mute", "args": ["1", "true"], "stopOnFail": true},
+    {"id": "mark-muted", "do": "Mark", "args": ["muted-host-placement"], "stopOnFail": true},
+    {"id": "host-observed-muted-ping", "do": "Paired.WaitCheckpoint", "args": ["host-observed-muted-ping"], "timeoutMs": 60000, "stopOnFail": true},
+    {"id": "muted-absent", "do": "PingTest.ExpectAbsent", "args": ["515", "393", "1", "ping-client-muted-absent"], "timeoutMs": 15000, "stopOnFail": true},
+    {"id": "no-muted-display", "do": "ExpectSince", "args": ["muted-host-placement", "PING_DISPLAY .*tile=515,393 player=1\\b", "0", "0"], "stopOnFail": true},
+    {"id": "unmute-host", "do": "PingTest.Mute", "args": ["1", "false"], "stopOnFail": true},
+    {"id": "unmuted-received", "do": "PingTest.Expect", "args": ["524", "393", "1", "ping-client-unmuted-received"], "timeoutMs": 9000, "stopOnFail": true},
+    {"id": "host-left", "do": "Paired.WaitCheckpoint", "args": ["host-left"], "timeoutMs": 60000, "stopOnFail": true},
+    {"id": "leave", "do": "QuitToMenu", "timeoutMs": 50000, "stopOnFail": true}
+  ]
+}
