@@ -37,7 +37,7 @@
     { "id": "clear-fault", "do": "StableSaveFault.Clear", "stopOnFail": true },
     { "id": "retry-host", "do": "Paired.WaitCheckpoint", "args": ["retry-host"], "timeoutMs": 90000, "stopOnFail": true },
     { "id": "retry-lobby", "do": "Mp.Follow", "args": ["lobby", "fresh"], "timeoutMs": 300000, "stopOnFail": true },
-    { "id": "retry-ready", "do": "Mp.Ready", "timeoutMs": 180000, "allowErrors": true, "stopOnFail": true },
+    { "id": "retry-ready", "do": "StableSaveFault.RetryReady", "timeoutMs": 75000, "allowErrors": true, "stopOnFail": true },
     { "id": "load", "do": "Mp.Follow", "args": ["mission", "fresh"], "timeoutMs": 240000, "stopOnFail": true },
     { "id": "reload-mp", "do": "Mp.ExpectRealMultiplayer", "stopOnFail": true },
     { "id": "restored-rule", "do": "StableSave.WaitRule", "args": ["true", "restored"], "stopOnFail": true },

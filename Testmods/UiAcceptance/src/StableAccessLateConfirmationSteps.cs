@@ -21,6 +21,50 @@ namespace UiAcceptance
         {
             Runner.Register("StableSaveFault.ArmLate", _ => ArmStableSaveFault(lateHost: true));
             Runner.Register("StableSaveFault.ExpectHostNativeWaiting", ExpectStableSaveFaultHostNative);
+            Runner.Register("StableSaveFault.RetryReady", ObserveStableSaveRetryReady);
+        }
+
+        private static IEnumerable<Wait> ObserveStableSaveRetryReady(Step step)
+        {
+            var agreement = typeof(MultiplayerSavePreparation).Assembly.GetType("APIShared.Economy.WorkerProductionAgreement", true);
+            object round = GameSteps.Read(agreement, null, "round", BindingFlags.Static);
+            var clock = Stopwatch.StartNew();
+            long nextSample = 0;
+            string previous = null;
+
+            void Observe()
+            {
+                object ReadStatic(string name) => GameSteps.Read(agreement, null, name, BindingFlags.Static);
+                object ReadInstance(object owner, string name) => GameSteps.Read(owner.GetType(), owner, name, BindingFlags.Instance);
+                var current = ReadStatic("Current");
+                var expected = ReadInstance(round, "expected");
+                var reports = ReadInstance(round, "reports");
+                var roster = (LobbyStateSnapshot)ReadStatic("roster");
+                string token = (string)ReadStatic("token");
+                string code = (string)ReadInstance(current, "Code");
+                string state = $"lobby={Lobby.currentLobby.id.m_SteamID} rosterLobby={roster?.LobbyId} peers={roster?.Players.Count} " +
+                    $"localIsAgreementHost={Equals(ReadStatic("host"), ReadStatic("localId"))} mapSelected={ReadStatic("PreparedDataPath") != null} " +
+                    $"code={(code.Length == 0 ? "Ready" : code)} round={token} committed={ReadStatic("committed")} " +
+                    $"reports={ReadInstance(reports, "Count")}/{ReadInstance(expected, "Count")} sendFailure={ReadStatic("LastSendFailure")}";
+                if (state == previous) return;
+                previous = state;
+                AcceptLog.Info("AI_STABLE_SAVE_RETRY_AGREEMENT " + state);
+            }
+
+            foreach (var wait in Ready(step))
+            {
+                if (!(wait is Until pending)) { yield return wait; continue; }
+                yield return new Until(pending.What, () =>
+                {
+                    bool done = pending.Condition();
+                    if (LobbyReady() && (done || clock.ElapsedMilliseconds >= nextSample))
+                    {
+                        nextSample = clock.ElapsedMilliseconds + 1000;
+                        Observe();
+                    }
+                    return done;
+                });
+            }
         }
 
         private static IEnumerable<Wait> ExpectStableSaveFaultHostNative(Step step)

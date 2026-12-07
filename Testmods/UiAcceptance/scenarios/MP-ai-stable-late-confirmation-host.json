@@ -41,7 +41,7 @@
     { "id": "clear-fault", "do": "StableSaveFault.Clear", "stopOnFail": true },
     { "id": "retry-host", "do": "Mp.Host", "args": ["DoHostDefault", "private"], "timeoutMs": 70000, "stopOnFail": true },
     { "id": "retry-members", "do": "Mp.WaitMembers", "args": ["2"], "timeoutMs": 300000, "stopOnFail": true },
-    { "id": "retry-ready", "do": "Mp.Ready", "args": ["after-peers"], "timeoutMs": 180000, "allowErrors": true, "stopOnFail": true },
+    { "id": "retry-ready", "do": "StableSaveFault.RetryReady", "args": ["after-peers"], "timeoutMs": 75000, "allowErrors": true, "stopOnFail": true },
     { "id": "load", "do": "Mp.LoadSave", "args": ["saved-settings"], "timeoutMs": 240000, "stopOnFail": true },
     { "id": "reload-mp", "do": "Mp.ExpectRealMultiplayer", "stopOnFail": true },
     { "id": "restored-rule", "do": "StableSave.WaitRule", "args": ["true", "restored"], "stopOnFail": true },
