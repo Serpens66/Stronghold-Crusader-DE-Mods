@@ -855,6 +855,10 @@ function Get-BackupTargets($Side) {
         }
         return $list
     }
+    $coop = @()
+    if ($isolatedCoopProgress) {
+        $coop += [pscustomobject]@{ Path = (Join-Path $Side.UserRoot 'coop.cfg'); Name = 'coop.cfg'; Directory = $false; Why = 'isolated native Coop victory and continuation progress' }
+    }
     if ($Side.Name -eq 'host') {
         $list = @(
             [pscustomobject]@{ Path = $hostSettings; Name = 'settings.cfg'; Directory = $false; Why = 'audio and map edge scrolling disabled for the hidden test instance' }
@@ -863,12 +867,12 @@ function Get-BackupTargets($Side) {
             [pscustomobject]@{ Path = (Join-Path $Side.Config 'UiAcceptance_Serp.cfg'); Name = 'ui.cfg'; Directory = $false; Why = '[Run] scenario arming' }
         )
         if ($lordState -and -not $lordState.Installed) { $list += [pscustomobject]@{ Path = $lordTarget; Name = 'custom-lord'; Directory = $true; Why = 'trading AI fixture copied in' } }
-        return $list
+        return ($list + $coop)
     }
-    return @(
+    return (@(
         [pscustomobject]@{ Path = (Join-Path $Side.Config 'UiAcceptance_Serp.cfg'); Name = 'ui.cfg'; Directory = $false; Why = '[Run] scenario arming' }
         [pscustomobject]@{ Path = (Join-Path $Side.Ui 'join-lobby.txt'); Name = 'join-lobby.txt'; Directory = $false; Why = 'lobby ID hand-over' }
-    )
+    ) + $coop)
 }
 
 # --- log tailing --------------------------------------------------------------------------------------
@@ -1915,6 +1919,10 @@ $hostSide.Scenario = Read-Scenario $HostScenario 'host' -AllowNoQuit:$Manual
 $clientSide.Scenario = Read-Scenario $ClientScenario 'client' -AllowNoQuit:$Manual
 $relays = Get-RelayRules
 $saveEvidenceMode = Get-SaveEvidenceMode $hostSide.Scenario $clientSide.Scenario ([bool]$Manual)
+$isolatedCoopProgress = $hostSide.Scenario.Does -ccontains 'Coop.ArmContinuation'
+if ($isolatedCoopProgress -ne ($clientSide.Scenario.Does -ccontains 'Coop.ArmContinuation') -or ($Manual -and $isolatedCoopProgress)) {
+    throw 'The automated Coop victory fixture must arm on both peers.'
+}
 
 $layout = Get-InGameTestPath $PluginLayout
 $api = Get-InGameTestPath $ApiPluginPackage
@@ -2298,6 +2306,19 @@ try {
             Set-SideScenario $side
         }
         Write-ProgressLine ('Plugin layout and APIShared pair in place on host and client (host ' + $hostSide.LayoutAction + ', client ' + $clientSide.LayoutAction + ').')
+        if ($isolatedCoopProgress) {
+            foreach ($side in @($hostSide, $clientSide)) {
+                $progress = Join-Path $side.UserRoot 'coop.cfg'
+                Assert-InGameTestUnlinked $progress
+                $snapshot = $side.Snapshots | Where-Object Path -EQ $progress
+                if (-not $snapshot -or [IO.File]::Exists($progress) -ne [bool]$snapshot.Inventory -or
+                    ($snapshot.Inventory -and (Get-ApiRepositoryHash $progress) -cne $snapshot.Inventory)) {
+                    throw "$($side.Name): Coop progress changed after backup."
+                }
+                if ($snapshot.Inventory) { [IO.File]::Delete($progress) }
+            }
+            Write-ProgressLine 'Both peers will start with isolated Coop progress; the original files are in the run rollback.'
+        }
         $joinFile = Join-Path $clientSide.Ui 'join-lobby.txt'
         $clientSide.TestPaths.Add($joinFile + '.tmp')
         if ([IO.File]::Exists($joinFile)) { [IO.File]::Delete($joinFile) }

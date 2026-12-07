@@ -22,6 +22,7 @@ namespace UiAcceptance
             Runner.Register("Coop.CancelConfirmation", CancelCoopConfirmation);
             Runner.Register("Coop.HostExtendedData", HostExtendedDataCoop);
             Runner.Register("Coop.ExpectExtendedDataMission", ExpectExtendedDataCoopMission);
+            RegisterCoopContinuation();
         }
 
         private static IEnumerable<Wait> HostAndCustomizeCoop(Step step)

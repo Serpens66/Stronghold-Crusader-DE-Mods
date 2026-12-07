@@ -1,0 +1,33 @@
+{
+  "enabled": true,
+  "quitWhenDone": true,
+  "series": "MP-coop-extendeddata-continuation",
+  "role": "client",
+  "relay": [
+    {"from":"host","step":"leave","checkpoint":"host-left"}
+  ],
+  "steps": [
+    {"id":"menu","do":"WaitMainMenu","timeoutMs":180000,"stopOnFail":true},
+    {"id":"extendeddata","do":"ExpectPlugin","args":["ExtendedData_Serp","present"],"stopOnFail":true},
+    {"id":"castleplanner","do":"ExpectPlugin","args":["CastlePlanner_Serp","present"],"stopOnFail":true},
+    {"id":"start-mark","do":"Mark","args":["start"]},
+    {"id":"join","do":"Mp.Follow","args":["lobby"],"timeoutMs":180000,"stopOnFail":true},
+    {"id":"arm-victory","do":"Coop.ArmContinuation","args":["360"],"timeoutMs":30000,"stopOnFail":true},
+    {"id":"ready","do":"Mp.Ready","timeoutMs":180000,"allowErrors":true,"stopOnFail":true},
+    {"id":"fast-mark","do":"Mark","args":["fast"]},
+    {"id":"play","do":"WaitMission","args":["any"],"timeoutMs":240000,"stopOnFail":true},
+    {"id":"ticks","do":"WaitTicks","args":["180"],"timeoutMs":60000,"stopOnFail":true},
+    {"id":"fast-no-wait-chat","do":"ExpectSince","args":["fast","LOBBY_LAUNCH_RECEIVED.*\\[Mods\\] (Please wait|Bitte warten):","0","0"],"stopOnFail":true},
+    {"id":"final-settings","do":"ExpectModSetting","args":["BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings","MultiplayerGameSpeedMaximum","120"],"stopOnFail":true},
+    {"id":"one-start","do":"ExpectSince","args":["start","Mission started session=","1","1"],"stopOnFail":true},
+    {"id":"mission-checked","do":"Coop.ExpectExtendedDataMission","args":["1","A6B78DC2CCFBE0199C5C5927D3A2EEDD466AA5C686362AE3993E9B2B4F884526"],"stopOnFail":true},
+    {"id":"continuation-mark","do":"Mark","args":["continuation"],"stopOnFail":true},
+    {"id":"continue","do":"Coop.ContinueAfterWin","args":["2"],"timeoutMs":100000,"stopOnFail":true},
+    {"id":"mission-two","do":"Coop.ExpectContinuedMission","args":["2","734B839B2EA372BFC366C828EDA12BEE150E8E49F3F0E96237059AB10E5FD151"],"timeoutMs":130000,"stopOnFail":true},
+    {"id":"mission-two-ticks","do":"WaitTicks","args":["180"],"timeoutMs":60000,"stopOnFail":true},
+    {"id":"one-next-start","do":"ExpectSince","args":["continuation","Mission started session=","1","1"],"stopOnFail":true},
+    {"id":"no-next-ready-chat","do":"ExpectSince","args":["continuation","HandleLobbyChatMessage.*\\[Mods\\] (All players are ready|Alle Spieler sind bereit)","0","0"],"stopOnFail":true},
+    {"id":"host-left","do":"Paired.WaitCheckpoint","args":["host-left"],"timeoutMs":90000,"stopOnFail":true},
+    {"id":"leave","do":"QuitToMenu","args":["frontend"],"timeoutMs":50000,"stopOnFail":true}
+  ]
+}
