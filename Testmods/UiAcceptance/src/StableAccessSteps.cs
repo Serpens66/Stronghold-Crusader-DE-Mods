@@ -256,6 +256,42 @@ namespace UiAcceptance
             }
         }
 
+        private static void RequireEmptyStableFootprint(GameTileManagerAPI tiles)
+        {
+            for (int y = StableY; y < StableY + StableSize; ++y)
+                for (int x = StableX; x < StableX + StableSize; ++x)
+                    Runner.Require(tiles.IsTileInsideMapBounds(x, y) && tiles.GetTileBuildingId(tiles.GetTileId(x, y)) == 0,
+                        "the 6x6 stall footprint is occupied");
+        }
+
+        private static unsafe (int Keep, int Stall) ReadIsolatedStableComponents(int player, int tile)
+        {
+            var players = GamePlayerManagerAPI.Instance;
+            Runner.Require(BuildingAccess.TryGetById(players.GetPlayerKeepId(player), out GameBuilding* keep, out _) &&
+                keep->r_TilePositionXBegin == StableKeepX && keep->r_TilePositionYBegin == StableKeepY,
+                "the AI keep does not match the fixed Cyclades slot");
+            Runner.Require(players.TryGetPlayerResourcesById(player, out GamePlayerResources* resources) && resources != null,
+                "the AI keep access tile is unavailable");
+            var pathing = GamePathingManagerAPI.Instance;
+            int keepComponent = pathing.GetPathComponentIdByTileId((int)resources->r_KeepTileId);
+            int stableComponent = pathing.GetPathComponentIdByTileId(tile);
+            Runner.Require(keepComponent > 0 && stableComponent > 0 && keepComponent != stableComponent,
+                "the stall must be separated from its own keep during the AIV placement");
+            foreach (ref PathConnectionRecord record in pathing.GetPathConnectionRecords())
+                Runner.Require(record.r_IsActive == 0 || (record.r_PathComponentA != stableComponent &&
+                    record.r_PathComponentB != stableComponent && record.r_PathComponentC != stableComponent),
+                    "an open portal reaches the isolated stall component");
+            return (keepComponent, stableComponent);
+        }
+
+        private static unsafe AivBuildStep ReadStableFrame(int player)
+        {
+            var aiv = GameAIVManagerAPI.Instance;
+            Runner.Require(aiv.TryGetVillageSlotByPlayerId(player, out int village), "missing AIV village");
+            Runner.Require(aiv.TryGetBuildStep(village, StableFrame, out AivBuildStep* frame) && frame != null, "missing stall AIV frame");
+            return *frame;
+        }
+
         private sealed unsafe class Trial : IAivBuildStepInvocation
         {
             internal readonly int Player;
@@ -273,30 +309,13 @@ namespace UiAcceptance
                 var tiles = GameTileManagerAPI.Instance;
                 tile = tiles.GetTileId(StableX, StableY);
                 var aiv = GameAIVManagerAPI.Instance;
-                AivBuildStep frame = ReadFrame();
+                AivBuildStep frame = ReadStableFrame(Player);
                 Runner.Require(aiv.TryGetVillageByPlayerId(Player, out AivVillageState* village) && village != null &&
                     village->SelectedVariantIndex == 0 && village->Rotation == AivRotation.South &&
                     frame.BuildingType == eMappers.MAPPER_STABLES && frame.MapTileIdOrBufferIndex == tile &&
                     frame.State == AivBuildStepState.Pending && frame.RebuildDelay == 0, "unexpected AIV startup frame or rotation");
-                for (int y = StableY; y < StableY + StableSize; ++y)
-                    for (int x = StableX; x < StableX + StableSize; ++x)
-                        Runner.Require(tiles.IsTileInsideMapBounds(x, y) && tiles.GetTileBuildingId(tiles.GetTileId(x, y)) == 0,
-                            "the 6x6 stall footprint is occupied");
-                var players = GamePlayerManagerAPI.Instance;
-                Runner.Require(BuildingAccess.TryGetById(players.GetPlayerKeepId(Player), out GameBuilding* keep, out _) &&
-                    keep->r_TilePositionXBegin == StableKeepX && keep->r_TilePositionYBegin == StableKeepY,
-                    "the AI keep does not match the fixed Cyclades slot");
-                Runner.Require(players.TryGetPlayerResourcesById(Player, out GamePlayerResources* resources) && resources != null,
-                    "the AI keep access tile is unavailable");
-                var pathing = GamePathingManagerAPI.Instance;
-                keepComponent = pathing.GetPathComponentIdByTileId((int)resources->r_KeepTileId);
-                stableComponent = pathing.GetPathComponentIdByTileId(tile);
-                Runner.Require(keepComponent > 0 && stableComponent > 0 && keepComponent != stableComponent,
-                    "the stall must be separated from its own keep during the prebuild step");
-                foreach (ref PathConnectionRecord record in pathing.GetPathConnectionRecords())
-                    Runner.Require(record.r_IsActive == 0 || (record.r_PathComponentA != stableComponent &&
-                        record.r_PathComponentB != stableComponent && record.r_PathComponentC != stableComponent),
-                        "an open portal reaches the isolated stall component");
+                RequireEmptyStableFootprint(tiles);
+                (keepComponent, stableComponent) = ReadIsolatedStableComponents(Player, tile);
                 digest = ReadAgreement(Enabled);
                 startupTick = GameTimeManagerAPI.Instance.GetElapsedMapTicks();
             }
@@ -306,7 +325,7 @@ namespace UiAcceptance
                 try
                 {
                     result = completion.VanillaResult;
-                    AivBuildStep state = ReadFrame();
+                    AivBuildStep state = ReadStableFrame(Player);
                     Runner.Require(completion.VanillaCompleted, "the Vanilla stall build call did not complete");
                     if (result == 0 && state.RebuildDelay == 0 &&
                         (state.State == AivBuildStepState.Pending || state.State == AivBuildStepState.RetryPending)) return;
@@ -340,14 +359,6 @@ namespace UiAcceptance
                 AcceptLog.Info($"OBSERVE run={AcceptLog.RunId} session={mission.SessionId} tick={tick} label=cyclades-stable-{Enabled} " +
                     $"ai={Player} startupTick={startupTick} frame={StableFrame} tile={tile} keepPcl={keepComponent} stablePcl={stableComponent} " +
                     $"result={result} global={global} digest={digest}");
-            }
-
-            private AivBuildStep ReadFrame()
-            {
-                var aiv = GameAIVManagerAPI.Instance;
-                Runner.Require(aiv.TryGetVillageSlotByPlayerId(Player, out int village), "missing AIV village");
-                Runner.Require(aiv.TryGetBuildStep(village, StableFrame, out AivBuildStep* frame) && frame != null, "missing stall AIV frame");
-                return *frame;
             }
 
             private static string ReadAgreement(bool enabled)

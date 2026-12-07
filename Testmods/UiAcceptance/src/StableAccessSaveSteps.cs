@@ -27,6 +27,7 @@ namespace UiAcceptance
             Runner.Register("StableSave.WaitRule", WaitStableSaveRule);
             Runner.Register("StableSave.ExpectSource", ExpectStableSaveSource);
             Runner.Register("StableSave.ExpectRestored", ExpectStableSaveRestored);
+            Runner.Register("StableSave.ExpectRebuilt", ExpectStableSaveRebuilt);
         }
 
         private static IEnumerable<Wait> ArmStableSave(Step step)
@@ -34,7 +35,9 @@ namespace UiAcceptance
             int player = 0;
             yield return new Until("published Cyclades stall fixture", () => StableLobbySetup(out player));
             HuntSteps.Engine();
-            var evidence = new StableSaveEvidence(player);
+            var rebuild = step.Arg(0, "") == "rebuild" ? new StableRebuildEvidence(player) : null;
+            rebuild?.Register();
+            var evidence = new StableSaveEvidence(player, rebuild);
             Runner.Require(MultiplayerSavePreparation.TryRegisterObserver(UiAcceptancePlugin.Guid, StableSaveObserver,
                 evidence.OnPreparation, out string preparationError, replayCurrent: false), preparationError);
             Runner.Require(SimulationTickEvents.TryRegister(UiAcceptancePlugin.Guid, StableSaveObserver,
@@ -67,6 +70,13 @@ namespace UiAcceptance
             evidence.Check();
         }
 
+        private static IEnumerable<Wait> ExpectStableSaveRebuilt(Step step)
+        {
+            var evidence = saveEvidence?.Rebuild ?? throw new StepFailure("the stall rebuild observer was not armed");
+            yield return new Until("terminal stall loss and a surviving paid replacement", () => evidence.Done);
+            evidence.Check();
+        }
+
         private sealed unsafe class StableSaveEvidence
         {
             private readonly int player;
@@ -77,7 +87,12 @@ namespace UiAcceptance
             private string fault;
             private bool restored;
 
-            internal StableSaveEvidence(int player) { this.player = player; }
+            internal StableSaveEvidence(int player, StableRebuildEvidence rebuild)
+            {
+                this.player = player;
+                Rebuild = rebuild;
+            }
+            internal StableRebuildEvidence Rebuild { get; }
             internal bool SourceReady => Volatile.Read(ref originalGlobal) != 0;
             internal bool Restored => Volatile.Read(ref restored);
             internal bool Failed => Volatile.Read(ref fault) != null;
@@ -98,7 +113,12 @@ namespace UiAcceptance
 
             internal void OnTick(int tick)
             {
-                if (Failed || Restored) return;
+                if (Failed) return;
+                if (Restored)
+                {
+                    Rebuild?.OnTick(tick);
+                    return;
+                }
                 var mission = UiAcceptancePlugin.Missions.Current;
                 if (mission == null || Interlocked.Read(ref UiAcceptancePlugin.AnchorSession) != mission.SessionId) return;
                 int anchor = Volatile.Read(ref UiAcceptancePlugin.AnchorTick);
@@ -140,6 +160,7 @@ namespace UiAcceptance
                     "the restored save did not retain the original stall and its confirmed access rules");
                 AcceptLog.Info($"OBSERVE run={AcceptLog.RunId} session={mission.SessionId} tick={tick} label=cyclades-stable-save " +
                     $"archiveTick={anchor} token={preparation.OperationId} ai={player} tile={tile} global={originalGlobal} digest={digest}");
+                Rebuild?.Bind(mission.SessionId, anchor, tile, id, originalGlobal, digest);
                 Volatile.Write(ref restored, true);
             }
 
