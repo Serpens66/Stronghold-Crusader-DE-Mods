@@ -52,9 +52,25 @@ namespace UiAcceptance
             var trial = stablePostConfirmation ?? throw new StepFailure("the post-confirmation probe was not armed");
             yield return new Until("the production coordinator rejected the exact save preparation", () => trial.Rejected);
             trial.Check();
-            yield return new Until("the loading screen cleared and the game returned to the front end", () =>
-                MainViewModel.viewModelLoaded && !MainViewModel.Instance.Show_MP_LoadingBlack &&
-                FatControler.currentScene == Enums.SceneIDS.FrontEnd);
+            string lastPresentation = null;
+            yield return new Until("the front end is visible and the multiplayer loading panel is hidden", () =>
+            {
+                if (!MainViewModel.viewModelLoaded) return false;
+                var view = MainViewModel.Instance;
+                var scene = FatControler.currentScene;
+                // MasterController collapses the entire IngameUIScreens tree in the front end.
+                // Its child MPLoadingBlackout can retain the old binding value after leaving.
+                bool loading = view.Show_InGame && view.Show_MP_LoadingBlack;
+                string presentation = $"scene={scene} frontend={view.Show_Frontend} inGame={view.Show_InGame} " +
+                    $"loadingFlag={view.Show_MP_LoadingBlack} loadingVisible={loading} mainMenu={view.Show_Frontend_MainMenu} " +
+                    $"activeLobby={Platform_Multiplayer.Instance?.activeLobby != null}";
+                if (presentation != lastPresentation)
+                {
+                    AcceptLog.Info("AI_STABLE_SAVE_FAULT_PRESENTATION " + presentation);
+                    lastPresentation = presentation;
+                }
+                return scene == Enums.SceneIDS.FrontEnd && view.Show_Frontend && !view.Show_InGame;
+            });
             trial.Check();
         }
 

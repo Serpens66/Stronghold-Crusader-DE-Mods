@@ -31,8 +31,8 @@ BepInEx\SerpAutomationRollback\paired-session.json (layout identity, original pl
 
 PASS requires all of:
   - each log: exactly one "ACCEPT run=<label> step=SUMMARY ..." line, and it is "SUMMARY PASS ... failed=0 skipped=0";
-  - no unexpected MOD_FAILURE line in either log since this run's game start. Successful route-rejection and Coop
-    timeout probes each expect one specific host failure; the raw lines remain in result.json;
+  - no unexpected MOD_FAILURE line in either log since this run's game start. Successful route-rejection, Coop timeout
+    and post-confirmation save probes each expect one specific failure on the affected peer. The raw lines remain in result.json;
   - no line matching (?i)desync|out of sync in either log from that side's first "run=<label>" line on;
   - OBSERVE lines for this run ("OBSERVE run=<label> session= tick=<t> label=<l> ..."): per (tick, label) present on both
     sides, the payloads from "label=" on are identical (lines on one side only are not comparable, no failure);
@@ -2433,14 +2433,21 @@ try {
             if ($found.Summaries.Count -ne 1) { $failures.Add("${name}: expected exactly one SUMMARY line, found $($found.Summaries.Count)") }
             elseif ($found.Summaries[0] -notmatch ($runRegex + 'SUMMARY PASS .*\bfailed=0 skipped=0\b')) { $failures.Add("${name}: SUMMARY is not PASS with failed=0 skipped=0") }
             $unexpectedModFailures = @($found.ModFailures)
-            if ($name -eq 'host' -and
-                $found.Summaries.Count -eq 1 -and $found.Summaries[0] -match ($runRegex + 'SUMMARY PASS .*\bfailed=0 skipped=0\b')) {
-                $expectedFailures = @{
-                    'PacketRoutes.ExpectRejectedStart' = '^\[Error\s*:\s*APIShared\].*MOD_FAILURE mod=APIShared; feature=APIShared\.Networking\.PacketRouteAgreement\.ReportWhenChanged; cause=[0-9A-F]+; detail=PACKET_ROUTE_AGREEMENT: APIShared packet channels differ for '
-                    'Coop.DelayConfirmation' = '^\[Error\s*:\s*Bugfixes and QoL\].*MOD_FAILURE mod=Bugfixes and QoL; feature=TrailCustomizationFeature\.FailLaunchAttempt; cause=[0-9A-F]+; detail=COOP_TRAIL_LAUNCH_FAILED .* reason=Client confirmation was not received within 10 seconds\.$'
+            if ($found.Summaries.Count -eq 1 -and $found.Summaries[0] -match ($runRegex + 'SUMMARY PASS .*\bfailed=0 skipped=0\b')) {
+                if ($name -eq 'host') {
+                    $scenario = $hostSide.Scenario
+                    $expectedFailures = @{
+                        'PacketRoutes.ExpectRejectedStart' = '^\[Error\s*:\s*APIShared\].*MOD_FAILURE mod=APIShared; feature=APIShared\.Networking\.PacketRouteAgreement\.ReportWhenChanged; cause=[0-9A-F]+; detail=PACKET_ROUTE_AGREEMENT: APIShared packet channels differ for '
+                        'Coop.DelayConfirmation' = '^\[Error\s*:\s*Bugfixes and QoL\].*MOD_FAILURE mod=Bugfixes and QoL; feature=TrailCustomizationFeature\.FailLaunchAttempt; cause=[0-9A-F]+; detail=COOP_TRAIL_LAUNCH_FAILED .* reason=Client confirmation was not received within 10 seconds\.$'
+                    }
+                } else {
+                    $scenario = $clientSide.Scenario
+                    $expectedFailures = @{
+                        'StableSaveFault.ExpectRejected' = '^\[Error\s*:\s*APIShared\].*MOD_FAILURE mod=APIShared; feature=APIShared\.MissionLifecycleService\.Report; cause=[0-9A-F]+; detail=Mission lifecycle callback failed: System\.InvalidOperationException: Local simulation capability readiness changed after the multiplayer agreement\.$'
+                    }
                 }
                 foreach ($probe in $expectedFailures.Keys) {
-                    if ($hostSide.Scenario.Does -ccontains $probe) {
+                    if ($scenario.Does -ccontains $probe) {
                         $pattern = $expectedFailures[$probe]
                         if (@($unexpectedModFailures | Where-Object { $_ -match $pattern }).Count -eq 1) {
                             $unexpectedModFailures = @($unexpectedModFailures | Where-Object { $_ -notmatch $pattern })

@@ -3,14 +3,14 @@
   "Author": "Serpens66",
   "Name": "UiAcceptance",
   "Description": "Scripted in-game acceptance runs (singleplayer and multiplayer host/client) with logged PASS/FAIL results. Test utility; does nothing without an enabled scenario.",
-  "Version": "0.1.5",
+  "Version": "0.1.6",
   "MinimumScriptExtenderVersion": "2.14.0",
   "Dependencies": [{ "GUID": "APIShared_Serp", "MinimumVersion": "0.60.0" }],
   "Manifest": 1,
   "NetworkMode": 0,
   "SerpChangelog": [
     {
-      "Version": "0.1.5",
+      "Version": "0.1.6",
       "Changes": [
         "Check interpolation data lifetime and unit removal independently of custom skin rendering on Script Extender 2.15."
       ]

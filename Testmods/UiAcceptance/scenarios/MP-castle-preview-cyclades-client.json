@@ -10,8 +10,8 @@
   "steps": [
     {"id": "menu", "do": "WaitMainMenu", "timeoutMs": 180000, "stopOnFail": true},
     {"id": "castle-planner", "do": "ExpectPlugin", "args": ["CastlePlanner_Serp"], "stopOnFail": true},
-    {"id": "set-EnableClientFeatures", "do": "SetModSetting", "args": ["CastlePlanner.CastlePlannerPlugin::processSettings", "EnableClientFeatures", "true"], "stopOnFail": true},
-    {"id": "set-Blueprints", "do": "SetModSetting", "args": ["CastlePlanner.CastlePlannerPlugin::processSettings", "Blueprints", "true"], "stopOnFail": true},
+    {"id": "local-client-features", "do": "ExpectModSetting", "args": ["CastlePlanner.CastlePlannerPlugin::processSettings", "EnableClientFeatures", "true"], "stopOnFail": true},
+    {"id": "local-blueprints", "do": "ExpectModSetting", "args": ["CastlePlanner.CastlePlannerPlugin::processSettings", "Blueprints", "true"], "stopOnFail": true},
     {"id": "bqol", "do": "ExpectPlugin", "args": ["BugfixesAndQoL_Serp"], "stopOnFail": true},
     {"id": "join", "do": "Mp.Follow", "args": ["lobby"], "timeoutMs": 300000, "stopOnFail": true},
     {"id": "ready", "do": "Mp.Ready", "timeoutMs": 180000, "stopOnFail": true, "allowErrors": true},
