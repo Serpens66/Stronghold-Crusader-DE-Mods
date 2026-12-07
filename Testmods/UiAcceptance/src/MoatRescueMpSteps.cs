@@ -27,8 +27,8 @@ namespace UiAcceptance
             return (MoatBrush)Delegate.CreateDelegate(typeof(MoatBrush), method);
         }
 
-        private static void CompleteSingleMoat(MoatBrush brush, int player, int tile, int y) =>
-            brush(GameTileManagerAPI.Instance.GetTileManager(), player, tile, y, SingleCellWidth, unchecked((int)TilePropertyFlag.IsMoat),
+        private static void CompleteMoat(MoatBrush brush, int player, int tile, int y, int width = SingleCellWidth) =>
+            brush(GameTileManagerAPI.Instance.GetTileManager(), player, tile, y, width, unchecked((int)TilePropertyFlag.IsMoat),
                 CompleteMoatOperation, 0);
 
         private static void RegisterMoatRescueMp()
@@ -36,6 +36,7 @@ namespace UiAcceptance
             Runner.Register("MoatRescue.Arm", ArmMoatRescue);
             Runner.Register("MoatRescue.Observe", ObserveMoatRescue);
             RegisterPeasantMoat();
+            RegisterMillerMoat();
         }
 
         private static IEnumerable<Wait> ArmMoatRescue(Step step)
@@ -101,7 +102,7 @@ namespace UiAcceptance
                     if (tick == SpawnTick) Spawn();
                     if (tick == BrushTick)
                     {
-                        CompleteSingleMoat(brush, player, source, Y);
+                        CompleteMoat(brush, player, source, Y);
                         if (!Done) Runner.Require(completedBrush && calls == 0, "the native brush did not complete before deferred recovery");
                     }
                     if (tick == FinalTick) Settle(tick);

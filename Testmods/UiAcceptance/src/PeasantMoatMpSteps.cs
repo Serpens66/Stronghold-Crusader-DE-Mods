@@ -146,7 +146,7 @@ namespace UiAcceptance
                     previousRemovals = (long)removals.GetValue(observer);
                     previousRescues = (long)rescues.GetValue(observer);
                     brushTick = tick;
-                    CompleteSingleMoat(brush, Owner, tile, source.Y);
+                    CompleteMoat(brush, Owner, tile, source.Y);
                     Runner.Require(tiles.HasTilePropertyFlag(tile, TilePropertyFlag.IsMoat) &&
                         !tiles.HasTilePropertyFlag(tile, TilePropertyFlag.PlannedMoat) && tiles.GetTileHeight(tile) == 0 &&
                         IsUnassignedPeasant(unit) && unit->r_GlobalId == global && tiles.GetTileUnitId(tile) == id,

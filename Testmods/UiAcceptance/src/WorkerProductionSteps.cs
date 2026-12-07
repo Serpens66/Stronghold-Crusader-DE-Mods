@@ -342,26 +342,34 @@ namespace UiAcceptance
             }
         }
 
-        private static unsafe void ExtendStockpile()
+        private static void ExtendStockpile()
+        {
+            Runner.Require(TryExtendStockpile(owner, out int x, out int y, out int anchor, out int anchors),
+                "No legal connected stockpile extension after" + anchors + " living owned anchors; " + capacityState);
+            AcceptLog.Info("PRODUCTION_STORAGE_EXTENDED attempt=" + (capacityBuilds + 1) + " anchor=" + anchor + " anchorsTried=" + anchors +
+                " at=" + x + "," + y + " prior=" + capacityState);
+        }
+
+        internal static unsafe bool TryExtendStockpile(int player, out int x, out int y, out int anchor, out int anchors)
         {
             var buildings = GameBuildingManagerAPI.Instance.GetBuildingsArray();
-            int anchors = 0;
+            anchors = 0;
             for (int index = 0; index < buildings.Length; index++)
             {
                 GameBuilding* building = buildings.GetValuePointer(index);
-                if (building->r_AliveState != AliveState.IsAlive || building->r_PlayerIdOwner != owner || building->r_BuildingType != eStructs.STRUCT_GOODS_YARD) continue;
+                if (building->r_AliveState != AliveState.IsAlive || building->r_PlayerIdOwner != player || building->r_BuildingType != eStructs.STRUCT_GOODS_YARD) continue;
                 anchors++;
                 // Canonical76E80 places four cells three tiles apart. Starting a
                 // new6x6 palette at+/-6 stays on that grid; radius2 can overlap it.
-                if (HuntSteps.Place(owner, building->r_TilePositionXBegin, building->r_TilePositionYBegin,
-                    eMappers.MAPPER_STORES, eStructs.STRUCT_GOODS_YARD, 6, out int x, out int y))
+                if (HuntSteps.Place(player, building->r_TilePositionXBegin, building->r_TilePositionYBegin,
+                    eMappers.MAPPER_STORES, eStructs.STRUCT_GOODS_YARD, 6, out x, out y))
                 {
-                    AcceptLog.Info("PRODUCTION_STORAGE_EXTENDED attempt=" + (capacityBuilds + 1) + " anchor=" + (index + 1) + " anchorsTried=" + anchors +
-                        " at=" + x + "," + y + " prior=" + capacityState);
-                    return;
+                    anchor = index + 1;
+                    return true;
                 }
             }
-            throw new StepFailure("No legal connected stockpile extension after" + anchors + " living owned anchors; " + capacityState);
+            x = y = anchor = 0;
+            return false;
         }
 
         private static unsafe string StorageRecords()
