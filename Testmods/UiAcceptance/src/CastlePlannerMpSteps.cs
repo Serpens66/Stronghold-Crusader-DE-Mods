@@ -48,19 +48,21 @@ namespace UiAcceptance
                 castleHumans.Contains(source.LocalPlayerId.Value), "the preview has no two distinct active human slots");
             castleBefore = CastleBuildings(out _);
             var preview = CastleRuntime("previewRuntime");
+            var view = MainViewModel.Instance;
             FrameworkElement root = null;
-            yield return new Until("visible CastlePlanner selection for the controlled slot", () =>
+            yield return new Until("visible CastlePlanner selection after the multiplayer connection blackout", () =>
             {
-                var main = MainViewModel.Instance;
-                if (main.Show_HUD_Briefing)
+                if (view.Show_HUD_Briefing)
                 {
-                    if (main.ButtonBriefingResumeCommand?.CanExecute(null) == true)
-                        main.ButtonBriefingResumeCommand.Execute(null);
+                    if (view.ButtonBriefingResumeCommand?.CanExecute(null) == true)
+                        view.ButtonBriefingResumeCommand.Execute(null);
                     return false;
                 }
                 root = CastleHud();
-                return root?.IsVisible == true && (bool)CastleRead(preview, "CanConfirm");
+                return !view.Show_MP_LoadingBlack && !view.Show_BlackOut &&
+                    root?.IsVisible == true && (bool)CastleRead(preview, "CanConfirm");
             });
+            yield return NextFrame.Instance;
 
             var searchSurface = CastleElement<FrameworkElement>(root, "CastlePlannerCastleOpenSurface");
             Runner.Require(searchSurface?.IsVisible == true && searchSurface.ActualWidth > 0, "missing CastlePlanner selection surface");
@@ -77,8 +79,15 @@ namespace UiAcceptance
             var displayName = settings.GetType().GetMethod("GetCastleDisplayName", BindingFlags.Instance | BindingFlags.NonPublic);
             string display = displayName?.Invoke(settings, new object[] { castle }) as string;
             Runner.Require(!string.IsNullOrWhiteSpace(display), "CastlePlanner did not provide the castle's displayed name");
+            // Opening the popup seeds the textbox with the current choice but leaves the list unfiltered.
+            // A persisted choice matching the test castle needs an actual text change to start filtering.
+            string initialText = query.Text;
+            query.Text = string.Empty;
+            yield return NextFrame.Instance;
             query.Text = display;
-            AcceptLog.Info($"CASTLE_MP_SEARCH role={Runner.Active.Role} choice={castle} display={display}");
+            yield return NextFrame.Instance;
+            AcceptLog.Info($"CASTLE_MP_SEARCH role={Runner.Active.Role} choice={castle} initial={initialText} " +
+                $"open={popup.IsOpen} text={query.Text} results={list.Items.Count}");
             ListBoxItem option = null;
             yield return new Until("the rendered built-in castle search result", () =>
             {
@@ -104,23 +113,9 @@ namespace UiAcceptance
             Runner.Require(direction != null, "CastlePlanner rotation choice is unavailable: " + angle);
             rotation.SelectedItem = direction;
             int rendering = 0;
-            bool waitingOnConnection = false;
-            var view = MainViewModel.Instance;
             yield return new Until("an uncovered world and active castle preview renderers for the chosen rotation", () =>
-            {
-                if (view.Show_MP_LoadingBlack)
-                {
-                    if (!waitingOnConnection)
-                    {
-                        AcceptLog.Info($"CASTLE_MP_PREVIEW_WAIT session={source.SessionId} slot={source.LocalPlayerId} " +
-                            "waiting for the Vanilla multiplayer connection blackout (Show_MP_LoadingBlack).");
-                        waitingOnConnection = true;
-                    }
-                    return false;
-                }
-                return !view.Show_BlackOut && root.IsVisible &&
-                    (int)CastleRead(preview, "SelectedNativeRotation") == angle / 45 && (rendering = CastleRendererCount(angle)) > 0;
-            });
+                !view.Show_MP_LoadingBlack && !view.Show_BlackOut && root.IsVisible &&
+                (int)CastleRead(preview, "SelectedNativeRotation") == angle / 45 && (rendering = CastleRendererCount(angle)) > 0);
             yield return NextFrame.Instance;
             Runner.Require(!view.Show_MP_LoadingBlack && !view.Show_BlackOut && root.IsVisible,
                 "the castle preview became covered before its screenshot");
