@@ -48,6 +48,7 @@ namespace Pathfinding.UnitCommands
         {
             AttackCommandScope attack = activeAttackCommand;
             DirectFillCommandScope fill = activeDirectFillCommand;
+            WetWallAttackScope wall = wetWallAttack;
             PlanScope plan = activePlan, pending = pendingPlan;
             UnitMoveFrame unit = unitMoveFrame;
             AttackApproachDiagnosticScope diagnostic = activeAttackApproachDiagnostic;
@@ -57,6 +58,7 @@ namespace Pathfinding.UnitCommands
             return () => {
                 ClearUnitMoveFrames();
                 activeAttackCommand = attack; activeDirectFillCommand = fill;
+                wetWallAttack = wall;
                 activePlan = plan; pendingPlan = pending; unitMoveFrame = unit;
                 activeAttackApproachDiagnostic = diagnostic;
                 activeBuildingApproachPerformance = approach; activeBuildingConsumerPerformance = consumer;
@@ -210,13 +212,15 @@ namespace Pathfinding.UnitCommands
                 return result;
             }
             result = ProbeCursorWithRegionReject(id, unit, x, y, tick);
+            bool cursorBudgetLimited = false;
             if (!result && includeWetLadder)
             {
                 int remaining = 0;
                 bool refreshed = false;
-                result = TryFindWetLadderRoute(unit, id, null, x, y, ref remaining, ref refreshed, ref wetSearch);
+                result = TryFindWetLadderRoute(unit, id, null, x, y, ref remaining, ref refreshed, ref wetSearch, out cursorBudgetLimited);
             }
-            nativeCursorAnswers[key] = result;
+            // Another evaluation can resume the same wet field with a fresh budget in this tick.
+            if (result || !cursorBudgetLimited) nativeCursorAnswers[key] = result;
             return result;
         }
 
@@ -326,8 +330,7 @@ namespace Pathfinding.UnitCommands
                     int index = first + offset;
                     if (index >= ids.Length) index -= ids.Length;
                     int id = ids[index];
-                    if (!APIShared.UnitAccess.TryGetById(id, out GameUnit* unit, out _) || unit == null ||
-                        !APIShared.UnitAccess.IsReallyAlive(unit) || unit->r_ControllableForPlayerId != template.PlayerId) continue;
+                    if (!TryGetLivingControlledCursorUnit(id, template.PlayerId, out GameUnit* unit)) continue;
                     if (directMove && !CanWitnessGroundMove(unit)) continue;
                     if (template.FriendlyGroundMove && !CanUseAssassinClimb(unit)) continue;
                     group.SelectedUnits++;

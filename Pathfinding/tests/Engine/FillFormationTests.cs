@@ -251,6 +251,7 @@ namespace EngineHarness
             public TribeAICommand Command;
             public long NativeBuilderTicks, AuditTicks, WeightedPhaseTicks, WeightedAuditTicks;
             public int NativeBuilderCalls, AuditCalls;
+            internal PlanScope ManualBuildingAttackPlan;
             public System.Collections.Generic.Dictionary<int,System.Collections.Generic.HashSet<int>> PublishedBuildingApproaches = new System.Collections.Generic.Dictionary<int,System.Collections.Generic.HashSet<int>>();
         }
         private sealed class AttackApproachDiagnosticScope

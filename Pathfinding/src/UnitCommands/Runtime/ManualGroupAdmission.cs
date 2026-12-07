@@ -445,6 +445,15 @@ namespace Pathfinding.UnitCommands
             manualAdmission.NativeArguments is TribeIssueOrderMoveHereEventArgs args && !args.SkipOriginalFunction &&
             args.TribeId == tribe && args.TileX == x && args.TileY == y;
 
+        internal ManualRegionAdmissionBatch GetMoveQueueExclusions(TribeIssueOrderMoveHereEventArgs args)
+        {
+            // Share only the exclusions this same Move can publish to the native member gate.
+            ManualRegionAdmissionBatch batch = manualAdmission;
+            return batch?.Excluded > 0 && ReferenceEquals(batch.NativeArguments, args) &&
+                RequiresManualMemberDispatch(args.TribeId, args.TileX, args.TileY)
+                ? batch : null;
+        }
+
         private void InvalidateManualGroupAdmission()
         {
             if (manualAdmission != null) manualAdmission.Supported = false;

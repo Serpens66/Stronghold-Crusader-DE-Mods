@@ -764,6 +764,24 @@ namespace EngineHarness
             originalCursorTilePairReachability = (manager,target,start,cache) => { nativePairs++; return 7; };
             EngineInterface.Selection = new[]{1,0};
             AttackCursorPairScope DirectScope() => new AttackCursorPairScope(mapEpoch,1,1,10,10,1010,17,10,1017,CursorPairFallbackKind.DirectTile);
+            GameUnit* candidates = GameUnitManagerAPI.Instance.Units;
+            GameUnit movingCandidate = candidates[4];
+            candidates[1].r_ControllableForPlayerId = 2;
+            candidates[2].r_AliveState = AliveState.Dead;
+            candidates[3].r_IsKilledByProjectile = 1;
+            candidates[4].r_CurrentTilePositionX = 2;
+            candidates[4].r_NextTilePositionX2 = 12;
+            candidates[4].r_NextTilePositionY2 = 10;
+            candidates[4].r_MovementSubstep = 7;
+            AttackCursorPairScope traversalWitness = null;
+            Check(TryQualifySelectedGroupCursorRouteTraversal(DirectScope(), new[] { 1, 2, 3, 4 }, "live-controlled",
+                ref traversalWitness, out var traversalGroup) && traversalWitness?.UnitId == 4 && traversalGroup.SelectedUnits == 1 &&
+                traversalWitness.StartTileId == 1012,
+                "traversal cursor skips foreign, dead and dying members and tests the remaining member's Next2 start");
+            candidates[1].r_ControllableForPlayerId = 1;
+            candidates[2].r_AliveState = AliveState.IsAlive;
+            candidates[3].r_IsKilledByProjectile = 0;
+            candidates[4] = movingCandidate;
             pendingAttackCursorPair = DirectScope();
             Check(AllowAttackCursorTilePairThroughCompletedMoat(nativePathManager,1017,1010,1)==1 && nativePairs==0,
                 "actual cursor adapter answers before native area search");
@@ -794,9 +812,13 @@ namespace EngineHarness
                 first->Digger = false;
                 Check(CallBuildingCursorWithRegions(IntPtr.Zero,1,1)==0 && nativePairs==2,
                     "a friendly moat crossing alone cannot qualify a non-digger's building attack cursor");
+                buildingCursorLadderProbe = (id, start, end) => id == 1 && start == 1010 && end == 1017;
+                Check(CallBuildingCursorWithRegions(IntPtr.Zero,1,1)==1 && nativePairs==2,
+                    "a ladder can qualify the exact native building approach when the fast field has no route");
             }
             finally
             {
+                buildingCursorLadderProbe = null;
                 first->Digger = originalDigger;
                 manualCommandsEnabled = originalManualCommands;
             }

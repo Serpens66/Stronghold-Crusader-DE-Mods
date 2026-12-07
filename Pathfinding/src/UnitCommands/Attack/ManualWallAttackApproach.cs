@@ -112,11 +112,7 @@ namespace Pathfinding.UnitCommands
                 foreach (int approach in contacts.Slice(0, count))
                 {
                     var target = tiles.GetTileVectorFromId(approach);
-                    var plan = new PlanScope(id, target.X, target.Y) {
-                        UnitGlobalId = unit->r_GlobalId, PlayerId = player, IdentityBound = true,
-                        RouteStartX = origin.X, RouteStartY = origin.Y, AttackMovementQualified = true,
-                        ExactRouteEndpoints = true, VanillaFailureProven = true
-                    };
+                    var plan = CreateExactAttackApproachPlan(id, unit, origin.X, origin.Y, target.X, target.Y);
                     if (Traversal.ClassifyManualMoatRoute(plan, unit, ref remaining, ref refreshed) != ManualRegionAdmission.Reachable)
                         continue;
                     plan.FriendlyRouteQualified = true;

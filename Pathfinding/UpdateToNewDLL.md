@@ -1593,3 +1593,25 @@ preliminary Move when improved manual unit commands are active. On this
 image, `0x8F7BA` is its only callsite in mode 5. The ground release separately
 stages AttackTilePosition and restores its feedback. Re-audit all stager
 callers and the command-mode read before keeping this condition on a new DLL.
+
+### Building cursor through a live ladder
+
+On `FBCB9319`, `B70C0` supplies the exact building-perimeter candidate and
+interprets the bound `E2CA0` result after its native checks. With friendly-moat
+traversal active, the Fast tile field can reject a building beyond a ladder
+that the native order can use. The bound pair can then use the existing native
+ladder probe when the member has ladder permission and the live portal table
+contains a ladder. The probe checks the entry and the continuation from the
+exit to that same candidate. On a new DLL, re-audit the B70C0 pair argument
+order, association with the selected actor and building, and the isolated
+portal probe before retaining this path.
+
+A completed friendly moat before the ladder requires a separate first leg.
+The building command qualifies that leg for the exact native perimeter target.
+The Extender can expose the internal `196280` call as `UnitMoveHere`. Its frame
+must match the actor and perimeter target. The same plan can also serve the
+direct native path without a frame. At `E7C40` the proved dry entrance component
+is the portal source. The native registration in `F4630` chooses the portal.
+Only the selected record ID and serial, matching path buffer and matching
+entrance may consume the retained first leg. Re-audit that sequence and the
+continuation from the ladder to the building before porting it to a new DLL.

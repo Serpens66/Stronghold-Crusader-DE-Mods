@@ -12,6 +12,7 @@ namespace Pathfinding.UnitCommands
         private const int NativePortalRegistrationCapacity = 50;
         private const ushort NativeInstalledLadderState = 3;
         private const int WetLadderCursorSearchBudget = 8192;
+        private WetLadderCursorSearch buildingWetLadderCursorSearch;
 
         private struct WetLadderCursorSearch
         {
@@ -22,12 +23,20 @@ namespace Pathfinding.UnitCommands
         internal sealed class WetLadderRoute
         {
             internal WetLadderRoute(PlanScope prefix, int component, int next, int slot, uint recordIdentity)
-            { Prefix = prefix; Component = component; Next = next; Slot = slot; RecordIdentity = recordIdentity; }
+            {
+                Prefix = prefix;
+                Component = component;
+                Next = next;
+                Slot = slot;
+                RecordIdentity = recordIdentity;
+                RuleVersion = APIShared.Pathfinding.RouteTileRules.Version;
+            }
             internal PlanScope Prefix { get; }
             internal int Component { get; }
             internal int Next { get; }
             internal int Slot { get; }
             internal uint RecordIdentity { get; }
+            internal long RuleVersion { get; }
         }
 
         private struct NativeLadderProbe
@@ -141,16 +150,58 @@ namespace Pathfinding.UnitCommands
         private static bool IncludesLadders(int mode) => mode == (int)PathConnectionQueryMode.IncludeAll ||
             mode == (int)PathConnectionQueryMode.LadderClimbOnly;
 
+        private bool TryProbeBuildingCursorLadder(int unitId, GameUnit* unit, int start, int candidate)
+        {
+            int mode = unchecked((short)unit->r_PathConnectionMode);
+            if (!settings.EnableLadderAttackPathfindingFix || nativeManualProbe ||
+                !IncludesLadders(mode) || nativePathManager == IntPtr.Zero || originalRegionPairReachability == null ||
+                !IsValidTileId(start) || !IsValidTileId(candidate) ||
+                APIShared.Pathfinding.RouteTileRules.HasRules) return false;
+
+            int source = pathRegionGrid[start], target = pathRegionGrid[candidate];
+            if (target <= 0 || !IsMovementSurfaceAllowed(ResolveMovementSurface(unit), candidate)) return false;
+
+            bool canProbeDry = ManualCommandsEnabled && source > 0 && source != target && !IsCompletedMoatTile(start);
+            bool canProbeWet = TraversalEnabled && CanDigMoat(unit) && buildingWetLadderCursorSearch.Remaining > 0;
+            if (!canProbeDry && !canProbeWet)
+                return false;
+
+            // B70C0 supplied the candidate and applied its own height and range rules.
+            var endpoint = GameTileManagerAPI.Instance.GetTileVectorFromId(candidate);
+            if (canProbeDry)
+            {
+                var pathing = GamePathingManagerAPI.Instance;
+                Span<PathConnectionRecord> records = pathing.GetPathConnectionRecords();
+                int bound = Math.Min(*(int*)nativePathManager, records.Length);
+                if (!HasEnabledLadder(records, bound) ||
+                    !pathing.CanUnitTypeUsePathConnectionClass((eChimps)unit->r_UnitChimp, PathConnectionClass.LadderClimb))
+                    return false;
+                bool dryPossible = !CanUseVanillaRegionRejection() ||
+                    QueryGroupRegionPreservingState(unit->r_ControllableForPlayerId, source, target, mode, out _) > 0;
+                if (dryPossible && ProbeNativeCursorPath(unitId, endpoint.X, endpoint.Y)) return true;
+            }
+
+            // The attack gate can qualify a wet prefix independently of the dry
+            // command setting. Its search starts at the same live movement position.
+            if (!canProbeWet) return false;
+            buildingWetLadderCursorSearch.Remaining--;
+            int unused = 0;
+            bool refreshed = false;
+            return TryFindWetLadderRoute(unit, unitId, null, endpoint.X, endpoint.Y, ref unused, ref refreshed,
+                ref buildingWetLadderCursorSearch, out _);
+        }
+
         private bool TryFindWetLadderRoute(GameUnit* unit, int id, PlanScope destinationPlan, int x, int y,
             ref int remaining, ref bool refreshed)
         {
             WetLadderCursorSearch unused = default;
-            return TryFindWetLadderRoute(unit, id, destinationPlan, x, y, ref remaining, ref refreshed, ref unused);
+            return TryFindWetLadderRoute(unit, id, destinationPlan, x, y, ref remaining, ref refreshed, ref unused, out _);
         }
 
         private bool TryFindWetLadderRoute(GameUnit* unit, int id, PlanScope destinationPlan, int x, int y,
-            ref int remaining, ref bool refreshed, ref WetLadderCursorSearch wetSearch)
+            ref int remaining, ref bool refreshed, ref WetLadderCursorSearch wetSearch, out bool cursorBudgetLimited)
         {
+            cursorBudgetLimited = false;
             int mode = unchecked((short)unit->r_PathConnectionMode);
             if (!TraversalEnabled || !CanDigMoat(unit) || !IncludesLadders(mode) || nativePathManager == IntPtr.Zero ||
                 originalRegionPairReachability == null || *(int*)nativePathManager <= 1 ||
@@ -182,7 +233,11 @@ namespace Pathfinding.UnitCommands
                     int candidateX = direction == 0 ? record.r_EntryTilePositionX : record.r_ExitTilePositionX;
                     int candidateY = direction == 0 ? record.r_EntryTilePositionY : record.r_ExitTilePositionY;
                     bool shortPrefix = destinationPlan == null && Traversal.TryProbeShortManualMoatRoute(player, unit, candidateX, candidateY);
-                    if (destinationPlan == null && !shortPrefix && wetSearch.Remaining <= 0) continue;
+                    if (destinationPlan == null && !shortPrefix && wetSearch.Remaining <= 0)
+                    {
+                        cursorBudgetLimited = true;
+                        continue;
+                    }
                     testedComponents[componentCount++] = component;
                     var key = (player, component, targetComponent, mode);
                     if (destinationPlan != null || wetSearch.Components?.TryGetValue(key, out var continuation) != true)
@@ -204,7 +259,11 @@ namespace Pathfinding.UnitCommands
                     {
                         bool quick = candidateX == entryX && candidateY == entryY ? shortPrefix :
                             Traversal.TryProbeShortManualMoatRoute(player, unit, entryX, entryY);
-                        if (!quick && !Traversal.TryProbeManualMoatLadderCursorRoute(player, unit, entryX, entryY, ref wetSearch.Remaining)) continue;
+                        if (!quick && !Traversal.TryProbeManualMoatLadderCursorRoute(player, unit, entryX, entryY, ref wetSearch.Remaining))
+                        {
+                            cursorBudgetLimited |= wetSearch.Remaining <= 0;
+                            continue;
+                        }
                     }
                     else
                     {

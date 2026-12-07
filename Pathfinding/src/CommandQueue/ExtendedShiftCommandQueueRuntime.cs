@@ -24,7 +24,8 @@ namespace Pathfinding
     internal sealed unsafe class ExtendedShiftCommandQueueRuntime
     {
         // Old peers retain pending commands after repair, so they cannot share this agreement.
-        internal const string AdmissionId = "shift-command-queue-v2";
+        // Peers must agree on which existing members keep their queues after a mixed move.
+        internal const string AdmissionId = "shift-command-queue-v3";
         private static volatile bool MultiplayerQueueAdmitted;
         private static readonly object VetoedSynchronizedTarget = new object();
         internal static void ApplyMultiplayerAdmission(bool admitted) => MultiplayerQueueAdmitted = admitted;
@@ -1065,7 +1066,7 @@ namespace Pathfinding
                 }
 
                 observedAttacks.Remove(args.TribeId);
-                CancelQueuesForTribeUnits(args.TribeId);
+                CancelQueuesForMove(args);
                 return;
             }
 
@@ -1079,7 +1080,7 @@ namespace Pathfinding
             if (!IsSinglePlayerShiftMove(args, fromNativeMoveChore))
             {
                 observedAttacks.Remove(args.TribeId);
-                CancelQueuesForTribeUnits(args.TribeId);
+                CancelQueuesForMove(args);
                 return;
             }
 
@@ -1746,7 +1747,12 @@ namespace Pathfinding
             expectedMoveEvents.RemoveAll(signal => signal.TribeId == tribeId);
         }
 
-        private void CancelQueuesForTribeUnits(int tribeId, bool groundAttackOnly = false)
+        private void CancelQueuesForMove(TribeIssueOrderMoveHereEventArgs args) =>
+            CancelQueuesForTribeUnits(args.TribeId,
+                moveExclusions: UnitCommandPathAPI.Runtime?.GetMoveQueueExclusions(args));
+
+        private void CancelQueuesForTribeUnits(int tribeId, bool groundAttackOnly = false,
+            ManualRegionAdmissionBatch moveExclusions = null)
         {
             QueueWorkBuffers buffers = RentWorkBuffers();
             try
@@ -1757,6 +1763,8 @@ namespace Pathfinding
                 int removedCohorts = 0;
                 foreach (QueueUnitIdentity member in affected)
                 {
+                    if (moveExclusions?.IsExcluded(member.UnitId, member.GlobalId) == true)
+                        continue;
                     if (!unitToCohort.TryGetValue(member, out long cohortId) ||
                         !cohorts.TryGetValue(cohortId, out TribeQueueState state))
                         continue;

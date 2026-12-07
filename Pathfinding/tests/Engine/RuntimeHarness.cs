@@ -67,6 +67,8 @@ namespace EngineHarness
         public int r_UnitChimp;
         public int r_SelectionAllowed;
         public int r_IsKilledByProjectile;
+        public ushort r_SelectedConnectionRecordId;
+        public uint r_SelectedConnectionRecordGlobalId;
         public int r_CurrentSpeed;
         public ushort N000000D8, N000000DB;
         public ushort r_InterestingTodo1, N00000573, r_IsMannedByEngineer;
@@ -180,7 +182,7 @@ namespace EngineHarness
         // native gate and scoped decisions run in FriendlyMoatMovement.Tests.
         private IntPtr manualAdmissionSlot;
         private sealed class DryAdmissionBoundary { internal bool CommonEntered; internal IntPtr NativeState; internal int Tribe,X,Y,Player; internal HashSet<int> AssassinClimbers; }
-        private sealed class WetLadderRoute { internal PlanScope Prefix; internal int Component; }
+        private sealed class WetLadderRoute { internal PlanScope Prefix; internal int Component, Slot; internal uint RecordIdentity; internal long RuleVersion; }
         private static bool MatchesWetLadderChoice(GameUnit* unit, WetLadderRoute ladder) => true;
         private DryAdmissionBoundary manualAdmission;
         private bool RequiresManualMemberDispatch(int tribe,int x,int y)=>false;
@@ -192,6 +194,9 @@ namespace EngineHarness
         private bool ProbeNativeManualPath(int id,int x,int y,out bool usedLadder,bool fromMovementStart = false)
         { usedLadder=false; return ProbeNativeManualPath(id,x,y,fromMovementStart); }
         private bool ProbeNativeCursorConnectivity(int p,int a,int b,out RouteProbeSummary s) { s=default;return false; }
+        private bool TryProbeBuildingCursorLadder(int id,GameUnit* unit,int start,int target) =>
+            buildingCursorLadderProbe?.Invoke(id,start,target)==true;
+        private Func<int,int,int,bool> buildingCursorLadderProbe;
         // The ordinary manual-cursor family executes in FriendlyMoatMovement.Tests;
         // this fixture isolates the existing traversal provider, like its exact-probe seam below.
         private sealed class ManualCommandMode { internal int Read()=>1; }
@@ -630,6 +635,91 @@ namespace EngineHarness
                 *moatPathMode = 0;
                 Check(EnableCompletedMoatModeForScopedMovement((IntPtr)nativeUnitManager, 2) == 0 &&
                     pendingPlan == null, "unqualified second attack member does not inherit the first plan");
+                // The building approach remains the native end target. Only the exact registered
+                // ladder foot may consume the retained wet-prefix route in the direct builder.
+                var wetPrefix = qualifiedAttackProbe;
+                wetPrefix.ModeObserved = false;
+                var wetLadderAttack = new PlanScope(1, 18, 10)
+                {
+                    PlayerId = 1,
+                    UnitGlobalId = units[1].r_GlobalId,
+                    IdentityBound = true,
+                    AttackMovementQualified = true,
+                    FriendlyRouteQualified = true,
+                    WetLadder = new WetLadderRoute { Prefix = wetPrefix, Component = approachRegion, Slot = 2,
+                        RecordIdentity = 42, RuleVersion = APIShared.Pathfinding.RouteTileRules.Version }
+                };
+                activeAttackCommand.MapEpoch = mapEpoch;
+                activeAttackCommand.ManualBuildingAttackPlan = qualifiedAttackProbe = wetLadderAttack;
+                ushort finalRegion = pathRegionGrid[1018];
+                pathRegionGrid[1018] = (ushort)(approachRegion + 1);
+                originalRegionReachability = (_, _, region, _, _) => region;
+                pendingPlan = wetPrefix;
+                Check(EnableCompletedMoatModeForScopedMovement((IntPtr)nativeUnitManager, 1) == 1 && pendingPlan == wetLadderAttack &&
+                    wetLadderAttack.ModeObserved && !wetLadderAttack.WetLadderApplied,
+                    "direct building attack replaces its inherited plan at the actual mode callback");
+                *moatPathMode = 1;
+                Check(AllowBuilderAfterFailedRegionSearch(nativePathManager, 1, approachRegion + 1, 10, 10) == approachRegion &&
+                    wetLadderAttack.WetLadderApplied,
+                    "a successful native moat region answer still gets replaced with the proved dry entrance component");
+                wetLadderAttack.WetLadder.RuleVersion--;
+                Check(AllowBuilderAfterFailedRegionSearch(nativePathManager, 1, approachRegion + 1, 10, 10) == approachRegion + 1 &&
+                    !wetLadderAttack.WetLadderApplied, "a rule change leaves the native region result intact");
+                wetLadderAttack.WetLadder.RuleVersion++;
+                Check(AllowBuilderAfterFailedRegionSearch(nativePathManager, 1, approachRegion + 1, 10, 10) == approachRegion,
+                    "matching region context prepares the validated prefix");
+                *(int*)(manager + 0x10) = 18;
+                Check(GetBuilderPlan(nativePathManager) == null, "the final attack target cannot consume the earlier wet leg");
+                *(int*)(manager + 0x10) = 17;
+                units[1].r_SelectedConnectionRecordId = 3;
+                units[1].r_SelectedConnectionRecordGlobalId = 42;
+                Check(GetBuilderPlan(nativePathManager) == null, "another portal at the same entrance cannot consume the wet leg");
+                units[1].r_SelectedConnectionRecordId = 2;
+                units[1].r_SelectedConnectionRecordGlobalId = 43;
+                Check(GetBuilderPlan(nativePathManager) == null, "a recycled portal slot cannot consume the wet leg");
+                units[1].r_SelectedConnectionRecordGlobalId = 42;
+                int wetPrefixLength = BuildPathWithCompletedMoatRouteVariant(nativePathManager, 1, 1);
+                Check(wetPrefixLength == 7 && *moatPathMode == 1 && attackBuffer[0] == 0x22 && wetPrefix.ModeObserved &&
+                    !wetLadderAttack.WetLadderApplied && GetBuilderPlan(nativePathManager) == null,
+                    "the native registered slot publishes the exact prefix once, without rewriting the final attack target");
+                new Span<byte>(attackBuffer, NativeUnitPathBufferStride).Clear();
+                *(int*)(manager + PathManagerOutputLengthOffset) = 0;
+                pendingPlan = null;
+                ObserveUnitMoveOrder(new UnitMoveHereEventArgs(EventHookPhase.Pre, 1, 17, 10, 0));
+                Check(EnableCompletedMoatModeForScopedMovement((IntPtr)nativeUnitManager, 1) == 0 &&
+                    GetCurrentUnitMoveFrame().Plan != wetLadderAttack,
+                    "a different MoveHere target cannot take over a building's ladder approach");
+                ObserveUnitMoveOrder(new UnitMoveHereEventArgs(EventHookPhase.Post, 1, 17, 10, 0));
+                ObserveUnitMoveOrder(new UnitMoveHereEventArgs(EventHookPhase.Pre, 1, 18, 10, 0));
+                Check(EnableCompletedMoatModeForScopedMovement((IntPtr)nativeUnitManager, 1) == 1 &&
+                    GetCurrentUnitMoveFrame().Plan == wetLadderAttack,
+                    "the native attack can hand off through the Extender's exact MoveHere frame");
+                Check(AllowBuilderAfterFailedRegionSearch(nativePathManager, 1, approachRegion + 1, 10, 10) == approachRegion,
+                    "the framed attack also uses the admitted portal source region");
+                units[1].r_SelectedConnectionRecordId = 3;
+                Check(GetBuilderPlan(nativePathManager) == null, "the frame cannot bypass native portal registration");
+                units[1].r_SelectedConnectionRecordId = 2;
+                activeAttackCommand.ManualBuildingAttackPlan = null;
+                Check(GetBuilderPlan(nativePathManager) == null &&
+                    AllowBuilderAfterFailedRegionSearch(nativePathManager, 1, approachRegion + 1, 10, 10) == approachRegion + 1,
+                    "an obsolete framed attack cannot reuse the generic MoveHere portal handoff");
+                activeAttackCommand.ManualBuildingAttackPlan = wetLadderAttack;
+                Check(GetBuilderPlan(nativePathManager) == wetPrefix, "the native portal receives the exact prefix through the frame");
+                ObserveUnitMoveOrder(new UnitMoveHereEventArgs(EventHookPhase.Post, 1, 18, 10, 0));
+                activeAttackCommand.ManualBuildingAttackPlan = qualifiedAttackProbe = null;
+                Check(EnableCompletedMoatModeForScopedMovement((IntPtr)nativeUnitManager, 1) == 0,
+                    "an inherited wet-ladder plan cannot turn on moat mode for another attack");
+                *(int*)(manager + 0x10) = 18;
+                originalRegionReachability = (_, _, _, _, _) => 0;
+                Check(AllowBuilderAfterFailedRegionSearch(nativePathManager, 1, approachRegion + 1, 10, 10) == 0 &&
+                    GetBuilderPlan(nativePathManager) == null, "legacy region and builder paths cannot inherit another attack's wet-ladder plan");
+                *(int*)(manager + 0x10) = 17;
+                units[1].r_SelectedConnectionRecordId = 0;
+                units[1].r_SelectedConnectionRecordGlobalId = 0;
+                originalRegionReachability = (_, _, _, _, _) => 0;
+                pathRegionGrid[1018] = finalRegion;
+                pendingPlan = null;
+                *moatPathMode = 0;
                 activeAttackCommand = null;
                 qualifiedAttackProbe = null;
 

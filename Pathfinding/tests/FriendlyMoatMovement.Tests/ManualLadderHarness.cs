@@ -56,6 +56,8 @@ namespace CommandFixture
     public unsafe partial class UnitCommandPathRuntime
     {
         private int disallowedLadderTile = -1;
+        private readonly LadderSettings settings = new();
+        private sealed class LadderSettings { internal bool EnableLadderAttackPathfindingFix = true; }
 
         private bool IsMovementSurfaceAllowed(int profile, int tile) => tile != disallowedLadderTile;
 
@@ -135,6 +137,17 @@ namespace CommandFixture
                     *(int*)(manager + 0x18) == 0 && *(int*)(manager + 0x1C) == 0 && *(int*)(manager + 0xC0) == 0 &&
                     records[1].r_RegisteredUnitCount == 0 && records[2].r_RegisteredUnitCount == 0,
                     "the ladder proof restores actor and builder state and reserves no portal slot");
+
+                originalRegionPairReachability = (_, _, _, _, _) => 5;
+                fixtureTick++;
+                Check(TryProbeBuildingCursorLadder(1, units + 1, 8008, 8012),
+                    "the building cursor accepts a route via the native ladder to the exact approach tile");
+                records[1].r_IsEnabledOrOpen = 0;
+                records[2].r_IsEnabledOrOpen = 0;
+                Check(!TryProbeBuildingCursorLadder(1, units + 1, 8008, 8012),
+                    "without a live ladder the building cursor cannot reuse its earlier witness");
+                records[1].r_IsEnabledOrOpen = 1;
+                records[2].r_IsEnabledOrOpen = 1;
 
                 blockedEntry = true;
                 Check(!ProbeNativeManualPath(1, 12, 10), "ladder without a traversable first tile leg is excluded");
@@ -226,6 +239,20 @@ namespace CommandFixture
                     legs.Contains("16/6 to 17/6"), "bounded wet prefix still binds the real start and ladder entrance with no field budget left");
                 Check(TryFindWetLadderRoute(units + 1, 1, null, 17, 10, ref remaining, ref refreshed),
                     "the bounded wet cursor proof reaches the same far tile through the ladder");
+                ManualCommandsEnabled = false;
+                buildingWetLadderCursorSearch = new WetLadderCursorSearch { Remaining = 2 };
+                Check(TryProbeBuildingCursorLadder(1, units + 1, 8008, 8017),
+                    "the building cursor can qualify the wet attack with only moat traversal and ladder fixes enabled");
+                ManualCommandsEnabled = true;
+                completedMoatTiles.Add(8008);
+                ushort dryRegion = pathRegionGrid[8008];
+                pathRegionGrid[8008] = 0;
+                buildingWetLadderCursorSearch = new WetLadderCursorSearch { Remaining = 2 };
+                Check(TryProbeBuildingCursorLadder(1, units + 1, 8008, 8017),
+                    "a cursor source on a completed moat can still reach the ladder from the live movement start");
+                pathRegionGrid[8008] = dryRegion;
+                completedMoatTiles.Remove(8008);
+                buildingWetLadderCursorSearch = default;
                 Check(MatchesWetLadderChoice(units + 1, destinationPlan.WetLadder), "the execution rechecks the exact ladder slot");
                 records[2].r_RecordGlobalId++;
                 Check(!MatchesWetLadderChoice(units + 1, destinationPlan.WetLadder), "a replacement portal does not inherit the staged prefix");
@@ -234,11 +261,31 @@ namespace CommandFixture
                     "a connected dry ladder is insufficient when the owner's wet prefix is blocked");
                 Traversal.CursorWetPrefix = (x, y) => x == 15 && y == 10;
                 var cursorSearch = new WetLadderCursorSearch { Remaining = 2 };
-                Check(TryFindWetLadderRoute(units + 1, 1, null, 17, 10, ref remaining, ref refreshed, ref cursorSearch) &&
+                Check(TryFindWetLadderRoute(units + 1, 1, null, 17, 10, ref remaining, ref refreshed, ref cursorSearch, out _) &&
                     cursorSearch.Remaining == 1, "the alternative exact reverse-field entrance uses the group's shared cursor budget");
                 cursorSearch.Remaining = 0;
-                Check(!TryFindWetLadderRoute(units + 1, 1, null, 17, 10, ref remaining, ref refreshed, ref cursorSearch),
+                Check(!TryFindWetLadderRoute(units + 1, 1, null, 17, 10, ref remaining, ref refreshed, ref cursorSearch, out bool budgetLimited) && budgetLimited,
                     "exhausting a cursor slice cannot invent an eligible route");
+
+                int wetFieldProbes = 0;
+                Traversal.CursorWetPrefix = (x, y) => ++wetFieldProbes == 2 && x == 15 && y == 10;
+                cursorSearch = new WetLadderCursorSearch { Remaining = 1 };
+                Check(!ProbeNativeCursorPath(1, 17, 10, true, ref cursorSearch) && cursorSearch.Remaining == 0 && wetFieldProbes == 1,
+                    "the first cursor probe uses its last expansion without proving or rejecting the wet prefix");
+                cursorSearch = new WetLadderCursorSearch { Remaining = 2 };
+                Check(ProbeNativeCursorPath(1, 17, 10, true, ref cursorSearch) && wetFieldProbes == 2,
+                    "fresh budget can finish the same unit and target in the same tick");
+                cursorSearch.Remaining = 0;
+                Check(ProbeNativeCursorPath(1, 17, 10, true, ref cursorSearch) && wetFieldProbes == 2,
+                    "a proved wet route can still be reused without extra field work");
+
+                fixtureTick++;
+                Traversal.CursorWetPrefix = (_, _) => { wetFieldProbes++; return false; };
+                cursorSearch = new WetLadderCursorSearch { Remaining = 2 };
+                Check(!ProbeNativeCursorPath(1, 17, 10, true, ref cursorSearch) && cursorSearch.Remaining == 1,
+                    "a completed negative field check leaves budget unused");
+                Check(!ProbeNativeCursorPath(1, 17, 10, true, ref cursorSearch) && wetFieldProbes == 3,
+                    "a completed negative answer can still be reused without extra field work");
                 Traversal.WetPrefix = (x, y) => x == 15 && y == 10;
                 TraversalEnabled = false;
                 Check(!TryFindWetLadderRoute(units + 1, 1, destinationPlan, 17, 10, ref remaining, ref refreshed),

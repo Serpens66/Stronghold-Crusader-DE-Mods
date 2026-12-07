@@ -94,6 +94,29 @@ namespace CommandFixture
                 units[550].r_CurrentTilePositionX=30;fixtureTick++;calls=0;
                 Check(TryQualifyNativeSelection(new(),ids,"mixed",out var witness,out var mixed)&&mixed.AllowFallback&&witness.UnitId==550&&calls==2,"reachable later member outside proof still grants cursor");
                 units[550].r_CurrentTilePositionX=10;
+
+                for (int id = 1; id <= 4; id++)
+                {
+                    units[id].r_CurrentTilePositionX = 30;
+                    units[id].r_CurrentPositionTileId = 8030;
+                }
+                units[1].r_ControllableForPlayerId = 2;
+                units[2].r_AliveState = AliveState.Dead;
+                units[3].r_IsKilledByProjectile = 1;
+                units[4].r_NextTilePositionX2 = 10;
+                fixtureTick++; calls = 0;
+                Check(TryQualifyNativeSelection(new(), new[] { 1, 2, 3, 4 }, "live-controlled", out witness, out mixed) &&
+                    witness.UnitId == 4 && mixed.SelectedUnits == 1 && mixed.RepresentativeStartX == 30 && calls == 1,
+                    "native cursor skips foreign, dead and dying members and keeps the remaining member's Current start");
+                units[1].r_ControllableForPlayerId = 1;
+                units[2].r_AliveState = AliveState.IsAlive;
+                units[3].r_IsKilledByProjectile = 0;
+                units[4].r_NextTilePositionX2 = 30;
+                for (int id = 1; id <= 4; id++)
+                {
+                    units[id].r_CurrentTilePositionX = 10;
+                    units[id].r_CurrentPositionTileId = 8010;
+                }
                 foreach(int scenario in new[]{0,1,2,3,4,5,6})
                 {
                     fixtureTick++;calls=0;stampEnd=scenario==0?8015:8020;generation=scenario==1?0:scenario==2?32001:1;

@@ -36,7 +36,7 @@ namespace UiAcceptance
         private static IEnumerable<Wait> ClosedWallNearOwnKeep(Step step)
         {
             RequireCursorLayout();
-            ReadEffectiveSettings(moats: true);
+            ReadEffectiveSettings(moats: true, manualCommands: step.Arg(0, "") != "no-manual");
             PrepareRegressionWallReference();
             var tiles = GameTileManagerAPI.Instance;
             var players = GamePlayerManagerAPI.Instance;

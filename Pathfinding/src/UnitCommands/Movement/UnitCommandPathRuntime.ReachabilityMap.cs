@@ -98,6 +98,7 @@ cursorDecisionDetails.Clear();
             pendingPlan = null;
             pendingAttackCursorPair = null;
             activeAttackCommand = null;
+            wetWallAttack = null;
             activeAttackApproachDiagnostic = null;
             activeBuildingApproachPerformance = null;
             activeBuildingConsumerPerformance = null;

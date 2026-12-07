@@ -103,6 +103,69 @@ namespace Pathfinding.UnitCommands
         [ThreadStatic] private static Stack<ManualRegionAdmissionBatch> moveAdmissionParents;
         [ThreadStatic] private static Stack<Action> targetCommandParents;
         [ThreadStatic] private static Stack<bool> targetEventObservers;
+
+        internal readonly struct MoveDispatchCheckpoint
+        {
+            internal readonly int Epoch, ObserverDepth, EventDepth, AdmissionDepth, ContextDepth;
+            internal readonly object PlayerMoveArguments;
+
+            internal MoveDispatchCheckpoint(UnitCommandPathRuntime runtime)
+            {
+                Epoch = runtime.mapEpoch;
+                ObserverDepth = moveEventObservers?.Count ?? 0;
+                EventDepth = moveEventDepths?.Count ?? 0;
+                AdmissionDepth = moveAdmissionParents?.Count ?? 0;
+                ContextDepth = manualCommandContexts?.Count ?? 0;
+                PlayerMoveArguments = manualPlayerMove.GroupArguments;
+            }
+        }
+
+        internal readonly struct TargetDispatchCheckpoint
+        {
+            internal readonly int Epoch, ObserverDepth, ParentDepth;
+
+            internal TargetDispatchCheckpoint(UnitCommandPathRuntime runtime)
+            {
+                Epoch = runtime.mapEpoch;
+                ObserverDepth = targetEventObservers?.Count ?? 0;
+                ParentDepth = targetCommandParents?.Count ?? 0;
+            }
+        }
+
+        internal MoveDispatchCheckpoint CaptureMoveDispatch() => new MoveDispatchCheckpoint(this);
+        internal TargetDispatchCheckpoint CaptureTargetDispatch() => new TargetDispatchCheckpoint(this);
+
+        internal void CompleteMoveDispatch(MoveDispatchCheckpoint checkpoint)
+        {
+            if (checkpoint.Epoch != mapEpoch) return;
+            // Normal Post already closed this call. A later Pre veto or an exception can
+            // leave frames behind. Unwind only this call's frames without simulating Post.
+            if ((moveAdmissionParents?.Count ?? 0) > checkpoint.AdmissionDepth &&
+                manualPlayerMove.GroupArguments is SHCDESE.EventAPI.Tribes.TribeIssueOrderMoveHereEventArgs args &&
+                !ReferenceEquals(args, checkpoint.PlayerMoveArguments) && args.SkipOriginalFunction)
+                manualPlayerMove.Rejected = true;
+
+            while ((moveEventObservers?.Count ?? 0) > checkpoint.ObserverDepth) moveEventObservers.Pop();
+            while ((moveEventDepths?.Count ?? 0) > checkpoint.EventDepth) moveEventDepths.Pop();
+            try
+            {
+                while ((manualCommandContexts?.Count ?? 0) > checkpoint.ContextDepth) RestoreManualCommandContext();
+            }
+            finally
+            {
+                while ((moveAdmissionParents?.Count ?? 0) > checkpoint.AdmissionDepth)
+                    EndManualGroupAdmission(moveAdmissionParents.Pop());
+            }
+        }
+
+        internal void CompleteTargetDispatch(TargetDispatchCheckpoint checkpoint)
+        {
+            if (checkpoint.Epoch != mapEpoch) return;
+            while ((targetEventObservers?.Count ?? 0) > checkpoint.ObserverDepth) targetEventObservers.Pop();
+            while ((targetCommandParents?.Count ?? 0) > checkpoint.ParentDepth)
+                targetCommandParents.Pop().Invoke();
+        }
+
         internal void DispatchMoveEvent(SHCDESE.EventAPI.Tribes.TribeIssueOrderMoveHereEventArgs args)
         {
             if (args.Phase == SHCDESE.EventAPI.EventHookPhase.Pre)

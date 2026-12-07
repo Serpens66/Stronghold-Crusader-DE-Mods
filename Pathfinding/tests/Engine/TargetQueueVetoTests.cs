@@ -5,16 +5,22 @@ using System.Reflection;
 internal static class TargetQueueVetoTests {
  internal static void Run(string root){
   var syntax=CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfinding/src/CommandQueue/ExtendedShiftCommandQueueRuntime.cs"))).GetRoot();
-  string[] methods={"OnTargetOrderCore","OnFinalAcceptedTarget","CancelQueuesForTribeUnits","RentWorkBuffers","MaintainCommandBoundary","MaintainMultiplayerQueue","ResetMapState","DiscardPendingAfterResync","RemoveCohort"};
+  string[] methods={"OnTargetOrderCore","OnFinalAcceptedTarget","CancelQueuesForMove","CancelQueuesForTribeUnits","RentWorkBuffers","MaintainCommandBoundary","MaintainMultiplayerQueue","ResetMapState","DiscardPendingAfterResync","RemoveCohort"};
   string members=string.Join("\n",syntax.DescendantNodes().OfType<MethodDeclarationSyntax>().Where(m=>methods.Contains(m.Identifier.Text)).Select(m=>m.ToFullString()));
   members+=syntax.DescendantNodes().OfType<ClassDeclarationSyntax>().Single(c=>c.Identifier.Text=="ObservedAttack").ToFullString();
   string fixture="""
-using System;using System.Collections.Generic;using System.Runtime.CompilerServices;
+using System;using System.Collections.Generic;using System.Runtime.CompilerServices;using System.Runtime.InteropServices;using Pathfinding.UnitCommands;
 namespace Pathfinding {
  static class TribeCommandDispatchBoundary {internal static bool IsAvailable=true;}
  static class SimulationAgreement {internal static int Faults;internal static void ReportFault(string reason)=>Faults++;}
  enum EventHookPhase {Pre,Post} enum TribeAICommand {AttackUnit=4,AttackTilePosition=5,AttackBuilding=9}
  class TribeIssueOrderWithTargetEventArgs {public bool SkipOriginalFunction;public EventHookPhase Phase;public TribeAICommand AICommand=TribeAICommand.AttackUnit;public int TribeId=1,TargetValue1=30,TargetValue2=31,a6=32;public long ReturnValue=45;}
+ class TribeIssueOrderMoveHereEventArgs {public int TribeId=1;}
+ sealed class UnitCommandPathAPI {
+  internal static UnitCommandPathAPI Runtime=new();
+  internal ManualRegionAdmissionBatch MoveExclusions;
+  internal ManualRegionAdmissionBatch GetMoveQueueExclusions(TribeIssueOrderMoveHereEventArgs args)=>MoveExclusions;
+ }
  struct GameTribe {public uint r_GlobalId;}
  static class QueueNativeContract {public static bool TryDecodeQueuedTargetCommand(int value,out int decoded){decoded=value&~128;return (value&128)!=0;}}
  public unsafe class Fixture {
@@ -67,6 +73,21 @@ namespace Pathfinding {
    Check(mixed.unitToCohort.Count==1&&mixed.unitToCohort.ContainsKey(excluded)&&mixed.cohorts[7].PendingCount==1&&
         mixed.cohorts[7].ExternalAttack.Argument1==10&&mixed.enqueued==0,"only native ground recipients lose the earlier queue, with or without Shift");
   }
+  var movement=new Fixture{tribe=&live};movement.Seed(mixed:true);
+  var exclusions=new ManualRegionAdmissionBatch();
+  try {
+   exclusions.Reset(1);
+   exclusions.Add(1,100,5,0,true,true);
+   exclusions.Add(2,200,4,0,true,true);
+   exclusions.Evaluate(1,5,(_,_,_,_)=>0);
+   exclusions.Publish(IntPtr.Zero,IntPtr.Zero);
+   UnitCommandPathAPI.Runtime.MoveExclusions=exclusions;
+   movement.CancelQueuesForMove(new());
+   var excluded=new QueueUnitIdentity(2,200);
+   Check(movement.unitToCohort.Count==1&&movement.unitToCohort.ContainsKey(excluded)&&
+        movement.cohorts[7].PendingCount==1&&movement.cohorts[7].ExternalAttack.Argument1==10,
+        "normal mixed Move cancels earlier work for the admitted member and preserves the excluded member's real predecessor and pending entry");
+  } finally { UnitCommandPathAPI.Runtime.MoveExclusions=null; Marshal.FreeHGlobal(exclusions.NativeState); }
   var failed=new Fixture{tribe=&live};failed.Seed();var oldArgs=new TribeIssueOrderWithTargetEventArgs{SkipOriginalFunction=true};failed.OnTargetOrderCore(oldArgs);TribeCommandDispatchBoundary.IsAvailable=false;
   Check(!failed.MaintainCommandBoundary()&&failed.cohorts.Count==0&&failed.unitToCohort.Count==0&&failed.observedAttacks.Count==0,"boundary loss clears actual cohort state before dispatch on simulation thread");
   Check(!failed.previouslyVetoedTargets.TryGetValue(oldArgs,out _),"boundary loss discards weak event metadata");
@@ -106,7 +127,8 @@ namespace Shared {static class DebugLogHelper {public static void LogWarningLimi
 """;
   fixture=fixture.Replace("__MEMBERS__",members);
   var refs=((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(p=>MetadataReference.CreateFromFile(p));
-  var trees=new[]{CSharpSyntaxTree.ParseText(fixture),CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfinding/src/CommandQueue/ExtendedShiftCommandQueueModel.cs")))};
+  var trees=new[]{CSharpSyntaxTree.ParseText(fixture),CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfinding/src/CommandQueue/ExtendedShiftCommandQueueModel.cs"))),
+      CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfinding/src/UnitCommands/Runtime/ManualRegionAdmissionBatch.cs")))};
   var compilation=CSharpCompilation.Create("ActualTargetQueueVeto",trees,refs,new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary,allowUnsafe:true));using var bytes=new MemoryStream();var result=compilation.Emit(bytes);if(!result.Success)throw new Exception(string.Join("\n",result.Diagnostics.Where(d=>d.Severity==DiagnosticSeverity.Error)));
   try{Assembly.Load(bytes.ToArray()).GetType("Pathfinding.Fixture")!.GetMethod("Run")!.Invoke(null,null);}catch(TargetInvocationException error){System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(error.InnerException??error).Throw();}
  }

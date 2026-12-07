@@ -31,6 +31,8 @@ namespace Pathfinding.UnitCommands
             int unitId)
         {
             BuildingCursorDecision previous = activeBuildingCursorDecision;
+            WetLadderCursorSearch previousLadderSearch = buildingWetLadderCursorSearch;
+            buildingWetLadderCursorSearch = new WetLadderCursorSearch { Remaining = WetLadderCursorSearchBudget };
             activeBuildingCursorDecision = !disposed && ManualCommandsEnabled && !TraversalEnabled &&
                 buildingId > 0 && unitId > 0
                 ? new BuildingCursorDecision {
@@ -38,7 +40,11 @@ namespace Pathfinding.UnitCommands
                     PlacementRevision = placementRevision }
                 : null;
             try { return QualifyBuildingCursor(buildingManager, buildingId, unitId); }
-            finally { activeBuildingCursorDecision = previous; }
+            finally
+            {
+                activeBuildingCursorDecision = previous;
+                buildingWetLadderCursorSearch = previousLadderSearch;
+            }
         }
 
         private int QualifyBuildingCursor(IntPtr buildingManager, int buildingId, int unitId)

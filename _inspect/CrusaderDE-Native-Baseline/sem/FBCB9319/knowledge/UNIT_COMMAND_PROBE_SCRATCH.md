@@ -147,3 +147,46 @@ pre-mutation window is `11EBE6..11EBF5`. It replays the native `+0x29A`
 eligibility test for other members and has the unchanged skip destination
 `11ED82`. Disassembly of the full `.text` found no direct branch into the
 interiors of this window or of `11EF87..11EFBB` and `11F052..11F060`.
+
+## 2026-12-07: Mounted recipients of an ordinary building attack
+
+Static disassembly and PE table reads on the installed native image with SHA-256
+`FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`.
+The installed Extender enum identifies Knight as type `0x1C` and Arab Horseman
+as `0x4A`. Addresses below are RVAs.
+
+- In `11E960` command 9, the first member loop starts at `11FC65`. The
+  gates at `11FC8F..11FCC3` check alive state, death marker and two unit
+  flags before `11FCC9` writes zero to the DWORD at
+  `unitManager + unitId * 0x490 + 0x748`. These are the two deferred-move
+  words at typed `+0xEC/+0xEE`. This store precedes the type dispatch at
+  `11FCED..11FD01` and the later melee approach search.
+- The first dispatch reads byte `121FD0[type - 5]` and resolves its target
+  through the DWORD RVA table at `121FB0`. Arab Horseman selects index 5
+  and enters `11FD44`, which increments R15D, later passed to `123090`.
+  For command 9, `11FD80..11FE00` sets the aim coordinates from the building position,
+  footprint size and height. The common ranged publication writes the
+  building ID at `11FE2C`, its global ID at `11FE38` and command 9 at
+  `11FE44/11FE4C`. The call at `11FE5C` to `197950` clears the
+  DWORD at `+0x752` (path cursor and length) and the words at
+  `+0x92A/+0x8EC`, relative to the unit manager row. These writes occur
+  before `DA020` or `123090` can test a melee approach.
+- The melee pass requires a nonzero first footprint at `11FFAC`. Its
+  dispatch reads `122060[type - 5]` and uses the DWORD RVA table at
+  `122050`. Arab Horseman selects index 1 and reaches the forced-command
+  check at `12009E`. For command 9, `1200A2` branches to the next member
+  at `120344`. Knight instead selects index 2 in the first table
+  (`11FE95`, contributes to the melee search count for an ordinary Hovel)
+  and index 0 in the second table (`1200A8` to `1201F4`). Following the
+  paired candidate gate, `120223` starts the command and movement target
+  writes. The deferred-move clear at `11FCC9` precedes this gate.
+- Native `181E00` loads a signed unit type and returns the DWORD at
+  `0x32BC48 + 4*(90*class + type)`. For `LadderClimb` class 1, the
+  installed image contains 0 for Knight at `32BE20` and 0 for Arab
+  Horseman at `32BED8`. Maceman and Spearman have 1 at `32BE18` and
+  `32BE10`. These results describe native class permission. Portal
+  selection, the unit's live movement state and actual access still apply.
+
+The static trace covers native recipient selection and field writes for
+command 9. Ranged line of sight, firing, damage and physical movement require
+separate observation in the specific map layout. Command 36 has its own cases.

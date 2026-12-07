@@ -152,19 +152,10 @@ namespace Pathfinding.UnitCommands
                 return false;
 
             var start = GameTileManagerAPI.Instance.GetTileVectorFromId(startTile);
-            var plan = new PlanScope(unitId, target.X, target.Y)
-            {
-                PlayerId = unit->r_ControllableForPlayerId,
-                UnitGlobalId = unit->r_GlobalId,
-                IdentityBound = true,
-                RouteStartX = start.X,
-                RouteStartY = start.Y,
-                AttackMovementQualified = true,
-                ExactRouteEndpoints = true,
-                VanillaFailureProven = true
-            };
+            var plan = CreateExactAttackApproachPlan(unitId, unit, start.X, start.Y, target.X, target.Y);
             if (!TryFindRequiredFriendlyCompletedMoatRouteForPlan(plan, exactTarget: true,
-                allowReservedTarget: nativeBuildingLayer[approach] != 0, out _))
+                allowReservedTarget: nativeBuildingLayer[approach] != 0, out _) &&
+                !TryRouteBuildingAttackViaWetLadder(command, unit, plan))
                 return false;
 
             plan.FriendlyRouteQualified = true;
@@ -173,6 +164,18 @@ namespace Pathfinding.UnitCommands
                 command.PublishedBuildingApproaches.Add(approach, footprints = new HashSet<int>());
             footprints.Add(footprint);
             return true;
+        }
+
+        private bool TryRouteBuildingAttackViaWetLadder(AttackCommandScope command, GameUnit* unit, PlanScope plan)
+        {
+            if (!settings.EnableLadderAttackPathfindingFix || APIShared.Pathfinding.RouteTileRules.HasRules ||
+                command.BuildingLadderWorkRemaining <= 0) return false;
+
+            // Share the work between the first candidate seed and all member choices.
+            // Even a short prefix consumes some of this dispatch's optional work.
+            command.BuildingLadderWorkRemaining--;
+            return TryFindWetLadderRoute(unit, plan.UnitId, plan, plan.TargetX, plan.TargetY,
+                ref command.BuildingLadderWorkRemaining, ref command.BuildingLadderSearchRefreshed);
         }
 
         private BuildingApproachCandidate[] CaptureManualBuildingAttackApproaches(int buildingId, GameBuilding* building)

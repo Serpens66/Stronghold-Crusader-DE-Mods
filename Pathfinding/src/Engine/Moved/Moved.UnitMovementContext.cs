@@ -27,6 +27,16 @@ namespace Pathfinding.Engine
             if (moveFrame != null && requestPlan == null) return vanillaResult;
             PlanScope plan = requestPlan ?? (activePlan != null && activePlan.UnitId == unitId
                 ? activePlan : pendingPlan);
+            if (moveFrame == null && IsWetLadderAttackPlan(plan)) plan = null;
+            if (activeAttackCommand?.ManualBuildingAttackPlan is PlanScope admittedAttack &&
+                admittedAttack.UnitId == unitId && runtime.IsCurrentWetBuildingAttackPlan(admittedAttack))
+            {
+                if (unitManager != (IntPtr)runtime.nativeUnitManager) return vanillaResult;
+                // A surrounding command's plan cannot bypass the actual attack-mode handoff.
+                if (ReferenceEquals(pendingPlan, admittedAttack)) pendingPlan = null;
+                admittedAttack.WetLadderApplied = false;
+                plan = null;
+            }
             // A qualification belongs to one unit. A shared command cache must never
             // turn the preceding unit's plan into the next unit's buffer owner.
             if (plan != null && (plan.UnitId != unitId ||
@@ -196,6 +206,7 @@ namespace Pathfinding.Engine
                 if (plan == null)
                     return vanillaResult;
                 if (requestPlan != null)
+                    // The Extender also frames the internal MoveHere of an admitted building attack.
                     moveFrame.Plan = plan;
                 plan.ModeObserved = true;
                 plan.VanillaModeDetected = vanillaResult != 0;

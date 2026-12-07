@@ -122,9 +122,17 @@ namespace Pathfinding.Engine
             PlanScope admitted = scope.ManualBuildingAttackPlan;
             if (admitted == null && scope.ManualUnitAttackRoutes?.TryGetValue(unitId, out ManualUnitAttackRoute unitRoute) == true)
                 admitted = unitRoute.MoatPlan;
-            if (admitted != null && admitted.UnitId == unitId && admitted.UnitGlobalId == unit->r_GlobalId &&
-                admitted.TargetX == targetX && admitted.TargetY == targetY &&
-                runtime.GetReusableQualifiedRoute(admitted, unit) != null)
+            bool matchingAdmission = admitted != null && admitted.UnitId == unitId &&
+                admitted.UnitGlobalId == unit->r_GlobalId && admitted.TargetX == targetX && admitted.TargetY == targetY;
+            if (matchingAdmission && admitted.WetLadder != null &&
+                (!runtime.IsCurrentWetBuildingAttackPlan(admitted) ||
+                 admitted.WetLadder.RuleVersion != APIShared.Pathfinding.RouteTileRules.Version ||
+                 !runtime.CanApplyWetLadder(admitted, unit)))
+            {
+                rejectionReason = "native-attack-ladder-approach-stale";
+                return false;
+            }
+            if (matchingAdmission && (admitted.WetLadder != null || runtime.GetReusableQualifiedRoute(admitted, unit) != null))
             {
                 // The native per-member gate already proved this exact route before
                 // allowing the order writes in 11E960. The builder audits it live.

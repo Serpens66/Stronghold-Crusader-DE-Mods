@@ -40,8 +40,7 @@ namespace Pathfinding.Engine
             moveSurfaceByType.Clear();
             foreach (int id in ids)
             {
-                if (!APIShared.UnitAccess.TryGetById(id, out GameUnit* unit, out _) || unit == null ||
-                    !APIShared.UnitAccess.IsReallyAlive(unit) || unit->r_ControllableForPlayerId != template.PlayerId) continue;
+                if (!TryGetLivingControlledCursorUnit(id, template.PlayerId, out GameUnit* unit)) continue;
                 group.SelectedUnits++;
                 // Ranged attacks keep their native range rule. Only command-9
                 // melee members can witness a new approach through the moat.

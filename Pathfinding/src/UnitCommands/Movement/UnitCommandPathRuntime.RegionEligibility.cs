@@ -53,13 +53,16 @@ namespace Pathfinding.UnitCommands
             }
             if (TryAllowUnitMoveRegion(pathManager, movementClass, targetRegion, startX, startY, vanillaResult, out int unitResult))
                 return unitResult;
+            if (IsCurrentWetBuildingAttackPlan(pendingPlan) && GetCurrentUnitMoveFrame() == null)
+                return ResolveWetBuildingAttackRegion(pendingPlan, pathManager, movementClass, targetRegion, startX, startY, vanillaResult);
             if (TryAllowEarlyMoveHereGroupRegion(
                     pathManager, movementClass, targetRegion, startX, startY,
                     vanillaResult, out int moveHereResult))
             {
                 return moveHereResult;
             }
-            PlanScope plan = activePlan ?? pendingPlan;
+            PlanScope plan = IsWetLadderAttackPlan(activePlan) ? pendingPlan : activePlan ?? pendingPlan;
+            if (IsWetLadderAttackPlan(plan)) return vanillaResult;
             bool scoped = activeMoveCommand != null ||
                 (plan != null && plan.FriendlyRouteQualified);
             if (disposed || !scoped)
@@ -105,6 +108,35 @@ namespace Pathfinding.UnitCommands
             catch (Exception ex)
             {
                 LogFailure("region", ex);
+                return vanillaResult;
+            }
+        }
+
+        private int ResolveWetBuildingAttackRegion(PlanScope plan, IntPtr pathManager, int playerId,
+            int targetRegion, int startX, int startY, int vanillaResult)
+        {
+            WetLadderRoute ladder = plan.WetLadder;
+            if (disposed || pathManager != nativePathManager || *moatPathMode != 1 ||
+                !plan.ModeObserved || !plan.FriendlyRouteQualified || plan.PlayerId != playerId ||
+                plan.RouteStartX != startX || plan.RouteStartY != startY ||
+                targetRegion <= 0 || targetRegion > MaximumRegionId || targetRegion == ladder.Component)
+                return vanillaResult;
+
+            try
+            {
+                int target = GameTileManagerAPI.Instance.GetTileId(plan.TargetX, plan.TargetY);
+                if (!IsValidTileId(target) || pathRegionGrid[target] != targetRegion) return vanillaResult;
+                plan.WetLadderApplied = ladder.RuleVersion == APIShared.Pathfinding.RouteTileRules.Version &&
+                    APIShared.UnitAccess.TryGetById(plan.UnitId, out GameUnit* unit, out _) && unit != null &&
+                    APIShared.UnitAccess.IsReallyAlive(unit) && unit->r_TribeId == activeAttackCommand.TribeId &&
+                    unit->r_GlobalId == plan.UnitGlobalId && unit->r_ControllableForPlayerId == playerId && CanDigMoat(unit) &&
+                    CanApplyWetLadder(plan, unit);
+                // Unlike a direct moat approach, 196280 must select and register a portal here.
+                return plan.WetLadderApplied ? ladder.Component : vanillaResult;
+            }
+            catch (Exception ex)
+            {
+                LogFailure("attack-ladder-region", ex);
                 return vanillaResult;
             }
         }

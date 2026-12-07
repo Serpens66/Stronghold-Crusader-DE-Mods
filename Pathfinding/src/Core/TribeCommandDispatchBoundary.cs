@@ -4,6 +4,7 @@ using System.Reflection;
 using System.Threading;
 using APIShared.Patching;
 using BepInEx.Logging;
+using Pathfinding.UnitCommands;
 using Mono.Cecil;
 using Mono.Cecil.Cil;
 using MonoMod.Cil;
@@ -121,6 +122,7 @@ namespace Pathfinding
             if (!IsAvailable || args.Phase != EventHookPhase.Pre || args.SkipOriginalFunction) return;
             try { reconcileQueue?.Invoke(args); }
             catch (Exception error) { Report("queue", error); }
+            if (args.SkipOriginalFunction) return;
             // Preserve the former logical order, but run after ALL mutable Pre handlers.
             try { cancelClimb?.Invoke(args); }
             catch (Exception error) { Report("climb", error); }
@@ -133,9 +135,15 @@ namespace Pathfinding
             var owner = assassin;
             int epoch = 0;
             object parent = owner?.EnterCommandDispatch(out epoch);
+            var commands = UnitCommandPathAPI.Runtime;
+            var checkpoint = commands?.CaptureMoveDispatch() ?? default;
             depth++;
             try { return moveOriginal(manager, tribe, x, y, patrol, newOrder, mode); }
-            finally { depth--; owner?.LeaveCommandDispatch(parent, epoch); }
+            finally
+            {
+                try { commands?.CompleteMoveDispatch(checkpoint); }
+                finally { depth--; owner?.LeaveCommandDispatch(parent, epoch); }
+            }
         }
 
         private static long Target(NativePointer<GameTribeManager> manager, int tribe, TribeAICommand command, int first, int second, int extra)
@@ -143,9 +151,15 @@ namespace Pathfinding
             var owner = assassin;
             int epoch = 0;
             object parent = owner?.EnterCommandDispatch(out epoch);
+            var commands = UnitCommandPathAPI.Runtime;
+            var checkpoint = commands?.CaptureTargetDispatch() ?? default;
             depth++;
             try { return targetOriginal(manager, tribe, command, first, second, extra); }
-            finally { depth--; owner?.LeaveCommandDispatch(parent, epoch); }
+            finally
+            {
+                try { commands?.CompleteTargetDispatch(checkpoint); }
+                finally { depth--; owner?.LeaveCommandDispatch(parent, epoch); }
+            }
         }
 
         private static void Report(string feature, Exception error)

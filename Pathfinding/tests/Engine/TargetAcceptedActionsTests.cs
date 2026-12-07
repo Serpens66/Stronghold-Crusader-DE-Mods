@@ -38,6 +38,7 @@ namespace Pathfinding {
   internal static bool IsAvailable=true;static Action<TribeIssueOrderWithTargetEventArgs> cancelClimb,cancelMovement,reconcileQueue;
   internal static void BindClimb(Action<TribeIssueOrderWithTargetEventArgs> callback)=>cancelClimb=callback;
   internal static void BindMovement(Action<TribeIssueOrderWithTargetEventArgs> callback)=>cancelMovement=callback;
+  internal static void BindQueue(Action<TribeIssueOrderWithTargetEventArgs> callback)=>reconcileQueue=callback;
   internal static void Fire(TribeIssueOrderWithTargetEventArgs args)=>AcceptedTarget(args);
   static void Report(string feature,Exception error)=>throw new Exception(feature,error);
   __ACCEPTED__
@@ -60,6 +61,13 @@ namespace Pathfinding {
     var args=new TribeIssueOrderWithTargetEventArgs{SkipOriginalFunction=true};TribeCommandDispatchBoundary.Fire(args);
     byte[] after=new byte[0x500];Marshal.Copy((IntPtr)raw,after,0,after.Length);Check(System.Linq.Enumerable.SequenceEqual(before,after),"final veto keeps every unit byte in climbing state "+state);
     Check(engine.sequence==sequence&&engine.fastCommands.HasPending(Selected)&&engine.fastUnitDistributions.Count==2,"final veto retains real Fast commands, distributions and order sequence");
+    TribeCommandDispatchBoundary.BindQueue(command=>command.SkipOriginalFunction=true);
+    args.SkipOriginalFunction=false;TribeCommandDispatchBoundary.Fire(args);
+    Marshal.Copy((IntPtr)raw,after,0,after.Length);
+    Check(args.SkipOriginalFunction&&System.Linq.Enumerable.SequenceEqual(before,after)&&engine.sequence==sequence&&
+     engine.fastCommands.HasPending(Selected)&&engine.fastUnitDistributions.Count==2,
+     "a synchronized queue veto keeps the current climb and Fast order");
+    TribeCommandDispatchBoundary.BindQueue(null);
     args.SkipOriginalFunction=false;TribeCommandDispatchBoundary.Fire(args);
     Check(unit.r_AIState==101&&unit.r_MovementSubstep==8&&unit.r_AnimationTimer==0&&unit.r_CurrentSpriteAnimationFrame==0&&unit.N00000061==0&&raw[0x40f]==0&&*(ushort*)(raw+0x414)==0&&*(ushort*)(raw+0x416)==0x20,"late unveto executes actual climb transition");
     Check(engine.sequence==sequence+1&&!engine.fastCommands.HasPending(Selected)&&engine.fastCommands.HasPending(Other)&&!engine.fastUnitDistributions.ContainsKey(Selected)&&engine.fastUnitDistributions.ContainsKey(Other),"accepted target supersedes only selected Fast members");

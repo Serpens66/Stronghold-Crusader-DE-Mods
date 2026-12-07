@@ -108,6 +108,20 @@ namespace Pathfinding.UnitCommands
             return IsValidTileId(start);
         }
 
+        private static PlanScope CreateExactAttackApproachPlan(int unitId, GameUnit* unit,
+            int startX, int startY, int approachX, int approachY) =>
+            new PlanScope(unitId, approachX, approachY)
+            {
+                PlayerId = unit->r_ControllableForPlayerId,
+                UnitGlobalId = unit->r_GlobalId,
+                IdentityBound = true,
+                RouteStartX = startX,
+                RouteStartY = startY,
+                AttackMovementQualified = true,
+                ExactRouteEndpoints = true,
+                VanillaFailureProven = true
+            };
+
         private int CaptureManualUnitAttackPositions(int targetTile, int targetRegion, bool wallTarget, Span<int> candidates)
         {
             var tiles = GameTileManagerAPI.Instance;
@@ -168,12 +182,7 @@ namespace Pathfinding.UnitCommands
             foreach (int approach in legal.Slice(0, legalCount))
             {
                 var position = tiles.GetTileVectorFromId(approach);
-                var plan = new PlanScope(unitId, position.X, position.Y)
-                {
-                    PlayerId = player, UnitGlobalId = unit->r_GlobalId, IdentityBound = true,
-                    RouteStartX = origin.X, RouteStartY = origin.Y, AttackMovementQualified = true,
-                    ExactRouteEndpoints = true, VanillaFailureProven = true
-                };
+                var plan = CreateExactAttackApproachPlan(unitId, unit, origin.X, origin.Y, position.X, position.Y);
                 if (!TryFindRequiredFriendlyCompletedMoatRouteForPlan(plan, exactTarget: true, allowReservedTarget: false, out _)) continue;
                 plan.FriendlyRouteQualified = true;
                 return new ManualUnitAttackRoute(unit->r_GlobalId, approach, false, plan);

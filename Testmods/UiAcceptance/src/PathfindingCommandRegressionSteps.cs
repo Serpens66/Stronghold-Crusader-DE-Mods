@@ -29,6 +29,8 @@ namespace UiAcceptance
             Runner.Register("PathfindingRegression.AttackUnitBehindWall", RegressionAttackUnitBehindWall);
             Runner.Register("PathfindingRegression.AttackBuildingBehindWall", RegressionAttackBuildingBehindWall);
             Runner.Register("PathfindingRegression.LadderAttack", RegressionLadderAttack);
+            Runner.Register("PathfindingRegression.PrepareLadderBuildingAttack", PrepareLadderBuildingAttack);
+            Runner.Register("PathfindingRegression.LadderBuildingAttack", RegressionLadderBuildingAttack);
             Runner.Register("PathfindingRegression.FortificationPriority", RegressionFortificationPriority);
             Runner.Register("PathfindingRegression.HudGroundAttack", RegressionHudGroundAttack);
             Runner.Register("PathfindingRegression.BuildingBeyondMoat", RegressionBuildingBeyondMoat);
@@ -333,6 +335,257 @@ namespace UiAcceptance
                 RemoveRegressionActor(assassin, assassinGlobal);
                 RemoveRegressionActor(companion, companionGlobal);
             }
+        }
+
+        private static (int X, int Y) ladderAttackBuilding;
+
+        private static IEnumerable<Wait> PrepareLadderBuildingAttack(Step step)
+        {
+            lock (HuntSteps.Engine())
+            {
+                ladderAttackBuilding = FindRegressionBuildingSite(west + 4, east - 4, north + 2, south - 3,
+                    eMappers.MAPPER_HOVEL);
+                PlaceRegressionBuilding(ladderAttackBuilding, eMappers.MAPPER_HOVEL);
+            }
+            yield return new Until("hostile Hovel is live inside the ring", () => RegressionBuildingGlobal(ladderAttackBuilding) != 0);
+
+            lock (HuntSteps.Engine())
+            {
+                var stairExit = step.Arg(0, "") == "moat" ? BuildLadderBuildingMoatStairs() : BuildLadderBuildingDryStairs();
+                Runner.Require(APIShared.Pathfinding.PathComponentRefresh.TryRefresh(force: true, out _, out string reason), reason);
+                int outside = RegressionRegion((west - 4, wallCenter.Y + 2));
+                int crest = RegressionRegion((west, wallCenter.Y));
+                int inside = RegressionRegion(stairExit);
+                Runner.Require(outside > 0 && crest > 0 && crest == inside && outside != inside,
+                    $"inside stairs must connect crest to dry interior ground while leaving exterior isolated: {outside}/{crest}/{inside}");
+                AcceptLog.Info($"PATHFINDING_LADDER_BUILDING_FIXTURE hovel={ladderAttackBuilding} stairExit={stairExit} outside={outside} crest={crest} inside={inside}");
+            }
+        }
+
+        private static (int X, int Y) BuildLadderBuildingDryStairs()
+        {
+            // Keep the dry fixture's proven west-to-east line.
+            int y = Enumerable.Range(north + 2, south - north - 3)
+                .OrderByDescending(row => Math.Abs(row - ladderAttackBuilding.Y))
+                .FirstOrDefault(row => Enumerable.Range(west + 1, 7).All(x => IsFreeGround(x, row)));
+            Runner.Require(y != 0, "the ring needs a clear interior stair row beside the Hovel");
+            GameBuildingManagerAPI.Instance.CreateWall(enemy, west + 1, y, west + 6, y, eMappers.MAPPER_STAIR);
+            var tiles = GameTileManagerAPI.Instance;
+            Runner.Require((tiles.GetTilePropertyFlag(tiles.GetTileId(west + 1, y)) & TilePropertyFlag.IsStairs) != 0,
+                $"native stair construction did not attach to the inside of the west wall at row {y}");
+            return (west + 7, y);
+        }
+
+        private static (int X, int Y) BuildLadderBuildingMoatStairs()
+        {
+            var tiles = GameTileManagerAPI.Instance;
+            var buildings = GameBuildingManagerAPI.Instance;
+            var horizontal = Enumerable.Range(north + 2, south - north - 3).SelectMany(y => new[]
+            {
+                (Wall: (X: west, Y: y), Inward: (X: 1, Y: 0)),
+                (Wall: (X: east, Y: y), Inward: (X: -1, Y: 0))
+            });
+            var vertical = Enumerable.Range(west + 2, east - west - 3).SelectMany(x => new[]
+            {
+                (Wall: (X: x, Y: north), Inward: (X: 0, Y: 1)),
+                (Wall: (X: x, Y: south), Inward: (X: 0, Y: -1))
+            });
+            const TilePropertyFlag nativeAttachment = TilePropertyFlag.IsWall | TilePropertyFlag.CrenelatedLow | TilePropertyFlag.GoodsyardRelated;
+            var rejected = new List<string>();
+            (int X, int Y) exit = default;
+            WithLadderBarrierBuildRange(() =>
+            {
+                foreach (var face in horizontal.Concat(vertical).OrderByDescending(face =>
+                    Math.Abs(face.Wall.X - ladderAttackBuilding.X) + Math.Abs(face.Wall.Y - ladderAttackBuilding.Y)))
+                {
+                    (int X, int Y) Tile(int distance) =>
+                        (face.Wall.X + distance * face.Inward.X, face.Wall.Y + distance * face.Inward.Y);
+                    TilePropertyFlag Flags((int X, int Y) point) => tiles.GetTilePropertyFlag(tiles.GetTileId(point.X, point.Y));
+                    var wall = tiles.GetTileId(face.Wall.X, face.Wall.Y);
+                    if ((Flags(face.Wall) & nativeAttachment) != TilePropertyFlag.IsWall ||
+                        tiles.GetTileHeight(wall) <= 16 ||
+                        !Enumerable.Range(1, 7).Select(Tile).All(point => IsFreeGround(point.X, point.Y))) continue;
+                    var first = Tile(1);
+                    var last = Tile(6);
+                    buildings.CreateWall(enemy, first.X, first.Y, last.X, last.Y, eMappers.MAPPER_STAIR);
+                    if ((Flags(first) & TilePropertyFlag.IsStairs) != 0)
+                    {
+                        exit = Tile(7);
+                        AcceptLog.Info($"PATHFINDING_LADDER_BUILDING_STAIRS wall={face.Wall} first={first} exit={exit} rejected={rejected.Count}");
+                        return;
+                    }
+
+                    // A rejected line may be followed by another candidate only while the fixture is still intact.
+                    Runner.Require(Enumerable.Range(1, 7).Select(Tile).All(point => IsFreeGround(point.X, point.Y)),
+                        $"native stair attempt partly changed the test geometry at {first}");
+                    rejected.Add($"{face.Wall}->{last}");
+                }
+            });
+            Runner.Require(exit != default,
+                $"native stairs could not attach to the checked inner wall lines: {string.Join(", ", rejected)}");
+            return exit;
+        }
+
+        private static IEnumerable<Wait> RegressionLadderBuildingAttack(Step step)
+        {
+            string input = step.Arg(0, "click");
+            string lead = step.Arg(1, "");
+            bool blocked = input == "blocked";
+            bool crossesMoat = lead == "moat";
+            bool mixed = lead == "capable-first" || lead == "companion-first";
+            var start = (X: west - 4, Y: wallCenter.Y + 2);
+            var riderStart = (X: start.X, Y: start.Y + 1);
+            var wall = (X: west, Y: wallCenter.Y);
+            var ladderApproach = start;
+            if (crossesMoat)
+            {
+                var fixture = ladderBarrier ?? throw new StepFailure("the moat ring must be prepared before the building attack");
+                Runner.Require(fixture.Kind == "moat", "the ladder building attack needs a completed own moat");
+                lock (HuntSteps.Engine())
+                {
+                    VerifyLadderBarrierMoat(fixture.Start);
+                    VerifyLadderBarrier(fixture);
+                }
+                start = fixture.Start;
+                ladderApproach = fixture.Approach;
+            }
+            if (blocked)
+                Runner.Require(regressionLadderId == 0 && RegressionRegion(start) != RegressionRegion(wall),
+                    "the closed ring must have no installed ladder before the blocked building click");
+            else
+                Runner.Require(RegressionLadderConnects(wall, RegressionRegion(ladderApproach), RegressionRegion(wall)),
+                    "the live own ladder must connect its dry approach to the crest");
+            int building, health;
+            uint buildingGlobal;
+            lock (HuntSteps.Engine())
+            {
+                building = BuildingIdAtRegressionTile(ladderAttackBuilding);
+                buildingGlobal = RegressionBuildingGlobal(ladderAttackBuilding);
+                health = ReadRegressionBuildingHealth(building, buildingGlobal);
+                Runner.Require(buildingGlobal != 0 && health > 0, "the exact hostile Hovel must be alive before the attack");
+                if (!blocked)
+                {
+                    // Consecutive cases target the same Hovel. Give every attack the
+                    // same margin so destruction cannot hide damage to that identity.
+                    const short fixtureHealth = 1000;
+                    var buildings = GameBuildingManagerAPI.Instance;
+                    buildings.SetMaxHealth(building, (ushort)fixtureHealth);
+                    buildings.SetCurrentHealth(building, fixtureHealth);
+                    health = ReadRegressionBuildingHealth(building, buildingGlobal);
+                    Runner.Require(health == fixtureHealth && buildings.GetMaxHealth(building) == fixtureHealth,
+                        $"could not reset the attack fixture's health for Hovel {building}/{buildingGlobal}");
+                }
+            }
+            var (actor, rider) = mixed ? SpawnRegressionPair(lead, start, eChimps.CHIMP_TYPE_MACEMAN,
+                riderStart, eChimps.CHIMP_TYPE_KNIGHT) :
+                (SpawnRegressionActor(owner, start, eChimps.CHIMP_TYPE_MACEMAN), 0);
+            uint actorGlobal = ReadRegressionActorIdentity(actor);
+            uint riderGlobal = mixed ? ReadRegressionActorIdentity(rider) : 0;
+            try
+            {
+                foreach (Wait wait in SelectRegressionPair(lead, actor, rider)) yield return wait;
+                if (blocked)
+                {
+                    foreach (Wait wait in RejectRegressionLadderBuildingAttack(building, buildingGlobal, actor, actorGlobal))
+                        yield return wait;
+                }
+                else
+                {
+                    (int X, int Y) rally = default;
+                    if (mixed)
+                    {
+                        rally = FindLadderRegressionRally(riderStart);
+                        lock (HuntSteps.Engine()) GameUnitManagerAPI.Instance.MoveToTile(rider, rally.X, rally.Y);
+                        yield return new Until("excluded rider has an active exterior Move before the building click", () =>
+                        {
+                            var order = ReadRegressionOrder(rider, riderGlobal);
+                            return order.Target == rally && order.Position != rally && order.PlanLength > 0;
+                        });
+                    }
+
+                    var riderBefore = mixed ? ReadRegressionOrder(rider, riderGlobal) : default;
+                    bool usedLadder = false, enteredMoat = false, checkedRiderOrder = false;
+                    foreach (Wait wait in RegressionAttack(ladderAttackBuilding, TribeAICommand.AttackBuilding, building, buildingGlobal, actor,
+                        () => GamePlayerManagerAPI.Instance.GetHoveredBuildingId() == building,
+                        () =>
+                        {
+                            if (mixed && !checkedRiderOrder)
+                            {
+                                var after = ReadRegressionOrder(rider, riderGlobal);
+                                Runner.Require(after.Target == rally && after.AIOrder == riderBefore.AIOrder &&
+                                    after.ContextTarget == riderBefore.ContextTarget,
+                                    $"building click changed the excluded rider's live order from {riderBefore} to {after}");
+                                checkedRiderOrder = true;
+                            }
+                            if (crossesMoat && !enteredMoat && IsRegressionActorAlive(actor, actorGlobal))
+                            {
+                                lock (HuntSteps.Engine())
+                                {
+                                    var position = PathfindingShiftOrders.Tile(actor);
+                                    var tiles = GameTileManagerAPI.Instance;
+                                    enteredMoat = (tiles.GetTilePropertyFlag(tiles.GetTileId(position.X, position.Y)) &
+                                        TilePropertyFlag.IsMoat) != 0;
+                                }
+                            }
+                            ReadRegressionLadderAttackState(actor, actorGlobal, out bool climbing, out _, out _);
+                            if (climbing && crossesMoat)
+                                Runner.Require(enteredMoat, "Maceman reached the ladder without a recorded crossing of the closed moat");
+                            usedLadder |= climbing;
+                            return (!crossesMoat || enteredMoat) && usedLadder &&
+                                IsRegressionActorAlive(actor, actorGlobal) && IsInsideWall(actor) &&
+                                RegressionBuildingGlobal(ladderAttackBuilding) == buildingGlobal &&
+                                ReadRegressionBuildingHealth(building, buildingGlobal) < health;
+                        }, input != "native", $"Maceman climbs own ladder, descends the interior stairs and damages Hovel {building}/{buildingGlobal}"))
+                        yield return wait;
+                    AcceptLog.Info($"PATHFINDING_LADDER_BUILDING_DAMAGE target={building}/{buildingGlobal} " +
+                        $"health={health}->{ReadRegressionBuildingHealth(building, buildingGlobal)} lead={lead} input={input}");
+                    if (crossesMoat)
+                        AcceptLog.Info($"PATHFINDING_LADDER_BUILDING_MOAT input={input} actor={actor}/{actorGlobal} hovel={building}/{buildingGlobal} crossed={enteredMoat} climbed={usedLadder}");
+                    if (mixed)
+                    {
+                        yield return new Until("excluded rider reached its original exterior Move destination",
+                            () => ReadRegressionOrder(rider, riderGlobal).Position == rally);
+                        AcceptLog.Info($"PATHFINDING_LADDER_BUILDING_RIDER lead={lead} rider={rider}/{riderGlobal} retained={rally}");
+                    }
+                }
+            }
+            finally
+            {
+                RemoveRegressionActor(actor, actorGlobal);
+                if (mixed) RemoveRegressionActor(rider, riderGlobal);
+            }
+            yield return new Until("ladder-building actors retired and released the fixture starts", () =>
+            {
+                lock (HuntSteps.Engine())
+                    return RegressionIdentityRemoved(actor, actorGlobal) && UnitIdAtRegressionTile(start) == 0 &&
+                        (!mixed || (RegressionIdentityRemoved(rider, riderGlobal) && UnitIdAtRegressionTile(riderStart) == 0));
+            });
+        }
+
+        private static IEnumerable<Wait> RejectRegressionLadderBuildingAttack(int building, uint global, int actor, uint actorGlobal)
+        {
+            var before = ReadRegressionOrder(actor, actorGlobal);
+            int tribe = RegressionTribe(actor);
+            int health = ReadRegressionBuildingHealth(building, global);
+            bool accepted = false;
+            using (TribeR3EventHooks.OnTribeIssueOrderWithTarget.Observable.Subscribe(args =>
+            {
+                if (args.Phase == EventHookPhase.Post && args.TribeId == tribe && args.ReturnValue == 1) accepted = true;
+            }))
+            {
+                (int File, int Image, int Command, int Detail) cursor = default;
+                foreach (Wait wait in RegressionClick(ladderAttackBuilding,
+                    () => GamePlayerManagerAPI.Instance.GetHoveredBuildingId() == building, actual => cursor = actual))
+                    yield return wait;
+                int tick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                yield return new Until("native click settles with the ladder absent", () =>
+                    Volatile.Read(ref UiAcceptancePlugin.Ticks) >= tick + 20);
+                Runner.Require(cursor.File == 0xAC && cursor.Image == 0x41 && cursor.Command == 0x11 &&
+                    !accepted && ReadRegressionOrder(actor, actorGlobal) == before &&
+                    RegressionBuildingGlobal(ladderAttackBuilding) == global && ReadRegressionBuildingHealth(building, global) == health,
+                    $"without the ladder the building click must be blocked and preserve state: cursor={cursor} accepted={accepted}");
+            }
+            AcceptLog.Info($"PATHFINDING_LADDER_BUILDING_BLOCKED target={building}/{global} actor={actor}/{actorGlobal}");
         }
 
         private static IEnumerable<Wait> RegressionLadderAttack(Step step)

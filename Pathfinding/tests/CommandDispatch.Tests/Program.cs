@@ -26,6 +26,16 @@ namespace Pathfinding {
   internal void LeaveCommandDispatch(object parent,int epoch){Leaves++;Current=parent;}
  }
 }
+namespace Pathfinding.UnitCommands {
+ static class UnitCommandPathAPI { internal static UnitCommandPathRuntime Runtime; }
+ sealed class UnitCommandPathRuntime {
+  internal int MoveCaptures, MoveCompletions, TargetCaptures, TargetCompletions;
+  internal int CaptureMoveDispatch() => ++MoveCaptures;
+  internal int CaptureTargetDispatch() => ++TargetCaptures;
+  internal void CompleteMoveDispatch(int checkpoint) { MoveCompletions=checkpoint; }
+  internal void CompleteTargetDispatch(int checkpoint) { TargetCompletions=checkpoint; }
+ }
+}
 internal static class Program {
  static int checks,native,pre,post,actions;static bool initialVeto,lateUnveto,throwNative;
  static TestEvent<TribeIssueOrderWithTargetEventArgs> Events;
@@ -39,7 +49,7 @@ internal static class Program {
  }
  static long Original(NativePointer<GameTribeManager> manager,int tribe,TribeAICommand command,int first,int second,int extra){native++;Check(tribe==4&&first==8&&second==9&&extra==10,"effective original arguments");if(throwNative)throw new InvalidOperationException("expected native failure");return 91;}
  [MethodImpl(MethodImplOptions.NoInlining)]
- static long MovePublisher(NativePointer<GameTribeManager> manager,int tribe,int x,int y,short patrol,int newOrder,TribeMoveType mode){Check(Pathfinding.TribeCommandDispatchBoundary.IsDispatching,"move original executes inside actual lifetime wrapper");Check(tribe==4&&x==8&&y==9&&patrol==2&&newOrder==1,"move wrapper preserves effective arguments");return 123;}
+ static long MovePublisher(NativePointer<GameTribeManager> manager,int tribe,int x,int y,short patrol,int newOrder,TribeMoveType mode){Check(Pathfinding.TribeCommandDispatchBoundary.IsDispatching,"move original executes inside actual lifetime wrapper");Check(tribe==4&&x==8&&y==9&&patrol==2&&newOrder==1,"move wrapper preserves effective arguments");if(throwNative)throw new InvalidOperationException("expected move failure");return 123;}
  static void Check(bool ok,string text){checks++;if(!ok)throw new Exception(text);}
  static void Field(string name,object value)=>typeof(Pathfinding.TribeCommandDispatchBoundary).GetField(name,BindingFlags.Static|BindingFlags.NonPublic).SetValue(null,value);
  static void Main(string[] args){
@@ -73,8 +83,12 @@ internal static class Program {
   else Console.WriteLine("LIMIT: CLR cannot marshal SE NativePointer<T>; native held-thunk probe requires game Mono.");
   var hook=new Hook(method,wrapper,new HookConfig{ManualApply=true});Field("targetHook",hook);Field("targetOriginal",hook.GenerateTrampoline<BulkTribeDetours.c_game_tribe_issueorder_withtarget_delegate>());hook.Apply();
   initialVeto=true;Check(held(default,4,(TribeAICommand)3,8,9,10)==73,"veto ReturnValue survives");Check(native==0&&actions==0&&pre==1&&post==0&&owner.Enters==1&&owner.Leaves==1,"no Post veto cleans wrapper without native or business actions");
+  var commands=new Pathfinding.UnitCommands.UnitCommandPathRuntime();
+  Pathfinding.UnitCommands.UnitCommandPathAPI.Runtime=commands;
   lateUnveto=true;Check(held(default,4,(TribeAICommand)3,8,9,10)==91,"late unveto keeps return");Check(native==1&&actions==1&&pre==2&&post==1&&owner.Leaves==2,"late unveto runs final actions and native exactly once");
+  Check(commands.TargetCaptures==1&&commands.TargetCompletions==1,"runtime published after wrapper installation receives a normal completion");
   throwNative=true;try{held(default,4,(TribeAICommand)3,8,9,10);throw new Exception("expected failure missing");}catch(InvalidOperationException){}Check(owner.Enters==3&&owner.Leaves==3&&!Pathfinding.TribeCommandDispatchBoundary.IsDispatching,"exception without Post still exits wrapper");
+  Check(commands.TargetCaptures==2&&commands.TargetCompletions==2,"runtime receives target completion after native throws without Post");
   if(mono){
    throwNative=false;
    var call=new DynamicMethod("CallHeldNativePublisher",typeof(long),new[]{typeof(IntPtr)},typeof(Program),true);var gen=call.GetILGenerator();
@@ -90,7 +104,13 @@ internal static class Program {
   var moveWrapper=(BulkTribeDetours.c_game_tribe_issueorder_movehere_delegate)Delegate.CreateDelegate(typeof(BulkTribeDetours.c_game_tribe_issueorder_movehere_delegate),typeof(Pathfinding.TribeCommandDispatchBoundary).GetMethod("Move",BindingFlags.Static|BindingFlags.NonPublic));
   var moveHook=new Hook(moveMethod,moveWrapper,new HookConfig{ManualApply=true});Field("moveHook",moveHook);Field("moveOriginal",moveHook.GenerateTrampoline<BulkTribeDetours.c_game_tribe_issueorder_movehere_delegate>());moveHook.Apply();
   int entered=owner.Enters;object parent=new object();owner.Current=parent;
+  throwNative=false;
   Check(moveHeld(default,4,8,9,2,1,default)==123&&owner.Enters==entered+1&&owner.Enters==owner.Leaves&&ReferenceEquals(owner.Current,parent),"actual move wrapper preserves result and parent exactly once");
+  Check(commands.MoveCaptures==1&&commands.MoveCompletions==1,"actual move wrapper brackets the runtime callbacks");
+  throwNative=true;
+  try { moveHeld(default,4,8,9,2,1,default);throw new Exception("expected move failure missing"); } catch(InvalidOperationException) {}
+  Check(commands.MoveCaptures==2&&commands.MoveCompletions==2&&owner.Enters==owner.Leaves&&ReferenceEquals(owner.Current,parent)&&
+        !Pathfinding.TribeCommandDispatchBoundary.IsDispatching,"move completion also runs after an exception and closes both scopes");
   GC.KeepAlive(moveHeld);GC.KeepAlive(moveHook);GC.KeepAlive(held);GC.KeepAlive(hook);
  }
 }

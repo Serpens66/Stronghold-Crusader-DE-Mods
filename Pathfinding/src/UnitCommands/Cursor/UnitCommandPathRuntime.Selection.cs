@@ -126,6 +126,10 @@ namespace Pathfinding.UnitCommands
             return scope.TargetTileId == targetTileId;
         }
 
+        internal static bool TryGetLivingControlledCursorUnit(int id, int playerId, out GameUnit* unit) =>
+            APIShared.UnitAccess.TryGetById(id, out unit, out _) && unit != null &&
+            APIShared.UnitAccess.IsReallyAlive(unit) && unit->r_ControllableForPlayerId == playerId;
+
         internal static bool CanWitnessGroundMove(GameUnit* unit) =>
             unit->N000000DB != 0 &&
             (int)unit->r_UnitChimp != (int)eChimps.CHIMP_TYPE_TREBUCHET &&
@@ -143,9 +147,7 @@ namespace Pathfinding.UnitCommands
                 unchecked((short)pathRegionGrid[target]) <= 0) return false;
             foreach (int id in ids)
             {
-                if (!APIShared.UnitAccess.TryGetById(id, out GameUnit* unit, out _) || unit == null ||
-                    !APIShared.UnitAccess.IsReallyAlive(unit) || unit->r_ControllableForPlayerId != template.PlayerId)
-                    continue;
+                if (!TryGetLivingControlledCursorUnit(id, template.PlayerId, out GameUnit* unit)) continue;
                 group.SelectedUnits++;
                 if (CanDigMoat(unit)) group.DiggerUnits++;
                 if (!CanWitnessGroundMove(unit) || (int)unit->r_UnitChimp == (int)eChimps.CHIMP_TYPE_ARAB_ASSASIN ||

@@ -355,6 +355,9 @@ namespace Pathfinding.UnitCommands
             if (frame != null)
             {
                 PlanScope request = frame.Plan;
+                if (IsWetLadderAttackPlan(request))
+                    return IsCurrentWetBuildingAttackPlan(request)
+                        ? GetWetBuildingAttackBuilderPlan(request, manager, path, targetX, targetY) : null;
                 // Non-diggers and calls without a mode callback have no mod plan.
                 if (request == null)
                     return null;
@@ -415,9 +418,11 @@ namespace Pathfinding.UnitCommands
                     RecordFallbackContractRejection(request, rejection, pathManager);
                 return null;
             }
-            if (MatchesBuilderPlan(activePlan, path, targetX, targetY))
+            if (IsCurrentWetBuildingAttackPlan(pendingPlan))
+                return GetWetBuildingAttackBuilderPlan(pendingPlan, manager, path, targetX, targetY);
+            if (!IsWetLadderAttackPlan(activePlan) && MatchesBuilderPlan(activePlan, path, targetX, targetY))
                 return activePlan;
-            if (MatchesBuilderPlan(pendingPlan, path, targetX, targetY))
+            if (!IsWetLadderAttackPlan(pendingPlan) && MatchesBuilderPlan(pendingPlan, path, targetX, targetY))
                 return pendingPlan;
             long pathOffset = path - (nativeUnitManager + NativeUnitPathBufferOffset);
             if (reportMismatch && (activePlan != null || pendingPlan != null) &&
@@ -425,6 +430,28 @@ namespace Pathfinding.UnitCommands
                 pathOffset % NativeUnitPathBufferStride == 0)
                 RecordFallbackContractRejection(activePlan ?? pendingPlan, "unscoped-plan-mismatch", pathManager);
             return null;
+        }
+
+        private PlanScope GetWetBuildingAttackBuilderPlan(PlanScope plan, byte* manager, byte* path, int targetX, int targetY)
+        {
+            WetLadderRoute ladder = plan.WetLadder;
+            PlanScope prefix = ladder.Prefix;
+            if (!plan.WetLadderApplied || !MatchesBuilderPlan(prefix, path, targetX, targetY) ||
+                ladder.RuleVersion != APIShared.Pathfinding.RouteTileRules.Version ||
+                *(int*)(manager + 0x08) != plan.RouteStartX || *(int*)(manager + 0x0C) != plan.RouteStartY ||
+                !APIShared.UnitAccess.TryGetById(plan.UnitId, out GameUnit* unit, out _) || unit == null ||
+                !APIShared.UnitAccess.IsReallyAlive(unit) || unit->r_TribeId != activeAttackCommand.TribeId ||
+                // F4630 has already registered the participant. Re-ranking here could choose
+                // a different ladder or reject a valid registration that filled the final slot.
+                unit->r_SelectedConnectionRecordId != ladder.Slot || unit->r_SelectedConnectionRecordGlobalId != ladder.RecordIdentity ||
+                GetReusableQualifiedRoute(prefix, unit) == null)
+                return null;
+
+            plan.WetLadderApplied = false;
+            prefix.FriendlyRouteQualified = true;
+            prefix.ModeObserved = true;
+            prefix.VanillaModeDetected = plan.VanillaModeDetected;
+            return prefix;
         }
 
         internal bool MatchesBuilderPlan(PlanScope plan, byte* path, int targetX, int targetY) =>

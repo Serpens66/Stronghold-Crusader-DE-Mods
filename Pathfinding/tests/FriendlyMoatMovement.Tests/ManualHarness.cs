@@ -56,6 +56,7 @@ namespace CommandFixture
         internal int[] TileUnitIdGrid=new int[640000];
         internal int GetTileUnitId(int tile)=>TileUnitIdGrid[tile];
         internal int GetTileId(int x,int y)=>y*800+x;
+        internal (int X, int Y) GetTileVectorFromId(int tile) => (tile % 800, tile / 800);
         internal unsafe ushort* MapColumnLookupTable;
     }
     internal sealed class UnitMoveHereEventArgs {internal bool SkipOriginalFunction;internal int UnitId,TileX,TileY;}
@@ -70,7 +71,14 @@ namespace CommandFixture
         internal long ReturnValue;
     }
     internal enum EventHookPhase { Pre, Post }
-    internal sealed class TribeIssueOrderWithTargetEventArgs { internal EventHookPhase Phase; internal bool SkipOriginalFunction; }
+    internal enum TribeAICommand { AttackWallTileId = 23, Unknown35 = 35 }
+    internal sealed class TribeIssueOrderWithTargetEventArgs
+    {
+        internal EventHookPhase Phase;
+        internal bool SkipOriginalFunction;
+        internal TribeAICommand AICommand;
+        internal int TribeId, TargetValue1;
+    }
     internal unsafe sealed partial class FormationRuntime
     {
         internal bool Prepared;
@@ -113,6 +121,8 @@ namespace CommandFixture
         }
         private MoveCommandScope activeMoveCommand;
         private AttackCommandScope activeAttackCommand;
+        private bool manualWallAttackReady;
+        private readonly struct ManualUnitAttackRoute {}
         private DirectFillCommandScope activeDirectFillCommand;
         private MoatWorkSelectionScope activeMoatWorkSelection;
         private PlanScope activePlan, pendingPlan;
@@ -160,7 +170,19 @@ namespace CommandFixture
             else RestoreManualCommandContext();
         }
         private void ObserveTribeTargetOrder(TribeIssueOrderWithTargetEventArgs args)
-        { order.Add("target-"+args.Phase); activeAttackCommand=args.Phase==EventHookPhase.Pre?new AttackCommandScope():null; }
+        {
+            order.Add("target-"+args.Phase);
+            if (args.Phase == EventHookPhase.Pre)
+            {
+                BeginWetWallAttack(args);
+                activeAttackCommand = new AttackCommandScope();
+            }
+            else
+            {
+                EndWetWallAttack(args);
+                activeAttackCommand = null;
+            }
+        }
         private void EnsureMoveCommandGroupSummary(MoveCommandScope command) {}
         private static bool IsValidTileId(int tile)=>(uint)tile<800*800;
         private readonly HashSet<int> completedMoatTiles = new();
@@ -177,6 +199,9 @@ namespace CommandFixture
         {
             var fixture=new UnitCommandPathRuntime(); fixture.Tests();
             fixture.DispatchTests();
+            fixture.DispatchCompletionTests();
+            fixture.WetWallAttackDispatchCompletionTests();
+            fixture.MoveQueueExclusionTests();
             new UnitCommandPathRuntime().RejectTests();
             new UnitCommandPathRuntime().GroundTests();
             new UnitCommandPathRuntime().RecoveryTests();
@@ -232,6 +257,133 @@ namespace CommandFixture
             queueTargetEvent=a=>a.SkipOriginalFunction=true;
             DispatchTargetEvent(new TribeIssueOrderWithTargetEventArgs());
             Check(ReferenceEquals(activeAttackCommand,attack) && targetEventObservers.Count==0 && targetCommandParents.Count==0,"consumed target retains parent and has no Post frame");
+        }
+        private void DispatchCompletionTests()
+        {
+            order.Clear();
+            queueMoveEvent = null;
+            queueTargetEvent = null;
+            var parentMove = new MoveCommandScope();
+            activeMoveCommand = parentMove;
+            manualPlayerMove = new ManualPlayerMoveFrame { Valid = true, Tribe = 4 };
+            var parentCheckpoint = CaptureMoveDispatch();
+            var parentArgs = new TribeIssueOrderMoveHereEventArgs { TribeId = 4 };
+            DispatchMoveEvent(parentArgs);
+            MoveCommandScope outerMove = activeMoveCommand;
+            var childCheckpoint = CaptureMoveDispatch();
+            var childArgs = new TribeIssueOrderMoveHereEventArgs { TribeId = 4 };
+            DispatchMoveEvent(childArgs);
+            childArgs.SkipOriginalFunction = true;
+            CompleteMoveDispatch(childCheckpoint);
+            Check(ReferenceEquals(activeMoveCommand, outerMove) && !manualPlayerMove.Rejected &&
+                manualCommandContexts.Count == 1 && moveAdmissionParents.Count == 1,
+                "nested late veto unwinds the child without rejecting the matching outer player command");
+            parentArgs.SkipOriginalFunction = true;
+            CompleteMoveDispatch(parentCheckpoint);
+            Check(ReferenceEquals(activeMoveCommand, parentMove) && manualPlayerMove.Rejected &&
+                manualCommandContexts.Count == 0 && moveAdmissionParents.Count == 0 && moveEventObservers.Count == 0 &&
+                string.Join(",", order) == "move-Pre,move-Pre",
+                "outer late veto restores its parent and marks its player frame without calling Post");
+            manualPlayerMove = default;
+
+            var parentTarget = new AttackCommandScope();
+            activeAttackCommand = parentTarget;
+            var targetCheckpoint = CaptureTargetDispatch();
+            DispatchTargetEvent(new TribeIssueOrderWithTargetEventArgs());
+            AttackCommandScope outerTarget = activeAttackCommand;
+            var nestedCheckpoint = CaptureTargetDispatch();
+            DispatchTargetEvent(new TribeIssueOrderWithTargetEventArgs());
+            CompleteTargetDispatch(nestedCheckpoint);
+            Check(ReferenceEquals(activeAttackCommand, outerTarget) && targetCommandParents.Count == 1,
+                "missing nested target Post retains the outer attack frame");
+            DispatchTargetEvent(new TribeIssueOrderWithTargetEventArgs { Phase = EventHookPhase.Post });
+            CompleteTargetDispatch(targetCheckpoint);
+            Check(ReferenceEquals(activeAttackCommand, parentTarget) && targetCommandParents.Count == 0 &&
+                targetEventObservers.Count == 0, "normal target Post and completion leave the same parent");
+
+            var oldCheckpoint = CaptureTargetDispatch();
+            mapEpoch++;
+            var currentCheckpoint = CaptureTargetDispatch();
+            DispatchTargetEvent(new TribeIssueOrderWithTargetEventArgs());
+            AttackCommandScope currentTarget = activeAttackCommand;
+            CompleteTargetDispatch(oldCheckpoint);
+            Check(ReferenceEquals(activeAttackCommand, currentTarget) && targetCommandParents.Count == 1,
+                "completion from a prior mission cannot pop a new mission's frame");
+            CompleteTargetDispatch(currentCheckpoint);
+        }
+        private void WetWallAttackDispatchCompletionTests()
+        {
+            manualWallAttackReady = true;
+            TraversalEnabled = true;
+            var parentCheckpoint = CaptureTargetDispatch();
+            var parent = new TribeIssueOrderWithTargetEventArgs {
+                TribeId = 3, TargetValue1 = 80, AICommand = TribeAICommand.AttackWallTileId };
+            DispatchTargetEvent(parent);
+            WetWallAttackScope parentWall = wetWallAttack;
+            pendingPlan = parentWall.PublishedPlan = new PlanScope();
+            var childCheckpoint = CaptureTargetDispatch();
+            var child = new TribeIssueOrderWithTargetEventArgs {
+                TribeId = 3, TargetValue1 = 81, AICommand = TribeAICommand.Unknown35 };
+            DispatchTargetEvent(child);
+            Check(ReferenceEquals(wetWallAttack.Parent, parentWall) && wetWallAttack.Matches(child),
+                "nested wet wall attack gets its own target scope");
+            child.SkipOriginalFunction = true;
+            CompleteTargetDispatch(childCheckpoint);
+            Check(ReferenceEquals(wetWallAttack, parentWall) && ReferenceEquals(pendingPlan, parentWall.PublishedPlan),
+                "nested late veto restores the parent wet wall target and its live plan");
+            parent.Phase = EventHookPhase.Post;
+            DispatchTargetEvent(parent);
+            CompleteTargetDispatch(parentCheckpoint);
+            Check(wetWallAttack == null, "normal outer Post releases the wet wall target exactly once");
+            manualWallAttackReady = false;
+            TraversalEnabled = false;
+        }
+        private void MoveQueueExclusionTests()
+        {
+            var args = new TribeIssueOrderMoveHereEventArgs { TribeId = 4, TileX = 12, TileY = 13 };
+            var batch = new ManualRegionAdmissionBatch();
+            var previous = manualAdmission;
+            bool wasReady = manualAdmissionReady;
+            try
+            {
+                manualAdmissionReady = true;
+                batch.Reset(1);
+                batch.NativeArguments = args;
+                batch.Tribe = args.TribeId;
+                batch.X = args.TileX;
+                batch.Y = args.TileY;
+                batch.Epoch = mapEpoch;
+                batch.Tick = fixtureTick;
+                batch.Revision = placementRevision;
+                batch.MoatRuleVersion = APIShared.Pathfinding.RouteTileRules.Version;
+                batch.Add(1, 100, 5, 0, true, true);
+                batch.Add(2, 200, 4, 0, true, true);
+                batch.Evaluate(1, 5, (_, _, _, _) => 0);
+                batch.Publish(IntPtr.Zero, IntPtr.Zero);
+                manualAdmission = batch;
+                Check(GetMoveQueueExclusions(args)?.IsExcluded(2, 200) == true &&
+                    !batch.IsExcluded(2, 201) && !batch.IsExcluded(1, 100), "queue can retain only the stamped excluded identity");
+                Check(GetMoveQueueExclusions(new TribeIssueOrderMoveHereEventArgs { TribeId = 4, TileX = 12, TileY = 13 }) == null,
+                    "an equivalent but unrelated Move cannot use the exclusions");
+                args.TileX++;
+                Check(GetMoveQueueExclusions(args) == null, "changed target cannot use the exclusions");
+                args.TileX--;
+                args.SkipOriginalFunction = true;
+                Check(GetMoveQueueExclusions(args) == null, "vetoed Move cannot use the exclusions");
+                args.SkipOriginalFunction = false;
+                batch.MoatRuleVersion++;
+                Check(GetMoveQueueExclusions(args) == null, "obsolete route policy cannot protect old exclusions");
+                batch.MoatRuleVersion--;
+                fixtureTick++;
+                Check(GetMoveQueueExclusions(args) == null, "stale command tick cannot protect old exclusions");
+                fixtureTick--;
+            }
+            finally
+            {
+                manualAdmission = previous;
+                manualAdmissionReady = wasReady;
+                Marshal.FreeHGlobal(batch.NativeState);
+            }
         }
         private void Tests()
         {
@@ -484,5 +636,5 @@ namespace APIShared.Pathfinding
         internal static bool HasRegisteredForeignUnrestrictedTransform(string ownerGuid) => ForeignUnrestrictedTransformRegistered;
     }
 
-    internal static class RouteTileRules { internal static long Version; }
+    internal static class RouteTileRules { internal static long Version; internal static bool HasRules; }
 }

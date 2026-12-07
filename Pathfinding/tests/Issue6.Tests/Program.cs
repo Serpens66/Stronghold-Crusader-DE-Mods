@@ -75,7 +75,7 @@ namespace Pathfinding.UnitCommands {
   bool FeatureEnabled=true,Multiplayer,Shift=true,Ai,Selected=true;int currentTick,ExpectedMoveChoreLifetimeTicks=2;
   object log;IntPtr choreModePointer,choreTribeIdPointer,choreCommandOrTileXPointer,choreMoveTypePointer,chorePatrolModePointer;
   List<RuntimeExpectedMove> expectedMoveChores=new(),expectedMoveEvents=new();HashSet<int> observedAttacks=new();
-  Dictionary<int,int> queued=new(); int OriginalCalls,LastMarker,AppendCalls,DuplicateSignalChecks; (int,int,ushort,ushort,int,short) Appended;
+  Dictionary<int,int> queued=new(); int OriginalCalls,LastMarker,AppendCalls,DuplicateSignalChecks,ImmediateMoveCancellations; (int,int,ushort,ushort,int,short) Appended;
   Action<IntPtr,int,ushort,ushort,int,short> originalSharedAppend;
   Action originalSharedTarget;
   bool IsRealMultiplayer()=>Multiplayer;bool IsShiftPressed()=>Shift;bool IsAiOwnedAliveTribe(int id)=>Ai;
@@ -83,6 +83,7 @@ namespace Pathfinding.UnitCommands {
   bool TryGetAliveTribe(int id,out SHCDESE.Interop.GameTribe* tribe){tribe=null;return true;}
   bool TryApplyQueuedCommand(int id,SHCDESE.Interop.GameTribe* t,QueueCommand c){queued[id]=queued.GetValueOrDefault(id)+1;return true;}
   void CancelQueuesForTribeUnits(int id)=>queued.Remove(id);
+  void CancelQueuesForMove(TribeIssueOrderMoveHereEventArgs args){ImmediateMoveCancellations++;CancelQueuesForTribeUnits(args.TribeId);}
   bool HasQueuedUnitInTribe(int id)=>queued.ContainsKey(id);
   bool TryConsumeExpectedMoveSignal(List<RuntimeExpectedMove> s,int id,QueueCommand c){DuplicateSignalChecks++;return false;}
   void RecordQueueFull(int id,QueueCommand c)=>throw new Exception("Unexpected queue full");
@@ -106,6 +107,11 @@ namespace Pathfinding.UnitCommands {
     Check(f.AppendCalls==3&&f.queued[7]==1,"Ordinary Shift waypoint stopped using the queue");
     var normal=new SHCDESE.EventAPI.Tribes.TribeIssueOrderMoveHereEventArgs{MoveType=(TribeMoveType)(mp?0x41:1)};
     f.OnMoveOrderCore(normal);Check(normal.SkipOriginalFunction&&f.queued[7]==2,"Ordinary queued move changed");
+    f.Shift=false;
+    var immediate=new SHCDESE.EventAPI.Tribes.TribeIssueOrderMoveHereEventArgs{MoveType=(TribeMoveType)1};
+    f.OnMoveOrderCore(immediate);
+    Check(!immediate.SkipOriginalFunction&&f.ImmediateMoveCancellations==1&&!f.queued.ContainsKey(7)&&f.queued[8]==2,
+      "ordinary SP and unmarked MP moves use the admission-aware queue cancellation once");
    }
    Shared.MissionEvents.ClockAvailable=false;
    var loading=new QueueFixture();var early=new SHCDESE.EventAPI.Tribes.TribeIssueOrderMoveHereEventArgs();

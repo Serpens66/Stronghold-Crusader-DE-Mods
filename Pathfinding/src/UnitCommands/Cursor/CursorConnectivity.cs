@@ -91,6 +91,8 @@ namespace Pathfinding.UnitCommands
             if (ProbeCursorConnectivity(scope.PlayerId, nativeStart, candidate, out RouteProbeSummary summary))
                 result = summary.ReachedWithoutMoat ||
                     (TraversalEnabled && CanDigMoat(unit) && summary.ReachedWithMoat) ? 1 : 0;
+            if (result == 0 && TraversalEnabled && TryProbeBuildingCursorLadder(scope.UnitId, unit, nativeStart, candidate))
+                result = 1;
             return true;
         }
         internal int[] selectedCursorIds = Array.Empty<int>();

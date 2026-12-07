@@ -565,6 +565,8 @@ namespace Pathfinding.UnitCommands
                 new Dictionary<int, HashSet<int>>();
             internal BuildingApproachCandidate[] ManualBuildingAttackApproaches;
             internal PlanScope ManualBuildingAttackPlan;
+            internal int BuildingLadderWorkRemaining = 32768;
+            internal bool BuildingLadderSearchRefreshed;
             internal Dictionary<int, ManualUnitAttackRoute> ManualUnitAttackRoutes;
             public HashSet<LadderRegionTransition> PositiveLadderRegionTransitions { get; } =
                 new HashSet<LadderRegionTransition>();
