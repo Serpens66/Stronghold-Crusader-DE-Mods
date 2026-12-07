@@ -13,6 +13,15 @@ namespace UiAcceptance
     {
         private sealed unsafe partial class AiWallRescueProbe
         {
+            private const int SiegeMoveTick = 447;
+
+            private void ObserveSiegeStep(int tick)
+            {
+                var unit = ReadActor();
+                AcceptLog.Info($"AI_WALL_SIEGE_STEP tick={tick} unit={unitId}/{globalId} " +
+                    $"current={unit->r_CurrentPositionTileId} next={unit->r_NextPositionTileId2} " +
+                    $"flags={unit->r_PathPlanStateBitFlags} substep={unit->r_MovementSubstep}");
+            }
             private const int SiegeSpawnTick = 120, SiegeOrderTick = SiegeSpawnTick + 12, SiegeMountedTick = 420;
             private const int RequiredCatapultCrew = 2;
             private const ushort MountedEngineerState = 5, MountedEngineerFlag = 1;

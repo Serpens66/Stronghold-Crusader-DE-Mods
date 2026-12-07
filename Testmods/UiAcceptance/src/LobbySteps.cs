@@ -21,6 +21,7 @@ namespace UiAcceptance
             RegisterAiWallQualification();
             RegisterAiWallRescueMp();
             RegisterAiWallIsolatedQualification();
+            RegisterFixesWallOff();
             Runner.Register("Skirmish.Open", SkirmishOpen);
             Runner.Register("Lobby.SelectMap", SelectMap);
             Runner.Register("Lobby.AddAI", s => Do(view => view.SkirmishAIAddClick(s.Arg(0)), s.Int(1, 1)));

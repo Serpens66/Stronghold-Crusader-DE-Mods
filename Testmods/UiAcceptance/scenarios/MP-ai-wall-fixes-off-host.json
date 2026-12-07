@@ -1,0 +1,26 @@
+{
+  "enabled": true,
+  "series": "MP-ai-wall-fixes-off",
+  "role": "host",
+  "relay": [
+    { "from": "client", "step": "observe", "checkpoint": "client-fixes-wall-off" }
+  ],
+  "steps": [
+    { "id": "menu", "do": "WaitMainMenu", "timeoutMs": 180000, "stopOnFail": true },
+    { "id": "enable-bqol", "do": "SetModSetting", "args": ["BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings", "EnableMod", "true"], "stopOnFail": true },
+    { "id": "disable-rescue", "do": "SetModSetting", "args": ["BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings", "EnableTrappedUnitRescue", "false"], "stopOnFail": true },
+    { "id": "host", "do": "Mp.Host", "args": ["DoHostDefault", "private"], "timeoutMs": 70000, "stopOnFail": true },
+    { "id": "map", "do": "Lobby.SelectMap", "args": ["Cyclades.map"], "stopOnFail": true },
+    { "id": "setup", "do": "StableAccess.Setup", "timeoutMs": 300000, "stopOnFail": true },
+    { "id": "plan", "do": "AiWallIsolated.Prepare", "timeoutMs": 60000, "stopOnFail": true },
+    { "id": "arm", "do": "FixesWallOff.Arm", "timeoutMs": 60000, "stopOnFail": true },
+    { "id": "ready", "do": "Mp.Ready", "args": ["after-peers"], "timeoutMs": 180000, "allowErrors": true, "stopOnFail": true },
+    { "id": "play", "do": "Lobby.Play", "timeoutMs": 240000, "stopOnFail": true },
+    { "id": "real-mp", "do": "Mp.ExpectRealMultiplayer", "stopOnFail": true },
+    { "id": "rescue-off", "do": "ExpectModSetting", "args": ["BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings", "EnableTrappedUnitRescue", "false"], "stopOnFail": true },
+    { "id": "observe", "do": "FixesWallOff.Observe", "timeoutMs": 90000, "stopOnFail": true },
+    { "id": "verify-errors", "do": "FixesWallOff.VerifyErrors", "stopOnFail": true },
+    { "id": "client-observed", "do": "Paired.WaitCheckpoint", "args": ["client-fixes-wall-off"], "timeoutMs": 90000, "stopOnFail": true },
+    { "id": "leave", "do": "QuitToMenu", "timeoutMs": 50000, "stopOnFail": true }
+  ]
+}

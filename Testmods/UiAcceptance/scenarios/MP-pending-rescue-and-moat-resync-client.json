@@ -1,0 +1,23 @@
+{
+  "enabled": true,
+  "quitWhenDone": true,
+  "series": "MP-pending-rescue-and-moat-resync",
+  "role": "client",
+  "relay": [
+    {"from":"host","step":"leave-moat","checkpoint":"host-left-wall-moat"}
+  ],
+  "steps": [
+    {"id":"menu","do":"WaitMainMenu","timeoutMs":180000,"stopOnFail":true},
+    {"id":"lobby-moat","do":"Mp.Follow","args":["lobby"],"timeoutMs":300000,"stopOnFail":true},
+    {"id":"arm-moat","do":"MoatRescue.ArmResync","timeoutMs":300000,"stopOnFail":true},
+    {"id":"arm-pending","do":"PendingRescue.ArmResync","stopOnFail":true},
+    {"id":"ready-moat","do":"Mp.Ready","timeoutMs":180000,"allowErrors":true,"stopOnFail":true},
+    {"id":"play-moat","do":"Mp.Follow","args":["mission"],"timeoutMs":240000,"stopOnFail":true},
+    {"id":"mp-moat","do":"Mp.ExpectRealMultiplayer","stopOnFail":true},
+    {"id":"rule-moat","do":"ExpectModSetting","args":["BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings","EnableTrappedUnitRescue","true"],"stopOnFail":true},
+    {"id":"observe-moat","do":"MoatRescue.Observe","timeoutMs":90000,"stopOnFail":true},
+    {"id":"observe-pending","do":"PendingRescue.ExpectRepaired","timeoutMs":180000,"stopOnFail":true},
+    {"id":"host-left-moat","do":"Paired.WaitCheckpoint","args":["host-left-wall-moat"],"timeoutMs":90000,"stopOnFail":true},
+    {"id":"leave-moat","do":"QuitToMenu","timeoutMs":50000,"stopOnFail":true}
+  ]
+}

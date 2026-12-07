@@ -18,9 +18,13 @@ namespace UiAcceptance
         internal static void RegisterMoatResyncAtNativeStartup(CrusaderLibraryLoadContext context)
         {
             if (!MultiplayerResyncEvents.TryRegister(UiAcceptancePlugin.Guid, "test-moat-escape-before",
-                    () => moatRescue?.BeforeRepair(), () => { }, out repairRegistrationFailure, order: -200)) return;
+                    () => { moatRescue?.BeforeRepair(); PendingRescueRepair.BeforeRepair(); }, () => { },
+                    out repairRegistrationFailure, order: -200)) return;
+            if (!MultiplayerResyncEvents.TryRegister(UiAcceptancePlugin.Guid, "test-pending-rescue-frozen",
+                    PendingRescueRepair.ObserveFrozenRepair, () => { }, out repairRegistrationFailure, order: -50)) return;
             MultiplayerResyncEvents.TryRegister(UiAcceptancePlugin.Guid, "test-moat-escape-after",
-                () => { }, () => moatRescue?.AfterRepair(), out repairRegistrationFailure, order: 200);
+                () => { }, () => { moatRescue?.AfterRepair(); PendingRescueRepair.AfterRepair(); },
+                out repairRegistrationFailure, order: 200);
         }
 
         private sealed unsafe partial class MoatRescueProbe
@@ -34,6 +38,8 @@ namespace UiAcceptance
             private int repairTick;
             private bool repaired;
             private readonly bool forceTransfer;
+
+            internal string EscapeProofForRepair(int tick) => repairTick == tick ? repairDigest : null;
 
             private void PrepareRepair()
             {

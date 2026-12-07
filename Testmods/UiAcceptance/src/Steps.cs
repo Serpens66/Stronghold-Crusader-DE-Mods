@@ -15,6 +15,7 @@ namespace UiAcceptance
             LobbySteps.RegisterPacketRouteChecks();
             LobbySteps.RegisterStableAccessChecks();
             LobbySteps.RegisterStableAccessFaultChecks();
+            LobbySteps.RegisterMountedKeepChecks();
             LobbySteps.RegisterStableAccessSaveChecks();
             LobbySteps.RegisterPendingRescueSaveChecks();
             LobbySteps.RegisterStableAccessPostConfirmationChecks();

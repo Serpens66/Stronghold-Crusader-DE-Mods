@@ -5,6 +5,7 @@ using System.IO;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Threading;
+using APIShared.Multiplayer;
 using APIShared.Simulation;
 using APIShared.Units;
 using APIShared.WorldMutations;
@@ -74,8 +75,10 @@ namespace UiAcceptance
                     Runner.Require(WorldMutationEvents.TryGetCurrentWorld(out long sid, out long generation) &&
                         sid == session && (long)ReadInternal(world, "Session") == sid && (long)ReadInternal(world, "Generation") == generation,
                         "the bound rescue retry did not belong to the current native world");
-                    Runner.Require(ReadActor()->r_PathPlanStateBitFlags == 5 && vetoes.Count < 32,
+                    Runner.Require(ReadActor()->r_PathPlanStateBitFlags == 5 && (parkedResync || vetoes.Count < 32),
                         "the owned retry lacked a coherent arrival shield or exceeded its test budget");
+                    Runner.Require(!parkedResync || !MultiplayerResyncEvents.IsInProgress,
+                        "BugfixesAndQoL attempted an owned arrival retry during native repair");
                     vetoes.Add((UnitMoveRunResult)ReadInternal(run, "Result"));
                     args.SkipOriginalFunction = true;
                 }
@@ -94,7 +97,8 @@ namespace UiAcceptance
                             !receipt.NativeInvoked && !receipt.NativeReturned, "the test veto did not preserve the unexecuted native move");
                     originalSession = session;
                     string digest = Digest(ledger);
-                    AcceptLog.Info($"OBSERVE run={AcceptLog.RunId} session={session} tick={tick} label=arrival-shield-before-save " +
+                    AcceptLog.Info($"OBSERVE run={AcceptLog.RunId} session={session} tick={tick} " +
+                        $"label=arrival-shield-before-{(parkedResync ? "resync" : "save")} " +
                         $"unit={unitId}/{globalId} bank=({movedX},{movedY}) goal=({GoalX},{GoalY}) flags=5 retries={RetryLimit} waiting=True vetoes={vetoes.Count} digest={digest}");
                     Volatile.Write(ref parkedDigest, digest);
                 }
@@ -184,15 +188,7 @@ namespace UiAcceptance
                 object ledger = Ledger();
                 Runner.Require((int)ReadInternal(ledger, "dirtyRemaining") == 0,
                     "another mutation had already queued an arrival-shield wake");
-                var tiles = GameTileManagerAPI.Instance;
-                int x = X + 6, y = Y - 3;
-                wakeTile = tiles.GetTileId(x, y);
-                Runner.Require(tiles.IsTileWalkableAndUnoccupied(wakeTile) && tiles.GetTileBuildingId(wakeTile) == 0 &&
-                    tiles.GetTileVegetationId(wakeTile) == 0 && tiles.GetTileHeight(wakeTile) < 13 &&
-                    tiles.GetTilePropertyFlag(wakeTile) == TilePropertyFlag.IsLand, "the local wake terrain control is unavailable");
-                CompleteMoat(wakeBrush, Owner, wakeTile, y);
-                Runner.Require(tiles.HasTilePropertyFlag(wakeTile, TilePropertyFlag.IsMoat) && tiles.GetTileHeight(wakeTile) == 0,
-                    "the native geometry change did not occur");
+                wakeTile = ApplyArrivalWakeMoat(wakeBrush, Owner);
                 Runner.Require((int)ReadInternal(ledger, "dirtyRemaining") > 0,
                     "the native geometry change did not notify the arrival shield");
                 wakeTick = tick;

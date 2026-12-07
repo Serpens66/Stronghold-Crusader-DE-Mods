@@ -27,6 +27,7 @@ namespace UiAcceptance
         private static void RegisterAiWallRescueMp()
         {
             RegisterMoatRescueMp();
+            RegisterParkedResyncChecks();
             Runner.Register("AiWallRescue.ReadClientSetting", _ => GameSteps.Do(ReadAiWallRescueClientSetting));
             Runner.Register("AiWallRescue.Arm", _ => ArmAiWallRescue(WallRescue));
             Runner.Register("AiWallRescue.Observe", _ => ObserveAiWallRescue(WallRescue));
@@ -86,7 +87,7 @@ namespace UiAcceptance
             private const BindingFlags PrivateInstance = BindingFlags.Instance | BindingFlags.NonPublic;
             private readonly int Frame, SpawnTick, WallTick, EndTick;
             private readonly string Registration;
-            private readonly bool rescueEnabled, moving, parkedSave, siege;
+            private readonly bool rescueEnabled, moving, parkedSave, siege, parkedResync;
             private UnitRelocationPolicyRegistration relocation;
             private object feature, runtime;
             private MethodInfo snapshotUnit, ownsWallPre;
@@ -99,12 +100,13 @@ namespace UiAcceptance
             private string failure, result;
 
             internal AiWallRescueProbe(bool isolated, bool rescueEnabled = true, bool moving = false, bool parkedSave = false,
-                bool siege = false)
+                bool siege = false, bool parkedResync = false)
             {
                 Isolated = isolated;
                 this.rescueEnabled = rescueEnabled;
                 this.moving = moving;
                 this.parkedSave = parkedSave;
+                this.parkedResync = parkedResync;
                 this.siege = siege;
                 UnitType = siege ? eChimps.CHIMP_TYPE_CATAPULT : eChimps.CHIMP_TYPE_SPEARMAN;
                 // Stock Wolf run 056 and isolated DoNothing run 072 both built this tile naturally.
@@ -113,7 +115,7 @@ namespace UiAcceptance
                 WallTick = isolated ? 454 : 1704;
                 EndTick = moving ? (siege ? 900 : 750) : isolated ? 470 : 1720;
                 Registration = siege ? (moving ? "ai-wall-moving-siege-rescue-mp" : "ai-wall-standing-siege-rescue-mp") :
-                    parkedSave ? "ai-wall-parked-save-mp" : moving ? "ai-wall-moving-rescue-mp" :
+                    parkedResync ? "ai-wall-parked-resync-mp" : parkedSave ? "ai-wall-parked-save-mp" : moving ? "ai-wall-moving-rescue-mp" :
                     rescueEnabled ? (isolated ? "ai-wall-rescue-isolated-mp" : "ai-wall-rescue-mp") : "ai-wall-vanilla-control-mp";
             }
 
@@ -166,10 +168,12 @@ namespace UiAcceptance
                 Volatile.Write(ref lastTick, tick);
                 try
                 {
-                    if (parkedSave && ObserveParkedReload(tick)) return;
+                    if (parkedResync && ObserveParkedResync(tick)) return;
+                    if (parkedSave && !parkedResync && ObserveParkedReload(tick)) return;
                     if (tick == SpawnTick) Spawn();
                     if (siege) AdvanceSiegeCrew(tick);
-                    if (moving && tick == MoveTick) StartMovement();
+                    if (moving && tick == (siege ? SiegeMoveTick : MoveTick)) StartMovement(tick);
+                    if (siege && moving && tick >= SiegeMoveTick && tick <= WallTick) ObserveSiegeStep(tick);
                     if (tick > WallTick)
                         Runner.Require(completedWall, "fixture did not reproduce the autonomous wall at tick " + WallTick);
                     if (parkedSave) ObserveParkedSource(tick);

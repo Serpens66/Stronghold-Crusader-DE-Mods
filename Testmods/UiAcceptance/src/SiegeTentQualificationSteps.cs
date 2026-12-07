@@ -22,6 +22,7 @@ namespace UiAcceptance
     {
         private const int SiegeTentWolf = (int)SHCDESE.Interop.AILords.SK_WOLF;
         private const int SiegeTentWolfSlot = 3;
+        private const int HighStartingGoods = 3, MaximumAiStartAdvantage = 5;
         private static SiegeTentRoster siegeTentRoster;
         private static SiegeTentProbe siegeTentProbe;
         private static bool siegeTentTickRegistered;
@@ -70,7 +71,9 @@ namespace UiAcceptance
             var draft = (EngineInterface.MultiplayerSetupData)GameSteps.Read(typeof(FRONT_Multiplayer), Lobby,
                 "MPTEMPsetupData", BindingFlags.Instance);
             Runner.Require(draft != null && MainViewModel.Instance.Show_MPPeacetime, "Vanilla lobby setup is unavailable");
-            if (draft.advopt_pre_build != 0) Lobby.ButtonClicked("Settings_PreBuild");
+            if (draft.advopt_pre_build == 0) Lobby.ButtonClicked("Settings_PreBuild");
+            Lobby.ButtonClicked("GameType3");
+            Lobby.ButtonClicked("Fairness5");
             FRONT_Multiplayer_Setup.Instance.RefMP_Settings_Peacetime_Slider.Value = 0;
             FRONT_Multiplayer_Setup.Instance.RefMP_Settings_GameSpeed_Slider.Value = 16;
             Lobby.MP_Settings_GameSpeed_Slider_ValueChanged(null, null);
@@ -88,8 +91,8 @@ namespace UiAcceptance
             Lobby.AIVs[wolfId - 1].rotation = -101; // Existing Cyclades fixture: stock AIV, first variant and rotation.
             var setup = (EngineInterface.MultiplayerSetupData)GameSteps.Read(typeof(FRONT_Multiplayer), Lobby,
                 "MPsetupData", BindingFlags.Instance);
-            Runner.Require(setup != null && setup.peacetime == 0 && setup.starting_gamespeed == 80 && setup.advopt_pre_build == 0,
-                "the confirmed lobby did not retain peace time, speed and prebuild settings");
+            Runner.Require(HasSiegeTentStartingConditions(setup),
+                "the confirmed lobby did not retain high starting goods, AI start advantage, prebuild, zero peace time and speed 80");
             int[] slots = setup.start_keep_location_order;
             var keeps = GameData.Instance.Keep_Locations;
             Runner.Require(new[] { 0, 1, SiegeTentWolfSlot }.All(slot => slot < slots.Length && keeps[slot, 0] >= 0),
@@ -101,8 +104,14 @@ namespace UiAcceptance
             typeof(FRONT_Multiplayer).GetMethod("UpdateHostInfo", BindingFlags.Instance | BindingFlags.NonPublic)
                 .Invoke(Lobby, new object[] { false });
             AcceptLog.Info($"SIEGE_TENT_SETUP map=Cyclades host={hostId} client={clientId} wolf={wolfId} " +
-                $"keeps=0,1,{SiegeTentWolfSlot} peace=0 speed=80 prebuild=0");
+                $"keeps=0,1,{SiegeTentWolfSlot} peace=0 speed=80 prebuild=1 goods={setup.starting_goods_level} " +
+                $"fairness={setup.fairness} displayedAiGold={MainViewModel.Instance.MPGame_GoldComputer}");
         }
+
+        private static bool HasSiegeTentStartingConditions(EngineInterface.MultiplayerSetupData setup) =>
+            setup != null && setup.peacetime == 0 && setup.starting_gamespeed == 80 && setup.advopt_pre_build == 1 &&
+            setup.advanced_skirmish_options == 1 && setup.starting_goods_level == HighStartingGoods &&
+            setup.fairness == MaximumAiStartAdvantage;
 
         private static IEnumerable<Wait> ArmSiegeTentRoster()
         {
@@ -135,14 +144,15 @@ namespace UiAcceptance
                 var setup = new EngineInterface.MultiplayerSetupData();
                 setup.FromString(room.settings);
                 var slots = setup.start_keep_location_order;
-                if (!info.builtIn || info.lordType != SiegeTentWolf || info.rotation != -101 || setup.peacetime != 0 ||
-                    setup.starting_gamespeed != 80 || setup.advopt_pre_build != 0 || slots == null || slots.Length <= SiegeTentWolfSlot ||
+                if (!info.builtIn || info.lordType != SiegeTentWolf || info.rotation != -101 ||
+                    !HasSiegeTentStartingConditions(setup) || slots == null || slots.Length <= SiegeTentWolfSlot ||
                     slots[0] != allyId - 1 || slots[1] != enemyId - 1 || slots[SiegeTentWolfSlot] != wolfId - 1) return false;
                 siegeTentRoster = new SiegeTentRoster(wolfId, allyId, enemyId);
                 return true;
             });
             AcceptLog.Info($"SIEGE_TENT_ROSTER_PUBLISHED role={Runner.Active.Role} wolf={siegeTentRoster.Wolf} " +
-                $"host={siegeTentRoster.Ally} client={siegeTentRoster.Enemy} wolfType={SiegeTentWolf}");
+                $"host={siegeTentRoster.Ally} client={siegeTentRoster.Enemy} wolfType={SiegeTentWolf} prebuild=1 " +
+                $"goods={HighStartingGoods} fairness={MaximumAiStartAdvantage}");
         }
 
         private static IEnumerable<Wait> ObserveSiegeTentQualification()
@@ -269,6 +279,7 @@ namespace UiAcceptance
                     if (tick - lastReport >= 1000 || state != siegeState)
                     {
                         AcceptLog.Info("SIEGE_TENT_STATE " + sample);
+                        ReportEconomy(tick, resources);
                         lastReport = tick;
                     }
                     Volatile.Write(ref soldiers, currentSoldiers);
@@ -284,6 +295,30 @@ namespace UiAcceptance
                         Volatile.Write(ref failure, "native siege tent not qualified within 60000 map ticks; " + sample);
                 }
                 catch (Exception error) { Volatile.Write(ref failure, error.ToString()); }
+            }
+
+            private void ReportEconomy(int tick, GamePlayerResources* resources)
+            {
+                // Count current building records: a native "has had barracks" flag can outlive the building.
+                int barracks = 0, guilds = 0, armouries = 0;
+                foreach (ref readonly var building in GameBuildingManagerAPI.Instance.GetBuildingsAsSpan())
+                {
+                    if (building.r_PlayerIdOwner != attacker || building.r_AliveState != AliveState.IsAlive) continue;
+                    switch (building.r_BuildingType)
+                    {
+                        case eStructs.STRUCT_BARRACKS_STONE:
+                        case eStructs.STRUCT_BARRACKS_WOOD: ++barracks; break;
+                        case eStructs.STRUCT_ENGINEERS_GUILD: ++guilds; break;
+                        case eStructs.STRUCT_ARMOURY: ++armouries; break;
+                    }
+                }
+                AcceptLog.Info($"SIEGE_TENT_ECONOMY tick={tick} wolf={attacker} gold={resources->r_TotalGoodsGold} " +
+                    $"wood={resources->r_TotalGoodsWoodPlanks} stone={resources->r_TotalGoodsStoneBlocks} " +
+                    $"weapons(bow/xbow/spear/pike/mace/sword/leather/metal)={resources->r_TotalGoodsBows}/" +
+                    $"{resources->r_TotalGoodsCrossbows}/{resources->r_TotalGoodsSpears}/{resources->r_TotalGoodsPikes}/" +
+                    $"{resources->r_TotalGoodsMaces}/{resources->r_TotalGoodsSwords}/{resources->r_TotalGoodsLeatherArmour}/" +
+                    $"{resources->r_TotalGoodsMetalArmour} peasants={resources->r_ReadyPeasants}/{resources->r_TotalPeasants} " +
+                    $"tracked={resources->r_TrackedBuildingCount} barracks={barracks} guilds={guilds} armouries={armouries}");
             }
 
             private static bool HasLiveLord(GamePlayerManagerAPI players, int player)

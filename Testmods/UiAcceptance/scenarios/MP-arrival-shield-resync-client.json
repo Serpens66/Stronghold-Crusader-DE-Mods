@@ -1,0 +1,35 @@
+{
+  "enabled": true,
+  "series": "MP-arrival-shield-resync",
+  "role": "client",
+  "relay": [
+    { "from": "host", "step": "leave-source", "checkpoint": "host-left-source" },
+    { "from": "host", "step": "leave-off", "checkpoint": "host-left-off" }
+  ],
+  "steps": [
+    { "id": "menu", "do": "WaitMainMenu", "timeoutMs": 180000, "stopOnFail": true },
+    { "id": "api-version", "do": "ExpectPlugin", "args": ["APIShared_Serp", "0.87.1"], "stopOnFail": true },
+    { "id": "bqol-version", "do": "ExpectPlugin", "args": ["BugfixesAndQoL_Serp", "1.0.255"], "stopOnFail": true },
+    { "id": "make-desync", "do": "ExpectPlugin", "args": ["MakeDesync_Serp", "0.2.2"], "stopOnFail": true },
+    { "id": "observe-native-repair", "do": "AiWallRescue.RegisterParkedResync", "stopOnFail": true },
+    { "id": "join", "do": "Mp.Follow", "args": ["lobby"], "timeoutMs": 300000, "stopOnFail": true },
+    { "id": "arm", "do": "AiWallRescue.ArmParkedResync", "timeoutMs": 60000, "stopOnFail": true },
+    { "id": "ready", "do": "Mp.Ready", "timeoutMs": 180000, "allowErrors": true, "stopOnFail": true },
+    { "id": "play", "do": "Mp.Follow", "args": ["mission"], "timeoutMs": 240000, "stopOnFail": true },
+    { "id": "real-mp", "do": "Mp.ExpectRealMultiplayer", "stopOnFail": true },
+    { "id": "effective-rule", "do": "ExpectModSetting", "args": ["BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings", "EnableTrappedUnitRescue", "true"], "stopOnFail": true },
+    { "id": "observe", "do": "AiWallRescue.ExpectParkedResync", "timeoutMs": 110000, "stopOnFail": true },
+    { "id": "host-left-source", "do": "Paired.WaitCheckpoint", "args": ["host-left-source"], "timeoutMs": 90000, "stopOnFail": true },
+    { "id": "leave-source", "do": "QuitToMenu", "timeoutMs": 50000, "stopOnFail": true },
+    { "id": "join-off", "do": "Mp.Follow", "args": ["lobby", "fresh"], "timeoutMs": 300000, "stopOnFail": true },
+    { "id": "lobby-rule-off", "do": "WaitModSetting", "args": ["BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings", "EnableTrappedUnitRescue", "false"], "timeoutMs": 90000, "stopOnFail": true },
+    { "id": "arm-off", "do": "AiWallRescue.ArmEmptyResync", "timeoutMs": 60000, "stopOnFail": true },
+    { "id": "ready-off", "do": "Mp.Ready", "timeoutMs": 180000, "allowErrors": true, "stopOnFail": true },
+    { "id": "play-off", "do": "Mp.Follow", "args": ["mission", "fresh"], "timeoutMs": 240000, "stopOnFail": true },
+    { "id": "real-mp-off", "do": "Mp.ExpectRealMultiplayer", "stopOnFail": true },
+    { "id": "effective-rule-off", "do": "ExpectModSetting", "args": ["BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings", "EnableTrappedUnitRescue", "false"], "stopOnFail": true },
+    { "id": "observe-off", "do": "AiWallRescue.ExpectEmptyResync", "timeoutMs": 110000, "stopOnFail": true },
+    { "id": "host-left-off", "do": "Paired.WaitCheckpoint", "args": ["host-left-off"], "timeoutMs": 90000, "stopOnFail": true },
+    { "id": "leave-off", "do": "QuitToMenu", "timeoutMs": 50000, "stopOnFail": true }
+  ]
+}

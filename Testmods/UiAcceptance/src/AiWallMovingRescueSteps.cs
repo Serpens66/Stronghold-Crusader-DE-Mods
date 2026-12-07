@@ -12,7 +12,7 @@ namespace UiAcceptance
             private const int MoveTick = 451, GoalX = X, GoalY = Y - 9;
             private int reissueCalls, reissueTick, originalNext, originalSubstep;
 
-            private void StartMovement()
+            private void StartMovement(int tick)
             {
                 VerifyStanding(Tile, compareBaseline: false);
                 var tiles = GameTileManagerAPI.Instance;
@@ -21,7 +21,7 @@ namespace UiAcceptance
                     "the specified movement target is not vacant walkable ground");
                 Runner.Require(GameTribeManagerAPI.Instance.IssueMoveHereCommand(tribeId, GoalX, GoalY),
                     "the native tribe move order was refused");
-                AcceptLog.Info($"AI_WALL_MOVING_ORDER tick={MoveTick} tribe={tribeId}/{tribeGlobal} goal=({GoalX},{GoalY})");
+                AcceptLog.Info($"AI_WALL_MOVING_ORDER tick={tick} tribe={tribeId}/{tribeGlobal} goal=({GoalX},{GoalY})");
             }
 
             private (ushort State, ushort TargetX, ushort TargetY) VerifyMovingAtWall()

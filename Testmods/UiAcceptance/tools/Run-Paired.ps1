@@ -2554,19 +2554,18 @@ try {
         $findings = @{ host = Get-SideFindings $hostSide; client = Get-SideFindings $clientSide }
         foreach ($name in @('host','client')) {
             $found = $findings[$name]
+            $scenario = if ($name -eq 'host') { $hostSide.Scenario } else { $clientSide.Scenario }
             if ($found.Summaries.Count -ne 1) { $failures.Add("${name}: expected exactly one SUMMARY line, found $($found.Summaries.Count)") }
             elseif ($found.Summaries[0] -notmatch ($runRegex + 'SUMMARY PASS .*\bfailed=0 skipped=0\b')) { $failures.Add("${name}: SUMMARY is not PASS with failed=0 skipped=0") }
             $unexpectedModFailures = @($found.ModFailures)
             if ($found.Summaries.Count -eq 1 -and $found.Summaries[0] -match ($runRegex + 'SUMMARY PASS .*\bfailed=0 skipped=0\b')) {
                 if ($name -eq 'host') {
-                    $scenario = $hostSide.Scenario
                     $expectedFailures = @{
                         'PacketRoutes.ExpectRejectedStart' = '^\[Error\s*:\s*APIShared\].*MOD_FAILURE mod=APIShared; feature=APIShared\.Networking\.PacketRouteAgreement\.ReportWhenChanged; cause=[0-9A-F]+; detail=PACKET_ROUTE_AGREEMENT: APIShared packet channels differ for '
                         'Coop.DelayConfirmation' = '^\[Error\s*:\s*Bugfixes and QoL\].*MOD_FAILURE mod=Bugfixes and QoL; feature=TrailCustomizationFeature\.FailLaunchAttempt; cause=[0-9A-F]+; detail=COOP_TRAIL_LAUNCH_FAILED .* reason=Client confirmation was not received within 10 seconds\.$'
                         'StableSaveFault.ExpectHostNativeWaiting' = '^\[Error\s*:\s*APIShared\].*MOD_FAILURE mod=APIShared; feature=APIShared\.Economy\.WorkerProductionWorldSafety\.QueueTermination; cause=[0-9A-F]+; detail=WORKER_PRODUCTION_WORLD_BLOCKED: A multiplayer peer could not admit the agreed AI building access rules\.$'
                     }
                 } else {
-                    $scenario = $clientSide.Scenario
                     $expectedFailures = @{
                         'StableSaveFault.ExpectRejected' = '^\[Error\s*:\s*APIShared\].*MOD_FAILURE mod=APIShared; feature=APIShared\.MissionLifecycleService\.Report; cause=[0-9A-F]+; detail=Mission lifecycle callback failed: System\.InvalidOperationException: Local simulation capability readiness changed after the multiplayer agreement\.$'
                     }
@@ -2581,23 +2580,29 @@ try {
                 }
             }
             if ($unexpectedModFailures.Count) { $failures.Add("${name}: $($unexpectedModFailures.Count) unexpected MOD_FAILURE line(s)") }
-            $unexpectedDesync = $found.Desync
-            if ($scenario.Does -ccontains 'MoatRescue.ArmResync') {
-                $marker = '\[Info\s*:MakeDesync\]\s+\[[0-9:.]+\]\s+MAKE_DESYNC_'
+            $marker = '\[Info\s*:MakeDesync\]\s+\[[0-9:.]+\]\s+MAKE_DESYNC_'
+            $unexpectedDesync = @($found.Desync | Where-Object {
+                $_ -notmatch ($marker + 'FIRST_TICK session=[0-9]+ tick=[0-9]+ host=(True|False)$') -and
+                $_ -notmatch '^\[Info\s*:UiAcceptance\]\s+[0-9:.]+ (PLUGIN MakeDesync_Serp present=True version=[0-9.]+|STEP [A-Za-z0-9-]*make-desync ExpectPlugin MakeDesync_Serp [0-9.]+)$' -and
+                $_ -notmatch ('^\[Message:UiAcceptance\]\s+[0-9:.]+ ' + $runRegex + '[A-Za-z0-9-]*make-desync PASS ExpectPlugin ms=[0-9]+$')
+            })
+            $repairSteps = @('MoatRescue.ArmResync', 'AiWallRescue.ArmParkedResync', 'AiWallRescue.ArmEmptyResync')
+            $expectedRepairs = @($scenario.Does | Where-Object { $_ -cin $repairSteps }).Count
+            if ($expectedRepairs -gt 0) {
                 $mode = if ($name -eq 'host') { 'observe' } else { 'vanilla' }
                 $started = @($found.Desync | Where-Object { $_ -match ($marker + "RESYNC_STARTED mode=$mode tick=[0-9]+$") })
                 $completed = @($found.Desync | Where-Object { $_ -match ($marker + "RESYNC_COMPLETED mode=$mode tick=[0-9]+ elapsedMs=[0-9]+") })
                 $applied = @($found.Desync | Where-Object { $_ -match ($marker + 'APPLIED session=[0-9]+ mode=vanilla tick=[0-9]+ ') })
-                $expectedApplies = if ($name -eq 'client') { 1 } else { 0 }
-                if ($started.Count -ne 1 -or $completed.Count -ne 1 -or $applied.Count -ne $expectedApplies -or
-                    ($name -eq 'client' -and $completed[0] -notmatch ' restored=True$')) {
-                    $failures.Add("${name}: expected exactly one native repair with the deliberate client checksum change restored")
+                $expectedApplies = if ($name -eq 'client') { $expectedRepairs } else { 0 }
+                if ($started.Count -ne $expectedRepairs -or $completed.Count -ne $expectedRepairs -or $applied.Count -ne $expectedApplies -or
+                    ($name -eq 'client' -and @($completed | Where-Object { $_ -notmatch ' restored=True$' }).Count -gt 0)) {
+                    $failures.Add("${name}: expected $expectedRepairs native repair(s) with the deliberate client checksum change restored each time")
                 }
                 $expectedMarkers = $started + $completed + $applied + @($found.Desync | Where-Object {
-                    $_ -match ($marker + '(FIRST_TICK session=[0-9]+ tick=[0-9]+ host=(True|False)|ARMED session=[0-9]+ mode=vanilla)$') -or
+                    $_ -match ($marker + 'ARMED session=[0-9]+ mode=vanilla$') -or
                     $_ -match ($marker + 'MARKET_BOUNDARY stage=(start|complete) pendingUnchanged=True activeBefore=[0-9]+ activeAfter=[0-9]+ partialBefore=[0-9]+ writer=[0-9]+ receipt=[0-9]+ pass=True$')
                 })
-                $unexpectedDesync = @($found.Desync | Where-Object { $_ -cnotin $expectedMarkers })
+                $unexpectedDesync = @($unexpectedDesync | Where-Object { $_ -cnotin $expectedMarkers })
             }
             if ($unexpectedDesync.Count) { $failures.Add("${name}: $($unexpectedDesync.Count) unexpected desync/out-of-sync line(s)") }
         }

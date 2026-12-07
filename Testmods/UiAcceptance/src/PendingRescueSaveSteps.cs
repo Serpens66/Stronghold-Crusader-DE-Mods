@@ -47,6 +47,8 @@ namespace UiAcceptance
                 internal int Id, Tribe, Source, GoalX, GoalY;
                 internal uint Global, TribeGlobal, Health;
                 internal int ReloadMoves;
+                internal int RepairedMoveOrigin;
+                internal bool AwaitedRepairMove;
             }
 
             private sealed class Tribe
@@ -245,6 +247,7 @@ namespace UiAcceptance
                         move.NativeInvoked && move.NativeReturned && move.NativeResult == 1 &&
                         move.Context.X == actor.GoalX && move.Context.Y == actor.GoalY && ++actor.ReloadMoves == 1,
                         $"unit {actor.Id} did not receive one accepted owned continuation to its stored goal");
+                    if (repairMode) actor.RepairedMoveOrigin = (int)ReadActor(actor)->r_CurrentPositionTileId;
                 }
                 catch (Exception error) { Volatile.Write(ref fault, error.Message); }
             }
