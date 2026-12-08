@@ -235,7 +235,8 @@ $permanentManagedContracts = @(
     },
     @{
         Path = 'APIShared\src\Core\NativeSites\NativeIndirectEntry.cs'
-        Required = @('native.Scheme != DetourScheme.Indirect', 'native.TrampolineAddress', 'jump.NearBranchTarget')
+        # Relocation and the resume destination are exercised by APIShared's WorldMutationNativeTests.
+        Required = @('native.Scheme != DetourScheme.Indirect', 'native.TrampolineAddress')
         Forbidden = @('.Disable(', '.Undo(')
     },
     @{
