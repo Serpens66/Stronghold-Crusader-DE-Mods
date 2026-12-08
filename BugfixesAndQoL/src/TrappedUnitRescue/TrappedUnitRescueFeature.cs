@@ -20,6 +20,8 @@ namespace BugfixesAndQoL.TrappedUnitRescue
             WorldMutationSource.BuildStructure | WorldMutationSource.HumanWall | WorldMutationSource.AiWall |
             WorldMutationSource.MoatDig | WorldMutationSource.MoatFill | WorldMutationSource.BuildingRemoval |
             WorldMutationSource.WallRemoval;
+        private const string GroundAgreementFeature = "trapped-unit-rescue-v2";
+        private const string MountedAgreementFeature = "trapped-unit-mounted-v1";
         private static TrappedUnitRescueFeature processOwner;
         private static bool agreedGround, agreedMounted;
         private readonly string ownerGuid;
@@ -52,10 +54,10 @@ namespace BugfixesAndQoL.TrappedUnitRescue
 
         internal static void RegisterAgreement()
         {
-            SimulationAgreement.Register(BugfixesAndQoLPlugin.PluginGuid, "trapped-unit-rescue-v2", false,
+            SimulationAgreement.Register(BugfixesAndQoLPlugin.PluginGuid, GroundAgreementFeature, false,
                 () => Volatile.Read(ref processOwner)?.MultiplayerGroundReady == true,
                 enabled => Volatile.Write(ref agreedGround, enabled));
-            SimulationAgreement.Register(BugfixesAndQoLPlugin.PluginGuid, "trapped-unit-mounted-v1", false,
+            SimulationAgreement.Register(BugfixesAndQoLPlugin.PluginGuid, MountedAgreementFeature, false,
                 () => Volatile.Read(ref processOwner)?.resyncRegistered == true && MountedScannerEarlyProvider.MultiplayerReady,
                 enabled => Volatile.Write(ref agreedMounted, enabled));
         }
@@ -183,18 +185,20 @@ namespace BugfixesAndQoL.TrappedUnitRescue
         private bool ValidateAgreedContracts(MissionContext mission)
         {
             if (!mission.Mode.IsRealMultiplayer) return true;
-            if (Volatile.Read(ref agreedGround) && !MultiplayerGroundReady ||
-                Volatile.Read(ref agreedMounted) && !MountedScannerEarlyProvider.MultiplayerReady)
+            bool groundUnavailable = Volatile.Read(ref agreedGround) && !MultiplayerGroundReady;
+            if (groundUnavailable || Volatile.Read(ref agreedMounted) && !MountedScannerEarlyProvider.MultiplayerReady)
             {
-                ReportMultiplayerFault();
+                ReportMultiplayerFault(groundUnavailable ? GroundAgreementFeature : MountedAgreementFeature,
+                    "start-contract-unavailable");
                 return false;
             }
             return true;
         }
-        private void ReportMultiplayerFault()
+        private void ReportMultiplayerFault(string featureId, string causeCode, long? tick = null)
         {
             MountedScannerEarlyProvider.SetEnabled(false);
-            SimulationAgreement.ReportFault("An agreed trapped-unit rescue contract was lost.");
+            SimulationAgreement.ReportFault(ownerGuid, featureId, causeCode,
+                "An agreed trapped-unit rescue contract was lost.", tick: tick);
         }
 
         private void RefreshSession()
@@ -247,13 +251,26 @@ namespace BugfixesAndQoL.TrappedUnitRescue
         private void RecoveryTick(int tick)
         {
             var mission = Volatile.Read(ref current);
-            if (mission?.Mode.IsRealMultiplayer == true &&
-                (Volatile.Read(ref agreedGround) && (!MultiplayerGroundSourcesReady ||
-                    generalObserver.PendingCount != 0 && !native.RelocationAvailable) ||
-                 Volatile.Read(ref agreedMounted) && !MountedScannerEarlyProvider.HasQualifiedCorrection))
+            if (mission?.Mode.IsRealMultiplayer == true)
             {
-                ReportMultiplayerFault();
-                return;
+                if (Volatile.Read(ref agreedGround))
+                {
+                    if (!MultiplayerGroundSourcesReady)
+                    {
+                        ReportMultiplayerFault(GroundAgreementFeature, "runtime-sources-unavailable", tick);
+                        return;
+                    }
+                    if (generalObserver.PendingCount != 0 && !native.RelocationAvailable)
+                    {
+                        ReportMultiplayerFault(GroundAgreementFeature, "pending-relocation-unavailable", tick);
+                        return;
+                    }
+                }
+                if (Volatile.Read(ref agreedMounted) && !MountedScannerEarlyProvider.HasQualifiedCorrection)
+                {
+                    ReportMultiplayerFault(MountedAgreementFeature, "runtime-correction-unavailable", tick);
+                    return;
+                }
             }
             if(!Ready || generalObserver.HasOpenExternalCalls)return;
             generalObserver.ExpireInactivePending();

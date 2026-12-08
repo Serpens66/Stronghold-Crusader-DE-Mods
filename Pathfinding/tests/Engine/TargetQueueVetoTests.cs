@@ -8,11 +8,18 @@ internal static class TargetQueueVetoTests {
   string[] methods={"OnTargetOrderCore","OnFinalAcceptedTarget","CancelQueuesForMove","CancelQueuesForTribeUnits","RentWorkBuffers","MaintainCommandBoundary","MaintainMultiplayerQueue","ResetMapState","DiscardPendingAfterResync","RemoveCohort"};
   string members=string.Join("\n",syntax.DescendantNodes().OfType<MethodDeclarationSyntax>().Where(m=>methods.Contains(m.Identifier.Text)).Select(m=>m.ToFullString()));
   members+=syntax.DescendantNodes().OfType<ClassDeclarationSyntax>().Single(c=>c.Identifier.Text=="ObservedAttack").ToFullString();
+  members+=syntax.DescendantNodes().OfType<FieldDeclarationSyntax>().Single(f=>f.Declaration.Variables.Any(v=>v.Identifier.Text=="AdmissionId")).ToFullString();
   string fixture="""
 using System;using System.Collections.Generic;using System.Runtime.CompilerServices;using System.Runtime.InteropServices;using Pathfinding.UnitCommands;
 namespace Pathfinding {
  static class TribeCommandDispatchBoundary {internal static bool IsAvailable=true;}
- static class SimulationAgreement {internal static int Faults;internal static void ReportFault(string reason)=>Faults++;}
+ static class PathfindingPlugin {internal const string PluginGuid="Pathfinding_Serp";}
+ static class SimulationAgreement {
+  internal static int Faults; internal static (string Owner, string Feature, string Cause) LastFault;
+  internal static void ReportFault(string ownerGuid,string featureId,string causeCode,string message,Exception error=null,long? tick=null) {
+   Faults++; LastFault=(ownerGuid,featureId,causeCode);
+  }
+ }
  enum EventHookPhase {Pre,Post} enum TribeAICommand {AttackUnit=4,AttackTilePosition=5,AttackBuilding=9}
  class TribeIssueOrderWithTargetEventArgs {public bool SkipOriginalFunction;public EventHookPhase Phase;public TribeAICommand AICommand=TribeAICommand.AttackUnit;public int TribeId=1,TargetValue1=30,TargetValue2=31,a6=32;public long ReturnValue=45;}
  class TribeIssueOrderMoveHereEventArgs {public int TribeId=1;}
@@ -103,10 +110,12 @@ namespace Pathfinding {
   var markedOrder=new TribeIssueOrderWithTargetEventArgs{AICommand=(TribeAICommand)132};
   lateLoss.OnTargetOrderCore(markedOrder);
   Check(markedOrder.SkipOriginalFunction&&(int)markedOrder.AICommand==4&&lateLoss.enqueued==0&&SimulationAgreement.Faults==1,"Late hook loss vetoes target execution and reports a session fault");
+  Check(SimulationAgreement.LastFault==(PathfindingPlugin.PluginGuid,AdmissionId,"required-command-hook-lost"),"The fault identifies the admitted Shift feature and lost hook");
   var rejected=new Fixture{mp=true,tribe=&live,MultiplayerQueueAdmitted=false};
   var revertedVeto=new TribeIssueOrderWithTargetEventArgs{AICommand=(TribeAICommand)132,SkipOriginalFunction=true};
   rejected.OnTargetOrderCore(revertedVeto);revertedVeto.SkipOriginalFunction=false;rejected.OnFinalAcceptedTarget(revertedVeto);
   Check(revertedVeto.SkipOriginalFunction&&rejected.enqueued==0&&SimulationAgreement.Faults==2,"A later subscriber cannot restore immediate execution of a marked target in an unadmitted session");
+  Check(SimulationAgreement.LastFault==(PathfindingPlugin.PluginGuid,AdmissionId,"marked-order-without-agreement"),"An unadmitted order reports a distinct Shift fault");
   var repaired=new Fixture{mp=true,tribe=&live,MultiplayerQueueAdmitted=false};repaired.Seed();
   var predecessor=repaired.cohorts[7].ExternalAttack;
   var idleMember=new QueueUnitIdentity(2,101);

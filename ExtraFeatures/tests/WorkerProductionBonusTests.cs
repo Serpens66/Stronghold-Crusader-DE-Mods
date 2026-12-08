@@ -114,8 +114,8 @@ internal static class WorkerProductionBonusTests
         settings.PreparePresets(null,Path.Combine(TestWorkDirectory.New("ProductionBonusRuntime"),"ExtraFeatures.dll"),"ProductionBonusRuntime");
         settings.ActivatePresets();settings.FixedProductionBonusPercent=-50;
         int localDialogs=0;
-        bool delayPresentation=false;Action pendingPresentation=null;string lastDialog="";
-        var runtime=new WorkerProductionBonusRuntime(null,settings,(title,details)=>{localDialogs++;lastDialog=details;},
+        bool delayPresentation=false;Action pendingPresentation=null;string lastTitle="", lastDialog="";
+        var runtime=new WorkerProductionBonusRuntime(null,settings,(title,details,close)=>{localDialogs++;lastTitle=title;lastDialog=details;close();},
             action=>{if(delayPresentation)pendingPresentation=action;else action();});
         int before=APIShared.Economy.WorkerProductionModifiers.Registrations;
         runtime.Register();runtime.Register();
@@ -131,7 +131,9 @@ internal static class WorkerProductionBonusTests
         check(handle.Profile==null,"Disabled EF stages no production contribution");
         settings.EnableMod=true;
         check(handle.Profile.FixedBonusPercent.Value==-100,"Reactivation stages the chosen desired profile");
-        var context=new MissionContext(19100,MissionStartKind.LoadedSave,default(GameModeSnapshot),null,"fixture",false);
+        var coopMode = new GameModeSnapshot(true, false, false, false, false, true, true, true, true, true, true,
+            2, 2, 0, 2, 2, 0, 0, -1, 0, GameModeKind.CoopTrail, GameModeLaunchVariant.Standard, 0, -1, -1, -1, 0, false);
+        var context=new MissionContext(19100,MissionStartKind.LoadedSave,coopMode,null,"fixture",false);
         Shared.MissionEvents.Publish(new MissionLifecycleNotification(context,MissionLifecycleKind.Initialization,
             MissionInitializationPhase.BeforeLoad,MissionEndReason.None,false));
         check(!settings.CanConfigureFixedProductionBonus,"The production editor locks before native loading");
@@ -155,27 +157,39 @@ internal static class WorkerProductionBonusTests
         var rejection=new APIShared.Economy.WorkerProductionStatus{RejectedLocalLaunchSequence=1,RejectedLocalLaunchCode="Unavailable",
             PeerReadinessCode="Unavailable"};
         APIShared.Economy.WorkerProductionModifiers.Publish(rejection);APIShared.Economy.WorkerProductionModifiers.Publish(rejection);
-        check(localDialogs==1,"An actual rejected local start opens one local dialog without repeating on status replay");
+        check(localDialogs==1 && lastTitle=="ExtraFeatures.ProductionBonus.DetailsTitle",
+            "An actual rejected local start opens one production settings dialog without repeating on status replay");
+        UseProductionLocale("de-DE");
+        Shared.MissionEvents.Publish(new MissionLifecycleNotification(context,MissionLifecycleKind.Start,
+            MissionInitializationPhase.ManagedReady,MissionEndReason.None,true));
         var fault=new APIShared.Economy.WorkerProductionStatus{RejectedLocalLaunchSequence=1,
             Issues=new[]{new APIShared.Economy.WorkerProductionIssue{Code=APIShared.Economy.WorkerProductionIssueCode.RuntimeFault}}};
         delayPresentation=true;APIShared.Economy.WorkerProductionModifiers.Publish(fault);
+        Shared.MissionEvents.Publish(new MissionLifecycleNotification(context,MissionLifecycleKind.End,
+            MissionInitializationPhase.ManagedReady,MissionEndReason.Unloaded,true));
         APIShared.Economy.WorkerProductionModifiers.Publish(new APIShared.Economy.WorkerProductionStatus{RejectedLocalLaunchSequence=1});
         delayPresentation=false;pendingPresentation();
         APIShared.Economy.WorkerProductionModifiers.Publish(fault);
-        check(localDialogs==2 && lastDialog.Contains("fixture diagnostic"),
-            "A fault snapshot survives world retirement before the UI pump and is shown once despite a replay");
+        check(localDialogs==2 && lastTitle=="Simulation angehalten" && lastDialog.Contains("auf allen beteiligten Rechnern") &&
+            lastDialog.Contains("BepInEx/LogOutput.log") && !lastDialog.Contains("fixture diagnostic"),
+            "The German automatic fault dialog remembers co-op after world retirement and appears once despite a replay");
         bool detailRequested=false;settings.ProductionBonusDetailsRequested+=()=>detailRequested=true;
         settings.ProductionBonusDetailsCommand.Execute(null);
-        check(detailRequested && localDialogs==3,"Details use a local presentation request rather than a network setting");
+        check(detailRequested && localDialogs==3 && lastTitle=="Produktionseinstellungen" && lastDialog.Contains("fixture diagnostic"),
+            "The manual production details dialog retains the technical diagnostic");
         check(typeof(ExtraFeaturesViewModel).GetProperty("WorkerProductionBonusCompatibilityKey")==null,
             "Obsolete EF-owned per-player production reports are removed");
         var fallbackSettings=new ExtraFeaturesViewModel(false);
-        var posted=new Queue<Action>();int fallbackDialogs=0,fallbackRegistrations=0;string fallbackDetails="";
+        var posted=new Queue<Action>();int fallbackDialogs=0,fallbackRegistrations=0;string fallbackTitle="", fallbackDetails="";
         var fallbackRuntime=new WorkerProductionBonusRuntime(null,fallbackSettings,
-            (title,details)=>{fallbackDialogs++;fallbackDetails=details;},
+            (title,details,close)=>{fallbackDialogs++;fallbackTitle=title;fallbackDetails=details;close();},
             registerPresentation:callback=>{fallbackRegistrations++;return null;},
             tryPostPresentation:callback=>{posted.Enqueue(callback);return true;});
+        APIShared.Economy.WorkerProductionModifiers.Publish(new APIShared.Economy.WorkerProductionStatus{RejectedLocalLaunchSequence=1});
+        UseProductionLocale("en-US");
         fallbackRuntime.Register();
+        posted.Dequeue()();
+        fallbackDialogs=0;
         var deferredFault=new APIShared.Economy.WorkerProductionStatus{RejectedLocalLaunchSequence=1,
             Issues=new[]{new APIShared.Economy.WorkerProductionIssue{Code=APIShared.Economy.WorkerProductionIssueCode.RuntimeFault,
                 Diagnostic="deferred after frame service failure"}}};
@@ -184,11 +198,24 @@ internal static class WorkerProductionBonusTests
         check(fallbackRegistrations==1 && posted.Count==1 && fallbackDialogs==0,
             "Failed render registration uses one deferred public Unity post and never invokes UI on the observer thread");
         posted.Dequeue()();
-        check(fallbackDialogs==1 && fallbackDetails.Contains("deferred after frame service failure"),
-            "Fallback posting preserves the fault through world retirement and presents it on the dispatched callback");
+        check(fallbackDialogs==1 && fallbackTitle=="Simulation stopped" && fallbackDetails.Contains("BepInEx/LogOutput.log") &&
+            fallbackDetails.Contains("send us that log") && !fallbackDetails.Contains("deferred after frame service failure"),
+            "Fallback posting displays the English local fault guidance on the dispatched callback");
         APIShared.Economy.WorkerProductionModifiers.Publish(deferredFault);posted.Dequeue()();
         check(fallbackDialogs==1,"A later fallback drain does not replay an already presented fault");
+        SerpLocalization.TestLookup = null;
+    }
 
+    private static void UseProductionLocale(string locale)
+    {
+        using (var stream = typeof(WorkerProductionBonusTests).Assembly.GetManifestResourceStream("ExtraFeatures.Locales." + locale + ".txt"))
+        using (var reader = new StreamReader(stream))
+        {
+            var texts = APIShared.Localization.TextCatalog.Parse(reader.ReadToEnd());
+            SerpLocalization.TestLookup = key =>
+                key.StartsWith("ExtraFeatures.ProductionBonus.", StringComparison.Ordinal) && texts.TryGetValue(key, out string value)
+                    ? value : key;
+        }
     }
 
     private sealed class MoneyWorld : IProductionGoodsMoneyWorld
@@ -205,7 +232,7 @@ internal static class WorkerProductionBonusTests
         settings.MultiplyGoodsGainHuman=0.5;settings.MultiplyGoodsGainAI=3;
         settings.MultiplyGoodsGainInMoneyHuman=1.5;settings.MultiplyGoodsGainInMoneyAI=2;
         var world=new MoneyWorld();
-        var runtime=new WorkerProductionBonusRuntime(null,settings,(a,b)=>{},a=>a(),moneyWorld:world);
+        var runtime=new WorkerProductionBonusRuntime(null,settings,(title,details,close)=>close(),a=>a(),moneyWorld:world);
         runtime.Register();
         var profile=APIShared.Economy.WorkerProductionModifiers.Last.Profile;
         check(profile.BaseAmounts.Count==APIShared.Economy.WorkerProductionModifiers.SupportedWorkers.Count &&

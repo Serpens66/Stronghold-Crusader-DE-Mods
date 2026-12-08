@@ -1153,6 +1153,7 @@ namespace Pathfinding
             short moveMode)
         {
             bool multiplayer = installed && !internalDispatch && IsRealMultiplayer();
+            bool hasTick = false;
             try
             {
                 int tribeId = QueueNativeContract.WaypointChoreValueToTribeId(serializedTribeId);
@@ -1176,10 +1177,12 @@ namespace Pathfinding
                         goto Vanilla;
                     }
 
-                    if (!Shared.MissionEvents.TryGetCurrentMapTick(out currentTick))
+                    hasTick = Shared.MissionEvents.TryGetCurrentMapTick(out currentTick);
+                    if (!hasTick)
                     {
                         if (!multiplayer) goto Vanilla;
-                        SimulationAgreement.ReportFault("Pathfinding Shift queue could not read the simulation tick for an admitted waypoint.");
+                        SimulationAgreement.ReportFault(PathfindingPlugin.PluginGuid, AdmissionId, "waypoint-tick-unavailable",
+                            $"Pathfinding Shift queue could not read the simulation tick for an admitted waypoint (tribe={serializedTribeId}, waypoint={waypointIndex}, tile={tileX},{tileY}, mode={moveMode}).");
                         return;
                     }
 
@@ -1226,7 +1229,9 @@ namespace Pathfinding
             {
                 if (multiplayer && MultiplayerQueueAdmitted)
                 {
-                    SimulationAgreement.ReportFault("Pathfinding Shift queue waypoint failed: " + exception.Message);
+                    SimulationAgreement.ReportFault(PathfindingPlugin.PluginGuid, AdmissionId, "waypoint-failed",
+                        $"Pathfinding Shift queue waypoint failed (tribe={serializedTribeId}, waypoint={waypointIndex}, tile={tileX},{tileY}, mode={moveMode}): {exception.Message}",
+                        exception, hasTick ? (long?)currentTick : null);
                     return;
                 }
                 Shared.CrashBreadcrumbDiagnostics.Record("ShiftQueueWaypointFailure", outcome: -1);
@@ -1336,26 +1341,31 @@ namespace Pathfinding
             catch (Exception exception)
             {
                 if (MultiplayerQueueAdmitted && IsRealMultiplayer())
-                    SimulationAgreement.ReportFault("Pathfinding Shift queue simulation tick failed: " + exception.Message);
+                    SimulationAgreement.ReportFault(PathfindingPlugin.PluginGuid, AdmissionId, "simulation-tick-failed",
+                        "Pathfinding Shift queue simulation tick failed: " + exception.Message, exception, tick);
                 try { Shared.DebugLogHelper.LogErrorLimited(log, "Pathfinding/ExtendedShiftCommandQueueRuntime/OnTick", $"Extended Shift command queue tick failed: tick={tick}, error={exception}"); }
                 catch { }
             }
         }
 
-        private bool MaintainCommandBoundary()
+        private bool MaintainCommandBoundary(int? tick = null)
         {
-            if (MultiplayerQueueAdmitted && IsRealMultiplayer()) return MaintainMultiplayerQueue();
+            if (MultiplayerQueueAdmitted && IsRealMultiplayer()) return MaintainMultiplayerQueue(tick);
             if (TribeCommandDispatchBoundary.IsAvailable) return true;
             if (!commandBoundaryFailed) { commandBoundaryFailed = true; ResetMapState(); }
             return false;
         }
 
-        private bool MaintainMultiplayerQueue()
+        private bool MaintainMultiplayerQueue(int? tick = null)
         {
-            if (MultiplayerQueueAdmitted && IsMultiplayerReady) return true;
-            SimulationAgreement.ReportFault(MultiplayerQueueAdmitted
-                ? "Pathfinding Shift queue lost a required command hook during the multiplayer session."
-                : "Pathfinding received a marked Shift order without a multiplayer agreement.");
+            bool admitted = MultiplayerQueueAdmitted;
+            if (admitted && IsMultiplayerReady) return true;
+            if (admitted)
+                SimulationAgreement.ReportFault(PathfindingPlugin.PluginGuid, AdmissionId, "required-command-hook-lost",
+                    "Pathfinding Shift queue lost a required command hook during the multiplayer session.", tick: tick);
+            else
+                SimulationAgreement.ReportFault(PathfindingPlugin.PluginGuid, AdmissionId, "marked-order-without-agreement",
+                    "Pathfinding received a marked Shift order without a multiplayer agreement.", tick: tick);
             return false;
         }
 
@@ -1367,7 +1377,7 @@ namespace Pathfinding
             currentTick = tick;
             bool multiplayer = IsRealMultiplayer();
             if (multiplayer && !MultiplayerQueueAdmitted) return;
-            if (!MaintainCommandBoundary()) return;
+            if (!MaintainCommandBoundary(tick)) return;
             if (!multiplayer && !FeatureEnabled)
                 return;
             if (!runtimeTickLogged)

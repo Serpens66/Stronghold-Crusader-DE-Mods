@@ -98,6 +98,7 @@ namespace BugfixesAndQoL
         private static AiRaidRetargetFixRuntime processAiRaidRetargetFixRuntime;
         private static AiEngagePhaseSixFixRuntime processAiEngageFixRuntime;
         private static AiEngageWallFixRuntime processAiEngageWall;
+        private const string EngageWallAgreementFeature = "engage-walls-v1";
         private static volatile bool engageWallAgreed;
         private static bool engageWallWorldAllowed;
         private static IDisposable engageWallLifecycle;
@@ -315,7 +316,7 @@ namespace BugfixesAndQoL
         }
 
         internal static void RegisterEngageWallAgreement() =>
-            APIShared.Multiplayer.SimulationAgreement.Register(BugfixesAndQoLPlugin.PluginGuid, "engage-walls-v1", false,
+            APIShared.Multiplayer.SimulationAgreement.Register(BugfixesAndQoLPlugin.PluginGuid, EngageWallAgreementFeature, false,
                 () => processAiEngageWall?.CheckIntegrity() == true, enabled => engageWallAgreed = enabled);
 
         public void InitializeNative(CrusaderLibraryLoadContext context, bool isFixedLayoutHashValidated)
@@ -489,7 +490,8 @@ namespace BugfixesAndQoL
                     engageWallWorldAllowed = ready && mission.Mode.Kind != APIShared.GameModes.GameModeKind.Unknown &&
                         !mission.Mode.HasConflictingCustomizedOrigin && (!multiplayer || engageWallAgreed);
                     if (multiplayer && engageWallAgreed && !engageWallWorldAllowed)
-                        APIShared.Multiplayer.SimulationAgreement.ReportFault("The agreed AI Engage wall fallback could not start.");
+                        APIShared.Multiplayer.SimulationAgreement.ReportFault(BugfixesAndQoLPlugin.PluginGuid,
+                            EngageWallAgreementFeature, "world-activation-failed", "The agreed AI Engage wall fallback could not start.");
                     wall.SetEnabled(engageWallWorldAllowed && settings.EnableMod && settings.EnableAiEngageTargetFix);
                 }, () =>
                 {

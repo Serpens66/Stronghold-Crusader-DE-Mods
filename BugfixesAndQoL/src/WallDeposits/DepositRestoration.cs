@@ -249,7 +249,8 @@ namespace BugfixesAndQoL.WallDeposits
                 var context = notification.Context;
                 // Editor creation can skip raw archive restoration.
                 if (!Activate(context) && context.Mode.IsRealMultiplayer && agreed)
-                    SimulationAgreement.ReportFault("Wall deposit restoration could not activate in the agreed world.");
+                    SimulationAgreement.ReportFault(Owner, Feature, "world-activation-failed",
+                        "Wall deposit restoration could not activate in the agreed world.");
             }
         }
 

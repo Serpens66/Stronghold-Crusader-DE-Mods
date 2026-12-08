@@ -21,6 +21,8 @@
     <Compile Include="../../APIShared/src/Localization/TextCatalog.cs" Link="Localization/TextCatalog.cs" />
     <Compile Include="../../APIShared/src/Localization/UiText.cs" Link="Localization/UiText.cs" />
     <EmbeddedResource Include="../../APIShared/Locales/en-US.txt"><LogicalName>APIShared.Locales.en-US.txt</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="../Locales/en-US.txt"><LogicalName>ExtraFeatures.Locales.en-US.txt</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="../Locales/de-DE.txt"><LogicalName>ExtraFeatures.Locales.de-DE.txt</LogicalName></EmbeddedResource>
     <Compile Include="..\..\APIShared\src\Missions\MissionLifecycleContracts.cs" />
     <Compile Include="..\..\APIShared\src\Missions\MissionLifecycleState.cs" />
     <Reference Include="R3">

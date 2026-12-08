@@ -122,7 +122,8 @@ namespace BugfixesAndQoL.AreaDemolition
                     bool multiplayer = note.Context.Mode.IsRealMultiplayer;
                     bool ready = check();
                     if (multiplayer && Volatile.Read(ref agreed) && !ready)
-                        SimulationAgreement.ReportFault("The agreed occupied-wall demolition hooks changed during map start.");
+                        SimulationAgreement.ReportFault(BugfixesAndQoLPlugin.PluginGuid, Feature, "start-hook-integrity-lost",
+                            "The agreed occupied-wall demolition hooks changed during map start.");
                     Publish(ready && settings.EnableMod && settings.EnableOccupiedWallDemolition &&
                         (!multiplayer || Volatile.Read(ref agreed)));
                 });

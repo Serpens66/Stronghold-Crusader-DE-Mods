@@ -548,7 +548,9 @@ namespace BugfixesAndQoL.AI.Market
                 ClearPrivateLedger();
                 RecordFailure(failure);
             }
-            if (wasActive) APIShared.Multiplayer.SimulationAgreement.ReportFault("AI market pending correction failed: " + failure.Message);
+            if (wasActive)
+                APIShared.Multiplayer.SimulationAgreement.ReportFault(Owner, AgreementFeature, "pending-demand-correction-failed",
+                    "AI market pending correction failed: " + failure.Message, failure);
         }
         private static void RecordFailure(Exception failure)
         {

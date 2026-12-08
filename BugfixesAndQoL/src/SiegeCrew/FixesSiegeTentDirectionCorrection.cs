@@ -20,13 +20,14 @@ namespace BugfixesAndQoL.SiegeCrew
     internal static class FixesSiegeTentDirectionCorrection
     {
         private const string HookId = "BugfixesAndQoL.FixesSiegeTentDirection";
+        private const string AgreementFeature = "fixes-siege-tent-direction-v1";
         private const string FixesSha256 = "56C006DC4FDBBACE99C1082DD745141FC0E7D29DECDFE7E3B152E8E519671DA4";
         private static readonly Guid FixesModuleId = new Guid("335354dd-f147-4b9c-947f-477ec936e480");
         private static SafeIlHook hook;
         private static bool agreed, active, activeMultiplayer;
 
         internal static void RegisterAgreement() =>
-            SimulationAgreement.Register(BugfixesAndQoLPlugin.PluginGuid, "fixes-siege-tent-direction-v1", false,
+            SimulationAgreement.Register(BugfixesAndQoLPlugin.PluginGuid, AgreementFeature, false,
                 () => Volatile.Read(ref hook)?.IsApplied == true, enable => Volatile.Write(ref agreed, enable));
 
         internal static void SetMission(MissionContext mission, bool configured)
@@ -37,7 +38,9 @@ namespace BugfixesAndQoL.SiegeCrew
             Volatile.Write(ref activeMultiplayer, enabled && multiplayer);
             if (enabled && Volatile.Read(ref hook)?.IsApplied != true)
             {
-                if (multiplayer) SimulationAgreement.ReportFault("The agreed Fixes siege-tent direction correction changed at mission start.");
+                if (multiplayer)
+                    SimulationAgreement.ReportFault(BugfixesAndQoLPlugin.PluginGuid, AgreementFeature, "start-hook-integrity-lost",
+                        "The agreed Fixes siege-tent direction correction changed at mission start.");
                 enabled = false;
             }
             Volatile.Write(ref active, enabled);
@@ -65,7 +68,8 @@ namespace BugfixesAndQoL.SiegeCrew
                     if (result.IsApplied) return;
                     Volatile.Write(ref active, false);
                     if (Volatile.Read(ref activeMultiplayer))
-                        SimulationAgreement.ReportFault("The agreed Fixes siege-tent direction correction was lost.");
+                        SimulationAgreement.ReportFault(BugfixesAndQoLPlugin.PluginGuid, AgreementFeature, "hook-integrity-lost",
+                            "The agreed Fixes siege-tent direction correction was lost.");
                 };
                 Shared.DebugLogHelper.LogInfo(log, "Fixes 1.31.1 siege-tent direction correction installed.");
             }

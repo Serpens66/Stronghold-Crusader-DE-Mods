@@ -21,6 +21,7 @@ namespace BugfixesAndQoL.ProjectileTrails
     internal static class ProjectileTrailRuntime
     {
         private const string Owner = BugfixesAndQoLPlugin.PluginGuid;
+        private const string AgreementFeature = "standard-projectile-trails";
         private const int WideProjectileLimit = TrailBuffer.WideProjectileLimit;
         private const int ProjectileLayerDelay = 1;
         private const float NativeHeightScale = 32f;
@@ -60,7 +61,7 @@ namespace BugfixesAndQoL.ProjectileTrails
             log = logger;
             settings = model;
             api = ApiShared.ForMod(Owner);
-            SimulationAgreement.Register(Owner, "standard-projectile-trails", required: false,
+            SimulationAgreement.Register(Owner, AgreementFeature, required: false,
                 CanReplaceNative, ApplyMultiplayerReplacement);
         }
 
@@ -167,7 +168,8 @@ namespace BugfixesAndQoL.ProjectileTrails
             if (!native.IsIntact)
             {
                 if (multiplayerReplacement)
-                    SimulationAgreement.ReportFault("Projectile afterimage hook lost its agreed native entry.");
+                    SimulationAgreement.ReportFault(Owner, AgreementFeature, "hook-integrity-lost",
+                        "Projectile afterimage hook lost its agreed native entry.");
                 else
                     native.SuppressNativeAfterimages(false);
                 FailPresentation("Afterimage observer was overwritten.");

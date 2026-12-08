@@ -188,7 +188,8 @@ namespace BugfixesAndQoL.Crenels
             bool intact = graphics.Intact;
             active = allowed && requested && intact && (!context.Mode.IsRealMultiplayer || agreed);
             if (allowed && requested && !intact && context.Mode.IsRealMultiplayer && agreed)
-                SimulationAgreement.ReportFault("Crenel checkerboard hook is no longer intact in the agreed world.");
+                SimulationAgreement.ReportFault(Owner, Feature, "hook-integrity-lost",
+                    "Crenel checkerboard hook is no longer intact in the agreed world.");
             if (!active) graphics.Clear();
         }
 

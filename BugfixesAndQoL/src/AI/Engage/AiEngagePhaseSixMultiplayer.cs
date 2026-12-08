@@ -16,11 +16,12 @@ namespace BugfixesAndQoL
         private bool multiplayerWorld, localHost, resyncReady, publicationReady;
         private int admissionHost, discardThroughTick, generation, pendingPublications;
         private const int PublicationRetryTicks = 20;
+        private const string AgreementFeature = "engage-buildings-v1";
         private readonly (AiEngageFailedTargetPacket Packet, int RetryAt)[] deferredReports =
             new (AiEngageFailedTargetPacket, int)[PlayerLimit + 1];
 
         internal static void RegisterAgreement() =>
-            SimulationAgreement.Register(BugfixesAndQoLPlugin.PluginGuid, "engage-buildings-v1", false,
+            SimulationAgreement.Register(BugfixesAndQoLPlugin.PluginGuid, AgreementFeature, false,
                 () => Volatile.Read(ref participant)?.ReadyForMultiplayer == true, enabled => agreement = enabled);
 
         private bool ReadyForMultiplayer =>
@@ -191,7 +192,9 @@ namespace BugfixesAndQoL
             try { ReceiveFailure(message); }
             catch (Exception error)
             {
-                SimulationAgreement.ReportFault("An agreed AI Engage failure report could not be applied: " + error.Message);
+                SimulationAgreement.ReportFault(BugfixesAndQoLPlugin.PluginGuid, AgreementFeature, "target-failure-report-rejected",
+                    $"An agreed AI Engage failure report could not be applied (senderSlot={message?.SenderPlayerId}, " +
+                    $"command={message?.CommandId}, scheduledTick={message?.ScheduledTick}): {error.Message}", error);
             }
         }
 

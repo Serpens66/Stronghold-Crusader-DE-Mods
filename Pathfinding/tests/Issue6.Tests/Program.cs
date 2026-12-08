@@ -37,6 +37,9 @@ string[] names = { "HandleMoveChore", "HandleTargetOrderChore", "ShouldMarkOutgo
     "DefersMoveOrder", "IsSinglePlayerShiftMove", "IsNativeMoveInProgress" };
 string members = string.Join("\n", queueTree.DescendantNodes().OfType<MethodDeclarationSyntax>()
     .Where(m => names.Contains(m.Identifier.Text)).Select(m => m.ToFullString()));
+members += queueTree.DescendantNodes().OfType<FieldDeclarationSyntax>()
+    .SingleOrDefault(field => field.Declaration.Variables.Any(variable => variable.Identifier.Text == "AdmissionId"))?.ToFullString()
+    ?? "const string AdmissionId = null;";
 string queueDoubles = """
 using System; using System.Collections.Generic; using System.Runtime.InteropServices;
 using SHCDESE.Interop.Enums;
@@ -58,10 +61,17 @@ namespace SHCDESE.EventAPI.Tribes {
 }
 namespace Shared { internal static class MissionEvents { internal static bool ClockAvailable=true; internal static bool TryGetCurrentMapTick(out int tick){tick=0;return ClockAvailable;} } public static class CrashBreadcrumbDiagnostics { public static void Record(string m,int outcome=0){} }
  public static class DebugLogHelper { public static bool DiagnosticsEnabled => true;  public static void LogErrorLimited(object l,string p,string m){} } }
+namespace Pathfinding { static class PathfindingPlugin {internal const string PluginGuid="Pathfinding_Serp";} }
 namespace Pathfinding.UnitCommands {
  static class UnitCommandPathAPI { public static bool FormationDispatchActive; }
  static class FormationMoveSupport { public static string Source; }
- static class SimulationAgreement {public static int Faults;public static void ReportFault(string reason)=>Faults++;}
+ static class SimulationAgreement {
+  public static int Faults;
+  public static (string Owner, string Feature, string Cause, long? Tick) LastFault;
+  public static void ReportFault(string ownerGuid,string featureId,string causeCode,string message,Exception error=null,long? tick=null) {
+   Faults++; LastFault=(ownerGuid,featureId,causeCode,tick);
+  }
+ }
  enum QueueCommandKind { Move }
  class QueueCommand { public QueueCommand(QueueCommandKind k,int x,int y,int mode){} }
  class RuntimeExpectedMove { public int TribeId;public RuntimeExpectedMove(int t,QueueCommand c,int expires){TribeId=t;} }
@@ -119,6 +129,12 @@ namespace Pathfinding.UnitCommands {
    loading.originalSharedAppend=(m,t,x,y,i,mode)=>loading.AppendCalls++;
    loading.AppendMovementWaypointCore((IntPtr)123,7,14,24,4,(short)TribePatrolMode.PatrolOnce);
    Check(loading.AppendCalls==1&&loading.queued.Count==0,"Unavailable clock preserves one original waypoint call");
+   loading.Multiplayer=true;
+   loading.AppendMovementWaypointCore((IntPtr)123,7,14,24,4,(short)TribePatrolMode.PatrolOnce);
+   Check(loading.AppendCalls==1&&loading.queued.Count==0&&SimulationAgreement.Faults==1,
+     "An admitted multiplayer waypoint with no clock reports the fault before calling Vanilla or enqueuing");
+   Check(SimulationAgreement.LastFault==(PathfindingPlugin.PluginGuid,AdmissionId,"waypoint-tick-unavailable",null),
+     "The waypoint clock failure identifies Pathfinding and the Shift feature without fabricating a current tick");
    Shared.MissionEvents.ClockAvailable=true;
    var marker=new QueueFixture{Multiplayer=true};IntPtr mem=Marshal.AllocHGlobal(24);
    try {

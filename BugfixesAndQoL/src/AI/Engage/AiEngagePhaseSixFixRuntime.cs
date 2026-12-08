@@ -88,7 +88,8 @@ namespace BugfixesAndQoL
                 fault = multiplayerWorld && agreement && !worldReady;
             }
             if (fault)
-                APIShared.Multiplayer.SimulationAgreement.ReportFault("The agreed AI Engage target fix could not start.");
+                APIShared.Multiplayer.SimulationAgreement.ReportFault(BugfixesAndQoLPlugin.PluginGuid,
+                    AgreementFeature, "world-activation-failed", "The agreed AI Engage target fix could not start.");
         }
 
         private static bool SupportsMode(GameModeSnapshot mode) =>
@@ -140,10 +141,12 @@ namespace BugfixesAndQoL
         private GroupState Prepare(int tribeId, int leader, uint* scope, out int sequence, out int sender, out int tick)
         {
             sequence = sender = tick = 0;
+            bool hasTick = false;
             try
             {
-                if (leader <= 0 || !TryReadSelectionTick(out tick) ||
-                    !TryReadGroup(tribeId, out var key, out var cached)) return null;
+                if (leader <= 0) return null;
+                hasTick = TryReadSelectionTick(out tick);
+                if (!hasTick || !TryReadGroup(tribeId, out var key, out var cached)) return null;
                 var state = groups[key.Owner];
                 if (state == null || !state.Key.Equals(key))
                     groups[key.Owner] = state = new GroupState(key);
@@ -162,7 +165,9 @@ namespace BugfixesAndQoL
             {
                 native.Scope = IntPtr.Zero;
                 if (multiplayerWorld && agreement && worldReady)
-                    APIShared.Multiplayer.SimulationAgreement.ReportFault("An agreed AI Engage selection could not be prepared: " + error.Message);
+                    APIShared.Multiplayer.SimulationAgreement.ReportFault(BugfixesAndQoLPlugin.PluginGuid, AgreementFeature,
+                        "target-selection-preparation-failed", "An agreed AI Engage selection could not be prepared: " + error.Message,
+                        error, hasTick ? (long?)tick : null);
                 else Report(error);
                 return null;
             }

@@ -71,7 +71,8 @@ namespace BugfixesAndQoL.AreaConstruction
                         (stockpile != StorageEmptyLimitPolicy.Vanilla || granaryArmoury != StorageEmptyLimitPolicy.Vanilla);
                     bool ready = patch.CheckIntegrity();
                     if (requested && multiplayer && shared && !ready)
-                        SimulationAgreement.ReportFault("The agreed storage placement limit patch changed during map start.");
+                        SimulationAgreement.ReportFault(BugfixesAndQoLPlugin.PluginGuid, StorageEmptyLimitPatch.Feature,
+                            "start-patch-integrity-lost", "The agreed storage placement limit patch changed during map start.");
                     if (requested && ready && (!multiplayer || shared))
                         patch.SetLimits(stockpile, granaryArmoury);
                     else

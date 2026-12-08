@@ -12,6 +12,7 @@ namespace BugfixesAndQoL.AI.Market
 {
     internal static unsafe partial class MarketPendingDemandFix
     {
+        private const string AgreementFeature = "pending-demand-v1";
         private static AiMarketRegistration marketRegistration;
         private static VersionedSaveDataHandle saveHandle;
         private static MissionContext attempt;
@@ -54,7 +55,7 @@ namespace BugfixesAndQoL.AI.Market
             // is unavailable. Every peer then agrees to leave this fix inactive.
             try
             {
-                SimulationAgreement.Register(Owner, "pending-demand-v1", false, () => MultiplayerReady, SetAgreement);
+                SimulationAgreement.Register(Owner, AgreementFeature, false, () => MultiplayerReady, SetAgreement);
                 agreementRegistered = true;
             }
             catch (Exception failure) { Shared.DebugLogHelper.LogError(log, "AI_MARKET_MP_UNAVAILABLE: " + failure); }
@@ -231,17 +232,22 @@ namespace BugfixesAndQoL.AI.Market
             try
             {
                 bool accepted = RestoreLedgerCore(context);
-                if (!accepted) ReportRestoreFault("AI market ledger cannot validate the restored native world.");
+                if (!accepted)
+                    ReportRestoreFault("ledger-restore-validation-failed", "AI market ledger cannot validate the restored native world.");
                 return accepted;
             }
             catch (Exception failure)
             {
-                ReportRestoreFault("AI market ledger restore failed: " + failure.Message);
+                ReportRestoreFault("ledger-restore-exception", "AI market ledger restore failed: " + failure.Message, failure);
                 throw; // The shared restore owner catches this and rejects initialization once.
             }
         }
-        private static void ReportRestoreFault(string message)
-        { bool active; lock (gate) active = AdmittedForCurrentWorld; if (active) SimulationAgreement.ReportFault(message); }
+        private static void ReportRestoreFault(string causeCode, string message, Exception error = null)
+        {
+            bool active;
+            lock (gate) active = AdmittedForCurrentWorld;
+            if (active) SimulationAgreement.ReportFault(Owner, AgreementFeature, causeCode, message, error);
+        }
         private static bool RestoreLedgerCore(NativeWorldRestoreContext context)
         {
             lock (gate)
