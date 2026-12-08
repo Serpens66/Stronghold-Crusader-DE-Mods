@@ -14,6 +14,7 @@ namespace DesyncTest
         [ThreadStatic] private static NativeCapture dispatchOwner;
         [ThreadStatic] private static CaptureEvent dispatchContext;
         [ThreadStatic] private static bool dispatchContextValid;
+        [ThreadStatic] private static int wallChoreTile;
         private int lastSample=-1,lastCheckpoint=-1;
         private int lastCheckpointMode=-1,lastCheckpointCommand=-1;
         private int lastWorkerTick=-1, workerHighWater;
@@ -89,7 +90,7 @@ namespace DesyncTest
         }
         internal void ResetSession()
         {
-            lastSample=-1;lastCheckpoint=-1;lastCheckpointMode=-1;lastCheckpointCommand=-1;
+            lastSample=-1;lastCheckpoint=-1;lastCheckpointMode=-1;lastCheckpointCommand=-1;lastFocusTick=-1;
             lastWorkerTick=-1;workerHighWater=0;
             terrainTick=-1;terrainPass=0;
             commandTick=-1;commandsThisTick=0;
@@ -131,10 +132,14 @@ namespace DesyncTest
             CaptureEvent e=default;bool valid=false;
             if(Active)try {e=Context(RecordKind.Dispatch);valid=true;Recorder.Record(e,IntPtr.Zero,0);}catch{Interlocked.Increment(ref Recorder.CallbackFailures);}
             var previousOwner=dispatchOwner;var previousContext=dispatchContext;bool previousValid=dispatchContextValid;
+            int previousWallTile=wallChoreTile;
             dispatchOwner=this;dispatchContext=e;dispatchContextValid=valid;
+            wallChoreTile=-1;
             bool commandObserved=false;
+            bool focusedCommand=valid&&TraceCommand(e);
             try
             {
+              if(focusedCommand)try {CaptureRandom(e,1);}catch{Interlocked.Increment(ref Recorder.CallbackFailures);}
               if(valid&&e.Phase==0&&e.Opcode==106)
               {
                   try{commandObserved=BeginCommand(e);}
@@ -144,6 +149,8 @@ namespace DesyncTest
               if(Active&&valid)try
               {
                 if(commandObserved)EndCommand(e);
+                if(focusedCommand)CaptureRandom(e,2);
+                if(wallChoreTile>=0) NotifyWallChore(e,wallChoreTile,true);
                 e.Stage=1;Recorder.Record(e,IntPtr.Zero,0);
                 if(e.Phase==0&&e.Opcode==56)CaptureUnit(*(int*)(M+0x14D00C),4,RecordKind.Unit,e.Phase);
                 if(e.Phase==0&&e.Opcode==101)Recorder.Record(Context(RecordKind.CategoryFlags),(IntPtr)(M+0x14D34C),14);
@@ -153,6 +160,7 @@ namespace DesyncTest
             {
                 if(commandObserved)Volatile.Write(ref commandBusy,0);
                 dispatchOwner=previousOwner;dispatchContext=previousContext;dispatchContextValid=previousValid;
+                wallChoreTile=previousWallTile;
             }
         }
         internal void Arrival(int player,IntPtr data,int length)
@@ -177,14 +185,35 @@ namespace DesyncTest
             int limit=scheduled==0?180000:0x4EC;
             if(offset<0||offset>limit-length||(scheduled!=0&&(slot<0||slot>=500))){Interlocked.Increment(ref Recorder.CallbackFailures);return;}
             byte* wire=scheduled==0?M+0x84CD8+offset:M+0xB0C09+slot*0x500+offset;
+            e.Stage=offset; // For Field records Stage stores wire offset, not an incident number.
+            // Handler 41 unpacks the target DWORD before its first gameplay write.
+            if(dispatchOwner==this&&dispatchContextValid&&e.Phase==0&&e.Opcode==41&&unpack==1&&scheduled==1)
+            {
+                if(offset==0&&length==sizeof(int)&&wallChoreTile<0&&WallChoreObservation.Current!=null)
+                {
+                    int tile=*(int*)wire;
+                    if((uint)tile<320800)
+                    {
+                        wallChoreTile=tile;
+                        NotifyWallChore(e,tile,false);
+                    }
+                }
+                Recorder.Record(e,(IntPtr)wire,length);
+                return;
+            }
             if(e.Phase==0&&e.Opcode==56&&unpack==1&&offset==0&&length==4)
                 CaptureUnit(*(int*)wire,0,RecordKind.Unit,e.Phase);
             // Capture actual wire fields during execution/packing, never mode-2 measurement.
             if(e.Phase==2)return;
             e.Unit=e.Opcode==56?*(int*)(M+0x14D00C):0;
-            e.Stage=offset; // For Field records Stage stores wire offset, not an incident number.
-            if(Recorder.IsDeep||*(int*)(M+0xDAC)!=0||(e.Phase==0&&e.Opcode==106&&unpack==1))
+            if(Recorder.IsDeep||*(int*)(M+0xDAC)!=0||(e.Phase==0&&e.Opcode==106&&unpack==1)||
+                (TraceCommand(e)&&unpack==1&&scheduled==1))
                 Recorder.Record(e,unpack==1?(IntPtr)wire:field,length);
+        }
+        private void NotifyWallChore(CaptureEvent e,int tile,bool after)
+        {
+            try { WallChoreObservation.Current?.Invoke(e.Tick,e.Player,e.Command,e.Planned,tile,after); }
+            catch { Interlocked.Increment(ref Recorder.CallbackFailures); }
         }
         internal void Checksum(bool ran,int mode)
         {
@@ -245,7 +274,9 @@ namespace DesyncTest
         internal void Sample()
         {
             if(workerMarks!=null && Active)SampleWorkers(Tick);
-            if(!Active||!Recorder.IsDeep||!UnitContract||Tick==lastSample||Tick%Recorder.Options.Interval!=0)return;
+            if(!Active||!UnitContract)return;
+            SampleFocusedUnits();
+            if(!Recorder.IsDeep||Tick==lastSample||Tick%Recorder.Options.Interval!=0)return;
             lastSample=Tick;
             byte* hash=stackalloc byte[12];
             for(int id=1;id<10000;id++)

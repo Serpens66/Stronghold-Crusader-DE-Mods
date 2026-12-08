@@ -653,6 +653,15 @@ Neue Schritte für Paarläufe: `Lobby.GameSpeed <10..80>` (Startgeschwindigkeit;
 
 Steam gibt private Lobbys über den Freundesstatus nicht preis, daher der Weg über die Datei. Beide Rechner treffen sich ohne eigenes Netzwerk über den Tickzähler seit Missionsbeginn, der ist auf allen Peers gleich. Ob es echter Multiplayer ist, im Modus der Mission prüfen: `realMultiplayer=True` und mindestens zwei `realNetworkGameMembers`. Ein Client muss mitspielen; ein solo gestartetes MP-Spiel beweist keine Synchronisation.
 
+#### Bestehenden Koop-Trail-Spielstand auf zwei PCs laden
+
+1. Die zusammengehörenden Host- und Client-Kopien unter demselben Dateinamen in den jeweiligen `Saves`-Ordnern bereitstellen. Jede Kopie gegen ihren eigenen erwarteten Hash prüfen. Die beiden Dateien können verschiedene Hashes haben und trotzdem denselben Multiplayer-Spielstand bilden.
+2. Der Host öffnet mit `Mp.Host coop-trail` den Menüpfad `Coops` → `Coop` und veröffentlicht die ID der privaten Lobby. Der Client tritt mit `Mp.Join` über die Join-Datei bei. Erst nach dem Beitritt verwendet der Host **Laden** aus der Koop-Trail-Ansicht. Beim Laden aus der Einladungsansicht vor dem Beitritt kann Vanilla den Einzelspieler-Ladepfad wählen.
+3. Beide Seiten melden sich mit `Mp.Ready` bereit. Der Host wartet mit `Mp.Ready after-peers` auf die Bereitmeldung des Clients. Die erste Meldung kann während des Abgleichs der Produktionsregeln oder des Koop-Pakets blockiert werden. Der Schritt wiederholt den Klick und verlangt den tatsächlichen Ready-Zustand. `allowErrors: true` für diesen Schritt lässt die vorübergehende Blockademeldung zu.
+4. Der Host verwendet z. B. `Mp.LoadSave 6.0 saved-settings`. Der Schritt öffnet das Koop-Ladefenster und wählt den Namen aus der von Vanilla geprüften Dateiliste. `SavedOnly` erzwingt die gespeicherten Modsettings und sperrt den Umschalter. Bei `Selectable` wählt der Schritt die gespeicherten Einstellungen über den Umschalter. Der Client wartet mit `Mp.Follow mission` auf den Start. Auf beiden Seiten den geladenen Koop-Trail, genau zwei echte Netzwerkspieler und denselben gespeicherten Starttick bestätigen.
+
+Am 8. Dezember 2026 mit `6.0.msv` und den gespeicherten Einstellungen auf Host und `LENOVO_SERP` bestätigt. Der Host meldete `MP_LOAD fileName=6.0 settings=saved requester=true choice=SavedOnly`. Beide Seiten meldeten Starttick `212864`. [Host-Log](.work/a/wall-repro/002/host/LogOutput.log) · [Client-Log](.work/a/wall-repro/002/client/LogOutput.log)
+
 #### Erkenntnisse aus dem kombinierten Lauf vom 23. November 2026
 
 - Trenne Voraussetzungen der Partie von Voraussetzungen einzelner Prüffälle. Einheiten-Resync und ESC-Neustart brauchen keine bestimmte Burgposition, keinen Graben und keinen teilbelieferten Kaufauftrag. Ein Fehler bei der Vorbereitung einer Probe soll nur davon abhängige Schritte blockieren. Fehlt ein erwarteter Zustand, bleibt diese Probe offen.

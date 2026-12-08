@@ -14,6 +14,8 @@ namespace DesyncTest
         internal long SessionBytes=4L*1024*1024*1024;
         internal long EffectiveSessionBytes => Math.Min(SessionBytes,(Mode==CaptureMode.Deep?512L:256L)*1024*1024);
         internal int[] Focus=new int[0];
+        internal int[] LightFocus=Array.Empty<int>();
+        internal int LightFocusInterval=1;
         internal int WorkerPlayer;
         internal void Validate()
         {
@@ -23,8 +25,13 @@ namespace DesyncTest
             if(WorkerPlayer<-1||WorkerPlayer>8)throw new ArgumentException("Worker player must be -1 (all), 0 (off), or 1..8.");
             var unique=new HashSet<int>();
             foreach(int id in Focus)if(id<1||id>9999||!unique.Add(id))throw new ArgumentException("FocusUnitIds must contain unique native IDs 1..9999.");
+            unique.Clear();
+            if(LightFocus==null||LightFocus.Length>16||LightFocusInterval<1)
+                throw new ArgumentException("LightTrace accepts up to 16 slots and a positive interval.");
+            foreach(int id in LightFocus)if(id<1||id>9999||!unique.Add(id))
+                throw new ArgumentException("LightTrace.FocusUnitIds must contain unique native IDs 1..9999.");
         }
-        internal object Diagnostic() => new { Mode=Mode.ToString(), LightMiB, DeepMiB, QueueMiB, IncidentMiB,DeepSeconds,Interval,SessionBytes,Focus,WorkerPlayer };
+        internal object Diagnostic() => new { Mode=Mode.ToString(), LightMiB, DeepMiB, QueueMiB, IncidentMiB,DeepSeconds,Interval,SessionBytes,Focus,WorkerPlayer,LightFocus,LightFocusInterval };
     }
 
     internal sealed class CaptureSession

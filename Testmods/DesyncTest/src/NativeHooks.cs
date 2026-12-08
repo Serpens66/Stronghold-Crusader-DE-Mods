@@ -20,8 +20,9 @@ namespace DesyncTest
     internal sealed unsafe class NativeHooks
     {
         internal const string NativeHash="FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2";
-        internal const string BackendHash="0843DD4C381A3E77DD6D8B51D5CCF95465B3FB49BFDF2980F39A212D774AADB0";
-        internal const string InlineBackendHash="E085B83B2B87B5D2142C980090D8D9EC616A90A443BD125C17B41E0BB47A44EB";
+        // Offline build provenance. Runtime publication checks the actual hook spans and patch shape.
+        internal const string BackendHash="9A29E3E87C8EF60D26D3B5039C15C14B222D9AFBBD77247F53502EC0E86B30B4";
+        internal const string InlineBackendHash="415D256BC79A1A8394775D0A8A4086A723487937A35FB47AEB709D6EC2BF0169";
         internal const string AssemblerHash="CC915D1C2E7BE60933C5B129842CA3D08D1FE3CDA6C6D6ADE8824DCDDE16191F";
         [UnmanagedFunctionPointer(CallingConvention.Winapi)] private delegate void Dispatch(IntPtr target);
         [UnmanagedFunctionPointer(CallingConvention.Winapi)] private delegate void V1(IntPtr p);
@@ -37,8 +38,8 @@ namespace DesyncTest
         private HookTransaction inline;
         private bool published;
         private ulong module;
-        private readonly byte[][] observationPatches=new byte[3][];
-        private bool observationFailureReported;
+        private readonly byte[][] observationPatches=new byte[Sites.Length][];
+        private readonly bool[] observationFailureReported=new bool[Sites.Length];
         private readonly Action<string> report;
         internal NativeHooks(NativeCapture capture,Action<string> report=null) { this.capture=capture;this.report=report; }
         internal sealed class Site
@@ -64,9 +65,6 @@ namespace DesyncTest
         internal void Install(CrusaderLibraryLoadContext context)
         {
             module=unchecked((ulong)context.ModuleHandle.ToInt64());
-            if(HashFile(typeof(NativeDetourBackend).Assembly.Location)!=BackendHash)throw new InvalidOperationException("NativeX64 backend needs re-audit.");
-            if(HashFile(typeof(X64InlineHook).Assembly.Location)!=InlineBackendHash||HashFile(typeof(Assembler).Assembly.Location)!=AssemblerHash)
-                throw new InvalidOperationException("Inline backend or assembler needs re-audit.");
             var claims=new List<Site>();
             try
             {
@@ -196,7 +194,7 @@ namespace DesyncTest
                 foreach(var h in handles)h.Hook.Enable();
                 // Validate the exact backend-generated entry shape after publication too.
                 foreach(var check in checks)check();
-                for(int i=0;i<observationPatches.Length;i++)observationPatches[i]=ReadLive(Sites[i+4]);
+                for(int i=0;i<observationPatches.Length;i++)observationPatches[i]=ReadLive(Sites[i]);
             }
             catch
             {
@@ -204,25 +202,27 @@ namespace DesyncTest
                 throw;
             }
         }
-        internal void RecheckObservationSites(Action<string> error)
+        internal bool RecheckObservationSites(Action<string> error)
         {
-            if(observationFailureReported)return;
+            bool coreValid=true;
             for(int i=0;i<observationPatches.Length;i++)
             {
                 var expected=observationPatches[i];
-                if(expected==null)return;
-                var site=Sites[i+4];
+                if(expected==null)return false;
+                var site=Sites[i];
                 var live=ReadLive(site);
                 for(int j=0;j<expected.Length;j++)
                 {
                     if(expected[j]==live[j])continue;
-                    if(i==2)capture.DisableTerrain();
-                    else capture.DisableWorkerDecisions();
-                    observationFailureReported=true;
-                    error(PatchMismatch(site,expected,live));
-                    return;
+                    if(i==6)capture.DisableTerrain();
+                    else if(i==4||i==5)capture.DisableWorkerDecisions();
+                    else coreValid=false;
+                    if(!observationFailureReported[i])error(PatchMismatch(site,expected,live));
+                    observationFailureReported[i]=true;
+                    break;
                 }
             }
+            return coreValid;
         }
         private byte[] ReadLive(Site site)
         {

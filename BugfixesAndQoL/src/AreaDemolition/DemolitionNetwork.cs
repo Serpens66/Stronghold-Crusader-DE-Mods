@@ -345,7 +345,7 @@ namespace BugfixesAndQoL.AreaDemolition
                 ledger.Complete(key,packet.Operation,packet.Batch,packet.Digest,"");
             }
             // Sole MP mutation entry. It is already inside the authenticated native simulation scope.
-            var results=native.Apply(message.SenderPlayerId,targets);
+            var results=native.Apply(message.SenderPlayerId,targets,synchronized:true);
             string resultDigest=DemolitionPolicy.ResultDigest(results);
             bool nativeFailed=ProtocolPolicy.HasNativeFailure(results);
             lock(sync)

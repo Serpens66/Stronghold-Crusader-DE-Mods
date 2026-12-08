@@ -1,8 +1,8 @@
 # DesyncTest: nativer Vertrag
 
-Referenz vom 30.10.2026: CrusaderDE.dll SHA-256 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`. Installiertes NativeX64-Backend SHA-256 `0843DD4C381A3E77DD6D8B51D5CCF95465B3FB49BFDF2980F39A212D774AADB0`.
+Referenz für CrusaderDE.dll ist SHA-256 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`. Die Backend- und Assembler-Hashes in `NativeHooks` sind Offline-Buildnachweise für den geprüften Script Extender 2.15.0.
 
-Der Inline-/Assemblervertrag ist ebenfalls hashgebunden: `RedBird.X64.dll` SHA-256 `E085B83B2B87B5D2142C980090D8D9EC616A90A443BD125C17B41E0BB47A44EB`, `Iced.dll` SHA-256 `CC915D1C2E7BE60933C5B129842CA3D08D1FE3CDA6C6D6ADE8824DCDDE16191F`. Ein Update dieser Komponenten verlangt erneute Generator-/ABI-Prüfung, bevor die Laufzeit freigegeben wird.
+Im Spiel gelten die geprüften Hook-Spannen, Relokationen und Patchformen. Bei Missionsstart werden die publizierten Spannen gegen die Livebytes abgeglichen. Der Mitschnitt nennt die tatsächlich geladenen Backend- und Assembler-Hashes.
 
 ## Codeziele
 
@@ -23,6 +23,26 @@ Die exakten Bytes, Längen und Namen stehen in `NativeHooks.Sites`; `tools/Audit
 | `0x2400F` | 17 | Remote-Measure-Dispatch über `[R14+RAX*8]` |
 | `0x24084` | 15 | Remote-Immediate-Dispatch; nachfolgender Cleanup-Call wird erhalten/relokiert |
 | `0x1BFAD` | 18 | Forced-Run-Logger-Call, fünf ABI-Argumente inklusive Stackargument; Originalziel `0x1A4A50` (`RET 0`) wird genau einmal aufgerufen |
+
+Für Chore 41 liest die Feldprobe in Phase 0 das Ziel-DWORD aus dem geplanten
+Puffer beim Entpacken an Offset 0. Das folgende Byte enthält die
+Rückerstattung beziehungsweise den Graben-Sentinel. Beide Felder landen
+auch in Light im Ring. Der registrierte Mauerbeobachter erhält den Zielwert
+vor dem ersten Weltzugriff des Handlers und nach Rückkehr desselben
+Dispatchs. Die Zuordnung bleibt bei verschachtelten Dispatchs threadlokal.
+
+Mit konfiguriertem `LightTrace` erfasst der Rückkehrpunkt des Schedulers
+die ausgewählten Unit-Slots und den Zustand des Simulationszufalls.
+`0x7530` schreibt das Simulationswort bei `0x856A6D0+2` und schaltet den
+Tabellencursor bei `+0x9C48` weiter. Das separate Wort bei `+0` gilt nicht
+als gemeinsamer Spielzustand. Die Dispatch-Probe liest vor und nach
+Chore 25, 28, 41 und 106 dieselben zwei Werte und liest die dabei
+tatsächlich entpackten Felder. Für die beobachteten Einheiten erfasst sie
+Lebenspunkte, Befehl und Bewegungsfortschritt einschließlich des benutzten
+Pfadpräfixes sowie PCL-ID aus `0x50EC690`, Logikflags und Höhe auf
+aktueller, nächster und Zielkachel. Der Schlüssel enthält Tick, Slot und
+Global-ID im Datensatz, sodass eine Neubelegung im Vergleich sichtbar wird.
+Die Stichprobe läuft für höchstens 16 gewählte Slots ohne Vollscan.
 
 Einstiegsdetours erzwingen das echte NativeX64-Absolute-Schema mit genau dokumentierter verdrängter Länge; unveränderte Livebytes, Trampolin/Hookentry und Patchform werden geprüft. Inline-Hooks verlangen genau die dokumentierte Spanne. Alle Hooks werden vor Missionsbeginn installiert und behalten Prozesslebensdauer. Moduswechsel verändern nur den logischen Zustand.
 

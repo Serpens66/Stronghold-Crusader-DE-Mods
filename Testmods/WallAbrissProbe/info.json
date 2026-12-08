@@ -1,0 +1,13 @@
+{
+  "GUID": "WallAbrissProbe_Serp",
+  "Name": "Wall Abriss Probe",
+  "Version": "0.1.0",
+  "Description": "Passive wall demolition observations for a paired DesyncTest capture.",
+  "Manifest": 1,
+  "NetworkMode": 0,
+  "Dependencies": [
+    { "GUID": "APIShared_Serp", "MinimumVersion": "0.84.0" },
+    { "GUID": "BugfixesAndQoL_Serp", "MinimumVersion": "1.0.245" },
+    { "GUID": "DesyncTest_Serp" }
+  ]
+}

@@ -33,6 +33,7 @@ namespace UiAcceptance
             Runner.Register("Paired.ExpectMarket", ExpectMarket);
             RegisterMoat();
             RegisterConstruction();
+            RegisterWallResync();
         }
 
         private static IEnumerable<Wait> HostSettings(Step step)

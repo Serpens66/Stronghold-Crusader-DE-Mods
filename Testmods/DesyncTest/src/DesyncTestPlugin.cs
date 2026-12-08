@@ -7,6 +7,9 @@ using System.Threading;
 using BepInEx;
 using BepInEx.Bootstrap;
 using BepInEx.Logging;
+using Iced.Intel;
+using RedBird.Backends.NativeX64;
+using RedBird.X64.Hooks;
 using SHCDESE.API.LowLevel;
 using SHCDESE.Interop;
 
@@ -44,6 +47,9 @@ namespace DesyncTest
                 options.WorkerPlayer=Config.Bind("WorkerTrace","PlayerId",0,"-1 traces all players, 0 disables the trace, 1..8 traces one player. Use the same setting on each peer.").Value;
                 string focus=Config.Bind("Deep","FocusUnitIds","","Comma separated native game IDs; empty means broad hashes without extra focused snapshots.").Value;
                 if(!string.IsNullOrWhiteSpace(focus))options.Focus=Array.ConvertAll(focus.Split(','),v=>int.Parse(v.Trim(),System.Globalization.CultureInfo.InvariantCulture));
+                string lightFocus=Config.Bind("LightTrace","FocusUnitIds","","Up to 16 native unit slots for the focused trace.").Value;
+                if(!string.IsNullOrWhiteSpace(lightFocus))options.LightFocus=Array.ConvertAll(lightFocus.Split(','),v=>int.Parse(v.Trim(),System.Globalization.CultureInfo.InvariantCulture));
+                options.LightFocusInterval=Config.Bind("LightTrace","IntervalTicks",1,"Tick spacing for focused unit samples.").Value;
                 options.Validate();
                 if(main==null)throw new InvalidOperationException("Validated Unity synchronization context is unavailable.");
                 CrusaderLibrary.Instance.LibraryLoaded+=LibraryLoaded;
@@ -75,7 +81,7 @@ namespace DesyncTest
         {
             // Registration may replay an existing mission during initialization, before ready is set.
             if(recorder==null||capture==null)return;
-            hooks.RecheckObservationSites(ReportError);
+            if(!hooks.RecheckObservationSites(ReportError))return;
             capture.ResetSession();
             var plugins=new List<object>();
             var participants=new List<object>();
@@ -89,7 +95,8 @@ namespace DesyncTest
                 plugins.Add(new {guid=pair.Key,version=pair.Value.Metadata.Version.ToString(),sha256=hash});
             }
             recorder.Start(context.SessionId,new {nativeHash=NativeHooks.NativeHash,managedHash=NativeHooks.HashFile(Path.Combine(Paths.ManagedPath,"Assembly-CSharp.dll")),
-                nativeContracts=new {detourBackend=NativeHooks.BackendHash,inlineBackend=NativeHooks.InlineBackendHash,assembler=NativeHooks.AssemblerHash},
+                nativeContracts=new {detourBackend=NativeHooks.HashFile(typeof(NativeDetourBackend).Assembly.Location),
+                    inlineBackend=NativeHooks.HashFile(typeof(X64InlineHook).Assembly.Location),assembler=NativeHooks.HashFile(typeof(Assembler).Assembly.Location)},
                 startKind=context.Kind.ToString(),file=context.SaveFileName,mode=context.Mode.ToDiagnosticString(),replayed=context.IsReplay,plugins,participants,
                 effectiveModSettings="not captured: no optional provider contract in prototype",participantMapping="mode snapshot; native source player IDs on dispatch"});
             ReportInfo("DESYNC_SESSION_STARTED id="+context.SessionId+" mode="+options.Mode+" "+context.Mode.ToDiagnosticString());

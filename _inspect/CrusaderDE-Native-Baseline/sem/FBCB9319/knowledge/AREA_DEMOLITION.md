@@ -118,3 +118,23 @@ separate area-demolition run removed the occupied wall once, issued the
 refund and preserved the unit position and health.
 
 See [the BugfixesAndQoL native contract](../../../../../BugfixesAndQoL/UpdateToNewDLL.md#occupied-wall-demolition).
+
+## Pending single demolition overlaps a synchronized batch
+
+On the same native hash, `0x90C60..0x90C75` sets the wall tile's
+MiscDisplay bit `0x0400` at tile-manager `+0xF05F40` on the issuing peer
+before enqueueing Chore 41. The dug-moat input branch also sets the bit.
+The wall branch of `0x79B90` tests that bit at `0x79F8A` and sets the
+query-blocked result at `0x79F98` before the occupancy check. The dug-moat
+branch has the corresponding pending test. Wall execution clears the same
+bit at `0x63741`. Native Chore 41 refunds before that helper, including
+the recorded overlap where the preceding operation had already cleared the wall.
+
+### Multiplayer capture of 2026-12-08 [mod integration]
+
+In the loaded Coop Trail, the initiating client submitted a single click at
+`(433,504)` immediately before an earlier Chore 106 batch executed at
+tick 213156. MiscDisplay was `0x2810` on the host and `0x2C10` on the
+client. The host removed that wall, while the client's eligibility query
+rejected it. The batch consumed five simulation random values on the host and
+four on the client. The first regular mismatching checkpoint was 213200.

@@ -8,7 +8,7 @@ from pathlib import Path
 import struct
 
 HEADER = struct.Struct('<IHHqqqq10i')
-NAMES = dict(enumerate(('Start','End','Arrival','Dispatch','Checksum','CategoryFlags','Field','Unit','UnitHash','WorldUnit','ForcedRun','DeepEnded','Fault','UnitChecksumTable','WorkerAssignment','BuildingChecksumTable','BuildingState','WorkerDecision','WorkerEntrance','WorkerInputs','TerrainDelta','TerrainCoverage','CommandBuildingDelta','CommandCoverage'),1))
+NAMES = dict(enumerate(('Start','End','Arrival','Dispatch','Checksum','CategoryFlags','Field','Unit','UnitHash','WorldUnit','ForcedRun','DeepEnded','Fault','UnitChecksumTable','WorkerAssignment','BuildingChecksumTable','BuildingState','WorkerDecision','WorkerEntrance','WorkerInputs','TerrainDelta','TerrainCoverage','CommandBuildingDelta','CommandCoverage','FocusUnit','SimulationRandom'),1))
 UNIT_CHECKSUMS = struct.Struct('<9999I')
 BUILDING_CHECKSUMS = struct.Struct('<3999I')
 BUILDING_SIZE = 0x32c
@@ -22,6 +22,13 @@ WRITE_FIELDS = {
     'CommandCoverage': ('changedBuildings','savedBuildings','changedVegetation','savedVegetation'),
 }
 BUILDING_FIELDS=('global','stateAndType','owner','packedXY','tile','entranceXY','workerCounts','health','quarryPileSlot','stoneBlocks')
+FOCUS_FIELDS=('alive','type','hp','aiState','projectileDeathMarker','tribe','worldX','worldY','elevation',
+              'targetX','targetY','movementSubstep','pathIndex','pathLength','pathFlags','speed','speed2','speedBonus',
+              'enemyDistance','attackSlot','attackGlobalId','rangedTargetSlot','pathDigest',
+              'currentTile','currentRegion','currentFlags','currentHeight','nextTile','nextRegion','nextFlags','nextHeight',
+              'targetTile','targetRegion','targetFlags','targetHeight')
+FOCUS_UNIT=struct.Struct('<35i')
+SIMULATION_RANDOM=struct.Struct('<2i')
 
 def records(path, errors):
     if not path.exists():
@@ -79,6 +86,7 @@ def load(folder):
     last_seq={};duplicate=0;repair_groups=[];pending_repairs={};series={};incidents=[];active_incident=None;arrivals={};execution_clocks={}
     ambiguous_hashes=set();ambiguous_checksums=set();ambiguous_snapshots=set();ambiguous_tables=set();tables={};workers=[]
     building_tables={};ambiguous_building_tables=set();building_states={};decisions=[];custom_fields={};writes=[]
+    focus_trace={};ambiguous_focus=set()
     filenames=['events.bin','snapshots.bin']
     for name in ('checkpoints.bin','checkpoints.previous.bin','markers.bin','evidence.bin'):
         if name in manifest.get('files',[]) or (folder/name).exists():
@@ -102,6 +110,15 @@ def load(folder):
         elif r['kind']=='Field' and (r['opcode'],r['phase'],r['global_id'])==(106,0,1):
             key=(r['tick'],r['player'],r['command'],r['planned'],r['stage'])
             custom_fields.setdefault(key,[]).append(hashlib.sha256(r['payload']).hexdigest())
+        elif r['kind'] in ('FocusUnit','SimulationRandom'):
+            is_unit=r['kind']=='FocusUnit'
+            layout=FOCUS_UNIT if is_unit else SIMULATION_RANDOM
+            if len(r['payload'])!=layout.size:
+                errors.append('invalid focused trace payload');continue
+            key=(r['tick'],r['opcode'],0 if is_unit else r['player'],r['command'],r['planned'],r['stage'],r['unit'])
+            if key in focus_trace:ambiguous_focus.add(key)
+            values=layout.unpack(r['payload'])
+            focus_trace[key]=dict(owner=r['player'],globalId=r['global_id']&0xffffffff,**dict(zip(FOCUS_FIELDS,values))) if is_unit else dict(zip(('cursor','word'),values))
         elif r['kind']=='UnitHash':
             if len(r['payload'])!=12:errors.append('invalid unit hash length');continue
             if key in hashes:ambiguous_hashes.add(key)
@@ -226,6 +243,7 @@ def load(folder):
     return dict(folder=str(folder),manifest=manifest,errors=errors,counts=dict(counts),hashes=hashes,snapshots=snapshots,
                 checksums=checksums,tables=tables,workers=workers,commands=commands,flags=flags,duplicateSnapshots=duplicate,repairs=repairs,snapshotCoverage=coverage,incidents=incidents,arrivalCoverage=arrival_coverage,
                 buildingTables=building_tables,buildingStates=building_states,workerDecisions=decisions,customFields=custom_fields,writes=writes,
+                focusTrace=focus_trace,ambiguousFocus=ambiguous_focus,
                 ambiguous=dict(hashes=ambiguous_hashes,checksums=ambiguous_checksums,snapshots=ambiguous_snapshots,tables=ambiguous_tables,buildingTables=ambiguous_building_tables))
 
 def read_snapshot(reference):
@@ -420,6 +438,30 @@ def worker_trace(a,b,left,right,units):
     return dict(fromTick=start,workplaceGlobalIds=sorted({workplace for _,workplace in workplaces}),
                 host=entries(history_a),client=entries(history_b))
 
+def compare_focus(a,b):
+    left,right=a.get('focusTrace',{}),b.get('focusTrace',{})
+    shared=left.keys()&right.keys()
+    ambiguous=a.get('ambiguousFocus',set())|b.get('ambiguousFocus',set())
+    matched={}; first={}; commands=[]
+    for key in sorted(shared-ambiguous):
+        tick,opcode,player,command,planned,stage,slot=key
+        x,y=left[key],right[key]
+        changes={field:{'host':x[field],'client':y[field]} for field in x if x[field]!=y[field]}
+        subject=('unit',slot) if slot else ('random',stage)
+        if changes and subject not in first:
+            first[subject]=dict(tick=tick,opcode=opcode,player=player,command=command,scheduledTick=planned,
+                                stage=stage,slot=slot,lastMatchingTick=matched.get(subject),changes=changes)
+        elif not changes:
+            matched[subject]=tick
+        if opcode in (25,28,41,106) and stage==2 and len(commands)<256:
+            before=key[:5]+(1,slot)
+            if before in shared and before not in ambiguous:
+                commands.append(dict(tick=tick,opcode=opcode,player=player,command=command,
+                                     hostBefore=left[before],hostAfter=x,clientBefore=right[before],clientAfter=y))
+    return dict(compared=len(shared-ambiguous),onlyHost=len(left.keys()-right.keys()),onlyClient=len(right.keys()-left.keys()),
+                ambiguous=len(shared&ambiguous),firstDifferences=list(first.values()),commandRandom=commands)
+
+
 def compare(a,b):
     identity_a=a['manifest']['identity'];identity_b=b['manifest']['identity']
     # Session IDs are LOCAL. Never equate them across machines.
@@ -522,6 +564,7 @@ def compare(a,b):
                 firstWorldDifferenceEvidence=first_state_writes,
                 comparedNativeUnitTables=len(shared_tables),comparedNativeBuildingTables=compared_buildings,unitChecksumWindows=checksum_windows(a,b,shared_tables),
                 mismatches=mismatches,focusUnitIds=sorted(focus),comparedObservations=compared,
+                focusedTrace=compare_focus(a,b),
                 customChoreFields=dict(compared=len(comparable_fields),onlyHost=len(fields_a.keys()-fields_b.keys()),
                                       onlyClient=len(fields_b.keys()-fields_a.keys()),ambiguous=len(shared_fields)-len(comparable_fields)),
                 limits='No automatic root-cause proof. Explicit folder choice does not prove same mission. Host is the repair source, not necessarily correct.')

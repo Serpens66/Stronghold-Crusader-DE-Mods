@@ -9,7 +9,8 @@ namespace DesyncTest
     {
         Start=1, End, Arrival, Dispatch, Checksum, CategoryFlags, Field, Unit, UnitHash, WorldUnit, ForcedRun, DeepEnded, Fault,
         UnitChecksumTable, WorkerAssignment, BuildingChecksumTable, BuildingState, WorkerDecision, WorkerEntrance,
-        WorkerInputs, TerrainDelta, TerrainCoverage, CommandBuildingDelta, CommandCoverage
+        WorkerInputs, TerrainDelta, TerrainCoverage, CommandBuildingDelta, CommandCoverage,
+        FocusUnit, SimulationRandom
     }
     internal struct CaptureEvent
     {

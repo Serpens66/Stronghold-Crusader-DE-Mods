@@ -32,7 +32,7 @@ internal static unsafe class Program
     public static int Main(string[] args)
     {
         if(args.Length!=2)throw new ArgumentException("fixture directory and native-audit.json required");
-        Directory.CreateDirectory(args[0]);Ring();Window();NativeHash(args[1]);InlineMachines();WorkerEntryMachines();RepairCapture();WorkerCapture(6);WorkerCapture(-1);ConcurrentSessions(Path.Combine(args[0],"concurrent"));Packages(Path.Combine(args[0],"packages"));BudgetRecovery(Path.Combine(args[0],"budget"));RollingCheckpoints(Path.Combine(args[0],"rotation"));Retention(Path.Combine(args[0],"retention"));WriteObservations();
+        Directory.CreateDirectory(args[0]);Ring();Window();NativeHash(args[1]);InlineMachines();WorkerEntryMachines();RepairCapture();WallChoreCapture();WorkerCapture(6);WorkerCapture(-1);ConcurrentSessions(Path.Combine(args[0],"concurrent"));Packages(Path.Combine(args[0],"packages"));BudgetRecovery(Path.Combine(args[0],"budget"));RollingCheckpoints(Path.Combine(args[0],"rotation"));Retention(Path.Combine(args[0],"retention"));WriteObservations();
         Console.WriteLine("PASS: "+assertions+" assertions; native checksum, six inline generators and worker and terrain entry detours executed.");return 0;
     }
     static void Ring()
@@ -54,6 +54,72 @@ internal static unsafe class Program
         fixed(byte* p=payload)for(int i=0;i<700;i++)bulk.Append(e,(IntPtr)p,payload.Length,true);
         int first=bulk.Drain(scratch),total=first;Check(first<=256*1024&&first>0,"large writer scratch does not cause a long exclusive ring copy");
         while((n=bulk.Drain(scratch))>0)total+=n;Check(total==700*1080,"bounded drain preserves all complete frames");
+    }
+
+    static void WallChoreCapture()
+    {
+        const int size=0x88E5000;
+        IntPtr image=VirtualAlloc(IntPtr.Zero,(UIntPtr)size,0x3000,0x04);
+        if(image==IntPtr.Zero)throw new InvalidOperationException("wall Chore fixture allocation failed");
+        try
+        {
+            var recorder=new Recorder(new CaptureOptions{LightMiB=1,DeepMiB=2,QueueMiB=1,LightFocus=new[]{1918}},"unused",_=>{});
+            recorder.Start(1,new {fixture=true});
+            var capture=new NativeCapture(recorder,image,size);
+            byte* manager=capture.M;
+            *(int*)(capture.Base+NativeCapture.TickRva)=208;
+            *(int*)(manager+0x36FA4C)=2;
+            *(int*)(manager+0xB0BF8)=207;
+            *(sbyte*)(manager+0xB0C00)=41;
+            *(int*)(manager+0xB0C04)=303;
+            *(int*)(manager+0xB0C09)=13071;
+            *(int*)(capture.Base+0x856A6D0+0x9C48)=77;
+            *(ushort*)(capture.Base+0x856A6D0+2)=933;
+            *(int*)(capture.Base+NativeCapture.WireUnits+1918*UnitChecksum.RecordSize+UnitChecksum.GlobalOffset)=664187;
+            int calls=0;
+            var observations=new List<(int Tick,int Player,int Command,int Planned,int Tile,bool After,int Calls)>();
+            Check(WallChoreObservation.TryRegister((tick,player,command,planned,tile,after)=>
+                observations.Add((tick,player,command,planned,tile,after,calls))),"one Chore 41 observer registers");
+            FixtureHandler handler=()=>{
+                *(int*)(manager+0x370BF8)=0;
+                capture.BeforeField((IntPtr)manager,(IntPtr)(manager+0xB0C09),4,1,1);
+                calls++;
+                if(*(int*)(manager+0x84CCC)==0)(*(int*)(capture.Base+0x856A6D0+0x9C48))++;
+                *(int*)(manager+0x370BF8)=4;
+                capture.BeforeField((IntPtr)manager,(IntPtr)(manager+0xB0C0D),1,1,1);
+            };
+            IntPtr target=Marshal.GetFunctionPointerForDelegate(handler);
+            *(int*)(manager+0x84CCC)=2;
+            capture.Dispatch(target);
+            Check(observations.Count==0&&calls==1,"measurement preserves handler and emits no wall observation");
+            *(int*)(manager+0x84CCC)=0;
+            capture.Dispatch(target);
+            Check(observations.Count==2&&observations[0]==(208,2,303,207,13071,false,1)&&
+                observations[1]==(208,2,303,207,13071,true,2),"wall observations bracket the original execution with the same input");
+            *(sbyte*)(manager+0xB0C00)=29;
+            capture.Dispatch(target);
+            Check(observations.Count==2&&calls==3,"other opcodes stay outside the wall observer");
+            capture.Sample();capture.Sample();
+            recorder.End();
+            var data=new byte[1048576];
+            int count=recorder.Ring.Drain(data),focusRows=0;
+            var randomSamples=new List<(int Stage,int Cursor,int Word)>();
+            for(int at=0;at<count;at+=BitConverter.ToInt32(data,at))
+            {
+                var kind=(RecordKind)BitConverter.ToUInt16(data,at+6);
+                if(kind==RecordKind.SimulationRandom)
+                    randomSamples.Add((BitConverter.ToInt32(data,at+72),BitConverter.ToInt32(data,at+80),BitConverter.ToInt32(data,at+84)));
+                if(kind==RecordKind.FocusUnit)
+                {
+                    focusRows++;
+                    Check(BitConverter.ToInt32(data,at+64)==1918&&BitConverter.ToInt32(data,at+68)==664187,"Light focus copies the selected slot identity");
+                }
+            }
+            Check(focusRows==1&&randomSamples.SequenceEqual(new[]{(1,77,933),(2,78,933),(0,79,933)}),
+                "Light trace brackets only the selected dispatch and samples once per native tick");
+            GC.KeepAlive(handler);
+        }
+        finally{VirtualFree(image,UIntPtr.Zero,0x8000);}
     }
     static void Window()
     {
@@ -202,7 +268,11 @@ internal static unsafe class Program
     {
         // Real production emitter and real displaced instructions. Only external/native callees
         // and RIP data are replaced by owned fixtures. Integer nonvolatiles and stack are restored.
-        IntPtr state=Marshal.AllocHGlobal(0x400000);new Span<byte>((void*)state,0x400000).Clear();
+        const int stateSize=0x400000;
+        IntPtr state=VirtualAlloc(IntPtr.Zero,(UIntPtr)(stateSize+4096),0x3000,0x40);
+        if(state==IntPtr.Zero)throw new InvalidOperationException("inline machine fixture allocation failed");
+        // Iced must be able to reach the substitute RIP data from the generated code.
+        IntPtr fixture=IntPtr.Add(state,stateSize);
         IntPtr counter=Marshal.AllocHGlobal(16);new Span<byte>((void*)counter,16).Clear();
         var leaf=new Assembler(64);leaf.mov(rax,(ulong)counter.ToInt64());leaf.inc(__dword_ptr[rax]);leaf.ret();
         IntPtr original=Code(new byte[4096]);byte[] leafBytes=Assemble(leaf,(ulong)original.ToInt64());Marshal.Copy(leafBytes,0,original,leafBytes.Length);
@@ -231,15 +301,14 @@ internal static unsafe class Program
                 a.mov(edx,20);a.mov(r8d,30);a.mov(r9d,40);a.mov(__dword_ptr[rsp+0x20],50);
                 NativeHooks.EmitInline(a,instructions.ToArray(),site,(ulong)Marshal.GetFunctionPointerForDelegate(callback).ToInt64(),(ulong)Marshal.GetFunctionPointerForDelegate(forced).ToInt64());
                 a.add(rsp,0x28);a.pop(r15);a.pop(r14);a.pop(r13);a.pop(r12);a.pop(rdi);a.pop(rsi);a.pop(rbp);a.pop(rbx);a.ret();
-                IntPtr fixture=Code(new byte[4096]);byte[] bytes=Assemble(a,(ulong)fixture.ToInt64());Marshal.Copy(bytes,0,fixture,bytes.Length);
+                byte[] bytes=Assemble(a,(ulong)fixture.ToInt64());Marshal.Copy(bytes,0,fixture,bytes.Length);
                 int before=calls,old=Marshal.ReadInt32(counter);Marshal.GetDelegateForFunctionPointer<FixtureHandler>(fixture)();
                 Check(calls==before+1,"one callback per displaced dispatch");
                 Check(site.Rva==0x1BFAD?forcedCorrect:Marshal.ReadInt32(counter)>old,"original handler / subsequent callee executed");
-                VirtualFree(fixture,UIntPtr.Zero,0x8000);
             }
             GC.KeepAlive(callback);GC.KeepAlive(forced);
         }
-        finally{VirtualFree(original,UIntPtr.Zero,0x8000);Marshal.FreeHGlobal(counter);Marshal.FreeHGlobal(state);}
+        finally{VirtualFree(original,UIntPtr.Zero,0x8000);Marshal.FreeHGlobal(counter);VirtualFree(state,UIntPtr.Zero,0x8000);}
     }
     static void WorkerEntryMachines()
     {

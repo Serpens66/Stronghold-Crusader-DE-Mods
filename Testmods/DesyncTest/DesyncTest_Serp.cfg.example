@@ -16,3 +16,8 @@ FocusUnitIds =
 [WorkerTrace]
 # -1 traces all players, 0 disables the trace, 1..8 traces a single player.
 PlayerId = 0
+
+[LightTrace]
+# Up to 16 native unit slots. An empty list disables this trace.
+FocusUnitIds =
+IntervalTicks = 1

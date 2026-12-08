@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Threading;
+using APIShared;
 using CrusaderDE;
 using Steamworks;
 
@@ -107,7 +108,9 @@ namespace UiAcceptance
         }
 
         private static FRONT_Multiplayer Lobby => MainViewModel.Instance.FRONTMultiplayer;
-        private static bool LobbyReady() => Lobby != null && Lobby.currentLobby != null && Lobby.panelActive && MainViewModel.Instance.Show_MPGameCreation;
+        private static bool LobbyReady() => Lobby?.currentLobby != null &&
+            (FRONT_Multiplayer.coopGame && (MainViewModel.Instance.Show_CoopHostJoinedPane || MainViewModel.Instance.Show_CoopClientPane) ||
+             Lobby.panelActive && MainViewModel.Instance.Show_MPGameCreation);
 
         private static IEnumerable<Wait> Do(Action<FRONT_Multiplayer> action, int repeat)
         {
@@ -314,6 +317,16 @@ namespace UiAcceptance
         private static IEnumerable<Wait> Host(Step step)
         {
             yield return new Until("main menu", GameSteps.MenuReady);
+            if (step.Arg(0, "") == "coop-trail")
+            {
+                var view = MainViewModel.Instance;
+                view.ButtonMainMenuFunction("Coops");
+                view.ButtonMainMenuFunction("Coop");
+                yield return new Until("private Coop Trail lobby", () => FRONT_Multiplayer.coopGame &&
+                    Lobby?.currentLobby?.isHost == true && view.Show_CoopHostInvitePane);
+                AcceptLog.Info("MP_HOST lobby=" + Lobby.currentLobby.id.m_SteamID + " run=" + AcceptLog.RunId);
+                yield break;
+            }
             MainViewModel.Instance.FrontEndMenu.ButtonClicked("Multiplayer");
             yield return new Delay(1500);
             Lobby.ButtonClicked("Host");
@@ -431,6 +444,10 @@ namespace UiAcceptance
             {
                 foreach (Wait wait in LoadWithSavedModSettings(RunSaveName())) yield return wait;
             }
+            else if (step.Arg(1, "") == "saved-settings")
+            {
+                foreach (Wait wait in LoadWithSavedModSettings(step.Arg(0), acceptSavedOnly: true)) yield return wait;
+            }
             else
             {
                 foreach (Wait wait in LoadDirectly(SaveName(step))) yield return wait;
@@ -439,12 +456,16 @@ namespace UiAcceptance
             GameSteps.sessionTicks = Volatile.Read(ref UiAcceptancePlugin.Ticks);
         }
 
-        private static IEnumerable<Wait> LoadWithSavedModSettings(string wanted)
+        private static IEnumerable<Wait> LoadWithSavedModSettings(string wanted, bool acceptSavedOnly = false)
         {
             Runner.Require(!FRONT_Multiplayer.skirmishGame, "saved-settings requires a multiplayer lobby");
             yield return new Until("enabled lobby Load button", () =>
-                LobbyReady() && Lobby.currentLobby.isHost &&
-                Lobby.FindName("LoadButton") is Noesis.Button button && button.IsVisible && button.IsEnabled);
+            {
+                if (!LobbyReady() || !Lobby.currentLobby.isHost) return false;
+                var button = FRONT_Multiplayer.coopGame && MainViewModel.Instance.Show_CoopHostJoinedPane
+                    ? FRONT_CoopTrail1.Instance?.RefLoadButton : Lobby.FindName("LoadButton") as Noesis.Button;
+                return button?.IsVisible == true && button.IsEnabled;
+            });
             Lobby.ButtonClicked("Load");
 
             var model = MainViewModel.Instance;
@@ -466,14 +487,19 @@ namespace UiAcceptance
             });
             list.SelectedItem = selected;
 
+            var choice = SavegameModSettings.GetLoadChoiceState(selected.fileHeader.filePath);
+            Runner.Require(choice == SavegameLoadChoiceState.Selectable || acceptSavedOnly && choice == SavegameLoadChoiceState.SavedOnly,
+                "selected save does not supply usable saved modsettings");
             yield return new Until("save row selected and saved settings available", () =>
                 ReferenceEquals(list.SelectedItem, selected) && action.IsEnabled &&
-                currentSettings.IsVisible && currentSettings.IsEnabled && currentSettings.IsChecked.HasValue);
-            if (currentSettings.IsChecked == true)
+                (choice == SavegameLoadChoiceState.SavedOnly ||
+                    currentSettings.IsVisible && currentSettings.IsEnabled && currentSettings.IsChecked.HasValue));
+            if (choice == SavegameLoadChoiceState.Selectable && currentSettings.IsChecked == true)
                 foreach (Wait wait in InputSteps.ClickElement(currentSettings, "APISharedUseCurrentModSettings")) yield return wait;
             yield return new Until("MP save selected with saved modsettings", () =>
-                ReferenceEquals(list.SelectedItem, selected) && action.IsEnabled && currentSettings.IsChecked == false);
-            AcceptLog.Info("MP_LOAD fileName=" + selected.fileHeader.fileName + " settings=saved requester=true");
+                ReferenceEquals(list.SelectedItem, selected) && action.IsEnabled &&
+                (choice == SavegameLoadChoiceState.SavedOnly || currentSettings.IsChecked == false));
+            AcceptLog.Info("MP_LOAD fileName=" + selected.fileHeader.fileName + " settings=saved requester=true choice=" + choice);
             requester.ButtonClicked(1, false);
         }
 
