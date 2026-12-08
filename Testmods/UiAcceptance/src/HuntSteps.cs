@@ -43,6 +43,9 @@ namespace UiAcceptance
         internal static void Register()
         {
             Runner.Register("Hunt.PlaceHut", PlaceHut);
+            Runner.Register("Hunt.ProjectileHooks", ProjectileHooks);
+            Runner.Register("Hunt.ArmProjectileCorpse", ArmProjectileCorpse);
+            Runner.Register("Hunt.ExpectProjectileCorpse", ExpectProjectileCorpse);
             Runner.Register("Hunt.ExpectChickens", ExpectChickens);
             Runner.Register("Hunt.Cycle", Cycle);
             Runner.Register("Hunt.Rabbits", RabbitFixture);

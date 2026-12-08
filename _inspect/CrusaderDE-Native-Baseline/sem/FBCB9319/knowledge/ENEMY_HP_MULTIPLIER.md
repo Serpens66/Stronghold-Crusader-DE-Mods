@@ -209,3 +209,16 @@ callbacks after checking the mapped DLL and snapshot bytes. RedBird-generated
 stubs then called both callbacks from native code with distinct stack and
 register inputs. The Ex subscriber's write was restored to EBX. This fixture
 did not run the Extender constructor, commit its transaction or start a game.
+
+Live acceptance on 2026-12-08 used Extender 2.15.2 (`56C2C172…`),
+APIShared 0.87.3 and Improved Hunters 1.2.8 with `CollectFreeCorpses`
+enabled and improved pathfinding disabled. The bootstrap logged both corrected
+registrations and the Extender reported both native hooks installed on each
+computer. The fixture cleared the stored target of a live Hunter arrow after
+spawn and let native flight and collision run. It did not write the mod's
+corpse assignment. In a real match with two human peers, both reported shooter
+10, victim 4, projectile 25, death and assignment at tick 2117, and the Hunter
+walking to corpse 4/1080 at tick 2182. The single-player check reported shooter
+19, victim 18, projectile 25, death and assignment at tick 1517 and the Hunter
+walking to corpse 18/1081 at tick 1582. The controlled mismatch verifies the
+assignment path independently of how often natural stray hits occur.
