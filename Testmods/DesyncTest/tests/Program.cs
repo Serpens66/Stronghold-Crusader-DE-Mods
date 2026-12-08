@@ -500,6 +500,14 @@ internal static unsafe class Program
             *(short*)(unit+0x29C)=1;
             Check(capture.FindWorkerCandidate((IntPtr)units,6)==0,"killed unit is excluded");
             r.Start(1,new{fixture=true});
+            *(int*)(b+0x9302C4)=1;
+            *(int*)(unit+0xD0)=30;
+            *(short*)(b+0x50EC690+30*2)=80;
+            var access=capture.BeginWorkerAccess();
+            access.Visit(31,174,42,42,80,1);
+            access.Result(0,1);
+            access.Visit(31,174,42,42,-1,3);
+            capture.WorkerEntrance(11,6,12,0,1,1,0,2,access);
             *(int*)(tile+NativeCapture.TerrainPending)=1;
             *(int*)(tile+0x6400)=2;
             *(int*)(b+0x402FF28)=30;
@@ -514,10 +522,18 @@ internal static unsafe class Program
             GC.KeepAlive(command);
             r.End();
             var bytes=new byte[1048576];
-            int sizeRead=r.Ring.Drain(bytes),deltas=0;
+            int sizeRead=r.Ring.Drain(bytes),deltas=0,workerAccesses=0;
             for(int at=0;at<sizeRead;at+=BitConverter.ToInt32(bytes,at))
             {
                 var kind=(RecordKind)BitConverter.ToUInt16(bytes,at+6);
+                if(kind==RecordKind.WorkerEntrance)
+                {
+                    Check(BitConverter.ToInt32(bytes,at+76)==84&&BitConverter.ToInt32(bytes,at+80)==2&&
+                          BitConverter.ToInt32(bytes,at+116)==80&&BitConverter.ToInt32(bytes,at+120)==80&&
+                          BitConverter.ToInt32(bytes,at+132)==1&&BitConverter.ToInt32(bytes,at+156)==0,
+                          "worker access records native outcome, effective origin, fallback candidates and last route result");
+                    workerAccesses++;
+                }
                 if(kind==RecordKind.TerrainDelta)
                 {
                     Check(BitConverter.ToInt32(bytes,at+64)==31&&BitConverter.ToInt32(bytes,at+80)==0&&
@@ -533,6 +549,7 @@ internal static unsafe class Program
                 }
             }
             Check(deltas==3,"terrain, building and vegetation deltas survive in Light before any resync");
+            Check(workerAccesses==1,"one extended worker record survives in Light");
         }
         finally{VirtualFree(image,UIntPtr.Zero,0x8000);}
     }

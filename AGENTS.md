@@ -28,7 +28,7 @@ Sobald ein Auslöser zutrifft, die genannte Datei **vor** dem ersten fachlichen 
 | Desync, Resync oder divergierende Simulationszustände eingrenzen | [AGENTS/desync-diagnosis.md](AGENTS/desync-diagnosis.md) |
 | Kartenstart, Save-Laden, Editor-Start, Missionsende, verzögerte Aktionen, Timeline | [AGENTS/mission-lifecycle.md](AGENTS/mission-lifecycle.md) |
 | APIShared nutzen/erweitern/installieren/aktualisieren/veröffentlichen, Dateien unter `Shared/`, Mod-Abhängigkeiten | [AGENTS/apishared.md](AGENTS/apishared.md) |
-| Fehler in Script Extender oder Fixes-Mod; Fixes-bezogene Präferenzen, Presets, Belagerung | [AGENTS/external-components.md](AGENTS/external-components.md) |
+| Fehler in Script Extender oder Fixes-Mod; Updates des Fixes-Mods; Fixes-bezogene Präferenzen, Presets, Belagerung | [AGENTS/external-components.md](AGENTS/external-components.md) |
 | Build, CRLF-Konvertierung, Versionsänderung, Release, Steam-Modpack | [AGENTS/build-release.md](AGENTS/build-release.md) |
 | Release tatsächlich durchführen (`CreateSteamModPack.bat`, Merge `develop` → `main` für einen Release) oder Release-Pakete zum Test im Spiel installieren | [AGENTS/steam-release.md](AGENTS/steam-release.md) **und** build-release.md |
 | PowerShell-/CMD-/BAT-Befehle oder -Skripte, Sandbox-/Berechtigungsfehler | [AGENTS/shell-windows.md](AGENTS/shell-windows.md) |

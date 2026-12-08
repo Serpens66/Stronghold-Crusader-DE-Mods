@@ -158,13 +158,22 @@ namespace DesyncTest
                     }
                     catch{Interlocked.Increment(ref capture.Recorder.CallbackFailures);}
                     var previousOx=capture.BeginOxSearch(ox,building,ordinal,expansion);
-                    bool observingCandidates=capture.OxSearchActive;
+                    var previousAccessOwner=workerAccessOwner;
+                    var previousAccess=workerAccess;
+                    bool observingWorker=selected&&capture.CandidateSitesAvailable;
+                    workerAccessOwner=observingWorker?this:null;
+                    workerAccess=observingWorker?capture.BeginWorkerAccess():default;
+                    WorkerAccessTrace observedAccess=default;
+                    bool observingCandidates=capture.OxSearchActive||observingWorker;
                     if(observingCandidates)Interlocked.Increment(ref *(int*)oxDemand);
                     int result;
                     try{result=entrance.Original(p,building,ordinal,expansion);}
                     finally
                     {
                         if(observingCandidates)Interlocked.Decrement(ref *(int*)oxDemand);
+                        observedAccess=workerAccess;
+                        workerAccessOwner=previousAccessOwner;
+                        workerAccess=previousAccess;
                         try{capture.EndOxSearch(previousOx,oxDetails);}catch{Interlocked.Increment(ref capture.Recorder.CallbackFailures);}
                     }
                     if(ox!=null)try{capture.OxEntrance(ox,building,ordinal,expansion,result,oxDetails);}
@@ -179,7 +188,8 @@ namespace DesyncTest
                                 workerScope.FirstResult=result;
                                 capture.ReadEntrance(building,out workerScope.FirstX,out workerScope.FirstY);
                             }
-                            capture.WorkerEntrance(building,workerScope.Player,workerScope.Role,workerScope.Ordinal,call,ordinal,expansion,result);
+                            capture.WorkerEntrance(building,workerScope.Player,workerScope.Role,workerScope.Ordinal,call,ordinal,expansion,result,
+                                observingWorker?observedAccess:(WorkerAccessTrace?)null);
                         }
                         catch{Interlocked.Increment(ref capture.Recorder.CallbackFailures);}
                     }
@@ -205,10 +215,18 @@ namespace DesyncTest
                 };delegates.Add(forced);
                 ulong forcedAddress=unchecked((ulong)Marshal.GetFunctionPointerForDelegate(forced).ToInt64());
                 Candidate candidate=(tile,height,reference,keep,pass)=>{
-                    try{capture.OxCandidateStep(tile,height,reference,keep,pass);}
+                    try
+                    {
+                        if(workerAccessOwner==this)
+                            workerAccess.Visit(tile,capture.WorkerTileRegion(tile),height,reference,keep,pass);
+                        capture.OxCandidateStep(tile,height,reference,keep,pass);
+                    }
                     catch{Interlocked.Increment(ref capture.Recorder.CallbackFailures);}
                 };
-                CandidateResult candidateResult=capture.OxCandidateResult;
+                CandidateResult candidateResult=(value,kind)=>{
+                    if(workerAccessOwner==this)workerAccess.Result(value,kind);
+                    capture.OxCandidateResult(value,kind);
+                };
                 delegates.Add(candidate);
                 delegates.Add(candidateResult);
                 ulong candidateAddress=unchecked((ulong)Marshal.GetFunctionPointerForDelegate(candidate).ToInt64());
@@ -288,6 +306,8 @@ namespace DesyncTest
             "DesyncTest "+site.Name+" RVA=0x"+site.Rva.ToString("X")+" expected="+Hex(expected)+" live="+Hex(live);
         private readonly List<Action> checks=new List<Action>();
         [ThreadStatic] private static WorkerScope workerScope;
+        [ThreadStatic] private static NativeHooks workerAccessOwner;
+        [ThreadStatic] private static WorkerAccessTrace workerAccess;
         private struct WorkerScope
         {
             internal NativeHooks Owner;

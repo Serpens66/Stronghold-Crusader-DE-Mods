@@ -158,14 +158,13 @@ Alongside ordinary melee (0x199110) and fire (0x192400), these paths are distinc
 | 0xC71CB in 0xC70B0 | R8 is the unit slot byte offset. Adds -18000 to EAX (current HP) before storing and setting the killing pit used flag. |
 | 0xDD8D5 in 0xDD6C0 | RDI is the unit slot byte offset. Subtracts EDX for the Extreme volley; the positive-HP path reloads the original EDX from [RSP+0xE0] before selecting the next target. |
 | 0x1928E0 in 0x192750 | RSI is the unit slot byte offset. Subtracts disease damage in EDX and bypasses the common projectile damage block. |
-| 0x192F7E in 0x192750 | R9 is the unit slot byte offset. The threshold branch uses EBX and R10D. Damage above the threshold can mark death and write zero HP before the common projectile block. |
-| 0x192D06 in 0x192750 | R9 is the unit slot byte offset and EBX carries damage. This block precedes distance scaling and the common projectile stores for body HP (0x193131) and shield HP (0x1930EF). |
+| 0x192F7E in 0x192750 | RSI is the unit slot byte offset and R9 is the unit manager base. The threshold branch uses EBX and R10D. Damage above the threshold can mark death and write zero HP before the common projectile block. |
+| 0x192D06 in 0x192750 | RSI is the unit slot byte offset, R9 is the unit manager base, and EBX carries damage. This block precedes distance scaling and the common projectile stores for body HP (0x193131) and shield HP (0x1930EF). |
 | 0x192490 in 0x192400 | RBX is the unit record anchor and DX still contains incoming Demolisher shield HP. The clamp and subtraction compute AX before the store at 0x1924A1. This predates the main fire-damage calculation at 0x1924B0. |
 
 In the same projectile function, the entry stores the original target ID at
 [RSP+0x28] (0x192776). At the common projectile calculation (0x19307E),
-[RSP+0x30] still holds the prologue-saved R15. The target's slot offset
-is already available in R9 on entry to the predecessor at 0x192D06.
+[RSP+0x30] still holds the prologue-saved R15. At 0x192755 the function saves incoming RCX, the manager base, at entry RSP+0x08. Seven pushes and a 0x30-byte allocation make that slot [RSP+0x70], read into R9 at 0x192B93 for the threshold path and 0x192CEF for the regular path. RSI gets the sign-extended target ID times 0x490 at 0x19276C–0x19276F and keeps it through both paths.
 
 ### Script Extender projectile event identity [external integration]
 

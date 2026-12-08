@@ -40,6 +40,7 @@ namespace BugfixesAndQoL.SiegeCrew
         private static SafeIlHook hook;
         private static ManualLogSource log;
         private static IntPtr activation;
+        private static bool fixesOptionEnabled;
 
         public static void BeforeFixes(EarlyPluginActivationContext context)
         {
@@ -71,15 +72,15 @@ namespace BugfixesAndQoL.SiegeCrew
 
         internal static void ApplyInitialSettings(PluginInfo fixes, bool enabled, ManualLogSource logger)
         {
+            fixesOptionEnabled = fixes.Instance.Config.TryGetEntry<bool>("HarassingTentIdleEngineersFix", "Enabled", out var option) && option.Value;
             SetEnabled(enabled);
-            if (enabled && log == null &&
-                fixes.Instance.Config.TryGetEntry<bool>("HarassingTentIdleEngineersFix", "Enabled", out var option) && option.Value)
+            if (enabled && fixesOptionEnabled && log == null)
                 Shared.DebugLogHelper.LogError(logger, "FIXES_HARASSMENT_ORDER_UNAVAILABLE: early provider did not run. Verify the APIShared plugin and patcher pair.");
         }
 
         internal static unsafe void SetEnabled(bool enabled)
         {
-            if (activation != IntPtr.Zero) Volatile.Write(ref *(int*)activation, enabled ? 1 : 0);
+            if (activation != IntPtr.Zero) Volatile.Write(ref *(int*)activation, enabled && fixesOptionEnabled ? 1 : 0);
         }
 
         internal static bool IsKnownGenerator(MethodInfo method)

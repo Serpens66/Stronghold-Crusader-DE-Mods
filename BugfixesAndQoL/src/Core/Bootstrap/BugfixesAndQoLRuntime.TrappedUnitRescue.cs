@@ -10,7 +10,8 @@ namespace BugfixesAndQoL
         private TrappedUnitRescueFeature EnsureTrappedUnitRescueFeature() =>
             trappedUnitRescueFeature ?? (trappedUnitRescueFeature = new TrappedUnitRescueFeature(
                 BugfixesAndQoLPlugin.PluginGuid, log,
-                () => settings.EnableMod && settings.EnableTrappedUnitRescue));
+                () => settings.EnableMod && settings.EnableTrappedUnitRescue,
+                () => settings.EnableFixesModCorrections));
 
         private void InitializeTrappedUnitRescue(CrusaderLibraryLoadContext context)
         {

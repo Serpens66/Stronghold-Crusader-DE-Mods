@@ -20,6 +20,14 @@ To export a Coop Trail, select **Coop Trail** in the Trail Maker. It packages up
 
 If a mod does not appear in ExtendedData, check whether it supports these mission settings. If a mission reports a missing mod, install that mod before starting it.
 
+### Add new mods or settings to an existing Trail
+
+Importing an existing Trail keeps its saved rules. Mods installed later and options added in a mod update start without a saved rule. When you launch a saved mission directly, including in solo Coop, **Mod default** for **Enable Mod** means **Off**, even if the mod is on by default in a normal game. Other unlisted options use their mod defaults. For example, Improved Hunters can be checked in the Trail Maker draft and still be off when you play the exported mission.
+
+1. Open the mission in the Trail Maker. In **ExtendedData → MOD SETTINGS IN MAPS AND CUSTOM TRAILS**, find the mod and select **Fixed value** for **Enable Mod** or for the new option you want the mission to set.
+2. In the mod's own settings, check **Enable Mod** or set the desired value. Save the mission with **Include modsettings** checked. If the player or host should choose the value, select **Player/host** for that setting to use their normal saved value.
+3. Repeat for each mission you want to update, then export the Trail or Coop Trail again and select the new export to play. If you update the Workshop item, leave **Include modsettings** checked during upload as well.
+
 ### For advanced users
 
 The sections below explain authoring details, generated files, multiplayer behavior, and optional JSON editing. A “sidecar” is an additional file kept beside its matching mission. You do not need to edit JSON for the normal Map Editor or Trail Maker workflow.
@@ -41,7 +49,9 @@ Only persistent `[SyncHostOnly]` settings can become Map or Trail rules. Persona
 
 #### Trail Maker authoring and tests
 
-Opening a saved Trail Maker mission loads its matching sidecar into an editable temporary **Trail** context; without a sidecar it uses the safe mod defaults. A new unsaved mission also starts with safe default values in an editable draft, but its available settings initially use **Fixed value** so the values shown in the owning mods can be saved as creator values. Select **Mod default** for any setting that should instead remain at its mod-defined baseline. Personal, bundled, and external normal presets can be loaded into the draft. The common source selector always offers **Mod defaults**, and additionally offers **Trail settings** or **Map settings** when those valid sources exist. This lets an author reload the saved Trail settings or use the selected Map as a template without modifying either source.
+The Trail Maker opens an editable temporary **Trail** draft. It can show current values for settings without a saved rule. When a mission has a settings sidecar, unlisted settings use **Mod default** in ExtendedData. For a mission without a sidecar, including a new unsaved mission, the available settings initially use **Fixed value** so the values shown in each mod can be saved. When you launch the exported mission directly, its saved rules and the mission defaults for unlisted settings determine the values used in play.
+
+Personal, bundled, and external normal presets can be loaded into the draft. The common source selector always offers **Mod defaults**, and additionally offers **Trail settings** or **Map settings** when those valid sources exist. This lets an author reload the saved Trail settings or use the selected Map as a template without modifying either source.
 
 ExtendedData keeps the editable authoring draft while the mission is tested, restarted, opened in the Map Editor, or returned to the Trail Maker. **Include modsettings** beside the Trail Maker Save button controls whether saving writes the draft as a sidecar; it is enabled by default. Disabling it deliberately removes an existing sidecar after the mission is saved. The normal preset Save dialog can create a personal preset from the draft, but can never overwrite a Trail, Map archive, or Coop package. Leaving the authoring context discards the mission draft and restores the previous mission-dependent Host settings; personal edits remain saved. If a draft cannot be loaded or restored safely, ExtendedData falls back to editable mod defaults rather than retaining a partial preset.
 
@@ -168,6 +178,14 @@ Für einen Koop-Trail wähle **Koop-Trail** im Trail Maker. Damit werden bis zu 
 
 Erscheint ein Mod nicht in ExtendedData, prüfe, ob er diese Missionseinstellungen unterstützt. Meldet eine Mission einen fehlenden Mod, installiere ihn vor dem Start.
 
+### Neue Mods oder Einstellungen zu einem bestehenden Trail hinzufügen
+
+Beim Import bleiben die gespeicherten Missionsvorgaben erhalten. Später installierte Mods und neue Optionen aus Mod-Updates haben zunächst keine gespeicherte Vorgabe. Beim direkten Start einer gespeicherten Mission bedeutet **„Mod-Standard“** für **„Mod aktivieren“** immer **Aus**, auch im Solo-Koop und wenn der Mod im normalen Spiel standardmäßig an ist. Für andere fehlende Optionen gelten die jeweiligen Mod-Standardwerte. So kann bei Improved Hunters im Trailmaker ein Haken gesetzt sein, obwohl der Mod in der exportierten Mission aus ist.
+
+1. Öffne die Mission im Trailmaker. Wähle unter **ExtendedData → MODSETTINGS IN MAPS UND CUSTOM TRAILS** beim gewünschten Mod für **„Mod aktivieren“** oder die neue Option **„Fester Wert“**.
+2. Setze in den Einstellungen des Mods den Haken bei **„Mod aktivieren“** oder stelle den gewünschten Wert ein. Speichere die Mission mit **„Modsettings einschließen“**. Soll der Spieler oder Host selbst entscheiden, wähle für die Einstellung **„Spieler/Host“**. Dann gilt sein normaler gespeicherter Wert.
+3. Wiederhole das für jede Mission, die du aktualisieren willst. Exportiere den Trail oder Koop-Trail erneut und wähle zum Spielen den neuen Export aus. Lass bei einem Workshop-Update auch beim Hochladen **„Modsettings einschließen“** aktiviert.
+
 ### Für Fortgeschrittene
 
 Die folgenden Abschnitte erklären die Bearbeitung im Detail, erzeugte Dateien, das Multiplayer-Verhalten und die optionale JSON-Bearbeitung. Ein „Sidecar“ ist eine zusätzliche Datei, die neben der zugehörigen Mission liegt. Für den normalen Ablauf im Map Editor oder Trail Maker musst du kein JSON bearbeiten.
@@ -189,7 +207,9 @@ Nur dauerhafte `[SyncHostOnly]`-Einstellungen können zu Map- oder Trail-Regeln 
 
 #### Trail-Maker-Bearbeitung und Tests
 
-Beim Öffnen einer gespeicherten Trail-Maker-Mission wird das passende Sidecar als bearbeitbarer temporärer **Trail**-Kontext geladen; ohne Sidecar gelten die sicheren Mod-Standardwerte. Auch eine neue ungespeicherte Mission beginnt mit sicheren Standardwerten in einem bearbeitbaren Entwurf. Ihre verfügbaren Einstellungen stehen zunächst auf **Fester Wert**, damit die in den zugehörigen Mods angezeigten Werte als Erstellerwerte gespeichert werden können. Wähle **Mod-Standard** für Einstellungen, die stattdessen auf der moddefinierten Ausgangslage bleiben sollen. Persönliche, mitgelieferte und externe normale Presets können in den Entwurf geladen werden. Der gemeinsame Quellenwähler bietet immer **Mod-Standards** und bei gültiger Quelle zusätzlich **Trail-Einstellungen** beziehungsweise **Map-Einstellungen**. Damit kann der Autor die gespeicherten Trail-Einstellungen erneut laden oder die ausgewählte Map als Vorlage verwenden, ohne eine der Quelldateien zu verändern.
+Der Trailmaker öffnet einen vorübergehenden, bearbeitbaren **Trail**-Entwurf. Er kann für Einstellungen ohne gespeicherte Vorgabe die aktuellen Werte anzeigen. Hat die Mission eine Begleitdatei mit Modsettings, zeigt ExtendedData für die darin fehlenden Einstellungen **„Mod-Standard“** an. Bei einer Mission ohne Begleitdatei, auch bei einer neuen ungespeicherten Mission, stehen die verfügbaren Einstellungen zunächst auf **„Fester Wert“**. So lassen sich die in den Mods angezeigten Werte speichern. Beim direkten Start der exportierten Mission gelten die gespeicherten Vorgaben und für fehlende Einstellungen die Missionsstandards.
+
+Persönliche, mitgelieferte und externe normale Presets können in den Entwurf geladen werden. Der gemeinsame Quellenwähler bietet immer **Mod-Standards** und bei gültiger Quelle zusätzlich **Trail-Einstellungen** beziehungsweise **Map-Einstellungen**. Damit kann der Autor die gespeicherten Trail-Einstellungen erneut laden oder die ausgewählte Map als Vorlage verwenden, ohne eine der Quelldateien zu verändern.
 
 ExtendedData behält den bearbeitbaren Entwurf während eines Tests, Neustarts, Wechsels in den Map Editor oder der Rückkehr zum Trail Maker bei. **Modsettings einschließen** neben dem Speichern-Button des Trail Makers legt fest, ob der Entwurf als Sidecar geschrieben wird; die Option ist standardmäßig aktiv. Beim Deaktivieren wird ein vorhandenes Sidecar nach dem Speichern der Mission bewusst entfernt. Über den normalen Preset-Speicherdialog kann aus dem Entwurf ein persönliches Preset entstehen; Trail-, Map- und Koop-Dateien können dort niemals überschrieben werden. Beim Verlassen des Bearbeitungskontexts wird der Missionsentwurf verworfen und die vorherigen missionsabhängigen Hostwerte werden wiederhergestellt; persönliche Änderungen bleiben gespeichert. Kann ein Entwurf nicht sicher geladen oder wiederhergestellt werden, verwendet ExtendedData bearbeitbare Mod-Standardwerte statt eines unvollständigen Presets.
 

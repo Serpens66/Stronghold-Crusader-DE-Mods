@@ -65,6 +65,7 @@ namespace BugfixesAndQoL
         public SettingsOptionPresentation EnableAbruptHostMigrationFix => options["EnableAbruptHostMigrationFix"];
         public SettingsOptionPresentation EnableConnectionRecoverySave => options["EnableConnectionRecoverySave"];
         public SettingsOptionPresentation EnableResyncHostKick => options["EnableResyncHostKick"];
+        public SettingsOptionPresentation EnableFixesModCorrections => options["EnableFixesModCorrections"];
         public SettingsOptionPresentation EnableCorruptLordDataSpawnFix => options["EnableCorruptLordDataSpawnFix"];
         public SettingsOptionPresentation EnableMultiplayerStartupStateFix => options["EnableMultiplayerStartupStateFix"];
         public SettingsOptionPresentation EnablePeaceTimeGameplayFixes => options["EnablePeaceTimeGameplayFixes"];
@@ -194,6 +195,7 @@ namespace BugfixesAndQoL
             AddOption("EnableAllyGoodsAmountModifiers", "bugfixes.enable-ally-goods-amount-modifiers", SettingsCategory.Qol, ClientMarket);
             AddOption("HdMarketView", "bugfixes.hd-market-view", SettingsCategory.Qol, ClientMarket);
             HostSetup = AddTopic("HostSetup", "bugfixes.topic.host-setup", true);
+            AddOption("EnableFixesModCorrections", "bugfixes.enable-fixes-mod-corrections", SettingsCategory.Fixes, HostSetup);
             AddOption("EnableAbruptHostMigrationFix", "bugfixes.enable-abrupt-host-migration-fix", SettingsCategory.Fixes, HostSetup);
             AddOption("EnableConnectionRecoverySave", "bugfixes.enable-connection-recovery-save", SettingsCategory.Fixes, HostSetup);
             AddOption("EnableResyncHostKick", "bugfixes.enable-resync-host-kick", SettingsCategory.Fixes, HostSetup);

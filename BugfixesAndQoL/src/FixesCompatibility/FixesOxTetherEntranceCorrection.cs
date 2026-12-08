@@ -6,6 +6,7 @@ using System.Threading;
 using APIShared;
 using APIShared.Multiplayer;
 using APIShared.NativeSites;
+using BepInEx;
 using BepInEx.Bootstrap;
 using BepInEx.Logging;
 using Iced.Intel;
@@ -18,9 +19,9 @@ using SHCDESE.API;
 using SHCDESE.API.LowLevel;
 using SHCDESE.Interop;
 
-namespace BugfixesAndQoL.Buildings
+namespace BugfixesAndQoL.FixesCompatibility
 {
-    internal static unsafe class OxTetherEntranceFix
+    internal static unsafe class FixesOxTetherEntranceCorrection
     {
         private const string Feature = "ox-tether-entrance-v1";
         private const int OriginalSearchRva = 0xBB3D0;
@@ -68,7 +69,9 @@ namespace BugfixesAndQoL.Buildings
         {
             if (image != null || !referenceHashMatches ||
                 !Chainloader.PluginInfos.TryGetValue("fixes", out var fixes) || fixes.Instance == null ||
-                fixes.Instance.GetType().Assembly.ManifestModule.ModuleVersionId != ReviewedFixesModule)
+                fixes.Instance.GetType().Assembly.ManifestModule.ModuleVersionId != ReviewedFixesModule ||
+                (!FixesOptionEnabled(fixes, "EnableWorkersKeepPCLDependencyOriginFix") &&
+                 !FixesOptionEnabled(fixes, "EnableStuckOxGruntsFix")))
                 return;
 
             HookTransaction candidate = null;
@@ -123,6 +126,9 @@ namespace BugfixesAndQoL.Buildings
                 throw;
             }
         }
+
+        private static bool FixesOptionEnabled(PluginInfo fixes, string name) =>
+            fixes.Instance.Config.TryGetEntry<bool>("Pathfinding", name, out var option) && option.Value;
 
         private static bool CheckIntegrity() =>
             Volatile.Read(ref checkHooks)?.Invoke() == true &&

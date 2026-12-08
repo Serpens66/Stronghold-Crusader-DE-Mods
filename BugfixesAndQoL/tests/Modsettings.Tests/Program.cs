@@ -486,6 +486,7 @@ internal static partial class Program
         scopes.Add("ReplaceStandardProjectileAfterimages", true);
         scopes.Add("EnableIngameMultiplayerSaveLoading", true);
         scopes.Add("EnableSnake2StockpileAivFix", true);
+        scopes.Add("EnableFixesModCorrections", true);
         MethodBase ctor=modelType.GetConstructors(All).Single();
         List<Tuple<OpCode,object>> body=Instructions(ctor);
         var xaml=new XmlDocument();xaml.Load(Path.Combine(workspace,"BugfixesAndQoL/Override/ScriptExtenderUI/BugfixesAndQoLSettings.xaml"));
@@ -516,6 +517,17 @@ internal static partial class Program
         var missionProperties = (PropertyInfo[])presetApplication.GetMethod("GetMissionHostProperties")
             .Invoke(null, new[] { FormatterServices.GetUninitializedObject(modelType) });
         Check(!missionProperties.Contains(ingameLoad), "in-game multiplayer loading is excluded from mission snapshots");
+        var fixesCorrections = modelType.GetProperty("EnableFixesModCorrections");
+        Check(hostProperties.Contains(fixesCorrections) && missionProperties.Contains(fixesCorrections),
+            "Fixes corrections use the synchronized host setting in mission snapshots");
+        Check(reset.Select((instruction, index) => new { instruction, index }).Any(entry =>
+            Equals(entry.instruction.Item2, fixesCorrections.GetSetMethod()) && entry.index > 0 &&
+            reset[entry.index - 1].Item1 == OpCodes.Ldc_I4_1), "full reset enables Fixes corrections");
+        foreach (bool master in new[] { false, true })
+        foreach (bool corrections in new[] { false, true })
+        foreach (bool local in new[] { false, true })
+            Check(Bool(Model(master, local, fixesCorrections.Name, corrections), "FixesModCorrectionsEnabled") == (master && corrections),
+                "Fixes corrections follow both host switches independently of local client features");
         Check(reset.Select((instruction, index) => new { instruction, index }).Any(entry =>
             Equals(entry.instruction.Item2, ingameLoad.GetSetMethod()) && entry.index > 0 &&
             reset[entry.index - 1].Item1 == OpCodes.Ldc_I4_1), "full reset enables in-game multiplayer loading");

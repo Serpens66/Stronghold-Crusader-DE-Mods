@@ -722,3 +722,6 @@ BugfixesAndQoL.MultiplayerLoad.NotReady=マルチプレイのロードはまだ�
 BugfixesAndQoL.EnableTrappedUnitRescue=Rescue units trapped by construction
 BugfixesAndQoL.EnableTrappedUnitRescueHelp=Helps soldiers and siege engines trapped by newly impassable tiles after moat, wall or drawbridge construction, in singleplayer, multiplayer and the map editor. Peasants and human economic workers are instead removed through normal game cleanup; carried goods and invested resources are lost, and a replacement is not guaranteed. Includes the temporary Fixes correction for mounted units on keep roofs. Multiplayer uses the same rescue actions and transfers pending rescues and order ownership during resync.
 BugfixesAndQoL.SettingsRework.Reason.EnableTrappedUnitRescue=Helps units blocked by construction; normal removal of affected workers can cost carried goods and resources.
+BugfixesAndQoL.EnableFixesModCorrections=Corrections for the Fixes mod
+BugfixesAndQoL.EnableFixesModCorrectionsHelp=Enables corrections for ox access, AI siege tent direction and harassment orders, and mounted units stuck at the keep. The corresponding Fixes options must be active. Mounted recovery also requires trapped unit rescue.
+BugfixesAndQoL.SettingsRework.Reason.EnableFixesModCorrections=Prevents errors in supported Fixes features, including ox spawns that differ between players in multiplayer.

@@ -191,11 +191,12 @@ class AnalyzerTests(unittest.TestCase):
     def test_compares_native_worker_decisions_and_executed_chore_fields(self):
         with fixture() as tmp:
             tapes=[]
-            for name,worker_result,entrance_result,chore in (('host',0,0,b'abc'),('client',1559,1,b'abd')):
+            for name,worker_result,entrance_result,origin,chore in (('host',0,0,80,b'abc'),('client',1559,1,174,b'abd')):
                 folder=self.packet(Path(tmp),name)
                 def frame(kind,seq,tick,phase,op,command,planned,slot,identity,stage,p=b''):
                     return analyzer.HEADER.pack(80+len(p),2,kind,seq,1,1,1,tick,phase,op,6,command,planned,slot,identity,stage,len(p))+p
-                events=frame(19,1,297,11,-1,15,2,271,1761573,1,analyzer.WORKER_DECISION.pack(entrance_result,3,0,0,0,0))
+                access=analyzer.WORKER_ACCESS.pack(347,6988,1240,origin,origin,-1,42,0,4321,174,1,1-entrance_result,4321,entrance_result,0xffffffff)
+                events=frame(19,1,297,11,-1,15,2,271,1761573,1,analyzer.WORKER_DECISION.pack(entrance_result,3,0,0,0,0)+access)
                 events+=frame(18,2,297,11,-1,15,2,271,1761573,1,analyzer.WORKER_DECISION.pack(worker_result,0,0,0,0,0))
                 events+=frame(4,4,312,0,54,0,312,0,0,0)
                 # A later decision for the same building in the repair tick is outside the window.
@@ -212,6 +213,11 @@ class AnalyzerTests(unittest.TestCase):
             self.assertEqual(difference['buildingGlobalId'],1761573)
             self.assertEqual([v['result'] for v in difference['host']],[0,0])
             self.assertEqual([v['result'] for v in difference['client']],[1,1559])
+            self.assertEqual(difference['host'][0]['access']['firstPassOriginRegion'],80)
+            self.assertEqual(difference['client'][0]['access']['firstPassOriginRegion'],174)
+            self.assertEqual(difference['host'][0]['access']['lastRouteResult'],0)
+            self.assertEqual(difference['client'][0]['access']['lastRouteResult'],1)
+            self.assertEqual(difference['client'][0]['access']['candidateDigest'],0xffffffff)
             self.assertFalse(difference['missingObservation'])
 
     def test_transient_building_difference_identifies_slot_without_repair(self):

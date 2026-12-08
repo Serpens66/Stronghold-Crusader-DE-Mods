@@ -20,6 +20,10 @@ BUILDING_CHECKSUMS = struct.Struct('<3999I')
 BUILDING_SIZE = 0x32c
 WORKER = struct.Struct('<II10H')
 WORKER_DECISION = struct.Struct('<6i')
+WORKER_ACCESS = struct.Struct('<14iI')
+WORKER_ACCESS_FIELDS = ('contextSlot','contextGlobalId','contextTile','contextRegion','firstPassOriginRegion',
+                        'secondPassOriginRegion','regularCandidates','fallbackCandidates','lastTile','lastTileRegion',
+                        'routeCalls','rejectedRoutes','lastRouteTile','lastRouteResult','candidateDigest')
 DEPENDENCY_LINK = struct.Struct('<5I8H')
 OX_ENTRANCE = struct.Struct('<19i')
 OX_FIELDS = ('timer','worker','cooldown','oxSlot','oxGlobalId','cursor','x','y','quarrySlot')
@@ -202,12 +206,17 @@ def load(folder):
                 transition=('enter','change','exit')[r['stage']],unitType=kind,pendingType=pending,workplace=workplace,
                 workplaceGlobalId=work_global,state=state,workMode=work_mode,alive=alive,tile=[x,y],target=[tx,ty]))
         elif r['kind'] in ('WorkerDecision','WorkerEntrance'):
-            if len(r['payload'])!=WORKER_DECISION.size or r['phase']!=11 or not 1<=r['unit']<=3999:
+            has_access=r['kind']=='WorkerEntrance' and len(r['payload'])==WORKER_DECISION.size+WORKER_ACCESS.size
+            if (not has_access and len(r['payload'])!=WORKER_DECISION.size) or r['phase']!=11 or not 1<=r['unit']<=3999:
                 errors.append('invalid native worker decision');continue
-            result,requested,expansion,cursor,x,y=WORKER_DECISION.unpack(r['payload'])
-            decisions.append(dict(sequence=r['seq'],tick=r['tick'],kind=r['kind'],player=r['player'],building=r['unit'],
+            result,requested,expansion,cursor,x,y=WORKER_DECISION.unpack_from(r['payload'])
+            decision=dict(sequence=r['seq'],tick=r['tick'],kind=r['kind'],player=r['player'],building=r['unit'],
                 buildingGlobalId=r['global_id']&0xffffffff,role=r['command'],ordinal=r['planned'],calls=r['stage'],
-                result=result,requested=requested,expansion=expansion,cursor=cursor,entrance=[x,y]))
+                result=result,requested=requested,expansion=expansion,cursor=cursor,entrance=[x,y])
+            if has_access:
+                decision['access']=dict(zip(WORKER_ACCESS_FIELDS,WORKER_ACCESS.unpack_from(r['payload'],WORKER_DECISION.size)))
+                decision['access']['contextGlobalId']&=0xffffffff
+            decisions.append(decision)
         elif r['kind']=='OxCandidate':
             candidate=parse_ox_candidate(r)
             if candidate is None:
@@ -640,14 +649,16 @@ def compare_worker_decisions(a,b,left,right,trace):
             if not (start<=row['tick']<=incident['startTick'] and row['sequence']<incident['startSequence']):
                 continue
             key=tuple(row[name] for name in ('tick','player','buildingGlobalId','building','role','ordinal'))
-            groups.setdefault(key,[]).append({k:row[k] for k in ('kind','calls','result','requested','expansion','cursor','entrance')})
+            groups.setdefault(key,[]).append({k:row[k] for k in ('kind','calls','result','requested','expansion','cursor','entrance','access') if k in row})
         return groups
     host,client=collect(a,left),collect(b,right)
+    def comparable(rows):
+        return [dict(row,access={k:v for k,v in row.get('access',{}).items() if not k.startswith('context')}) for row in rows]
     focused=set(trace['workplaceGlobalIds']) if trace else set()
     keys=sorted(host.keys()|client.keys(), key=lambda k:(k[2] not in focused,k))
     return [dict(tick=k[0],player=k[1],buildingGlobalId=k[2],building=k[3],role=k[4],ordinal=k[5],
                  host=host.get(k,[]),client=client.get(k,[]),missingObservation=k not in host or k not in client)
-            for k in keys if host.get(k)!=client.get(k)][:128]
+            for k in keys if comparable(host.get(k,[]))!=comparable(client.get(k,[]))][:128]
 
 def worker_trace(a,b,left,right,units):
     candidates={v['slot'] for v in units}

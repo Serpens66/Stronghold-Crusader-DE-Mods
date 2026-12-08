@@ -27,10 +27,11 @@ namespace BugfixesAndQoL.TrappedUnitRescue
         private readonly string ownerGuid;
         private readonly ManualLogSource log;
         private readonly Func<bool> configuredEnable;
+        private readonly Func<bool> configuredFixesCorrections;
         private MissionContext current;
         private long boundSession;
         private int attempted,ready,civilianRemovalTick;
-        private bool resyncRegistered, multiplayerConfigured;
+        private bool resyncRegistered, multiplayerConfigured, multiplayerFixesCorrections;
         private NativeRelocation native;
         private RescueRuntime runtime;
         private GeneralRescueObserver generalObserver;
@@ -40,11 +41,13 @@ namespace BugfixesAndQoL.TrappedUnitRescue
         private FixesIntegration fixes;
         private RescueOrderObserver orders;
 
-        internal TrappedUnitRescueFeature(string ownerGuid,ManualLogSource log,Func<bool> configuredEnable)
+        internal TrappedUnitRescueFeature(string ownerGuid,ManualLogSource log,Func<bool> configuredEnable,
+            Func<bool> configuredFixesCorrections)
         {
             if(string.IsNullOrWhiteSpace(ownerGuid))throw new ArgumentException("A stable owner GUID is required.",nameof(ownerGuid));
             this.ownerGuid=ownerGuid;this.log=log??throw new ArgumentNullException(nameof(log));
             this.configuredEnable=configuredEnable??throw new ArgumentNullException(nameof(configuredEnable));
+            this.configuredFixesCorrections=configuredFixesCorrections??throw new ArgumentNullException(nameof(configuredFixesCorrections));
         }
         internal bool Ready=>Volatile.Read(ref ready)!=0;
         internal bool Active=>Ready && generalObserver?.IsActive==true;
@@ -141,7 +144,10 @@ namespace BugfixesAndQoL.TrappedUnitRescue
         {
             if(context==null || context.SessionId<=0)throw new ArgumentException("A current mission is required.",nameof(context));
             if (Volatile.Read(ref current)?.SessionId != context.SessionId)
+            {
                 Volatile.Write(ref multiplayerConfigured, context.Mode.IsRealMultiplayer && Configured());
+                Volatile.Write(ref multiplayerFixesCorrections, context.Mode.IsRealMultiplayer && configuredFixesCorrections());
+            }
             Volatile.Write(ref current,context);
             if (boundSession != context.SessionId)
             {
@@ -161,7 +167,9 @@ namespace BugfixesAndQoL.TrappedUnitRescue
         {
             MountedScannerEarlyProvider.SetEnabled(false);
             Volatile.Write(ref current,null);boundSession=0;
-            Volatile.Write(ref multiplayerConfigured,false);frozenResync=null;resyncCommitted=false;
+            Volatile.Write(ref multiplayerConfigured,false);
+            Volatile.Write(ref multiplayerFixesCorrections,false);
+            frozenResync=null;resyncCommitted=false;
             fixes?.SetWorkerGuardEnabled(false);idleEscapes?.Clear();generalObserver?.SetSession(0);generalObserver?.ClearPending();workers?.EndSession();
             Volatile.Write(ref civilianRemovalTick,0);
         }
@@ -186,7 +194,7 @@ namespace BugfixesAndQoL.TrappedUnitRescue
         {
             if (!mission.Mode.IsRealMultiplayer) return true;
             bool groundUnavailable = Volatile.Read(ref agreedGround) && !MultiplayerGroundReady;
-            if (groundUnavailable || Volatile.Read(ref agreedMounted) && !MountedScannerEarlyProvider.MultiplayerReady)
+            if (groundUnavailable || MultiplayerMountedAgreed() && !MountedScannerEarlyProvider.MultiplayerReady)
             {
                 ReportMultiplayerFault(groundUnavailable ? GroundAgreementFeature : MountedAgreementFeature,
                     "start-contract-unavailable");
@@ -214,11 +222,14 @@ namespace BugfixesAndQoL.TrappedUnitRescue
             bool configured = KnownMode(mission) && SessionConfigured(mission);
             if (mission?.Mode.IsRealMultiplayer == true)
             {
-                MountedScannerEarlyProvider.SetEnabled(configured && Volatile.Read(ref agreedMounted));
+                MountedScannerEarlyProvider.SetEnabled(configured && MultiplayerMountedAgreed());
                 return;
             }
-            MountedScannerEarlyProvider.ApplyMissionSetting(configured, log);
+            MountedScannerEarlyProvider.ApplyMissionSetting(configured && configuredFixesCorrections(), log);
         }
+
+        private bool MultiplayerMountedAgreed() => Volatile.Read(ref multiplayerConfigured) &&
+            Volatile.Read(ref multiplayerFixesCorrections) && Volatile.Read(ref agreedMounted);
 
         // Fixes' R3 Pre handler runs before APIShared observes the effective native wall write.
         // Full recovery has the same simulation authority in every admitted mode;
@@ -266,7 +277,7 @@ namespace BugfixesAndQoL.TrappedUnitRescue
                         return;
                     }
                 }
-                if (Volatile.Read(ref agreedMounted) && !MountedScannerEarlyProvider.HasQualifiedCorrection)
+                if (MultiplayerMountedAgreed() && !MountedScannerEarlyProvider.HasQualifiedCorrection)
                 {
                     ReportMultiplayerFault(MountedAgreementFeature, "runtime-correction-unavailable", tick);
                     return;

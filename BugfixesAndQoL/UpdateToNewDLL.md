@@ -3,7 +3,18 @@
 Native contracts of commands, routes, formations, the Shift queue, troop movement, gate routing and Assassin
 routes moved with their code to `Pathfinding/UpdateToNewDLL.md` (2026-11-07).
 
-## Ox tether entrance with Fixes 1.31.1
+## Korrekturen für den externen Fixes-Mod
+
+Der Host-Schalter `EnableFixesModCorrections` ist standardmäßig aktiv. Alle hier gelisteten Simulationskorrekturen benötigen den Hauptschalter und ihre jeweilige Option im externen Fixes-Mod. Die lokale Lobby-Routingkorrektur für `SuppressMessages` bleibt eine separate Zuständigkeit.
+
+| Korrektur | Implementierung | Option im Fixes-Mod |
+|---|---|---|
+| Ochsen-Zugang | [FixesOxTetherEntranceCorrection](src/FixesCompatibility/FixesOxTetherEntranceCorrection.cs) | `EnableWorkersKeepPCLDependencyOriginFix` oder `EnableStuckOxGruntsFix` |
+| Ausrichtung von KI-Belagerungszelten | [FixesSiegeTentDirectionCorrection](src/SiegeCrew/FixesSiegeTentDirectionCorrection.cs) | `AIBuildDistancedSiegeTents.Enabled` |
+| Störangriffe von KI-Belagerungszelten | [FixesHarassmentOrderCorrection](src/SiegeCrew/FixesHarassmentOrderCorrection.cs) | `HarassingTentIdleEngineersFix.Enabled` |
+| Rettung berittener Einheiten am Bergfried | [MountedScannerEarlyProvider](src/TrappedUnitRescue/FixesMountedScannerCorrection.cs) | `EnableMountedUnitsKeepRecovery`, zusätzlich `EnableTrappedUnitRescue` in BugfixesAndQoL |
+
+### Ochsen-Zugang in Fixes 1.31.1
 
 On native SHA-256 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`,
 the ox tether tick handler `0xAD180` searches for a spawn entrance and later restores the

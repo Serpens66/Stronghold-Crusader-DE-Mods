@@ -138,6 +138,7 @@ namespace BugfixesAndQoL
         private bool enableAbruptHostMigrationFix = true;
         private bool enableConnectionRecoverySave = true;
         private bool enableResyncHostKick = true;
+        private bool enableFixesModCorrections = true;
         private bool enableReturnToMultiplayerLobby = true;
         private bool enableIngameMultiplayerSaveLoading = true;
         private bool enableCtrlSingleMarketTrade = true;
@@ -534,6 +535,8 @@ namespace BugfixesAndQoL
         };
         public string EnableShiftGameSpeedStepsText => SerpLocalization.Get(SerpLocalization.EnableShiftGameSpeedSteps);
         public string EnableShiftGameSpeedStepsHelpText => SerpLocalization.Get(SerpLocalization.EnableShiftGameSpeedStepsHelp);
+        public string EnableFixesModCorrectionsText => SerpLocalization.Get("BugfixesAndQoL.EnableFixesModCorrections");
+        public string EnableFixesModCorrectionsHelpText => SerpLocalization.Get("BugfixesAndQoL.EnableFixesModCorrectionsHelp");
         public string EnableResyncHostKickText => SerpLocalization.Get("BugfixesAndQoL.EnableResyncHostKick");
         public string EnableResyncHostKickHelpText => SerpLocalization.Get("BugfixesAndQoL.EnableResyncHostKickHelp");
         public string EnableAbruptHostMigrationFixText => SerpLocalization.Get("BugfixesAndQoL.EnableAbruptHostMigrationFix");
@@ -1728,6 +1731,15 @@ namespace BugfixesAndQoL
             set => SetSetting(ref enableConnectionRecoverySave, value, nameof(EnableConnectionRecoverySave));
         }
 
+        internal bool FixesModCorrectionsEnabled => EnableMod && EnableFixesModCorrections;
+
+        [SyncHostOnly]
+        public bool EnableFixesModCorrections
+        {
+            get => enableFixesModCorrections;
+            set => SetSetting(ref enableFixesModCorrections, value, nameof(EnableFixesModCorrections));
+        }
+
         [SyncHostOnly]
         public bool EnableResyncHostKick
         {
@@ -1911,6 +1923,7 @@ namespace BugfixesAndQoL
                 EnableAbruptHostMigrationFix = true;
                 EnableConnectionRecoverySave = true;
                 EnableResyncHostKick = true;
+                EnableFixesModCorrections = true;
                 EnableReturnToMultiplayerLobby = true;
                 EnableCtrlSingleMarketTrade = true;
                 EnableMultiplayerGameSpeedChanges = MultiplayerTimeControlPermission.OnlyHost;

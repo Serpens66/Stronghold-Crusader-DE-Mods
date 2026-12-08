@@ -41,6 +41,7 @@ namespace DesyncTest
         }
 
         internal bool OxSearchActive => oxSearch.Capture==this;
+        internal bool CandidateSitesAvailable => Volatile.Read(ref oxCandidatesDisabled)==0;
         internal void DisableOxCandidates() => Volatile.Write(ref oxCandidatesDisabled,1);
 
         internal void EndOxSearch(OxSearch previous,int* detail)

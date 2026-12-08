@@ -64,10 +64,11 @@ namespace DesyncTest
         internal void WorkerDecision(int building,int player,int role,int ordinal,int entranceCalls,int result) =>
             RecordWorkerDecision(RecordKind.WorkerDecision,building,player,role,ordinal,entranceCalls,0,0,result);
 
-        internal void WorkerEntrance(int building,int player,int role,int ordinal,int call,int requested,int expansion,int result) =>
-            RecordWorkerDecision(RecordKind.WorkerEntrance,building,player,role,ordinal,call,requested,expansion,result);
+        internal void WorkerEntrance(int building,int player,int role,int ordinal,int call,int requested,int expansion,int result,WorkerAccessTrace? access) =>
+            RecordWorkerDecision(RecordKind.WorkerEntrance,building,player,role,ordinal,call,requested,expansion,result,access);
 
-        private void RecordWorkerDecision(RecordKind kind,int building,int player,int role,int ordinal,int call,int requested,int expansion,int result)
+        private void RecordWorkerDecision(RecordKind kind,int building,int player,int role,int ordinal,int call,int requested,int expansion,int result,
+            WorkerAccessTrace? access=null)
         {
             if(building < 1 || building > BuildingChecksumSlots)
             {
@@ -75,15 +76,19 @@ namespace DesyncTest
                 return;
             }
             byte* record=Base+BuildingRecords+building*BuildingRecordSize;
-            int* detail=stackalloc int[6];
+            const int decisionBytes=6*sizeof(int);
+            int size=decisionBytes+(access.HasValue?sizeof(WorkerAccessTrace):0);
+            byte* payload=stackalloc byte[size];
+            int* detail=(int*)payload;
             detail[0]=result;
             detail[1]=requested;
             detail[2]=expansion;
             detail[3]=*(short*)(record+0xFC);
             detail[4]=*(short*)(record+0xFE);
             detail[5]=*(short*)(record+0x100);
+            if(access.HasValue)*(WorkerAccessTrace*)(payload+decisionBytes)=access.Value;
             Recorder.Record(new CaptureEvent{Kind=kind,Tick=Tick,Phase=11,Opcode=-1,Player=player,Command=role,Planned=ordinal,
-                Unit=building,Global=*(int*)(record+0xD8),Stage=call},(IntPtr)detail,6*sizeof(int));
+                Unit=building,Global=*(int*)(record+0xD8),Stage=call},(IntPtr)payload,size);
         }
         internal void ResetSession()
         {

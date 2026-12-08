@@ -99,7 +99,8 @@ namespace DesyncTest
                     inlineBackend=NativeHooks.HashFile(typeof(X64InlineHook).Assembly.Location),assembler=NativeHooks.HashFile(typeof(Assembler).Assembly.Location)},
                 startKind=context.Kind.ToString(),file=context.SaveFileName,mode=context.Mode.ToDiagnosticString(),replayed=context.IsReplay,plugins,participants,
                 effectiveModSettings="not captured: no optional provider contract in prototype",participantMapping="mode snapshot; native source player IDs on dispatch"});
-            ReportInfo("DESYNC_SESSION_STARTED id="+context.SessionId+" mode="+options.Mode+" "+context.Mode.ToDiagnosticString());
+            ReportInfo("DESYNC_SESSION_STARTED id="+context.SessionId+" mode="+options.Mode+" workerPlayer="+options.WorkerPlayer+
+                " workerAccessProbes="+capture.CandidateSitesAvailable+" "+context.Mode.ToDiagnosticString());
         }
         private static void PostInfo(string text) { main.Post(_=>ReportInfo(text),null); }
         private static void ReportInfo(string text) { Shared.DebugLogHelper.LogInfo(log,text); }

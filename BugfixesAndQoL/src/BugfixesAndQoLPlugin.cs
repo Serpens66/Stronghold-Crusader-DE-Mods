@@ -89,7 +89,7 @@ namespace BugfixesAndQoL
             BugfixesAndQoLRuntime.RegisterEngageWallAgreement();
             TrappedUnitRescue.TrappedUnitRescueFeature.RegisterAgreement();
             SiegeCrew.FixesSiegeTentDirectionCorrection.RegisterAgreement();
-            Buildings.OxTetherEntranceFix.RegisterAgreement();
+            FixesCompatibility.FixesOxTetherEntranceCorrection.RegisterAgreement();
             TrailCustomizationLaunchOriginApi.RegisterModeProvider();
             Shared.CrashBreadcrumbDiagnostics.Initialize(Logger, PluginGuid, PluginName, PluginVersion);
             try
@@ -128,7 +128,7 @@ namespace BugfixesAndQoL
             if (Chainloader.PluginInfos.TryGetValue("fixes", out PluginInfo fixes) && fixes.Instance != null)
             {
                 FixesSuppressMessagesSync.Initialize(Logger, fixes.Instance.GetType().Assembly);
-                SiegeCrew.FixesHarassmentOrderCorrection.ApplyInitialSettings(fixes, Settings.EnableMod, Logger);
+                SiegeCrew.FixesHarassmentOrderCorrection.ApplyInitialSettings(fixes, Settings.FixesModCorrectionsEnabled, Logger);
                 SiegeCrew.FixesSiegeTentDirectionCorrection.Initialize(fixes, Logger);
             }
             LobbySaveLoadingFeature.Initialize(Logger, Settings);

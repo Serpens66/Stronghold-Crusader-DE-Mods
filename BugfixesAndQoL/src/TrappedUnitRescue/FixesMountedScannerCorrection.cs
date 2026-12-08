@@ -52,8 +52,9 @@ namespace BugfixesAndQoL.TrappedUnitRescue
         {Volatile.Write(ref requested,enabled?1:0);capture?.SetEnabled(enabled);}
         internal static void ApplyMissionSetting(bool enabled, ManualLogSource logger)
         {
+            enabled = enabled && OriginalOptionEnabled();
             SetEnabled(enabled);
-            if (!enabled || !OriginalOptionEnabled() || HasQualifiedCorrection) return;
+            if (!enabled || HasQualifiedCorrection) return;
             string status = State;
             if (Interlocked.Exchange(ref reportedUnavailable, 1) == 0)
                 logger.LogError("[" + DateTime.Now.ToString("HH:mm:ss.fff") +
@@ -99,7 +100,7 @@ namespace BugfixesAndQoL.TrappedUnitRescue
                 hook.Rebuilt+=value=>{if(!value.IsApplied)Lose();};
                 emitterHook.Rebuilt+=value=>{if(!value.IsApplied)Lose();};
                 capture.SetAvailable(true);capture.SetEnabled(Volatile.Read(ref requested)!=0);
-                Volatile.Write(ref state,"InstalledAwaitingNative");Write(false,State+"; original Fixes option authoritative; correction follows host master/rescue setting");
+                Volatile.Write(ref state,"InstalledAwaitingNative");Write(false,State+"; correction follows the original Fixes option and the host master, Fixes corrections and rescue settings");
             }
             catch{Volatile.Write(ref state,"Unavailable:early-contract-failed");Write(true,State);}
         }
