@@ -133,6 +133,10 @@ growth windows survive rotation. Sample counts and object sizes show allocation
 paths. Proving retained references requires separate evidence.
 Linux ZIPs include source availability and recovery status. A later starter
 invocation can finish an interrupted export without starting another game.
+The launcher saves the newest complete APIShared mission-start settings block
+as `modsettings.log` in the run folder and ZIP. It matches the declared row
+count and session, keeps a previous complete block while a newer one is
+unfinished, and needs at most 1 MiB for the saved block plus an atomic copy.
 The Windows native-capture collector has independent disk budgets. Diagnosis
 requires no debugger attach, elevated access or Steam configuration changes.
 

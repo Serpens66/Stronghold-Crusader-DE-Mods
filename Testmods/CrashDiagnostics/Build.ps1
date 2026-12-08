@@ -79,10 +79,10 @@ try {
         $launcherSources = Join-Path $PSScriptRoot 'launcher'
         $evidenceSource = Join-Path $launcherSources 'evidence.go'
         $evidenceTest = Join-Path $launcherSources 'evidence_test.go'
-        $portableSources = @($evidenceSource) + @('memory.go','game_log.go','session.go','recovery.go','install.go') | ForEach-Object {
+        $portableSources = @($evidenceSource) + @('memory.go','game_log.go','settings_log.go','session.go','recovery.go','install.go') | ForEach-Object {
             if ([IO.Path]::IsPathRooted($_)) { $_ } else { Join-Path $launcherSources $_ }
         }
-        $portableTests = @($evidenceTest) + @('memory_test.go','session_test.go','install_test.go','mono_evidence_test.go') | ForEach-Object {
+        $portableTests = @($evidenceTest) + @('memory_test.go','settings_log_test.go','session_test.go','install_test.go','mono_evidence_test.go') | ForEach-Object {
             if ([IO.Path]::IsPathRooted($_)) { $_ } else { Join-Path $launcherSources $_ }
         }
         $linuxSources = @((Join-Path $launcherSources 'main_linux.go'), (Join-Path $launcherSources 'memory_linux.go'))

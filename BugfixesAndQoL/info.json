@@ -3,7 +3,7 @@
   "Author": "Serpens66",
   "Name": "Bugfixes and QoL",
   "Description": "Bug fixes and quality-of-life improvements for Stronghold Crusader Definitive Edition.",
-  "Version": "1.0.255",
+  "Version": "1.0.256",
   "Website": "https://github.com/Serpens66/Stronghold-Crusader-DE-Mods/tree/main",
   "MinimumScriptExtenderVersion": "2.14.4",
   "MaximumScriptExtenderVersion": "",
@@ -16,6 +16,13 @@
   "Manifest": 1,
   "NetworkMode": 1,
   "SerpChangelog": [
+    {
+      "Version": "1.0.256",
+      "Changes": [
+        "Drag along a map grid axis to place a single row of buildings. Drag diagonally to fill blocks, including partial blocks at the edge.",
+        "Select two quarry sites with a straight drag or up to four with a diagonal drag."
+      ]
+    },
     {
       "Version": "1.0.255",
       "Changes": [

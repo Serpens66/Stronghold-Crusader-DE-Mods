@@ -26,21 +26,15 @@ namespace BugfixesAndQoL.AreaConstruction
             if (width <= 0 || height <= 0 || mapSize <= 0 || !Inside(start, mapSize))
                 return;
 
-            int dx = Math.Max(0, Math.Min(end.X, mapSize - 1)) - start.X;
-            int dy = Math.Max(0, Math.Min(end.Y, mapSize - 1)) - start.Y;
-            if (Math.Abs(dx) < width && Math.Abs(dy) < height)
-            {
-                result.Add(start);
-                return;
-            }
-
+            Tile delta = ClampedDelta(start, end, mapSize);
             int blockSize = spaceEveryPlacement ? 1 : 2;
-            int strideX = blockSize * width + 1;
-            int strideY = blockSize * height + 1;
-            int blocksX = Math.Abs(dx) / strideX;
-            int blocksY = Math.Abs(dy) / strideY;
-            int directionX = dx < 0 ? -1 : 1;
-            int directionY = dy < 0 ? -1 : 1;
+            // An axis that has not reached another footprint stays at its anchor.
+            int columns = LastIndex(delta.X, width, blockSize);
+            int rows = LastIndex(delta.Y, height, blockSize);
+            int directionX = delta.X < 0 ? -1 : 1;
+            int directionY = delta.Y < 0 ? -1 : 1;
+            int blocksX = columns / blockSize;
+            int blocksY = rows / blockSize;
 
             for (int ring = 0; ring <= Math.Max(blocksX, blocksY); ring++)
             {
@@ -59,18 +53,27 @@ namespace BugfixesAndQoL.AreaConstruction
 
             void AddBlock(int blockX, int blockY)
             {
-                for (int y = 0; y < blockSize; y++)
+                int firstX = blockX * blockSize;
+                int firstY = blockY * blockSize;
+                for (int y = firstY; y <= Math.Min(rows, firstY + blockSize - 1); y++)
                 {
-                    for (int x = 0; x < blockSize; x++)
-                    {
-                        var tile = new Tile(
-                            start.X + directionX * (blockX * strideX + x * width),
-                            start.Y + directionY * (blockY * strideY + y * height));
-                        if (Inside(tile, mapSize))
-                            result.Add(tile);
-                    }
+                    for (int x = firstX; x <= Math.Min(columns, firstX + blockSize - 1); x++)
+                        result.Add(new Tile(
+                            start.X + directionX * (x * width + x / blockSize),
+                            start.Y + directionY * (y * height + y / blockSize)));
                 }
             }
+        }
+
+        internal static Tile ClampedDelta(Tile start, Tile end, int mapSize) => new Tile(
+            Math.Max(0, Math.Min(end.X, mapSize - 1)) - start.X,
+            Math.Max(0, Math.Min(end.Y, mapSize - 1)) - start.Y);
+
+        private static int LastIndex(int delta, int size, int blockSize)
+        {
+            int distance = Math.Abs(delta);
+            long stride = (long)blockSize * size + 1;
+            return (int)(distance / stride) * blockSize + Math.Min(blockSize - 1, (int)(distance % stride) / size);
         }
 
         private static bool Inside(Tile tile, int mapSize) =>

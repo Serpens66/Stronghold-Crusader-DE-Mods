@@ -145,3 +145,67 @@ then mistake the already scaled maximum of the wounded replacement for its
 original basis. The opt-in HP resync record carries the host's proven basis and
 generation to the repaired identity. This is a static explanation with offline
 component coverage. The paired repair/save/reload case remains a game test.
+
+## Direct combat and environmental HP writes (2026-12-08) [Vanilla facts]
+
+Static review of the installed FBCB9319 DLL used the unit current-HP field at
+manager + slot*0x490 + 0xA20, plus the paths that mark a death before writing HP.
+Alongside ordinary melee (0x199110) and fire (0x192400), these paths are distinct:
+
+| Site | Native inputs and effect |
+|---|---|
+| 0xC1C19 in 0xC1B40 | RCX is the unit slot byte offset. Subtracts EDX, the percentage of that unit's maximum HP, for each unit in the building area. |
+| 0xC71CB in 0xC70B0 | R8 is the unit slot byte offset. Adds -18000 to EAX (current HP) before storing and setting the killing pit used flag. |
+| 0xDD8D5 in 0xDD6C0 | RDI is the unit slot byte offset. Subtracts EDX for the Extreme volley; the positive-HP path reloads the original EDX from [RSP+0xE0] before selecting the next target. |
+| 0x1928E0 in 0x192750 | RSI is the unit slot byte offset. Subtracts disease damage in EDX and bypasses the common projectile damage block. |
+| 0x192F7E in 0x192750 | R9 is the unit slot byte offset. The threshold branch uses EBX and R10D. Damage above the threshold can mark death and write zero HP before the common projectile block. |
+| 0x192D06 in 0x192750 | R9 is the unit slot byte offset and EBX carries damage. This block precedes distance scaling and the common projectile stores for body HP (0x193131) and shield HP (0x1930EF). |
+| 0x192490 in 0x192400 | RBX is the unit record anchor and DX still contains incoming Demolisher shield HP. The clamp and subtraction compute AX before the store at 0x1924A1. This predates the main fire-damage calculation at 0x1924B0. |
+
+In the same projectile function, the entry stores the original target ID at
+[RSP+0x28] (0x192776). At the common projectile calculation (0x19307E),
+[RSP+0x30] still holds the prologue-saved R15. The target's slot offset
+is already available in R9 on entry to the predecessor at 0x192D06.
+
+### Script Extender projectile event identity [external integration]
+
+The installed Script Extender 2.15.0 assembly and the local 2.15.2 source tag
+use the same stack reads for both `OnUnitTakeProjectileDamageEx` (0x19307E)
+and `OnUnitKilledByProjectile` (0x193363). Both read target ID at
+[RSP+0x30] and projectile ID at [RSP+0x50]. These slots contain saved R15 and
+saved RDI, respectively. Within the function, target ID is [RSP+0x28] and
+projectile ID is R13 / 0xE8, from the incoming R8D argument. The Ex event
+correctly reads source unit ID from the word at [RSP+0x80] and damage from
+EBX. Its context-hook register mask currently omits R13.
+
+An offline probe executed the installed Ex callback via a native-to-managed
+thunk in the installed Mono runtime. With distinct sentinels in the saved
+register slots, the event reported both sentinels as IDs. Applying an
+isolated `SafeIlHook` edit redirected the victim and projectile reads to
+[RSP+0x28] and the supplied test R13, respectively, through the same
+already-published thunk. The correct attacker ID, incoming damage and
+subscriber-adjusted EBX result were preserved. This proves callback
+correction with a populated R13. The live Extender registration was not
+altered by the probe.
+
+Independent audit on the same installed image (2026-12-08): the four direct
+collision calls at `0x9CA14`, `0x9CAC9`, `0x9CB98` and `0x9CC65` in
+`0x9C730` pass the actual hit slot in EDX and the active projectile slot
+in R8D. The projectile function writes the target at `0x192776` and
+computes the projectile stride product at `0x192784`. Neither changes on the
+paths reaching either callback. The common damage site precedes the shield
+and body HP writes. The kill site follows the zero-HP and prior-death checks
+and the first death-marker write at `0x1932FC`, while the subsequent state
+writes are still pending. Disease and the earlier lethal shortcut can bypass
+these sites. The kill registration uses RedBird's default All mask. Only the
+Ex registration needs the extra R13 bit. RedBird always records original RSP.
+
+The APIShared bootstrap correction was tested offline against both installed
+Extender binaries observed on 2026-12-08 (2.15.0 SHA-256 `E4E4694D…`
+and 2.15.2 SHA-256 `56C2C172…`), with RedBird 1.6.0 and the same game
+image. In the installed Unity Mono runtime, the early callback applied the
+managed constructor hook. The registration helper selected the corrected
+callbacks after checking the mapped DLL and snapshot bytes. RedBird-generated
+stubs then called both callbacks from native code with distinct stack and
+register inputs. The Ex subscriber's write was restored to EBX. This fixture
+did not run the Extender constructor, commit its transaction or start a game.

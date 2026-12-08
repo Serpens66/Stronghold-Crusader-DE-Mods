@@ -1,8 +1,8 @@
-Crash Diagnostics 0.1.8
+Crash Diagnostics 0.1.9
 
 Linux
 1. Das Spiel schließen. Das neue Archiv in einen frischen Ordner entpacken.
-2. „Stronghold Crusader mit Diagnose starten 0.1.8“ doppelklicken.
+2. „Stronghold Crusader mit Diagnose starten 0.1.9“ doppelklicken.
    Falls gefragt, „Als Programm ausführen“ wählen.
 3. Nach dem Vorfall die Datei Diagnose.zip aus dem geöffneten Ordner schicken.
 

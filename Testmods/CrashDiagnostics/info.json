@@ -3,7 +3,7 @@
   "Author": "Serpens66",
   "Name": "Crash Diagnostics (diagnostic test build)",
   "Description": "Temporary, local crash evidence collection. Diagnostic build only; does not change gameplay or saves. Windows-tested Proton pilot requires separate Proton validation.",
-  "Version": "0.1.8",
+  "Version": "0.1.9",
   "MinimumScriptExtenderVersion": "2.14.3",
   "Dependencies": [{ "GUID": "APIShared_Serp", "MinimumVersion": "0.84.0" }],
   "Manifest": 1,

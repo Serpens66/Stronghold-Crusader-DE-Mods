@@ -29,7 +29,8 @@ func removeLegacyStarter() error {
 		return nil
 	}
 	for _, name := range []string{"Stronghold Crusader mit Diagnose starten", "Stronghold Crusader mit Diagnose starten 0.1.5",
-		"Stronghold Crusader mit Diagnose starten 0.1.6", "Stronghold Crusader mit Diagnose starten 0.1.7"} {
+		"Stronghold Crusader mit Diagnose starten 0.1.6", "Stronghold Crusader mit Diagnose starten 0.1.7",
+		"Stronghold Crusader mit Diagnose starten 0.1.8"} {
 		if err := removeKnownStarter(filepath.Join(filepath.Dir(self), name)); err != nil {
 			return err
 		}
@@ -60,7 +61,8 @@ func removeKnownStarter(path string) error {
 		"0aa6762c73783eba37948c478cf618c5ca2bd60a08af26dde43e29bfe8bdc5be",
 		"7ae9e8e7b649760e9eabb6e7b06213287a2cd8bca41b3596345c11b71d1a9bfa",
 		"b490412971559cc277218cdbb30d2830fd423a5a503250821f19e626df9ff22c",
-		"c8e4d81415857676cbbeb8d67b2a1376448ba09d608ef2be92a95531c492fb22":
+		"c8e4d81415857676cbbeb8d67b2a1376448ba09d608ef2be92a95531c492fb22",
+		"f56cf0892d3d7b0203d9a99d41ea7f765882034409add4eeeab553bb464c59d6":
 		latest, err := os.Lstat(path)
 		if err == nil && os.SameFile(info, latest) {
 			return os.Remove(path)
@@ -540,6 +542,7 @@ func capture(home, dir string, install installation, run observation, processLog
 		if !gameLog.sawHeader {
 			run.Notes = append(run.Notes, "Kein eindeutig neuer BepInEx-Start im beobachteten Log.")
 		}
+		gameLog.addSettingsNotes(&run)
 	}
 	files := []attachment{{path: filepath.Join(dir, "linux-observation.json"), name: "linux-observation.json", max: 64 * 1024}}
 	run.Notes = append(run.Notes, checkpointManaged(dir, filepath.Join(install.game, "BepInEx"), run.RunID)...)
@@ -645,7 +648,8 @@ func observe(home, dir string, installs []installation, run observation, journal
 		run.Notes = append(run.Notes, "Steam hat eine andere Installation gestartet. Die gestartete Kopie des Spiels wurde nicht fuer die Diagnose eingerichtet.")
 		go notifyDiagnostic("Steam hat eine andere Spielinstallation gestartet. Bitte das Modpack in der von Steam verwendeten Kopie prüfen.")
 	}
-	gameLog := &gameLogEvidence{path: filepath.Join(bepinex, "LogOutput.log"), store: journal.file, start: start, frozen: !prepared}
+	gameLog := &gameLogEvidence{path: filepath.Join(bepinex, "LogOutput.log"), settingsDir: dir,
+		store: journal.file, start: start, frozen: !prepared}
 	if err := journal.writeStatus(dir, run); err != nil {
 		return err
 	}
@@ -805,7 +809,7 @@ func launch() error {
 	}
 	run := observation{SchemaVersion: 2, RunID: runID, StartedUTC: time.Now().UTC(), State: "steam-start-requested"}
 	run.ObservedUTC = run.StartedUTC
-	if freeBytes(root) < minimumFree+coreBudget+8*mib+finalArchiveLimit {
+	if freeBytes(root) < minimumFree+coreBudget+8*mib+2*settingsLogLimit+finalArchiveLimit {
 		return errors.New("Zu wenig freier Speicherplatz fuer die Diagnose. Das Spiel wurde nicht gestartet.")
 	}
 	dir, err := nextRunDirectory(root, run.StartedUTC)
@@ -886,6 +890,9 @@ func launch() error {
 				{path: errorFile, name: "Aufnahmefehler.txt", max: 64 * 1024},
 			}, 24*mib, func(archive *zip.Writer) error {
 				if err := journal.zipCore(archive); err != nil {
+					return err
+				}
+				if err := zipSettings(archive, dir); err != nil {
 					return err
 				}
 				return zipManaged(archive, dir, run)

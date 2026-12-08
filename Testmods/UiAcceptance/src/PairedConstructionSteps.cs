@@ -401,15 +401,18 @@ namespace UiAcceptance
 
         private static Array QuarryBlock(Type tile, (int X, int Y) start)
         {
-            var grid = (IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(tile));
+            Type listType = typeof(List<>).MakeGenericType(tile);
+            var sites = (IList)Activator.CreateInstance(listType);
+            var reserved = (IList)Activator.CreateInstance(listType);
             var fill = ConstructionType("AreaConstruction.QuarryLayout").GetMethod("Fill", ConstructionStatic);
             Runner.Require(fill != null && (bool)fill.Invoke(null, new[]
             {
-                grid, NewConstruction(tile, start.X, start.Y),
-                NewConstruction(tile, start.X + QuarryWidth, start.Y + QuarryWidth)
-            }), "the production quarry planner did not make a block");
-            var result = Array.CreateInstance(tile, grid.Count);
-            grid.CopyTo(result, 0);
+                sites, reserved, NewConstruction(tile, start.X, start.Y),
+                NewConstruction(tile, start.X + QuarryWidth, start.Y)
+            }) && sites.Count == 2 && reserved.Count == 4,
+                "the production quarry planner did not select a pair inside the four reserved sites");
+            var result = Array.CreateInstance(tile, reserved.Count);
+            reserved.CopyTo(result, 0);
             return result;
         }
 

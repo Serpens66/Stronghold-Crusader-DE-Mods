@@ -12,16 +12,14 @@ namespace BugfixesAndQoL.AreaConstruction
                 (uint)start.X >= (uint)mapSize || (uint)start.Y >= (uint)mapSize)
                 return;
 
-            int dx = Math.Max(0, Math.Min(end.X, mapSize - 1)) - start.X;
-            int dy = Math.Max(0, Math.Min(end.Y, mapSize - 1)) - start.Y;
-            int columns = Math.Abs(dx) / width + 1;
-            int rows = Math.Abs(dy) / height + 1;
-            int stepX = dx < 0 ? -width : width;
-            int stepY = dy < 0 ? -height : height;
-
-            for (int row = 0; row < rows; row++)
-                for (int column = 0; column < columns; column++)
-                    result.Add(new Tile(start.X + column * stepX, start.Y + row * stepY));
+            Tile delta = AreaGrid.ClampedDelta(start, end, mapSize);
+            int columns = Math.Abs(delta.X) / width;
+            int rows = Math.Abs(delta.Y) / height;
+            int stepX = delta.X < 0 ? -width : width;
+            int stepY = delta.Y < 0 ? -height : height;
+            for (int y = 0; y <= rows; y++)
+                for (int x = 0; x <= columns; x++)
+                    result.Add(new Tile(start.X + x * stepX, start.Y + y * stepY));
         }
 
         // Eligibility can reserve budget. Visit each site once, and only once it has

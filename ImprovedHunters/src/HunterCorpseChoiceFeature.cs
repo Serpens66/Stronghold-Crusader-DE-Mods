@@ -60,7 +60,7 @@ namespace ImprovedHunters
             freeCorpses.Clear();
         }
 
-        // The projectile event precedes the death write. Live eligibility is checked when ranking.
+        // The event arrives during native death processing. Corpse eligibility is checked when ranking.
         private unsafe void OnUnitKilledByProjectile(UnitKilledByProjectileEventArgs args)
         {
             try

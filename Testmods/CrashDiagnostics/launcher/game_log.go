@@ -77,6 +77,10 @@ func rememberLog(path string) logStart {
 
 type gameLogEvidence struct {
 	path                    string
+	settingsDir             string
+	settingsBlock           *settingsLogBlock
+	settingsIncomplete      bool
+	reader                  *bufio.Reader
 	store                   *os.File
 	start                   logStart
 	info                    os.FileInfo
@@ -187,7 +191,7 @@ func (l *gameLogEvidence) export(archive *zip.Writer) error {
 			return err
 		}
 	}
-	return nil
+	return zipSettings(archive, l.settingsDir)
 }
 
 func (l *gameLogEvidence) read() {
@@ -233,10 +237,14 @@ func (l *gameLogEvidence) scan(limit int) {
 	if _, err := f.Seek(l.offset, io.SeekStart); err != nil {
 		return
 	}
-	reader := bufio.NewReaderSize(f, 8192)
+	if l.reader == nil {
+		l.reader = bufio.NewReaderSize(f, settingsLineLimit)
+	} else {
+		l.reader.Reset(f)
+	}
 	var consumed int
 	for consumed < limit {
-		line, err := reader.ReadSlice('\n')
+		line, err := l.reader.ReadSlice('\n')
 		if err != nil && err != bufio.ErrBufferFull {
 			break
 		}
@@ -268,6 +276,7 @@ func (l *gameLogEvidence) scan(limit int) {
 		if !l.sawHeader {
 			continue
 		}
+		l.collectSettingsLine(text)
 		if strings.Contains(text, ":   BepInEx] Loading [") {
 			l.appendLine(pluginBase, text, &l.pluginBytes)
 		}

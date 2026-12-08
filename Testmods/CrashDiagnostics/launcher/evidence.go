@@ -473,7 +473,7 @@ func removeOwnedRun(path string) error {
 			return fmt.Errorf("Unbekannter Eintrag in %s: %s", path, name)
 		}
 		switch name {
-		case ".launcher-owned", ".snapshot-request", "memory.journal", "linux-observation.json", "recovery.json", savedBepInExTail,
+		case ".launcher-owned", ".snapshot-request", "memory.journal", "linux-observation.json", "recovery.json", savedBepInExTail, settingsLogName,
 			"CrashDiagnostics.Memory.csv", "CrashDiagnostics.Events.log", "CrashDiagnostics.Allocations.bin",
 			"CrashDiagnostics.Memory.csv.pending", "CrashDiagnostics.Events.log.pending", "CrashDiagnostics.Allocations.bin.pending",
 			"linux-crash.txt", "linux-kernel.txt", "linux-oomd.txt", "Bei-einem-Freeze.txt", "Aufnahmefehler.txt",

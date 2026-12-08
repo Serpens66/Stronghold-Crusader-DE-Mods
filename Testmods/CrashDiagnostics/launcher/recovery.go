@@ -18,6 +18,7 @@ type recoveryCheckpoint struct {
 	GrowthCount, BestGrowth                  uint64
 	Incidents                                [3]int
 	PluginBytes, RouteBytes                  int
+	SettingsIncomplete                       bool
 }
 
 func checkpointRecovery(dir string, run observation, journal *memoryJournal, log *gameLogEvidence) error {
@@ -27,6 +28,7 @@ func checkpointRecovery(dir string, run observation, journal *memoryJournal, log
 		GroupPeak: journal.groupPeak, HelperPeak: journal.helperPeak,
 		GrowthCount: journal.growthCount, BestGrowth: journal.bestGrowth,
 		PluginBytes: log.pluginBytes, RouteBytes: log.routeBytes,
+		SettingsIncomplete: log.settingsIncomplete,
 	}
 	for i, incident := range journal.incidents {
 		state.Incidents[i] = incident.count
@@ -64,7 +66,8 @@ func (c recoveryCheckpoint) openJournal(dir string) (*memoryJournal, *gameLogEvi
 	for i, count := range c.Incidents {
 		journal.incidents[i].count = count
 	}
-	return journal, &gameLogEvidence{store: file, pluginBytes: c.PluginBytes, routeBytes: c.RouteBytes}, nil
+	return journal, &gameLogEvidence{store: file, pluginBytes: c.PluginBytes, routeBytes: c.RouteBytes,
+		settingsDir: dir, settingsIncomplete: c.SettingsIncomplete}, nil
 }
 
 // Called only while holding the same launcher lock used to start a new run.
@@ -121,6 +124,7 @@ func recoverInterruptedWith(root string, augment func(dir string, run *observati
 		if augment != nil {
 			files = append(files, augment(dir, &saved.Run)...)
 		}
+		log.addSettingsNotes(&saved.Run)
 		if saved.Run.State == "process-ended" {
 			for _, name := range []string{"linux-crash.txt", "linux-kernel.txt", "linux-oomd.txt"} {
 				path := filepath.Join(dir, name)
