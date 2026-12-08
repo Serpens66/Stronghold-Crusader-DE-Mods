@@ -210,6 +210,7 @@
     <Compile Include="src\Core\Bootstrap\BugfixesAndQoLRuntime.BuildingAndEconomy.cs" />
 
     <Compile Include="src\Core\Native\BugfixesHookInfrastructure.cs" />
+    <Compile Include="src\Core\Native\RuinTerrainSidePatch.cs" />
     <Compile Include="src\Core\Native\DemandGatedContextHook.cs" />
     <Compile Include="src\Core\Native\HookInstallPhase.cs" />
     <Compile Include="src\Core\Native\PermanentInstructionSkipPatch.cs" />

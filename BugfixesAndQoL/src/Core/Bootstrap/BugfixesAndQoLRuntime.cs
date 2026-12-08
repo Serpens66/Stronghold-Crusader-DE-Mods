@@ -415,6 +415,11 @@ namespace BugfixesAndQoL
                 processMoatTerrainRuntime = new MoatTerrain.TerrainRuntime(log, settings);
                 processMoatTerrainRuntime.Install(context, isFixedLayoutHashValidated);
             });
+            TryInitializePersistentFeature("ruin terrain side", () =>
+            {
+                RuinTerrainSidePatch.Install(context, isFixedLayoutHashValidated, log);
+                RuinTerrainSidePatch.SetEnabled(settings.EnableMod && settings.EnableClientFeatures);
+            });
             TryInitializePersistentFeature("human Lord return teleport guard", () => InitializeLordTeleportGuard(context));
             TryInitializePersistentFeature("trapped-unit rescue", () => InitializeTrappedUnitRescue(context));
             TryInitializePersistentFeature("pitch/stairs height fix", () => InitializePitchStairs(context, isFixedLayoutHashValidated));
@@ -546,6 +551,7 @@ namespace BugfixesAndQoL
         public void ApplySettings()
         {
             AttackHereModeFix.SetEnabled(settings.EnableMod && settings.EnableClientFeatures);
+            RuinTerrainSidePatch.SetEnabled(settings.EnableMod && settings.EnableClientFeatures);
             TryApplyFeature("trapped-unit rescue", () => EnsureTrappedUnitRescueFeature().ApplySettings());
             TryApplyFeature("AI market pending demand", () => AI.Market.MarketDemandFeature.ApplySettings(settings));
             TryApplyFeature("AI sell threshold safety", ApplyAiSellThresholdFix);

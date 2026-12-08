@@ -228,3 +228,45 @@ observed tiles. With the client back on view 2 at tick 2219, no additional
 resync was recorded until it returned to view 0 at tick 3343. Neither of
 the original mission archives has planned or completed moat tile flags.
 The twelve sampled runtime tasks already belonged to player 4 by tick 2.
+
+## Missing ground side under building ruins, 2026-12-08 [Vanilla facts]
+
+Native `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`,
+managed `BC8B6A395F01D48557DB413600C8DD8D1FDFD3ABDF97BFBBB68A3C56B04FD789`.
+A saved ordinary moat at `(453..457,480)` borders destroyed-building
+tiles at `(453..457,481)`. Once a camera direction exposes that bank,
+`0x7C0A0` computes `ShowHi=8` on both ruined and ordinary bank tiles.
+On the dirty land tile, `0x65830` reads StructureWas and MiscDisplay,
+selects the ruin family `0x95` at `0x65D3C` and stores its graphic
+at `0x65D44`. That branch does not assign PillarGFX. The ground pass
+`0x650C0` supplies PillarGFX `0x00090000` on ordinary land when its main
+graphic is zero. It skips the ruin tile because the main graphic is
+already populated. The map renderer `0x41D60` reads ShowHi and the
+pillar graphic separately and serializes the latter through `0x1A2D90`.
+A pillar value of zero omits the side from the packet. Managed
+`GameMap.processTestMap` uses that separate data for the chevron.
+
+Runtime readback at the same tiles, with the installed modpack and again
+with only a standalone observer and no gameplay mods, gave ruined
+`(455,481)` ShowHi `8`, GFX `0x0095000F` and pillar `0` in the
+exposed directions. Ordinary `(459,481)` gave ShowHi `8` and pillar
+`0x00090000`. The two layouts produced the same render inputs after
+loading the existing save. This comparison does not reconstruct the
+building destruction sequence that originally produced the save.
+
+The observer-only run showed the black strip under the rubble in the
+South view. Supplying the ordinary pillar to the five affected cells
+and rebuilding the view restored the side. The South and West views
+with the production patch exported ordinary side file 9, image 1,
+while the main ruin family, height, soil and structure history were
+unchanged in the sampled bank. This confirms the presentation failure
+and remedy for the saved case.
+
+The same saved bank was also changed in memory using Vanilla's worker
+fill terminal `0x69470` and completed brush `0x6FE90`. The moat tile went
+from height 0 to 8 and back to 0. Vanilla reproduced the missing pillar
+after digging again. The local fix supplied `0x00090000` before and after
+that sequence. A real two-player Coop run verified side 9/1 on both
+host and client in the South and West views. The Coop run used the same
+hook source with the deployed BugfixesAndQoL 1.0.245 and APIShared 0.84
+build base. Fresh building destruction in a new match remains unverified.
