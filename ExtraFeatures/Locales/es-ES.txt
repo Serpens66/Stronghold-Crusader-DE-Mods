@@ -608,6 +608,7 @@ ExtraFeatures.ProductionBonus.Issue.RuntimeFault=A mod error stopped the simulat
 ExtraFeatures.ProductionBonus.FaultDialog.Title=Simulation stopped
 ExtraFeatures.ProductionBonus.FaultDialog.Multiplayer=A mod reported an error, so the match was stopped. Save BepInEx/LogOutput.log from every player's computer and send us those logs. To continue playing, load the last working save.
 ExtraFeatures.ProductionBonus.FaultDialog.Local=A mod reported an error, so the game was stopped. Save BepInEx/LogOutput.log and send us that log. To continue playing, load the last working save.
+ExtraFeatures.ProductionBonus.FaultDialog.Unknown=A mod reported an error, so the game was stopped. Save BepInEx/LogOutput.log and send us that log. In multiplayer, include the logs from every player's computer. To continue playing, load the last working save.
 ExtraFeatures.ProductionBonus.Issue.Pending=Waiting for all players to confirm the same production rules.
 ExtraFeatures.ProductionBonus.Issue.Roster=Waiting for the current players to be identified.
 ExtraFeatures.ProductionBonus.Issue.Mismatch=Players have different production rules or support. The match cannot start.

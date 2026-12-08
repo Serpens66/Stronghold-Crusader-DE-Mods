@@ -115,8 +115,15 @@ internal static class WorkerProductionBonusTests
         settings.ActivatePresets();settings.FixedProductionBonusPercent=-50;
         int localDialogs=0;
         bool delayPresentation=false;Action pendingPresentation=null;string lastTitle="", lastDialog="";
-        var runtime=new WorkerProductionBonusRuntime(null,settings,(title,details,close)=>{localDialogs++;lastTitle=title;lastDialog=details;close();},
-            action=>{if(delayPresentation)pendingPresentation=action;else action();});
+        Action acknowledgeFault = null;
+        string visibleFault = null;
+        var runtime=new WorkerProductionBonusRuntime(null,settings,(title,details,close)=>
+            {
+                localDialogs++; lastTitle=title; lastDialog=details;
+                if (title == "Simulation angehalten") { acknowledgeFault = close; visibleFault = details; }
+                else close();
+            }, action=>{if(delayPresentation)pendingPresentation=action;else action();},
+            isLocalDialogCurrent: message => message == visibleFault);
         int before=APIShared.Economy.WorkerProductionModifiers.Registrations;
         runtime.Register();runtime.Register();
         var handle=APIShared.Economy.WorkerProductionModifiers.Last;
@@ -175,6 +182,11 @@ internal static class WorkerProductionBonusTests
             "The German automatic fault dialog remembers co-op after world retirement and appears once despite a replay");
         bool detailRequested=false;settings.ProductionBonusDetailsRequested+=()=>detailRequested=true;
         settings.ProductionBonusDetailsCommand.Execute(null);
+        APIShared.Economy.WorkerProductionModifiers.Publish(fault);
+        check(detailRequested && localDialogs==2 && lastTitle=="Simulation angehalten",
+            "A status update and queued details cannot overwrite the visible recovery dialog");
+        visibleFault = null;
+        acknowledgeFault();
         check(detailRequested && localDialogs==3 && lastTitle=="Produktionseinstellungen" && lastDialog.Contains("fixture diagnostic"),
             "The manual production details dialog retains the technical diagnostic");
         check(typeof(ExtraFeaturesViewModel).GetProperty("WorkerProductionBonusCompatibilityKey")==null,
@@ -190,6 +202,17 @@ internal static class WorkerProductionBonusTests
         fallbackRuntime.Register();
         posted.Dequeue()();
         fallbackDialogs=0;
+        var unknownFault = new APIShared.Economy.WorkerProductionStatus { RejectedLocalLaunchSequence=1,
+            Issues=new[]{new APIShared.Economy.WorkerProductionIssue{Code=APIShared.Economy.WorkerProductionIssueCode.RuntimeFault}}};
+        APIShared.Economy.WorkerProductionModifiers.Publish(unknownFault);
+        posted.Dequeue()();
+        check(fallbackDialogs==1 && fallbackDetails.Contains("In multiplayer") && fallbackDetails.Contains("every player's computer"),
+            "A fault from an earlier admission observer still asks co-op players for all logs");
+        posted.Dequeue()();
+        fallbackDialogs=0;
+        var localContext = new MissionContext(19101,MissionStartKind.LoadedSave,default,null,"local",false);
+        Shared.MissionEvents.Publish(new MissionLifecycleNotification(localContext,MissionLifecycleKind.Initialization,
+            MissionInitializationPhase.BeforeLoad,MissionEndReason.None,false));
         var deferredFault=new APIShared.Economy.WorkerProductionStatus{RejectedLocalLaunchSequence=1,
             Issues=new[]{new APIShared.Economy.WorkerProductionIssue{Code=APIShared.Economy.WorkerProductionIssueCode.RuntimeFault,
                 Diagnostic="deferred after frame service failure"}}};

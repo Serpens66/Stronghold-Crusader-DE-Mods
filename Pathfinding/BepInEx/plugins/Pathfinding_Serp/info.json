@@ -3,14 +3,14 @@
   "Author": "Serpens66",
   "Name": "Pathfinding",
   "Description": "Faster and smarter unit movement: shared group routes, better commands, gate routing, Assassin climbing, formations, command queue and synchronized troop movement.",
-  "Version": "0.1.18",
+  "Version": "0.1.19",
   "Website": "https://github.com/Serpens66/Stronghold-Crusader-DE-Mods/tree/main",
   "MinimumScriptExtenderVersion": "2.14.3",
   "MaximumScriptExtenderVersion": "",
   "Dependencies": [
     {
       "GUID": "APIShared_Serp",
-      "MinimumVersion": "0.79.4"
+      "MinimumVersion": "0.87.4"
     }
   ],
   "Manifest": 1,
@@ -19,6 +19,12 @@
     "2.8.0.2"
   ],
   "SerpChangelog": [
+    {
+      "Version": "0.1.19",
+      "Changes": [
+        "Identify which Shift order queue error stopped a multiplayer game. Requires APIShared 0.87.4."
+      ]
+    },
     {
       "Version": "0.1.18",
       "Changes": [

@@ -608,6 +608,7 @@ ExtraFeatures.ProductionBonus.Issue.RuntimeFault=Ein Mod-Fehler hat die Simulati
 ExtraFeatures.ProductionBonus.FaultDialog.Title=Simulation angehalten
 ExtraFeatures.ProductionBonus.FaultDialog.Multiplayer=Ein Mod hat einen Fehler gemeldet. Die Partie wurde deshalb angehalten. Sichert jetzt auf allen beteiligten Rechnern die Datei BepInEx/LogOutput.log und schickt uns die Logs. Wenn ihr weiterspielen möchtet, ladet anschließend den letzten funktionierenden Spielstand.
 ExtraFeatures.ProductionBonus.FaultDialog.Local=Ein Mod hat einen Fehler gemeldet. Die Partie wurde deshalb angehalten. Sichere jetzt die Datei BepInEx/LogOutput.log und schick uns den Log. Wenn du weiterspielen möchtest, lade anschließend den letzten funktionierenden Spielstand.
+ExtraFeatures.ProductionBonus.FaultDialog.Unknown=Ein Mod hat einen Fehler gemeldet. Die Partie wurde deshalb angehalten. Sichere jetzt die Datei BepInEx/LogOutput.log und schick uns den Log. Im Mehrspieler brauchen wir die Logs von allen beteiligten Rechnern. Wenn du weiterspielen möchtest, lade anschließend den letzten funktionierenden Spielstand.
 ExtraFeatures.ProductionBonus.Issue.Pending=Warte auf die Bestätigung derselben Produktionsregeln durch alle Spieler.
 ExtraFeatures.ProductionBonus.Issue.Roster=Warte auf die Erkennung der aktuellen Spieler.
 ExtraFeatures.ProductionBonus.Issue.Mismatch=Die Spieler haben unterschiedliche Produktionsregeln oder Unterstützung. Das Spiel kann nicht starten.

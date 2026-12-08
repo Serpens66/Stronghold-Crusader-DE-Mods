@@ -18,6 +18,7 @@ namespace ExtraFeatures
         private readonly ManualLogSource log;
         private readonly ExtraFeaturesViewModel settings;
         private readonly Action<string,string,Action> showLocalDialog;
+        private readonly Func<string,bool> isLocalDialogCurrent;
         private readonly Action<Action> deferPresentation;
         private readonly Func<Action,Action> registerPresentation;
         private readonly Func<Action,bool> tryPostPresentation;
@@ -29,17 +30,21 @@ namespace ExtraFeatures
         private long lastRejectedLaunch;
         private readonly object faultSync=new object();
         private long lastLatchedFaultRevision=long.MinValue;
-        private bool missionIsMultiplayer;
-        private bool? pendingFaultIsMultiplayer;
+        private enum FaultMode { Unknown, Local, Multiplayer }
+        private FaultMode missionMode;
+        private FaultMode? pendingFaultMode;
+        private string displayedFaultMessage;
         private bool registered,detailsRequested;
         internal WorkerProductionBonusRuntime(ManualLogSource log,ExtraFeaturesViewModel settings,Action<string,string,Action> showLocalDialog=null,
-            Action<Action> deferPresentation=null,Func<Action,Action> registerPresentation=null,Func<Action,bool> tryPostPresentation=null, IProductionGoodsMoneyWorld moneyWorld=null)
+            Action<Action> deferPresentation=null,Func<Action,Action> registerPresentation=null,Func<Action,bool> tryPostPresentation=null, IProductionGoodsMoneyWorld moneyWorld=null,
+            Func<string,bool> isLocalDialogCurrent=null)
         {
             this.log=log;this.settings=settings??throw new ArgumentNullException(nameof(settings));
             this.moneyWorld=moneyWorld??new ProductionGoodsMoneyWorld();
             this.showLocalDialog=showLocalDialog??ShowLocalDialog;this.deferPresentation=deferPresentation;
             this.registerPresentation=registerPresentation??RegisterPresentation;
             this.tryPostPresentation=tryPostPresentation??TryPostPresentation;
+            this.isLocalDialogCurrent=isLocalDialogCurrent??IsLocalDialogCurrent;
         }
         private Action RegisterPresentation(Action callback)
         {
@@ -66,6 +71,16 @@ namespace ExtraFeatures
             HUD_ConfirmationPopup.ShowConfirmationOKMessage(title,onClosed,details);
 #else
             onClosed();
+#endif
+        }
+        private static bool IsLocalDialogCurrent(string message)
+        {
+#if API_SHARED_PRESET_TESTS
+            return false;
+#else
+            var model = MainViewModel.viewModelLoaded ? MainViewModel.Instance : null;
+            return model != null && model.Show_HUD_Confirmation &&
+                string.Equals(model.ConfirmationMessage, message, StringComparison.Ordinal);
 #endif
         }
         internal void Register()
@@ -108,14 +123,14 @@ namespace ExtraFeatures
         private void TrackMission(MissionLifecycleNotification note)
         {
             session = note.Context.SessionId;
-            lock (faultSync) missionIsMultiplayer = note.Context.Mode.IsRealMultiplayer;
+            lock (faultSync) missionMode = note.Context.Mode.IsRealMultiplayer ? FaultMode.Multiplayer : FaultMode.Local;
             settings.SetFixedProductionBonusMissionLocked(true);
         }
         private void Ended(MissionLifecycleNotification note)
         {
             if (session != note.Context.SessionId) return;
             session = 0;
-            lock (faultSync) missionIsMultiplayer = false;
+            lock (faultSync) missionMode = FaultMode.Unknown;
             settings.SetFixedProductionBonusMissionLocked(false);
         }
         private void StatusChanged(WorkerProductionStatus status)
@@ -129,7 +144,7 @@ namespace ExtraFeatures
                     if (status.Revision > lastLatchedFaultRevision)
                     {
                         lastLatchedFaultRevision = status.Revision;
-                        pendingFaultIsMultiplayer = missionIsMultiplayer;
+                        pendingFaultMode = missionMode;
                     }
                 }
             }
@@ -168,22 +183,31 @@ namespace ExtraFeatures
             if(registration==null)issue=Text("Unavailable")+(issue.Length==0?"":" "+issue);
             settings.UpdateProductionBonusPresentation(state.ResolvedFixedBonusPercent,issue,warning,state.CanStart && registration!=null);
 
-            bool? faultIsMultiplayer;
+            FaultMode? faultMode;
             lock (faultSync)
             {
-                faultIsMultiplayer = pendingFaultIsMultiplayer;
-                pendingFaultIsMultiplayer = null;
+                faultMode = pendingFaultMode;
+                pendingFaultMode = null;
             }
-            if (faultIsMultiplayer.HasValue)
+            if (faultMode.HasValue)
             {
                 const string prefix = "ExtraFeatures.ProductionBonus.FaultDialog.";
-                string message = SerpLocalization.Get(prefix + (faultIsMultiplayer.Value ? "Multiplayer" : "Local"));
-                showLocalDialog(SerpLocalization.Get(prefix + "Title"), message, RequestPresentation);
+                string message = SerpLocalization.Get(prefix + faultMode.Value);
+                displayedFaultMessage = message;
+                showLocalDialog(SerpLocalization.Get(prefix + "Title"), message, () =>
+                {
+                    displayedFaultMessage = null;
+                    RequestPresentation();
+                });
                 return;
             }
 
             bool rejectedNow = state.RejectedLocalLaunchSequence > lastRejectedLaunch;
             if (!detailsRequested && !rejectedNow) return;
+            // A status notification can arrive before OK. Preserve the recovery text
+            // while it owns Vanilla's shared popup, and resume if that popup is replaced.
+            if (displayedFaultMessage != null && isLocalDialogCurrent(displayedFaultMessage)) return;
+            displayedFaultMessage = null;
             if (rejectedNow) lastRejectedLaunch = state.RejectedLocalLaunchSequence;
             detailsRequested = false;
             string details=string.Join("\n\n",state.Issues.Select(value=>Text(value.Code.ToString())+"\n"+value.Diagnostic));
