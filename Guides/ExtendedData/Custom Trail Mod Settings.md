@@ -12,7 +12,7 @@ This guide is for Map and Trail authors. Mod developers should use [ExtendedData
 
 1. Install ExtendedData and the gameplay mods you want to use.
 2. Open your Map in the **Map Editor** or your mission in the **Trail Maker**. In ExtendedData's mod settings, open **MOD SETTINGS IN MAPS AND CUSTOM TRAILS** and choose the behavior for each compatible mod.
-3. Use **Mod default** for the mod's baseline, **Player/host** to let the player or host use their own value, or **Fixed value** to use the value you set in that mod's settings.
+3. Use **Mod default** for the mod's baseline (will mean **disabled** for new mods, so mods which are not active in your game when creating the trail), **Player/host** to let the player or host use their own value, or **Fixed value** to use the value you set in that mod's settings.
 4. Save the Map or mission with **Include modsettings** enabled. For a Trail, leave **Include modsettings** enabled during Workshop upload too.
 5. Test the saved Map or Trail. When sharing a Trail folder, keep the files generated beside each mission together. ExtendedData checks Lord requirements before starting a mission.
 
