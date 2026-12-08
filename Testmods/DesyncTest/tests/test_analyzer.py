@@ -14,6 +14,15 @@ spec=importlib.util.spec_from_file_location('analyzer',Path(__file__).parents[1]
 analyzer=importlib.util.module_from_spec(spec);spec.loader.exec_module(analyzer)
 
 class AnalyzerTests(unittest.TestCase):
+    def test_decodes_farm_search_source_and_effective_origin(self):
+        frame=dict(seq=1,tick=200,player=6,command=1,planned=0,unit=556,global_id=809953,stage=1,phase=11,opcode=-1,kind='FarmEntrance')
+        data=dict(stockOriginRegion=80,firstPassOriginRegion=113,firstTileRegion=1,firstRouteResult=0,contextRegion=113)
+        row=analyzer.parse_write(dict(frame,payload=analyzer.FARM_ACCESS.pack(*(data.get(k,0) for k in analyzer.FARM_ACCESS_FIELDS))))
+        self.assertEqual(row['values']['caller'],'constructor')
+        for field,value in data.items(): self.assertEqual(row['values'][field],value)
+        self.assertEqual(analyzer.parse_write(dict(frame,stage=2,payload=bytes(analyzer.FARM_ACCESS.size)))['values']['caller'],'reachability-recheck')
+        self.assertIsNone(analyzer.parse_write(dict(frame,stage=0,payload=bytes(analyzer.FARM_ACCESS.size))))
+
     def test_decodes_specialized_building_dependency_records(self):
         frame=dict(seq=1,tick=100,player=6,command=1,planned=0,unit=519,global_id=3585,stage=0,phase=11,opcode=-1)
         link=analyzer.parse_write(dict(frame,kind='DependencyLink',

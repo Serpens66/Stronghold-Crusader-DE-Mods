@@ -370,7 +370,7 @@ internal static unsafe class Program
         Forced forced=(text,tick,expected,started,now)=>{calls++;forcedCorrect=tick==20&&expected==30&&started==40&&now==50;};
         try
         {
-            foreach(var site in NativeHooks.Sites.Skip(NativeHooks.EntrySiteCount).Where(site=>!NativeHooks.IsOxCandidateSite(site)))
+            foreach(var site in NativeHooks.Sites.Skip(NativeHooks.EntrySiteCount).Where(site=>!NativeHooks.IsOxCandidateSite(site)&&!NativeHooks.IsFarmEntranceSite(site)))
             {
                 var decoder=Decoder.Create(64,new ByteArrayCodeReader(site.Bytes));decoder.IP=0x180000000UL+(uint)site.Rva;
                 var instructions=new List<Instruction>();while(decoder.IP<0x180000000UL+(uint)site.Rva+(uint)site.Bytes.Length){decoder.Decode(out var i);instructions.Add(i);}
@@ -393,9 +393,49 @@ internal static unsafe class Program
                 Check(calls==before+1,"one callback per displaced dispatch");
                 Check(site.Rva==0x1BFAD?forcedCorrect:Marshal.ReadInt32(counter)>old,"original handler / subsequent callee executed");
             }
+            FarmEntranceMachines();
             GC.KeepAlive(callback);GC.KeepAlive(forced);
         }
         finally{VirtualFree(original,UIntPtr.Zero,0x8000);Marshal.FreeHGlobal(counter);VirtualFree(state,UIntPtr.Zero,0x8000);}
+    }
+
+    static void FarmEntranceMachines()
+    {
+        int visits=0;
+        const int expectedManager=95;
+        EntranceEntry observer=(manager,building,ordinal,expansion)=>{
+            Check(manager.ToInt64()==expectedManager&&building==42&&ordinal==1&&expansion==0,
+                "farm callsite preserves native search arguments");
+            visits++;
+            return 2;
+        };
+        ulong address=(ulong)Marshal.GetFunctionPointerForDelegate(observer).ToInt64();
+        foreach(var site in NativeHooks.Sites.Where(NativeHooks.IsFarmEntranceSite))
+        {
+            const ulong image=0x180000000;
+            var decoder=Decoder.Create(64,new ByteArrayCodeReader(site.Bytes));
+            decoder.IP=image+(uint)site.Rva;
+            var instructions=new List<Instruction>();
+            while(decoder.IP<image+(uint)site.Rva+(uint)site.Bytes.Length){decoder.Decode(out var instruction);instructions.Add(instruction);}
+            var a=new Assembler(64);
+            a.push(rsi);a.push(rdi);a.push(rbp);a.push(r14);a.push(r15);
+            a.sub(rsp,0x90);
+            a.mov(edi,42);a.mov(ebp,42);a.mov(esi,1);a.mov(r14d,expectedManager);a.mov(r15d,expectedManager);
+            a.mov(__dword_ptr[rsp+0x80],1);
+            NativeHooks.EmitFarmEntrance(a,instructions.ToArray(),image+0xBB3D0,address);
+            a.add(rsp,0x90);
+            a.pop(r15);a.pop(r14);a.pop(rbp);a.pop(rdi);a.pop(rsi);a.ret();
+            IntPtr machine=Code(new byte[4096]);
+            try
+            {
+                byte[] bytes=Assemble(a,(ulong)machine.ToInt64());
+                Marshal.Copy(bytes,0,machine,bytes.Length);
+                Check(Marshal.GetDelegateForFunctionPointer<OxFixture>(machine)()==2,"farm callsite preserves the native search result");
+            }
+            finally{VirtualFree(machine,UIntPtr.Zero,0x8000);}
+        }
+        Check(visits==2,"each farm callsite invokes its callback once");
+        GC.KeepAlive(observer);
     }
 
     static void OxMachines()

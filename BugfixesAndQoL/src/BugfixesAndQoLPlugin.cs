@@ -89,7 +89,7 @@ namespace BugfixesAndQoL
             BugfixesAndQoLRuntime.RegisterEngageWallAgreement();
             TrappedUnitRescue.TrappedUnitRescueFeature.RegisterAgreement();
             SiegeCrew.FixesSiegeTentDirectionCorrection.RegisterAgreement();
-            FixesCompatibility.FixesOxTetherEntranceCorrection.RegisterAgreement();
+            FixesCompatibility.FixesBuildingEntranceCorrection.RegisterAgreement();
             TrailCustomizationLaunchOriginApi.RegisterModeProvider();
             Shared.CrashBreadcrumbDiagnostics.Initialize(Logger, PluginGuid, PluginName, PluginVersion);
             try

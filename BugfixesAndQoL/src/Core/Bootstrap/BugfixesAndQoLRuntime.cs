@@ -249,7 +249,7 @@ namespace BugfixesAndQoL
         private void EndGameplaySession()
         {
             SiegeCrew.FixesSiegeTentDirectionCorrection.SetMission(null, false);
-            FixesCompatibility.FixesOxTetherEntranceCorrection.SetMission(null, false);
+            FixesCompatibility.FixesBuildingEntranceCorrection.SetMission(null, false);
             processNotificationSpeechPlayback?.Invalidate();
             processNotificationLastFrameFeature?.ResetMapState();
             notificationSkipFeature?.ResetMapState();
@@ -266,7 +266,7 @@ namespace BugfixesAndQoL
         private void BeginGameplaySession(Shared.GameplaySessionStartedContext context)
         {
             SiegeCrew.FixesSiegeTentDirectionCorrection.SetMission(context.Notification?.Context, settings.FixesModCorrectionsEnabled);
-            FixesCompatibility.FixesOxTetherEntranceCorrection.SetMission(context.Notification?.Context, settings.FixesModCorrectionsEnabled);
+            FixesCompatibility.FixesBuildingEntranceCorrection.SetMission(context.Notification?.Context, settings.FixesModCorrectionsEnabled);
             SiegeCrew.FixesHarassmentOrderCorrection.SetEnabled(settings.FixesModCorrectionsEnabled);
             abruptHostMigrationFix?.ResetMapState();
             multiplayerFeatureGate.CaptureMapMode(
@@ -339,8 +339,8 @@ namespace BugfixesAndQoL
             nativeRegion = context.Region;
             fixedLayoutHashValidated = isFixedLayoutHashValidated;
             nativeLibraryAvailable = true;
-            TryInitializePersistentFeature("Fixes ox tether entrance correction",
-                () => FixesCompatibility.FixesOxTetherEntranceCorrection.Install(context, isFixedLayoutHashValidated, log));
+            TryInitializePersistentFeature("Fixes building entrance correction",
+                () => FixesCompatibility.FixesBuildingEntranceCorrection.Install(context, isFixedLayoutHashValidated, log));
             TryInitializePersistentFeature("Attack Here command mode",
                 () => AttackHereModeFix.Install(context, isFixedLayoutHashValidated, log));
             TryInitializePersistentFeature(

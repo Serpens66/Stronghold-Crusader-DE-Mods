@@ -8,6 +8,8 @@ Passiver Testmod für SHCDE. Noch keine reale Host-/Client-, Editor- oder Perfor
 
 ## Build und Paket
 
+Für Apfel- und Rinderfarmen aller Spieler erfasst `FarmEntrance` in Light und Deep die Aufrufe bei der Gebäudeerzeugung und der erneuten Zugangsprüfung. Je Aufruf werden die Burgtorregion, die tatsächliche Referenzregion, der erste Kandidat, die beobachteten regulären Routentests und das Ergebnis mit den Koordinaten vor und nach der Suche aufgezeichnet.
+
 Aus dem Modordner `build.bat /source:working /noinstall /nopause` ausführen. Der Treiber prüft die relevanten Quellen, den nativen Vertrag, C#-/Maschinentests und die Offline-Auswertung. Er baut ein lokales Paket unter `BepInEx/plugins/DesyncTest_Serp` dieses Modordners. **Dieser Treiber enthält keinen Installationsschritt.** Buildnachweis im Paket; ausführliche Nachweise unter dem darin genannten `.work/a/desync-build/...`.
 
 Abhängigkeiten werden referenziert, nicht mitgeliefert oder installiert: BepInEx, Script Extender mindestens 2.14.3 und APIShared mindestens 0.16.3. Der initiale native Vertrag ist ausschließlich für SHA-256 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2` freigegeben. Andere Hashes deaktivieren den Kern mit Fehlermeldung; keine alten Datenadressen verwenden.
@@ -35,6 +37,8 @@ Standard: Light-Ring 32 MiB, Deep-Ring 256 MiB, Prüfsummenwarteschlange 4 MiB, 
 Während der Partie sind die Aufnahmen für Live-Vergleiche verfügbar. Bei regulärem Ende ohne beobachteten nativen Resync (Chore 54) löscht der Hintergrundschreiber sie. Auch Prüfsummenabweichungen ohne Resync lassen sich dann nur während der laufenden Partie vergleichen. Der Hintergrundschreiber behält bis zu sechs Vorfallpakete und begrenzt ältere abgeschlossene Aufnahmen nach der Schonfrist auf zusammen 3 GiB. Abgebrochene Pakete sind frühestens nach 24 Stunden und nach Prozessprüfung bereinigbar. Unbekannte Verzeichnisse, Dateien und Verknüpfungen werden übersprungen. Historische Rohpakete ohne Aufbewahrungsvertrag sind separat zu sichten. Auswertungsbelege außerhalb des Spielordners unterliegen keiner automatischen Bereinigung.
 
 ## Ausgabe und Auswertung
+
+Live-Leser unter Windows öffnen `manifest.json` und die rotierenden Datendateien mit `FileShare.ReadWrite | FileShare.Delete`. Ohne Löschfreigabe kann ein gleichzeitiges Lesen das atomare Ersetzen des Manifests blockieren. In diesem Fall meldet der Rekorder `DESYNC_CHECKPOINT_FAILED`. Abgeschlossene Mitschnitte lassen sich regulär einlesen.
 
 Unter `BepInEx/DesyncLogs/<Datum-Prozess-Sitzung>` stehen `manifest.json`, `summary.txt`, `markers.bin`, `evidence.bin` sowie die Dateien `events.bin`, `snapshots.bin`, `checkpoints.bin`, `buildings.bin` und `incidents.bin` mit gegebenenfalls je einer `.previous.bin`-Generation. Der Analyzer führt die Dateien nach Aufnahmesequenz zusammen und erkennt identische Kopien gesicherter Prüfpunkte. Noch laufende oder abgebrochene Aufnahmen besitzen `complete=false`. Ein Absturz kann den noch nicht geschriebenen Teil der Warteschlange verlieren. Die begrenzte Textübersicht nennt Versuch, Zeit, Tick und Einheitenidentität. Wiederholte Resyncs stehen gemeinsam im Sitzungspaket und erhalten im Bericht die Identität ihres Start-Sequenzwerts.
 

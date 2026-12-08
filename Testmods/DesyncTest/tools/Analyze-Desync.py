@@ -9,7 +9,7 @@ from pathlib import Path
 import struct
 
 HEADER = struct.Struct('<IHHqqqq10i')
-NAMES = dict(enumerate(('Start','End','Arrival','Dispatch','Checksum','CategoryFlags','Field','Unit','UnitHash','WorldUnit','ForcedRun','DeepEnded','Fault','UnitChecksumTable','WorkerAssignment','BuildingChecksumTable','BuildingState','WorkerDecision','WorkerEntrance','WorkerInputs','TerrainDelta','TerrainCoverage','CommandBuildingDelta','CommandCoverage','FocusUnit','SimulationRandom','BuildingSnapshot','DependencyLink','OxEntrance','OxCandidate'),1))
+NAMES = dict(enumerate(('Start','End','Arrival','Dispatch','Checksum','CategoryFlags','Field','Unit','UnitHash','WorldUnit','ForcedRun','DeepEnded','Fault','UnitChecksumTable','WorkerAssignment','BuildingChecksumTable','BuildingState','WorkerDecision','WorkerEntrance','WorkerInputs','TerrainDelta','TerrainCoverage','CommandBuildingDelta','CommandCoverage','FocusUnit','SimulationRandom','BuildingSnapshot','DependencyLink','OxEntrance','OxCandidate','FarmEntrance'),1))
 BUILDING_RANGES = ((0x58,4),(0xd0,12),(0xee,10),(0xfc,6),(0x10c,2),(0x130,4),
                    (0x192,2),(0x19a,22),(0x268,6),(0x29a,2),(0x2ca,8))
 BUILDING_ROW_SIZE = 2 + sum(size for _,size in BUILDING_RANGES)
@@ -24,6 +24,10 @@ WORKER_ACCESS = struct.Struct('<14iI')
 WORKER_ACCESS_FIELDS = ('contextSlot','contextGlobalId','contextTile','contextRegion','firstPassOriginRegion',
                         'secondPassOriginRegion','regularCandidates','fallbackCandidates','lastTile','lastTileRegion',
                         'routeCalls','rejectedRoutes','lastRouteTile','lastRouteResult','candidateDigest')
+FARM_ACCESS = struct.Struct('<31iI')
+FARM_ACCESS_FIELDS = ('buildingType','buildingX','buildingY','stockOriginRegion','requested','expansion',
+                      'beforeX','beforeY','afterX','afterY','result','firstTile','firstTileRegion','firstFlags',
+                      'firstHeight','firstReferenceHeight','firstRouteResult')+WORKER_ACCESS_FIELDS
 DEPENDENCY_LINK = struct.Struct('<5I8H')
 OX_ENTRANCE = struct.Struct('<19i')
 OX_FIELDS = ('timer','worker','cooldown','oxSlot','oxGlobalId','cursor','x','y','quarrySlot')
@@ -222,7 +226,7 @@ def load(folder):
             if candidate is None:
                 errors.append('invalid ox entrance candidate');continue
             ox_candidates.append(candidate)
-        elif r['kind'] in WRITE_FIELDS or r['kind'] in ('CommandBuildingDelta','DependencyLink','OxEntrance'):
+        elif r['kind'] in WRITE_FIELDS or r['kind'] in ('CommandBuildingDelta','DependencyLink','OxEntrance','FarmEntrance'):
             write=parse_write(r)
             if write is None:
                 errors.append('invalid write observation');continue
@@ -327,6 +331,13 @@ def parse_write(r):
         values=dict(unitType=kind_id,targetSlot=slot,targetGlobalId=target_id,liveTargetGlobalId=live_id,
                     aiState=state,alive=alive,creationTick=born,health=health,projectileDeathMarker=projectile_death,
                     tile=[x,y],transition=('enter','change','exit')[stage])
+    elif kind=='FarmEntrance':
+        if not 1<=r['unit']<=3999 or not 1<=r['player']<=8 or stage not in (1,2) or len(payload)!=FARM_ACCESS.size:
+            return None
+        values=dict(zip(FARM_ACCESS_FIELDS,FARM_ACCESS.unpack(payload)))
+        values['caller']='constructor' if stage==1 else 'reachability-recheck'
+        values['contextGlobalId']&=0xffffffff
+        values['firstFlags']&=0xffffffff
     elif kind=='OxEntrance':
         if not 1<=r['unit']<=3999 or stage!=0 or len(payload) not in (OX_ENTRANCE.size,OX_ENTRANCE_TRACED.size):return None
         layout=OX_ENTRANCE_TRACED if len(payload)==OX_ENTRANCE_TRACED.size else OX_ENTRANCE
@@ -531,7 +542,8 @@ def compare_writes(a,b,left,right):
         return groups
     host,client=collect(a,left),collect(b,right)
     def comparable(values):
-        return [{k:v for k,v in row.items() if k not in ('view','beforeView','afterView')} for row in values]
+        return [{k:v for k,v in row.items() if k not in ('view','beforeView','afterView') and not k.startswith('context')}
+                for row in values]
     output=collections.defaultdict(list)
     for key in sorted(host.keys()|client.keys()):
         x,y=host.get(key,[]),client.get(key,[])

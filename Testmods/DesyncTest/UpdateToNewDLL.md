@@ -19,6 +19,7 @@ Die exakten Bytes, Längen und Namen stehen in `NativeHooks.Sites`; `tools/Audit
 | `0xBB56A`, `0xBB784`, `0xBB967` | 15, 14, 15 | Jeweils vor dem originalen Flags-Lesezugriff nach Berechnung der effektiven Höhe in EDI. Tile aus R15D/R15D/EBP, Gebäudehöhe aus R12D/R12D/`[rsp+0x3C]`, Keep-Region aus EBP in Durchläufen 1/2. |
 | `0xBB583`, `0xBB79C`, `0xBB97C` | 15, 15, 14 | Originale Argumente und Aufruf von `0x107160` laufen vor der Beobachtung. AL wird vor dem ursprünglichen TEST gelesen und wiederhergestellt. |
 | `0xBB5D2`, `0xBB7E1` | 21, 21 | Originale Argumente einschließlich Stack-Argument und Aufruf von `0xE2610` laufen vor der Beobachtung. EAX wird vor dem ursprünglichen TEST gelesen und wiederhergestellt. |
+| `0xB4D08`, `0xC92BD` | 16, 21 | Argumente für den Aufruf von `0xBB3D0` bei Gebäudebau und Zugangsprüfung. Der Ersatz ruft das ursprüngliche Ziel genau einmal mit denselben Argumenten auf und gibt dessen Ergebnis unverändert zurück. |
 | `0x7C0A0` | 18 | Gesamter Terrain-Durchlauf `void(tileManager)`. Beobachtet den nativen Dirty-Bereich vor dem Aufruf und dieselben Slots nach der Rückkehr, einschließlich des BFQoL-Tail-Hooks in `0x7C8EE`. Überschreibt den Tail nicht. |
 | `0x1F88B` | 14 | Tatsächlicher Pending-Dispatch über `[R15+RAX*8]` |
 | `0x23A98` | 17 | Lokaler Pack-Dispatch über `[R12+RAX*8]` |

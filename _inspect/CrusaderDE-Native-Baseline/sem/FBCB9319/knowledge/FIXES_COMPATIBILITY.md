@@ -469,3 +469,74 @@ same Keep tile. It omits the first-pass type bypass after failed connectivity, w
 is zero for the audited ox type. On the FBCB9319 image, 112 private machine comparisons
 with controlled route responses verified equivalent results 0/1/2 and identical written
 coordinates for both expansions with the canonical ox table entry.
+
+### Koop 6.0 with the ox-spawn correction and worker tracing, 2026-12-08 22:47 CET
+
+The eight paired resyncs secured during the session fall into two groups:
+
+- At simulation ticks 214760 and 231560, the ordinary worker-assignment path
+  `0x190B30 -> 0xBB3D0` evaluated ox tether 545 (global ID 14026) for a quarry
+  grunt. Both peers chose the same peasant in each event (863 and 3111
+  respectively). The host used the region 113 of its ambient unit. The client
+  used region 80, distinct from its ambient region. On entrance candidate
+  (512,375), both peers had identical flags, height and destination region 1.
+  Their first route tests returned 0 and 1, respectively. Only the client
+  completed the assignment. The dedicated ox-spawn correction does not cover
+  this caller. The resyncs at 214808 and 231612 repaired the recorded category,
+  building and unit discrepancies. At 231600 a pitch rig (slot 535, AI 5)
+  also showed a client-only worker, without a corresponding decision trace.
+- At 224212, 228816, 232012, 236612, 267612 and 275412 the first divergent
+  regular checkpoint showed a new cattle or apple farm at (430,542).
+  Hosts and clients agreed on the farm identity and owner (AI 4, 6 or 7
+  across occurrences), and both worker slots were empty. The observed difference
+  was the stored entrance: (0,0) on host and (431,545) on client. Only the building
+  category differed at those regular checkpoints. The divergence persisted in
+  the post-repair checkpoints. The traces do not identify the exact call that
+  first wrote the coordinates. The initial construction search is a candidate.
+
+**[Vanilla facts]** The ordinary building constructor `0xB47E0` initializes the
+entrance cursor through `0xBACC0` and calls `0xBB3D0` with ordinal 1 and expansion 0
+before its type switch. That search writes the same coordinate pair sampled
+at building record offsets `+0xFE/+0x100`. The reachability recheck `0xC90E0`
+can also write the pair through `0xBB3D0` when its cached-entrance check fails.
+Worker-only tracing cannot distinguish those writers for an unstaffed farm.
+
+The completed manual session contained 13 resyncs. The five further resyncs
+repeated the same farm-entrance split at (430,542). In a controlled replay
+from `6.0`, the apple farm of AI 7 at that position was constructed at tick
+216371 and rechecked at 216464. With both Fixes hooks active, the host and client
+recorded 28 rejected regular routes and a failed fallback. With only
+`EnableStuckOxGruntsFix` disabled on both machines, the host recorded the
+same observed route inputs and regular results, followed by successful fallback
+result 2 at (431,545), exactly the manual client's earlier coordinate. Both search
+callsites showed the change. The fallback hook uses the ambient unit position
+even when the captured slot is within bounds but has no live identity. In the
+control the ambient slot was 4306, identity 0, tile 0, region 0. Vanilla's route
+query `0xE2610` returns 0 with source region 0 and nonzero destination. The vanilla
+fallback does not require that route. The historical manual capture did not
+record the ambient unit at the farm calls, and the controlled setting change
+did not reproduce a peer split.
+
+
+### Shared worker and farm correction, 2026-12-08
+
+The hash-bound BugfixesAndQoL correction for Fixes MVID
+335354dd-f147-4b9c-947f-477ec936e480 covers the ordinary worker, ox spawn, farm
+constructor and reachability recheck callers of 0xBB3D0. It uses 0xBAD50 with
+the owner's original Keep-door reference for the 25 building types with positive
+employment-role rows through STRUCT_WATERPOT. Their first-pass bypass entries at
+0x2E4FE0 are all zero. In 5,600 differential comparisons against the pristine
+0xBB3D0, every audited combination matched the route argument sequence, result,
+written coordinates, scratch and cursor. The explicit path avoids both Fixes
+changes at 0xBB44D and 0xBB9A7 for covered calls. Other building types continue
+through the existing function. The publication span [0xBB3DF,0xBB3EF) starts
+after DesyncTest's entry displacement and has no incoming interior references
+in the native baseline export.
+
+In paired Koop 6.0 run paired-0583ef55dbeb, with both external Fixes options
+still on, the worker call at tick 214760 assigned worker 2271 to ox tether
+545 and returned entrance (512,375) on both sides. Apple farm 674 at
+(430,542) stored entrance (431,545) with result 2 at construction tick
+216371 and kept it with result 2 at recheck tick 216464 on both sides.
+DesyncTest recorded the caller and result, with no route events inside
+the bypassed body of 0xBB3D0.

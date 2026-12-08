@@ -293,7 +293,7 @@
     <Compile Include="..\Shared\Runtime\Gameplay\DeferredStoragePlacements.cs"><Link>Shared\Runtime\Gameplay\DeferredStoragePlacements.cs</Link></Compile>
     <Compile Include="..\Shared\Runtime\Gameplay\StoragePlacementBackend.cs"><Link>Shared\Runtime\Gameplay\StoragePlacementBackend.cs</Link></Compile>
     <Compile Include="src\Buildings\NativeTannerFade.cs" />
-    <Compile Include="src\FixesCompatibility\FixesOxTetherEntranceCorrection.cs" />
+    <Compile Include="src\FixesCompatibility\FixesBuildingEntranceCorrection.cs" />
     <Compile Include="src\Buildings\NativeTannerFadeState.cs" />
     <Compile Include="src\Notifications\NotificationQueueNativeContract.cs" />
     <Compile Include="src\Notifications\NotificationSkipBehavior.cs" />

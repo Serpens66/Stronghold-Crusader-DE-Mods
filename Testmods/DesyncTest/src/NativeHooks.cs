@@ -70,7 +70,9 @@ namespace DesyncTest
             new Site("ox-vegetation-corners",0xBB79C,"418bd7488d0d9a2c2203e8b5b90400"),
             new Site("ox-vegetation-fallback",0xBB97C,"8bd5488d0dbb2a2203e8d6b70400"),
             new Site("ox-region-main",0xBB5D2,"488d0d8720ff0533c0448bc589442420e829700200"),
-            new Site("ox-region-corners",0xBB7E1,"488d0d781eff0533c0448bc589442420e81a6e0200")};
+            new Site("ox-region-corners",0xBB7E1,"488d0d781eff0533c0448bc589442420e81a6e0200"),
+            new Site("farm-constructor-access",0xB4D08,"4533c9448bc68bd7498bcee8b8660000"),
+            new Site("farm-recheck-access",0xC92BD,"448b8424800000004533c98bd5498bcfe8fe20ffff")};
         internal const int EntrySiteCount=7;
         internal void Install(CrusaderLibraryLoadContext context)
         {
@@ -219,18 +221,22 @@ namespace DesyncTest
                     {
                         if(workerAccessOwner==this)
                             workerAccess.Visit(tile,capture.WorkerTileRegion(tile),height,reference,keep,pass);
+                        if(farmAccessOwner==this)
+                            VisitFarmCandidate(tile,height,reference,keep,pass);
                         capture.OxCandidateStep(tile,height,reference,keep,pass);
                     }
                     catch{Interlocked.Increment(ref capture.Recorder.CallbackFailures);}
                 };
                 CandidateResult candidateResult=(value,kind)=>{
                     if(workerAccessOwner==this)workerAccess.Result(value,kind);
+                    if(farmAccessOwner==this)RecordFarmCandidateResult(value,kind);
                     capture.OxCandidateResult(value,kind);
                 };
                 delegates.Add(candidate);
                 delegates.Add(candidateResult);
                 ulong candidateAddress=unchecked((ulong)Marshal.GetFunctionPointerForDelegate(candidate).ToInt64());
                 ulong candidateResultAddress=unchecked((ulong)Marshal.GetFunctionPointerForDelegate(candidateResult).ToInt64());
+                var farmEntrances=PrepareFarmEntrances();
                 inline=new HookTransaction(context.Region,SHCDESE.BepInEx.Bootstrap.Plugin.Instance.LoggerFactory,
                     new HookTransactionOptions{FailureMode=TransactionFailureMode.RollbackAndThrow,InstallOnCommit=false,OwnsHooks=true});
                 var handles=new List<HookHandle<X64InlineHook>>();
@@ -239,6 +245,7 @@ namespace DesyncTest
                     var site=Sites[i];var handle=new HookHandle<X64InlineHook>();handles.Add(handle);
                     inline.AddInline(handle,HookTarget.FromAddress(module+(uint)site.Rva),(a,ins,ret)=>{
                         if(IsOxCandidateSite(site))EmitOxInline(a,ins,site,(ulong)oxDemand.ToInt64(),candidateAddress,candidateResultAddress);
+                        else if(IsFarmEntranceSite(site))EmitFarmEntrance(a,ins,module+0xBB3D0,farmEntrances[site.Rva]);
                         else EmitInline(a,ins,site,dispatchAddress,forcedAddress);
                     },hookSize:site.Bytes.Length);
                 }
@@ -282,6 +289,7 @@ namespace DesyncTest
                 {
                     if(expected[j]==live[j])continue;
                     if(IsOxCandidateSite(site))capture.DisableOxCandidates();
+                    else if(IsFarmEntranceSite(site))farmAccessDisabled=true;
                     else if(i==6)capture.DisableTerrain();
                     else if(i==4||i==5)
                     {
