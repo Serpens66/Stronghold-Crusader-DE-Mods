@@ -443,3 +443,29 @@ acceptance list.
 The temporary direct-MP/local-only ownership boundary was superseded at the user's request. BQoL now uses the same complete rescue in every identified mode and owns Fixes OnAIBuildWall Pre in an agreed full multiplayer world too. Active orders, civilian removal and idle moat escapes are included; custom wall-height Post remains unchanged. Its new full-rescue-v2 agreement is distinct from the former ground-v1 subset. Native actions run once per peer at the same map tick without an extra host command.
 
 A complete early-captured resync record retains all causal proofs and exact private ownership/scheduler/clock state; private preparation precedes reference publication and local-world rebinding. APIShared0.86.0 carries declared records up to16MiB (64MiB aggregate) using the existing bounded chunks and repair protocol. The shared capacity increase is additive, not a payload-schema change. Existing small consumers and their own limits remain unchanged. The separate original Fixes occupancy issue remains applicable to original Fixes behavior; it is not claimed fixed here. At the time this note was written, two-PC runtime and resync testing was still pending. See the [subsequent Windows acceptance](../../../../../BugfixesAndQoL/docs/TrappedUnitRescue.Acceptance.md#windows-mehrspielerabnahme-vom-07-dezember-2026).
+
+### Ox tether entrance context in Fixes 1.31.1, 2026-12-08
+
+The Fixes 1.31.1 package with SHA-256 `56C006DC4FDBBACE99C1082DD745141FC0E7D29DECDFE7E3B152E8E519671DA4`
+uses two independent options to patch `0xBB3D0`. `EnableWorkersKeepPCLDependencyOriginFix`
+at `0xBB44D` replaces the Keep's region with that of the current-context unit, allowing
+whitelisted worker types without checking their workplace. `EnableStuckOxGruntsFix`
+at `0xBB9A7` adds a route test from the current-context unit to the Vanilla fallback pass.
+The context is shared scratch at `0x9302C4`; the selection export also writes it through
+`0x19A7E0`. It is therefore an unsuitable origin for the building-owned ox respawn search.
+
+The 16:36 Koop `6.0` recording showed five host-only ox spawns followed by RNG divergence
+and resync. At the first search (tick 212976, ox tether 519), candidate (516,384) had the
+same tile inputs and region 1. The effective source regions were 80 and 174, yielding
+native route results 1 and 0 respectively. HumanUnitInvulnerability 0.1.1 remained active
+when both Fixes options were disabled for a 215000-tick control without a resync.
+A no-input control with both options enabled was also clean, so the controls alone did
+not reproduce the triggering difference in ambient unit context.
+
+**[Vanilla facts]** The ox tether handler `0xAD180` calls `0xBB3D0` at
+`0xAD373` to find the spawn entrance and at `0xAD475` to restore the normal entrance.
+`0xBAD50` preserves the ox search with an explicit reference coordinate pointing to the
+same Keep tile. It omits the first-pass type bypass after failed connectivity, which
+is zero for the audited ox type. On the FBCB9319 image, 112 private machine comparisons
+with controlled route responses verified equivalent results 0/1/2 and identical written
+coordinates for both expansions with the canonical ox table entry.

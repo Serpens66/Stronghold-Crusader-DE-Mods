@@ -3,6 +3,29 @@
 Native contracts of commands, routes, formations, the Shift queue, troop movement, gate routing and Assassin
 routes moved with their code to `Pathfinding/UpdateToNewDLL.md` (2026-11-07).
 
+## Ox tether entrance with Fixes 1.31.1
+
+On native SHA-256 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`,
+the ox tether tick handler `0xAD180` searches for a spawn entrance and later restores the
+ordinary entrance. The two inline spans are `0xAD365..0xAD378` (6,2,3,3,5 bytes,
+next `movsxd rbx,[rip+disp32]`) and `0xAD469..0xAD47A` (3,2,3,4,5 bytes,
+next `mov r8d,[rip+disp32]`). They replay the four Win64 arguments and replace only the
+last call to `0xBB3D0`. Other callers retain Fixes' hooks at `0xBB44D` and `0xBB9A7`.
+The original call remains available when the feature is inactive or its input is outside
+the audited ox tether case.
+
+`0xBAD50` uses the same three-pass entrance search with explicit origin X/Y in arguments
+five and six. It omits the first-pass type bypass after failed connectivity. The audited
+bypass table at `0x2E4FE0` contains zero for `STRUCT_OXEN_BASE`. To supply the same origin
+as Vanilla, read the building type and owner from
+`0x64CCBB0+0x5C+slot*0x32C` at record offsets `+0xD2/+0xD6`; read the
+Keep entry tile at `0x379AFB0+owner*0x583C`, use the packed-tile inverse Y table at
+`0x3AAE2A4`, and subtract the row base at `0x402FF2C+y*12` to obtain X.
+The complete explicit search body is checked against the pristine image before
+publication and at the mission boundary. Agreement `ox-tether-entrance-v1`
+prevents one-sided activation in multiplayer. Fixes 1.31.1 is identified by its audited
+assembly module ID.
+
 ## Trapped-unit rescue integration (2026-11-27)
 
 Native ownership, layouts, call-only entries and the removable Fixes mounted-Keep correction are documented in [src/TrappedUnitRescue/UpdateToNewDLL.md](src/TrappedUnitRescue/UpdateToNewDLL.md). The rescue consumer uses APIShared.UnitRelocationService at19BA40; the separate mounted correction calls the audited two-argument187110 helper. They share one default-enabled Host option under the Host master, with SP/editor-only activation. Production integration tests are pending; earlier prototype passes are historical evidence.

@@ -89,6 +89,7 @@ namespace BugfixesAndQoL
             BugfixesAndQoLRuntime.RegisterEngageWallAgreement();
             TrappedUnitRescue.TrappedUnitRescueFeature.RegisterAgreement();
             SiegeCrew.FixesSiegeTentDirectionCorrection.RegisterAgreement();
+            Buildings.OxTetherEntranceFix.RegisterAgreement();
             TrailCustomizationLaunchOriginApi.RegisterModeProvider();
             Shared.CrashBreadcrumbDiagnostics.Initialize(Logger, PluginGuid, PluginName, PluginVersion);
             try

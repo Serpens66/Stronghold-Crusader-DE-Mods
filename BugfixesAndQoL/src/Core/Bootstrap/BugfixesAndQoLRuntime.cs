@@ -249,6 +249,7 @@ namespace BugfixesAndQoL
         private void EndGameplaySession()
         {
             SiegeCrew.FixesSiegeTentDirectionCorrection.SetMission(null, false);
+            Buildings.OxTetherEntranceFix.SetMission(null, false);
             processNotificationSpeechPlayback?.Invalidate();
             processNotificationLastFrameFeature?.ResetMapState();
             notificationSkipFeature?.ResetMapState();
@@ -265,6 +266,7 @@ namespace BugfixesAndQoL
         private void BeginGameplaySession(Shared.GameplaySessionStartedContext context)
         {
             SiegeCrew.FixesSiegeTentDirectionCorrection.SetMission(context.Notification?.Context, settings.EnableMod);
+            Buildings.OxTetherEntranceFix.SetMission(context.Notification?.Context, settings.EnableMod);
             abruptHostMigrationFix?.ResetMapState();
             multiplayerFeatureGate.CaptureMapMode(
                 context.Notification != null && context.Notification.Context.IsSave && context.Mode.IsRealMultiplayer);
@@ -336,6 +338,8 @@ namespace BugfixesAndQoL
             nativeRegion = context.Region;
             fixedLayoutHashValidated = isFixedLayoutHashValidated;
             nativeLibraryAvailable = true;
+            TryInitializePersistentFeature("ox tether entrance fix",
+                () => Buildings.OxTetherEntranceFix.Install(context, isFixedLayoutHashValidated, log));
             TryInitializePersistentFeature("Attack Here command mode",
                 () => AttackHereModeFix.Install(context, isFixedLayoutHashValidated, log));
             TryInitializePersistentFeature(
