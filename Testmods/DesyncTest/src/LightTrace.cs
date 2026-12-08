@@ -12,7 +12,7 @@ namespace DesyncTest
         private int lastFocusTick=-1;
 
         private bool TraceCommand(CaptureEvent e) =>
-            Recorder.Options.LightFocus.Length!=0 && e.Phase==0 &&
+            e.Phase==0 &&
             (e.Opcode==25||e.Opcode==28||e.Opcode==41||e.Opcode==106);
 
         private void CaptureRandom(CaptureEvent e,int stage)
@@ -29,10 +29,11 @@ namespace DesyncTest
         {
             int[] focus=Recorder.Options.LightFocus;
             int tick=Tick;
-            if(focus.Length==0||tick==lastFocusTick||tick%Recorder.Options.LightFocusInterval!=0)return;
+            if(tick==lastFocusTick)return;
             lastFocusTick=tick;
             var sample=new CaptureEvent{Kind=RecordKind.FocusUnit,Tick=tick,Phase=11,Opcode=-1,Command=-1,Planned=-1};
             CaptureRandom(sample,0);
+            if(focus.Length==0||tick%Recorder.Options.LightFocusInterval!=0)return;
             int* values=stackalloc int[FocusFields];
             foreach(int id in focus)
             {

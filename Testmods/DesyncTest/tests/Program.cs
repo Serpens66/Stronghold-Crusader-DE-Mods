@@ -26,14 +26,17 @@ internal static unsafe class Program
     [UnmanagedFunctionPointer(CallingConvention.Winapi)]delegate int WorkerEntry(IntPtr manager,ushort role,int building,int player,int ordinal);
     [UnmanagedFunctionPointer(CallingConvention.Winapi)]delegate int EntranceEntry(IntPtr manager,int building,int ordinal,int expansion);
     [UnmanagedFunctionPointer(CallingConvention.Winapi)]delegate int TerrainEntry(IntPtr manager);
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)]delegate void OxStep(int tile,int height,int reference,int keep,int pass);
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)]delegate void OxResult(int value,int kind);
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)]delegate int OxFixture();
     private sealed class Bytes:CodeWriter{internal readonly List<byte> Data=new List<byte>();public override void WriteByte(byte value)=>Data.Add(value);}
     static IntPtr Code(byte[] bytes){var p=VirtualAlloc(IntPtr.Zero,(UIntPtr)Math.Max(4096,bytes.Length),0x3000,0x40);if(p==IntPtr.Zero)throw new Exception("allocation failed");Marshal.Copy(bytes,0,p,bytes.Length);return p;}
     static byte[] Assemble(Assembler a,ulong address){var w=new Bytes();a.Assemble(w,address);return w.Data.ToArray();}
     public static int Main(string[] args)
     {
         if(args.Length!=2)throw new ArgumentException("fixture directory and native-audit.json required");
-        Directory.CreateDirectory(args[0]);Ring();Window();NativeHash(args[1]);InlineMachines();WorkerEntryMachines();RepairCapture();WallChoreCapture();WorkerCapture(6);WorkerCapture(-1);ConcurrentSessions(Path.Combine(args[0],"concurrent"));Packages(Path.Combine(args[0],"packages"));BudgetRecovery(Path.Combine(args[0],"budget"));RollingCheckpoints(Path.Combine(args[0],"rotation"));Retention(Path.Combine(args[0],"retention"));WriteObservations();
-        Console.WriteLine("PASS: "+assertions+" assertions; native checksum, six inline generators and worker and terrain entry detours executed.");return 0;
+        Directory.CreateDirectory(args[0]);Ring();Window();NativeHash(args[1]);InlineMachines();OxMachines();WorkerEntryMachines();RepairCapture();WallChoreCapture();WorkerCapture(6);WorkerCapture(-1);ConcurrentSessions(Path.Combine(args[0],"concurrent"));Packages(Path.Combine(args[0],"packages"));BudgetRecovery(Path.Combine(args[0],"budget"));RollingCheckpoints(Path.Combine(args[0],"rotation"));LongSession(Path.Combine(args[0],"long-session"));Retention(Path.Combine(args[0],"retention"));WriteObservations();
+        Console.WriteLine("PASS: "+assertions+" assertions; native checksum, dispatch and ox inline generators, worker and terrain entry detours executed.");return 0;
     }
     static void Ring()
     {
@@ -100,15 +103,27 @@ internal static unsafe class Program
             capture.Dispatch(target);
             Check(observations.Count==2&&calls==3,"other opcodes stay outside the wall observer");
             capture.Sample();capture.Sample();
+            *(sbyte*)(manager+0xB0C00)=56;
+            FixtureHandler sender=()=>calls++;
+            capture.Dispatch(Marshal.GetFunctionPointerForDelegate(sender));
+            Check(recorder.CallbackFailures==0,"sending a repair without an unpacked unit does not read an invalid local slot");
+            *(int*)(manager+0xB0C09)=1918;
+            capture.Dispatch(target);
             recorder.End();
             var data=new byte[1048576];
             int count=recorder.Ring.Drain(data),focusRows=0;
             var randomSamples=new List<(int Stage,int Cursor,int Word)>();
+            var repairStages=new List<int>();
             for(int at=0;at<count;at+=BitConverter.ToInt32(data,at))
             {
                 var kind=(RecordKind)BitConverter.ToUInt16(data,at+6);
                 if(kind==RecordKind.SimulationRandom)
                     randomSamples.Add((BitConverter.ToInt32(data,at+72),BitConverter.ToInt32(data,at+80),BitConverter.ToInt32(data,at+84)));
+                if(kind==RecordKind.Unit)
+                {
+                    Check(BitConverter.ToInt32(data,at+64)==1918,"repair endpoints use the actual unpacked unit slot");
+                    repairStages.Add(BitConverter.ToInt32(data,at+72));
+                }
                 if(kind==RecordKind.FocusUnit)
                 {
                     focusRows++;
@@ -117,7 +132,9 @@ internal static unsafe class Program
             }
             Check(focusRows==1&&randomSamples.SequenceEqual(new[]{(1,77,933),(2,78,933),(0,79,933)}),
                 "Light trace brackets only the selected dispatch and samples once per native tick");
+            Check(repairStages.SequenceEqual(new[]{0,1,4,5}),"only the read repair has before and after endpoints");
             GC.KeepAlive(handler);
+            GC.KeepAlive(sender);
         }
         finally{VirtualFree(image,UIntPtr.Zero,0x8000);}
     }
@@ -156,7 +173,7 @@ internal static unsafe class Program
     }
     static void BudgetRecovery(string root)
     {
-        var options=new CaptureOptions{LightMiB=4,DeepMiB=4,QueueMiB=1,IncidentMiB=1,SessionBytes=8*1048576};
+        var options=new CaptureOptions{LightMiB=4,DeepMiB=4,QueueMiB=1,IncidentMiB=1,SessionBytes=16*1048576};
         var r=new Recorder(options,root,_=>{});r.Start(1,new{fixture=true});
         r.Record(new CaptureEvent{Kind=RecordKind.Dispatch,Phase=0,Opcode=54},IntPtr.Zero,0);
         byte[] fill=new byte[1048576-80];
@@ -182,14 +199,27 @@ internal static unsafe class Program
             reserve.Record(new CaptureEvent{Kind=RecordKind.Fault},(IntPtr)p,ordinary.Length);
             reserve.Pump();
         }
-        Check(reserve.DiskDroppedBytes>0,"ordinary detail reaches its own disk limit");
-        reserve.Record(new CaptureEvent{Kind=RecordKind.Dispatch,Phase=0,Opcode=54},IntPtr.Zero,0);
-        fixed(byte* p=repair)reserve.Record(new CaptureEvent{Kind=RecordKind.Field},(IntPtr)p,repair.Length);
-        reserve.Record(new CaptureEvent{Kind=RecordKind.Dispatch,Phase=0,Opcode=67,Stage=1},IntPtr.Zero,0);
+        Check(reserve.DiskDroppedBytes==0,"ordinary detail keeps recording through disk rotations");
+        fixed(byte* p=repair)
+            for(int incident=1;incident<=3;incident++)
+            {
+                reserve.Record(new CaptureEvent{Kind=RecordKind.Dispatch,Tick=incident,Phase=0,Opcode=54},IntPtr.Zero,0);
+                reserve.Record(new CaptureEvent{Kind=RecordKind.Field,Tick=incident},(IntPtr)p,repair.Length);
+                reserve.Record(new CaptureEvent{Kind=RecordKind.Dispatch,Tick=incident,Phase=0,Opcode=67,Stage=1},IntPtr.Zero,0);
+                reserve.Pump();
+            }
         reserve.End();reserve.Pump();
-        byte[] saved=File.ReadAllBytes(Path.Combine(Directory.GetDirectories(Path.Combine(root,"reserved")).Single(),"snapshots.bin"));
-        Check(saved.Length==80+repair.Length&&BitConverter.ToUInt16(saved,6)==(ushort)RecordKind.Field,
-            "repair detail uses reserved disk space and exports an ordinary format-2 frame");
+        string reserved=Directory.GetDirectories(Path.Combine(root,"reserved")).Single();
+        byte[] saved=File.ReadAllBytes(Path.Combine(reserved,"incidents.bin"));
+        byte[] previous=File.ReadAllBytes(Path.Combine(reserved,"incidents.previous.bin"));
+        Check(saved.Length==80+repair.Length&&BitConverter.ToUInt16(saved,6)==(ushort)RecordKind.Field&&BitConverter.ToInt32(saved,40)==3&&BitConverter.ToInt32(previous,40)==2,
+            "incident budget rotates independently and retains later details as ordinary format-2 frames");
+        var manifest=(Dictionary<string,object>)Shared.DependencyFreeJson.Parse(File.ReadAllText(Path.Combine(reserved,"manifest.json")));
+        var storage=(Dictionary<string,object>)manifest["storage"];
+        Check(!(bool)manifest["complete"]&&Convert.ToInt64(storage["overwrittenBytes"])>0&&reserve.DiskDroppedBytes==0,
+            "manifest distinguishes configured old history replacement from rejected new writes");
+        Check(new FileInfo(Path.Combine(reserved,"markers.bin")).Length==7*80&&Directory.GetFiles(reserved).Sum(f=>new FileInfo(f).Length)<=options.SessionBytes,
+            "later incidents and their markers survive rolling detail without exceeding the package cap");
     }
     static void NativeHash(string auditPath)
     {
@@ -244,6 +274,63 @@ internal static unsafe class Program
             "early incident pins the before-state despite later checkpoint rotations");
         Check(Directory.GetFiles(path).Sum(f=>new FileInfo(f).Length)<=2*1048576,"complete package stays below the session budget");
     }
+    static void LongSession(string root)
+    {
+        const int ticks=20*60*90;
+        const int checkpointSpacing=90;
+        var recorder=new Recorder(new CaptureOptions{LightMiB=4,DeepMiB=4,QueueMiB=1},root,_=>{});
+        recorder.Start(1,new {fixture=true});
+        // A 90-tick/s match, checkpoints every 90 ticks as stress, every building block full.
+        // Each resync repairs 2,048 units with both old and final records.
+        byte[] focus=new byte[140],random=new byte[8],buildingRows=new byte[500*80+16];
+        byte[] unitTable=new byte[9999*4],buildingTable=new byte[3999*4],checksum=new byte[56],unit=new byte[1168];
+        fixed(byte* focusPtr=focus,randomPtr=random,buildingPtr=buildingRows,
+              unitTablePtr=unitTable,buildingTablePtr=buildingTable,checksumPtr=checksum,unitPtr=unit)
+        {
+            for(int tick=1;tick<=ticks;tick++)
+            {
+                recorder.Record(new CaptureEvent{Kind=RecordKind.SimulationRandom,Tick=tick},(IntPtr)randomPtr,random.Length);
+                for(int slot=1;slot<=10;slot++)
+                    recorder.Record(new CaptureEvent{Kind=RecordKind.FocusUnit,Tick=tick,Unit=slot},(IntPtr)focusPtr,focus.Length);
+                if(tick%checkpointSpacing!=0)continue;
+                recorder.Record(new CaptureEvent{Kind=RecordKind.Checksum,Tick=tick,Phase=10},(IntPtr)checksumPtr,checksum.Length);
+                recorder.Record(new CaptureEvent{Kind=RecordKind.UnitChecksumTable,Tick=tick,Phase=10},(IntPtr)unitTablePtr,unitTable.Length);
+                recorder.Record(new CaptureEvent{Kind=RecordKind.BuildingChecksumTable,Tick=tick,Phase=10},(IntPtr)buildingTablePtr,buildingTable.Length);
+                for(int block=0;block<8;block++)
+                    recorder.Record(new CaptureEvent{Kind=RecordKind.BuildingSnapshot,Tick=tick,Phase=10,Stage=block},(IntPtr)buildingPtr,buildingRows.Length);
+                recorder.Pump();
+                if(tick%(ticks/4)!=0)continue;
+                recorder.Record(new CaptureEvent{Kind=RecordKind.Dispatch,Tick=tick,Opcode=54},IntPtr.Zero,0);
+                for(int slot=1;slot<=2048;slot++)
+                {
+                    recorder.Record(new CaptureEvent{Kind=RecordKind.Unit,Tick=tick,Unit=slot,Stage=0},(IntPtr)unitPtr,unit.Length);
+                    recorder.Record(new CaptureEvent{Kind=RecordKind.Unit,Tick=tick,Unit=slot,Stage=4},(IntPtr)unitPtr,unit.Length);
+                    if(slot%256==0)recorder.Pump();
+                }
+                recorder.Record(new CaptureEvent{Kind=RecordKind.Dispatch,Tick=tick,Opcode=67,Stage=1},IntPtr.Zero,0);
+                recorder.Pump();
+            }
+        }
+        recorder.End();recorder.Pump();
+        string folder=Directory.GetDirectories(root).Single();
+        var manifest=(Dictionary<string,object>)Shared.DependencyFreeJson.Parse(File.ReadAllText(Path.Combine(folder,"manifest.json")));
+        var storage=(Dictionary<string,object>)manifest["storage"];
+        Check((bool)manifest["complete"]&&Convert.ToInt64(storage["overwrittenBytes"])==0&&Convert.ToInt32(manifest["incidents"])==4,
+            "20-minute stress keeps the complete sequence including every incident");
+        Check(Directory.GetFiles(folder,"events*.bin").Sum(path=>new FileInfo(path).Length)==ticks*((CaptureRing.HeaderSize+random.Length)+10L*(CaptureRing.HeaderSize+focus.Length))+CaptureRing.HeaderSize,
+            "all per-tick observations reach disk continuously independent of resync");
+        Check(Directory.GetFiles(folder,"buildings*.bin").Sum(path=>new FileInfo(path).Length)==(ticks/checkpointSpacing)*8L*(CaptureRing.HeaderSize+buildingRows.Length),
+            "all 1,200 full building checkpoints are in the separate rolling tier");
+        Check(new FileInfo(Path.Combine(folder,"incidents.bin")).Length==4L*4096*(CaptureRing.HeaderSize+unit.Length),
+            "all four repairs retain their detail, including the final one");
+        var files=Directory.GetFiles(folder);
+        long storedBytes=files.Sum(path=>new FileInfo(path).Length);
+        Check(storedBytes<=CaptureOptions.MaximumSessionBytes,
+            "complete 20-minute data package fits the default disk cap");
+        Console.WriteLine("20-minute writer stress: "+storedBytes+" bytes, four repairs, no overwritten or dropped data.");
+        foreach(string path in files)File.Delete(path);
+        Directory.Delete(folder);
+    }
     static void Retention(string root)
     {
         Directory.CreateDirectory(root);
@@ -283,7 +370,7 @@ internal static unsafe class Program
         Forced forced=(text,tick,expected,started,now)=>{calls++;forcedCorrect=tick==20&&expected==30&&started==40&&now==50;};
         try
         {
-            foreach(var site in NativeHooks.Sites.Skip(NativeHooks.EntrySiteCount))
+            foreach(var site in NativeHooks.Sites.Skip(NativeHooks.EntrySiteCount).Where(site=>!NativeHooks.IsOxCandidateSite(site)))
             {
                 var decoder=Decoder.Create(64,new ByteArrayCodeReader(site.Bytes));decoder.IP=0x180000000UL+(uint)site.Rva;
                 var instructions=new List<Instruction>();while(decoder.IP<0x180000000UL+(uint)site.Rva+(uint)site.Bytes.Length){decoder.Decode(out var i);instructions.Add(i);}
@@ -309,6 +396,49 @@ internal static unsafe class Program
             GC.KeepAlive(callback);GC.KeepAlive(forced);
         }
         finally{VirtualFree(original,UIntPtr.Zero,0x8000);Marshal.FreeHGlobal(counter);VirtualFree(state,UIntPtr.Zero,0x8000);}
+    }
+
+    static void OxMachines()
+    {
+        int demand=0,count=0;
+        (int,int,int,int,int) values=default;
+        OxStep step=(tile,height,reference,keep,pass)=>{count++;values=(tile,height,reference,keep,pass);};
+        OxResult result=(value,kind)=>{count++;values=(value,kind,0,0,0);};
+        IntPtr code=Code(new byte[4096]);
+        try
+        {
+            foreach(var site in NativeHooks.Sites.Where(NativeHooks.IsOxCandidateSite))
+            {
+                int pass=site.Rva==0xBB56A?1:site.Rva==0xBB784?2:site.Rva==0xBB967?3:0;
+                var a=new Assembler(64);
+                a.push(rbp);a.push(rdi);a.push(r12);a.push(r15);a.sub(rsp,0x68);
+                a.mov(ebp,pass==3?123:17);a.mov(r15d,123);a.mov(edi,89);a.mov(r12d,90);
+                a.mov(__dword_ptr[rsp+0x3c],90);a.mov(r11d,999);a.mov(eax,40);a.stc();
+                // Displaced fixture instruction increments EAX exactly once, preserving CF.
+                var displaced=new[]{Instruction.Create(Iced.Intel.Code.Inc_rm32, Register.EAX)};
+                NativeHooks.EmitOxInline(a,displaced,site,(ulong)(&demand),
+                    (ulong)Marshal.GetFunctionPointerForDelegate(step).ToInt64(),(ulong)Marshal.GetFunctionPointerForDelegate(result).ToInt64());
+                a.adc(eax,0);a.add(eax,r11d);a.add(rsp,0x68);a.pop(r15);a.pop(r12);a.pop(rdi);a.pop(rbp);a.ret();
+                byte[] bytes=Assemble(a,(ulong)code.ToInt64());Marshal.Copy(bytes,0,code,bytes.Length);
+                var call=Marshal.GetDelegateForFunctionPointer<OxFixture>(code);
+                demand=0;count=0;
+                Check(call()==1041&&count==0,"inactive ox stub preserves original, flags and R11");
+                demand=1;
+                Check(call()==1041&&count==1,"active ox stub preserves original, flags and R11");
+                var expected=pass==0?(41,site.Rva==0xBB5D2||site.Rva==0xBB7E1?1:0,0,0,0):(123,89,90,pass==3?-1:17,pass);
+                Check(values==expected,"ox hook observes exact pass registers or native result");
+            }
+            Check(NativeCapture.ClassifyOxCandidate(1,1,-1,50,50,16,5,5,-1,0)==1,"blocked terrain flags");
+            Check(NativeCapture.ClassifyOxCandidate(1,0x1000,0,50,50,16,5,5,-1,0)==2,"native vegetation rejection");
+            Check(NativeCapture.ClassifyOxCandidate(1,0x1000,1,50,66,16,5,5,-1,0)==5,"vegetation exception and inclusive height");
+            Check(NativeCapture.ClassifyOxCandidate(2,0,-1,50,67,16,5,5,-1,0)==3,"height outside tolerance");
+            Check(NativeCapture.ClassifyOxCandidate(2,0,-1,50,50,16,5,6,0,0)==4,"native route rejection");
+            Check(NativeCapture.ClassifyOxCandidate(2,0,-1,50,50,16,5,6,22,0)==5,"native route acceptance");
+            Check(NativeCapture.ClassifyOxCandidate(3,0,-1,50,50,16,0,-1,-1,0)==4,"fallback zero region");
+            Check(NativeCapture.ClassifyOxCandidate(3,0,-1,50,50,16,5,-1,-1,0)==5,"fallback nonzero region");
+            GC.KeepAlive(step);GC.KeepAlive(result);
+        }
+        finally{VirtualFree(code,UIntPtr.Zero,0x8000);}
     }
     static void WorkerEntryMachines()
     {
@@ -574,6 +704,7 @@ internal static unsafe class Program
             Buffer.BlockCopy(priority,0,data,count,priorityCount);count+=priorityCount;
             bool old=false,final=false,replacement=false,received=false,regularChecksum=false,resyncChecksum=false,packed=false;
             int tables=0,buildingTables=0,buildingRows=0;
+            var buildingBlocks=new HashSet<(int Phase,int First,int Last)>();
             for(int at=0;at<count;at+=BitConverter.ToInt32(data,at))
             {
                 if((RecordKind)BitConverter.ToUInt16(data,at+6)==RecordKind.Checksum)
@@ -591,11 +722,18 @@ internal static unsafe class Program
                     Check(BitConverter.ToInt32(data,at+76)==15996&&BitConverter.ToUInt32(data,at+80)==0&&
                         BitConverter.ToUInt32(data,at+84)==553,"building tables retain the slot 2 checksum without the reserved slot");
                 }
-                if((RecordKind)BitConverter.ToUInt16(data,at+6)==RecordKind.BuildingState)
+                if((RecordKind)BitConverter.ToUInt16(data,at+6)==RecordKind.BuildingSnapshot)
                 {
-                    buildingRows++;
-                    Check(BitConverter.ToInt32(data,at+64)==2&&BitConverter.ToInt32(data,at+56)==553&&
-                        BitConverter.ToUInt32(data,at+80+0xD8)==666,"building raw data is tagged with the same checkpoint, slot and checksum");
+                    int phase=BitConverter.ToInt32(data,at+44),first=BitConverter.ToInt32(data,at+64),last=BitConverter.ToInt32(data,at+68);
+                    Check(buildingBlocks.Add((phase,first,last)),"each checkpoint block has its own slot range");
+                    int length=BitConverter.ToInt32(data,at+76);
+                    if(first==1)
+                    {
+                        buildingRows++;
+                        Check(length==NativeCapture.BuildingSnapshotRowBytes&&BitConverter.ToUInt16(data,at+80)==2&&
+                            BitConverter.ToUInt32(data,at+80+14)==666,"compact building row retains the exact slot and generation");
+                    }
+                    else Check(length==0,"empty building blocks retain their coverage without row data");
                 }
                 if((RecordKind)BitConverter.ToUInt16(data,at+6)==RecordKind.Arrival)
                 {received=true;Check(BitConverter.ToInt32(data,at+40)==-1&&BitConverter.ToInt32(data,at+56)==991&&BitConverter.ToInt32(data,at+60)==0x20123,"arrival uses normal wire identity and uint24 planned tick, without simulation access");}
@@ -611,7 +749,10 @@ internal static unsafe class Program
             Check(old&&final&&replacement&&received,"old, incoming and final repair endpoints plus arrival present");Check(recorder.CallbackFailures==0,"valid fixture produces no callback failure");GC.KeepAlive(original);
             Check(regularChecksum&&resyncChecksum,"regular and resync checksums use distinct phases even at the same tick");
             Check(tables==2,"Light records both actual checksum calls and skips the guarded call");
-            Check(buildingTables==2&&buildingRows==1,"Light stores building detail only at the regular checkpoint");
+            Check(buildingTables==2&&buildingRows==2&&buildingBlocks.Count==16,"Light retains all eight building slot ranges at the regular and repair checkpoints");
+            foreach(int phase in new[]{10,13})
+                for(int first=1;first<=3999;first+=500)
+                    Check(buildingBlocks.Contains((phase,first,Math.Min(3999,first+499))),"building checkpoint covers each of the 3,999 slots");
             Check(packed,"pack fields are not misreported as received execution fields");
         }
         finally{VirtualFree(image,UIntPtr.Zero,0x8000);}

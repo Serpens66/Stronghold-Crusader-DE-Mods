@@ -14,6 +14,117 @@ spec=importlib.util.spec_from_file_location('analyzer',Path(__file__).parents[1]
 analyzer=importlib.util.module_from_spec(spec);spec.loader.exec_module(analyzer)
 
 class AnalyzerTests(unittest.TestCase):
+    def test_decodes_specialized_building_dependency_records(self):
+        frame=dict(seq=1,tick=100,player=6,command=1,planned=0,unit=519,global_id=3585,stage=0,phase=11,opcode=-1)
+        link=analyzer.parse_write(dict(frame,kind='DependencyLink',
+            payload=analyzer.DEPENDENCY_LINK.pack(3585,707091,707092,90,2500,9,3,2,495,6,518,381,0)))
+        self.assertEqual((link['values']['targetGlobalId'],link['values']['liveTargetGlobalId']),(707091,707092))
+        ox=analyzer.parse_write(dict(frame,kind='OxEntrance',payload=analyzer.OX_ENTRANCE.pack(*range(19))))
+        self.assertEqual((ox['values']['before']['x'],ox['values']['after']['x'],ox['values']['result']),(6,15,18))
+
+    def test_decodes_ox_candidates_and_compares_actual_visits(self):
+        with fixture() as tmp:
+            tapes=[]
+            for name in ('host','client'):
+                folder=self.packet(Path(tmp),name)
+                frames=[]
+                def candidate(step,tile,pass_number,decision,height=8,pcl=7,route=-1,gid=31469):
+                    payload=analyzer.OX_CANDIDATE.pack(step,1,510,373,tile,-2147483648,8,height,8,0,0,pcl,7,
+                                                      route,decision,16,0,0,-1,0)
+                    frames.append(analyzer.HEADER.pack(80+len(payload),2,30,len(frames)+1,1,1,1,226859,11,-1,6,
+                                                       2,1,699,gid,pass_number,len(payload))+payload)
+                candidate(1,153000,1,1,height=8 if name=='host' else 9)
+                candidate(2,153001,1,5 if name=='host' else 4,pcl=7 if name=='host' else 0,
+                          route=-1 if name=='host' else 0)
+                candidate(3,153002 if name=='host' else 153003,1 if name=='host' else 2,4)
+                if name=='client':
+                    candidate(4,153004,3,4)
+                    candidate(1,153000,1,5,gid=34000)
+                (folder/'events.bin').write_bytes(b''.join(frames))
+                tapes.append(analyzer.load(folder))
+            self.assertEqual(tapes[0]['errors'],[])
+            self.assertEqual(tapes[1]['errors'],[])
+            self.assertEqual(tapes[0]['oxCandidates'][0]['terrainFlags'],0x80000000)
+            report=analyzer.compare(*tapes)['oxCandidates']
+            self.assertEqual((report['pairedCalls'],report['onlyClientCalls'],report['onlyClientSteps']),(1,1,2))
+            self.assertEqual((report['pairedSteps'],report['sameCandidateComparisons']),(3,2))
+            self.assertEqual(report['firstInputDifference']['step'],1)
+            self.assertEqual(report['firstDecisionDifference']['step'],2)
+            gap=report['firstQualificationDifference']
+            self.assertEqual((gap['tick'],gap['building'],gap['buildingGlobalId'],gap['call'],gap['expansion']),
+                             (226859,699,31469,2,1))
+            self.assertEqual(gap['changedFields']['decision'],dict(host='qualified',client='region'))
+            self.assertEqual(gap['changedFields']['routeResult'],dict(host=-1,client=0))
+            self.assertEqual(report['firstTraversalDifference']['step'],3)
+            after=dict(startTick=227012,startSequence=1)
+            self.assertEqual(analyzer.compare_ox_candidates(*tapes,226800,after,after)['pairedSteps'],0)
+
+    def test_repeated_or_unknown_ox_candidate_is_not_a_decision_difference(self):
+        payload=analyzer.OX_CANDIDATE.pack(1,0,510,373,153000,0,8,8,8,0,0,7,7,-1,0,16,0,0,-1,0)
+        frame=dict(seq=1,tick=226859,player=6,command=1,planned=0,unit=699,global_id=31469,
+                   stage=1,phase=11,opcode=-1,payload=payload)
+        unknown=analyzer.parse_ox_candidate(frame)
+        valid=analyzer.parse_ox_candidate(dict(frame,payload=payload[:56]+struct.pack('<i',5)+payload[60:]))
+        self.assertIsNone(analyzer.parse_ox_candidate(dict(frame,payload=payload[:-1])))
+        self.assertIsNone(analyzer.parse_ox_candidate(dict(frame,stage=0)))
+        report=analyzer.compare_ox_candidates(dict(oxCandidates=[unknown]),dict(oxCandidates=[valid]))
+        self.assertEqual((report['pairedSteps'],report['unknownDecisions']),(1,1))
+        self.assertIsNone(report['firstDecisionDifference'])
+        report=analyzer.compare_ox_candidates(dict(oxCandidates=[unknown,unknown]),dict(oxCandidates=[valid]))
+        self.assertEqual((report['pairedSteps'],report['ambiguousSteps']),(0,1))
+        self.assertIsNone(report['firstQualificationDifference'])
+
+    def test_traced_ox_entrance_reports_capture_gaps_and_classifier_disagreement(self):
+        frame=dict(seq=3,tick=226859,player=6,command=1,planned=1,unit=699,global_id=31469,
+                   stage=0,phase=11,opcode=-1,kind='OxEntrance')
+        before=[0,3994,0,0,732559,9,512,370,517]
+        after=[0,3994,0,0,732559,9,510,373,517]
+        header=before+after+[1]
+        tracing=analyzer.OX_ENTRANCE_TRACED.pack(*(header+[2,3,2,0,1,511,373,5,8,1]))
+        traced=analyzer.parse_write(dict(frame,payload=tracing))
+        stale=analyzer.parse_write(dict(frame,payload=analyzer.OX_ENTRANCE.pack(*header)))
+        self.assertNotIn('candidateTrace',stale['values'])
+        self.assertEqual(traced['values']['candidateTrace']['callIndex'],2)
+        candidate=analyzer.parse_ox_candidate(dict(frame,seq=1,command=2,stage=1,
+            payload=analyzer.OX_CANDIDATE.pack(1,1,510,373,153000,0,8,8,8,0,0,7,7,-1,5,16,0,0,-1,0)))
+        inactive=analyzer.parse_write(dict(frame,payload=analyzer.OX_ENTRANCE_TRACED.pack(*(header+[0,0,0,0,-1,0,0,0,0,0]))))
+        self.assertIsNone(analyzer.parse_write(dict(frame,payload=analyzer.OX_ENTRANCE_TRACED.pack(*(header+[2,3,4,0,1,511,373,5,8,1])))))
+        comparison=analyzer.compare_ox_candidates(dict(oxCandidates=[candidate],oxEntranceTraces=[traced]),
+                                                  dict(oxEntranceTraces=[inactive]))
+        host=comparison['hostTrace'];client=comparison['clientTrace']
+        self.assertEqual((host['activeCalls'],host['unrecordedCandidates'],host['missingRetainedCandidates']),(1,1,1))
+        self.assertFalse(host['firstCoverageGap']['coverageComplete'])
+        disagreement=host['firstClassificationDisagreement']
+        self.assertEqual((disagreement['actualEntrance'],disagreement['classifiedEntrance']),([510,373],[511,373]))
+        self.assertEqual((client['inactiveCalls'],client['classificationDisagreements']),(1,0))
+
+    def test_building_snapshot_covers_high_slots_and_marks_missing_blocks(self):
+        with fixture() as tmp:
+            tapes=[]
+            for name in ('host','client'):
+                folder=self.packet(Path(tmp),name)
+                def frame(kind,seq,payload,first=0,last=0):
+                    return analyzer.HEADER.pack(80+len(payload),2,kind,seq,1,1,1,218600,10,-1,1,0,218600,
+                                                first,last,0,len(payload))+payload
+                checksums=bytearray(analyzer.BUILDING_CHECKSUMS.size)
+                struct.pack_into('<I',checksums,(3999-1)*4,19 if name=='host' else 20)
+                (folder/'events.bin').write_bytes(frame(16,1,checksums))
+                row=bytearray(analyzer.BUILDING_SIZE)
+                struct.pack_into('<I',row,0xd8,707092)
+                struct.pack_into('<H',row,0x26c,1643)
+                fields=struct.pack('<H',3999)+b''.join(row[o:o+n] for o,n in analyzer.BUILDING_RANGES)
+                blocks=b''.join(frame(27,i+2,fields if first==3501 and name=='host' else b'',first,min(first+499,3999))
+                                for i,first in enumerate(analyzer.BUILDING_FIRST_SLOTS) if name=='host' or first!=1501)
+                (folder/'snapshots.bin').write_bytes(blocks)
+                tapes.append(analyzer.load(folder))
+            self.assertEqual(tapes[0]['errors'],[])
+            self.assertEqual(analyzer.summary(tapes[0])['buildingSnapshotCoverage']['completeCheckpoints'],1)
+            self.assertEqual(analyzer.summary(tapes[1])['buildingSnapshotCoverage']['incompleteCheckpoints'],1)
+            _,differences=analyzer.compare_buildings(*tapes)
+            building,=differences[0]['buildings']
+            self.assertEqual((building['slot'],building['host']['globalId'],building['host']['oxSlot']),(3999,707092,1643))
+            self.assertFalse(building['client']['occupied'])
+
     def test_observations_show_distinct_worker_branch_and_ignore_camera_alone(self):
         def worker(selected,calls,x,view):
             values=(17,selected,calls,0,x,0,view,1234,1,1234,1,15,9,123)
@@ -45,6 +156,37 @@ class AnalyzerTests(unittest.TestCase):
             self.assertEqual(tape['incidents'][0]['state'],'finished')
             (folder/'checkpoints.previous.bin').unlink()
             self.assertEqual(len(analyzer.load(folder)['checksums']),2)
+
+    def test_same_tick_repair_checkpoints_distinguish_pre_and_post(self):
+        with fixture() as tmp:
+            tapes=[]
+            for name in ('host','client'):
+                folder=self.packet(Path(tmp),name)
+                frames=[]
+                def add(kind,opcode,payload,first=0,last=0):
+                    frames.append(analyzer.HEADER.pack(80+len(payload),2,kind,len(frames)+1,1,1,1,400,13,opcode,
+                                                       1,42,400,first,last,1,len(payload))+payload)
+                for opcode in (54,55):
+                    changed=opcode==54 and name=='client'
+                    categories=bytes([int(changed)])+bytes(55)
+                    units=struct.pack('<I',int(changed))+bytes(analyzer.UNIT_CHECKSUMS.size-4)
+                    buildings=struct.pack('<I',int(changed))+bytes(analyzer.BUILDING_CHECKSUMS.size-4)
+                    add(5,opcode,categories)
+                    add(14,opcode,units)
+                    add(16,opcode,buildings)
+                    for first in analyzer.BUILDING_FIRST_SLOTS:
+                        add(27,opcode,b'',first,min(first+499,3999))
+                (folder/'checkpoints.bin').write_bytes(b''.join(frames))
+                tapes.append(analyzer.load(folder))
+            for tape in tapes:
+                self.assertEqual(tape['errors'],[])
+                self.assertFalse(any(tape['ambiguous'].values()))
+                self.assertEqual(analyzer.summary(tape)['buildingSnapshotCoverage']['completeCheckpoints'],2)
+            report=analyzer.compare(*tapes)
+            self.assertEqual([(p['timing'],p['categories'],p['units'],p['buildings']) for p in report['repairCheckpoints']],
+                             [('before-repair',False,False,False),('after-repair',True,True,True)])
+            self.assertEqual([x['identity'][-1] for x in report['mismatches']],[54,54,54])
+            self.assertIsNone(report['earliestObservedWorldStateTick'])
 
     def test_compares_native_worker_decisions_and_executed_chore_fields(self):
         with fixture() as tmp:

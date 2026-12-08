@@ -9,10 +9,12 @@ namespace DesyncTest
 {
     internal sealed class CaptureOptions
     {
+        internal const long MiB=1024*1024;
+        internal const long MaximumSessionBytes=1536*MiB;
         internal CaptureMode Mode=CaptureMode.Light;
         internal int LightMiB=32,DeepMiB=256,QueueMiB=64,IncidentMiB=128,DeepSeconds=300,Interval=10;
         internal long SessionBytes=4L*1024*1024*1024;
-        internal long EffectiveSessionBytes => Math.Min(SessionBytes,(Mode==CaptureMode.Deep?512L:256L)*1024*1024);
+        internal long EffectiveSessionBytes => Math.Min(SessionBytes,MaximumSessionBytes);
         internal int[] Focus=new int[0];
         internal int[] LightFocus=Array.Empty<int>();
         internal int LightFocusInterval=1;
@@ -65,7 +67,7 @@ namespace DesyncTest
         private CaptureSession current;
         private readonly object captureGate=new object();
         private readonly byte[] drain;
-        internal long CallbackFailures,HashMismatches,RejectedSessions,WriterFailures,DiskDroppedBytes,BuildingRowsDeferred;
+        internal long CallbackFailures,HashMismatches,RejectedSessions,WriterFailures,DiskDroppedBytes;
         internal Recorder(CaptureOptions options,string root,Action<string> report)
         {
             options.Validate();Options=options;this.root=root;this.report=report;
@@ -141,9 +143,8 @@ namespace DesyncTest
                 if(!ReferenceEquals(s,observed))return false;
                 s.InIncident=true;s.IncidentHistoryBytes=0;Interlocked.Increment(ref s.Incident);
             }
-            bool flush=s.InIncident||s.Window.Mode==CaptureMode.Deep||e.Kind==RecordKind.ForcedRun||e.Kind==RecordKind.Fault;
             bool essential=start||finish||e.Kind==RecordKind.Start||e.Kind==RecordKind.Checksum||
-                e.Kind==RecordKind.UnitChecksumTable||e.Kind==RecordKind.BuildingChecksumTable;
+                e.Kind==RecordKind.UnitChecksumTable||e.Kind==RecordKind.BuildingChecksumTable||e.Kind==RecordKind.BuildingSnapshot;
             if(s.InIncident&&!essential&&s.Window.Mode==CaptureMode.Light)
             {
                 long bytes=CaptureRing.HeaderSize+(long)length;
@@ -156,7 +157,7 @@ namespace DesyncTest
                 s.IncidentHistoryBytes+=bytes;
             }
             if(s.InIncident&&!essential)e.Kind=(RecordKind)((ushort)e.Kind|IncidentDetailFlag);
-            bool recorded=(essential?Checkpoints:Ring).Append(e,source,length,essential||flush,++sequence,true)!=0;
+            bool recorded=(essential?Checkpoints:Ring).Append(e,source,length,true,++sequence,true)!=0;
             if(start||finish)Ring.FlushPublished();
             if(finish)s.InIncident=false;
             return recorded;
@@ -259,30 +260,41 @@ namespace DesyncTest
         private void SafeReport(string text) { try{report(DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss.fff")+" UTC "+text);}catch{} }
         private sealed class Output
         {
+            private const int MarkerBudget=64*1024;
             private readonly CaptureSession owner;
             private readonly CaptureOptions options;
-            private readonly FileStream events,snapshots,markers,evidence;
-            private FileStream checkpointFile;
-            private long bytes,lastManifest;
-            private long checkpointBytes,previousCheckpointBytes,detailBytes,ordinaryDetailBytes,markerBytes,evidenceBytes,lastEvidenceSequence;
-            private int checkpointRotations;
+            private readonly FileStream markers,evidence;
+            private readonly RollingFile events,snapshots,checkpoints,buildingSnapshots,incidents;
+            private readonly long evidenceBudget;
+            private long lastManifest,markerBytes,evidenceBytes,lastEvidenceSequence;
             // Six regular or repair checksum calls, three frames each. Writer-owned.
             private readonly Queue<byte[]> recentChecks=new Queue<byte[]>(18);
             private bool truncated,failed;
             private readonly List<string> timeline=new List<string>();
             private int omittedSummaryLines;
+            private long Bytes => events.Bytes+snapshots.Bytes+checkpoints.Bytes+buildingSnapshots.Bytes+incidents.Bytes+markerBytes+evidenceBytes;
             internal Output(CaptureSession s,CaptureOptions options)
             {
                 owner=s;this.options=options;Directory.CreateDirectory(s.Folder);
-                events=new FileStream(Path.Combine(s.Folder,"events.bin"),FileMode.CreateNew,FileAccess.Write,FileShare.Read);
+                long budget=options.EffectiveSessionBytes-131072;
+                long checkpointBudget=Math.Min(128*CaptureOptions.MiB,budget/4);
+                evidenceBudget=checkpointBudget/4;
+                long buildingBudget=budget/2;
+                long remaining=budget-checkpointBudget-buildingBudget;
+                long incidentBudget=Math.Min(128*CaptureOptions.MiB,remaining/3);
+                long ordinaryBudget=remaining-incidentBudget;
+                long snapshotBudget=ordinaryBudget/4;
                 try
                 {
-                    snapshots=new FileStream(Path.Combine(s.Folder,"snapshots.bin"),FileMode.CreateNew,FileAccess.Write,FileShare.Read);
-                    checkpointFile=new FileStream(Path.Combine(s.Folder,"checkpoints.bin"),FileMode.CreateNew,FileAccess.Write,FileShare.Read|FileShare.Delete);
+                    events=new RollingFile(s.Folder,"events",ordinaryBudget-snapshotBudget);
+                    snapshots=new RollingFile(s.Folder,"snapshots",snapshotBudget);
+                    checkpoints=new RollingFile(s.Folder,"checkpoints",checkpointBudget-MarkerBudget-evidenceBudget);
+                    buildingSnapshots=new RollingFile(s.Folder,"buildings",buildingBudget);
+                    incidents=new RollingFile(s.Folder,"incidents",incidentBudget);
                     markers=new FileStream(Path.Combine(s.Folder,"markers.bin"),FileMode.CreateNew,FileAccess.Write,FileShare.Read);
                     evidence=new FileStream(Path.Combine(s.Folder,"evidence.bin"),FileMode.CreateNew,FileAccess.Write,FileShare.Read);
                 }
-                catch{events.Dispose();snapshots?.Dispose();checkpointFile?.Dispose();markers?.Dispose();throw;}
+                catch{events?.Dispose();snapshots?.Dispose();checkpoints?.Dispose();buildingSnapshots?.Dispose();incidents?.Dispose();markers?.Dispose();throw;}
             }
             internal void Write(byte[] data,int at,int length,Recorder recorder,bool priority)
             {
@@ -301,68 +313,124 @@ namespace DesyncTest
                         " opcode="+op+" stage="+stage+" unit="+BitConverter.ToInt32(data,at+64)+" global="+BitConverter.ToInt32(data,at+68));
                     else omittedSummaryLines++;
                 }
-                long budget=options.EffectiveSessionBytes-131072;
-                long checkpointBudget=Math.Min(64L*1024*1024,budget/4);
-                const int markerBudget=64*1024;
-                long evidenceBudget=checkpointBudget/4;
                 bool marker=priority&&(kind==RecordKind.Start||kind==RecordKind.Dispatch);
-                long segmentBudget=(checkpointBudget-markerBudget-evidenceBudget)/2;
-                long detailBudget=budget-checkpointBudget;
-                bool detailLimit=detailBytes+length>detailBudget||(!incidentDetail&&ordinaryDetailBytes+length>detailBudget/3);
-                if(marker?markerBytes+length>markerBudget:priority?length>segmentBudget:detailLimit)
-                {truncated=true;Interlocked.Add(ref recorder.DiskDroppedBytes,length);return;}
-                if(priority&&!marker&&checkpointBytes+length>segmentBudget&&!RotateCheckpoints())
-                {
-                    truncated=true;Interlocked.Add(ref recorder.DiskDroppedBytes,length);return;
-                }
-                var stream=marker?markers:priority?checkpointFile:
-                    (kind==RecordKind.Unit||kind==RecordKind.WorldUnit||kind==RecordKind.Field||kind==RecordKind.Arrival||kind==RecordKind.BuildingState?snapshots:events);
                 try
                 {
-                    stream.Write(data,at,length);
-                    bytes+=length;
                     if(marker)
                     {
+                        if(markerBytes+length>MarkerBudget){Drop(recorder,length);return;}
+                        markers.Write(data,at,length);
                         markerBytes+=length;
-                        if(op==54&&stage==0)PinCheckpoints(evidenceBudget,recorder);
+                        if(op==54&&stage==0)PinCheckpoints(recorder);
+                        return;
                     }
-                    else if(priority)
+                    var stream=kind==RecordKind.BuildingSnapshot?buildingSnapshots:priority?checkpoints:incidentDetail?incidents:
+                        (kind==RecordKind.Unit||kind==RecordKind.WorldUnit||kind==RecordKind.Field||kind==RecordKind.Arrival||kind==RecordKind.BuildingState?snapshots:events);
+                    if(!stream.Write(data,at,length)){Drop(recorder,length);return;}
+                    if(stream==checkpoints)
                     {
-                        checkpointBytes+=length;
                         var copy=new byte[length];
                         Buffer.BlockCopy(data,at,copy,0,length);
                         if(recentChecks.Count==18)recentChecks.Dequeue();
                         recentChecks.Enqueue(copy);
                     }
-                    else
-                    {
-                        detailBytes+=length;
-                        if(!incidentDetail)ordinaryDetailBytes+=length;
-                    }
                 }
                 catch {failed=true;truncated=true;throw;}
             }
-            private void PinCheckpoints(long budget,Recorder recorder)
+            private void Drop(Recorder recorder,int length)
+            {
+                truncated=true;
+                Interlocked.Add(ref recorder.DiskDroppedBytes,length);
+            }
+            private void PinCheckpoints(Recorder recorder)
             {
                 foreach(var frame in recentChecks)
                 {
                     long sequence=BitConverter.ToInt64(frame,8);
                     if(sequence<=lastEvidenceSequence)continue;
-                    if(evidenceBytes+frame.Length>budget)
+                    if(evidenceBytes+frame.Length>evidenceBudget)
                     {
-                        truncated=true;
-                        Interlocked.Add(ref recorder.DiskDroppedBytes,frame.Length);
+                        Drop(recorder,frame.Length);
                         continue;
                     }
                     evidence.Write(frame,0,frame.Length);
-                    bytes+=frame.Length;evidenceBytes+=frame.Length;lastEvidenceSequence=sequence;
+                    evidenceBytes+=frame.Length;lastEvidenceSequence=sequence;
                 }
             }
-            private bool RotateCheckpoints()
+            private void Flush()
             {
-                string current=Path.Combine(owner.Folder,"checkpoints.bin");
-                string previous=Path.Combine(owner.Folder,"checkpoints.previous.bin");
-                checkpointFile.Dispose();
+                events.Flush();snapshots.Flush();checkpoints.Flush();buildingSnapshots.Flush();incidents.Flush();markers.Flush();evidence.Flush();
+            }
+            internal void Checkpoint(Recorder r)
+            {
+                if(Stopwatch.GetTimestamp()-lastManifest<Stopwatch.Frequency)return;
+                if(owner.OutputFailed)return;
+                if(!failed)Flush();Manifest(r,false);Summary(false);lastManifest=Stopwatch.GetTimestamp();
+            }
+            private void Manifest(Recorder r,bool ended)
+            {
+                var files=new List<string>{"markers.bin","evidence.bin","summary.txt"};
+                events.AddFiles(files);snapshots.AddFiles(files);checkpoints.AddFiles(files);buildingSnapshots.AddFiles(files);incidents.AddFiles(files);
+                long overwrittenBytes=events.OverwrittenBytes+snapshots.OverwrittenBytes+checkpoints.OverwrittenBytes+buildingSnapshots.OverwrittenBytes+incidents.OverwrittenBytes;
+                string json=Shared.DependencyFreeJson.Serialize(new { format=2,retentionSchema=1,plugin="DesyncTest_Serp",version="0.1.9",session=owner.Id,identity=owner.Identity,clockFrequency=Stopwatch.Frequency,
+                    config=options.Diagnostic(), ended,complete=ended&&!owner.OutputFailed&&!truncated&&overwrittenBytes==0&&r.Ring.DroppedRecords==0&&r.Ring.ContentionDrops==0&&r.Checkpoints.DroppedRecords==0&&r.Checkpoints.ContentionDrops==0&&owner.IncidentBudgetDropped==0&&r.CallbackFailures==0&&r.WriterFailures==0&&r.DiskDroppedBytes==0&&r.HashMismatches==0,
+                    bytes=Bytes,checkpointBytes=checkpoints.CurrentBytes,previousCheckpointBytes=checkpoints.PreviousBytes,checkpointRotations=checkpoints.Rotations,evidenceBytes,detailBytes=events.Bytes+snapshots.Bytes+incidents.Bytes,
+                    storage=new {limitBytes=options.EffectiveSessionBytes,overwrittenBytes,events=events.Diagnostic(),snapshots=snapshots.Diagnostic(),checkpoints=checkpoints.Diagnostic(),buildings=buildingSnapshots.Diagnostic(),incidents=incidents.Diagnostic(),markerBudget=MarkerBudget,evidenceBudget},
+                    lastObservedTick=Volatile.Read(ref owner.LastTick),incidents=owner.RetainedIncidents,finalMode=owner.Window.Mode.ToString(),endRequested=owner.EndRequested,
+                    losses=new {scope="process-wide",r.Ring.DroppedRecords,r.Ring.DroppedBytes,r.Ring.ContentionDrops,r.Ring.HistoryOverwrites,r.CallbackFailures,r.WriterFailures,r.DiskDroppedBytes,r.RejectedSessions,r.HashMismatches},
+                    checkpointLosses=new {r.Checkpoints.DroppedRecords,r.Checkpoints.DroppedBytes,r.Checkpoints.ContentionDrops,incidentBudgetDropped=Interlocked.Read(ref owner.IncidentBudgetDropped)},
+                    coverage=new {unitWirePrefix=4,unitRecord=1168,pathBytes=1000,requestedUnitSlots=9999,nativeUnitChecksumTables=true,nativeBuildingChecksumTables=true,buildingSnapshotSlots=3999,snapshotSeriesCanBePartial=true,normalArrivalHeaders=true,executedCustomChoreFields=true,fifoAcceptance=false,hostChanges=false,modInternalProviders=false,otherRepairLayouts=false},
+                    files });
+                // Participant/component metadata is bounded as well; never exceed the reserved budget.
+                if(System.Text.Encoding.UTF8.GetByteCount(json)>30000)throw new InvalidDataException("Manifest exceeds metadata budget.");
+                string path=Path.Combine(owner.Folder,"manifest.json"),tmp=path+".tmp";
+                File.WriteAllText(tmp,json);if(File.Exists(path))File.Replace(tmp,path,null);else File.Move(tmp,path);
+            }
+            internal void Close(Recorder r,bool ended)
+            { try{Flush();Summary(ended);Manifest(r,ended);}finally{events.Dispose();snapshots.Dispose();checkpoints.Dispose();buildingSnapshots.Dispose();incidents.Dispose();markers.Dispose();evidence.Dispose();} }
+            private void Summary(bool ended)
+            {
+                File.WriteAllText(Path.Combine(owner.Folder,"summary.txt"),
+                    "DesyncTest format 2; session="+owner.Id+" ended="+ended+" bytes="+Bytes+" attempts="+owner.RetainedIncidents+"\r\n"+
+                    "54=start, 67=finish, 89=abort; Unit stage 0=old, 4=final. ForcedRun is a separate wait-path event.\r\n"+
+                    "Completeness/losses: manifest.json. Timeline is bounded; omitted lines="+omittedSummaryLines+".\r\n"+
+                    "Other repair layouts: raw only. Mod internals/effective settings: unavailable. No root-cause proof.\r\n"+
+                    string.Join("\r\n",timeline)+"\r\n");
+            }
+        }
+
+        private sealed class RollingFile : IDisposable
+        {
+            private const FileShare Share=FileShare.Read|FileShare.Delete;
+            private readonly string current,previous;
+            private readonly long segmentBudget;
+            private FileStream stream;
+            private long retryRotationAfter;
+            internal long CurrentBytes {get;private set;}
+            internal long PreviousBytes {get;private set;}
+            internal long OverwrittenBytes {get;private set;}
+            internal int Rotations {get;private set;}
+            internal long Bytes => CurrentBytes+PreviousBytes;
+
+            internal RollingFile(string folder,string name,long budget)
+            {
+                current=Path.Combine(folder,name+".bin");
+                previous=Path.Combine(folder,name+".previous.bin");
+                segmentBudget=budget/2;
+                stream=new FileStream(current,FileMode.CreateNew,FileAccess.Write,Share);
+            }
+            internal bool Write(byte[] data,int at,int length)
+            {
+                if(length>segmentBudget||CurrentBytes+length>segmentBudget&&!Rotate())return false;
+                stream.Write(data,at,length);
+                CurrentBytes+=length;
+                return true;
+            }
+            private bool Rotate()
+            {
+                long now=Stopwatch.GetTimestamp();
+                if(now<retryRotationAfter)return false;
+                stream.Dispose();
                 try
                 {
                     if(File.Exists(previous))File.Replace(current,previous,null);
@@ -371,48 +439,25 @@ namespace DesyncTest
                 catch(IOException) when(File.Exists(current))
                 {
                     // A live reader may temporarily deny renaming on Windows.
-                    checkpointFile=new FileStream(current,FileMode.Append,FileAccess.Write,FileShare.Read|FileShare.Delete);
+                    stream=new FileStream(current,FileMode.Append,FileAccess.Write,Share);
+                    retryRotationAfter=now+Stopwatch.Frequency/4;
                     return false;
                 }
-                checkpointFile=new FileStream(current,FileMode.CreateNew,FileAccess.Write,FileShare.Read|FileShare.Delete);
-                bytes-=previousCheckpointBytes;
-                previousCheckpointBytes=checkpointBytes;
-                checkpointBytes=0;
-                checkpointRotations++;
+                stream=new FileStream(current,FileMode.CreateNew,FileAccess.Write,Share);
+                OverwrittenBytes+=PreviousBytes;
+                PreviousBytes=CurrentBytes;
+                CurrentBytes=0;
+                Rotations++;
                 return true;
             }
-            internal void Checkpoint(Recorder r)
+            internal void AddFiles(List<string> files)
             {
-                if(Stopwatch.GetTimestamp()-lastManifest<Stopwatch.Frequency)return;
-                if(owner.OutputFailed)return;
-                if(!failed){events.Flush();snapshots.Flush();checkpointFile.Flush();markers.Flush();evidence.Flush();}Manifest(r,false);Summary(false);lastManifest=Stopwatch.GetTimestamp();
+                files.Add(Path.GetFileName(current));
+                if(PreviousBytes>0)files.Add(Path.GetFileName(previous));
             }
-            private void Manifest(Recorder r,bool ended)
-            {
-                string json=Shared.DependencyFreeJson.Serialize(new { format=2,retentionSchema=1,plugin="DesyncTest_Serp",version="0.1.9",session=owner.Id,identity=owner.Identity,clockFrequency=Stopwatch.Frequency,
-                    config=options.Diagnostic(), ended,complete=ended&&!owner.OutputFailed&&!truncated&&checkpointRotations<2&&r.Ring.DroppedRecords==0&&r.Ring.ContentionDrops==0&&r.Checkpoints.DroppedRecords==0&&r.Checkpoints.ContentionDrops==0&&owner.IncidentBudgetDropped==0&&r.CallbackFailures==0&&r.WriterFailures==0&&r.DiskDroppedBytes==0&&r.HashMismatches==0,
-                    bytes,checkpointBytes,previousCheckpointBytes,checkpointRotations,evidenceBytes,detailBytes,lastObservedTick=Volatile.Read(ref owner.LastTick),incidents=owner.RetainedIncidents,finalMode=owner.Window.Mode.ToString(),endRequested=owner.EndRequested,
-                    losses=new {scope="process-wide",r.Ring.DroppedRecords,r.Ring.DroppedBytes,r.Ring.ContentionDrops,r.Ring.HistoryOverwrites,r.CallbackFailures,r.WriterFailures,r.DiskDroppedBytes,r.RejectedSessions,r.HashMismatches},
-                    checkpointLosses=new {r.Checkpoints.DroppedRecords,r.Checkpoints.DroppedBytes,r.Checkpoints.ContentionDrops,incidentBudgetDropped=Interlocked.Read(ref owner.IncidentBudgetDropped)},
-                    coverage=new {unitWirePrefix=4,unitRecord=1168,pathBytes=1000,requestedUnitSlots=9999,nativeUnitChecksumTables=true,nativeBuildingChecksumTables=true,buildingRowsDeferred=r.BuildingRowsDeferred,snapshotSeriesCanBePartial=true,normalArrivalHeaders=true,executedCustomChoreFields=true,fifoAcceptance=false,hostChanges=false,modInternalProviders=false,otherRepairLayouts=false},
-                    files=checkpointRotations==0?new[]{"events.bin","snapshots.bin","checkpoints.bin","markers.bin","evidence.bin","summary.txt"}:
-                        new[]{"events.bin","snapshots.bin","checkpoints.bin","checkpoints.previous.bin","markers.bin","evidence.bin","summary.txt"} });
-                // Participant/component metadata is bounded as well; never exceed the reserved budget.
-                if(System.Text.Encoding.UTF8.GetByteCount(json)>30000)throw new InvalidDataException("Manifest exceeds metadata budget.");
-                string path=Path.Combine(owner.Folder,"manifest.json"),tmp=path+".tmp";
-                File.WriteAllText(tmp,json);if(File.Exists(path))File.Replace(tmp,path,null);else File.Move(tmp,path);
-            }
-            internal void Close(Recorder r,bool ended)
-            { try{events.Flush();snapshots.Flush();checkpointFile.Flush();markers.Flush();evidence.Flush();Summary(ended);Manifest(r,ended);}finally{events.Dispose();snapshots.Dispose();checkpointFile.Dispose();markers.Dispose();evidence.Dispose();} }
-            private void Summary(bool ended)
-            {
-                File.WriteAllText(Path.Combine(owner.Folder,"summary.txt"),
-                    "DesyncTest format 2; session="+owner.Id+" ended="+ended+" bytes="+bytes+" attempts="+owner.RetainedIncidents+"\r\n"+
-                    "54=start, 67=finish, 89=abort; Unit stage 0=old, 4=final. ForcedRun is a separate wait-path event.\r\n"+
-                    "Completeness/losses: manifest.json. Timeline is bounded; omitted lines="+omittedSummaryLines+".\r\n"+
-                    "Other repair layouts: raw only. Mod internals/effective settings: unavailable. No root-cause proof.\r\n"+
-                    string.Join("\r\n",timeline)+"\r\n");
-            }
+            internal object Diagnostic() => new {segmentBudget,currentBytes=CurrentBytes,previousBytes=PreviousBytes,overwrittenBytes=OverwrittenBytes,rotations=Rotations};
+            internal void Flush() => stream.Flush();
+            public void Dispose() => stream.Dispose();
         }
     }
 }

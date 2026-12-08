@@ -39,6 +39,19 @@ def audit(workspace,game,source_root=None):
             if s['rva']<target<s['rva']+s['length'] and not s['rva']<=origin<s['rva']+s['length']:
                 failures.append(dict(site=s['name'],reference=ref))
     if failures:raise ValueError(f'interior incoming references: {failures}')
+    ox_sites=[s for s in sites if s['name'].startswith('ox-')]
+    entrance=list(decoder.disasm(image[0xbb3d0:0xbba40],base+0xbb3d0))
+    for instruction in entrance:
+        if any(register in instruction.op_str for register in ('xmm','ymm','zmm')):
+            raise ValueError('ox entrance now uses volatile SIMD registers')
+        if not (instruction.group(capstone.CS_GRP_JUMP) or instruction.group(capstone.CS_GRP_CALL)):
+            continue
+        if not instruction.operands or instruction.operands[0].type!=capstone.x86.X86_OP_IMM:
+            raise ValueError('ox entrance has unresolved indirect control flow')
+        target=instruction.operands[0].imm-base
+        for s in ox_sites:
+            if s['rva']<target<s['rva']+s['length']:
+                raise ValueError(f'ox entrance branches into the interior of {s["name"]}: {target:#x}')
     functions=root/actual/'exports/functions.jsonl'
     helper=next(json.loads(line) for line in functions.open(encoding='utf-8-sig') if json.loads(line).get('rva')=='0x78E0')
     raw=image[0x78e0:0x78e0+helper['size']]

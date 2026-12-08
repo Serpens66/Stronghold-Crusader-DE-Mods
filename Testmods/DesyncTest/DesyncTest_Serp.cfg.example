@@ -18,6 +18,6 @@ FocusUnitIds =
 PlayerId = 0
 
 [LightTrace]
-# Up to 16 native unit slots. An empty list disables this trace.
+# Optional extra trace of up to 16 native unit slots. RNG and dependency observations are always captured.
 FocusUnitIds =
 IntervalTicks = 1

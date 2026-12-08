@@ -222,3 +222,23 @@ walking to corpse 4/1080 at tick 2182. The single-player check reported shooter
 19, victim 18, projectile 25, death and assignment at tick 1517 and the Hunter
 walking to corpse 18/1081 at tick 1582. The controlled mismatch verifies the
 assignment path independently of how often natural stray hits occur.
+
+## Direct unit healing writes (2026-12-08) [Vanilla facts]
+
+On the same FBCB9319 image, the Bedouin healer update at 0x174100
+reads current HP at 0x174912 and adds the per-pulse heal at 0x17491A.
+R9 carries the recipient slot offset, R13 the unit manager. The 16-byte
+block at 0x174928 stores the candidate HP from EAX and branches to
+0x1749C7 if it is below the maximum in ECX. Otherwise it stores the
+maximum at 0x174938 and picks a new target. For a target the healer is
+already treating, the earlier equality check can admit HP above the
+maximum after an explicit maximum change. A zero heal alone can then
+lower HP through the clamp.
+
+Extreme area healing calls 0xE1E70 from 0xCD759. The candidate at 0xE1FCE
+is current HP plus the cast amount. R8 is the per-recipient slot offset,
+R14D is the cast amount shared by the loop, EDX the candidate HP, and
+ECX the maximum HP. The 22-byte block at 0xE1FCE stores EDX and clips it
+to ECX when necessary. The successor at 0xE1FE4 computes the health
+percentage. The next recipient reloads its own current and maximum HP.
+Both write spans have no incoming branch into the overwritten instructions.
