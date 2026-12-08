@@ -785,7 +785,7 @@ namespace UiAcceptance
                 units = approaches.Select((p, index) => Spawn(p.X, p.Y, kinds[index])).ToArray();
             }
             using var queue = new PathfindingShiftOrders(units, top, inside, outside);
-            foreach (var wait in queue.SelectAndEnqueue(owner, viaMouse: step.Arg(0, "") == "mouse")) yield return wait;
+            foreach (var wait in queue.SelectAndEnqueue(owner, viaMouse: step.Arg(0, "") == "mouse", traceNativeMoves: true)) yield return wait;
             uint[] globals = units.Select(WallUnitGlobalId).ToArray();
             var start = queue.InitialTiles;
             yield return new Until("wall top, interior and return waypoints were executed", () => queue.Count >= 3);

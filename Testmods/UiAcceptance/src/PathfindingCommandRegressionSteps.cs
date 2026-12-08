@@ -31,6 +31,8 @@ namespace UiAcceptance
             Runner.Register("PathfindingRegression.LadderAttack", RegressionLadderAttack);
             Runner.Register("PathfindingRegression.PrepareLadderBuildingAttack", PrepareLadderBuildingAttack);
             Runner.Register("PathfindingRegression.LadderBuildingAttack", RegressionLadderBuildingAttack);
+            Runner.Register("PathfindingRegression.MeasureMoatLadderAttack", MeasureMoatLadderAttack);
+            Runner.Register("PathfindingRegression.ShiftAfterBlockedBuildingAttack", ShiftAfterBlockedBuildingAttack);
             Runner.Register("PathfindingRegression.FortificationPriority", RegressionFortificationPriority);
             Runner.Register("PathfindingRegression.HudGroundAttack", RegressionHudGroundAttack);
             Runner.Register("PathfindingRegression.BuildingBeyondMoat", RegressionBuildingBeyondMoat);
@@ -114,12 +116,12 @@ namespace UiAcceptance
                 Runner.Require(tribes.AttachLadderToWall(tribe, GameTileManagerAPI.Instance.GetTileId(wall.X, wall.Y)),
                     "native AttachLadderToWall rejected the intended wall segment");
             }
-            yield return new Until("own ladder connects the outside to the selected wall", () =>
+            yield return new Until("the actor's ladder connects the outside to the selected wall", () =>
                 RegressionLadderConnects(wall, outsideRegion, wallRegion));
             AcceptLog.Info($"PATHFINDING_REGRESSION_LADDER owner={owner} unit={regressionLadderId}/{regressionLadderGlobalId} wall={wall} components={outsideRegion}/{wallRegion}");
         }
 
-        private static unsafe bool RegressionLadderConnects((int X, int Y) wall, int outsideRegion, int wallRegion)
+        private static unsafe bool RegressionLadderConnects((int X, int Y) wall, int outsideRegion, int wallRegion, int ladderOwner = 0)
         {
             lock (HuntSteps.Engine())
             {
@@ -128,7 +130,8 @@ namespace UiAcceptance
                 int wallTile = tiles.GetTileId(wall.X, wall.Y);
                 if (!pathing.TryGetPathConnectionRecordByUnitId(regressionLadderId, out PathConnectionRecord* ladder) ||
                     ladder == null || ladder->r_ConnectionClass != PathConnectionClass.LadderClimb ||
-                    ladder->r_SubjectGlobalId != regressionLadderGlobalId || ladder->r_OwnerOrAccessPlayerId != owner || ladder->r_IsEnabledOrOpen == 0)
+                    ladder->r_SubjectGlobalId != regressionLadderGlobalId ||
+                    ladder->r_OwnerOrAccessPlayerId != (ladderOwner != 0 ? ladderOwner : owner) || ladder->r_IsEnabledOrOpen == 0)
                     return false;
                 return (ladder->r_EntryTileId == wallTile || ladder->r_ExitTileId == wallTile) &&
                     (ladder->r_PathComponentA == outsideRegion && ladder->r_PathComponentB == wallRegion ||
@@ -362,6 +365,109 @@ namespace UiAcceptance
             }
         }
 
+        private static IEnumerable<Wait> ShiftAfterBlockedBuildingAttack(Step step)
+        {
+            string mode = step.Arg(0, "blocked-attack");
+            bool vetoMove = mode == "late-move-veto";
+            bool vetoAttack = mode == "late-attack-veto";
+            var start = (X: west - 4, Y: wallCenter.Y + 2);
+            var first = FindLadderRegressionRally(start);
+            int building = BuildingIdAtRegressionTile(ladderAttackBuilding);
+            uint buildingGlobal = RegressionBuildingGlobal(ladderAttackBuilding);
+            int health = ReadRegressionBuildingHealth(building, buildingGlobal);
+            Runner.Require(regressionLadderId == 0 && buildingGlobal != 0 && health > 0 &&
+                RegressionRegion(start) > 0 && RegressionRegion(first) == RegressionRegion(start) &&
+                RegressionRegion(start) != RegressionRegion((west, wallCenter.Y)),
+                "the fixture requires a live sealed building and two dry exterior move destinations");
+
+            int actor = SpawnRegressionActor(owner, start, eChimps.CHIMP_TYPE_MACEMAN);
+            uint actorGlobal = ReadRegressionActorIdentity(actor);
+            int attackAttempts = 0;
+            int vetoes = 0;
+            try
+            {
+                foreach (Wait wait in SelectRegressionPair("", actor, 0)) yield return wait;
+                var tribes = GameTribeManagerAPI.Instance;
+                int tribe = EnsureRegressionTribe(owner, actor);
+                using var observed = TribeR3EventHooks.OnTribeIssueOrderWithTarget.Observable.Subscribe(args =>
+                {
+                    if (args.Phase != EventHookPhase.Post || args.AICommand != TribeAICommand.AttackBuilding ||
+                        args.TargetValue1 != building || unchecked((uint)args.TargetValue2) != buildingGlobal) return;
+                    Interlocked.Increment(ref attackAttempts);
+                    AcceptLog.Info($"PATHFINDING_BLOCKED_SHIFT_ATTACK target={building}/{buildingGlobal} nativeReturn={args.ReturnValue}");
+                });
+                lock (HuntSteps.Engine())
+                {
+                    var director = EditorDirector.instance;
+                    Runner.Require(director != null, "the native input context is missing");
+                    bool oldShift = director.shiftPressed;
+                    director.shiftPressed = true;
+                    try
+                    {
+                        Runner.Require(tribes.IssueMoveHereCommand(tribe, first.X, first.Y, tribeMoveType: TribeMoveType.DefaultInSync),
+                            "the first Shift move was rejected");
+                        if (!vetoMove && !vetoAttack)
+                            Runner.Require(tribes.AttackBuildingEx(tribe, building, unchecked((int)buildingGlobal)),
+                                "the Shift attack was not inserted");
+                        Runner.Require(tribes.IssueMoveHereCommand(tribe, start.X, start.Y, tribeMoveType: TribeMoveType.DefaultInSync),
+                            "the final Shift move was rejected");
+                    }
+                    finally { director.shiftPressed = oldShift; }
+
+                    if (vetoMove || vetoAttack)
+                    {
+                        director.shiftPressed = false;
+                        try
+                        {
+                            if (vetoMove)
+                            {
+                                var replacement = (X: start.X - 1, Y: start.Y);
+                                Runner.Require(IsFreeGround(replacement.X, replacement.Y) &&
+                                    RegressionRegion(replacement) == RegressionRegion(start), "the vetoed Move must otherwise be legal");
+                                using var lateMove = TribeR3EventHooks.OnTribeIssueOrderMoveHere.Observable.Subscribe(args =>
+                                {
+                                    if (args.Phase != EventHookPhase.Pre || args.TribeId != tribe ||
+                                        (args.TileX, args.TileY) != replacement) return;
+                                    if (!args.SkipOriginalFunction) vetoes++;
+                                    args.SkipOriginalFunction = true;
+                                    args.ReturnValue = 1;
+                                });
+                                tribes.IssueMoveHereCommand(tribe, replacement.X, replacement.Y, tribeMoveType: TribeMoveType.DefaultInSync);
+                            }
+                            else
+                            {
+                                using var lateTarget = TribeR3EventHooks.OnTribeIssueOrderWithTarget.Observable.Subscribe(args =>
+                                {
+                                    if (args.Phase != EventHookPhase.Pre || args.TribeId != tribe ||
+                                        args.AICommand != TribeAICommand.AttackBuilding || args.TargetValue1 != building ||
+                                        unchecked((uint)args.TargetValue2) != buildingGlobal) return;
+                                    if (!args.SkipOriginalFunction) vetoes++;
+                                    args.SkipOriginalFunction = true;
+                                    args.ReturnValue = 1;
+                                });
+                                tribes.AttackBuildingEx(tribe, building, unchecked((int)buildingGlobal));
+                            }
+                            Runner.Require(vetoes == 1, "late observer did not veto exactly one previously accepted Pre event");
+                        }
+                        finally { director.shiftPressed = oldShift; }
+                    }
+                }
+
+                yield return new Until("the actor starts the first Shift movement", () =>
+                    ReadRegressionOrder(actor, actorGlobal).Position != start);
+                yield return new Until($"the final Shift move runs after {mode}", () =>
+                    ReadRegressionOrder(actor, actorGlobal).Target == start &&
+                    ReadRegressionOrder(actor, actorGlobal).Position == start);
+                Runner.Require(ReadRegressionBuildingHealth(building, buildingGlobal) == health,
+                    "the closed-building control unexpectedly took damage");
+                AcceptLog.Info($"PATHFINDING_SHIFT_CONTINUED case={mode} target={building}/{buildingGlobal} actor={actor}/{actorGlobal} " +
+                    $"nativeAttempts={attackAttempts} lateVetoes={vetoes} final={start}");
+            }
+            finally { RemoveRegressionActor(actor, actorGlobal); }
+            yield return new Until("the Shift control's Maceman is gone and the start is clear", () =>
+                RegressionIdentityRemoved(actor, actorGlobal) && UnitIdAtRegressionTile(start) == 0);
+        }
+
         private static (int X, int Y) BuildLadderBuildingDryStairs()
         {
             // Keep the dry fixture's proven west-to-east line.
@@ -431,7 +537,9 @@ namespace UiAcceptance
             string input = step.Arg(0, "click");
             string lead = step.Arg(1, "");
             bool blocked = input == "blocked";
-            bool crossesMoat = lead == "moat";
+            bool queuedAttack = input == "shift";
+            bool crossesMoat = lead == "moat" || step.Arg(2, "") == "moat";
+            bool retainRiderQueue = step.Arg(2, "") == "retain-rider-queue";
             bool mixed = lead == "capable-first" || lead == "companion-first";
             var start = (X: west - 4, Y: wallCenter.Y + 2);
             var riderStart = (X: start.X, Y: start.Y + 1);
@@ -447,6 +555,7 @@ namespace UiAcceptance
                     VerifyLadderBarrier(fixture);
                 }
                 start = fixture.Start;
+                riderStart = fixture.Companion;
                 ladderApproach = fixture.Approach;
             }
             if (blocked)
@@ -483,7 +592,48 @@ namespace UiAcceptance
             uint riderGlobal = mixed ? ReadRegressionActorIdentity(rider) : 0;
             try
             {
-                foreach (Wait wait in SelectRegressionPair(lead, actor, rider)) yield return wait;
+                var riderRally = retainRiderQueue ? FindLadderRegressionRally(riderStart) : default;
+                var riderLast = retainRiderQueue ? new[] {
+                    (X: riderRally.X + 4, Y: riderRally.Y), (X: riderRally.X, Y: riderRally.Y - 4),
+                    (X: riderRally.X, Y: riderRally.Y + 4), (X: riderRally.X - 4, Y: riderRally.Y)
+                }.FirstOrDefault(tile => tile != riderStart && tile != start && IsFreeGround(tile.X, tile.Y) &&
+                    RegressionRegion(tile) == RegressionRegion(riderStart)) : default;
+                using var riderQueue = retainRiderQueue ? new PathfindingShiftOrders(
+                    lead == "capable-first" ? new[] { actor, rider } : new[] { rider, actor }, riderRally, riderLast) : null;
+                int attackTribe = 0;
+                bool attackPosted = false, riderLastBeforeAttack = false;
+                int riderLastPosts = 0;
+                using var observeAttack = retainRiderQueue ? TribeR3EventHooks.OnTribeIssueOrderWithTarget.Observable.Subscribe(args =>
+                {
+                    if (args.Phase == EventHookPhase.Post && args.TribeId == attackTribe &&
+                        args.AICommand == TribeAICommand.AttackBuilding && args.TargetValue1 == building &&
+                        args.TargetValue2 == unchecked((int)buildingGlobal) && args.ReturnValue == 1)
+                        attackPosted = true;
+                }) : null;
+                using var observeRiderMove = retainRiderQueue ? UnitR3EventHooks.OnUnitMoveHere.Observable.Subscribe(args =>
+                {
+                    if (args.Phase != EventHookPhase.Post || args.UnitId != rider || args.ReturnValue <= 0 ||
+                        (args.TileX, args.TileY) != riderLast) return;
+                    riderLastBeforeAttack |= !attackPosted;
+                    riderLastPosts++;
+                }) : null;
+                if (riderQueue != null)
+                {
+                    Runner.Require(mixed && riderLast != default &&
+                        RegressionRegion(start) == RegressionRegion(riderRally), "the mixed group needs two legal exterior waypoints");
+                    // Queue the already mixed group. Selecting the rider first creates a live
+                    // single-member cohort that can split him out before the attack click.
+                    foreach (Wait wait in SelectRegressionPair(lead, actor, rider)) yield return wait;
+                    foreach (Wait wait in riderQueue.SelectAndEnqueue(owner)) yield return wait;
+                    attackTribe = RegressionTribe(actor);
+                    yield return new Until("the rider has started the mixed group's first exterior waypoint", () =>
+                    {
+                        var order = ReadRegressionOrder(rider, riderGlobal);
+                        return RegressionTribe(rider) == attackTribe && order.Target != riderLast &&
+                            order.Target != riderStart && order.Position != order.Target && order.PlanLength > 0;
+                    });
+                }
+                else foreach (Wait wait in SelectRegressionPair(lead, actor, rider)) yield return wait;
                 if (blocked)
                 {
                     foreach (Wait wait in RejectRegressionLadderBuildingAttack(building, buildingGlobal, actor, actorGlobal))
@@ -492,7 +642,7 @@ namespace UiAcceptance
                 else
                 {
                     (int X, int Y) rally = default;
-                    if (mixed)
+                    if (mixed && !queuedAttack && riderQueue == null)
                     {
                         rally = FindLadderRegressionRally(riderStart);
                         lock (HuntSteps.Engine()) GameUnitManagerAPI.Instance.MoveToTile(rider, rally.X, rally.Y);
@@ -509,7 +659,7 @@ namespace UiAcceptance
                         () => GamePlayerManagerAPI.Instance.GetHoveredBuildingId() == building,
                         () =>
                         {
-                            if (mixed && !checkedRiderOrder)
+                            if (mixed && !queuedAttack && riderQueue == null && !checkedRiderOrder)
                             {
                                 var after = ReadRegressionOrder(rider, riderGlobal);
                                 Runner.Require(after.Target == rally && after.AIOrder == riderBefore.AIOrder &&
@@ -535,13 +685,28 @@ namespace UiAcceptance
                                 IsRegressionActorAlive(actor, actorGlobal) && IsInsideWall(actor) &&
                                 RegressionBuildingGlobal(ladderAttackBuilding) == buildingGlobal &&
                                 ReadRegressionBuildingHealth(building, buildingGlobal) < health;
-                        }, input != "native", $"Maceman climbs own ladder, descends the interior stairs and damages Hovel {building}/{buildingGlobal}"))
+                        }, input == "click", $"Maceman climbs own ladder, descends the interior stairs and damages Hovel {building}/{buildingGlobal}",
+                        queuedAttack ? (X: start.X, Y: start.Y + 1) : ((int X, int Y)?)null))
                         yield return wait;
                     AcceptLog.Info($"PATHFINDING_LADDER_BUILDING_DAMAGE target={building}/{buildingGlobal} " +
                         $"health={health}->{ReadRegressionBuildingHealth(building, buildingGlobal)} lead={lead} input={input}");
                     if (crossesMoat)
                         AcceptLog.Info($"PATHFINDING_LADDER_BUILDING_MOAT input={input} actor={actor}/{actorGlobal} hovel={building}/{buildingGlobal} crossed={enteredMoat} climbed={usedLadder}");
-                    if (mixed)
+                    if (riderQueue != null)
+                    {
+                        Runner.Require(!riderLastBeforeAttack, "the final rider waypoint executed before the tested building attack");
+                        yield return new Until("the excluded rider completed the preserved waypoint after the building click", () =>
+                            riderLastPosts > 0 && riderQueue.Finished && ReadRegressionOrder(rider, riderGlobal).Position == riderLast);
+                        Runner.Require(riderLastPosts == 1, "the rider's final waypoint ran more than once");
+                        AcceptLog.Info($"PATHFINDING_LADDER_BUILDING_RIDER_QUEUE lead={lead} rider={rider}/{riderGlobal} retained={riderLast}");
+                    }
+                    else if (mixed && queuedAttack)
+                    {
+                        var riderPosition = ReadRegressionOrder(rider, riderGlobal).Position;
+                        Runner.Require(RegressionRegion(riderPosition) == RegressionRegion(start),
+                            $"queued attack moved the excluded rider off the dry island to {riderPosition}");
+                    }
+                    else if (mixed)
                     {
                         yield return new Until("excluded rider reached its original exterior Move destination",
                             () => ReadRegressionOrder(rider, riderGlobal).Position == rally);
@@ -1094,14 +1259,20 @@ namespace UiAcceptance
         }
 
         private static IEnumerable<Wait> RegressionAttack((int X, int Y) target, TribeAICommand command, int subject, uint global,
-            int actor, Func<bool> hoverMatches, Func<bool> physicalResult, bool viaClick = true, string physicalWaitLabel = null)
+            int actor, Func<bool> hoverMatches, Func<bool> physicalResult, bool viaClick = true, string physicalWaitLabel = null,
+            (int X, int Y)? queuedAfterMove = null)
         {
             int tribe = RegressionTribe(actor);
+            object queue = queuedAfterMove.HasValue
+                ? GameSteps.ResolveStatic("Pathfinding.PathfindingRuntime::processExtendedShiftCommandQueueRuntime") : null;
+            FieldInfo queueDispatch = queue == null ? null : AccessTools.Field(queue.GetType(), "internalDispatch");
+            Runner.Require(!queuedAfterMove.HasValue || queueDispatch?.FieldType == typeof(bool), "the Shift dispatch marker is unavailable");
             bool delivered = false;
             long result = 0;
             using (TribeR3EventHooks.OnTribeIssueOrderWithTarget.Observable.Subscribe(args =>
             {
-                if (args.Phase == EventHookPhase.Post && args.TribeId == tribe && args.AICommand == command &&
+                if (args.Phase == EventHookPhase.Post && args.AICommand == command &&
+                    (queuedAfterMove.HasValue ? (bool)queueDispatch.GetValue(queue) && args.TribeId == RegressionTribe(actor) : args.TribeId == tribe) &&
                     args.TargetValue1 == subject && (global == 0 || args.TargetValue2 == unchecked((int)global)))
                 {
                     result = args.ReturnValue;
@@ -1117,6 +1288,29 @@ namespace UiAcceptance
                     // Native object attacks publish this command and sprite; movement can share them with detail zero.
                     Runner.Require(cursor.File == 0x6B && cursor.Image == 0x20 && cursor.Command == 9 && cursor.Detail > 0,
                         $"{command} cursor for {subject}/{global} was {cursor}");
+                }
+                else if (queuedAfterMove is { } first)
+                {
+                    lock (HuntSteps.Engine())
+                    {
+                        var begin = PathfindingShiftOrders.Tile(actor);
+                        Runner.Require(IsFreeGround(first.X, first.Y) && RegressionRegion(begin) == RegressionRegion(first),
+                            "the preparatory Shift move needs a distinct reachable dry destination");
+                        var director = EditorDirector.instance;
+                        Runner.Require(director != null, "the native input context is missing");
+                        bool oldShift = director.shiftPressed;
+                        var tribes = GameTribeManagerAPI.Instance;
+                        director.shiftPressed = true;
+                        try
+                        {
+                            Runner.Require(tribes.IssueMoveHereCommand(tribe, first.X, first.Y, tribeMoveType: TribeMoveType.DefaultInSync),
+                                "the preparatory Shift move was rejected");
+                            Runner.Require(tribes.IssueTargettedCommand(tribe, command, subject, unchecked((int)global)),
+                                "the following Shift attack was not inserted");
+                            Runner.Require(!delivered, "Shift attack executed immediately instead of waiting for movement");
+                        }
+                        finally { director.shiftPressed = oldShift; }
+                    }
                 }
                 else
                 {
@@ -1233,12 +1427,13 @@ namespace UiAcceptance
                 SpawnRegressionActor(owner, companionTile, companionType));
         }
 
-        private static unsafe int SpawnRegressionActor(int player, (int X, int Y) tile, eChimps type, int onBuilding = 0, bool onWall = false)
+        private static unsafe int SpawnRegressionActor(int player, (int X, int Y) tile, eChimps type,
+            int onBuilding = 0, bool onWall = false, int wallOwner = 0)
         {
             lock (HuntSteps.Engine())
             {
                 var tiles = GameTileManagerAPI.Instance;
-                bool clear = onWall ? IsStressWall(tiles, tile.X, tile.Y) && UnitIdAtRegressionTile(tile) == 0 :
+                bool clear = onWall ? IsStressWall(tiles, tile.X, tile.Y, wallOwner) && UnitIdAtRegressionTile(tile) == 0 :
                     onBuilding == 0 ? IsFreeGround(tile.X, tile.Y) :
                         BuildingIdAtRegressionTile(tile) == onBuilding && UnitIdAtRegressionTile(tile) == 0;
                 Runner.Require(clear,

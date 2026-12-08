@@ -25,15 +25,31 @@ namespace Pathfinding
     {
         // Old peers retain pending commands after repair, so they cannot share this agreement.
         // Peers must agree on which existing members keep their queues after a mixed move.
-        internal const string AdmissionId = "shift-command-queue-v3";
+        internal const string AdmissionId = "shift-command-queue-v4";
         private static volatile bool MultiplayerQueueAdmitted;
         private static readonly object VetoedSynchronizedTarget = new object();
+        private static readonly object ConsumedQueuedTarget = new object();
         internal static void ApplyMultiplayerAdmission(bool admitted) => MultiplayerQueueAdmitted = admitted;
 
         private bool simulationTickRegistered;
         private bool commandBoundaryFailed;
         private ConditionalWeakTable<TribeIssueOrderWithTargetEventArgs, object> previouslyVetoedTargets =
             new ConditionalWeakTable<TribeIssueOrderWithTargetEventArgs, object>();
+        private readonly ConditionalWeakTable<TribeIssueOrderWithTargetEventArgs, WallQueueCandidates> wallQueueCandidates =
+            new ConditionalWeakTable<TribeIssueOrderWithTargetEventArgs, WallQueueCandidates>();
+        private sealed class WallQueueCandidates
+        {
+            internal readonly int Tribe, Tile;
+            internal readonly TribeAICommand Command;
+            internal readonly HashSet<QueueUnitIdentity> Members = new HashSet<QueueUnitIdentity>();
+
+            internal WallQueueCandidates(TribeIssueOrderWithTargetEventArgs args)
+            { Tribe = args.TribeId; Tile = args.TargetValue1; Command = args.AICommand; }
+        }
+        private QueueCommand dispatchingAttack;
+        private int dispatchingAttackTribe;
+        private bool dispatchingAttackExcluded;
+        private enum QueuedDispatchResult { UnconfirmedOrAccepted, Refused, Excluded }
         private const int ReferenceWaypointAppendRva = 0x11C3A0;
         private const int ReferenceTribeOverlayRenderRva = 0x1222A0;
         private const int ReferenceDrawSubmissionRva = 0x417A0;
@@ -273,6 +289,7 @@ namespace Pathfinding
                 context,
                 referenceHashMatches);
             sharedCommands.queueTargetEvent = OnTargetOrder;
+            sharedCommands.queueTargetAppliedEvent = OnTargetApplied;
             TribeCommandDispatchBoundary.BindQueue(OnFinalAcceptedTarget);
             sharedCommands.queueMoveEvent = OnMoveOrder;
             sharedCommands.queueDefersMove = DefersMoveOrder;
@@ -699,6 +716,7 @@ namespace Pathfinding
                     // A late hook failure must never turn a marked Chore into an immediate order.
                     args.SkipOriginalFunction = true;
                     args.ReturnValue = 1;
+                    previouslyVetoedTargets.Add(args, ConsumedQueuedTarget);
                     if (!MaintainMultiplayerQueue() || aiOwned) return;
 
                     if (TryGetAliveTribe(args.TribeId, out GameTribe* synchronizedTribe) &&
@@ -717,22 +735,6 @@ namespace Pathfinding
                     return;
                 }
 
-                if (!MultiplayerQueueAdmitted || aiOwned) return;
-
-                // Every unmarked synchronized target order retains Vanilla behavior and
-                // deterministically replaces any managed queue work on all peers.
-                CancelQueuesForTribeUnits(args.TribeId);
-                if (TryGetAliveTribe(args.TribeId, out GameTribe* vanillaTribe) &&
-                    QueueCommandClassifier.TryClassifyTarget(commandValue, out QueueCommandKind vanillaKind))
-                {
-                    observedAttacks[args.TribeId] = new ObservedAttack(
-                        vanillaTribe->r_GlobalId,
-                        new QueueCommand(vanillaKind, args.TargetValue1, args.TargetValue2, args.a6));
-                }
-                else
-                {
-                    observedAttacks.Remove(args.TribeId);
-                }
                 return;
             }
 
@@ -745,26 +747,10 @@ namespace Pathfinding
             bool supported = QueueCommandClassifier.TryClassifyTarget(commandValue, out QueueCommandKind kind);
             bool shiftPressed = IsShiftPressed();
 
-            if (!shiftPressed)
-            {
-                CancelQueuesForTribeUnits(args.TribeId);
-                if (supported)
-                {
-                    observedAttacks[args.TribeId] = new ObservedAttack(
-                        tribe->r_GlobalId,
-                        new QueueCommand(kind, args.TargetValue1, args.TargetValue2, args.a6));
-                }
-                else
-                {
-                    observedAttacks.Remove(args.TribeId);
-                }
-                return;
-            }
+            if (!shiftPressed) return;
 
             if (!supported)
             {
-                CancelQueuesForTribeUnits(args.TribeId);
-                observedAttacks.Remove(args.TribeId);
                 if (loggedUnsupportedCommands.Add(commandValue))
                 {
                     Shared.DebugLogHelper.LogWarningLimited(log, "Pathfinding/ExtendedShiftCommandQueueRuntime/OnTargetOrderCore", $"UNSUPPORTED_SHIFT_COMMAND: command={args.AICommand}/{commandValue}, " +
@@ -774,6 +760,7 @@ namespace Pathfinding
             }
 
             QueueCommand command = new QueueCommand(kind, args.TargetValue1, args.TargetValue2, args.a6);
+            previouslyVetoedTargets.Add(args, ConsumedQueuedTarget);
             if (!TryApplyQueuedCommand(args.TribeId, tribe, command))
             {
                 args.SkipOriginalFunction = true;
@@ -788,28 +775,101 @@ namespace Pathfinding
 
         private void OnFinalAcceptedTarget(TribeIssueOrderWithTargetEventArgs args)
         {
-            bool groundAttack = args.AICommand == TribeAICommand.AttackTilePosition;
+            if (!installed || args.SkipOriginalFunction || args.Phase != EventHookPhase.Pre) return;
             if (previouslyVetoedTargets.TryGetValue(args, out object veto))
                 previouslyVetoedTargets.Remove(args);
-            else if (!groundAttack) return;
-            if (!installed || internalDispatch ||
-                args.SkipOriginalFunction || args.Phase != EventHookPhase.Pre) return;
-            // The queue subscriber saw a veto, but a later subscriber restored native
-            // execution. This is now an immediate order: retire preceding queue work,
-            // without sampling Shift again or turning this dispatch into an enqueue.
+            if (internalDispatch)
+            {
+                if (MatchesDispatchingAttack(args)) UnitCommandPathAPI.Runtime?.StageQueueTarget(args);
+                return;
+            }
+
             bool multiplayer = IsRealMultiplayer();
-            if (multiplayer && ReferenceEquals(veto, VetoedSynchronizedTarget) && !MaintainMultiplayerQueue())
+            if (ReferenceEquals(veto, ConsumedQueuedTarget) ||
+                (multiplayer && ReferenceEquals(veto, VetoedSynchronizedTarget) && !MaintainMultiplayerQueue()))
             {
                 args.SkipOriginalFunction = true;
                 args.ReturnValue = 1;
                 return;
             }
             if (IsAiOwnedAliveTribe(args.TribeId) || (multiplayer && !MultiplayerQueueAdmitted)) return;
-            GameTribe* tribe;
-            if (!multiplayer && (!FeatureEnabled || !IsLocalSelectedTribe(args.TribeId, out tribe))) return;
-            CancelQueuesForTribeUnits(args.TribeId, groundAttack);
-            if (TryGetAliveTribe(args.TribeId, out tribe) &&
-                QueueCommandClassifier.TryClassifyTarget((int)args.AICommand, out QueueCommandKind kind))
+            if (!multiplayer && (!FeatureEnabled || !IsLocalSelectedTribe(args.TribeId, out _))) return;
+            if (IsWallQueueCommand(args.AICommand) && unitToCohort.Count != 0)
+                CaptureWallQueueCandidates(args);
+            UnitCommandPathAPI.Runtime?.StageQueueTarget(args);
+        }
+
+        private static bool IsWallQueueCommand(TribeAICommand command) =>
+            command == TribeAICommand.AttackWallTileId || command == TribeAICommand.Unknown35;
+
+        private void CaptureWallQueueCandidates(TribeIssueOrderWithTargetEventArgs args)
+        {
+            QueueWorkBuffers buffers = RentWorkBuffers();
+            try
+            {
+                CaptureTribeMembers(args.TribeId, buffers.Members);
+                WallQueueCandidates candidates = null;
+                foreach (QueueUnitIdentity member in buffers.Members)
+                    if (unitToCohort.ContainsKey(member) && TryGetLivingUnit(member, out GameUnit* unit) &&
+                        !MatchesWallTargetPayload(unit, args.TargetValue1))
+                        (candidates ??= new WallQueueCandidates(args)).Members.Add(member);
+                if (candidates != null) wallQueueCandidates.Add(args, candidates);
+            }
+            finally
+            {
+                buffers.Clear();
+                workBufferPool.Push(buffers);
+            }
+        }
+
+        private static bool MatchesWallTargetPayload(GameUnit* unit, int tile)
+        {
+            // 120832/120854 use command 23. Both melee branches (120A14/120A75,
+            // 120AE5/120B96) clear the command. An AI state change alone does not publish a target.
+            return tile > 0 && unit->r_AI_ContextTargetBuildingTileId == (uint)tile &&
+                (TribeAICommand)unit->r_AI_LastIssuedTribeCommand is TribeAICommand.Unknown0 or TribeAICommand.AttackWallTileId;
+        }
+
+        private static bool HasPublishedWallTarget(GameUnit* unit, int tile)
+        {
+            const ushort WallApproachAiState = 101; // 12083F, 120A59 and 120B30.
+            return unit->r_AIState == WallApproachAiState && MatchesWallTargetPayload(unit, tile);
+        }
+
+        private bool MatchesDispatchingAttack(TribeIssueOrderWithTargetEventArgs args) =>
+            dispatchingAttack != null && args.TribeId == dispatchingAttackTribe &&
+            args.TargetValue1 == dispatchingAttack.Argument1 && args.TargetValue2 == dispatchingAttack.Argument2 &&
+            QueueCommandClassifier.TryClassifyTarget((int)args.AICommand, out QueueCommandKind kind) &&
+            kind == dispatchingAttack.Kind;
+
+        private void OnTargetApplied(TribeIssueOrderWithTargetEventArgs args, long result)
+        {
+            if (IsWallQueueCommand(args.AICommand))
+            {
+                if (wallQueueCandidates.TryGetValue(args, out WallQueueCandidates wall))
+                {
+                    wallQueueCandidates.Remove(args);
+                    if (result > 0 && wall.Tribe == args.TribeId && wall.Tile == args.TargetValue1 && wall.Command == args.AICommand)
+                        CancelQueuesForTribeUnits(args.TribeId, targetOrder: args, wallCandidates: wall.Members);
+                }
+                if (result > 0 && !internalDispatch) observedAttacks.Remove(args.TribeId);
+                return;
+            }
+
+            if (result <= 0) return;
+            if (internalDispatch)
+            {
+                if (MatchesDispatchingAttack(args))
+                    dispatchingAttackExcluded = CancelQueuesForTribeUnits(args.TribeId, targetOrder: args, observeOnly: true);
+                return;
+            }
+
+            bool groundAttack = args.AICommand == TribeAICommand.AttackTilePosition;
+            bool recognizedAttack = QueueCommandClassifier.TryClassifyTarget((int)args.AICommand, out QueueCommandKind kind);
+            bool noRecipient = CancelQueuesForTribeUnits(args.TribeId, groundAttack,
+                targetOrder: recognizedAttack ? args : null);
+            if (noRecipient) return;
+            if (recognizedAttack && TryGetAliveTribe(args.TribeId, out GameTribe* tribe))
                 observedAttacks[args.TribeId] = new ObservedAttack(tribe->r_GlobalId,
                     new QueueCommand(kind, args.TargetValue1, args.TargetValue2, args.a6));
             else observedAttacks.Remove(args.TribeId);
@@ -1014,6 +1074,15 @@ namespace Pathfinding
 
             if (args.Phase == EventHookPhase.Post)
             {
+                var accepted = UnitCommandPathAPI.Runtime?.ConsumeQueueMove();
+                if (accepted == null || accepted.SkipOriginalFunction || args.ReturnValue <= 0) return;
+                if (accepted.IsPatrolPath == (short)TribePatrolMode.PatrolInfinite)
+                    CancelQueueForPatrol(accepted.TribeId);
+                else
+                {
+                    observedAttacks.Remove(accepted.TribeId);
+                    CancelQueuesForMove(accepted);
+                }
                 return;
             }
             if (args.Phase != EventHookPhase.Pre)
@@ -1041,7 +1110,7 @@ namespace Pathfinding
             // and retire old queue work before it can redispatch over the new patrol.
             if (args.IsPatrolPath == (short)TribePatrolMode.PatrolInfinite)
             {
-                if (realMultiplayer || FeatureEnabled) CancelQueueForPatrol(args.TribeId);
+                if (realMultiplayer || FeatureEnabled) UnitCommandPathAPI.Runtime?.StageQueueMove(args);
                 return;
             }
 
@@ -1065,8 +1134,7 @@ namespace Pathfinding
                     return;
                 }
 
-                observedAttacks.Remove(args.TribeId);
-                CancelQueuesForMove(args);
+                UnitCommandPathAPI.Runtime?.StageQueueMove(args);
                 return;
             }
 
@@ -1079,8 +1147,7 @@ namespace Pathfinding
             bool fromNativeMoveChore = FormationMoveSupport.Source == NativeMoveChoreSource;
             if (!IsSinglePlayerShiftMove(args, fromNativeMoveChore))
             {
-                observedAttacks.Remove(args.TribeId);
-                CancelQueuesForMove(args);
+                UnitCommandPathAPI.Runtime?.StageQueueMove(args);
                 return;
             }
 
@@ -1433,7 +1500,8 @@ namespace Pathfinding
                 {
                     if (!EnsureDedicatedTribe(state, ref tribeId, ref tribe))
                         return;
-                    if (!Dispatch(tribeId, state.ExternalAttack))
+                    QueuedDispatchResult outcome = Dispatch(tribeId, state.ExternalAttack);
+                    if (outcome == QueuedDispatchResult.Refused)
                     {
                         Shared.CrashBreadcrumbDiagnostics.Record(
                             "ShiftQueuePredecessorRedispatchFailure",
@@ -1450,8 +1518,13 @@ namespace Pathfinding
                         return;
                     }
                     loggedPredecessorRedispatchFailures.Remove(cohortId);
-                    state.MarkExternalAttackRedispatched();
-                    return;
+                    if (outcome == QueuedDispatchResult.Excluded)
+                        state.CompleteExternalAttack();
+                    else
+                    {
+                        state.MarkExternalAttackRedispatched();
+                        return;
+                    }
                 }
                 else
                 {
@@ -1483,7 +1556,7 @@ namespace Pathfinding
                 {
                     if (state.Active.IsAttack && !IsTargetAlive(state.Active))
                         state.CompleteActive();
-                    else if (Dispatch(tribeId, state.Active))
+                    else if (Dispatch(tribeId, state.Active) == QueuedDispatchResult.UnconfirmedOrAccepted)
                     {
                         state.MarkActiveRedispatched();
                         return;
@@ -1523,8 +1596,7 @@ namespace Pathfinding
                     continue;
                 }
 
-                bool issued = Dispatch(tribeId, command);
-                if (issued)
+                if (Dispatch(tribeId, command) == QueuedDispatchResult.UnconfirmedOrAccepted)
                     return;
 
                 LogCommandFailureOnce(
@@ -1581,10 +1653,13 @@ namespace Pathfinding
                 AssassinClimbCancellationPolicy.IsClimbingState(unit.r_AIState);
         }
 
-        private bool Dispatch(int tribeId, QueueCommand command)
+        private QueuedDispatchResult Dispatch(int tribeId, QueueCommand command)
         {
             bool issued;
             internalDispatch = true;
+            dispatchingAttack = command.IsAttack ? command : null;
+            dispatchingAttackTribe = tribeId;
+            dispatchingAttackExcluded = false;
             try
             {
                 switch (command.Kind)
@@ -1620,8 +1695,11 @@ namespace Pathfinding
             finally
             {
                 internalDispatch = false;
+                dispatchingAttack = null;
             }
 
+            if (dispatchingAttackExcluded)
+                return QueuedDispatchResult.Excluded;
             if (issued)
             {
                 Shared.CrashBreadcrumbDiagnostics.Record(
@@ -1630,7 +1708,7 @@ namespace Pathfinding
                     (int)command.Kind,
                     currentTick);
             }
-            return issued;
+            return issued ? QueuedDispatchResult.UnconfirmedOrAccepted : QueuedDispatchResult.Refused;
         }
 
         private bool TryApplyQueuedCommand(int tribeId, GameTribe* tribe, QueueCommand command)
@@ -1761,8 +1839,12 @@ namespace Pathfinding
             CancelQueuesForTribeUnits(args.TribeId,
                 moveExclusions: UnitCommandPathAPI.Runtime?.GetMoveQueueExclusions(args));
 
-        private void CancelQueuesForTribeUnits(int tribeId, bool groundAttackOnly = false,
-            ManualRegionAdmissionBatch moveExclusions = null)
+        // A true result requires a complete, nonempty group with explicit exclusion
+        // for every member. A native success code or unobserved member cannot do that.
+        private bool CancelQueuesForTribeUnits(int tribeId, bool groundAttackOnly = false,
+            ManualRegionAdmissionBatch moveExclusions = null,
+            TribeIssueOrderWithTargetEventArgs targetOrder = null, bool observeOnly = false,
+            HashSet<QueueUnitIdentity> wallCandidates = null)
         {
             QueueWorkBuffers buffers = RentWorkBuffers();
             try
@@ -1771,10 +1853,24 @@ namespace Pathfinding
                 CaptureTribeMembers(tribeId, affected, groundAttackOnly);
                 int removedMembers = 0;
                 int removedCohorts = 0;
+                bool allExcluded = targetOrder != null && affected.Count != 0;
                 foreach (QueueUnitIdentity member in affected)
                 {
-                    if (moveExclusions?.IsExcluded(member.UnitId, member.GlobalId) == true)
+                    if (moveExclusions?.WasRejectedByGate(member.UnitId, member.GlobalId) == true)
                         continue;
+                    if (wallCandidates != null)
+                    {
+                        if (!wallCandidates.Contains(member) || !TryGetLivingUnit(member, out GameUnit* unit) ||
+                            !HasPublishedWallTarget(unit, targetOrder.TargetValue1)) continue;
+                    }
+                    else if (targetOrder != null)
+                    {
+                        QueueTargetRecipient recipient = UnitCommandPathAPI.Runtime?.GetQueueTargetRecipient(targetOrder, member) ??
+                            QueueTargetRecipient.Unobserved;
+                        allExcluded &= recipient == QueueTargetRecipient.Excluded;
+                        if (observeOnly && !allExcluded) return false;
+                        if (observeOnly || recipient != QueueTargetRecipient.Accepted) continue;
+                    }
                     if (!unitToCohort.TryGetValue(member, out long cohortId) ||
                         !cohorts.TryGetValue(cohortId, out TribeQueueState state))
                         continue;
@@ -1798,6 +1894,7 @@ namespace Pathfinding
                         removedCohorts,
                         currentTick);
                 }
+                return allExcluded;
             }
             finally
             {

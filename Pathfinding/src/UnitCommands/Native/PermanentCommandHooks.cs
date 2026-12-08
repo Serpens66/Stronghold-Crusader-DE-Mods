@@ -49,6 +49,7 @@ namespace Pathfinding.UnitCommands
         internal Action<SHCDESE.EventAPI.Tribes.TribeIssueOrderMoveHereEventArgs> queueMoveEvent;
         internal Func<SHCDESE.EventAPI.Tribes.TribeIssueOrderMoveHereEventArgs, bool> queueDefersMove;
         internal Action<SHCDESE.EventAPI.Tribes.TribeIssueOrderWithTargetEventArgs> queueTargetEvent;
+        internal Action<SHCDESE.EventAPI.Tribes.TribeIssueOrderWithTargetEventArgs, long> queueTargetAppliedEvent;
         private FastAppendDelegate traversalAppendProvider;
         private FastChoreDelegate traversalTargetProvider;
         private FastPlayerMoveDelegate nativePlayerMove, traversalMoveProvider;
@@ -103,11 +104,14 @@ namespace Pathfinding.UnitCommands
         [ThreadStatic] private static Stack<ManualRegionAdmissionBatch> moveAdmissionParents;
         [ThreadStatic] private static Stack<Action> targetCommandParents;
         [ThreadStatic] private static Stack<bool> targetEventObservers;
+        [ThreadStatic] private static SHCDESE.EventAPI.Tribes.TribeIssueOrderMoveHereEventArgs pendingQueueMove;
+        [ThreadStatic] private static SHCDESE.EventAPI.Tribes.TribeIssueOrderWithTargetEventArgs pendingQueueTarget;
 
         internal readonly struct MoveDispatchCheckpoint
         {
             internal readonly int Epoch, ObserverDepth, EventDepth, AdmissionDepth, ContextDepth;
             internal readonly object PlayerMoveArguments;
+            internal readonly SHCDESE.EventAPI.Tribes.TribeIssueOrderMoveHereEventArgs ParentQueueMove;
 
             internal MoveDispatchCheckpoint(UnitCommandPathRuntime runtime)
             {
@@ -117,27 +121,46 @@ namespace Pathfinding.UnitCommands
                 AdmissionDepth = moveAdmissionParents?.Count ?? 0;
                 ContextDepth = manualCommandContexts?.Count ?? 0;
                 PlayerMoveArguments = manualPlayerMove.GroupArguments;
+                ParentQueueMove = pendingQueueMove;
+                pendingQueueMove = null;
             }
         }
 
         internal readonly struct TargetDispatchCheckpoint
         {
             internal readonly int Epoch, ObserverDepth, ParentDepth;
+            internal readonly SHCDESE.EventAPI.Tribes.TribeIssueOrderWithTargetEventArgs ParentQueueTarget;
 
             internal TargetDispatchCheckpoint(UnitCommandPathRuntime runtime)
             {
                 Epoch = runtime.mapEpoch;
                 ObserverDepth = targetEventObservers?.Count ?? 0;
                 ParentDepth = targetCommandParents?.Count ?? 0;
+                ParentQueueTarget = pendingQueueTarget;
+                pendingQueueTarget = null;
             }
         }
 
         internal MoveDispatchCheckpoint CaptureMoveDispatch() => new MoveDispatchCheckpoint(this);
         internal TargetDispatchCheckpoint CaptureTargetDispatch() => new TargetDispatchCheckpoint(this);
 
+        internal void StageQueueMove(SHCDESE.EventAPI.Tribes.TribeIssueOrderMoveHereEventArgs args) =>
+            pendingQueueMove = args;
+
+        internal SHCDESE.EventAPI.Tribes.TribeIssueOrderMoveHereEventArgs ConsumeQueueMove()
+        {
+            var args = pendingQueueMove;
+            pendingQueueMove = null;
+            return args;
+        }
+
+        internal void StageQueueTarget(SHCDESE.EventAPI.Tribes.TribeIssueOrderWithTargetEventArgs args) =>
+            pendingQueueTarget = args;
+
         internal void CompleteMoveDispatch(MoveDispatchCheckpoint checkpoint)
         {
             if (checkpoint.Epoch != mapEpoch) return;
+            pendingQueueMove = checkpoint.ParentQueueMove;
             // Normal Post already closed this call. A later Pre veto or an exception can
             // leave frames behind. Unwind only this call's frames without simulating Post.
             if ((moveAdmissionParents?.Count ?? 0) > checkpoint.AdmissionDepth &&
@@ -161,6 +184,7 @@ namespace Pathfinding.UnitCommands
         internal void CompleteTargetDispatch(TargetDispatchCheckpoint checkpoint)
         {
             if (checkpoint.Epoch != mapEpoch) return;
+            pendingQueueTarget = checkpoint.ParentQueueTarget;
             while ((targetEventObservers?.Count ?? 0) > checkpoint.ObserverDepth) targetEventObservers.Pop();
             while ((targetCommandParents?.Count ?? 0) > checkpoint.ParentDepth)
                 targetCommandParents.Pop().Invoke();
@@ -264,7 +288,17 @@ namespace Pathfinding.UnitCommands
             else
             {
                 bool observe = targetEventObservers?.Count > 0 && targetEventObservers.Pop();
-                try { if (observe) ObserveTribeTargetOrder(args); }
+                try
+                {
+                    var accepted = pendingQueueTarget;
+                    pendingQueueTarget = null;
+                    if (accepted != null && !accepted.SkipOriginalFunction)
+                    {
+                        try { queueTargetAppliedEvent?.Invoke(accepted, args.ReturnValue); }
+                        catch (Exception exception) { TryLogDiagnosticFailure("target-queue-execution", exception); }
+                    }
+                    if (observe) ObserveTribeTargetOrder(args);
+                }
                 finally { if (targetCommandParents?.Count > 0) targetCommandParents.Pop()?.Invoke(); }
             }
         }

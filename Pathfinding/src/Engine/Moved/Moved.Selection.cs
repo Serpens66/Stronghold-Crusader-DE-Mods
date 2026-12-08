@@ -44,13 +44,14 @@ namespace Pathfinding.Engine
                 group.SelectedUnits++;
                 // Ranged attacks keep their native range rule. Only command-9
                 // melee members can witness a new approach through the moat.
-                bool canDig = runtime.CanDigMoat(unit) && (!buildingAttack || IsManualBuildingMelee(unit));
+                if (buildingAttack && !IsManualBuildingMelee(unit)) continue;
+                bool canDig = runtime.CanDigMoat(unit);
                 if (canDig) group.DiggerUnits++;
                 int x = unit->r_CurrentTilePositionX, y = unit->r_CurrentTilePositionY;
                 RouteSurfaceClass surface = RouteSurfaceClass.Any;
-                if (directMove)
+                if (directMove || buildingAttack)
                 {
-                    if (!CanWitnessGroundMove(unit)) continue;
+                    if (directMove && !CanWitnessGroundMove(unit)) continue;
                     GetNativeMovementStart(unit, out x, out y);
                     int type = (int)unit->r_UnitChimp;
                     if ((uint)type >= moveSurfaceByType.Length) continue;
@@ -71,6 +72,7 @@ namespace Pathfinding.Engine
                     cursorSources.Add(key, (new SelectedCursorUnitSnapshot(id, x, y, tile, canDig), 1));
             }
             AttackCursorPairScope probe = null;
+            BuildingApproachCandidate[] buildingApproaches = null;
             bool prioritizeDigger = buildingAttack && group.DiggerUnits != 0 && group.DiggerUnits != group.SelectedUnits;
             int passes = prioritizeDigger ? 2 : 1;
             for (int pass = 0; pass < passes && (!buildingAttack || boundScope == null); pass++)
@@ -82,7 +84,9 @@ namespace Pathfinding.Engine
                     if (probe == null) probe = CreateCursorScopeForSnapshot(template, member);
                     else probe.SetSource(member);
                     RouteProbeSummary summary = default;
-                    bool reached = entry.Key.Surface == RouteSurfaceClass.Any
+                    bool reached = buildingAttack
+                        ? TryProbeBuildingApproachCursorRoute(probe, member.CanDig, entry.Key.Surface, ref buildingApproaches, out summary)
+                        : entry.Key.Surface == RouteSurfaceClass.Any
                         ? TryQualifyCursorScope(probe, member.CanDig, out summary)
                         : runtime.IsMovementSurfaceAllowed(entry.Key.Surface, probe.TargetTileId) &&
                           (uint)probe.TargetX < MapWidth && (uint)probe.TargetY < MapWidth &&
@@ -161,7 +165,7 @@ namespace Pathfinding.Engine
             }
             if (scope.FallbackKind == CursorPairFallbackKind.UnitApproach)
                 return TryProbeUnitApproachCursorRoute(scope, out normal, out friendly, out summary) && (normal || friendly);
-            return TryProbeBuildingApproachCursorRoute(scope, canDig, out normal, out friendly, out summary) && (normal || friendly);
+            return false;
         }
     }
 }

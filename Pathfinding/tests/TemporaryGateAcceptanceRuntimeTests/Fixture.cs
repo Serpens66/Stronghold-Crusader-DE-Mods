@@ -129,6 +129,8 @@ namespace Pathfinding.GateRouting {
         private void ObserveBuildingApproachBuilderWithMoat(IntPtr m,int t,int b,int n,int pcl,int p)=>originalBuilding(m,t,b,n,pcl,p);
         private void ObserveBuildingCandidateConsumerWithMoat(IntPtr m,int t,int v)=>originalConsumer(m,t,v);
         private int seeds;
+        private void ObserveQueueBuildingCandidateGate(int tribe) {}
+
         private void TrySeedManualBuildingAttackApproach(int tribe)
         {
             if (tribe != 37 || Calls != 1 || Releases != 0) throw new Exception("consumer seed ordering");

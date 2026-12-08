@@ -161,3 +161,15 @@ The database manifest captures an older Extender snapshot. See the
   rules and remainder state across peers, save/load and resync. These are
   design constraints from the static audit, with no new implementation or
   runtime verification.
+
+## Ruined moat bank wall placement, 2026-12-08
+
+A real wall drag through Vanilla Chore 25 on the fresh FreeBuild
+scratch save built player 1's wall at (456..457,394) in both the
+stock and patched layouts. Fourteen sampled tiles per rotation
+had equal logic, heights, owner, ruin history, primary graphic
+and wall graphic. In both South and West, the only sampled difference
+was the remaining exposed ruin at (459,394): Vanilla supplied no
+side, and BugfixesAndQoL emitted side file 9, image 1. The immediately
+adjacent tile (458,394) temporarily uses ordinary ground in the South
+view and shows its rubble in West in both layouts.

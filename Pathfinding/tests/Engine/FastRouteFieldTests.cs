@@ -73,6 +73,13 @@ namespace EngineHarness
             Check(longField.GetPath(0, out var longPath, 3000) == FastRouteStatus.Found && longPath.Length == 2502, "field retains long route evidence");
             longField.Reset(0);
             Check(longField.GetPath(0, out var zero) == FastRouteStatus.Found && zero.Length == 1, "reset and zero-length route");
+            var multi = new FastRouteField(9, 1, Open);
+            multi.ResetRoots(new[] { 1, 7 });
+            Check(multi.FindRoot(8, 8) == -1, "pending multi-root lookup cannot claim a contact");
+            Check(multi.Advance(8, 9) == FastRouteStatus.Found && multi.FindRoot(8, 1) == 7 &&
+                multi.FindRoot(8, 0) == -1, "lookup returns the reached contact and respects the route limit");
+            Check(multi.Advance(0, 9) == FastRouteStatus.Found && multi.FindRoot(0, 1) == 1 &&
+                multi.FindRoot(7, 0) == 7, "the same shared field distinguishes its contacts");
             TestBuildingCursorSearch();
             TestBuildingCursorEquivalentToSeparateSearches();
             Console.WriteLine($"PASS: {assertions} new Fast field assertions; directed BFS oracle, shared groups, deterministic slices, cancellation and route limits.");

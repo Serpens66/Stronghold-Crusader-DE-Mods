@@ -144,6 +144,18 @@ namespace Pathfinding.Engine
             return Status(start, maximumEdges);
         }
 
+        internal int FindRoot(int start, int maximumEdges)
+        {
+            if (Status(start, maximumEdges) != FastRouteStatus.Found) return -1;
+            int node = start;
+            while (distances[node] > 1)
+            {
+                int direction = nextDirections[node] & 7;
+                node += Dy[direction] * width + Dx[direction];
+            }
+            return node;
+        }
+
         public FastRouteStatus GetPath(int start, out int[] path, int maximumEdges = 2000)
         {
             path = null;

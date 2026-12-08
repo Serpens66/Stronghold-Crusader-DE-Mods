@@ -11,6 +11,7 @@ namespace Pathfinding.UnitCommands
     {
         internal const int Capacity = 10000;
         internal const int HeaderBytes = 32, EntryBytes = 16;
+        internal const int RejectedByGateOffset = 13;
         internal struct Member
         {
             internal int Id, Source, Mode;
@@ -113,6 +114,7 @@ namespace Pathfinding.UnitCommands
                 byte* entry = state + HeaderBytes + member.Id * EntryBytes;
                 *(long*)entry = Generation; *(uint*)(entry + 8) = member.GlobalId;
                 entry[12] = (byte)ManualRegionAdmission.Excluded;
+                entry[RejectedByGateOffset] = 0;
             }
         }
 
@@ -137,6 +139,14 @@ namespace Pathfinding.UnitCommands
             byte* entry = (byte*)NativeState + HeaderBytes + id * EntryBytes;
             return *(long*)entry == Generation && *(uint*)(entry + 8) == globalId &&
                 entry[12] == (byte)ManualRegionAdmission.Excluded;
+        }
+
+        internal bool WasRejectedByGate(int id, uint globalId)
+        {
+            if (id <= 0 || id > Capacity) return false;
+            byte* entry = (byte*)NativeState + HeaderBytes + id * EntryBytes;
+            return *(long*)entry == Generation && *(uint*)(entry + 8) == globalId &&
+                entry[RejectedByGateOffset] != 0;
         }
 
         internal bool TryGetDefaultDestination(int id, uint globalId, out int x, out int y)

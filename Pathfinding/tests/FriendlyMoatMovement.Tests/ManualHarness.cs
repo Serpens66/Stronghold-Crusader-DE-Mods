@@ -78,6 +78,7 @@ namespace CommandFixture
         internal bool SkipOriginalFunction;
         internal TribeAICommand AICommand;
         internal int TribeId, TargetValue1;
+        internal long ReturnValue;
     }
     internal unsafe sealed partial class FormationRuntime
     {
@@ -293,13 +294,24 @@ namespace CommandFixture
             AttackCommandScope outerTarget = activeAttackCommand;
             var nestedCheckpoint = CaptureTargetDispatch();
             DispatchTargetEvent(new TribeIssueOrderWithTargetEventArgs());
+            StageQueueTarget(new TribeIssueOrderWithTargetEventArgs());
             CompleteTargetDispatch(nestedCheckpoint);
-            Check(ReferenceEquals(activeAttackCommand, outerTarget) && targetCommandParents.Count == 1,
-                "missing nested target Post retains the outer attack frame");
-            DispatchTargetEvent(new TribeIssueOrderWithTargetEventArgs { Phase = EventHookPhase.Post });
+            Check(ReferenceEquals(activeAttackCommand, outerTarget) && targetCommandParents.Count == 1 &&
+                pendingQueueTarget == null, "missing nested target Post discards its outcome and retains the outer attack frame");
+            var targetPre = new TribeIssueOrderWithTargetEventArgs();
+            int targetCompletions = 0;
+            queueTargetAppliedEvent = (args, value) =>
+            {
+                Check(ReferenceEquals(args, targetPre) && value == 1, "completion receives effective Pre and native Post result");
+                targetCompletions++;
+            };
+            StageQueueTarget(targetPre);
+            DispatchTargetEvent(new TribeIssueOrderWithTargetEventArgs { Phase = EventHookPhase.Post, ReturnValue = 1 });
             CompleteTargetDispatch(targetCheckpoint);
             Check(ReferenceEquals(activeAttackCommand, parentTarget) && targetCommandParents.Count == 0 &&
-                targetEventObservers.Count == 0, "normal target Post and completion leave the same parent");
+                targetEventObservers.Count == 0 && targetCompletions == 1 && pendingQueueTarget == null,
+                "normal target Post reports its receipt once and restores the same parent");
+            queueTargetAppliedEvent = null;
 
             var oldCheckpoint = CaptureTargetDispatch();
             mapEpoch++;
@@ -361,8 +373,18 @@ namespace CommandFixture
                 batch.Evaluate(1, 5, (_, _, _, _) => 0);
                 batch.Publish(IntPtr.Zero, IntPtr.Zero);
                 manualAdmission = batch;
-                Check(GetMoveQueueExclusions(args)?.IsExcluded(2, 200) == true &&
-                    !batch.IsExcluded(2, 201) && !batch.IsExcluded(1, 100), "queue can retain only the stamped excluded identity");
+                Check(GetMoveQueueExclusions(args) == null, "planned exclusions are not an execution receipt");
+                batch.CommonEntered = true;
+                Check(GetMoveQueueExclusions(args)?.WasRejectedByGate(2, 200) == false,
+                    "entering the common group mover alone does not exclude any member");
+                byte* entry = (byte*)batch.NativeState + ManualRegionAdmissionBatch.HeaderBytes + 2 * ManualRegionAdmissionBatch.EntryBytes;
+                entry[ManualRegionAdmissionBatch.RejectedByGateOffset] = 1;
+                placementRevision++;
+                batch.Supported = false;
+                Check(GetMoveQueueExclusions(args)?.WasRejectedByGate(2, 200) == true &&
+                    !batch.WasRejectedByGate(2, 201) && !batch.WasRejectedByGate(1, 100),
+                    "the same Move keeps an executed exclusion through a search revision change");
+                placementRevision--;
                 Check(GetMoveQueueExclusions(new TribeIssueOrderMoveHereEventArgs { TribeId = 4, TileX = 12, TileY = 13 }) == null,
                     "an equivalent but unrelated Move cannot use the exclusions");
                 args.TileX++;
@@ -371,12 +393,8 @@ namespace CommandFixture
                 args.SkipOriginalFunction = true;
                 Check(GetMoveQueueExclusions(args) == null, "vetoed Move cannot use the exclusions");
                 args.SkipOriginalFunction = false;
-                batch.MoatRuleVersion++;
-                Check(GetMoveQueueExclusions(args) == null, "obsolete route policy cannot protect old exclusions");
-                batch.MoatRuleVersion--;
-                fixtureTick++;
-                Check(GetMoveQueueExclusions(args) == null, "stale command tick cannot protect old exclusions");
-                fixtureTick--;
+                batch.Epoch--;
+                Check(GetMoveQueueExclusions(args) == null, "a map change discards even executed exclusions from the previous map");
             }
             finally
             {

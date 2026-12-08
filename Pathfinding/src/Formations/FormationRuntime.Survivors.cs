@@ -87,7 +87,11 @@ namespace Pathfinding.UnitCommands
                 if (state.SeenSurvivors[i]) survivors[next++] = state.SelectionScratch[i];
             }
             state.Selection = survivors;
-            if (count != 0) state.TribeId = tribeId;
+            if (count != 0 && state.TribeId != tribeId)
+            {
+                state.TribeId = tribeId;
+                state.PreviewAdmissionCaptured = false;
+            }
             state.Authorization.RebindSurvivors(state.TribeId, count);
             if (state.PreviewUnits != null)
             {

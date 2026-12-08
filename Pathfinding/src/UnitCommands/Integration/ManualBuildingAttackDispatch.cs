@@ -171,13 +171,28 @@ namespace Pathfinding.UnitCommands
 
                 int nativeApproach = nativePair[-1];
                 int nativeFootprint = nativeApproach == 0 ? 0 : *nativePair;
-                if (!TryResolveManualBuildingAttackApproach(unitId, nativeApproach, nativeFootprint,
-                    out int approach, out int footprint, out bool assassinMode)) return -1;
+                int approach, footprint;
+                bool resolved, assassinMode;
+                // The resolver restores probe scratch after each query. End the batch
+                // before Vanilla dispatches this member and registers it at a portal.
+                BeginNativeProbeBatch();
+                try
+                {
+                    resolved = TryResolveManualBuildingAttackApproach(unitId, nativeApproach, nativeFootprint,
+                        out approach, out footprint, out assassinMode);
+                }
+                finally { EndNativeProbeBatch(); }
+                if (!resolved)
+                {
+                    RecordQueueBuildingAssignment(command, unitId, unit->r_GlobalId, 0);
+                    return -1;
+                }
 
                 frame[0] = approach;
                 frame[1] = footprint;
                 frame[3] = assassinMode ? 1 : 0;
                 *(IntPtr*)(frame + 4) = (IntPtr)(nativeApproach == 0 ? nativePair : nativePair + 3);
+                RecordQueueBuildingAssignment(command, unitId, unit->r_GlobalId, footprint);
                 return 1;
             }
             catch (Exception exception)

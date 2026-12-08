@@ -5,10 +5,10 @@ using System.Reflection;
 internal static class TargetQueueVetoTests {
  internal static void Run(string root){
   var syntax=CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfinding/src/CommandQueue/ExtendedShiftCommandQueueRuntime.cs"))).GetRoot();
-  string[] methods={"OnTargetOrderCore","OnFinalAcceptedTarget","CancelQueuesForMove","CancelQueuesForTribeUnits","RentWorkBuffers","MaintainCommandBoundary","MaintainMultiplayerQueue","ResetMapState","DiscardPendingAfterResync","RemoveCohort"};
+  string[] methods={"OnTargetOrderCore","OnFinalAcceptedTarget","OnTargetApplied","MatchesDispatchingAttack","IsWallQueueCommand","CaptureWallQueueCandidates","MatchesWallTargetPayload","HasPublishedWallTarget","CancelQueuesForMove","CancelQueuesForTribeUnits","RentWorkBuffers","MaintainCommandBoundary","MaintainMultiplayerQueue","ResetMapState","DiscardPendingAfterResync","RemoveCohort"};
   string members=string.Join("\n",syntax.DescendantNodes().OfType<MethodDeclarationSyntax>().Where(m=>methods.Contains(m.Identifier.Text)).Select(m=>m.ToFullString()));
-  members+=syntax.DescendantNodes().OfType<ClassDeclarationSyntax>().Single(c=>c.Identifier.Text=="ObservedAttack").ToFullString();
-  members+=syntax.DescendantNodes().OfType<FieldDeclarationSyntax>().Single(f=>f.Declaration.Variables.Any(v=>v.Identifier.Text=="AdmissionId")).ToFullString();
+  members+=string.Join("\n",syntax.DescendantNodes().OfType<ClassDeclarationSyntax>().Where(c=>c.Identifier.Text is "ObservedAttack" or "WallQueueCandidates"));
+  members+=string.Join("\n",syntax.DescendantNodes().OfType<FieldDeclarationSyntax>().Where(f=>f.Declaration.Variables.Any(v=>v.Identifier.Text is "AdmissionId" or "wallQueueCandidates")));
   string fixture="""
 using System;using System.Collections.Generic;using System.Runtime.CompilerServices;using System.Runtime.InteropServices;using Pathfinding.UnitCommands;
 namespace Pathfinding {
@@ -20,20 +20,31 @@ namespace Pathfinding {
    Faults++; LastFault=(ownerGuid,featureId,causeCode);
   }
  }
- enum EventHookPhase {Pre,Post} enum TribeAICommand {AttackUnit=4,AttackTilePosition=5,AttackBuilding=9}
+ enum EventHookPhase {Pre,Post} enum TribeAICommand {Unknown0=0,MoveHerePosition=3,AttackUnit=4,AttackTilePosition=5,AttackBuilding=9,AttackWallTileId=23,Unknown35=35}
+ enum QueueTargetRecipient {Unobserved,Excluded,Accepted}
  class TribeIssueOrderWithTargetEventArgs {public bool SkipOriginalFunction;public EventHookPhase Phase;public TribeAICommand AICommand=TribeAICommand.AttackUnit;public int TribeId=1,TargetValue1=30,TargetValue2=31,a6=32;public long ReturnValue=45;}
  class TribeIssueOrderMoveHereEventArgs {public int TribeId=1;}
  sealed class UnitCommandPathAPI {
   internal static UnitCommandPathAPI Runtime=new();
   internal ManualRegionAdmissionBatch MoveExclusions;
+  internal TribeIssueOrderWithTargetEventArgs StagedTarget;
+  internal Func<QueueUnitIdentity,QueueTargetRecipient> Outcome=member=>QueueTargetRecipient.Accepted;
   internal ManualRegionAdmissionBatch GetMoveQueueExclusions(TribeIssueOrderMoveHereEventArgs args)=>MoveExclusions;
+  internal void StageQueueTarget(TribeIssueOrderWithTargetEventArgs args)=>StagedTarget=args;
+  internal QueueTargetRecipient GetQueueTargetRecipient(TribeIssueOrderWithTargetEventArgs args,QueueUnitIdentity member)=>Outcome(member);
  }
  struct GameTribe {public uint r_GlobalId;}
+ struct GameUnit {public uint r_GlobalId,r_AI_ContextTargetBuildingTileId;public ushort r_AIState,r_AI_LastIssuedTribeCommand;}
  static class QueueNativeContract {public static bool TryDecodeQueuedTargetCommand(int value,out int decoded){decoded=value&~128;return (value&128)!=0;}}
  public unsafe class Fixture {
  bool installed=true,internalDispatch,mp,ai,MultiplayerQueueAdmitted=true,IsMultiplayerReady=true,FeatureEnabled=true,selected=true,shift;
  static readonly object VetoedSynchronizedTarget=new();
+ static readonly object ConsumedQueuedTarget=new();
+ QueueCommand dispatchingAttack;
+ int dispatchingAttackTribe;
+ bool dispatchingAttackExcluded;
  int log,currentTick,enqueued,nextCohortId;GameTribe* tribe;bool commandBoundaryFailed;
+ GameUnit* firstUnit;GameUnit* secondUnit;
  List<int> expectedMoveChores=new(),expectedMoveEvents=new();Dictionary<int,int> pendingTribeSourcesByTargetId=new();
  class Markers {public int Resets;public void Reset(){Resets++;}}Markers largeMoveTargets=new();
  ConditionalWeakTable<TribeIssueOrderWithTargetEventArgs,object> previouslyVetoedTargets=new();
@@ -51,6 +62,8 @@ namespace Pathfinding {
  bool TryApplyQueuedCommand(int id,GameTribe* value,QueueCommand command){enqueued++;return true;}
  void RecordQueueFull(int id,QueueCommand command){}
  void CaptureTribeMembers(int id,List<QueueUnitIdentity> output,bool groundAttackOnly=false){output.Add(new QueueUnitIdentity(1,100));if(!groundAttackOnly)output.Add(new QueueUnitIdentity(2,200));}
+ bool TryGetLivingUnit(QueueUnitIdentity member,out GameUnit* unit){unit=member.UnitId==1?firstUnit:secondUnit;return unit!=null&&unit->r_GlobalId==member.GlobalId;}
+ void CompleteObservedTarget(long result=1){var args=UnitCommandPathAPI.Runtime.StagedTarget;UnitCommandPathAPI.Runtime.StagedTarget=null;if(args!=null&&!args.SkipOriginalFunction)OnTargetApplied(args,result);}
  __MEMBERS__
  void Seed(bool mixed=false){var member=new QueueUnitIdentity(1,100);var excluded=new QueueUnitIdentity(2,200);var state=new TribeQueueState(9,128,mixed?new[]{member,excluded}:new[]{member},1,7,1);state.ExternalAttack=new QueueCommand(QueueCommandKind.AttackUnit,10,11,12);state.TryEnqueue(new QueueCommand(QueueCommandKind.AttackBuilding,20,21,22));cohorts.Add(7,state);unitToCohort.Add(member,7);if(mixed)unitToCohort.Add(excluded,7);observedAttacks.Add(1,new ObservedAttack(9,state.ExternalAttack));}
  public static void Run(){int checks=0;void Check(bool value,string why){checks++;if(!value)throw new Exception("target queue veto: "+why);}
@@ -62,12 +75,21 @@ namespace Pathfinding {
    Check((int)args.AICommand==(mp?4:(marked?132:4)),"MP marker normalization independent of admission");
    if(!mp&&marked)continue;
    args.SkipOriginalFunction=false;f.OnFinalAcceptedTarget(args);
-   Check(f.cohorts.Count==0&&f.unitToCohort.Count==0&&f.observedAttacks[1].Command.Argument1==30&&f.enqueued==0,"late native acceptance retires A/B and records C without enqueuing");
-   f.OnFinalAcceptedTarget(args);Check(f.cohorts.Count==0,"reconciliation marker consumed exactly once");
+   Check(f.cohorts.Count==1,"final managed acceptance alone leaves predecessor work intact");
+   f.CompleteObservedTarget();
+   Check(f.cohorts.Count==0&&f.unitToCohort.Count==0&&f.observedAttacks[1].Command.Argument1==30&&f.enqueued==0,"native completion retires A/B and records C without enqueuing");
   }
   foreach(int mode in new[]{0,1,2,3}){var f=new Fixture{tribe=&live,ai=mode==0,FeatureEnabled=mode!=1,selected=mode!=2,mp=mode==3,MultiplayerQueueAdmitted=mode!=3};f.Seed();var args=new TribeIssueOrderWithTargetEventArgs{SkipOriginalFunction=true};f.OnTargetOrderCore(args);args.SkipOriginalFunction=false;f.OnFinalAcceptedTarget(args);Check(f.cohorts.Count==1,"AI/disabled SP/unselected/unadmitted MP eligibility preserved");}
-  var regular=new Fixture{tribe=&live};regular.Seed();regular.OnTargetOrderCore(new());Check(regular.cohorts.Count==0&&regular.observedAttacks[1].Command.Argument1==30,"ordinary accepted target retains immediate replacement");
+  var regular=new Fixture{tribe=&live};regular.Seed();var replacement=new TribeIssueOrderWithTargetEventArgs();regular.OnTargetOrderCore(replacement);
+  replacement.SkipOriginalFunction=true;regular.OnFinalAcceptedTarget(replacement);regular.CompleteObservedTarget();
+  Check(regular.cohorts.Count==1&&regular.observedAttacks[1].Command.Argument1==10,"late veto preserves ordinary target predecessors");
+  replacement.SkipOriginalFunction=false;regular.OnFinalAcceptedTarget(replacement);regular.CompleteObservedTarget(result:0);
+  Check(regular.cohorts.Count==1,"native refusal preserves ordinary target predecessors");
+  regular.OnFinalAcceptedTarget(replacement);regular.CompleteObservedTarget();
+  Check(regular.cohorts.Count==0&&regular.observedAttacks[1].Command.Argument1==30,"native completion replaces ordinary target predecessors");
   var queued=new Fixture{tribe=&live,shift=true};queued.Seed();var qargs=new TribeIssueOrderWithTargetEventArgs();queued.OnTargetOrderCore(qargs);Check(qargs.SkipOriginalFunction&&qargs.ReturnValue==1&&queued.enqueued==1&&queued.cohorts.Count==1,"own Shift veto remains queue insertion and preserves predecessor");
+  qargs.SkipOriginalFunction=false;queued.OnFinalAcceptedTarget(qargs);queued.CompleteObservedTarget();
+  Check(qargs.SkipOriginalFunction&&queued.enqueued==1&&queued.cohorts.Count==1,"late unveto cannot run and enqueue the same target");
   foreach(bool mp in new[]{false,true})foreach(bool shift in new[]{false,true}){
    var mixed=new Fixture{tribe=&live,mp=mp,shift=shift};mixed.Seed(mixed:true);
    var ground=new TribeIssueOrderWithTargetEventArgs{AICommand=TribeAICommand.AttackTilePosition};
@@ -76,10 +98,43 @@ namespace Pathfinding {
    ground.SkipOriginalFunction=true;mixed.OnFinalAcceptedTarget(ground);
    Check(mixed.unitToCohort.Count==2,"late ground-attack veto preserves all predecessors");
    ground.SkipOriginalFunction=false;mixed.OnFinalAcceptedTarget(ground);
+   mixed.CompleteObservedTarget();
    var excluded=new QueueUnitIdentity(2,200);
    Check(mixed.unitToCohort.Count==1&&mixed.unitToCohort.ContainsKey(excluded)&&mixed.cohorts[7].PendingCount==1&&
         mixed.cohorts[7].ExternalAttack.Argument1==10&&mixed.enqueued==0,"only native ground recipients lose the earlier queue, with or without Shift");
   }
+  foreach(var second in new[]{QueueTargetRecipient.Excluded,QueueTargetRecipient.Unobserved}){
+   var mixed=new Fixture{tribe=&live};mixed.Seed(mixed:true);
+   UnitCommandPathAPI.Runtime.Outcome=member=>member.UnitId==1?QueueTargetRecipient.Accepted:second;
+   var attack=new TribeIssueOrderWithTargetEventArgs();
+   mixed.OnTargetOrderCore(attack);mixed.OnFinalAcceptedTarget(attack);mixed.CompleteObservedTarget();
+   Check(mixed.unitToCohort.Count==1&&mixed.unitToCohort.ContainsKey(new(2,200))&&mixed.cohorts[7].PendingCount==1,
+       "mixed target retires predecessor work only for an observed recipient");
+  }
+  foreach(var wallCommand in new[]{TribeAICommand.AttackWallTileId,TribeAICommand.Unknown35}){
+   GameUnit fresh=new(){r_GlobalId=100,r_AI_LastIssuedTribeCommand=3};
+   GameUnit previous=new(){r_GlobalId=200,r_AIState=126,r_AI_ContextTargetBuildingTileId=30};
+   var wall=new Fixture{tribe=&live,firstUnit=&fresh,secondUnit=&previous};wall.Seed(mixed:true);
+   var order=new TribeIssueOrderWithTargetEventArgs{AICommand=wallCommand,TargetValue1=30};
+   wall.OnFinalAcceptedTarget(order);
+   Check(wall.unitToCohort.Count==2,"wall signature captured in final Pre without cancelling the active queue");
+   fresh.r_AIState=101;fresh.r_AI_LastIssuedTribeCommand=(ushort)TribeAICommand.Unknown0;
+   fresh.r_AI_ContextTargetBuildingTileId=30;
+   previous.r_AIState=101;
+   wall.CompleteObservedTarget();
+   Check(wall.unitToCohort.Count==1&&wall.unitToCohort.ContainsKey(new(2,200)),
+       "fresh native wall publication supersedes prior work while same-signature repeats are unobserved");
+  }
+  foreach(var second in new[]{QueueTargetRecipient.Excluded,QueueTargetRecipient.Accepted,QueueTargetRecipient.Unobserved}){
+   var followup=new Fixture{tribe=&live,internalDispatch=true,dispatchingAttackTribe=1,
+       dispatchingAttack=new QueueCommand(QueueCommandKind.AttackBuilding,30,31)};
+   UnitCommandPathAPI.Runtime.Outcome=member=>member.UnitId==1?QueueTargetRecipient.Excluded:second;
+   followup.OnFinalAcceptedTarget(new(){AICommand=TribeAICommand.AttackBuilding});
+   followup.CompleteObservedTarget();
+   Check(followup.dispatchingAttackExcluded==(second==QueueTargetRecipient.Excluded),
+       "only complete exclusion rejects an apparently successful queued attack");
+  }
+  UnitCommandPathAPI.Runtime.Outcome=member=>QueueTargetRecipient.Accepted;
   var movement=new Fixture{tribe=&live};movement.Seed(mixed:true);
   var exclusions=new ManualRegionAdmissionBatch();
   try {
@@ -88,6 +143,9 @@ namespace Pathfinding {
    exclusions.Add(2,200,4,0,true,true);
    exclusions.Evaluate(1,5,(_,_,_,_)=>0);
    exclusions.Publish(IntPtr.Zero,IntPtr.Zero);
+   byte* gateEntry=(byte*)exclusions.NativeState+ManualRegionAdmissionBatch.HeaderBytes+2*ManualRegionAdmissionBatch.EntryBytes;
+   gateEntry[ManualRegionAdmissionBatch.RejectedByGateOffset]=1;
+   exclusions.Supported=false;
    UnitCommandPathAPI.Runtime.MoveExclusions=exclusions;
    movement.CancelQueuesForMove(new());
    var excluded=new QueueUnitIdentity(2,200);

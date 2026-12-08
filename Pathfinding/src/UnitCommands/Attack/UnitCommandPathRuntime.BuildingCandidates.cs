@@ -96,6 +96,7 @@ namespace Pathfinding.UnitCommands
                 ObserveBuildingCandidateConsumerWithMoat(
                     tribeManager, tribeId, builderVariant);
                 TrySeedManualBuildingAttackApproach(tribeId);
+                ObserveQueueBuildingCandidateGate(tribeId);
                 bridgeCompleted = true;
             }
             finally

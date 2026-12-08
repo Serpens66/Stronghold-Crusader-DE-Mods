@@ -142,6 +142,16 @@ namespace CommandFixture
                 fixtureTick++;
                 Check(TryProbeBuildingCursorLadder(1, units + 1, 8008, 8012),
                     "the building cursor accepts a route via the native ladder to the exact approach tile");
+                records[1].r_RegisteredUnitCount = 49;
+                Check(TryProbeBuildingCursorLadder(1, units + 1, 8008, 8012),
+                    "the last free ladder participant slot can qualify the building cursor");
+                records[1].r_RegisteredUnitCount = 50;
+                Check(!TryProbeBuildingCursorLadder(1, units + 1, 8008, 8012),
+                    "filling the last slot in the same tick invalidates the previously positive ladder answer");
+                records[1].r_RegisteredUnitCount = 49;
+                Check(TryProbeBuildingCursorLadder(1, units + 1, 8008, 8012),
+                    "freeing the same slot in the same tick invalidates the negative answer");
+                records[1].r_RegisteredUnitCount = 0;
                 records[1].r_IsEnabledOrOpen = 0;
                 records[2].r_IsEnabledOrOpen = 0;
                 Check(!TryProbeBuildingCursorLadder(1, units + 1, 8008, 8012),

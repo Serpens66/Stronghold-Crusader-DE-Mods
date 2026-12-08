@@ -31,6 +31,8 @@ namespace UiAcceptance
         private bool submitted;
         private object queueRuntime;
         private FieldInfo internalDispatch;
+        private PropertyInfo nativeMoveSource;
+        private bool traceNativeMoves;
 
         internal PathfindingShiftOrders(int[] units, params (int X, int Y)[] destinations)
         {
@@ -41,7 +43,7 @@ namespace UiAcceptance
         }
 
 
-        internal IEnumerable<Wait> SelectAndEnqueue(int owner, bool viaMouse = false)
+        internal IEnumerable<Wait> SelectAndEnqueue(int owner, bool viaMouse = false, bool traceNativeMoves = false)
         {
             int selectionTick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
             Runner.Require(GamePlayerManagerAPI.Instance.SetSelectedChimps(units.ToList()), "waypoint selection refused");
@@ -65,6 +67,10 @@ namespace UiAcceptance
             {
                 internalDispatch = AccessTools.Field(queueRuntime.GetType(), "internalDispatch");
                 Runner.Require(internalDispatch?.FieldType == typeof(bool), "waypoint origin marker is unavailable");
+                this.traceNativeMoves = traceNativeMoves;
+                if (traceNativeMoves)
+                    nativeMoveSource = queueRuntime.GetType().Assembly.GetType("Pathfinding.UnitCommands.FormationMoveSupport")
+                        ?.GetProperty("Source", BindingFlags.Static | BindingFlags.NonPublic);
                 submitted = true;
                 try
                 {
@@ -117,10 +123,16 @@ namespace UiAcceptance
 
         private void Observe(TribeIssueOrderMoveHereEventArgs args)
         {
-            if (!submitted || shiftForInsertion ||
-                !destinations.Contains((args.TileX, args.TileY)) || ReadTribe(units[0]) != args.TribeId)
+            if (!submitted || shiftForInsertion || !destinations.Contains((args.TileX, args.TileY)))
                 return;
             bool fromQueue = internalDispatch == null || (bool)internalDispatch.GetValue(queueRuntime);
+            int fixtureTribe = ReadTribe(units[0]);
+            if (traceNativeMoves && units.Any(id => ReadTribe(id) == args.TribeId))
+                AcceptLog.Info($"PATHFINDING_SHIFT_RAW phase={args.Phase} tribe={args.TribeId} target=({args.TileX},{args.TileY}) " +
+                    $"source={nativeMoveSource?.GetValue(null) ?? "unknown"} internal={fromQueue} patrol={args.IsPatrolPath} " +
+                    $"new={args.IsNewOrder} mode={args.MoveType} veto={args.SkipOriginalFunction} result={args.ReturnValue} " +
+                    $"shift={EditorDirector.instance?.shiftPressed} cohorts={cohorts.Count}");
+            if (fixtureTribe != args.TribeId) return;
             var target = (args.TileX, args.TileY);
             if (fromQueue)
             {
@@ -189,6 +201,21 @@ namespace UiAcceptance
                 int tribeId = ReadTribe(units[0]);
                 if (GameTribeManagerAPI.Instance.TryGetTribeById(tribeId, out GameTribe* tribe) && tribe != null)
                     AcceptLog.Info($"PATHFINDING_SHIFT_PENDING tribe={tribeId} mode={tribe->r_PatrolMode} points={tribe->r_CurrentPatrolPoints} index={tribe->r_PatrolCurrentTargetIndex} executed={issued.Count}");
+                if (traceNativeMoves)
+                {
+                    AcceptLog.Info($"PATHFINDING_SHIFT_COHORTS count={cohorts.Count}");
+                    foreach (DictionaryEntry entry in cohorts)
+                    {
+                        object state = entry.Value;
+                        object Read(object value, string name) => AccessTools.Property(value.GetType(), name)?.GetValue(value);
+                        var members = (Read(state, "Members") as IEnumerable)?.Cast<object>() ?? Enumerable.Empty<object>();
+                        string identities = string.Join(",", members.Select(member => $"{Read(member, "UnitId")}/{Read(member, "GlobalId")}"));
+                        AcceptLog.Info($"PATHFINDING_SHIFT_COHORT id={entry.Key} bound={Read(state, "BoundTribeId")}/{Read(state, "TribeGlobalId")} " +
+                            $"members=[{identities}] active={Read(state, "Active")} pending={Read(state, "PendingCount")} " +
+                            $"waiting={Read(state, "WaitForVanillaMovement")} redispatch={Read(state, "ActiveNeedsRedispatch")} " +
+                            $"predecessor={Read(state, "ExternalAttack")}");
+                    }
+                }
                 foreach (int id in units)
                     if (UnitAccess.TryGetById(id, out GameUnit* unit, out _) && UnitAccess.IsReallyAlive(unit))
                         AcceptLog.Info($"PATHFINDING_SHIFT_PENDING_UNIT id={id} tile=({unit->r_CurrentTilePositionX},{unit->r_CurrentTilePositionY}) " +

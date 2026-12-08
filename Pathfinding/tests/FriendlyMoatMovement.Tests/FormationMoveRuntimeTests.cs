@@ -12,7 +12,7 @@ internal static class FormationMoveRuntimeTests
             .Single(c => c.Identifier.Text == "FormationRuntime");
         string[] methods = { "TryStartDrag", "CompleteDragStart", "TryCompletePendingStart", "TryCaptureCommandTarget", "TryCaptureTarget",
             "EvaluateFormationTargetBounds", "IsTargetInsideNativeMap", "EvaluateCommandMode",
-            "ValidateActiveDrag", "RefreshGestureSelection", "RefreshGestureSelectionLocked", "AuthorizePreview", "ObserveNativeGroundFeedback", "CapturePreviewAdmission", "EngineRunHook",
+            "ValidateActiveDrag", "RefreshGestureSelection", "RefreshGestureSelectionLocked", "AuthorizePreview", "ObserveNativeGroundFeedback", "CapturePreviewAdmission", "HasCurrentPreviewAdmission", "EngineRunHook",
             "RunOriginalOnce", "RunOriginalAfterReleaseConsumed", "DiscardDeferredRelease", "AbortDrag", "AbortCommandMode", "LogCommandHandoff", "EmitCommandHandoff", "LogDispatchRejected", "OnKeyDown", "TryGetMouseButton", "PrepareFormationRelease", "RunOriginalWithDeferredRelease", "ConsumeGestureRelease", "UpdateGesture",
             "OnKeyHeld", "OnKeyUp", "PublishPreview", "PublishPreviewLocked", "ResolveDirectionAndWidth",
             "HasExplicitDirection", "ClearPreview", "FailOpen", "TryCreatePacket", "ValidatePacket", "ComputeSelectionHash" };
@@ -76,6 +76,7 @@ namespace APIShared {
         public static bool TryCapture(int p,out LocalSelectionSnapshot s){s=Ready?snapshot:null;return Ready;}
     }
 }
+namespace APIShared.Pathfinding { internal static class RouteTileRules { internal static long Version; } }
 namespace SHCDESE.API {
     public unsafe class GameTribeManagerAPI {
         public static GameTribeManagerAPI Instance=new();public bool Ready=true;
@@ -138,7 +139,8 @@ namespace Pathfinding.UnitCommands {
     }
     internal sealed class Entry<T> {internal T Value;internal Entry(T value) {Value=value;}}
     internal sealed class FrameObserver {internal bool Active;internal void SetActive(bool active)=>Active=active;}
-    internal sealed class Commands {internal int mapEpoch;internal long placementRevision;internal int Reads,Allowed=-1;
+    internal sealed class Commands {internal int mapEpoch;internal long placementRevision;internal int Reads,Allowed=-1;internal bool Forbidden;
+        internal bool IsForbiddenMoveDestination(int player,int x,int y)=>Forbidden;
         internal FormationUnit[] CapturePreviewFormationAdmission(FormationUnit[] units,int tribe,int x,int y,out long revision) {
             Reads++;revision=placementRevision;return Allowed<0?units:units.Take(Allowed).ToArray();
         }}
@@ -316,6 +318,17 @@ namespace Pathfinding.UnitCommands {
             Check(admitted.commandRuntime.Reads==1,"Preview repeated regional classification per frame");
             admitted.commandRuntime.placementRevision++;admitted.PublishPreview(admitted.drag,false);
             Check(admitted.markerRenderer.Tiles==null&&admitted.commandRuntime.Reads==1,"Invalidated preview reused or re-queried admission");
+            admitted.commandRuntime.Allowed=800;admitted.Tick();
+            Check(admitted.commandRuntime.Reads==2&&admitted.menuViewModel.Allowed&&admitted.menuViewModel.Points.Length==800,
+                "An opened route must restore formerly excluded survivors and their preview authorization");
+            admitted.Tick();Check(admitted.commandRuntime.Reads==2,"Refreshed terrain repeated regional classification per frame");
+            APIShared.Pathfinding.RouteTileRules.Version++;admitted.Tick();
+            Check(admitted.commandRuntime.Reads==2&&admitted.menuViewModel.Points.Length==800,
+                "A route rule change elsewhere must not re-query the held formation");
+            admitted.commandRuntime.Forbidden=true;APIShared.Pathfinding.RouteTileRules.Version++;admitted.Tick();
+            Check(admitted.markerRenderer.Tiles==null&&admitted.commandRuntime.Reads==2,"A newly forbidden anchor retained the preview");
+            admitted.commandRuntime.Forbidden=false;APIShared.Pathfinding.RouteTileRules.Version++;admitted.Tick();
+            Check(admitted.commandRuntime.Reads==3&&admitted.menuViewModel.Points.Length==800,"Removing the rule must restore the fixed-anchor preview");
             admitted.Release();Check(admitted.Dispatched==1,"Preview invalidation blocked authoritative dispatch");
             var deferred=Fresh(count:1000);deferred.commandRuntime.Allowed=500;
             deferred.TryStartDrag(1);deferred.drag.Geometry.UpdateDirection(20,0,2);deferred.drag.Geometry.ApplyWheel(-2,54321);

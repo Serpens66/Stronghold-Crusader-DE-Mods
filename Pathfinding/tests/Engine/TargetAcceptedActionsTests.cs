@@ -47,7 +47,13 @@ namespace Pathfinding {
   bool anchorAvailable=true,fastSchedulerInitialized=true,fastDispatching;int anchorSimThread=Environment.CurrentManagedThreadId,fastPlayerActionDepth=1,sequence;
   FastCommandQueue fastCommands=new();Dictionary<FastUnitIdentity,object> fastUnitDistributions=new();
   static FastUnitIdentity Selected=>new(1,100);static FastUnitIdentity Other=>new(2,200);
-  class Runtime {public IntPtr nativeTribeManager;public int[] Ids={1};public bool TryCaptureOrderedActiveGroupUnits(IntPtr manager,int tribe,out int[] ids){ids=Ids;return true;}public void TryLogDiagnosticFailure(string name,Exception error)=>throw new Exception(name,error);}Runtime runtime=new();
+  class Runtime {
+   public IntPtr nativeTribeManager;public int[] Ids={1};public FastUnitIdentity Excluded;
+   public bool TryCaptureOrderedActiveGroupUnits(IntPtr manager,int tribe,out int[] ids){ids=Ids;return true;}
+   public bool HasProvedAttackUnitExclusion(TribeIssueOrderWithTargetEventArgs args,int unitId,uint globalId)=>
+    args.AICommand==TribeAICommand.AttackUnit&&Excluded.Equals(new FastUnitIdentity(unitId,globalId));
+   public void TryLogDiagnosticFailure(string name,Exception error)=>throw new Exception(name,error);
+  }Runtime runtime=new();
   void ObserveTribeOrder(int id,bool move,int x,int y,short patrol,bool newOrder,TribeMoveType mode){sequence++;}
   __ENGINE__
   public static void Run(){int checks=0;void Check(bool value,string why){checks++;if(!value)throw new Exception("accepted actions: "+why);}
@@ -82,6 +88,10 @@ namespace Pathfinding {
    engine.fastCommands.Enqueue(1,1,9,3,4,0,1,7,new[]{Selected,Other});engine.fastUnitDistributions[Selected]=new();engine.fastUnitDistributions[Other]=new();
    TribeCommandDispatchBoundary.Fire(new(){AICommand=TribeAICommand.AttackTilePosition});
    Check(!engine.fastCommands.HasPending(Selected)&&engine.fastCommands.HasPending(Other)&&engine.fastUnitDistributions.ContainsKey(Other),"ground attack leaves the excluded melee's pending Fast move and distribution");
+   engine.fastCommands.Enqueue(1,1,9,3,4,0,1,7,new[]{Selected,Other});engine.fastUnitDistributions[Selected]=new();engine.fastUnitDistributions[Other]=new();
+   engine.runtime.Excluded=Other;
+   TribeCommandDispatchBoundary.Fire(new(){AICommand=TribeAICommand.AttackUnit});
+   Check(!engine.fastCommands.HasPending(Selected)&&engine.fastCommands.HasPending(Other)&&engine.fastUnitDistributions.ContainsKey(Other),"mixed unit attack preserves Fast work for the proven excluded identity");
    engine.fastPlayerActionDepth=0;int old=engine.sequence;TribeCommandDispatchBoundary.Fire(new(){AICommand=TribeAICommand.AttackUnit});Check(engine.sequence==old+1,"queued followup still updates order while outside player Chore");
    Console.WriteLine("PASS: "+checks+" actual final callback/Engine cancellation/Assassin unit-byte regression checks.");
   }

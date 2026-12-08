@@ -1,3 +1,5 @@
+using APIShared;
+using Pathfinding.Engine;
 using System;
 using System.Collections.Generic;
 using SHCDESE.API;
@@ -9,15 +11,24 @@ namespace Pathfinding.UnitCommands
 {
     internal sealed unsafe partial class UnitCommandPathRuntime
     {
+        private const int UnitAttackContactRadius = 2;
+        private const int UnitAttackContactHeightLimit = 32;
+        private const int MaximumUnitAttackContacts = (2 * UnitAttackContactRadius + 1) * (2 * UnitAttackContactRadius + 1) - 1;
+
         internal readonly struct ManualUnitAttackRoute
         {
             internal readonly uint GlobalId;
             internal readonly int Tile;
             internal readonly bool Climb;
             internal readonly PlanScope MoatPlan;
+            internal readonly bool MovingSupplement, PreferNative;
 
-            internal ManualUnitAttackRoute(uint globalId, int tile, bool climb, PlanScope moatPlan = null)
-            { GlobalId = globalId; Tile = tile; Climb = climb; MoatPlan = moatPlan; }
+            internal ManualUnitAttackRoute(uint globalId, int tile, bool climb, PlanScope moatPlan = null,
+                bool movingSupplement = false, bool preferNative = false)
+            {
+                GlobalId = globalId; Tile = tile; Climb = climb; MoatPlan = moatPlan;
+                MovingSupplement = movingSupplement; PreferNative = preferNative;
+            }
         }
 
         private void PrepareManualUnitAttack(TribeIssueOrderWithTargetEventArgs args, AttackCommandScope command)
@@ -28,14 +39,20 @@ namespace Pathfinding.UnitCommands
                 tribe->r_UnitsInGroup < 2 || !players.IsPlayerIdValid(tribe->r_PlayerIdOwner) || players.IsAIPlayer(tribe->r_PlayerIdOwner) ||
                 !APIShared.UnitAccess.TryGetById(args.TargetValue1, out GameUnit* target, out _) || target == null ||
                 !APIShared.UnitAccess.IsReallyAlive(target) || target->r_GlobalId != unchecked((uint)args.TargetValue2) ||
-                target->r_PathPlanStateBitFlags == 2 || // 118310 predicts a moving target's approach.
                 target->r_UnitChimp == eChimps.CHIMP_TYPE_DEER || target->r_UnitChimp == eChimps.CHIMP_TYPE_GOAT ||
                 (args.a6 == 1 && target->r_AIState == 0x6A) ||
                 !players.IsPlayerIdValid(target->r_ControllableForPlayerId) ||
                 target->r_ControllableForPlayerId == tribe->r_PlayerIdOwner ||
                 players.IsPlayerAlliedTo(tribe->r_PlayerIdOwner, target->r_ControllableForPlayerId)) return;
 
+            bool moving = target->r_PathPlanStateBitFlags == 2;
             int targetTile = unchecked((int)target->r_CurrentPositionTileId);
+            int leaderId = 0, leaderRegion = 0;
+            if (moving || args.a6 == 1)
+            {
+                bool hasLeader = TryReadManualAttackLeader(command, tribe, out leaderId, out leaderRegion);
+                if (moving && (!hasLeader || !TryReadMovingAttackPrediction(command, leaderId, target, out targetTile))) return;
+            }
             if (!IsValidTileId(targetTile) || nativeBuildingLayer[targetTile] != 0 || pathRegionGrid[targetTile] <= 0 ||
                 IsCompletedMoatTile(targetTile)) return;
             bool wallTarget = (tileFlags[targetTile] & (uint)TilePropertyFlag.IsWall) != 0;
@@ -43,25 +60,62 @@ namespace Pathfinding.UnitCommands
                 !TryCaptureOrderedActiveGroupUnits(nativeTribeManager, args.TribeId, out int[] units)) return;
 
             int targetRegion = pathRegionGrid[targetTile];
-            bool mixed = false, crossingAssassin = false, differentComponent = false;
+            bool mixed = false, crossingAssassin = false, arrivedAssassin = false, arrivedAssassinLeads = false;
+            bool differentComponent = false;
             foreach (int id in units)
             {
                 if (!TryReadManualAttackMember(id, command.TribeId, out GameUnit* unit)) continue;
                 mixed |= unit->r_UnitChimp != eChimps.CHIMP_TYPE_ARAB_ASSASIN;
-                if (!TryReadManualAttackStart(unit, out int start) || pathRegionGrid[start] == targetRegion) continue;
+                if (!TryReadManualAttackStart(unit, out int start)) continue;
+                if (pathRegionGrid[start] == targetRegion)
+                {
+                    if (args.a6 == 1 && CanUseAssassinClimb(unit) &&
+                        IsMovingAttackGroundTile(unchecked((int)unit->r_CurrentPositionTileId), targetRegion))
+                    {
+                        arrivedAssassin = true;
+                        arrivedAssassinLeads |= id == leaderId;
+                    }
+                    continue;
+                }
                 differentComponent = true;
                 crossingAssassin |= CanUseAssassinClimb(unit);
             }
-            if (wallTarget ? !differentComponent : !mixed || !crossingAssassin) return;
+            // Native reissue keeps the original tribe leader even after an
+            // Assassin reaches the target component on its own.
+            bool continueArrived = args.a6 == 1 && !wallTarget && mixed && differentComponent &&
+                !crossingAssassin && arrivedAssassin && leaderRegion > 0;
+            if (continueArrived && arrivedAssassinLeads && leaderRegion == targetRegion)
+            {
+                // Vanilla can now place the Assassin. Preserve only participants
+                // still provably excluded from the exact attack contact.
+                var exclusions = new Dictionary<int, ManualUnitAttackRoute>();
+                PrepareMovingAttackGroundMembers(command.TribeId, units, targetTile, targetRegion, leaderRegion,
+                    ReadOnlySpan<int>.Empty, exclusions, continueArrivedAssassin: false);
+                if (exclusions.Count > 0) command.ManualUnitAttackRoutes = exclusions;
+                return;
+            }
 
-            Span<int> candidates = stackalloc int[24];
-            int candidateCount = CaptureManualUnitAttackPositions(targetTile, targetRegion, wallTarget, candidates);
+            int continuationLeader = continueArrived && leaderRegion != targetRegion ? leaderId : 0;
+            if (wallTarget ? !differentComponent : !mixed || (!crossingAssassin && continuationLeader == 0)) return;
+
+            // Both stationary and predicted crest contacts use the exact wall
+            // rules, which can admit ordinary melee units already on the crest.
+            if ((moving && !wallTarget) || continuationLeader != 0)
+            {
+                PrepareSupplementalManualUnitAttack(command, units, targetTile, targetRegion, leaderRegion,
+                    continuationLeader);
+                return;
+            }
+
+            Span<int> candidates = stackalloc int[MaximumUnitAttackContacts];
+            int candidateCount = CaptureManualUnitAttackPositions(targetTile, targetRegion, wallTarget, candidates, preferAdjacent: false, out _);
             if (candidateCount == 0) return;
             var routes = new Dictionary<int, ManualUnitAttackRoute>(units.Length);
             var ordinaryRegions = new Dictionary<(int Player, int Source, int Mode), bool>();
             IntPtr tileManager = GameTileManagerAPI.Instance.GetTileManager();
             bool moatPossible = TraversalEnabled && tileManager != IntPtr.Zero &&
                 *(int*)((byte*)tileManager + MoatRecordCountOffset) != 0;
+            bool wallExclusionProved = !moving || !wallTarget || HasOnlyMovingAttackContactRegion(targetTile, targetRegion);
             bool foundClimb = false;
             BeginNativeProbeBatch();
             try
@@ -90,11 +144,329 @@ namespace Pathfinding.UnitCommands
                     ManualUnitAttackRoute route = TryReadManualAttackStart(unit, out int start)
                         ? ResolveManualUnitAttackPosition(id, unit, start, targetRegion, candidates.Slice(0, candidateCount), ordinaryRegions, moatPossible, wallTarget)
                         : new ManualUnitAttackRoute(unit->r_GlobalId, 0, false);
-                    routes.Add(id, route);
+                    if (route.Tile != 0 || wallExclusionProved) routes.Add(id, route);
                 }
             }
             finally { EndNativeProbeBatch(); }
             command.ManualUnitAttackRoutes = routes;
+        }
+
+        private const int MovingAttackAssassinProbeBudget = 8;
+        private const int MovingAttackGroundWork = 8192;
+        private const int MovingAttackDirectGroundWork = 16384;
+        private FastRouteField movingAttackGround;
+        private IEnemyGateRoutePolicySnapshot movingAttackGroundGatePolicy;
+        private int movingAttackGroundRegion;
+
+        private bool TryReadManualAttackLeader(AttackCommandScope command, GameTribe* tribe,
+            out int leaderId, out int leaderRegion)
+        {
+            leaderId = tribe->r_LeaderUnitId;
+            leaderRegion = 0;
+            if (!TryReadManualAttackMember(leaderId, command.TribeId, out GameUnit* leader) ||
+                leader->r_ControllableForPlayerId != tribe->r_PlayerIdOwner)
+                return false;
+            int leaderTile = unchecked((int)leader->r_CurrentPositionTileId);
+            if (!IsValidTileId(leaderTile)) return false;
+            leaderRegion = pathRegionGrid[leaderTile];
+            return true;
+        }
+
+        private bool TryReadMovingAttackPrediction(AttackCommandScope command, int leaderId, GameUnit* target, out int tile)
+        {
+            tile = 0;
+            if (predictManualUnitAttack == null) return false;
+
+            // This branch is hostile, so the first case-4 member loop cannot change
+            // the target's path. Its leader writes affect attack state, not the
+            // Current XY, pace, type or slowdown inputs read by 118310.
+            int x = target->r_CurrentTilePositionX, y = target->r_CurrentTilePositionY;
+            predictManualUnitAttack(nativeTribeManager, leaderId, command.TargetValue1, &x, &y);
+            if ((uint)x >= MapWidth || (uint)y >= MapWidth || movementTargetAvailability[y * MapWidth + x] == 0)
+                return false;
+            tile = GameTileManagerAPI.Instance.GetTileId(x, y);
+            return IsValidTileId(tile);
+        }
+
+        private void PrepareSupplementalManualUnitAttack(AttackCommandScope command, int[] units, int targetTile,
+            int targetRegion, int leaderRegion, int continuationLeader)
+        {
+            Span<int> candidates = stackalloc int[MaximumUnitAttackContacts];
+            int candidateCount = CaptureManualUnitAttackPositions(targetTile, targetRegion, wallTarget: false,
+                candidates, preferAdjacent: true, out int adjacentCount);
+            if (candidateCount == 0) return;
+            var routes = new Dictionary<int, ManualUnitAttackRoute>();
+            if (continuationLeader == 0)
+            {
+                int remainingProbes = MovingAttackAssassinProbeBudget;
+                // Keep part of the command budget for the legal outer ring when
+                // the nearer contacts cannot be reached.
+                int remainingAdjacentProbes = candidateCount > adjacentCount
+                    ? MovingAttackAssassinProbeBudget - 2
+                    : MovingAttackAssassinProbeBudget;
+                var tiles = GameTileManagerAPI.Instance;
+                BeginNativeProbeBatch();
+                try
+                {
+                    foreach (int id in units)
+                    {
+                        if (remainingProbes == 0) break;
+                        if (!TryReadManualAttackMember(id, command.TribeId, out GameUnit* unit) ||
+                            !CanUseAssassinClimb(unit) || !TryReadManualAttackStart(unit, out int start) ||
+                            pathRegionGrid[start] == targetRegion) continue;
+                        RouteSurfaceClass surface = ResolveMovementSurface(unit);
+                        for (int i = remainingAdjacentProbes > 0 ? 0 : adjacentCount; i < candidateCount && remainingProbes > 0; i++)
+                        {
+                            bool adjacent = i < adjacentCount;
+                            if (adjacent && remainingAdjacentProbes == 0)
+                            {
+                                i = adjacentCount - 1;
+                                continue;
+                            }
+                            int approach = candidates[i];
+                            var position = tiles.GetTileVectorFromId(approach);
+                            if (!IsMovementSurfaceAllowed(surface, approach) ||
+                                IsForbiddenMoveDestination(unit->r_ControllableForPlayerId, position.X, position.Y)) continue;
+                            remainingProbes--;
+                            if (adjacent) remainingAdjacentProbes--;
+                            if (!ProbeNativeManualPath(id, position.X, position.Y, out bool ladder, fromMovementStart: true))
+                                continue;
+                            routes.Add(id, new ManualUnitAttackRoute(unit->r_GlobalId, approach, !ladder, movingSupplement: true));
+                            break;
+                        }
+                    }
+                }
+                finally { EndNativeProbeBatch(); }
+                if (routes.Count == 0) return;
+            }
+
+            // Fill independently proved ordinary paths omitted when the group's
+            // native flood starts on the leader's side of a separation.
+            bool continuedAssassin = PrepareMovingAttackGroundMembers(command.TribeId, units, targetTile, targetRegion,
+                    leaderRegion, candidates.Slice(0, candidateCount), routes, continuationLeader != 0);
+            if (continuationLeader != 0 && (!continuedAssassin ||
+                !routes.TryGetValue(continuationLeader, out ManualUnitAttackRoute leaderRoute) || leaderRoute.Tile != 0))
+                return;
+            command.ManualUnitAttackRoutes = routes;
+        }
+
+        private bool PrepareMovingAttackGroundMembers(int tribeId, int[] units, int targetTile, int targetRegion,
+            int leaderRegion, ReadOnlySpan<int> candidates, Dictionary<int, ManualUnitAttackRoute> routes,
+            bool continueArrivedAssassin)
+        {
+            if (APIShared.Pathfinding.RouteTileRules.HasRules) return false;
+            var tiles = GameTileManagerAPI.Instance;
+            var roots = new List<int>(candidates.Length);
+            foreach (int tile in candidates)
+            {
+                if (!IsMovingAttackGroundTile(tile, targetRegion)) continue;
+                var position = tiles.GetTileVectorFromId(tile);
+                roots.Add(position.Y * MapWidth + position.X);
+            }
+
+            foreach (ManualUnitAttackRoute route in routes.Values)
+            {
+                var position = tiles.GetTileVectorFromId(route.Tile);
+                roots.Remove(position.Y * MapWidth + position.X);
+            }
+
+            // Do not exclude a unit from its existing order if a contact can lie in
+            // another component that the exact supplement deliberately cannot model.
+            bool canProveRegionRejection = CanUseVanillaRegionRejection() && originalRegionPairReachability != null &&
+                HasOnlyMovingAttackContactRegion(targetTile, targetRegion);
+            var regionChecks = new Dictionary<(int Player, int Source, int Mode), bool>();
+            IntPtr tileManager = tiles.GetTileManager();
+            bool moatPossible = TraversalEnabled && tileManager != IntPtr.Zero &&
+                *(int*)((byte*)tileManager + MoatRecordCountOffset) != 0;
+
+            IEnemyGatePathPolicy gate = EnemyGatePathPolicyBridge.Current;
+            IEnemyGateRoutePolicySnapshot gatePolicy = null;
+            bool canBuildGroundField = leaderRegion != targetRegion && roots.Count > 0;
+            if (canBuildGroundField && gate is { HasPublishedMask: true })
+            {
+                canBuildGroundField = GameTribeManagerAPI.Instance.TryGetTribeById(tribeId, out GameTribe* tribe) &&
+                    tribe != null && gate is IEnemyGateRoutePolicyProvider provider &&
+                    provider.TryCaptureRoutePolicy(tribe->r_PlayerIdOwner, out gatePolicy) && gatePolicy is { IsCurrent: true };
+            }
+            if (canBuildGroundField)
+            {
+                movingAttackGround ??= new FastRouteField(MapWidth, MapWidth, IsMovingAttackGroundEdge);
+                movingAttackGroundRegion = targetRegion;
+                movingAttackGroundGatePolicy = gatePolicy;
+            }
+
+            int remaining = MovingAttackGroundWork, directRemaining = MovingAttackDirectGroundWork;
+            int directRoot = canBuildGroundField ? roots[0] : -1;
+            var directSuffixes = canBuildGroundField ? new Dictionary<int, bool> { [directRoot] = true } : null;
+            Span<int> directPath = stackalloc int[MapWidth];
+            bool resetGroundField = true, stagedOrdinary = false, continuedAssassin = false;
+            int unprovedId = 0, unprovedCell = 0;
+            uint unprovedGlobal = 0;
+            try
+            {
+                foreach (int id in units)
+                {
+                    if (routes.ContainsKey(id) || !TryReadManualAttackMember(id, tribeId, out GameUnit* unit) ||
+                        !IsManualUnitAttackMelee(unit->r_UnitChimp) || !TryReadManualAttackStart(unit, out int start)) continue;
+                    int source = pathRegionGrid[start];
+                    bool assassin = CanUseAssassinClimb(unit);
+                    if (assassin && (!continueArrivedAssassin || source != targetRegion ||
+                        !IsMovingAttackGroundTile(unchecked((int)unit->r_CurrentPositionTileId), targetRegion))) continue;
+                    if (!IsMovingAttackGroundTile(start, source)) continue;
+                    if (source != targetRegion)
+                    {
+                        if (canProveRegionRejection && !(moatPossible && CanDigMoat(unit)))
+                        {
+                            int player = unit->r_ControllableForPlayerId, mode = unchecked((short)unit->r_PathConnectionMode);
+                            var key = (player, source, mode);
+                            if (!regionChecks.TryGetValue(key, out bool possible))
+                                regionChecks[key] = possible = QueryGroupRegionPreservingState(player, source, targetRegion, mode) != 0;
+                            if (!possible) routes.Add(id, new ManualUnitAttackRoute(unit->r_GlobalId, 0, false));
+                        }
+                        continue;
+                    }
+
+                    if (!canBuildGroundField || roots.Count == 0) continue;
+                    var position = tiles.GetTileVectorFromId(start);
+                    int cell = position.Y * MapWidth + position.X;
+                    int root = directRoot;
+                    if (!TryProveMovingAttackDirectGround(cell, root, directSuffixes, directPath, ref directRemaining))
+                    {
+                        if (resetGroundField)
+                        {
+                            movingAttackGround.ResetRoots(roots);
+                            resetGroundField = false;
+                        }
+                        int expanded = movingAttackGround.Expanded;
+                        movingAttackGround.Advance(cell, remaining, WeightedMoatRoutePlanner.MaximumRouteEdges);
+                        remaining -= movingAttackGround.Expanded - expanded;
+                        root = movingAttackGround.FindRoot(cell, WeightedMoatRoutePlanner.MaximumRouteEdges);
+                    }
+                    if (gatePolicy is { IsCurrent: false }) continue;
+                    if (root < 0)
+                    {
+                        if (!assassin && unprovedId == 0)
+                        {
+                            unprovedId = id;
+                            unprovedGlobal = unit->r_GlobalId;
+                            unprovedCell = cell;
+                        }
+                        continue;
+                    }
+                    continuedAssassin |= assassin;
+                    stagedOrdinary |= !assassin;
+                    int approach = tiles.GetTileId(root % MapWidth, root / MapWidth);
+                    routes.Add(id, new ManualUnitAttackRoute(unit->r_GlobalId, approach, false,
+                        movingSupplement: true, preferNative: true));
+                    // Native attack contacts are distinct. Reserve a supplemental
+                    // contact once, sharing the work limits across every rotation.
+                    roots.Remove(root);
+                    resetGroundField = true;
+                    if (root == directRoot && roots.Count > 0)
+                    {
+                        directRoot = roots[0];
+                        directSuffixes.Clear();
+                        directSuffixes[directRoot] = true;
+                    }
+                }
+            }
+            finally { movingAttackGroundGatePolicy = null; }
+
+            // The bounded shared graph can miss the only distant contender.
+            // One isolated native proof restores that case without probing every start.
+            if (!stagedOrdinary && unprovedId != 0 && gatePolicy is not { IsCurrent: false })
+                TryPrepareMovingAttackExactOrdinary(tribeId, unprovedId, unprovedGlobal, unprovedCell, roots, routes);
+            return continuedAssassin;
+        }
+
+        private void TryPrepareMovingAttackExactOrdinary(int tribeId, int unitId, uint globalId, int start,
+            List<int> roots, Dictionary<int, ManualUnitAttackRoute> routes)
+        {
+            if (!TryReadManualAttackMember(unitId, tribeId, out GameUnit* unit) || unit->r_GlobalId != globalId) return;
+            var tiles = GameTileManagerAPI.Instance;
+            RouteSurfaceClass surface = ResolveMovementSurface(unit);
+            int bestRoot = -1, bestDistance = int.MaxValue;
+            foreach (int candidate in roots)
+            {
+                int x = candidate % MapWidth, y = candidate / MapWidth;
+                int distance = Math.Max(Math.Abs(x - start % MapWidth), Math.Abs(y - start / MapWidth));
+                if (distance >= bestDistance || !IsMovementSurfaceAllowed(surface, tiles.GetTileId(x, y)) ||
+                    IsForbiddenMoveDestination(unit->r_ControllableForPlayerId, x, y)) continue;
+                bestDistance = distance;
+                bestRoot = candidate;
+            }
+            if (bestRoot < 0) return;
+            int targetX = bestRoot % MapWidth, targetY = bestRoot / MapWidth;
+            if (ProbeNativeManualPath(unitId, targetX, targetY, fromMovementStart: true))
+                routes.Add(unitId, new ManualUnitAttackRoute(globalId, tiles.GetTileId(targetX, targetY), false,
+                    movingSupplement: true, preferNative: true));
+        }
+
+        private bool TryProveMovingAttackDirectGround(int start, int root, Dictionary<int, bool> suffixes,
+            Span<int> path, ref int remaining)
+        {
+            // A monotonic diagonal/cardinal approach can prove distant open ground
+            // without visiting the whole annulus. The next edge depends only on the
+            // cell and root, so even blocked suffixes are shared within the command.
+            int x = start % MapWidth, y = start / MapWidth;
+            int targetX = root % MapWidth, targetY = root / MapWidth;
+            int cell = start, length = 0;
+            bool found;
+            while (!suffixes.TryGetValue(cell, out found))
+            {
+                if (remaining == 0) return false;
+                remaining--;
+                path[length++] = cell;
+                int dx = Math.Sign(targetX - x), dy = Math.Sign(targetY - y);
+                int direction = dy < 0 ? (dx < 0 ? 7 : dx) : dy > 0 ? 4 - dx : dx > 0 ? 2 : 6;
+                x += dx;
+                y += dy;
+                int next = y * MapWidth + x;
+                if (!IsMovingAttackGroundEdge(cell, next, direction, out _, out _)) break;
+                cell = next;
+            }
+            foreach (int visited in path.Slice(0, length)) suffixes[visited] = found;
+            return found;
+        }
+
+        private bool HasOnlyMovingAttackContactRegion(int targetTile, int targetRegion)
+        {
+            if ((tileFlags[targetTile] & WeightedMoatRoutePlanner.DynamicStructureHeightTileFlag) != 0) return false;
+            var tiles = GameTileManagerAPI.Instance;
+            var target = tiles.GetTileVectorFromId(targetTile);
+            for (int dy = -UnitAttackContactRadius; dy <= UnitAttackContactRadius; dy++)
+            for (int dx = -UnitAttackContactRadius; dx <= UnitAttackContactRadius; dx++)
+            {
+                int x = target.X + dx, y = target.Y + dy;
+                if ((uint)x >= MapWidth || (uint)y >= MapWidth) continue;
+                int tile = tiles.GetTileId(x, y);
+                if (!IsValidTileId(tile) || pathRegionGrid[tile] == targetRegion) continue;
+                // Include every possible native score-1 contact outside this component.
+                // A structure can change the effective height used by DBC60.
+                if (nativeBuildingLayer[tile] != 0 || (tileFlags[tile] & WeightedMoatRoutePlanner.DynamicStructureHeightTileFlag) != 0 ||
+                    Math.Abs(nativeHeightLayer[tile] - nativeHeightLayer[targetTile]) < UnitAttackContactHeightLimit)
+                    return false;
+            }
+            return true;
+        }
+
+        private bool IsMovingAttackGroundTile(int tile, int region) =>
+            region > 0 && IsValidTileId(tile) && pathRegionGrid[tile] == region && nativeBuildingLayer[tile] == 0 &&
+            (tileFlags[tile] & OrdinaryWalkableTileFlag) != 0 &&
+            (tileFlags[tile] & (CursorSpecialStructureTileFlagMask | CompletedMoatTileFlag | MovementBlockedLowTileFlagMask)) == 0;
+
+        private bool IsMovingAttackGroundEdge(int from, int to, int direction, out bool moat, out bool structure)
+        {
+            moat = structure = false;
+            var tiles = GameTileManagerAPI.Instance;
+            int tx = to % MapWidth, ty = to / MapWidth;
+            if (movementTargetAvailability[to] == 0) return false;
+            int source = tiles.GetTileId(from % MapWidth, from / MapWidth);
+            int destination = tiles.GetTileId(tx, ty);
+            return IsMovingAttackGroundTile(source, movingAttackGroundRegion) &&
+                IsMovingAttackGroundTile(destination, movingAttackGroundRegion) &&
+                (nativeMovementMasks[source] & nativeDirectionMasks[direction]) != 0 &&
+                (movingAttackGroundGatePolicy == null || movingAttackGroundGatePolicy.IsDirectionAllowed(source, direction));
         }
 
         private static bool TryReadManualAttackMember(int unitId, int tribeId, out GameUnit* unit) =>
@@ -122,26 +494,33 @@ namespace Pathfinding.UnitCommands
                 VanillaFailureProven = true
             };
 
-        private int CaptureManualUnitAttackPositions(int targetTile, int targetRegion, bool wallTarget, Span<int> candidates)
+        private int CaptureManualUnitAttackPositions(int targetTile, int targetRegion, bool wallTarget, Span<int> candidates,
+            bool preferAdjacent, out int adjacentCount)
         {
             var tiles = GameTileManagerAPI.Instance;
             var target = tiles.GetTileVectorFromId(targetTile);
             int count = 0;
+            adjacentCount = 0;
             // DBC60's attack slots are within two tiles of the target and less than 32 height units apart.
             // A plain wall has no building elevation offset. Linked roofs require the native footprint rule.
-            for (int distance = 2; distance >= 1; distance--)
-            for (int dy = -distance; dy <= distance; dy++)
-            for (int dx = -distance; dx <= distance; dx++)
+            for (int ring = 1; ring <= UnitAttackContactRadius; ring++)
             {
-                if (Math.Max(Math.Abs(dx), Math.Abs(dy)) != distance) continue;
-                int x = target.X + dx, y = target.Y + dy;
-                if ((uint)x >= MapWidth || (uint)y >= MapWidth) continue;
-                int approach = tiles.GetTileId(x, y);
-                if (!IsValidTileId(approach) || pathRegionGrid[approach] != targetRegion ||
-                    nativeBuildingLayer[approach] != 0 || IsCompletedMoatTile(approach) ||
-                    Math.Abs(nativeHeightLayer[targetTile] - nativeHeightLayer[approach]) >= 32 ||
-                    !(wallTarget ? IsFortificationRoofDestination(approach) : IsWalkableBuildingApproachEndpoint(approach))) continue;
-                candidates[count++] = approach;
+                int distance = preferAdjacent ? ring : UnitAttackContactRadius + 1 - ring;
+                int firstContact = count;
+                for (int dy = -distance; dy <= distance; dy++)
+                for (int dx = -distance; dx <= distance; dx++)
+                {
+                    if (Math.Max(Math.Abs(dx), Math.Abs(dy)) != distance) continue;
+                    int x = target.X + dx, y = target.Y + dy;
+                    if ((uint)x >= MapWidth || (uint)y >= MapWidth) continue;
+                    int approach = tiles.GetTileId(x, y);
+                    if (!IsValidTileId(approach) || pathRegionGrid[approach] != targetRegion ||
+                        nativeBuildingLayer[approach] != 0 || IsCompletedMoatTile(approach) ||
+                        Math.Abs(nativeHeightLayer[targetTile] - nativeHeightLayer[approach]) >= UnitAttackContactHeightLimit ||
+                        !(wallTarget ? IsFortificationRoofDestination(approach) : IsWalkableBuildingApproachEndpoint(approach))) continue;
+                    candidates[count++] = approach;
+                }
+                if (distance == 1) adjacentCount = count - firstContact;
             }
             return count;
         }

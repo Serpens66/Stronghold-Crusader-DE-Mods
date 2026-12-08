@@ -32,7 +32,8 @@ namespace Pathfinding.UnitCommands
         {
             BuildingCursorDecision previous = activeBuildingCursorDecision;
             WetLadderCursorSearch previousLadderSearch = buildingWetLadderCursorSearch;
-            buildingWetLadderCursorSearch = new WetLadderCursorSearch { Remaining = WetLadderCursorSearchBudget };
+            buildingWetLadderCursorSearch = new WetLadderCursorSearch
+                { Remaining = WetLadderCursorSearchBudget, ReusePortalFingerprint = true };
             activeBuildingCursorDecision = !disposed && ManualCommandsEnabled && !TraversalEnabled &&
                 buildingId > 0 && unitId > 0
                 ? new BuildingCursorDecision {

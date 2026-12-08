@@ -36,6 +36,7 @@ namespace EngineHarness
     }
     internal enum TribeAICommand { Move, AttackUnit=4, AttackTilePosition=5, DigMoatTileId = 6, Unknown7 = 7, AttackBuilding=9 }
     internal enum EventHookPhase { Pre, Post }
+    internal sealed class TribeIssueOrderWithTargetEventArgs { }
     internal class UnitMoveHereEventArgs
     {
         public EventHookPhase Phase;
@@ -186,6 +187,7 @@ namespace EngineHarness
         private static bool MatchesWetLadderChoice(GameUnit* unit, WetLadderRoute ladder) => true;
         private DryAdmissionBoundary manualAdmission;
         private bool RequiresManualMemberDispatch(int tribe,int x,int y)=>false;
+        internal bool HasProvedAttackUnitExclusion(TribeIssueOrderWithTargetEventArgs args,int unitId,uint globalId)=>false;
         private bool CanRestoreManualAdmission(IntPtr state)=>state==IntPtr.Zero;
         private void InvalidateManualGroupAdmission(){}
         private bool TryQualifyNativeMoatStart(PlanScope p,out RouteProbeSummary s) { s=default; return false; }
@@ -193,8 +195,10 @@ namespace EngineHarness
         private bool ProbeNativeManualPath(int id,int x,int y,bool fromMovementStart = false)=>nativeManualPathProbe?.Invoke(id,x,y)==true;
         private bool ProbeNativeManualPath(int id,int x,int y,out bool usedLadder,bool fromMovementStart = false)
         { usedLadder=false; return ProbeNativeManualPath(id,x,y,fromMovementStart); }
+        private bool ProbeNativeCursorPath(int id,int x,int y,bool fromMovementStart = false) =>
+            ProbeNativeManualPath(id,x,y,fromMovementStart);
         private bool ProbeNativeCursorConnectivity(int p,int a,int b,out RouteProbeSummary s) { s=default;return false; }
-        private bool TryProbeBuildingCursorLadder(int id,GameUnit* unit,int start,int target) =>
+        private bool TryProbeBuildingCursorLadder(int id,GameUnit* unit,int start,int target,bool fromMovementStart = true) =>
             buildingCursorLadderProbe?.Invoke(id,start,target)==true;
         private Func<int,int,int,bool> buildingCursorLadderProbe;
         // The ordinary manual-cursor family executes in FriendlyMoatMovement.Tests;
@@ -232,7 +236,8 @@ namespace EngineHarness
         private static void ValidatePin(ReadOnlySpan<byte> memory, int rva, string hex, string name) =>
             throw new InvalidOperationException("The grid fixture does not install native bindings.");
 
-        private bool TryProbeBuildingApproachCursorRoute(AttackCursorPairScope s,bool canDig,out bool n,out bool f,out RouteProbeSummary r) { n=f=false;r=default;return false; }
+        private const int NativeHeightLayerRva = 0x320000;
+        private static class SimulationRunScope { internal const long Current = 0; }
         private long nativeModeEntries, preBuilderFailures, preBuilderRecovered;
         private readonly Dictionary<string,long> preBuilderRejections=new Dictionary<string,long>();
         private void LogUnitWithoutBuilder(UnitMoveFrame frame, long result) {}
@@ -441,7 +446,7 @@ namespace EngineHarness
                 tileFlags = (uint*)Alloc(NativeTileCount * sizeof(uint));
                 pathRegionGrid = (ushort*)Alloc(NativeTileCount * sizeof(ushort));
                 ushort* buildings = (ushort*)Alloc(NativeTileCount * 2); nativeBuildingLayer = buildings;
-                byte* heights = (byte*)Alloc(NativeTileCount);
+                byte* heights = (byte*)Alloc(NativeHeightLayerRva + 2 * NativeTileCount) + NativeHeightLayerRva;
                 nativeHeightLayer = heights;
                 movementTargetAvailability = (byte*)Alloc(MapCellCount);
                 nativePlaceReservations = (byte*)Alloc(NativeTileCount);
@@ -1518,7 +1523,7 @@ namespace EngineHarness
 
 public static class EngineInterface { private static int[] selectedChimps = Array.Empty<int>(); public static int[] Selection { get=>selectedChimps; set=>selectedChimps=value; } }
 namespace EngineHarness {
-    internal struct GameBuilding { public uint r_GlobalId; public AliveState r_AliveState; public int r_PlayerIdOwner; public eStructs r_BuildingType; public ushort r_TilePositionXBegin, r_TilePositionYBegin; public uint r_OccupyTileGridSize, r_OccupiedTileIdsArrayBegin; }
+    internal struct GameBuilding { public uint r_GlobalId; public AliveState r_AliveState; public int r_PlayerIdOwner; public eStructs r_BuildingType; public ushort r_TilePositionXBegin, r_TilePositionYBegin, r_HeightElevation; public uint r_OccupyTileGridSize, r_OccupiedTileIdsArrayBegin, r_TileIdBegin; }
     internal unsafe class GameBuildingManagerAPI {
         public static GameBuildingManagerAPI Instance = new GameBuildingManagerAPI();
         public GameBuilding* Building;

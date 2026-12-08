@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using APIShared;
+using APIShared.Pathfinding;
 using R3;
 using SHCDESE.API;
 using SHCDESE.EventAPI;
@@ -14,16 +15,129 @@ namespace UiAcceptance
     {
         // The native AttackUnit predictor at 118310 reads the target's active plan only in state 2.
         private const int PredictiveAttackTargetPlanState = 2;
+        private static (int X, int Y) targetLadderWall;
 
         private static void RegisterAttackTargetRegressions()
         {
             Runner.Register("PathfindingRegression.MovingAttackTarget", RegressionMovingAttackTarget);
+            Runner.Register("PathfindingRegression.PrepareTargetLadder", PrepareTargetLadder);
+            Runner.Register("PathfindingRegression.AttackTargetChangingRegion", RegressionAttackTargetChangingRegion);
             Runner.Register("PathfindingRegression.ElevatedAttackTarget", RegressionElevatedAttackTarget);
+        }
+
+        private static IEnumerable<Wait> PrepareTargetLadder(Step step)
+        {
+            lock (HuntSteps.Engine())
+            {
+                targetLadderWall = FindLadderBarrierSite((west - 4, wallCenter.Y + 1), moat: false,
+                    minimumFriendlyKeepDistance: 40);
+                var (x, y) = targetLadderWall;
+                WithLadderBarrierBuildRange(() =>
+                    GameBuildingManagerAPI.Instance.CreateWall(owner, x, y - 4, x, y + 4, eMappers.MAPPER_WALL));
+                Runner.Require(PathComponentRefresh.TryRefresh(force: true, out _, out string reason), reason);
+            }
+
+            var wall = targetLadderWall;
+            var foot = (X: wall.X - 2, Y: wall.Y);
+            int outside = RegressionRegion(foot), crest = RegressionRegion(wall);
+            Runner.Require(outside > 0 && crest > 0 && outside != crest,
+                "the defender's ladder requires separate ground and crest components");
+            regressionLadderId = SpawnRegressionActor(enemy, foot, eChimps.CHIMP_TYPE_LADDERMAN);
+            int ladder = regressionLadderId;
+            uint ladderGlobal = ReadRegressionActorIdentity(ladder);
+            using var protection = ProtectRegressionActor(ladder, ladderGlobal);
+            yield return new Until("hostile ladderman is initialized", () => IsAlive(regressionLadderId));
+            regressionLadderGlobalId = ladderGlobal;
+            lock (HuntSteps.Engine())
+            {
+                int tribe = EnsureRegressionTribe(enemy, regressionLadderId);
+                int tile = GameTileManagerAPI.Instance.GetTileId(wall.X, wall.Y);
+                Runner.Require(GameTribeManagerAPI.Instance.AttachLadderToWall(tribe, tile),
+                    "the native enemy ladder order was rejected");
+            }
+            yield return new Until("enemy-access ladder connects the ground to the player-owned wall", () =>
+                RegressionLadderConnects(wall, outside, crest, enemy));
+        }
+
+        private static IEnumerable<Wait> RegressionAttackTargetChangingRegion(Step step)
+        {
+            var wall = targetLadderWall;
+            var start = (X: wall.X - 8, Y: wall.Y);
+            var destination = (X: wall.X, Y: wall.Y + 3);
+            var attackStart = (X: wall.X, Y: wall.Y - 3);
+            int exterior = RegressionRegion(start), crest = RegressionRegion(destination);
+            Runner.Require(exterior > 0 && crest > 0 && exterior != crest &&
+                RegressionLadderConnects(wall, exterior, crest, enemy), "the defender needs an enemy-access ladder between two native components");
+            int attacker = SpawnRegressionActor(owner, attackStart, eChimps.CHIMP_TYPE_MACEMAN, onWall: true, wallOwner: owner);
+            int companion = SpawnRegressionActor(owner, (start.X, start.Y - 3), eChimps.CHIMP_TYPE_MACEMAN);
+            int defender = SpawnRegressionActor(enemy, start, eChimps.CHIMP_TYPE_MACEMAN);
+            uint attackerGlobal = ReadRegressionActorIdentity(attacker), companionGlobal = ReadRegressionActorIdentity(companion),
+                defenderGlobal = ReadRegressionActorIdentity(defender);
+            try
+            {
+                using var protectLadder = ProtectRegressionActor(regressionLadderId, regressionLadderGlobalId);
+                using var protectDefender = ProtectRegressionActor(defender, defenderGlobal, allowedMelee: attacker);
+                foreach (Wait wait in HoldRegressionDefender(defender, start)) yield return wait;
+                foreach (Wait wait in SelectRegressionActors(new[] { attacker, companion })) yield return wait;
+                lock (HuntSteps.Engine())
+                {
+                    var tribes = GameTribeManagerAPI.Instance;
+                    int defenderTribe = RegressionTribe(defender);
+                    Runner.Require(tribes.SetAttackNearestUnit(defenderTribe, false) &&
+                        tribes.IssueMoveHereCommand(defenderTribe, destination.X, destination.Y),
+                        "the defender's move up its ladder was rejected");
+                }
+                var attackAt = start;
+                bool StillClimbingFromExterior(AttackTargetObservation state)
+                {
+                    ReadRegressionLadderAttackState(defender, defenderGlobal, out bool climbing, out _, out _);
+                    return state.IdentityPresent && climbing && RegressionRegion(state.Tile) == exterior;
+                }
+
+                // A native attack can cause an AI troop on the ground to abandon its planned move.
+                // Issue the attack once the defender has committed to the upward connection.
+                yield return new Until("defender enters the live ladder while still in the exterior component", () =>
+                {
+                    var state = ObserveAttackTarget(defender, defenderGlobal);
+                    if (!StillClimbingFromExterior(state)) return false;
+                    attackAt = state.Tile;
+                    return true;
+                });
+                foreach (Wait wait in VerifyAttackTargetControl(attackAt, defender, defenderGlobal, attacker, attackerGlobal,
+                    StillClimbingFromExterior,
+                    () => IsOnWall(attacker) && RegressionRegion(PathfindingShiftOrders.Tile(defender)) == crest,
+                    "moving-across-native-components", viaClick: false)) yield return wait;
+            }
+            finally
+            {
+                RemoveRegressionActor(attacker, attackerGlobal);
+                RemoveRegressionActor(companion, companionGlobal);
+                RemoveRegressionActor(defender, defenderGlobal);
+            }
+        }
+
+        private static IDisposable ProtectRegressionActor(int target, uint global, int allowedMelee = 0)
+        {
+            // Fixture bystanders can make the defender flee or knock down its ladder.
+            var protection = new CompositeDisposable();
+            protection.Add(UnitR3EventHooks.OnUnitTakeProjectileDamage.Observable.Subscribe(args =>
+            {
+                if (args.Phase == EventHookPhase.Pre && args.AttackedUnitId == target && IsRegressionActorAlive(target, global))
+                    args.SkipOriginalFunction = true;
+            }));
+            protection.Add(UnitR3EventHooks.OnUnitTakeMeleeDamage.Observable.Subscribe(args =>
+            {
+                if (args.Phase == EventHookPhase.Pre && args.DamagedUnitId == target &&
+                    (allowedMelee == 0 || args.AttackingUnitId != allowedMelee) && IsRegressionActorAlive(target, global))
+                    args.SkipOriginalFunction = true;
+            }));
+            return protection;
         }
 
         private static IEnumerable<Wait> RegressionMovingAttackTarget(Step step)
         {
             string lead = step.Arg(0, "single");
+            bool viaClick = step.Arg(1, "native") == "click";
             var target = (X: west + 2, Y: north + 3);
             var destination = (X: east - 2, Y: target.Y);
             var start = (X: west - 4, Y: target.Y);
@@ -69,10 +183,13 @@ namespace UiAcceptance
                 foreach (Wait wait in VerifyAttackTargetControl(attackAt, defender, defenderGlobal, attacker, attackerGlobal,
                     state => state.HasPlan && state.Tile.X > target.X && state.Tile.X < destination.X &&
                         state.Tile.Y == target.Y && RegressionRegion(state.Tile) == interior,
-                    () => IsInsideWall(attacker), "moving", viaClick: false)) yield return wait;
+                    () => IsInsideWall(attacker), $"moving-{lead}-{(viaClick ? "click" : "native")}", viaClick)) yield return wait;
                 if (companion != 0)
-                    Runner.Require(ReadRegressionOrder(companion, companionGlobal) == excludedOrder,
-                        "the moving-target AttackUnit changed the excluded Maceman's order or position");
+                {
+                    var after = ReadRegressionOrder(companion, companionGlobal);
+                    Runner.Require(after == excludedOrder,
+                        $"the moving-target AttackUnit changed the excluded Maceman from {excludedOrder} to {after}");
+                }
             }
             finally
             {
@@ -80,6 +197,10 @@ namespace UiAcceptance
                 if (companion != 0) RemoveRegressionActor(companion, companionGlobal);
                 RemoveRegressionActor(defender, defenderGlobal);
             }
+            yield return new Until("moving attack fixture actors are removed and their starts are free", () =>
+                RegressionIdentityRemoved(attacker, attackerGlobal) && RegressionIdentityRemoved(defender, defenderGlobal) &&
+                (companion == 0 || RegressionIdentityRemoved(companion, companionGlobal)) &&
+                UnitIdAtRegressionTile(start) == 0 && UnitIdAtRegressionTile(target) == 0);
         }
 
         private static IEnumerable<Wait> RegressionElevatedAttackTarget(Step step)
@@ -133,8 +254,11 @@ namespace UiAcceptance
                     () => IsOnWall(attacker) && PathfindingShiftOrders.Tile(attacker).Y > start.Y,
                     "elevated", viaClick)) yield return wait;
                 if (companion != 0)
-                    Runner.Require(ReadRegressionOrder(companion, companionGlobal) == excludedOrder,
-                        "the elevated-target AttackUnit changed the excluded ground Maceman's order or position");
+                {
+                    var after = ReadRegressionOrder(companion, companionGlobal);
+                    Runner.Require(after == excludedOrder,
+                        $"the elevated-target AttackUnit changed the excluded ground Maceman from {excludedOrder} to {after}");
+                }
             }
             finally
             {
@@ -152,6 +276,7 @@ namespace UiAcceptance
             var expected = ObserveAttackTarget(defender, defenderGlobal);
             Runner.Require(targetState(expected), $"{kind} defender does not meet the attack control prerequisites: {expected}");
             bool started = false, issued = false, reachedAndDamaged = false;
+            int redispatches = 0;
             long outcome = 0;
             uint healthBeforeContact = 0;
             AttackTargetObservation atDispatch = default;
@@ -159,6 +284,13 @@ namespace UiAcceptance
             {
                 if (args.TribeId != tribe || args.AICommand != TribeAICommand.AttackUnit ||
                     args.TargetValue1 != defender || unchecked((uint)args.TargetValue2) != defenderGlobal) return;
+                if (args.Phase == EventHookPhase.Post && args.a6 == 1 && Volatile.Read(ref issued))
+                {
+                    Interlocked.Increment(ref redispatches);
+                    AcceptLog.Info($"PATHFINDING_ATTACK_TARGET_REISSUE case={kind} result={args.ReturnValue} " +
+                        $"actor={DescribeRegressionActor(attacker)} target={ObserveAttackTarget(defender, defenderGlobal)}");
+                    return;
+                }
                 if (args.Phase == EventHookPhase.Pre && !Volatile.Read(ref started))
                 {
                     // The running attack can reissue itself as a moving target changes tile.
@@ -218,7 +350,7 @@ namespace UiAcceptance
                 {
                     if (!Volatile.Read(ref reachedAndDamaged))
                         AcceptLog.Info($"PATHFINDING_ATTACK_TARGET_PENDING case={kind} attacker={DescribeRegressionActor(attacker)} " +
-                            $"defender={defender}/{defenderGlobal} state={ObserveAttackTarget(defender, defenderGlobal)}");
+                            $"defender={defender}/{defenderGlobal} state={ObserveAttackTarget(defender, defenderGlobal)} reissues={redispatches}");
                 }
             }
         }

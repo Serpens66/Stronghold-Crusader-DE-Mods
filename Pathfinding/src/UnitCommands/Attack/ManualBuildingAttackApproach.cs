@@ -133,9 +133,8 @@ namespace Pathfinding.UnitCommands
                 return true;
 
             RouteSurfaceClass surface = ResolveMovementSurface(unit);
-            if (!IsMovementSurfaceAllowed(surface, approach)) return false;
+            if (!IsAllowedBuildingAttackApproach(unit->r_ControllableForPlayerId, surface, approach)) return false;
             var target = GameTileManagerAPI.Instance.GetTileVectorFromId(approach);
-            if (IsForbiddenMoveDestination(unit->r_ControllableForPlayerId, target.X, target.Y)) return false;
             bool plainGround = surface == RouteSurfaceClass.Any && !APIShared.Pathfinding.RouteTileRules.HasRules &&
                 pathRegionGrid[startTile] > 0 && pathRegionGrid[startTile] == pathRegionGrid[approach] &&
                 ((tileFlags[startTile] | tileFlags[approach]) & (CursorSpecialStructureTileFlagMask | CompletedMoatTileFlag)) == 0;
@@ -178,7 +177,15 @@ namespace Pathfinding.UnitCommands
                 ref command.BuildingLadderWorkRemaining, ref command.BuildingLadderSearchRefreshed);
         }
 
-        private BuildingApproachCandidate[] CaptureManualBuildingAttackApproaches(int buildingId, GameBuilding* building)
+        internal bool IsAllowedBuildingAttackApproach(int playerId, RouteSurfaceClass surface, int tile)
+        {
+            if (!IsMovementSurfaceAllowed(surface, tile)) return false;
+            if (!APIShared.Pathfinding.RouteTileRules.HasRules) return true;
+            var target = GameTileManagerAPI.Instance.GetTileVectorFromId(tile);
+            return !IsForbiddenMoveDestination(playerId, target.X, target.Y);
+        }
+
+        internal BuildingApproachCandidate[] CaptureManualBuildingAttackApproaches(int buildingId, GameBuilding* building)
         {
             int size = (int)building->r_OccupyTileGridSize;
             int type = (int)building->r_BuildingType;

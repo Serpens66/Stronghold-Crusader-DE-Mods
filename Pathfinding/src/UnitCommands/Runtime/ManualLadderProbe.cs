@@ -18,6 +18,9 @@ namespace Pathfinding.UnitCommands
         {
             internal int Remaining;
             internal Dictionary<(int Player, int Source, int Target, int Mode), (int Next, bool Portals)> Components;
+            internal bool ReusePortalFingerprint;
+            internal int PortalFingerprintPlayer;
+            internal ulong? PortalFingerprint;
         }
 
         internal sealed class WetLadderRoute
@@ -150,7 +153,71 @@ namespace Pathfinding.UnitCommands
         private static bool IncludesLadders(int mode) => mode == (int)PathConnectionQueryMode.IncludeAll ||
             mode == (int)PathConnectionQueryMode.LadderClimbOnly;
 
-        private bool TryProbeBuildingCursorLadder(int unitId, GameUnit* unit, int start, int candidate)
+        private ulong ReadLadderCursorFingerprint(GameUnit* unit, int x, int y, bool fromMovementStart,
+            bool includeWetLadder, ref WetLadderCursorSearch search)
+        {
+            if (nativePathManager == IntPtr.Zero || *(int*)nativePathManager <= 1 ||
+                !IncludesLadders(unchecked((short)unit->r_PathConnectionMode)) || (uint)x >= MapWidth || (uint)y >= MapWidth)
+                return 0;
+            var tiles = GameTileManagerAPI.Instance;
+            int current = unchecked((int)unit->r_CurrentPositionTileId);
+            int start = current;
+            if (fromMovementStart || includeWetLadder)
+            {
+                GetNativeMovementStart(unit, out int sx, out int sy);
+                if ((uint)sx < MapWidth && (uint)sy < MapWidth) start = tiles.GetTileId(sx, sy);
+            }
+            int target = tiles.GetTileId(x, y);
+            if (!IsValidTileId(target) ||
+                (IsValidTileId(start) && pathRegionGrid[start] == pathRegionGrid[target] &&
+                    (!includeWetLadder || IsValidTileId(current) && pathRegionGrid[current] == pathRegionGrid[target])))
+                return 0;
+            int player = unit->r_ControllableForPlayerId;
+            if (search.PortalFingerprintPlayer == player && search.PortalFingerprint.HasValue)
+                return search.PortalFingerprint.Value;
+
+            // Participant registration can change in the same game tick without a terrain refresh.
+            // Snapshot once for a synchronous cursor decision; a later decision must reread the live table.
+            Span<PathConnectionRecord> records = GamePathingManagerAPI.Instance.GetPathConnectionRecords();
+            var players = GamePlayerManagerAPI.Instance;
+            int bound = Math.Min(*(int*)nativePathManager, records.Length);
+            ulong fingerprint = 14695981039346656037UL;
+            for (int i = 1; i < bound; i++)
+            {
+                ref readonly PathConnectionRecord record = ref records[i];
+                if (!IsEnabledLadder(record)) continue;
+                fingerprint = MixLadderCursorState(fingerprint, (uint)i);
+                fingerprint = MixLadderCursorState(fingerprint, record.r_RecordGlobalId);
+                fingerprint = MixLadderCursorState(fingerprint, record.r_SubjectGlobalId);
+                fingerprint = MixLadderCursorState(fingerprint, (uint)record.r_UnitId);
+                fingerprint = MixLadderCursorState(fingerprint, (uint)record.r_RegisteredUnitCount);
+                fingerprint = MixLadderCursorState(fingerprint, (uint)record.r_OwnerOrAccessPlayerId);
+                fingerprint = MixLadderCursorState(fingerprint, record.r_OwnerOrAccessPlayerId == player ||
+                    players.IsPlayerAlliedTo(player, record.r_OwnerOrAccessPlayerId) ? 1u : 0u);
+                fingerprint = MixLadderCursorState(fingerprint, (uint)record.r_PathComponentA);
+                fingerprint = MixLadderCursorState(fingerprint, (uint)record.r_PathComponentB);
+                fingerprint = MixLadderCursorState(fingerprint, (uint)record.r_EntryTileId);
+                fingerprint = MixLadderCursorState(fingerprint, (uint)record.r_ExitTileId);
+                fingerprint = MixLadderCursorState(fingerprint, (uint)record.r_EntryTilePositionX << 16 | (ushort)record.r_EntryTilePositionY);
+                fingerprint = MixLadderCursorState(fingerprint, (uint)record.r_ExitTilePositionX << 16 | (ushort)record.r_ExitTilePositionY);
+                if (APIShared.UnitAccess.TryGetById(record.r_UnitId, out GameUnit* ladder, out _) && ladder != null &&
+                    APIShared.UnitAccess.IsReallyAlive(ladder))
+                {
+                    fingerprint = MixLadderCursorState(fingerprint, ladder->r_GlobalId);
+                    fingerprint = MixLadderCursorState(fingerprint, (uint)ladder->r_AIState);
+                }
+            }
+            if (search.ReusePortalFingerprint)
+            {
+                search.PortalFingerprint = fingerprint;
+                search.PortalFingerprintPlayer = player;
+            }
+            return fingerprint;
+        }
+
+        private static ulong MixLadderCursorState(ulong hash, uint value) => unchecked((hash ^ value) * 1099511628211UL);
+
+        private bool TryProbeBuildingCursorLadder(int unitId, GameUnit* unit, int start, int candidate, bool fromMovementStart = true)
         {
             int mode = unchecked((short)unit->r_PathConnectionMode);
             if (!settings.EnableLadderAttackPathfindingFix || nativeManualProbe ||
@@ -178,7 +245,7 @@ namespace Pathfinding.UnitCommands
                     return false;
                 bool dryPossible = !CanUseVanillaRegionRejection() ||
                     QueryGroupRegionPreservingState(unit->r_ControllableForPlayerId, source, target, mode, out _) > 0;
-                if (dryPossible && ProbeNativeCursorPath(unitId, endpoint.X, endpoint.Y)) return true;
+                if (dryPossible && ProbeNativeCursorPath(unitId, endpoint.X, endpoint.Y, fromMovementStart: fromMovementStart)) return true;
             }
 
             // The attack gate can qualify a wet prefix independently of the dry

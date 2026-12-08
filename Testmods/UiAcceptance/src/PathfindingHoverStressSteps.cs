@@ -114,12 +114,12 @@ namespace UiAcceptance
             return IsStressWall(tiles, x, y);
         }
 
-        private static bool IsStressWall(GameTileManagerAPI tiles, int x, int y)
+        private static bool IsStressWall(GameTileManagerAPI tiles, int x, int y, int wallOwner = 0)
         {
             if (!tiles.IsTileInsideMapBounds(x, y)) return false;
             int tile = tiles.GetTileId(x, y);
             return (tiles.GetTilePropertyFlag(tile) & TilePropertyFlag.IsWall) != 0 &&
-                (tiles.GetWallOwnerLayer()[tile] & 7) + 1 == enemy;
+                (tiles.GetWallOwnerLayer()[tile] & 7) + 1 == (wallOwner == 0 ? enemy : wallOwner);
         }
 
         private static void PrepareStressTroops(int count)

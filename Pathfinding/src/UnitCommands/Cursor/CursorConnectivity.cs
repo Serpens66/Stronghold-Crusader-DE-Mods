@@ -88,10 +88,36 @@ namespace Pathfinding.UnitCommands
             // The building caller selected its Assassin approach. Its native tile-pair
             // query includes climbing and reuses the native cache across footprint tiles.
             if (unit->r_UnitChimp == eChimps.CHIMP_TYPE_ARAB_ASSASIN) return false;
-            if (ProbeCursorConnectivity(scope.PlayerId, nativeStart, candidate, out RouteProbeSummary summary))
+            int routeStart = nativeStart;
+            bool melee = IsManualBuildingMelee(unit);
+            RouteSurfaceClass surface = RouteSurfaceClass.Any;
+            if (melee)
+            {
+                // Native cursor arguments still bind to Current. The attack's movement
+                // can start from Next2, so only the managed route proof uses that tile.
+                GetNativeMovementStart(unit, out int x, out int y);
+                if ((uint)x >= MapWidth || (uint)y >= MapWidth || !IsValidTileId(candidate)) return true;
+                routeStart = GameTileManagerAPI.Instance.GetTileId(x, y);
+                if (!IsValidTileId(routeStart)) return true;
+                if (routeStart == candidate)
+                {
+                    result = 1;
+                    return true;
+                }
+                surface = ResolveMovementSurface(unit);
+                if (!IsAllowedBuildingAttackApproach(scope.PlayerId, surface, candidate)) return true;
+            }
+            if (melee && (surface != RouteSurfaceClass.Any || !TraversalEnabled && routeStart != nativeStart))
+            {
+                var target = GameTileManagerAPI.Instance.GetTileVectorFromId(candidate);
+                result = ProbeNativeCursorPath(scope.UnitId, target.X, target.Y, fromMovementStart: true) ? 1 : 0;
+            }
+            else if (melee && TraversalEnabled && APIShared.Pathfinding.RouteTileRules.HasRules
+                ? Traversal.TryProbeFastCursorRoute(scope.PlayerId, routeStart, candidate, out RouteProbeSummary summary)
+                : ProbeCursorConnectivity(scope.PlayerId, routeStart, candidate, out summary))
                 result = summary.ReachedWithoutMoat ||
                     (TraversalEnabled && CanDigMoat(unit) && summary.ReachedWithMoat) ? 1 : 0;
-            if (result == 0 && TraversalEnabled && TryProbeBuildingCursorLadder(scope.UnitId, unit, nativeStart, candidate))
+            if (result == 0 && TraversalEnabled && TryProbeBuildingCursorLadder(scope.UnitId, unit, routeStart, candidate, melee))
                 result = 1;
             return true;
         }

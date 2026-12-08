@@ -60,6 +60,8 @@ namespace Pathfinding.UnitCommands
 #endif
             manualCommandContexts?.Clear(); targetCommandParents?.Clear();
             moveEventObservers?.Clear(); moveEventDepths?.Clear(); targetEventObservers?.Clear();
+            pendingQueueMove = null;
+            pendingQueueTarget = null;
             nativeCursorAnswers.Clear(); nativeCursorAnswerTick = int.MinValue;
             ResetMapStep("fast-moat-metrics", LogAndResetFastMoatMetrics);
             ResetMapStep("unit-move-frames", ClearUnitMoveFrames);

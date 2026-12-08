@@ -792,6 +792,10 @@ immutable instructions plus unmodified live own span, actual backend displacemen
 member predicates, EAX/RCX/R13/RSI identities and all continuation registers/flags.
 The native stub performs no managed transition; its Windows x64 GS:30 token and
 generation/global identity bind the reusable table to one executing command.
+Only its reject exit sets a receipt byte in that command's table entry. The
+queue reads the stamped receipt at Move Post, even if a nested move invalidated
+the placement search after this member was skipped. The native slot is still
+cleared on invalidation, so later members receive no receipt from a stale plan.
 
 The enclosing runtime is full-hash bound. There is no signature-only update
 fallback for this semantic closure. An unknown DLL inherits the enclosing runtime's
@@ -1487,23 +1491,72 @@ verify approaches that require an open gate or a friendly moat before the ladder
 
 Reference SHA-256 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`.
 Only `11E960` case 4 uses these adapters. The tribe target-order Pre event
-qualifies each applicable member and the target identity before native stores.
-The feature is active for a mixed human group with a proved Assassin route
-from another component to a stationary target on dry ground. It tests dry
-approaches first and can bind an exact friendly-moat approach for another
-member when traversal is enabled. The native builder revalidates the live
-plan, unit identity and final tile before reusing a qualified moat route.
+qualifies the target identity and applicable members before native stores.
+The stationary dry-target path tests exact approaches and can bind a
+friendly-moat approach for another member when traversal is enabled. The
+native builder revalidates the live plan, unit identity and final tile
+before reusing that route.
+
+For a moving target, the same handler covers the original command and
+Vanilla continuation with `a6 == 1`. It calls the verified `118310`
+leaf once with the live tribe-manager pointer, tribe leader, target index
+and two XY outputs. Case 4 calls the same leaf at `11EDF0` after processing
+the first set of recipients. The target is hostile and outside the attacking
+group. The leader writes in that first pass can change attack state,
+movement cursor and route length. The leaf reads the leader's current
+position and effective pace, and the hostile target's current position,
+effective pace and packed path. None of those inputs change in the first
+pass. Revalidate the full `118310..11859C` body and live bytes when porting,
+including both unwind ranges. The leaf SHA-256 on this image is
+`A97B053750F6C0823C1AF591EC43690A513CA54489C92E5536A877C75C6EF2D6`.
+
+The supplemental contact uses the predicted tile and preserves the exact
+native target identity. It shares at most eight native climb probes across
+the order. A recipient on the predicted target's ordinary ground component
+can use a supplemental contact from a shared ground proof when the leader
+is in another component. The proof checks a directed line with shared
+suffixes and uses a bounded reverse field when the line ends at an
+obstacle. The limits are 16,384 direct edges and 8,192 field expansions
+per command, including contact rotations. If the shared proof produces no
+ordinary witness, one isolated dry native probe can verify a contact for
+one ordinary recipient on the predicted target's component. Each extra
+ordinary recipient gets a distinct score-1 contact only if the live native
+placement is empty. A native movement-only placement keeps its original
+continuation. The engine owns path construction, target publication and
+continuation. Native ranged publication retains its own path and target
+rules. An ordinary companion is excluded before its old order is touched
+only when the dry native region query rejects access, every potential
+native contact lies inside that target region, and the companion has no
+applicable additional friendly moat traversal. Every active-adapter
+decision verifies the target arguments that reached the actual native
+frame after Extender Pre subscribers have run.
+
+After the Assassin has crossed, the mixed tribe's native leader can still
+be in the original component. The same native reissue can supply an
+ordinary ground contact for the Assassin already on the target's side
+when the leader is proven excluded. This applies to the predicted tile
+while the defender moves and its current tile after it settles. The
+contact uses ordinary movement mode, with no second climb authorization.
+When the Assassin is already the native leader on the target's side, the
+reissue keeps Vanilla's positive assignments and applies only proven
+ordinary exclusions. A predicted target still on a wall uses the same
+exact crest contact rules as a stationary target there. A prediction on
+ordinary ground uses the ground rules. An unknown contact component
+leaves the affected recipient to Vanilla.
 
 | Displaced span | Command frame | Decided continuation |
 |---|---|---|
 | `11EBE6..11EBF5` | EDX is the active unit ID | Excluded member goes to `11ED82` before the two-word reset at `11EC00`. The BugfixesAndQoL healer classifier starts at `11EBF5` |
-| `11EF87..11EFBB` | R10D is the same member's ID, R15 points to the native candidate score | An exact attack tile goes through the native tile-to-X/Y calculation and the score-1 fallthrough at `11EFBB`. Exclusions go to `11F11D` |
+| `11EF87..11EFBB` | R10D is the same member's ID, R15 points to the native candidate score | An exact attack tile goes through the native tile-to-X/Y calculation and the score-1 fallthrough at `11EFBB`. Moving supplements preserve R15 at `[rsp+0x78]` and mark `[rsp+0x44]`. Exclusions go to `11F11D` |
 | `11F052..11F060` | `[RSP+0x48]` is the current member's ID | An exact Assassin climb supplies the successful result of the all-Assassin check, and the original branch writes `manager+0x88` |
+| `11F11D..11F12B` | The high dword of the nonnegative tribe offset at `[rsp+0x40]` is the marker | Restore the saved iterator after a moving supplement and clear the marker before the original tribe lookup and loop test. Fixes can suppress the preceding native increment at `11F0E5` |
 
-Re-audit the 11E960 case-4 eligibility and type maps, full spans and incoming
-branches, 118310's target position, `DBC60`'s score-1 height and radius, and the
-mode and start contract in `196280`. Verify single and mixed real clicks and
-synchronized commands while watching the blocked member's original order.
+Re-audit the case-4 eligibility and type maps, full spans and incoming
+branches, `DBC60`'s score-1 height and radius, and the mode and start
+contract in `196280`. Verify single and mixed real clicks, synchronized
+commands and native reissues with movement across regions. Check the
+blocked member's original order and damage attributable to the selected
+Assassin against the exact targeted unit.
 
 #### Exact manual wall attack and composite movement
 
@@ -1522,6 +1575,14 @@ siege, and command 37 branches retain their own selection. The matching
 unit and its exact approach carry the friendly-moat plan into the existing
 path builder. Maintain the live byte checks and both native continuations
 when porting these adapters.
+
+The Shift queue reconciles exact wall recipients using final Pre and real
+Post. Native `120832` publishes command 23 on its ranged branch. The melee
+branches at `120A14` and `120AE5` clear the command. These branches publish
+state 101 (`12083F`, `120A59`, `120B30`) and their target wall tile (`120854`,
+`120A75`, `120B96`). The queue requires fresh exact target payload for an
+already queued member. An unchanged payload or a candidate on a neighboring
+wall leaves that member's outcome unobserved. No extra hook is needed.
 
 #### Limits observed before the combined route changes (2026-12-07)
 
@@ -1548,8 +1609,8 @@ when porting these adapters.
   tribe or path-manager state. The variant reached and damaged moving targets
   with a mixed selection. It took about 993 ms for the 2,501-member split
   cohort at the first synchronous dispatch, compared with about 4 ms and no
-  Assassin contact on the baseline. The adopted mixed-Assassin fallback
-  still applies to stationary dry ground only. `DBC60` adds the native
+  Assassin contact on the baseline. At that checkpoint, the adopted
+  mixed-Assassin fallback applied to stationary dry ground only. `DBC60` adds the native
   building-type height offset for its elevated contact tiles. F009-2's single Maceman attack on a
   hostile unit on the far wall had an Attack cursor and no verified damage or
   arrival. The fixture still contained an interfering hostile unit, and that

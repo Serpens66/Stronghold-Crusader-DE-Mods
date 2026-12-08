@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using APIShared;
 using HarmonyLib;
 using R3;
 using SHCDESE.API;
@@ -140,6 +141,7 @@ namespace UiAcceptance
         private static readonly FieldInfo MouseOffWorld = AccessTools.Field(typeof(MainControls), "offWorld");
         private static (int X, int Y)? mapHover;
         private static int mapHoverUnit;
+        private static bool mapHoverUnitPicked;
         private static readonly FieldInfo MapTroopVisuals = AccessTools.Field(typeof(GameMap), "chimps");
         private static int? previousMapBuildingDepth;
 
@@ -172,10 +174,15 @@ namespace UiAcceptance
         internal static IEnumerable<Wait> ClickTile(int x, int y, bool rightButton = false, bool shift = false)
         {
             EnsureMapInput();
-            var director = EditorDirector.instance;
-            bool previousShift = director != null && director.shiftPressed;
-            clickX = x; clickY = y; rightClick = rightButton; shiftClick = shift;
-            clickState = 1;
+            EditorDirector director;
+            bool previousShift;
+            lock (HuntSteps.Engine())
+            {
+                director = EditorDirector.instance;
+                previousShift = director != null && director.shiftPressed;
+                clickX = x; clickY = y; rightClick = rightButton; shiftClick = shift;
+                clickState = 1;
+            }
             try
             {
                 // At high speed the engine can read down and up between rendered frames.
@@ -184,10 +191,15 @@ namespace UiAcceptance
             }
             finally
             {
-                clickX = clickY = -1;
-                clickState = 0;
-                shiftClick = false;
-                if (shift && director != null) director.shiftPressed = previousShift;
+                // Reading the release precedes preDLLCallActions' postfix and DLL_RunTick.
+                // Leave Shift armed until that entire engine pass has consumed the release.
+                lock (HuntSteps.Engine())
+                {
+                    clickX = clickY = -1;
+                    clickState = 0;
+                    shiftClick = false;
+                    if (shift && director != null) director.shiftPressed = previousShift;
+                }
             }
             yield return new Delay(200);
         }
@@ -220,8 +232,9 @@ namespace UiAcceptance
             }
         }
 
-        private static void PickMapHoverUnit(EditorDirector __instance, ref int[] ___underCursorChimpList)
+        private static unsafe void PickMapHoverUnit(EditorDirector __instance, ref int[] ___underCursorChimpList)
         {
+            mapHoverUnitPicked = false;
             if (mapHoverUnit == 0) return;
             var camera = UnityEngine.Camera.main;
             if (GameMap.instance == null || camera == null ||
@@ -243,7 +256,11 @@ namespace UiAcceptance
                 return;
             }
             if (picked == null || picked.Length == 0 || picked[0] != mapHoverUnit) return;
+            if (!UnitAccess.TryGetById(mapHoverUnit, out var unit, out _) || unit == null ||
+                !UnitAccess.IsReallyAlive(unit)) return;
             // These are the real managed picker outputs consumed by TroopSelection and DLL_RunTick respectively.
+            mapHoverUnitPicked = true;
+            mapHover = (unit->r_CurrentTilePositionX, unit->r_CurrentTilePositionY);
             ___underCursorChimpList = picked;
             __instance.lastTroopOverDepth = depth;
             if (mapHover is { } tile && MainControls.instance != null)
@@ -286,12 +303,12 @@ namespace UiAcceptance
             if (clickX < 0) return;
             if (shiftClick) __instance.shiftPressed = true;
             ___overNoesisUI = false;
-            mouseOverX = clickX; mouseOverY = clickY;
+            (mouseOverX, mouseOverY) = mapHoverUnitPicked && mapHover is { } unitTile ? unitTile : (clickX, clickY);
         }
 
         private static void AfterMouseState(ref int __result, ref bool rightDown, ref bool rightUp)
         {
-            if (clickX < 0 || clickState == 0)
+            if (clickX < 0 || clickState == 0 || (mapHoverUnit != 0 && !mapHoverUnitPicked))
             {
                 if (mapHover.HasValue)
                 {

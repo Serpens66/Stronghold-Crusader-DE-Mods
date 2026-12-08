@@ -30,12 +30,10 @@ namespace Pathfinding.Engine
         internal bool TryProbeBuildingApproachCursorRoute(
             AttackCursorPairScope scope,
             bool canDig,
-            out bool normalReachable,
-            out bool friendlyMoatSeparated,
+            RouteSurfaceClass surface,
+            ref BuildingApproachCandidate[] approaches,
             out RouteProbeSummary summary)
         {
-            normalReachable = false;
-            friendlyMoatSeparated = false;
             summary = default;
             if (scope == null || scope.BuildingId <= 0 ||
                 !APIShared.BuildingAccess.TryGetById(
@@ -49,97 +47,54 @@ namespace Pathfinding.Engine
                 return false;
             }
 
-            if (!Shared.GameBuildingFootprint.TryGetBounds(building, out Shared.GameBuildingFootprintBounds bounds))
-                return false;
-            int minX = Math.Max(0, bounds.MinX - 1);
-            int minY = Math.Max(0, bounds.MinY - 1);
-            int maxX = Math.Min(MapWidth - 1, bounds.MaxX + 1);
-            int maxY = Math.Min(MapWidth - 1, bounds.MaxY + 1);
-
             RouteProbeSummary observed = new RouteProbeSummary(scope.PlayerId);
-            bool reachableWithMoat = false;
-            bool candidateObserved = false;
             long run = SimulationRunScope.Current;
-            bool useBuildingSearch = run != 0 && buildingPreviewLeftState != null && buildingPreviewRightUp != null;
+            bool useBuildingSearch = surface == RouteSurfaceClass.Any && run != 0 &&
+                buildingPreviewLeftState != null && buildingPreviewRightUp != null;
             if (useBuildingSearch) buildingPreviewCandidates.Clear();
-            GamePlayerManagerAPI playerApi = GamePlayerManagerAPI.Instance;
-            IntPtr tileManager = GameTileManagerAPI.Instance.GetTileManager();
-            if (tileManager == IntPtr.Zero || !playerApi.IsPlayerIdValid(scope.PlayerId))
+            var tiles = GameTileManagerAPI.Instance;
+            if (tiles.GetTileManager() == IntPtr.Zero || !GamePlayerManagerAPI.Instance.IsPlayerIdValid(scope.PlayerId))
                 return false;
 
-            for (int y = minY; y <= maxY; y++)
+            approaches ??= runtime.CaptureManualBuildingAttackApproaches(scope.BuildingId, building);
+            bool ordinary = surface == RouteSurfaceClass.Any && !APIShared.Pathfinding.RouteTileRules.HasRules;
+            foreach (BuildingApproachCandidate approach in approaches)
             {
-                for (int x = minX; x <= maxX; x++)
+                int tileId = approach.ApproachTileId;
+                bool alreadyThere = scope.StartTileId == tileId;
+                if (!alreadyThere && !runtime.IsAllowedBuildingAttackApproach(scope.PlayerId, surface, tileId)) continue;
+                if (alreadyThere || ordinary && IsSamePositiveGroundRegion(scope.StartTileId, tileId))
                 {
-                    int tileId = GameTileManagerAPI.Instance.GetTileId(x, y);
-                    if (!IsValidTileId(tileId) ||
-                        GameTileManagerAPI.Instance.GetTileBuildingId(tileId) == scope.BuildingId)
-                    {
-                        continue;
-                    }
-                    bool adjacentToFootprint = false;
-                    for (int dy = -1; dy <= 1 && !adjacentToFootprint; dy++)
-                    {
-                        for (int dx = -1; dx <= 1; dx++)
-                        {
-                            if ((dx == 0 && dy == 0) || x + dx < 0 || x + dx >= MapWidth ||
-                                y + dy < 0 || y + dy >= MapWidth)
-                                continue;
-                            int adjacentTile = GameTileManagerAPI.Instance.GetTileId(x + dx, y + dy);
-                            if (IsValidTileId(adjacentTile) &&
-                                GameTileManagerAPI.Instance.GetTileBuildingId(adjacentTile) == scope.BuildingId)
-                            {
-                                adjacentToFootprint = true;
-                                break;
-                            }
-                        }
-                    }
-                    int cell = y * MapWidth + x;
-                    if (!adjacentToFootprint || runtime.movementTargetAvailability[cell] == 0 ||
-                        (runtime.tileFlags[tileId] & OrdinaryWalkableTileFlag) == 0 ||
-                        (runtime.tileFlags[tileId] & CursorSpecialStructureTileFlagMask) != 0)
-                        continue;
-                    candidateObserved = true;
-                    if (useBuildingSearch)
-                    {
-                        if (IsSamePositiveGroundRegion(scope.StartTileId, tileId))
-                        {
-                            summary = new RouteProbeSummary(scope.PlayerId) {
-                                StartRegion = runtime.pathRegionGrid[scope.StartTileId],
-                                TargetRegion = runtime.pathRegionGrid[tileId],
-                                RouteFound = true, ReachedWithoutMoat = true, AttackProbeEvaluated = true
-                            };
-                            normalReachable = true;
-                            return true;
-                        }
-                        buildingPreviewCandidates.Add(cell);
-                        continue;
-                    }
-                    if (!runtime.ProbeCursorConnectivity(scope.PlayerId, scope.StartTileId, tileId,
-                        out RouteProbeSummary candidate)) continue;
-                    bool withoutMoat = candidate.ReachedWithoutMoat;
-                    bool withMoat = candidate.ReachedWithMoat;
-                    observed.MergeObservations(candidate);
-                    normalReachable |= withoutMoat;
-                    reachableWithMoat |= withMoat;
+                    summary = new RouteProbeSummary(scope.PlayerId) {
+                        StartRegion = runtime.pathRegionGrid[scope.StartTileId], TargetRegion = runtime.pathRegionGrid[tileId],
+                        RouteFound = true, ReachedWithoutMoat = true, AttackProbeEvaluated = true
+                    };
+                    return true;
                 }
+                if (useBuildingSearch)
+                {
+                    var target = tiles.GetTileVectorFromId(tileId);
+                    buildingPreviewCandidates.Add(target.Y * MapWidth + target.X);
+                    continue;
+                }
+                if (!TryProbeFastCursorRoute(scope.PlayerId, scope.StartTileId, tileId, surface,
+                    out RouteProbeSummary candidate, allowWetWitness: canDig)) continue;
+                if (candidate.ReachedWithoutMoat || canDig && candidate.ReachedWithMoat)
+                {
+                    summary = candidate;
+                    return true;
+                }
+                observed.MergeObservations(candidate);
             }
 
-            if (useBuildingSearch && candidateObserved)
+            if (useBuildingSearch && buildingPreviewCandidates.Count > 0)
             {
                 summary = ProbeBuildingPreview(scope, run, canDig);
-                normalReachable = summary.ReachedWithoutMoat;
-                friendlyMoatSeparated = summary.ReachedWithMoat;
-                return true;
+                return summary.ReachedWithoutMoat || canDig && summary.ReachedWithMoat;
             }
 
-            friendlyMoatSeparated = reachableWithMoat && !normalReachable &&
-                observed.FriendlyMoatTiles > 0;
-            observed.ReachedWithoutMoat = normalReachable;
-            observed.ReachedWithMoat = reachableWithMoat;
-            observed.RouteFound = normalReachable || reachableWithMoat;
             summary = observed;
-            return candidateObserved;
+            return false;
         }
     }
 }

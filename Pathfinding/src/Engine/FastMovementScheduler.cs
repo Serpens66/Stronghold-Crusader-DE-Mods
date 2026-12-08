@@ -289,13 +289,15 @@ namespace Pathfinding.Engine
             return fastCommands.Save();
         }
 
-        private List<FastUnitIdentity> CaptureFastMembers(int tribeId, bool groundAttackOnly = false)
+        private List<FastUnitIdentity> CaptureFastMembers(int tribeId, bool groundAttackOnly = false,
+            TribeIssueOrderWithTargetEventArgs attack = null)
         {
             var result = new List<FastUnitIdentity>();
             if (!runtime.TryCaptureOrderedActiveGroupUnits(runtime.nativeTribeManager, tribeId, out int[] ids)) return result;
             foreach (int id in ids)
                 if (APIShared.UnitAccess.TryGetById(id, out GameUnit* unit, out _) && unit != null && unit->r_GlobalId != 0 &&
-                    (!groundAttackOnly || NativeGroundAttackAdmission.CanReceive(in *unit)))
+                    (!groundAttackOnly || NativeGroundAttackAdmission.CanReceive(in *unit)) &&
+                    (attack == null || !runtime.HasProvedAttackUnitExclusion(attack, id, unit->r_GlobalId)))
                     result.Add(new FastUnitIdentity(id, unit->r_GlobalId));
             result.Sort(); return result;
         }
@@ -387,7 +389,8 @@ namespace Pathfinding.Engine
             if (!fastSchedulerInitialized || fastDispatching || fastPlayerActionDepth == 0 || args.Phase != EventHookPhase.Pre) return;
             try
             {
-                var members = CaptureFastMembers(args.TribeId, args.AICommand == TribeAICommand.AttackTilePosition);
+                var members = CaptureFastMembers(args.TribeId, args.AICommand == TribeAICommand.AttackTilePosition,
+                    args.AICommand == TribeAICommand.AttackUnit ? args : null);
                 fastCommands.Supersede(members);
                 foreach (var member in members) fastUnitDistributions.Remove(member);
             }

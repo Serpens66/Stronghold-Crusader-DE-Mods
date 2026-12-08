@@ -63,7 +63,15 @@ namespace Shared { internal static class MissionEvents { internal static bool Cl
  public static class DebugLogHelper { public static bool DiagnosticsEnabled => true;  public static void LogErrorLimited(object l,string p,string m){} } }
 namespace Pathfinding { static class PathfindingPlugin {internal const string PluginGuid="Pathfinding_Serp";} }
 namespace Pathfinding.UnitCommands {
- static class UnitCommandPathAPI { public static bool FormationDispatchActive; }
+ static class UnitCommandPathAPI {
+  public static bool FormationDispatchActive;
+  internal static MoveRuntime Runtime=new();
+  internal sealed class MoveRuntime {
+   private TribeIssueOrderMoveHereEventArgs pending;
+   internal void StageQueueMove(TribeIssueOrderMoveHereEventArgs args)=>pending=args;
+   internal TribeIssueOrderMoveHereEventArgs ConsumeQueueMove(){var args=pending;pending=null;return args;}
+  }
+ }
  static class FormationMoveSupport { public static string Source; }
  static class SimulationAgreement {
   public static int Faults;
@@ -109,6 +117,8 @@ namespace Pathfinding.UnitCommands {
       MoveType=(TribeMoveType)(mp?0x41:1)};
     f.OnMoveOrderCore(a);
     Check(!a.SkipOriginalFunction && (int)a.MoveType==1,"Patrol first order was consumed or marked");
+    Check(f.queued[7]==3,"only native patrol completion replaces predecessor work");
+    f.OnMoveOrderCore(new(){Phase=SHCDESE.EventAPI.EventHookPhase.Post,ReturnValue=1});
     Check(!f.queued.ContainsKey(7)&&f.queued[8]==2&&f.expectedMoveChores.Count==0&&f.expectedMoveEvents.Count==0,"Stale queue/dedup state survived or another tribe was cleared");
     f.originalSharedAppend=(m,t,x,y,i,mode)=>{f.AppendCalls++;f.Appended=((int)m,t,x,y,i,mode);};
     for(int i=1;i<=3;i++)f.AppendMovementWaypointCore((IntPtr)123,7,(ushort)(10+i),(ushort)(20+i),i,(short)TribePatrolMode.PatrolInfinite);
@@ -120,6 +130,11 @@ namespace Pathfinding.UnitCommands {
     f.Shift=false;
     var immediate=new SHCDESE.EventAPI.Tribes.TribeIssueOrderMoveHereEventArgs{MoveType=(TribeMoveType)1};
     f.OnMoveOrderCore(immediate);
+    Check(f.queued[7]==2,"mutable Move Pre leaves predecessor work intact");
+    f.OnMoveOrderCore(new(){Phase=SHCDESE.EventAPI.EventHookPhase.Post,ReturnValue=0});
+    Check(f.queued[7]==2,"rejected Move leaves predecessor work intact");
+    f.OnMoveOrderCore(immediate);
+    f.OnMoveOrderCore(new(){Phase=SHCDESE.EventAPI.EventHookPhase.Post,ReturnValue=1});
     Check(!immediate.SkipOriginalFunction&&f.ImmediateMoveCancellations==1&&!f.queued.ContainsKey(7)&&f.queued[8]==2,
       "ordinary SP and unmarked MP moves use the admission-aware queue cancellation once");
    }
@@ -221,17 +236,20 @@ unsafe partial class QueueFixture
             var ordinary = new TribeIssueOrderMoveHereEventArgs();
             Check(!fixture.DefersMoveOrder(ordinary), "A later Shift press cannot change the ordinary native move");
             fixture.OnMoveOrderCore(ordinary);
+            fixture.OnMoveOrderCore(new(){Phase=SHCDESE.EventAPI.EventHookPhase.Post,ReturnValue=1});
             Check(!ordinary.SkipOriginalFunction && fixture.queued.Count == 0, "Ordinary native move still supersedes the queue");
 
             first = new TribeIssueOrderMoveHereEventArgs { IsPatrolPath = (short)TribePatrolMode.PatrolOnce, IsNewOrder = false };
             Check(!fixture.DefersMoveOrder(first), "A native continuation must not insert a new waypoint");
             fixture.OnMoveOrderCore(first);
+            fixture.OnMoveOrderCore(new(){Phase=SHCDESE.EventAPI.EventHookPhase.Post,ReturnValue=1});
             Check(!first.SkipOriginalFunction && fixture.queued.Count == 0, "A native continuation still executes normally");
 
             FormationMoveSupport.Source = null;
             ordinary = new TribeIssueOrderMoveHereEventArgs();
             Check(fixture.DefersMoveOrder(ordinary) == shift, "A direct API order still uses its live Shift input");
             fixture.OnMoveOrderCore(ordinary);
+            if(!shift)fixture.OnMoveOrderCore(new(){Phase=SHCDESE.EventAPI.EventHookPhase.Post,ReturnValue=1});
             Check(ordinary.SkipOriginalFunction == shift && fixture.queued.GetValueOrDefault(7) == (shift ? 1 : 0),
                 "The direct API insertion must agree with admission");
         }

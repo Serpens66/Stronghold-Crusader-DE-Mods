@@ -8,6 +8,7 @@
     {"id":"no-random-events","do":"RandomEvents","args":["off"],"stopOnFail":true},
     {"id":"pathfinding-enable","do":"SetModSetting","args":["Pathfinding.PathfindingPlugin::processRoot.Settings","EnableMod","true"],"stopOnFail":true},
     {"id":"manual-commands","do":"SetModSetting","args":["Pathfinding.PathfindingPlugin::processRoot.Settings","EnableImprovedManualUnitCommands","true"],"stopOnFail":true},
+    {"id":"shift-enabled","do":"SetModSetting","args":["Pathfinding.PathfindingPlugin::processRoot.Settings","EnableExtendedShiftCommandQueue","true"],"stopOnFail":true},
     {"id":"moat-crossing","do":"SetModSetting","args":["Pathfinding.PathfindingPlugin::processRoot.Settings","EnableFriendlyMoatTraversal","true"],"stopOnFail":true},
     {"id":"ladder-attack-fix","do":"SetModSetting","args":["Pathfinding.PathfindingPlugin::processRoot.Settings","EnableLadderAttackPathfindingFix","true"],"stopOnFail":true},
     {"id":"assassin-pathfinding","do":"SetModSetting","args":["Pathfinding.PathfindingPlugin::processRoot.Settings","EnableImprovedAssassinPathfinding","true"],"stopOnFail":true},
@@ -31,6 +32,7 @@
     {"id":"click-hovel-attack","do":"PathfindingRegression.LadderBuildingAttack","args":["click"],"timeoutMs":39000},
     {"id":"click-hovel-maceman-leads","do":"PathfindingRegression.LadderBuildingAttack","args":["click","capable-first"],"timeoutMs":32000},
     {"id":"click-hovel-rider-leads","do":"PathfindingRegression.LadderBuildingAttack","args":["click","companion-first"],"timeoutMs":32000},
+    {"id":"excluded-rider-keeps-shift-queue","do":"PathfindingRegression.LadderBuildingAttack","args":["click","capable-first","retain-rider-queue"],"timeoutMs":42000},
     {"id":"back","do":"QuitToMenu","timeoutMs":30000,"stopOnFail":true},
     {"id":"restore-random-events","do":"RandomEvents","args":["on"]}
   ]

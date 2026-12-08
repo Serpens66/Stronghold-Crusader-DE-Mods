@@ -129,7 +129,8 @@ namespace UiAcceptance
             finally { range.SetValue(previous); }
         }
 
-        private static (int X, int Y) FindLadderBarrierSite((int X, int Y) approach, bool moat)
+        private static (int X, int Y) FindLadderBarrierSite((int X, int Y) approach, bool moat,
+            int minimumFriendlyKeepDistance = 0)
         {
             var tiles = GameTileManagerAPI.Instance;
             int elevation = tiles.GetTileHeight(tiles.GetTileId(approach.X, approach.Y));
@@ -142,7 +143,7 @@ namespace UiAcceptance
             int range = buildings.KeepProximityOverride.GetValue();
             if (range <= 0) range = buildings.GetKeepProximityRange(tiles.GetCurrentMapSize());
             int radius = moat ? 6 : 12;
-            for (int distance = radius + 10; distance <= 52; distance++)
+            for (int distance = radius + 10; distance <= 52 + minimumFriendlyKeepDistance; distance++)
             foreach (var direction in new[] { (X: -1, Y: 0), (X: 0, Y: -1), (X: 0, Y: 1), (X: 1, Y: 0) })
             foreach (int side in new[] { 0, -6, 6, -12, 12 })
             {
@@ -150,6 +151,8 @@ namespace UiAcceptance
                     Y: approach.Y + distance * direction.Y + side * direction.X);
                 if (!moat && direction.X > 0) continue;
                 if (moat && Math.Max(Math.Abs(site.X - keep.X), Math.Abs(site.Y - keep.Y)) + radius > range) continue;
+                if (Math.Max(Math.Abs(site.X - keep.X), Math.Abs(site.Y - keep.Y)) < minimumFriendlyKeepDistance)
+                    continue;
                 if (Math.Max(Math.Abs(site.X - lord.X), Math.Abs(site.Y - lord.Y)) <= radius + 17 ||
                     Math.Max(Math.Abs(site.X - hostileKeep.X), Math.Abs(site.Y - hostileKeep.Y)) <= radius + 17 ||
                     !IsFreeGround(site.X, site.Y) || RegressionRegion(site) != component) continue;

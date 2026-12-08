@@ -20,6 +20,7 @@ var names=new HashSet<string> {"nativeManualProbe","manualCommandContexts","Manu
     "nativeProbeBatchDepth","nativeProbeBatchSnapshot","BeginNativeProbeBatch","EndNativeProbeBatch",
     "PrepareNativeManualGroup","IsNativeManualGroupFlood","CaptureTargetCommandContext",
     "moveEventObservers","moveEventDepths","targetCommandParents","targetEventObservers",
+    "pendingQueueMove","StageQueueMove","ConsumeQueueMove","pendingQueueTarget","StageQueueTarget","queueTargetAppliedEvent",
     "MoveDispatchCheckpoint","TargetDispatchCheckpoint","CaptureMoveDispatch","CaptureTargetDispatch","CompleteMoveDispatch","CompleteTargetDispatch",
     "WetWallAttackScope","wetWallAttack","IsWallAttackCommand","BeginWetWallAttack","EndWetWallAttack",
     "DispatchMoveEvent","DispatchTargetEvent","InvalidateFastMoatData","InvalidateFastMoatTile","InvalidateFastMoatDirections","LogAndResetFastMoatMetrics"};

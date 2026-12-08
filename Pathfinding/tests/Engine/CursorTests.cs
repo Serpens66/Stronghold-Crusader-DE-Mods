@@ -125,6 +125,23 @@ namespace EngineHarness
                 unitChoice.Any(i => i.IsJccShortOrNear && i.NearBranchTarget == library + 0x11EFE1) &&
                 unitChoice.Count(i => i.Mnemonic == Mnemonic.Sub && i.Op0Register == Register.EBP) == 2,
                 "exact UnitAttack replacement and native path share coordinate conversion, with native score preserved when unclaimed");
+            Check(unitChoice.Any(i => i.Mnemonic == Mnemonic.Mov && i.Op0Register == Register.R8 &&
+                    i.Op1Register == Register.R15) &&
+                unitChoice.Any(i => i.Mnemonic == Mnemonic.Mov && i.Op0Register == Register.R9D &&
+                    i.Op1Register == Register.R14D) &&
+                unitChoice.Any(i => i.Mnemonic == Mnemonic.Mov && i.Op0Register == Register.EAX &&
+                    i.MemoryBase == Register.RSP && i.MemoryDisplacement64 == 0x1C0) &&
+                unitChoice.Any(i => i.Mnemonic == Mnemonic.Mov && i.MemoryBase == Register.RSP &&
+                    i.MemoryDisplacement64 == 0x148 && i.Op1Register == Register.R15),
+                "moving UnitAttack evaluates the live candidate and saves the cursor when supplementing");
+            Instruction[] unitNext = DecodeCommands(0x11F11D, "488B442440420FBF44205C443BC8",
+                (asm, original) => EmitManualUnitAttackNextMember(asm, original));
+            Check(unitNext.Any(i => i.Mnemonic == Mnemonic.Cmp && i.MemoryBase == Register.RSP &&
+                    i.MemoryDisplacement64 == 0x44) &&
+                unitNext.Any(i => i.Mnemonic == Mnemonic.Mov && i.Op0Register == Register.R15 &&
+                    i.MemoryBase == Register.RSP && i.MemoryDisplacement64 == 0x78) &&
+                unitNext.Last().Mnemonic == Mnemonic.Cmp && unitNext.Last().Op0Register == Register.R9D,
+                "after either native iterator behavior only the moving supplement restores the cursor before the original loop test");
             Instruction[] unitMode = DecodeCommands(0x11F052, "E8C987FFFF85C0B8010000007408",
                 (asm, original) => EmitManualUnitAttackMode(asm, original, callback));
             Check(unitMode.Any(i => i.Code == Code.Call_rel32_64 && i.NearBranchTarget == library + 0x117820) &&
@@ -815,6 +832,15 @@ namespace EngineHarness
                 buildingCursorLadderProbe = (id, start, end) => id == 1 && start == 1010 && end == 1017;
                 Check(CallBuildingCursorWithRegions(IntPtr.Zero,1,1)==1 && nativePairs==2,
                     "a ladder can qualify the exact native building approach when the fast field has no route");
+                GameUnit actorBefore = *first;
+                first->r_UnitChimp = eChimps.CHIMP_TYPE_MACEMAN;
+                first->r_NextTilePositionX2 = 12;
+                first->r_NextTilePositionY2 = 10;
+                first->r_MovementSubstep = 7;
+                buildingCursorLadderProbe = (id, start, end) => id == 1 && start == 1012 && end == 1017;
+                Check(CallBuildingCursorWithRegions(IntPtr.Zero,1,1)==1 && nativePairs==2,
+                    "the native cursor remains bound to Current while its exact approach starts at Next2");
+                *first = actorBefore;
             }
             finally
             {
@@ -863,6 +889,44 @@ namespace EngineHarness
             activeBuildingCursorConnectivity = null;
             originalBuildingCursorReachability = cursorOriginal;
             GameBuildingManagerAPI.Instance.Building=null;
+
+            int* rows = GameTileManagerAPI.Instance.Rows;
+            int oldRow = rows[11 * 3];
+            rows[11 * 3] = 2000;
+            byte* image = nativeHeightLayer - NativeHeightLayerRva;
+            ((int*)(image + 0x2E8FD8))[1] = 2;
+            int* ring = (int*)(image + BuildingAttackRingTableRvas[1]);
+            ring[0] = -1; ring[1] = 1; // Diagonal to the footprint.
+            ring[2] = 0; ring[3] = 1;  // Cardinal, but initially too high.
+            int* neighbours = (int*)(image + 0x3123B0);
+            neighbours[0] = 1; neighbours[3] = -1; neighbours[4] = -1; neighbours[7] = 1;
+            building = new GameBuilding { r_GlobalId = 42, r_PlayerIdOwner = 2, r_OccupyTileGridSize = 1,
+                r_TilePositionXBegin = 17, r_TilePositionYBegin = 10, r_TileIdBegin = 1017 };
+            GameBuildingManagerAPI.Instance.Building = &building;
+            ushort* oldBuildingLayer = GameTileManagerAPI.Instance.Buildings;
+            GameTileManagerAPI.Instance.Buildings = nativeBuildingLayer;
+            GameTileManagerAPI.Instance.Buildings[1017] = 1;
+            tileFlags[2016] = tileFlags[2017] = OrdinaryWalkableTileFlag;
+            movementTargetAvailability[11 * 800 + 16] = movementTargetAvailability[11 * 800 + 17] = 1;
+            pathRegionGrid[2016] = pathRegionGrid[2017] = pathRegionGrid[1010];
+            nativeHeightLayer[2017] = 16;
+            var buildingScope = new AttackCursorPairScope(mapEpoch, 1, 1, 10, 10, 1010, 17, 10, 1017,
+                CursorPairFallbackKind.BuildingApproach, 1, 42, 2, building.r_BuildingType, 1017);
+            BuildingApproachCandidate[] approaches = null;
+            Check(!TryProbeBuildingApproachCursorRoute(buildingScope, true, RouteSurfaceClass.Any, ref approaches, out _) &&
+                approaches.Length == 0, "the group cursor cannot use a diagonal or a height-rejected building approach");
+            nativeHeightLayer[2017] = 0;
+            approaches = null;
+            Check(TryProbeBuildingApproachCursorRoute(buildingScope, true, RouteSurfaceClass.Any, ref approaches, out var legalApproach) &&
+                legalApproach.ReachedWithoutMoat && approaches.Length == 1 && approaches[0].ApproachTileId == 2017 &&
+                approaches[0].FootprintTileId == 1017, "the group cursor uses the exact legal command pair in the same fixture");
+            GameBuildingManagerAPI.Instance.Building = null;
+            GameTileManagerAPI.Instance.Buildings[1017] = 0;
+            GameTileManagerAPI.Instance.Buildings = oldBuildingLayer;
+            tileFlags[2016] = tileFlags[2017] = 0x100;
+            movementTargetAvailability[11 * 800 + 16] = movementTargetAvailability[11 * 800 + 17] = 0;
+            pathRegionGrid[2016] = pathRegionGrid[2017] = 0;
+            rows[11 * 3] = oldRow;
 
             // Native first-phase portal filter: a blocked portal (Fast reads tile edges, not portal records).
             int* context=(int*)nativePathManager;

@@ -8,7 +8,7 @@ namespace Pathfinding.UnitCommands
 {
     internal sealed unsafe partial class UnitCommandPathRuntime
     {
-        private bool IsForbiddenMoveDestination(int player, int x, int y) =>
+        internal bool IsForbiddenMoveDestination(int player, int x, int y) =>
             EngineEnabled && RouteTileRules.HasRules && (uint)(player - 1) < 8 &&
             (uint)x < MapWidth && (uint)y < MapWidth &&
             RouteTileRules.GetEffect(x, y, player, out _) == RouteTileEffect.Forbidden;

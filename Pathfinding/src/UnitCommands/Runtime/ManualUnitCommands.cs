@@ -173,26 +173,37 @@ namespace Pathfinding.UnitCommands
         private readonly struct NativeCursorProbeKey : IEquatable<NativeCursorProbeKey>
         {
             private readonly int unit, x, y, epoch;
-            private readonly long revision;
-            private readonly ulong unitState, access;
-            internal NativeCursorProbeKey(int unit, int x, int y, int epoch, long revision, ulong state, ulong access)
-            { this.unit = unit; this.x = x; this.y = y; this.epoch = epoch; this.revision = revision; unitState = state; this.access = access; }
+            private readonly long revision, ruleVersion;
+            private readonly ulong unitState, access, portals;
+            internal NativeCursorProbeKey(int unit, int x, int y, int epoch, long revision, long ruleVersion,
+                ulong state, ulong access, ulong portals)
+            {
+                this.unit = unit; this.x = x; this.y = y; this.epoch = epoch; this.revision = revision;
+                this.ruleVersion = ruleVersion; unitState = state; this.access = access; this.portals = portals;
+            }
             public bool Equals(NativeCursorProbeKey other) => unit == other.unit && x == other.x && y == other.y &&
-                epoch == other.epoch && revision == other.revision && unitState == other.unitState && access == other.access;
+                epoch == other.epoch && revision == other.revision && ruleVersion == other.ruleVersion &&
+                unitState == other.unitState && access == other.access && portals == other.portals;
             public override bool Equals(object obj) => obj is NativeCursorProbeKey other && Equals(other);
-            public override int GetHashCode() => unchecked(unit * 397 ^ x * 31 ^ y ^ (int)unitState ^ (int)revision ^ epoch ^ (int)access);
+            public override int GetHashCode() => unchecked(unit * 397 ^ x * 31 ^ y ^ (int)unitState ^
+                (int)revision ^ epoch ^ (int)access ^ (int)portals ^ (int)ruleVersion);
         }
-        private bool ProbeNativeCursorPath(int id, int x, int y, bool includeWetLadder = false)
+        private bool ProbeNativeCursorPath(int id, int x, int y, bool includeWetLadder = false, bool fromMovementStart = false)
         {
+            if (buildingWetLadderCursorSearch.ReusePortalFingerprint && activeBuildingCursorConnectivity != null)
+                return ProbeNativeCursorPath(id, x, y, includeWetLadder, ref buildingWetLadderCursorSearch, fromMovementStart);
             var wetSearch = new WetLadderCursorSearch { Remaining = WetLadderCursorSearchBudget };
-            return ProbeNativeCursorPath(id, x, y, includeWetLadder, ref wetSearch);
+            return ProbeNativeCursorPath(id, x, y, includeWetLadder, ref wetSearch, fromMovementStart);
         }
 
-        private bool ProbeNativeCursorPath(int id, int x, int y, bool includeWetLadder, ref WetLadderCursorSearch wetSearch)
+        private bool ProbeNativeCursorPath(int id, int x, int y, bool includeWetLadder, ref WetLadderCursorSearch wetSearch,
+            bool fromMovementStart = false)
         {
             if (!APIShared.UnitAccess.TryGetById(id, out GameUnit* unit, out _) || unit == null) return false;
             int tick = CaptureCurrentGameTick();
-            if (!CanUseVanillaRegionRejection()) return ProbeCursorWithRegionReject(id, unit, x, y, tick);
+            if (!CanUseVanillaRegionRejection()) return fromMovementStart
+                ? ProbeNativeManualPath(id, x, y, out _, fromMovementStart: true)
+                : ProbeCursorWithRegionReject(id, unit, x, y, tick);
             if (nativeCursorAnswerTick != tick || nativeCursorAnswers.Count >= 4096)
             {
                 nativeCursorAnswers.Clear(); nativeCursorAnswerTick = tick;
@@ -204,14 +215,19 @@ namespace Pathfinding.UnitCommands
             for (int i = 0; i < wordCount; i++) state = unchecked((state ^ words[i]) * 1099511628211UL);
             for (int i = wordCount * sizeof(ulong); i < sizeof(GameUnit); i++)
                 state = unchecked((state ^ ((byte*)unit)[i]) * 1099511628211UL);
-            ulong routeOptions = (CanUseAssassinClimb(unit) ? 1UL : 0UL) | (includeWetLadder ? 2UL : 0UL);
+            ulong routeOptions = (CanUseAssassinClimb(unit) ? 1UL : 0UL) | (includeWetLadder ? 2UL : 0UL) |
+                (fromMovementStart ? 4UL : 0UL);
             state = unchecked((state ^ routeOptions) * 1099511628211UL);
-            var key = new NativeCursorProbeKey(id, x, y, mapEpoch, placementRevision, state, cursorDiplomacy);
+            ulong portals = ReadLadderCursorFingerprint(unit, x, y, fromMovementStart, includeWetLadder, ref wetSearch);
+            var key = new NativeCursorProbeKey(id, x, y, mapEpoch, placementRevision,
+                APIShared.Pathfinding.RouteTileRules.Version, state, cursorDiplomacy, portals);
             if (nativeCursorAnswers.TryGetValue(key, out bool result))
             {
                 return result;
             }
-            result = ProbeCursorWithRegionReject(id, unit, x, y, tick);
+            result = fromMovementStart
+                ? ProbeNativeManualPath(id, x, y, out _, fromMovementStart: true)
+                : ProbeCursorWithRegionReject(id, unit, x, y, tick);
             bool cursorBudgetLimited = false;
             if (!result && includeWetLadder)
             {
@@ -319,7 +335,7 @@ namespace Pathfinding.UnitCommands
             // moved, dead or deselected witness cannot authorize the target.
             int first = keepMove ? Math.Max(0, Array.IndexOf(ids, preferredKeepCursorWitness)) : 0;
             int tick = CaptureCurrentGameTick();
-            var wetSearch = new WetLadderCursorSearch { Remaining = WetLadderCursorSearchBudget };
+            var wetSearch = new WetLadderCursorSearch { Remaining = WetLadderCursorSearchBudget, ReusePortalFingerprint = true };
             Dictionary<(int Source, int Mode), bool> ladderStarts = null;
             using var cursorRejectScope = BeginCursorRejectBatch(batch, ids.Length);
             if (batch) BeginNativeProbeBatch();

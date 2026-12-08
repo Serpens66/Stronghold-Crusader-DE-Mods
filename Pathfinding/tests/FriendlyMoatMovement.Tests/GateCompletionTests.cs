@@ -75,6 +75,7 @@ public partial class Fixture {
  void ObserveBuildingApproachBuilderWithMoat(IntPtr p,int t,int b,int n,int r,int m)=>Core();
  void ObserveBuildingCandidateConsumerWithMoat(IntPtr p,int t,int v)=>Core();
  void TrySeedManualBuildingAttackApproach(int tribe) { Check(tribe==10); seeds++; }
+ void ObserveQueueBuildingCandidateGate(int tribe) { Check(tribe==10); }
  void StageDirectCursorMoveWithOwnerRouteCore(IntPtr p,int t,int x,int y,int c,int f)=>Core();
  /* ACTUAL */
  void Call(int index) {

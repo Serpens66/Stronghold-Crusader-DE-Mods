@@ -148,6 +148,41 @@ eligibility test for other members and has the unchanged skip destination
 `11ED82`. Disassembly of the full `.text` found no direct branch into the
 interiors of this window or of `11EF87..11EFBB` and `11F052..11F060`.
 
+### Moving target prediction and continuation
+
+On the same installed image, the first case-4 pass validates the target
+slot/global identity and writes recipient state. At `11EDA5..11EDF0`
+native reads the current tribe leader and calls
+`118310(tribeManager, leaderSlot, enemyTargetSlot, &x, &y)`. The prediction
+leaf returns the current tile for path flags other than exactly 2. State 2
+walks the live packed route beginning at the target's current path cursor.
+It advances according to the max-axis distance and the leader/target
+effective pace, including the live tribe pace and unit speed modifiers.
+The interval `118310..11859C` writes only the two caller coordinates
+(SHA-256 `A97B053750F6C0823C1AF591EC43690A513CA54489C92E5536A877C75C6EF2D6`).
+Case 4's earlier recipient writes do not modify those predictor inputs
+for the leader or the hostile unit outside this group. The predictor is
+called from other native cases with a distinct downstream contract.
+
+Native `11A980` validates the stored target slot/global identity before
+continuing a tribe's AttackUnit. It compares current target position with
+the tracked packed tile and observes the tribe's existing reissue timeout.
+When due it calls `11E960` with the original target identity and `a6 == 1`.
+Both the immediate command and this continuation pass the same case-4
+recipient adapters. The separate ranged consumers use live target identity,
+relationship, sight and actual range when evaluating their firing orders.
+
+`11F0E5` increments the current candidate pointer by 12 in the stock
+score-1 and movement-only continuation. The optional Fixes Zerg focus
+hook at this instruction can omit that increment, including for a
+configured human player slot. `11F11D..11F12B` is the case-4 join before
+the original loop branch and has no site in the checked Extender, Fixes,
+or APIShared sources. Its first instruction loads the saved nonnegative
+tribe byte offset at `[rsp+0x40]`. The high dword is zero throughout
+unmodified case 4. A scoped modification preserving a synthetic
+candidate can restore the full saved iterator at this join, independently
+of either increment behavior.
+
 ## 2026-12-07: Mounted recipients of an ordinary building attack
 
 Static disassembly and PE table reads on the installed native image with SHA-256

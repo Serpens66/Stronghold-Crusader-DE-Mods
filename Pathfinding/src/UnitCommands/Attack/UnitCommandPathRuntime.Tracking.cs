@@ -568,6 +568,8 @@ namespace Pathfinding.UnitCommands
             internal int BuildingLadderWorkRemaining = 32768;
             internal bool BuildingLadderSearchRefreshed;
             internal Dictionary<int, ManualUnitAttackRoute> ManualUnitAttackRoutes;
+            internal Dictionary<QueueUnitIdentity, int> QueueBuildingAssignments;
+            internal bool QueueBuildingConsumerWasEmpty;
             public HashSet<LadderRegionTransition> PositiveLadderRegionTransitions { get; } =
                 new HashSet<LadderRegionTransition>();
             public HashSet<int> PublishedUnitAttackApproaches { get; } = new HashSet<int>();

@@ -274,6 +274,8 @@ namespace Pathfinding.UnitCommands {
         }
         private sealed class AuthorizationFixture { internal bool IsConfirmed=true; }
         private bool ValidateActiveDrag(ActiveDrag state)=>valid;
+        private bool HasCurrentPreviewAdmission(ActiveDrag state)=>
+            state.PreviewAdmissionCaptured&&state.PreviewAdmissionRevision==commandRuntime.placementRevision;
         private bool TryCaptureTarget(out GroundTarget target) { target=new GroundTarget {NativeX=10,NativeY=0};return true; }
         private void PublishPreview(ActiveDrag state,bool force) {}
         private void AbortDrag(string reason) { drag=null; }

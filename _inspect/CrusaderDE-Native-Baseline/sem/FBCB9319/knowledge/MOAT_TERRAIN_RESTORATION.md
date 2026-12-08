@@ -270,3 +270,23 @@ that sequence. A real two-player Coop run verified side 9/1 on both
 host and client in the South and West views. The Coop run used the same
 hook source with the deployed BugfixesAndQoL 1.0.245 and APIShared 0.84
 build base. Fresh building destruction in a new match remains unverified.
+
+## Fresh Vanilla FreeBuild reproduction, 2026-12-08 [Vanilla facts]
+
+A new game on the shipped map A Mightier Oasis had a Human hovel at
+(456,394) and a completed Human moat at Y393. The observer used the
+native constructor, completed moat brush and building damage path.
+Destroying the hovel at an existing moat produced real rubble but
+left its existing PillarGFX 0x0009000A in use. The same side remained
+visible when a second fresh game destroyed the hovel first and then
+dug, filled and re-dug a moat along its rubble.
+
+A scratch save from the second game reproduced the black strip after
+Vanilla reloaded it. StructureWas was 0x01 for the destroyed hovel,
+main GFX stayed in the ruin family 0x95 and ShowHi was 8, but the
+derived PillarGFX was zero. The neighbouring unruined control had
+the same side height and PillarGFX 0x00090000. Vanilla's save section
+table at 0x336B20 omits the pillar layer. Load initialization at
+0x8C9E clears it before graphics are derived. The test did not
+require any gameplay mods to create the state or reproduce the
+missing side on reload.

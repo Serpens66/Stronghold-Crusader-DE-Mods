@@ -438,7 +438,8 @@ namespace Pathfinding.UnitCommands
         }
 
         private bool RequiresManualMemberDispatch(int tribe, int x, int y) => manualAdmissionReady && !disposed &&
-            manualAdmission?.RequiresMemberDispatch == true && !manualAdmission.CommonEntered && manualAdmission.Tribe == tribe &&
+            manualAdmission?.CommonEntered == false &&
+            manualAdmission?.RequiresMemberDispatch == true && manualAdmission.Tribe == tribe &&
             manualAdmission.X == x && manualAdmission.Y == y && manualAdmission.Epoch == mapEpoch &&
             manualAdmission.Tick == CaptureCurrentGameTick() && manualAdmission.Revision == placementRevision &&
             (manualAdmission.MoatRuleVersion < 0 || manualAdmission.MoatRuleVersion == APIShared.Pathfinding.RouteTileRules.Version) &&
@@ -447,10 +448,11 @@ namespace Pathfinding.UnitCommands
 
         internal ManualRegionAdmissionBatch GetMoveQueueExclusions(TribeIssueOrderMoveHereEventArgs args)
         {
-            // Share only the exclusions this same Move can publish to the native member gate.
+            // An executed gate rejection remains true after the search decision is invalidated.
             ManualRegionAdmissionBatch batch = manualAdmission;
-            return batch?.Excluded > 0 && ReferenceEquals(batch.NativeArguments, args) &&
-                RequiresManualMemberDispatch(args.TribeId, args.TileX, args.TileY)
+            return batch?.Excluded > 0 && batch.CommonEntered && batch.Epoch == mapEpoch &&
+                ReferenceEquals(batch.NativeArguments, args) && !args.SkipOriginalFunction &&
+                batch.Tribe == args.TribeId && batch.X == args.TileX && batch.Y == args.TileY
                 ? batch : null;
         }
 
