@@ -3,13 +3,19 @@
   "Author": "Serpens66",
   "Name": "Improved Hunters",
   "Description": "Adds configurable hunter prey and meat yield, and lets AI Hunter's huts follow available prey.",
-  "Version": "1.2.7",
+  "Version": "1.2.8",
   "Website": "https://github.com/Serpens66/Stronghold-Crusader-DE-Mods/tree/main",
   "MinimumScriptExtenderVersion": "2.14.0",
   "MaximumScriptExtenderVersion": "",
   "Manifest": 1,
   "NetworkMode": 1,
   "SerpChangelog": [
+    {
+      "Version": "1.2.8",
+      "Changes": [
+        "With APIShared 0.87.3 on supported Script Extender builds, Hunters can identify wildlife killed by their own stray arrows when collecting free carcasses."
+      ]
+    },
     {
       "Version": "1.2.7",
       "Changes": [
