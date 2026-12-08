@@ -387,3 +387,35 @@ The targeted Extender HUD delegate handles a verified text assignment once
 and returns to Vanilla for a verified assignment without custom text.
 Offline IL and render-protocol tests cover the new paths. Unity, native
 hook activation in a live game and network acceptance remain unverified.
+
+## Multiplayer save reload and the next save's portraits (2026-12-08) [Vanilla facts]
+
+The installed native and managed hashes match those above. Managed
+`Platform_Multiplayer.StartSave` calls `EngineInterface.initMultiplayerGame`
+without a restart payload. Confirmed export `DLL_PreInitMap_Multiplayer`
+(RVA `0x86270`) resets old state via `0x87D10` and copies only a positive-length
+payload to the restart buffer. `DLL_LoadMapToPlay` (`0x84AC0`) dispatches the
+multiplayer case to `0x94350`, which saves the pre-init buffer and length before
+reading the file at `0x87D0`. On successful return it releases the file's temporary
+restart buffer and restores the pre-init pair. The managed method separately
+decodes the file for the HUD when the header advertises `RestartMPInfo`.
+
+The common writer `0x52B0` writes restart bytes only for a positive length and
+non-null pointer. Synchronized manual and timed saves both reach that writer via
+Chore 39. A file with version 102 names and portraits can therefore display them
+on load and omit them on a subsequent save. The reader accepts nonzero restart
+blocks below 2,000,000 bytes. Internal function names are candidates; the path
+and buffer accesses are supported by the hash-bound exports and managed code.
+
+## Koop restart persistence round trip (2026-12-08) [mod integration]
+
+APIShared forwards the selected save's decoded `RestartMPInfo` through the
+existing multiplayer pre-init hook. ExtendedData retains presentation-only
+snapshots when the Koop save has restart identities. Both changes were tested
+in the two-PC run `paired-1fc4e6aeec38` after both peers completed the existing
+packet-route check. Each peer loaded a manual save and a native autosave, ran
+180 simulation ticks after each load, and wrote both kinds of save again. The
+eight output files preserved the complete 88,849-byte restart block and the
+authored ExtendedData name, metadata, media ID and file hashes. The game AI
+name getter returned the authored name and the HUD held the decoded portrait.
+Compact evidence is in `.work/a/paired/140/verified-*.json` and the paired logs.
