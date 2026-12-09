@@ -185,6 +185,11 @@ player's strategic AIC dispatcher to prevent the AI from withdrawing the
 ladderman or defender during the measurement. The matching
 `pf-ladder-pathfinding-6` run with active Pathfinding recorded the same
 landing tick, four accepted native reissues and the same 75 HP melee hit.
+The `pf-full-ladder` run repeated the result with both of Pathfinding's
+native search libraries loaded. In the two-peer run `paired-dd1a570397c9`,
+both humans observed the control exit on tick 812, then the live exit and
+first reissue against defender `52/1371705` on tick 1327. Both peers
+reported the completed attack on tick 1334 with one accepted reissue.
 
 The same native image was used for `pf-perf-2501-overlap-diagnostic`.
 Each of 200 pure-Assassin Keep-hover decisions ran one manual route probe.
