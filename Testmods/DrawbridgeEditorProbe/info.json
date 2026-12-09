@@ -1,0 +1,10 @@
+{
+  "GUID": "DrawbridgeEditorProbe_Serp",
+  "Name": "Drawbridge Editor Probe",
+  "Version": "0.1.0",
+  "Manifest": 1,
+  "NetworkMode": 0,
+  "Dependencies": [
+    { "GUID": "APIShared_Serp" }
+  ]
+}

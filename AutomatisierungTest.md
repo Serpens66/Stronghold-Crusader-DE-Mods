@@ -156,6 +156,28 @@ Die beiden [Dateien für DoNothing](Testmods/CustomLords/DoNothing/) gehören in
 
 Für diese Aktionen ist keine Mausautomation erforderlich. Dieses Dokument fügt keine neue Runtime-Funktion hinzu. Insbesondere bleibt AutoLoadSave beim einmaligen Laden des konfigurierten Saves.
 
+### Karten im Hintergrundeditor erzeugen und wiederladen
+
+Die [UiAcceptance-Serie `SP-worker-production-editor`](Testmods/UiAcceptance/scenarios/SP-worker-production-editor.json)
+erzeugt mit `Editor.Start` eine Karte ohne globale Eingaben. Der
+[Speicher- und Ladepfad](Testmods/UiAcceptance/src/WorkerProductionSteps.cs)
+wartet auf `Director.SafeToSave()`, speichert unter einem neuen `.map`-Namen
+per `EngineInterface.SaveSaveGame` im Kartenmodus und lädt die Datei aus
+dem Hauptmenü erneut in die Editor-Szene. Beim Öffnen einer vorhandenen
+Karte zuerst den editierbaren Header prüfen, dessen Missionstext übernehmen,
+die Editor-Szene initialisieren und dann `loadMapIntoEditor` aufrufen.
+Anschließend auf eine neue Editor-Missionssitzung warten. Der archivierte
+Lauf `api0793-164152-editor` belegte Speichern und Wiederladen mit
+`PRODUCTION_SAVED` und `PRODUCTION_RESTORED`.
+
+Der [Crenel-Editorlauf](Testmods/CrenelSiegeAcceptance/TESTING.md) zeigt
+zusätzlich das Laden einer bestehenden, hashgeprüften Vorlage und das
+Setzen von Mauern über Editor-Mapper. Für neue Kartengeometrie nach dem
+Wiederladen die tatsächlich veränderten Kacheln und die relevante
+Spielmechanik prüfen. Der [MapParser](Helpers/MapParser/README.md) kann die
+gespeicherten Kacheln offline gegenlesen. Laufzeit-Wegregionen und
+Wegkanten werden nach dem Kartenstart geprüft.
+
 ## Live-Zustand ohne Spezialcode abfragen
 
 Für Diagnose und Spieltests muss Zustand nicht mehr per eigenem Logging ausgegeben werden. Befehle, Messwerte und Grenzen: [RUNTIME_STATE_ACCESS.md](_inspect/CrusaderDE-Native-Baseline/sem/FBCB9319/knowledge/RUNTIME_STATE_ACCESS.md).
@@ -679,6 +701,14 @@ Platform_Multiplayer.Instance.ResumeInvite();
 Neue Schritte für Paarläufe: `Lobby.GameSpeed <10..80>` (Startgeschwindigkeit; der Vanilla-Lobbyregler endet bei 80), `Mp.SetSpeed <n>` (Host, im Spiel über BugfixesAndQoLs synchronisierten Zeit-Chore; in echtem MP begrenzt durch die Host-Einstellung `MultiplayerGameSpeedMaximum`, höchstens 200, darüber hinaus durch `MaxGameSpeed` des Script Extenders) und `Mp.ExpectSpeed <n>` (jeder Peer), `Lobby.AddCustomAi <Lordname>`, `Mp.SaveConfirmed` / `Mp.AwaitSaveFile` (wartet auf die tatsächliche `.msv`), `Mp.Follow lobby|mission fresh` (ignoriert die Lobby der vorigen Mission), `ExpectPlugin <guid> absent|present|<Mindestversion>`, `WaitSince`, `Observe <Tickabstand>` (passiver Beobachter, ändert nichts, läuft bis zum Spielende über alle Missionen; loggt `OBSERVE … label=…` mit peerunabhängigem Inhalt nach `label=`, damit Host und Client je Tick verglichen werden können, und einmal je Mission `OBSERVE_MISSION`). Szenarien für manuelle Paartests: `scenarios/manual-observe-{host,client}.json`. Den Gebäudezähler pro Spieler (`0x64CCBB4`) berechnet das Spiel jeden Tick aus den vorhandenen Gebäuden neu; ein Schreibzugriff darauf eignet sich nicht als Testvorbereitung, die Grenze `quota − count ≥ 2` braucht echte Gebäude (24.11.2026 gemessen). APIShared loggt `SAVE_SETTINGS_CONFIRMED` nur mit `[Diagnostics] Enabled=true` in `BepInEx\config\APIShared_Serp.cfg` (das Debug-Level allein reicht nicht); Szenarien werten deshalb den erfolgreichen Ladeschritt und das Fehlen der Fehlermarker aus. Fernverwaltung von Aufgaben (RPC) ist auf dem Client gesperrt (Stand 24.11.2026); der Weg über die Freigabe braucht keine Firewalländerung.
 
 Steam gibt private Lobbys über den Freundesstatus nicht preis, daher der Weg über die Datei. Beide Rechner treffen sich ohne eigenes Netzwerk über den Tickzähler seit Missionsbeginn, der ist auf allen Peers gleich. Ob es echter Multiplayer ist, im Modus der Mission prüfen: `realMultiplayer=True` und mindestens zwei `realNetworkGameMembers`. Ein Client muss mitspielen; ein solo gestartetes MP-Spiel beweist keine Synchronisation.
+
+Im Drawbridge-Paarlauf 187 schrieb BepInEx mit dem anderen Pathfinding-Paket
+den Versionskopf von `Pathfinding_Serp.cfg` auf beiden Rechnern neu.
+Der Paar-Runner stellte Layout und APIShared-Einstellungen wieder her.
+Die Datei aus `BepInEx/config` musste zusätzlich aus der verifizierten
+Kopie zurückkopiert werden. Bei einem Paketwechsel gehören deshalb auch
+die betroffenen BepInEx-Konfigurationsdateien in die Hashprüfung der
+Rückgabe.
 
 #### Bestehenden Koop-Trail-Spielstand auf zwei PCs laden
 
