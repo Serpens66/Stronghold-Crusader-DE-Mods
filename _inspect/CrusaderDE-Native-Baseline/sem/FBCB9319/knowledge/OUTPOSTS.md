@@ -24,6 +24,24 @@ Reproducible hash-checked evidence extraction: [audit.py](../../../../OutpostAud
 - `0x196100` processes low-byte bit 7 of its sixth argument, sets tribe manager/slot field `+0x56C`, clears that bit before `0x11B520`. `0x19B260` reads the field when applying formation speed limits; `0x11DD10` can clear it later. The direct public IssueMoveHereCommand target lacks this wrapper step. Enum Fast=-255 alone is not a proven reproduction of the normal player fast-move command.
 - Delete `0xC4290` marks state 3; terminal cleanup `0xB8310` clears the record. The latter explicitly hands off a matching unfinished tribe for types 106/107, but not type 2. This difference must not be generalized into a claim that all Bedouin troops are deleted or orphaned without observing subsequent updates.
 
+## Regular Mercenary Post and Arabian recruitment
+
+The regular AIV Mercenary Post uses mapper 86 and native building type 8
+(`STRUCT_BARRACKS_WOOD`). When placement succeeds, `0xB47E0` registers it
+through category 11 in `0xD0630`. The latter writes
+`GamePlayerResources.r_ArabMercPostId` (offset `0x24C`), which `0x40740`
+reads for Arabian Swordsman recruitment. The type 107 Arabian Outpost uses
+the outpost dispatcher above and does not populate that link at construction.
+
+For a recruitment fixture, resolve the resource field to the same owner's
+live building and record its building ID and global ID. The Script Extender
+2.15.2 spawn callback can report a starting AIV building while it still has
+`NeedsInit` status. The native dispatcher `0xC60F0` promotes it separately.
+The 2026-12-09 MP run confirmed the live link and natural Arabian Swordsman
+assignment to a raid slot with no Guild. The first active tick during map
+startup was outside the available public observation window.
+[Archive cross-check and paired run](../../../../../Testmods/UiAcceptance/TESTING-RAID-MP.md#nachtest-in-der-gesicherten-paarserie)
+
 ## Confidence and remaining work
 
 ### Macemen-only production replacement audit (2026-09-17)

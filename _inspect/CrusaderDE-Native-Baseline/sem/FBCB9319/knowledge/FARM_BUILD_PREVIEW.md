@@ -61,6 +61,21 @@ managed consumers.
   one-million-byte outbound buffer. Native append does not check that bound.
   Delayed records carry the issuing player and top-left XY, not the cursor XY.
 
+### Apple farm click and building anchor
+
+For an ordinary apple farm click at `(x,y)`, `0x90CD0` centers the 10×10
+parcel at the cursor. The parcel spans `[x-5,x+4] × [y-5,y+4]` inclusive.
+The orchard constructor `0x72A50` places the 3×3 building core at the
+parcel's upper-left tile `(x-5,y-5)`. Check the full parcel before issuing
+the build order and use the core's stored anchor for an exact building lookup.
+
+On 2026-12-09 both MP peers observed click `(390,367)` produce a live farm
+at `(385,362)` on a free, level parcel of 100 OasisGrass tiles. That terrain
+was sufficient in the tested setup. A nearby failed parcel included two
+impassable slope tiles. The run did not capture the first native rejection
+branch. The map hash, run IDs and paired measurements are in the
+[raid acceptance evidence](../../../../../Testmods/UiAcceptance/TESTING-RAID-MP.md#nachtest-in-der-gesicherten-paarserie).
+
 ### Attached storage and the woodcutter [Vanilla facts]
 
 The same native image routes Stores (5×5), Granary (4×4), and Armoury

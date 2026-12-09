@@ -118,6 +118,24 @@ Scheitert ein Lauf, weil eine dieser Bedingungen zufällig anders war, ist das e
 dann neu laufen lassen. Wiederholen bis zum Erfolg ist kein Nachweis und keine Erklärung. Ausnahme: Ein Test, der
 gerade verschiedene Lagen abdecken soll, variiert sie ausdrücklich und loggt sie.
 
+Bei regulären Bauaufträgen die gesamte native Parzelle vorab prüfen. Klickkachel und Gebäudeanker getrennt
+protokollieren und das lebende Gebäude am Anker mit Gebäude-ID und globaler ID bestätigen.
+[Apfelhof als geprüftes Beispiel](_inspect/CrusaderDE-Native-Baseline/sem/FBCB9319/knowledge/FARM_BUILD_PREVIEW.md#apple-farm-click-and-building-anchor)
+
+Bei natürlicher KI-Rekrutierung den nativen Rekrutierer-Link auflösen und prüfen, ob er auf ein lebendes Gebäude
+des betreffenden KI-Spielers zeigt. Ein gleich aussehender Posten oder ein Eintrag im Burgplan reicht dafür nicht.
+[Vertrag für den Söldnerposten](_inspect/CrusaderDE-Native-Baseline/sem/FBCB9319/knowledge/OUTPOSTS.md#regular-mercenary-post-and-arabian-recruitment)
+
+### Tordurchgang bei Jagdtests
+
+Die Startkachel beim ersten Jagdauftrag und die Identität der Beute festhalten. Einen Tordurchgang über Eintritt von der Startseite und Austritt auf der Gegenseite belegen. Eine Position hinter dem Tor und Fleischaufnahme können auch durch einen Umweg zustande kommen. Im Vergleich vom 9. Dezember 2026 nahm der Jäger bei ausgeschalteter Torsperre einen solchen Umweg. Bei aktiver Sperre blieben unerreichbare lebende Beute und Kadaver in den Prüfungen je 300 Ticks lang ohne Jagdauftrag.
+
+### Zugbrückenquerung bei regulärer Friedenszeit
+
+Für eine Wegprobe nach Toreroberung zuerst die aktive reguläre Friedenszeit und die native Eroberung prüfen. Falls der Speerträger während der Wegprobe geschützt werden muss, `Testmods/HumanUnitInvulnerability` erst nach der Eroberung gezielt für seine Einheiten-ID und Global-ID aktivieren. Für beide Richtungen Deckkontakt mit derselben Brücke und tatsächliche Ankunft derselben Einheit erfassen.
+
+Einzelspielerlauf 035 vom 9. Dezember 2026 auf `3-No Rush` (`4spielerkarte.map`), 60 Minuten Frieden, Run-ID `3d8509552fd2494c8a8e6f3b34abf741`: Eroberung bei Tick 229, Deckkontakte bei Tick 300 und 352, Ankunft bei `(378,285)` und `(407,280)` in Tick 336 und 700. Der Nachweis gilt für die geschützte Wegprobe in diesem Gefecht. [Wiederherstellungsnachweis](.work/a/drawbridge-peace-host/004/restore.json)
+
 ### Passiver Testgegner DoNothing
 
 In Gefechten mit einem KI-Gegner **DoNothing** wählen, wenn das Szenario kein KI-Verhalten prüft. Der Lord ist auf minimale Aktivität ausgelegt und hat keine AIC-Starttruppen. Seine einzige Burgvorlage enthält neben dem Keep fünf zusätzliche Vorratslager, einen Kornspeicher und eine Hütte. Das Spiel erzeugt das erste Vorratslager beim Start am Keep.
@@ -662,6 +680,14 @@ Steam gibt private Lobbys über den Freundesstatus nicht preis, daher der Weg ü
 4. Der Host verwendet z. B. `Mp.LoadSave 6.0 saved-settings`. Der Schritt öffnet das Koop-Ladefenster und wählt den Namen aus der von Vanilla geprüften Dateiliste. `SavedOnly` erzwingt die gespeicherten Modsettings und sperrt den Umschalter. Bei `Selectable` wählt der Schritt die gespeicherten Einstellungen über den Umschalter. Der Client wartet mit `Mp.Follow mission` auf den Start. Auf beiden Seiten den geladenen Koop-Trail, genau zwei echte Netzwerkspieler und denselben gespeicherten Starttick bestätigen.
 
 Am 8. Dezember 2026 mit `6.0.msv` und den gespeicherten Einstellungen auf Host und `LENOVO_SERP` bestätigt. Der Host meldete `MP_LOAD fileName=6.0 settings=saved requester=true choice=SavedOnly`. Beide Seiten meldeten Starttick `212864`. [Host-Log](.work/a/wall-repro/002/host/LogOutput.log) · [Client-Log](.work/a/wall-repro/002/client/LogOutput.log)
+
+#### Geladenen Koop-Trail regulär bis zum Hauptmenü verlassen
+
+Bei positivem `coopTrailId` führt „Partie verlassen“ nach dem Szenenwechsel über `FrontendMenus.ButtonClicked("Coop")` in eine neue Koop-Lobby. Der sichtbare Lobby-Zurück-Button sendet `MultiplayerMenuCommand` mit `Back`. Die Bestätigung schließt die Lobby und öffnet die Koop-Auswahl (`Coops`). Dort führt `CoopMenu_BackButton` über `Skirmish` zur Gefechtsauswahl. Deren Zurück-Button sendet `BackMain`.
+
+Für die Automation die sichtbare Multiplayer-Ansicht anhand von `Show_MultiplayerSetup`, der aktiven `Show_CoopTrail*`-Ansicht und Noesis-Sichtbarkeit prüfen. Den Bestätigungsdialog und danach `Show_Frontend_Coop`, `Show_Frontend_Skirmish` und das Hauptmenü getrennt beobachten. `panelActive` und `Show_MPGameCreation` können den zuvor aktiven Lobbyzustand weiter anzeigen, obwohl der Setup-Bereich ausgeblendet ist. Vor und nach jedem Schritt Lobby-ID und sichtbare Ansicht erfassen. Der Nachweis einer geschlossenen Lobby umfasst den Wechsel der Lobby-ID auf 0.
+
+Am 9. Dezember 2026 in Lauf `paired-dcc68f8067cf` auf beiden Rechnern mit Extender, APIShared 0.84.1 und dem Testhelfer `ba91fd78f` bestätigt. Die früheren Läufe 160 und 177 protokollierten nur die alten Flags und die wiederholten Befehle. Ihr jeweiliger sichtbarer Zustand bleibt offen. Der bestandene Kontrolllauf belegt den Ablauf mit diesem Testprofil. Für einen reinen Vanilla-Lauf oder das vollständige Hotfix-Layout steht der entsprechende Nachweis aus. [Host-Log](.work/a/paired/182/Player.log) · [Client-Log](.work/a/paired/182/client-Player.log) · [Testergebnis](.work/a/paired/182/result.json)
 
 #### Erkenntnisse aus dem kombinierten Lauf vom 23. November 2026
 
