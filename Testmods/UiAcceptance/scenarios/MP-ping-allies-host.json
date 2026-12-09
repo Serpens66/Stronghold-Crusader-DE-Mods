@@ -1,0 +1,37 @@
+{
+  "enabled": true,
+  "quitWhenDone": true,
+  "series": "MP-ping-allies",
+  "role": "host",
+  "relay": [
+    {"from":"client","step":"center","checkpoint":"client-view-ready"},
+    {"from":"client","step":"excluded","checkpoint":"client-ping-tests-done"},
+    {"from":"client","step":"mark-exclusion","checkpoint":"client-ready-for-exclusion"}
+  ],
+  "steps": [
+    {"id":"menu","do":"WaitMainMenu","timeoutMs":180000,"stopOnFail":true},
+    {"id":"bugfixes","do":"ExpectPlugin","args":["BugfixesAndQoL_Serp","present"],"stopOnFail":true},
+    {"id":"old-ping-test","do":"ExpectPlugin","args":["PingTest_Serp","absent"],"stopOnFail":true},
+    {"id":"EnableClientFeatures","do":"SetModSetting","args":["BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings","EnableClientFeatures","true"],"stopOnFail":true},
+    {"id":"EnableMapPings","do":"SetModSetting","args":["BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings","EnableMapPings","true"],"stopOnFail":true},
+    {"id":"EnableLocalAutosave","do":"SetModSetting","args":["BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings","EnableLocalAutosave","false"],"stopOnFail":true},
+    {"id":"host","do":"Mp.Host","args":["DoHostDefault","private"],"timeoutMs":70000,"stopOnFail":true},
+    {"id":"map","do":"Lobby.SelectMap","args":["4spielerkarte.map"],"stopOnFail":true},
+    {"id":"members","do":"Mp.WaitMembers","args":["2"],"timeoutMs":300000,"stopOnFail":true},
+    {"id":"teams","do":"PingTest.SetupTeams","args":["true"],"timeoutMs":15000,"stopOnFail":true},
+    {"id":"ready","do":"Mp.Ready","args":["after-peers"],"timeoutMs":180000,"stopOnFail":true,"allowErrors":true},
+    {"id":"play","do":"Lobby.Play","timeoutMs":240000,"stopOnFail":true},
+    {"id":"real-mp","do":"Mp.ExpectRealMultiplayer","stopOnFail":true},
+    {"id":"ticks","do":"WaitTicks","args":["120"],"timeoutMs":60000,"stopOnFail":true},
+    {"id":"live-teams","do":"PingTest.ExpectTeams","args":["true"],"stopOnFail":true},
+    {"id":"center","do":"PingTest.Center","args":["519","389"],"timeoutMs":20000,"stopOnFail":true},
+    {"id":"client-view-ready","do":"Paired.WaitCheckpoint","args":["client-view-ready"],"timeoutMs":60000,"stopOnFail":true},
+    {"id":"send","do":"PingTest.Place","args":["515","385","1","minimap-team"],"timeoutMs":15000,"stopOnFail":true},
+    {"id":"local","do":"PingTest.Expect","args":["515","385","1","ping-allies-host-local"],"timeoutMs":9000,"stopOnFail":true},
+    {"id":"client-ready-for-exclusion","do":"Paired.WaitCheckpoint","args":["client-ready-for-exclusion"],"timeoutMs":60000,"stopOnFail":true},
+    {"id":"exclude","do":"PingTest.Place","args":["515","393","1","minimap-enemies"],"timeoutMs":15000,"stopOnFail":true},
+    {"id":"excluded-local","do":"PingTest.Expect","args":["515","393","1","ping-allies-host-local-exclusion"],"timeoutMs":9000,"stopOnFail":true},
+    {"id":"client-ping-tests-done","do":"Paired.WaitCheckpoint","args":["client-ping-tests-done"],"timeoutMs":60000,"stopOnFail":true},
+    {"id":"leave","do":"QuitToMenu","timeoutMs":50000,"stopOnFail":true}
+  ]
+}

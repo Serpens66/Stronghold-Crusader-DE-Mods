@@ -8,6 +8,7 @@ using System.Reflection;
 using CrusaderDE;
 using Noesis;
 using SHCDESE.API;
+using SHCDESE.Interop;
 using UnityEngine;
 
 namespace UiAcceptance
@@ -31,6 +32,8 @@ namespace UiAcceptance
         internal static void Register()
         {
             Runner.Register("PingTest.Center", Center);
+            Runner.Register("PingTest.SetupTeams", SetupTeams);
+            Runner.Register("PingTest.ExpectTeams", ExpectTeams);
             Runner.Register("PingTest.Place", Place);
             Runner.Register("PingTest.Expect", Expect);
             Runner.Register("PingTest.Mute", Mute);
@@ -79,6 +82,72 @@ namespace UiAcceptance
             AcceptLog.Info($"PING_TEST_CAMERA tile={x},{y} viewport={Camera.main.WorldToViewportPoint(world).ToString("F3")}");
         }
 
+        private static IEnumerable<Wait> SetupTeams(Step step)
+        {
+            bool allies = bool.Parse(step.Arg(0));
+            var main = MainViewModel.Instance;
+            var lobby = main.FRONTMultiplayer;
+            var room = lobby.currentLobby;
+            Runner.Require(room?.isHost == true && !FRONT_Multiplayer.skirmishGame && room.CountAIPlayers() == 0,
+                "team fixture requires the private host lobby without AI");
+            var humans = room.members.Where(member => !member.dummyToBeKicked &&
+                (!member.SkirmishMember || member.SkirmishHumanMember)).ToArray();
+            Runner.Require(humans.Length == 2, "team fixture requires two humans");
+            var host = humans.Single(member => member.IsSelf());
+            var peer = humans.Single(member => !member.IsSelf());
+            if (allies)
+            {
+                const int lordPickerIndex = (int)AILords.SK_SALADIN - 1;
+                lobby.SkirmishAIAddClick(lordPickerIndex.ToString(CultureInfo.InvariantCulture));
+                yield return new Until("Vanilla opponent added to the lobby", () => room.CountAIPlayers() == 1);
+            }
+
+            if ((room.getTeam(host) == room.getTeam(peer)) != allies)
+            {
+                lobby.ButtonClicked("ShowTeams");
+                try
+                {
+                    var order = (Platform_Multiplayer.MPLobbyMember[])Read(lobby, "orderTeamMembers");
+                    int peerFace = Array.IndexOf(order, peer) + 1;
+                    int hostFace = Array.IndexOf(order, host) + 1;
+                    Runner.Require(peerFace > 0 && hostFace > 0, "team picker needs both human faces");
+                    lobby.ButtonClicked("TeamFace" + peerFace.ToString(CultureInfo.InvariantCulture));
+                    lobby.ButtonClicked(allies ? "TeamFace" + hostFace.ToString(CultureInfo.InvariantCulture) : "TeamFaceCancel");
+                }
+                finally { main.Show_SkirmishTeamsPanel = false; }
+            }
+
+            int hostTeam = room.getTeam(host), peerTeam = room.getTeam(peer);
+            Runner.Require(hostTeam > 0 && peerTeam > 0 && (hostTeam == peerTeam) == allies,
+                "Vanilla lobby did not apply the requested human teams");
+            if (allies)
+            {
+                var ai = room.members.Single(member => member.SkirmishMember && !member.SkirmishHumanMember && !member.dummyToBeKicked);
+                Runner.Require(room.getTeam(ai) > 0 && room.getTeam(ai) != hostTeam, "AI must be on the opposing team");
+            }
+            AcceptLog.Info($"PING_TEST_LOBBY_TEAMS allies={allies} host={hostTeam} peer={peerTeam} ai={room.CountAIPlayers()}");
+        }
+
+        private static IEnumerable<Wait> ExpectTeams(Step step)
+        {
+            RequirePair();
+            bool allies = bool.Parse(step.Arg(0));
+            var multiplayer = Platform_Multiplayer.Instance;
+            var active = multiplayer.gameMembers.Where(player => player != null && !player.kicked).ToArray();
+            var humans = active.Where(player => !player.skirmishAI).ToArray();
+            Runner.Require(humans.Length == 2 && active.Length == (allies ? 3 : 2), "unexpected live team roster");
+            var teams = GameData.Instance.lastGameState.teams;
+            int first = teams[humans[0].playerID], second = teams[humans[1].playerID];
+            Runner.Require((first == second) == allies && (!allies || teams[active.Single(player => player.skirmishAI).playerID] != first),
+                "live teams differ from the requested fixture");
+            int self = GamePlayerManagerAPI.Instance.GetLocalPlayerId();
+            int other = humans.Single(player => player.playerID != self).playerID;
+            Runner.Require(!Platform_Multiplayer.MPChatMuted && !multiplayer.IsChatMute(other),
+                "the local chat and the other human need to be unmuted");
+            AcceptLog.Info($"PING_TEST_MISSION_TEAMS allies={allies} self={self} peer={other} teams={first},{second}");
+            yield break;
+        }
+
         private static IEnumerable<Wait> Place(Step step)
         {
             RequirePair();
@@ -89,19 +158,29 @@ namespace UiAcceptance
             var main = MainViewModel.Instance;
             string entry = step.Arg(3, "chat");
             bool localOnly = entry == "minimap-local", chat = entry == "chat";
-            Runner.Require(chat || localOnly || entry == "minimap", "expected chat, minimap or minimap-local");
+            bool group = entry == "minimap-team" || entry == "minimap-enemies";
+            Runner.Require(chat || localOnly || group || entry == "minimap",
+                "expected chat, minimap, minimap-local, minimap-team or minimap-enemies");
             var players = Platform_Multiplayer.Instance.gameMembers.Where(player => player != null &&
                 !player.kicked && !player.skirmishAI).ToArray();
             Runner.Require(players.Length == 2, "expected exactly two current human chat slots");
             var other = players.Single(player => player.playerID != ping.Player);
-            if (chat || localOnly)
+            var game = GameData.Instance.lastGameState;
+            int ownRegister = game.player_register[ping.Player], otherRegister = game.player_register[other.playerID];
+            bool expectPeer = !localOnly && (!group ||
+                (game.teams[ping.Player] == game.teams[other.playerID]) == (entry == "minimap-team"));
+            string selection = group ? (entry == "minimap-team" ? "TEAM" : "ENEMIES") : "ALL";
+            if (chat || localOnly || group)
             {
                 var panel = OpenChat(main);
-                Button all = null;
-                yield return new Until("the Vanilla All chat button", () => ButtonReady(all = FindAllButton(panel)));
-                foreach (Wait wait in InputSteps.ClickElement(all, "MPChat All")) yield return wait;
+                Button selector = null;
+                yield return new Until("the Vanilla " + selection + " chat button", () =>
+                    ButtonReady(selector = FindChatButton(panel, selection)));
+                foreach (Wait wait in InputSteps.ClickElement(selector, "MPChat " + selection)) yield return wait;
                 var recipients = (List<int>)Read(panel, "multiplayerIngameChatRecipients");
-                Runner.Require(players.All(player => recipients.Contains(player.playerID)), "All must select both human chat slots");
+                Runner.Require(ownRegister > 0 && otherRegister > 0 && ownRegister != otherRegister &&
+                    recipients.Contains(ownRegister) == (selection != "ENEMIES") &&
+                    recipients.Contains(otherRegister) == (localOnly || expectPeer), "Vanilla selected unexpected human chat recipients");
                 if (localOnly)
                 {
                     int row = Array.IndexOf((int[])Read(panel, "multiplayerMapping"), other.playerID);
@@ -110,9 +189,9 @@ namespace UiAcceptance
                     Button recipient = null;
                     yield return new Until("the excluded peer's chat button", () => ButtonReady(recipient = panel.FindName(name) as Button));
                     foreach (Wait wait in InputSteps.ClickElement(recipient, name)) yield return wait;
-                    Runner.Require(!recipients.Contains(other.playerID), "Vanilla chat still targets the excluded peer");
-                    panel.ToggleMultiplayerChat();
+                    Runner.Require(!recipients.Contains(otherRegister), "Vanilla chat still targets the excluded peer");
                 }
+                if (!chat) panel.ToggleMultiplayerChat();
             }
             if (!chat) Runner.Require(!main.MPChatVisible, "chat must be closed before using the minimap button");
 
@@ -145,11 +224,11 @@ namespace UiAcceptance
                 click.MoveNext();
             Runner.Require((bool)Read(runtime, "armed") && !main.MPChatVisible, "the button did not arm ping placement with chat closed");
             var snapshot = (ulong[])Read(runtime, "recipients");
-            Runner.Require(localOnly ? snapshot.Length == 0 : snapshot.Length == 1 && snapshot[0] == other.steamID,
+            Runner.Require(expectPeer ? snapshot.Length == 1 && snapshot[0] == other.steamID : snapshot.Length == 0,
                 "ping recipients did not match the chat selection");
             place.Invoke(runtime, new[] { (object)Vector3.zero, true, pointer, false });
             Runner.Require(FindMarker(runtime, ping) != null && !(bool)Read(runtime, "armed"), "ping placement did not create its local marker");
-            AcceptLog.Info($"PING_TEST_PLACE recipient={(localOnly ? "local" : "all")} source={entry}/radar {ping}");
+            AcceptLog.Info($"PING_TEST_PLACE recipient={(expectPeer ? "peer" : "local")} selection={selection} source={entry}/radar {ping}");
         }
 
         private static IEnumerable<Wait> Expect(Step step)
@@ -271,7 +350,7 @@ namespace UiAcceptance
             RequirePair();
             var ping = new Ping(step);
             object runtime = Runtime();
-            Runner.Require(!Platform_Multiplayer.Instance.IsChatMute(ping.Player),
+            Runner.Require(!Platform_Multiplayer.MPChatMuted && !Platform_Multiplayer.Instance.IsChatMute(ping.Player),
                 "the excluded player must not also have the sender muted");
             yield return new Delay(1500);
             Runner.Require(FindMarker(runtime, ping) == null, "an excluded player received a ping marker");
@@ -287,12 +366,12 @@ namespace UiAcceptance
             return panel;
         }
 
-        private static Button FindAllButton(DependencyObject node)
+        private static Button FindChatButton(DependencyObject node, string selection)
         {
-            if (node is Button button && Equals(button.CommandParameter, "ALL")) return button;
+            if (node is Button button && Equals(button.CommandParameter, selection)) return button;
             for (int i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++)
             {
-                Button match = FindAllButton(VisualTreeHelper.GetChild(node, i));
+                Button match = FindChatButton(VisualTreeHelper.GetChild(node, i), selection);
                 if (match != null) return match;
             }
             return null;

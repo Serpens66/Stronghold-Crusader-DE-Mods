@@ -30,18 +30,23 @@ Stand 9. Dezember 2026. Getesteter Produktivstand `1a86f2873`, Paket-DLL SHA-256
 
 Der Abschlusslauf vom 9. Dezember 2026 bestand alle 19 Schritte. Das Spiel lief auf einem eigenen, nie aktivierten Win32-Desktop. Die Transaktion stellte Spielstände, Einstellungen, Plugins, Patcher und das bisherige Spiellog wieder her und verifizierte ihre Integrität. Der Client war an diesem Lauf unbeteiligt.
 
-## Kleinster Live-Test für die gleichzeitige Empfängerauswahl
+## Empfängerauswahl mit zwei Steam-Spielern
 
-Ein privates Skirmish auf einer bekannten Karte mit mindestens drei menschlichen Plätzen reicht. Host H und Spieler A sind in Team 1, Spieler B ist in Team 2. Auf allen drei PCs läuft dieselbe BugfixesAndQoL-Fassung mit dem passenden APIShared-Paket und aktivierten Karten-Pings. Alle stehen auf derselben Karte und haben die Chat-Stummschaltung für diesen Test ausgeschaltet. Gegenüber dem bestehenden Zweieraufbau fehlt genau ein weiterer gleichzeitig verbundener menschlicher Steam-Teilnehmer. Der vorhandene Paar-Runner steuert zwei PCs. Der dritte Spieler kann für diesen Test regulär beitreten und seine Ansicht protokollieren.
+Zwei Steam-Spieler stehen zur Verfügung. Paarlauf 164 belegt bereits Pings an „Alle“ und die Zustellung an bzw. den Ausschluss des einzigen anderen Spielers über dessen Chat-Häkchen. Paarlauf 165 belegt die Einzelstummschaltung. Die verbleibenden Live-Fälle für „Team“ und „Gegner“ lassen sich mit denselben zwei Spielern in zwei privaten Gefechten prüfen.
 
-H wählt jeweils die Chat-Ziele, schließt den Chat und setzt über den Minimap-Button einen Ping auf eine eindeutige, vorher bekannte Kachel. Jede Person hält für dieselbe Kachel und dasselbe Zeitfenster fest, ob ein Marker erschien und das Horn ertönte. H sieht seinen eigenen Marker bei jedem Schritt.
+Beide PCs verwenden dasselbe BugfixesAndQoL- und APIShared-Paket. Die Karten-Pings sind aktiviert, Host und Client haben einander im Chat hörbar geschaltet. Der Host wählt das Chat-Ziel und pingt über den Minimap-Button eine pro Fall eindeutige Kachel. Der Host sieht seinen eigenen Ping in jedem Fall. Der Client protokolliert je Kachel und Zeitfenster, ob der Ping angekommen ist.
 
-| Einstellung bei H | A | B |
+| Teamaufstellung | Chat-Auswahl des Hosts | Erwartung auf dem Client |
 | --- | --- | --- |
-| Alle | Marker | Marker |
-| Team | Marker | keiner |
-| Gegner | keiner | Marker |
-| Einzelauswahl B mit sichtbaren Häkchen | keiner | Marker |
-| Einzelauswahl A mit sichtbaren Häkchen | Marker | keiner |
+| Host und Client im selben Team | Team | Ping kommt an |
+| Host und Client im selben Team | Gegner | Ping bleibt aus |
+| Host und Client in verschiedenen Teams | Gegner | Ping kommt an |
 
-Mit zwei PCs lassen sich Team- und Gegnerauswahl in getrennten Konfigurationen weiter prüfen. Bei zwei Verbündeten muss „Team“ den Peer erreichen und „Gegner“ ihn ausschließen. Bei zwei Gegnern erreicht „Gegner“ den Peer; Vanilla bietet „Team“ ohne Verbündeten nicht an. Nur der Dreiertest belegt gleichzeitig Zustellung an einen ausgewählten und Ausbleiben bei einem anderen verbundenen Empfänger.
+Der Offline-Test deckt die Empfängerauswahl mit mehreren gleichzeitig verbundenen Teilnehmern bis zur echten Versandwarteschlange ab. Die gleichzeitige Zustellung an einen ausgewählten und der Ausschluss eines anderen verbundenen Steam-Empfängers bleiben mit zwei Personen im Live-Test unbeobachtbar.
+
+Der gezielte Nachlauf ist für `Testmods/UiAcceptance/tools/Run-Paired.ps1` vorbereitet. Die beiden Szenariopaare liegen unter `Testmods/UiAcceptance/scenarios`.
+
+- `MP-ping-allies-{host,client}.json` führt „Team“ mit Zustellung und „Gegner“ mit Ausschluss aus. Ein Vanilla-KI-Gegner ermöglicht das Gefecht mit beiden Menschen im selben Team. Der Client setzt die Logmarke vor dem Ausschluss-Ping, damit auch ein kurzzeitig angezeigter Marker erkannt wird.
+- `MP-ping-opponents-{host,client}.json` prüft „Gegner“ mit Zustellung. Beide Rechner bestätigen die tatsächlichen Teams und eine offene Chat-Verbindung vor dem Senden.
+
+Für beide Läufe dasselbe Layout mit Script Extender, BugfixesAndQoL und UiAcceptance verwenden und APIShared samt Patcher an den Runner übergeben. Die vorhandenen Paarläufe bleiben die Nachweise für „Alle“, Einzelauswahl und Stummschaltung. Das Layout über beide Läufe mit `-KeepLayout` behalten und nach der Serie mit `-RestoreLayout` auf beiden Rechnern wiederherstellen. Der Drei-Spieler-Live-Nachweis ist mit den verfügbaren Teilnehmern nicht ausführbar. Die Zwei-PC-Szenarien sind offline geprüft. Der Ingame-Nachlauf steht noch aus.
