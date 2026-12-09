@@ -52,6 +52,9 @@ $expectedAdmission = if ($Case -in @('HostDisabled','PeerMissing')) { 'off' } el
 $world = @(
     Step 'real-mp' 'Mp.ExpectRealMultiplayer'
     Step 'mission' 'Observe.Mission'
+    Step 'simulation' 'WaitTicks' @('25') 50000
+)
+$worldChecks = @(
     Step 'raid-value' 'WaitModSetting' @($settings,'EnableAiRaidTunnelers',([string]$hostEnabled))
     Step 'admission' 'Raid.Admission' @('3',$expectedAdmission)
     Step 'world' 'Raid.World' @('3',$variant) 30000
@@ -78,12 +81,16 @@ $null = [IO.Directory]::CreateDirectory($scenarioRoot)
 $utf8 = [Text.UTF8Encoding]::new($false)
 foreach ($role in 'host','client') {
     if ($role -eq 'host') {
-        $steps = $common + $hostSteps + $world + @(Step 'build' 'Raid.BuildTarget' @('3') 60000) + $watch + $hostEnd
-        $relay = @(@{ from='client'; step='recruit-late'; checkpoint='client-raid-observed' })
+        $steps = $common + $hostSteps + $world + @(Step 'peer-simulation' 'Paired.WaitCheckpoint' @('client-raid-simulation') 50000) + $worldChecks + @(Step 'build' 'Raid.BuildTarget' @('3') 60000) + $watch + $hostEnd
+        $relay = @(
+            @{ from='client'; step='simulation'; checkpoint='client-raid-simulation' }
+            @{ from='client'; step='recruit-late'; checkpoint='client-raid-observed' }
+        )
     } else {
-        $steps = $common + $clientSteps + $world + $watch + $clientEnd
+        $steps = $common + $clientSteps + $world + @(Step 'peer-simulation' 'Paired.WaitCheckpoint' @('host-raid-simulation') 50000) + $worldChecks + $watch + $clientEnd
         $relay = @(
             @{ from='host'; step='prebuild'; checkpoint='raid-setup-complete' }
+            @{ from='host'; step='simulation'; checkpoint='host-raid-simulation' }
             @{ from='host'; step='leave'; checkpoint='host-left' }
         )
     }
