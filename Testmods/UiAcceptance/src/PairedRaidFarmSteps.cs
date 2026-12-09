@@ -15,6 +15,7 @@ namespace UiAcceptance
     internal static partial class PairedResyncSteps
     {
         private const int TunnelerBuildingAttackState = 107;
+        private const int RaidFarmHalfWidth = 5;
 
         private static IEnumerable<Wait> RaidBuildFarm(Step step)
         {
@@ -30,24 +31,55 @@ namespace UiAcceptance
                 int keepDistance = Math.Max(Math.Abs(keep.X - enemy.X), Math.Abs(keep.Y - enemy.Y));
                 int farmDistance = Math.Max(Math.Abs(point.X - enemy.X), Math.Abs(point.Y - enemy.Y));
                 Runner.Require(farmDistance < keepDistance, "the farm site must be closer to the AI than the host keep");
-                Runner.Require(IsClearPad(point, grass: true), "the selected farm site needs clear, level grass at " + point);
+                RequireRaidFarmParcel(point);
                 int wood = GamePlayerManagerAPI.Instance.GetGoodAmount(owner, eGoods.STORED_WOOD_PLANKS);
                 int cost = GameBuildingManagerAPI.Instance.GetWoodCost(eStructs.STRUCT_APPLEFARM);
                 Runner.Require(wood >= cost, "the host needs enough wood to build the apple farm");
                 PlaceMapper(eMappers.MAPPER_APPLEFARM, point.X, point.Y, owner);
             }
 
-            yield return new Until("a live host apple farm at the shared target site", () =>
-            {
-                lock (Gate()) return HasRaidFarm(point, owner);
-            });
+            yield return new Until("a live host apple farm at the shared parcel anchor", () => LogBuiltRaidFarm(point, owner));
         }
 
-        private static unsafe bool HasRaidFarm((int X, int Y) point, int owner)
+        private static void RequireRaidFarmParcel((int X, int Y) point)
         {
             var tiles = GameTileManagerAPI.Instance;
-            return TryReadRaidFarm(tiles.GetTileBuildingId(tiles.GetTileId(point.X, point.Y)), owner, out var farm) &&
-                farm->r_AliveState == AliveState.IsAlive;
+            var organisms = tiles.GetOrganismLayer();
+            int height = tiles.GetTileHeight(tiles.GetTileId(point.X, point.Y));
+            for (int dy = -RaidFarmHalfWidth; dy < RaidFarmHalfWidth; dy++)
+                for (int dx = -RaidFarmHalfWidth; dx < RaidFarmHalfWidth; dx++)
+                {
+                    int x = point.X + dx;
+                    int y = point.Y + dy;
+                    Runner.Require(tiles.IsTileInsideMapBounds(x, y), $"farm parcel is outside the map at ({x},{y})");
+                    int id = tiles.GetTileId(x, y);
+                    Runner.Require(tiles.GetTileHeight(id) == height && organisms[id] == 0 &&
+                        tiles.GetTilePropertyFlag(id) == TilePropertyFlag.IsLand &&
+                        tiles.GetTileType(id) == TileType.OasisGrass && tiles.IsTileWalkableAndUnoccupied(id),
+                        $"the centred farm parcel needs clear, level oasis grass at ({x},{y})");
+                }
+        }
+
+        private static unsafe bool LogBuiltRaidFarm((int X, int Y) point, int owner)
+        {
+            lock (Gate())
+            {
+                if (!TryReadRaidFarmAtParcel(point, owner, out int id, out var farm)) return false;
+                AcceptLog.Info($"RAID_FARM_READY tile={point.X},{point.Y} anchor={farm->r_TilePositionXBegin}," +
+                    $"{farm->r_TilePositionYBegin} building={id}/{farm->r_GlobalId} hp={farm->r_CurrentHealth}");
+                return true;
+            }
+        }
+
+        private static unsafe bool TryReadRaidFarmAtParcel((int X, int Y) point, int owner, out int id, out GameBuilding* farm)
+        {
+            // Vanilla subtracts half the parcel width from the click point. The 3-by-3 building occupies its corner.
+            int x = point.X - RaidFarmHalfWidth;
+            int y = point.Y - RaidFarmHalfWidth;
+            var tiles = GameTileManagerAPI.Instance;
+            id = tiles.GetTileBuildingId(tiles.GetTileId(x, y));
+            return TryReadRaidFarm(id, owner, out farm) && farm->r_AliveState == AliveState.IsAlive &&
+                farm->r_TilePositionXBegin == x && farm->r_TilePositionYBegin == y;
         }
 
         private static IEnumerable<Wait> RaidFarmDamage(Step step)
@@ -107,9 +139,8 @@ namespace UiAcceptance
             {
                 if (args.Damage <= 0 || !SimulationTickEvents.TryGetCurrentTick(out int tick)) return null;
                 var tiles = GameTileManagerAPI.Instance;
-                int id = tiles.GetTileBuildingId(tiles.GetTileId(point.X, point.Y));
-                if (id == 0 || tiles.GetTileBuildingId(args.TileId) != id ||
-                    !TryReadRaidFarm(id, 1, out var farm) || farm->r_AliveState != AliveState.IsAlive) return null;
+                if (!TryReadRaidFarmAtParcel(point, 1, out int id, out var farm) ||
+                    tiles.GetTileBuildingId(args.TileId) != id) return null;
 
                 int group = 0;
                 uint groupGlobal = 0;

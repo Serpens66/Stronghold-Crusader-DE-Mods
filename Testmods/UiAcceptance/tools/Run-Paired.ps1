@@ -157,7 +157,7 @@ $lordHashes = @{
 }
 $saveEntryName = '_SE_ModData_ExtendedData-LordData.msgpack'
 $testSaveName = 'SerpAcceptance-' + $label + '.msv'
-$excerptRegex = 'ACCEPT run=| STEP |MP_HOST|MP_JOIN|MP_LOAD|MAKE_DESYNC|RESYNC_DATA|MARKET_STALE_NATIVE|MARKET_PENDING|PAIRED_|RAID_(?:CONTRIBUTION|PROFILE|ADMISSION|WORLD|TARGET|RECRUIT|FARM_HIT)|MP_RESTART_TEST|OBSERVE|Mission (started|ended)|MISSION_ANCHOR|LOBBY_LAUNCH|SAVE_SETTINGS|Lord-data|Lord data|MOD_FAILURE|(?i:desync|out of sync)|\[(Error|Fatal)|\[Message:.*BepInEx.*- Stronghold Crusader Definitive Edition'
+$excerptRegex = 'ACCEPT run=| STEP |MP_HOST|MP_JOIN|MP_LOAD|MAKE_DESYNC|RESYNC_DATA|MARKET_STALE_NATIVE|MARKET_PENDING|PAIRED_|RAID_(?:CONTRIBUTION|PROFILE|ADMISSION|WORLD|TARGET|RECRUIT|FARM_READY|FARM_HIT)|MP_RESTART_TEST|OBSERVE|Mission (started|ended)|MISSION_ANCHOR|LOBBY_LAUNCH|SAVE_SETTINGS|Lord-data|Lord data|MOD_FAILURE|(?i:desync|out of sync)|\[(Error|Fatal)|\[Message:.*BepInEx.*- Stronghold Crusader Definitive Edition'
 $pollMilliseconds = 800
 $heartbeatSeconds = 60
 
