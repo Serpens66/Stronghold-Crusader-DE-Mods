@@ -34,6 +34,7 @@ namespace UiAcceptance
             Runner.Register("Lobby.AddCustomAi", AddCustomAi);
             Runner.Register("Lobby.StartPositions", StartPositions);
             Runner.Register("Lobby.Prebuild", Prebuild);
+            Runner.Register("Lobby.AllyHumans", _ => GameSteps.Do(AutoSendDeliverySteps.AllyHumansAgainstAi));
             Runner.Register("Editor.Start", EditorStart);
             Runner.Register("Mp.Host", Host);
             Runner.Register("Mp.WaitMembers", WaitMembers);
@@ -255,12 +256,38 @@ namespace UiAcceptance
 
         private static IEnumerable<Wait> Prebuild(Step step)
         {
-            yield return new Until("skirmish lobby ready", () => LobbyReady() && FRONT_Multiplayer.skirmishGame);
-            var setup = (EngineInterface.MultiplayerSetupData)typeof(FRONT_Multiplayer)
-                .GetField("MPsetupData", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(Lobby);
+            bool multiplayer = step.Arg(0, "") == "mp";
+            yield return new Until(multiplayer ? "host lobby ready" : "skirmish lobby ready",
+                () => LobbyReady() && (multiplayer ? Lobby.currentLobby.isHost : FRONT_Multiplayer.skirmishGame));
+            if (multiplayer)
+            {
+                Lobby.ButtonClicked("Setup");
+                yield return new Delay(250);
+            }
+
+            var setup = GameSteps.Read(typeof(FRONT_Multiplayer), Lobby,
+                multiplayer ? "MPTEMPsetupData" : "MPsetupData", BindingFlags.Instance) as EngineInterface.MultiplayerSetupData;
             Runner.Require(setup != null, "no lobby setup data");
-            if (setup.advopt_pre_build == 0)
-                Lobby.ButtonClicked("Settings_PreBuild");
+            if (setup.advopt_pre_build == 0) Lobby.ButtonClicked("Settings_PreBuild");
+            if (multiplayer)
+            {
+                // Use the same regular settings as the paired siege-tent fixture.
+                Lobby.ButtonClicked("GameType3");
+                Lobby.ButtonClicked("Fairness5");
+                Runner.Require(MainViewModel.Instance.Show_MPPeacetime && FRONT_Multiplayer_Setup.Instance != null,
+                    "the lobby did not expose advanced raid start settings");
+                FRONT_Multiplayer_Setup.Instance.RefMP_Settings_Peacetime_Slider.Value = 0;
+                FRONT_Multiplayer_Setup.Instance.RefMP_Settings_GameSpeed_Slider.Value = 16;
+                Lobby.MP_Settings_GameSpeed_Slider_ValueChanged(null, null);
+                setup.advanced_skirmish_options = 1;
+                Lobby.ButtonClicked("ApplySettings");
+                yield return new Delay(250);
+                setup = GameSteps.Read(typeof(FRONT_Multiplayer), Lobby, "MPsetupData", BindingFlags.Instance)
+                    as EngineInterface.MultiplayerSetupData;
+                Runner.Require(setup != null && setup.advanced_skirmish_options == 1 && setup.starting_goods_level == HighStartingGoods &&
+                    setup.fairness == MaximumAiStartAdvantage && setup.starting_gamespeed == 80 && setup.peacetime == 0,
+                    "the lobby did not retain the raid fixture start settings");
+            }
             Runner.Require(setup.advopt_pre_build == 1, "Vanilla prebuilt castle setting did not enable");
             AcceptLog.Info("LOBBY_PREBUILD enabled=True");
         }
@@ -391,7 +418,7 @@ namespace UiAcceptance
         }
 
         // AI slots in an MP lobby are skirmish members without a human player and never report ready.
-        private static bool IsHuman(Platform_Multiplayer.MPLobbyMember member) => !member.SkirmishMember || member.SkirmishHumanMember;
+        internal static bool IsHuman(Platform_Multiplayer.MPLobbyMember member) => !member.SkirmishMember || member.SkirmishHumanMember;
         private static int HumanMembers() => Lobby.currentLobby.members.FindAll(m => IsHuman(m) && !m.dummyToBeKicked).Count;
 
         private static Platform_Multiplayer.MPLobbyMember Self()

@@ -41,10 +41,22 @@ namespace UiAcceptance
         internal static void Register()
         {
             Runner.Register("Observe", Observe);
+            Runner.Register("Observe.Arm", s => GameSteps.Do(() => Arm(s)));
+            Runner.Register("Observe.Mission", _ => GameSteps.Do(LogMission));
         }
 
         // args: intervalTicks, optional AI owner to observe. Runs for the rest of the process; give it a timeoutMs that is never reached.
         private static IEnumerable<Wait> Observe(Step step)
+        {
+            Arm(step);
+            yield return new Until("the end of the process (passive observation)", () =>
+            {
+                LogMission();
+                return false;
+            });
+        }
+
+        private static void Arm(Step step)
         {
             int ticks = step.Int(0);
             Runner.Require(ticks >= 1, "the observe interval must be at least one map tick");
@@ -63,11 +75,6 @@ namespace UiAcceptance
             Volatile.Write(ref raidOwner, owner);
             Volatile.Write(ref interval, ticks);
             AcceptLog.Info("OBSERVE_ARMED run=" + AcceptLog.RunId + " interval=" + ticks);
-            yield return new Until("the end of the process (passive observation)", () =>
-            {
-                LogMission();
-                return false;
-            });
         }
 
         // ---- simulation thread ----

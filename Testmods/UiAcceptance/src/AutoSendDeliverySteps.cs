@@ -38,14 +38,23 @@ namespace UiAcceptance
             var session = lobby?.currentLobby;
             Runner.Require(session?.isHost == true && session.CountHumanPlayers() == 2 && session.CountAIPlayers() == 0,
                 "the AutoSend lobby needs exactly two humans before adding an opponent");
-            var humans = session.members.ToArray();
-            var host = humans.Single(member => member.IsSelf());
-            var client = humans.Single(member => !member.IsSelf());
             lobby.ButtonClicked("ShowAI");
             // The Vanilla Add AI picker uses the zero-based index of the lord.
             lobby.SkirmishAIAddClick(((int)AILords.SK_RAT - 1).ToString(System.Globalization.CultureInfo.InvariantCulture));
             Runner.Require(session.CountAIPlayers() == 1, "the fixed opposing AI did not join");
-            var opponent = session.members.Single(member => !humans.Contains(member));
+            AllyHumansAgainstAi();
+            yield break;
+        }
+
+        internal static void AllyHumansAgainstAi()
+        {
+            var lobby = MainViewModel.Instance.FRONTMultiplayer;
+            var session = lobby?.currentLobby;
+            Runner.Require(session?.isHost == true && session.CountHumanPlayers() == 2 && session.CountAIPlayers() == 1,
+                "the lobby needs two humans and one opponent");
+            var host = session.members.Single(member => member.IsSelf());
+            var client = session.members.Single(member => member != host && LobbySteps.IsHuman(member) && !member.dummyToBeKicked);
+            var opponent = session.members.Single(member => !LobbySteps.IsHuman(member) && !member.dummyToBeKicked);
 
             lobby.ButtonClicked("ShowTeams");
             try
@@ -64,7 +73,6 @@ namespace UiAcceptance
             finally { MainViewModel.Instance.Show_SkirmishTeamsPanel = false; }
             Runner.Require(session.getTeam(host) > 0 && session.getTeam(host) == session.getTeam(client) &&
                 session.getTeam(opponent) != session.getTeam(host), "both humans must be on the same team against the AI");
-            yield break;
         }
 
         private static IEnumerable<Wait> Baseline(Step step)

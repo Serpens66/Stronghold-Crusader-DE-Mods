@@ -87,6 +87,7 @@ param(
     [string]$ApiPluginPackage,
     [string]$ApiPatcherPackage,
     [string]$HostStartupProfile,
+    [ValidateSet('RaidTunnelersGuild','RaidTunnelersNoGuild')][string]$RaidLordFixture,
     [string]$ArchivedClientSaveList,
     [string]$ClientRoot = '\\LENOVO_SERP\Stronghold Crusader Definitive Edition',
     [string]$ClientUserRoot = '\\LENOVO_SERP\Firefly Studios\Stronghold Crusader Definitive Edition',
@@ -155,7 +156,7 @@ $lordHashes = @{
 }
 $saveEntryName = '_SE_ModData_ExtendedData-LordData.msgpack'
 $testSaveName = 'SerpAcceptance-' + $label + '.msv'
-$excerptRegex = 'ACCEPT run=| STEP |MP_HOST|MP_JOIN|MP_LOAD|MAKE_DESYNC|RESYNC_DATA|MARKET_STALE_NATIVE|MARKET_PENDING|PAIRED_|MP_RESTART_TEST|OBSERVE|Mission (started|ended)|MISSION_ANCHOR|LOBBY_LAUNCH|SAVE_SETTINGS|Lord-data|Lord data|MOD_FAILURE|(?i:desync|out of sync)|\[(Error|Fatal)|\[Message:.*BepInEx.*- Stronghold Crusader Definitive Edition'
+$excerptRegex = 'ACCEPT run=| STEP |MP_HOST|MP_JOIN|MP_LOAD|MAKE_DESYNC|RESYNC_DATA|MARKET_STALE_NATIVE|MARKET_PENDING|PAIRED_|RAID_(?:CONTRIBUTION|WORLD|TARGET|RECRUIT)|MP_RESTART_TEST|OBSERVE|Mission (started|ended)|MISSION_ANCHOR|LOBBY_LAUNCH|SAVE_SETTINGS|Lord-data|Lord data|MOD_FAILURE|(?i:desync|out of sync)|\[(Error|Fatal)|\[Message:.*BepInEx.*- Stronghold Crusader Definitive Edition'
 $pollMilliseconds = 800
 $heartbeatSeconds = 60
 
@@ -717,9 +718,9 @@ function Initialize-SideLayout($Side) {
 
 function Assert-LordFixture {
     $inventory = Get-InGameTestTree $lordSource
-    if ($inventory.Files.Count -ne 2 -or $inventory.Directories.Count -ne 0) { throw 'The trading AI fixture differs from the reviewed fixture.' }
+    if ($inventory.Files.Count -ne 2 -or $inventory.Directories.Count -ne 0) { throw 'The selected Lord fixture differs from the reviewed fixture.' }
     foreach ($name in $lordHashes.Keys) {
-        if ($inventory.Files[$name] -cne $lordHashes[$name]) { throw 'The trading AI AIC or AIV differs from the reviewed fixture.' }
+        if ($inventory.Files[$name] -cne $lordHashes[$name]) { throw 'The selected Lord AIC or AIV differs from the reviewed fixture.' }
     }
     $installed = Get-InGameTestTree $lordTarget
     if ($installed.Exists) { Assert-InGameTestTree $lordTarget $inventory }
@@ -852,7 +853,7 @@ function Get-BackupTargets($Side) {
         )
         if ($Side.Name -eq 'host') {
             $list += [pscustomobject]@{ Path = $bfqSettings; Name = 'mod-settings'; Directory = $true; Why = 'personal APIShared mod settings of all mods (changed while playing)' }
-            if ($lordState -and -not $lordState.Installed) { $list += [pscustomobject]@{ Path = $lordTarget; Name = 'custom-lord'; Directory = $true; Why = 'trading AI fixture copied in' } }
+            if ($lordState -and -not $lordState.Installed) { $list += [pscustomobject]@{ Path = $lordTarget; Name = 'custom-lord'; Directory = $true; Why = 'selected Lord fixture copied in' } }
         }
         return $list
     }
@@ -867,7 +868,7 @@ function Get-BackupTargets($Side) {
             [pscustomobject]@{ Path = $bfqSettings; Name = 'mod-settings'; Directory = $true; Why = 'personal APIShared mod settings of all mods' }
             [pscustomobject]@{ Path = (Join-Path $Side.Config 'UiAcceptance_Serp.cfg'); Name = 'ui.cfg'; Directory = $false; Why = '[Run] scenario arming' }
         )
-        if ($lordState -and -not $lordState.Installed) { $list += [pscustomobject]@{ Path = $lordTarget; Name = 'custom-lord'; Directory = $true; Why = 'trading AI fixture copied in' } }
+        if ($lordState -and -not $lordState.Installed) { $list += [pscustomobject]@{ Path = $lordTarget; Name = 'custom-lord'; Directory = $true; Why = 'selected Lord fixture copied in' } }
         return ($list + $coop)
     }
     return (@(
@@ -1867,7 +1868,20 @@ if ($HostStartupProfile) {
     if ($startupProfileBytes.Length -eq 0) { throw 'The startup profile fixture is empty.' }
 }
 $lordSource = Join-Path $workspace 'Testmods\AIMarketAcceptance\Fixtures\SerpMarketRest4'
-$lordTarget = Join-Path $hostUserRoot ('CustomLords\' + $lordName)
+$stagedLordName = $lordName
+if ($RaidLordFixture) {
+    $stagedLordName = $RaidLordFixture
+    $lordSource = Join-Path $workspace ("Testmods/UiAcceptance/obj/RaidLordBundle/CustomLords/$RaidLordFixture")
+    $raidAivHashes = @{
+        RaidTunnelersGuild   = 'c7e1a4bfd3bc3d1faacb37752709f54d74ffd826a3b6e246435932c8130febac'
+        RaidTunnelersNoGuild = 'f64123f1747643d07101a763ad9e3392e963f446ad63715d245d0d7ebdc7be4d'
+    }
+    $lordHashes = @{
+        "$RaidLordFixture.lordjson" = '8caded8a19209b974ef6146235fab64f578a51aad89285aca9e72d8d0084227f'
+        "$RaidLordFixture.aivjson" = $raidAivHashes[$RaidLordFixture]
+    }
+}
+$lordTarget = Join-Path $hostUserRoot ('CustomLords\' + $stagedLordName)
 
 # --- -RestoreLayout: end of a test series ------------------------------------------------------------
 
@@ -1945,7 +1959,13 @@ $apiTree = Get-InGameTestTree $api
 $patcherHash = Get-ApiRepositoryHash $patcher
 $expectedPlugins = Get-ExpectedPluginTree
 $layoutIdentity = Get-LayoutIdentity
-$lordState = if ($saveEvidenceMode -ne 'round-trip') { Assert-LordFixture } else { $null }
+if ($RaidLordFixture -and -not $Manual) {
+    $lordSteps = @($hostSide.Scenario.Data.steps | Where-Object { $_.do -ceq 'Lobby.AddCustomAi' })
+    if ($lordSteps.Count -ne 1 -or $lordSteps[0].args[0] -cne $RaidLordFixture -or $saveEvidenceMode -ne 'none') {
+        throw 'The automated raid scenario must choose its matching Lord fixture and use raid observation.'
+    }
+}
+$lordState = if ($RaidLordFixture -or $saveEvidenceMode -ne 'round-trip') { Assert-LordFixture } else { $null }
 
 Write-ProgressLine ("Run label $label. Host scenario $($hostSide.Scenario.Path). Client scenario $($clientSide.Scenario.Path).")
 Write-ProgressLine ("Layout packages: " + ((Get-TopNames $layoutTree | Sort-Object) -join ', '))
@@ -1975,7 +1995,7 @@ if ($DryRun) {
         if (-not $check.Ok) { $blocking.Add($check.Check + ': ' + $check.Detail) }
     }
     if ($lordState) {
-        Write-ProgressLine ('Trading AI fixture: ' + $(if ($lordState.Installed) { 'installed and identical' } else { "would be copied to $lordTarget and removed afterwards" }))
+        Write-ProgressLine (("Lord fixture $($stagedLordName): ") + $(if ($lordState.Installed) { 'installed and identical' } else { "would be copied to $lordTarget and removed afterwards" }))
     }
     foreach ($side in @($hostSide, $clientSide)) {
         if (-not [IO.Directory]::Exists($side.Plugins)) { Write-ProgressLine "$($side.Name): plugins not reachable, no plan."; continue }
