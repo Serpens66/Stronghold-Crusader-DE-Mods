@@ -37,6 +37,8 @@ namespace UiAcceptance
         private static BuildingCursorQuery directQuery;
         private static HoverMeasurement measurement;
         [ThreadStatic] private static HoverMeasurement measuringThread;
+        [ThreadStatic] private static int measuredNativeProbeDepth;
+        [ThreadStatic] private static bool measuredNativeProbeBuiltAssassinField;
         [ThreadStatic] private static HoverMeasurement measuringRun;
 
         private struct EngineRunObservation
@@ -103,7 +105,8 @@ namespace UiAcceptance
                 prefix: new HarmonyMethod(typeof(PathfindingHoverSteps), nameof(BeforeBuildingCursor)),
                 finalizer: new HarmonyMethod(typeof(PathfindingHoverSteps), nameof(AfterBuildingCursor)));
             UiAcceptancePlugin.Harmony.Patch(probe,
-                prefix: new HarmonyMethod(typeof(PathfindingHoverSteps), nameof(BeforeFullProbe)));
+                prefix: new HarmonyMethod(typeof(PathfindingHoverSteps), nameof(BeforeFullProbe)),
+                finalizer: new HarmonyMethod(typeof(PathfindingHoverSteps), nameof(AfterFullProbe)));
             var engine = AccessTools.Method(typeof(EngineInterface), nameof(EngineInterface.run), new[] { typeof(bool) });
             Runner.Require(engine != null, "EngineInterface.run timing target unavailable");
             UiAcceptancePlugin.Harmony.Patch(engine,
@@ -140,10 +143,19 @@ namespace UiAcceptance
             if (index < observed.CallTimes.Length) observed.CallTimes[index] = elapsed;
         }
 
-        private static void BeforeFullProbe()
+        private static void BeforeFullProbe(out NativeHoverCounts __state)
         {
             if (measuringThread != null) measuringThread.FullProbes++;
             if (measuringRun != null) Interlocked.Increment(ref measuringRun.EngineFullProbes);
+            __state = measuringRun?.Native;
+            if (__state != null && measuredNativeProbeDepth++ == 0)
+                measuredNativeProbeBuiltAssassinField = false;
+        }
+
+        private static void AfterFullProbe(NativeHoverCounts __state)
+        {
+            if (__state != null && --measuredNativeProbeDepth == 0 && measuredNativeProbeBuiltAssassinField)
+                __state.ManualProbesWithAssassinBuilder++;
         }
 
         private static void BeforeEngineRun(out EngineRunObservation __state)
@@ -590,7 +602,11 @@ namespace UiAcceptance
             }
         }
 
-        private static IEnumerable<Wait> ClosedWallFixture(Step step)
+        private static IEnumerable<Wait> ClosedWallFixture(Step step) => ClosedWallFixture(ReadLocalEngineTick);
+
+        private static int ReadLocalEngineTick() => Volatile.Read(ref UiAcceptancePlugin.Ticks);
+
+        private static IEnumerable<Wait> ClosedWallFixture(Func<int> tickSource)
         {
             var tiles = GameTileManagerAPI.Instance;
             lock (HuntSteps.Engine())
@@ -612,8 +628,8 @@ namespace UiAcceptance
                     if (!IsStressWall(tiles, point.X, point.Y))
                         GameBuildingManagerAPI.Instance.CreateWall(enemy, point.X, point.Y, point.X, point.Y, eMappers.MAPPER_WALL);
             }
-            int tick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
-            yield return new Until("independent wall geometry published", () => Volatile.Read(ref UiAcceptancePlugin.Ticks) >= tick + 20);
+            int tick = tickSource();
+            yield return new Until("independent wall geometry published", () => tickSource() >= tick + 20);
             CheckWalls(enemy);
             lock (HuntSteps.Engine())
             {

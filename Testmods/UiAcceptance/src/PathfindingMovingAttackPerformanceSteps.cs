@@ -29,6 +29,7 @@ namespace UiAcceptance
             Runner.Require(GameTileManagerAPI.Instance.GetCurrentMapSize() == 800 && GameData.Instance.lastGameState.chimps_limit == 9999,
                 "moving attack benchmark requires Back to Back's 800 map with the native Extreme Troops limit");
             Runner.Require(regressionLadderId == 0, "moving attack benchmark needs a closed ring without a ladder");
+            using var suspendAi = new RegressionAiOrderScope(enemy);
 
             var (defenderStart, defenderEnd, exterior) = FindMovingAttackPerfLane();
             var assassinStart = (X: wallCenter.X, Y: wallCenter.Y);
@@ -176,8 +177,14 @@ namespace UiAcceptance
                             {
                                 var actualGoal = ReadRegressionOrder(defender, defenderGlobal).Target;
                                 int laneLength = MovingAttackFixtureLaneRemainder(defenderStart, defenderStart, defenderEnd);
-                                Runner.Require(RegressionRegion(target.Tile) == exterior &&
-                                    MovingAttackFixtureLaneRemainder(target.Tile, defenderStart, defenderEnd) >= 2,
+                                int remaining = MovingAttackFixtureLaneRemainder(target.Tile, defenderStart, defenderEnd);
+                                bool inExterior = RegressionRegion(target.Tile) == exterior;
+                                // An initial collision step can start the native plan one tile off the lane.
+                                // Wait for the same goal's straight suffix before taking the sample.
+                                if (inExterior && remaining < 0 && target.HasPlan && actualGoal == defenderEnd &&
+                                    Math.Max(Math.Abs(target.Tile.X - defenderStart.X), Math.Abs(target.Tile.Y - defenderStart.Y)) == 1)
+                                    return false;
+                                Runner.Require(inExterior && remaining >= 2,
                                     $"the defender left its benchmark path before dispatch: expected goal={defenderEnd} " +
                                     $"actual goal={actualGoal} state={target}");
                                 if (!target.HasPlan || rearmed || (actualGoal == defenderEnd && target.Length <= laneLength))
@@ -202,8 +209,10 @@ namespace UiAcceptance
                                 atDispatch.Index == target.Index && atDispatch.Length == target.Length && atDispatch.HasPlan,
                                 "native attack Pre did not observe the verified benchmark plan");
                             afterDispatch = ReadRegressionOrder(assassin, assassinGlobal);
-                            ordinaryAccepted = companions.Count(a => HasExactMovingAttackOrder(a.Id, a.Global, defender, defenderGlobal));
+                            ordinaryAccepted = companions.Count(a => HasExactUnitAttackTarget(a, (defender, defenderGlobal)));
                             contactTicks = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                            // Only the measured input needs a fixed lane. Let the defender react during contact.
+                            suspendAi.Dispose();
                             return true;
                         }
                     });
@@ -314,11 +323,6 @@ namespace UiAcceptance
             Runner.Require(ObserveAttackTarget(defender, globalId).Health == fixtureHealth,
                 "the moving defender did not receive enough health for the contact measurement");
         }
-
-        private static unsafe bool HasExactMovingAttackOrder(int actor, uint actorGlobal, int defender, uint defenderGlobal) =>
-            APIShared.UnitAccess.TryGetById(actor, out GameUnit* unit, out _) && APIShared.UnitAccess.IsReallyAlive(unit) &&
-            unit->r_GlobalId == actorGlobal && unit->r_AI_LastIssuedTribeCommand == (ushort)TribeAICommand.AttackUnit &&
-            unit->r_AI_ContextTargetUnitId == defender && unit->r_AI_ContextTargetUnitGlobalId == defenderGlobal;
 
         private static ((int X, int Y) From, (int X, int Y) To, int Region) FindMovingAttackPerfLane()
         {

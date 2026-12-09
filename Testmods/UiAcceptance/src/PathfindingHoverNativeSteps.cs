@@ -41,6 +41,7 @@ namespace UiAcceptance
             private readonly long[] ticks = new long[(int)HoverPath.Count];
             private readonly long[][] samples = Enumerable.Range(0, (int)HoverPath.Count).Select(_ => new long[4096]).ToArray();
             internal int Assassin400K;
+            internal int ManualProbesWithAssassinBuilder;
             internal readonly int[] AdapterSites = new int[4];
 
             internal void Record(HoverPath path, long elapsed)
@@ -62,7 +63,8 @@ namespace UiAcceptance
                 }
                 AcceptLog.Info($"PATHFINDING_NATIVE_HOVER_COUNTS cohort={cohort} " +
                     string.Join(" ", Enumerable.Range(0, (int)HoverPath.Count).Select(i => $"{(HoverPath)i}={calls[i]}")) +
-                    $" assassinLimit400000={Assassin400K} adapter8D724={AdapterSites[0]} adapter8E2B8={AdapterSites[1]}" +
+                    $" assassinLimit400000={Assassin400K} manualProbesWithAssassinBuilder={ManualProbesWithAssassinBuilder}" +
+                    $" adapter8D724={AdapterSites[0]} adapter8E2B8={AdapterSites[1]}" +
                     $" adapter8F325={AdapterSites[2]} adapterOther={AdapterSites[3]}");
                 long[] end = GateHoverCounters();
                 AcceptLog.Info($"PATHFINDING_NATIVE_HOVER_GATE cohort={cohort} " +
@@ -74,9 +76,10 @@ namespace UiAcceptance
                 if (cohort == "assassins")
                 {
                     int cursorDecisions = AdapterSites[2];
-                    // The native driver and its vanilla implementation can record
-                    // the same search. Count the outer driver plus manual probes.
-                    int fullSearches = calls[(int)HoverPath.AssassinBuilderD9C40] + exactProbes;
+                    // D9C40 can run inside the manual path probe. Count each builder
+                    // call and each manual probe that did not already run that builder.
+                    int fullSearches = calls[(int)HoverPath.AssassinBuilderD9C40] +
+                        exactProbes - ManualProbesWithAssassinBuilder;
                     Runner.Require(cursorDecisions > 0 && fullSearches <= cursorDecisions,
                         $"pure Assassin Keep hover used {fullSearches} full searches for {cursorDecisions} cursor decisions");
                 }
@@ -259,6 +262,7 @@ namespace UiAcceptance
         {
             BeforeHoverPath(out __state);
             if (__state.Window != null && __5 == 400000) __state.Window.Assassin400K++;
+            if (__state.Window != null && measuredNativeProbeDepth > 0) measuredNativeProbeBuiltAssassinField = true;
         }
 
         private static void AfterHoverPath(MethodBase __originalMethod, HoverPathSample __state)

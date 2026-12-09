@@ -1,0 +1,21 @@
+{
+  "enabled": true,
+  "quitWhenDone": true,
+  "series": "MP-pathfinding-target-ladder",
+  "role": "client",
+  "relay": [
+    {"from":"host","step":"leave","checkpoint":"host-left"}
+  ],
+  "steps": [
+    {"id":"menu","do":"WaitMainMenu","timeoutMs":180000,"stopOnFail":true},
+    {"id":"pathfinding","do":"ExpectPlugin","args":["Pathfinding_Serp"],"stopOnFail":true},
+    {"id":"join","do":"Mp.Follow","args":["lobby"],"timeoutMs":300000,"stopOnFail":true},
+    {"id":"arm","do":"PathfindingRegression.ArmPairedTargetLadder","args":["240"],"stopOnFail":true},
+    {"id":"ready","do":"Mp.Ready","timeoutMs":180000,"allowErrors":true,"stopOnFail":true},
+    {"id":"play","do":"Mp.Follow","args":["mission"],"timeoutMs":240000,"stopOnFail":true},
+    {"id":"real-mp","do":"Mp.ExpectRealMultiplayer","stopOnFail":true},
+    {"id":"ladder-trials","do":"PathfindingRegression.WaitPairedTargetLadder","timeoutMs":120000,"stopOnFail":true},
+    {"id":"host-left","do":"Paired.WaitCheckpoint","args":["host-left"],"timeoutMs":60000,"stopOnFail":true},
+    {"id":"leave","do":"QuitToMenu","timeoutMs":50000,"stopOnFail":true}
+  ]
+}

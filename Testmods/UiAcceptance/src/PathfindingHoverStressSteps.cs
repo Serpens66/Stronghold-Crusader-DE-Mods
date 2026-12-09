@@ -320,15 +320,38 @@ namespace UiAcceptance
             Runner.Require(GamePlayerManagerAPI.Instance.SetSelectedChimps(selection.ToList()), "dispatch selection refused");
             yield return new Until("dispatch selection published", () => Volatile.Read(ref UiAcceptancePlugin.Ticks) >= selectedAt + 4 &&
                 StressSelectionMatches(ids, out _));
+            int tribe;
+            int leader;
+            long selectionHash;
+            ulong startHash;
+            lock (HuntSteps.Engine())
+            {
+                tribe = RegressionTribe(selection[0]);
+                bool rosterMatches = StressSelectionMatches(ids, out selectionHash);
+                Runner.Require(tribe > 0 && rosterMatches,
+                    "the measured selection lost its native tribe or roster");
+                leader = GameTribeManagerAPI.Instance.GetLeaderUnitId(tribe);
+                Runner.Require(ids.Contains(leader), "the measured tribe leader is outside the selection");
+                startHash = FingerprintDispatchStarts(selection);
+            }
             InputSteps.HoverMapTile(target.X, target.Y);
             long pre = 0, post = 0, result = 0;
+            TribeMoveType observedMode = default;
+            short observedPatrol = 0;
+            bool observedNewOrder = false;
             var dispatchTarget = target;
             using var observer = TribeR3EventHooks.OnTribeIssueOrderMoveHere.Observable.Subscribe(args =>
             {
-                if (args.TileX != dispatchTarget.X || args.TileY != dispatchTarget.Y) return;
+                if (args.TribeId != tribe || args.TileX != dispatchTarget.X || args.TileY != dispatchTarget.Y) return;
                 if (args.Phase == EventHookPhase.Pre)
-                    Interlocked.CompareExchange(ref pre, Stopwatch.GetTimestamp(), 0);
-                else
+                {
+                    if (Volatile.Read(ref pre) != 0) return;
+                    observedMode = args.MoveType;
+                    observedPatrol = args.IsPatrolPath;
+                    observedNewOrder = args.IsNewOrder;
+                    Interlocked.Exchange(ref pre, Stopwatch.GetTimestamp());
+                }
+                else if (Volatile.Read(ref pre) != 0 && Volatile.Read(ref post) == 0)
                 {
                     Volatile.Write(ref result, args.ReturnValue);
                     Interlocked.CompareExchange(ref post, Stopwatch.GetTimestamp(), 0);
@@ -352,9 +375,26 @@ namespace UiAcceptance
                 yield return new Until("native dispatch completes", () => Volatile.Read(ref post) != 0);
                 Runner.Require(Volatile.Read(ref pre) >= click && Volatile.Read(ref result) > 0, "native dispatch did not accept the measured click");
                 double milliseconds = 1000.0 / Stopwatch.Frequency;
-                AcceptLog.Info(FormattableString.Invariant($"PATHFINDING_DISPATCH_TIMING selected={ids.Count} target={target} destination={dispatchTarget} clickToPostMs={(post-click)*milliseconds:F3} groupMs={(post-pre)*milliseconds:F3}"));
+                string timing = FormattableString.Invariant($"clickToPostMs={(post-click)*milliseconds:F3} groupMs={(post-pre)*milliseconds:F3}");
+                AcceptLog.Info($"PATHFINDING_DISPATCH_TIMING selected={ids.Count} target={target} destination={dispatchTarget} {timing} " +
+                    $"tribe={tribe} leader={leader} orderHash={selectionHash:X16} startHash={startHash:X16} " +
+                    $"mode={observedMode} patrol={observedPatrol} newOrder={observedNewOrder}");
             }
             finally { InputSteps.ClearMapHover(); }
+        }
+
+        private static unsafe ulong FingerprintDispatchStarts(int[] selection)
+        {
+            ulong hash = 14695981039346656037UL;
+            foreach (int id in selection)
+            {
+                Runner.Require(UnitAccess.TryGetById(id, out GameUnit* unit, out _) && UnitAccess.IsReallyAlive(unit),
+                    $"measured dispatch actor {id} is no longer alive");
+                hash = unchecked((hash ^ unit->r_CurrentPositionTileId) * 1099511628211UL);
+                hash = unchecked((hash ^ unit->r_NextPositionTileId2) * 1099511628211UL);
+                hash = unchecked((hash ^ unit->r_PathPlanStateBitFlags) * 1099511628211UL);
+            }
+            return hash;
         }
 
         private static (int X, int Y) FindSingleDispatchStart((int X, int Y) target)

@@ -186,6 +186,13 @@ ladderman or defender during the measurement. The matching
 `pf-ladder-pathfinding-6` run with active Pathfinding recorded the same
 landing tick, four accepted native reissues and the same 75 HP melee hit.
 
+The same native image was used for `pf-perf-2501-overlap-diagnostic`.
+Each of 200 pure-Assassin Keep-hover decisions ran one manual route probe.
+All 200 calls to the Assassin builder `D9C40` occurred inside those probes.
+The subsequent `E2CA0` call received the same Keep tile as the completed
+movement witness. Summing the probe entries and their nested builder
+entries counted each search twice.
+
 `11F0E5` increments the current candidate pointer by 12 in the stock
 score-1 and movement-only continuation. The optional Fixes Zerg focus
 hook at this instruction can omit that increment, including for a

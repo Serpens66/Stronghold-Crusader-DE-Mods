@@ -24,6 +24,8 @@ namespace UiAcceptance
             Runner.Register("PathfindingRegression.PrepareTargetLadder", PrepareTargetLadder);
             Runner.Register("PathfindingRegression.AttackTargetChangingRegion", RegressionAttackTargetChangingRegion);
             Runner.Register("PathfindingRegression.ElevatedAttackTarget", RegressionElevatedAttackTarget);
+            Runner.Register("PathfindingRegression.ArmPairedTargetLadder", ArmPairedTargetLadder);
+            Runner.Register("PathfindingRegression.WaitPairedTargetLadder", WaitPairedTargetLadder);
         }
 
         private static IEnumerable<Wait> TargetLadderReference(Step step)
@@ -32,7 +34,9 @@ namespace UiAcceptance
             return ClosedWallFixture(step);
         }
 
-        private static IEnumerable<Wait> PrepareTargetLadder(Step step)
+        private static IEnumerable<Wait> PrepareTargetLadder(Step step) => PrepareTargetLadder(ReadLocalEngineTick, suspendEnemyAi: true);
+
+        private static IEnumerable<Wait> PrepareTargetLadder(Func<int> tickSource, bool suspendEnemyAi)
         {
             const int wallHalfLength = 4;
             const int wallLength = 2 * wallHalfLength + 1;
@@ -53,9 +57,9 @@ namespace UiAcceptance
                         buildings.CreateWall(owner, x, tileY, x, tileY, eMappers.MAPPER_WALL);
                 });
             }
-            int wallTick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+            int wallTick = tickSource();
             yield return new Until("target ladder wall geometry published", () =>
-                Volatile.Read(ref UiAcceptancePlugin.Ticks) >= wallTick + 20);
+                tickSource() >= wallTick + 20);
             lock (HuntSteps.Engine())
             {
                 var (x, y) = targetLadderWall;
@@ -70,7 +74,7 @@ namespace UiAcceptance
             int outside = RegressionRegion(foot), crest = RegressionRegion(wall);
             Runner.Require(outside > 0 && crest > 0 && outside != crest,
                 $"the defender's ladder requires separate ground and crest components: {foot}/{outside}, {wall}/{crest}");
-            using var suspendAi = new TargetLadderAiScope(enemy);
+            using var suspendAi = suspendEnemyAi ? new RegressionAiOrderScope(enemy) : null;
             regressionLadderId = SpawnRegressionActor(enemy, foot, eChimps.CHIMP_TYPE_LADDERMAN);
             int ladder = regressionLadderId;
             uint ladderGlobal = ReadRegressionActorIdentity(ladder);
@@ -79,7 +83,7 @@ namespace UiAcceptance
             regressionLadderGlobalId = ladderGlobal;
             lock (HuntSteps.Engine())
             {
-                int tribe = AssignTargetLadderFixtureTribe(ladder);
+                int tribe = AssignTargetLadderFixtureTribe(enemy, ladder);
                 int tile = GameTileManagerAPI.Instance.GetTileId(wall.X, wall.Y);
                 Runner.Require(GameTribeManagerAPI.Instance.AttachLadderToWall(tribe, tile),
                     "the native enemy ladder order was rejected");
@@ -88,17 +92,22 @@ namespace UiAcceptance
                 RegressionLadderConnects(wall, outside, crest, enemy));
         }
 
-        private static int AssignTargetLadderFixtureTribe(int actor)
+        private static int AssignTargetLadderFixtureTribe(int player, params int[] actors)
         {
             // A recruit initially shares an AI-managed group. The AI can move that group away
             // from the ladder before the measured order reaches its first portal.
             var tribes = GameTribeManagerAPI.Instance;
-            int previous = RegressionTribe(actor);
-            int tribe = checked((int)tribes.Create(enemy));
-            Runner.Require(tribe > 0 && (previous == 0 || tribes.UnassignUnit(previous, actor)) &&
-                tribes.AssignUnit(tribe, actor) && RegressionTribe(actor) == tribe &&
-                tribes.SetStance(tribe, TribeStance.Hold) && tribes.SetAttackNearestUnit(tribe, false),
-                $"could not isolate fixture actor {actor} in a dedicated native tribe");
+            int tribe = checked((int)tribes.Create(player));
+            Runner.Require(tribe > 0, $"could not create a dedicated tribe for player {player}");
+            foreach (int actor in actors)
+            {
+                int previous = RegressionTribe(actor);
+                Runner.Require((previous == 0 || tribes.UnassignUnit(previous, actor)) &&
+                    tribes.AssignUnit(tribe, actor) && RegressionTribe(actor) == tribe,
+                    $"could not isolate fixture actor {actor} in tribe {tribe}");
+            }
+            Runner.Require(tribes.SetStance(tribe, TribeStance.Hold) && tribes.SetAttackNearestUnit(tribe, false),
+                $"could not set the fixture combat behavior for tribe {tribe}");
             return tribe;
         }
 
@@ -106,7 +115,12 @@ namespace UiAcceptance
         {
             string kind = step.Arg(0, "attack");
             Runner.Require(kind == "attack" || kind == "control", "the ladder transition expects attack or control");
-            bool attack = kind == "attack";
+            return RegressionAttackTargetChangingRegion(kind == "attack", ReadLocalEngineTick, paired: false);
+        }
+
+        private static IEnumerable<Wait> RegressionAttackTargetChangingRegion(bool attack, Func<int> tickSource, bool paired)
+        {
+            string kind = attack ? "attack" : "control";
             var wall = targetLadderWall;
             var start = (X: wall.X - 3, Y: wall.Y);
             var destination = (X: wall.X, Y: wall.Y + 3);
@@ -115,7 +129,7 @@ namespace UiAcceptance
             int exterior = RegressionRegion(start), crest = RegressionRegion(destination);
             Runner.Require(exterior > 0 && crest > 0 && exterior != crest &&
                 RegressionLadderConnects(wall, exterior, crest, enemy), "the defender needs an enemy-access ladder between two native components");
-            using var suspendAi = new TargetLadderAiScope(enemy);
+            using var suspendAi = paired ? null : new RegressionAiOrderScope(enemy);
             yield return new Until("ladder transition starts and landing are clear", () =>
             {
                 lock (HuntSteps.Engine())
@@ -141,10 +155,16 @@ namespace UiAcceptance
                 using var protectLadder = ProtectRegressionActor(regressionLadderId, regressionLadderGlobalId);
                 using var protectDefender = ProtectRegressionActor(defender.Id, defender.Global, allowedMelee: attacker.Id);
                 yield return new Until("ladder defender is live", () => IsRegressionActorAlive(defender.Id, defender.Global));
-                if (attack)
+                if (attack && paired)
+                    yield return new Until("both paired attacking units are initialized", () =>
+                        IsRegressionActorAlive(attacker.Id, attacker.Global) && IsRegressionActorAlive(companion.Id, companion.Global));
+                if (attack && !paired)
                     foreach (Wait wait in SelectRegressionActors(new[] { attacker.Id, companion.Id })) yield return wait;
 
-                int tribe = attack ? RegressionTribe(attacker.Id) : 0;
+                int tribe = 0;
+                if (attack)
+                    lock (HuntSteps.Engine())
+                        tribe = paired ? AssignTargetLadderFixtureTribe(owner, attacker.Id, companion.Id) : RegressionTribe(attacker.Id);
                 bool entered = false, landed = false, lost = false, dispatched = false, onLadderAtDispatch = false, contact = false;
                 bool initialAssignment = false, followUpAssignment = false;
                 int landedTick = 0, reissuesBeforeLanding = 0, reissuesAfterLanding = 0, acceptedReissuesAfterLanding = 0;
@@ -177,7 +197,7 @@ namespace UiAcceptance
                     if (entered && !landed && !climbing && region == crest)
                     {
                         landed = true;
-                        landedTick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                        landedTick = tickSource();
                         AcceptLog.Info($"PATHFINDING_TARGET_LADDER_EXIT {label} region={region} tick={landedTick} {state} {ladderState} " +
                             DescribeTargetLadderTracking(tribe));
                     }
@@ -213,7 +233,7 @@ namespace UiAcceptance
                         followUpAssignment |= args.ReturnValue == 1 && HasExactUnitAttackTarget(attacker, defender);
                         if (firstReissueAfterLanding.HasValue) return;
                         firstReissueAfterLanding = args.ReturnValue;
-                        AcceptLog.Info($"PATHFINDING_TARGET_LADDER_REISSUE {label} tick={Volatile.Read(ref UiAcceptancePlugin.Ticks)} " +
+                        AcceptLog.Info($"PATHFINDING_TARGET_LADDER_REISSUE {label} tick={tickSource()} " +
                             $"result={args.ReturnValue}");
                     }
                 });
@@ -250,7 +270,7 @@ namespace UiAcceptance
                             "the attacking tribe must wait for the explicit AttackUnit order");
                     Runner.Require(ObserveAttackTarget(defender.Id, defender.Global).Tile == start,
                         "the defender has moved away from its starting tile before the ladder order");
-                    int defenderTribe = AssignTargetLadderFixtureTribe(defender.Id);
+                    int defenderTribe = AssignTargetLadderFixtureTribe(enemy, defender.Id);
                     Runner.Require(tribes.IssueMoveHereCommand(defenderTribe, destination.X, destination.Y),
                         "the defender's move up its ladder was rejected");
                     AcceptLog.Info($"PATHFINDING_TARGET_LADDER_MOVE {label} tribe={defenderTribe} from={start}/{exterior} to={destination}/{crest}");
@@ -295,12 +315,16 @@ namespace UiAcceptance
                             {
                                 if (!contact) ObserveTransition();
                                 return (lost && !contact) || (contact && followUpAssignment) ||
-                                    Volatile.Read(ref UiAcceptancePlugin.Ticks) >= landedTick + followUpObservationTicks;
+                                    tickSource() >= landedTick + followUpObservationTicks;
                             }
                         });
                         Runner.Require(contact && (initialAssignment || followUpAssignment),
                             $"the wall attacker needs both an exact AttackUnit assignment and damage to the same defender on the crest: {label}");
                     }
+                    if (paired)
+                        AcceptLog.Info($"OBSERVE run={AcceptLog.RunId} session={UiAcceptancePlugin.Missions.Current.SessionId} " +
+                            $"tick={tickSource()} label=target-ladder-{kind} defender={defender.Id}/{defender.Global} " +
+                            $"landing={landedTick} reissues={reissuesAfterLanding}/{acceptedReissuesAfterLanding} contact={contact}");
                 }
                 finally
                 {
@@ -329,13 +353,14 @@ namespace UiAcceptance
             });
         }
 
-        private sealed class TargetLadderAiScope : IDisposable
+        private sealed class RegressionAiOrderScope : IDisposable
         {
             private readonly int player;
             private readonly long session;
             private readonly uint aicIdentity;
+            private bool disposed;
 
-            internal unsafe TargetLadderAiScope(int player)
+            internal unsafe RegressionAiOrderScope(int player)
             {
                 this.player = player;
                 lock (HuntSteps.Engine())
@@ -344,10 +369,10 @@ namespace UiAcceptance
                     GamePlayerResources* resources = null;
                     Runner.Require(mission != null && !mission.Mode.IsRealMultiplayer &&
                         GamePlayerManagerAPI.Instance.TryGetPlayerResourcesById(player, out resources) && resources != null,
-                        "the ladder fixture needs a local mission and a live enemy player record");
+                        "the attack fixture needs a local mission and a live enemy player record");
                     session = mission.SessionId;
                     // The native AI dispatcher at 2AE40 skips a player whose AIC identity is zero.
-                    // Keep the player and its units active so the native ladder and combat updates run.
+                    // Keep the player and its units active so movement and combat updates still run.
                     aicIdentity = resources->r_AILordMinusOne;
                     resources->r_AILordMinusOne = 0;
                 }
@@ -357,6 +382,8 @@ namespace UiAcceptance
             {
                 lock (HuntSteps.Engine())
                 {
+                    if (disposed) return;
+                    disposed = true;
                     if (UiAcceptancePlugin.Missions.Current?.SessionId == session &&
                         GamePlayerManagerAPI.Instance.TryGetPlayerResourcesById(player, out var resources) && resources != null)
                         resources->r_AILordMinusOne = aicIdentity;

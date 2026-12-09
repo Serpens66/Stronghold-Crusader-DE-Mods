@@ -49,11 +49,11 @@ namespace UiAcceptance
             foreach (Wait wait in ClosedWallFixture(step)) yield return wait;
         }
 
-        private static unsafe void PrepareRegressionWallReference()
+        private static unsafe void PrepareRegressionWallReference(int localPlayer = 0)
         {
             lock (HuntSteps.Engine())
             {
-                owner = HuntSteps.Local();
+                owner = localPlayer == 0 ? HuntSteps.Local() : localPlayer;
                 enemy = owner == 1 ? 2 : 1;
                 Runner.Require(!GamePlayerManagerAPI.Instance.IsPlayerAlliedTo(owner, enemy), "the wall fixture owner must be hostile");
                 BindFixtureKeep(enemy);
