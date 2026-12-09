@@ -10,7 +10,7 @@
     {"id":"map","do":"Lobby.SelectMap","args":["Back to Back.map"],"timeoutMs":15000,"stopOnFail":true},
     {"id":"opponent","do":"Lobby.AddCustomAi","args":["DoNothing"],"timeoutMs":15000,"stopOnFail":true},
     {"id":"positions","do":"Lobby.StartPositions","args":["0","1"],"timeoutMs":15000,"stopOnFail":true},
-    {"id":"peace","do":"Lobby.PeaceTime","args":["0"],"timeoutMs":15000,"stopOnFail":true},
+    {"id":"peace","do":"Paired.NoPeaceTime","stopOnFail":true},
     {"id":"play","do":"Lobby.Play","timeoutMs":45000,"stopOnFail":true},
     {"id":"briefing","do":"AiMilitary.ResumeBriefing","timeoutMs":15000,"stopOnFail":true},
     {"id":"unpause","do":"Pause","args":["off"],"stopOnFail":true},
