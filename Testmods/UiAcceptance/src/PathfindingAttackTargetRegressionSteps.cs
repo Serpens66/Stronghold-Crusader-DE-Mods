@@ -20,9 +20,16 @@ namespace UiAcceptance
         private static void RegisterAttackTargetRegressions()
         {
             Runner.Register("PathfindingRegression.MovingAttackTarget", RegressionMovingAttackTarget);
+            Runner.Register("PathfindingRegression.TargetLadderReference", TargetLadderReference);
             Runner.Register("PathfindingRegression.PrepareTargetLadder", PrepareTargetLadder);
             Runner.Register("PathfindingRegression.AttackTargetChangingRegion", RegressionAttackTargetChangingRegion);
             Runner.Register("PathfindingRegression.ElevatedAttackTarget", RegressionElevatedAttackTarget);
+        }
+
+        private static IEnumerable<Wait> TargetLadderReference(Step step)
+        {
+            PrepareRegressionWallReference();
+            return ClosedWallFixture(step);
         }
 
         private static IEnumerable<Wait> PrepareTargetLadder(Step step)
@@ -61,60 +68,228 @@ namespace UiAcceptance
 
         private static IEnumerable<Wait> RegressionAttackTargetChangingRegion(Step step)
         {
+            string kind = step.Arg(0, "attack");
+            Runner.Require(kind == "attack" || kind == "control", "the ladder transition expects attack or control");
+            bool attack = kind == "attack";
             var wall = targetLadderWall;
             var start = (X: wall.X - 8, Y: wall.Y);
             var destination = (X: wall.X, Y: wall.Y + 3);
             var attackStart = (X: wall.X, Y: wall.Y - 3);
+            var companionStart = (X: start.X, Y: start.Y - 3);
             int exterior = RegressionRegion(start), crest = RegressionRegion(destination);
             Runner.Require(exterior > 0 && crest > 0 && exterior != crest &&
                 RegressionLadderConnects(wall, exterior, crest, enemy), "the defender needs an enemy-access ladder between two native components");
-            int attacker = SpawnRegressionActor(owner, attackStart, eChimps.CHIMP_TYPE_MACEMAN, onWall: true, wallOwner: owner);
-            int companion = SpawnRegressionActor(owner, (start.X, start.Y - 3), eChimps.CHIMP_TYPE_MACEMAN);
-            int defender = SpawnRegressionActor(enemy, start, eChimps.CHIMP_TYPE_MACEMAN);
-            uint attackerGlobal = ReadRegressionActorIdentity(attacker), companionGlobal = ReadRegressionActorIdentity(companion),
-                defenderGlobal = ReadRegressionActorIdentity(defender);
+            yield return new Until("ladder transition starts and landing are clear", () =>
+            {
+                lock (HuntSteps.Engine())
+                    return UnitIdAtRegressionTile(start) == 0 && UnitIdAtRegressionTile(destination) == 0 &&
+                        (!attack || (UnitIdAtRegressionTile(attackStart) == 0 && UnitIdAtRegressionTile(companionStart) == 0));
+            });
+
+            var actors = new List<(int Id, uint Global)>();
+            (int Id, uint Global) Spawn(int player, (int X, int Y) tile, bool onWall = false)
+            {
+                int id = SpawnRegressionActor(player, tile, eChimps.CHIMP_TYPE_MACEMAN, onWall: onWall,
+                    wallOwner: onWall ? owner : 0);
+                var actor = (Id: id, Global: ReadRegressionActorIdentity(id));
+                actors.Add(actor);
+                return actor;
+            }
+
             try
             {
+                var attacker = attack ? Spawn(owner, attackStart, onWall: true) : default;
+                var companion = attack ? Spawn(owner, companionStart) : default;
+                var defender = Spawn(enemy, start);
                 using var protectLadder = ProtectRegressionActor(regressionLadderId, regressionLadderGlobalId);
-                using var protectDefender = ProtectRegressionActor(defender, defenderGlobal, allowedMelee: attacker);
-                foreach (Wait wait in HoldRegressionDefender(defender, start)) yield return wait;
-                foreach (Wait wait in SelectRegressionActors(new[] { attacker, companion })) yield return wait;
+                using var protectDefender = ProtectRegressionActor(defender.Id, defender.Global, allowedMelee: attacker.Id);
+                foreach (Wait wait in HoldRegressionDefender(defender.Id, start)) yield return wait;
+                if (attack)
+                    foreach (Wait wait in SelectRegressionActors(new[] { attacker.Id, companion.Id })) yield return wait;
+
+                int tribe = attack ? RegressionTribe(attacker.Id) : 0;
+                bool entered = false, landed = false, lost = false, dispatched = false, onLadderAtDispatch = false, contact = false;
+                bool initialAssignment = false, followUpAssignment = false;
+                int landedTick = 0, reissuesBeforeLanding = 0, reissuesAfterLanding = 0, acceptedReissuesAfterLanding = 0;
+                long? initialResult = null, firstReissueAfterLanding = null;
+                uint healthBeforeContact = 0;
+                string label = $"case={kind} defender={defender.Id}/{defender.Global} ladder={regressionLadderId}/{regressionLadderGlobalId}";
+
+                // Called under the engine lock from the runner and the exact native order/damage callbacks.
+                // A reissue can see the first crest position before the runner's next frame.
+                bool ObserveTransition()
+                {
+                    if (lost) return false;
+                    var state = ObserveAttackTarget(defender.Id, defender.Global);
+                    string ladderState = ReadRegressionLadderAttackState(defender.Id, defender.Global,
+                        out bool climbing, out bool ladderFalling, out bool defenderFalling);
+                    if (!IsRegressionActorAlive(defender.Id, defender.Global) || defenderFalling || (!landed && ladderFalling))
+                    {
+                        lost = true;
+                        AcceptLog.Info($"PATHFINDING_TARGET_LADDER_LOST {label} entered={entered} landed={landed} {state} {ladderState}");
+                        return false;
+                    }
+
+                    int region = RegressionRegion(state.Tile);
+                    bool climbingFromExterior = climbing && region == exterior;
+                    if (!entered && climbingFromExterior)
+                    {
+                        entered = true;
+                        AcceptLog.Info($"PATHFINDING_TARGET_LADDER_ENTER {label} region={region} {state} {ladderState}");
+                    }
+                    if (entered && !landed && !climbing && region == crest)
+                    {
+                        landed = true;
+                        landedTick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                        AcceptLog.Info($"PATHFINDING_TARGET_LADDER_EXIT {label} region={region} tick={landedTick} {state} {ladderState}");
+                    }
+                    return climbingFromExterior;
+                }
+
+                using var orders = TribeR3EventHooks.OnTribeIssueOrderWithTarget.Observable.Subscribe(args =>
+                {
+                    if (!attack || args.TribeId != tribe || args.AICommand != TribeAICommand.AttackUnit ||
+                        args.TargetValue1 != defender.Id || unchecked((uint)args.TargetValue2) != defender.Global) return;
+                    lock (HuntSteps.Engine())
+                    {
+                        if (!dispatched) return;
+                        if (args.a6 == 0 && args.Phase == EventHookPhase.Pre)
+                            onLadderAtDispatch = ObserveTransition();
+                        if (args.Phase != EventHookPhase.Post) return;
+                        if (args.a6 == 0 && !initialResult.HasValue)
+                        {
+                            initialResult = args.ReturnValue;
+                            initialAssignment = HasExactUnitAttackTarget(attacker, defender);
+                            AcceptLog.Info($"PATHFINDING_TARGET_LADDER_DISPATCH {label} climbing={onLadderAtDispatch} " +
+                                $"result={initialResult} assigned={initialAssignment}");
+                        }
+                        if (args.a6 != 1) return;
+                        ObserveTransition();
+                        if (!landed)
+                        {
+                            reissuesBeforeLanding++;
+                            return;
+                        }
+                        reissuesAfterLanding++;
+                        if (args.ReturnValue == 1) acceptedReissuesAfterLanding++;
+                        followUpAssignment |= args.ReturnValue == 1 && HasExactUnitAttackTarget(attacker, defender);
+                        if (firstReissueAfterLanding.HasValue) return;
+                        firstReissueAfterLanding = args.ReturnValue;
+                        AcceptLog.Info($"PATHFINDING_TARGET_LADDER_REISSUE {label} tick={Volatile.Read(ref UiAcceptancePlugin.Ticks)} " +
+                            $"result={args.ReturnValue}");
+                    }
+                });
+                using var melee = UnitR3EventHooks.OnUnitTakeMeleeDamage.Observable.Subscribe(args =>
+                {
+                    if (!attack || args.AttackingUnitId != attacker.Id || args.DamagedUnitId != defender.Id) return;
+                    lock (HuntSteps.Engine())
+                    {
+                        if (initialResult != 1 || contact || !IsRegressionActorAlive(attacker.Id, attacker.Global)) return;
+                        var target = ObserveAttackTarget(defender.Id, defender.Global);
+                        if (args.Phase == EventHookPhase.Pre)
+                        {
+                            ObserveTransition();
+                            healthBeforeContact = landed && !lost && RegressionRegion(target.Tile) == crest &&
+                                IsOnWall(attacker.Id) ? target.Health : 0;
+                        }
+                        else if (args.Phase == EventHookPhase.Post)
+                        {
+                            contact = target.IdentityPresent && target.Health < healthBeforeContact;
+                            if (contact)
+                                AcceptLog.Info($"PATHFINDING_TARGET_LADDER_CONTACT {label} hp={healthBeforeContact}->{target.Health}");
+                            healthBeforeContact = 0;
+                        }
+                    }
+                });
+
                 lock (HuntSteps.Engine())
                 {
                     var tribes = GameTribeManagerAPI.Instance;
-                    int defenderTribe = RegressionTribe(defender);
+                    if (attack)
+                        Runner.Require(tribes.SetAttackNearestUnit(tribe, false),
+                            "the attacking tribe must wait for the explicit AttackUnit order");
+                    int defenderTribe = RegressionTribe(defender.Id);
                     Runner.Require(tribes.SetAttackNearestUnit(defenderTribe, false) &&
                         tribes.IssueMoveHereCommand(defenderTribe, destination.X, destination.Y),
                         "the defender's move up its ladder was rejected");
                 }
-                var attackAt = start;
-                bool StillClimbingFromExterior(AttackTargetObservation state)
-                {
-                    ReadRegressionLadderAttackState(defender, defenderGlobal, out bool climbing, out _, out _);
-                    return state.IdentityPresent && climbing && RegressionRegion(state.Tile) == exterior;
-                }
 
-                // A native attack can cause an AI troop on the ground to abandon its planned move.
-                // Issue the attack once the defender has committed to the upward connection.
-                yield return new Until("defender enters the live ladder while still in the exterior component", () =>
+                try
                 {
-                    var state = ObserveAttackTarget(defender, defenderGlobal);
-                    if (!StillClimbingFromExterior(state)) return false;
-                    attackAt = state.Tile;
-                    return true;
-                });
-                foreach (Wait wait in VerifyAttackTargetControl(attackAt, defender, defenderGlobal, attacker, attackerGlobal,
-                    StillClimbingFromExterior,
-                    () => IsOnWall(attacker) && RegressionRegion(PathfindingShiftOrders.Tile(defender)) == crest,
-                    "moving-across-native-components", viaClick: false)) yield return wait;
+                    yield return new Until("same live defender enters the ladder from the exterior", () =>
+                    {
+                        lock (HuntSteps.Engine())
+                        {
+                            if (ObserveTransition() && attack && !dispatched)
+                            {
+                                // Dispatch in the same engine-lock scope as the climb check.
+                                // A ground attack can cause the AI to abandon the ladder before entering it.
+                                dispatched = true;
+                                GameTribeManagerAPI.Instance.IssueTargettedCommand(tribe, TribeAICommand.AttackUnit,
+                                    defender.Id, unchecked((int)defender.Global));
+                            }
+                            return entered || lost;
+                        }
+                    });
+                    yield return new Until("same live defender exits onto the crest component", () =>
+                    {
+                        lock (HuntSteps.Engine())
+                        {
+                            ObserveTransition();
+                            return landed || lost;
+                        }
+                    });
+                    Runner.Require(landed, $"ladder transition lost the defender before the crest: {label}");
+                    if (attack)
+                    {
+                        Runner.Require(initialResult == 1 && onLadderAtDispatch,
+                            $"AttackUnit did not complete successfully during the exterior climb: {label} result={initialResult}");
+                        // Keep observing reissues even if contact is immediate. A successful attack can continue
+                        // through the existing unit order without a tribe-level redispatch.
+                        const int followUpObservationTicks = 300;
+                        yield return new Until("crest contact and native follow-up observation", () =>
+                        {
+                            lock (HuntSteps.Engine())
+                            {
+                                if (!contact) ObserveTransition();
+                                return (lost && !contact) || (contact && followUpAssignment) ||
+                                    Volatile.Read(ref UiAcceptancePlugin.Ticks) >= landedTick + followUpObservationTicks;
+                            }
+                        });
+                        Runner.Require(contact && (initialAssignment || followUpAssignment),
+                            $"the wall attacker needs both an exact AttackUnit assignment and damage to the same defender on the crest: {label}");
+                    }
+                }
+                finally
+                {
+                    lock (HuntSteps.Engine())
+                        AcceptLog.Info($"PATHFINDING_TARGET_LADDER_RESULT {label} entered={entered} landed={landed} lost={lost} " +
+                            $"initial={initialResult?.ToString() ?? "none"} assignedInitially={initialAssignment} reissuesBefore={reissuesBeforeLanding} " +
+                            $"reissuesAfter={reissuesAfterLanding} acceptedAfter={acceptedReissuesAfterLanding} " +
+                            $"firstAfter={firstReissueAfterLanding?.ToString() ?? "none"} assignedAfter={followUpAssignment} contact={contact} " +
+                            $"last={ObserveAttackTarget(defender.Id, defender.Global)} {ReadRegressionLadderAttackState(defender.Id, defender.Global)}");
+                }
             }
             finally
             {
-                RemoveRegressionActor(attacker, attackerGlobal);
-                RemoveRegressionActor(companion, companionGlobal);
-                RemoveRegressionActor(defender, defenderGlobal);
+                foreach (var actor in actors)
+                    RemoveRegressionActor(actor.Id, actor.Global);
             }
+            yield return new Until("ladder transition actors are removed", () =>
+            {
+                lock (HuntSteps.Engine())
+                {
+                    foreach (var actor in actors)
+                        if (!RegressionIdentityRemoved(actor.Id, actor.Global)) return false;
+                    return true;
+                }
+            });
         }
+
+        private static unsafe bool HasExactUnitAttackTarget((int Id, uint Global) attacker, (int Id, uint Global) defender) =>
+            UnitAccess.TryGetById(attacker.Id, out GameUnit* unit, out _) && UnitAccess.IsReallyAlive(unit) &&
+            unit->r_GlobalId == attacker.Global && unit->r_AI_LastIssuedTribeCommand == (int)TribeAICommand.AttackUnit &&
+            unit->r_AI_ContextTargetUnitId == defender.Id && unit->r_AI_ContextTargetUnitGlobalId == defender.Global;
 
         private static IDisposable ProtectRegressionActor(int target, uint global, int allowedMelee = 0)
         {
