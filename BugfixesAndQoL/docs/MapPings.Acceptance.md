@@ -12,6 +12,7 @@ Stand 9. Dezember 2026. Getesteter Produktivstand `1a86f2873`, Paket-DLL SHA-256
 | Gezoomte Minimap und Randhinweis | Derselbe Lauf bestätigt für Kachel `(400,400)` den Wechsel von 188 auf 124 Texel und von West nach Süd. Fünf gesichtete Spielaufnahmen zeigen den Marker in beiden Ansichten, die abgeschnittenen Wellen am rechten Rand, den Richtungsindikator bei außerhalb liegendem Zentrum und den zurückgekehrten Marker. Die Messwerte bestätigen das weiche Überblenden am Rand und dieselbe Animationsphase ohne Neustart. |
 | Host/Client, „Alle“ und Ausschluss | Paarlauf 164. Beide Richtungen, Kachel, Spielfarbe und beide Pulsdarstellungen. Der erste Minimap-Ping erreichte den anderen Spieler, bevor der Sender den Chat geöffnet hatte. Der spätere Minimap-Ping blieb beim im Chat abgewählten Empfänger aus. |
 | Ton und Einzelstummschaltung | Paarlauf 165. Das Horn wurde im Unity-Audiosignal in beide Richtungen identifiziert. Nach der Einzelstummschaltung fehlten Marker und Horn beim Empfänger. Nach dem Aufheben kamen beide wieder an. |
+| „Team“ und „Gegner“ mit zwei Steam-Spielern | Paarlauf 180 bestätigt „Team“ mit Zustellung und „Gegner“ mit Ausschluss bei zwei Verbündeten. Paarlauf 181 bestätigt „Gegner“ mit Zustellung bei zwei Gegnern. Beide Peers meldeten die erwarteten Teams aus der laufenden Partie. |
 | Lokale Option aus, erneute Partie | Paarlauf 166. Mit ausgeschalteter Option auf dem Host startete die Partie, und der Host blieb bei einem Client-Ping ohne Marker und Horn. Danach spielten dieselben Prozesse auf `Cyclades.map` weiter. Beide PCs zeigten den neuen Ping in Sitzung 2. Die zweite Partie hatte eine andere Steam-Lobby-ID. |
 | Zielauswahl mit mehreren Empfängern | `Modsettings.Tests.exe <Workspace> <BugfixesAndQoL.dll> <APIShared-Verzeichnis> --map-ping-routing-only` führt die echte Empfängerauflösung und Versandwarteschlange offline aus. Die erwarteten Vanilla-Auswahlflags sind Testeingaben. Geprüft sind „Alle“, „Team“, „Gegner“, Einzelauswahl, leere Auswahl, KI, getrennte Spieler und ein neuer Steam-Spieler im zuvor ausgewählten Slot. Der Test erreicht Steam nicht. |
 
@@ -32,21 +33,23 @@ Der Abschlusslauf vom 9. Dezember 2026 bestand alle 19 Schritte. Das Spiel lief 
 
 ## Empfängerauswahl mit zwei Steam-Spielern
 
-Zwei Steam-Spieler stehen zur Verfügung. Paarlauf 164 belegt bereits Pings an „Alle“ und die Zustellung an bzw. den Ausschluss des einzigen anderen Spielers über dessen Chat-Häkchen. Paarlauf 165 belegt die Einzelstummschaltung. Die verbleibenden Live-Fälle für „Team“ und „Gegner“ lassen sich mit denselben zwei Spielern in zwei privaten Gefechten prüfen.
+Paarlauf 164 belegt Pings an „Alle“ und den Ausschluss des einzigen anderen Spielers über dessen Chat-Häkchen. Paarlauf 165 belegt die Einzelstummschaltung. Die Läufe 180 und 181 prüfen „Team“ und „Gegner“ mit denselben zwei Steam-Spielern in zwei privaten Gefechten.
 
 Beide PCs verwenden dasselbe BugfixesAndQoL- und APIShared-Paket. Die Karten-Pings sind aktiviert, Host und Client haben einander im Chat hörbar geschaltet. Der Host wählt das Chat-Ziel und pingt über den Minimap-Button eine pro Fall eindeutige Kachel. Der Host sieht seinen eigenen Ping in jedem Fall. Der Client protokolliert je Kachel und Zeitfenster, ob der Ping angekommen ist.
 
-| Teamaufstellung | Chat-Auswahl des Hosts | Erwartung auf dem Client |
-| --- | --- | --- |
-| Host und Client im selben Team | Team | Ping kommt an |
-| Host und Client im selben Team | Gegner | Ping bleibt aus |
-| Host und Client in verschiedenen Teams | Gegner | Ping kommt an |
+| Teamaufstellung | Chat-Auswahl des Hosts | Beobachtung auf dem Client | Kachel |
+| --- | --- | --- | --- |
+| Host und Client in Team 1 | Team | Weltmarker und Minimap-Wellen sichtbar | `515,385` |
+| Host und Client in Team 1 | Gegner | Kein Ping im Beobachtungszeitraum. Der Host sieht seinen eigenen Marker. | `515,393` |
+| Host in Team 1, Client in Team 2 | Gegner | Weltmarker und Minimap-Wellen sichtbar | `524,385` |
 
 Der Offline-Test deckt die Empfängerauswahl mit mehreren gleichzeitig verbundenen Teilnehmern bis zur echten Versandwarteschlange ab. Die gleichzeitige Zustellung an einen ausgewählten und der Ausschluss eines anderen verbundenen Steam-Empfängers bleiben mit zwei Personen im Live-Test unbeobachtbar.
 
-Der gezielte Nachlauf ist für `Testmods/UiAcceptance/tools/Run-Paired.ps1` vorbereitet. Die beiden Szenariopaare liegen unter `Testmods/UiAcceptance/scenarios`.
+Der Nachlauf verwendet `Testmods/UiAcceptance/tools/Run-Paired.ps1`. Die beiden Szenariopaare liegen unter `Testmods/UiAcceptance/scenarios`.
 
 - `MP-ping-allies-{host,client}.json` führt „Team“ mit Zustellung und „Gegner“ mit Ausschluss aus. Ein Vanilla-KI-Gegner ermöglicht das Gefecht mit beiden Menschen im selben Team. Der Client setzt die Logmarke vor dem Ausschluss-Ping, damit auch ein kurzzeitig angezeigter Marker erkannt wird.
 - `MP-ping-opponents-{host,client}.json` prüft „Gegner“ mit Zustellung. Beide Rechner bestätigen die tatsächlichen Teams und eine offene Chat-Verbindung vor dem Senden.
 
-Für beide Läufe dasselbe Layout mit Script Extender, BugfixesAndQoL und UiAcceptance verwenden und APIShared samt Patcher an den Runner übergeben. Die vorhandenen Paarläufe bleiben die Nachweise für „Alle“, Einzelauswahl und Stummschaltung. Das Layout über beide Läufe mit `-KeepLayout` behalten und nach der Serie mit `-RestoreLayout` auf beiden Rechnern wiederherstellen. Der Drei-Spieler-Live-Nachweis ist mit den verfügbaren Teilnehmern nicht ausführbar. Die Zwei-PC-Szenarien sind offline geprüft. Der Ingame-Nachlauf steht noch aus.
+Am 9. Dezember 2026 bestanden Host und Client alle **81 Schritte** ohne Desync. Die Berichte und Spielaufnahmen liegen unter `.work/a/paired/180` und `.work/a/paired/181`. Der Test verwendet dieselbe Produktions-DLL aus `1a86f2873`. Der Drei-Spieler-Live-Nachweis bleibt mit den verfügbaren Teilnehmern offen.
+
+Nach beiden Gefechten waren die Spiele geschlossen. Der Runner stellte die ursprünglichen Plugins und Patcher auf beiden PCs wieder her und verglich die vollständigen Dateihashes. Der zusätzliche Vergleich mit den Vorabkopien bestätigte die beiden Spieleinstellungen und alle 125 Spielstände einschließlich der drei Autosaves. Die Nachweise liegen unter `.work/a/ping-team/001`.
