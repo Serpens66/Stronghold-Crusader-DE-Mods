@@ -39,7 +39,16 @@ namespace UiAcceptance
             Runner.Register("PingTest.ExpectUnaddressed", ExpectUnaddressed);
         }
 
-        internal static object Runtime() => GameSteps.ResolveStatic("BugfixesAndQoL.BugfixesAndQoLPlugin::runtime.mapPings");
+        internal static object Runtime()
+        {
+            Runner.Require(BepInEx.Bootstrap.Chainloader.PluginInfos.TryGetValue("BugfixesAndQoL_Serp", out var plugin),
+                "BugfixesAndQoL must be loaded");
+            object runtime = Read(plugin.Instance, "runtime");
+            Runner.Require(runtime != null, "BugfixesAndQoL runtime must be initialized");
+            object mapPings = Read(runtime, "mapPings");
+            Runner.Require(mapPings != null, "map pings must be initialized");
+            return mapPings;
+        }
         private static object Read(object owner, string member) =>
             GameSteps.Read(owner.GetType(), owner, member, BindingFlags.Instance);
         private static IList Markers(object runtime) => (IList)Read(Read(runtime, "view"), "markers");
