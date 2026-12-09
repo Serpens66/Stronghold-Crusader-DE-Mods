@@ -1,13 +1,13 @@
 param(
     [Parameter(Mandatory)]
-    [ValidateSet('Guild','NoGuild','HostDisabled','PeerControl','PeerMissing')]
+    [ValidateSet('Guild','NoGuild','HostControl','HostDisabled','PeerControl','PeerMissing')]
     [string]$Case
 )
 $ErrorActionPreference = 'Stop'
 $guild = $Case -ne 'NoGuild'
 $lord = if ($guild) { 'RaidTunnelersGuild' } else { 'RaidTunnelersNoGuild' }
 $variant = if ($guild) { 'guild' } else { 'no-guild' }
-$hostEnabled = $Case -in @('Guild','NoGuild')
+$hostEnabled = $Case -in @('Guild','NoGuild','HostControl')
 $contribution = switch ($Case) { PeerControl { 'both' } PeerMissing { 'host-only' } }
 $outcome = switch ($Case) {
     NoGuild { 'fallback' }
@@ -48,17 +48,22 @@ $clientSteps = @(
     Step 'ready' 'Mp.Ready' @() 180000 -AllowErrors
     Step 'play' 'Mp.Follow' @('mission') 240000
 )
+$expectedAdmission = if ($Case -in @('HostDisabled','PeerMissing')) { 'off' } else { 'on' }
 $world = @(
     Step 'real-mp' 'Mp.ExpectRealMultiplayer'
     Step 'mission' 'Observe.Mission'
     Step 'raid-value' 'WaitModSetting' @($settings,'EnableAiRaidTunnelers',([string]$hostEnabled))
-    Step 'world' 'Raid.World' @('3',$variant) 180000
+    Step 'admission' 'Raid.Admission' @('3',$expectedAdmission)
+    Step 'world' 'Raid.World' @('3',$variant) 30000
 )
-$watch = @(
+$watch = if ($contribution -or $Case -eq 'HostControl') {
+    @(Step 'recruit-late' 'WaitTicks' @('250') 60000)
+} else { @(
     Step 'recruit' 'Raid.ExpectRecruit' @('3',$outcome) 240000
     Step 'sample-window' 'WaitTicks' @('3000') 240000
     Step 'recruit-late' 'Raid.ExpectRecruit' @('3',$outcome) 60000
 )
+}
 $hostEnd = @(
     Step 'client-evidence' 'Paired.WaitCheckpoint' @('client-raid-observed') 300000
     Step 'leave' 'QuitToMenu' @() 50000

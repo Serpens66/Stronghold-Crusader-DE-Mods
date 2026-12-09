@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using APIShared;
 using APIShared.Units.AiMilitary;
 using SHCDESE.API;
@@ -14,6 +15,7 @@ namespace UiAcceptance
         {
             Runner.Register("Raid.Contribution", RaidContribution);
             Runner.Register("Raid.World", RaidWorld);
+            Runner.Register("Raid.Admission", RaidAdmission);
             Runner.Register("Raid.BuildTarget", RaidBuildTarget);
             Runner.Register("Raid.ExpectRecruit", RaidExpectRecruit);
         }
@@ -31,28 +33,89 @@ namespace UiAcceptance
             yield break;
         }
 
+        private static IEnumerable<Wait> RaidAdmission(Step step)
+        {
+            int ai = step.Int(0);
+            bool enabled = step.Arg(1) == "on";
+            Runner.Require(enabled || step.Arg(1) == "off", "expected on or off");
+            Runner.Require(ApiShared.ForMod(UiAcceptancePlugin.Guid).TryGetAiMilitary(out var military, out var diagnostic),
+                "AI military capability unavailable: " + diagnostic.Reason);
+            var option = military.GetOptions(ai, eChimps.CHIMP_TYPE_TUNNELER, mapEditor: false)
+                .Single(x => x.Role == AiMilitaryRole.Harassment);
+            AcceptLog.Info($"RAID_ADMISSION ai={ai} available={option.IsAvailable} reason={option.Reason}");
+            Runner.Require(enabled ? option.IsAvailable : option.Reason == AiMilitaryReason.UnsupportedRoleType,
+                "unexpected shared raid admission: " + option.Reason);
+            yield break;
+        }
+
         private static IEnumerable<Wait> RaidWorld(Step step)
         {
             int ai = step.Int(0);
             bool guild = step.Arg(1) == "guild";
             Runner.Require(guild || step.Arg(1) == "no-guild", "expected guild or no-guild");
-            yield return new Until("the selected AI has its recruitment buildings and resources", () => CheckRaidWorld(ai, guild));
+            LogRaidProfile(ai);
+            string requirement = guild ? "a live guild and available recruitment resources" :
+                "a registered Arabian outpost and available recruitment resources";
+            yield return new Until(requirement, () => CheckRaidWorld(ai, guild));
+        }
+
+        private static unsafe void LogRaidProfile(int ai)
+        {
+            lock (Gate())
+            {
+                var players = GamePlayerManagerAPI.Instance;
+                Runner.Require(players.TryGetPlayerResourcesById(ai, out var resources), "fixture AI resources missing");
+                var profiles = GameAIManagerAPI.Instance.GetAICArray();
+                int index = (int)resources->r_AILordMinusOne - 1;
+                Runner.Require(index >= 0 && index < profiles.Length, "fixture AIC slot missing");
+                InternalAIC* profile = profiles.GetValuePointer(index);
+                var buildings = GameBuildingManagerAPI.Instance.GetBuildingsArray();
+                var types = new SortedDictionary<eStructs, int>();
+                for (int i = 0; i < buildings.Length; i++)
+                {
+                    var building = buildings.GetValuePointer(i);
+                    if (building->r_AliveState == AliveState.None || building->r_PlayerIdOwner != ai) continue;
+                    types.TryGetValue(building->r_BuildingType, out int count);
+                    types[building->r_BuildingType] = count + 1;
+                }
+
+                AcceptLog.Info($"RAID_PROFILE ai={ai} aic={index} " +
+                    $"raid={profile->harrasment_troops1},{profile->harrasment_troops2} " +
+                    $"trigger={profile->harrasment_trigger_level} " +
+                    $"chance={profile->chance_of_harrasment1},{profile->chance_of_harrasment2},{profile->chance_of_harrasment3} " +
+                    $"siege={profile->siege_trigger_level}/{profile->siege_tunnel_amount} " +
+                    $"arabOutpost={resources->r_ArabMercPostId} euroOutpost={resources->r_EuroMercPostId} " +
+                    "buildings=" + string.Join(",", types));
+                Runner.Require(profile->harrasment_troops1 == (int)eChimps.CHIMP_TYPE_TUNNELER &&
+                    profile->harrasment_troops2 == (int)eChimps.CHIMP_TYPE_ARAB_SWORDSMAN,
+                    "the active AI profile does not match the test AIC");
+            }
         }
 
         private static unsafe bool CheckRaidWorld(int ai, bool guild)
         {
-        var players = GamePlayerManagerAPI.Instance;
+            var players = GamePlayerManagerAPI.Instance;
             lock (Gate())
             {
                 if (!players.TryGetPlayerResourcesById(ai, out var resources) ||
-                    resources->r_ArabMercPostId == 0 || resources->r_ReadyPeasants == 0 ||
+                    resources->r_ReadyPeasants == 0 ||
                     players.GetPlayerGold(ai) < 200) return false;
                 Runner.Require((resources->r_TunnelersGuildId != 0) == guild, "wrong raid castle variant");
+                var buildings = GameBuildingManagerAPI.Instance.GetBuildingsArray();
+                int outpost = 0;
+                for (int i = 0; i < buildings.Length; i++)
+                {
+                    var building = buildings.GetValuePointer(i);
+                    if (building->r_AliveState != AliveState.IsAlive || building->r_PlayerIdOwner != ai ||
+                        building->r_BuildingType != eStructs.STRUCT_OUTPOST_ARAB) continue;
+                    outpost = i + 1;
+                    break;
+                }
+                if (!guild && (outpost == 0 || resources->r_ArabMercPostId != (uint)outpost)) return false;
                 AcceptLog.Info($"RAID_WORLD ai={ai} guild={resources->r_TunnelersGuildId} " +
-                    $"outpost={resources->r_ArabMercPostId} peasants={resources->r_ReadyPeasants} gold={players.GetPlayerGold(ai)}");
+                    $"outpost={outpost} outpostLink={resources->r_ArabMercPostId} peasants={resources->r_ReadyPeasants} gold={players.GetPlayerGold(ai)}");
                 return true;
             }
-
         }
 
         private static IEnumerable<Wait> RaidBuildTarget(Step step)
@@ -120,7 +183,6 @@ namespace UiAcceptance
                     $"role={evidence->r_AITribeRole} group={group}/{groupGlobal}");
                 return true;
             }
-
         }
     }
 }
