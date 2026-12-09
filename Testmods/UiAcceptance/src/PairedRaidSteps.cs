@@ -17,6 +17,8 @@ namespace UiAcceptance
             Runner.Register("Raid.World", RaidWorld);
             Runner.Register("Raid.Admission", RaidAdmission);
             Runner.Register("Raid.BuildTarget", RaidBuildTarget);
+            Runner.Register("Raid.BuildFarm", RaidBuildFarm);
+            Runner.Register("Raid.FarmDamage", RaidFarmDamage);
             Runner.Register("Raid.ExpectRecruit", RaidExpectRecruit);
         }
 
@@ -51,15 +53,18 @@ namespace UiAcceptance
         private static IEnumerable<Wait> RaidWorld(Step step)
         {
             int ai = step.Int(0);
-            bool guild = step.Arg(1) == "guild";
-            Runner.Require(guild || step.Arg(1) == "no-guild", "expected guild or no-guild");
-            LogRaidProfile(ai);
-            string requirement = guild ? "a live guild and available recruitment resources" :
-                "a registered Arabian outpost and available recruitment resources";
+            string variant = step.Arg(1);
+            bool control = variant == "control";
+            Runner.Require(control || variant == "guild" || variant == "no-guild", "unknown raid castle variant");
+            bool? guild = control ? (bool?)null : variant == "guild";
+            LogRaidProfile(ai, control);
+            string requirement = control ? "free peasants and starting gold for the raid control" : guild == true
+                ? "a live guild and available recruitment resources"
+                : "a registered Arabian outpost and available recruitment resources";
             yield return new Until(requirement, () => CheckRaidWorld(ai, guild));
         }
 
-        private static unsafe void LogRaidProfile(int ai)
+        private static unsafe void LogRaidProfile(int ai, bool control)
         {
             lock (Gate())
             {
@@ -86,13 +91,14 @@ namespace UiAcceptance
                     $"siege={profile->siege_trigger_level}/{profile->siege_tunnel_amount} " +
                     $"arabOutpost={resources->r_ArabMercPostId} euroOutpost={resources->r_EuroMercPostId} " +
                     "buildings=" + string.Join(",", types));
-                Runner.Require(profile->harrasment_troops1 == (int)eChimps.CHIMP_TYPE_TUNNELER &&
-                    profile->harrasment_troops2 == (int)eChimps.CHIMP_TYPE_ARAB_SWORDSMAN,
+                eChimps first = control ? eChimps.CHIMP_TYPE_KNIGHT : eChimps.CHIMP_TYPE_TUNNELER;
+                eChimps second = control ? default : eChimps.CHIMP_TYPE_ARAB_SWORDSMAN;
+                Runner.Require(profile->harrasment_troops1 == (int)first && profile->harrasment_troops2 == (int)second,
                     "the active AI profile does not match the test AIC");
             }
         }
 
-        private static unsafe bool CheckRaidWorld(int ai, bool guild)
+        private static unsafe bool CheckRaidWorld(int ai, bool? guild)
         {
             var players = GamePlayerManagerAPI.Instance;
             lock (Gate())
@@ -100,7 +106,8 @@ namespace UiAcceptance
                 if (!players.TryGetPlayerResourcesById(ai, out var resources) ||
                     resources->r_ReadyPeasants == 0 ||
                     players.GetPlayerGold(ai) < 200) return false;
-                Runner.Require((resources->r_TunnelersGuildId != 0) == guild, "wrong raid castle variant");
+                if (guild.HasValue)
+                    Runner.Require((resources->r_TunnelersGuildId != 0) == guild.Value, "wrong raid castle variant");
                 var buildings = GameBuildingManagerAPI.Instance.GetBuildingsArray();
                 int outpost = 0;
                 for (int i = 0; i < buildings.Length; i++)
@@ -111,7 +118,7 @@ namespace UiAcceptance
                     outpost = i + 1;
                     break;
                 }
-                if (!guild && (outpost == 0 || resources->r_ArabMercPostId != (uint)outpost)) return false;
+                if (guild == false && (outpost == 0 || resources->r_ArabMercPostId != (uint)outpost)) return false;
                 AcceptLog.Info($"RAID_WORLD ai={ai} guild={resources->r_TunnelersGuildId} " +
                     $"outpost={outpost} outpostLink={resources->r_ArabMercPostId} peasants={resources->r_ReadyPeasants} gold={players.GetPlayerGold(ai)}");
                 return true;

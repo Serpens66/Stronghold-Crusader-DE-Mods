@@ -87,7 +87,7 @@ param(
     [string]$ApiPluginPackage,
     [string]$ApiPatcherPackage,
     [string]$HostStartupProfile,
-    [ValidateSet('RaidTunnelersGuild','RaidTunnelersNoGuild')][string]$RaidLordFixture,
+    [ValidateSet('RaidTunnelersGuild','RaidTunnelersNoGuild','RaidFarmControl')][string]$RaidLordFixture,
     [string]$ArchivedClientSaveList,
     [string]$ClientRoot = '\\LENOVO_SERP\Stronghold Crusader Definitive Edition',
     [string]$ClientUserRoot = '\\LENOVO_SERP\Firefly Studios\Stronghold Crusader Definitive Edition',
@@ -100,6 +100,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'RaidFarmEvidence.ps1')
 if ($KeepLayout -and $RestoreLayout) { throw '-KeepLayout and -RestoreLayout cannot be combined.' }
 if ($Manual -and $RestoreLayout) { throw '-Manual and -RestoreLayout cannot be combined.' }
 if ($HostStartupProfile -and ($Manual -or $RestoreLayout)) { throw '-HostStartupProfile requires an automated game start.' }
@@ -156,7 +157,7 @@ $lordHashes = @{
 }
 $saveEntryName = '_SE_ModData_ExtendedData-LordData.msgpack'
 $testSaveName = 'SerpAcceptance-' + $label + '.msv'
-$excerptRegex = 'ACCEPT run=| STEP |MP_HOST|MP_JOIN|MP_LOAD|MAKE_DESYNC|RESYNC_DATA|MARKET_STALE_NATIVE|MARKET_PENDING|PAIRED_|RAID_(?:CONTRIBUTION|PROFILE|ADMISSION|WORLD|TARGET|RECRUIT)|MP_RESTART_TEST|OBSERVE|Mission (started|ended)|MISSION_ANCHOR|LOBBY_LAUNCH|SAVE_SETTINGS|Lord-data|Lord data|MOD_FAILURE|(?i:desync|out of sync)|\[(Error|Fatal)|\[Message:.*BepInEx.*- Stronghold Crusader Definitive Edition'
+$excerptRegex = 'ACCEPT run=| STEP |MP_HOST|MP_JOIN|MP_LOAD|MAKE_DESYNC|RESYNC_DATA|MARKET_STALE_NATIVE|MARKET_PENDING|PAIRED_|RAID_(?:CONTRIBUTION|PROFILE|ADMISSION|WORLD|TARGET|RECRUIT|FARM_HIT)|MP_RESTART_TEST|OBSERVE|Mission (started|ended)|MISSION_ANCHOR|LOBBY_LAUNCH|SAVE_SETTINGS|Lord-data|Lord data|MOD_FAILURE|(?i:desync|out of sync)|\[(Error|Fatal)|\[Message:.*BepInEx.*- Stronghold Crusader Definitive Edition'
 $pollMilliseconds = 800
 $heartbeatSeconds = 60
 
@@ -1875,9 +1876,13 @@ if ($RaidLordFixture) {
     $raidAivHashes = @{
         RaidTunnelersGuild   = 'c7e1a4bfd3bc3d1faacb37752709f54d74ffd826a3b6e246435932c8130febac'
         RaidTunnelersNoGuild = 'f64123f1747643d07101a763ad9e3392e963f446ad63715d245d0d7ebdc7be4d'
+        RaidFarmControl      = 'dcedb64425bf770c2ea36e67539f0c9e88c8c9c310ef691e340b34707239176f'
     }
+    $raidAicHash = if ($RaidLordFixture -eq 'RaidFarmControl') {
+        'c95838e193db782e6b379d21f52e6ece5a0c99b3d7bad6e52b571301fc133686'
+    } else { '8caded8a19209b974ef6146235fab64f578a51aad89285aca9e72d8d0084227f' }
     $lordHashes = @{
-        "$RaidLordFixture.lordjson" = '8caded8a19209b974ef6146235fab64f578a51aad89285aca9e72d8d0084227f'
+        "$RaidLordFixture.lordjson" = $raidAicHash
         "$RaidLordFixture.aivjson" = $raidAivHashes[$RaidLordFixture]
     }
 }
@@ -1932,6 +1937,14 @@ if ($RestoreLayout) {
 
 $hostSide.Scenario = Read-Scenario $HostScenario 'host' -AllowNoQuit:$Manual
 $clientSide.Scenario = Read-Scenario $ClientScenario 'client' -AllowNoQuit:$Manual
+$hostRaidDamage = @($hostSide.Scenario.Data.steps | Where-Object do -CEQ 'Raid.FarmDamage')
+$clientRaidDamage = @($clientSide.Scenario.Data.steps | Where-Object do -CEQ 'Raid.FarmDamage')
+if ($hostRaidDamage.Count -or $clientRaidDamage.Count) {
+    if ($Manual -or $hostRaidDamage.Count -ne 1 -or $clientRaidDamage.Count -ne 1 -or
+        ($hostRaidDamage[0].args -join '/') -cne ($clientRaidDamage[0].args -join '/')) {
+        throw 'Raid farm runs require one matching damage step on both automated peers.'
+    }
+}
 $relays = Get-RelayRules
 $saveEvidenceMode = Get-SaveEvidenceMode $hostSide.Scenario $clientSide.Scenario ([bool]$Manual)
 $isolatedCoopProgress = $hostSide.Scenario.Does -ccontains 'Coop.ArmContinuation'
@@ -2626,6 +2639,11 @@ try {
             }
             if ($unexpectedDesync.Count) { $failures.Add("${name}: $($unexpectedDesync.Count) unexpected desync/out-of-sync line(s)") }
         }
+        $raidFarmHit = $null
+        if ($hostRaidDamage.Count) {
+            try { $raidFarmHit = Assert-RaidFarmPairEvidence $hostSide.Tail.Lines.ToArray() $clientSide.Tail.Lines.ToArray() $hostRaidDamage[0].args }
+            catch { $failures.Add($_.Exception.Message) }
+        }
         $observeCompare = Compare-PairedObserve $findings.host.Observed $findings.client.Observed
         if (@($observeCompare.Mismatches).Count) { $failures.Add("OBSERVE differs between host and client for: " + ((@($observeCompare.Mismatches) | ForEach-Object { $_.Key }) -join ', ')) }
         foreach ($side in @($hostSide, $clientSide)) {
@@ -2673,7 +2691,7 @@ try {
             Deferred = [ordered]@{ Host = $hostSide.Deferred; Client = $clientSide.Deferred }
             RestoreErrors = @($hostSide.RestoreErrors) + @($clientSide.RestoreErrors)
             SaveEvidenceMode = $saveEvidenceMode; SaveCheck = $saveCheck
-            Observe = $observeCompare
+            Observe = $observeCompare; RaidFarmHit = $raidFarmHit
             ModFailures = [ordered]@{ Host = $findings.host.ModFailures; Client = $findings.client.ModFailures }
             DesyncLines = [ordered]@{ Host = $findings.host.Desync; Client = $findings.client.Desync }
             LogLines = [ordered]@{ Host = $findings.host.Lines; Client = $findings.client.Lines; HostRewrites = $hostSide.Tail.Rewrites; ClientRewrites = $(if ($clientSide.Tail) { $clientSide.Tail.Rewrites } else { 0 }) }

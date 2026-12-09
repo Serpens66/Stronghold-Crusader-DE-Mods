@@ -1,13 +1,42 @@
 param(
     [Parameter(Mandatory)]
-    [ValidateSet('Guild','NoGuild','HostControl','HostDisabled','PeerControl','PeerMissing')]
-    [string]$Case
+    [ValidateSet('Guild','NoGuild','HostControl','HostDisabled','PeerControl','PeerMissing','FarmControl','GuildFarm')]
+    [string]$Case,
+    [int]$FarmX,
+    [int]$FarmY,
+    [string]$ControlEvidence
 )
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'RaidFarmEvidence.ps1')
+$testRoot = Split-Path -Parent $PSScriptRoot
+$farm = $Case -in @('FarmControl','GuildFarm')
+$control = $Case -eq 'FarmControl'
+if ($farm -and (!$PSBoundParameters.ContainsKey('FarmX') -or !$PSBoundParameters.ContainsKey('FarmY') -or
+    $FarmX -lt 2 -or $FarmX -gt 797 -or $FarmY -lt 2 -or $FarmY -gt 797)) {
+    throw 'Farm cases require the same explicit in-bounds -FarmX and -FarmY.'
+}
+if ($Case -eq 'GuildFarm') {
+    if (!$ControlEvidence) { throw 'GuildFarm requires the passing FarmControl evidence directory.' }
+    $result = Get-Content -LiteralPath (Join-Path $ControlEvidence 'result.json') -Raw -Encoding utf8 | ConvertFrom-Json
+    if (!$result.Pass -or $result.HostSummary -notmatch 'series=MP-raid-FarmControl\b' -or
+        $result.ClientSummary -notmatch 'series=MP-raid-FarmControl\b') { throw 'FarmControl did not pass on both peers.' }
+    $hostLines = Get-Content -LiteralPath (Join-Path $ControlEvidence 'host.log') -Encoding utf8
+    $clientLines = Get-Content -LiteralPath (Join-Path $ControlEvidence 'client.log') -Encoding utf8
+    $null = Assert-RaidFarmPairEvidence $hostLines $clientLines @('3',[string]$FarmX,[string]$FarmY,'knight')
+}
 $guild = $Case -ne 'NoGuild'
-$lord = if ($guild) { 'RaidTunnelersGuild' } else { 'RaidTunnelersNoGuild' }
-$variant = if ($guild) { 'guild' } else { 'no-guild' }
-$hostEnabled = $Case -in @('Guild','NoGuild','HostControl')
+$lord = if ($control) { 'RaidFarmControl' } elseif ($guild) { 'RaidTunnelersGuild' } else { 'RaidTunnelersNoGuild' }
+$variant = if ($control) { 'control' } elseif ($guild) { 'guild' } else { 'no-guild' }
+$hostEnabled = $Case -in @('Guild','NoGuild','HostControl','GuildFarm')
+$positions = if ($farm) { @('0','2','1') } else { @('0','1','2') }
+$attackKind = if ($control) { 'knight' } else { 'tunneler' }
+if ($control) {
+    $root = Split-Path -Parent (Split-Path -Parent $testRoot)
+    $fixture = Join-Path $testRoot 'obj/RaidLordBundle/CustomLords/RaidFarmControl'
+    $null = [IO.Directory]::CreateDirectory($fixture)
+    Copy-Item -LiteralPath (Join-Path $root 'Helpers/VanillaAICExporter/Exports/20260810_180435_game-steam-24651686/Frederick.lordjson') -Destination (Join-Path $fixture "$lord.lordjson") -Force
+    Copy-Item -LiteralPath (Join-Path $root 'CastlePlanner/BepInEx/plugins/CastlePlanner_Serp/VanillaAIV/frederick1.aivjson') -Destination (Join-Path $fixture "$lord.aivjson") -Force
+}
 $contribution = switch ($Case) { PeerControl { 'both' } PeerMissing { 'host-only' } }
 $outcome = switch ($Case) {
     NoGuild { 'fallback' }
@@ -36,7 +65,7 @@ $hostSteps = @(
     Step 'members' 'Mp.WaitMembers' @('2') 300000
     Step 'lord' 'Lobby.AddCustomAi' @($lord)
     Step 'teams' 'Lobby.AllyHumans'
-    Step 'positions' 'Lobby.StartPositions' @('0','1','2')
+    Step 'positions' 'Lobby.StartPositions' $positions
 
     Step 'prebuild' 'Lobby.Prebuild' @('mp')
     Step 'ready' 'Mp.Ready' @('after-peers') 180000 -AllowErrors
@@ -48,7 +77,7 @@ $clientSteps = @(
     Step 'ready' 'Mp.Ready' @() 180000 -AllowErrors
     Step 'play' 'Mp.Follow' @('mission') 240000
 )
-$expectedAdmission = if ($Case -in @('HostDisabled','PeerMissing')) { 'off' } else { 'on' }
+$expectedAdmission = if ($Case -in @('HostDisabled','PeerMissing','FarmControl')) { 'off' } else { 'on' }
 $world = @(
     Step 'real-mp' 'Mp.ExpectRealMultiplayer'
     Step 'mission' 'Observe.Mission'
@@ -59,7 +88,9 @@ $worldChecks = @(
     Step 'admission' 'Raid.Admission' @('3',$expectedAdmission)
     Step 'world' 'Raid.World' @('3',$variant) 30000
 )
-$watch = if ($contribution -or $Case -eq 'HostControl') {
+$watch = if ($farm) {
+    @(Step 'recruit-late' 'Raid.FarmDamage' @('3', [string]$FarmX, [string]$FarmY, $attackKind) 360000)
+} elseif ($contribution -or $Case -eq 'HostControl') {
     @(Step 'recruit-late' 'WaitTicks' @('250') 60000)
 } else { @(
     Step 'recruit' 'Raid.ExpectRecruit' @('3',$outcome) 240000
@@ -75,13 +106,15 @@ $clientEnd = @(
     Step 'host-left' 'Paired.WaitCheckpoint' @('host-left') 300000
     Step 'leave' 'QuitToMenu' @() 50000
 )
-$testRoot = Split-Path -Parent $PSScriptRoot
+$build = if ($farm) {
+    @(Step 'build' 'Raid.BuildFarm' @('3',[string]$FarmX, [string]$FarmY) 60000)
+} else { @(Step 'build' 'Raid.BuildTarget' @('3') 60000) }
 $scenarioRoot = Join-Path $testRoot ('obj/RaidAutoScenarios/' + $Case)
 $null = [IO.Directory]::CreateDirectory($scenarioRoot)
 $utf8 = [Text.UTF8Encoding]::new($false)
 foreach ($role in 'host','client') {
     if ($role -eq 'host') {
-        $steps = $common + $hostSteps + $world + @(Step 'peer-simulation' 'Paired.WaitCheckpoint' @('client-raid-simulation') 50000) + $worldChecks + @(Step 'build' 'Raid.BuildTarget' @('3') 60000) + $watch + $hostEnd
+        $steps = $common + $hostSteps + $world + @(Step 'peer-simulation' 'Paired.WaitCheckpoint' @('client-raid-simulation') 50000) + $worldChecks + $build + $watch + $hostEnd
         $relay = @(
             @{ from='client'; step='simulation'; checkpoint='client-raid-simulation' }
             @{ from='client'; step='recruit-late'; checkpoint='client-raid-observed' }
