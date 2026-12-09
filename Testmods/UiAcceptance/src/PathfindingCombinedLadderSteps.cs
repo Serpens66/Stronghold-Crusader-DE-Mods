@@ -205,9 +205,9 @@ namespace UiAcceptance
                     yield return (site.X + x * 3 - 5, site.Y + y * 3 - 5);
         }
 
-        internal static unsafe void PlaceLadderBarrierGate(LadderBarrierFixture fixture, (int X, int Y) site, int gateOwner)
+        internal static unsafe void PlaceLadderBarrierGate(
+            LadderBarrierFixture fixture, (int X, int Y) site, int gateOwner, eMappers mapper = eMappers.MAPPER_GATE_STONE1A)
         {
-            const eMappers mapper = eMappers.MAPPER_GATE_STONE1A;
             var buildings = GameBuildingManagerAPI.Instance;
             buildings.CreatePrefab(gateOwner, site.X, site.Y, mapper, BuildingScales.GetScale(mapper), 0, true, true);
             for (int dy = -2; dy <= 2; dy++)

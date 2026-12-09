@@ -26,6 +26,12 @@ namespace UiAcceptance
             bool bypass = layout == "detour" || layout == "disabled";
             bool aligned = step.Arg(2, "") == "aligned";
             Runner.Require(!aligned || (bypass && target == "live"), "the aligned comparison uses live prey and a detour");
+            if (aligned)
+                yield return new Until("Hunter stationary after returning to the hut", () =>
+                {
+                    lock (Engine()) return IsChickenFixtureHunterIdle(Local());
+                });
+
             var test = new HunterGateObservation(layout, target, aligned);
             PathfindingHoverSteps.LadderBarrierFixture fixture = PrepareHunterGate(test, layout == "own");
 
@@ -79,9 +85,9 @@ namespace UiAcceptance
                 test.Owner = own ? Local() : GateOpponent();
                 var approach = (X: (int)hunter->r_CurrentTilePositionX, Y: (int)hunter->r_CurrentTilePositionY);
                 var fixture = new PathfindingHoverSteps.LadderBarrierFixture { Approach = approach };
-                var site = FindHunterGateSite(approach, test.Aligned);
+                var (site, mapper) = FindHunterGateSite(approach, test.Aligned);
                 PathfindingHoverSteps.WithLadderBarrierBuildRange(() =>
-                    PathfindingHoverSteps.PlaceLadderBarrierGate(fixture, site, test.Owner));
+                    PathfindingHoverSteps.PlaceLadderBarrierGate(fixture, site, test.Owner, mapper));
                 return fixture;
             }
         }
@@ -103,18 +109,22 @@ namespace UiAcceptance
             throw new StepFailure("no opposing lord for the gate fixture");
         }
 
-        private static (int X, int Y) FindHunterGateSite((int X, int Y) approach, bool aligned)
+        private static ((int X, int Y) Site, eMappers Mapper) FindHunterGateSite((int X, int Y) approach, bool aligned)
         {
             var tiles = GameTileManagerAPI.Instance;
             // Keep the enclosure away from the hut and within Vanilla's prey-query range.
             for (int distance = 21; distance <= 32; distance++)
             foreach (var direction in new[] { (X: 1, Y: 0), (X: 0, Y: 1), (X: -1, Y: 0), (X: 0, Y: -1) })
             {
-                // STONE1A has a five-tile footprint and a north/south passage.
-                // Its portal geometry and the open centre line are verified after placement.
-                if (aligned && direction.X != 0) continue;
-                int centreOffsetX = aligned ? BuildingScales.GetScale(eMappers.MAPPER_GATE_STONE1A) / 2 : 0;
-                var point = (X: approach.X + distance * direction.X - centreOffsetX, Y: approach.Y + distance * direction.Y);
+                // The two small-gate mappers select opposite passage axes.
+                // Verify the live portal axis and native edges after placement.
+                eMappers mapper = aligned && direction.X != 0 ? eMappers.MAPPER_GATE_STONE1B : eMappers.MAPPER_GATE_STONE1A;
+                int half = aligned ? BuildingScales.GetScale(mapper) / 2 : 0;
+                var point = (X: approach.X + distance * direction.X - half,
+                    Y: approach.Y + distance * direction.Y - (direction.X == 0 ? 0 : half));
+                if (aligned && !HasNativeCentreLine(GamePathingManagerAPI.Instance, approach,
+                    (approach.X + (distance + half) * direction.X, approach.Y + (distance + half) * direction.Y), direction))
+                    continue;
                 if (!tiles.IsTileInsideMapBounds(point.X, point.Y)) continue;
                 int height = tiles.GetTileHeight(tiles.GetTileId(point.X, point.Y));
                 bool flat = true;
@@ -127,9 +137,20 @@ namespace UiAcceptance
                         tiles.GetTileBuildingId(tile) == 0 && tiles.GetTileVegetationId(tile) == 0 &&
                         tiles.GetTileHeight(tile) == height && tiles.GetTilePropertyFlag(tile) == TilePropertyFlag.IsLand;
                 }
-                if (flat) return point;
+                if (flat) return (point, mapper);
             }
             throw new StepFailure("no clear level site for the hunting gate enclosure");
+        }
+
+        private static bool HasNativeCentreLine(GamePathingManagerAPI pathing,
+            (int X, int Y) start, (int X, int Y) target, (int X, int Y) direction)
+        {
+            PackedPathDirection edge = direction.X > 0 ? PackedPathDirection.East :
+                direction.X < 0 ? PackedPathDirection.West :
+                direction.Y > 0 ? PackedPathDirection.South : PackedPathDirection.North;
+            for (var point = start; point != target; point = (point.X + direction.X, point.Y + direction.Y))
+                if (!pathing.HasPathEdge(point.X, point.Y, edge)) return false;
+            return true;
         }
 
         private static bool OpenFixtureGate(PathfindingHoverSteps.LadderBarrierFixture fixture) =>
@@ -186,7 +207,12 @@ namespace UiAcceptance
                     tiles.IsTileWalkableAndUnoccupied(tiles.GetTileId(interior.X, interior.Y)),
                     $"fixture topology mismatch: outside={origin}/{outside} inside={interior}/{inside} bypass={bypass} distance={distance}");
                 lastPosition = origin;
-                if (Aligned) RequireOpenCentreLine(pathing);
+                if (Aligned)
+                {
+                    Runner.Require(origin == fixture.Approach && IsChickenFixtureHunterIdle(Local()),
+                        $"Hunter left the stationary start before the fixture was armed: {fixture.Approach} -> {origin}");
+                    RequireOpenCentreLine(pathing);
+                }
                 SpawnPreyAt("deer", interior.X, interior.Y);
                 preyId = deer[deer.Count - 1];
                 if (target == "corpse") GameUnitManagerAPI.Instance.KillUnit(preyId);
@@ -200,14 +226,14 @@ namespace UiAcceptance
 
             private void RequireOpenCentreLine(GamePathingManagerAPI pathing)
             {
+                int dx = interior.X - origin.X, dy = interior.Y - origin.Y;
                 Runner.Require(!GamePlayerManagerAPI.Instance.IsPlayerAlliedTo(Local(), Owner) &&
-                    depthDirection.X == 0 && Math.Abs(depthDirection.Y) == 1 && origin.X == interior.X &&
-                    Math.Sign(interior.Y - origin.Y) == depthDirection.Y && IsGateTile((origin.X, gateY)),
+                    Math.Abs(depthDirection.X) + Math.Abs(depthDirection.Y) == 1 &&
+                    (Math.Sign(dx), Math.Sign(dy)) == depthDirection &&
+                    IsGateTile((interior.X - 6 * depthDirection.X, interior.Y - 6 * depthDirection.Y)),
                     $"the hostile gate must lie directly between Hunter {origin} and prey {interior}");
-                PackedPathDirection direction = depthDirection.Y > 0 ? PackedPathDirection.South : PackedPathDirection.North;
-                for (int y = origin.Y; y != interior.Y; y += depthDirection.Y)
-                    Runner.Require(pathing.HasPathEdge(origin.X, y, direction),
-                        $"the native direct path is physically closed at ({origin.X},{y}) in direction {direction}");
+                Runner.Require(HasNativeCentreLine(pathing, origin, interior, depthDirection),
+                    $"the native direct path from Hunter {origin} to prey {interior} is physically closed");
                 AcceptLog.Info($"HUNT_GATE_CENTRE_LINE layout={layout} start={origin} target={interior}");
             }
 
@@ -222,6 +248,12 @@ namespace UiAcceptance
                     planStart = hunter->r_PathPlanStateBitFlags == 0 && hunter->r_MovementSubstep == 8
                         ? (hunter->r_CurrentTilePositionX, hunter->r_CurrentTilePositionY)
                         : (hunter->r_NextTilePositionX2, hunter->r_NextTilePositionY2);
+                    if (Aligned && attempts == 0)
+                    {
+                        if (planStart != origin)
+                            observationFailure = $"Hunter first hunted from {planStart} instead of the aligned start {origin}";
+                        AcceptLog.Info($"HUNT_GATE_FIRST_MOVE layout={layout} start={planStart} requested=({args.TileX},{args.TileY})");
+                    }
                     attempts++;
                     return;
                 }
@@ -292,13 +324,15 @@ namespace UiAcceptance
                 {
                     bool wasOnGate = IsGateTile(lastPosition);
                     bool onGate = IsGateTile(current);
-                    int centreY = gateY + gateSize / 2;
+                    int Depth((int X, int Y) tile) =>
+                        (tile.X - gateX - gateSize / 2) * depthDirection.X +
+                        (tile.Y - gateY - gateSize / 2) * depthDirection.Y;
                     if (!wasOnGate && onGate)
-                        enteredGateFromNearSide = (lastPosition.Y - centreY) * depthDirection.Y < -(gateSize / 2);
+                        enteredGateFromNearSide = Depth(lastPosition) < -(gateSize / 2);
                     if (wasOnGate && !onGate)
                     {
                         if (enteredGateFromNearSide && !crossedGate &&
-                            (current.Y - centreY) * depthDirection.Y > gateSize / 2)
+                            Depth(current) > gateSize / 2)
                         {
                             crossedGate = true;
                             AcceptLog.Info($"HUNT_GATE_POSITION layout={layout} hunter={Hunter}/{HunterGlobal} stage=gate-exit tile={current}");
