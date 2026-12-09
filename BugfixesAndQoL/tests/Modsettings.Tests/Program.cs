@@ -187,7 +187,7 @@ internal static partial class Program
                     if (string.IsNullOrWhiteSpace(dir)) continue;
                     string path = Path.Combine(dir, name);
                     if (!File.Exists(path)) continue;
-                    if (name != "BepInEx.dll" && !name.StartsWith("Mono.", StringComparison.Ordinal) &&
+                    if (name != "BepInEx.dll" && name != "0Harmony.dll" && !name.StartsWith("Mono.", StringComparison.Ordinal) &&
                         !name.StartsWith("MonoMod.", StringComparison.Ordinal)) return Assembly.LoadFrom(path);
                     // The test runner and production DLL must share the exact Cecil/MonoMod type identities.
                     if (!byteLoaded.TryGetValue(path, out Assembly loaded))
@@ -197,6 +197,12 @@ internal static partial class Program
                 return null;
             };
             mod=Assembly.LoadFrom(dll);modelType=mod.GetType("BugfixesAndQoL.BugfixesAndQoLViewModel",true);
+            if (args.Length > 3 && args[3] == "--map-ping-routing-only")
+            {
+                MapPingRoutingTests();
+                Console.WriteLine("PASS: map ping recipient resolution and pre-Steam routing: " + checks);
+                return 0;
+            }
             if (args.Length > 3 && args[3] == "--ai-market-only")
             {
                 AiMarketSettingsTests(workspace);
