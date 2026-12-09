@@ -280,11 +280,13 @@ namespace UiAcceptance
                 FRONT_Multiplayer_Setup.Instance.RefMP_Settings_GameSpeed_Slider.Value = 16;
                 Lobby.MP_Settings_GameSpeed_Slider_ValueChanged(null, null);
                 setup.advanced_skirmish_options = 1;
+                setup.autosave = 0;
                 Lobby.ButtonClicked("ApplySettings");
                 yield return new Delay(250);
                 setup = GameSteps.Read(typeof(FRONT_Multiplayer), Lobby, "MPsetupData", BindingFlags.Instance)
                     as EngineInterface.MultiplayerSetupData;
-                Runner.Require(setup != null && setup.advanced_skirmish_options == 1 && setup.starting_goods_level == HighStartingGoods &&
+                Runner.Require(setup != null && setup.autosave == 0 && setup.advanced_skirmish_options == 1 &&
+                    setup.starting_goods_level == HighStartingGoods &&
                     setup.fairness == MaximumAiStartAdvantage && setup.starting_gamespeed == 80 && setup.peacetime == 0,
                     "the lobby did not retain the raid fixture start settings");
             }
