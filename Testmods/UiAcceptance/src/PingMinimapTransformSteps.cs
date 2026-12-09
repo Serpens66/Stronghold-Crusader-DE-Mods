@@ -37,6 +37,9 @@ namespace UiAcceptance
             float originalCameraX = camera.getCameraXPos(), originalCameraY = camera.getCameraYPos();
             try
             {
+                // The preceding Noesis click can keep the ping tooltip over the minimap.
+                FatControler.instance.NGview.MouseMove(Screen.width / 2, Screen.height / 2);
+                yield return new Delay(350);
                 CenterOn(map, camera, x, y);
                 while (map.RadarMapWidth > MinimumRadarSize)
                 {
@@ -83,6 +86,8 @@ namespace UiAcceptance
                     yield return wait;
                 yield return new Until("partial edge glow across the clipped boundary", () =>
                     projection.Refresh(MinimumRadarSize) && visual.Edge(projection.Point(x, y), false));
+                GameSteps.CaptureScreenshot(label + "-edge");
+                yield return new Delay(180);
 
                 foreach (var wait in PanTo(map, camera, projection, x, y, new Vector2(1.09f, 0.53f), 0.025f))
                     yield return wait;
@@ -220,6 +225,8 @@ namespace UiAcceptance
             {
                 if (!InMiddle(target) || !RadarMatches(target) || !worldCore.IsVisible || worldCore.Opacity <= 0.2 ||
                     edgeCore.Opacity >= 0.001 || edgeGlow.Opacity >= 0.001 || !(worldCore.Parent is Canvas canvas) || Camera.main == null)
+                    return false;
+                if (first.Width < 12 || second.Width < 12 || first.Opacity <= 0.1 || second.Opacity <= 0.1)
                     return false;
                 Vector3 pixel = Camera.main.WorldToScreenPoint(world);
                 Point expected = canvas.PointFromScreen(new Point(pixel.x, Screen.height - pixel.y));
