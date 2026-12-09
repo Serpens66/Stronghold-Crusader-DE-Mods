@@ -1,0 +1,299 @@
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using APIShared;
+using APIShared.Pathfinding;
+using R3;
+using SHCDESE.API;
+using SHCDESE.EventAPI;
+using SHCDESE.EventAPI.Buildings;
+using SHCDESE.EventAPI.Units;
+using SHCDESE.Interop;
+using SHCDESE.Interop.Enums;
+
+namespace UiAcceptance
+{
+    internal static unsafe partial class HuntSteps
+    {
+        private static void RegisterGateSteps() => Runner.Register("Hunt.GateRoute", GateRoute);
+
+        private static IEnumerable<Wait> GateRoute(Step step)
+        {
+            string layout = step.Arg(0), target = step.Arg(1);
+            Runner.Require(layout == "blocked" || layout == "detour" || layout == "own" || layout == "disabled",
+                "unknown hunting gate layout: " + layout);
+            Runner.Require(target == "live" || target == "corpse", "unknown hunting gate target: " + target);
+            bool bypass = layout == "detour" || layout == "disabled";
+            var test = new HunterGateObservation(layout, target);
+            PathfindingHoverSteps.LadderBarrierFixture fixture = PrepareHunterGate(test, layout == "own");
+
+            // Keep only this fixture gate physically open while the policy decides who may route through it.
+            using (BuildingR3EventHooks.OnGatehouseQuery.Observable.Subscribe(args => KeepFixtureGateOpen(args, fixture)))
+            {
+                yield return new Until("small gatehouse portal initialized",
+                    () => PathfindingHoverSteps.LadderBarrierGateGeometryReady(fixture));
+                lock (Engine())
+                {
+                    PathfindingHoverSteps.WithLadderBarrierBuildRange(() =>
+                        PathfindingHoverSteps.BuildLadderBarrierGateEnclosure(fixture, test.Owner, bypass));
+                    Runner.Require(PathComponentRefresh.TryRefresh(true, out _, out string why), why);
+                }
+                int built = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                yield return new Until("gate open and routing policy published", () =>
+                {
+                    lock (Engine())
+                        return Volatile.Read(ref UiAcceptancePlugin.Ticks) >= built + 25 &&
+                            OpenFixtureGate(fixture) &&
+                            (layout == "disabled" || EnemyGatePathPolicyBridge.Current?.HasPublishedMask == true);
+                });
+
+                using (UnitR3EventHooks.OnUnitMoveHere.Observable.Subscribe(test.ObserveRoute))
+                using (UnitR3EventHooks.OnUnitMovement.Observable.Subscribe(test.ObserveMovement))
+                {
+                    int startTick;
+                    lock (Engine())
+                    {
+                        test.Arm(fixture, bypass);
+                        startTick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                    }
+                    yield return new Until("Hunter gate result " + layout + "/" + target, () =>
+                    {
+                        lock (Engine())
+                            return test.Check(fixture, Volatile.Read(ref UiAcceptancePlugin.Ticks) - startTick);
+                    });
+                }
+            }
+        }
+
+        private static PathfindingHoverSteps.LadderBarrierFixture PrepareHunterGate(HunterGateObservation test, bool own)
+        {
+            lock (Engine())
+            {
+                ClearOtherAnimals(all: true);
+                var hunter = FindHunter(Local());
+                Runner.Require(hunter != null, "no local Hunter");
+                test.Hunter = checked((int)(hunter - GameUnitManagerAPI.Instance.GetUnitArray()._array) + 1);
+                test.HunterGlobal = hunter->r_GlobalId;
+                test.Owner = own ? Local() : GateOpponent();
+                var approach = (X: (int)hunter->r_CurrentTilePositionX, Y: (int)hunter->r_CurrentTilePositionY);
+                var fixture = new PathfindingHoverSteps.LadderBarrierFixture { Approach = approach };
+                var site = FindHunterGateSite(approach);
+                PathfindingHoverSteps.WithLadderBarrierBuildRange(() =>
+                    PathfindingHoverSteps.PlaceLadderBarrierGate(fixture, site, test.Owner));
+                return fixture;
+            }
+        }
+
+        private static void KeepFixtureGateOpen(GatehouseQueryEventArgs args, PathfindingHoverSteps.LadderBarrierFixture fixture)
+        {
+            if (args.BuildingId == fixture.Gate &&
+                BuildingAccess.TryGetById(fixture.Gate, out GameBuilding* gate, out _) &&
+                gate != null && gate->r_GlobalId == fixture.GateGlobal)
+                args.ShouldClose = false;
+        }
+
+        private static int GateOpponent()
+        {
+            var players = GamePlayerManagerAPI.Instance;
+            for (int id = 1; id <= GamePlayerManagerAPI.MAX_PLAYERS; id++)
+                if (id != Local() && players.GetLordUnitId(id) > 0)
+                    return id;
+            throw new StepFailure("no opposing lord for the gate fixture");
+        }
+
+        private static (int X, int Y) FindHunterGateSite((int X, int Y) approach)
+        {
+            var tiles = GameTileManagerAPI.Instance;
+            // Keep the enclosure away from the hut and within Vanilla's prey-query range.
+            for (int distance = 21; distance <= 32; distance++)
+            foreach (var direction in new[] { (X: 1, Y: 0), (X: 0, Y: 1), (X: -1, Y: 0), (X: 0, Y: -1) })
+            {
+                var point = (X: approach.X + distance * direction.X, Y: approach.Y + distance * direction.Y);
+                if (!tiles.IsTileInsideMapBounds(point.X, point.Y)) continue;
+                int height = tiles.GetTileHeight(tiles.GetTileId(point.X, point.Y));
+                bool flat = true;
+                for (int y = point.Y - 11; y <= point.Y + 11 && flat; y++)
+                for (int x = point.X - 11; x <= point.X + 11 && flat; x++)
+                {
+                    if (!tiles.IsTileInsideMapBounds(x, y)) { flat = false; continue; }
+                    int tile = tiles.GetTileId(x, y);
+                    flat = tiles.IsTileWalkableAndUnoccupied(tile) &&
+                        tiles.GetTileBuildingId(tile) == 0 && tiles.GetTileVegetationId(tile) == 0 &&
+                        tiles.GetTileHeight(tile) == height && tiles.GetTilePropertyFlag(tile) == TilePropertyFlag.IsLand;
+                }
+                if (flat) return point;
+            }
+            throw new StepFailure("no clear level site for the hunting gate enclosure");
+        }
+
+        private static bool OpenFixtureGate(PathfindingHoverSteps.LadderBarrierFixture fixture) =>
+            BuildingAccess.TryGetById(fixture.Gate, out GameBuilding* gate, out _) &&
+            gate != null && gate->r_GlobalId == fixture.GateGlobal &&
+            (gate->r_GateState | gate->r_GateState2 << 8) != 2 &&
+            GamePathingManagerAPI.Instance.TryGetPathConnectionRecordByBuildingId(fixture.Gate, out PathConnectionRecord* portal) &&
+            portal != null && portal->r_SubjectGlobalId == fixture.GateGlobal && portal->r_IsEnabledOrOpen != 0;
+
+        private sealed class HunterGateObservation
+        {
+            private static readonly (int X, int Y)[] directions =
+            {
+                (0, -1), (1, -1), (1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1)
+            };
+
+            private readonly string layout, target;
+            internal int Hunter, Owner;
+            internal uint HunterGlobal;
+            private int preyId, gateX, gateY, gateSize, attempts, paths, gatePaths;
+            private uint preyGlobal;
+            private bool gateMovement, movedOnApproach, reachedInterior, plannedIntoInterior;
+            private (int X, int Y) origin, planStart, interior, depthDirection;
+            private string observationFailure;
+
+            internal HunterGateObservation(string layout, string target)
+            {
+                this.layout = layout;
+                this.target = target;
+            }
+
+            internal void Arm(PathfindingHoverSteps.LadderBarrierFixture fixture, bool bypass)
+            {
+                Runner.Require(BuildingAccess.TryGetById(fixture.Gate, out GameBuilding* gate, out _) &&
+                    gate->r_GlobalId == fixture.GateGlobal && gate->r_PlayerIdOwner == Owner &&
+                    (gate->r_CapturedByPlayerId == 0 || gate->r_CapturedByPlayerId == Owner) && OpenFixtureGate(fixture), "fixture gate identity/open/ownership mismatch");
+                gateX = gate->r_TilePositionXBegin;
+                gateY = gate->r_TilePositionYBegin;
+                gateSize = checked((int)gate->r_OccupyTileGridSize);
+                interior = fixture.Start;
+                depthDirection = fixture.GateDepthDirection;
+                Runner.Require(TryReadHunter(out GameUnit* hunter), "Hunter disappeared during gate setup");
+                origin = (hunter->r_CurrentTilePositionX, hunter->r_CurrentTilePositionY);
+                var tiles = GameTileManagerAPI.Instance;
+                var pathing = GamePathingManagerAPI.Instance;
+                int outside = pathing.GetPathComponentId(origin.X, origin.Y);
+                int inside = pathing.GetPathComponentId(interior.X, interior.Y);
+                int distance = Math.Max(Math.Abs(origin.X - interior.X), Math.Abs(origin.Y - interior.Y));
+                Runner.Require(outside > 0 && inside > 0 && (outside == inside) == bypass &&
+                    !IsInside(origin) && distance > 8 && distance < 54 &&
+                    tiles.IsTileWalkableAndUnoccupied(tiles.GetTileId(interior.X, interior.Y)),
+                    $"fixture topology mismatch: outside={origin}/{outside} inside={interior}/{inside} bypass={bypass} distance={distance}");
+                SpawnPreyAt("deer", interior.X, interior.Y);
+                preyId = deer[deer.Count - 1];
+                if (target == "corpse") GameUnitManagerAPI.Instance.KillUnit(preyId);
+                Runner.Require(UnitAccess.TryGetById(preyId, out GameUnit* prey, out _) &&
+                    prey->r_GlobalId != 0 && (*(ushort*)((byte*)prey + CorpseOffset) != 0) == (target == "corpse"),
+                    "hunting gate prey fixture did not spawn in the requested state");
+                preyGlobal = prey->r_GlobalId;
+                AcceptLog.Info($"HUNT_GATE_FIXTURE layout={layout} target={target} gate={fixture.Gate}/{fixture.GateGlobal} " +
+                    $"owner={Owner} hunter={Hunter}/{HunterGlobal}@{origin}/{outside} prey={preyId}/{preyGlobal}@{interior}/{inside}");
+            }
+
+            internal void ObserveRoute(UnitMoveHereEventArgs args)
+            {
+                if (preyGlobal == 0 || args.UnitId != Hunter || !TryReadHunter(out GameUnit* hunter) ||
+                    !TargetsFixture(hunter) || (hunter->r_AIState != 1 && hunter->r_AIState != 0 && hunter->r_AIState != 0xB))
+                    return;
+
+                if (args.Phase == EventHookPhase.Pre)
+                {
+                    planStart = hunter->r_PathPlanStateBitFlags == 0 && hunter->r_MovementSubstep == 8
+                        ? (hunter->r_CurrentTilePositionX, hunter->r_CurrentTilePositionY)
+                        : (hunter->r_NextTilePositionX2, hunter->r_NextTilePositionY2);
+                    attempts++;
+                    return;
+                }
+                if (args.Phase != EventHookPhase.Post || args.ReturnValue <= 0 || hunter->r_PathPlanLength == 0)
+                    return;
+
+                if (!GamePathingManagerAPI.Instance.TryGetUnitPathPlanView(Hunter, out GameUnitPathPlanView path) ||
+                    path.CurrentIndex != 0)
+                {
+                    observationFailure = "a successful hunting MoveHere had no readable new plan";
+                    return;
+                }
+
+                var tile = planStart;
+                bool crosses = IsGateTile(tile);
+                for (int i = 0; i < path.Length; i++)
+                {
+                    if (!path.TryGetDirection(i, out var direction) || (int)direction >= directions.Length)
+                    {
+                        observationFailure = "a hunting plan contained an unreadable direction";
+                        return;
+                    }
+                    var delta = directions[(int)direction];
+                    tile = (tile.X + delta.X, tile.Y + delta.Y);
+                    crosses |= IsGateTile(tile);
+                }
+                // Compare with MoveHere's effective endpoint, which may be one portal leg.
+                if (tile != ((int)hunter->r_TargetTilePositionX, (int)hunter->r_TargetTilePositionY))
+                {
+                    observationFailure = $"decoded route end {tile} disagreed with the effective endpoint";
+                    return;
+                }
+                plannedIntoInterior |= IsInside(tile);
+                paths++;
+                if (crosses) gatePaths++;
+            }
+
+            internal void ObserveMovement(UnitMovementEventArgs args)
+            {
+                if (preyGlobal == 0 || args.UnitId != Hunter || args.Phase != EventHookPhase.Post ||
+                    !TryReadHunter(out GameUnit* hunter)) return;
+                var current = (X: (int)hunter->r_CurrentTilePositionX, Y: (int)hunter->r_CurrentTilePositionY);
+                gateMovement |= IsGateTile(current);
+                if (TargetsFixture(hunter))
+                {
+                    movedOnApproach |= paths > 0 && current != origin;
+                    reachedInterior |= IsInside(current);
+                }
+            }
+
+            internal bool Check(PathfindingHoverSteps.LadderBarrierFixture fixture, int ticks)
+            {
+                Runner.Require(observationFailure == null, observationFailure);
+                Runner.Require(TryReadHunter(out _), "Hunter fixture disappeared");
+                Runner.Require(OpenFixtureGate(fixture), "test gate physically closed during the observation");
+                bool forbid = layout == "blocked" || layout == "detour";
+                if (forbid)
+                    Runner.Require(gatePaths == 0 && !gateMovement,
+                        $"Hunter used hostile gate: published={gatePaths} moved={gateMovement}");
+
+                if (layout == "blocked")
+                {
+                    Runner.Require(!reachedInterior, "Hunter entered the sealed hostile enclosure");
+                    Runner.Require(UnitAccess.TryGetById(preyId, out GameUnit* prey, out _) && prey->r_GlobalId == preyGlobal &&
+                        prey->r_AIState != FadingCorpseState && IsInside((prey->r_CurrentTilePositionX, prey->r_CurrentTilePositionY)) &&
+                        (*(ushort*)((byte*)prey + CorpseOffset) != 0) == (target == "corpse"),
+                        "the blocked target changed or vanished during the observation window");
+                    if (ticks < 300) return false;
+                }
+                else if (paths == 0 || !movedOnApproach || (!plannedIntoInterior && !reachedInterior) ||
+                    (target == "corpse" && !reachedInterior) ||
+                    (!forbid && (gatePaths == 0 || (target == "corpse" && !gateMovement)))) return false;
+
+                AcceptLog.Info($"HUNT_GATE_PASS layout={layout} target={target} ticks={ticks} attempts={attempts} " +
+                    $"paths={paths} gatePaths={gatePaths} gateMovement={gateMovement} interior={reachedInterior}");
+                return true;
+            }
+
+            private bool IsGateTile((int X, int Y) tile) =>
+                tile.X >= gateX && tile.X < gateX + gateSize && tile.Y >= gateY && tile.Y < gateY + gateSize;
+
+            private bool IsInside((int X, int Y) tile)
+            {
+                int x = tile.X - interior.X, y = tile.Y - interior.Y;
+                int depth = x * depthDirection.X + y * depthDirection.Y;
+                int side = -x * depthDirection.Y + y * depthDirection.X;
+                return depth >= -3 && depth <= 2 && Math.Abs(side) <= 5;
+            }
+
+            private bool TargetsFixture(GameUnit* hunter) =>
+                *(ushort*)((byte*)hunter + HunterTargetIdOffset) == preyId &&
+                *(uint*)((byte*)hunter + HunterTargetGlobalOffset) == preyGlobal;
+
+            private bool TryReadHunter(out GameUnit* hunter) =>
+                UnitAccess.TryGetById(Hunter, out hunter, out _) && hunter->r_GlobalId == HunterGlobal &&
+                UnitAccess.IsReallyAlive(hunter);
+        }
+    }
+}

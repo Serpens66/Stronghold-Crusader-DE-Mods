@@ -16,10 +16,10 @@ namespace UiAcceptance
 {
     internal static partial class PathfindingHoverSteps
     {
-        private sealed class LadderBarrierFixture
+        internal sealed class LadderBarrierFixture
         {
             internal string Kind;
-            internal (int X, int Y) Start, Companion, Approach, NearShore, Crest;
+            internal (int X, int Y) Start, Companion, Approach, NearShore, Crest, GateDepthDirection;
             internal int Gate;
             internal uint GateGlobal;
         }
@@ -90,13 +90,13 @@ namespace UiAcceptance
             {
                 var site = FindLadderBarrierSite(fixture.Approach, kind == "moat");
                 AcceptLog.Info($"PATHFINDING_COMBINED_LADDER_SITE kind={kind} owner={owner} site={site} approach={fixture.Approach}");
-                if (kind == "gate") PlaceLadderBarrierGate(fixture, site);
+                if (kind == "gate") PlaceLadderBarrierGate(fixture, site, owner);
                 else PlaceLadderBarrierMoat(fixture, site);
             }
             if (fixture.Gate != 0)
             {
                 yield return new Until("native small gatehouse endpoints are initialized", () => LadderBarrierGateGeometryReady(fixture));
-                lock (HuntSteps.Engine()) WithLadderBarrierBuildRange(() => BuildLadderBarrierGateEnclosure(fixture));
+                lock (HuntSteps.Engine()) WithLadderBarrierBuildRange(() => BuildLadderBarrierGateEnclosure(fixture, owner));
             }
             int tick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
             yield return new Until("the separate gate or moat enclosure is published", () =>
@@ -115,7 +115,7 @@ namespace UiAcceptance
             }
         }
 
-        private static void WithLadderBarrierBuildRange(Action place)
+        internal static void WithLadderBarrierBuildRange(Action place)
         {
             // These isolated obstacles share the existing ladder approach near the opposing Keep.
             // The test replaces the local build radius only for placement under the engine lock.
@@ -205,25 +205,25 @@ namespace UiAcceptance
                     yield return (site.X + x * 3 - 5, site.Y + y * 3 - 5);
         }
 
-        private static unsafe void PlaceLadderBarrierGate(LadderBarrierFixture fixture, (int X, int Y) site)
+        internal static unsafe void PlaceLadderBarrierGate(LadderBarrierFixture fixture, (int X, int Y) site, int gateOwner)
         {
             const eMappers mapper = eMappers.MAPPER_GATE_STONE1A;
             var buildings = GameBuildingManagerAPI.Instance;
-            buildings.CreatePrefab(owner, site.X, site.Y, mapper, BuildingScales.GetScale(mapper), 0, true, true);
+            buildings.CreatePrefab(gateOwner, site.X, site.Y, mapper, BuildingScales.GetScale(mapper), 0, true, true);
             for (int dy = -2; dy <= 2; dy++)
             for (int dx = -2; dx <= 2; dx++)
             {
                 int id = BuildingIdAtRegressionTile((site.X + dx, site.Y + dy));
                 if (!BuildingAccess.TryGetById(id, out GameBuilding* gate, out _) || gate == null ||
-                    gate->r_PlayerIdOwner != owner || gate->r_BuildingType != eStructs.STRUCT_GATE_INNER || gate->r_GlobalId == 0) continue;
+                    gate->r_PlayerIdOwner != gateOwner || gate->r_BuildingType != eStructs.STRUCT_GATE_INNER || gate->r_GlobalId == 0) continue;
                 fixture.Gate = id;
                 fixture.GateGlobal = gate->r_GlobalId;
                 return;
             }
-            throw new StepFailure("own gate fixture not placed on the verified vacant site");
+            throw new StepFailure("gate fixture not placed on the verified vacant site");
         }
 
-        private static unsafe bool LadderBarrierGateGeometryReady(LadderBarrierFixture fixture)
+        internal static unsafe bool LadderBarrierGateGeometryReady(LadderBarrierFixture fixture)
         {
             lock (HuntSteps.Engine())
                 return GamePathingManagerAPI.Instance.TryGetPathConnectionRecordByBuildingId(fixture.Gate, out PathConnectionRecord* record) &&
@@ -231,7 +231,7 @@ namespace UiAcceptance
                     record->r_EntryTileId > 0 && record->r_ExitTileId > 0 && record->r_EntryTileId != record->r_ExitTileId;
         }
 
-        private static unsafe void BuildLadderBarrierGateEnclosure(LadderBarrierFixture fixture)
+        internal static unsafe void BuildLadderBarrierGateEnclosure(LadderBarrierFixture fixture, int gateOwner, bool bypass = false)
         {
             if (!BuildingAccess.TryGetById(fixture.Gate, out GameBuilding* gate, out _) || gate == null || gate->r_GlobalId != fixture.GateGlobal)
                 throw new StepFailure("gate fixture identity changed");
@@ -256,17 +256,19 @@ namespace UiAcceptance
                 walls.Add(Point(9, side));
                 if (Math.Abs(side) > size / 2) walls.Add(Point(0, side));
             }
+            // Put the optional opening on the far side of the enclosure so the open gate
+            // remains the shorter route for the control with the routing rule disabled.
+            int bypassSide = Distance(Point(6, -6)) > Distance(Point(6, 6)) ? -6 : 6;
             for (int depth = 1; depth < 9; depth++)
-            {
-                walls.Add(Point(depth, -6));
-                walls.Add(Point(depth, 6));
-            }
+            foreach (int side in new[] { -6, 6 })
+                if (!bypass || side != bypassSide || depth < 4 || depth > 6)
+                    walls.Add(Point(depth, side));
             var players = GamePlayerManagerAPI.Instance;
             const eGoods stone = eGoods.STORED_STONE_BLOCKS;
-            int stock = players.GetGoodAmount(owner, stone);
-            if (stock < walls.Count) players.TryAddGood(owner, stone, walls.Count - stock);
-            Runner.Require(players.GetGoodAmount(owner, stone) >= walls.Count, "gate enclosure needs native stone for all wall cells");
-            foreach (var tile in walls) buildings.CreateWall(owner, tile.X, tile.Y, tile.X, tile.Y, eMappers.MAPPER_WALL);
+            int stock = players.GetGoodAmount(gateOwner, stone);
+            if (stock < walls.Count) players.TryAddGood(gateOwner, stone, walls.Count - stock);
+            Runner.Require(players.GetGoodAmount(gateOwner, stone) >= walls.Count, "gate enclosure needs native stone for all wall cells");
+            foreach (var tile in walls) buildings.CreateWall(gateOwner, tile.X, tile.Y, tile.X, tile.Y, eMappers.MAPPER_WALL);
             var tiles = GameTileManagerAPI.Instance;
             var owners = tiles.GetWallOwnerLayer();
             var missing = new List<string>();
@@ -274,12 +276,13 @@ namespace UiAcceptance
             {
                 int id = tiles.GetTileId(tile.X, tile.Y);
                 TilePropertyFlag flags = tiles.GetTilePropertyFlag(id);
-                if ((flags & TilePropertyFlag.IsWall) == 0 || (owners[id] & 7) + 1 != owner)
-                    missing.Add($"{tile}/{flags}/owner={(owners[id] & 7) + 1}");
+                if ((flags & TilePropertyFlag.IsWall) == 0 || (owners[id] & 7) + 1 != gateOwner)
+                    missing.Add($"{tile}/{flags}/gateOwner={(owners[id] & 7) + 1}");
             }
             AcceptLog.Info($"PATHFINDING_COMBINED_LADDER_GATE id={fixture.Gate}/{fixture.GateGlobal} " +
-                $"outside={first} inside={second} walls={walls.Count - missing.Count}/{walls.Count} stone={stock}/{players.GetGoodAmount(owner, stone)}");
+                $"outside={first} inside={second} walls={walls.Count - missing.Count}/{walls.Count} stone={stock}/{players.GetGoodAmount(gateOwner, stone)}");
             Runner.Require(missing.Count == 0, $"gate enclosure has {missing.Count} missing wall cells: " + string.Join(", ", missing.Take(12)));
+            fixture.GateDepthDirection = (dx, dy);
             fixture.Start = Point(6, 0);
             fixture.Companion = Point(6, 1);
         }
