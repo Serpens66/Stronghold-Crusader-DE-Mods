@@ -1,6 +1,7 @@
 using APIShared.GameModes;
 // Confirmed surrender. Spectator presentation is owned by Spectator_Serp.
 using APIShared;
+using APIShared.Networking;
 using BepInEx.Logging;
 using CrusaderDE;
 using MonoMod.RuntimeDetour;
@@ -9,7 +10,6 @@ using R3;
 using SHCDESE.API;
 using SHCDESE.API.Components.Network;
 using SHCDESE.EventAPI;
-using SHCDESE.EventAPI.Network;
 using SHCDESE.Interop;
 using SHCDESE.Interop.Enums;
 using SHCDESE.NoesisUtil;
@@ -51,11 +51,11 @@ namespace BugfixesAndQoL
         private int lastMenuGameOverState;
         private readonly HashSet<string> acceptedRequests = new HashSet<string>(StringComparer.Ordinal);
         private readonly List<IDisposable> subscriptions = new List<IDisposable>();
-        private R3PacketEventHook<SurrenderRequestPacket> requestPacketHook;
-        private R3PacketEventHook<SurrenderExecutionPacket> executionPacketHook;
-        private IDisposable requestPacketSubscription, executionPacketSubscription;
+        private StableMessageChannel<SurrenderRequestPacket> requestChannel;
+        private StableChoreChannel<SurrenderExecutionPacket> executionChannel;
         private int nextRequestId;
         private long confirmationSequence, confirmationOpenedFromMenuSequence, presentationGeneration;
+        private bool networkInitializationAttempted;
         private bool initialized;
         internal SurrenderFeature(ManualLogSource log, BugfixesAndQoLViewModel settings)
         {
@@ -65,13 +65,35 @@ namespace BugfixesAndQoL
             buttonViewModel = new SurrenderViewModel();
         }
         private bool FeatureEnabled => settings.EnableMod && settings.EnableSurrenderAndStatistics;
+        internal void InitializeNetwork()
+        {
+            if (networkInitializationAttempted) return;
+            networkInitializationAttempted = true;
+            try
+            {
+                var network = ApiShared.ForMod(BugfixesAndQoLPlugin.PluginGuid).Network;
+                requestChannel = network.RegisterStableMessage<SurrenderRequestPacket>("surrender.request", RequestProtocolVersion,
+                    OnRequestReceived, new MessageChannelOptions<SurrenderRequestPacket>
+                    {
+                        Snapshot = request => new SurrenderRequestPacket
+                        {
+                            ProtocolVersion = request.ProtocolVersion,
+                            RequestId = request.RequestId,
+                            SessionGeneration = Interlocked.Read(ref presentationGeneration)
+                        }
+                    });
+                executionChannel = network.RegisterStableChore<SurrenderExecutionPacket>("surrender.execute", 1, OnExecutionReceived);
+            }
+            catch (Exception error)
+            {
+                Shared.DebugLogHelper.LogErrorLimited(log, "surrender-network",
+                    "Multiplayer surrender transport is unavailable. " + error);
+            }
+        }
+
         internal void Initialize()
         {
             if (initialized) return;
-            requestPacketHook = GameNetworkAPI.Instance.GetPacketEventFor<SurrenderRequestPacket>();
-            requestPacketSubscription = requestPacketHook.GetBaseHook().Observable.Subscribe(OnRequestReceived);
-            executionPacketHook = GameNetworkAPI.Instance.GetPacketEventFor<SurrenderExecutionPacket>();
-            executionPacketSubscription = executionPacketHook.GetBaseHook().Observable.Subscribe(OnExecutionReceived);
             if (!IngameMenuActions.TryRegister(BugfixesAndQoLPlugin.PluginGuid, "surrender",
                 () => { RefreshButtonState(); return new IngameMenuActionState(buttonViewModel.SurrenderButtonText,
                     buttonViewModel.SurrenderButtonVisibility == Visibility.Visible, buttonViewModel.SurrenderButtonEnabled); },
@@ -134,7 +156,7 @@ namespace BugfixesAndQoL
         }
         private void ResetSession(string reason)
         {
-            presentationGeneration++; acceptedRequests.Clear(); nextRequestId = 0;
+            Interlocked.Increment(ref presentationGeneration); acceptedRequests.Clear(); nextRequestId = 0;
             confirmationSequence++; confirmationOpenedFromMenuSequence = 0;
             menuRegistration?.Invalidate();
             Shared.UnityMainThreadDispatch.TryEnqueue(() => buttonViewModel.SetMenuState(false, false));
@@ -261,7 +283,12 @@ namespace BugfixesAndQoL
                     ProtocolVersion = RequestProtocolVersion,
                     RequestId = requestId
                 };
-                GameNetworkAPI.SendPacketToPlayerId(hostPlayerId, request, requestPacketHook.GetPacketId());
+                var sent = requestChannel.SendToPlayer(request, hostPlayerId);
+                if (!sent.Submitted)
+                {
+                    LogPacketWarning("Surrender request was not sent to the host. " + sent.Reason);
+                    return;
+                }
                 if (Shared.DebugLogHelper.DiagnosticsEnabled)
                     Shared.DebugLogHelper.LogDebugLimited(log, "BugfixesAndQoL/SurrenderFeature/ConfirmSurrender.sent-targetless-surrender-request", $"Sent targetless surrender request to host: requestId={requestId}, localPlayerId={localPlayerId}, hostPlayerId={hostPlayerId}.");
             }
@@ -285,22 +312,11 @@ namespace BugfixesAndQoL
                     : "Cancelled surrender from the Lord troop HUD.");
         }
 
-        private void OnRequestReceived(ReceiveCustomPacketEventArgs<SurrenderRequestPacket> args)
+        private void OnRequestReceived(NetworkMessage<SurrenderRequestPacket> message)
         {
-            SurrenderRequestPacket source = args?.Packet;
-            if (source == null || !args.SenderSteamId.HasValue)
-                return;
-            var request = new SurrenderRequestPacket
-            {
-                ProtocolVersion = source.ProtocolVersion,
-                RequestId = source.RequestId
-            };
-            ulong senderSteamId = args.SenderSteamId.Value.m_SteamID;
-            long sessionSnapshot = Interlocked.Read(ref presentationGeneration);
-            Shared.UnityMainThreadDispatch.TryEnqueue(() => {
-                if (sessionSnapshot == Interlocked.Read(ref presentationGeneration))
-                    ProcessRequest(request, new CSteamID(senderSteamId));
-            });
+            SurrenderRequestPacket request = message.Packet;
+            if (request.SessionGeneration == Interlocked.Read(ref presentationGeneration))
+                ProcessRequest(request, new CSteamID(message.SenderSteamId));
         }
 
         private void ProcessRequest(SurrenderRequestPacket request, CSteamID senderSteamId)
@@ -350,19 +366,10 @@ namespace BugfixesAndQoL
             }
         }
 
-        private void OnExecutionReceived(ReceiveCustomPacketEventArgs<SurrenderExecutionPacket> args)
+        private void OnExecutionReceived(SurrenderExecutionPacket packet)
         {
-            SurrenderExecutionPacket packet = args?.Packet;
             try
             {
-                // Chore delivery has no Steam sender. A sender here identifies an attempted
-                // non-lockstep injection and must never execute a simulation mutation.
-                if (packet == null || !SurrenderPolicy.IsChoreDelivery(args.SenderSteamId.HasValue))
-                {
-                    LogPacketWarning("Rejected surrender execution outside the Chore transport or with an empty payload.");
-                    return;
-                }
-
                 SurrenderLordSnapshot lord = CaptureLord(packet.PlayerId);
                 byte[] decodedBody = GameNetworkAPI.Serialize(packet);
                 string decodedBodyHex = ToCompactHex(decodedBody);
@@ -423,34 +430,23 @@ namespace BugfixesAndQoL
                 return false;
             }
 
-            // Only the stable player slot crosses the currently unreliable Chore payload.
-            // Every peer resolves and validates that player's living Lord in the execution tick.
+            // Every peer resolves and validates the player slot's living Lord in the execution tick.
             var packet = new SurrenderExecutionPacket
             {
                 PlayerId = lord.PlayerId
             };
-            short packetId = executionPacketHook?.GetPacketId() ?? (short)0;
-            if (!APIShared.Networking.ChoreTransport.TrySend(
-                    packet,
-                    packetId,
-                    initialized && executionPacketHook != null,
-                    out byte[] body,
-                    out string rejectionReason))
+            var sent = executionChannel.Send(packet);
+            if (!sent.Submitted)
             {
-                Shared.DebugLogHelper.LogErrorLimited(log, "BugfixesAndQoL/SurrenderFeature/TryQueueExecution", $"Surrender Chore was not queued; no local kill was applied: playerId={lord.PlayerId}, reason={rejectionReason}.");
+                Shared.DebugLogHelper.LogErrorLimited(log, "BugfixesAndQoL/SurrenderFeature/TryQueueExecution", $"Surrender Chore was not queued; no local kill was applied: playerId={lord.PlayerId}, reason={sent.Reason}.");
                 return false;
             }
-
-            byte[] blob = new byte[sizeof(short) + body.Length];
-            BitConverter.GetBytes(packetId).CopyTo(blob, 0);
-            Buffer.BlockCopy(body, 0, blob, sizeof(short), body.Length);
 
             if (Shared.DebugLogHelper.DiagnosticsEnabled)
                 Shared.DebugLogHelper.LogDebug(
                     log,
                     $"Surrender Chore queued: playerId={lord.PlayerId}, locallyValidatedLordGlobalId={lord.GlobalId}, " +
-                    $"bodyBytes={body.Length}, payloadBytes={blob.Length}, " +
-                    $"bodyHex={ToCompactHex(body)}, blobHex={ToCompactHex(blob)}.");
+                    $"serializedBytes={sent.BodyBytes}.");
             return true;
         }
 
@@ -537,8 +533,7 @@ namespace BugfixesAndQoL
             GameData.Instance?.lastGameState != null && GameData.Instance.lastGameState.spectatorMode != 0;
 
         private bool IsChoreTransportReady() =>
-            APIShared.Networking.ChoreTransport.IsAvailable(
-                initialized && executionPacketHook != null);
+            initialized && requestChannel != null && executionChannel?.IsAvailable == true;
 
         private static bool IsHumanMember(Platform_Multiplayer.MPGameMember member) =>
             member != null &&

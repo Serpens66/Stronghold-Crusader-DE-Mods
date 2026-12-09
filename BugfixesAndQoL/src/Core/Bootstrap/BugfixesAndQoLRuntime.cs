@@ -48,6 +48,7 @@ namespace BugfixesAndQoL
         private AbruptHostMigrationFix abruptHostMigrationFix;
         private ResyncHostKickFeature resyncHostKickFeature;
         private SurrenderFeature surrenderFeature;
+        private bool surrenderPresentationAttempted;
         private LordUnitControlsFeature lordUnitControlsFeature;
         private LordControlGroupNativePatch lordControlGroupNativePatch;
         private ControlGroupDisbandCleanupRuntime controlGroupDisbandCleanupRuntime;
@@ -70,6 +71,7 @@ namespace BugfixesAndQoL
         private static CorruptLordDataSpawnRuntime processCorruptLordDataSpawnRuntime;
         private static PrebuiltAiWorkshopBothFixRuntime processPrebuiltAiWorkshopBothFixRuntime;
         private static PrebuiltAiStorageFixRuntime processPrebuiltAiStorageFixRuntime;
+        private static Snake2StockpileAivFix processSnake2StockpileAivFix;
         private static AIPreplacedBuildingFixRuntime processAIPreplacedBuildingFixRuntime;
         private static AIKeepRangeRuntime processAIKeepRangeRuntime;
 
@@ -237,6 +239,8 @@ namespace BugfixesAndQoL
 
         private void EndGameplaySession()
         {
+            FixesCompatibility.FixesBuildingEntranceCorrection.SetMission(null, false);
+            SiegeCrew.FixesSiegeTentDirectionCorrection.SetMission(null, false);
             processNotificationSpeechPlayback?.Invalidate();
             processNotificationLastFrameFeature?.ResetMapState();
             ClearSingleBuildingPauseOverrides();
@@ -250,6 +254,9 @@ namespace BugfixesAndQoL
 
         private void BeginGameplaySession(Shared.GameplaySessionStartedContext context)
         {
+            var mission = context.Notification?.Context;
+            FixesCompatibility.FixesBuildingEntranceCorrection.SetMission(mission, settings.FixesModCorrectionsEnabled);
+            SiegeCrew.FixesSiegeTentDirectionCorrection.SetMission(mission, settings.FixesModCorrectionsEnabled);
             abruptHostMigrationFix?.ResetMapState();
             multiplayerFeatureGate.CaptureMapMode(
                 context.Notification != null && context.Notification.Context.IsSave && context.Mode.IsRealMultiplayer);
@@ -272,12 +279,18 @@ namespace BugfixesAndQoL
             ForeignTroopHudRuntime.Initialize(log, settings, selectedUnitHealthFeature, troopHudMiddleClickCameraFeature);
         }
 
+        private SurrenderFeature EnsureSurrenderRuntime() =>
+            surrenderFeature ?? (surrenderFeature = new SurrenderFeature(log, settings));
+
+        public void InitializeSurrenderNetwork() => EnsureSurrenderRuntime().InitializeNetwork();
+
         public void InitializeSurrenderFeature()
         {
-            if (surrenderFeature == null)
+            var surrender = EnsureSurrenderRuntime();
+            if (!surrenderPresentationAttempted)
             {
-                surrenderFeature = new SurrenderFeature(log, settings);
-                surrenderFeature.Initialize();
+                surrenderPresentationAttempted = true;
+                surrender.Initialize();
             }
 
             if (lordUnitControlsFeature == null)
@@ -285,7 +298,7 @@ namespace BugfixesAndQoL
                 lordUnitControlsFeature = new LordUnitControlsFeature(
                     log,
                     settings,
-                    surrenderFeature,
+                    surrender,
                     lordUnitHudRegistration,
                     () => lordMixedDisbandContractValidated);
                 lordUnitControlsFeature.RefreshSetting();
@@ -309,15 +322,21 @@ namespace BugfixesAndQoL
             nativeRegion = context.Region;
             fixedLayoutHashValidated = isFixedLayoutHashValidated;
             nativeLibraryAvailable = true;
+            TryInitializePersistentFeature("Fixes building entrance correction",
+                () => FixesCompatibility.FixesBuildingEntranceCorrection.Install(context, isFixedLayoutHashValidated, log));
+            TryInitializePersistentFeature("Attack Here command mode", () =>
+            {
+                AttackHereModeFix.Install(context, isFixedLayoutHashValidated, log);
+                AttackHereModeFix.SetEnabled(settings.EnableMod && settings.EnableClientFeatures &&
+                    settings.EnableAttackHereModeFix);
+            });
             TryInitializePersistentFeature(
                 "Keep-flag rotation fix",
                 () => EnsureKeepFlagRotationRuntime(context, isFixedLayoutHashValidated));
             TryInitializePersistentFeature(
-                "multiplayer moat terrain rotation fix",
-                () => Multiplayer.MoatLandRotationPatch.Install(context, isFixedLayoutHashValidated, log));
-            TryInitializePersistentFeature(
                 "multiplayer autosave deferral",
-                () => Multiplayer.MultiplayerAutosavePausePatch.Install(context, isFixedLayoutHashValidated, log),
+                () => Multiplayer.MultiplayerAutosavePausePatch.Install(context, isFixedLayoutHashValidated, log,
+                    settings.EnableMultiplayerAutosaveDeferral),
                 installationTarget: "autosave scheduler");
             TryInitializePersistentFeature(
                 "tannery animation fade fix",
@@ -331,6 +350,11 @@ namespace BugfixesAndQoL
             TryInitializePersistentFeature(
                 "prebuilt AI storage fix",
                 () => EnsurePrebuiltAiStorageFixRuntime(context, isFixedLayoutHashValidated));
+            TryInitializePersistentFeature("Snake2 stockpile AIV fix", () =>
+            {
+                if (processSnake2StockpileAivFix == null)
+                    processSnake2StockpileAivFix = new Snake2StockpileAivFix(log, settings);
+            });
             TryInitializePersistentFeature(
                 "nearest-water-carrier targeting QoL",
                 () => EnsureWaterboyTargetReservationRuntime(
@@ -380,6 +404,12 @@ namespace BugfixesAndQoL
                 moatTerrainInitializationAttempted = true;
                 processMoatTerrainRuntime = new MoatTerrain.TerrainRuntime(log, settings);
                 processMoatTerrainRuntime.Install(context, isFixedLayoutHashValidated);
+            });
+            TryInitializePersistentFeature("ruin terrain side", () =>
+            {
+                RuinTerrainSidePatch.Install(context, isFixedLayoutHashValidated, log);
+                RuinTerrainSidePatch.SetEnabled(settings.EnableMod && settings.EnableClientFeatures &&
+                    settings.EnableRuinTerrainSideFix);
             });
             TryInitializePersistentFeature("human Lord return teleport guard", () => InitializeLordTeleportGuard(context));
             TryInitializePersistentFeature("pitch/stairs height fix", () => InitializePitchStairs(context, isFixedLayoutHashValidated));
@@ -481,8 +511,16 @@ namespace BugfixesAndQoL
         private void ApplyAiSellThresholdFix() => processAiSellThresholdPolicy?.SetEnabled(
             settings.EnableMod && settings.EnableAiSellThresholdFix);
 
+        internal static short[] GetBuiltInAivCorrection(int lord, int variant) =>
+            processSnake2StockpileAivFix?.GetCorrection(lord, variant);
+
         public void ApplySettings()
         {
+            Multiplayer.MultiplayerAutosavePausePatch.SetEnabled(settings.EnableMultiplayerAutosaveDeferral);
+            AttackHereModeFix.SetEnabled(settings.EnableMod && settings.EnableClientFeatures &&
+                    settings.EnableAttackHereModeFix);
+            RuinTerrainSidePatch.SetEnabled(settings.EnableMod && settings.EnableClientFeatures &&
+                    settings.EnableRuinTerrainSideFix);
             TryApplyFeature("AI market pending demand", () => AI.Market.MarketDemandFeature.ApplySettings(settings));
             TryApplyFeature("AI sell threshold safety", ApplyAiSellThresholdFix);
             processGatehouseLivingCaptureRuntime?.SetEnabled(settings.EnableMod, settings.EnableGatehouseLivingCaptureFix);

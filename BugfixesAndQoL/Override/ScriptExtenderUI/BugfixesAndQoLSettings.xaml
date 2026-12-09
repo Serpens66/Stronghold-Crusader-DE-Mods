@@ -316,6 +316,42 @@ shared:ModSettingsSearch.FilterText="{Binding System_ModSettingsSearchText}" sha
                 </CheckBox>
               </Grid>
             </Grid>
+            <Grid Style="{StaticResource ModSettingsSearchTargetGrid}" shared:ModSettingsSearch.Key="bugfixes.enable-startup-ui-readiness-guard" shared:ModSettingsSearch.Title="{Binding EnableStartupUiReadinessGuardText}" shared:ModSettingsSearch.ToolTipText="{Binding EnableStartupUiReadinessGuardHelpText}">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="28"/>
+                <ColumnDefinition Width="*"/>
+              </Grid.ColumnDefinitions>
+              <ContentControl Content="{Binding Symbol}" Style="{StaticResource RecommendationMarker}" ToolTipService.ShowDuration="60000" shared:ModSettingsSearch.Exclude="True" DataContext="{Binding SettingsPresentation.EnableStartupUiReadinessGuard}"><ContentControl.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding ToolTip}"/></ContentControl.ToolTip></ContentControl>
+              <Grid Grid.Column="1" IsEnabled="{Binding CanEditClientSettings}" Opacity="{Binding ClientSettingsOpacity}">
+                <CheckBox IsChecked="{Binding EnableStartupUiReadinessGuard, Mode=TwoWay}" Foreground="White" ToolTipService.ShowDuration="60000" Margin="0,0,14,8"><CheckBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding EnableStartupUiReadinessGuardHelpText}"/></CheckBox.ToolTip>
+                  <TextBlock Text="{Binding EnableStartupUiReadinessGuardText}" Foreground="White" TextWrapping="Wrap"/>
+                </CheckBox>
+              </Grid>
+            </Grid>
+            <Grid Style="{StaticResource ModSettingsSearchTargetGrid}" shared:ModSettingsSearch.Key="bugfixes.enable-custom-lord-nervous-speech-fix" shared:ModSettingsSearch.Title="{Binding EnableCustomLordNervousSpeechFixText}" shared:ModSettingsSearch.ToolTipText="{Binding EnableCustomLordNervousSpeechFixHelpText}">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="28"/>
+                <ColumnDefinition Width="*"/>
+              </Grid.ColumnDefinitions>
+              <ContentControl Content="{Binding Symbol}" Style="{StaticResource RecommendationMarker}" ToolTipService.ShowDuration="60000" shared:ModSettingsSearch.Exclude="True" DataContext="{Binding SettingsPresentation.EnableCustomLordNervousSpeechFix}"><ContentControl.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding ToolTip}"/></ContentControl.ToolTip></ContentControl>
+              <Grid Grid.Column="1" IsEnabled="{Binding CanEditClientSettings}" Opacity="{Binding ClientSettingsOpacity}">
+                <CheckBox IsChecked="{Binding EnableCustomLordNervousSpeechFix, Mode=TwoWay}" Foreground="White" ToolTipService.ShowDuration="60000" Margin="0,0,14,8"><CheckBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding EnableCustomLordNervousSpeechFixHelpText}"/></CheckBox.ToolTip>
+                  <TextBlock Text="{Binding EnableCustomLordNervousSpeechFixText}" Foreground="White" TextWrapping="Wrap"/>
+                </CheckBox>
+              </Grid>
+            </Grid>
+            <Grid Style="{StaticResource ModSettingsSearchTargetGrid}" shared:ModSettingsSearch.Key="bugfixes.enable-ruin-terrain-side-fix" shared:ModSettingsSearch.Title="{Binding EnableRuinTerrainSideFixText}" shared:ModSettingsSearch.ToolTipText="{Binding EnableRuinTerrainSideFixHelpText}">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="28"/>
+                <ColumnDefinition Width="*"/>
+              </Grid.ColumnDefinitions>
+              <ContentControl Content="{Binding Symbol}" Style="{StaticResource RecommendationMarker}" ToolTipService.ShowDuration="60000" shared:ModSettingsSearch.Exclude="True" DataContext="{Binding SettingsPresentation.EnableRuinTerrainSideFix}"><ContentControl.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding ToolTip}"/></ContentControl.ToolTip></ContentControl>
+              <Grid Grid.Column="1" IsEnabled="{Binding CanEditClientSettings}" Opacity="{Binding ClientSettingsOpacity}">
+                <CheckBox IsChecked="{Binding EnableRuinTerrainSideFix, Mode=TwoWay}" Foreground="White" ToolTipService.ShowDuration="60000" Margin="0,0,14,8"><CheckBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding EnableRuinTerrainSideFixHelpText}"/></CheckBox.ToolTip>
+                  <TextBlock Text="{Binding EnableRuinTerrainSideFixText}" Foreground="White" TextWrapping="Wrap"/>
+                </CheckBox>
+              </Grid>
+            </Grid>
             <Grid Style="{StaticResource ModSettingsSearchTargetGrid}" shared:ModSettingsSearch.Key="bugfixes.gatehouse-target-marker-height" shared:ModSettingsSearch.Title="{Binding EnableGatehouseTargetMarkerHeightFixText}" shared:ModSettingsSearch.ToolTipText="{Binding EnableGatehouseTargetMarkerHeightFixHelpText}">
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="28"/>
@@ -563,6 +599,18 @@ shared:ModSettingsSearch.FilterText="{Binding System_ModSettingsSearchText}" sha
                 </CheckBox>
               </Grid>
             </Grid>
+            <Grid Style="{StaticResource ModSettingsSearchTargetGrid}" shared:ModSettingsSearch.Key="bugfixes.enable-attack-here-mode-fix" shared:ModSettingsSearch.Title="{Binding EnableAttackHereModeFixText}" shared:ModSettingsSearch.ToolTipText="{Binding EnableAttackHereModeFixHelpText}">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="28"/>
+                <ColumnDefinition Width="*"/>
+              </Grid.ColumnDefinitions>
+              <ContentControl Content="{Binding Symbol}" Style="{StaticResource RecommendationMarker}" ToolTipService.ShowDuration="60000" shared:ModSettingsSearch.Exclude="True" DataContext="{Binding SettingsPresentation.EnableAttackHereModeFix}"><ContentControl.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding ToolTip}"/></ContentControl.ToolTip></ContentControl>
+              <Grid Grid.Column="1" IsEnabled="{Binding CanEditClientSettings}" Opacity="{Binding ClientSettingsOpacity}">
+                <CheckBox IsChecked="{Binding EnableAttackHereModeFix, Mode=TwoWay}" Foreground="White" ToolTipService.ShowDuration="60000" Margin="0,0,14,8"><CheckBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding EnableAttackHereModeFixHelpText}"/></CheckBox.ToolTip>
+                  <TextBlock Text="{Binding EnableAttackHereModeFixText}" Foreground="White" TextWrapping="Wrap"/>
+                </CheckBox>
+              </Grid>
+            </Grid>
             <Grid Style="{StaticResource ModSettingsSearchTargetGrid}" shared:ModSettingsSearch.Key="bugfixes.disbanded-unit-control-group-cleanup" shared:ModSettingsSearch.Title="{Binding EnableDisbandedUnitControlGroupCleanupText}" shared:ModSettingsSearch.ToolTipText="{Binding EnableDisbandedUnitControlGroupCleanupHelpText}">
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="28"/>
@@ -740,6 +788,18 @@ shared:ModSettingsSearch.FilterText="{Binding System_ModSettingsSearchText}" sha
               <Grid Grid.Column="1" IsEnabled="{Binding CanEditClientSettings}" Opacity="{Binding ClientSettingsOpacity}">
                 <CheckBox IsChecked="{Binding EnableCustomTrailExtremeGoldFix, Mode=TwoWay}" Foreground="White" ToolTipService.ShowDuration="60000" Margin="0,0,14,8"><CheckBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding EnableCustomTrailExtremeGoldFixHelpText}"/></CheckBox.ToolTip>
                   <TextBlock Text="{Binding EnableCustomTrailExtremeGoldFixText}" Foreground="White" TextWrapping="Wrap"/>
+                </CheckBox>
+              </Grid>
+            </Grid>
+            <Grid Style="{StaticResource ModSettingsSearchTargetGrid}" shared:ModSettingsSearch.Key="bugfixes.keep-fixes-suppress-messages-local" shared:ModSettingsSearch.Title="{Binding KeepFixesSuppressMessagesLocalText}" shared:ModSettingsSearch.ToolTipText="{Binding KeepFixesSuppressMessagesLocalHelpText}">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="28"/>
+                <ColumnDefinition Width="*"/>
+              </Grid.ColumnDefinitions>
+              <ContentControl Content="{Binding Symbol}" Style="{StaticResource RecommendationMarker}" ToolTipService.ShowDuration="60000" shared:ModSettingsSearch.Exclude="True" DataContext="{Binding SettingsPresentation.KeepFixesSuppressMessagesLocal}"><ContentControl.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding ToolTip}"/></ContentControl.ToolTip></ContentControl>
+              <Grid Grid.Column="1" IsEnabled="{Binding CanEditClientSettings}" Opacity="{Binding ClientSettingsOpacity}">
+                <CheckBox IsChecked="{Binding KeepFixesSuppressMessagesLocal, Mode=TwoWay}" Foreground="White" ToolTipService.ShowDuration="60000" Margin="0,0,14,8"><CheckBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding KeepFixesSuppressMessagesLocalHelpText}"/></CheckBox.ToolTip>
+                  <TextBlock Text="{Binding KeepFixesSuppressMessagesLocalText}" Foreground="White" TextWrapping="Wrap"/>
                 </CheckBox>
               </Grid>
             </Grid>
@@ -1011,6 +1071,30 @@ shared:ModSettingsSearch.FilterText="{Binding System_ModSettingsSearchText}" sha
         <StackPanel Visibility="{Binding SettingsPresentation.HostSetup.ContentVisibility}" Margin="8,2,8,6">
           <StackPanel Visibility="{Binding SettingsPresentation.HostSetup.FixesVisibility}" shared:ModSettingsSearch.SectionKey="bugfixes.topic.host-setup" shared:ModSettingsSearch.SectionTitle="{Binding SettingsPresentation.HostSetup.FixesSearchTitle}">
             <TextBlock Text="{Binding FixesTitleText}" Style="{StaticResource CategoryHeader}" Margin="28,8,0,4" shared:ModSettingsSearch.Exclude="True"/>
+            <Grid Style="{StaticResource ModSettingsSearchTargetGrid}" shared:ModSettingsSearch.Key="bugfixes.enable-fixes-mod-corrections" shared:ModSettingsSearch.Title="{Binding EnableFixesModCorrectionsText}" shared:ModSettingsSearch.ToolTipText="{Binding EnableFixesModCorrectionsHelpText}">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="28"/>
+                <ColumnDefinition Width="*"/>
+              </Grid.ColumnDefinitions>
+              <ContentControl Content="{Binding Symbol}" Style="{StaticResource RecommendationMarker}" ToolTipService.ShowDuration="60000" shared:ModSettingsSearch.Exclude="True" DataContext="{Binding SettingsPresentation.EnableFixesModCorrections}"><ContentControl.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding ToolTip}"/></ContentControl.ToolTip></ContentControl>
+              <Grid Grid.Column="1" IsEnabled="{Binding CanEditHostSettings}" Opacity="{Binding HostSettingsOpacity}">
+                <CheckBox IsChecked="{Binding EnableFixesModCorrections, Mode=TwoWay}" Foreground="White" ToolTipService.ShowDuration="60000" Margin="0,0,14,8"><CheckBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding EnableFixesModCorrectionsHelpText}"/></CheckBox.ToolTip>
+                  <TextBlock Text="{Binding EnableFixesModCorrectionsText}" Foreground="White" TextWrapping="Wrap"/>
+                </CheckBox>
+              </Grid>
+            </Grid>
+            <Grid Style="{StaticResource ModSettingsSearchTargetGrid}" shared:ModSettingsSearch.Key="bugfixes.enable-editor-region-refresh" shared:ModSettingsSearch.Title="{Binding EnableEditorRegionRefreshText}" shared:ModSettingsSearch.ToolTipText="{Binding EnableEditorRegionRefreshHelpText}">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="28"/>
+                <ColumnDefinition Width="*"/>
+              </Grid.ColumnDefinitions>
+              <ContentControl Content="{Binding Symbol}" Style="{StaticResource RecommendationMarker}" ToolTipService.ShowDuration="60000" shared:ModSettingsSearch.Exclude="True" DataContext="{Binding SettingsPresentation.EnableEditorRegionRefresh}"><ContentControl.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding ToolTip}"/></ContentControl.ToolTip></ContentControl>
+              <Grid Grid.Column="1" IsEnabled="{Binding CanEditHostSettings}" Opacity="{Binding HostSettingsOpacity}">
+                <CheckBox IsChecked="{Binding EnableEditorRegionRefresh, Mode=TwoWay}" Foreground="White" ToolTipService.ShowDuration="60000" Margin="0,0,14,8"><CheckBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding EnableEditorRegionRefreshHelpText}"/></CheckBox.ToolTip>
+                  <TextBlock Text="{Binding EnableEditorRegionRefreshText}" Foreground="White" TextWrapping="Wrap"/>
+                </CheckBox>
+              </Grid>
+            </Grid>
             <Grid Style="{StaticResource ModSettingsSearchTargetGrid}" shared:ModSettingsSearch.Key="bugfixes.enable-abrupt-host-migration-fix" shared:ModSettingsSearch.Title="{Binding EnableAbruptHostMigrationFixText}" shared:ModSettingsSearch.ToolTipText="{Binding EnableAbruptHostMigrationFixHelpText}">
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="28"/>
@@ -1068,6 +1152,18 @@ shared:ModSettingsSearch.FilterText="{Binding System_ModSettingsSearchText}" sha
               <Grid Grid.Column="1" IsEnabled="{Binding CanEditHostSettings}" Opacity="{Binding HostSettingsOpacity}">
                 <CheckBox IsChecked="{Binding EnableMultiplayerStartupStateFix, Mode=TwoWay}" Foreground="White" ToolTipService.ShowDuration="60000" Margin="0,0,14,8"><CheckBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding EnableMultiplayerStartupStateFixHelpText}"/></CheckBox.ToolTip>
                   <TextBlock Text="{Binding EnableMultiplayerStartupStateFixText}" Foreground="White" TextWrapping="Wrap"/>
+                </CheckBox>
+              </Grid>
+            </Grid>
+            <Grid Style="{StaticResource ModSettingsSearchTargetGrid}" shared:ModSettingsSearch.Key="bugfixes.enable-multiplayer-autosave-deferral" shared:ModSettingsSearch.Title="{Binding EnableMultiplayerAutosaveDeferralText}" shared:ModSettingsSearch.ToolTipText="{Binding EnableMultiplayerAutosaveDeferralHelpText}">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="28"/>
+                <ColumnDefinition Width="*"/>
+              </Grid.ColumnDefinitions>
+              <ContentControl Content="{Binding Symbol}" Style="{StaticResource RecommendationMarker}" ToolTipService.ShowDuration="60000" shared:ModSettingsSearch.Exclude="True" DataContext="{Binding SettingsPresentation.EnableMultiplayerAutosaveDeferral}"><ContentControl.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding ToolTip}"/></ContentControl.ToolTip></ContentControl>
+              <Grid Grid.Column="1" IsEnabled="{Binding CanEditHostSettings}" Opacity="{Binding HostSettingsOpacity}">
+                <CheckBox IsChecked="{Binding EnableMultiplayerAutosaveDeferral, Mode=TwoWay}" Foreground="White" ToolTipService.ShowDuration="60000" Margin="0,0,14,8"><CheckBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding EnableMultiplayerAutosaveDeferralHelpText}"/></CheckBox.ToolTip>
+                  <TextBlock Text="{Binding EnableMultiplayerAutosaveDeferralText}" Foreground="White" TextWrapping="Wrap"/>
                 </CheckBox>
               </Grid>
             </Grid>
@@ -1275,6 +1371,18 @@ shared:ModSettingsSearch.FilterText="{Binding System_ModSettingsSearchText}" sha
               <Grid Grid.Column="1" IsEnabled="{Binding CanEditHostSettings}" Opacity="{Binding HostSettingsOpacity}">
                 <CheckBox IsChecked="{Binding EnableAiMarketOverbuyFix, Mode=TwoWay}" Foreground="White" ToolTipService.ShowDuration="60000" Margin="0,0,14,8"><CheckBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding EnableAiMarketOverbuyFixHelpText}"/></CheckBox.ToolTip>
                   <TextBlock Text="{Binding EnableAiMarketOverbuyFixText}" Foreground="White" TextWrapping="Wrap"/>
+                </CheckBox>
+              </Grid>
+            </Grid>
+            <Grid Style="{StaticResource ModSettingsSearchTargetGrid}" shared:ModSettingsSearch.Key="bugfixes.enable-ai-selection-repair" shared:ModSettingsSearch.Title="{Binding EnableAiSelectionRepairText}" shared:ModSettingsSearch.ToolTipText="{Binding EnableAiSelectionRepairHelpText}">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="28"/>
+                <ColumnDefinition Width="*"/>
+              </Grid.ColumnDefinitions>
+              <ContentControl Content="{Binding Symbol}" Style="{StaticResource RecommendationMarker}" ToolTipService.ShowDuration="60000" shared:ModSettingsSearch.Exclude="True" DataContext="{Binding SettingsPresentation.EnableAiSelectionRepair}"><ContentControl.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding ToolTip}"/></ContentControl.ToolTip></ContentControl>
+              <Grid Grid.Column="1" IsEnabled="{Binding CanEditHostSettings}" Opacity="{Binding HostSettingsOpacity}">
+                <CheckBox IsChecked="{Binding EnableAiSelectionRepair, Mode=TwoWay}" Foreground="White" ToolTipService.ShowDuration="60000" Margin="0,0,14,8"><CheckBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding EnableAiSelectionRepairHelpText}"/></CheckBox.ToolTip>
+                  <TextBlock Text="{Binding EnableAiSelectionRepairText}" Foreground="White" TextWrapping="Wrap"/>
                 </CheckBox>
               </Grid>
             </Grid>
@@ -1500,6 +1608,38 @@ shared:ModSettingsSearch.FilterText="{Binding System_ModSettingsSearchText}" sha
               <Grid Grid.Column="1" IsEnabled="{Binding CanEditHostSettings}" Opacity="{Binding HostSettingsOpacity}">
                 <CheckBox IsChecked="{Binding EnableAiSellThresholdFix, Mode=TwoWay}" Foreground="White" ToolTipService.ShowDuration="60000" Margin="0,0,14,8"><CheckBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding EnableAiSellThresholdFixHelpText}"/></CheckBox.ToolTip>
                   <TextBlock Text="{Binding EnableAiSellThresholdFixText}" Foreground="White" TextWrapping="Wrap"/>
+                </CheckBox>
+              </Grid>
+            </Grid>
+          </StackPanel>
+        </StackPanel>
+      </StackPanel>
+      <StackPanel Visibility="{Binding SettingsPresentation.HostAivFixes.Visibility}" Margin="0,0,0,6" shared:ModSettingsSearch.SectionKey="bugfixes.topic.host-aiv-fixes" shared:ModSettingsSearch.SectionTitle="{Binding SettingsPresentation.HostAivFixes.Title}" shared:ModSettingsSearch.IsSection="True" Width="{Binding ViewportWidth, ElementName=SettingsViewport, Converter={StaticResource SettingsTopicWidthConverter}}" HorizontalAlignment="Left">
+        <Button Command="{Binding SettingsPresentation.HostAivFixes.ToggleCommand}" HorizontalContentAlignment="Stretch" ToolTipService.ShowDuration="60000" shared:ModSettingsSearch.Exclude="True" Style="{StaticResource TopicHeading}"><Button.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding SettingsPresentation.TopicToggleHelpText}"/></Button.ToolTip>
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="20"/>
+              <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <Path Style="{StaticResource TopicChevron}" DataContext="{Binding SettingsPresentation.HostAivFixes}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"/>
+            <TextBlock Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}" VerticalAlignment="Center" Grid.Column="1" TextWrapping="Wrap" FontWeight="Bold">
+              <Run Text="{Binding SettingsPresentation.HostAivFixes.Title}"/>
+              <Run Text=" "/>
+              <Run Text="{Binding SettingsPresentation.HostAivFixes.CountText}" Foreground="#FFBBBBBB" FontSize="14" FontWeight="Normal"/>
+            </TextBlock>
+          </Grid>
+        </Button>
+        <StackPanel Visibility="{Binding SettingsPresentation.HostAivFixes.ContentVisibility}" Margin="8,2,8,6">
+          <StackPanel Visibility="{Binding SettingsPresentation.HostAivFixes.FixesVisibility}" shared:ModSettingsSearch.SectionKey="bugfixes.topic.host-aiv-fixes" shared:ModSettingsSearch.SectionTitle="{Binding SettingsPresentation.HostAivFixes.FixesSearchTitle}">
+            <Grid Style="{StaticResource ModSettingsSearchTargetGrid}" shared:ModSettingsSearch.Key="bugfixes.snake2-stockpile-aiv" shared:ModSettingsSearch.Title="{Binding EnableSnake2StockpileAivFixText}" shared:ModSettingsSearch.ToolTipText="{Binding EnableSnake2StockpileAivFixHelpText}">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="28"/>
+                <ColumnDefinition Width="*"/>
+              </Grid.ColumnDefinitions>
+              <ContentControl Content="{Binding Symbol}" Style="{StaticResource RecommendationMarker}" ToolTipService.ShowDuration="60000" shared:ModSettingsSearch.Exclude="True" DataContext="{Binding SettingsPresentation.EnableSnake2StockpileAivFix}"><ContentControl.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding ToolTip}"/></ContentControl.ToolTip></ContentControl>
+              <Grid Grid.Column="1" IsEnabled="{Binding CanEditHostSettings}" Opacity="{Binding HostSettingsOpacity}">
+                <CheckBox IsChecked="{Binding EnableSnake2StockpileAivFix, Mode=TwoWay}" Foreground="White" ToolTipService.ShowDuration="60000" Margin="0,0,14,8"><CheckBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding EnableSnake2StockpileAivFixHelpText}"/></CheckBox.ToolTip>
+                  <TextBlock Text="{Binding EnableSnake2StockpileAivFixText}" Foreground="White" TextWrapping="Wrap"/>
                 </CheckBox>
               </Grid>
             </Grid>
@@ -1937,18 +2077,25 @@ shared:ModSettingsSearch.FilterText="{Binding System_ModSettingsSearchText}" sha
                 </CheckBox>
               </Grid>
             </Grid>
-            <Grid Style="{StaticResource ModSettingsSearchTargetGrid}" shared:ModSettingsSearch.Key="bugfixes.crenel-checkerboard" shared:ModSettingsSearch.Title="{Binding EnableCrenelCheckerboardText}" shared:ModSettingsSearch.ToolTipText="{Binding EnableCrenelCheckerboardHelpText}">
-              <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="28"/>
-                <ColumnDefinition Width="*"/>
-              </Grid.ColumnDefinitions>
-              <ContentControl Content="{Binding Symbol}" Style="{StaticResource RecommendationMarker}" ToolTipService.ShowDuration="60000" shared:ModSettingsSearch.Exclude="True" DataContext="{Binding SettingsPresentation.EnableCrenelCheckerboard}"><ContentControl.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding ToolTip}"/></ContentControl.ToolTip></ContentControl>
-              <Grid Grid.Column="1" IsEnabled="{Binding CanEditHostSettings}" Opacity="{Binding HostSettingsOpacity}">
-                <CheckBox IsChecked="{Binding EnableCrenelCheckerboard, Mode=TwoWay}" Foreground="White" ToolTipService.ShowDuration="60000" Margin="0,0,14,8"><CheckBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding EnableCrenelCheckerboardHelpText}"/></CheckBox.ToolTip>
-                  <TextBlock Text="{Binding EnableCrenelCheckerboardText}" Foreground="White" TextWrapping="Wrap"/>
-                </CheckBox>
+            <WrapPanel Margin="0,0,0,8">
+              <TextBlock Text="{Binding EnableCrenelCheckerboardText}" Foreground="White" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="300" Margin="28,0,4,0"/>
+              <Grid Style="{StaticResource ModSettingsSearchTargetGrid}" shared:ModSettingsSearch.Key="bugfixes.crenel-checkerboard" shared:ModSettingsSearch.Title="{Binding CrenelHumanSearchText}" shared:ModSettingsSearch.ToolTipText="{Binding EnableCrenelCheckerboardHelpText}">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="28"/>
+                  <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <ContentControl Content="{Binding Symbol}" Style="{StaticResource RecommendationMarker}" ToolTipService.ShowDuration="60000" shared:ModSettingsSearch.Exclude="True" DataContext="{Binding SettingsPresentation.EnableCrenelCheckerboard}"><ContentControl.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding ToolTip}"/></ContentControl.ToolTip></ContentControl>
+                <CheckBox Grid.Column="1" IsEnabled="{Binding CanEditHostSettings}" Opacity="{Binding HostSettingsOpacity}" Content="{Binding CrenelHumanText}" IsChecked="{Binding EnableCrenelCheckerboard, Mode=TwoWay}" Foreground="White" VerticalAlignment="Center" ToolTipService.ShowDuration="60000"><CheckBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding EnableCrenelCheckerboardHelpText}"/></CheckBox.ToolTip></CheckBox>
               </Grid>
-            </Grid>
+              <Grid Style="{StaticResource ModSettingsSearchTargetGrid}" shared:ModSettingsSearch.Key="bugfixes.crenel-checkerboard-ai" shared:ModSettingsSearch.Title="{Binding CrenelAISearchText}" shared:ModSettingsSearch.ToolTipText="{Binding EnableCrenelCheckerboardAIHelpText}">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="28"/>
+                  <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <ContentControl Content="{Binding Symbol}" Style="{StaticResource RecommendationMarker}" ToolTipService.ShowDuration="60000" shared:ModSettingsSearch.Exclude="True" DataContext="{Binding SettingsPresentation.EnableCrenelCheckerboardAI}"><ContentControl.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding ToolTip}"/></ContentControl.ToolTip></ContentControl>
+                <CheckBox Grid.Column="1" IsEnabled="{Binding CanEditHostSettings}" Opacity="{Binding HostSettingsOpacity}" Content="{Binding CrenelAIText}" IsChecked="{Binding EnableCrenelCheckerboardAI, Mode=TwoWay}" Foreground="White" VerticalAlignment="Center" ToolTipService.ShowDuration="60000"><CheckBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding EnableCrenelCheckerboardAIHelpText}"/></CheckBox.ToolTip></CheckBox>
+              </Grid>
+            </WrapPanel>
             <TextBlock Text="{Binding AlignExistingCrenelsText}" Foreground="White" FontWeight="Bold" TextWrapping="Wrap" Margin="28,0,0,4" shared:ModSettingsSearch.Exclude="True"/>
             <Grid Style="{StaticResource ModSettingsSearchTargetGrid}" shared:ModSettingsSearch.Key="bugfixes.align-existing-crenels-in-editor" shared:ModSettingsSearch.Title="{Binding AlignExistingCrenelsInEditorText}" shared:ModSettingsSearch.ToolTipText="{Binding AlignExistingCrenelsInEditorHelpText}">
               <Grid.ColumnDefinitions>
@@ -1957,7 +2104,7 @@ shared:ModSettingsSearch.FilterText="{Binding System_ModSettingsSearchText}" sha
               </Grid.ColumnDefinitions>
               <ContentControl Content="{Binding Symbol}" Style="{StaticResource RecommendationMarker}" ToolTipService.ShowDuration="60000" shared:ModSettingsSearch.Exclude="True" DataContext="{Binding SettingsPresentation.AlignExistingCrenelsInEditor}"><ContentControl.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding ToolTip}"/></ContentControl.ToolTip></ContentControl>
               <Grid Grid.Column="1" IsEnabled="{Binding CanEditHostSettings}" Opacity="{Binding HostSettingsOpacity}">
-                <CheckBox IsChecked="{Binding AlignExistingCrenelsInEditor, Mode=TwoWay}" IsEnabled="{Binding EnableCrenelCheckerboard}" Foreground="White" ToolTipService.ShowDuration="60000" Margin="20,0,14,4"><CheckBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding AlignExistingCrenelsInEditorHelpText}"/></CheckBox.ToolTip>
+                <CheckBox IsChecked="{Binding AlignExistingCrenelsInEditor, Mode=TwoWay}" IsEnabled="{Binding EnableCrenelCheckerboardAI}" Foreground="White" ToolTipService.ShowDuration="60000" Margin="20,0,14,4"><CheckBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding AlignExistingCrenelsInEditorHelpText}"/></CheckBox.ToolTip>
                   <TextBlock Text="{Binding AlignExistingCrenelsInEditorText}" Foreground="White" TextWrapping="Wrap"/>
                 </CheckBox>
               </Grid>
@@ -1969,7 +2116,7 @@ shared:ModSettingsSearch.FilterText="{Binding System_ModSettingsSearchText}" sha
               </Grid.ColumnDefinitions>
               <ContentControl Content="{Binding Symbol}" Style="{StaticResource RecommendationMarker}" ToolTipService.ShowDuration="60000" shared:ModSettingsSearch.Exclude="True" DataContext="{Binding SettingsPresentation.AlignExistingCrenelsOnSaveLoad}"><ContentControl.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding ToolTip}"/></ContentControl.ToolTip></ContentControl>
               <Grid Grid.Column="1" IsEnabled="{Binding CanEditHostSettings}" Opacity="{Binding HostSettingsOpacity}">
-                <CheckBox IsChecked="{Binding AlignExistingCrenelsOnSaveLoad, Mode=TwoWay}" IsEnabled="{Binding EnableCrenelCheckerboard}" Foreground="White" ToolTipService.ShowDuration="60000" Margin="20,0,14,4"><CheckBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding AlignExistingCrenelsOnSaveLoadHelpText}"/></CheckBox.ToolTip>
+                <CheckBox IsChecked="{Binding AlignExistingCrenelsOnSaveLoad, Mode=TwoWay}" IsEnabled="{Binding HasCrenelCheckerboardOwners}" Foreground="White" ToolTipService.ShowDuration="60000" Margin="20,0,14,4"><CheckBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding AlignExistingCrenelsOnSaveLoadHelpText}"/></CheckBox.ToolTip>
                   <TextBlock Text="{Binding AlignExistingCrenelsOnSaveLoadText}" Foreground="White" TextWrapping="Wrap"/>
                 </CheckBox>
               </Grid>
@@ -1981,7 +2128,7 @@ shared:ModSettingsSearch.FilterText="{Binding System_ModSettingsSearchText}" sha
               </Grid.ColumnDefinitions>
               <ContentControl Content="{Binding Symbol}" Style="{StaticResource RecommendationMarker}" ToolTipService.ShowDuration="60000" shared:ModSettingsSearch.Exclude="True" DataContext="{Binding SettingsPresentation.AlignExistingCrenelsOnMapStart}"><ContentControl.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding ToolTip}"/></ContentControl.ToolTip></ContentControl>
               <Grid Grid.Column="1" IsEnabled="{Binding CanEditHostSettings}" Opacity="{Binding HostSettingsOpacity}">
-                <CheckBox IsChecked="{Binding AlignExistingCrenelsOnMapStart, Mode=TwoWay}" IsEnabled="{Binding EnableCrenelCheckerboard}" Foreground="White" ToolTipService.ShowDuration="60000" Margin="20,0,14,4"><CheckBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding AlignExistingCrenelsOnMapStartHelpText}"/></CheckBox.ToolTip>
+                <CheckBox IsChecked="{Binding AlignExistingCrenelsOnMapStart, Mode=TwoWay}" IsEnabled="{Binding HasCrenelCheckerboardOwners}" Foreground="White" ToolTipService.ShowDuration="60000" Margin="20,0,14,4"><CheckBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding AlignExistingCrenelsOnMapStartHelpText}"/></CheckBox.ToolTip>
                   <TextBlock Text="{Binding AlignExistingCrenelsOnMapStartText}" Foreground="White" TextWrapping="Wrap"/>
                 </CheckBox>
               </Grid>

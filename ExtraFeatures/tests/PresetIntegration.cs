@@ -44,6 +44,20 @@ namespace ExtraFeatures.Tests
                 string plugin = Path.Combine(fixture, "ExtraFeatures.dll");
                 GameNetworkAPI.LocalHost = true; GameNetworkAPI.Networked = false; GameNetworkAPI.MultiplayerGame = false;
                 var settings = Prepare(plugin);
+                Check(settings.SynchronizeElevatedMoatsInMultiplayer, "Elevated moat synchronization defaults on");
+                settings.AllowElevatedMoatAI = false;
+                settings.AllowElevatedMoatHuman = false;
+                Check(settings.SynchronizeElevatedMoatsInMultiplayer,
+                    "Synchronization remains enabled when neither role can construct elevated moats");
+                settings.SynchronizeElevatedMoatsInMultiplayer = false;
+                var persistedMoatSetting = Prepare(plugin);
+                Check(!persistedMoatSetting.SynchronizeElevatedMoatsInMultiplayer &&
+                    !persistedMoatSetting.AllowElevatedMoatAI && !persistedMoatSetting.AllowElevatedMoatHuman,
+                    "Synchronization and construction persist independently");
+                persistedMoatSetting.System_LoadModDefaults();
+                Check(persistedMoatSetting.SynchronizeElevatedMoatsInMultiplayer,
+                    "Reset enables synchronization again");
+                settings = persistedMoatSetting;
                 foreach (var parameter in PopularityCatalog.All)
                 {
                     Check((int)typeof(ExtraFeaturesViewModel).GetProperty(parameter.Name+"Human").GetValue(settings)==parameter.Vanilla && !(bool)typeof(ExtraFeaturesViewModel).GetProperty(parameter.Group+"HumanEnabled").GetValue(settings),parameter.Name+" retains its disabled Vanilla default");
@@ -135,7 +149,8 @@ namespace ExtraFeatures.Tests
                 var textKeys = typeof(ExtraFeaturesViewModel).GetProperties()
                     .Where(p => p.PropertyType == typeof(string) && p.CanRead)
                     .Select(p => (string)p.GetValue(settings))
-                    .Where(v => v != null && v.StartsWith("ExtraFeatures.Popularity.")).Distinct().ToArray();
+                    .Where(v => v != null && (v.StartsWith("ExtraFeatures.Popularity.") ||
+                        v.StartsWith("ExtraFeatures.SynchronizeElevatedMoatsInMultiplayer"))).Distinct().ToArray();
                 foreach (var locale in Directory.GetFiles(Path.Combine(args[0],"Locales"),"*.txt"))
                 {
                     var translations = File.ReadAllLines(locale).Where(l => l.Contains("="))
@@ -158,6 +173,7 @@ namespace ExtraFeatures.Tests
                 // Simulate a genuinely older ExtraFeatures payload: retain its real
                 // envelope and existing values, remove every newly added property.
                 settings.WoodRefundPercent = 77;
+                settings.SynchronizeElevatedMoatsInMultiplayer = false;
                 settings.MarketBuyPriceMultiplier = 1.7;
                 settings.EnableFearFactorNeutralization = true;
                 string stored = Directory.GetFiles(fixture,"settings.msgpack",SearchOption.AllDirectories).Single();
@@ -170,6 +186,7 @@ namespace ExtraFeatures.Tests
                     catch { continue; }
                     if (snapshot == null || !snapshot.ContainsKey(nameof(settings.WoodRefundPercent))) continue;
                     foreach (string added in popularityNames) snapshot.Remove(added);
+                    snapshot.Remove(nameof(settings.SynchronizeElevatedMoatsInMultiplayer));
                     payload[key] = MessagePackSerializer.Serialize(snapshot);
                     legacySnapshot = true;
                 }
@@ -180,6 +197,8 @@ namespace ExtraFeatures.Tests
                     "Existing ExtraFeatures values and independent fear neutralization survive old payload loading");
                 Check(settings.FearNegative3Human==-3 && !settings.NegativeFearHumanEnabled && !settings.RationsHumanEnabled,
                     "Absent Popularity fields acquire inactive defaults without resetting existing values");
+                Check(settings.SynchronizeElevatedMoatsInMultiplayer,
+                    "An older settings profile acquires the enabled synchronization default");
                 Check(modSettings.Length > 0, "Mod-owned settings are present");
                 foreach (var property in modSettings)
                     Check(property.IsDefined(typeof(SHCDESE.API.Components.Network.SyncHostOnlyAttribute), true),
@@ -231,8 +250,18 @@ namespace ExtraFeatures.Tests
                 restored.ReligionAIEnabled=true; restored.ReligionPopModifierTierOneAI=10;
                 restored.System_SavePersonalPreset("group-roles","Group roles","",modSettings.Select(p=>new PresetSaveSelection {PropertyName=p.Name,Mode=PublishedPresetValueMode.Fixed}).ToArray(),false);
                 var preset=restored.System_TestPublishedPresets.Single(p=>p.Id=="group-roles");
+                restored.SynchronizeElevatedMoatsInMultiplayer = false;
+                restored.System_SavePersonalPreset("moat-sync-off", "Moat synchronization off", "",
+                    new[] { new PresetSaveSelection { PropertyName = nameof(restored.SynchronizeElevatedMoatsInMultiplayer),
+                        Mode = PublishedPresetValueMode.Fixed } }, false);
+                var moatPreset = restored.System_TestPublishedPresets.Single(p => p.Id == "moat-sync-off");
+                restored.System_LoadModDefaults();
+                restored.System_TestLoadPreset(moatPreset.StableId);
+                Check(!restored.SynchronizeElevatedMoatsInMultiplayer, "Named preset restores the saved synchronization option");
                 restored.System_LoadModDefaults();
                 restored.System_TestLoadPreset(preset.StableId);
+                Check(restored.SynchronizeElevatedMoatsInMultiplayer,
+                    "A preset without a synchronization entry keeps the current default");
                 Check(restored.ReligionHumanEnabled && restored.ReligionAIEnabled && restored.ReligionPopModifierTierOneHuman==-9 && restored.ReligionPopModifierTierOneAI==10,"Named preset restores independent group flags and values");
                 Check(restored.ReligionPopModifierTierOneHuman == -9 && restored.ReligionHumanEnabled, "Negative religion and activation persisted across restart");
                 Check(restored.AlePopModifierTierFourHuman == -7 && restored.TaxPopModifierCruellestHuman == -48, "Multiple source values persist");
@@ -258,6 +287,10 @@ namespace ExtraFeatures.Tests
                 }
                 GameXAMLManagerAPI.Instance.ApplyNetworkSync(restored,()=>restored.RationsAIEnabled=true);
                 Check(restored.RationsAIEnabled && !restored.RationsPopModifierHalfAIEditable,"Received group activation applies without granting client editor rights");
+                restored.SynchronizeElevatedMoatsInMultiplayer = false;
+                Check(restored.SynchronizeElevatedMoatsInMultiplayer, "Client cannot edit the synchronization option");
+                GameXAMLManagerAPI.Instance.ApplyNetworkSync(restored, () => restored.SynchronizeElevatedMoatsInMultiplayer = false);
+                Check(!restored.SynchronizeElevatedMoatsInMultiplayer, "Client accepts the authoritative synchronization option");
                 restored.ReligionPopModifierTierOneHuman = 12;
                 int hostFear = restored.FearNegative3Human;
                 restored.FearNegative3Human = 23; restored.NegativeFearHumanEnabled = false;
@@ -270,6 +303,8 @@ namespace ExtraFeatures.Tests
                 GameNetworkAPI.LocalHost = true; GameNetworkAPI.Networked = false; GameNetworkAPI.MultiplayerGame = false;
                 var own = Prepare(plugin);
                 Check(!own.RationsAIEnabled,"Received group switch does not overwrite personal values");
+                Check(own.SynchronizeElevatedMoatsInMultiplayer,
+                    "Received synchronization choice does not overwrite the personal Host preference");
                 Check(own.ReligionPopModifierTierOneHuman == -9 && own.FearNegative3Human == hostFear, "Received host values do not overwrite personal presets");
                 own.System_LoadModDefaults();
                 Check(own.ReligionPopModifierTierOneHuman == 2 && own.AlePopModifierTierFourHuman == 8 && own.TaxPopModifierCruellestHuman == -24, "Vanilla defaults restored");

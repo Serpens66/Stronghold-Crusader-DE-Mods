@@ -1281,15 +1281,7 @@ On native SHA-256 FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831
 - Recheck the two full callers, all inbound edges, original byte arrays, loaded view-global addresses, Extender/other hook overlap, keep direction and flag allocator pre-event ordering on a DLL/Extender update. See the [native flag audit](../_inspect/CrusaderDE-Native-Baseline/sem/FBCB9319/knowledge/KEEP_FLAG_ROTATION.md).
 
 
-## Multiplayer moat land bit at the terrain loop tail
-
-Audited on native SHA-256 FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2. The exclusive RedBird span [0x7C8EE, 0x7C8FD) in 0x7C0A0 contains instructions of 5, 3, 5 and 2 bytes (448B6C242041FFC0448B7C2434FFC6). Continuation increments R12. Direct entries to the first byte at 0x7C189, 0x7C198, 0x7D0F2 and 0x7D102 share the ABI. RBX is the tile manager, R12 the packed tile and [original RSP+0x20] the row. No retained direct entry reaches the interior. Re-audit all four entries, the full function and live bytes when rebasing. SE and Fixes patches on the current layout have no entry in this span.
-
-The terrain pass writes the logic layer only at 0x7C1FF and 0x7C320. The relevant render calculations execute before the hook, and the only callee in the pass, 0xC2170, is a read-only table lookup. The local view index at tile manager +0x204E66C is used by Vanilla and remains untouched. The hook recomputes bit 15 on eligible completed positive-height moats with soil at +0x9D2500, heights at +0xD7E5A0, logic at +0x898400, and the dirty byte at +0xA20D40. The row table has eight signed dword offsets per row and 800 rows. The scan uses reference neighbour 3, preserves Vanilla's ordered first-edge rule, and checks native index bounds before dereferencing. The shared tail requires the original border and dirty gates again. The hook saves scratch registers and flags, then replays the displaced instructions once.
-
-New maps and existing saves enter 0x71670 at 0x95721 and 0x95561 from 0x94350. The helper marks all terrain dirty via 0x59A30 at 0x718E6 and invokes 0xCDE60 at 0x71C76. Its terrain pass runs at 0xCE0C9, before the corresponding 0x22020 checksum at 0x96E91 or 0x955D0. DLL_LoadSaveGame also enters 0x71670 at 0x85533. The regular tick follows the same update helper via 0x869EF. No extra scan is required on those paths.
-
-The executable moat terrain fixture runs the installed RedBird trampoline against exact displaced bytes. It checks both activation paths, register/flag/stack and SIMD preservation, all four local indices, Antler shore geometry, low and raised moats, river and bridge edges, walls, and clean, border and out-of-range tiles. This fixture establishes the machine contract; the Steam multiplayer comparison of rendering and checksum cycles is a separate acceptance test.
+The multiplayer moat land-bit patch is owned by [ExtraFeatures](../ExtraFeatures/UpdateToNewDLL.md#multiplayer-moat-land-bit-at-the-terrain-loop-tail).
 
 ## Multiplayer autosave during pause
 
@@ -1300,7 +1292,11 @@ in the autosave scheduler, after the wall-clock test and before either
 timestamp write. The containing function has one caller and no branch to
 the interior of this span. The normal path replays both timestamp stores
 and the RIP-relative network-state address before resuming at `0x1F780`.
-The early path uses the original epilogue at `0x1F7D0`.
+The early path uses the original epilogue at `0x1F7D0`. The host check is
+upstream at `0x1F72E`. The runtime option publishes an enable DWORD to the
+trampoline. While disabled, it branches directly to the three displaced
+instructions, bypassing both the pause and pending-save tests. This hook
+does not alter execution or serialization of existing save commands.
 
 The pause DWORD is at `0x366A0F8`. Pending save commands use opcode 39,
 the status convention and 500-slot layout read by the dispatcher at
@@ -1422,3 +1418,81 @@ and remaps humans, and owns the final synchronized simulation start. The mapped
 save header selects cooperative refresh. See the current native baseline's
 LOBBY_SAVE_LOADING audit, the production-linked tests/MultiplayerSaveLoading.Tests
 fixtures and docs/MultiplayerSaveLoadingTesting.md. No new direct RVA access exists.
+
+## Attack Here target mode (2026-11-29)
+
+Reference SHA-256 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`.
+`AttackHereModeCode` owns four exclusive inline spans. The hook at `0x90729` (20 bytes, continuation `0x9073D`) runs after ordinary mode-5 admission. When toggling off, it jumps to the original zero-result epilogue at `0x9075B`. The hook at `0x905BA` (17 bytes, continuation `0x905CB`) replays the call to `0x199B50` before changing the cursor. Building and wall hooks at `0x8FA31` (16 bytes) and `0x8FC08` (18 bytes) follow the accepted calls to `0x199C00` and `0x199B70`. The building replay retains the targets `0x8FA41` and `0x8F9DE`. Wall feedback continues through `0x11C490` and then `0x8FC1A`.
+
+Only mode 5 is reset. The native stores match the accepted ground branch: `0x67E8414` and `0x67E8410` are 32-bit saved and current modes and become 1. Cursor image `0x60AD548` becomes 0 and resource `0x60AD54C` becomes `0x6B`. Selection, Chore arguments and unit records remain Vanilla. No pattern fallback is used because four control-flow contracts and their shared cursor layout must be verified together. Re-audit incoming targets, displaced instructions, RIP-relative operands, conditional branches, both command buttons and actual backend relocation on a new native hash. Run `tests/AttackHereMode.Tests` with the canonical DLL path. Unknown hash or reference/live mismatch disables only this fix.
+
+## Ruin terrain side
+
+Native SHA-256 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`.
+The dirty tile graphics pass at RVA `0x65830` selects `GM_TILE_RUINS`
+at `0x65D3C` and stores it in the main GFX grid at `0x65D44`.
+A successful ruin selection bypasses `0x650C0`'s missing-ground pass
+because main GFX is already populated. The latter normally supplies
+the default pillar graphic `0x90000`. In the affected flat bank, the
+renderer at `0x41D60` sees a nonzero side height but obtains pillar GFX
+zero, so there is no side sprite under the ruin.
+
+The exclusive span `[0x65D3C, 0x65D4B)` replays the original three
+instructions. It takes TileManager in RBX and the validated packed tile
+in RDI. For one visible step from ordinary base height it supplies the
+default pillar graphic only when absent. The referenced manager offsets
+are Height `+0xD7E5A0`, DefaultHeight `+0xDCCAC0`, ShowHi `+0xEB7A20`
+and PillarGFX `+0x4EC680`. This derived render surface is rebuilt after
+load and camera changes. The feature uses the existing client-features
+gate and has no simulation or archive contract. The span and field
+layout are hash-bound. A different hash or foreign live bytes leave the
+hook inactive and emit a feature-local error.
+
+## Gebäudezugänge in Fixes 1.31.1
+
+On native SHA-256 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`,
+the gate at `0xBB3DF..0xBB3EF` is after the argument home stores and before the
+first stack-changing instruction in `0xBB3D0`. It operates before the two Fixes
+hooks at `0xBB44D` and `0xBB9A7`. A handled search returns through Win64 to the
+original caller. Pass-through replays the eight register pushes and `sub rsp,0x78`.
+The DesyncTest entry span `0xBB3D0..0xBB3DF` is adjacent, and its constructor
+and recheck probes remain at `0xB4D08` and `0xC92BD`.
+
+`0xBAD50` uses the same three-pass entrance search with explicit origin X/Y in arguments
+five and six. It omits the first-pass type bypass after failed connectivity. The audited
+bypass table at `0x2E4FE0` contains zero for all 25 positive employment entries
+in `0x2E4E20` through `STRUCT_WATERPOT`. Those types receive the correction.
+The ox tether handler `0xAD180`, worker assignment `0x190B30`, building
+constructor `0xB47E0`, and reachability recheck `0xC90E0` consequently use
+the same stock reference. To supply it, read the building type and owner from
+`0x64CCBB0+0x5C+slot*0x32C` at record offsets `+0xD2/+0xD6`; read the
+Keep entry tile at `0x379AFB0+owner*0x583C`, use the packed-tile inverse Y table at
+`0x3AAE2A4`, and subtract the row base at `0x402FF2C+y*12` to obtain X.
+The complete explicit search body and the two type tables are checked against
+the pristine image before publication and at the mission boundary. Agreement
+`building-entrance-fixes-v2` prevents one-sided activation in multiplayer.
+Fixes 1.31.1 is identified by its audited
+assembly module ID.
+
+In Koop 6.0, the first Fixes hook made ox respawn and worker assignment depend
+on the region of a peer-local context unit. The second could veto the vanilla
+fallback for a farm entrance because it also tested a route from that unit,
+even if its slot had no live unit. The host and client could therefore write
+different worker assignments or entrance coordinates for the same building.
+See the [capture analysis and validation](../_inspect/CrusaderDE-Native-Baseline/sem/FBCB9319/knowledge/FIXES_COMPATIBILITY.md#ox-tether-entrance-context-in-fixes-1311-2026-12-08)
+and the separate [demolition overlap](../_inspect/CrusaderDE-Native-Baseline/sem/FBCB9319/knowledge/AREA_DEMOLITION.md#multiplayer-capture-of-2026-12-08-mod-integration).
+
+
+## Fixes 1.31.1 siege-tent direction
+
+The correction applies to the audited Fixes assembly MVID
+335354dd-f147-4b9c-947f-477ec936e480 and SHA-256
+56C006DC4FDBBACE99C1082DD745141FC0E7D29DECDFE7E3B152E8E519671DA4.
+It patches the managed Fixes callback (metadata token 0x060001C1) before
+the Extender publishes the pointer used by native tent search 0xEA760.
+The second target-validity branch had returned early for valid enemies.
+The corrected path bounds-checks the packed coordinates before reading
+the candidate's neighbourhood. The original path is retained when the fix
+is inactive. Lobby agreement fixes-siege-tent-direction-v1 requires
+both peers to be ready before either uses the correction. A lost
+managed patch after agreement reports a simulation fault.

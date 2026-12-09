@@ -50,12 +50,45 @@ namespace BugfixesAndQoL.AreaDemolition
     {
         public void Serialize(ref MessagePackWriter writer, DemolitionSimulationPacket value, MessagePackSerializerOptions options)
         {
-            if(value==null){writer.WriteNil();return;} writer.WriteArrayHeader(8); writer.Write(value.Protocol);writer.Write(value.Kind);writer.Write(value.Token);writer.Write(value.Nonce);writer.Write(value.Operation);writer.Write(value.Batch);writer.Write(value.Payload);writer.Write(value.Digest);
+            if (value == null) { writer.WriteNil(); return; }
+            if (value.Protocol != ProtocolPolicy.Version || !ProtocolPolicy.IsDigest(value.Token) ||
+                !ProtocolPolicy.IsNonce(value.Nonce) || !ProtocolPolicy.IsDigest(value.Digest))
+                throw new MessagePackSerializationException("Invalid demolition simulation protocol or identity.");
+
+            // Keep 32-target linked groups intact within the stable Chore size cap.
+            writer.WriteArrayHeader(8);
+            writer.Write(value.Protocol);
+            writer.Write(value.Kind);
+            writer.Write(ProtocolPolicy.Unhex(value.Token));
+            writer.Write(ProtocolPolicy.Unhex(value.Nonce));
+            writer.Write(value.Operation);
+            writer.Write(value.Batch);
+            writer.Write(value.Payload);
+            writer.Write(ProtocolPolicy.Unhex(value.Digest));
         }
         public DemolitionSimulationPacket Deserialize(ref MessagePackReader reader, MessagePackSerializerOptions options)
         {
-            if(reader.TryReadNil())return null;if(reader.ReadArrayHeader()!=8)throw new InvalidOperationException("Unsupported demolition simulation packet.");
-            return new DemolitionSimulationPacket {Protocol=reader.ReadInt32(),Kind=reader.ReadByte(),Token=PacketRead.Text(ref reader),Nonce=PacketRead.Text(ref reader),Operation=reader.ReadInt64(),Batch=reader.ReadInt32(),Payload=PacketRead.Bytes(ref reader,ProtocolPolicy.TargetBytes*DemolitionPolicy.MaximumBatchTargets),Digest=PacketRead.Text(ref reader)};
+            if (reader.TryReadNil()) return null;
+            if (reader.ReadArrayHeader() != 8 || reader.ReadInt32() != ProtocolPolicy.Version)
+                throw new MessagePackSerializationException("Unsupported demolition simulation packet.");
+            return new DemolitionSimulationPacket
+            {
+                Kind = reader.ReadByte(),
+                Token = ReadIdentity(ref reader, 32),
+                Nonce = ReadIdentity(ref reader, 16),
+                Operation = reader.ReadInt64(),
+                Batch = reader.ReadInt32(),
+                Payload = PacketRead.Bytes(ref reader, ProtocolPolicy.TargetBytes * DemolitionPolicy.MaximumBatchTargets),
+                Digest = ReadIdentity(ref reader, 32)
+            };
+        }
+
+        private static string ReadIdentity(ref MessagePackReader reader, int length)
+        {
+            byte[] bytes = PacketRead.Bytes(ref reader, length);
+            if (bytes.Length != length)
+                throw new MessagePackSerializationException("Invalid demolition simulation identity length.");
+            return ProtocolPolicy.Hex(bytes);
         }
     }
     public sealed class DemolitionControlFormatter : IMessagePackFormatter<DemolitionControlPacket>

@@ -205,6 +205,7 @@ internal static partial class Program
             Check((string)Get(option, "ReasonKey") == "BugfixesAndQoL.SettingsRework.Reason." + editor.Property,
                 "reason is keyed to the stable setting identity: " + editor.Property);
         }
+        NewFixSettingsTests(modelType);
         // Guard the reported false checkbox affordance and font-dependent icon regression.
         // Native Noesis rendering/scaling still needs visual acceptance in the game.
         XmlNode markerStyle = nodes.Single(n => n.LocalName == "Style" && n.Attributes.Cast<XmlAttribute>()
@@ -292,6 +293,19 @@ internal static partial class Program
             "moat terrain is a host-controlled fix classified as a personal preference");
         Check(modelType.GetProperty("EnableMoatTerrainRestoration").GetCustomAttributesData()
             .Any(a => a.AttributeType.Name == "SyncHostOnlyAttribute"), "moat terrain is synchronized by the host");
+        XmlNode humanCrenels = editors.Single(e => e.Property == "EnableCrenelCheckerboard").Node;
+        XmlNode aiCrenels = editors.Single(e => e.Property == "EnableCrenelCheckerboardAI").Node;
+        Check(humanCrenels.ParentNode.ParentNode == aiCrenels.ParentNode.ParentNode &&
+            SearchAttribute(humanCrenels.ParentNode, "Title") != SearchAttribute(aiCrenels.ParentNode, "Title") &&
+            humanCrenels.Attributes["Content"].Value != aiCrenels.Attributes["Content"].Value,
+            "crenel owner checkboxes share a row with distinct labels and search titles");
+        foreach (var editor in editors.Where(e => e.Property.StartsWith("AlignExistingCrenels", StringComparison.Ordinal)))
+        {
+            string required = editor.Property == "AlignExistingCrenelsInEditor"
+                ? "EnableCrenelCheckerboardAI" : "HasCrenelCheckerboardOwners";
+            Check(BindingProperty(editor.Node.Attributes["IsEnabled"]?.Value) == required,
+                "crenel align editor availability agrees with its applicable owner groups: " + editor.Property);
+        }
         object pitchFix = options.Single(o => (string)Get(o, "PropertyName") == "EnablePitchStairsFix");
         var pitchEditor = editors.Single(e => e.Property == "EnablePitchStairsFix");
         XmlNode pitchRow = Ancestors(pitchEditor.Node).First(a => SearchAttribute(a, "Key") != null);
@@ -558,6 +572,60 @@ internal static partial class Program
         }
     }
 
+    private static void NewFixSettingsTests(Type modelType)
+    {
+        string[] localOptions =
+        {
+            "EnableRuinTerrainSideFix", "EnableAttackHereModeFix", "EnableCustomLordNervousSpeechFix",
+            "KeepFixesSuppressMessagesLocal"
+        };
+        string[] hostOptions =
+        {
+            "EnableEditorRegionRefresh", "EnableMultiplayerAutosaveDeferral", "EnableAiSelectionRepair"
+        };
+        const string startupOption = "EnableStartupUiReadinessGuard";
+        var defaults = Instructions(modelType.GetConstructors(All).Single());
+        var reset = Instructions(modelType.GetMethod("ResetToDefault", All));
+        foreach (string name in localOptions.Concat(hostOptions).Concat(new[] { startupOption }))
+        {
+            PropertyInfo property = modelType.GetProperty(name);
+            var scopes = property.GetCustomAttributesData()
+                .Select(attribute => attribute.AttributeType.Name)
+                .Where(attribute => attribute == "PresetLocalAttribute" ||
+                    attribute == "SyncHostOnlyAttribute" || attribute == "SyncPerPlayerAttribute")
+                .ToArray();
+            string[] expectedScope = name == startupOption ? Array.Empty<string>() :
+                new[] { hostOptions.Contains(name) ? "SyncHostOnlyAttribute" : "PresetLocalAttribute" };
+            Check(scopes.SequenceEqual(expectedScope), "correct authority and persistence scope: " + name);
+
+            if (name != startupOption)
+            {
+                var backingField = modelType.GetField(char.ToLowerInvariant(name[0]) + name.Substring(1), All);
+                Check(defaults.Skip(1).Select((instruction, index) => new { instruction, index }).Any(item =>
+                    item.instruction.Item1 == OpCodes.Stfld && Equals(item.instruction.Item2, backingField) &&
+                    defaults[item.index].Item1 == OpCodes.Ldc_I4_1), "missing old-preset values default to enabled: " + name);
+            }
+            Check(reset.Skip(1).Select((instruction, index) => new { instruction, index }).Any(item =>
+                Equals(item.instruction.Item2, property.GetSetMethod()) &&
+                reset[item.index].Item1 == OpCodes.Ldc_I4_1), "reset re-enables fix: " + name);
+        }
+
+        PropertyInfo startup = modelType.GetProperty(startupOption);
+        Type plugin = mod.GetType("BugfixesAndQoL.BugfixesAndQoLPlugin", true);
+        var awake = Instructions(plugin.GetMethod("Awake", All));
+        int configKey = awake.FindIndex(instruction => instruction.Item1 == OpCodes.Ldstr &&
+            Equals(instruction.Item2, startupOption));
+        Check(configKey > 0 && awake[configKey - 1].Item1 == OpCodes.Ldstr &&
+            Equals(awake[configKey - 1].Item2, "Startup") && awake[configKey + 1].Item1 == OpCodes.Ldc_I4_1,
+            "startup protection defaults to enabled in the early BepInEx configuration");
+        Check(Instructions(startup.GetGetMethod()).Any(instruction =>
+            instruction.Item2 is MethodBase method && method.DeclaringType.Name == "ConfigEntry`1" &&
+            method.Name == "get_Value") &&
+            Instructions(startup.GetSetMethod()).Any(instruction =>
+            instruction.Item2 is MethodBase method && method.DeclaringType.Name == "ConfigEntry`1" &&
+            method.Name == "set_Value"), "startup checkbox uses the early BepInEx value directly");
+    }
+
     private static object CreateSearchFixture(XmlNode[] nodes, object[] topics)
     {
         SearchFixtureBase.Labels = new SearchPresentationLabels();
@@ -604,6 +672,7 @@ public class SearchPresentationLabels
     public SearchTopicLabel ClientMarket => new SearchTopicLabel { Title = "Theme ClientMarket" };
     public SearchTopicLabel HostSetup => new SearchTopicLabel { Title = "Theme HostSetup" };
     public SearchTopicLabel HostAi => new SearchTopicLabel { Title = "Theme HostAi" };
+    public SearchTopicLabel HostAivFixes => new SearchTopicLabel { Title = "Theme HostAivFixes" };
     public SearchTopicLabel HostTroops => new SearchTopicLabel { Title = "Theme HostTroops" };
     public SearchTopicLabel HostEconomy => new SearchTopicLabel { Title = "Theme HostEconomy" };
     public SearchTopicLabel HostControls => ClientControls;

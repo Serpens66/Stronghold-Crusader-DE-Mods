@@ -8,8 +8,8 @@
     <OutputType>Library</OutputType>
     <RootNamespace>BugfixesAndQoL</RootNamespace>
     <AssemblyName>BugfixesAndQoL</AssemblyName>
-    <AssemblyVersion>1.0.245.0</AssemblyVersion>
-    <FileVersion>1.0.245.0</FileVersion>
+    <AssemblyVersion>1.0.246.0</AssemblyVersion>
+    <FileVersion>1.0.246.0</FileVersion>
     <TargetFrameworkVersion>v4.8.1</TargetFrameworkVersion>
     <LangVersion>latest</LangVersion>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
@@ -53,6 +53,7 @@
     <Compile Include="src\Core\Native\BfqolNativeCache.cs" />
     <Compile Include="src\Core\Native\EngineThreadLock.cs" />
     <Compile Include="src\Settings\BugfixesAndQoLViewModel.PitchStairs.cs" />
+    <Compile Include="src\Settings\BugfixesAndQoLViewModel.Crenels.cs" />
     <Compile Include="src\Settings\BugfixesAndQoLViewModel.MarketGoods.cs" />
     <Compile Include="src\Core\Bootstrap\BugfixesAndQoLRuntime.PitchStairs.cs" />
     <Compile Include="src\PitchStairs\NativeCode.cs" />
@@ -275,12 +276,17 @@
     <Compile Include="src\AI\Fixes\KeepFlagRotationRuntime.cs" />
     <Compile Include="src\AI\Fixes\KeepFlagRotationNative.cs" />
     <Compile Include="src\AI\Fixes\KeepFlagRotationTrampoline.cs" />
-    <Compile Include="src\Multiplayer\MoatLandRotationPatch.cs" />
-    <Compile Include="src\Multiplayer\MoatLandRotationNative.cs" />
+    <Compile Include="src\Multiplayer\MultiplayerAutosavePauseCode.cs" />
     <Compile Include="src\AI\Fixes\CorruptLordDataSpawnPolicy.cs" />
     <Compile Include="src\AI\Fixes\CorruptLordDataSpawnRuntime.cs" />
     <Compile Include="src\AI\Prebuilt\PrebuiltAiWorkshopBothFixRuntime.cs" />
     <Compile Include="src\AI\Prebuilt\PrebuiltAiStorageFixRuntime.cs" />
+    <Compile Include="src\AI\Prebuilt\Snake2StockpileAivFix.cs" />
+    <Compile Include="src\FixesCompatibility\FixesBuildingEntranceCorrection.cs" />
+    <Compile Include="src\SiegeCrew\FixesSiegeTentDirectionCorrection.cs" />
+    <Compile Include="src\Core\Native\RuinTerrainSidePatch.cs" />
+    <Compile Include="src\Hud\AttackHereModeCode.cs" />
+    <Compile Include="src\Hud\AttackHereModeFix.cs" />
     <Compile Include="src\AI\Prebuilt\PrebuiltAiStorageCompletionPolicy.cs" />
     <Compile Include="..\Shared\Runtime\Gameplay\DeferredStoragePlacements.cs"><Link>Shared\Runtime\Gameplay\DeferredStoragePlacements.cs</Link></Compile>
     <Compile Include="..\Shared\Runtime\Gameplay\StoragePlacementBackend.cs"><Link>Shared\Runtime\Gameplay\StoragePlacementBackend.cs</Link></Compile>

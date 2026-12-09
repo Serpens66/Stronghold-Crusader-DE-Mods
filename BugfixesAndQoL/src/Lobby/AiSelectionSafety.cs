@@ -48,7 +48,7 @@ namespace BugfixesAndQoL
         internal static bool TryPrepareLobby(FRONT_Multiplayer frontend, ManualLogSource log,
             BugfixesAndQoLViewModel settings, string reason, bool allowRepair = true)
         {
-            if (!settings.EnableMod) return true;
+            if (!settings.EnableMod || allowRepair && !settings.EnableAiSelectionRepair) return true;
             if (frontend == null)
             { ShowFailure(log, string.Empty, 0, "Lobby selection data is unavailable."); return false; }
             if (!CanEdit(frontend)) return true;

@@ -3,19 +3,28 @@
   "Author": "Serpens66",
   "Name": "Bugfixes and QoL",
   "Description": "Bug fixes and quality-of-life improvements for Stronghold Crusader Definitive Edition.",
-  "Version": "1.0.245",
+  "Version": "1.0.246",
   "Website": "https://github.com/Serpens66/Stronghold-Crusader-DE-Mods/tree/main",
   "MinimumScriptExtenderVersion": "2.14.4",
   "MaximumScriptExtenderVersion": "",
   "Dependencies": [
     {
       "GUID": "APIShared_Serp",
-      "MinimumVersion": "0.84.0"
+      "MinimumVersion": "0.84.1"
     }
   ],
   "Manifest": 1,
   "NetworkMode": 1,
   "SerpChangelog": [
+    {
+      "Version": "1.0.246",
+      "Changes": [
+        "Fix multiplayer packet mix-ups affecting surrender, AutoSend, loading from an ongoing match, area demolition, quarry placement, and pitch or moat lines.",
+        "Keep wall and moat demolition synchronized when an area removal overlaps a pending single removal.",
+        "Restore terrain sides under ruins after loading, and exit Attack Here after an accepted building or wall attack or Stop.",
+        "Fix the misplaced stockpile in the built-in Snake2 castle and prevent Fixes 1.31.1 from desynchronizing ox tether entrances."
+      ]
+    },
     {
       "Version": "1.0.245",
       "Changes": [

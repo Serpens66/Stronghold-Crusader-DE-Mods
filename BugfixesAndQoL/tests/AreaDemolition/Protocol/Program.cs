@@ -43,8 +43,8 @@ internal static class Program
         Check(packed.Length==32*ProtocolPolicy.TargetBytes && DemolitionPolicy.TargetDigest(unpacked)==DemolitionPolicy.TargetDigest(targets),"Stable target identity changed over the wire.");
         var packet=new DemolitionSimulationPacket {Kind=(byte)SimulationPacketKind.ApplyBatch,Token=token,Nonce=nonce,Operation=long.MaxValue,Batch=int.MaxValue,Payload=packed,Digest=DemolitionPolicy.TargetDigest(targets)};
         byte[] bytes=MessagePackSerializer.Serialize(packet);
-        Console.WriteLine("Maximum-value32-target packet: "+(bytes.Length+2)+" bytes including2-byte packet ID.");
-        Check(bytes.Length+2<1200,"Worst-value 32-target batch lacks safe native transport margin.");
+        Console.WriteLine("Maximum-value 32-target packet body: " + bytes.Length + " bytes.");
+        Check(bytes.Length <= 1100, "Worst-value 32-target batch leaves less than 100 bytes for the stable Chore envelope.");
         var decoded=MessagePackSerializer.Deserialize<DemolitionSimulationPacket>(bytes);
         Check(decoded.Operation==long.MaxValue && decoded.Batch==int.MaxValue && decoded.Digest==packet.Digest,"Explicit packet formatter lost identity.");
         Check(ProtocolPolicy.ValidateSimulationPacket(decoded),"Current bounded receive schema rejected.");
@@ -58,6 +58,12 @@ internal static class Program
         Check(!ProtocolPolicy.ValidateSimulationPacket(decoded),"Packets without frozen dependency metadata cannot execute on this receiver.");
         decoded.Protocol=5;
         Check(!ProtocolPolicy.ValidateSimulationPacket(decoded),"Readiness proofs without explicit attempt identities cannot execute on this receiver.");
+        decoded.Protocol=6;
+        Check(!ProtocolPolicy.ValidateSimulationPacket(decoded), "Pre-stable transport protocol cannot execute on this receiver.");
+        byte[] versionSix = MessagePackSerializer.Serialize(new object[] {
+            6, packet.Kind, packet.Token, packet.Nonce, packet.Operation, packet.Batch, packet.Payload, packet.Digest
+        });
+        Reject(() => MessagePackSerializer.Deserialize<DemolitionSimulationPacket>(versionSix), "Old hexadecimal simulation framing accepted.");
         decoded.Protocol=ProtocolPolicy.Version;
         decoded.Kind=byte.MaxValue;
         Check(!ProtocolPolicy.ValidateSimulationPacket(decoded),"Unknown simulation message kind accepted.");
@@ -100,7 +106,7 @@ internal static class Program
         var decorationBytes=ProtocolPolicy.PackTargets(targets);
         Check(ProtocolPolicy.UnpackTargets(decorationBytes)[0].Kind==TargetKind.Decoration,"Decoration identity was lost over the wire.");
         var decorationPacket=new DemolitionSimulationPacket {Kind=(byte)SimulationPacketKind.ApplyBatch,Token=token,Nonce=nonce,Operation=long.MaxValue,Batch=int.MaxValue,Payload=decorationBytes,Digest=ProtocolPolicy.TargetHash(targets)};
-        Check(ProtocolPolicy.ValidateSimulationPacket(decorationPacket) && MessagePackSerializer.Serialize(decorationPacket).Length+2<=1200,"Expanded 32-target schema exceeds cap or rejects decorations.");
+        Check(ProtocolPolicy.ValidateSimulationPacket(decorationPacket) && MessagePackSerializer.Serialize(decorationPacket).Length <= 1100,"Expanded 32-target schema exceeds cap or rejects decorations.");
         targets[0].Group=TargetGroup.Buildings;
         Reject(()=>ProtocolPolicy.PackTargets(targets),"Decoration with a building-only group accepted.");
         targets[0].Group=TargetGroup.Decorations;targets[0].Kind=(TargetKind)byte.MaxValue;
@@ -111,7 +117,7 @@ internal static class Program
         var stockpileBytes=ProtocolPolicy.PackTargets(targets);
         Check(ProtocolPolicy.UnpackTargets(stockpileBytes)[0].Group==TargetGroup.Stockpiles,"Stockpile group was lost over the wire.");
         var stockpilePacket=new DemolitionSimulationPacket {Kind=(byte)SimulationPacketKind.ApplyBatch,Token=token,Nonce=nonce,Operation=long.MaxValue,Batch=int.MaxValue,Payload=stockpileBytes,Digest=ProtocolPolicy.TargetHash(targets)};
-        Check(ProtocolPolicy.ValidateSimulationPacket(stockpilePacket) && MessagePackSerializer.Serialize(stockpilePacket).Length+2<=1200,"Stockpile receive schema rejects a bounded 32-target batch or exceeds transport cap.");
+        Check(ProtocolPolicy.ValidateSimulationPacket(stockpilePacket) && MessagePackSerializer.Serialize(stockpilePacket).Length <= 1100,"Stockpile receive schema rejects a bounded 32-target batch or exceeds transport cap.");
         targets[0].Kind=TargetKind.Decoration;
         Reject(()=>ProtocolPolicy.PackTargets(targets),"Decoration cannot claim the stockpile-only building group.");
         var skipped=new[] {new ApplyResult {Status=ApplyStatus.Missing},new ApplyResult {Status=ApplyStatus.Changed},new ApplyResult {Status=ApplyStatus.Forbidden}};

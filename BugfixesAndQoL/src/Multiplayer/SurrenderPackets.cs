@@ -9,6 +9,8 @@ namespace BugfixesAndQoL
     {
         [Key(0)] public int ProtocolVersion;
         [Key(1)] public int RequestId;
+        // Local receive snapshot only. The explicit formatter writes two fields.
+        internal long SessionGeneration { get; set; }
     }
 
     internal sealed class SurrenderRequestPacketFormatter : IMessagePackFormatter<SurrenderRequestPacket>

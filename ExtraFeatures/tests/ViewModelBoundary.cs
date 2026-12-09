@@ -278,7 +278,8 @@ public static class SerpLocalization {
     public const string AivPlacementUnknownGeometry = "CastlePlanner.AIVPlacement.UnknownGeometry";
     public const string AivPlacementOtherFootprintUnknown = "CastlePlanner.AIVPlacement.OtherFootprintUnknown";
     public const string AivPlacementMixedZeroAndPositive = "CastlePlanner.AIVPlacement.MixedZeroAndPositive";
-    public static string Get(string key) => key;
+    internal static Func<string, string> TestLookup;
+    public static string Get(string key) => TestLookup?.Invoke(key) ?? key;
     public static string Get(string key, params object[] arguments) => key;
 }
 namespace ExtraFeatures {

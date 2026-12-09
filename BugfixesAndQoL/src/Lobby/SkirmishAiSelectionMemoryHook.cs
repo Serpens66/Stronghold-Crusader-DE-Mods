@@ -216,7 +216,8 @@ namespace BugfixesAndQoL
 
         private void MultiplayerButtonClickedHook(FRONT_Multiplayer self, string param)
         {
-            if (settings.EnableMod && string.Equals(param, "CancelAISettings", StringComparison.Ordinal) &&
+            if (settings.EnableMod && settings.EnableAiSelectionRepair &&
+                string.Equals(param, "CancelAISettings", StringComparison.Ordinal) &&
                 AiSelectionSafety.CanEdit(self))
             {
                 var currentInfo = GetAivInfo(FRONT_Multiplayer_AISettings.Instance);

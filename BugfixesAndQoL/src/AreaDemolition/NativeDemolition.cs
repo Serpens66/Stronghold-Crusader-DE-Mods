@@ -731,12 +731,12 @@ namespace BugfixesAndQoL.AreaDemolition
             catch (ExpectedRejectionException error) when (!attempt.Started) {rejection=error;return false;}
         }
 
-        internal ApplyResult[] Apply(int actor,DemolitionTarget[] targets)
+        internal ApplyResult[] Apply(int actor,DemolitionTarget[] targets,bool synchronized=false)
         {
-            lock (EngineGate) return ApplyComponents(targets,component=>ApplyComponent(actor,component));
+            lock (EngineGate) return ApplyComponents(targets,component=>ApplyComponent(actor,component,synchronized));
         }
 
-        private ApplyResult[] ApplyComponent(int actor,DemolitionTarget[] targets)
+        private ApplyResult[] ApplyComponent(int actor,DemolitionTarget[] targets,bool synchronized)
         {
             if (targets==null) return Array.Empty<ApplyResult>();
             lock (EngineGate)
@@ -753,7 +753,7 @@ namespace BugfixesAndQoL.AreaDemolition
                 try
                 {
                     if (!PlanComponent(actor,targets,Resolve,CanonicalBuilding,
-                        root=>ClosureOwn(root,actor,out var closure)?closure:null,root=>Permitted(root,actor),
+                        root=>ClosureOwn(root,actor,out var closure)?closure:null,root=>Permitted(root,actor,synchronized),
                         out var approved,out var plans,out results)) return results;
                     bool aborted=false;
                     foreach (var plan in plans.OrderBy(p=>p.Root.Kind).ThenBy(p=>p.Root.Slot))
@@ -761,10 +761,10 @@ namespace BugfixesAndQoL.AreaDemolition
                         if (executed.Contains(plan.Root.Identity)) continue;
                         // Live SE refund/bulldoze events can reenter while this monitor is held.
                         // Revalidate after earlier operations and again after the permission callback path.
-                        if (!RefreshOperation(plan,actor,approved,executed,out var freshRoot,out var freshClosure))
+                        if (!RefreshOperation(plan,actor,approved,executed,out var freshRoot,out var freshClosure,synchronized))
                         { aborted=true;break; }
                         attempted.Add(plan.Root.Identity);
-                        if (!TryMutationAttempt(attempt=>Execute(freshRoot,actor,freshClosure,approved,executed,attempt),out var rejection))
+                        if (!TryMutationAttempt(attempt=>Execute(freshRoot,actor,freshClosure,approved,executed,attempt,synchronized),out var rejection))
                         {
                             attempted.Remove(plan.Root.Identity);
                             var result=results.First(r=>r.Identity==plan.Root.Identity);result.Status=rejection.Status;result.Detail=rejection.Message;
@@ -790,12 +790,13 @@ namespace BugfixesAndQoL.AreaDemolition
             }
         }
 
-        private bool RefreshOperation(Operation plan,int actor,IDictionary<string,DemolitionTarget> approved,HashSet<string> executed,out DemolitionTarget freshRoot,out List<DemolitionTarget> freshClosure)
+        private bool RefreshOperation(Operation plan,int actor,IDictionary<string,DemolitionTarget> approved,HashSet<string> executed,
+            out DemolitionTarget freshRoot,out List<DemolitionTarget> freshClosure,bool synchronized)
         {
             freshRoot=null;freshClosure=null;
             if (!PendingIdentitiesCurrent(plan.Closure,executed,Resolve)) return false;
             var root=Resolve(plan.Root);
-            if (root==null || root.Owner!=actor || !SameState(plan.Root,root) || !Permitted(root,actor)) return false;
+            if (root==null || root.Owner!=actor || !SameState(plan.Root,root) || !Permitted(root,actor,synchronized)) return false;
             // The query enters live mod chains too; don't reuse the pre-query metadata.
             root=Resolve(plan.Root);
             if (root==null || root.Owner!=actor || !SameState(plan.Root,root) || !PendingIdentitiesCurrent(plan.Closure,executed,Resolve)) return false;
@@ -1124,18 +1125,19 @@ namespace BugfixesAndQoL.AreaDemolition
             return true;
         }
 
-        private bool Permitted(DemolitionTarget target,int actor)
+        private bool Permitted(DemolitionTarget target,int actor,bool synchronized=false)
         {
             if (target.Owner!=actor || !IsValidTile(target.X,target.Y) || (target.Kind==TargetKind.Wall && (wallPolicy<0 || native.WallPolicy!=wallPolicy))) return false;
             if (target.Kind==TargetKind.Decoration)
                 return target.Slot>=25 && IsDecorationType((ProjectileType)target.Type) && (GameTileManagerAPI.Instance.GetMiscDisplayLayer()[target.TileId]&0x1000)!=0;
-            return native.Allows(target,actor);
+            return native.Allows(target,actor,synchronized);
         }
 
-        private void Execute(DemolitionTarget target,int actor,List<DemolitionTarget> closure,IDictionary<string,DemolitionTarget> approved,HashSet<string> executed,MutationAttempt attempt)
+        private void Execute(DemolitionTarget target,int actor,List<DemolitionTarget> closure,IDictionary<string,DemolitionTarget> approved,
+            HashSet<string> executed,MutationAttempt attempt,bool synchronized)
         {
             if (target.Kind==TargetKind.Building) { ExecuteBuilding(target,actor,closure,approved,executed,attempt);return; }
-            if (!GuardMutation(target,actor,closure,approved,executed)) return;
+            if (!GuardMutation(target,actor,closure,approved,executed,synchronized)) return;
             switch (target.Kind)
             {
                 case TargetKind.Pitch:attempt.BeforeMutation();native.RemovePitch(native.Tiles,target.Slot);break;
@@ -1143,7 +1145,7 @@ namespace BugfixesAndQoL.AreaDemolition
                     var tiles=GameTileManagerAPI.Instance;
                     int percentage=WallRefundPercent(wallPolicy,tiles.GetHeightLayer()[target.TileId]-tiles.GetDefaultHeightLayer()[target.TileId]);
                     attempt.BeforeMutation();native.Refund(native.Buildings,-1,actor,percentage);
-                    if (!GuardMutation(target,actor,closure,approved,executed)) return;
+                    if (!GuardMutation(target,actor,closure,approved,executed,synchronized)) return;
                     attempt.BeforeMutation();native.Wall(native.Tiles,actor,target.TileId);break;
                 case TargetKind.DugMoat:attempt.BeforeMutation();native.RemoveDugMoat(target.TaskIndex,target.TileId);break;
                 case TargetKind.Decoration:attempt.BeforeMutation();global::APIShared.Buildings.ConstructionDemolition.RunSelfDemolition(actor, () => native.RemoveDecorationTile(target.TileId));break;
@@ -1151,10 +1153,11 @@ namespace BugfixesAndQoL.AreaDemolition
             RecordApplied(closure,executed);
         }
 
-        private bool GuardMutation(DemolitionTarget target,int actor,List<DemolitionTarget> closure,IDictionary<string,DemolitionTarget> approved,HashSet<string> executed)
+        private bool GuardMutation(DemolitionTarget target,int actor,List<DemolitionTarget> closure,IDictionary<string,DemolitionTarget> approved,
+            HashSet<string> executed,bool synchronized=false)
         {
             if (executed.Contains(target.Identity)) return false;
-            if (!RefreshOperation(new Operation { Root=target,Closure=closure },actor,approved,executed,out _,out _))
+            if (!RefreshOperation(new Operation { Root=target,Closure=closure },actor,approved,executed,out _,out _,synchronized))
                 throw new ExpectedRejectionException(ApplyStatus.Forbidden,"Frozen demolition target/closure changed before the next native mutation.");
             return true;
         }

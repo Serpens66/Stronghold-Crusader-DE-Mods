@@ -23,6 +23,7 @@ namespace ExtendedData
             internal bool MissionOwned => Ownership.MissionOwned;
             internal FileHeader Header;
             internal bool LegacyNamedLords;
+            internal bool KeepPresentation;
         }
         private PreparedLordSave saveCandidate, preparedLordSave, provisionalLordSave;
 
@@ -37,12 +38,13 @@ namespace ExtendedData
         }
 
         private void BeginSaveCandidate(FileHeader header, LordDataSnapshot author, LordPackageManifest authorManifest,
-            LordPackageManifest published, LordDataSnapshot snapshot, string originalHash)
+            LordPackageManifest published, LordDataSnapshot snapshot, string originalHash, bool keepPresentation = false)
         {
             DiscardUnboundSaveCandidate();
             saveCandidate = new PreparedLordSave { Path = System.IO.Path.GetFullPath(header.filePath), Hash = originalHash,
                 Author = author, AuthorManifest = authorManifest, ManifestDigest = published?.Digest, SnapshotDigest = snapshot?.Digest,
-                Published = published != null, ExactDigests = published != null, SeenPublication = published != null };
+                Published = published != null, ExactDigests = published != null, SeenPublication = published != null,
+                KeepPresentation = keepPresentation };
         }
 
         private bool PrepareEmptyLordSave(FRONT_Multiplayer lobby, FileHeader header, string originalHash)
@@ -149,7 +151,16 @@ namespace ExtendedData
                     byte[] data = archive.TryReadBinaryFile(SaveEntry, ignoreCase: true);
                     if (data != null) ParseSavedLordData(data, out author, out manifest);
                 }
-            return new PreparedLordSave { Path = System.IO.Path.GetFullPath(path), Hash = originalHash, Author = author, AuthorManifest = manifest };
+            return new PreparedLordSave { Path = System.IO.Path.GetFullPath(path), Hash = originalHash,
+                Author = author, AuthorManifest = manifest, KeepPresentation = CanKeepSavedPresentation(path, author) };
+        }
+
+        private static bool CanKeepSavedPresentation(string path, LordDataSnapshot author)
+        {
+            if (!LordSaveAuthorProof.HasSavedPresentation(author)) return false;
+            FileHeader header = MapFileManager.Instance.GetFileInfoFromFileName(path, path, 0, loadRestartInfo: true);
+            // Old saves without restart identities still use the existing no-sync path.
+            return header?.coopTrailID > 0 && header.restartMPInfo?.LordNames?.Length == 8;
         }
 
         private void TransferSavePreparationToMission(long session)
@@ -283,7 +294,8 @@ namespace ExtendedData
 
         private bool ValidatePreparedAuthor(PreparedLordSave scope, LordPackageManifest manifest, LordDataSnapshot received)
         {
-            if (LordSaveAuthorProof.AcceptsEmptyPublication(scope.Author, scope.AuthorManifest, manifest, received, fixes.Installed))
+            if (LordSaveAuthorProof.AcceptsEmptyPublication(scope.Author, scope.AuthorManifest, manifest, received,
+                fixes.Installed, scope.KeepPresentation))
                 return true;
             if (scope.AuthorManifest != null)
             {
@@ -320,7 +332,7 @@ namespace ExtendedData
         {
             // A no-sync author may legitimately receive the host's empty publication, so its
             // digests are adopted from the first validated publication instead.
-            if (LordSaveAuthorProof.NeedsNoSync(scope.Author, scope.AuthorManifest)) return;
+            if (LordSaveAuthorProof.NeedsNoSync(scope.Author, scope.AuthorManifest, scope.KeepPresentation)) return;
             if (scope.ManifestDigest != null || scope.AuthorManifest == null || scope.Author == null ||
                 scope.Author.Slots.Any(slot => slot.FixesSources == null && scope.Author.FixesInstalled || !slot.LordType.HasValue)) return;
             var slots = scope.Author.Slots.Select(slot => new LordDataSlot {

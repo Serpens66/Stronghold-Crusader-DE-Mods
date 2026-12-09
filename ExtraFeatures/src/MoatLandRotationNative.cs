@@ -5,7 +5,7 @@ using SHCDESE.Interop;
 using SHCDESE.Interop.Enums;
 using static Iced.Intel.AssemblerRegisters;
 
-namespace BugfixesAndQoL.Multiplayer
+namespace ExtraFeatures
 {
     internal static class MoatLandRotationNative
     {
@@ -14,7 +14,8 @@ namespace BugfixesAndQoL.Multiplayer
         internal const int FunctionRva = 0x7C0A0;
         internal const int FunctionLength = 0x1067;
         internal const string FunctionSha256 = "1740D57D654EDDF7EDB08A2089158D41B9CE3D9A54092CD57C5D351DCF5A1276";
-        internal const int Height = 0xD7E5A0, Changed = 0xA20D40;
+        internal const int Height = 0xD7E5A0, Changed = 0xA20D40,
+            Logic = 0x898400, Soil = 0x9D2500;
         internal const int RowCount = 800;
         internal const int ReferenceNeighbour = 3;
         internal const int NeighboursPerRow = 8;
@@ -49,9 +50,7 @@ namespace BugfixesAndQoL.Multiplayer
         // The tail is shared with tiles Vanilla skipped, so repeat its border/dirty gates.
         internal static void EmitCorrection(Assembler asm, ulong enabledAddress)
         {
-            const int logic = MoatTerrain.NativeDefinition.Logic;
-            const int soil = MoatTerrain.NativeDefinition.Soil;
-            var land = __dword_ptr[rbx + r12 * 4 + logic];
+            var land = __dword_ptr[rbx + r12 * 4 + Logic];
             var skip = asm.CreateLabel();
             var done = asm.CreateLabel();
             var setLand = asm.CreateLabel();
@@ -88,7 +87,7 @@ namespace BugfixesAndQoL.Multiplayer
             // Base store at 0x7C1FF. For positive height its land result depends only on height and soil.
             asm.cmp(r10d, LowHeightLimit);
             asm.jbe(search);
-            asm.test(__byte_ptr[rbx + r12 + soil], LandSoilMask);
+            asm.test(__byte_ptr[rbx + r12 + Soil], LandSoilMask);
             asm.je(clearLand);
 
             // Second store at 0x7C320. Only substitute the camera-dependent neighbour at 0x7C211.
@@ -102,7 +101,7 @@ namespace BugfixesAndQoL.Multiplayer
             asm.add(eax, r12d);
             asm.cmp(eax, GameTileManagerView.NativePackedTileCapacity);
             asm.jae(setLand);
-            asm.test(__dword_ptr[rbx + rax * 4 + logic], (int)TilePropertyFlag.IsMoat);
+            asm.test(__dword_ptr[rbx + rax * 4 + Logic], (int)TilePropertyFlag.IsMoat);
             asm.je(setLand);
             asm.xor(r11d, r11d);
 
@@ -119,7 +118,7 @@ namespace BugfixesAndQoL.Multiplayer
             asm.Label(ref comparable);
             asm.cmp(r10d, edx);
             asm.je(next);
-            asm.test(__dword_ptr[rbx + rax * 4 + logic], (int)(TilePropertyFlag.IsMoat | TilePropertyFlag.River));
+            asm.test(__dword_ptr[rbx + rax * 4 + Logic], (int)(TilePropertyFlag.IsMoat | TilePropertyFlag.River));
             asm.jne(setLand);
             asm.jmp(clearLand);
 

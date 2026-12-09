@@ -14,7 +14,7 @@ namespace BugfixesAndQoL.PitchMoatLines
     internal sealed class PitchLineNetwork
     {
         private const int Version = 2;
-        private readonly AuthenticatedChoreChannel<PitchLineNetworkPacket> channel;
+        private readonly StableAuthenticatedChoreChannel<PitchLineNetworkPacket> channel;
         private readonly Func<bool> receiveEnabled;
         private NativePlacement native;
         private MissionContext mission;
@@ -23,7 +23,7 @@ namespace BugfixesAndQoL.PitchMoatLines
         internal PitchLineNetwork(ModApiClient api, Func<bool> receiveEnabled, ManualLogSource log)
         {
             this.receiveEnabled = receiveEnabled ?? throw new ArgumentNullException(nameof(receiveEnabled));
-            channel = api.Network.RegisterAuthenticatedChore<PitchLineNetworkPacket>("pitch-moat-line-batch-v2", Receive,
+            channel = api.Network.RegisterStableAuthenticatedChore<PitchLineNetworkPacket>("pitch-moat-line-batch", Version, Receive,
                 new AuthenticatedChoreChannelOptions<PitchLineNetworkPacket>
                 {
                     MaximumPayloadBytes = 512,

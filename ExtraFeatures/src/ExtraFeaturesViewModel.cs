@@ -120,6 +120,7 @@ namespace ExtraFeatures
         private bool enableFearFactorNeutralization;
         private bool allowElevatedMoatAI = true;
         private bool allowElevatedMoatHuman;
+        private bool synchronizeElevatedMoatsInMultiplayer = true;
         private bool healCivilianTargets;
         private bool healSiegeTargets;
         private bool enableKnightDismount = true;
@@ -174,6 +175,10 @@ namespace ExtraFeatures
         public string EnableFearFactorNeutralizationHelpText => SerpLocalization.Get(SerpLocalization.EnableFearFactorNeutralizationHelp);
         public string AllowElevatedMoatText => SerpLocalization.Get("SomeSettings.AllowElevatedMoat");
         public string AllowElevatedMoatHelpText => SerpLocalization.Get("SomeSettings.AllowElevatedMoatHelp");
+        public string SynchronizeElevatedMoatsInMultiplayerText =>
+            SerpLocalization.Get("ExtraFeatures.SynchronizeElevatedMoatsInMultiplayer");
+        public string SynchronizeElevatedMoatsInMultiplayerHelpText =>
+            SerpLocalization.Get("ExtraFeatures.SynchronizeElevatedMoatsInMultiplayerHelp");
         public string HealerTargetsText => SerpLocalization.Get("ExtraFeatures.HealerTargets");
         public string HealerTargetsCivilianText => SerpLocalization.Get("ExtraFeatures.HealerTargetsCivilian");
         public string HealerTargetsSiegeText => SerpLocalization.Get("ExtraFeatures.HealerTargetsSiege");
@@ -336,6 +341,13 @@ namespace ExtraFeatures
         [SyncHostOnly] public bool EnableFearFactorNeutralization { get => enableFearFactorNeutralization; set => SetSetting(ref enableFearFactorNeutralization, value, nameof(EnableFearFactorNeutralization)); }
         [SyncHostOnly] public bool AllowElevatedMoatAI { get => allowElevatedMoatAI; set => SetSetting(ref allowElevatedMoatAI, value, nameof(AllowElevatedMoatAI)); }
         [SyncHostOnly] public bool AllowElevatedMoatHuman { get => allowElevatedMoatHuman; set => SetSetting(ref allowElevatedMoatHuman, value, nameof(AllowElevatedMoatHuman)); }
+
+        [SyncHostOnly, MissionIndependent]
+        public bool SynchronizeElevatedMoatsInMultiplayer
+        {
+            get => synchronizeElevatedMoatsInMultiplayer;
+            set => SetSetting(ref synchronizeElevatedMoatsInMultiplayer, value, nameof(SynchronizeElevatedMoatsInMultiplayer));
+        }
         [SyncHostOnly] public bool HealCivilianTargets { get => healCivilianTargets; set => SetSetting(ref healCivilianTargets, value, nameof(HealCivilianTargets)); }
         [SyncHostOnly] public bool HealSiegeTargets { get => healSiegeTargets; set => SetSetting(ref healSiegeTargets, value, nameof(HealSiegeTargets)); }
         [SyncHostOnly] public bool EnableMonksAlwaysRun { get => enableMonksAlwaysRun; set => SetSetting(ref enableMonksAlwaysRun, value, nameof(EnableMonksAlwaysRun)); }
@@ -463,6 +475,7 @@ namespace ExtraFeatures
                 EnableFearFactorNeutralization = false;
                 AllowElevatedMoatAI = true;
                 AllowElevatedMoatHuman = false;
+                SynchronizeElevatedMoatsInMultiplayer = true;
                 ResetKillRewardDefaults();
                 HealCivilianTargets = false;
                 HealSiegeTargets = false;

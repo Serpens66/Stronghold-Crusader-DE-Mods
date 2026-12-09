@@ -21,6 +21,8 @@ namespace BugfixesAndQoL.AreaDemolition
         internal const int ActorRva = 0x88E3D70, DemolitionContextRva = 0x60AD528;
         internal const int ViewDirectionRva = 0x60AD41C;
         internal const int WallRefundBranchRva = 0x13880;
+        private const int MiscDisplayOffset = 0xF05F40;
+        private const ushort PendingRemoval = 0x0400;
         internal static readonly int[] QueryOffsets = { 0x204E6FC, 0x204E704, 0x204E720, 0x204E76C, 0x204E770, 0x204E774, 0x204E7F8, 0x204E694 };
         private static readonly object HashGate = new object();
         private static string fileHash;
@@ -66,12 +68,13 @@ namespace BugfixesAndQoL.AreaDemolition
         internal int ViewDirection => *(int*)(ModulePointer+ViewDirectionRva);
         internal bool Flattened => *(int*)(TilePointer+0x204E694)!=0;
 
-        internal bool Allows(DemolitionTarget target, int actor)
+        internal bool Allows(DemolitionTarget target, int actor, bool synchronized = false)
         {
             var request=new RequestState(target.X,target.Y,target.TileId,target.Kind==TargetKind.Building?target.Slot:0,
                 target.Kind==TargetKind.Wall?target.TileId:0,target.TileId,target.X,target.Y,
                 target.Kind==TargetKind.DugMoat?(uint)TilePropertyFlag.IsMoat:0,target.Kind==TargetKind.Pitch?target.Slot:0,false);
-            if (!QueryRequested(request,actor,out int selected,out bool wall,out bool moat,out _,out _)) return false;
+            bool ignorePending=synchronized && (target.Kind==TargetKind.Wall || target.Kind==TargetKind.DugMoat);
+            if (!QueryRequested(request,actor,out int selected,out bool wall,out bool moat,out _,out _,ignorePending)) return false;
             switch (target.Kind)
             {
                 case TargetKind.Building:return selected==target.Slot && !wall && !moat;
@@ -83,7 +86,8 @@ namespace BugfixesAndQoL.AreaDemolition
         }
 
         // Pure selectors reproduce the input contract, never the side-effecting 459D0 cursor builder.
-        internal bool QueryRequested(RequestState request,int actor,out int selected,out bool wall,out bool moat,out int wallTile,out int moatTile)
+        internal bool QueryRequested(RequestState request,int actor,out int selected,out bool wall,out bool moat,out int wallTile,out int moatTile,
+            bool ignorePending=false)
         {
             byte* cursor=ModulePointer+CursorRva, neighbours=ModulePointer+NeighboursRva, tiles=TilePointer;
             byte* savedCursor=stackalloc byte[0x80];byte* savedNeighbours=stackalloc byte[32];int* savedValues=stackalloc int[QueryOffsets.Length];
@@ -91,6 +95,8 @@ namespace BugfixesAndQoL.AreaDemolition
             for (int i=0;i<32;i++) savedNeighbours[i]=neighbours[i];
             for (int i=0;i<QueryOffsets.Length;i++) savedValues[i]=*(int*)(tiles+QueryOffsets[i]);
             int oldActor=*(int*)(ModulePointer+ActorRva);
+            ushort* display=ignorePending ? (ushort*)(tiles+MiscDisplayOffset)+request.Tile : null;
+            ushort pending=display==null ? (ushort)0 : (ushort)(*display&PendingRemoval);
             try
             {
                 WriteRequestCursor(cursor,request,0);
@@ -98,6 +104,9 @@ namespace BugfixesAndQoL.AreaDemolition
                 *(int*)(tiles+0x204E76C)=0; *(int*)(tiles+0x204E770)=0;
                 *(int*)(tiles+0x204E720)=0; *(int*)(tiles+0x204E704)=0; *(int*)(tiles+0x204E7F8)=0;
                 *(int*)(ModulePointer+ActorRva)=actor;
+                // Vanilla sets this bit locally before it queues Chore 41. The synchronized
+                // command order decides which removal runs first on both peers.
+                if (display!=null) *display=(ushort)(*display&~PendingRemoval);
                 Query(Tiles,actor,(uint)request.X,(uint)request.Y);
                 selected=*(int*)(tiles+0x204E720);wall=*(int*)(tiles+0x204E76C)!=0;moat=*(int*)(tiles+0x204E770)!=0;
                 wallTile=*(int*)(cursor+0x5C);moatTile=*(int*)(tiles+0x204E774);
@@ -105,6 +114,7 @@ namespace BugfixesAndQoL.AreaDemolition
             }
             finally
             {
+                if (display!=null) *display=(ushort)((*display&~PendingRemoval)|pending);
                 for (int i=0;i<0x80;i++) cursor[i]=savedCursor[i];
                 for (int i=0;i<32;i++) neighbours[i]=savedNeighbours[i];
                 for (int i=0;i<QueryOffsets.Length;i++) *(int*)(tiles+QueryOffsets[i])=savedValues[i];
@@ -142,7 +152,8 @@ namespace BugfixesAndQoL.AreaDemolition
             var task = (MoatWorkTask*)(TilePointer + 0x1F3EE30) + taskIndex;
             task->r_Progress = 0;
             Moat(Tiles,taskIndex);
-            ((ushort*)(TilePointer+0xF05F40))[tile] &= 0xFBFF;
+            var display=(ushort*)(TilePointer+MiscDisplayOffset);
+            display[tile]=(ushort)(display[tile]&~PendingRemoval);
         }
 
         internal NativeBindings(CrusaderLibraryLoadContext context, ManualLogSource log)

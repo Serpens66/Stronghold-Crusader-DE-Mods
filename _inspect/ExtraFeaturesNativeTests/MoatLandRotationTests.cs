@@ -1,15 +1,15 @@
 using System;
+using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
-using BugfixesAndQoL.MoatTerrain;
-using BugfixesAndQoL.Multiplayer;
+using ExtraFeatures;
 using Iced.Intel;
 using RedBird.X64.Hooks;
 using SHCDESE.Interop;
 using SHCDESE.Interop.Enums;
 using static Iced.Intel.AssemblerRegisters;
 
-internal static unsafe partial class Program
+internal static unsafe class MoatLandRotationTests
 {
     private const int RotationTestRow = 368;
     private const int RotatedNeighbourIndex = 0x204E66C;
@@ -17,6 +17,46 @@ internal static unsafe partial class Program
     private static byte* RotationHeight => (byte*)manager + MoatLandRotationNative.Height;
     private static byte* RotationDirty => (byte*)manager + MoatLandRotationNative.Changed;
     private const uint Land = (uint)TilePropertyFlag.IsLand, Moat = (uint)TilePropertyFlag.IsMoat;
+
+    private const int Tile = 117;
+    private const int ManagerSize = 0x2050000;
+    private const int StructureGrid = 0xB0BCA0;
+    private static readonly AssemblerRegisterXMM[] Xmm = {
+        xmm0, xmm1, xmm2, xmm3, xmm4, xmm5, xmm6, xmm7, xmm8, xmm9, xmm10, xmm11, xmm12, xmm13, xmm14, xmm15 };
+
+    private static IntPtr manager, state, output, code;
+    private static ulong M => unchecked((ulong)manager.ToInt64());
+    private static ulong S => unchecked((ulong)state.ToInt64());
+    private static ulong O => unchecked((ulong)output.ToInt64());
+    private static ulong C => unchecked((ulong)code.ToInt64());
+    private static uint* Logic => (uint*)((byte*)manager + MoatLandRotationNative.Logic);
+    private static byte* Soil => (byte*)manager + MoatLandRotationNative.Soil;
+    private static Action<bool, string> Check;
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate void RunCode();
+    [DllImport("kernel32.dll")] private static extern IntPtr VirtualAlloc(IntPtr address, UIntPtr size, uint type, uint protect);
+    [DllImport("kernel32.dll")] private static extern bool VirtualFree(IntPtr address, UIntPtr size, uint type);
+
+    internal static void Run(byte[] image, Action<bool, string> check)
+    {
+        MoatLandRotationNative.Validate(image);
+        Check = check;
+        try
+        {
+            manager = Marshal.AllocHGlobal(ManagerSize);
+            state = Marshal.AllocHGlobal(sizeof(int));
+            output = Marshal.AllocHGlobal(1024);
+            code = VirtualAlloc(IntPtr.Zero, (UIntPtr)16384, 0x3000, 0x40);
+            if (code == IntPtr.Zero) throw new InvalidOperationException("Moat fixture executable allocation failed.");
+            new Span<byte>((void*)manager, ManagerSize).Clear();
+            RunMoatLandRotationRegression();
+        }
+        finally
+        {
+            if (code != IntPtr.Zero) VirtualFree(code, UIntPtr.Zero, 0x8000);
+            foreach (IntPtr allocation in new[] { manager, state, output })
+                if (allocation != IntPtr.Zero) Marshal.FreeHGlobal(allocation);
+        }
+    }
 
     private static void RunMoatLandRotationRegression()
     {
@@ -114,7 +154,7 @@ internal static unsafe partial class Program
                 PrepareRotationTile(72, 0x40, 1, protectedFlags | Land);
                 RotationHeight[Tile + RotationTestDeltas[0]] = 0;
                 Logic[Tile + RotationTestDeltas[0]] = 0;
-                ushort* structure = (ushort*)((byte*)manager + NativeDefinition.Structure);
+                ushort* structure = (ushort*)((byte*)manager + StructureGrid);
                 structure[Tile] = 71;
                 baseline();
                 Check(Logic[Tile] == protectedFlags && structure[Tile] == 71 && RotationHeight[Tile] == 72 &&
@@ -148,7 +188,25 @@ internal static unsafe partial class Program
     private static Func<ulong[]> PrepareRotationInput()
     {
         var setup = new Assembler(64);
-        Setup(setup, TerrainSiteKind.Excavated, 2, Tile, false);
+        setup.push(rbx); setup.push(rbp); setup.push(rsi); setup.push(rdi);
+        setup.push(r12); setup.push(r13); setup.push(r14); setup.push(r15);
+        setup.sub(rsp, 0x100);
+        for (int i = 6; i < Xmm.Length; i++)
+            setup.movdqu(__xmmword_ptr[rsp + 0x60 + (i - 6) * 16], Xmm[i]);
+        for (int i = 0; i < Xmm.Length; i++)
+        {
+            setup.mov(rax, 0xABCDEF0102030405UL + (ulong)i);
+            setup.movq(Xmm[i], rax);
+        }
+        setup.mov(rax, 0x12345678ABCDEF01UL);
+        setup.mov(rcx, M); setup.mov(rdx, 1UL);
+        setup.mov(rbx, M); setup.mov(rbp, (ulong)Tile); setup.mov(rsi, M + 16); setup.mov(rdi, (ulong)Tile);
+        setup.mov(r8, O); setup.mov(r9d, Tile); setup.mov(r10, 0xFEED987654321012UL); setup.mov(r11, M + 32);
+        setup.mov(r13d, unchecked((int)TilePropertyFlag.IsMoat));
+        setup.mov(r14, M + MoatLandRotationNative.Logic + (ulong)Tile * 4);
+        setup.mov(r15d, 2);
+        setup.push(0x246); setup.popfq();
+        Snapshot(setup, 0);
         setup.mov(r12d, Tile);
         setup.mov(__dword_ptr[rsp + 0x20], RotationTestRow);
         setup.mov(__dword_ptr[rsp + 0x34], 1234);
@@ -164,5 +222,36 @@ internal static unsafe partial class Program
                 .Concat(Enumerable.Range(0, 32).Select(index => unchecked((ulong)Marshal.ReadInt64(output, 512 + index * 8))))
                 .ToArray();
         };
+    }
+
+    private static void Snapshot(Assembler a, int offset)
+    {
+        // R8 is an untouched output pointer in operation-only fixtures. Full displaced Vanilla
+        // may change it, so those fixtures reload it without changing flags before the Post snapshot.
+        a.mov(__qword_ptr[r8 + offset], rax); a.mov(__qword_ptr[r8 + offset + 8], rbx);
+        a.mov(__qword_ptr[r8 + offset + 16], rcx); a.mov(__qword_ptr[r8 + offset + 24], rdx);
+        a.mov(__qword_ptr[r8 + offset + 32], rsi); a.mov(__qword_ptr[r8 + offset + 40], rdi);
+        a.mov(__qword_ptr[r8 + offset + 48], rbp); a.mov(__qword_ptr[r8 + offset + 56], rsp);
+        a.mov(__qword_ptr[r8 + offset + 64], r9); a.mov(__qword_ptr[r8 + offset + 72], r10);
+        a.mov(__qword_ptr[r8 + offset + 80], r11); a.mov(__qword_ptr[r8 + offset + 88], r12);
+        a.mov(__qword_ptr[r8 + offset + 96], r13); a.mov(__qword_ptr[r8 + offset + 104], r14);
+        a.mov(__qword_ptr[r8 + offset + 112], r15); a.pushfq(); a.pop(__qword_ptr[r8 + offset + 120]);
+    }
+
+    private static void Return(Assembler a)
+    {
+        for (int i = 6; i < 16; i++) a.movdqu(Xmm[i], __xmmword_ptr[rsp + 0x60 + (i - 6) * 16]);
+        a.add(rsp, 0x100);
+        a.pop(r15); a.pop(r14); a.pop(r13); a.pop(r12); a.pop(rdi); a.pop(rsi); a.pop(rbp); a.pop(rbx); a.ret();
+    }
+    private static void SnapshotSimd(Assembler a, int offset)
+    { for (int i = 0; i < 16; i++) a.movdqu(__xmmword_ptr[r8 + offset + i * 16], Xmm[i]); }
+    private static void Write(Assembler a, ulong address)
+    {
+        using (var bytes = new MemoryStream())
+        {
+            a.Assemble(new StreamCodeWriter(bytes), address);
+            byte[] payload = bytes.ToArray(); Marshal.Copy(payload, 0, new IntPtr(unchecked((long)address)), payload.Length);
+        }
     }
 }

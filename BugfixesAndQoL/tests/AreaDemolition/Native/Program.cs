@@ -15,11 +15,63 @@ internal static unsafe class Program
     {
         try
         {
-            ScratchRestoration(); PatternBoundaries(); ClassificationAndRefunds(); WallIdentityNormalization(); RegisteredFootprints(); DecorationContracts(); ComponentCommitContracts(); RequestHitContracts(); PreviewIndexAndBudget(); PreparationMonitorContracts(); PreviewGeometryBenchmark();
+            ScratchRestoration(); PendingRemovalPermissions(); PatternBoundaries(); ClassificationAndRefunds(); WallIdentityNormalization(); RegisteredFootprints(); DecorationContracts(); ComponentCommitContracts(); RequestHitContracts(); PreviewIndexAndBudget(); PreparationMonitorContracts(); PreviewGeometryBenchmark();
             Console.WriteLine("PASS: native demolition " + checks + " checks (private-memory scratch, native layout, resolver boundaries, registered footprints, decoration ownership/identity/closure, fear families, refund policy).");
             return 0;
         }
         catch (Exception error) { Console.Error.WriteLine(error); return 1; }
+    }
+
+    private static void PendingRemovalPermissions()
+    {
+        IntPtr allocation=Marshal.AllocHGlobal(NativeBindings.ActorRva+4096);
+        try
+        {
+            const int tile=233217;
+            ushort* display=(ushort*)((byte*)allocation+NativeBindings.TileManagerRva+0xF05F40);
+            display[tile-1]=0x2C10;
+            bool occupied=false,throwFromQuery=false,writeOtherBit=false;
+            TargetKind kind=TargetKind.Wall;
+            var binding=new NativeBindings(allocation,new object(),(manager,actor,x,y)=>
+            {
+                byte* tiles=(byte*)manager;
+                bool terrain=kind==TargetKind.Wall || kind==TargetKind.DugMoat;
+                *(int*)(tiles+0x204E6FC)=occupied || (terrain && (display[tile]&0x400)!=0) ? 1 : 0;
+                *(int*)(tiles+0x204E76C)=kind==TargetKind.Wall ? 1 : 0;
+                *(int*)(tiles+0x204E770)=kind==TargetKind.DugMoat ? 1 : 0;
+                *(int*)(tiles+0x204E720)=kind==TargetKind.Building ? 17 : -17;
+                Check(display[tile-1]==0x2C10,"unrelated tile pending marker preserved");
+                if (!terrain) Check(display[tile]==0x2C10,"building and pitch query need no terrain normalization");
+                if (writeOtherBit) display[tile]|=1;
+                if (throwFromQuery) throw new InvalidOperationException("injected query failure");
+            });
+            var target=new DemolitionTarget {TileId=tile,X=433,Y=504,Owner=2,Slot=17};
+            foreach(var terrain in new[]{TargetKind.Wall,TargetKind.DugMoat})
+            {
+                kind=target.Kind=terrain;
+                display[tile]=0x2810;
+                Check(binding.Allows(target,2,synchronized:true),"peer without local pending marker accepts operation");
+                display[tile]=0x2C10;
+                Check(!binding.Allows(target,2),"local permission still rejects a pending removal");
+                Check(binding.Allows(target,2,synchronized:true),"peer with local pending marker accepts the same synchronized operation");
+                Check(display[tile]==0x2C10,"synchronized permission restores pending marker");
+                occupied=true;
+                Check(!binding.Allows(target,2,synchronized:true),"independent permission rejection is preserved");
+                occupied=false;
+            }
+            foreach(var nonTerrain in new[]{TargetKind.Building,TargetKind.Pitch})
+            {
+                kind=target.Kind=nonTerrain;
+                Check(binding.Allows(target,2,synchronized:true),"other typed permission remains native");
+            }
+            kind=target.Kind=TargetKind.Wall;
+            throwFromQuery=writeOtherBit=true;
+            bool threw=false;
+            try { binding.Allows(target,2,synchronized:true); }
+            catch(InvalidOperationException) { threw=true; }
+            Check(threw && display[tile]==0x2C11,"failure restores the pending marker and preserves unrelated display bits");
+        }
+        finally { Marshal.FreeHGlobal(allocation); }
     }
 
     private static void ScratchRestoration()

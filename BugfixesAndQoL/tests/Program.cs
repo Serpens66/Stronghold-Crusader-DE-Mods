@@ -36,6 +36,12 @@ namespace BugfixesAndQoL
 
         private static int Main(string[] args)
         {
+            if (args.Length == 1 && args[0] == "--mp-autosave-deferral")
+            {
+                MultiplayerAutosavePauseTests.Run(Check);
+                Console.WriteLine("Multiplayer autosave deferral checks: failures=" + failures);
+                return failures == 0 ? 0 : 1;
+            }
             if (args.Length == 1 && args[0] == "--keep-flag")
             {
                 TestKeepFlagRotationIntegration();
@@ -165,6 +171,7 @@ namespace BugfixesAndQoL
             TestPermanentManagedRuntimeHooks();
             TestWaterboyTargetReservationIntegration();
             TestNativeInstructionReplayEmitters();
+            MultiplayerAutosavePauseTests.Run(Check);
             TestPlacementCancelMoveSuppressionPolicy();
             TestPlacementCancelMoveSuppressionIntegration();
             TestSpriteAnimationGroup26Contract();
@@ -594,9 +601,10 @@ namespace BugfixesAndQoL
                     gameSpeed.Contains("OnScreenText.Instance?.addOSTEntry"),
                 "game-speed direct and Chore transports retain distinct thread contracts");
             Check(surrender.Contains("new SurrenderRequestPacket") &&
-                    surrender.Contains("ProcessRequest(request, new CSteamID(senderSteamId))") &&
-                    surrender.Contains("sessionSnapshot") &&
-                    surrender.Contains("UnityMainThreadDispatch.TryEnqueue(() =>"),
+                    surrender.Contains("RegisterStableMessage<SurrenderRequestPacket>") &&
+                    surrender.Contains("SessionGeneration = Interlocked.Read(ref presentationGeneration)") &&
+                    surrender.Contains("request.SessionGeneration == Interlocked.Read(ref presentationGeneration)") &&
+                    surrender.Contains("ProcessRequest(request, new CSteamID(message.SenderSteamId))"),
                 "surrender requests are deferred with copied payload and session validation");
             Check(trail.Contains("TryRunInlineOrEnqueue") &&
                     trail.Contains("new TrailCustomizationPacket") &&
@@ -1059,6 +1067,7 @@ namespace BugfixesAndQoL
                     hook.Contains("RequireInstanceField(nameof(MainViewModel.FrontEndMenu), typeof(FrontendMenus))") &&
                     hook.Contains("RequireStaticField(typeof(MainControls), nameof(MainControls.instance), typeof(MainControls))") &&
                     plugin.Contains("private static StartupUiReadinessGuardHook startupUiReadinessGuardHook;") &&
+                    plugin.Contains("startupUiReadinessGuard.Value && startupUiReadinessGuardHook == null") &&
                     plugin.Contains("new StartupUiReadinessGuardHook(Logger)") &&
                     project.Contains("src\\CameraDisplay\\StartupUiReadinessGuardHook.cs") &&
                     project.Contains("src\\CameraDisplay\\StartupUiReadinessGuardIlContract.cs") &&

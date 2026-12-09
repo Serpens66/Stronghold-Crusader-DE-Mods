@@ -336,7 +336,7 @@ namespace BugfixesAndQoL
             if (!HostEnhancementsEnabled)
                 TrimSelection(aivInfo, mpMode ? 1 : 8, "Vanilla dialog limit");
             dialogFailed = false;
-            if (settings.EnableMod)
+            if (settings.EnableMod && settings.EnableAiSelectionRepair)
             {
                 var frontend = MainViewModel.Instance.FRONTMultiplayer;
                 if (!AiSelectionSafety.TryPrepare(aivInfo, log, "open dialog",
@@ -1328,6 +1328,9 @@ namespace BugfixesAndQoL
             {
                 if (settings.EnableMod && AiSelectionRepair.IsCustom(info))
                 {
+                    // Custom Lords have no built-in AIC. The synthetic default can only
+                    // resolve through the optional package-selection repair.
+                    if (!settings.EnableAiSelectionRepair) return;
                     var candidate = AiSelectionRepair.Copy(info);
                     candidate.builtInLord = true;
                     candidate.lordConfig = null;

@@ -237,6 +237,7 @@ namespace ExtraFeatures
                     "Building repair HUD hidden: native damage eligibility table could not be validated.");
             nativeLibraryAvailable = true;
             elevatedMoatRuntime.InitializeNative(context, fixedLayoutHashValidated);
+            MoatLandRotationPatch.Install(context, fixedLayoutHashValidated, log);
             TryRunFeature("No Kill Reward native hooks", () => noKillRewardHook.Install(context));
             TryRunFeature("mature tree harvesting hooks", () =>
                 matureTreeHarvestRuntime = MatureTreeHarvestRuntime.Install(context, fixedLayoutHashValidated, log));
