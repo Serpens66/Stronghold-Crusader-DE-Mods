@@ -66,3 +66,11 @@ Momentaufnahme der vorhandenen lokalen Ausgaben; keine Behauptung, dass dies ber
 | Historische Gebäudezugangs-DLL, `.work/a/fixes-entrance/001/package/BugfixesAndQoL.dll` | `bd5ffa33d9c404a4ee6647eff5481b6e2f3717e2c7a5a8a01b6fed074705e747` |
 
 Der aktuelle BQoL-Quellstand verlangt APIShared mindestens0.87.4. Für das zugeteilte Testfenster das vollständige zusammengehörige SDK-Paket wählen; keine einzelne Laufzeit-DLL aus einem anderen Build ergänzen. Das vorhandene aktuelle UiAcceptance-Artefakt enthält noch keinen gesonderten neuen Einstellungsfall. Vorhandene Dateien, Testlayouts und Nutzerinstallation wurden nicht umgeschaltet.
+
+## Zugewiesenes Testfenster am 09.12.2026: vor Ausführung blockiert
+
+Der Koordinator teilte nach bestätigtem Architektur-Restore ein exklusives Zwei-PC-Fenster zu. Vorbereitend wurden frischer Client-Wächter, Steamzustand `Stopped`, kein lokaler Spielprozess, keine offenen Layout-Rollbacks sowie unveränderte BQoL-/SDK-Hashes geprüft. Die Saveinventur ergab109Hostdateien mit etwa418MiB und16Clientdateien mit etwa60MiB; eine echte Sicherung vor Spielstart war vorgesehen.
+
+Die automatische Berechtigungsprüfung lehnte den vollständigen Aufruf vor dessen Ausführung ab. Auch nach Lesen der späteren direkten Nutzerfreigabe zur Koordination akzeptierte sie diese nicht als ausdrückliche Aufhebung der früheren Einschränkung auf SP und Offline-MP. Es wurde kein Test gestartet, kein Controller angelegt und keine Save-/Plugin-Sicherung oder Installation vorgenommen. Dies ist kein Client-Infrastrukturfehler und kein fehlgeschlagener Rettungstest.
+
+Das Fenster ist zurückgegeben. Für die spätere Durchführung ist eine direkte Nutzerfreigabe des konkreten Live-Paarlaufs mit temporärem Paketwechsel und Save-/Autosave-Sicherung erforderlich, anschließend eine neue Slotzuteilung. Die vorbereiteten Szenarien und Artefakte bleiben erhalten. Keine Umgehung durch einen anderen Runner oder indirekten Start.
