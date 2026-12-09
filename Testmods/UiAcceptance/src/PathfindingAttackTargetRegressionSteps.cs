@@ -227,8 +227,10 @@ namespace UiAcceptance
                         if (args.Phase == EventHookPhase.Pre)
                         {
                             ObserveTransition();
+                            var source = ObserveAttackTarget(attacker.Id, attacker.Global);
                             healthBeforeContact = landed && !lost && RegressionRegion(target.Tile) == crest &&
-                                IsOnWall(attacker.Id) ? target.Health : 0;
+                                RegressionRegion(source.Tile) == crest &&
+                                IsStressWall(GameTileManagerAPI.Instance, source.Tile.X, source.Tile.Y, owner) ? target.Health : 0;
                         }
                         else if (args.Phase == EventHookPhase.Post)
                         {

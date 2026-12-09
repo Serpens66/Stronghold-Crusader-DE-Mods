@@ -172,6 +172,20 @@ Both the immediate command and this continuation pass the same case-4
 recipient adapters. The separate ranged consumers use live target identity,
 relationship, sight and actual range when evaluating their firing orders.
 
+On 2026-12-09, `pf-ladder-vanilla-6` reproduced this continuation in a
+Singleplayer skirmish with the Script Extender and APIShared test dependencies.
+During the climb from component 2, the first AttackUnit stored the defender's
+slot/global ID in the attacking tribe and returned 1. The Maceman already on
+the wall received the exact unit attack after that defender landed alive in
+component 4. The first automatic reissue returned 1 on the landing tick. Four
+native reissues completed before the wall Maceman damaged the same defender
+from 15,000 to 14,925 HP. The control without an attack also reached the crest
+with its original identity and full health. The fixture suspended the opposing
+player's strategic AIC dispatcher to prevent the AI from withdrawing the
+ladderman or defender during the measurement. The matching
+`pf-ladder-pathfinding-6` run with active Pathfinding recorded the same
+landing tick, four accepted native reissues and the same 75 HP melee hit.
+
 `11F0E5` increments the current candidate pointer by 12 in the stock
 score-1 and movement-only continuation. The optional Fixes Zerg focus
 hook at this instruction can omit that increment, including for a
