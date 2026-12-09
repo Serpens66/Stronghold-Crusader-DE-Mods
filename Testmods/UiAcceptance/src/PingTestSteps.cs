@@ -249,7 +249,6 @@ namespace UiAcceptance
 
         private static IEnumerable<Wait> WaitClear(Step step)
         {
-            RequirePair();
             object runtime = Runtime();
             yield return new Until("previous pings expire", () => Markers(runtime).Count == 0);
         }

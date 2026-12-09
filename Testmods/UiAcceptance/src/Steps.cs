@@ -46,6 +46,8 @@ namespace UiAcceptance
             ObserveSteps.Register();
             AutoSendConfigurationSteps.Register();
             PingTestSteps.Register();
+            PingTargetInputSteps.Register();
+            PingMinimapTransformSteps.Register();
             PingHornSteps.Register();
             SkinVisualSteps.Register();
             LordVariantSteps.Register();
