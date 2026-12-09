@@ -152,35 +152,36 @@ namespace UiAcceptance
             Runner.Require(expected == "raid-tunneler" || expected == "fallback" || expected == "outside-raid",
                 "unknown raid outcome");
             eChimps type = expected == "fallback" ? eChimps.CHIMP_TYPE_ARAB_SWORDSMAN : eChimps.CHIMP_TYPE_TUNNELER;
-            yield return new Until("an AI recruit in the expected raid or non-raid role", () => CheckRaidRecruit(ai, expected, type));
+            yield return new Until("an AI recruit with the expected raid group membership", () => CheckRaidRecruit(ai, expected, type));
         }
 
         private static unsafe bool CheckRaidRecruit(int ai, string expected, eChimps type)
         {
-        const int melee = (int)AITribeStorageRole16.HarassmentCombat4;
             lock (Gate())
             {
                 var units = GameUnitManagerAPI.Instance.GetUnitArray();
                 GameUnit* evidence = null;
+                AITribeStorageRole16? evidenceSlot = null;
+                uint evidenceGroupGlobal = 0;
                 for (int i = 0; i < units.Length; i++)
                 {
                     var unit = units.GetValuePointer(i);
                     if (!UnitAccess.IsReallyAlive(unit) || unit->r_ControllableForPlayerId != ai || unit->r_UnitChimp != type) continue;
+                    var slot = ObserveSteps.FindRaidSlot(ai, unit->r_TribeId, out uint groupGlobal);
                     if (expected == "outside-raid")
-                        Runner.Require(unit->r_AITribeRole != melee, "a tunnel recruit received the additional raid role");
-                    else if (unit->r_TribeId == 0 || (expected == "raid-tunneler" && unit->r_AITribeRole != melee) ||
-                        (expected == "fallback" && (unit->r_AITribeRole < (int)AITribeStorageRole16.HarassmentCombat0 ||
-                            unit->r_AITribeRole > (int)AITribeStorageRole16.HarassmentCombat5)))
+                        Runner.Require(!slot.HasValue, "a tunnel recruit joined a raid group");
+                    else if (!slot.HasValue || (expected == "raid-tunneler" && slot != AITribeStorageRole16.HarassmentCombat4))
                         continue;
+
                     evidence = unit;
+                    evidenceSlot = slot;
+                    evidenceGroupGlobal = groupGlobal;
                     if (expected != "outside-raid") break;
                 }
                 if (evidence == null) return false;
-                int group = evidence->r_TribeId;
-                uint groupGlobal = group != 0 && GameTribeManagerAPI.Instance.TryGetTribeById(group, out GameTribe* tribe)
-                    ? tribe->r_GlobalId : 0;
                 AcceptLog.Info($"RAID_RECRUIT ai={ai} expected={expected} global={evidence->r_GlobalId} " +
-                    $"role={evidence->r_AITribeRole} group={group}/{groupGlobal}");
+                    $"role={evidence->r_AITribeRole} slot={ObserveSteps.FormatRaidSlot(evidenceSlot)} " +
+                    $"group={evidence->r_TribeId}/{evidenceGroupGlobal}");
                 return true;
             }
         }

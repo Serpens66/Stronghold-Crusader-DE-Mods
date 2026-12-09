@@ -227,12 +227,12 @@ namespace UiAcceptance
                      unit->r_UnitChimp != eChimps.CHIMP_TYPE_ARAB_SWORDSMAN)) continue;
 
                 int group = unit->r_TribeId;
-                uint groupGlobal = group != 0 && GameTribeManagerAPI.Instance.TryGetTribeById(group, out GameTribe* tribe)
-                    ? tribe->r_GlobalId : 0;
+                var raidSlot = FindRaidSlot(owner, group, out uint groupGlobal);
                 text.Append(" raidUnit={").Append(unit->r_UnitChimp)
                     .Append(",id=").Append(unit->r_GlobalId)
                     .Append(",group=").Append(group).Append('/').Append(groupGlobal)
                     .Append(",role=").Append(unit->r_AITribeRole)
+                    .Append(",slot=").Append(FormatRaidSlot(raidSlot))
                     .Append(",at=").Append(unit->r_CurrentTilePositionX).Append(':').Append(unit->r_CurrentTilePositionY)
                     .Append(",state=").Append(unit->r_AIState)
                     .Append(",target=");
@@ -254,11 +254,37 @@ namespace UiAcceptance
             for (int index = 0; index < buildings.Length; index++)
             {
                 GameBuilding* building = buildings.GetValuePointer(index);
-                if (building->r_AliveState != AliveState.None && building->r_PlayerIdOwner == owner &&
-                    building->r_BuildingType == eStructs.STRUCT_TUNNEL_ENTERANCE) entrances++;
+                if (building->r_PlayerIdOwner != owner || building->r_AliveState == AliveState.None) continue;
+                if (building->r_BuildingType == eStructs.STRUCT_TUNNEL_ENTERANCE) entrances++;
+                if (building->r_AliveState == AliveState.IsAlive && building->r_BuildingType == eStructs.STRUCT_OUTPOST_ARAB)
+                    text.Append(" raidOutpostBuilding=").Append(index + 1).Append('/').Append(building->r_GlobalId);
             }
 
             text.Append(" raidTunnelEntrances=").Append(entrances);
+        }
+
+        // The per-unit combat role and per-player tribe storage slot are separate fields.
+        internal static AITribeStorageRole16? FindRaidSlot(int owner, int group, out uint groupGlobal)
+        {
+            groupGlobal = 0;
+            var tribes = GameTribeManagerAPI.Instance;
+            if (group == 0 || !tribes.TryGetTribeById(group, out GameTribe* tribe) || tribe == null ||
+                tribe->r_AliveState != AliveState.IsAlive || tribe->r_PlayerIdOwner != owner)
+                return null;
+
+            groupGlobal = tribe->r_GlobalId;
+            for (var slot = AITribeStorageRole16.HarassmentCombat0; slot <= AITribeStorageRole16.HarassmentCombat5; slot++)
+            {
+                if (tribes.TryGetAITribeStorageRole(owner, slot, out ushort storedId, out uint storedGlobal) &&
+                    storedId == group && storedGlobal == groupGlobal)
+                    return slot;
+            }
+            return null;
+        }
+
+        internal static string FormatRaidSlot(AITribeStorageRole16? slot)
+        {
+            return slot.HasValue ? ((int)slot.Value).ToString(CultureInfo.InvariantCulture) : "-";
         }
 
         // Same ownership and type contract as BugfixesAndQoL NativeQuarryPlacement.HasLinkedPile (without its
