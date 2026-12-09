@@ -143,7 +143,7 @@ namespace UiAcceptance
             private readonly string layout, target;
             internal int Hunter, Owner;
             internal uint HunterGlobal;
-            private int preyId, gateX, gateY, gateSize, attempts, paths, gatePaths;
+            private int preyId, gateX, gateY, gateSize, attempts, paths, gatePaths, nextTraceTick;
             private uint preyGlobal;
             private bool gateMovement, movedOnApproach, reachedInterior, plannedIntoInterior;
             private (int X, int Y) origin, planStart, interior, depthDirection;
@@ -251,7 +251,16 @@ namespace UiAcceptance
             internal bool Check(PathfindingHoverSteps.LadderBarrierFixture fixture, int ticks)
             {
                 Runner.Require(observationFailure == null, observationFailure);
-                Runner.Require(TryReadHunter(out _), "Hunter fixture disappeared");
+                Runner.Require(TryReadHunter(out GameUnit* hunter), "Hunter fixture disappeared");
+                if (ticks >= nextTraceTick)
+                {
+                    nextTraceTick = ticks + 200;
+                    AcceptLog.Info($"HUNT_GATE_PROGRESS layout={layout} target={target} ticks={ticks} " +
+                        $"hunter=({hunter->r_CurrentTilePositionX},{hunter->r_CurrentTilePositionY}) state={hunter->r_AIState} " +
+                        $"currentTarget={*(ushort*)((byte*)hunter + HunterTargetIdOffset)} path={hunter->r_CurrentPathPlanIndex}/{hunter->r_PathPlanLength} " +
+                        $"attempts={attempts} paths={paths} gatePaths={gatePaths} moved={movedOnApproach} throughGate={gateMovement} " +
+                        $"plannedIntoInterior={plannedIntoInterior} interior={reachedInterior}");
+                }
                 Runner.Require(OpenFixtureGate(fixture), "test gate physically closed during the observation");
                 bool forbid = layout == "blocked" || layout == "detour";
                 if (forbid)
