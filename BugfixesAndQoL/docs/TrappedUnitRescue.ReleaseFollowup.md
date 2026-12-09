@@ -1,0 +1,54 @@
+# Gezielter Releaseabschluss der Einheitenrettung
+
+Stand: 09.12.2026. Offline-Vorbereitung auf Modpack-Commit `a0b35617d` und APIShared-Commit `09da7cdf99dca76b9ab3e7f1eae42436f05f939d`. Kein Spielstart, keine Installation, keine Laufzeitänderung und keine neue Spielabnahme durch diese Vorbereitung.
+
+## Bereits übernommene Abnahme
+
+Die [Rettungsabnahme](TrappedUnitRescue.Acceptance.md#windows-mehrspielerabnahme-vom-07-dezember-2026) bleibt maßgeblich. Soldaten, bemannte Geschütze, zivile Entfernung, Grabenflucht, offene Aufträge nach Laden und echter Resync einschließlich Ankunftsschutz und leerem Hostarchiv werden nicht erneut als offene Gesamtmatrix geführt.
+
+Einige Belege stammen aus erfolgreichen Teilprüfungen später abgebrochener Serien. Nicht deren gesamte `result.json` als PASS ausgeben: Geschützprüfung `observe-siege` in Lauf108 ist auf beiden Seiten PASS; Lauf110 bestätigt offene Aufträge und Grabenflucht nach echtem Resync, scheitert später an anderen Schritten. Der separate Lauf116 besteht vollständig und bestätigt Ankunftsschutz und leeres Archiv. Die datierten Originalprotokolle bleiben unverändert.
+
+## Verbliebene Reiterprüfung
+
+Nach der MP-Abnahme ergänzte Commit `2ed7e11ce` die Bindung an `EnableFixesModCorrections` und für lokale Sitzungen an die ursprüngliche Fixes-Option. Die Bodenrettung bleibt vom separaten Korrekturschalter unabhängig.
+
+Vorhandener Ausgangspunkt sind `MP-mounted-keep-readiness-host.json` und `MP-mounted-keep-readiness-client.json` unter `Testmods/UiAcceptance/scenarios/`. Deren Lauf109 ist bestanden. Diese Szenarien entziehen bewusst jeweils eine Bereitschaftsmeldung. Sie ersetzen deshalb keinen AN/AUS-Test des neuen Schalters.
+
+Für das nächste zugeteilte Testfenster nur folgende Ergänzung vorbereiten:
+
+| Fall | Einstellungen vor neuer Partie | Erwartung |
+|---|---|---|
+| Reiter AN | BQoL-Hauptschalter, Rettung, Fixes-Korrekturen und Fixes-Reiteroption AN | Korrigierter veröffentlichter Versetzungszweig aktiv; ursprünglicher Ritter gelangt vom Keepdach zum tatsächlich gedrehten Lagerfeuerausgang. |
+| Korrekturen AUS | Nur `EnableFixesModCorrections` AUS | Reiterkorrektur inaktiv; Bodenrettung bleibt aktiv. Bei der geprüften kaputten Fixes-Familie bleibt der Ritter auf dem Dach. |
+| Wieder AN | Alle vier Optionen AN, erneut neue Partie im selben Prozess | Reiterkorrektur wieder aktiv; kein übernommener AUS-Zustand der vorherigen Mission. |
+| Ursprüngliche Option AUS | Fixes-Reiteroption vor eigenem Prozessstart AUS; übrige Optionen AN | Kein eigener Reitereingriff und kein Verfügbarkeitsfehler wegen der absichtlich deaktivierten Originalfunktion. |
+
+Die ersten drei Fälle prüfen beide MP-Peers mit unverändertem privatem Clientprofil und der wirksamen Hostregel. Den lokalen zusätzlichen Originaloptions-Guard im letzten Fall im Einzelspieler prüfen. Einstellungen nicht während einer Mission wechseln; die ursprüngliche Fixes-Option wird bereits beim Installieren ihrer Hooks ausgewertet.
+
+### Fehlende Testschnittstelle, keine Produktionsänderung erforderlich
+
+Die bestehende `MountedKeepTrial` koppelt die erwartete Dachwirkung an die künstlich entzogene Bereitschaft. `RequireMountedFixes()` verlangt außerdem ausdrücklich eine aktive Originaloption. Ein JSON mit einem ausgeschalteten Korrekturschalter würde daher eine falsche Erwartung verwenden; ein Original-AUS-Fall würde schon am Testaufbau scheitern.
+
+Im Testmod muss ein eigener Einstellungsfall die vorhandenen Dach-/Belegungsprüfungen mit getrennten Erwartungen für ausgehandelte Fähigkeit und tatsächliche Aktivierung verwenden. `VerifyMountedKeepDispatch(bool)` kann bei installierter Originalfunktion weiterverwendet werden. Für Original-AUS sind die deaktivierte BQoL-Anforderung, fehlender eigener Eingriff und ausbleibende Unavailable-Meldung zu prüfen, ohne die Existenz eines Fixes-Reiterhooks zu fordern. Registrierung und gemeinsame UiAcceptance-Quellen vorerst nicht ändern, solange deren Architektur parallel bearbeitet wird. Keine neue öffentliche APIShared-API nötig.
+
+Die vorhandene Geometrieprüfung liest die aktuelle Lagerfeuerrotation; keine anfängliche CastlePlanner-Rotation annehmen. Bei AN und AUS Global-ID, Gesundheit, Stamm, Quell-/Zielbelegung und tatsächlichen ausgewählten Zweig protokollieren. Kein Schreibzugriff auf Produktions-Privatfelder zum Herstellen der Aktivierung. Die breite Typen-/Keep-/Rotationsmatrix bleibt durch die ursprüngliche Abnahme abgedeckt.
+
+## Gebäudezugänge: vorhandene Nachweise übernehmen
+
+Die frühere Beobachtung eines uncommittierten Gebäudezugangsfixes ist überholt. Die Implementierung ist in `aa58e970f` integriert. Der gezielte Koop-Nachweis liegt in `.work/a/fixes-entrance/001/`: `trial.json`, `koop-test.log`, `compare-216650.json`, `compare-224000.json`, `restoration.json`. Lauf `.work/a/wall-repro/013/result.json` meldet auf Host und Client PASS und keinen Resync. Der Rohbericht hält die damals noch ausstehende Rücksicherung fest; die spätere separate `restoration.json` bestätigt Paket, Einstellungen, Saves und entfernte Automation auf beiden Seiten.
+
+Im gemeinsamen beobachteten Bereich bis Tick224034 stimmen vier Farm-,22 Arbeiter- und155 Ochsenereignisse überein, ohne einseitige Ereignisse. Die ausgewerteten Mitschnitte melden einen unvollständigen letzten Header; sie sind damit ein Nachweis dieses gemeinsamen vollständigen Präfixes, keine Behauptung vollständig geschlossener Capturedateien.
+
+Die Implementierung bindet an mindestens eine aktive Fixes-Option `EnableWorkersKeepPCLDependencyOriginFix` oder `EnableStuckOxGruntsFix` und die gemeinsame Hostregel `EnableFixesModCorrections`. Diese bestehende Abnahme nicht allein wegen ihrer inzwischen erfolgten Einbindung wiederholen. Falls die Architekturarbeit die Eintrittsschnittstelle oder ihre Aktivierung verändert, gezielt den betroffenen Aufruf und Schalter nachprüfen; unveränderte Rettungs-/Resyncfälle bleiben übernommen. Native Auditdetails stehen im bestehenden Abschnitt zu Gebäudezugängen in `../UpdateToNewDLL.md` und der Baseline `FIXES_COMPATIBILITY.md`.
+
+## Artefakte für das spätere Testfenster
+
+Momentaufnahme der vorhandenen lokalen Ausgaben; keine Behauptung, dass dies bereits das endgültige Releasepaket oder der historische Testsatz ist. Bei Quelländerungen regulär neu bauen und dann die tatsächlich eingesetzten Artefakte erfassen. APIShared und seine gemeinsam bearbeiteten Quellen wurden hier weder gebaut noch verändert.
+
+| Artefakt | SHA-256 |
+|---|---|
+| Aktuelle BQoL-DLL, `BugfixesAndQoL/BepInEx/plugins/BugfixesAndQoL_Serp/BugfixesAndQoL.dll` | `fb310d0646eade56aa7ff06ed80e393eb7c5f00088bd263bf1982e8497407dac` |
+| UiAcceptance-DLL, `Testmods/UiAcceptance/BepInEx/plugins/UiAcceptance_Serp/UiAcceptance.dll` | `970133336b6bbbd35b1477f618b47bd57428d17bcf26aa7aeccfb29df9200527` |
+| Historische Gebäudezugangs-DLL, `.work/a/fixes-entrance/001/package/BugfixesAndQoL.dll` | `bd5ffa33d9c404a4ee6647eff5481b6e2f3717e2c7a5a8a01b6fed074705e747` |
+
+Der aktuelle BQoL-Quellstand verlangt APIShared mindestens0.87.4. Für das zugeteilte Testfenster das vollständige zusammengehörige SDK-Paket wählen; keine einzelne Laufzeit-DLL aus einem anderen Build ergänzen. Das vorhandene aktuelle UiAcceptance-Artefakt enthält noch keinen gesonderten neuen Einstellungsfall. Vorhandene Dateien, Testlayouts und Nutzerinstallation wurden nicht umgeschaltet.

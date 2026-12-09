@@ -1,5 +1,7 @@
 # Abschlussabnahme: Einheitenrettung in BugfixesAndQoL
 
+Aktueller gezielter Abschluss: [Offline-Vorbereitung vom 09.12.2026](TrappedUnitRescue.ReleaseFollowup.md). Die dokumentierte SP-/Editor-/MP-/Resync-Abnahme bleibt erhalten; dort werden spätere Schalteränderungen und der inzwischen integrierte Gebäudezugangsfix getrennt zugeordnet.
+
 **API-Integration, 27.11.2026:** Die Rettungs-API einschließlich Trampolinprüfung ist in `APIShared/`, Branch `dev/Serpens66`, Commit `421c1ed0457de7a8b7dfcbff160778a4f1f4d070` integriert. Dies ist derselbe getestete Quellstand; 1452 dateibasierte Build-Eingaben stimmen mit dem bisherigen vollständigen Buildnachweis überein. Buildproof, Buildschritte und TRX-Dateien sind unter `.work/a/api-consolidation/001/` erhalten. Die alte Rettungs-Arbeitskopie wurde nach erfolgreicher Integrationskontrolle mit `git worktree remove` vollständig entfernt. Ältere Pfade und Paketidentitäten unten bleiben historische Nachweise. Die Foreign-Control-Arbeitskopie ist ausdrücklich nicht integriert.
 
 Stand:27.11.2026, nach Lauf215. Der vereinbarte Singleplayer-/Editor-Umfang N0–N8 ist abgeschlossen. Dies ist keine Multiplayer- oder Veröffentlichungsfreigabe.
