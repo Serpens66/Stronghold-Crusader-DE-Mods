@@ -130,3 +130,15 @@ Der korrigierte automatisierte NoGuild-Fall stellt den geprüften Mapper 86 bere
 | --- | --- |
 | 008 FarmControl, (386,363) | Beide Peers bestätigten Simulation und Friedrichs Raid-Liste 28,0. Der Host-Bauauftrag erzeugte keinen als lebend bestätigten Apfelhof. Der Host-Bestand blieb vor und nach dem Auftrag bis zum Abbruch bei neun Gebäuden. Die zentrierte 10×10-Parzelle hat bei (384,358) und (385,358) unpassierbare Hangkacheln auf Höhe 130. Sie hat 96 Oasengraskacheln. Die vorherige Offline-Prüfung verwendete den falschen Parzellenursprung. Bei der anschließenden Prüfung des Testcodes fiel die Gebäudeabfrage am Klickpunkt auf. Der Test erwartet jetzt den echten Gebäudeanker. |
 | 009 NoGuild, mit Fixes | Beide Peers sahen guild=0, den nativ verknüpften Söldnerposten 31/1011 und die Raid-Liste 5,75. Ab Tick 4900 protokollierten beide den natürlich rekrutierten arabischen Schwertkämpfer 1037 in Gruppe 4497/1110 auf Raid-Slot 184. Kein beobachteter Tunnelgräber. Alle 321 gemeinsamen Simulationsstichproben stimmten überein. Beide Runner-Szenarien bestanden. |
+| 010 FarmControl, (390,367) | Die regulär gebaute Farm 89/1128 stand am Anker (385,362). Auf beiden Peers traf Friedrichs Rittergruppe 4329/1432 in Slot 180 bei Tick 9192. Die Farm fiel von 100 auf 30 HP. Alle 373 gemeinsamen Simulationsstichproben stimmten überein. |
+| 011 GuildFarm, (390,367), mit Fixes | Beide Peers sahen ab Tick 4900 den natürlich rekrutierten Tunnelgräber 1036 in Gruppe 4489/1141 in Slot 184. Ziel war Farm 54/1051 am selben Bauplatz. Bei Tick 5975 war der Tunnelgräber im Angriffszustand 107 mit Ziel-Global-ID 1051. Beide Peers meldeten bei Tick 5996 denselben Treffer von 100 auf 80 HP. In den Stichproben erschien kein Tunneleingang. Alle 245 gemeinsamen Simulationsstichproben stimmten überein. |
+
+Die drei bestandenen Läufe hatten jeweils zwei menschliche Peers. Sie verwendeten die gleiche gesicherte Paketserie. Für 010 und 011 aktualisierte der Runner nur den Testbeobachter. Die separate Raid-Zielkorrektur war ausgeschaltet. Die Laufdaten und vollständigen Berichte liegen unter .work/a/paired in diesem Testworktree. SHA-256 der Ergebnisdateien
+
+| Lauf | SHA-256 von result.json |
+| --- | --- |
+| 009 | ADCF583BA6F4C57DF1202D089250DB8B80F389ADA41DDDE28D6A7697F7B6137B |
+| 010 | 9B5B330C51B28580031553287A2D976B41DEFC520A2BBD56393A378E994A2EA4 |
+| 011 | CB5C62339AE209FB44E6A7683D3E86BDB992283BC74DFC158DDCEFA7C0C6DD6A |
+
+Nach Lauf 011 schloss der Runner die gemeinsame Layout-Session. Die unabhängige SHA-256-Prüfung in .work/a/paired/011/raid-series-restore-proof.json bestätigte die Originale auf beiden Rechnern. Sie umfasst je 1275 Plugin-Dateien und 15 Patcher, die Configs und Profileinstellungen sowie 109 Host- und 16 Client-Saves einschließlich aller drei Autosaves. Beide Prozesse waren beendet und die Rollback-Verzeichnisse entfernt.
