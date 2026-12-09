@@ -85,9 +85,9 @@ namespace UiAcceptance
                 test.Owner = own ? Local() : GateOpponent();
                 var approach = (X: (int)hunter->r_CurrentTilePositionX, Y: (int)hunter->r_CurrentTilePositionY);
                 var fixture = new PathfindingHoverSteps.LadderBarrierFixture { Approach = approach };
-                var (site, mapper) = FindHunterGateSite(approach, test.Aligned);
+                var site = FindHunterGateSite(approach, test.Aligned);
                 PathfindingHoverSteps.WithLadderBarrierBuildRange(() =>
-                    PathfindingHoverSteps.PlaceLadderBarrierGate(fixture, site, test.Owner, mapper));
+                    PathfindingHoverSteps.PlaceLadderBarrierGate(fixture, site, test.Owner));
                 return fixture;
             }
         }
@@ -109,21 +109,19 @@ namespace UiAcceptance
             throw new StepFailure("no opposing lord for the gate fixture");
         }
 
-        private static ((int X, int Y) Site, eMappers Mapper) FindHunterGateSite((int X, int Y) approach, bool aligned)
+        private static (int X, int Y) FindHunterGateSite((int X, int Y) approach, bool aligned)
         {
             var tiles = GameTileManagerAPI.Instance;
             // Keep the enclosure away from the hut and within Vanilla's prey-query range.
             for (int distance = 21; distance <= 32; distance++)
             foreach (var direction in new[] { (X: 1, Y: 0), (X: 0, Y: 1), (X: -1, Y: 0), (X: 0, Y: -1) })
             {
-                // The two small-gate mappers select opposite passage axes.
-                // Verify the live portal axis and native edges after placement.
-                eMappers mapper = aligned && direction.X != 0 ? eMappers.MAPPER_GATE_STONE1B : eMappers.MAPPER_GATE_STONE1A;
-                int half = aligned ? BuildingScales.GetScale(mapper) / 2 : 0;
-                var point = (X: approach.X + distance * direction.X - half,
-                    Y: approach.Y + distance * direction.Y - (direction.X == 0 ? 0 : half));
+                // This prefab has the north/south corridor confirmed by both test runs.
+                if (aligned && direction.X != 0) continue;
+                int half = aligned ? BuildingScales.GetScale(eMappers.MAPPER_GATE_STONE1A) / 2 : 0;
+                var point = (X: approach.X + distance * direction.X - half, Y: approach.Y + distance * direction.Y);
                 if (aligned && !HasNativeCentreLine(GamePathingManagerAPI.Instance, approach,
-                    (approach.X + (distance + half) * direction.X, approach.Y + (distance + half) * direction.Y), direction))
+                    (approach.X, point.Y + half), direction))
                     continue;
                 if (!tiles.IsTileInsideMapBounds(point.X, point.Y)) continue;
                 int height = tiles.GetTileHeight(tiles.GetTileId(point.X, point.Y));
@@ -137,7 +135,7 @@ namespace UiAcceptance
                         tiles.GetTileBuildingId(tile) == 0 && tiles.GetTileVegetationId(tile) == 0 &&
                         tiles.GetTileHeight(tile) == height && tiles.GetTilePropertyFlag(tile) == TilePropertyFlag.IsLand;
                 }
-                if (flat) return (point, mapper);
+                if (flat) return point;
             }
             throw new StepFailure("no clear level site for the hunting gate enclosure");
         }
