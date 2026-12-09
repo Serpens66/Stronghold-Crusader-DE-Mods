@@ -32,6 +32,7 @@ namespace UiAcceptance
         };
 
         private static bool registered;
+        private static int raidOwner;          // 0 for ordinary observation
         private static int interval;            // 0 until the step armed the observer
         private static long labelSession = -1;  // simulation thread only
         private static string label;
@@ -42,7 +43,7 @@ namespace UiAcceptance
             Runner.Register("Observe", Observe);
         }
 
-        // args: intervalTicks. Runs for the rest of the process; give it a timeoutMs that is never reached.
+        // args: intervalTicks, optional AI owner to observe. Runs for the rest of the process; give it a timeoutMs that is never reached.
         private static IEnumerable<Wait> Observe(Step step)
         {
             int ticks = step.Int(0);
@@ -56,6 +57,10 @@ namespace UiAcceptance
                 Runner.Require(SimulationTickEvents.TryRegister(UiAcceptancePlugin.Guid, "observe", OnTick, out string reason, 1000), reason);
                 registered = true;
             }
+            int owner = step.Int(1, 0);
+            Runner.Require(owner >= 0 && owner <= MaxPlayers, "raid owner must be a player slot");
+            Runner.Require(armed == 0 || Volatile.Read(ref raidOwner) == owner, "the observer already uses another raid owner");
+            Volatile.Write(ref raidOwner, owner);
             Volatile.Write(ref interval, ticks);
             AcceptLog.Info("OBSERVE_ARMED run=" + AcceptLog.RunId + " interval=" + ticks);
             yield return new Until("the end of the process (passive observation)", () =>
@@ -183,7 +188,70 @@ namespace UiAcceptance
             }
             text.Append(" units=").Append(PerPlayer(units));
             text.Append(" hash=").Append(hash.ToString("X16", CultureInfo.InvariantCulture));
+            int watchedRaidOwner = Volatile.Read(ref raidOwner);
+            if (watchedRaidOwner != 0) AppendRaid(text, unitArray, watchedRaidOwner);
             return text.ToString();
+        }
+
+
+        private static void AppendRaid(StringBuilder text, SimpleNativeArray<GameUnit> units, int owner)
+        {
+            var players = GamePlayerManagerAPI.Instance;
+            if (!players.TryGetPlayerResourcesById(owner, out var resources))
+            {
+                text.Append(" raid=owner-unavailable");
+                return;
+            }
+
+            text.Append(" raidOwner=").Append(owner)
+                .Append(" guild=").Append(resources->r_TunnelersGuildId)
+                .Append(" outpost=").Append(resources->r_ArabMercPostId)
+                .Append(" peasants=").Append(resources->r_ReadyPeasants)
+                .Append(" gold=").Append(players.GetPlayerGold(owner))
+                .Append(" recruitMode=").Append(resources->r_AICombatRecruitmentMode);
+
+            var tiles = GameTileManagerAPI.Instance;
+            int mapSize = tiles.GetCurrentMapSize();
+            for (int index = 0; index < units.Length; index++)
+            {
+                GameUnit* unit = units.GetValuePointer(index);
+                if (!UnitAccess.IsReallyAlive(unit) || unit->r_ControllableForPlayerId != owner ||
+                    (unit->r_UnitChimp != eChimps.CHIMP_TYPE_TUNNELER &&
+                     unit->r_UnitChimp != eChimps.CHIMP_TYPE_ARAB_SWORDSMAN)) continue;
+
+                int group = unit->r_TribeId;
+                uint groupGlobal = group != 0 && GameTribeManagerAPI.Instance.TryGetTribeById(group, out GameTribe* tribe)
+                    ? tribe->r_GlobalId : 0;
+                text.Append(" raidUnit={").Append(unit->r_UnitChimp)
+                    .Append(",id=").Append(unit->r_GlobalId)
+                    .Append(",group=").Append(group).Append('/').Append(groupGlobal)
+                    .Append(",role=").Append(unit->r_AITribeRole)
+                    .Append(",at=").Append(unit->r_CurrentTilePositionX).Append(':').Append(unit->r_CurrentTilePositionY)
+                    .Append(",state=").Append(unit->r_AIState)
+                    .Append(",target=");
+
+                uint tile = unit->r_AI_ContextTargetBuildingTileId;
+                if (tile > 0 && tile < (uint)(mapSize * mapSize) &&
+                    BuildingAccess.TryGetById(tiles.GetTileBuildingId((int)tile), out GameBuilding* target, out _) &&
+                    target->r_AliveState != AliveState.None)
+                {
+                    text.Append(target->r_GlobalId).Append('/').Append(target->r_CurrentHealth)
+                        .Append('@').Append(target->r_PlayerIdOwner);
+                }
+                else text.Append('-');
+                text.Append('}');
+            }
+
+            int entrances = 0;
+            var buildings = GameBuildingManagerAPI.Instance.GetBuildingsArray();
+            for (int index = 0; index < buildings.Length; index++)
+            {
+                GameBuilding* building = buildings.GetValuePointer(index);
+                if (building->r_AliveState != AliveState.None && building->r_PlayerIdOwner == owner &&
+                    building->r_BuildingType == eStructs.STRUCT_TUNNEL_ENTERANCE) entrances++;
+            }
+
+            text.Append(" raidTunnelEntrances=").Append(entrances);
         }
 
         // Same ownership and type contract as BugfixesAndQoL NativeQuarryPlacement.HasLinkedPile (without its
