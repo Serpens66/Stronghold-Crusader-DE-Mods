@@ -11,6 +11,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Windows.Input;
+using BepInEx.Configuration;
 using BepInEx.Logging;
 using Noesis;
 using UnityEngine;
@@ -78,6 +79,14 @@ namespace BugfixesAndQoL
         }
 
         private bool enableMod = true;
+        private bool enableRuinTerrainSideFix = true;
+        private bool enableAttackHereModeFix = true;
+        private bool enableCustomLordNervousSpeechFix = true;
+        private bool enableEditorRegionRefresh = true;
+        private bool enableMultiplayerAutosaveDeferral = true;
+        private bool enableAiSelectionRepair = true;
+        private readonly ConfigEntry<bool> startupUiReadinessGuard;
+        private bool keepFixesSuppressMessagesLocal = true;
         private bool enableLordAndMapListEnhancements = true;
         private bool enableMissingMapSaveRecovery = true;
         private bool enableCompactLobbyChat = true;
@@ -301,8 +310,10 @@ namespace BugfixesAndQoL
         internal BugfixesAndQoLViewModel(
             bool legacySomeSettingsLoaded,
             SteamInviteBlacklistStore steamInviteBlacklist,
-            ManualLogSource log)
+            ManualLogSource log,
+            ConfigEntry<bool> startupUiReadinessGuard)
         {
+            this.startupUiReadinessGuard = startupUiReadinessGuard ?? throw new ArgumentNullException(nameof(startupUiReadinessGuard));
             this.steamInviteBlacklist = steamInviteBlacklist ?? throw new ArgumentNullException(nameof(steamInviteBlacklist));
             this.log = log ?? throw new ArgumentNullException(nameof(log));
             SettingsPresentation = new ModSettingsPresentation(CancelHealthBarCapture);
@@ -324,6 +335,86 @@ namespace BugfixesAndQoL
             });
             HealthBarHotkeyInputCommand = new ParameterRelayCommand(CaptureHealthBarHotkey);
             steamInviteBlacklist.Changed += OnSteamInviteBlacklistChanged;
+        }
+
+        public string EnableRuinTerrainSideFixText => SerpLocalization.Get("BugfixesAndQoL.EnableRuinTerrainSideFix");
+        public string EnableRuinTerrainSideFixHelpText => SerpLocalization.Get("BugfixesAndQoL.EnableRuinTerrainSideFixHelp");
+        [PresetLocal]
+        public bool EnableRuinTerrainSideFix
+        {
+            get => enableRuinTerrainSideFix;
+            set => SetSetting(ref enableRuinTerrainSideFix, value, nameof(EnableRuinTerrainSideFix));
+        }
+
+        public string EnableAttackHereModeFixText => SerpLocalization.Get("BugfixesAndQoL.EnableAttackHereModeFix");
+        public string EnableAttackHereModeFixHelpText => SerpLocalization.Get("BugfixesAndQoL.EnableAttackHereModeFixHelp");
+        [PresetLocal]
+        public bool EnableAttackHereModeFix
+        {
+            get => enableAttackHereModeFix;
+            set => SetSetting(ref enableAttackHereModeFix, value, nameof(EnableAttackHereModeFix));
+        }
+
+        public string EnableCustomLordNervousSpeechFixText => SerpLocalization.Get("BugfixesAndQoL.EnableCustomLordNervousSpeechFix");
+        public string EnableCustomLordNervousSpeechFixHelpText => SerpLocalization.Get("BugfixesAndQoL.EnableCustomLordNervousSpeechFixHelp");
+        [PresetLocal]
+        public bool EnableCustomLordNervousSpeechFix
+        {
+            get => enableCustomLordNervousSpeechFix;
+            set => SetSetting(ref enableCustomLordNervousSpeechFix, value, nameof(EnableCustomLordNervousSpeechFix));
+        }
+
+        public string EnableEditorRegionRefreshText => SerpLocalization.Get("BugfixesAndQoL.EnableEditorRegionRefresh");
+        public string EnableEditorRegionRefreshHelpText => SerpLocalization.Get("BugfixesAndQoL.EnableEditorRegionRefreshHelp");
+        [SyncHostOnly]
+        public bool EnableEditorRegionRefresh
+        {
+            get => enableEditorRegionRefresh;
+            set => SetSetting(ref enableEditorRegionRefresh, value, nameof(EnableEditorRegionRefresh));
+        }
+
+        public string EnableMultiplayerAutosaveDeferralText => SerpLocalization.Get("BugfixesAndQoL.EnableMultiplayerAutosaveDeferral");
+        public string EnableMultiplayerAutosaveDeferralHelpText => SerpLocalization.Get("BugfixesAndQoL.EnableMultiplayerAutosaveDeferralHelp");
+        [SyncHostOnly]
+        public bool EnableMultiplayerAutosaveDeferral
+        {
+            get => enableMultiplayerAutosaveDeferral;
+            set => SetSetting(ref enableMultiplayerAutosaveDeferral, value, nameof(EnableMultiplayerAutosaveDeferral));
+        }
+
+        public string EnableAiSelectionRepairText => SerpLocalization.Get("BugfixesAndQoL.EnableAiSelectionRepair");
+        public string EnableAiSelectionRepairHelpText => SerpLocalization.Get("BugfixesAndQoL.EnableAiSelectionRepairHelp");
+        [SyncHostOnly]
+        public bool EnableAiSelectionRepair
+        {
+            get => enableAiSelectionRepair;
+            set => SetSetting(ref enableAiSelectionRepair, value, nameof(EnableAiSelectionRepair));
+        }
+
+        public string EnableStartupUiReadinessGuardText => SerpLocalization.Get("BugfixesAndQoL.EnableStartupUiReadinessGuard");
+        public string EnableStartupUiReadinessGuardHelpText => SerpLocalization.Get("BugfixesAndQoL.EnableStartupUiReadinessGuardHelp");
+
+        // Startup uses BepInEx configuration before the normal preset system is available.
+        public bool EnableStartupUiReadinessGuard
+        {
+            get => startupUiReadinessGuard.Value;
+            set
+            {
+                if (!CanMutateSetting() || EnableStartupUiReadinessGuard == value)
+                    return;
+
+                startupUiReadinessGuard.Value = value;
+                OnPropertyChanged(nameof(EnableStartupUiReadinessGuard));
+            }
+        }
+
+        public string KeepFixesSuppressMessagesLocalText => SerpLocalization.Get("BugfixesAndQoL.KeepFixesSuppressMessagesLocal");
+        public string KeepFixesSuppressMessagesLocalHelpText => SerpLocalization.Get("BugfixesAndQoL.KeepFixesSuppressMessagesLocalHelp");
+        [PresetLocal]
+        public bool KeepFixesSuppressMessagesLocal
+        {
+            get => keepFixesSuppressMessagesLocal;
+            set => SetSetting(ref keepFixesSuppressMessagesLocal, value, nameof(KeepFixesSuppressMessagesLocal));
         }
 
         public string EnableCompactLobbyChatText => SerpLocalization.Get("BugfixesAndQoL.EnableCompactLobbyChat");
@@ -1849,6 +1940,9 @@ namespace BugfixesAndQoL
             if (CanEditHostSettings)
             {
                 EnableMod = true;
+                EnableEditorRegionRefresh = true;
+                EnableMultiplayerAutosaveDeferral = true;
+                EnableAiSelectionRepair = true;
                 ReplaceStandardProjectileAfterimages = true;
                 EnableRandomOpponentSelectionEnhancements = true;
                 EnableMultiplayerStartupStateFix = true;
@@ -1940,6 +2034,11 @@ namespace BugfixesAndQoL
 
             // Every participant resets only their own per-player preferences.
             EnableClientFeatures = true;
+            EnableRuinTerrainSideFix = true;
+            EnableAttackHereModeFix = true;
+            EnableCustomLordNervousSpeechFix = true;
+            EnableStartupUiReadinessGuard = true;
+            KeepFixesSuppressMessagesLocal = true;
             EnableAutoSend = true;
             EnableProjectileTrails = true;
             ProjectileTrailLength = DefaultProjectileTrailLength;

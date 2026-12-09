@@ -228,6 +228,7 @@
     <Compile Include="src\Multiplayer\MultiplayerGameSpeedPolicy.cs" />
     <Compile Include="src\Multiplayer\MultiplayerGameSpeedRuntime.cs" />
     <Compile Include="src\Multiplayer\MultiplayerAutosavePausePatch.cs" />
+    <Compile Include="src\Multiplayer\MultiplayerAutosavePauseCode.cs" />
     <Compile Include="src\Multiplayer\MultiplayerSafetyPolicy.cs" />
     <Compile Include="src\Multiplayer\MultiplayerTimeControlPermission.cs" />
     <Compile Include="src\Multiplayer\MultiplayerTimeControlRosterPolicy.cs" />
@@ -282,8 +283,6 @@
     <Compile Include="src\AI\Fixes\KeepFlagRotationRuntime.cs" />
     <Compile Include="src\AI\Fixes\KeepFlagRotationNative.cs" />
     <Compile Include="src\AI\Fixes\KeepFlagRotationTrampoline.cs" />
-    <Compile Include="src\Multiplayer\MoatLandRotationPatch.cs" />
-    <Compile Include="src\Multiplayer\MoatLandRotationNative.cs" />
     <Compile Include="src\AI\Fixes\CorruptLordDataSpawnPolicy.cs" />
     <Compile Include="src\AI\Fixes\CorruptLordDataSpawnRuntime.cs" />
     <Compile Include="src\AI\Prebuilt\PrebuiltAiWorkshopBothFixRuntime.cs" />

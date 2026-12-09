@@ -19,7 +19,7 @@ public static class SettingsPresentationTests
     private static readonly Dictionary<string, string[]> Membership = new Dictionary<string, string[]>
     {
         { "Units", new[] { "fear-factor-neutralization", "monks-always-run", "knight-dismount", "instant-horse", "knight-transform-gold", "knight-transform-delay", "lord-health", "soldier-health", "civilian-health", "building-health" } },
-        { "Gatehouses", new[] { "elevated-moat", "human-gate-reopen-delay", "ai-gate-reopen-delay", "human-gate-closing-distance", "ai-gate-closing-distance" } },
+        { "Gatehouses", new[] { "elevated-moat", "synchronize-elevated-moats", "human-gate-reopen-delay", "ai-gate-reopen-delay", "human-gate-closing-distance", "ai-gate-closing-distance" } },
         { "Building", new[] { "building-repair", "keep-build-range", "human-civilian-enemy-proximity-singleplayer", "ai-civilian-enemy-proximity-singleplayer", "human-military-enemy-proximity-singleplayer", "ai-military-enemy-proximity-singleplayer", "human-civilian-enemy-proximity-multiplayer", "ai-civilian-enemy-proximity-multiplayer", "human-military-enemy-proximity-multiplayer", "ai-military-enemy-proximity-multiplayer", "ai-tower-gate-rebuild-delay" } },
         { "Economy", new[] { "extra-church-priests", "campfire-peasants", "kill-reward-gold", "kill-reward-goods", "kill-reward-maximum", "periodic-gold-human", "periodic-gold-ai", "tree-respawn", "mature-tree-harvest", "fixed-production-bonus", "multiply-goods-gain", "multiply-goods-as-money" } },
         { "Demolition", new[] { "keep-storage-content", "wood-refund", "stone-refund", "iron-refund", "pitch-refund", "gold-refund" } },
@@ -61,10 +61,10 @@ public static class SettingsPresentationTests
     {
         for (XmlNode parent = node.ParentNode; parent != null; parent = parent.ParentNode) yield return parent;
     }
-    private static bool HostGuard(XmlNode node)
+    private static bool HostGuard(XmlNode node, string property = "CanEditHostSettings")
     {
         return node.Attributes != null && node.Attributes["IsEnabled"] != null &&
-            node.Attributes["IsEnabled"].Value == "{Binding CanEditHostSettings}";
+            node.Attributes["IsEnabled"].Value == "{Binding " + property + "}";
     }
 
     private static void ValidateXaml(XmlDocument document)
@@ -76,7 +76,7 @@ public static class SettingsPresentationTests
         {
             string prefix = "SettingsPresentation." + pair.Key;
             XmlNode topic = topics.Single(n => Search(n, "SectionTitle") == "{Binding " + prefix + ".Title}");
-            Check(!HostGuard(topic) && !Ancestors(topic).Any(HostGuard), "clients can operate topic headings: " + pair.Key);
+            Check(!HostGuard(topic) && !Ancestors(topic).Any(n => HostGuard(n)), "clients can operate topic headings: " + pair.Key);
             Check(topic.Attributes["Width"].Value.Contains("ViewportWidth, ElementName=SettingsViewport"), "finite viewport width: " + pair.Key);
             XmlNode heading = topic.SelectNodes("./*[local-name()='Button']").Cast<XmlNode>().Single();
             Check(!HostGuard(heading) && Search(heading, "Exclude") == "True" &&
@@ -84,8 +84,10 @@ public static class SettingsPresentationTests
             string[] keys = topic.SelectNodes(".//*").Cast<XmlNode>().Select(n => Search(n, "Key"))
                 .Where(k => k != null && k.StartsWith("extra.", StringComparison.Ordinal)).ToArray();
             Check(keys.SequenceEqual(pair.Value.Select(k => "extra." + k)), "setting order/membership: " + pair.Key);
-            XmlNode content = topic.SelectNodes("./*").Cast<XmlNode>().Single(n => HostGuard(n));
-            Check(content.Attributes["Visibility"].Value == "{Binding " + prefix + ".ContentVisibility}", "fold only the guarded content");
+            XmlNode content = topic.SelectNodes("./*").Cast<XmlNode>().Single(n =>
+                n.Attributes["Visibility"] != null && n.Attributes["Visibility"].Value == "{Binding " + prefix + ".ContentVisibility}");
+            Check(HostGuard(content) == (pair.Key != "Gatehouses"),
+                "topic container applies the mission host gate unless it contains independently editable settings: " + pair.Key);
         }
         foreach (XmlNode node in nodes.Where(n => new[] { "Button", "CheckBox", "ComboBox", "Slider", "TextBox" }.Contains(n.LocalName)))
         {
@@ -93,7 +95,15 @@ public static class SettingsPresentationTests
                 !string.IsNullOrWhiteSpace(PopupHelpText(node)), "nonempty 60000-ms tooltip: " + node.LocalName);
             if (!Ancestors(node).Any(n => Search(n, "IsSection") == "True")) continue;
             if (node.LocalName == "Button" && Search(node, "Exclude") == "True") continue;
-            Check(Ancestors(node).Any(HostGuard), "every topic editor remains host guarded");
+            XmlNode[] lineage = new[] { node }.Concat(Ancestors(node)).ToArray();
+            if (node.Attributes["IsChecked"] != null &&
+                node.Attributes["IsChecked"].Value == "{Binding SynchronizeElevatedMoatsInMultiplayer, Mode=TwoWay}")
+                Check(lineage.Any(n => HostGuard(n, "CanEditMissionIndependentHostSettings")) &&
+                    !lineage.Any(n => HostGuard(n) || (n.Attributes != null && n.Attributes["Opacity"] != null &&
+                        n.Attributes["Opacity"].Value == "{Binding HostSettingsOpacity}")),
+                    "host can edit moat synchronization even when the mission preset locks ordinary host settings");
+            else
+                Check(lineage.Any(n => HostGuard(n)), "ordinary topic editor remains under the mission host gate");
             Check(Ancestors(node).Count(n => Search(n, "IsSection") == "True") == 1, "editor in exactly one topic");
             Check(Ancestors(node).Any(n => Search(n, "Key") != null), "editor retains an explicit setting key");
         }
@@ -382,6 +392,17 @@ public static class SettingsPresentationTests
             !Visible(Get(presentation, "LordOptions"), "Visibility"), "knight search hides unrelated subsection captions");
         search("", false, (string)Get(Get(presentation, "Units"), "Key"));
         Check(new[] { "KnightOptions", "SoldierOptions", "LordOptions" }.All(name => Visible(Get(presentation, name), "Visibility")), "whole-topic target retains every contextual group");
+        search("", false, "extra.synchronize-elevated-moats");
+        Check(Visible(Get(presentation, "Gatehouses"), "ContentVisibility") &&
+            Visible(Get(presentation, "MoatOptions"), "Visibility") &&
+            !Visible(Get(presentation, "GateOptions"), "Visibility"),
+            "Elevated moat synchronization search opens its moat subsection");
+        search("Help.SynchronizeElevatedMoatsInMultiplayerHelpText", false, "");
+        Check(!Visible(Get(presentation, "Gatehouses"), "Visibility"),
+            "Synchronization help is excluded from plain title searches");
+        search("Help.SynchronizeElevatedMoatsInMultiplayerHelpText", true, "");
+        Check(Visible(Get(presentation, "MoatOptions"), "Visibility"),
+            "Tooltip search finds the elevated moat synchronization option");
         search("", false, "extra.plague-duration");
         Check(Visible(Get(presentation, "PlagueOptions"), "Visibility") && !Visible(Get(presentation, "PlagueSurfacesOptions"), "Visibility") &&
             !Visible(Get(presentation, "HealerOptions"), "Visibility"), "duration search does not leave a detached plague-surface explanation");

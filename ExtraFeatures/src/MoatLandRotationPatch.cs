@@ -9,7 +9,7 @@ using RedBird.X64.Hooks;
 using RedBird.X64.Hooks.Transaction;
 using SHCDESE.API.LowLevel;
 
-namespace BugfixesAndQoL.Multiplayer
+namespace ExtraFeatures
 {
     internal static unsafe class MoatLandRotationPatch
     {
@@ -37,7 +37,7 @@ namespace BugfixesAndQoL.Multiplayer
 
                 ulong address = unchecked((ulong)context.ModuleHandle.ToInt64()) + MoatLandRotationNative.Rva;
                 Shared.NativePatchGuard.RequireUnpatched(address, MoatLandRotationNative.Length, Feature, Feature);
-                var claim = NativeSiteRegistry.Register(BugfixesAndQoLPlugin.PluginGuid, Feature,
+                var claim = NativeSiteRegistry.Register(ExtraFeaturesPlugin.PluginGuid, Feature,
                     MoatLandRotationNative.Rva, MoatLandRotationNative.Length, NativeSiteMode.Exclusive);
                 if (!claim.Succeeded) throw new InvalidOperationException(claim.Reason);
                 claimed = true;
@@ -45,7 +45,7 @@ namespace BugfixesAndQoL.Multiplayer
                 flag = Marshal.AllocHGlobal(sizeof(int));
                 Marshal.WriteInt32(flag, 0);
                 ulong flagAddress = unchecked((ulong)flag.ToInt64());
-                candidate = BugfixesHookInfrastructure.CreateOwnedTransaction(context.Region, installOnCommit: false);
+                candidate = ExtraFeaturesHookInfrastructure.CreateOwnedTransaction(context.Region);
                 var handle = new HookHandle<X64InlineHook>();
                 candidate.AddInline(handle, HookTarget.FromAddress(address),
                     (assembler, original, _) => MoatLandRotationNative.Emit(assembler, flagAddress, original),
@@ -87,7 +87,7 @@ namespace BugfixesAndQoL.Multiplayer
                 {
                     candidate?.Dispose();
                     if (flag != IntPtr.Zero) Marshal.FreeHGlobal(flag);
-                    if (claimed) NativeSiteRegistry.Unregister(BugfixesAndQoLPlugin.PluginGuid, Feature);
+                    if (claimed) NativeSiteRegistry.Unregister(ExtraFeaturesPlugin.PluginGuid, Feature);
                 }
                 return false;
             }

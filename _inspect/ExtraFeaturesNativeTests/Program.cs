@@ -25,6 +25,10 @@ namespace ExtraFeatures
                 byte[] image = MapPeImage(file);
                 TestPermanentRuntimeContracts(FindWorkspace());
                 TestNativeTargetMap(image);
+                var rotationCode = image.Skip(MoatLandRotationNative.FunctionRva)
+                    .Take(MoatLandRotationNative.FunctionLength).ToArray();
+                Check(Hash(rotationCode) == MoatLandRotationNative.FunctionSha256, "audited moat rotation terrain function");
+                MoatLandRotationTests.Run(image, Check);
                 TestMonkHookHasNoIncomingDirectBranches(image);
                 TestApothecarySearchRangeHook(image);
                 NoKillRewardContractTests.Run(image);

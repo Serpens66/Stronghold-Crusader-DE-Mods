@@ -36,6 +36,12 @@ namespace BugfixesAndQoL
 
         private static int Main(string[] args)
         {
+            if (args.Length == 1 && args[0] == "--mp-autosave-deferral")
+            {
+                MultiplayerAutosavePauseTests.Run(Check);
+                Console.WriteLine("Multiplayer autosave deferral checks: failures=" + failures);
+                return failures == 0 ? 0 : 1;
+            }
             if (args.Length == 1 && args[0] == "--keep-flag")
             {
                 TestKeepFlagRotationIntegration();
@@ -163,6 +169,7 @@ namespace BugfixesAndQoL
             TestPermanentManagedRuntimeHooks();
             TestWaterboyTargetReservationIntegration();
             TestNativeInstructionReplayEmitters();
+            MultiplayerAutosavePauseTests.Run(Check);
             TestPlacementCancelMoveSuppressionPolicy();
             TestPlacementCancelMoveSuppressionIntegration();
             TestSpriteAnimationGroup26Contract();
@@ -1058,6 +1065,7 @@ namespace BugfixesAndQoL
                     hook.Contains("RequireInstanceField(nameof(MainViewModel.FrontEndMenu), typeof(FrontendMenus))") &&
                     hook.Contains("RequireStaticField(typeof(MainControls), nameof(MainControls.instance), typeof(MainControls))") &&
                     plugin.Contains("private static StartupUiReadinessGuardHook startupUiReadinessGuardHook;") &&
+                    plugin.Contains("startupUiReadinessGuard.Value && startupUiReadinessGuardHook == null") &&
                     plugin.Contains("new StartupUiReadinessGuardHook(Logger)") &&
                     project.Contains("src\\CameraDisplay\\StartupUiReadinessGuardHook.cs") &&
                     project.Contains("src\\CameraDisplay\\StartupUiReadinessGuardIlContract.cs") &&

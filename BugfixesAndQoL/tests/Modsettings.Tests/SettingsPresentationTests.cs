@@ -205,6 +205,7 @@ internal static partial class Program
             Check((string)Get(option, "ReasonKey") == "BugfixesAndQoL.SettingsRework.Reason." + editor.Property,
                 "reason is keyed to the stable setting identity: " + editor.Property);
         }
+        NewFixSettingsTests(modelType);
         // Guard the reported false checkbox affordance and font-dependent icon regression.
         // Native Noesis rendering/scaling still needs visual acceptance in the game.
         XmlNode markerStyle = nodes.Single(n => n.LocalName == "Style" && n.Attributes.Cast<XmlAttribute>()
@@ -586,6 +587,60 @@ internal static partial class Program
             if (expectedKeys == null) expectedKeys = keys;
             Check(new HashSet<string>(expectedKeys).SetEquals(keys), "rework locale parity: " + Path.GetFileName(locale));
         }
+    }
+
+    private static void NewFixSettingsTests(Type modelType)
+    {
+        string[] localOptions =
+        {
+            "EnableRuinTerrainSideFix", "EnableAttackHereModeFix", "EnableCustomLordNervousSpeechFix",
+            "KeepFixesSuppressMessagesLocal"
+        };
+        string[] hostOptions =
+        {
+            "EnableEditorRegionRefresh", "EnableMultiplayerAutosaveDeferral", "EnableAiSelectionRepair"
+        };
+        const string startupOption = "EnableStartupUiReadinessGuard";
+        var defaults = Instructions(modelType.GetConstructors(All).Single());
+        var reset = Instructions(modelType.GetMethod("ResetToDefault", All));
+        foreach (string name in localOptions.Concat(hostOptions).Concat(new[] { startupOption }))
+        {
+            PropertyInfo property = modelType.GetProperty(name);
+            var scopes = property.GetCustomAttributesData()
+                .Select(attribute => attribute.AttributeType.Name)
+                .Where(attribute => attribute == "PresetLocalAttribute" ||
+                    attribute == "SyncHostOnlyAttribute" || attribute == "SyncPerPlayerAttribute")
+                .ToArray();
+            string[] expectedScope = name == startupOption ? Array.Empty<string>() :
+                new[] { hostOptions.Contains(name) ? "SyncHostOnlyAttribute" : "PresetLocalAttribute" };
+            Check(scopes.SequenceEqual(expectedScope), "correct authority and persistence scope: " + name);
+
+            if (name != startupOption)
+            {
+                var backingField = modelType.GetField(char.ToLowerInvariant(name[0]) + name.Substring(1), All);
+                Check(defaults.Skip(1).Select((instruction, index) => new { instruction, index }).Any(item =>
+                    item.instruction.Item1 == OpCodes.Stfld && Equals(item.instruction.Item2, backingField) &&
+                    defaults[item.index].Item1 == OpCodes.Ldc_I4_1), "missing old-preset values default to enabled: " + name);
+            }
+            Check(reset.Skip(1).Select((instruction, index) => new { instruction, index }).Any(item =>
+                Equals(item.instruction.Item2, property.GetSetMethod()) &&
+                reset[item.index].Item1 == OpCodes.Ldc_I4_1), "reset re-enables fix: " + name);
+        }
+
+        PropertyInfo startup = modelType.GetProperty(startupOption);
+        Type plugin = mod.GetType("BugfixesAndQoL.BugfixesAndQoLPlugin", true);
+        var awake = Instructions(plugin.GetMethod("Awake", All));
+        int configKey = awake.FindIndex(instruction => instruction.Item1 == OpCodes.Ldstr &&
+            Equals(instruction.Item2, startupOption));
+        Check(configKey > 0 && awake[configKey - 1].Item1 == OpCodes.Ldstr &&
+            Equals(awake[configKey - 1].Item2, "Startup") && awake[configKey + 1].Item1 == OpCodes.Ldc_I4_1,
+            "startup protection defaults to enabled in the early BepInEx configuration");
+        Check(Instructions(startup.GetGetMethod()).Any(instruction =>
+            instruction.Item2 is MethodBase method && method.DeclaringType.Name == "ConfigEntry`1" &&
+            method.Name == "get_Value") &&
+            Instructions(startup.GetSetMethod()).Any(instruction =>
+            instruction.Item2 is MethodBase method && method.DeclaringType.Name == "ConfigEntry`1" &&
+            method.Name == "set_Value"), "startup checkbox uses the early BepInEx value directly");
     }
 
     private static object CreateSearchFixture(XmlNode[] nodes, object[] topics)

@@ -50,6 +50,8 @@ SomeSettings.KnightTransformationTooltipGold=Gold cost per unit: {0}
 SomeSettings.KnightTransformationTooltipDelay=Delay: {0} seconds
 SomeSettings.AllowElevatedMoat=Allow elevated moats
 SomeSettings.AllowElevatedMoatHelp=Allows new moats and drawbridges on elevated terrain separately for AI and human players. AI is enabled and Human is disabled by default. If either option is enabled, map-editor placement and filling, cancelling, or removing any moat are supported. Completed moats and drawbridges follow the local terrain height and removed moats restore the original terrain.
+ExtraFeatures.SynchronizeElevatedMoatsInMultiplayer=Keep elevated moats synchronized in multiplayer
+ExtraFeatures.SynchronizeElevatedMoatsInMultiplayerHelp=Prevents a rotated view from changing the simulation state of completed elevated moats. Also protects elevated moats already present on maps or in saves when building new elevated moats is disabled.
 
 # Format: key=value
 Common.EnableMod=Enable Mod

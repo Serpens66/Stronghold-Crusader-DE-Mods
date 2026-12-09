@@ -78,8 +78,7 @@ namespace BugfixesAndQoL
         {
             Shared.DebugLogHelper.InitializeDiagnostics(Config, Logger);
             Shared.UnityMainThreadDispatch.InitializeForCurrentThread();
-            APIShared.Multiplayer.SimulationAgreement.Register(PluginGuid, "moat-land-rotation", true,
-                () => Multiplayer.MoatLandRotationPatch.IsReady, Multiplayer.MoatLandRotationPatch.SetEnabled);
+
             APIShared.Multiplayer.SimulationAgreement.Register(PluginGuid, "keep-flag-rotation", true,
                 BugfixesAndQoLRuntime.IsKeepFlagCanonicalizationReady, BugfixesAndQoLRuntime.SetKeepFlagCanonicalizationActive);
             AreaDemolition.OccupiedWallDemolition.RegisterAgreement();
@@ -92,9 +91,11 @@ namespace BugfixesAndQoL
             FixesCompatibility.FixesBuildingEntranceCorrection.RegisterAgreement();
             TrailCustomizationLaunchOriginApi.RegisterModeProvider();
             Shared.CrashBreadcrumbDiagnostics.Initialize(Logger, PluginGuid, PluginName, PluginVersion);
+            var startupUiReadinessGuard = Config.Bind("Startup", "EnableStartupUiReadinessGuard", true,
+                "Keep the Vanilla UI update dormant until its required roots exist. A restart is required.");
             try
             {
-                if (startupUiReadinessGuardHook == null)
+                if (startupUiReadinessGuard.Value && startupUiReadinessGuardHook == null)
                     startupUiReadinessGuardHook = new StartupUiReadinessGuardHook(Logger);
             }
             catch (Exception ex)
@@ -112,7 +113,8 @@ namespace BugfixesAndQoL
             steamInviteBlacklist = new SteamInviteBlacklistStore(
                 SteamInviteBlacklistStore.GetDefaultPath(), SteamInviteBlacklistStore.GetLegacyPath(),
                 message => Shared.DebugLogHelper.LogWarningLimited(Logger, "invite-blacklist-storage", message));
-            Settings = new BugfixesAndQoLViewModel(legacySomeSettingsLoaded, steamInviteBlacklist, Logger);
+            Settings = new BugfixesAndQoLViewModel(legacySomeSettingsLoaded, steamInviteBlacklist, Logger,
+                startupUiReadinessGuard);
             AiStableAccessRuntime.Initialize(Settings, Logger);
             RegisterRaidTunnelers(Settings, Logger);
             Multiplayer.SaveLoading.IngameSaveLoadFeature.InitializeEarly(Logger, Settings);
@@ -127,7 +129,14 @@ namespace BugfixesAndQoL
             catch (Exception ex) { Shared.DebugLogHelper.LogError(Logger, "Projectile trails could not register multiplayer admission. " + ex); }
             if (Chainloader.PluginInfos.TryGetValue("fixes", out PluginInfo fixes) && fixes.Instance != null)
             {
+                FixesSuppressMessagesSync.SetEnabled(Settings.KeepFixesSuppressMessagesLocal);
                 FixesSuppressMessagesSync.Initialize(Logger, fixes.Instance.GetType().Assembly);
+                var settings = Settings;
+                settings.SettingChanged += property =>
+                {
+                    if (property == nameof(BugfixesAndQoLViewModel.KeepFixesSuppressMessagesLocal))
+                        FixesSuppressMessagesSync.SetEnabled(settings.KeepFixesSuppressMessagesLocal);
+                };
                 SiegeCrew.FixesHarassmentOrderCorrection.ApplyInitialSettings(fixes, Settings.FixesModCorrectionsEnabled, Logger);
                 SiegeCrew.FixesSiegeTentDirectionCorrection.Initialize(fixes, Logger);
             }

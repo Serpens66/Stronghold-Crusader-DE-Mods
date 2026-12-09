@@ -301,6 +301,7 @@ Der Pausehelfer verweigert vorsichtshalber jeden `Director.MultiplayerGame`-Kont
 
 ## Ablauf für künftige automatisierte Tests
 
+- **Autosaves.** Automatische Spielstände müssen nach einem automatisierten Ingame-Test nicht wiederhergestellt werden.
 - **Spieleinstellungen wiederherstellen.** Vor jedem automatisierten Ingame-Testlauf die Originalwerte aller Spieleinstellungen sichern, die der Lauf ändern kann. Dazu gehören etwa die Auflösung, der Anzeigemodus (Fenster oder Vollbild) und die Einstellungen zum Scrollen der Karte, etwa das Scrollen am Bildschirmrand.
   Nach dem Lauf die geänderten Einstellungen auf ihre vorherigen Werte zurücksetzen und die Wiederherstellung prüfen. Das gilt auch bei Abbruch, Timeout oder Absturz und bei Mehrspieler-Tests auf jedem betroffenen Rechner. Vor dem Zurückschreiben gespeicherter Einstellungen das Ende der Testinstanz abwarten, damit sie die wiederhergestellten Werte nicht überschreibt.
 - Ingame-Tests nach Möglichkeit mit Spielgeschwindigkeit `250` ausführen, um die Laufzeit zu verkürzen. Erfordert der Test eine bestimmte Geschwindigkeit, diese verwenden.

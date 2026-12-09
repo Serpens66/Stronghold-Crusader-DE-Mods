@@ -51,12 +51,14 @@ namespace BugfixesAndQoL
             }
         }
 
-        private static bool IsEnabled() => settings.EnableMod && settings.EnableClientFeatures;
+        private static bool IsEnabled() => settings.EnableMod && settings.EnableClientFeatures &&
+            settings.EnableCustomLordNervousSpeechFix;
 
         private static void OnSettingChanged(string propertyName)
         {
             if (propertyName == nameof(BugfixesAndQoLViewModel.EnableMod) ||
-                propertyName == nameof(BugfixesAndQoLViewModel.EnableClientFeatures))
+                propertyName == nameof(BugfixesAndQoLViewModel.EnableClientFeatures) ||
+                propertyName == nameof(BugfixesAndQoLViewModel.EnableCustomLordNervousSpeechFix))
                 Refresh(SFXManager.instance);
         }
 

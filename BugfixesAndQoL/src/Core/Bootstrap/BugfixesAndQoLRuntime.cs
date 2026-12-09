@@ -347,11 +347,9 @@ namespace BugfixesAndQoL
                 "Keep-flag rotation fix",
                 () => EnsureKeepFlagRotationRuntime(context, isFixedLayoutHashValidated));
             TryInitializePersistentFeature(
-                "multiplayer moat terrain rotation fix",
-                () => Multiplayer.MoatLandRotationPatch.Install(context, isFixedLayoutHashValidated, log));
-            TryInitializePersistentFeature(
                 "multiplayer autosave deferral",
-                () => Multiplayer.MultiplayerAutosavePausePatch.Install(context, isFixedLayoutHashValidated, log),
+                () => Multiplayer.MultiplayerAutosavePausePatch.Install(context, isFixedLayoutHashValidated, log,
+                    settings.EnableMultiplayerAutosaveDeferral),
                 installationTarget: "autosave scheduler");
             TryInitializePersistentFeature(
                 "tannery animation fade fix",
@@ -424,7 +422,8 @@ namespace BugfixesAndQoL
             TryInitializePersistentFeature("ruin terrain side", () =>
             {
                 RuinTerrainSidePatch.Install(context, isFixedLayoutHashValidated, log);
-                RuinTerrainSidePatch.SetEnabled(settings.EnableMod && settings.EnableClientFeatures);
+                RuinTerrainSidePatch.SetEnabled(settings.EnableMod && settings.EnableClientFeatures &&
+                    settings.EnableRuinTerrainSideFix);
             });
             TryInitializePersistentFeature("human Lord return teleport guard", () => InitializeLordTeleportGuard(context));
             TryInitializePersistentFeature("trapped-unit rescue", () => InitializeTrappedUnitRescue(context));
@@ -557,8 +556,12 @@ namespace BugfixesAndQoL
 
         public void ApplySettings()
         {
-            AttackHereModeFix.SetEnabled(settings.EnableMod && settings.EnableClientFeatures);
-            RuinTerrainSidePatch.SetEnabled(settings.EnableMod && settings.EnableClientFeatures);
+            AttackHereModeFix.SetEnabled(settings.EnableMod && settings.EnableClientFeatures &&
+                settings.EnableAttackHereModeFix);
+            RuinTerrainSidePatch.SetEnabled(settings.EnableMod && settings.EnableClientFeatures &&
+                settings.EnableRuinTerrainSideFix);
+            // The native scheduler already limits this fix to multiplayer hosts.
+            Multiplayer.MultiplayerAutosavePausePatch.SetEnabled(settings.EnableMultiplayerAutosaveDeferral);
             TryApplyFeature("trapped-unit rescue", () => EnsureTrappedUnitRescueFeature().ApplySettings());
             TryApplyFeature("AI market pending demand", () => AI.Market.MarketDemandFeature.ApplySettings(settings));
             TryApplyFeature("AI sell threshold safety", ApplyAiSellThresholdFix);

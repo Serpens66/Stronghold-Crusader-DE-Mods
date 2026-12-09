@@ -384,6 +384,15 @@ internal static partial class Program
             var other = property.DeclaringType.GetProperty("PlayerKeepRotation");
             var namesake = typeof(UnrelatedSettings).GetProperty(nameof(UnrelatedSettings.SuppressMessages));
             Check(!allowSend(property, true) && isLocal(property), "Fixes suppression stays local in both directions");
+            var setEnabled = feature.GetMethod("SetEnabled", All);
+            setEnabled.Invoke(null, new object[] { false });
+            try
+            {
+                Check(allowSend(property, true) && !isLocal(property),
+                    "disabling the correction restores both original send routing and receive handling");
+            }
+            finally { setEnabled.Invoke(null, new object[] { true }); }
+            Check(!allowSend(property, true) && isLocal(property), "re-enabling the correction filters both directions");
             Check(other != null && allowSend(other, true) && !isLocal(other), "Fixes keep rotation still synchronizes");
             Check(allowSend(namesake, true) && !isLocal(namesake) && !allowSend(namesake, false),
                 "other mods and Extender routing decisions are preserved");

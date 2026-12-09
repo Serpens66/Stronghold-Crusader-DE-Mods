@@ -540,3 +540,19 @@ still on, the worker call at tick 214760 assigned worker 2271 to ox tether
 216371 and kept it with result 2 at recheck tick 216464 on both sides.
 DesyncTest recorded the caller and result, with no route events inside
 the bypassed body of 0xBB3D0.
+
+
+### Manual Koop 6.0 follow-up, 2026-12-09
+
+The installed BugfixesAndQoL build
+BD5FFA33D9C404A4EE6647EFF5481B6E2F3717E2C7A5A8A01B6FED074705E747
+was verified on both PCs. Both recorders reported zero incidents through
+tick 263936. In the manual follow-up with wall and tower demolition, the
+client closed its capture at tick 279124 with zero resync attempts.
+The host recorder discarded its control capture after the run. The final
+interval is covered by the client record.
+
+The earlier, direct [wall-demolition overlap](AREA_DEMOLITION.md#multiplayer-capture-of-2026-12-08-mod-integration)
+was a different mechanism: a local pending flag changed batch eligibility.
+For the delayed ox and farm cases documented above, no direct causal chain
+from a demolition command to the later access search was established.

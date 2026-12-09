@@ -412,9 +412,9 @@ shared:ModSettingsSearch.FilterText="{Binding System_ModSettingsSearchText}"
             </TextBlock>
           </Grid>
         </Button>
-        <StackPanel Visibility="{Binding SettingsPresentation.Gatehouses.ContentVisibility}" Margin="8,2,8,6" IsEnabled="{Binding CanEditHostSettings}" Opacity="{Binding HostSettingsOpacity}">
+        <StackPanel Visibility="{Binding SettingsPresentation.Gatehouses.ContentVisibility}" Margin="8,2,8,6">
           <StackPanel Visibility="{Binding SettingsPresentation.MoatOptions.Visibility}" Grid.IsSharedSizeScope="True">
-            <Grid Style="{StaticResource ModSettingsSearchTargetGrid}" shared:ModSettingsSearch.Key="extra.elevated-moat" shared:ModSettingsSearch.Title="{Binding AllowElevatedMoatText}" shared:ModSettingsSearch.ToolTipText="{Binding AllowElevatedMoatHelpText}" ToolTipService.ShowDuration="60000"><Grid.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding AllowElevatedMoatHelpText}"/></Grid.ToolTip>
+            <Grid Style="{StaticResource ModSettingsSearchTargetGrid}" shared:ModSettingsSearch.Key="extra.elevated-moat" IsEnabled="{Binding CanEditHostSettings}" Opacity="{Binding HostSettingsOpacity}" shared:ModSettingsSearch.Title="{Binding AllowElevatedMoatText}" shared:ModSettingsSearch.ToolTipText="{Binding AllowElevatedMoatHelpText}" ToolTipService.ShowDuration="60000"><Grid.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding AllowElevatedMoatHelpText}"/></Grid.ToolTip>
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" SharedSizeGroup="SettingLabel" MaxWidth="220" />
                 <ColumnDefinition Width="16" />
@@ -426,8 +426,18 @@ shared:ModSettingsSearch.FilterText="{Binding System_ModSettingsSearchText}"
               <CheckBox Content="{Binding HumanText}" IsChecked="{Binding AllowElevatedMoatHuman, Mode=TwoWay}" Foreground="White" VerticalAlignment="Center" ToolTipService.ShowDuration="60000" Margin="0" MinHeight="28" Grid.Column="2"><CheckBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding AllowElevatedMoatHelpText}"/></CheckBox.ToolTip></CheckBox>
               <CheckBox Content="{Binding AiText}" IsChecked="{Binding AllowElevatedMoatAI, Mode=TwoWay}" Foreground="White" VerticalAlignment="Center" Margin="0" ToolTipService.ShowDuration="60000" MinHeight="28" Grid.Column="4"><CheckBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding AllowElevatedMoatHelpText}"/></CheckBox.ToolTip></CheckBox>
             </Grid>
+            <Grid Style="{StaticResource ModSettingsSearchTargetGrid}" shared:ModSettingsSearch.Key="extra.synchronize-elevated-moats" IsEnabled="{Binding CanEditMissionIndependentHostSettings}"
+                  shared:ModSettingsSearch.Title="{Binding SynchronizeElevatedMoatsInMultiplayerText}"
+                  shared:ModSettingsSearch.ToolTipText="{Binding SynchronizeElevatedMoatsInMultiplayerHelpText}" ToolTipService.ShowDuration="60000">
+              <CheckBox Content="{Binding SynchronizeElevatedMoatsInMultiplayerText}" IsChecked="{Binding SynchronizeElevatedMoatsInMultiplayer, Mode=TwoWay}"
+                        Foreground="White" VerticalAlignment="Center" MinHeight="28" ToolTipService.ShowDuration="60000">
+                <CheckBox.ToolTip>
+                  <ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding SynchronizeElevatedMoatsInMultiplayerHelpText}"/>
+                </CheckBox.ToolTip>
+              </CheckBox>
+            </Grid>
           </StackPanel>
-          <StackPanel Visibility="{Binding SettingsPresentation.GateOptions.Visibility}" Grid.IsSharedSizeScope="True">
+          <StackPanel Visibility="{Binding SettingsPresentation.GateOptions.Visibility}" Grid.IsSharedSizeScope="True" IsEnabled="{Binding CanEditHostSettings}" Opacity="{Binding HostSettingsOpacity}">
             <TextBlock Text="{Binding GateControlTitleText}" Style="{StaticResource SubsectionHeader}" />
             <Grid HorizontalAlignment="Left" Margin="0,0,0,6">
               <Grid.ColumnDefinitions>

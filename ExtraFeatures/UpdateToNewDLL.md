@@ -614,3 +614,20 @@ Use the effective managed UI mode (GameData.app_sub_mode) for this visibility
 rule. EditorDirector.directSetAppSubMode changes it immediately before switching
 the panel; the immutable native repair quote can still describe the previous
 panel, particularly while paused. Snapshot identity checks remain separate.
+
+## Multiplayer moat land bit at the terrain loop tail
+
+Audited on native SHA-256 FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2. The exclusive RedBird span [0x7C8EE, 0x7C8FD) in 0x7C0A0 contains instructions of 5, 3, 5 and 2 bytes (448B6C242041FFC0448B7C2434FFC6). Continuation increments R12. Direct entries to the first byte at 0x7C189, 0x7C198, 0x7D0F2 and 0x7D102 share the ABI. RBX is the tile manager, R12 the packed tile and [original RSP+0x20] the row. No retained direct entry reaches the interior. Re-audit all four entries, the full function and live bytes when rebasing. SE and Fixes patches on the current layout have no entry in this span.
+
+The terrain pass writes the logic layer only at 0x7C1FF and 0x7C320. The relevant render calculations execute before the hook, and the only callee in the pass, 0xC2170, is a read-only table lookup. The local view index at tile manager +0x204E66C is used by Vanilla and remains untouched. The hook recomputes bit 15 on eligible completed positive-height moats with soil at +0x9D2500, heights at +0xD7E5A0, logic at +0x898400, and the dirty byte at +0xA20D40. The row table has eight signed dword offsets per row and 800 rows. The scan uses reference neighbour 3, preserves Vanilla's ordered first-edge rule, and checks native index bounds before dereferencing. The shared tail requires the original border and dirty gates again. The hook saves scratch registers and flags, then replays the displaced instructions once.
+
+New maps and existing saves enter 0x71670 at 0x95721 and 0x95561 from 0x94350. The helper marks all terrain dirty via 0x59A30 at 0x718E6 and invokes 0xCDE60 at 0x71C76. Its terrain pass runs at 0xCE0C9, before the corresponding 0x22020 checksum at 0x96E91 or 0x955D0. DLL_LoadSaveGame also enters 0x71670 at 0x85533. The regular tick follows the same update helper via 0x869EF. No extra scan is required on those paths.
+
+The executable moat terrain fixture runs the installed RedBird trampoline against exact displaced bytes. It checks both activation paths, register/flag/stack and SIMD preservation, all four local indices, Antler shore geometry, low and raised moats, river and bridge edges, walls, and clean, border and out-of-range tiles. This fixture establishes the machine contract; the Steam multiplayer comparison of rendering and checksum cycles is a separate acceptance test.
+
+ExtraFeatures exclusively owns this hook. The shared admission key is still
+`BugfixesAndQoL_Serp/moat-land-rotation`. The synchronized Host option
+`SynchronizeElevatedMoatsInMultiplayer` is enabled by default and uses the
+current lobby preference even when loading older saves. APIShared activates
+the guard for the agreed match before native loading and retires it at match
+end. The human and AI moat construction options do not control this guard.
