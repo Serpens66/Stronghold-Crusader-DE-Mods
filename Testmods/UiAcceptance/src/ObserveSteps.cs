@@ -258,6 +258,8 @@ namespace UiAcceptance
                 if (building->r_BuildingType == eStructs.STRUCT_TUNNEL_ENTERANCE) entrances++;
                 if (building->r_AliveState == AliveState.IsAlive && building->r_BuildingType == eStructs.STRUCT_OUTPOST_ARAB)
                     text.Append(" raidOutpostBuilding=").Append(index + 1).Append('/').Append(building->r_GlobalId);
+                if (building->r_AliveState == AliveState.IsAlive && building->r_BuildingType == eStructs.STRUCT_BARRACKS_WOOD)
+                    text.Append(" raidMercenaryPost=").Append(index + 1).Append('/').Append(building->r_GlobalId);
             }
 
             text.Append(" raidTunnelEntrances=").Append(entrances);

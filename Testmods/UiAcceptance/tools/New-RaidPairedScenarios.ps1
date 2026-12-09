@@ -37,6 +37,13 @@ if ($control) {
     Copy-Item -LiteralPath (Join-Path $root 'Helpers/VanillaAICExporter/Exports/20260810_180435_game-steam-24651686/Frederick.lordjson') -Destination (Join-Path $fixture "$lord.lordjson") -Force
     Copy-Item -LiteralPath (Join-Path $root 'CastlePlanner/BepInEx/plugins/CastlePlanner_Serp/VanillaAIV/frederick1.aivjson') -Destination (Join-Path $fixture "$lord.aivjson") -Force
 }
+if (!$control) {
+    $source = Join-Path $testRoot 'Fixtures/RaidTunnelers'
+    $fixture = Join-Path $testRoot "obj/RaidLordBundle/CustomLords/$lord"
+    $null = [IO.Directory]::CreateDirectory($fixture)
+    Copy-Item -LiteralPath (Join-Path $source 'RaidTunnelers.lordjson') -Destination (Join-Path $fixture "$lord.lordjson") -Force
+    Copy-Item -LiteralPath (Join-Path $source "$lord.aivjson") -Destination (Join-Path $fixture "$lord.aivjson") -Force
+}
 $contribution = switch ($Case) { PeerControl { 'both' } PeerMissing { 'host-only' } }
 $outcome = switch ($Case) {
     NoGuild { 'fallback' }

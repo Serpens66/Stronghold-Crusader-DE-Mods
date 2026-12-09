@@ -60,7 +60,7 @@ namespace UiAcceptance
             LogRaidProfile(ai, control);
             string requirement = control ? "free peasants and starting gold for the raid control" : guild == true
                 ? "a live guild and available recruitment resources"
-                : "a registered Arabian outpost and available recruitment resources";
+                : "a live linked mercenary post and available recruitment resources";
             yield return new Until(requirement, () => CheckRaidWorld(ai, guild));
         }
 
@@ -108,19 +108,17 @@ namespace UiAcceptance
                     players.GetPlayerGold(ai) < 200) return false;
                 if (guild.HasValue)
                     Runner.Require((resources->r_TunnelersGuildId != 0) == guild.Value, "wrong raid castle variant");
-                var buildings = GameBuildingManagerAPI.Instance.GetBuildingsArray();
-                int outpost = 0;
-                for (int i = 0; i < buildings.Length; i++)
-                {
-                    var building = buildings.GetValuePointer(i);
-                    if (building->r_AliveState != AliveState.IsAlive || building->r_PlayerIdOwner != ai ||
-                        building->r_BuildingType != eStructs.STRUCT_OUTPOST_ARAB) continue;
-                    outpost = i + 1;
-                    break;
-                }
-                if (guild == false && (outpost == 0 || resources->r_ArabMercPostId != (uint)outpost)) return false;
+                uint link = resources->r_ArabMercPostId;
+                uint postGlobal = 0;
+                // Vanilla registers STRUCT_BARRACKS_WOOD as the Arabian mercenary recruiter.
+                if (link != 0 && BuildingAccess.TryGetById((int)link, out GameBuilding* post, out _) &&
+                    post != null && post->r_AliveState == AliveState.IsAlive && post->r_PlayerIdOwner == ai &&
+                    post->r_BuildingType == eStructs.STRUCT_BARRACKS_WOOD)
+                    postGlobal = post->r_GlobalId;
+                if (guild == false && postGlobal == 0) return false;
+
                 AcceptLog.Info($"RAID_WORLD ai={ai} guild={resources->r_TunnelersGuildId} " +
-                    $"outpost={outpost} outpostLink={resources->r_ArabMercPostId} peasants={resources->r_ReadyPeasants} gold={players.GetPlayerGold(ai)}");
+                    $"mercenaryPost={link}/{postGlobal} peasants={resources->r_ReadyPeasants} gold={players.GetPlayerGold(ai)}");
                 return true;
             }
         }

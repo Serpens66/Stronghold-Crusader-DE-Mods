@@ -1875,7 +1875,7 @@ if ($RaidLordFixture) {
     $lordSource = Join-Path $workspace ("Testmods/UiAcceptance/obj/RaidLordBundle/CustomLords/$RaidLordFixture")
     $raidAivHashes = @{
         RaidTunnelersGuild   = 'c7e1a4bfd3bc3d1faacb37752709f54d74ffd826a3b6e246435932c8130febac'
-        RaidTunnelersNoGuild = 'f64123f1747643d07101a763ad9e3392e963f446ad63715d245d0d7ebdc7be4d'
+        RaidTunnelersNoGuild = 'd21a2ca98c4b9d65f3e3173a864d318ea32a92fc7f0e9a4e745959de5fb092ef'
         RaidFarmControl      = 'dcedb64425bf770c2ea36e67539f0c9e88c8c9c310ef691e340b34707239176f'
     }
     $raidAicHash = if ($RaidLordFixture -eq 'RaidFarmControl') {
