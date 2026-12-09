@@ -1,0 +1,52 @@
+ImprovedHunters / feindliche Tore – Spielnachweis vom 09.12.2026
+
+Paket: Pathfinding 9ef9760c7 mit beiden nativen Suchbibliotheken, APIShared
+09da7cdf9, ImprovedHunters 1.2.8 (DLL-Git-Blob c641925eb0bf1ad0f6f8c2d946a766987f486585).
+Spiel-DLL SHA-256 fbcb93195fc7efca9bdac5204852efdd76f9818f59a6711750d77c9cef2831e2.
+Testmod 3496d2394, Szenario SP-hunters-enemy-gate-aligned, Einzelspieler.
+
+Beide Missionen: Dasselbe feindliche Tor auf derselben Karte (Gebäudeslot 23,
+Besitzer 2, Mittelachse (307,422) bis (307,428), 34 von 34 Wandkacheln).
+Die Mittelachse war nach den rohen Kantenmasken offen. Der Jäger stand vor
+der Jagd ohne laufenden Weg auf (307,402), die lebende Ziege auf (307,431).
+Beide Kacheln lagen in Wegregion 1. Der erste native Jagdauftrag bestätigte
+dieselben Koordinaten. APIShared meldete die wirksame Torsperre für die
+beiden Missionen mit true bzw. false. Pathfinding Core war jeweils aktiv.
+
+AN (17:50): Der veröffentlichte Weg über 33 Kacheln enthielt keinen
+Tordurchgang. Die Jägerposition (302,429) auf der Gegenseite bestätigte
+den tatsächlichen Umweg. Die Fixture beendete diesen Fall dort.
+
+AUS (17:51): Der erste veröffentlichte Weg über 33 Kacheln nahm ebenfalls
+den Umweg. Die Position (302,429) bestätigte das Erreichen der Gegenseite;
+der Test sah weder Toreintritt noch Toraustritt. Auch der Rückweg blieb
+außerhalb des Tors. APIShared protokollierte um 17:52:05 die Fleischaufnahme
+für Jäger 1. Die erwartete positive Durchtrittskontrolle erreichte ihr
+90-Sekunden-Limit. Das Szenario endete mit 49 bestandenen Schritten und
+einer fehlgeschlagenen Durchtrittskontrolle. AUS mit Kadaver wurde in
+dieser Serie nicht ausgeführt.
+
+Eine rohe offene Mittelachse und gleiche Wegregion belegten in dieser
+Fixture keine Wahl des Tors durch die Jagdsuche. Das Schließen des Umwegs
+wäre kein gleichwertiger Kontrollaufbau: Vanilla kann beim Regionenaufbau
+das uneroberte feindliche Tor trennen und die regionsübergreifende Suche
+bereits ohne Modregel ablehnen (0xE49D0, 0xE2610, 0xE2F60). Der konkrete
+Grund für die Wahl des Umwegs bei gleicher Wegregion bleibt offen.
+Es gab keinen beobachteten Jagdweg durch das feindliche Tor bei AN.
+
+Die vorherige AN-Serie (109 von 109 Schritten) deckte lebende Beute und
+Kadaver je mit einzigem feindlichem Tor, offenem Umweg und eigenem Tor ab.
+Beim einzigen feindlichen Tor gab es keinen Jagdweg. Im Umwegfall wurden
+für beide Zielarten legale Wege veröffentlicht, der Kadaverfall erreichte
+den Innenbereich. Beim eigenen Tor wurden für beide Zielarten Torwege
+veröffentlicht, der Kadaverfall bestätigte den tatsächlichen Durchtritt.
+Produktionscode blieb in dieser Prüfung unverändert.
+
+Host-Rückgabe: Spiel geschlossen, Originaldateien und 109 Spielstände
+einschließlich „Autosave - Singleplayer.sav“ anhand der Sicherung geprüft.
+Kein Client-Zugriff. Kein globaler Maus- oder Tastatureingriff.
+
+Lokale Rohbelege: .work/a/hunter-gate/006 (Log, inputs.json,
+saves-before.json, result.json), vorherige AN-Serie in 003/Testnachweis.txt.
+SHA-256 von SP-hunters-enemy-gate-aligned_LogOutput.log:
+0234e22b9835adf7b61ddd29dbc4ebdb20da400d7941dfdab828b9fb906e7743
