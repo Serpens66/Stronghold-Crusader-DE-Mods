@@ -9,7 +9,7 @@ using BepInEx.Logging;
 using HarmonyLib;
 using UnityEngine;
 
-namespace PingTest
+namespace BugfixesAndQoL.MapPings
 {
     internal static class PingInput
     {
@@ -30,7 +30,7 @@ namespace PingTest
             MethodInfo keyboard = AccessTools.DeclaredMethod(typeof(KeyManager), "Update");
             if (editor == null || keyboard == null) throw new MissingMethodException("Game mouse and keyboard boundaries");
             Edit(PatchProcessor.GetOriginalInstructions(editor));
-            var harmony = new Harmony(PingPlugin.Guid + ".Input");
+            var harmony = new Harmony(BugfixesAndQoLPlugin.PluginGuid + ".MapPings.Input");
             harmony.Patch(editor,
                 prefix: new HarmonyMethod(typeof(PingInput), nameof(BeforeEditor)) { priority = Priority.First },
                 postfix: new HarmonyMethod(typeof(PingInput), nameof(AfterEditor)) { priority = Priority.Last },
@@ -43,7 +43,7 @@ namespace PingTest
         }
 
         private static IEnumerable<CodeInstruction> Transpile(IEnumerable<CodeInstruction> instructions) =>
-            SafeTranspiler.Run(PingPlugin.Guid, "editor-mouse", instructions, Edit, log, applied => transformed = applied);
+            SafeTranspiler.Run(BugfixesAndQoLPlugin.PluginGuid, "editor-mouse", instructions, Edit, log, applied => transformed = applied);
 
         private static IEnumerable<CodeInstruction> Edit(IEnumerable<CodeInstruction> input)
         {
@@ -91,8 +91,15 @@ namespace PingTest
             if (!Available) return;
             try
             {
-                Ownership.RecoverLostRelease(Input.GetMouseButton(0), Input.GetMouseButtonUp(0),
-                    Input.GetMouseButton(1), Input.GetMouseButtonUp(1));
+                if (Ownership.Active)
+                    Ownership.RecoverLostRelease(Input.GetMouseButton(0), Input.GetMouseButtonUp(0),
+                        Input.GetMouseButton(1), Input.GetMouseButtonUp(1));
+                if (runtime.Enabled && Input.GetMouseButtonDown(0) && runtime.MinimapButtonUnderPointer)
+                {
+                    // Noesis still receives the click. Only suppress the raw world gesture.
+                    Ownership.Claim(0);
+                    return;
+                }
                 if (!runtime.CanTarget()) return;
                 var buttons = new PingMouseButtons(ConfigSettings.Settings_SH1RTSControls);
                 bool placePressed = Input.GetMouseButtonDown(buttons.Place);
@@ -104,6 +111,11 @@ namespace PingTest
                     return;
                 }
                 if (!placePressed) return;
+                if (runtime.MinimapButtonUnderPointer)
+                {
+                    Ownership.Claim(buttons.Place);
+                    return;
+                }
                 Vector3 pointer = Input.mousePosition;
                 bool radar = runtime.TryRadarPointer(pointer, out PingPoint uv);
                 if (!radar && FatControler.instance.overNoesisGUI()) return;
@@ -138,7 +150,7 @@ namespace PingTest
 
         private static void AfterKeyboard(KeyManager __instance)
         {
-            if (Available && runtime.Ready && !runtime.Multiplayer && !FatControler.instance.NoesisHasKeyboard &&
+            if (Available && runtime.Enabled && runtime.Ready && !runtime.Multiplayer && !FatControler.instance.NoesisHasKeyboard &&
                 __instance.IsActionPressed(Enums.KeyFunctions.OpenChat))
                 runtime.ToggleLocalPanel();
         }

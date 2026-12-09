@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 
-namespace PingTest
+namespace BugfixesAndQoL.MapPings
 {
     internal sealed class PingSession
     {

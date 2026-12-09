@@ -1,6 +1,6 @@
 using System;
 
-namespace PingTest
+namespace BugfixesAndQoL.MapPings
 {
     internal readonly struct PingPoint
     {

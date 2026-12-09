@@ -1,4 +1,4 @@
-namespace PingTest
+namespace BugfixesAndQoL.MapPings
 {
     internal readonly struct PingMouseButtons
     {

@@ -34,6 +34,7 @@ namespace BugfixesAndQoL
         private IDisposable mapStartSubscription;
         private IDisposable mapUnloadSubscription;
         private MinimapInputFeature minimapInputFeature;
+        private readonly MapPings.PingRuntime mapPings;
         private SkirmishAiSelectionMemoryHook skirmishAiSelectionMemoryHook;
         private CustomLordListEnhancementHook customLordListEnhancementHook;
         private AiCastleSettingsListEnhancementHook aiCastleSettingsListEnhancementHook;
@@ -155,6 +156,7 @@ namespace BugfixesAndQoL
             this.log = log ?? throw new ArgumentNullException(nameof(log));
             this.settings = settings ?? throw new ArgumentNullException(nameof(settings));
             multiplayerFeatureGate = new MultiplayerFeatureGate(log);
+            mapPings = new MapPings.PingRuntime(log, settings);
             assassinCapturedGateProtectionRuntime = new AssassinCapturedGateProtectionRuntime(log, settings);
             multiplayerGameSpeedRuntime = new MultiplayerGameSpeedRuntime(log, settings, multiplayerFeatureGate);
             multiplayerAivSyncRuntime = new MultiplayerAivSyncRuntime(log, settings);
@@ -175,6 +177,10 @@ namespace BugfixesAndQoL
         public object MultiplayerAivSyncUi => multiplayerAivSyncRuntime;
 
         private bool MissingMapRecoveryEnabled => settings.EnableClientFeatures && settings.EnableMissingMapSaveRecovery;
+
+        internal void InitializeMapPings(SHCDESE.API.LowLevel.CrusaderLibraryLoadContext context) =>
+            TryInitializePersistentFeature("map pings",
+                () => mapPings.Initialize(APIShared.ApiShared.ForMod(BugfixesAndQoLPlugin.PluginGuid), context));
 
         public void InitializeNetwork()
         {

@@ -1,4 +1,4 @@
-using PingTest;
+using BugfixesAndQoL.MapPings;
 
 static void Check(bool success, string scenario)
 {
@@ -23,7 +23,7 @@ foreach (bool classic in new[] { true, false })
 var mouse = new ClickOwnership();
 mouse.Claim(0);
 mouse.RecoverLostRelease(true, false, false, false);
-Check(mouse.Owns(0) && !mouse.Owns(1), "Held primary gesture belongs only to PingTest");
+Check(mouse.Owns(0) && !mouse.Owns(1), "Held primary gesture belongs only to map pings");
 mouse.RecoverLostRelease(false, true, false, false);
 Check(mouse.Owns(0), "The game cannot see the owned release");
 mouse.EndFrame(true, false);

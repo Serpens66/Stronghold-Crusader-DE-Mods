@@ -16,6 +16,7 @@ namespace BugfixesAndQoL
     [BepInDependency(ApiSharedGuid, "0.87.4")]
     [BepInDependency("ActiveAIVDetector_Serp", BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency("ExtraFeatures_Serp", BepInDependency.DependencyFlags.SoftDependency)]
+    [BepInDependency("PingTest_Serp", BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(LegacySomeSettingsGuid, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency("fixes", BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency("SavegameMissingMapFixTest_Serp", BepInDependency.DependencyFlags.SoftDependency)]
@@ -311,6 +312,7 @@ namespace BugfixesAndQoL
             try
             {
                 runtime.InitializeNetwork();
+                runtime.InitializeMapPings(context);
                 runtime.InitializeSurrenderNetwork();
                 GameXAMLManagerAPI.Instance.RegisterBinding(
                     "BugfixesAndQoLAivSyncStatusHost",

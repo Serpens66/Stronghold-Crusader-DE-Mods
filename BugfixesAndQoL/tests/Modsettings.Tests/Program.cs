@@ -491,6 +491,7 @@ internal static partial class Program
         scopes.Add("EnableAiMarketOverbuyFix", true);
         scopes.Add("EnableAiEngageTargetFix", true);
         scopes.Add("EnableAreaConstruction", false);
+        scopes.Add("EnableMapPings", false);
         scopes.Add("EnableProjectileTrails", false);
         scopes.Add("ReplaceStandardProjectileAfterimages", true);
         scopes.Add("EnableIngameMultiplayerSaveLoading", true);
@@ -526,6 +527,13 @@ internal static partial class Program
         var missionProperties = (PropertyInfo[])presetApplication.GetMethod("GetMissionHostProperties")
             .Invoke(null, new[] { FormatterServices.GetUninitializedObject(modelType) });
         Check(!missionProperties.Contains(ingameLoad), "in-game multiplayer loading is excluded from mission snapshots");
+        var mapPings = modelType.GetProperty("EnableMapPings");
+        Check(!hostProperties.Contains(mapPings) && !missionProperties.Contains(mapPings) &&
+            !mapPings.GetCustomAttributesData().Any(attribute => attribute.AttributeType.Name == "SyncPerPlayerAttribute"),
+            "map pings preference stays local in multiplayer and mission presets");
+        Check(reset.Select((instruction, index) => new { instruction, index }).Any(entry =>
+            Equals(entry.instruction.Item2, mapPings.GetSetMethod()) && entry.index > 0 &&
+            reset[entry.index - 1].Item1 == OpCodes.Ldc_I4_1), "full reset enables map pings");
         var fixesCorrections = modelType.GetProperty("EnableFixesModCorrections");
         Check(hostProperties.Contains(fixesCorrections) && missionProperties.Contains(fixesCorrections),
             "Fixes corrections use the synchronized host setting in mission snapshots");

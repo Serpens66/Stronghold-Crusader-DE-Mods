@@ -202,6 +202,7 @@ namespace BugfixesAndQoL
         private const int DefaultArabianIdleSoundVolumePercent = 25;
         private int arabianIdleSoundVolumePercent = DefaultArabianIdleSoundVolumePercent;
         private bool enableImprovedBuildPreview = true;
+        private bool enableMapPings = true;
         private bool enablePitchMoatLines = true;
         private bool enableAreaDemolition = true;
         private bool enableAreaConstruction = true;
@@ -956,6 +957,16 @@ namespace BugfixesAndQoL
         {
             get => enableImprovedBuildPreview;
             set => SetSetting(ref enableImprovedBuildPreview, value, nameof(EnableImprovedBuildPreview));
+        }
+
+        public string EnableMapPingsText => SerpLocalization.Get("BugfixesAndQoL.EnableMapPings");
+        public string EnableMapPingsHelpText => SerpLocalization.Get("BugfixesAndQoL.EnableMapPingsHelp");
+
+        [PresetLocal]
+        public bool EnableMapPings
+        {
+            get => enableMapPings;
+            set => SetSetting(ref enableMapPings, value, nameof(EnableMapPings));
         }
 
         [APIShared.ModSettings.PresetLocal]
@@ -2063,6 +2074,7 @@ namespace BugfixesAndQoL
             ShowSelectedUnitHealth = true;
             ShowForeignTroopHud = true;
             EnableImprovedBuildPreview = true;
+            EnableMapPings = true;
             EnablePitchMoatLines = true;
             EnableAreaDemolition = true;
             EnableAreaConstruction = true;

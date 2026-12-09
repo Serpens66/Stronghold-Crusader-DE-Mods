@@ -3,36 +3,18 @@ using System.Globalization;
 using System.Threading;
 using APIShared;
 using APIShared.Networking;
-using BepInEx;
 using BepInEx.Logging;
 using CrusaderDE;
 using Noesis;
+using SHCDESE.API.LowLevel;
 using UnityEngine;
 
-namespace PingTest
+namespace BugfixesAndQoL.MapPings
 {
-    [BepInPlugin(Guid, "PingTest", "0.1.2")]
-    [BepInDependency("000shcdese", "2.14.0")]
-    [BepInDependency("APIShared_Serp", "0.80.0")]
-    public sealed class PingPlugin : BaseUnityPlugin
-    {
-        internal const string Guid = "PingTest_Serp";
-        private static PingRuntime runtime;
-
-        private void Awake()
-        {
-            runtime = new PingRuntime(Logger);
-            ApiShared.ForMod(Guid).WhenReady(client =>
-            {
-                if (!client.Ui.TryPost(() => runtime.Initialize(client)))
-                    runtime.Error("Unity dispatch unavailable.");
-            });
-        }
-    }
-
     internal sealed class PingRuntime
     {
         private readonly ManualLogSource log;
+        private readonly BugfixesAndQoLViewModel settings;
         private readonly PingView view;
         private readonly PingNetwork network;
         private IMissionLifecycleCapability lifecycle;
@@ -40,46 +22,50 @@ namespace PingTest
         private long readySession;
         private int lastFrame = -1;
         private int armedFrame = -1;
-        private bool armed, localPanel, frameError;
+        private bool armed, localPanel, frameError, presentationActive;
         private ulong[] recipients = Array.Empty<ulong>();
 
-        internal PingRuntime(ManualLogSource log)
+        internal PingRuntime(ManualLogSource log, BugfixesAndQoLViewModel settings)
         {
             this.log = log;
+            this.settings = settings;
             network = new PingNetwork(this);
             view = new PingView(this);
         }
 
         internal bool Multiplayer => mission?.Mode.IsRealMultiplayer == true;
+        internal bool Enabled => PingInput.Available && settings.EnableClientFeatures && settings.EnableMapPings;
         internal MainViewModel Main => MainViewModel.viewModelLoaded ? MainViewModel.Instance : null;
         internal bool Ready => mission != null && lifecycle?.Current?.SessionId == mission.SessionId &&
             Interlocked.Read(ref readySession) == mission.SessionId &&
             FatControler.currentScene == Enums.SceneIDS.ActualMainGame && GameMap.instance != null;
 
-        internal void Initialize(ModApiClient client)
+        internal void Initialize(ModApiClient client, CrusaderLibraryLoadContext context)
         {
-            try
+            network.Initialize(client);
+            // An older standalone PingTest owns these same input and radar boundaries.
+            if (BepInEx.Bootstrap.Chainloader.PluginInfos.ContainsKey("PingTest_Serp"))
             {
-                if (!client.TryGetMissionLifecycle(out lifecycle, out var diagnostic))
-                    throw new InvalidOperationException(diagnostic?.Reason);
-                if (!client.TryGetMissionPlayStateReadiness(out var readiness, out diagnostic))
-                    throw new InvalidOperationException(diagnostic?.Reason);
-                if (!lifecycle.TryRegisterObserver("ping-mission",
-                    entry => client.Ui.TryPost(() => Start(entry.Context)),
-                    entry => client.Ui.TryPost(() => End(entry.Context.SessionId)),
-                    null, out diagnostic))
-                    throw new InvalidOperationException(diagnostic?.Reason);
-                if (!readiness.TryRegisterObserver("ping-world",
-                    entry => Interlocked.Exchange(ref readySession, entry.Context.SessionId), out diagnostic))
-                    throw new InvalidOperationException(diagnostic?.Reason);
-                network.Initialize(client);
-                PingInput.Install(this, log);
-                RadarCapture.Install(log);
-                Application.onBeforeRender += Render;
-                Application.focusChanged += FocusChanged;
-                Info("PING_READY");
+                Error("PING_LEGACY Remove the standalone PingTest plugin to enable BugfixesAndQoL map pings.");
+                return;
             }
-            catch (Exception error) { Error("PING_INIT " + error); }
+            if (!client.TryGetMissionLifecycle(out lifecycle, out var diagnostic))
+                throw new InvalidOperationException(diagnostic?.Reason);
+            if (!client.TryGetMissionPlayStateReadiness(out var readiness, out diagnostic))
+                throw new InvalidOperationException(diagnostic?.Reason);
+            if (!lifecycle.TryRegisterObserver("ping-mission",
+                entry => client.Ui.TryPost(() => Start(entry.Context)),
+                entry => client.Ui.TryPost(() => End(entry.Context.SessionId)),
+                null, out diagnostic))
+                throw new InvalidOperationException(diagnostic?.Reason);
+            if (!readiness.TryRegisterObserver("ping-world",
+                entry => Interlocked.Exchange(ref readySession, entry.Context.SessionId), out diagnostic))
+                throw new InvalidOperationException(diagnostic?.Reason);
+            PingInput.Install(this, log);
+            RadarCapture.Install(log, context);
+            Application.onBeforeRender += Render;
+            Application.focusChanged += FocusChanged;
+            Info("PING_READY");
         }
 
         private void Start(MissionContext context)
@@ -90,7 +76,7 @@ namespace PingTest
             network.Begin();
             // Hold the most recently uploaded transform even before the first ping.
             // A paused game may keep that same texture until the next unpaused frame.
-            RadarCapture.Demand = true;
+            RadarCapture.Demand = Enabled;
             Info($"PING_MISSION session={context.SessionId} {context.Mode.ToDiagnosticString()}");
         }
 
@@ -104,6 +90,7 @@ namespace PingTest
             Cancel();
             localPanel = false;
             mission = null;
+            presentationActive = false;
             network.Clear();
             RadarCapture.Reset();
             view.Clear();
@@ -120,7 +107,7 @@ namespace PingTest
 
         internal void ToggleLocalPanel()
         {
-            if (!Ready || Multiplayer || !Application.isFocused) return;
+            if (!Enabled || !Ready || Multiplayer || !Application.isFocused) return;
             if (armed) { Cancel(); return; }
             MainViewModel main = Main;
             if (main == null || main.AlliesPanelVisible || Modal(main)) { localPanel = false; return; }
@@ -136,18 +123,23 @@ namespace PingTest
             return true;
         }
 
-        internal void Arm(bool fromChat)
+        internal void Arm(bool fromChat) => ArmTargeting(fromChat, fromMinimap: false);
+
+        internal void ArmFromMinimap() => ArmTargeting(fromChat: false, fromMinimap: true);
+
+        private void ArmTargeting(bool fromChat, bool fromMinimap)
         {
-            if (!Ready || !PingInput.Available) return;
+            if (!Ready || !Enabled) return;
             MainViewModel main = Main;
-            if (main == null) return;
+            if (main == null || Modal(main)) return;
             if (fromChat)
             {
                 if (!main.MPChatVisible || main.HUDMPChatPanel == null) return;
             }
-            else if (Multiplayer || main.MPChatVisible) return;
+            else if (main.MPChatVisible || (Multiplayer && !fromMinimap) ||
+                (fromMinimap && main.AlliesPanelVisible)) return;
 
-            recipients = fromChat && Multiplayer
+            recipients = Multiplayer
                 ? network.CaptureChatRecipients(main.HUDMPChatPanel) : Array.Empty<ulong>();
             if (fromChat)
             {
@@ -167,7 +159,7 @@ namespace PingTest
         {
             if (!armed || armedFrame == Time.frameCount) return false;
             MainViewModel main = Main;
-            if (!Ready || !Application.isFocused || main == null ||
+            if (!Enabled || !Ready || !Application.isFocused || main == null ||
                 Modal(main) || main.MPChatVisible || main.AlliesPanelVisible)
             {
                 Cancel();
@@ -183,6 +175,8 @@ namespace PingTest
 
         internal bool TryRadarPointer(Vector3 pointer, out PingPoint uv) =>
             PingView.TryRadarPointer(Main, pointer, out uv);
+
+        internal bool MinimapButtonUnderPointer => view.MinimapButtonUnderPointer;
 
         internal void Place(Vector3 pointer, bool radar, PingPoint uv, bool keepArmed)
         {
@@ -224,7 +218,7 @@ namespace PingTest
 
         internal void Show(int x, int y, int player)
         {
-            if (!Ready || !TryTile(x, y, out _, out _, out _)) return;
+            if (!Enabled || !Ready || !TryTile(x, y, out _, out _, out _)) return;
             view.Add(x, y, player);
             RadarCapture.Demand = true;
             Info($"PING_DISPLAY session={mission.SessionId} tile={x},{y} player={player}");
@@ -249,8 +243,20 @@ namespace PingTest
             try
             {
                 MainViewModel main = Main;
-                if (main?.HUDmain == null || !main.MainUILoaded) return;
                 network.Refresh();
+                if (!Enabled)
+                {
+                    if (presentationActive)
+                    {
+                        Cancel();
+                        localPanel = presentationActive = false;
+                        RadarCapture.Reset();
+                        view.Clear();
+                    }
+                    return;
+                }
+                if (main?.HUDmain == null || !main.MainUILoaded) return;
+                if (!presentationActive) RadarCapture.Demand = presentationActive = true;
                 bool modal = Modal(main);
                 if (modal) { Cancel(); localPanel = false; }
                 view.Render(main, Multiplayer, armed, localPanel, modal);

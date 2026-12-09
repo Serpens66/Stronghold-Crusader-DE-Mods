@@ -36,9 +36,10 @@ namespace UiAcceptance
             Runner.Register("PingTest.Mute", Mute);
             Runner.Register("PingTest.WaitClear", WaitClear);
             Runner.Register("PingTest.ExpectAbsent", ExpectAbsent);
+            Runner.Register("PingTest.ExpectUnaddressed", ExpectUnaddressed);
         }
 
-        private static object Runtime() => GameSteps.ResolveStatic("PingTest.PingPlugin::runtime");
+        internal static object Runtime() => GameSteps.ResolveStatic("BugfixesAndQoL.BugfixesAndQoLPlugin::runtime.mapPings");
         private static object Read(object owner, string member) =>
             GameSteps.Read(owner.GetType(), owner, member, BindingFlags.Instance);
         private static IList Markers(object runtime) => (IList)Read(Read(runtime, "view"), "markers");
@@ -77,24 +78,45 @@ namespace UiAcceptance
                 "the ping must be sent from the expected player slot");
             object runtime = Runtime();
             var main = MainViewModel.Instance;
-            var panel = OpenChat(main);
-            Button all = null;
-            yield return new Until("the Vanilla All chat button", () => ButtonReady(all = FindAllButton(panel)));
-            foreach (Wait wait in InputSteps.ClickElement(all, "MPChat All")) yield return wait;
-            var recipients = (List<int>)Read(panel, "multiplayerIngameChatRecipients");
+            string entry = step.Arg(3, "chat");
+            bool localOnly = entry == "minimap-local", chat = entry == "chat";
+            Runner.Require(chat || localOnly || entry == "minimap", "expected chat, minimap or minimap-local");
             var players = Platform_Multiplayer.Instance.gameMembers.Where(player => player != null &&
-                !player.kicked && !player.skirmishAI).Select(player => player.playerID).ToArray();
-            Runner.Require(players.Length == 2 && players.All(recipients.Contains), "All must select both human chat slots");
+                !player.kicked && !player.skirmishAI).ToArray();
+            Runner.Require(players.Length == 2, "expected exactly two current human chat slots");
+            var other = players.Single(player => player.playerID != ping.Player);
+            if (chat || localOnly)
+            {
+                var panel = OpenChat(main);
+                Button all = null;
+                yield return new Until("the Vanilla All chat button", () => ButtonReady(all = FindAllButton(panel)));
+                foreach (Wait wait in InputSteps.ClickElement(all, "MPChat All")) yield return wait;
+                var recipients = (List<int>)Read(panel, "multiplayerIngameChatRecipients");
+                Runner.Require(players.All(player => recipients.Contains(player.playerID)), "All must select both human chat slots");
+                if (localOnly)
+                {
+                    int row = Array.IndexOf((int[])Read(panel, "multiplayerMapping"), other.playerID);
+                    Runner.Require(row >= 0, "the excluded peer has no chat row");
+                    string name = "MPChatPlayer" + (row + 1).ToString(CultureInfo.InvariantCulture);
+                    Button recipient = null;
+                    yield return new Until("the excluded peer's chat button", () => ButtonReady(recipient = panel.FindName(name) as Button));
+                    foreach (Wait wait in InputSteps.ClickElement(recipient, name)) yield return wait;
+                    Runner.Require(!recipients.Contains(other.playerID), "Vanilla chat still targets the excluded peer");
+                    panel.ToggleMultiplayerChat();
+                }
+            }
+            if (!chat) Runner.Require(!main.MPChatVisible, "chat must be closed before using the minimap button");
 
             var view = Read(runtime, "view");
             Button button = null;
-            yield return new Until("PingTest's chat button", () =>
-                ButtonReady(button = Read(view, "chat") as Button));
+            string buttonField = chat ? "chat" : "minimapButton";
+            yield return new Until("the map ping " + buttonField + " button", () =>
+                ButtonReady(button = Read(view, buttonField) as Button));
 
             // Paired hosts render on an unfocused desktop. Use the actual radar projection
             // and placement entry, leaving the global mouse and keyboard untouched.
-            Type radar = runtime.GetType().Assembly.GetType("PingTest.RadarCapture", throwOnError: true);
-            Type projection = runtime.GetType().Assembly.GetType("PingTest.RadarProjection", throwOnError: true);
+            Type radar = runtime.GetType().Assembly.GetType("BugfixesAndQoL.MapPings.RadarCapture", throwOnError: true);
+            Type projection = runtime.GetType().Assembly.GetType("BugfixesAndQoL.MapPings.RadarProjection", throwOnError: true);
             MethodInfo readProjection = radar.GetMethod("TryGet", BindingFlags.Static | BindingFlags.NonPublic,
                 null, new[] { projection.MakeByRefType() }, null);
             MethodInfo normalize = projection.GetMethod("Normalized", BindingFlags.Instance | BindingFlags.NonPublic,
@@ -110,12 +132,15 @@ namespace UiAcceptance
 
             // ClickElement issues the click synchronously, then yields a settling delay.
             // Place in that same frame because PingInput cancels unfocused aiming on the next Update.
-            using (var click = InputSteps.ClickElement(button, "PingTest Place ping").GetEnumerator())
+            using (var click = InputSteps.ClickElement(button, "Map ping " + entry).GetEnumerator())
                 click.MoveNext();
-            Runner.Require((bool)Read(runtime, "armed") && !main.MPChatVisible, "the chat button did not arm ping placement");
+            Runner.Require((bool)Read(runtime, "armed") && !main.MPChatVisible, "the button did not arm ping placement with chat closed");
+            var snapshot = (ulong[])Read(runtime, "recipients");
+            Runner.Require(localOnly ? snapshot.Length == 0 : snapshot.Length == 1 && snapshot[0] == other.steamID,
+                "ping recipients did not match the chat selection");
             place.Invoke(runtime, new[] { (object)Vector3.zero, true, pointer, false });
             Runner.Require(FindMarker(runtime, ping) != null && !(bool)Read(runtime, "armed"), "ping placement did not create its local marker");
-            AcceptLog.Info("PING_TEST_PLACE recipient=all source=chat/radar " + ping);
+            AcceptLog.Info($"PING_TEST_PLACE recipient={(localOnly ? "local" : "all")} source={entry}/radar {ping}");
         }
 
         private static IEnumerable<Wait> Expect(Step step)
@@ -142,7 +167,11 @@ namespace UiAcceptance
                 if (observed == null) observed = Stopwatch.StartNew();
                 object world = Read(marker, "World"), radar = Read(marker, "Radar");
                 bool worldVisible = PulseVisible(world, colour), radarVisible = PulseVisible(radar, colour);
-                if (worldVisible && radarVisible) return true;
+                if (worldVisible && radarVisible)
+                {
+                    VerifyPulseScale(world, radar);
+                    return true;
+                }
                 long age = observed.ElapsedMilliseconds;
                 if (!firstLogged && age >= 500 || !lateLogged && age >= 3500)
                 {
@@ -177,7 +206,7 @@ namespace UiAcceptance
             var selected = view.GetType().GetMethod("RadarImage", BindingFlags.Static | BindingFlags.NonPublic)
                 ?.Invoke(null, new object[] { main });
             var canvas = Read(view, "minimap") as Canvas;
-            var capture = runtime.GetType().Assembly.GetType("PingTest.RadarCapture");
+            var capture = runtime.GetType().Assembly.GetType("BugfixesAndQoL.MapPings.RadarCapture");
             object projectionReady = capture?.GetMethod("TryGet", BindingFlags.Static | BindingFlags.NonPublic)
                 ?.Invoke(null, new object[] { null });
             var sfx = SFXManager.instance;
@@ -229,6 +258,18 @@ namespace UiAcceptance
             yield return new Delay(500);
         }
 
+        private static IEnumerable<Wait> ExpectUnaddressed(Step step)
+        {
+            RequirePair();
+            var ping = new Ping(step);
+            object runtime = Runtime();
+            Runner.Require(!Platform_Multiplayer.Instance.IsChatMute(ping.Player),
+                "the excluded player must not also have the sender muted");
+            yield return new Delay(1500);
+            Runner.Require(FindMarker(runtime, ping) == null, "an excluded player received a ping marker");
+            AcceptLog.Info("PING_TEST_UNADDRESSED_ABSENT " + ping);
+        }
+
         private static HUD_MPChatPanel OpenChat(MainViewModel main)
         {
             var panel = main.HUDMPChatPanel;
@@ -273,6 +314,26 @@ namespace UiAcceptance
             return core.IsVisible && first.IsVisible && second.IsVisible &&
                 core.Opacity > 0 && first.Opacity > 0 && second.Opacity > 0 && first.Width != second.Width &&
                 MatchesColour(core.Fill, colour) && MatchesColour(first.Stroke, colour) && MatchesColour(second.Stroke, colour);
+        }
+
+        private static void VerifyPulseScale(object world, object radar)
+        {
+            var worldCore = (Ellipse)Read(world, "Core");
+            var radarCore = (Ellipse)Read(radar, "Core");
+            Runner.Require(worldCore.Width == 14 && radarCore.Width == 6, "world and minimap cores retain their original sizes");
+            CheckRing("firstRing", 2);
+            CheckRing("secondRing", 1.5f);
+
+            void CheckRing(string ring, float radarStroke)
+            {
+                var worldShape = (Ellipse)Read(world, ring);
+                var radarShape = (Ellipse)Read(radar, ring);
+                Runner.Require(radarShape.StrokeThickness == radarStroke && worldShape.StrokeThickness == 2 * radarStroke,
+                    ring + " keeps its minimap stroke and doubles it in the world");
+                const float startDiameter = 4;
+                Runner.Require(Math.Abs((worldShape.Width - startDiameter) - 3 * (radarShape.Width - startDiameter)) < 0.05f,
+                    ring + " grows three times as far in the world at the same animation phase");
+            }
         }
 
         private static bool MatchesColour(Brush brush, Noesis.Color expected) => brush is SolidColorBrush actual &&

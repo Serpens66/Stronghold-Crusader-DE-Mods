@@ -47,6 +47,7 @@ namespace BugfixesAndQoL
         public SettingsOptionPresentation EnableAreaConstruction => options["EnableAreaConstruction"];
         public SettingsOptionPresentation EnableTroopHudMiddleClickCameraJump => options["EnableTroopHudMiddleClickCameraJump"];
         public SettingsOptionPresentation AllowMinimapWhilePlacingBuilding => options["AllowMinimapWhilePlacingBuilding"];
+        public SettingsOptionPresentation EnableMapPings => options["EnableMapPings"];
         public SettingsOptionPresentation PreventMoveOrderOnPlacementCancel => options["PreventMoveOrderOnPlacementCancel"];
         public SettingsOptionPresentation AllowCameraMovementWithModifiers => options["AllowCameraMovementWithModifiers"];
         public SettingsOptionPresentation EnableResolutionAwareExtendedZoom => options["EnableResolutionAwareExtendedZoom"];
@@ -185,6 +186,7 @@ namespace BugfixesAndQoL
             AddOption("EnableAreaConstruction", "bugfixes.area-construction", SettingsCategory.Qol, ClientControls);
             AddOption("EnableTroopHudMiddleClickCameraJump", "bugfixes.troop-hud-middle-click-camera-jump", SettingsCategory.Qol, ClientControls);
             AddOption("AllowMinimapWhilePlacingBuilding", "bugfixes.allow-minimap-while-placing-building", SettingsCategory.Qol, ClientControls);
+            AddOption("EnableMapPings", "bugfixes.map-pings", SettingsCategory.Qol, ClientControls);
             AddOption("PreventMoveOrderOnPlacementCancel", "bugfixes.prevent-move-order-on-placement-cancel", SettingsCategory.Qol, ClientControls);
             AddOption("AllowCameraMovementWithModifiers", "bugfixes.allow-camera-movement-with-modifiers", SettingsCategory.Qol, ClientControls);
             AddOption("EnableResolutionAwareExtendedZoom", "bugfixes.resolution-aware-extended-zoom", SettingsCategory.Qol, ClientControls);

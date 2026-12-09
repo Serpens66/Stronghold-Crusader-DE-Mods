@@ -3,11 +3,13 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using CrusaderDE;
 using Noesis;
+using Shared;
 using UnityEngine;
 using Color = Noesis.Color;
+using Grid = Noesis.Grid;
 using Object = UnityEngine.Object;
 
-namespace PingTest
+namespace BugfixesAndQoL.MapPings
 {
     internal sealed class PingView
     {
@@ -17,13 +19,26 @@ namespace PingTest
         private SolidColorBrush gold, light;
         private Canvas world, minimap, radarInput;
         private Border instruction;
-        private Button local, chat, allies;
+        private Button local, chat, allies, minimapButton;
+        private MainHUD minimapButtonHud;
         private FrameworkElement chatPanel, alliesPanel;
         private AudioSource audio;
         private AudioClip clip;
         private bool soundError;
 
         internal PingView(PingRuntime runtime) => this.runtime = runtime;
+
+        internal bool MinimapButtonUnderPointer
+        {
+            get
+            {
+                if (minimapButton?.IsVisible != true) return false;
+                Vector3 pointer = Input.mousePosition;
+                Point localPoint = minimapButton.PointFromScreen(new Point(pointer.x, Screen.height - pointer.y));
+                return localPoint.X >= 0 && localPoint.X < minimapButton.ActualWidth &&
+                    localPoint.Y >= 0 && localPoint.Y < minimapButton.ActualHeight;
+            }
+        }
 
         internal void Add(int x, int y, int player)
         {
@@ -73,6 +88,7 @@ namespace PingTest
             Image radarImage = RadarImage(main);
             Panel radarHost = radarImage == null ? null : VisualTreeHelper.GetParent(radarImage) as Panel;
             bool radarVisible = !modal && radarHost != null;
+            UpdateMinimapButton(main.HUDRoot, radarVisible && !main.MPChatVisible && !main.AlliesPanelVisible);
             if (radarVisible && (armed || markers.Count != 0)) EnsureMinimap(radarImage, radarHost);
             if (radarInput != null) radarInput.Visibility = radarVisible && armed ? Visibility.Visible : Visibility.Collapsed;
             bool radarReady = RadarCapture.TryGet(out var projection) && radarVisible &&
@@ -171,7 +187,7 @@ namespace PingTest
 
         private Button ButtonFor(FrameworkElement resources, bool fromChat, float width)
         {
-            string label = German ? "Ping setzen" : "Place ping";
+            string label = SerpLocalization.Get("BugfixesAndQoL.PlaceMapPing");
             var button = new Button { Width = width, Content = label, Focusable = false };
             if (resources.TryFindResource("BTN_SH_GlowS") is Style style)
             {
@@ -180,6 +196,47 @@ namespace PingTest
             }
             button.Click += (_, __) => runtime.Arm(fromChat);
             return button;
+        }
+
+        private void UpdateMinimapButton(MainHUD hud, bool visible)
+        {
+            if (!ReferenceEquals(minimapButtonHud, hud))
+            {
+                DetachMinimapButton();
+                minimapButtonHud = hud;
+                minimapButton = hud?.FindName("SerpSendMapPing") as Button;
+                if (minimapButton != null)
+                {
+                    string title = SerpLocalization.Get("BugfixesAndQoL.SendMapPing");
+                    string help = SerpLocalization.Get("BugfixesAndQoL.SendMapPingHelp");
+                    minimapButton.ToolTip = MenuToolTip.Create(title + "\n" + help);
+                    ToolTipService.SetShowDuration(minimapButton, MenuToolTip.Duration);
+                    minimapButton.Click += OnMinimapButtonClick;
+                }
+            }
+            if (minimapButton != null)
+            {
+                var visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+                if (minimapButton.Visibility != visibility) minimapButton.Visibility = visibility;
+            }
+        }
+
+        private void OnMinimapButtonClick(object sender, RoutedEventArgs args)
+        {
+            args.Handled = true;
+            runtime.ArmFromMinimap();
+        }
+
+        private void DetachMinimapButton()
+        {
+            if (minimapButton != null)
+            {
+                minimapButton.Click -= OnMinimapButtonClick;
+                minimapButton.Visibility = Visibility.Collapsed;
+                minimapButton.ToolTip = null;
+            }
+            minimapButton = null;
+            minimapButtonHud = null;
         }
 
         private void EnsureMinimap(Image image, Panel host)
@@ -302,7 +359,7 @@ namespace PingTest
                 clip = CreateHornExcerpt();
             if (audio == null)
             {
-                var sound = new GameObject("PingTest audio");
+                var sound = new GameObject("BugfixesAndQoL map ping audio");
                 audio = sound.AddComponent<AudioSource>();
                 audio.playOnAwake = false;
                 audio.spatialBlend = 0;
@@ -336,25 +393,14 @@ namespace PingTest
                     samples[offset + channel] *= gain;
             }
 
-            var excerpt = AudioClip.Create("PingTest battlehorn", frames, channels, source.frequency, false);
+            var excerpt = AudioClip.Create("Map ping battlehorn", frames, channels, source.frequency, false);
             if (excerpt.SetData(samples, 0)) return excerpt;
             Object.Destroy(excerpt);
             throw new InvalidOperationException("The battlehorn excerpt could not be initialized.");
         }
 
-        private static bool German => FatControler.locale == Translate.locale_german;
-
-        private static string TargetInstruction()
-        {
-            var buttons = new PingMouseButtons(ConfigSettings.Settings_SH1RTSControls);
-            if (German)
-                return buttons.Place == 0
-                    ? "Ins Spiel oder auf die Minimap linksklicken · Shift für weitere Pings · Rechtsklick oder Esc bricht ab"
-                    : "Ins Spiel oder auf die Minimap rechtsklicken · Shift für weitere Pings · Linksklick oder Esc bricht ab";
-            return buttons.Place == 0
-                ? "Left-click the world or minimap · Hold Shift for more pings · Right-click or Esc to cancel"
-                : "Right-click the world or minimap · Hold Shift for more pings · Left-click or Esc to cancel";
-        }
+        private static string TargetInstruction() => SerpLocalization.Get(ConfigSettings.Settings_SH1RTSControls
+            ? "BugfixesAndQoL.MapPingTargetClassic" : "BugfixesAndQoL.MapPingTargetModern");
 
         private static double Age(Marker marker, long now) => (now - marker.Start) / (double)Stopwatch.Frequency;
 
@@ -371,6 +417,7 @@ namespace PingTest
 
         internal void Clear()
         {
+            DetachMinimapButton();
             for (int i = markers.Count - 1; i >= 0; i--) RemoveAt(i);
             Remove(world); Remove(minimap); Remove(radarInput); Remove(instruction); Remove(local); Remove(chat); Remove(allies);
             world = minimap = radarInput = null;

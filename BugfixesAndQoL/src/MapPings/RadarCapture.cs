@@ -15,7 +15,7 @@ using SHCDESE.API;
 using SHCDESE.API.LowLevel;
 using UnityEngine;
 
-namespace PingTest
+namespace BugfixesAndQoL.MapPings
 {
     internal static class RadarCapture
     {
@@ -34,10 +34,10 @@ namespace PingTest
         private static ProjectionFrame cached;
         private static (int Generation, int Width, int A, int B, int C, int D, int E) cachedKey;
 
-        internal static void Install(ManualLogSource logger)
+        internal static void Install(ManualLogSource logger, CrusaderLibraryLoadContext context)
         {
             log = logger;
-            CrusaderLibrary.Instance.LibraryLoaded += Initialize;
+            Initialize(context);
         }
 
         private static void Initialize(CrusaderLibraryLoadContext context)
@@ -59,7 +59,7 @@ namespace PingTest
                     AccessTools.DeclaredField(typeof(GameMap), "lastRadarMap")?.FieldType != typeof(byte[]))
                     throw new MissingMemberException("Managed radar buffer contract");
                 Edit(PatchProcessor.GetOriginalInstructions(run));
-                var harmony = new Harmony(PingPlugin.Guid + ".Radar");
+                var harmony = new Harmony(BugfixesAndQoLPlugin.PluginGuid + ".MapPings.Radar");
                 harmony.Patch(process, postfix: new HarmonyMethod(typeof(RadarCapture), nameof(Processed))
                 {
                     after = new[] { "BugfixesAndQoL_Serp.VanillaPerformance.MinimapThrottle" },
@@ -77,7 +77,7 @@ namespace PingTest
         }
 
         private static IEnumerable<CodeInstruction> Transpile(IEnumerable<CodeInstruction> input) =>
-            SafeTranspiler.Run(PingPlugin.Guid, "radar-buffer", input, Edit, log, applied => available = applied);
+            SafeTranspiler.Run(BugfixesAndQoLPlugin.PluginGuid, "radar-buffer", input, Edit, log, applied => available = applied);
 
         private static IEnumerable<CodeInstruction> Edit(IEnumerable<CodeInstruction> input)
         {

@@ -9,7 +9,7 @@ using CrusaderDE;
 using MessagePack;
 using MessagePack.Formatters;
 
-namespace PingTest
+namespace BugfixesAndQoL.MapPings
 {
     internal sealed class PingNetwork
     {
@@ -24,11 +24,14 @@ namespace PingTest
 
         internal void Initialize(ModApiClient client)
         {
-            chatRecipients = HarmonyLib.AccessTools.DeclaredField(typeof(HUD_MPChatPanel), "multiplayerIngameChatRecipients");
-            if (chatRecipients?.FieldType != typeof(List<int>))
-                throw new MissingFieldException("Vanilla chat recipient list");
             channel = client.Network.RegisterStableMessage("map-ping", 1, Receive,
                 new MessageChannelOptions<PingPacket> { MaximumBodyBytes = 64 });
+            chatRecipients = HarmonyLib.AccessTools.DeclaredField(typeof(HUD_MPChatPanel), "multiplayerChatSelectedPlayers");
+            if (chatRecipients?.FieldType != typeof(bool[]))
+            {
+                chatRecipients = null;
+                runtime.Error("PING_CHAT_TARGETS Vanilla chat selection unavailable; pings stay local.");
+            }
         }
 
         internal void Begin()
@@ -48,9 +51,21 @@ namespace PingTest
 
         internal ulong[] CaptureChatRecipients(HUD_MPChatPanel panel)
         {
-            var selection = (List<int>)chatRecipients.GetValue(panel);
-            return Humans().Where(member => selection.Contains(member.playerID))
+            if (panel == null || chatRecipients?.GetValue(panel) is not bool[] selection)
+                return Array.Empty<ulong>();
+            // Vanilla refreshes its recipient list only while opening or editing the chat.
+            // Use the same selection flags with the current register even before opening it.
+            var register = GameData.Instance?.lastGameState?.player_register;
+            if (register == null || register.Length != selection.Length) return Array.Empty<ulong>();
+            return Humans().Where(member => IsSelected(member.playerID))
                 .Select(member => member.steamID).Distinct().ToArray();
+
+            bool IsSelected(int playerId)
+            {
+                for (int slot = 1; slot < register.Length; slot++)
+                    if (selection[slot] && register[slot] == playerId) return true;
+                return false;
+            }
         }
 
         internal void Refresh()
@@ -67,7 +82,7 @@ namespace PingTest
 
         internal void SendPing(ulong[] recipients, int x, int y)
         {
-            if (session.Token == 0 || Platform_Multiplayer.MPChatMuted) return;
+            if (!runtime.Enabled || session.Token == 0 || Platform_Multiplayer.MPChatMuted) return;
             long sequence = session.NextSequence();
             foreach (var member in Humans())
             {
@@ -113,11 +128,11 @@ namespace PingTest
                     PendingPing ping = pending[i];
                     if (ping.Peer != member.steamID) { i++; continue; }
                     pending.RemoveAt(i);
-                    if (ping.Expires > now && !Platform_Multiplayer.MPChatMuted) Send(ping, packet.Source);
+                    if (runtime.Enabled && ping.Expires > now && !Platform_Multiplayer.MPChatMuted) Send(ping, packet.Source);
                 }
                 return;
             }
-            if (member.muted || Platform_Multiplayer.MPChatMuted ||
+            if (!runtime.Enabled || member.muted || Platform_Multiplayer.MPChatMuted ||
                 !PingRuntime.TryTile(packet.X, packet.Y, out _, out _, out _) ||
                 !session.Accept(member.steamID, packet.Source, packet.Destination, packet.Sequence)) return;
             runtime.Show(packet.X, packet.Y, member.playerID);

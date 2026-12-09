@@ -99,13 +99,13 @@ namespace UiAcceptance
                 UnityEngine.Object.FindObjectsOfType<AudioListener>().Count(item => item.isActiveAndEnabled) == 1,
                 "the live main camera must have the single active Unity audio listener");
 
-            object runtime = GameSteps.ResolveStatic("PingTest.PingPlugin::runtime");
+            object runtime = PingTestSteps.Runtime();
             object view = GameSteps.Read(runtime.GetType(), runtime, "view", BindingFlags.Instance);
             const BindingFlags privateInstance = BindingFlags.Instance | BindingFlags.NonPublic;
             Type viewType = view.GetType();
             var sourceField = viewType.GetField("audio", privateInstance);
             var playSound = viewType.GetMethod("PlaySound", privateInstance, null, Type.EmptyTypes, null);
-            Runner.Require(viewType.FullName == "PingTest.PingView" && playSound?.ReturnType == typeof(void) &&
+            Runner.Require(viewType.FullName == "BugfixesAndQoL.MapPings.PingView" && playSound?.ReturnType == typeof(void) &&
                 sourceField?.FieldType == typeof(AudioSource) && sourceField.GetValue(view) == null,
                 "PingTest must still be using its original, unused audio source slot");
             ValidateGain(PatchProcessor.GetOriginalInstructions(playSound).ToList());
