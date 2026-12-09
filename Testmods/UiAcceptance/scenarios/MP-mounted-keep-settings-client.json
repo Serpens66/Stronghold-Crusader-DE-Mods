@@ -1,0 +1,300 @@
+{
+  "enabled": true,
+  "quitWhenDone": true,
+  "series": "MP-mounted-keep-settings",
+  "role": "client",
+  "relay": [
+    {
+      "from": "host",
+      "step": "leave-setting-on",
+      "checkpoint": "host-left-mounted-setting-on"
+    },
+    {
+      "from": "host",
+      "step": "leave-setting-off",
+      "checkpoint": "host-left-mounted-setting-off"
+    },
+    {
+      "from": "host",
+      "step": "leave-setting-restored",
+      "checkpoint": "host-left-mounted-setting-restored"
+    }
+  ],
+  "steps": [
+    {
+      "id": "menu",
+      "do": "WaitMainMenu",
+      "stopOnFail": true,
+      "timeoutMs": 180000
+    },
+    {
+      "id": "api-version",
+      "do": "ExpectPlugin",
+      "stopOnFail": true,
+      "args": [
+        "APIShared_Serp",
+        "0.87.4"
+      ]
+    },
+    {
+      "id": "bqol-version",
+      "do": "ExpectPlugin",
+      "stopOnFail": true,
+      "args": [
+        "BugfixesAndQoL_Serp",
+        "1.0.257"
+      ]
+    },
+    {
+      "id": "private-rescue-off",
+      "do": "StableAccess.ClientProfileOff",
+      "stopOnFail": true
+    },
+    {
+      "id": "prepare-setting-on",
+      "do": "MountedKeep.Prepare",
+      "stopOnFail": true,
+      "args": [
+        "setting-on"
+      ]
+    },
+    {
+      "id": "lobby-setting-on",
+      "do": "Mp.Follow",
+      "stopOnFail": true,
+      "args": [
+        "lobby"
+      ],
+      "timeoutMs": 300000
+    },
+    {
+      "id": "arm-setting-on",
+      "do": "MountedKeep.Arm",
+      "stopOnFail": true,
+      "timeoutMs": 300000
+    },
+    {
+      "id": "ready-setting-on",
+      "do": "Mp.Ready",
+      "stopOnFail": true,
+      "args": [],
+      "timeoutMs": 180000,
+      "allowErrors": true
+    },
+    {
+      "id": "play-setting-on",
+      "do": "Mp.Follow",
+      "stopOnFail": true,
+      "args": [
+        "mission"
+      ],
+      "timeoutMs": 240000
+    },
+    {
+      "id": "mp-setting-on",
+      "do": "Mp.ExpectRealMultiplayer",
+      "stopOnFail": true
+    },
+    {
+      "id": "effective-rescue-setting-on",
+      "do": "StableAccess.ExpectClientProfile",
+      "stopOnFail": true,
+      "args": [
+        "true",
+        "EnableTrappedUnitRescue"
+      ]
+    },
+    {
+      "id": "observe-setting-on",
+      "do": "MountedKeep.Observe",
+      "stopOnFail": true,
+      "timeoutMs": 90000
+    },
+    {
+      "id": "host-left-setting-on",
+      "do": "Paired.WaitCheckpoint",
+      "stopOnFail": true,
+      "args": [
+        "host-left-mounted-setting-on"
+      ],
+      "timeoutMs": 90000
+    },
+    {
+      "id": "leave-setting-on",
+      "do": "QuitToMenu",
+      "stopOnFail": true,
+      "timeoutMs": 50000
+    },
+    {
+      "id": "prepare-setting-off",
+      "do": "MountedKeep.Prepare",
+      "stopOnFail": true,
+      "args": [
+        "setting-off"
+      ]
+    },
+    {
+      "id": "lobby-setting-off",
+      "do": "Mp.Follow",
+      "stopOnFail": true,
+      "args": [
+        "lobby",
+        "fresh"
+      ],
+      "timeoutMs": 300000
+    },
+    {
+      "id": "arm-ground-setting-off",
+      "do": "AiWallRescue.ArmIsolated",
+      "timeoutMs": 300000,
+      "stopOnFail": true
+    },
+    {
+      "id": "arm-setting-off",
+      "do": "MountedKeep.Arm",
+      "stopOnFail": true,
+      "timeoutMs": 300000
+    },
+    {
+      "id": "ready-setting-off",
+      "do": "Mp.Ready",
+      "stopOnFail": true,
+      "args": [],
+      "timeoutMs": 180000,
+      "allowErrors": true
+    },
+    {
+      "id": "play-setting-off",
+      "do": "Mp.Follow",
+      "stopOnFail": true,
+      "args": [
+        "mission",
+        "fresh"
+      ],
+      "timeoutMs": 240000
+    },
+    {
+      "id": "mp-setting-off",
+      "do": "Mp.ExpectRealMultiplayer",
+      "stopOnFail": true
+    },
+    {
+      "id": "effective-rescue-setting-off",
+      "do": "StableAccess.ExpectClientProfile",
+      "stopOnFail": true,
+      "args": [
+        "true",
+        "EnableTrappedUnitRescue"
+      ]
+    },
+    {
+      "id": "observe-ground-setting-off",
+      "do": "AiWallRescue.ObserveIsolated",
+      "timeoutMs": 90000,
+      "stopOnFail": true
+    },
+    {
+      "id": "observe-setting-off",
+      "do": "MountedKeep.Observe",
+      "stopOnFail": true,
+      "timeoutMs": 90000
+    },
+    {
+      "id": "host-left-setting-off",
+      "do": "Paired.WaitCheckpoint",
+      "stopOnFail": true,
+      "args": [
+        "host-left-mounted-setting-off"
+      ],
+      "timeoutMs": 90000
+    },
+    {
+      "id": "leave-setting-off",
+      "do": "QuitToMenu",
+      "stopOnFail": true,
+      "timeoutMs": 50000
+    },
+    {
+      "id": "prepare-setting-restored",
+      "do": "MountedKeep.Prepare",
+      "stopOnFail": true,
+      "args": [
+        "setting-restored"
+      ]
+    },
+    {
+      "id": "lobby-setting-restored",
+      "do": "Mp.Follow",
+      "stopOnFail": true,
+      "args": [
+        "lobby",
+        "fresh"
+      ],
+      "timeoutMs": 300000
+    },
+    {
+      "id": "arm-setting-restored",
+      "do": "MountedKeep.Arm",
+      "stopOnFail": true,
+      "timeoutMs": 300000
+    },
+    {
+      "id": "ready-setting-restored",
+      "do": "Mp.Ready",
+      "stopOnFail": true,
+      "args": [],
+      "timeoutMs": 180000,
+      "allowErrors": true
+    },
+    {
+      "id": "play-setting-restored",
+      "do": "Mp.Follow",
+      "stopOnFail": true,
+      "args": [
+        "mission",
+        "fresh"
+      ],
+      "timeoutMs": 240000
+    },
+    {
+      "id": "mp-setting-restored",
+      "do": "Mp.ExpectRealMultiplayer",
+      "stopOnFail": true
+    },
+    {
+      "id": "effective-rescue-setting-restored",
+      "do": "StableAccess.ExpectClientProfile",
+      "stopOnFail": true,
+      "args": [
+        "true",
+        "EnableTrappedUnitRescue"
+      ]
+    },
+    {
+      "id": "observe-setting-restored",
+      "do": "MountedKeep.Observe",
+      "stopOnFail": true,
+      "timeoutMs": 90000
+    },
+    {
+      "id": "host-left-setting-restored",
+      "do": "Paired.WaitCheckpoint",
+      "stopOnFail": true,
+      "args": [
+        "host-left-mounted-setting-restored"
+      ],
+      "timeoutMs": 90000
+    },
+    {
+      "id": "leave-setting-restored",
+      "do": "QuitToMenu",
+      "stopOnFail": true,
+      "timeoutMs": 50000
+    },
+    {
+      "id": "profile-file",
+      "do": "StableAccess.VerifyClientProfileFile",
+      "stopOnFail": true
+    }
+  ]
+}

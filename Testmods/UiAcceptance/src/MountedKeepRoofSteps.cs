@@ -31,7 +31,7 @@ namespace UiAcceptance
             private bool passed;
             private ulong selectedCall;
 
-            internal MountedKeepTrial(string phase) { this.phase = phase; ground = phase != "ground"; mounted = phase != "mounted"; }
+            internal MountedKeepTrial(string phase) { this.phase = phase; ground = phase != "ground"; mounted = phase != "mounted" && phase != "setting-off"; }
             internal bool Done => Volatile.Read(ref fault) != null || Volatile.Read(ref passed);
             internal void Check() => Runner.Require(Volatile.Read(ref passed), Volatile.Read(ref fault) ?? "the mounted Keep trial was interrupted");
 

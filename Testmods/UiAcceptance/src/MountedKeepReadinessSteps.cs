@@ -31,7 +31,7 @@ namespace UiAcceptance
         private static void PrepareMountedKeep(string phase)
         {
             Runner.Require(GameSteps.MenuReady() && Platform_Multiplayer.Instance?.activeLobby == null && mountedKeepTrial == null &&
-                withheldRescueReadiness == null && (phase == "ground" || phase == "mounted" || phase == "restored"),
+                withheldRescueReadiness == null && (phase == "ground" || phase == "mounted" || phase == "restored" || IsMountedSettingPhase(phase)),
                 "prepare one mounted readiness phase before joining a fresh lobby");
             RequireMountedFixes();
             groundRescueReadiness ??= new MountedReadiness(GroundRescueKey);
@@ -39,11 +39,12 @@ namespace UiAcceptance
             Runner.Require(groundRescueReadiness.Unchanged && groundRescueReadiness.Ready &&
                 mountedRescueReadiness.Unchanged && mountedRescueReadiness.Ready,
                 "both original readiness contributions must be ready before withholding one");
-            if (Runner.Active.Role == "client" && phase != "restored")
+            if (Runner.Active.Role == "client" && (phase == "ground" || phase == "mounted"))
             {
                 withheldRescueReadiness = phase == "ground" ? groundRescueReadiness : mountedRescueReadiness;
                 withheldRescueReadiness.Withhold();
             }
+            if (IsMountedSettingPhase(phase)) CheckMountedGateBetweenMissions();
             mountedKeepPhase = phase;
             CheckLocalMountedReadiness(phase);
             AcceptLog.Info($"MOUNTED_KEEP_READINESS phase={phase} role={Runner.Active.Role} " +
@@ -160,11 +161,14 @@ namespace UiAcceptance
             var selected = ((string)ReadMounted(decision, "Enabled")).Split(';');
             var feature = GameSteps.ResolveStatic("BugfixesAndQoL.TrappedUnitRescue.TrappedUnitRescueFeature::processOwner");
             var featureType = feature.GetType();
-            Runner.Require(selected.Contains(GroundRescueKey) == ground && selected.Contains(MountedRescueKey) == mounted &&
+            // Capability agreement stays ON when only the host's correction setting is OFF.
+            bool mountedAgreement = mounted || IsMountedSettingPhase(phase);
+            Runner.Require(selected.Contains(GroundRescueKey) == ground && selected.Contains(MountedRescueKey) == mountedAgreement &&
                 (bool)GameSteps.Read(featureType, null, "agreedGround", BindingFlags.Static) == ground &&
-                (bool)GameSteps.Read(featureType, null, "agreedMounted", BindingFlags.Static) == mounted &&
+                (bool)GameSteps.Read(featureType, null, "agreedMounted", BindingFlags.Static) == mountedAgreement &&
                 (bool)ReadMounted(feature, "Active") == ground,
                 "the agreed and active ground and mounted states were not independent");
+            if (IsMountedSettingPhase(phase)) CheckMountedHostSetting(phase, feature);
             CheckLocalMountedReadiness(phase);
             AcceptLog.Info($"MOUNTED_KEEP_ADMITTED phase={phase} lobby={lobby} round={round} session={context.SessionId} ground={ground} mounted={mounted}");
             return context.SessionId;
