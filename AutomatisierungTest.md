@@ -319,6 +319,14 @@ Der Pausehelfer verweigert vorsichtshalber jeden `Director.MultiplayerGame`-Kont
 
 ## Ablauf für künftige automatisierte Tests
 
+### Hängendes Stronghold beenden
+
+Hängt Stronghold, den eindeutig identifizierten Spielprozess auf dem betroffenen Rechner beenden. Wenn beide Instanzen hängen, beide stoppen.
+
+- **Host.** PID, vollständigen Pfad der installierten `Stronghold Crusader Definitive Edition.exe` und Prozessstartzeit prüfen. Den bestätigten Prozess bei Bedarf zwangsweise beenden. Bei einem ausdrücklichen Stoppauftrag gilt das auch für eine manuell oder über Steam gestartete Instanz. Automatische Testbereinigung beschränkt sich auf die dem Lauf zugeordneten Prozesse.
+- **Client.** Für einen zugeordneten Testprozess den laufgebundenen Stopp des Client-Wächters verwenden. Für einen ausdrücklichen Stopp unabhängig vom Startweg oder nach einem Wächterneustart `Request-ClientGameStop -ClientRoot <Client-Spielfreigabe> -Label <Anfrage-ID> -AnyInstance` verwenden. Der Wächter kann die bestätigte Spielinstanz zwangsweise beenden. Einzelheiten stehen unter [Client-Wächter im Mehrspieler](#echter-multiplayer).
+- **Rückgabe.** Prozessende und freies Spiel-Log prüfen. Auf dem Client zusätzlich einen bestätigten Stoppstatus des Wächters abwarten. Bei fortbestehender Sperre die Sicherungen und das Rollback-Journal erhalten und die Wiederherstellung erst nach bestätigtem Spielende fortsetzen.
+
 - **Autosaves.** Automatische Spielstände müssen nach einem automatisierten Ingame-Test nicht wiederhergestellt werden.
 - **Spieleinstellungen wiederherstellen.** Vor jedem automatisierten Ingame-Testlauf die Originalwerte aller Spieleinstellungen sichern, die der Lauf ändern kann. Dazu gehören etwa die Auflösung, der Anzeigemodus (Fenster oder Vollbild) und die Einstellungen zum Scrollen der Karte, etwa das Scrollen am Bildschirmrand.
   Nach dem Lauf die geänderten Einstellungen auf ihre vorherigen Werte zurücksetzen und die Wiederherstellung prüfen. Das gilt auch bei Abbruch, Timeout oder Absturz und bei Mehrspieler-Tests auf jedem betroffenen Rechner. Vor dem Zurückschreiben gespeicherter Einstellungen das Ende der Testinstanz abwarten, damit sie die wiederhergestellten Werte nicht überschreibt.
