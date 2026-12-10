@@ -548,7 +548,7 @@ At the same tick, an observer of the structure layer and a native constructor ho
 
 Hotfix 1.0.43 candidate run `paired-5691bb9aedc0` with Fixes 1.31.1 demonstrated this on both peers. UiAcceptance read an empty origin (430,542) at tick 216371. The constructor callsite `0xB4D08` recorded the same tick, AI owner 7, apple farm slot 674 and global ID 694578. The call returned 2 and wrote (431,545). At tick 216464 the reachability callsite `0xC92BD` returned 2 with the same coordinates, and the structure layer contained that farm. A missing building in an earlier tick sample is insufficient evidence of an absent or later constructor call.
 
-Evidence in workspace paths `.work/a/paired/183` and `.work/t/hotfix-fixes-Farm/001`, including `farm-comparison.json` and the hashed binary captures. The native pair comparison passed. The archived runner result marked the two recorder lifecycle info messages on each peer as desync lines. Each capture manifest reported zero incidents. The historical runner result is preserved.
+Evidence in workspace paths `.work/a/paired/183` and `.work/t/hotfix-fixes-Farm/001`, including `farm-comparison.json` and the capture hashes recorded before the raw captures were removed. The native pair comparison passed. The archived runner result marked the two recorder lifecycle info messages on each peer as desync lines. Each capture manifest reported zero incidents. The historical runner result is preserved.
 
 ### Manual Koop 6.0 follow-up, 2026-12-09
 
