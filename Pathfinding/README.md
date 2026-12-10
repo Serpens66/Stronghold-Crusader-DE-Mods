@@ -20,7 +20,7 @@ Loading a map takes slightly longer, because the route data is prepared in advan
 - **Improved manual unit commands** (on): in a mixed selection, the units that can reach the target follow your move, patrol, attack and moat orders, even if others cannot. Units already standing in a moat can follow them too.
 - **Attack through ladder-accessible walls** (on): click a target behind a wall and troops that can reach it by an existing ladder will attack. Units that cannot reach the target keep their current and queued orders.
 - **Unit lineup and target markers** (on): choose lineup, density and where ranged and siege units stand from the troop panel, and drag over open ground to set a line. Your units do not march in formation; they take up their places when they arrive. Long moves show complete target markers.
-- **Extended Shift command queues** (on): queue up to 128 move and attack orders with Shift. All destinations are shown on the map, also across several pages.
+- **Extended Shift command queues** (on): queue up to 128 move and attack orders with Shift. All destinations are shown on the map, also across several pages. A new building attack ordered without Shift replaces the queue for melee troops that take the attack, even when improved manual unit commands are off.
 
 ## Moats
 
