@@ -79,9 +79,6 @@ namespace SlotlessLadder
 
             int footComponent = (short)components[foot];
             int crestComponent = (short)components[crest];
-            if (footComponent <= 0 || crestComponent <= 0 || footComponent == crestComponent)
-                return false;
-
             geometry = new SlotlessLadderGeometry(foot, crest, unit->r_ControllableForPlayerId,
                 footComponent, crestComponent, x, y, x + dx, y + dy, direction);
             return true;
@@ -119,7 +116,8 @@ namespace SlotlessLadder
             out int entry, out int exit)
         {
             entry = exit = default;
-            if (!CanUse(playerId, unitType))
+            if (sourceComponent <= 0 || destinationComponent <= 0 || sourceComponent == destinationComponent ||
+                !CanUse(playerId, unitType))
                 return false;
 
             if (sourceComponent == FootComponent && destinationComponent == CrestComponent)

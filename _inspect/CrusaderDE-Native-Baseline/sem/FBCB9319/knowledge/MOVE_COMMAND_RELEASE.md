@@ -510,3 +510,26 @@ A scoped pair in those locals can drive the original assignment and
 give `120344` the exact native continuation without modifying the
 native list. The earlier ranged branch in this case has its own target
 and path rules and is outside this melee assignment.
+
+## 2026-12-10: preliminary wall reachability for an ordinary Move
+
+The canonical build calls `E2610` before the ground decision when the ordinary
+cursor hovers an opposing wall. At `8E86D` the call has the destination region
+in `R8D`, source in `R9D`, and mode 1. The caller treats the return at `8E872`
+as a Boolean and branches to `8EF8F` when nonzero. The alternative call at
+`8E8EA` uses mode 0 and reaches the same continuation through `8EF78` on success.
+Only after that continuation can the ordinary movement decision reach `8F1BF`.
+Its subsequent `TEST` and `CMOVNE EBX,EAX` independently consume that second
+region query. This gives a cursor consumer two distinct reachability decisions
+to account for without changing the later target and selection checks.
+
+The 10 December matched test used a single Spearman on `Back to Back.map`, an
+ordinary enemy wall at `(132,282)`, and an empty target on that wall at
+`(132,285)`. Vanilla returned a nonzero result to `8E872`, displayed cursor
+`(172,181,1,-1)`, and took the Spearman across the installed ladder after a
+regular map click. With the testmod and no native ladder record, Vanilla's
+query returned zero. The testmod supplied Boolean reachability at the audited
+input sites, and the same move cursor, climb and actual target arrival were
+observed. Directing only the later `8F1BF` query left this fixture in the
+original wall-interaction branch and did not offer Move. The alternative
+`8E8EA` branch is established by disassembly. [Test evidence](../../../../../Testmods/SlotlessLadder/AUDIT.md)

@@ -2,11 +2,14 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using APIShared;
 using APIShared.Automation;
 using APIShared.Pathfinding;
 using CrusaderDE;
+using R3;
 using SHCDESE.API;
+using SHCDESE.EventAPI;
 using SHCDESE.Interop;
 using SHCDESE.Interop.Enums;
 
@@ -78,19 +81,36 @@ namespace SlotlessLadder
 
         private IEnumerable<AutomationStep> Steps()
         {
-            yield return new AutomationStep("fixed skirmish", TimeSpan.FromSeconds(120), Start);
-            yield return new AutomationStep("plain wall and native portal baseline", TimeSpan.FromSeconds(45), Prepare, true);
-            yield return new AutomationStep("ordinary move without ladder", TimeSpan.FromSeconds(30),
+            string Name(string step) => (expectSlotless ? "candidate " : "vanilla ") + step;
+            yield return new AutomationStep(Name("fixed skirmish"), TimeSpan.FromSeconds(120), Start);
+            yield return new AutomationStep(Name("plain wall and native portal baseline"), TimeSpan.FromSeconds(45), Prepare, true);
+            yield return new AutomationStep(Name("ordinary move without ladder"), TimeSpan.FromSeconds(30),
                 run => RequireBlocked(run, spearman, "without-ladder"), true);
-            yield return new AutomationStep("install ladder and inspect native occupancy", TimeSpan.FromSeconds(65), Install, true);
-            yield return new AutomationStep("spearman climbs and reaches original destination", TimeSpan.FromSeconds(65), Cross, true);
-            yield return new AutomationStep("knight cannot climb", TimeSpan.FromSeconds(35),
+            if (expectSlotless)
+                yield return new AutomationStep(Name("cursor without ladder"), TimeSpan.FromSeconds(30),
+                    run => CheckMoveCursor(run, spearman, "without-ladder", canClimb: false), true);
+            yield return new AutomationStep(Name("install ladder and inspect native occupancy"), TimeSpan.FromSeconds(65), Install, true);
+            yield return new AutomationStep(Name("map move click makes spearman climb to the original destination"),
+                TimeSpan.FromSeconds(65), run => Cross(run, viaCursor: true), true);
+            yield return new AutomationStep(Name("spearman descends and reaches its ground destination"),
+                TimeSpan.FromSeconds(65), Descend, true);
+            if (expectSlotless)
+                yield return new AutomationStep(Name("spearman takes the ladder while standing at its foot"),
+                    TimeSpan.FromSeconds(65), CrossFromFoot, true);
+            yield return new AutomationStep(Name("knight cannot climb"), TimeSpan.FromSeconds(35),
                 run => RequireBlocked(run, knight, "knight"), true);
-            yield return new AutomationStep("opposing spearman cannot use the ladder", TimeSpan.FromSeconds(40),
+            if (expectSlotless)
+                yield return new AutomationStep(Name("cursor denies the knight"), TimeSpan.FromSeconds(30),
+                    run => CheckMoveCursor(run, knight, "knight", canClimb: false), true);
+            yield return new AutomationStep(Name("opposing spearman cannot use the ladder"), TimeSpan.FromSeconds(40),
                 OpposingSpearman, true);
-            yield return new AutomationStep("remove ladder and test a fresh approach", TimeSpan.FromSeconds(65), Remove, true);
-            yield return new AutomationStep("remove replacement ladder during a live climb", TimeSpan.FromSeconds(85),
+            yield return new AutomationStep(Name("remove ladder during approach and test a fresh order"),
+                TimeSpan.FromSeconds(65), Remove, true);
+            yield return new AutomationStep(Name("remove replacement ladder during a live climb"), TimeSpan.FromSeconds(85),
                 RemoveDuringClimb, true);
+            if (expectSlotless)
+                yield return new AutomationStep(Name("independent ladders share the same two components"),
+                    TimeSpan.FromSeconds(85), ParallelLadders, true);
         }
 
         private static IEnumerable<AutomationWait> Start(AutomationRun run)
@@ -230,12 +250,14 @@ namespace SlotlessLadder
             return true;
         }
 
-        private IEnumerable<AutomationWait> Install(AutomationRun run)
+        private IEnumerable<AutomationWait> Install(AutomationRun run) => InstallAt(run, wallY);
+
+        private IEnumerable<AutomationWait> InstallAt(AutomationRun run, int y)
         {
             var mission = run.CurrentMission;
-            ladder = run.InSimulation(mission, () => Spawn(owner, eChimps.CHIMP_TYPE_LADDERMAN, wallX - 2, wallY));
+            ladder = run.InSimulation(mission, () => Spawn(owner, eChimps.CHIMP_TYPE_LADDERMAN, wallX - 2, y));
             yield return AutomationWait.Until("ladderman initialized", () => run.InSimulation(mission, () => Read(ladder).Live));
-            Require(run.InSimulation(mission, () => Tribes.AttachLadderToWall(AssignTribe(ladder), Tile(wallX, wallY))),
+            Require(run.InSimulation(mission, () => Tribes.AttachLadderToWall(AssignTribe(ladder), Tile(wallX, y))),
                 "ordinary AttachLadderToWall order rejected");
             yield return AutomationWait.Until("installed ladder and geometry",
                 () => run.InSimulation(mission, () =>
@@ -288,11 +310,17 @@ namespace SlotlessLadder
             return false;
         }
 
-        private IEnumerable<AutomationWait> Cross(AutomationRun run)
+        private IEnumerable<AutomationWait> Cross(AutomationRun run, bool viaCursor = false)
         {
             var mission = run.CurrentMission;
-            Require(run.InSimulation(mission, () => MoveToDestination(spearman)),
-                "ordinary move to the original crown goal rejected");
+            if (viaCursor)
+            {
+                foreach (var wait in CheckMoveCursor(run, spearman, "installed", canClimb: true))
+                    yield return wait;
+            }
+            else
+                Require(run.InSimulation(mission, () => MoveToDestination(spearman)),
+                    "ordinary move to the original crown goal rejected");
             Observation entry = default;
             yield return AutomationWait.Until("same spearman climbs from the exterior",
                 () => run.InSimulation(mission, () =>
@@ -322,6 +350,121 @@ namespace SlotlessLadder
                 () => run.InSimulation(mission, () => Read(spearman).Tile != Destination && Tiles.GetChimpLayer()[Destination] == 0));
         }
 
+        private IEnumerable<AutomationWait> CheckMoveCursor(AutomationRun run, Actor actor, string phase, bool canClimb)
+        {
+            var mission = run.CurrentMission;
+            var player = GamePlayerManagerAPI.Instance;
+            int x = wallX, y = wallY + 3;
+            Require(player.SetSelectedChimps(new List<int> { actor.Id }), $"selection refused for {actor}");
+            player.SetScreenCenterToTilePosition(new System.Numerics.Vector2(x, y));
+            IntPtr image = GetModuleHandle("CrusaderDE.dll");
+            Require(image != IntPtr.Zero, "native cursor dispatcher unavailable");
+            using (var input = new LadderMapInput(x, y))
+            {
+                int start = run.InSimulation(mission, () =>
+                {
+                    SlotlessLadderCursor.RequestSample();
+                    return Read(actor).Tick;
+                });
+                (int File, int Image, int Command, int Detail) cursor = default;
+                yield return AutomationWait.Until("native cursor over the original destination with the intended unit selected", () =>
+                    run.InSimulation(mission, () =>
+                    {
+                        if (Read(actor).Tick < start + 8 || !LocalSelectionAPI.TryCapture(owner, out var selection) ||
+                            selection.Count != 1 || selection[0].UnitId != actor.Id || !CursorMatches(x, y))
+                            return false;
+                        cursor = (Marshal.ReadInt32(image, 0x60AD54C), Marshal.ReadInt32(image, 0x60AD548),
+                            Marshal.ReadInt32(image, 0x60AD55C), Marshal.ReadInt32(image, 0x60AD560));
+                        // Feedback is published by the native dispatcher and consumed by the renderer.
+                        return cursor.File != 0 && cursor.Command != 0;
+                    }));
+                bool offered = cursor == (0x6B, 0, 1, 0) || cursor == (0x6B, 0x20, 9, 0) ||
+                    cursor == (0xAC, 0xB5, 1, -1);
+                note($"CURSOR phase={phase} actor={actor} target={x},{y} feedback={cursor} offered={offered} " +
+                    SlotlessLadderCursor.ReadSample());
+                Require(offered == canClimb, $"move cursor permission differs for {phase} with {actor}: {cursor}");
+                if (!canClimb)
+                    yield break;
+
+                input.Click();
+                yield return AutomationWait.Until("native dispatcher consumed the map click", () => input.ClickConsumed);
+                int clicked = run.InSimulation(mission, () => Read(actor).Tick);
+                yield return AutomationWait.Until("the native click release frame finished", () =>
+                    run.InSimulation(mission, () => Read(actor).Tick > clicked));
+                note($"MAP_CLICK phase={phase} actor={actor} target={x},{y}");
+            }
+        }
+
+        private static unsafe bool CursorMatches(int x, int y)
+        {
+            var cursor = GamePlayerManagerAPI.Instance.GetCursorManager();
+            return !cursor.IsNull && cursor.Pointer->r_MouseTileX == x && cursor.Pointer->r_MouseTileY == y;
+        }
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+        private static extern IntPtr GetModuleHandle(string moduleName);
+
+        private IEnumerable<AutomationWait> Descend(AutomationRun run)
+        {
+            var mission = run.CurrentMission;
+            int x = wallX - 6, y = wallY - 1;
+            int destination = run.InSimulation(mission, () =>
+            {
+                int tile = Tile(x, y);
+                var actor = Read(spearman);
+                Require(actor.Live && actor.Region == crownRegion && Region(tile) == groundRegion &&
+                    Tiles.GetChimpLayer()[tile] == 0 && IssueMove(spearman, x, y),
+                    $"ordinary descent order failed at {x},{y}: {actor}");
+                return tile;
+            });
+            Observation entry = default;
+            yield return AutomationWait.Until("spearman begins the descent on the crown",
+                () => run.InSimulation(mission, () =>
+                {
+                    entry = Read(spearman);
+                    Require(entry.Live && entry.Region == crownRegion,
+                        $"actor left the crown without a descent: {entry}");
+                    return entry.Climbing;
+                }));
+            note($"DESCENT_ENTRY actor={spearman} {entry}");
+            note(run.InSimulation(mission, () => CheckPortals("descending", ladderExpected: !expectSlotless)));
+
+            Observation arrived = default;
+            yield return AutomationWait.Until("spearman finishes at its original ground destination",
+                () => run.InSimulation(mission, () =>
+                {
+                    arrived = Read(spearman);
+                    Require(arrived.Live, "spearman disappeared during the descent");
+                    return !arrived.Climbing && arrived.Tile == destination && arrived.Region == groundRegion;
+                }));
+            Require(arrived.Height < entry.Height, $"descent did not lower the actor: entry={entry}, arrival={arrived}");
+            note($"DESCENT_ARRIVAL actor={spearman} requested={destination} {arrived}");
+            note(run.InSimulation(mission, () => CheckPortals("descended", ladderExpected: !expectSlotless)));
+        }
+
+        private IEnumerable<AutomationWait> CrossFromFoot(AutomationRun run)
+        {
+            var mission = run.CurrentMission;
+            Require(run.InSimulation(mission, () =>
+            {
+                var geometryReady = SlotlessLadderGeometry.TryReadInstalled(ladder.Id, ladder.GlobalId, out var geometry);
+                if (!geometryReady)
+                    return false;
+                var (x, y) = geometry.GetEntryCoordinates(geometry.Foot);
+                return IssueMove(spearman, x, y);
+            }), "ordinary movement to the existing foot was rejected");
+            yield return AutomationWait.Until("spearman stands at the foot before receiving a new target",
+                () => run.InSimulation(mission, () => StandingAtFoot(spearman)));
+            note(run.InSimulation(mission, () => $"STANDING_ENTRY_SETUP actor={spearman} {Read(spearman)}"));
+            foreach (var wait in Cross(run))
+                yield return wait;
+        }
+
+        private unsafe bool StandingAtFoot(Actor actor) =>
+            UnitAccess.TryGetById(actor.Id, out GameUnit* unit, out _) && UnitAccess.IsReallyAlive(unit) &&
+            unit->r_GlobalId == actor.GlobalId && unit->r_CurrentPositionTileId == installedFoot &&
+            unit->r_PathPlanStateBitFlags == 0 && unit->r_MovementSubstep == 8;
+
         private IEnumerable<AutomationWait> RequireBlocked(AutomationRun run, Actor actor, string phase)
         {
             var mission = run.CurrentMission;
@@ -348,13 +491,42 @@ namespace SlotlessLadder
         private IEnumerable<AutomationWait> Remove(AutomationRun run)
         {
             var mission = run.CurrentMission;
-            run.InSimulation(mission, () =>
+            var approaching = run.InSimulation(mission, () =>
+                Spawn(owner, eChimps.CHIMP_TYPE_SPEARMAN, wallX - 7, wallY - 3));
+            yield return AutomationWait.Until("ground approach actor initialized",
+                () => run.InSimulation(mission, () => Read(approaching).Live));
+            var origin = run.InSimulation(mission, () =>
             {
-                Require(Read(ladder).Live, "the test ladder was gone before removal");
-                Units.KillUnit(ladder.Id);
-                return true;
+                var actor = Read(approaching);
+                Require(actor.Region == groundRegion && MoveToDestination(approaching),
+                    "ordinary movement to the crown was rejected before the removal");
+                return actor;
             });
-            yield return WaitForRetirement(run);
+            Observation removedAt = default;
+            yield return AutomationWait.Until("remove ladder after actual ground movement",
+                () => run.InSimulation(mission, () =>
+                {
+                    var state = Read(approaching);
+                    Require(state.Live && !state.Climbing && state.Region == groundRegion && state.Tile != installedFoot,
+                        $"actor left the ground approach before the removal trigger: {state}");
+                    if (state.Tile == origin.Tile)
+                        return false;
+                    Require(Read(ladder).Live, "the test ladder was gone before removal");
+                    Units.KillUnit(ladder.Id);
+                    removedAt = state;
+                    return true;
+                }));
+            note($"APPROACH_REMOVAL actor={approaching} {removedAt}");
+            yield return AutomationWait.Until("retired ladder and abandoned ground approach",
+                () => run.InSimulation(mission, () =>
+                {
+                    var state = Read(approaching);
+                    Require(state.Live && !state.Climbing && state.Region == groundRegion,
+                        $"actor acquired a transition after approach removal: {state}");
+                    return state.Tick - removedAt.Tick >= 160 &&
+                        (Tiles.GetTilePropertyFlag(installedFoot) & LadderFootMarker) == 0 &&
+                        ReadPortals().SequenceEqual(before);
+                }));
             note(run.InSimulation(mission, () => CheckPortals("removed", ladderExpected: false)));
             var fresh = run.InSimulation(mission, () => Spawn(owner, eChimps.CHIMP_TYPE_SPEARMAN, wallX - 5, wallY - 2));
             yield return AutomationWait.Until("fresh ground actor initialized",
@@ -368,6 +540,23 @@ namespace SlotlessLadder
             var mission = run.CurrentMission;
             var hostile = run.InSimulation(mission, () =>
                 Spawn(opponent, eChimps.CHIMP_TYPE_SPEARMAN, wallX - 6, wallY + 4));
+            int wardedHits = 0;
+            using var projectile = UnitR3EventHooks.OnUnitTakeProjectileDamage.Observable.Subscribe(args =>
+            {
+                if (args.Phase == EventHookPhase.Pre && args.AttackedUnitId == hostile.Id && SameLiveActor(hostile))
+                {
+                    args.SkipOriginalFunction = true;
+                    wardedHits++;
+                }
+            });
+            using var melee = UnitR3EventHooks.OnUnitTakeMeleeDamage.Observable.Subscribe(args =>
+            {
+                if (args.Phase == EventHookPhase.Pre && args.DamagedUnitId == hostile.Id && SameLiveActor(hostile))
+                {
+                    args.SkipOriginalFunction = true;
+                    wardedHits++;
+                }
+            });
             yield return AutomationWait.Until("opposing spearman initialized",
                 () => run.InSimulation(mission, () => Read(hostile).Live));
             foreach (var wait in RequireBlocked(run, hostile, "opposing-spearman"))
@@ -377,9 +566,14 @@ namespace SlotlessLadder
                 Require(Read(ladder).Live && (Tiles.GetTilePropertyFlag(installedFoot) & LadderFootMarker) != 0,
                     "the access check lost its active ladder");
                 Units.KillUnit(hostile.Id);
-                return CheckPortals("after-opposing-spearman", ladderExpected: !expectSlotless);
+                return CheckPortals("after-opposing-spearman", ladderExpected: !expectSlotless) +
+                    $" blockedIncidentalDamage={wardedHits}";
             }));
         }
+
+        private static unsafe bool SameLiveActor(Actor actor) =>
+            UnitAccess.TryGetById(actor.Id, out GameUnit* unit, out _) &&
+            unit->r_GlobalId == actor.GlobalId && UnitAccess.IsReallyAlive(unit);
 
         private IEnumerable<AutomationWait> RemoveDuringClimb(AutomationRun run)
         {
@@ -422,6 +616,68 @@ namespace SlotlessLadder
             AutomationWait.Until("ladder marker and original native records restored", () => run.InSimulation(run.CurrentMission,
                 () => (Tiles.GetTilePropertyFlag(installedFoot) & LadderFootMarker) == 0 &&
                       ReadPortals().SequenceEqual(before)));
+
+        private IEnumerable<AutomationWait> ParallelLadders(AutomationRun run)
+        {
+            var mission = run.CurrentMission;
+            int north = wallY - 2, south = wallY + 2;
+            foreach (var wait in InstallAt(run, north)) yield return wait;
+            Actor first = ladder;
+            int firstFoot = installedFoot;
+            foreach (var wait in InstallAt(run, south)) yield return wait;
+            Actor second = ladder;
+            int secondFoot = installedFoot;
+            Require(firstFoot != secondFoot, "parallel ladders resolved to the same footing");
+
+            Actor seeker = run.InSimulation(mission, () => Spawn(owner, eChimps.CHIMP_TYPE_SPEARMAN, wallX - 3, north));
+            yield return AutomationWait.Until("closer-ladder seeker initialized",
+                () => run.InSimulation(mission, () => Read(seeker).Live));
+            int firstTarget = Tile(wallX, wallY - 4);
+            Require(run.InSimulation(mission, () => IssueMove(seeker, wallX, wallY - 4)),
+                "the ordinary move with two ladders was refused");
+            foreach (var wait in ReachThrough(run, seeker, firstFoot, firstTarget)) yield return wait;
+            Require(run.InSimulation(mission, () =>
+            {
+                if (!SlotlessLadderGeometry.TryReadInstalled(first.Id, first.GlobalId, out _) ||
+                    !SlotlessLadderGeometry.TryReadInstalled(second.Id, second.GlobalId, out _))
+                    return false;
+                Units.KillUnit(first.Id);
+                return true;
+            }), "one of the two installed ladders disappeared before the controlled removal");
+            yield return AutomationWait.Until("first ladder retires and second remains reachable",
+                () => run.InSimulation(mission, () => (Tiles.GetTilePropertyFlag(firstFoot) & LadderFootMarker) == 0 &&
+                    SlotlessLadderGeometry.TryReadInstalled(second.Id, second.GlobalId, out _)));
+
+            Actor follower = run.InSimulation(mission, () => Spawn(owner, eChimps.CHIMP_TYPE_SPEARMAN, wallX - 3, south));
+            yield return AutomationWait.Until("surviving-ladder seeker initialized",
+                () => run.InSimulation(mission, () => Read(follower).Live));
+            Require(run.InSimulation(mission, () => MoveToDestination(follower)),
+                "the ordinary move via the remaining ladder was refused");
+            foreach (var wait in ReachThrough(run, follower, secondFoot, Destination)) yield return wait;
+            note(run.InSimulation(mission, () => CheckPortals("parallel-ladders", ladderExpected: false)));
+        }
+
+        private IEnumerable<AutomationWait> ReachThrough(AutomationRun run, Actor actor, int foot, int target)
+        {
+            var mission = run.CurrentMission;
+            yield return AutomationWait.Until("expected ladder and original goal", () => run.InSimulation(mission, () =>
+            {
+                var state = Read(actor);
+                Require(state.Live, $"parallel-ladder actor {actor} disappeared");
+                if (!state.Climbing) return false;
+                Require(state.Tile == foot && ReadPortals().SequenceEqual(before),
+                    $"actor {actor} used an unexpected entry or a native portal: {state}");
+                return true;
+            }));
+            yield return AutomationWait.Until("parallel-ladder actor finishes its original goal", () =>
+                run.InSimulation(mission, () =>
+                {
+                    var state = Read(actor);
+                    return state.Live && !state.Climbing && state.Tile == target && state.Region == crownRegion;
+                }));
+            note($"PARALLEL_LADDER actor={actor} foot={foot} requested={target} " +
+                run.InSimulation(mission, () => Read(actor)));
+        }
 
         private static unsafe bool IsFalling(Actor actor)
         {

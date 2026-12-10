@@ -167,6 +167,21 @@ def verify(dll, baseline):
         (0x198948, "imul", "rbp, rax, 0x204"),
     ], "arrival has two native portal-ID checks and reuses one offset for its record reads")
 
+    check_instructions([
+        (0x8E866, "mov", "r8d, ebx"),
+        (0x8E86D, "call", "0xe2610"),
+        (0x8E879, "test", "eax, eax"),
+        (0x8E87B, "jne", "0x8ef8f"),
+        (0x8E8EA, "call", "0xe2610"),
+        (0x8E8EF, "test", "eax, eax"),
+        (0x8E8F1, "jne", "0x8ef78"),
+        (0x8EF7F, "jmp", "0x8ef8f"),
+        (0x8F1BC, "mov", "r8d, esi"),
+        (0x8F1BF, "call", "0xe2610"),
+        (0x8F1C4, "test", "eax, eax"),
+        (0x8F1D2, "cmovne", "ebx, eax"),
+    ], "wall and ground cursor reachability values are consumed as booleans")
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)

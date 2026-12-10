@@ -1,11 +1,14 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Threading;
 using APIShared;
+using APIShared.Pathfinding;
 using R3;
 using SHCDESE.API;
 using SHCDESE.EventAPI;
 using SHCDESE.EventAPI.Tribes;
+using SHCDESE.EventAPI.Units;
 using SHCDESE.Interop;
 using SHCDESE.Interop.Enums;
 
@@ -17,13 +20,16 @@ namespace SlotlessLadder
         private readonly Action<string> error;
         private NativeLadderHooks hooks;
         private IDisposable moveSubscription;
+        private IDisposable unitMoveSubscription;
+        private IDisposable deleteSubscription;
         private Session current;
+        private volatile bool expectCandidate;
 
         private sealed class Session
         {
             internal readonly long Id;
-            // Native simulation and InSimulation test operations share the engine monitor.
-            internal readonly SortedDictionary<int, Ladder> Ladders = new SortedDictionary<int, Ladder>();
+            // The input dispatcher also reads ladders without taking the simulation monitor.
+            internal readonly ConcurrentDictionary<int, Ladder> Ladders = new ConcurrentDictionary<int, Ladder>();
             internal readonly Dictionary<int, Approach> Actors = new Dictionary<int, Approach>();
             internal uint NextSerial;
             internal volatile bool AcceptingOrders = true;
@@ -36,7 +42,7 @@ namespace SlotlessLadder
             internal readonly int Id;
             internal readonly uint GlobalId;
             internal readonly uint Serial;
-            internal int Participants;
+            internal volatile int Participants;
 
             internal Ladder(int id, uint globalId, uint serial)
             {
@@ -64,9 +70,14 @@ namespace SlotlessLadder
             this.error = error;
         }
 
+        internal void EnableForNextMission() => expectCandidate = true;
+
         internal bool Activate(ModApiClient api, NativeLadderHooks nativeHooks, out string reason)
         {
             hooks = nativeHooks;
+            moveSubscription = TribeR3EventHooks.OnTribeIssueOrderMoveHere.Observable.Subscribe(OnMove);
+            unitMoveSubscription = UnitR3EventHooks.OnUnitMoveHere.Observable.Subscribe(OnUnitMove);
+            deleteSubscription = UnitR3EventHooks.OnUnitDelete.Observable.Subscribe(OnUnitDeleted);
             if (!api.TryGetMissionLifecycle(out var missions, out var diagnostic) ||
                 !missions.TryRegisterObserver("ladder-candidate", OnMissionStart, OnMissionEnd, null, out diagnostic))
             {
@@ -74,7 +85,6 @@ namespace SlotlessLadder
                 return false;
             }
 
-            moveSubscription = TribeR3EventHooks.OnTribeIssueOrderMoveHere.Observable.Subscribe(OnMove);
             reason = null;
             return true;
         }
@@ -83,7 +93,7 @@ namespace SlotlessLadder
         {
             var context = notification.Context;
             // This test candidate has no external-record save format or peer negotiation yet.
-            if (context.IsSave || context.Mode.IsRealMultiplayer || !hooks.Recheck())
+            if (!expectCandidate || context.IsSave || context.Mode.IsRealMultiplayer || !hooks.Recheck())
             {
                 Volatile.Write(ref current, null);
                 return;
@@ -97,6 +107,29 @@ namespace SlotlessLadder
             var session = Volatile.Read(ref current);
             if (session != null && session.Id == notification.Context.SessionId)
                 session.AcceptingOrders = false;
+        }
+
+        private void OnUnitDeleted(UnitDeleteEventArgs args)
+        {
+            var session = Volatile.Read(ref current);
+            if (session == null || args.Phase != EventHookPhase.Post || args.UnitId > int.MaxValue)
+                return;
+
+            int unitId = (int)args.UnitId;
+            bool live = UnitAccess.TryGetById(unitId, out GameUnit* unit, out _) && UnitAccess.IsReallyAlive(unit);
+            if (session.Ladders.TryGetValue(unitId, out var ladder) && (!live || unit->r_GlobalId != ladder.GlobalId))
+                session.Ladders.TryRemove(unitId, out _);
+            if (session.Actors.TryGetValue(unitId, out var actor) && (!live || unit->r_GlobalId != actor.ActorGlobalId))
+                Release(session, unitId, actor);
+        }
+
+        private void OnUnitMove(UnitMoveHereEventArgs args)
+        {
+            var session = Volatile.Read(ref current);
+            if (session != null && args.Phase == EventHookPhase.Post && args.ReturnValue == 1 &&
+                session.Actors.TryGetValue(args.UnitId, out var approach) && approach.Confirmed &&
+                !approach.Climbing && (args.TileX != approach.EntryX || args.TileY != approach.EntryY))
+                Release(session, args.UnitId, approach);
         }
 
         internal bool TryPlace(int unitId, Action<int> placeWithoutPortal)
@@ -139,6 +172,12 @@ namespace SlotlessLadder
                         existing.Ladder.Participants++;
                         note($"APPROACH actor={actorId}/{actor->r_GlobalId} ladder={existing.Ladder.Id}/{existing.Ladder.GlobalId} " +
                              $"entry={existing.EntryX},{existing.EntryY} target={existing.TargetX},{existing.TargetY}");
+                        // 196280 returns success with an empty plan when the actor already
+                        // stands at its requested tile. No later native route-end hook fires.
+                        if (actor->r_CurrentPositionTileId == existing.EntryTile &&
+                            actor->r_PathPlanStateBitFlags == 0 && actor->r_MovementSubstep == 8)
+                            hooks.EnterFromFinishedApproach(actorId,
+                                (IntPtr)GameUnitManagerAPI.Instance.GetUnitManager().Pointer);
                     }
                     else
                         Release(session, actorId, existing);
@@ -183,20 +222,55 @@ namespace SlotlessLadder
             int currentTile = checked((int)actor->r_CurrentPositionTileId);
             int source = ReadComponent(pathing, currentTile);
             int target = ReadComponent(pathing, tiles.GetTileId(args.TileX, args.TileY));
-            if (source <= 0 || target <= 0 || source == target ||
-                pathing.FindNextComponentTowardDestination(actor->r_ControllableForPlayerId, source, target,
-                    PathConnectionQueryMode.ExcludeLadderClimb) != 0)
+            if (source <= 0 || target <= 0 || source == target)
                 return false;
 
-            Ladder selected = null;
-            int entryTile = 0, exitTile = 0, entryX = 0, entryY = 0;
+            if (!TryFindLeg(session, actor, source, target, out var leg) ||
+                HasGroundRoute(pathing, actor->r_ControllableForPlayerId, source, target))
+                return false;
+
+            approach = new Approach
+            {
+                Ladder = leg.Ladder,
+                ActorGlobalId = actor->r_GlobalId,
+                EntryTile = leg.EntryTile,
+                ExitTile = leg.ExitTile,
+                EntryX = leg.EntryX,
+                EntryY = leg.EntryY,
+                TribeId = args.TribeId,
+                TargetX = args.TileX,
+                TargetY = args.TileY
+            };
+            return true;
+        }
+
+        internal bool TryOfferCursor(int unitId, int targetTileId, int sourceComponent, int destinationComponent)
+        {
+            var session = Volatile.Read(ref current);
+            if (session == null || !session.AcceptingOrders || sourceComponent <= 0 || destinationComponent <= 0 ||
+                sourceComponent == destinationComponent ||
+                !UnitAccess.TryGetById(unitId, out GameUnit* actor, out _) || !UnitAccess.IsReallyAlive(actor))
+                return false;
+
+            var pathing = GamePathingManagerAPI.Instance;
+            return ReadComponent(pathing, checked((int)actor->r_CurrentPositionTileId)) == sourceComponent &&
+                ReadComponent(pathing, targetTileId) == destinationComponent &&
+                TryFindLeg(session, actor, sourceComponent, destinationComponent, out _);
+        }
+
+        private static bool TryFindLeg(Session session, GameUnit* actor, int source, int target,
+            out (Ladder Ladder, int EntryTile, int ExitTile, int EntryX, int EntryY) leg)
+        {
+            leg = default;
             const int NativeSelectionCeiling = 1000;
             const int NativeReservationLimit = 50;
             const int NativeParticipantCost = 8;
             int bestScore = NativeSelectionCeiling;
-            foreach (var ladder in session.Ladders.Values)
+            foreach (var entryPair in session.Ladders)
             {
-                if (ladder.Participants >= NativeReservationLimit ||
+                var ladder = entryPair.Value;
+                int participants = ladder.Participants;
+                if (participants >= NativeReservationLimit ||
                     !SlotlessLadderGeometry.TryReadInstalled(ladder.Id, ladder.GlobalId, out var geometry) ||
                     !geometry.TryGetLeg(actor->r_ControllableForPlayerId, actor->r_UnitChimp,
                         source, target, out int entry, out int exit))
@@ -204,32 +278,13 @@ namespace SlotlessLadder
 
                 (int x, int y) = geometry.GetEntryCoordinates(entry);
                 int score = Math.Max(Math.Abs(actor->r_CurrentTilePositionX - x),
-                    Math.Abs(actor->r_CurrentTilePositionY - y)) + NativeParticipantCost * ladder.Participants;
-                if (score >= bestScore)
+                    Math.Abs(actor->r_CurrentTilePositionY - y)) + NativeParticipantCost * participants;
+                if (score > bestScore || (score == bestScore && (leg.Ladder == null || ladder.Id >= leg.Ladder.Id)))
                     continue;
                 bestScore = score;
-                selected = ladder;
-                entryTile = entry;
-                exitTile = exit;
-                entryX = x;
-                entryY = y;
+                leg = (ladder, entry, exit, x, y);
             }
-            if (selected == null)
-                return false;
-
-            approach = new Approach
-            {
-                Ladder = selected,
-                TribeId = args.TribeId,
-                ActorGlobalId = actor->r_GlobalId,
-                EntryTile = entryTile,
-                ExitTile = exitTile,
-                EntryX = entryX,
-                EntryY = entryY,
-                TargetX = args.TileX,
-                TargetY = args.TileY
-            };
-            return true;
+            return leg.Ladder != null;
         }
 
         internal bool TryEnter(IntPtr manager, int unitId, NativeLadderHooks.EnterDelegate enter)
@@ -321,6 +376,28 @@ namespace SlotlessLadder
         {
             var components = pathing.GetPathComponentGrid();
             return (uint)tile < (uint)components.Length ? (short)components[tile] : 0;
+        }
+
+        private static bool HasGroundRoute(GamePathingManagerAPI pathing, int player, int source, int target)
+        {
+            // E2610 changes only these three non-stack words (MANUAL_GROUP_REGION_RECOVERY).
+            // This call is advisory. Preserve the native context of the real order.
+            byte* context = (byte*)pathing.GetPathfindingContextView().Address;
+            int* fallback = (int*)(context + 0x98);
+            int* state = (int*)(context + 0xC0);
+            int* counter = (int*)(context + 0xC4);
+            int savedFallback = *fallback, savedState = *state, savedCounter = *counter;
+            try
+            {
+                return PclReachabilityBroker.CallOriginal((IntPtr)context, player, source, target,
+                    (int)PathConnectionQueryMode.ExcludeLadderClimb) != 0;
+            }
+            finally
+            {
+                *fallback = savedFallback;
+                *state = savedState;
+                *counter = savedCounter;
+            }
         }
 
         private static void Release(Session session, int actorId, Approach approach)
