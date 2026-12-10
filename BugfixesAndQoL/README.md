@@ -27,6 +27,10 @@ In new games with complete AI starting castles, Vanilla leaves out some stockpil
 
 Moves the second stockpile in the built-in Snake2 castle one tile so it touches the starting stockpile and can be built. The fix is on by default. The host can toggle it under **AIV Fixes** and the change takes effect in the next game.
 
+### Keep AI Engage groups attacking reachable targets
+
+When an AI melee Engage group cannot reach its chosen building in the final stage of a siege, it can try another building. This also works in multiplayer. The host can control this behavior with **Keep AI Engage groups attacking reachable targets**.
+
 ### Skip inaccessible AI raid targets
 
 This enabled-by-default host fix makes AI melee raiding groups try another building when Vanilla finds no usable melee attack position for their selected target. It preserves Vanilla's building priorities and does not add proximity scoring. Reachable granaries remain valid targets. Manual attack orders are unchanged.
