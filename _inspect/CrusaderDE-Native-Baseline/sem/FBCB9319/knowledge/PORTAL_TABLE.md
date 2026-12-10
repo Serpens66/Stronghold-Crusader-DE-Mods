@@ -160,3 +160,31 @@ Confirmed against the `FBCB9319` decompile of `0xDF720`, `0x79C0`, `0xE7C40`,
   `D7D50` then retires the portal. A climber that still holds the former serial
   falls through the ordinary `19AB10` check even at full health. The Spearman
   push caller is also documented in [UNIT_VOICES.md](UNIT_VOICES.md).
+
+## Ladder allocation, admission and approach recheck (2026-12-10)
+
+Confirmed static for the installed SHA-256 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`.
+The direct allocator transfers in decoded `.text` are `0x741FE`, `0x743BE`
+and `0x1950F8`, matching the baseline cross-references. The last call passes
+type 1, building ID 0 and the Ladderman unit ID. `0x1950B0` sets the tile
+marker before this call and writes the placement byte afterward regardless of
+the allocation result. When the placement byte is set and the Ladderman leaves
+state 3, `0x14A3F0` calls `0x195110`. It clears the subject's own portal ID
+and tile marker, then calls tile path refresh `0xE0850`.
+
+The type-1 handler at `0xD7D50` checks the unit's global identity, state 3
+and zero death marker. It refreshes the destination and signed component
+IDs using the placement direction and recorded access tile, and writes
+component C = −1 at `0xD7E5E`. Its owner comes from the allocation snapshot.
+On failed validation it clears the active state at `0xD7E6B`.
+
+`0xE26FC` in the macro query compares team-table entries. The surrounding
+player admission also accepts player 0 or the generic building-open short
+(`0xE2710`), and the macro query receives no actor/type. The
+`0xDF720` type-1 scan uses actor/class permission and the A/B pair, without
+a per-candidate owner or team comparison. These stages serve different
+contracts. `0x1855A0` consumes the approach path and calls `0x1988F0`
+at its end when a portal ID is present. If entrance fails, it can wait on
+the unit's existing countdown and then reissue `0x196280` with the stored
+destination. `0xF4760` independently removes actor registrations whose
+live state, global identity or assigned portal ID no longer match.
