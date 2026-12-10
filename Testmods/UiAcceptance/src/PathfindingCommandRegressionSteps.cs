@@ -83,7 +83,7 @@ namespace UiAcceptance
                 IsRegressionActorAlive(lord, global) && PathfindingShiftOrders.Tile(lord) == safe);
         }
 
-        private static void MoveRegressionActor(int unitId, (int X, int Y) destination)
+        private static unsafe void MoveRegressionActor(int unitId, (int X, int Y) destination)
         {
             if (APIShared.UnitAccess.TryGetById(unitId, out _, out _))
                 GameUnitManagerAPI.Instance.MoveToTile(unitId, destination.X, destination.Y);
