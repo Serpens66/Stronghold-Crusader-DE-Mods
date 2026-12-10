@@ -16,7 +16,7 @@ using UnityEngine;
 
 namespace UiAcceptance
 {
-    internal static unsafe class AttackHereSteps
+    internal static unsafe partial class AttackHereSteps
     {
         internal const string FixtureStep = "AttackHere.Fixture";
         // FBCB9319 Attack Here audit. Only observe the mode here. The game supplies every transition.
@@ -46,6 +46,9 @@ namespace UiAcceptance
             Runner.Register("AttackHere.Matrix", Matrix);
             Runner.Register("AttackHere.SelectionRecovery", SelectionRecovery);
             Runner.Register("AttackHere.RejectInjectedStop", RejectInjectedStop);
+            Runner.Register(MpAttackStep, MultiplayerAttack);
+            Runner.Register("AttackHere.ArmPairedFixture", ArmPairedFixture);
+            Runner.Register("AttackHere.WaitPairedFixture", WaitPairedFixture);
         }
 
         private static IEnumerable<Wait> Fixture(Step step)
@@ -101,12 +104,14 @@ namespace UiAcceptance
             }
         }
 
-        private static void RequireClearFixtureArea(int startX, int startY)
+        private static void RequireClearFixtureArea(int startX, int startY, bool requireNoOccupants = false)
         {
             var tiles = GameTileManagerAPI.Instance;
             var components = GamePathingManagerAPI.Instance.GetPathComponentGrid();
             int startTile = tiles.GetTileId(startX, startY);
             Runner.Require((uint)startTile < (uint)components.Length && components[startTile] != 0, "fixture origin is not on land");
+            var units = requireNoOccupants ? tiles.GetChimpLayer() : default;
+            var organisms = requireNoOccupants ? tiles.GetOrganismLayer() : default;
             for (int x = startX; x <= startX + 9; x++)
             for (int y = startY - 4; y <= startY + 5; y++)
             {
@@ -114,6 +119,8 @@ namespace UiAcceptance
                 Runner.Require((uint)tile < (uint)components.Length && components[tile] == components[startTile] &&
                     tiles.GetTileBuildingId(tile) == 0 && (tiles.GetTilePropertyFlag(tile) & TilePropertyFlag.IsWall) == 0,
                     $"fixture tile {x},{y} is blocked or unreachable");
+                if (requireNoOccupants)
+                    Runner.Require(units[tile] == 0 && organisms[tile] == 0, $"Stop fixture tile {x},{y} is occupied");
             }
         }
 

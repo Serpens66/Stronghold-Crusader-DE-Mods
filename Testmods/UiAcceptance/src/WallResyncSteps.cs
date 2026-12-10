@@ -146,6 +146,44 @@ namespace UiAcceptance
             throw new StepFailure("no free line of six tiles near the client's Keep");
         }
 
+        // Optional setup for the paired attack scenario. As in WallRepro and Construction,
+        // only the owning peer submits Vanilla mapper commands.
+        internal static void PrepareAttackHereTargets((int X, int Y) building, (int X, int Y) wall, int player,
+            ref bool hutSubmitted, ref bool wallSubmitted)
+        {
+            var players = GamePlayerManagerAPI.Instance;
+            var tiles = GameTileManagerAPI.Instance;
+            bool hutWasSubmitted = hutSubmitted, wallWasSubmitted = wallSubmitted;
+            lock (Gate())
+            {
+                if (!hutSubmitted && IsClearPad(building, grass: false) &&
+                    players.GetGoodAmount(player, eGoods.STORED_WOOD_PLANKS) >=
+                    GameBuildingManagerAPI.Instance.GetWoodCost(eStructs.STRUCT_WOODCUTTERS_HUT))
+                {
+                    PlaceMapper(eMappers.MAPPER_WOODSMAN, building.X, building.Y, player);
+                    hutSubmitted = true;
+                }
+
+                if (!wallSubmitted && players.GetGoodAmount(player, eGoods.STORED_STONE_BLOCKS) >= WallReproLength)
+                {
+                    var line = Enumerable.Range(0, WallReproLength).Select(i => (X: wall.X + i, Y: wall.Y)).ToArray();
+                    if (!line.All(p => tiles.IsTileInsideMapBounds(p.X, p.Y))) return;
+                    var ids = line.Select(p => tiles.GetTileId(p.X, p.Y)).ToArray();
+                    if (ids.All(tiles.IsValidTileId) && ids.All(id =>
+                        tiles.GetTilePropertyFlag(id) == TilePropertyFlag.IsLand &&
+                        tiles.GetTileHeight(id) == tiles.GetTileHeight(ids[0]) &&
+                        tiles.GetStructureLayer()[id] == 0 && tiles.GetOrganismLayer()[id] == 0 &&
+                        tiles.GetChimpLayer()[id] == 0))
+                    {
+                        BuildWallReproLine(player, line);
+                        wallSubmitted = true;
+                    }
+                }
+            }
+            if (hutWasSubmitted != hutSubmitted || wallWasSubmitted != wallSubmitted)
+                AcceptLog.Info($"ATTACK_HERE_MP_SETUP hutSubmitted={hutSubmitted} wallSubmitted={wallSubmitted}");
+        }
+
         private static void BuildWallReproLine(int player, (int X, int Y)[] line)
         {
             const int mapper = (int)eMappers.MAPPER_WALL;

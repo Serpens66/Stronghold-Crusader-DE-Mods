@@ -57,7 +57,7 @@ namespace UiAcceptance
                 if (scenario.Steps.Exists(step => step.Do == LordVariantSteps.VerifyStep ||
                     step.Do == LordVariantPerfSteps.MeasureStep))
                     LordVariantSteps.ConfigureStartup(Path.GetDirectoryName(Info.Location));
-                if (scenario.Steps.Exists(step => step.Do == AttackHereSteps.FixtureStep))
+                if (scenario.Steps.Exists(AttackHereSteps.RequiresStopQueue))
                     AttackHereStopQueue.ConfigureStartup();
                 if (scenario.Steps.Exists(step => step.Do == "MoatRescue.ArmResync"))
                     SHCDESE.API.LowLevel.CrusaderLibrary.Instance.LibraryLoaded += LobbySteps.RegisterMoatResyncAtNativeStartup;

@@ -1,0 +1,163 @@
+{
+  "enabled": true,
+  "quitWhenDone": true,
+  "series": "MP-attack-here-auto",
+  "role": "host",
+  "relay": [
+    {
+      "from": "client",
+      "step": "attack",
+      "checkpoint": "client-attack"
+    }
+  ],
+  "steps": [
+    {
+      "id": "menu",
+      "do": "WaitMainMenu",
+      "timeoutMs": 180000,
+      "stopOnFail": true
+    },
+    {
+      "id": "bugfixes",
+      "do": "ExpectPlugin",
+      "args": [
+        "BugfixesAndQoL_Serp",
+        "1.0.257"
+      ],
+      "stopOnFail": true
+    },
+    {
+      "id": "mod-enabled",
+      "do": "ExpectModSetting",
+      "args": [
+        "BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings",
+        "EnableMod",
+        "true"
+      ],
+      "stopOnFail": true
+    },
+    {
+      "id": "host-control-settings",
+      "do": "SetModSetting",
+      "args": [
+        "BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings",
+        "EnableClientFeatures",
+        "false"
+      ],
+      "stopOnFail": true
+    },
+    {
+      "id": "host",
+      "do": "Mp.Host",
+      "args": [
+        "DoHostDefault",
+        "private"
+      ],
+      "timeoutMs": 70000,
+      "stopOnFail": true
+    },
+    {
+      "id": "map",
+      "do": "Lobby.SelectMap",
+      "args": [
+        "4spielerkarte.map"
+      ],
+      "stopOnFail": true
+    },
+    {
+      "id": "members",
+      "do": "Mp.WaitMembers",
+      "args": [
+        "2"
+      ],
+      "timeoutMs": 300000,
+      "stopOnFail": true
+    },
+    {
+      "id": "enemy-teams",
+      "do": "AssassinClimb.EnemyTeams",
+      "timeoutMs": 20000,
+      "stopOnFail": true
+    },
+    {
+      "id": "places",
+      "do": "Lobby.StartPositions",
+      "args": [
+        "0",
+        "1"
+      ],
+      "stopOnFail": true
+    },
+    {
+      "id": "no-peace-time",
+      "do": "Paired.NoPeaceTime",
+      "stopOnFail": true
+    },
+    {
+      "id": "arm",
+      "do": "AttackHere.ArmPairedFixture",
+      "args": [
+        "240"
+      ],
+      "stopOnFail": true
+    },
+    {
+      "id": "ready",
+      "do": "Mp.Ready",
+      "args": [
+        "after-peers"
+      ],
+      "timeoutMs": 180000,
+      "allowErrors": true,
+      "stopOnFail": true
+    },
+    {
+      "id": "play",
+      "do": "Lobby.Play",
+      "timeoutMs": 240000,
+      "stopOnFail": true
+    },
+    {
+      "id": "real-mp",
+      "do": "Mp.ExpectRealMultiplayer",
+      "stopOnFail": true
+    },
+    {
+      "id": "fixture",
+      "do": "AttackHere.WaitPairedFixture",
+      "timeoutMs": 60000,
+      "stopOnFail": true
+    },
+    {
+      "id": "attack",
+      "do": "AttackHere.MpAttack",
+      "args": [
+        "host",
+        "21",
+        "11",
+        "27",
+        "14",
+        "28",
+        "8",
+        "paired"
+      ],
+      "timeoutMs": 120000,
+      "stopOnFail": true
+    },
+    {
+      "id": "client-attack",
+      "do": "Paired.WaitCheckpoint",
+      "args": [
+        "client-attack"
+      ],
+      "timeoutMs": 60000,
+      "stopOnFail": true
+    },
+    {
+      "id": "leave",
+      "do": "QuitToMenu",
+      "timeoutMs": 50000,
+      "stopOnFail": true
+    }
+  ]
+}

@@ -1978,7 +1978,14 @@ if ($RaidLordFixture -and -not $Manual) {
         throw 'The automated raid scenario must choose its matching Lord fixture and use raid observation.'
     }
 }
-$lordState = if ($RaidLordFixture -or $saveEvidenceMode -ne 'round-trip') { Assert-LordFixture } else { $null }
+# The deterministic Attack Here setup uses two humans and no custom Lord.
+$attackHereWithoutLord = -not $Manual -and $saveEvidenceMode -ceq 'none' -and
+    'AttackHere.ArmPairedFixture' -cin $hostSide.Scenario.Does -and
+    'Paired.AddTradingAi' -cnotin $hostSide.Scenario.Does -and
+    'Lobby.AddCustomAi' -cnotin $hostSide.Scenario.Does
+$lordState = if ($RaidLordFixture -or ($saveEvidenceMode -ne 'round-trip' -and -not $attackHereWithoutLord)) {
+    Assert-LordFixture
+}
 
 Write-ProgressLine ("Run label $label. Host scenario $($hostSide.Scenario.Path). Client scenario $($clientSide.Scenario.Path).")
 Write-ProgressLine ("Layout packages: " + ((Get-TopNames $layoutTree | Sort-Object) -join ', '))
