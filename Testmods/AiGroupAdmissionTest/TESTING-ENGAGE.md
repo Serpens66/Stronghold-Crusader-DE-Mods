@@ -201,7 +201,7 @@ in the Engage record transport code.
 
 ## Managed record verification without the game
 
-Private test commit `88f03fd25` links the production persistence source and
+The checked-in [offline fixture](tests/EngageRecordOffline/Run.ps1) links the production persistence source and
 compiles the exact managed repair and receive methods with local test doubles
 for time and live identities. It reads the established `4489/1120` rejection
 from the unchanged `paired-7736f3bc534a` host archive. A local copy of the
@@ -221,3 +221,14 @@ binding or a real two-PC transfer. A passive live witness still requires
 an independently occurring repair, the host's exact captured row and cutoff,
 a differing client snapshot, transport evidence, and the same row applied on
 both peers. [SDK build proof](../../.work/a/sdk-wait-locale/001/review-full-candidate-f22caeb.json)
+
+## Retained test material
+
+The working checkout has been retired. Historical test scenarios and native
+diagnostics remain traceable through the local `codex/engage-mp-acceptance`
+branch at `88f03fd25`. The maintained offline fixture takes `-Workspace`
+and `-Archive`. Point `-Archive` to the verified host copy in the
+[archive provenance](../../.work/a/engage-mp/001/.work/a/engage-fresh-archive/001/archive-provenance.json).
+The current release package and the paired evidence linked above are
+sufficient for the release record. Old test layouts are historical build
+outputs and their manifests are retained for provenance.

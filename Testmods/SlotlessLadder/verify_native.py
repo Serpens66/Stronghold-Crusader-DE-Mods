@@ -64,6 +64,15 @@ def verify(dll, baseline):
         (0xD8549, "cmp", "ebx, 0xc8"),
     ], "ladder placement publishes a marker and allocates a bounded native record")
 
+    directions = struct.unpack("<16i", pe.get_data(0x2D2E50, 64))
+    expect(directions, (0, -1, 1, -1, 1, 0, 1, 1, 0, 1, -1, 1, -1, 0, -1, -1),
+           "type-1 refresh orientation to tile offset")
+    check_instructions([
+        (0xD7DAA, "movsx", "rax, word ptr [rcx + r8 + 0x67e8d0c]"),
+        (0xD7DC7, "mov", "eax, dword ptr [r8 + rax*8 + 0x2d2e50]"),
+        (0xD7DE7, "mov", "ecx, dword ptr [r8 + rax*8 + 0x2d2e54]"),
+    ], "placed-ladder orientation supplies the local ground and wall endpoints")
+
     text_section = next(section for section in pe.sections if section.Name.rstrip(b"\0") == b".text")
     decoder.skipdata = True
     allocator_transfers = [
@@ -134,6 +143,29 @@ def verify(dll, baseline):
         (0x19AB67, "jne", "0x19b09b"),
         (0x19B0FA, "mov", "eax, 0x70"),
     ], "removed ladders retire their records and active climbers check that retirement")
+
+    # Any later record access would invalidate the scoped rebasing contract.
+    # A full decode catches uses outside the entry snippets checked above.
+    for name, start, length, record_operand, expected_reads in [
+        ("arrival", 0x1988F0, 616, "[r12 + rbp + 0x60af", [
+            0x19895C, 0x1989A1, 0x1989B2, 0x1989C7, 0x198A04, 0x198A38,
+            0x198A42, 0x198A4A, 0x198A5C, 0x198A66, 0x198A6E, 0x198B08,
+            0x198B18, 0x198B30, 0x198B40,
+        ]),
+        ("climb tick", 0x19AB10, 1642, "[r8 + r10 + 0x60af", [
+            0x19AB4A, 0x19AB5F, 0x19AB6D,
+        ]),
+    ]:
+        instructions = list(decoder.disasm_lite(pe.get_data(start, length), start))
+        expect(sum(item[1] for item in instructions), length, f"{name} decode coverage")
+        reads = [address for address, _, _, operands in instructions if record_operand in operands]
+        expect(reads, expected_reads, f"{name} portal access sites")
+    check_instructions([
+        (0x185691, "cmp", "word ptr [r12 + rdi + 0x8ec], 0"),
+        (0x1856B3, "call", "0x1988f0"),
+        (0x185CC4, "cmp", "word ptr [r12 + rdi + 0x8ec], si"),
+        (0x198948, "imul", "rbp, rax, 0x204"),
+    ], "arrival has two native portal-ID checks and reuses one offset for its record reads")
 
 
 def main():

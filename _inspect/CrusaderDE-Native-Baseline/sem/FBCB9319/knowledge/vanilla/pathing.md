@@ -365,6 +365,8 @@ All confirmed static from complete handler bodies ([MTA](../MOAT_TRAVERSAL_ALL_U
 
 The completed-moat branch of `0x196280` uses `0xE7C40`'s returned dry component for both the macro query and portal selection if it differs from the target component. The actual current/Next2 tile still starts the builder. `0xDF720` uses the real Current tile to rank ladders and can fall back to the far side of a gate. `0x19AB10` compares the slot's live serial before progressing and replans to the stored final target after completing the climb. [confirmed, static] ([Portal table](../PORTAL_TABLE.md#portal-selection-and-climb-continuation-2026-12-07))
 
+The placed ladder's direction word indexes the eight zero-based tile offsets at `0x2D2E50`. The arrival gate in `0x1855A0` checks the native portal ID before calling `0x1988F0`. The latter reads the native entry via `r12 + rbp`. The three record reads at the beginning of `0x19AB10` use `r10 + r8`. [confirmed, disassembly] ([Portal table](../PORTAL_TABLE.md#ladder-allocation-admission-and-approach-recheck-2026-12-10))
+
 ## Sources
 
 - [ASSASSIN_ATTACK_CONTROL_TEST.md](../ASSASSIN_ATTACK_CONTROL_TEST.md) (AAC): mod test record; Vanilla facts on `0x16CD70`, state 107 damage, `0x122800` retarget.

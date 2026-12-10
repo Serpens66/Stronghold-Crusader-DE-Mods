@@ -188,3 +188,15 @@ at its end when a portal ID is present. If entrance fails, it can wait on
 the unit's existing countdown and then reissue `0x196280` with the stored
 destination. `0xF4760` independently removes actor registrations whose
 live state, global identity or assigned portal ID no longer match.
+
+The eight offset pairs at `0x2D2E50` start with (0,−1), (1,−1), (1,0),
+then continue clockwise. `0xD7DAA` sign-extends the subject's direction word
+and uses it as a zero-based index into that table. The mapped
+`GameUnit.r_MovementDirection` member uses `Dircs` as its CLR type, but this
+specific native reader does not interpret `Dircs`'s one-based compass values.
+`0x185691` reads the selected portal ID before calling `0x1988F0` at
+`0x1856B3`; `0x185CC4` reads it again on a different movement branch.
+Complete instruction decoding found 15 portal-record read instructions in the
+entrance routine, all based on `r12 + rbp`, and three in `0x19AB10`, all
+based on `r10 + r8`. The latter three occur before movement or height
+progression and contain the record state, serial and type.
