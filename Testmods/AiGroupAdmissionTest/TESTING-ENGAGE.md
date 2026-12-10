@@ -198,3 +198,26 @@ within the rejection's lifetime and evidence that the client received and
 reapplied the exact row after the client test ledger entry was withdrawn.
 The latest run established a test-fixture limitation. It exposed no defect
 in the Engage record transport code.
+
+## Managed record verification without the game
+
+Private test commit `88f03fd25` links the production persistence source and
+compiles the exact managed repair and receive methods with local test doubles
+for time and live identities. It reads the established `4489/1120` rejection
+from the unchanged `paired-7736f3bc534a` host archive. A local copy of the
+host bytes models delivery. The test verifies the 36-byte cutoff and row,
+unchanged client state through prepare and commit, and exact replacement at
+completion. It also checks changed identities, the 599/600 tick boundary,
+invalid records, empty snapshots, repair gating and stale or foreign reports.
+All 29 checks passed. Three deliberate errors in disposable source copies
+were detected by the corresponding assertions. [Offline log](../../.work/a/engage-mp/001/.work/a/engage-managed-verify/003/offline-test.log) · [Negative controls](../../.work/a/engage-mp/001/.work/a/engage-managed-verify/003/negative-controls.log)
+
+The full `f22caeb` SDK build already covers the real managed session with
+simulated wire delivery, including digest reuse, requested payload transfer,
+prepare and commit barriers, incomplete chunks, timeouts and stale identities.
+The Engage fixture exercises its concrete record with supplied world and
+sender values. It cannot establish native callback ordering, sender
+binding or a real two-PC transfer. A passive live witness still requires
+an independently occurring repair, the host's exact captured row and cutoff,
+a differing client snapshot, transport evidence, and the same row applied on
+both peers. [SDK build proof](../../.work/a/sdk-wait-locale/001/review-full-candidate-f22caeb.json)
