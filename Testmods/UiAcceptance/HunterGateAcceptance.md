@@ -28,6 +28,28 @@ Bei AUS lief der Jäger auch auf dem Rückweg am Tor vorbei. Die Durchtrittskont
 
 Vanilla kann beim Regionenaufbau ein unerobertes feindliches Tor temporär trennen und die regionsübergreifende Suche auch bei offenem Tor ablehnen. Der Umweg hielt Start und Ziel im selben Gebiet. Der native Befund steht in `ENEMY_GATE_VANILLA_EVIDENCE.md` der Baseline `FBCB9319` (`0xE49D0`, `0xE2610`, `0xE2F60`).
 
+## Offline-Kandidat aus `test_gates_around.sav`
+
+Am 10.12.2026 wurde der unveränderte Save mit SHA-256 `e0cc715b25ca66aedd129a372678c884616660a4e95a3bfa2edbb4b9344aff62` rein lesend ausgewertet. Das offene Tor 149 von Spieler 6 liegt auf der Achse `(206,364)–(212,364)`. Ein ebener, unbelegter 3×3-Bauplatz für Spieler 1 beginnt bei `(183,390)` (Land, Höhe 80, Wegregion 1). Im Save hat Spieler 1 123 Holz, 24 freie Bauern und Kornspeicher 212. Der native Grundpreis des Jägerstands beträgt 5 Holz. Die nähere freie Fläche bei `(203,365)` hat eine gegnerische Einheit in rund 6 Kacheln Abstand. Am weiter entfernten Platz beträgt der kleinste Abstand zu den geprüften lebenden Einheiten von Spieler 6 rund 30 Kacheln.
+
+Die freie Beutekachel `(218,364)` östlich des Tors liegt ebenfalls auf Land in Wegregion 1. Auf den Richtungsmasken aus Section `3030` sind es von der freien Kachel `(184,389)` nördlich des Bauplatzes 37 Schritte bis zur Beute. Werden rein rechnerisch nur die beiden Toranschlüsse aus der Kopie des Graphen ausgeblendet, sind es 86 Schritte. Das belegt einen kurzen Weg über die Torachse im gespeicherten Zustand. Die Auswertung verwendete Sections `3003`, `3004`, `3005`, `3012`, `3015`, `3021`, `3026`, `3030`, `4013` und `2022`.
+
+Die 3×3-Prüfung deckt Gelände und Belegung ab. Die endgültige Zulassung durch die reguläre Bauprüfung (`0x77E60`), der Austritt des regulär zugewiesenen Jägers und der Torzustand beim ersten Jagdauftrag bleiben offen. Regulärer Bau (`0x6D580`) markiert die Topologie zur Aktualisierung. Die gespeicherten Wegregionen garantieren daher keine unveränderte Wegregion nach dem Bau. Das Tor kann im laufenden Spiel automatisch schließen. Der Save bleibt als Eingang erhalten. Für einen belastbaren AN/AUS-Vergleich wurde daraus noch keine ausführbare Fixture erstellt.
+
+### AUS-Spielversuch vom 10.12.2026
+
+Lauf `008`, Szenario `SP-hunters-enemy-gate-save`, Originalsave und Basispaket per SHA-256 geprüft. Das Laden und die Kontrolle der ausgeschalteten Torsperre bestanden. Um 13:20:15 wurde der bezahlte Jägerstand `349/2416956` bei `(183,390)` erstellt (Logzeilen 2752–2758). Der Stand erhielt nacheinander mehrere Arbeiter-IDs. Kein Arbeiter erfüllte vor dem Abbruch die Prüfbedingungen für einen lebenden, diesem Stand zugewiesenen Jäger in ruhender Ausgangslage (2759–2781).
+
+Um 13:21:38 meldete das Spiel, dass die Ratte (Spieler 3) Serpens (Spieler 1) getötet hatte (2779–2780). Die native Niederlage markiert die Gebäude des ausgeschiedenen Spielers zur Entfernung (`0xCD190 → 0xC3F10 → 0xC4290`, Baseline `FBCB9319`, `PLAYER_DEFEAT.md`). Rund vier Sekunden nach der Meldung war der Jägerstand verschwunden. Die Fixture brach bei der Rekrutierung ab (2782–2784, 23 Schritte bestanden, 1 fehlgeschlagen, 1 übersprungen). Die Prüfung erreichte weder das Einsetzen der Beute noch die Auswertung einer Jagdroute. AUS bleibt für den Torübertritt offen. Die Anlage qualifizierte sich nicht für einen AN- oder Kadaververgleich.
+
+Der unveränderte Save enthält Serpens' lebenden Lord `65/2413753` bei `(471,558)` mit 150.000 HP und ohne Niederlagenstatus (Sections `2022/3015`). Der Todesfall trat erst während des Laufs ein. Die wechselnden Arbeiter-IDs belegen Zuweisungen und Freigaben. Über Tod, Weg oder Zustandswechsel der einzelnen Arbeiter geben die Logzeilen keine Auskunft.
+
+Friedenszeit ist für diesen Originalsave kein qualifizierter Schutz. `Lobby.PeaceTime` setzt den Wert beim Start einer neuen Partie. Das Laden stellt den gespeicherten Timer wieder her, und nachträglich erzwungene Friedenszeit würde native Angriffs- und KI-Entscheidungen ändern. `HumanUnitInvulnerability` 0.1.2 könnte den Lord gegen die abgedeckten Schadenspfade schützen. Sie schützt jedoch alle menschlichen Soldaten und Lords, lässt Jäger, Bauern und Gebäude regulär verwundbar und nimmt explizite `KillUnit`-Aufrufe vom Schutz aus. Weder der genaue Schadenspfad des Lordtods noch ein Betrieb mit Schutz ausschließlich für Lord `65/2413753` ist für dieses Paket belegt. Ein neuer geschützter Vergleich wurde daher nicht vorbereitet.
+
+Der Runner meldete die geprüfte Rücksicherung von Einstellungen, Plugin- und Patcher-Layout und den Spielständen. Der anschließende Host-Check bestätigte, dass kein Spielprozess und kein Rollback-Verzeichnis mehr vorhanden waren. Alle 109 Save-Dateien einschließlich `Autosave - Singleplayer.sav` stimmten im unabhängigen SHA-256-Abgleich mit `008/saves-before.json` überein.
+
+Die Originale liegen unter `.work/a/hunter-gate/008`. SHA-256 des `SP-hunters-enemy-gate-save_LogOutput.log`: `c7c07db1fb2e1464585bbe06a1d3c8de04d7f3282b46d8a9ad9cdf7a2f7a75e4`. SHA-256 von `result.json`: `a2acac903bf03f6d311274da53680dbc38e9fe5e8ad1a3ab055bf99e60e654de`.
+
 ## Originalbelege und Host-Rückgabe
 
 Die Originale liegen im Hauptworkspace unter `.work/a/hunter-gate/`. Die Zeilenangaben oben beziehen sich auf die jeweiligen unveränderten Logs.

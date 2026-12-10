@@ -1,8 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Security.Cryptography;
 using System.Threading;
 using APIShared;
 using APIShared.Pathfinding;
+using CrusaderDE;
 using R3;
 using SHCDESE.API;
 using SHCDESE.EventAPI;
@@ -15,7 +18,150 @@ namespace UiAcceptance
 {
     internal static unsafe partial class HuntSteps
     {
-        private static void RegisterGateSteps() => Runner.Register("Hunt.GateRoute", GateRoute);
+        private const string NaturalGateSave = "test_gates_around.sav";
+        private const string NaturalGateSaveHash = "E0CC715B25CA66AEDD129A372678C884616660A4E95A3BFA2EDBB4B9344AFF62";
+        private static readonly (int X, int Y) NaturalHut = (183, 390);
+        private static readonly (int X, int Y) NaturalGateNear = (206, 364);
+        private static readonly (int X, int Y) NaturalGateFar = (212, 364);
+
+        private static void RegisterGateSteps()
+        {
+            Runner.Register("Hunt.GateRoute", GateRoute);
+            Runner.Register("Hunt.LoadNaturalGateSave", LoadNaturalGateSave);
+            Runner.Register("Hunt.NaturalGateRoute", NaturalGateRoute);
+        }
+
+        private static IEnumerable<Wait> LoadNaturalGateSave(Step step)
+        {
+            string path = Path.Combine(ConfigSettings.GetSavesPath(), NaturalGateSave);
+            Runner.Require(File.Exists(path), "missing original " + NaturalGateSave);
+            using (var stream = File.OpenRead(path))
+            using (var sha = SHA256.Create())
+            {
+                string hash = BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "");
+                Runner.Require(hash == NaturalGateSaveHash, "unexpected " + NaturalGateSave + " SHA-256: " + hash);
+                AcceptLog.Info("HUNT_NATURAL_SAVE sha256=" + hash);
+            }
+            return GameSteps.LoadSave(new Step { Id = step.Id, Do = step.Do, Args = new[] { path } });
+        }
+
+        private static IEnumerable<Wait> NaturalGateRoute(Step step)
+        {
+            const int player = 1, gateOwner = 6;
+            var fixture = new PathfindingHoverSteps.LadderBarrierFixture
+            {
+                Gate = 149,
+                GateGlobal = 2413565,
+                GateDepthDirection = (1, 0),
+                Start = (218, 364)
+            };
+            var test = new HunterGateObservation("disabled", "live", aligned: true, natural: true) { Owner = gateOwner };
+            int hutId;
+            uint hutGlobal;
+            lock (Engine()) (hutId, hutGlobal) = BuildNaturalHut(fixture, player);
+
+            int nextRecruitTrace = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+            yield return new Until($"a normally assigned Hunter from hut {hutId}/{hutGlobal} stands idle", () =>
+            {
+                lock (Engine()) return FindNaturalHunter(fixture, test, player, hutId, hutGlobal, ref nextRecruitTrace);
+            });
+
+            using (UnitR3EventHooks.OnUnitMoveHere.Observable.Subscribe(test.ObserveRoute))
+            using (UnitR3EventHooks.OnUnitMovement.Observable.Subscribe(test.ObserveMovement))
+            {
+                int startTick;
+                lock (Engine())
+                {
+                    RequireNaturalGate(fixture);
+                    Runner.Require(fixture.Approach.X <= NaturalGateNear.X,
+                        $"the recruited Hunter is on the wrong side of the gate: {fixture.Approach}");
+                    test.Arm(fixture, bypass: true);
+                    startTick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                }
+                yield return new Until("natural hunt published a gate route and crossed its open axis", () =>
+                {
+                    lock (Engine())
+                    {
+                        RequireNaturalGate(fixture);
+                        int ticks = Volatile.Read(ref UiAcceptancePlugin.Ticks) - startTick;
+                        if (test.Check(fixture, ticks)) return true;
+                        Runner.Require(ticks < 7000, "AUS did not produce both a hunting gate route and an observed crossing in 7000 ticks");
+                        return false;
+                    }
+                });
+            }
+        }
+
+        private static (int HutId, uint HutGlobal) BuildNaturalHut(PathfindingHoverSteps.LadderBarrierFixture fixture, int player)
+        {
+            var tiles = GameTileManagerAPI.Instance;
+            var mapper = eMappers.MAPPER_HUNTER;
+            Runner.Require(Local() == player && FindHunter(player) == null,
+                "the loaded save must start as player 1 without a Hunter");
+            RequireNaturalGate(fixture);
+            int scale = BuildingScales.GetScale(mapper);
+            for (int y = NaturalHut.Y; y < NaturalHut.Y + scale; y++)
+            for (int x = NaturalHut.X; x < NaturalHut.X + scale; x++)
+            {
+                Runner.Require(tiles.IsTileInsideMapBounds(x, y), $"hut footprint outside the map at ({x},{y})");
+                int tile = tiles.GetTileId(x, y);
+                Runner.Require(tiles.IsTileWalkableAndUnoccupied(tile) &&
+                    tiles.GetTileBuildingId(tile) == 0 && tiles.GetTileVegetationId(tile) == 0 &&
+                    tiles.GetTilePropertyFlag(tile) == TilePropertyFlag.IsLand && tiles.GetTileHeight(tile) == 80,
+                    $"hut footprint no longer clear, flat land at ({x},{y})");
+            }
+
+            long nativeResult = GameBuildingManagerAPI.Instance.CreatePrefab(player, NaturalHut.X, NaturalHut.Y,
+                mapper, scale, AutomaticSpriteVariation, bIsFree: false, bypassPlacementRules: false);
+            int hutId = tiles.GetTileBuildingId(tiles.GetTileId(NaturalHut.X, NaturalHut.Y));
+            Runner.Require(BuildingAccess.TryGetById(hutId, out GameBuilding* hut, out _) &&
+                hut->r_GlobalId != 0 && hut->r_PlayerIdOwner == player && hut->r_BuildingType == eStructs.STRUCT_HUNTERS_HUT &&
+                hut->r_TilePositionXBegin == NaturalHut.X && hut->r_TilePositionYBegin == NaturalHut.Y,
+                $"native paid placement did not create a Hunter's hut at {NaturalHut} (return={nativeResult})");
+            uint hutGlobal = hut->r_GlobalId;
+            AcceptLog.Info($"HUNT_NATURAL_HUT id={hutId}/{hutGlobal} at={NaturalHut}");
+            return (hutId, hutGlobal);
+        }
+
+        private static bool FindNaturalHunter(PathfindingHoverSteps.LadderBarrierFixture fixture, HunterGateObservation test,
+            int player, int hutId, uint hutGlobal, ref int nextTrace)
+        {
+            RequireNaturalGate(fixture);
+            Runner.Require(BuildingAccess.TryGetById(hutId, out GameBuilding* hut, out _) &&
+                hut->r_GlobalId == hutGlobal && hut->r_AliveState != AliveState.None,
+                "the newly built Hunter's hut disappeared before recruitment");
+            int workerId = hut->r_WorkerId_1;
+            int tick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+            if (tick >= nextTrace)
+            {
+                nextTrace = tick + 400;
+                AcceptLog.Info($"HUNT_NATURAL_RECRUIT tick={tick} hut={hutId}/{hutGlobal} worker={workerId}");
+            }
+            if (!UnitAccess.TryGetById(workerId, out GameUnit* worker, out _) ||
+                !UnitAccess.IsReallyAlive(worker) || worker->r_UnitChimp != eChimps.CHIMP_TYPE_HUNTER ||
+                worker->r_ControllableForPlayerId != player || worker->r_LinkedProductionBuildingGlobalId != hutGlobal ||
+                !IsChickenFixtureHunterIdle(player))
+                return false;
+            test.Hunter = workerId;
+            test.HunterGlobal = worker->r_GlobalId;
+            fixture.Approach = (worker->r_CurrentTilePositionX, worker->r_CurrentTilePositionY);
+            return true;
+        }
+
+        private static void RequireNaturalGate(PathfindingHoverSteps.LadderBarrierFixture fixture)
+        {
+            Runner.Require(EnemyGatePathPolicyBridge.Current?.HasPublishedMask != true,
+                "a gate routing mask is active in the AUS mission");
+            Runner.Require(BuildingAccess.TryGetById(fixture.Gate, out GameBuilding* gate, out _) &&
+                gate->r_AliveState == AliveState.IsAlive && gate->r_GlobalId == fixture.GateGlobal &&
+                gate->r_PlayerIdOwner == 6 && gate->r_CapturedByPlayerId == 0 &&
+                gate->r_TilePositionXBegin == 207 && gate->r_TilePositionYBegin == 362 &&
+                gate->r_OccupyTileGridSize == 5 && !GamePlayerManagerAPI.Instance.IsPlayerAlliedTo(1, 6),
+                "saved gate 149 is no longer the same uncaptured hostile gate");
+            Runner.Require(OpenFixtureGate(fixture) &&
+                HasNativeCentreLine(GamePathingManagerAPI.Instance, NaturalGateNear, NaturalGateFar, fixture.GateDepthDirection),
+                "saved hostile gate 149 or its centre line is closed");
+        }
 
         private static IEnumerable<Wait> GateRoute(Step step)
         {
@@ -167,6 +313,7 @@ namespace UiAcceptance
 
             private readonly string layout, target;
             internal bool Aligned { get; }
+            private readonly bool natural;
             internal int Hunter, Owner;
             internal uint HunterGlobal;
             private int preyId, gateX, gateY, gateSize, attempts, paths, gatePaths, nextTraceTick;
@@ -176,11 +323,12 @@ namespace UiAcceptance
             private (int X, int Y) origin, planStart, interior, depthDirection, lastPosition;
             private string observationFailure;
 
-            internal HunterGateObservation(string layout, string target, bool aligned)
+            internal HunterGateObservation(string layout, string target, bool aligned, bool natural = false)
             {
                 this.layout = layout;
                 this.target = target;
                 Aligned = aligned;
+                this.natural = natural;
             }
 
             internal void Arm(PathfindingHoverSteps.LadderBarrierFixture fixture, bool bypass)
@@ -209,7 +357,7 @@ namespace UiAcceptance
                 {
                     Runner.Require(origin == fixture.Approach && IsChickenFixtureHunterIdle(Local()),
                         $"Hunter left the stationary start before the fixture was armed: {fixture.Approach} -> {origin}");
-                    RequireOpenCentreLine(pathing);
+                    if (!natural) RequireOpenCentreLine(pathing);
                 }
                 SpawnPreyAt("deer", interior.X, interior.Y);
                 preyId = deer[deer.Count - 1];
@@ -249,7 +397,16 @@ namespace UiAcceptance
                         : (hunter->r_NextTilePositionX2, hunter->r_NextTilePositionY2);
                     if (Aligned && attempts == 0)
                     {
-                        if (planStart != origin)
+                        if (natural)
+                        {
+                            var pathing = GamePathingManagerAPI.Instance;
+                            int startRegion = pathing.GetPathComponentId(planStart.X, planStart.Y);
+                            int preyRegion = pathing.GetPathComponentId(interior.X, interior.Y);
+                            int requestRegion = pathing.GetPathComponentId(args.TileX, args.TileY);
+                            if (planStart.X > NaturalGateNear.X || startRegion == 0 || startRegion != preyRegion || startRegion != requestRegion)
+                                observationFailure = $"first natural hunt left the fixture: start={planStart}/{startRegion} prey={interior}/{preyRegion} request=({args.TileX},{args.TileY})/{requestRegion}";
+                        }
+                        else if (planStart != origin)
                             observationFailure = $"Hunter first hunted from {planStart} instead of the aligned start {origin}";
                         AcceptLog.Info($"HUNT_GATE_FIRST_MOVE layout={layout} start={planStart} requested=({args.TileX},{args.TileY})");
                     }
@@ -267,7 +424,7 @@ namespace UiAcceptance
                 }
 
                 var tile = planStart;
-                bool crosses = IsGateTile(tile);
+                bool crosses = IsGateTile(tile), entersAxis = false, exitsAxis = false;
                 for (int i = 0; i < path.Length; i++)
                 {
                     if (!path.TryGetDirection(i, out var direction) || (int)direction >= directions.Length)
@@ -276,7 +433,13 @@ namespace UiAcceptance
                         return;
                     }
                     var delta = directions[(int)direction];
-                    tile = (tile.X + delta.X, tile.Y + delta.Y);
+                    var next = (X: tile.X + delta.X, Y: tile.Y + delta.Y);
+                    if (natural)
+                    {
+                        entersAxis |= tile == NaturalGateNear && next == (NaturalGateNear.X + 1, NaturalGateNear.Y);
+                        exitsAxis |= entersAxis && tile == (NaturalGateFar.X - 1, NaturalGateFar.Y) && next == NaturalGateFar;
+                    }
+                    tile = next;
                     crosses |= IsGateTile(tile);
                 }
                 // Compare with MoveHere's effective endpoint, which may be one portal leg.
@@ -287,7 +450,9 @@ namespace UiAcceptance
                 }
                 plannedIntoInterior |= IsInside(tile);
                 paths++;
-                if (crosses) gatePaths++;
+                if (natural)
+                    AcceptLog.Info($"HUNT_NATURAL_ROUTE hunter={Hunter}/{HunterGlobal} prey={preyId}/{preyGlobal} start={planStart} end={tile} steps={path.Length} entersAxis={entersAxis} exitsAxis={exitsAxis}");
+                if (natural ? exitsAxis : crosses) gatePaths++;
             }
 
             internal void ObserveMovement(UnitMovementEventArgs args)
@@ -327,11 +492,14 @@ namespace UiAcceptance
                         (tile.X - gateX - gateSize / 2) * depthDirection.X +
                         (tile.Y - gateY - gateSize / 2) * depthDirection.Y;
                     if (!wasOnGate && onGate)
-                        enteredGateFromNearSide = Depth(lastPosition) < -(gateSize / 2);
+                        enteredGateFromNearSide = natural
+                            ? lastPosition == NaturalGateNear && current == (NaturalGateNear.X + 1, NaturalGateNear.Y)
+                            : Depth(lastPosition) < -(gateSize / 2);
                     if (wasOnGate && !onGate)
                     {
                         if (enteredGateFromNearSide && !crossedGate &&
-                            Depth(current) > gateSize / 2)
+                            (natural ? lastPosition == (NaturalGateFar.X - 1, NaturalGateFar.Y) && current == NaturalGateFar
+                                     : Depth(current) > gateSize / 2))
                         {
                             crossedGate = true;
                             AcceptLog.Info($"HUNT_GATE_POSITION layout={layout} hunter={Hunter}/{HunterGlobal} stage=gate-exit tile={current}");
@@ -361,7 +529,11 @@ namespace UiAcceptance
                     Runner.Require(gatePaths == 0 && !gateMovement,
                         $"Hunter used hostile gate: published={gatePaths} moved={gateMovement}");
 
-                if (layout == "blocked")
+                if (natural)
+                {
+                    if (gatePaths == 0 || !crossedGate) return false;
+                }
+                else if (layout == "blocked")
                 {
                     Runner.Require(!reachedInterior, "Hunter entered the sealed hostile enclosure");
                     Runner.Require(UnitAccess.TryGetById(preyId, out GameUnit* prey, out _) && prey->r_GlobalId == preyGlobal &&
