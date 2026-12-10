@@ -24,8 +24,8 @@ namespace Pathfinding
     internal sealed unsafe class ExtendedShiftCommandQueueRuntime
     {
         // Old peers retain pending commands after repair, so they cannot share this agreement.
-        // Peers must agree on which existing members keep their queues after a mixed move.
-        internal const string AdmissionId = "shift-command-queue-v4";
+        // Peers must agree on which existing members keep their queues after a move or attack.
+        internal const string AdmissionId = "shift-command-queue-v5";
         private static volatile bool MultiplayerQueueAdmitted;
         private static readonly object VetoedSynchronizedTarget = new object();
         private static readonly object ConsumedQueuedTarget = new object();

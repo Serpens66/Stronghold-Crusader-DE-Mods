@@ -9,6 +9,14 @@ internal static class TargetQueueVetoTests {
   string members=string.Join("\n",syntax.DescendantNodes().OfType<MethodDeclarationSyntax>().Where(m=>methods.Contains(m.Identifier.Text)).Select(m=>m.ToFullString()));
   members+=string.Join("\n",syntax.DescendantNodes().OfType<ClassDeclarationSyntax>().Where(c=>c.Identifier.Text is "ObservedAttack" or "WallQueueCandidates"));
   members+=string.Join("\n",syntax.DescendantNodes().OfType<FieldDeclarationSyntax>().Where(f=>f.Declaration.Variables.Any(v=>v.Identifier.Text is "AdmissionId" or "wallQueueCandidates")));
+  string[] receiptMethods = { "ChooseManualBuildingAttackApproach", "RecordQueueBuildingAssignment", "GetQueueTargetRecipient" };
+  string receipt = string.Join("\n", new[] {
+      "Pathfinding/src/UnitCommands/Integration/ManualBuildingAttackDispatch.cs",
+      "Pathfinding/src/UnitCommands/Attack/QueueTargetExecution.cs"
+  }.SelectMany(file => CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root, file))).GetRoot()
+      .DescendantNodes().OfType<MethodDeclarationSyntax>()
+      .Where(method => receiptMethods.Contains(method.Identifier.Text))
+      .Select(method => method.ToFullString().Replace(" GetQueueTargetRecipient(", " ReadActualRecipient("))));
   string fixture="""
 using System;using System.Collections.Generic;using System.Runtime.CompilerServices;using System.Runtime.InteropServices;using Pathfinding.UnitCommands;
 namespace Pathfinding {
@@ -24,17 +32,63 @@ namespace Pathfinding {
  enum QueueTargetRecipient {Unobserved,Excluded,Accepted}
  class TribeIssueOrderWithTargetEventArgs {public bool SkipOriginalFunction;public EventHookPhase Phase;public TribeAICommand AICommand=TribeAICommand.AttackUnit;public int TribeId=1,TargetValue1=30,TargetValue2=31,a6=32;public long ReturnValue=45;}
  class TribeIssueOrderMoveHereEventArgs {public int TribeId=1;}
- sealed class UnitCommandPathAPI {
+ unsafe sealed class UnitCommandPathAPI {
   internal static UnitCommandPathAPI Runtime=new();
   internal ManualRegionAdmissionBatch MoveExclusions;
   internal TribeIssueOrderWithTargetEventArgs StagedTarget;
   internal Func<QueueUnitIdentity,QueueTargetRecipient> Outcome=member=>QueueTargetRecipient.Accepted;
   internal ManualRegionAdmissionBatch GetMoveQueueExclusions(TribeIssueOrderMoveHereEventArgs args)=>MoveExclusions;
   internal void StageQueueTarget(TribeIssueOrderWithTargetEventArgs args)=>StagedTarget=args;
-  internal QueueTargetRecipient GetQueueTargetRecipient(TribeIssueOrderWithTargetEventArgs args,QueueUnitIdentity member)=>Outcome(member);
+  internal bool UseActualReceipt;
+  internal GameUnit* FirstUnit, SecondUnit;
+  private TribeIssueOrderWithTargetEventArgs pendingQueueTarget => StagedTarget;
+  private bool manualBuildingAttackReady=true, nativeManualProbe, ManualCommandsEnabled;
+  private int mapEpoch;
+  private readonly AttackCommandScope activeAttackCommand=new();
+  private sealed class AttackCommandScope {
+   internal int TribeId=1;
+   internal TribeAICommand Command=TribeAICommand.AttackBuilding;
+   internal bool QueueBuildingConsumerWasEmpty;
+   internal Dictionary<QueueUnitIdentity,int> QueueBuildingAssignments;
+   internal bool Matches(TribeIssueOrderWithTargetEventArgs args,int epoch)=>args.TribeId==TribeId && args.AICommand==Command && args.TargetValue1==30 && args.TargetValue2==31;
+  }
+  private static bool IsBuildingAttackCommand(TribeAICommand command)=>command==TribeAICommand.AttackBuilding;
+  private bool IsManualBuildingAttackDispatchEnabled(int tribe)=>ManualCommandsEnabled;
+  private static bool IsManualBuildingMelee(GameUnit* unit)=>unit->IsMelee;
+  private static bool CanDigMoat(GameUnit* unit)=>true;
+  private static bool HasProvedAttackUnitExclusion(TribeIssueOrderWithTargetEventArgs args,int id,uint global)=>false;
+  private static bool MatchesAttackTargetContext(GameUnit* unit,TribeAICommand command,int target,int global)=>
+      target==30 && global==31 && (unit->r_AI_ContextTargetBuildingTileId==80 || unit->r_AI_ContextTargetBuildingTileId==81);
+  private static void BeginNativeProbeBatch()=>throw new Exception("Vanilla path must not enter the manual probe");
+  private static void EndNativeProbeBatch(){}
+  private static bool TryResolveManualBuildingAttackApproach(int id,int a,int f,out int approach,out int footprint,out bool assassin)
+  { approach=footprint=0;assassin=false;return false; }
+  private static void ReportNativeDetourBarrier(string context,Exception error)=>throw new Exception(context,error);
+  internal void ObserveVanillaBuildingPair(int unit,int approach,int footprint) {
+   int* pair=stackalloc int[] {approach,footprint};
+   activeAttackCommand.QueueBuildingAssignments=null;
+   if(ChooseManualBuildingAttackApproach(unit,pair+1,null)!=0)throw new Exception("Vanilla pair was altered");
+  }
+  internal QueueTargetRecipient GetQueueTargetRecipient(TribeIssueOrderWithTargetEventArgs args,QueueUnitIdentity member)=>
+      UseActualReceipt?ReadActualRecipient(args,member):Outcome(member);
+  __RECEIPT__
  }
  struct GameTribe {public uint r_GlobalId;}
- struct GameUnit {public uint r_GlobalId,r_AI_ContextTargetBuildingTileId;public ushort r_AIState,r_AI_LastIssuedTribeCommand;}
+ struct GameUnit {
+  public uint r_GlobalId,r_AI_ContextTargetBuildingTileId,r_AI_ContextTargetUnitGlobalId;
+  public ushort r_AIState,r_AI_LastIssuedTribeCommand;
+  public int r_TribeId,N000000B9_2;
+  public bool IsMelee;
+ }
+ static unsafe class APIShared {
+  internal static class UnitAccess {
+   internal static bool TryGetById(int id,out GameUnit* value,out int ignored) {
+    value=id==1?UnitCommandPathAPI.Runtime.FirstUnit:UnitCommandPathAPI.Runtime.SecondUnit;
+    ignored=0;return value!=null;
+   }
+   internal static bool IsReallyAlive(GameUnit* unit)=>unit->r_GlobalId!=0;
+  }
+ }
  static class QueueNativeContract {public static bool TryDecodeQueuedTargetCommand(int value,out int decoded){decoded=value&~128;return (value&128)!=0;}}
  public unsafe class Fixture {
  bool installed=true,internalDispatch,mp,ai,MultiplayerQueueAdmitted=true,IsMultiplayerReady=true,FeatureEnabled=true,selected=true,shift;
@@ -110,6 +164,27 @@ namespace Pathfinding {
    mixed.OnTargetOrderCore(attack);mixed.OnFinalAcceptedTarget(attack);mixed.CompleteObservedTarget();
    Check(mixed.unitToCohort.Count==1&&mixed.unitToCohort.ContainsKey(new(2,200))&&mixed.cohorts[7].PendingCount==1,
        "mixed target retires predecessor work only for an observed recipient");
+  }
+  foreach(bool mp in new[]{false,true}) foreach(int mode in new[]{0,1,2}) {
+   GameUnit melee=new(){r_GlobalId=100,r_TribeId=1,IsMelee=true};
+   GameUnit ranged=new(){r_GlobalId=200,r_TribeId=1};
+   var attack=new TribeIssueOrderWithTargetEventArgs{AICommand=TribeAICommand.AttackBuilding};
+   var ordinary=new Fixture{mp=mp,tribe=&live,firstUnit=&melee,secondUnit=&ranged};
+   ordinary.Seed(mixed:true);
+   var runtime=UnitCommandPathAPI.Runtime;
+   runtime.UseActualReceipt=true; runtime.FirstUnit=&melee; runtime.SecondUnit=&ranged;
+   ordinary.OnFinalAcceptedTarget(attack);
+   runtime.ObserveVanillaBuildingPair(1,mode==1?0:70,80);
+   // Model the native writes after the choice. Same building, wrong footprint
+   // remains insufficient; an actual ranged publication has its own fields.
+   melee.r_AI_ContextTargetBuildingTileId=mode==0?80u:81u;
+   ranged.r_AI_LastIssuedTribeCommand=(ushort)TribeAICommand.AttackBuilding;
+   ranged.N000000B9_2=30; ranged.r_AI_ContextTargetUnitGlobalId=31;
+   ordinary.CompleteObservedTarget();
+   Check(!ordinary.unitToCohort.ContainsKey(new(2,200)),"vanilla ranged publication still replaces the queue");
+   Check(ordinary.unitToCohort.ContainsKey(new(1,100))==(mode!=0),
+       "only a valid Vanilla melee pair with its exact published footprint replaces the queue");
+   runtime.UseActualReceipt=false; runtime.FirstUnit=null; runtime.SecondUnit=null;
   }
   foreach(var wallCommand in new[]{TribeAICommand.AttackWallTileId,TribeAICommand.Unknown35}){
    GameUnit fresh=new(){r_GlobalId=100,r_AI_LastIssuedTribeCommand=3};
@@ -192,7 +267,7 @@ namespace Pathfinding {
 }
 namespace Shared {static class DebugLogHelper {public static void LogWarningLimited(object log,string key,string message){}}static class CrashBreadcrumbDiagnostics {public static void Record(string text,params int[] values){}}}
 """;
-  fixture=fixture.Replace("__MEMBERS__",members);
+  fixture=fixture.Replace("__MEMBERS__",members).Replace("__RECEIPT__",receipt);
   var refs=((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(p=>MetadataReference.CreateFromFile(p));
   var trees=new[]{CSharpSyntaxTree.ParseText(fixture),CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfinding/src/CommandQueue/ExtendedShiftCommandQueueModel.cs"))),
       CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfinding/src/UnitCommands/Runtime/ManualRegionAdmissionBatch.cs")))};

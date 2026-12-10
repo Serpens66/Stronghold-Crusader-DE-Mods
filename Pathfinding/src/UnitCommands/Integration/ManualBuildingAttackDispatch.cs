@@ -165,12 +165,20 @@ namespace Pathfinding.UnitCommands
                 return 0;
             try
             {
-                if (!IsManualBuildingAttackDispatchEnabled(command.TribeId) ||
-                    !APIShared.UnitAccess.TryGetById(unitId, out GameUnit* unit, out _) || unit == null ||
-                    !IsManualBuildingMelee(unit) || (!ManualCommandsEnabled && !CanDigMoat(unit))) return 0;
+                bool useManualApproach = IsManualBuildingAttackDispatchEnabled(command.TribeId);
+                if (!useManualApproach && pendingQueueTarget == null) return 0;
+                if (!APIShared.UnitAccess.TryGetById(unitId, out GameUnit* unit, out _) ||
+                    unit == null || !IsManualBuildingMelee(unit)) return 0;
 
                 int nativeApproach = nativePair[-1];
                 int nativeFootprint = nativeApproach == 0 ? 0 : *nativePair;
+                if (!useManualApproach || (!ManualCommandsEnabled && !CanDigMoat(unit)))
+                {
+                    // Vanilla consumes this pair. Post checks the footprint actually published for this member.
+                    if (nativeFootprint > 0) RecordQueueBuildingAssignment(command, unitId, unit->r_GlobalId, nativeFootprint);
+                    return 0;
+                }
+
                 int approach, footprint;
                 bool resolved, assassinMode;
                 // The resolver restores probe scratch after each query. End the batch
