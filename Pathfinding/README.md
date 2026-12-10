@@ -18,7 +18,7 @@ Loading a map takes slightly longer, because the route data is prepared in advan
 ## Commands
 
 - **Improved manual unit commands** (on): in a mixed selection, the units that can reach the target follow your move, patrol, attack and moat orders, even if others cannot. Units already standing in a moat can follow them too.
-- **Attack through ladder-accessible walls** (on): troops use existing ladders when you order an attack on a target behind a wall.
+- **Attack through ladder-accessible walls** (on): click a target behind a wall and troops that can reach it by an existing ladder will attack. Units that cannot reach the target keep their current and queued orders.
 - **Unit lineup and target markers** (on): choose lineup, density and where ranged and siege units stand from the troop panel, and drag over open ground to set a line. Your units do not march in formation; they take up their places when they arrive. Long moves show complete target markers.
 - **Extended Shift command queues** (on): queue up to 128 move and attack orders with Shift. All destinations are shown on the map, also across several pages.
 
@@ -29,7 +29,7 @@ Loading a map takes slightly longer, because the route data is prepared in advan
 
 ## Gates
 
-- **Avoid hostile gatehouse passages** (on): players and AI no longer plan ground routes through enemy gatehouses they cannot use. Your own, allied and properly captured gates, permitted Assassin climbing and gate attacks are unaffected.
+- **Avoid hostile gatehouse passages** (on): players and AI no longer plan ground routes through enemy gatehouses they cannot use. Your own, allied and properly captured gates, permitted Assassin climbing and gate attacks are unaffected. Hunters also use permitted detours and skip live prey or carcasses whose only route goes through a blocked gate.
 - **Close only for reachable enemies** (on): an enemy nearby only closes a gatehouse automatically if it can actually walk to one of its two entrances.
 
 ## Assassins
@@ -68,7 +68,7 @@ Loading a map takes slightly longer, because the route data is prepared in advan
 
 ## Good to know
 
-- The mod needs APIShared 0.49.0 or newer and Script Extender 2.14.3 or newer.
+- The mod needs APIShared 0.87.4 or newer and Script Extender 2.14.3 or newer.
 - These features moved out of BugfixesAndQoL. Pathfinding imports their old settings once; existing Pathfinding settings and later edits win. Use BugfixesAndQoL 1.0.215 or newer alongside it to avoid running the old features twice.
 - Do not install the old MoatMove test mod next to it; Pathfinding stays inactive then.
 - Fire and plague avoidance only affects routes the fast search calculates. In the rare moments when the game's own search takes over, a new order can lead past a hazard; soldiers still replan before they reach it.

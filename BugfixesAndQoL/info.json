@@ -3,7 +3,7 @@
   "Author": "Serpens66",
   "Name": "Bugfixes and QoL",
   "Description": "Bug fixes and quality-of-life improvements for Stronghold Crusader Definitive Edition.",
-  "Version": "1.0.257",
+  "Version": "1.0.258",
   "Website": "https://github.com/Serpens66/Stronghold-Crusader-DE-Mods/tree/main",
   "MinimumScriptExtenderVersion": "2.14.4",
   "MaximumScriptExtenderVersion": "",
@@ -16,6 +16,15 @@
   "Manifest": 1,
   "NetworkMode": 1,
   "SerpChangelog": [
+    {
+      "Version": "1.0.258",
+      "Changes": [
+        "Place map pings from chat or the minimap. Hold Shift to place several. Multiplayer pings follow chat recipients and mute settings.",
+        "Close Attack Here targeting when an attack is accepted, when the button is clicked again, or when Stop is used.",
+        "Let AI tunnelers fight above ground in raids and let AI lords recruit the next available raid unit when there is no tunneler guild.",
+        "Tie mounted Keep recovery to both the trapped-unit rescue and Fixes correction settings, as well as the original Fixes option."
+      ]
+    },
     {
       "Version": "1.0.257",
       "Changes": [

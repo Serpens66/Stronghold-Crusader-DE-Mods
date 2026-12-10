@@ -31,6 +31,10 @@ Moves the second stockpile in the built-in Snake2 castle one tile so it touches 
 
 This enabled-by-default host fix makes AI melee raiding groups try another building when Vanilla finds no usable melee attack position for their selected target. It preserves Vanilla's building priorities and does not add proximity scoring. Reachable granaries remain valid targets. Manual attack orders are unchanged.
 
+### Let AI tunnelers join raids
+
+When an AI lord recruits tunnelers for raids, they join the group and fight above ground. Siege tunnelers still dig tunnels. If there is no tunneler guild, the AI can recruit the next available unit in its raid lineup. The host option is on by default.
+
 ### Restore the tannery rack fade
 The enabled-by-default host fix makes the tannery rack animation fade in smoothly instead of remaining almost invisible during its first phase.
 
@@ -49,6 +53,10 @@ The demolition cursor changes to the blocked icon when an enemy is close enough 
 
 ### Restore HD-style minimap controls
 Left-clicking the minimap can move the camera even while a building is selected for placement, without cancelling that building. While the minimap is dragged, the camera also follows the mouse position directly instead of retaining an unwanted offset. Together, these changes restore the convenient and precise minimap navigation known from the HD version.
+
+### Fix the Attack Here command mode
+
+An accepted attack order closes Attack Here targeting. Click **Attack Here** again to close targeting while the unit keeps its order. **Stop** closes targeting and stops the order. The unit stays selected.
 
 ### Cancel building placement without moving troops
 In DE control mode, right-clicking while any building is selected for placement only cancels the placement. Selected troops, including engineers placing siege tents and tunnelers placing tunnels, are not ordered to move to the clicked location.
@@ -169,6 +177,10 @@ This enabled-by-default host fix keeps connected drawbridges intact when a stone
 ### Ignore dead units during gatehouse capture
 
 Gatehouses can be captured while dead units are still visible on top. Dead attackers and defenders do not count; living defenders still block capture. This host setting is enabled by default.
+
+### Rescue units trapped by construction
+
+Soldiers and siege engines can recover when newly built moats, walls or drawbridges strand them. This host option works in singleplayer, multiplayer and the map editor. Multiplayer resync preserves pending rescues. Trapped peasants and economic workers are removed through the game's normal cleanup and can lose carried goods. The temporary Fixes correction for mounted units stuck at the keep also requires **Fixes mod corrections** and the corresponding Fixes option.
 
 ### Gate distance from center
 Gatehouses measure the distance to enemies from their center instead of from one of the gates, so the closing distance is the same from every side.
@@ -349,6 +361,10 @@ Adds more zoom levels (with game setting Extra Zoom enabled) which allows the sa
 
 ### Team Markers in Statistic
 The statistics screen shows team markers next to the colour shields.  
+
+### Map pings
+
+Choose **Send Ping** in chat or beside the minimap, then click the world or minimap. Hold Shift to place several pings. In multiplayer, pings follow your chat recipient selection and mute settings. In singleplayer and the map editor, pings are local. The **Map pings** setting is on by default.
 
 ### Compact lobby chat
 The enabled-by-default local **Compact lobby chat** QoL option shows the shield, sender and message on the same line in multiplayer Skirmish lobbies and all four Coop Trail chats. Long messages wrap automatically. Each player chooses the layout independently of the host; switching the option preserves the current history. Find it under local client options, Menus/Lobby. The in-game chat is unchanged.
