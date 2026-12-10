@@ -253,7 +253,7 @@ namespace BugfixesAndQoL
                 if (!CanObserveLocalOrder || note.SessionId != session ||
                     !TryReadGroup(note.TribeId, out var current, out var cached)) return;
                 var receipt = FindPending(current)?.Pending;
-                if (receipt == null || !receipt.MatchesChore(note, current.Global)) return;
+                if (receipt == null || !receipt.MatchesChore(note, current.Global, multiplayerWorld)) return;
 
                 // The Extender can run another building original while the same Chore is
                 // active. Only one compatible result across the whole dispatch may contribute.
@@ -376,9 +376,10 @@ namespace BugfixesAndQoL
             internal Receipt(Target target, int sender, int command, int scheduled, int created)
             { Target = target; this.sender = sender; this.command = command; this.scheduled = scheduled; CreatedTick = created; }
 
-            internal bool MatchesChore(MeleeAttackPointObservation note, uint tribeGlobal) =>
+            // The multiplayer barrier can move a pending Chore to another tick without changing its identity.
+            internal bool MatchesChore(MeleeAttackPointObservation note, uint tribeGlobal, bool multiplayerWorld) =>
                 note.TribeGlobalId == tribeGlobal && note.ChoreSender == sender &&
-                note.ChoreCommandId == command && note.ChoreScheduledTick == scheduled;
+                note.ChoreCommandId == command && (multiplayerWorld || note.ChoreScheduledTick == scheduled);
 
             internal void Observe()
             {
