@@ -79,11 +79,22 @@ no entry is used.
 
 - Answered 2026-11-17: `0x64CCCE4` is building `+0x134` (GlobalId); `0xD8040` compares it with
   portal `+0x2038` and clears the state on mismatch. Still open: when demolition changes it.
-- Whether the table is serialized in saves (load forces `[0] = 200` and then normalizes it,
-  which suggests the entries survive loading).
+- Answered 2026-12-10: the stock portal table has its own save descriptor. See below for the
+  archived range and the separate geometry sections.
 - Whether a player chore placing a gatehouse runs before or after `0xF4540` in the same
   tick (probable before; chore dispatch inside `0xCDE60` was not confirmed).
 - Creators of types 5 and 7 were not found in this image (their handlers exist).
+
+## Save descriptors (2026-12-10)
+
+In the canonical `FBCB9319…` PE, the 24-byte descriptor at RVA `0x3371E0` references the
+portal table at RVA `0x60AF684` with archive ID `1031` and decoded length
+`0x19320` (200 records of `0x204` bytes). Separate save descriptors cover tile flags with
+the installed-ladder foot marker (`0x336D30`, ID 3003), heights (`0x336DC0`, ID 3005),
+and tile components (`0x336EC8`, ID 3021). These descriptors establish which native
+state is persisted. Reusing the archived region numbers across restore or inserting
+an external private ladder into a stock record is unnecessary. The runtime restore
+and removal cases for a private ladder require a separate save/load test.
 
 ## Gatehouse endpoints and the hooked refresh entry (2026-11-17)
 

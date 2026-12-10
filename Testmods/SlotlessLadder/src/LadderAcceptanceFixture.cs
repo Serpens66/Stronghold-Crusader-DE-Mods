@@ -15,7 +15,7 @@ using SHCDESE.Interop.Enums;
 
 namespace SlotlessLadder
 {
-    internal sealed class LadderAcceptanceFixture
+    internal sealed partial class LadderAcceptanceFixture
     {
         private const string MapName = "Back to Back.map";
         private const int WallHalfLength = 4;
@@ -31,9 +31,11 @@ namespace SlotlessLadder
         private static GameUnitManagerAPI Units => GameUnitManagerAPI.Instance;
 
         private readonly bool expectSlotless;
+        private readonly bool knightLeads;
+        private readonly bool testClimbingGroup;
         private readonly Action<string> note;
         private int owner, opponent, wallX, wallY, groundRegion, crownRegion, installedFoot;
-        private Actor ladder, spearman, knight;
+        private Actor ladder, spearman, knight, secondSpearman;
         private (int Slot, PathConnectionClass Class, uint Serial, int Subject, uint Identity)[] before;
 
         private readonly struct Actor
@@ -70,14 +72,43 @@ namespace SlotlessLadder
                 $"live={Live} tick={Tick} tile={Tile} region={Region} height={Height} climbing={Climbing} progress={Progress}";
         }
 
-        private LadderAcceptanceFixture(bool expectSlotless, Action<string> note)
+        private LadderAcceptanceFixture(bool expectSlotless, Action<string> note,
+            bool knightLeads = false, bool testClimbingGroup = false)
         {
             this.expectSlotless = expectSlotless;
             this.note = note;
+            this.knightLeads = knightLeads;
+            this.testClimbingGroup = testClimbingGroup;
         }
 
         internal static IEnumerable<AutomationStep> CreateSteps(bool expectSlotless, Action<string> note) =>
             new LadderAcceptanceFixture(expectSlotless, note).Steps();
+
+        internal static IEnumerable<AutomationStep> CreateMixedSteps(Action<string> note, bool knightLeads) =>
+            new LadderAcceptanceFixture(expectSlotless: true, note, knightLeads).MixedSteps();
+
+        internal static IEnumerable<AutomationStep> CreateClimbingGroupSteps(Action<string> note) =>
+            new LadderAcceptanceFixture(expectSlotless: true, note, testClimbingGroup: true).ClimbingGroupSteps();
+
+        private IEnumerable<AutomationStep> ClimbingGroupSteps()
+        {
+            yield return new AutomationStep("climbing group fixed skirmish", TimeSpan.FromSeconds(120), Start);
+            yield return new AutomationStep("climbing group wall and portal baseline", TimeSpan.FromSeconds(45), Prepare, true);
+            yield return new AutomationStep("climbing group installs the ladder", TimeSpan.FromSeconds(60), Install, true);
+            yield return new AutomationStep("both selected spearmen climb on one group command",
+                TimeSpan.FromSeconds(85), CrossClimbingGroup, true);
+        }
+
+        private IEnumerable<AutomationStep> MixedSteps()
+        {
+            string group = knightLeads ? "knight-led" : "spearman-led";
+            yield return new AutomationStep(group + " mixed selection fixed skirmish", TimeSpan.FromSeconds(120), Start);
+            yield return new AutomationStep(group + " mixed selection plain wall and native portal baseline",
+                TimeSpan.FromSeconds(45), Prepare, true);
+            yield return new AutomationStep(group + " mixed selection slotless ladder", TimeSpan.FromSeconds(65), Install, true);
+            yield return new AutomationStep(group + " mixed wall click preserves the knight's existing ground order",
+                TimeSpan.FromSeconds(85), CrossMixedSelection, true);
+        }
 
         private IEnumerable<AutomationStep> Steps()
         {
@@ -113,20 +144,23 @@ namespace SlotlessLadder
                     TimeSpan.FromSeconds(85), ParallelLadders, true);
         }
 
-        private static IEnumerable<AutomationWait> Start(AutomationRun run)
+        private static IEnumerable<AutomationWait> Start(AutomationRun run) => StartSkirmish(run, MapName);
+
+        private static IEnumerable<AutomationWait> StartSkirmish(AutomationRun run, string map,
+            int humanStartPosition = 1, int opponentStartPosition = 0)
         {
             string directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
                 "AppData", "LocalLow", "Firefly Studios", "Stronghold Crusader Definitive Edition", "CustomLords", "DoNothing");
             var passive = new SkirmishAiSlot("DoNothing")
             {
-                Placement = new SkirmishSlotPlacement(startPosition: 0, team: 2),
+                Placement = new SkirmishSlotPlacement(startPosition: opponentStartPosition, team: 2),
                 Aivs = new[] { new SkirmishAiv(Path.Combine(directory, "DoNothing.aivjson")) },
                 Aic = Path.Combine(directory, "DoNothing.lordjson"),
                 AivRotationDegrees = 0
             };
-            foreach (var wait in run.StartSkirmish(new SkirmishStartOptions(MapName, new[] { passive })
+            foreach (var wait in run.StartSkirmish(new SkirmishStartOptions(map, new[] { passive })
             {
-                Human = new SkirmishSlotPlacement(startPosition: 1, team: 1),
+                Human = new SkirmishSlotPlacement(startPosition: humanStartPosition, team: 1),
                 PeaceTimeMinutes = 0,
                 GameSpeed = 40,
                 StartingGoods = SkirmishStartingGoods.Medium,
@@ -165,12 +199,17 @@ namespace SlotlessLadder
                 Require(Pathing.FindNextComponentTowardDestination(owner, groundRegion, crownRegion,
                     PathConnectionQueryMode.ExcludeLadderClimb) == 0, "wall is already connected to the approach by a non-ladder route");
                 before = ReadPortals();
+                if (knightLeads)
+                    knight = Spawn(owner, eChimps.CHIMP_TYPE_KNIGHT, wallX - 5, wallY + 2);
                 spearman = Spawn(owner, eChimps.CHIMP_TYPE_SPEARMAN, wallX - 5, wallY);
-                knight = Spawn(owner, eChimps.CHIMP_TYPE_KNIGHT, wallX - 5, wallY + 2);
+                if (testClimbingGroup)
+                    secondSpearman = Spawn(owner, eChimps.CHIMP_TYPE_SPEARMAN, wallX - 7, wallY + 1);
+                else if (!knightLeads)
+                    knight = Spawn(owner, eChimps.CHIMP_TYPE_KNIGHT, wallX - 5, wallY + 2);
                 return $"BASELINE ground={groundRegion} crown={crownRegion} portals={PortalsToString(before)}";
             }));
-            yield return AutomationWait.Until("live spearman and knight", () => run.InSimulation(mission,
-                () => Read(spearman).Live && Read(knight).Live));
+            yield return AutomationWait.Until("both fixture units are live", () => run.InSimulation(mission,
+                () => Read(spearman).Live && Read(testClimbingGroup ? secondSpearman : knight).Live));
         }
 
         private string BuildWall()
@@ -180,14 +219,25 @@ namespace SlotlessLadder
             opponent = 2;
             Require(owner == 1 && players.IsAIPlayer(opponent) && !players.IsPlayerAlliedTo(owner, opponent),
                 "unexpected human, passive opponent or team assignment");
+            return BuildWallForOwners();
+        }
+
+        private string BuildWallForOwners()
+        {
+            var players = GamePlayerManagerAPI.Instance;
             var ownKeep = players.GetPlayerKeepPosition(owner);
             var enemyKeep = players.GetPlayerKeepPosition(opponent);
             Require(Tiles.IsTileInsideMapBounds(ownKeep.X, ownKeep.Y) &&
                 Tiles.IsTileInsideMapBounds(enemyKeep.X, enemyKeep.Y) &&
                 (ownKeep.X != enemyKeep.X || ownKeep.Y != enemyKeep.Y), "keep anchors were not established");
-            (wallX, wallY) = FindSite(enemyKeep.X, enemyKeep.Y, ownKeep.X, ownKeep.Y);
+            int wallExtent = closedBuildingFixture ? RingHalfLength : WallHalfLength;
+            int wallSouthExtent = movingAttackTarget ? MovingDefenderEnd + 4 : wallExtent;
+            (wallX, wallY) = FindSite(enemyKeep.X, enemyKeep.Y, ownKeep.X, ownKeep.Y,
+                closedBuildingFixture ? RingEast + 1 : 3, wallExtent, wallSouthExtent);
             const eGoods stone = eGoods.STORED_STONE_BLOCKS;
-            int needed = 2 * WallHalfLength + 1;
+            int needed = wallExtent + wallSouthExtent + 1;
+            if (closedBuildingFixture)
+                needed += 2 * RingEast + 2 * wallExtent - 1 + StairLength;
             int stock = players.GetGoodAmount(opponent, stone);
             if (stock < needed)
                 players.TryAddGood(opponent, stone, needed - stock);
@@ -197,12 +247,14 @@ namespace SlotlessLadder
             try
             {
                 range.SetValue(Tiles.GetCurrentMapSize());
-                for (int y = wallY - WallHalfLength; y <= wallY + WallHalfLength; y++)
+                for (int y = wallY - wallExtent; y <= wallY + wallSouthExtent; y++)
                     GameBuildingManagerAPI.Instance.CreateWall(opponent, wallX, y, wallX, y, eMappers.MAPPER_WALL);
+                if (closedBuildingFixture)
+                    BuildHovelRing();
             }
             finally { range.SetValue(previous); }
 
-            for (int y = wallY - WallHalfLength; y <= wallY + WallHalfLength; y++)
+            for (int y = wallY - wallExtent; y <= wallY + wallSouthExtent; y++)
             {
                 int tile = Tile(wallX, y);
                 var flags = Tiles.GetTilePropertyFlag(tile);
@@ -214,7 +266,7 @@ namespace SlotlessLadder
             return $"WALL map={MapName} attackerKeep={ownKeep.X},{ownKeep.Y} defenderKeep={enemyKeep.X},{enemyKeep.Y} wall={wallX},{wallY}";
         }
 
-        private static (int X, int Y) FindSite(int keepX, int keepY, int ownX, int ownY)
+        private static (int X, int Y) FindSite(int keepX, int keepY, int ownX, int ownY, int eastExtent, int northExtent, int southExtent)
         {
             for (int radius = 26; radius <= 90; radius += 4)
             for (int dy = -radius; dy <= radius; dy += 2)
@@ -223,13 +275,13 @@ namespace SlotlessLadder
                 if (Math.Max(Math.Abs(dx), Math.Abs(dy)) != radius)
                     continue;
                 int x = keepX + dx, y = keepY + dy;
-                if (Math.Max(Math.Abs(x - ownX), Math.Abs(y - ownY)) >= 30 && IsFlatSite(x, y))
+                if (Math.Max(Math.Abs(x - ownX), Math.Abs(y - ownY)) >= 30 && IsFlatSite(x, y, eastExtent, northExtent, southExtent))
                     return (x, y);
             }
             throw new InvalidOperationException("No flat clear wall fixture site near the fixed opposing keep.");
         }
 
-        private static bool IsFlatSite(int x, int y)
+        private static bool IsFlatSite(int x, int y, int eastExtent, int northExtent, int southExtent)
         {
             if (!Tiles.IsTileInsideMapBounds(x, y))
                 return false;
@@ -237,8 +289,8 @@ namespace SlotlessLadder
             int region = Region(Tile(x, y));
             if (region <= 0)
                 return false;
-            for (int yy = y - WallHalfLength - 1; yy <= y + WallHalfLength + 1; yy++)
-            for (int xx = x - 7; xx <= x + 3; xx++)
+            for (int yy = y - northExtent - 1; yy <= y + southExtent + 1; yy++)
+            for (int xx = x - 7; xx <= x + eastExtent; xx++)
             {
                 if (!Tiles.IsTileInsideMapBounds(xx, yy))
                     return false;
@@ -252,15 +304,16 @@ namespace SlotlessLadder
 
         private IEnumerable<AutomationWait> Install(AutomationRun run) => InstallAt(run, wallY);
 
-        private IEnumerable<AutomationWait> InstallAt(AutomationRun run, int y)
+        private IEnumerable<AutomationWait> InstallAt(AutomationRun run, int y, bool inEditor = false)
         {
             var mission = run.CurrentMission;
-            ladder = run.InSimulation(mission, () => Spawn(owner, eChimps.CHIMP_TYPE_LADDERMAN, wallX - 2, y));
-            yield return AutomationWait.Until("ladderman initialized", () => run.InSimulation(mission, () => Read(ladder).Live));
-            Require(run.InSimulation(mission, () => Tribes.AttachLadderToWall(AssignTribe(ladder), Tile(wallX, y))),
+            T Sim<T>(Func<T> action) => inEditor ? InEditorSimulation(run, mission, action) : run.InSimulation(mission, action);
+            ladder = Sim(() => Spawn(owner, eChimps.CHIMP_TYPE_LADDERMAN, wallX - 2, y));
+            yield return AutomationWait.Until("ladderman initialized", () => Sim(() => Read(ladder).Live));
+            Require(Sim(() => Tribes.AttachLadderToWall(AssignTribe(ladder), Tile(wallX, y))),
                 "ordinary AttachLadderToWall order rejected");
             yield return AutomationWait.Until("installed ladder and geometry",
-                () => run.InSimulation(mission, () =>
+                () => Sim(() =>
                 {
                     if (!TryActor(ladder, out var state) || state.Action != InstalledLadderAction)
                         return false;
@@ -284,7 +337,7 @@ namespace SlotlessLadder
                         "the own Knight and opposing Spearman must not receive either ladder leg");
                     return expectSlotless || HasLadderRecord(geometry.Foot, geometry.Crest);
                 }));
-            note(run.InSimulation(mission, () => CheckPortals("installed", ladderExpected: !expectSlotless)));
+            note(Sim(() => CheckPortals("installed", ladderExpected: !expectSlotless)));
         }
 
         private bool IsWallTop(int tile)
@@ -393,6 +446,231 @@ namespace SlotlessLadder
                     run.InSimulation(mission, () => Read(actor).Tick > clicked));
                 note($"MAP_CLICK phase={phase} actor={actor} target={x},{y}");
             }
+        }
+
+        private IEnumerable<AutomationWait> CrossMixedSelection(AutomationRun run)
+        {
+            var mission = run.CurrentMission;
+            var player = GamePlayerManagerAPI.Instance;
+            int x = wallX, y = wallY + 3;
+            Require(player.SetSelectedChimps(knightLeads ? new List<int> { knight.Id, spearman.Id } :
+                new List<int> { spearman.Id, knight.Id }), "mixed selection refused");
+            player.SetScreenCenterToTilePosition(new System.Numerics.Vector2(x, y));
+
+            int tribe = 0, leader = 0, preCount = 0, postCount = 0;
+            long groupResult = 0;
+            bool exactTribeAtDispatch = false;
+            KnightOrder prior = default, after = default;
+            int target = run.InSimulation(mission, () =>
+            {
+                Require(Tiles.GetChimpLayer()[Destination] == 0, "mixed wall goal is occupied");
+                return Destination;
+            });
+            using var observer = TribeR3EventHooks.OnTribeIssueOrderMoveHere.Observable.Subscribe(args =>
+            {
+                if (args.TribeId != tribe || (args.TileX, args.TileY) != (x, y))
+                    return;
+                if (args.Phase == EventHookPhase.Pre)
+                {
+                    preCount++;
+                    exactTribeAtDispatch = TryReadMixedTribe() == tribe;
+                    prior = ReadKnightOrder();
+                }
+                else if (args.Phase == EventHookPhase.Post)
+                {
+                    postCount++;
+                    groupResult = args.ReturnValue;
+                    after = ReadKnightOrder();
+                }
+            });
+            (int X, int Y, int Tile) groundGoal;
+            Observation running = default;
+            using (var input = new LadderMapInput(x, y))
+            {
+                yield return AutomationWait.Until("exact mixed selection and native mouse coordinates", () =>
+                    run.InSimulation(mission, () =>
+                    {
+                        tribe = TryReadMixedTribe();
+                        return tribe != 0 && CursorMatches(x, y);
+                    }));
+                groundGoal = run.InSimulation(mission, () =>
+                {
+                    leader = Tribes.GetLeaderUnitId(tribe);
+                    Require(leader == (knightLeads ? knight.Id : spearman.Id), $"unexpected mixed tribe leader: {leader}");
+                    var goal = FindKnightGroundGoal();
+                    // Set only the prep order through the ordinary per-unit API; the wall order comes from the click.
+                    Units.MoveToTile(knight.Id, goal.X, goal.Y);
+                    Require(ReadKnightOrder().WalkingTo(goal.X, goal.Y),
+                        $"knight did not receive its preliminary ground order to {goal.X},{goal.Y}");
+                    return goal;
+                });
+                int start = run.InSimulation(mission, () => Read(knight).Tile);
+                yield return AutomationWait.Until("knight actually advances on its earlier ground order", () =>
+                    run.InSimulation(mission, () =>
+                    {
+                        running = Read(knight);
+                        Require(running.Live && !running.Climbing && running.Region == groundRegion &&
+                            ReadKnightOrder().WalkingTo(groundGoal.X, groundGoal.Y),
+                            $"knight left its preliminary ground order before the wall click: {running}");
+                        if (running.Tile == start || TryReadMixedTribe() != tribe || !CursorMatches(x, y))
+                            return false;
+                        input.Click();
+                        return true;
+                    }));
+                yield return AutomationWait.Until("one mixed wall command reaches the native tribe dispatcher", () =>
+                    input.ClickConsumed && run.InSimulation(mission, () => postCount > 0));
+            }
+            note($"MIXED_MAP_CLICK tribe={tribe} leader={leader} target={x},{y} knight={knight} " +
+                $"groundGoal={groundGoal.X},{groundGoal.Y} running={running} pre={preCount}/{prior} " +
+                $"post={postCount}/{after} groupResult={groupResult}");
+            Require(preCount == 1 && postCount == 1 && exactTribeAtDispatch && groupResult != 0,
+                "expected one accepted native wall move for the exact mixed tribe");
+            Require(prior.WalkingTo(groundGoal.X, groundGoal.Y) && prior.Plan.Equals(after.Plan),
+                $"the group command rewrote the knight's live ground order: pre={prior} post={after}");
+
+            Observation entry = default, spear = default, rider = default;
+            yield return AutomationWait.Until("spearman climbs to the wall goal and knight reaches the prior ground goal", () =>
+                run.InSimulation(mission, () =>
+                {
+                    spear = Read(spearman);
+                    rider = Read(knight);
+                    KnightOrder order = ReadKnightOrder();
+                    Require(spear.Live && rider.Live && !rider.Climbing && rider.Region == groundRegion &&
+                        order.Plan.Portal == 0, $"mixed move disturbed the knight or lost an actor: spear={spear} knight={rider}");
+                    Require(ReadPortals().SequenceEqual(before), "a native portal record changed during the mixed move");
+                    if (spear.Climbing && !entry.Live)
+                    {
+                        Require(spear.Region == groundRegion, $"unexpected climbing source for mixed move: {spear}");
+                        entry = spear;
+                    }
+                    Require(entry.Live || spear.Region == groundRegion, $"the spearman was moved without climbing: {spear}");
+                    Require(order.Targets(groundGoal.X, groundGoal.Y),
+                        $"knight abandoned the earlier ground order during the mixed wall move: {rider} {order}");
+                    return entry.Live && !spear.Climbing && spear.Tile == target && spear.Region == crownRegion &&
+                        rider.Tile == groundGoal.Tile;
+                }));
+            Require(run.InSimulation(mission, () => preCount == 1 && postCount == 1),
+                "one map click produced more than one matching group order");
+            note($"MIXED_ARRIVAL spearman={spearman} entry={entry} final={spear} knight={knight} final={rider}");
+            note(run.InSimulation(mission, () => CheckPortals("mixed-arrived", ladderExpected: false)));
+        }
+
+        private IEnumerable<AutomationWait> CrossClimbingGroup(AutomationRun run)
+        {
+            var mission = run.CurrentMission;
+            var player = GamePlayerManagerAPI.Instance;
+            int x = wallX, y = wallY + 3;
+            Require(player.SetSelectedChimps(new List<int> { spearman.Id, secondSpearman.Id }), "spearman group selection refused");
+            player.SetScreenCenterToTilePosition(new System.Numerics.Vector2(x, y));
+            int tribe = 0, accepted = 0;
+            using var observer = TribeR3EventHooks.OnTribeIssueOrderMoveHere.Observable.Subscribe(args =>
+            {
+                if (args.Phase == EventHookPhase.Post && args.TribeId == tribe &&
+                    (args.TileX, args.TileY) == (x, y) && args.ReturnValue == 1)
+                    accepted++;
+            });
+            using (var input = new LadderMapInput(x, y))
+            {
+                yield return AutomationWait.Until("both spearmen belong to the same selected tribe", () =>
+                    run.InSimulation(mission, () =>
+                    {
+                        tribe = TryReadSelectedTribe(secondSpearman, eChimps.CHIMP_TYPE_SPEARMAN);
+                        return tribe != 0 && CursorMatches(x, y);
+                    }));
+                input.Click();
+                yield return AutomationWait.Until("the native dispatcher consumed the group move", () =>
+                    input.ClickConsumed && run.InSimulation(mission, () => accepted == 1));
+            }
+
+            var actors = new[] { spearman, secondSpearman };
+            var entries = new Observation[actors.Length];
+            var arrivals = new Observation[actors.Length];
+            yield return AutomationWait.Until("both actors climb and reach the original crown goal", () =>
+                run.InSimulation(mission, () =>
+                {
+                    Require(accepted == 1 && ReadPortals().SequenceEqual(before),
+                        "the group used a native portal or received another matching command");
+                    for (int i = 0; i < actors.Length; i++)
+                    {
+                        var state = Read(actors[i]);
+                        Require(state.Live, $"group actor {actors[i]} disappeared: {state}");
+                        if (!entries[i].Live && state.Climbing)
+                        {
+                            Require(state.Region == groundRegion && state.Tile == installedFoot,
+                                $"unexpected group actor entry {actors[i]}: {state}");
+                            entries[i] = state;
+                        }
+                        Require(entries[i].Live || state.Region == groundRegion,
+                            $"group actor {actors[i]} crossed without a live climb: {state}");
+                        if (entries[i].Live && !state.Climbing && state.Region == crownRegion && state.Tile == Destination)
+                            arrivals[i] = state;
+                    }
+                    return arrivals.All(item => item.Live);
+                }));
+            for (int i = 0; i < actors.Length; i++)
+                note($"CLIMBING_GROUP_ARRIVAL tribe={tribe} actor={actors[i]} entry={entries[i]} final={arrivals[i]}");
+        }
+
+        private int TryReadMixedTribe() => TryReadSelectedTribe(knight, eChimps.CHIMP_TYPE_KNIGHT);
+
+        private unsafe int TryReadSelectedTribe(Actor second, eChimps type)
+        {
+            if (!LocalSelectionAPI.TryCapture(owner, out var selection) || selection.Count != 2 ||
+                !((selection[0].UnitId == spearman.Id && selection[1].UnitId == second.Id) ||
+                  (selection[0].UnitId == second.Id && selection[1].UnitId == spearman.Id)) ||
+                !UnitAccess.TryGetById(spearman.Id, out GameUnit* foot, out _) ||
+                !UnitAccess.TryGetById(second.Id, out GameUnit* companion, out _) ||
+                foot->r_GlobalId != spearman.GlobalId || companion->r_GlobalId != second.GlobalId ||
+                foot->r_UnitChimp != eChimps.CHIMP_TYPE_SPEARMAN || companion->r_UnitChimp != type ||
+                !UnitAccess.IsReallyAlive(foot) || !UnitAccess.IsReallyAlive(companion) ||
+                foot->r_TribeId == 0 || foot->r_TribeId != companion->r_TribeId ||
+                !Tribes.TryGetTribeById(foot->r_TribeId, out GameTribe* group) || group == null ||
+                group->r_PlayerIdOwner != owner || group->r_UnitsInGroup != selection.Count)
+                return 0;
+            return foot->r_TribeId;
+        }
+
+        private (int X, int Y, int Tile) FindKnightGroundGoal()
+        {
+            for (int distance = 25; distance >= 15; distance--)
+            for (int dy = -4; dy <= 4; dy++)
+            {
+                int x = wallX - distance, y = wallY + dy;
+                if (!Tiles.IsTileInsideMapBounds(x, y))
+                    continue;
+                int tile = Tile(x, y);
+                if (Region(tile) == groundRegion && Tiles.GetTilePropertyFlag(tile) == TilePropertyFlag.IsLand &&
+                    Tiles.GetStructureLayer()[tile] == 0 && Tiles.GetChimpLayer()[tile] == 0)
+                    return (x, y, tile);
+            }
+            throw new InvalidOperationException("No clear same-region ground goal for the knight's earlier order.");
+        }
+
+        private readonly struct KnightOrder
+        {
+            public readonly (int GoalX, int GoalY, int LegX, int LegY, int State, int Substep, int Index, int Length, int Portal) Plan;
+
+            public KnightOrder(int goalX, int goalY, int legX, int legY, int state, int substep, int index, int length, int portal)
+            {
+                Plan = (goalX, goalY, legX, legY, state, substep, index, length, portal);
+            }
+
+            public bool Targets(int x, int y) => Plan.GoalX == x && Plan.GoalY == y &&
+                Plan.LegX == x && Plan.LegY == y && Plan.Portal == 0;
+
+            public bool WalkingTo(int x, int y) => Targets(x, y) && Plan.State != 0 && Plan.Index < Plan.Length;
+
+            public override string ToString() => $"goal={Plan.GoalX},{Plan.GoalY} leg={Plan.LegX},{Plan.LegY} " +
+                $"path={Plan.State}/{Plan.Substep}/{Plan.Index}/{Plan.Length} portal={Plan.Portal}";
+        }
+
+        private unsafe KnightOrder ReadKnightOrder()
+        {
+            if (!UnitAccess.TryGetById(knight.Id, out GameUnit* unit, out _) || unit->r_GlobalId != knight.GlobalId)
+                return default;
+            return new KnightOrder(unit->r_TargetTilePositionX2, unit->r_TargetTilePositionY2,
+                unit->r_TargetTilePositionX, unit->r_TargetTilePositionY, unit->r_PathPlanStateBitFlags,
+                unit->r_MovementSubstep, unit->r_CurrentPathPlanIndex, unit->r_PathPlanLength, unit->r_SelectedConnectionRecordId);
         }
 
         private static unsafe bool CursorMatches(int x, int y)

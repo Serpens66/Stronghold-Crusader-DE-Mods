@@ -182,6 +182,114 @@ def verify(dll, baseline):
         (0x8F1D2, "cmovne", "ebx, eax"),
     ], "wall and ground cursor reachability values are consumed as booleans")
 
+    check_instructions([
+        (0x8D568, "call", "0x182810"),
+        (0x8D718, "call", "0xe2610"),
+        (0x8D71D, "test", "eax, eax"),
+        (0x8D71F, "jne", "0x8d769"),
+        (0x11E9BE, "mov", "word ptr [r10 + rcx + 0x63c], si"),
+        (0x11EBA9, "call", "0x119f90"),
+        (0x11EBBB, "cmp", "word ptr [rdi + rbx + 0x6e4], 2"),
+        (0x11EBCA, "cmp", "word ptr [rdi + rbx + 0x8f8], si"),
+        (0x11EBD8, "cmp", "byte ptr [rdi + rbx + 0xa6b], sil"),
+        (0x11EBE6, "cmp", "word ptr [rdi + rbx + 0x8f6], 1"),
+        (0x11ED8E, "movsx", "eax, word ptr [rax + r12 + 0x5c]"),
+        (0x11ED9D, "test", "ecx, ecx"),
+        (0x11EDF0, "call", "0x118310"),
+        (0x11EE64, "mov", "word ptr [r15 + r12 + 0x63c], r14w"),
+        (0x11EF87, "movsxd", "rbp, dword ptr [r15 - 4]"),
+        (0x11EF8D, "je", "0x11f11d"),
+        (0x11F08A, "call", "0x196280"),
+        (0x11AA43, "mov", "dword ptr [rsp + 0x28], 1"),
+        (0x11AA5B, "call", "0x11e960"),
+    ], "unit attack picks a hostile target and publishes its movement through the native unit move")
+    expect(hashlib.sha256(pe.get_data(0x118310, 0x28C)).hexdigest(),
+           "a97b053750f6c0823c1af591ec43690a513ca54489c92e5536a877c75c6ef2d6",
+           "moving target prediction leaf")
+
+    check_instructions([
+        (0x8DFF6, "call", "0xb70c0"),
+        (0xB7206, "cmp", "eax, 0x10"),
+        (0xB720B, "test", "esi, esi"),
+        (0xB7235, "call", "0xe2ca0"),
+        (0x11FC2C, "mov", "word ptr [r10 + rbp + 0x64c], r14w"),
+        (0x11FC38, "mov", "dword ptr [r10 + rbp + 0x650], r9d"),
+        (0x11FF9A, "call", "0xda020"),
+        (0x11FFA7, "call", "0x123090"),
+        (0x11FFAC, "cmp", "dword ptr [rip + 0x5fa89f6], esi"),
+        (0x1202B9, "call", "0x196280"),
+        (0x147075, "call", "0x188340"),
+        (0x188355, "cmp", "word ptr [rdx + rcx + 0x8ec], 0"),
+        (0x18835E, "je", "0x188384"),
+        (0x198A9A, "mov", "word ptr [rbx + 0x9ce], ax"),
+        (0x19B031, "movzx", "eax, word ptr [rbx + 0x9ce]"),
+        (0x19B038, "mov", "word ptr [rbx + 0x918], ax"),
+    ], "building attack binds the effective target and consumes a paired melee approach")
+
+    check_instructions([
+        (0x8FE54, "call", "0x195e30"),
+        (0x195E72, "mov", "dl, 0x11"),
+        (0x10CAB, "call", "0x196100"),
+        (0x19614F, "call", "0x11b520"),
+        (0x8F83B, "mov", "r8d, 4"),
+        (0x8F853, "call", "0x199c30"),
+        (0x199C4B, "mov", "dl, 0x24"),
+        (0x12BFC, "mov", "dword ptr [rip + 0x85e63ee], 0xf"),
+        (0x12DA7, "call", "0x199c70"),
+        (0x199C77, "jmp", "0x11e960"),
+    ], "networked movement and target chores replay at the same native command entry points")
+
+    check_instructions([
+        (0x2B32B, "mov", "r8d, 0x3f4"),
+        (0x2B331, "jmp", "0x122b40"),
+        (0x122DBB, "call", "0x111c00"),
+        (0x122EC9, "call", "0x196280"),
+        (0xCF3C9, "mov", "dword ptr [rsp + 0x20], 0"),
+        (0xCF3DE, "call", "0xe2610"),
+        (0xCF469, "mov", "dword ptr [rsp + 0x20], 1"),
+        (0xCF47E, "call", "0xe2610"),
+    ], "AI ladder deployment and keep-access probes are separate native decisions")
+
+    check_instructions([
+        (0x3C7B1, "call", "0xcf400"),
+        (0x3C7B6, "test", "eax, eax"),
+        (0x3C805, "call", "0x3b450"),
+        (0x3C839, "call", "0xcf400"),
+        (0x3C83E, "test", "eax, eax"),
+        (0x3B634, "call", "0x11b520"),
+        (0x3B639, "test", "eax, eax"),
+        (0x3B766, "call", "0x11b520"),
+    ], "AI keep access and the first Lord assault use separate call sites")
+    expect(tuple(struct.iter_unpack("<ii", pe.get_data(0x2C80E0, 88))),
+           ((192, 8), (190, 2), (12, 1), (11, 1), (186, 3), (189, 1), (15, 2),
+            (17, 1), (18, 1), (14, 1), (13, 1)), "phase-six siege roster order")
+
+    check_instructions([
+        (0x85496, "call", "0x87d0"),
+        (0x8549D, "jle", "0x85b4d"),
+        (0x854C7, "call", "0xd0260"),
+        (0x85533, "call", "0x71670"),
+        (0x85551, "call", "0x186c50"),
+        (0x8555D, "call", "0x19a500"),
+        (0x87163, "lea", "rdx, [rip + 0x2af9b6]"),
+        (0x8717E, "movzx", "r8d, bl"),
+    ], "editor map restore reads the native records before folding and normalization")
+
+    # Native geometry and the native portal table live in separate save sections.
+    # The private ladder save has to complement these rather than replace them.
+    for descriptor, source, size, archive_id in (
+        (0x3371E0, 0x60AF684, 200 * 0x204, 1031),
+        (0x336D30, 0x48F71B0, 320800 * 4, 3003),
+        (0x336DC0, 0x4DDD350, 320800, 3005),
+        (0x336EC8, 0x50EC690, 320800 * 2, 3021),
+    ):
+        address, flags, length, compressed, _, tag, _ = struct.unpack(
+            "<QIIBBHI", pe.get_data(descriptor, 24)
+        )
+        expect((address - pe.OPTIONAL_HEADER.ImageBase, flags, length, compressed, tag),
+               (source, 0, size, 1, archive_id), f"native save descriptor {descriptor:X}")
+    print("PASS native save descriptors for portal slots and ladder geometry")
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)

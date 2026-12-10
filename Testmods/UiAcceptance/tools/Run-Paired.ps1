@@ -34,7 +34,7 @@ PASS requires all of:
   - no unexpected MOD_FAILURE line in either log since this run's game start. Successful route-rejection, Coop timeout
     and post-confirmation save probes each expect one specific failure on the affected peer. The raw lines remain in result.json;
   - no line matching (?i)desync|out of sync in either log from that side's first "run=<label>" line on,
-    except the exact MakeDesync markers in the dedicated one-repair moat probe;
+    except the exact MakeDesync markers in explicitly armed repair scenarios;
   - OBSERVE lines for this run ("OBSERVE run=<label> session= tick=<t> label=<l> ..."): per (tick, label) present on both
     sides, the payloads from "label=" on are identical (lines on one side only are not comparable, no failure);
   - settings and saves restored and verified on both PCs (no deferred recovery); plugins and patchers as well,
@@ -2592,6 +2592,7 @@ try {
 
     if ($run) {
         $findings = @{ host = Get-SideFindings $hostSide; client = Get-SideFindings $clientSide }
+        $ladderRepair = @{}
         foreach ($name in @('host','client')) {
             $found = $findings[$name]
             $scenario = if ($name -eq 'host') { $hostSide.Scenario } else { $clientSide.Scenario }
@@ -2628,6 +2629,29 @@ try {
             })
             $repairSteps = @('MoatRescue.ArmResync', 'AiWallRescue.ArmParkedResync', 'AiWallRescue.ArmEmptyResync')
             $expectedRepairs = @($scenario.Does | Where-Object { $_ -cin $repairSteps }).Count
+            if ($scenario.Data.series -ceq 'MP-slotless-ladder-repair') {
+                $arm = @($scenario.Data.steps | Where-Object {
+                    $_.do -ceq 'InvokeCommand' -and @($_.args).Count -eq 2 -and
+                    $_.args[0] -ceq 'SlotlessLadder.Plugin::Paired.Arm' -and $_.args[1] -ceq "$name-repair"
+                })
+                if ($arm.Count -ne 1 -or $expectedRepairs -ne 0) {
+                    $failures.Add("${name}: expected the dedicated slotless ladder repair arm exactly once")
+                } else {
+                    $expectedRepairs = 1
+                    $side = if ($name -eq 'host') { $hostSide } else { $clientSide }
+                    $tag = if ($name -eq 'host') { 'True' } else { 'False' }
+                    $record = @($side.Tail.Lines | Where-Object { $_ -match '\bRESYNC_DATA_COMPLETED\b' })
+                    if ($record.Count -ne 1 -or $record[0] -notmatch 'RESYNC_DATA_COMPLETED repair=[0-9]+ records=[1-9][0-9]* requestedRecords=0 transferredBytes=0$') {
+                        $failures.Add("${name}: expected one equal-record resync with no requested or transferred private bytes")
+                    }
+                    $pass = @($side.Tail.Lines | Where-Object { $_ -cmatch "SLOTLESS_PAIRED_REPAIR_PASS host=$tag " })
+                    if ($pass.Count -ne 1 -or $pass[0] -cnotmatch ' reapplied=True newOrders=0 portals=0$') {
+                        $failures.Add("${name}: expected one completed slotless ladder repair and arrival witness")
+                    } else {
+                        $ladderRepair[$name] = $pass[0] -creplace "^.*SLOTLESS_PAIRED_REPAIR_PASS host=$tag ", ''
+                    }
+                }
+            }
             if ($expectedRepairs -gt 0) {
                 $mode = if ($name -eq 'host') { 'observe' } else { 'vanilla' }
                 $started = @($found.Desync | Where-Object { $_ -match ($marker + "RESYNC_STARTED mode=$mode tick=[0-9]+$") })
@@ -2645,6 +2669,9 @@ try {
                 $unexpectedDesync = @($unexpectedDesync | Where-Object { $_ -cnotin $expectedMarkers })
             }
             if ($unexpectedDesync.Count) { $failures.Add("${name}: $($unexpectedDesync.Count) unexpected desync/out-of-sync line(s)") }
+        }
+        if ($ladderRepair.Count -gt 0 -and ($ladderRepair.Count -ne 2 -or $ladderRepair.host -cne $ladderRepair.client)) {
+            $failures.Add('The two slotless ladder peers did not report the same exact repair and arrival.')
         }
         $raidFarmHit = $null
         if ($hostRaidDamage.Count) {

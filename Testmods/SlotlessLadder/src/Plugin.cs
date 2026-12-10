@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Reflection;
 using System.Threading;
 using APIShared;
 using APIShared.Automation;
@@ -21,11 +22,28 @@ namespace SlotlessLadder
         private const string VanillaControl = "ladder-vanilla";
         private const string SlotlessAcceptance = "ladder-slotless";
         private const string CompareBoth = "ladder-compare";
+        private const string PathfindingMixed = "ladder-pathfinding-mixed";
+        private const string PathfindingSave = "ladder-pathfinding-save";
+        private const string PathfindingSaveApproach = "ladder-pathfinding-save-approach";
+        private const string VanillaSave = "ladder-vanilla-save";
+        private const string PathfindingLoadVanilla = "ladder-pathfinding-load-vanilla";
+        private const string PathfindingAttackUnit = "ladder-pathfinding-attack-unit";
+        private const string PathfindingAttackMoving = "ladder-pathfinding-attack-moving";
+        private const string PathfindingAttackMovingGroup = "ladder-pathfinding-attack-moving-group";
+        private const string PathfindingEditor = "ladder-pathfinding-editor";
+        private const string PathfindingEditorSave = "ladder-pathfinding-editor-save";
+        private const string PathfindingEditorPlay = "ladder-pathfinding-editor-play";
+        private const string VanillaAttackMoving = "ladder-vanilla-attack-moving";
+        private const string PathfindingAttackBuilding = "ladder-pathfinding-attack-building";
+        private const string PathfindingAttackBuildingNative = "ladder-pathfinding-attack-building-native";
+        private const string VanillaAiSiege = "ladder-vanilla-ai-siege";
+        private const string PathfindingAiSiege = "ladder-pathfinding-ai-siege";
         private static ManualLogSource log;
         private static CrusaderLibraryLoadContext nativeContext;
         private static SlotlessLadderRuntime candidate;
         private static PclReachabilityRegistration cursorRegistration;
         private static string cursorError;
+        internal static LadderAcceptanceFixture.PairedMovement Paired { get; } = new LadderAcceptanceFixture.PairedMovement(Report);
 
         private void Awake()
         {
@@ -36,12 +54,18 @@ namespace SlotlessLadder
 
             string[] lines = File.ReadAllLines(request);
             if (lines.Length != 2 ||
-                (lines[1] != VanillaControl && lines[1] != SlotlessAcceptance && lines[1] != CompareBoth) ||
+                (lines[1] != VanillaControl && lines[1] != SlotlessAcceptance && lines[1] != CompareBoth &&
+                 lines[1] != PathfindingMixed && lines[1] != PathfindingSave && lines[1] != PathfindingSaveApproach &&
+                 lines[1] != VanillaSave && lines[1] != PathfindingLoadVanilla && lines[1] != PathfindingAttackUnit &&
+                 lines[1] != PathfindingAttackBuilding && lines[1] != PathfindingAttackBuildingNative &&
+                 lines[1] != PathfindingAttackMoving && lines[1] != PathfindingAttackMovingGroup &&
+                 lines[1] != VanillaAttackMoving && lines[1] != PathfindingEditor && lines[1] != PathfindingEditorSave &&
+                 lines[1] != PathfindingEditorPlay && lines[1] != VanillaAiSiege && lines[1] != PathfindingAiSiege) ||
                 !System.Guid.TryParseExact(lines[0], "N", out var runId) || runId == System.Guid.Empty)
                 return;
 
             string scenario = lines[1];
-            if (scenario != VanillaControl)
+            if (scenario == SlotlessAcceptance || scenario == CompareBoth)
             {
                 candidate = new SlotlessLadderRuntime(Report, ReportError);
                 CrusaderLibrary.Instance.LibraryLoaded += context =>
@@ -63,7 +87,8 @@ namespace SlotlessLadder
         {
             File.Delete(request);
             Report($"START id={runId:N} scenario={scenario}");
-            if (scenario != VanillaControl && !TryStartCandidate(api, out string reason))
+            if ((scenario == SlotlessAcceptance || scenario == CompareBoth) &&
+                !TryStartCandidate(api, out string reason))
             {
                 api.Automation.Start(runId, new[]
                 {
@@ -74,9 +99,78 @@ namespace SlotlessLadder
             }
             if (scenario == SlotlessAcceptance)
                 candidate.EnableForNextMission();
-            var steps = scenario == CompareBoth ? CompareSteps()
-                : LadderAcceptanceFixture.CreateSteps(scenario == SlotlessAcceptance, Report);
+            IEnumerable<AutomationStep> steps;
+            if (scenario == PathfindingMixed)
+                steps = PreparePathfindingSteps(PathfindingMixedSteps());
+            else if (scenario == PathfindingSave || scenario == PathfindingSaveApproach)
+                steps = PreparePathfindingSteps(LadderAcceptanceFixture.CreateSaveSteps(Report, runId, ReturnToMenu,
+                    saveOnApproach: scenario == PathfindingSaveApproach));
+            else if (scenario == PathfindingLoadVanilla)
+                steps = PreparePathfindingSteps(LadderAcceptanceFixture.CreateVanillaLoadSteps(Report));
+            else if (scenario == PathfindingAttackUnit)
+                steps = PreparePathfindingSteps(LadderAcceptanceFixture.CreateAttackUnitSteps(Report));
+            else if (scenario == PathfindingAttackMoving)
+                steps = PreparePathfindingSteps(LadderAcceptanceFixture.CreateMovingAttackSteps(Report, expectSlotless: true));
+            else if (scenario == PathfindingAttackMovingGroup)
+                steps = PreparePathfindingSteps(LadderAcceptanceFixture.CreateMovingAttackGroupSteps(Report));
+            else if (scenario == VanillaAttackMoving)
+                steps = LadderAcceptanceFixture.CreateMovingAttackSteps(Report, expectSlotless: false);
+            else if (scenario == VanillaAiSiege)
+                steps = LadderAcceptanceFixture.CreateAiSiegeSteps(Report, expectSlotless: false);
+            else if (scenario == PathfindingAiSiege)
+                steps = PreparePathfindingSteps(LadderAcceptanceFixture.CreateAiSiegeSteps(Report, expectSlotless: true));
+            else if (scenario == PathfindingEditor || scenario == PathfindingEditorSave || scenario == PathfindingEditorPlay)
+                steps = PreparePathfindingSteps(LadderAcceptanceFixture.CreateEditorSteps(Report, runId,
+                    saveDuringClimb: scenario != PathfindingEditor, ReturnToMenu, startAsSkirmish: scenario == PathfindingEditorPlay));
+            else if (scenario == PathfindingAttackBuilding || scenario == PathfindingAttackBuildingNative)
+            {
+                bool slotless = scenario == PathfindingAttackBuilding;
+                steps = PreparePathfindingSteps(LadderAcceptanceFixture.CreateAttackBuildingSteps(slotless, Report), slotless);
+            }
+            else if (scenario == VanillaSave)
+                steps = LadderAcceptanceFixture.CreateVanillaSaveSteps(Report, runId);
+            else if (scenario == CompareBoth)
+                steps = CompareSteps();
+            else
+                steps = LadderAcceptanceFixture.CreateSteps(scenario == SlotlessAcceptance, Report);
             api.Automation.Start(runId, steps, log, quitWhenDone: true);
+        }
+
+        private static IEnumerable<AutomationStep> PreparePathfindingSteps(IEnumerable<AutomationStep> scenarioSteps,
+            bool requireCandidate = true)
+        {
+            yield return new AutomationStep("Pathfinding candidate and skirmish settings", TimeSpan.FromSeconds(15), _ =>
+            {
+                var plugin = Type.GetType("Pathfinding.PathfindingPlugin, Pathfinding", throwOnError: true);
+                var candidateType = plugin.Assembly.GetType("Pathfinding.UnitCommands.SlotlessLadderCandidate");
+                bool active = candidateType?.GetProperty("Runtime", BindingFlags.Static | BindingFlags.NonPublic)?.GetValue(null) != null;
+                if (active != requireCandidate)
+                    throw new InvalidOperationException($"Unexpected Pathfinding ladder candidate activation: {active}.");
+                var root = plugin.GetField("processRoot", BindingFlags.Static | BindingFlags.NonPublic)?.GetValue(null);
+                var settings = plugin.GetProperty("Settings")?.GetValue(root);
+                if (settings == null)
+                    throw new InvalidOperationException("Pathfinding did not expose its settings.");
+                var settingsType = settings.GetType();
+                settingsType.GetProperty("EnableMod").SetValue(settings, true);
+                settingsType.GetProperty("EnableImprovedManualUnitCommands").SetValue(settings, true);
+                settingsType.GetProperty("EnableFriendlyMoatTraversal").SetValue(settings, false);
+                Report("PATHFINDING_SETTINGS EnableMod=True EnableImprovedManualUnitCommands=True EnableFriendlyMoatTraversal=False");
+                return Array.Empty<AutomationWait>();
+            });
+            foreach (var step in scenarioSteps)
+                yield return step;
+        }
+
+        private static IEnumerable<AutomationStep> PathfindingMixedSteps()
+        {
+            foreach (var step in LadderAcceptanceFixture.CreateMixedSteps(Report, knightLeads: false))
+                yield return step;
+            yield return new AutomationStep("return to menu for knight-led selection", TimeSpan.FromSeconds(30), ReturnToMenu);
+            foreach (var step in LadderAcceptanceFixture.CreateMixedSteps(Report, knightLeads: true))
+                yield return step;
+            yield return new AutomationStep("return to menu for the spearman group", TimeSpan.FromSeconds(30), ReturnToMenu);
+            foreach (var step in LadderAcceptanceFixture.CreateClimbingGroupSteps(Report))
+                yield return step;
         }
 
         private static IEnumerable<AutomationStep> CompareSteps()
@@ -90,10 +184,16 @@ namespace SlotlessLadder
 
         private static IEnumerable<AutomationWait> SwitchMode(AutomationRun run)
         {
-            MainViewModel.Instance.InitNewScene(Enums.SceneIDS.FrontEnd);
-            yield return AutomationWait.Until("ready main menu after the vanilla control", () =>
-                run.CurrentMission == null && MainViewModel.Instance.Show_Frontend_MainMenu);
+            foreach (var wait in ReturnToMenu(run))
+                yield return wait;
             candidate.EnableForNextMission();
+        }
+
+        private static IEnumerable<AutomationWait> ReturnToMenu(AutomationRun run)
+        {
+            MainViewModel.Instance.InitNewScene(Enums.SceneIDS.FrontEnd);
+            yield return AutomationWait.Until("main menu ready for the next mission", () =>
+                run.CurrentMission == null && MainViewModel.Instance.Show_Frontend_MainMenu);
         }
 
         private static bool TryStartCandidate(ModApiClient api, out string reason)

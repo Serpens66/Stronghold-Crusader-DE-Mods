@@ -172,6 +172,23 @@ Both the immediate command and this continuation pass the same case-4
 recipient adapters. The separate ranged consumers use live target identity,
 relationship, sight and actual range when evaluating their firing orders.
 
+The reissue call at `11AA5B` runs the common target reset at `11E9BE`
+before the first case-4 loop. That loop skips active climbers at `11EBE6`.
+When no member is eligible, `11ED9D` detects the empty count and the
+stored pursuit ID is not republished at `11EE64`. A single private climber
+can therefore finish its stored movement to an earlier contact and lose the
+tribe's tracking of a still-living enemy. The repeat caller compares the live
+target again; it does not refresh the tracked target tile before invoking
+the case-4 command. A deferred attempt can be retried after dismount.
+
+The first pass enumerates the native tribe bitmap through `119F90` at
+`11EBA9`, using the signed member count reread at `11ED8E`. Its eligibility
+checks cover life, the projectile-death marker, the byte at `GameUnit+0x40F`
+and the ladder-climb action. It can dispatch ranged and siege recipients
+without incrementing the melee count. While a private climber is waiting,
+a repeat therefore has to keep its normal dispatch whenever another member
+can receive the command, even if there is no available melee attacker.
+
 On 2026-12-09, `pf-ladder-vanilla-6` reproduced this continuation in a
 Singleplayer skirmish with the Script Extender and APIShared test dependencies.
 During the climb from component 2, the first AttackUnit stored the defender's
@@ -251,3 +268,26 @@ as `0x4A`. Addresses below are RVAs.
 The static trace covers native recipient selection and field writes for
 command 9. Ranged line of sight, firing, damage and physical movement require
 separate observation in the specific map layout. Command 36 has its own cases.
+
+### Melee building orders at a ladder foot
+
+- Command 9 commits the effective building ID and global ID at `11FC2C`
+  and `11FC38`. Its melee loop sets action 101 at `120276`, calls
+  `196280` at `1202B9` and stores the paired footprint in unit state at
+  `120311–120338`. This path stores 0 in LastIssuedTribeCommand at
+  `120224` while keeping the footprint fields.
+- The unit dispatcher calls the Maceman update at `18410C` before the
+  common arrival call at `184284`. Action 101 calls the completion predicate
+  `188340` at `147075`. Once the path flags are clear, `188355` accepts
+  portal ID 0 as completed. A nonzero portal goes through the original XY
+  comparisons at `188368` and `18837A`. When the predicate accepts before
+  the target is adjacent, the Maceman can leave the building approach in
+  `14709D`, before reaching the common ladder arrival.
+- The ladder entry stores the current AI action at `198A9A`. Native exit
+  restores it at `19B031–19B038`, then calls the movement continuation at
+  `19B156` with the original XY. An experimental private first leg can
+  therefore reach the correct final tile while the original building attack
+  has already ended. A native Hovel control on the current DLL held action 101
+  and dealt 35 damage using one native record. With portal ID 0 and the unadjusted
+  completion predicate, the same test reached the same contact after restoring
+  action 2, and the Hovel took no damage.

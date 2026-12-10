@@ -296,6 +296,15 @@ fields to the tribe row (`187CC6720 + id*0x688`), unit fields to the Extender `G
   target lord (`11B520`). Other groups keep a live cached building target (`30E90`, tribe `+0x64C`)
   without any new order, else get a building attack via chore `199C00` (cmd 9), else a staging move
   only when the leader is at least 5 tiles away.
+- The phase-5 stair/ladder access decision at 3C7B1 and the phase-6 fallback at 3C839 are the
+  only direct callers of CF400 in this native build. CF400 asks E2610 in mode 1 for the
+  current keep-to-keep component pair and consumes the result as boolean.
+- The phase-6 dispatcher calls 3B450 at 3C805. The first native Lord move calls 11B520
+  at 3B634 with the normal NoChange move type, no new-order flag and no patrol. Failure
+  aborts this assault pass. The later call at 3B766 is the fallback staging move.
+  Fixes 1.31.1 can replace the call at 3B634 and issue a preliminary move to the ground
+  near the keep before the original move to the living Lord. Consumers of the Extender
+  order receipt can distinguish them by target coordinates and tribe identity.
 - State 7: wait counter `+0x3854` up to AIC `-0x3D4`, no orders. ->9 (from 7, 8, or 1-3 lord dead):
   `2B5F0`, `304B0`, `30550`, `3BA10`, then `3D3E0` moves every window group to the retreat tile;
   on route failure `11B2B0` writes `+0x88 = 3` for every member. State 9: at most 20 passes, then 0.

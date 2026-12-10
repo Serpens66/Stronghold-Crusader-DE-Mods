@@ -1,0 +1,24 @@
+{
+  "enabled": true,
+  "quitWhenDone": true,
+  "series": "MP-slotless-ladder-repair",
+  "role": "client",
+  "relay": [
+    {"from":"host","step":"leave","checkpoint":"host-left"}
+  ],
+  "steps": [
+    {"id":"menu","do":"WaitMainMenu","timeoutMs":180000,"stopOnFail":true},
+    {"id":"pathfinding","do":"ExpectPlugin","args":["Pathfinding_Serp"],"stopOnFail":true},
+    {"id":"fixture","do":"ExpectPlugin","args":["SlotlessLadder_Serp"],"stopOnFail":true},
+    {"id":"make-desync","do":"ExpectPlugin","args":["MakeDesync_Serp","0.2.2"],"stopOnFail":true},
+    {"id":"join","do":"Mp.Follow","args":["lobby"],"timeoutMs":300000,"stopOnFail":true},
+    {"id":"arm-repair","do":"InvokeCommand","args":["SlotlessLadder.Plugin::Paired.Arm","client-repair"],"stopOnFail":true},
+    {"id":"ready","do":"Mp.Ready","timeoutMs":180000,"allowErrors":true,"stopOnFail":true},
+    {"id":"play","do":"Mp.Follow","args":["mission"],"timeoutMs":240000,"stopOnFail":true},
+    {"id":"real-mp","do":"Mp.ExpectRealMultiplayer","stopOnFail":true},
+    {"id":"installed","do":"WaitModSetting","args":["SlotlessLadder.Plugin::Paired","Ready","true"],"timeoutMs":60000,"stopOnFail":true},
+    {"id":"verified","do":"WaitModSetting","args":["SlotlessLadder.Plugin::Paired","Passed","true"],"timeoutMs":135000,"stopOnFail":true},
+    {"id":"host-left","do":"Paired.WaitCheckpoint","args":["host-left"],"timeoutMs":60000,"stopOnFail":true},
+    {"id":"leave","do":"QuitToMenu","timeoutMs":50000,"stopOnFail":true}
+  ]
+}
