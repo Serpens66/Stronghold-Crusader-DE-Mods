@@ -38,6 +38,8 @@ Selected Lords bring their associated Fixes preferences into the match, includin
 - [Custom Lord packages with Script Extender](../Guides/ExtendedData/CustomLordExtendedPackages.md#english)
 - [Mod-specific data for Custom Lord AICs](../Guides/ExtendedData/ModLordData.md#english)
 
+When you load a Coop Trail save containing Custom Lord names and portraits, ExtendedData restores them and keeps them when you save again. All players should use matching versions of ExtendedData and APIShared 0.84.1 or later.
+
 ### Map data
 
 Map authors can add a `modmap.json` file to the appended archive of a Script Extender map. Each mod reads only its own GUID namespace. The base map remains usable without ExtendedData. Mods can read supplemental namespaces through APIShared alone.
@@ -103,6 +105,8 @@ Ausgewählte Lords bringen ihre zugehörigen Fixes-Präferenzen mit in die Parti
 
 - [Custom-Lord-Pakete mit Script Extender](../Guides/ExtendedData/CustomLordExtendedPackages.md#deutsch)
 - [Mod-spezifische Daten für Custom-Lord-AICs](../Guides/ExtendedData/ModLordData.md#deutsch)
+
+Wenn ihr einen Koop-Trail-Spielstand mit Namen und Porträts eigener Lords ladet, stellt ExtendedData diese wieder her und behält sie beim erneuten Speichern bei. Alle Spieler sollten dieselbe ExtendedData-Version und dieselbe APIShared-Version ab 0.84.1 verwenden.
 
 ### Map-Daten
 
