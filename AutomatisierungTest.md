@@ -419,6 +419,7 @@ Stand 06.11.2026, DLL `FBCB9319…`.
 
 - `Application.Quit()` direkt nach dem Ergebnis verliert die letzten Sekunden in `LogOutput.log`. BepInEx 5.4.23 schreibt das Disk-Log zeitgesteuert. Lösung: `DiskLogListener.LogWriter.Flush()` über `BepInEx.Logging.Logger.Listeners` aufrufen und ~2 s warten, dann beenden.
 - Bei `AppendLog=false` überschreibt jeder Start `LogOutput.log`. `Player.log` wird zu `Player-prev.log` verschoben. Beide müssen nach jedem Lauf gesichert werden, bevor das Spiel erneut startet.
+- Bei aneinandergehängten BepInEx-Protokollen Freigaben nur anhand des aktuellen Laufabschnitts auswerten. Vor dem Start den Dateistand erfassen und neue Zeilen begrenzt einlesen. Rotation und Lauf-ID prüfen. Der Engage-Save-Lauf `paired-f7bef628002d` (10.12.2026) speicherte auf beiden Peers, erreichte wegen eines Speicherfehlers beim Lesen der vollständigen Protokolle von über 1 GB aber den Ladeprüfpunkt nicht.
 
 ### Spiel erneut starten
 
