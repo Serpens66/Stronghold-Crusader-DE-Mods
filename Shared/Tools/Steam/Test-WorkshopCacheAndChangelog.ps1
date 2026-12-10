@@ -168,6 +168,22 @@ $flatInfo = Join-Path $payload 'Payload/BepInEx/plugins/Test_Serp/info.json'
 [IO.File]::Copy($infoPath,$flatInfo)
 $active.RelativePath=$active.Guid
 Check ((Get-PackReleaseChangelog $payload $packHost '2.0.0' @($active) @([pscustomobject]@{Guid=$mod.Guid;Version='1.0.1';State='Active'})) -ceq $packNote) 'Changelog should read the audited sibling plugin root.'
+$archive = [pscustomobject]@{
+    File = 'SerpsMods-v2.0.1.zip'
+    RootDirectory = 'Payload'
+    Files = @(
+        [pscustomobject]@{Path='Payload/BepInEx/plugins/SerpsMods_Serp/info.json'},
+        [pscustomobject]@{Path='Payload/BepInEx/plugins/SerpsMods_Serp/Mods/Test_Serp/info.json'}
+    )
+}
+$manual = (Get-PackManualInstallNotes $archive 'SerpsMods_Serp' '0.84.1') -join "`r`n"
+Check ($manual.Contains('`SerpsMods-v2.0.1.zip`') -and $manual.Contains('`Payload/BepInEx/plugins/SerpsMods_Serp`')) 'Manual notes must identify the published ZIP and its actual host source.'
+Check ($manual.Contains('`Payload/BepInEx/plugins/SerpsMods_Serp/Mods/Test_Serp/`') -and $manual.Contains('`BepInEx/plugins/Test_Serp/`')) 'Nested instructions must map each bundled mod to a direct plugin folder.'
+Check ($manual.Contains('`BepInEx/plugins/APIShared_Serp`') -and $manual.Contains('`BepInEx/patchers/APIShared.DependencyBootstrap.dll`')) 'Manual notes must preserve the separate SDK plugin and patcher pair.'
+$archive.Files[1].Path='Payload/BepInEx/plugins/Test_Serp/info.json'
+$flatManual = (Get-PackManualInstallNotes $archive 'SerpsMods_Serp' '0.84.1') -join "`r`n"
+Check ($flatManual.Contains('`Payload/BepInEx/plugins/`') -and !$flatManual.Contains('/Mods/')) 'Flat ZIP notes must use direct plugin roots.'
+
 Reject { Get-PayloadChangelogBody $payload $mod '1.0.5' }
 [IO.File]::AppendAllText($infoPath,' '); Reject { Get-PayloadChangelogBody $payload $mod '1.0.1' }
 $info.SerpChangelog += @{Version='1.0.2';Changes=@('Duplicate')}; Write-SteamWorkshopJson $infoPath $info
