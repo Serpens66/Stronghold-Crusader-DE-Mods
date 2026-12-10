@@ -22,7 +22,9 @@
         "Fix multiplayer packet mix-ups affecting surrender, AutoSend, loading from an ongoing match, area demolition, quarry placement, and pitch or moat lines.",
         "Keep wall and moat demolition synchronized when an area removal overlaps a pending single removal.",
         "Restore terrain sides under ruins after loading, and exit Attack Here after an accepted building or wall attack or Stop.",
-        "Fix the misplaced stockpile in the built-in Snake2 castle and prevent Fixes 1.31.1 from desynchronizing ox tether entrances."
+        "Fix the misplaced stockpile in the built-in Snake2 castle.",
+        "Keep building entrances, worker assignments, and ox respawns consistent in multiplayer with the corresponding Fixes 1.31.1 options enabled. Correct the direction used to find AI siege tent sites with that version of Fixes.",
+        "With the multiplayer autosave fix enabled, wait for play to resume before requesting an autosave and avoid duplicate requests while one is already queued."
       ]
     },
     {

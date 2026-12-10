@@ -19,7 +19,8 @@
     {
       "Version": "1.0.141",
       "Changes": [
-        "When a mod error stops the game, show recovery instructions and say which logs to send for single-player and multiplayer games."
+        "When a mod error stops the game, show recovery instructions and say which logs to send for single-player and multiplayer games.",
+        "Keep completed elevated moats synchronized in multiplayer when players rotate their cameras independently, including moats already present in maps and saves."
       ]
     },
     {

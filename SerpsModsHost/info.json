@@ -19,7 +19,12 @@
                           {
                               "Version":  "1.0.43",
                               "Changes":  [
-                                              "Fix multiplayer packet errors affecting surrender, AutoSend, loading from an ongoing match, area demolition, quarry placement, and pitch or moat lines. Requires APIShared 0.84.1 on every peer."
+                                              "Fix multiplayer packet errors affecting surrender, AutoSend, loading from an ongoing match, area demolition, quarry placement, and pitch or moat lines. Requires APIShared 0.84.1 on every peer.",
+                                              "Keep overlapping demolitions and completed elevated moats synchronized. With the autosave fix enabled, defer multiplayer autosaves until play resumes and skip duplicate requests.",
+                                              "Preserve Custom Lord names and portraits when loading and resaving a Coop Trail game. Correct queued Lord subtitles and troop group selection in the HUD.",
+                                              "Restore missing moat banks under rubble, reset Attack Here after an accepted building or wall attack or Stop, and correct the built-in Snake2 stockpile placement.",
+                                              "With the corresponding Fixes 1.31.1 options enabled, correct building entrances, worker assignments, ox respawns, and AI siege tent site selection.",
+                                              "Keep recovery instructions visible when a production bonus error stops the game."
                               ]
                           },
                           {
