@@ -157,3 +157,11 @@ The paired fixtures used natural recruits and native `SiegeShock` dispatch. Both
 | 5 | `paired-16c14a8e3b62` | 4404 | Both peers observed 25 damage on cell 73435 at tick 7861. |
 
 For the paired run, wait for the real multiplayer readiness gates before starting the mission. Archive the host and client attack records before restoring the shared layout. [Phase 4](../../.work/a/engage-mp/001/.work/t/engage-save-safety/015/wall-phase4-evidence.json) · [Phase 5](../../.work/a/engage-mp/001/.work/t/engage-save-safety/015/wall-phase5-evidence.json) · [Restore proof](../../.work/a/engage-mp/001/.work/t/engage-save-safety/015/final-verification.json)
+
+## Multiplayer repair qualification on 2026-12-10
+
+Pair `paired-7736f3bc534a` created and loaded both copies of a new test save at tick 5448. Both peers observed the rejection of building 53/1065 by group 4489/1120 from tick 5408. The archive is stored outside the test checkout with both hashes and both load markers.
+
+Pair `paired-9a94de058612` loaded the exact host copy on both peers. At tick 5449 the client trigger resolved the expected player slot and Lord 7/1043 with full health and `AliveState=2`. The death marker was 0 in the verified archive and 1 at the live callback. The existing combat life predicate rejected the trigger before any write. Native repair and Engage record transfer remain unobserved. The archive contains no native moat or saved moat history for the existing alternate trigger.
+
+A future transport witness needs an eligible independent trigger before the relevant checksum, the complete original record on the host, and verified absence on the client before SDK comparison. After repair, both peers must confirm the complete original record and a valid host cutoff. The checksum and load timing alone do not prove transfer. [Archive provenance](../../.work/a/engage-mp/001/.work/a/engage-fresh-archive/001/archive-provenance.json) · [Repair attempt](../../.work/a/engage-mp/001/.work/t/engage-save-safety/019/repair-peer-evidence.json)
