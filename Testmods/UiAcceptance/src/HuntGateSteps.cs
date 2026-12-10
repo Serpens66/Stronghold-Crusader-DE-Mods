@@ -213,7 +213,8 @@ namespace UiAcceptance
                 }
                 SpawnPreyAt("deer", interior.X, interior.Y);
                 preyId = deer[deer.Count - 1];
-                if (target == "corpse") GameUnitManagerAPI.Instance.KillUnit(preyId);
+                if (target == "corpse")
+                    Runner.Require(TryKillUnit(preyId), "the hunting gate prey fixture disappeared before it could be killed");
                 Runner.Require(UnitAccess.TryGetById(preyId, out GameUnit* prey, out _) &&
                     prey->r_GlobalId != 0 && (*(ushort*)((byte*)prey + CorpseOffset) != 0) == (target == "corpse"),
                     "hunting gate prey fixture did not spawn in the requested state");

@@ -65,21 +65,30 @@ namespace UiAcceptance
         private static IEnumerable<Wait> RegressionIsolateWallApproach(Step step)
         {
             int lord = GamePlayerManagerAPI.Instance.GetLordUnitId(enemy);
-            uint global = ReadRegressionActorIdentity(lord);
+            uint global;
             (int X, int Y) safe;
             lock (HuntSteps.Engine())
             {
+                global = ReadRegressionActorIdentity(lord);
                 var start = PathfindingShiftOrders.Tile(lord);
                 safe = FindRegressionLordSafety(start);
                 int tribe = EnsureRegressionTribe(enemy, lord);
                 var tribes = GameTribeManagerAPI.Instance;
                 Runner.Require(tribes.SetStance(tribe, TribeStance.Hold) && tribes.SetAttackNearestUnit(tribe, false),
                     "could not hold the hostile Lord away from the test actors");
-                GameUnitManagerAPI.Instance.MoveToTile(lord, safe.X, safe.Y);
+                MoveRegressionActor(lord, safe);
                 AcceptLog.Info($"PATHFINDING_REGRESSION_INITIAL_GUARD actor={DescribeRegressionActor(lord)} safe={safe}");
             }
             yield return new Until("hostile Lord physically reached dry ground away from the ladder approach", () =>
                 IsRegressionActorAlive(lord, global) && PathfindingShiftOrders.Tile(lord) == safe);
+        }
+
+        private static void MoveRegressionActor(int unitId, (int X, int Y) destination)
+        {
+            if (APIShared.UnitAccess.TryGetById(unitId, out _, out _))
+                GameUnitManagerAPI.Instance.MoveToTile(unitId, destination.X, destination.Y);
+            else
+                throw new StepFailure($"test actor {unitId} disappeared before its movement order");
         }
 
         private static (int X, int Y) FindRegressionLordSafety((int X, int Y) start)
@@ -182,7 +191,7 @@ namespace UiAcceptance
                 if (movingRider)
                 {
                     rally = FindLadderRegressionRally((start.X, start.Y + 1));
-                    lock (HuntSteps.Engine()) GameUnitManagerAPI.Instance.MoveToTile(rider, rally.X, rally.Y);
+                    lock (HuntSteps.Engine()) MoveRegressionActor(rider, rally);
                     yield return new Until("excluded rider retained a live route across the approach ground before the wall click", () =>
                     {
                         var state = ReadRegressionOrder(rider, riderGlobal);
@@ -645,7 +654,7 @@ namespace UiAcceptance
                     if (mixed && !queuedAttack && riderQueue == null)
                     {
                         rally = FindLadderRegressionRally(riderStart);
-                        lock (HuntSteps.Engine()) GameUnitManagerAPI.Instance.MoveToTile(rider, rally.X, rally.Y);
+                        lock (HuntSteps.Engine()) MoveRegressionActor(rider, rally);
                         yield return new Until("excluded rider has an active exterior Move before the building click", () =>
                         {
                             var order = ReadRegressionOrder(rider, riderGlobal);
@@ -1024,7 +1033,7 @@ namespace UiAcceptance
                 }))
                 {
                     int startTick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
-                    lock (HuntSteps.Engine()) GameUnitManagerAPI.Instance.MoveToTile(assassin, target.X, target.Y);
+                    lock (HuntSteps.Engine()) MoveRegressionActor(assassin, target);
                     yield return new Until("direct native Assassin roof control settled", () =>
                         IsRegressionActorOnRoof(assassin, buildingId, target) || Volatile.Read(ref UiAcceptancePlugin.Ticks) >= startTick + 150);
                     bool arrived = IsRegressionActorOnRoof(assassin, buildingId, target);
