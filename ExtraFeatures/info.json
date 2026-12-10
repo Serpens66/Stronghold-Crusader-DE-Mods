@@ -3,7 +3,7 @@
   "Author": "Serpens66",
   "Name": "Extra Features",
   "Description": "Optional gameplay additions and economy customization for Stronghold Crusader Definitive Edition.",
-  "Version": "1.0.141",
+  "Version": "1.0.142",
   "Website": "https://github.com/Serpens66/Stronghold-Crusader-DE-Mods/tree/main",
   "MinimumScriptExtenderVersion": "2.14.0",
   "MaximumScriptExtenderVersion": "",
@@ -16,6 +16,12 @@
   "Manifest": 1,
   "NetworkMode": 1,
   "SerpChangelog": [
+    {
+      "Version": "1.0.142",
+      "Changes": [
+        "Fix a startup error when ExtraFeatures is installed together with an older BugfixesAndQoL version that still owns the multiplayer moat correction."
+      ]
+    },
     {
       "Version": "1.0.141",
       "Changes": [

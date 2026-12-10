@@ -25,7 +25,7 @@ namespace ExtraFeatures
 
         public const string PluginGuid = "ExtraFeatures_Serp";
         public const string PluginName = "Extra Features";
-        public const string PluginVersion = "1.0.141";
+        public const string PluginVersion = "1.0.142";
 
         private ExtraFeaturesRuntime runtime;
         private bool marketGoodPriceVisualRefreshFailureLogged;
@@ -56,11 +56,6 @@ namespace ExtraFeatures
             // Pass the startup result into the view model so the warning occupies no UI space otherwise.
             Settings = new ExtraFeaturesViewModel(legacySomeSettingsLoaded);
             runtime = new ExtraFeaturesRuntime(Logger, Settings);
-            // Preserve the published multiplayer identity while ExtraFeatures owns the native hook.
-            APIShared.Multiplayer.SimulationAgreement.Register("BugfixesAndQoL_Serp", "moat-land-rotation",
-                required: true,
-                isReady: () => Settings.SynchronizeElevatedMoatsInMultiplayer && MoatLandRotationPatch.IsReady,
-                apply: MoatLandRotationPatch.SetEnabled);
             // This publisher roots the runtime after BepInEx destroys its manager component.
             // Hooks intentionally remain active until process exit; no component cleanup is reachable here.
             CrusaderLibrary.Instance.LibraryLoaded += OnCrusaderLibraryLoaded;
