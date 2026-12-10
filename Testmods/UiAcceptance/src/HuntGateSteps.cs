@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Threading;
 using APIShared;
 using APIShared.Pathfinding;
+using BepInEx.Bootstrap;
 using CrusaderDE;
 using R3;
 using SHCDESE.API;
@@ -20,6 +21,8 @@ namespace UiAcceptance
     {
         private const string NaturalGateSave = "test_gates_around.sav";
         private const string NaturalGateSaveHash = "E0CC715B25CA66AEDD129A372678C884616660A4E95A3BFA2EDBB4B9344AFF62";
+        private const int NaturalLordId = 65;
+        private const uint NaturalLordGlobal = 2413753;
         private static readonly (int X, int Y) NaturalHut = (183, 390);
         private static readonly (int X, int Y) NaturalGateNear = (206, 364);
         private static readonly (int X, int Y) NaturalGateFar = (212, 364);
@@ -48,6 +51,12 @@ namespace UiAcceptance
         private static IEnumerable<Wait> NaturalGateRoute(Step step)
         {
             const int player = 1, gateOwner = 6;
+            string protectionMode = step.Arg(0, "");
+            Runner.Require(protectionMode == "" || protectionMode == "protect-lord",
+                "unknown natural hunting protection mode: " + protectionMode);
+            bool protectLord = protectionMode == "protect-lord";
+            long session = Interlocked.Read(ref UiAcceptancePlugin.StartedSession);
+            using var protection = protectLord ? BeginNaturalLordProtection(session) : null;
             var fixture = new PathfindingHoverSteps.LadderBarrierFixture
             {
                 Gate = 149,
@@ -63,7 +72,11 @@ namespace UiAcceptance
             int nextRecruitTrace = Volatile.Read(ref UiAcceptancePlugin.Ticks);
             yield return new Until($"a normally assigned Hunter from hut {hutId}/{hutGlobal} stands idle", () =>
             {
-                lock (Engine()) return FindNaturalHunter(fixture, test, player, hutId, hutGlobal, ref nextRecruitTrace);
+                lock (Engine())
+                {
+                    if (protectLord) RequireNaturalLord(session);
+                    return FindNaturalHunter(fixture, test, player, hutId, hutGlobal, ref nextRecruitTrace);
+                }
             });
 
             using (UnitR3EventHooks.OnUnitMoveHere.Observable.Subscribe(test.ObserveRoute))
@@ -82,14 +95,56 @@ namespace UiAcceptance
                 {
                     lock (Engine())
                     {
+                        uint lordHealth = protectLord ? RequireNaturalLord(session) : 0;
                         RequireNaturalGate(fixture);
                         int ticks = Volatile.Read(ref UiAcceptancePlugin.Ticks) - startTick;
-                        if (test.Check(fixture, ticks)) return true;
+                        if (test.Check(fixture, ticks))
+                        {
+                            if (protectLord)
+                                AcceptLog.Info($"HUNT_NATURAL_LORD stage=crossing session={session} lord={NaturalLordId}/{NaturalLordGlobal} hp={lordHealth}");
+                            return true;
+                        }
                         Runner.Require(ticks < 7000, "AUS did not produce both a hunting gate route and an observed crossing in 7000 ticks");
                         return false;
                     }
                 });
             }
+        }
+
+        private static IDisposable BeginNaturalLordProtection(long session)
+        {
+            const string protectionGuid = "HumanUnitInvulnerability_Serp";
+            lock (Engine())
+            {
+                uint health = RequireNaturalLord(session);
+                // Unity destroys the native plugin component after startup; the CLR instance still exposes the static API.
+                Runner.Require(Chainloader.PluginInfos.TryGetValue(protectionGuid, out var plugin) &&
+                    !ReferenceEquals(plugin.Instance, null), "single-actor Lord protection package is missing");
+                var method = plugin.Instance.GetType().GetMethod("BeginActorProtection",
+                    new[] { typeof(long), typeof(int), typeof(uint) });
+                Runner.Require(method != null && method.IsStatic && method.ReturnType == typeof(IDisposable),
+                    "the protection package has no single-actor lease API");
+                var begin = (Func<long, int, uint, IDisposable>)Delegate.CreateDelegate(
+                    typeof(Func<long, int, uint, IDisposable>), method);
+                IDisposable protection = begin(session, NaturalLordId, NaturalLordGlobal);
+                Runner.Require(protection != null, "the protection package did not grant a single-actor lease");
+                AcceptLog.Info($"HUNT_NATURAL_LORD stage=armed session={session} lord={NaturalLordId}/{NaturalLordGlobal} hp={health}");
+                return protection;
+            }
+        }
+
+        private static uint RequireNaturalLord(long session)
+        {
+            Runner.Require(session > 0 && Interlocked.Read(ref UiAcceptancePlugin.StartedSession) == session &&
+                Interlocked.Read(ref UiAcceptancePlugin.EndedSession) != session &&
+                UiAcceptancePlugin.LastContext.IsSave && !UiAcceptancePlugin.LastContext.Mode.IsRealMultiplayer,
+                "the local save session for Lord protection ended or changed");
+            bool hasLord = UnitAccess.TryGetById(NaturalLordId, out GameUnit* lord, out _);
+            Runner.Require(hasLord && Local() == 1 && GamePlayerManagerAPI.Instance.GetLordUnitId(1) == NaturalLordId &&
+                lord->r_GlobalId == NaturalLordGlobal && lord->r_UnitChimp == eChimps.CHIMP_TYPE_LORD &&
+                lord->r_ControllableForPlayerId == 1 && UnitAccess.IsReallyAlive(lord) && lord->r_CurrentHealth > 0,
+                $"the protected human Lord {NaturalLordId}/{NaturalLordGlobal} is no longer alive in the loaded save");
+            return lord->r_CurrentHealth;
         }
 
         private static (int HutId, uint HutGlobal) BuildNaturalHut(PathfindingHoverSteps.LadderBarrierFixture fixture, int player)
