@@ -165,3 +165,36 @@ Pair `paired-7736f3bc534a` created and loaded both copies of a new test save at 
 Pair `paired-9a94de058612` loaded the exact host copy on both peers. At tick 5449 the client trigger resolved the expected player slot and Lord 7/1043 with full health and `AliveState=2`. The death marker was 0 in the verified archive and 1 at the live callback. The existing combat life predicate rejected the trigger before any write. Native repair and Engage record transfer remain unobserved. The archive contains no native moat or saved moat history for the existing alternate trigger.
 
 A future transport witness needs an eligible independent trigger before the relevant checksum, the complete original record on the host, and verified absence on the client before SDK comparison. After repair, both peers must confirm the complete original record and a valid host cutoff. The checksum and load timing alone do not prove transfer. [Archive provenance](../../.work/a/engage-mp/001/.work/a/engage-fresh-archive/001/archive-provenance.json) · [Repair attempt](../../.work/a/engage-mp/001/.work/t/engage-save-safety/019/repair-peer-evidence.json)
+
+## BugfixesAndQoL 1.0.259 release verification
+
+A normal build from `develop` `8b25a622c` passed against the full APIShared
+0.87.4 candidate `f22caeb`. BugfixesAndQoL sources and player documentation
+match `80b8922d6` byte for byte. The package has 51 files and contains no
+private test diagnostics. The DLL SHA-256 is
+`139F63B6AFDDCBCEEA1371D614B981CE57CBA3727C34E38B9E637ABA2272B2C6`.
+The offline checks covered 49 package resources, 11 receipt regressions, 3,420
+settings checks, 78,487 load-protocol checks and 50 Raid regression checks.
+[Package and exact test provenance](../../.work/a/engage-release-check/001/candidate.json)
+
+| Multiplayer case | Observed result and runtime SDK |
+| --- | --- |
+| Phase 4 and 5 walls | `paired-90337bfbb922` and `paired-16c14a8e3b62` observed native attack orders and wall damage on both peers. BugfixesAndQoL 1.0.259 with `dbf66f15`. |
+| Phase 6 building fallback | `paired-b25a24ceee1c` observed the synchronized rejection and the same naturally recruited group's replacement attack at tick 5608. BugfixesAndQoL candidate `479192dc5` with `00870398`. Its Engage sources match the 1.0.259 release candidate. |
+| Save and load | `paired-16894aff3a1e` and `paired-7736f3bc534a` both recovered the same original full rejection after load. BugfixesAndQoL 1.0.259 with `dbf66f15` and `00870398`, respectively. |
+
+The runtime pair tests used the SDK revisions listed above. The
+`f22caeb` combination was verified offline. For native repair the
+registered Engage record stores a four-byte host cutoff and 32 bytes per
+rejection. Prepare validates the row against the repaired live group,
+siege attempt and building, with a rejection lifetime of 600 ticks.
+Repair completion publishes the prepared ledger and discards older reports
+through the cutoff. The relevant SDK repair and authenticated channel
+sources are unchanged from `dbf66f15` to `f22caeb`.
+
+The test trigger stopped before a native repair in `paired-9a94de058612`.
+The remaining acceptance case needs an independent native repair trigger
+within the rejection's lifetime and evidence that the client received and
+reapplied the exact row after the client test ledger entry was withdrawn.
+The latest run established a test-fixture limitation. It exposed no defect
+in the Engage record transport code.
