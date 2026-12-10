@@ -48,7 +48,7 @@ Friedenszeit ist für diesen Originalsave kein qualifizierter Schutz. `Lobby.Pea
 
 Der Runner meldete die geprüfte Rücksicherung von Einstellungen, Plugin- und Patcher-Layout und den Spielständen. Der anschließende Host-Check bestätigte, dass kein Spielprozess und kein Rollback-Verzeichnis mehr vorhanden waren. Alle 109 Save-Dateien einschließlich `Autosave - Singleplayer.sav` stimmten im unabhängigen SHA-256-Abgleich mit `008/saves-before.json` überein.
 
-Die Originale liegen unter `.work/a/hunter-gate/008`. SHA-256 des `SP-hunters-enemy-gate-save_LogOutput.log`: `c7c07db1fb2e1464585bbe06a1d3c8de04d7f3282b46d8a9ad9cdf7a2f7a75e4`. SHA-256 von `result.json`: `a2acac903bf03f6d311274da53680dbc38e9fe5e8ad1a3ab055bf99e60e654de`.
+Das Originalprotokoll liegt im Jagdtor-Archiv unter `008/` und das Ergebnis im lokalen Laufordner. SHA-256 des `SP-hunters-enemy-gate-save_LogOutput.log`: `c7c07db1fb2e1464585bbe06a1d3c8de04d7f3282b46d8a9ad9cdf7a2f7a75e4`. SHA-256 von `result.json`: `a2acac903bf03f6d311274da53680dbc38e9fe5e8ad1a3ab055bf99e60e654de`.
 
 ### Geschützter AUS-Spielversuch vom 10.12.2026
 
@@ -56,7 +56,7 @@ Lauf `010` mit unverändertem `test_gates_around.sav` und dem Schutzpaket aus `1
 
 Der Abbruchtext meldete ein fehlendes Schutzpaket. Im selben Lauf hatte `ModSettingsDefaults` den verwalteten Plugin-Verweis bereits per `ReferenceEquals` erfolgreich erkannt (2547). Die Fixture verwendete anschließend `plugin.Instance != null`. Dabei behandelt Unity die beim Startup-Cleanup zerstörte Plugin-Komponente als null, obwohl der verwaltete Verweis für den Aufruf der statischen Schutz-API verfügbar ist. Die Testquelle verwendet jetzt `ReferenceEquals`, wie beim vorhandenen Testzugriff auf Plugins nach dem Cleanup. Der Nachlauf unten bestätigte die Aktivierung im Spiel.
 
-Der Hintergrundrunner stellte Layout, Einstellungen und Spielstände wieder her. Ein unabhängiger Nachcheck bestätigte die SHA-256-Werte aller 109 Spielstände samt Autosave, keinen laufenden Spielprozess und kein Rollback-Verzeichnis. Die Rohbelege liegen in `.work/a/hunter-gate/010`. SHA-256 von `SP-hunters-enemy-gate-save-lord_LogOutput.log`: `5ae14f343c18835a3642487d2fc71febdb6cdacb86019c58f7ae74288092c55b`. SHA-256 von `result.json`: `76d19895ff0286009a61b8d1a3b93ec186cb69e4af78753066aa8b150a695ed3`.
+Der Hintergrundrunner stellte Layout, Einstellungen und Spielstände wieder her. Ein unabhängiger Nachcheck bestätigte die SHA-256-Werte aller 109 Spielstände samt Autosave, keinen laufenden Spielprozess und kein Rollback-Verzeichnis. Das Originalprotokoll liegt im Jagdtor-Archiv unter `010/` und das Ergebnis im lokalen Laufordner. SHA-256 von `SP-hunters-enemy-gate-save-lord_LogOutput.log`: `5ae14f343c18835a3642487d2fc71febdb6cdacb86019c58f7ae74288092c55b`. SHA-256 von `result.json`: `76d19895ff0286009a61b8d1a3b93ec186cb69e4af78753066aa8b150a695ed3`.
 
 ### Nachlauf mit korrigiertem Plugin-Zugriff
 
@@ -64,11 +64,11 @@ Lauf `012` am 10.12.2026. Originalsave und Schutzpaket wurden wieder per SHA-256
 
 Nach 180 Sekunden war noch kein regulär zugewiesener lebender Jäger in ruhender Ausgangslage bestätigt (2832–2834, 23 bestanden, 1 fehlgeschlagen, 1 übersprungen). Die Arbeiter-ID wechselte mehrfach. Von Tick 10.027 bis zum letzten Abtastpunkt war sie durchgehend 0 (2822–2831). Der Lauf erfasste weder die Ursache der Freigaben noch den Zustand einzelner Arbeiter. Die Beute wurde nicht eingesetzt. Gleiche Wegregion für den tatsächlichen Jagdstart, Jagdroute und Torübertritt bleiben offen. Es gab keinen weiteren Lauf.
 
-Der Runner prüfte die Rücksicherung von Layout, Einstellungen und Spielständen. Der unabhängige Nachcheck bestätigte 109 Save-Hashes einschließlich `Autosave - Singleplayer.sav`, keinen laufenden Spielprozess und kein Rollback-Verzeichnis. Die Originalbelege liegen in `.work/a/hunter-gate/012`. SHA-256 von `SP-hunters-enemy-gate-save-lord_LogOutput.log`: `fe6fdb7267480734371658dffcf91978beb06c580c622870d078a414077c78d3`. SHA-256 von `result.json`: `fbebbf21569ce53fd23260f011b73d1dc7cec42388ddcee531c6f9734a84fcd1`.
+Der Runner prüfte die Rücksicherung von Layout, Einstellungen und Spielständen. Der unabhängige Nachcheck bestätigte 109 Save-Hashes einschließlich `Autosave - Singleplayer.sav`, keinen laufenden Spielprozess und kein Rollback-Verzeichnis. Das Originalprotokoll liegt im Jagdtor-Archiv unter `012/` und das Ergebnis im lokalen Laufordner. SHA-256 von `SP-hunters-enemy-gate-save-lord_LogOutput.log`: `fe6fdb7267480734371658dffcf91978beb06c580c622870d078a414077c78d3`. SHA-256 von `result.json`: `fbebbf21569ce53fd23260f011b73d1dc7cec42388ddcee531c6f9734a84fcd1`.
 
 ## Originalbelege und Host-Rückgabe
 
-Die Originale liegen im Hauptworkspace unter `.work/a/hunter-gate/`. Die Zeilenangaben oben beziehen sich auf die jeweiligen unveränderten Logs.
+Die unveränderten Spielprotokolle und Testpakete liegen im lokalen [Jagdtor-Archiv](../../.work/a/hunter-gate/Jagdtor-Originalbelege.zip), sortiert nach Laufnummer und mit `SHA256.json` für alle Einträge. Die Zeilenangaben oben beziehen sich auf die Originalprotokolle im ZIP. Kompakte Lauf- und Rücksicherungsnachweise liegen direkt unter `.work/a/hunter-gate/` in den jeweiligen Laufordnern.
 
 | Datei | SHA-256 |
 | --- | --- |
