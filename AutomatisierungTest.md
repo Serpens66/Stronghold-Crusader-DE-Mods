@@ -421,6 +421,8 @@ Stand 06.11.2026, DLL `FBCB9319…`.
 - Bei `AppendLog=false` überschreibt jeder Start `LogOutput.log`. `Player.log` wird zu `Player-prev.log` verschoben. Beide müssen nach jedem Lauf gesichert werden, bevor das Spiel erneut startet.
 - Bei aneinandergehängten BepInEx-Protokollen Freigaben nur anhand des aktuellen Laufabschnitts auswerten. Vor dem Start den Dateistand erfassen und neue Zeilen begrenzt einlesen. Rotation und Lauf-ID prüfen. Der Engage-Save-Lauf `paired-f7bef628002d` (10.12.2026) speicherte auf beiden Peers, erreichte wegen eines Speicherfehlers beim Lesen der vollständigen Protokolle von über 1 GB aber den Ladeprüfpunkt nicht.
 
+- **Spielstände für Folgeläufe:** Wenn ein späterer Test denselben Spielstand benötigt, den verifizierten Testsave mit Lauf-ID und SHA-256 direkt nach der Erzeugung außerhalb des Test-Worktrees in der Arbeitsablage des Themas sichern. Der neue Starter prüft diesen Archivpfad und den Hash vor der Rechnerfreigabe. Ein kompakter Ergebnisbericht genügt für abgeschlossene Tests. Er kann die Save-Datei eines noch offenen Nachlaufs nicht ersetzen.
+
 ### Spiel erneut starten
 
 - Steam verweigert einen neuen Start, solange die vorige Instanz noch beendet wird; der Start geht dann ohne Fehlermeldung verloren. Vor dem nächsten Start deshalb warten, bis der Spielprozess **und** `UnityCrashHandler64` beendet sind, danach ~10 s Pause. Erscheint der Prozess nicht innerhalb von ~45 s, den Steam-Start einmal wiederholen.
