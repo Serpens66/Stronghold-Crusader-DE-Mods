@@ -77,3 +77,13 @@ Die Originale liegen im Hauptworkspace unter `.work/a/hunter-gate/`. Die Zeilena
 | `006/result.json` | `d5670e4a089410ab1421af396723db13e123413509ea05b5f552e28568accddd` |
 
 `006/result.json` meldet `Restored=true`, `GameClosed=true` und `SavesVerified=true`. Der Runner prüfte die ursprünglichen Dateien und 109 wiederhergestellte Spielstände einschließlich `Autosave - Singleplayer.sav`. Der anschließende Host-Check fand keinen Spielprozess und kein Rollback-Verzeichnis. Die Serie lief ohne Client-Zugriff und ohne globale Eingaben.
+
+## Geschützte Rekrutierung und bestätigte Ankunft
+
+Lauf 014 verfolgte sieben regulär zugewiesene Arbeiter bis zur Umwandlung in Jäger. Alle sieben erhielten einen Weg und starben vor der Ankunft. Die Arbeiterzuweisung wurde erst nach dem Tod gelöscht. Eine eingetragene Arbeiter-ID allein belegt daher weder die Umwandlung noch die Ankunft.
+
+Lauf 016 lud denselben unveränderten Save und schützte den Lord sowie den tatsächlich zugewiesenen Jäger mit getrennten Freigaben. Der regulär rekrutierte Jäger `565/2415183` erreichte den Arbeitszugang `(184,393)` lebend mit 5.000 HP. Die Freigabe endet bei Ankunft, Verlust der Zuordnung oder Missionsende. Der Jäger war während der anschließenden Jagdprobe wieder verwundbar. Damit ist die Rekrutierung mit geschützter Anreise belegt.
+
+Beim Einsetzen der Beute war das feindliche Tor 149 offen und beide Kacheln lagen in Wegregion 1. Kurz danach war die Jägeridentität nicht mehr bestätigt. Der letzte Abbruch protokollierte keine Todesursache. Für die gesetzte Beute wurden weder eine Jagdroute noch ein Tordurchtritt beobachtet. Änderungen am Überleben können die KI in diesem Save mittelbar beeinflussen.
+
+Der Host wurde mit 109 identischen Save-Hashes einschließlich Autosave zurückgegeben. [Rekrutierungsdiagnose](../../.work/a/hunter-gate/014/Rekrutierungsbefund.md) · [Lauf 016](../../.work/a/hunter-gate/016/Jagd-AUS-Befund.md) · [Rückgabe](../../.work/a/hunter-gate/016/host-return-verification.json)

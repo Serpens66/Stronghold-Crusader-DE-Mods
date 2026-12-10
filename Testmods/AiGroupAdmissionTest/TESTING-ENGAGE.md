@@ -146,3 +146,14 @@ position before the phase transition. Set `siege_soften_up_delay` to
 requires the exact fixed movement origin in phase 4, committed native wall
 objectives and native wall damage. In the final run all six orders committed
 while the state remained 4.
+
+## Multiplayer wall acceptance on 2026-12-10
+
+The paired fixtures used natural recruits and native `SiegeShock` dispatch. Both peers observed the BugfixesAndQoL wall paths and damage on the same defender wall cell.
+
+| Phase | Pair run | Dispatch tick | Wall evidence |
+| --- | --- | ---: | --- |
+| 4 | `paired-90337bfbb922` | 7404 | Both peers observed damage on cell 74523. |
+| 5 | `paired-16c14a8e3b62` | 4404 | Both peers observed 25 damage on cell 73435 at tick 7861. |
+
+For the paired run, wait for the real multiplayer readiness gates before starting the mission. Archive the host and client attack records before restoring the shared layout. [Phase 4](../../.work/a/engage-mp/001/.work/t/engage-save-safety/015/wall-phase4-evidence.json) · [Phase 5](../../.work/a/engage-mp/001/.work/t/engage-save-safety/015/wall-phase5-evidence.json) · [Restore proof](../../.work/a/engage-mp/001/.work/t/engage-save-safety/015/final-verification.json)

@@ -55,6 +55,11 @@ namespace UiAcceptance
             Runner.Require(protectionMode == "" || protectionMode == "protect-lord",
                 "unknown natural hunting protection mode: " + protectionMode);
             bool protectLord = protectionMode == "protect-lord";
+            string recruitmentMode = step.Arg(1, "");
+            bool traceRecruitment = recruitmentMode == "trace-recruitment";
+            bool protectApproach = recruitmentMode == "protect-approach";
+            Runner.Require(recruitmentMode == "" || traceRecruitment || (protectApproach && protectLord),
+                "unknown recruitment mode or missing Lord protection: " + recruitmentMode);
             long session = Interlocked.Read(ref UiAcceptancePlugin.StartedSession);
             using var protection = protectLord ? BeginNaturalLordProtection(session) : null;
             var fixture = new PathfindingHoverSteps.LadderBarrierFixture
@@ -64,20 +69,40 @@ namespace UiAcceptance
                 GateDepthDirection = (1, 0),
                 Start = (218, 364)
             };
-            var test = new HunterGateObservation("disabled", "live", aligned: true, natural: true) { Owner = gateOwner };
+            var test = new HunterGateObservation("disabled", "live", aligned: true, natural: true, requireAtWorkAccess: protectApproach)
+                { Owner = gateOwner };
             int hutId;
             uint hutGlobal;
-            lock (Engine()) (hutId, hutGlobal) = BuildNaturalHut(fixture, player);
+            NaturalHunterRecruitmentTrace recruitmentTrace;
+            lock (Engine())
+            {
+                (hutId, hutGlobal) = BuildNaturalHut(fixture, player);
+                recruitmentTrace = traceRecruitment ? new NaturalHunterRecruitmentTrace(hutId, hutGlobal, session) : null;
+            }
+            using var trace = recruitmentTrace;
 
             int nextRecruitTrace = Volatile.Read(ref UiAcceptancePlugin.Ticks);
-            yield return new Until($"a normally assigned Hunter from hut {hutId}/{hutGlobal} stands idle", () =>
+            using (var approachProtection = protectApproach ? new NaturalHunterApproachProtection(session, hutId, hutGlobal) : null)
             {
-                lock (Engine())
+                yield return new Until($"a normally assigned Hunter from hut {hutId}/{hutGlobal} stands idle", () =>
                 {
-                    if (protectLord) RequireNaturalLord(session);
-                    return FindNaturalHunter(fixture, test, player, hutId, hutGlobal, ref nextRecruitTrace);
-                }
-            });
+                    lock (Engine())
+                    {
+                        if (protectLord) RequireNaturalLord(session);
+                        approachProtection?.RequireReady();
+                        return FindNaturalHunter(fixture, test, player, hutId, hutGlobal, ref nextRecruitTrace, trace, approachProtection);
+                    }
+                });
+            }
+
+            if (protectApproach)
+                AcceptLog.Info($"HUNT_APPROACH_READY worker={test.Hunter}/{test.HunterGlobal} tile={fixture.Approach}");
+
+            if (traceRecruitment)
+            {
+                AcceptLog.Info($"HUNT_RECRUIT_IDLE_ACCEPTED hut={hutId}/{hutGlobal} worker={test.Hunter}/{test.HunterGlobal} tile={fixture.Approach}");
+                yield break;
+            }
 
             using (UnitR3EventHooks.OnUnitMoveHere.Observable.Subscribe(test.ObserveRoute))
             using (UnitR3EventHooks.OnUnitMovement.Observable.Subscribe(test.ObserveMovement))
@@ -179,7 +204,8 @@ namespace UiAcceptance
         }
 
         private static bool FindNaturalHunter(PathfindingHoverSteps.LadderBarrierFixture fixture, HunterGateObservation test,
-            int player, int hutId, uint hutGlobal, ref int nextTrace)
+            int player, int hutId, uint hutGlobal, ref int nextTrace, NaturalHunterRecruitmentTrace trace,
+            NaturalHunterApproachProtection approachProtection)
         {
             RequireNaturalGate(fixture);
             Runner.Require(BuildingAccess.TryGetById(hutId, out GameBuilding* hut, out _) &&
@@ -194,8 +220,13 @@ namespace UiAcceptance
             }
             if (!UnitAccess.TryGetById(workerId, out GameUnit* worker, out _) ||
                 !UnitAccess.IsReallyAlive(worker) || worker->r_UnitChimp != eChimps.CHIMP_TYPE_HUNTER ||
-                worker->r_ControllableForPlayerId != player || worker->r_LinkedProductionBuildingGlobalId != hutGlobal ||
-                !IsChickenFixtureHunterIdle(player))
+                worker->r_ControllableForPlayerId != player || worker->r_LinkedProductionBuildingGlobalId != hutGlobal)
+                return false;
+            if (approachProtection != null && !approachProtection.Arrived(workerId, worker->r_GlobalId))
+                return false;
+            bool originalIdle = approachProtection == null ? IsChickenFixtureHunterIdle(player) : IsHunterStationaryAtWorkAccess(worker);
+            trace?.ObserveIdleProbe(workerId, worker, player, originalIdle);
+            if (!originalIdle)
                 return false;
             test.Hunter = workerId;
             test.HunterGlobal = worker->r_GlobalId;
@@ -368,7 +399,7 @@ namespace UiAcceptance
 
             private readonly string layout, target;
             internal bool Aligned { get; }
-            private readonly bool natural;
+            private readonly bool natural, requireAtWorkAccess;
             internal int Hunter, Owner;
             internal uint HunterGlobal;
             private int preyId, gateX, gateY, gateSize, attempts, paths, gatePaths, nextTraceTick;
@@ -378,12 +409,13 @@ namespace UiAcceptance
             private (int X, int Y) origin, planStart, interior, depthDirection, lastPosition;
             private string observationFailure;
 
-            internal HunterGateObservation(string layout, string target, bool aligned, bool natural = false)
+            internal HunterGateObservation(string layout, string target, bool aligned, bool natural = false, bool requireAtWorkAccess = false)
             {
                 this.layout = layout;
                 this.target = target;
                 Aligned = aligned;
                 this.natural = natural;
+                this.requireAtWorkAccess = requireAtWorkAccess;
             }
 
             internal void Arm(PathfindingHoverSteps.LadderBarrierFixture fixture, bool bypass)
@@ -410,7 +442,8 @@ namespace UiAcceptance
                 lastPosition = origin;
                 if (Aligned)
                 {
-                    Runner.Require(origin == fixture.Approach && IsChickenFixtureHunterIdle(Local()),
+                    bool stationary = requireAtWorkAccess ? IsHunterStationaryAtWorkAccess(hunter) : IsChickenFixtureHunterIdle(Local());
+                    Runner.Require(origin == fixture.Approach && stationary,
                         $"Hunter left the stationary start before the fixture was armed: {fixture.Approach} -> {origin}");
                     if (!natural) RequireOpenCentreLine(pathing);
                 }
