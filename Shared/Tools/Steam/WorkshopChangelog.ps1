@@ -16,6 +16,39 @@ function Get-PackReleaseChangelog {
     return $sections -join "`r`n`r`n"
 }
 
+function Get-PackManualInstallNotes {
+    param($ZipPackage, [string]$PackGuid, [string]$APISharedVersion)
+
+    $archivePlugins = "$($ZipPackage.RootDirectory)/BepInEx/plugins"
+    $archiveHost = "$archivePlugins/$PackGuid"
+    $hostTarget = "BepInEx/plugins/$PackGuid"
+    $nestedDirectory = "$archiveHost/Mods"
+    $nestedChild = $ZipPackage.Files | Where-Object {
+        $_.Path -cmatch ('^' + [regex]::Escape($nestedDirectory) + '/[^/]+/info\.json$')
+    } | Select-Object -First 1
+
+    $lines = @(
+        '### Manual ZIP installation',
+        '',
+        ('1. Close the game and unpack `{0}` into a temporary folder. Install BepInEx and Script Extender in the game folder, then install APIShared {1} separately. Keep its `BepInEx/plugins/APIShared_Serp` folder and `BepInEx/patchers/APIShared.DependencyBootstrap.dll` together.' -f $ZipPackage.File, $APISharedVersion),
+        '2. Back up your mod settings and remove older copies of the Serps Mods folders you are replacing. Keep the loader, Script Extender and unrelated mods.'
+    )
+    if ($nestedChild) {
+        $childFolder = $nestedChild.Path.Split('/')[-2]
+        $lines += @(
+            ('3. In the ZIP, copy the host folder `{0}` to `{1}` in the game folder, leaving its `Mods` subfolder in the unpacked ZIP.' -f $archiveHost, $hostTarget),
+            ('4. Copy each complete mod folder from `{0}/` directly into the game''s `BepInEx/plugins/`. For example, copy `{0}/{1}/` to `BepInEx/plugins/{1}/`. The host and the bundled mods must be siblings. Copy any mod folders already directly under `{2}/` the same way.' -f $nestedDirectory, $childFolder, $archivePlugins)
+        )
+    } else {
+        $lines += ('3. Copy the complete plugin folders from `{0}/` directly into the game''s `BepInEx/plugins/`. The host and the bundled mods must be siblings.' -f $archivePlugins)
+    }
+    $lines += @(
+        '',
+        'Steam Workshop subscribers can update through the Workshop so that APIShared preserves and migrates retained player files.'
+    )
+    return $lines
+}
+
 function Get-PayloadChangelogBody {
     param([string]$PackageFolder, $Mod, [AllowEmptyString()][string]$PreviousVersion)
     $relative = [string]$Mod.RelativePath
