@@ -59,7 +59,7 @@ OBSERVE protokolliert Unit-Global-ID, Gruppen-ID und Gruppen-Global-ID, Einheite
 
 Ein Testmod mit identischem Paket auf beiden PCs kann den vorhandenen öffentlichen Aufruf AiRaidAdmission.TryRegister verwenden. Vor einer neuen Lobby den Host-Schalter EnableAiRaidTunnelers ausschalten. So steuert allein der Testmod die zusätzliche Freigabe. Auf beiden PCs dieselbe Regel unter der eigenen Testmod-GUID auf dem Unity-Thread registrieren. Die reine Aktivierungsfunktion liest nur ein prozesslokales, vor Lobbybeginn aus dem Host-/Client-Szenario gesetztes Flag. Host wahr, Client falsch. Beide Peers protokollieren Registrierung und Flag, ohne persönliche Einstellungen zu verändern oder den BugfixesAndQoL-Beitrag abzumelden. APIShared meldet auf beiden Peers denselben optionalen Schlüssel. Die asymmetrische Bereitschaft muss die Partie starten lassen und die gemeinsame Raid-Zuweisung ausgeschaltet lassen. Als Kontrolle denselben Aufbau mit wahr auf beiden Peers verwenden. Der Beobachter wertet in beiden Fällen erst nach tatsächlich nachgewiesener KI-Rekrutierung. Raid.Contribution implementiert diesen Ablauf im Testmod. RAID_CONTRIBUTION protokolliert die lokale Eingabe. In PeerControl liefern beide true. In PeerMissing bleibt nur der Host auf true. Die beiden Läufe werden getrennt gestartet.
 
-Der vorhandene #211-Nachweis ohne Gilde und mit Fixes belegt die kontrollierte Fortsetzung auf dem finalen Hook-Code. Die bisherigen MP-Save-Loads stammen vom Zwei-Hook-Build. Diese Ergebnisse bei der Auswertung separat aufführen.
+Der vorhandene #211-Nachweis ohne Gilde und mit Fixes belegt die kontrollierte Fortsetzung auf dem finalen Hook-Code. Die vor dem Standalone-Nachtest vom 10. Dezember durchgeführten MP-Save/Load-Läufe stammen vom Zwei-Hook-Build.
 
 ## Multiplayer-Belege vom 9. Dezember 2026
 
@@ -146,3 +146,23 @@ Die drei bestandenen Läufe hatten jeweils zwei menschliche Peers. Sie verwendet
 | 011 | CB5C62339AE209FB44E6A7683D3E86BDB992283BC74DFC158DDCEFA7C0C6DD6A |
 
 Nach Lauf 011 schloss der Runner die gemeinsame Layout-Session. Die unabhängige SHA-256-Prüfung in .work/a/paired/011/raid-series-restore-proof.json bestätigte die Originale auf beiden Rechnern. Sie umfasst je 1275 Plugin-Dateien und 15 Patcher, die Configs und Profileinstellungen sowie 109 Host- und 16 Client-Saves einschließlich aller drei Autosaves. Beide Prozesse waren beendet und die Rollback-Verzeichnisse entfernt.
+
+## Standalone-Nachtest vom 10. Dezember 2026
+
+BugfixesAndQoL 1.0.258, APIShared 0.87.4 (`00870398`) und Script Extender 2.15.2.
+Beide Peers bestätigten bei beiden Läufen das Fehlen des externen Fixes.
+
+| Lauf | Status und Beobachtung auf beiden PCs |
+| --- | --- |
+| [197](../../.work/a/paired/197/result.json) (`paired-76c6b879e307`) | **Ausweichrekrutierung bestanden.** Ohne Gilde verknüpfte die KI den Söldnerposten 31/1011. Bei Tick 4900 trat der natürlich rekrutierte arabische Schwertkämpfer 1037 in Gruppe 4497/1113 auf Raid-Slot 184 ein. Alle 319 gemeinsamen Simulationsstichproben stimmten überein. Darin erschien kein Tunnelgräber. |
+| [198](../../.work/a/paired/198/result.json) (`paired-e18a762d1860`) | **Save/Load bestanden.** Beide Peers luden bei Tick 5064. Die Tunnelgräber 1036 und 1047 standen vor dem Speichern bei Tick 5050 und nach dem Laden bei Tick 5075 in derselben Gruppe 4489/1135 auf Raid-Slot 184. Alle 338 gemeinsamen Simulationsstichproben stimmten überein. |
+
+Ein zusätzlicher natürlicher Raid-Rekrut nach dem Laden bleibt offen. Im Nachlauf wurde die KI im Modus Siege beobachtet. Der Save/Load-Nachweis gilt für den in Lauf 198 neu erzeugten Spielstand.
+
+| Datei | SHA-256 |
+| --- | --- |
+| `197/result.json` | `047A4B0C5F607BC66763C1627C76B31042EADEFC80336A1B7A3AD08AF12C1872` |
+| `198/result.json` | `C661CCCB179555D4C1025645524B3B96D38DB43531A74583434F28205C537324` |
+| Abschließende Rücksicherung | `126C9498F5F8FC8672203C0942FBAC93E13BD9A89DE5244DAF9F55269C03CD37` |
+
+Nach beiden Läufen wurden die ursprünglichen Einstellungen, BepInEx-Konfigurationen, Plugins und Patcher sowie 109 Host- und 16 Client-Spielstände einschließlich aller drei Autosaves per Hash bestätigt. Beide Spielprozesse waren beendet und die Rollback-Sitzungen geschlossen. [Erste Rücksicherung](../../.work/a/raid-followup-live/002/restore-proof.json) · [Abschließende Rücksicherung](../../.work/a/raid-followup-live/003/restore-proof.json) · [Beobachtungen und Hashliste](../../.work/a/raid-followup-live/003/ABNAHME.md)
