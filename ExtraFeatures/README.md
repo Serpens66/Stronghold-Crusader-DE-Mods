@@ -9,6 +9,8 @@ An optional host setting removes both the fear-factor damage bonus and penalty f
 ### Build moats on elevated terrain
 Separate host checkboxes allow AI and/or human players to create moats and drawbridges on elevated terrain. AI placement is enabled by default, while human placement is disabled. If either checkbox is enabled, direct placement in the map editor and filling, cancelling, or removing any moat remain available to everyone.
 
+The host option **Keep elevated moats synchronized in multiplayer** keeps completed elevated moats consistent even when players rotate their cameras independently.
+
 ### Let monks run
 Disabled by default: Fighting Monks and Temple Guards can use the normal troop running behavior and animation instead of always being restricted to walking.
 
@@ -97,6 +99,8 @@ The setting is included in host synchronization, presets and saved settings, and
 is locked during a match. The displayed effective bonus includes contributions
 from other mods using APIShared's shared production service. Leaving this setting
 at 50% or disabling ExtraFeatures leaves those other contributions in control.
+
+If a production bonus error stops the game, the recovery dialog stays visible and tells you which logs to send for a local or multiplayer game.
 
 ### Customize victory loot
 The host can configure gold and goods percentages and an absolute gold limit independently for human and AI winners. The settings apply when the winner defeats an enemy Lord and can be changed between matches.

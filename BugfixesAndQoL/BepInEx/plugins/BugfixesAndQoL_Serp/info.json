@@ -80,6 +80,7 @@
     {
       "Version": "1.0.248",
       "Changes": [
+        "Extend Area construction to siege tents and tunnels. Drag to preview multiple sites and release to build as many as your resources and selected engineers or tunnelers allow.",
         "Placeable siege tent previews use the player's colour. Area construction plays one placement sound per drag and one engineer acknowledgement for siege tents."
       ]
     },
@@ -92,7 +93,12 @@
     {
       "Version": "1.0.246",
       "Changes": [
-        "Extend Area construction to siege tents and tunnels. Drag to preview multiple sites and release to build as many as your resources and selected engineers or tunnelers allow."
+        "Fix multiplayer packet mix-ups affecting surrender, AutoSend, loading from an ongoing match, area demolition, quarry placement, and pitch or moat lines.",
+        "Keep wall and moat demolition synchronized when an area removal overlaps a pending single removal.",
+        "Restore terrain sides under ruins after loading, and exit Attack Here after an accepted building or wall attack or Stop.",
+        "Fix the misplaced stockpile in the built-in Snake2 castle.",
+        "Keep building entrances, worker assignments, and ox respawns consistent in multiplayer with the corresponding Fixes 1.31.1 options enabled. Correct the direction used to find AI siege tent sites with that version of Fixes.",
+        "With the multiplayer autosave fix enabled, wait for play to resume before requesting an autosave and avoid duplicate requests while one is already queued."
       ]
     },
     {
