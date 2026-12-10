@@ -2,12 +2,14 @@
 
 ## Paket und Paarlauf
 
+Die kompakten Nachweise der elf historischen Paarläufe stehen im [Archivmanifest](../../.work/a/raid-mp/001/manifest.json).
+
 Die Produktion bleibt auf BugfixesAndQoL 1.0.257, Commit a0b35617d, und APIShared 0.87.4 mit #211, Commit 3d5772acc. Auf beiden Rechnern dieselben Paket-Hashes gemäß candidate.json sowie Script Extender 2.15.2 prüfen. Im Hauptlauf Fixes 1.31.1 mit aktiviertem Pferdekauf laden. Das separate Raid-Layout enthält dieselben Produktionsdateien und den für diesen Test gebauten UiAcceptance-Beobachter.
 
-Im freigegebenen Testslot den bestehenden Run-Paired.ps1 mit -Manual aufrufen. Beispiel mit den bereits vorbereiteten lokalen Verzeichnissen:
+Im freigegebenen Testslot den bestehenden Run-Paired.ps1 mit -Manual aufrufen. Beispiel aus dem Workspace-Root. Das zum Paket passende Testlayout vor der Wiederholung erneut bauen:
 
     $candidate = 'D:/CDesktopLink/Unterlagen/Mods/Stronghold Crusader DE/Meine Mods/.work/a/fix-mp/001'
-    $test = 'C:/Users/Serpens66/.codex/worktrees/raid-mp-evidence/Mods/Testmods/UiAcceptance'
+    $test = (Resolve-Path -LiteralPath 'Testmods/UiAcceptance').Path
     & "$test/tools/Run-Paired.ps1" -Manual -PluginLayout "$test/obj/RaidEvidenceLayout" -ApiPluginPackage "$candidate/api/BepInEx/plugins/APIShared_Serp" -ApiPatcherPackage "$candidate/api/BepInEx/patchers/APIShared.DependencyBootstrap.dll" -HostScenario "$test/scenarios/MP-raid-observe-host.json" -ClientScenario "$test/scenarios/MP-raid-observe-client.json"
 
 Vor dem Öffnen der Lobby auf beiden Rechnern OBSERVE_ARMED abwarten. Zu Beginn OBSERVE_MISSION mit echtem MP und zwei menschlichen Teilnehmern sowie den Aktivierungslog des Hooks recruitment 0x40BF3..0x40C02 sichern. Der Runner vergleicht die passiven Stichproben je Mission und Tick. Der manuelle Lauf behält das Plugin-Layout. Nach der Serie beide Spiele beenden, denselben Runner separat mit -RestoreLayout ausführen und die Rücksicherung prüfen. Für den Standalone-Fall nach Rücksicherung das vorbereitete RaidEvidenceStandalone als PluginLayout wählen und auf beiden Seiten das Fehlen von Fixes im Startlog bestätigen.
@@ -24,10 +26,10 @@ Im Testslot die zwei vorbereiteten Ordner aus obj/RaidLordBundle/CustomLords unt
 
 Der Raid-Paarlauf verwendet den vorhandenen Fernstart-Wächter, den privaten Vanilla-Lobbypfad und die reguläre Noesis-Teamwahl. Der Host wählt die feste Karte, setzt beide Menschen ins selbe Team, setzt die Startplätze, aktiviert die vorgebaute Burg und wartet auf dieselben Weltvoraussetzungen auf beiden PCs. Erst danach sendet der Host einen normalen synchronisierten Holzfällerhütten-Bauauftrag auf eine freie Fläche Richtung KI. Die KI rekrutiert selbst. Der Runner sichert und entfernt nur die Test-Lord-Kopie, die er für diesen Lauf im Hostprofil anlegt. Persönliche Modsettings des Clients bleiben unverändert.
 
-Im exklusiven Slot aus diesem Worktree aufrufen. Vor einem echten Lauf im selben Aufruf zusätzlich -DryRun verwenden und die Ausgabe prüfen.
+Im exklusiven Slot aus dem Workspace-Root aufrufen. Vor einem echten Lauf im selben Aufruf zusätzlich -DryRun verwenden und die Ausgabe prüfen.
 
     $candidate = 'D:/CDesktopLink/Unterlagen/Mods/Stronghold Crusader DE/Meine Mods/.work/a/fix-mp/001'
-    $test = 'C:/Users/Serpens66/.codex/worktrees/raid-mp-evidence/Mods/Testmods/UiAcceptance'
+    $test = (Resolve-Path -LiteralPath 'Testmods/UiAcceptance').Path
     $pair = & "$test/tools/New-RaidPairedScenarios.ps1" -Case Guild
     & "$test/tools/Run-Paired.ps1" -PluginLayout "$test/obj/RaidAutoLayout" -ApiPluginPackage "$candidate/api/BepInEx/plugins/APIShared_Serp" -ApiPatcherPackage "$candidate/api/BepInEx/patchers/APIShared.DependencyBootstrap.dll" -HostScenario $pair.HostScenario -ClientScenario $pair.ClientScenario -RaidLordFixture $pair.RaidLordFixture
 
