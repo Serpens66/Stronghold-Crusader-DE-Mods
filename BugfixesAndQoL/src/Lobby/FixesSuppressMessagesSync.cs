@@ -25,6 +25,9 @@ namespace BugfixesAndQoL
         private static readonly APIShared.Patching.SafeIlHook[] Hooks = new APIShared.Patching.SafeIlHook[3];
         private static PropertyInfo localProperty;
         private static bool attempted;
+        private static int enabled = 1;
+
+        internal static void SetEnabled(bool value) => Volatile.Write(ref enabled, value ? 1 : 0);
 
         internal static void Initialize(ManualLogSource log, Assembly fixesAssembly)
         {
@@ -159,7 +162,8 @@ namespace BugfixesAndQoL
         private static bool IsLocal(PropertyInfo property)
         {
             var active = Volatile.Read(ref localProperty);
-            return active != null && property?.DeclaringType == active.DeclaringType && property.Name == active.Name;
+            return Volatile.Read(ref enabled) != 0 && active != null &&
+                property?.DeclaringType == active.DeclaringType && property.Name == active.Name;
         }
     }
 }

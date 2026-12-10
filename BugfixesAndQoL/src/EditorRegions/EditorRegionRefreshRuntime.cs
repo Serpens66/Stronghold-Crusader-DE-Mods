@@ -80,7 +80,7 @@ namespace BugfixesAndQoL.EditorRegions
         {
             lock (engineGate)
             {
-                state.Start(notification.Context.SessionId, notification.Context.IsEditor, settings.EnableMod && !failed);
+                state.Start(notification.Context.SessionId, notification.Context.IsEditor, IsEnabled);
                 executionReported = false;
             }
         }
@@ -88,10 +88,13 @@ namespace BugfixesAndQoL.EditorRegions
         private void Ended(MissionLifecycleNotification notification)
         { lock (engineGate) state.End(notification.Context.SessionId); }
 
+        private bool IsEnabled => settings.EnableMod && settings.EnableEditorRegionRefresh && !failed;
+
         private void SettingChanged(string name)
         {
-            if (name == nameof(BugfixesAndQoLViewModel.EnableMod))
-                lock (engineGate) state.SetEnabled(settings.EnableMod && !failed);
+            if (name == nameof(BugfixesAndQoLViewModel.EnableMod) ||
+                name == nameof(BugfixesAndQoLViewModel.EnableEditorRegionRefresh))
+                lock (engineGate) state.SetEnabled(IsEnabled);
         }
 
         private void Edited(EventHookBase args)

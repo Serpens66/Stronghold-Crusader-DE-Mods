@@ -72,14 +72,16 @@ A missing parent therefore still protects its surviving decoration or reserved p
 A newly linked/unapproved child cannot be authorized by another component's presence.
 No final whole-selection identity gate cancels otherwise admissible targets.
 
-Internal protocol6 keeps the31-byte target record and unchanged packet envelope:
+Protocol 8 keeps the 31-byte target record:
 byte0 packs Kind in bits0..2 and Group in bits3..6 (bit7 reserved/zero); byte1 is
 the packet-local dependency component ID, bounded by target count. Remaining fields
 are unchanged. Dependency membership is copied, serialized and included in target
 digests. The capability fingerprint includes frozen-components-v1 and the current
 storage/readiness/dispatch contracts; older protocol peers are rejected. Canonical
-packet order,32-target cap and full wire limit remain.
-No new APIShared interfaces or native commands are introduced.
+packet order, 32-target cap and full wire limit remain. The stable APIShared Chore
+route includes the protocol version. Its simulation body stores token, nonce and
+digest as fixed-size binary values to keep entire linked batches within the wire
+limit. Native commands are unchanged.
 
 Readiness proof attempts use a separate positive monotonic counter in the existing
 ReadyProof.Operation field; ProofAck.Operation echoes it. Reset this counter only
@@ -417,6 +419,24 @@ an entire root and all of its indirect children without accidentally retaining
 an orphan. Completed flat results are the union of these approved closures.
 Native permission calls remain budgeted and authoritative MakeBatches/Apply
 identity, owner, permission and reentrant pre-mutation checks remain fresh.
+
+### Pending single removal during synchronized execution
+
+On the supported native image, the wall input branch at `0x90C60..0x90C75`
+sets bit `0x0400` in the tile manager's MiscDisplay grid (`+0xF05F40`)
+locally before enqueueing Chore 41. The dug-moat input branch uses the same
+pending bit. The wall permission branch at `0x79F75..0x79F98` and the
+dug-moat branch of `0x79B90` can reject a target with that bit set. In a
+two-PC capture, that rejection split an earlier synchronized wall demolition
+on identical command inputs.
+
+For authenticated multiplayer application, including pre-mutation rechecks,
+`QueryRequested` temporarily masks the pending bit on the exact wall or
+dug-moat target under the existing engine monitor. It restores the bit in
+`finally` while keeping the other bits. Vanilla preview and local permission
+still see pending inputs. The native execution helpers still clear the bit
+at their normal points. The packed tile address uses the already validated
+typed target and the existing hash-bound grid, with no new native entry or patch.
 
 ### Single-click cursor freshness
 

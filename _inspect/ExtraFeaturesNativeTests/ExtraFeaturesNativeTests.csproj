@@ -31,6 +31,8 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Program.cs" />
+    <Compile Include="MoatLandRotationTests.cs" />
+    <Compile Include="..\..\ExtraFeatures\src\MoatLandRotationNative.cs" />
     <Compile Include="../../ExtraFeatures/src/BuildingRepairHudVisibilityPolicy.cs" />
     <Compile Include="../../ExtraFeatures/tests/BuildingRepairHudVisibilityTests.cs" />
     <Compile Include="NoKillRewardContractTests.cs" />

@@ -975,7 +975,8 @@ namespace ExtendedData
                     saved = CaptureLegacySave(lobby, header);
                 if (savedManifest == null)
                     savedManifest = CaptureSavedPackageManifest(saved);
-                if (!savedManifest.Slots.Any(slot => slot.NeedsSnapshot || slot.NeedsLocalFiles) && !saved.FixesInstalled)
+                bool keepPresentation = !reconstructed && CanKeepSavedPresentation(header.filePath, saved);
+                if (LordSaveAuthorProof.NeedsNoSync(saved, savedManifest, keepPresentation))
                     return PrepareEmptyLordSave(lobby, header, originalHash);
                 if (!IsHostLobby(lobby))
                 {
@@ -1000,7 +1001,8 @@ namespace ExtendedData
                 if (currentSlots.Any(slot => !currentManifestSlots.Any(item => item.PlayerId == slot.PlayerId && item.LordType == slot.LordType)))
                     throw new InvalidDataException("Saved Lord type identities disagree with the package manifest.");
                 BeginSaveCandidate(header, saved, savedManifest, currentManifest,
-                    savedManifest.UseLocalValues ? null : LordDataSnapshot.Create(CurrentSessionId(lobby), saved.FixesInstalled, currentSlots), originalHash);
+                    savedManifest.UseLocalValues ? null : LordDataSnapshot.Create(CurrentSessionId(lobby), saved.FixesInstalled, currentSlots),
+                    originalHash, keepPresentation);
                 PublishPackageManifest(currentManifest, "multiplayer-save");
                 if (!savedManifest.UseLocalValues)
                     Publish(LordDataSnapshot.Create(CurrentSessionId(lobby), saved.FixesInstalled, currentSlots),

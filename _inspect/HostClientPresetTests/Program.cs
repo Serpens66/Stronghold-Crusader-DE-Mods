@@ -175,6 +175,7 @@ internal static class Program
             if (args != null && args.Length == 1 && args[0] == "ai-sell-threshold") { AiSellThresholdPresetTests.Run(); return 0; }
             if (args != null && args.Length == 1 && args[0] == "lord-teleport") { LordReturnTeleportPresetTests.Run(); return 0; }
             if (args != null && args.Length == 1 && args[0] == "pitch-stairs") { PitchStairsPresetTests.Run(); return 0; }
+            if (args != null && args.Length == 1 && args[0] == "crenel-owners") { CrenelOwnerPresetTests.Run(); return 0; }
             if (args != null && args.Length == 1 && args[0] == "settings-opacity")
             {
                 TestSettingsOpacity();
@@ -257,6 +258,7 @@ internal static class Program
 
             PeaceTimeProximityPresetTests.Run();
             PitchStairsPresetTests.Run();
+            CrenelOwnerPresetTests.Run();
             FearFactorPresetTests.Run();
             AssassinCapturedGatePresetTests.Run();
             EnemyGateRoutingPresetTests.Run();
@@ -2138,10 +2140,6 @@ internal static class Program
         Check(!SurrenderPolicy.CanAcceptRequest(true, true, false, true, true, validLord),
             "non-host accepted a surrender request");
 
-        Check(SurrenderPolicy.IsChoreDelivery(false),
-            "surrender execution rejected Chore delivery without a Steam sender");
-        Check(!SurrenderPolicy.IsChoreDelivery(true),
-            "surrender execution accepted direct non-Chore delivery with a Steam sender");
         Check(SurrenderPolicy.CanExecute(2, validLord, testLordUnitId),
             "valid surrender execution was rejected");
         Check(!SurrenderPolicy.CanExecute(3, validLord, testLordUnitId),
@@ -3596,8 +3594,7 @@ internal static class Program
             "MultiplayerGameSpeedRuntime.cs",
             "QuarryPileRelocationRuntime.cs",
             "SiegeAmmoRestockFeature.cs",
-            "SingleBuildingPauseHook.cs",
-            "SurrenderFeature.cs"
+            "SingleBuildingPauseHook.cs"
         };
         foreach (string fileName in senderFiles)
         {
@@ -3607,6 +3604,12 @@ internal static class Program
             Check(!source.Contains("ChoreNetworkTransport") && !source.Contains("SendRawBlob"),
                 fileName + " retains the removed raw Chore transport");
         }
+        string surrender = File.ReadAllText(Path.Combine(workspaceRoot, "BugfixesAndQoL", "src", "Multiplayer", "SurrenderFeature.cs"));
+        Check(surrender.Contains(".RegisterStableChore<SurrenderExecutionPacket>(") &&
+              surrender.Contains("executionChannel.Send(packet)") &&
+              !surrender.Contains("GetPacketEventFor<SurrenderExecutionPacket>") &&
+              !surrender.Contains("SendRawBlob"),
+            "Surrender execution does not use the stable, Chore-only sender contract");
         string climbSender = File.ReadAllText(Path.Combine(workspaceRoot, "Pathfinding", "src", "Assassins", "AssassinClimbRuntime.cs"));
         // API boundary guard only; Pathfinding's actual send/receive behavior is covered by its runtime fixtures.
         Check(climbSender.Contains(".RegisterAuthenticatedChore<AssassinClimbStatePacket>("),

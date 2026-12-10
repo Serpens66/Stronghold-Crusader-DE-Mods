@@ -88,6 +88,32 @@ internal static class LordSaveAuthorProofTests
         Require(!LordSaveAuthorProof.NeedsNoSync(null, null),
             "A save without any Lord record bypassed the legacy identity check.");
 
+        foreach (var presentation in new[] {
+            new LordPresentationData { DisplayName = "Wolf", MetadataJson = "{}" },
+            new LordPresentationData { DisplayName = "Wolf", MediaId = new string('A', 64),
+                MediaHashes = new Dictionary<string, string> { ["face.png"] = new string('B', 64) } },
+            new LordPresentationData { DisplayName = "The Grey Wolf" },
+        })
+        {
+            var presented = PlainSlot();
+            presented.Presentation = presentation;
+            var presentationAuthor = Author(presented);
+            var presentationManifest = Manifest(PlainPackage());
+            Require(LordSaveAuthorProof.HasSavedPresentation(presentationAuthor),
+                "Saved presentation was classified as a fallback name.");
+            Require(!LordSaveAuthorProof.NeedsNoSync(presentationAuthor, presentationManifest, keepPresentation: true) &&
+                !LordSaveAuthorProof.AcceptsEmptyPublication(presentationAuthor, presentationManifest,
+                    emptyManifest, emptySnapshot, false, keepPresentation: true),
+                "The empty publication discarded presentation-only Lord data from a readable Coop save.");
+            Require(LordSaveAuthorProof.AcceptsEmptyPublication(presentationAuthor, presentationManifest,
+                emptyManifest, emptySnapshot, false, keepPresentation: false),
+                "An older save without restart identities lost its legacy empty-publication path.");
+        }
+        var fallbackOnly = PlainSlot();
+        fallbackOnly.Presentation = new LordPresentationData { DisplayName = "Wolf" };
+        Require(!LordSaveAuthorProof.HasSavedPresentation(Author(fallbackOnly)),
+            "An ordinary name needlessly requires the full Lord presentation snapshot.");
+
         var sidecar = PlainSlot(); sidecar.ModLordJson = "{}";
         var needsFiles = PlainPackage(); needsFiles.NeedsLocalFiles = true;
         var needsSnapshot = PlainPackage(); needsSnapshot.NeedsSnapshot = true;

@@ -55,7 +55,7 @@ namespace ExtraFeatures
             if (!LobbyLaunchGuards.TryRegister(ExtraFeaturesPlugin.PluginGuid, "production-money", context => {
                 string issue = MoneyLaunchIssue();
                 if (issue.Length != 0 && !context.RequiresPeerAgreement)
-                    showLocalDialog(SerpLocalization.Get("ExtraFeatures.ProductionBonus.DetailsTitle"), issue);
+                    showLocalDialog(SerpLocalization.Get("ExtraFeatures.ProductionBonus.DetailsTitle"), issue, () => { });
                 return issue;
             }, out diagnostic))
                 Shared.DebugLogHelper.LogErrorLimited(log, "ExtraFeatures.ProductionMoney.LaunchGuard", diagnostic);

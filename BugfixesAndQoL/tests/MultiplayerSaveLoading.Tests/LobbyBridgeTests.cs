@@ -9,7 +9,7 @@ using MonoMod.Utils;
 using BugfixesAndQoL.Multiplayer.SaveLoading;
 using Steamworks;
 
-// Executes the production framing and lobby-membership decisions without starting
+// Executes the production lobby-membership decisions without starting
 // Unity/Steam. Metadata validation uses the actual selected game/Extender assemblies.
 internal static class LobbyBridgeTests
 {
@@ -28,12 +28,19 @@ internal static class LobbyBridgeTests
         LobbyBridge.Validate();
         Check(LobbyBridge.CreationResultMethod != null && !LobbyBridge.CreationResultMethod.IsStatic,
             "Native lobby completion observer contract is unavailable.");
-        Framing();
+        RejectUnparkedDrain();
         Membership();
         ReadyBeforeUiLoaded();
         GenericHostMode();
         AllSaveChecks();
         Console.WriteLine("LobbyBridge: " + checks + " checks passed.");
+    }
+
+    private static void RejectUnparkedDrain()
+    {
+        try { LobbyBridge.DrainControl(null); }
+        catch (InvalidOperationException) { Check(true, "Unparked network drain rejected."); return; }
+        Check(false, "Stable transport drain was entered without a parked worker.");
     }
 
     private static List<FileHeader> saveHeaders;
@@ -220,42 +227,6 @@ internal static class LobbyBridgeTests
                     name + " accessed or reported unloaded UI.");
             }
         }
-    }
-
-    private static byte[] Frame(short id, byte[] body)
-    {
-        var bytes = new byte[6 + body.Length];
-        Buffer.BlockCopy(BitConverter.GetBytes(id), 0, bytes, 0, 2);
-        Buffer.BlockCopy(BitConverter.GetBytes(body.Length), 0, bytes, 2, 4);
-        Buffer.BlockCopy(body, 0, bytes, 6, body.Length);
-        return bytes;
-    }
-
-    private static void Framing()
-    {
-        const short id = 137;
-        var frame = Frame(id, new byte[] { 5, 7, 9 });
-        var body = LobbyBridge.ExtractControl(frame, id);
-        Check(body != null && body.SequenceEqual(new byte[] { 5, 7, 9 }), "Valid control body was altered.");
-        frame[6] = 88;
-        Check(body[0] == 5, "Extracted payload aliases the Steam message buffer.");
-        Check(LobbyBridge.ExtractControl(null, id) == null, "Null input accepted.");
-        for (int length = 0; length < 7; length++)
-            Check(LobbyBridge.ExtractControl(new byte[length], id) == null, "Truncated envelope accepted.");
-        Check(LobbyBridge.ExtractControl(Frame(id, new byte[0]), id) == null, "Empty payload accepted.");
-        Check(LobbyBridge.ExtractControl(Frame(id, new byte[1]), 0) == null, "Invalid packet registration accepted.");
-        Check(LobbyBridge.ExtractControl(Frame(id, new byte[1]), -1) == null, "Negative packet registration accepted.");
-        Check(LobbyBridge.ExtractControl(Frame((short)(id + 1), new byte[1]), id) == null, "Unrelated API packet forwarded.");
-        foreach (int claimed in new[] { int.MinValue, -1, 0, 2, 4, int.MaxValue })
-        {
-            var mismatch = Frame(id, new byte[3]);
-            Buffer.BlockCopy(BitConverter.GetBytes(claimed), 0, mismatch, 2, 4);
-            Check(LobbyBridge.ExtractControl(mismatch, id) == null, "Inexact payload boundary accepted: " + claimed);
-        }
-        Check(LobbyBridge.ExtractControl(Frame(id, new byte[1018]), id)?.Length == 1018,
-            "Maximum permitted control envelope rejected.");
-        Check(LobbyBridge.ExtractControl(Frame(id, new byte[1019]), id) == null,
-            "Oversized packet accepted.");
     }
 
     private static Platform_Multiplayer.MPLobbyMember Member(ulong id)

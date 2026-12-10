@@ -31,7 +31,7 @@ namespace BugfixesAndQoL.AutoSend
         private AutoSendPlanner planner;
         private RepairedRules preparedRepair, repairedRules;
         private bool resyncRulesReady;
-        private AuthenticatedChoreChannel<AutoSendPacket> channel;
+        private StableAuthenticatedChoreChannel<AutoSendPacket> channel;
         private IMissionLifecycleCapability missions;
         private IUiFrameWorkRegistration presentation;
         private AutoSendView view;
@@ -69,7 +69,7 @@ namespace BugfixesAndQoL.AutoSend
 
         internal void Register()
         {
-            channel = api.Network.RegisterAuthenticatedChore<AutoSendPacket>("auto-send/edit-rule", Receive,
+            channel = api.Network.RegisterStableAuthenticatedChore<AutoSendPacket>("auto-send/edit-rule", 4, Receive,
                 new AuthenticatedChoreChannelOptions<AutoSendPacket> { ValidatePayload = ValidPacket,
                     Diagnostic = e => Report(e.Reason) });
             if (!api.Ui.TryRegisterBeforeRender("auto-send/presentation", Present, out presentation, out string reason))

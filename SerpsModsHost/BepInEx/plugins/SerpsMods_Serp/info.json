@@ -3,24 +3,35 @@
     "Author":  "Serpens66",
     "Name":  "Serps Mods - Fully Customizable Collection",
     "Description":  "APIShared must be subscribed separately in the Steam Workshop! / APIShared muss separat im Steam Workshop abonniert werden!\n\nMultiplayer: all players need the same versions of this modpack and APIShared. / Mehrspieler: Alle Spieler brauchen dieselbe Version dieses Modpacks und von APIShared.\n\nAll included mods can be freely configured in the in-game Mod Settings.\n\nIncluded mods:\n- Bugfixes and QoL\n- Pathfinding\n- Building Costs\n- Building Limit\n- Extra Features\n- Random Events\n- CastlePlanner\n- Start Conditions\n- Unit Costs\n- Unit Limit\n- Extended Data\n- Spectator\n- Improved Hunters",
-    "Version":  "1.0.42",
+    "Version":  "1.0.43",
     "Website":  "https://github.com/Serpens66/Stronghold-Crusader-DE-Mods",
     "MinimumScriptExtenderVersion":  "2.3.0",
     "MaximumScriptExtenderVersion":  "",
     "Dependencies":  [
                          {
                              "GUID":  "APIShared_Serp",
-                             "MinimumVersion":  "0.84.0"
+                             "MinimumVersion":  "0.84.1"
                          }
                      ],
     "Manifest":  1,
     "NetworkMode":  1,
     "SerpChangelog":  [
                           {
+                              "Version":  "1.0.43",
+                              "Changes":  [
+                                              "Fix multiplayer packet errors affecting surrender, AutoSend, loading from an ongoing match, area demolition, quarry placement, and pitch or moat lines. Requires APIShared 0.84.1 on every peer.",
+                                              "Keep overlapping demolitions and completed elevated moats synchronized. With the autosave fix enabled, defer multiplayer autosaves until play resumes and skip duplicate requests.",
+                                              "Preserve Custom Lord names and portraits when loading and resaving a Coop Trail game. Correct queued Lord subtitles and troop group selection in the HUD.",
+                                              "Restore missing moat banks under rubble, reset Attack Here after an accepted building or wall attack or Stop, and correct the built-in Snake2 stockpile placement.",
+                                              "With the corresponding Fixes 1.31.1 options enabled, correct building entrances, worker assignments, ox respawns, and AI siege tent site selection.",
+                                              "Keep recovery instructions visible when a production bonus error stops the game."
+                              ]
+                          },
+                          {
                               "Version":  "1.0.42",
                               "Changes":  [
                                               "Pathfinding reduces cursor work and lets reachable units in mixed groups move across friendly moats without replacing the orders of units that cannot follow.",
-                                              "Update compatibility with Script Extender 2.15. Install the collection's mods so the Script Extender can find them as dependencies for other mods. The collection keeps its single Workshop subscription and in-game icon.",
+                                              "Update compatibility with Script Extender 2.15. Install the collection\u0027s mods so the Script Extender can find them as dependencies for other mods. The collection keeps its single Workshop subscription and in-game icon.",
                                               "Requires APIShared 0.84.0 or newer to move the packaged mods and preserve player files during the Workshop update."
                                           ]
                           },

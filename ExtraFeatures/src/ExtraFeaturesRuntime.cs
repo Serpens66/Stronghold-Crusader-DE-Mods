@@ -4,6 +4,7 @@ using BepInEx.Logging;
 using RedBird.Core.Memory;
 using R3;
 using SHCDESE.API;
+using SHCDESE.API.Components.ModManager;
 using SHCDESE.API.LowLevel;
 using SHCDESE.EventAPI;
 using SHCDESE.EventAPI.Buildings;
@@ -237,6 +238,8 @@ namespace ExtraFeatures
                     "Building repair HUD hidden: native damage eligibility table could not be validated.");
             nativeLibraryAvailable = true;
             elevatedMoatRuntime.InitializeNative(context, fixedLayoutHashValidated);
+            TryRunFeature("multiplayer moat synchronization",
+                () => InitializeMoatLandRotation(context, fixedLayoutHashValidated));
             TryRunFeature("No Kill Reward native hooks", () => noKillRewardHook.Install(context));
             TryRunFeature("mature tree harvesting hooks", () =>
                 matureTreeHarvestRuntime = MatureTreeHarvestRuntime.Install(context, fixedLayoutHashValidated, log));
@@ -354,6 +357,27 @@ namespace ExtraFeatures
             TryRunFeature("health cleanup", healthModifierRuntime.ResetMapState);
             ClearPendingStorageRefund();
             hooksSubscribed = false;
+        }
+
+        private void InitializeMoatLandRotation(CrusaderLibraryLoadContext context, bool referenceHashMatches)
+        {
+            // The Extender registers asset manifests before LibraryLoaded, even when the
+            // older BugfixesAndQoL plugin has yet to run its Awake.
+            foreach (var asset in GameAssetModManager.Instance.GetRegisteredAssetDirectories())
+            {
+                if (asset.Key.GUID == "BugfixesAndQoL_Serp" &&
+                    Version.TryParse(asset.Key.Version, out Version version) &&
+                    version >= new Version(1, 0, 235) && version < new Version(1, 0, 246))
+                    return;
+            }
+
+            // Use this mod's own identity so a legacy DLL without its asset manifest
+            // cannot throw on duplicate registration. The native site is still exclusive.
+            APIShared.Multiplayer.SimulationAgreement.Register(ExtraFeaturesPlugin.PluginGuid, "moat-land-rotation",
+                required: true,
+                isReady: () => settings.SynchronizeElevatedMoatsInMultiplayer && MoatLandRotationPatch.IsReady,
+                apply: MoatLandRotationPatch.SetEnabled);
+            MoatLandRotationPatch.Install(context, referenceHashMatches, log);
         }
 
         private void TryRunFeature(string featureName, Action action)

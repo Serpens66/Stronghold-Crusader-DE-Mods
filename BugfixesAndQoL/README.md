@@ -167,6 +167,18 @@ Gatehouses measure the distance to enemies from their center instead of from one
 ### Voice for nervous Custom Lord messages
 In Vanilla, the two nervous messages of Custom Lords without their own voice files ("before a siege" and "when weak") show their video without any voice. With this fix they play the Servant's matching recordings that ship with the game. This is a local client fix that is active while the mod and its client features are enabled.
 
+### Restore moat banks under rubble
+The local graphics fix draws the missing bank under demolished buildings along moats, including after loading a save.
+
+### Exit Attack Here after an order
+The target cursor resets after an accepted attack on a building or wall, or when you give the Stop command.
+
+### Keep multiplayer demolitions and autosaves in sync
+An overlapping single demolition and area demolition now give both players the same result. With the multiplayer autosave fix enabled, a paused game waits until play resumes before requesting an autosave.
+
+### Corrections for Fixes 1.31.1
+The host option **Corrections for the Fixes mod** keeps building entrances, worker assignments and respawning oxen consistent between players. It also corrects the direction used to find AI siege tent sites. The corresponding options in Fixes 1.31.1 must be enabled.
+
 ## Quality-of-life features
 
 ### Place buildings by dragging

@@ -12,7 +12,7 @@ using System.Reflection;
 namespace BugfixesAndQoL
 {
     [BepInDependency(ScriptExtenderGuid, "2.14.4")]
-    [BepInDependency(ApiSharedGuid, "0.84.0")]
+    [BepInDependency(ApiSharedGuid, "0.84.1")]
     [BepInDependency("ActiveAIVDetector_Serp", BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency("ExtraFeatures_Serp", BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(LegacySomeSettingsGuid, BepInDependency.DependencyFlags.SoftDependency)]
@@ -41,7 +41,7 @@ namespace BugfixesAndQoL
 
         public const string PluginGuid = "BugfixesAndQoL_Serp";
         public const string PluginName = "Bugfixes and QoL";
-        public const string PluginVersion = "1.0.245";
+        public const string PluginVersion = "1.0.246";
 
         private static DisplayResolutionPersistenceHook displayResolutionPersistenceHook;
         private static DamagedHealthBarsRuntime damagedHealthBarsRuntime;
@@ -77,17 +77,19 @@ namespace BugfixesAndQoL
         {
             Shared.DebugLogHelper.InitializeDiagnostics(Config, Logger);
             Shared.UnityMainThreadDispatch.InitializeForCurrentThread();
-            APIShared.Multiplayer.SimulationAgreement.Register(PluginGuid, "moat-land-rotation", true,
-                () => Multiplayer.MoatLandRotationPatch.IsReady, Multiplayer.MoatLandRotationPatch.SetEnabled);
             APIShared.Multiplayer.SimulationAgreement.Register(PluginGuid, "keep-flag-rotation", true,
                 BugfixesAndQoLRuntime.IsKeepFlagCanonicalizationReady, BugfixesAndQoLRuntime.SetKeepFlagCanonicalizationActive);
             AreaDemolition.OccupiedWallDemolition.RegisterAgreement();
             AreaConstruction.AreaConstructionFeature.RegisterAgreement();
+            FixesCompatibility.FixesBuildingEntranceCorrection.RegisterAgreement();
+            SiegeCrew.FixesSiegeTentDirectionCorrection.RegisterAgreement();
             TrailCustomizationLaunchOriginApi.RegisterModeProvider();
             Shared.CrashBreadcrumbDiagnostics.Initialize(Logger, PluginGuid, PluginName, PluginVersion);
+            var startupUiReadinessGuard = Config.Bind("Startup", "EnableStartupUiReadinessGuard", true,
+                "Keep the Vanilla UI update dormant until its required roots exist. A restart is required.");
             try
             {
-                if (startupUiReadinessGuardHook == null)
+                if (startupUiReadinessGuard.Value && startupUiReadinessGuardHook == null)
                     startupUiReadinessGuardHook = new StartupUiReadinessGuardHook(Logger);
             }
             catch (Exception ex)
@@ -105,7 +107,8 @@ namespace BugfixesAndQoL
             steamInviteBlacklist = new SteamInviteBlacklistStore(
                 SteamInviteBlacklistStore.GetDefaultPath(), SteamInviteBlacklistStore.GetLegacyPath(),
                 message => Shared.DebugLogHelper.LogWarningLimited(Logger, "invite-blacklist-storage", message));
-            Settings = new BugfixesAndQoLViewModel(legacySomeSettingsLoaded, steamInviteBlacklist, Logger);
+            Settings = new BugfixesAndQoLViewModel(legacySomeSettingsLoaded, steamInviteBlacklist, Logger,
+                startupUiReadinessGuard);
             Multiplayer.SaveLoading.IngameSaveLoadFeature.InitializeEarly(Logger, Settings);
             try { wallDeposits = new WallDeposits.DepositRestorationRuntime(Settings, Logger); }
             catch (Exception ex)
@@ -117,7 +120,18 @@ namespace BugfixesAndQoL
             try { ProjectileTrails.ProjectileTrailRuntime.Configure(Logger, Settings); }
             catch (Exception ex) { Shared.DebugLogHelper.LogError(Logger, "Projectile trails could not register multiplayer admission. " + ex); }
             if (Chainloader.PluginInfos.TryGetValue("fixes", out PluginInfo fixes) && fixes.Instance != null)
+            {
+                var settings = Settings;
+                FixesSuppressMessagesSync.SetEnabled(settings.KeepFixesSuppressMessagesLocal);
                 FixesSuppressMessagesSync.Initialize(Logger, fixes.Instance.GetType().Assembly);
+                settings.SettingChanged += property =>
+                {
+                    if (string.IsNullOrEmpty(property) ||
+                        property == nameof(BugfixesAndQoLViewModel.KeepFixesSuppressMessagesLocal))
+                        FixesSuppressMessagesSync.SetEnabled(settings.KeepFixesSuppressMessagesLocal);
+                };
+                SiegeCrew.FixesSiegeTentDirectionCorrection.Initialize(fixes, Logger);
+            }
             LobbySaveLoadingFeature.Initialize(Logger, Settings);
             BuildPreview.BuildPreviewRuntime.Configure(Logger, Settings);
             PitchMoatLines.PitchMoatLinesFeature.Configure(Logger, Settings);
@@ -252,6 +266,9 @@ namespace BugfixesAndQoL
         }
 
         // Runs inside the initial native installation window; false = stopped fail-closed.
+        public static short[] GetBuiltInAivCorrection(int lord, int variant) =>
+            BugfixesAndQoLRuntime.GetBuiltInAivCorrection(lord, variant);
+
         private bool InitializeLibraryRuntime(CrusaderLibraryLoadContext context)
         {
             if (!APIShared.Maps.MapLoadPolicy.TryRegister(PluginGuid, LongMapFileNames.Decide, out string mapPolicyReason) ||
@@ -264,6 +281,7 @@ namespace BugfixesAndQoL
             try
             {
                 runtime.InitializeNetwork();
+                runtime.InitializeSurrenderNetwork();
                 GameXAMLManagerAPI.Instance.RegisterBinding(
                     "BugfixesAndQoLAivSyncStatusHost",
                     runtime.MultiplayerAivSyncUi);

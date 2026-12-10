@@ -1944,8 +1944,8 @@ try {
     $noteLines = @("# $PackName v$packVersion",'', "**APIShared must be subscribed separately / APIShared muss separat abonniert werden:** https://steamcommunity.com/sharedfiles/filedetails/?id=$ApiSharedWorkshopItemId", '', $releaseChanges, '', '## Included mods','') + @($mods | Sort-Object Name | ForEach-Object { "- $($_.Name) v$($_.TargetVersion)" }) + @(
         '',
         '## Download and verification',
-        '',
-        'For a manual ZIP installation, start with a clean mod layout and copy the BepInEx folder from Payload into the game directory. Existing Workshop subscribers should use the Workshop update so that APIShared can migrate retained player files.',
+        ''
+    ) + @(Get-PackManualInstallNotes $zipPackage $PackGuid $apiSharedInfrastructure.Version) + @(
         '',
         "ZIP SHA-256: ``$($zipPackage.Sha256)``",
         "Map SHA-256: ``$mapHash``"

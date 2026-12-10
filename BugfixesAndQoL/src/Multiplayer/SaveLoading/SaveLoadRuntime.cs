@@ -28,7 +28,7 @@ namespace BugfixesAndQoL.Multiplayer.SaveLoading
         private readonly HashSet<string> retired = new HashSet<string>(StringComparer.Ordinal);
         private ModApiClient api;
         private IMissionLifecycleCapability lifecycle;
-        private MessageChannel<LoadWire> channel;
+        private StableMessageChannel<LoadWire> channel;
         private IUiFrameWorkRegistration frame;
         private IngameMenuActionRegistration menu;
         private Harmony hooks;
@@ -58,7 +58,7 @@ namespace BugfixesAndQoL.Multiplayer.SaveLoading
         {
             Main(); if (initialized) return;
             api = ApiShared.ForMod(BugfixesAndQoLPlugin.PluginGuid);
-            channel = api.Network.RegisterMessage<LoadWire>("save-load-v1", Receive,
+            channel = api.Network.RegisterStableMessage<LoadWire>("save-load", LoadWire.WireVersion, Receive,
                 new MessageChannelOptions<LoadWire> { Snapshot = value => value?.Copy(), MaximumBodyBytes = 512,
                     Diagnostic = value => Report("TRANSPORT " + value.Reason) });
             if (!api.Ui.TryRegisterBeforeRender("save-load-return", Tick, out frame, out string reason)) throw new InvalidOperationException(reason);
@@ -196,11 +196,10 @@ namespace BugfixesAndQoL.Multiplayer.SaveLoading
             creationError = null; releaseRetry = acknowledgementRetry = null;
             frame.SetContinuous(true); menu.Invalidate();
         }
-        private LoadWire Hello(int control) => new LoadWire { Control = control, PacketId = channel.PacketId,
+        private LoadWire Hello(int control) => new LoadWire { Control = control,
             Packet = new LoadPacket { Kind = LoadMessageKind.Prepare, Session = sourceLobby, Operation = string.Empty } };
         private void Send(ulong peer, LoadWire wire)
         {
-            wire.PacketId = channel.PacketId;
             var sent = channel.SendToSteamPeer(wire, peer);
             if (!sent.Submitted) throw new InvalidOperationException("Control send failed: " + sent.Reason);
         }
@@ -210,7 +209,7 @@ namespace BugfixesAndQoL.Multiplayer.SaveLoading
             {
                 Main();
                 var wire = message.Packet; var packet = wire?.Packet;
-                if (!initialized || !sessionEnabled || packet == null || wire.PacketId != channel.PacketId || packet.Session != sourceLobby) return;
+                if (!initialized || !sessionEnabled || packet == null || packet.Session != sourceLobby) return;
                 if (wire.Control != 0)
                 {
                     if (Active || !Running() || !Humans().Contains(message.SenderSteamId)) return;
@@ -384,7 +383,7 @@ namespace BugfixesAndQoL.Multiplayer.SaveLoading
                     Apply(protocol.Stopped(Now));
                 }
                 if (stopped && LoadBarrier.Quiescent && Platform_Multiplayer.Instance.activeLobby == null)
-                    LobbyBridge.DrainControl(channel.PacketId);
+                    LobbyBridge.DrainControl(api.Network);
                 if (created && !creating && protocol.Phase == LoadPhase.WaitingLobby)
                 {
                     created = false;

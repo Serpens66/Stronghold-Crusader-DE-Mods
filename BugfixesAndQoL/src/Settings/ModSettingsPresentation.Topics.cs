@@ -8,6 +8,7 @@ namespace BugfixesAndQoL
         public SettingsTopicPresentation ClientMarket { get; private set; }
         public SettingsTopicPresentation HostSetup { get; private set; }
         public SettingsTopicPresentation HostAi { get; private set; }
+        public SettingsTopicPresentation HostAivFixes { get; private set; }
         public SettingsTopicPresentation HostTroops { get; private set; }
         public SettingsTopicPresentation HostEconomy { get; private set; }
         public SettingsTopicPresentation HostControls { get; private set; }
@@ -15,6 +16,9 @@ namespace BugfixesAndQoL
         public SettingsTopicPresentation HostPerformance { get; private set; }
 
         public SettingsOptionPresentation PreserveDisplayResolution => options["PreserveDisplayResolution"];
+        public SettingsOptionPresentation EnableStartupUiReadinessGuard => options["EnableStartupUiReadinessGuard"];
+        public SettingsOptionPresentation EnableCustomLordNervousSpeechFix => options["EnableCustomLordNervousSpeechFix"];
+        public SettingsOptionPresentation EnableRuinTerrainSideFix => options["EnableRuinTerrainSideFix"];
         public SettingsOptionPresentation EnableGatehouseTargetMarkerHeightFix => options["EnableGatehouseTargetMarkerHeightFix"];
         public SettingsOptionPresentation EnableTroopPanelPageCountFix => options["EnableTroopPanelPageCountFix"];
         public SettingsOptionPresentation EnableVanillaPerformanceOptimizations => options["EnableVanillaPerformanceOptimizations"];
@@ -33,6 +37,7 @@ namespace BugfixesAndQoL
         public SettingsOptionPresentation EnableNotificationLastFrame => options["EnableNotificationLastFrame"];
         public SettingsOptionPresentation ArabianIdleSoundVolumePercent => options["ArabianIdleSoundVolumePercent"];
         public SettingsOptionPresentation EnableMinimapCursorFollowFix => options["EnableMinimapCursorFollowFix"];
+        public SettingsOptionPresentation EnableAttackHereModeFix => options["EnableAttackHereModeFix"];
         public SettingsOptionPresentation EnableDisbandedUnitControlGroupCleanup => options["EnableDisbandedUnitControlGroupCleanup"];
         public SettingsOptionPresentation EnableEnemyProximityBulldozeCursorFix => options["EnableEnemyProximityBulldozeCursorFix"];
         public SettingsOptionPresentation EnableAutoSend => options["EnableAutoSend"];
@@ -46,6 +51,7 @@ namespace BugfixesAndQoL
         public SettingsOptionPresentation AllowCameraMovementWithModifiers => options["AllowCameraMovementWithModifiers"];
         public SettingsOptionPresentation EnableResolutionAwareExtendedZoom => options["EnableResolutionAwareExtendedZoom"];
         public SettingsOptionPresentation EnableCustomTrailExtremeGoldFix => options["EnableCustomTrailExtremeGoldFix"];
+        public SettingsOptionPresentation KeepFixesSuppressMessagesLocal => options["KeepFixesSuppressMessagesLocal"];
         public SettingsOptionPresentation ShowLoadSaveDialogControls => options["ShowLoadSaveDialogControls"];
         public SettingsOptionPresentation EnableSoloMultiplayerSaveLoading => options["EnableSoloMultiplayerSaveLoading"];
         public SettingsOptionPresentation FixSkirmishLoadButtonVisibility => options["FixSkirmishLoadButtonVisibility"];
@@ -64,8 +70,11 @@ namespace BugfixesAndQoL
         public SettingsOptionPresentation EnableAbruptHostMigrationFix => options["EnableAbruptHostMigrationFix"];
         public SettingsOptionPresentation EnableConnectionRecoverySave => options["EnableConnectionRecoverySave"];
         public SettingsOptionPresentation EnableResyncHostKick => options["EnableResyncHostKick"];
+        public SettingsOptionPresentation EnableFixesModCorrections => options["EnableFixesModCorrections"];
+        public SettingsOptionPresentation EnableEditorRegionRefresh => options["EnableEditorRegionRefresh"];
         public SettingsOptionPresentation EnableCorruptLordDataSpawnFix => options["EnableCorruptLordDataSpawnFix"];
         public SettingsOptionPresentation EnableMultiplayerStartupStateFix => options["EnableMultiplayerStartupStateFix"];
+        public SettingsOptionPresentation EnableMultiplayerAutosaveDeferral => options["EnableMultiplayerAutosaveDeferral"];
         public SettingsOptionPresentation EnablePeaceTimeGameplayFixes => options["EnablePeaceTimeGameplayFixes"];
         public SettingsOptionPresentation EnablePeaceTimeCivilianProximityReduction => options["EnablePeaceTimeCivilianProximityReduction"];
         public SettingsOptionPresentation ShowMpAdvancedSettingsInSingleplayer => options["ShowMpAdvancedSettingsInSingleplayer"];
@@ -80,12 +89,14 @@ namespace BugfixesAndQoL
         public SettingsOptionPresentation EnableSurrenderAndStatistics => options["EnableSurrenderAndStatistics"];
         public SettingsOptionPresentation EnableRandomOpponentSelectionEnhancements => options["EnableRandomOpponentSelectionEnhancements"];
         public SettingsOptionPresentation EnableAiMarketOverbuyFix => options["EnableAiMarketOverbuyFix"];
+        public SettingsOptionPresentation EnableAiSelectionRepair => options["EnableAiSelectionRepair"];
         public SettingsOptionPresentation EnableAiStoneReserveFix => options["EnableAiStoneReserveFix"];
         public SettingsOptionPresentation EnableAiDefensePatrolFix => options["EnableAiDefensePatrolFix"];
         public SettingsOptionPresentation EnableAiOutpostRetargetFix => options["EnableAiOutpostRetargetFix"];
         public SettingsOptionPresentation EnableAiWallTargetingFix => options["EnableAiWallTargetingFix"];
         public SettingsOptionPresentation EnablePrebuiltAiWorkshopBothFix => options["EnablePrebuiltAiWorkshopBothFix"];
         public SettingsOptionPresentation EnablePrebuiltAiStorageFix => options["EnablePrebuiltAiStorageFix"];
+        public SettingsOptionPresentation EnableSnake2StockpileAivFix => options["EnableSnake2StockpileAivFix"];
         public SettingsOptionPresentation EnableAivDefenderPositionFix => options["EnableAivDefenderPositionFix"];
         public SettingsOptionPresentation FixAIPreplacedMapBuildings => options["FixAIPreplacedMapBuildings"];
         public SettingsOptionPresentation FixAITowerRepair => options["FixAITowerRepair"];
@@ -119,6 +130,7 @@ namespace BugfixesAndQoL
         public SettingsOptionPresentation EnableMoatTerrainRestoration => options["EnableMoatTerrainRestoration"];
         public SettingsOptionPresentation EnableWallDepositRestoration => options["EnableWallDepositRestoration"];
         public SettingsOptionPresentation EnableCrenelCheckerboard => options["EnableCrenelCheckerboard"];
+        public SettingsOptionPresentation EnableCrenelCheckerboardAI => options["EnableCrenelCheckerboardAI"];
         public SettingsOptionPresentation AlignExistingCrenelsInEditor => options["AlignExistingCrenelsInEditor"];
         public SettingsOptionPresentation AlignExistingCrenelsOnSaveLoad => options["AlignExistingCrenelsOnSaveLoad"];
         public SettingsOptionPresentation AlignExistingCrenelsOnMapStart => options["AlignExistingCrenelsOnMapStart"];
@@ -139,6 +151,9 @@ namespace BugfixesAndQoL
         {
             ClientDisplay = AddTopic("ClientDisplay", "bugfixes.topic.client-display", false);
             AddOption("PreserveDisplayResolution", "bugfixes.preserve-display-resolution", SettingsCategory.Fixes, ClientDisplay);
+            AddOption("EnableStartupUiReadinessGuard", "bugfixes.enable-startup-ui-readiness-guard", SettingsCategory.Fixes, ClientDisplay);
+            AddOption("EnableCustomLordNervousSpeechFix", "bugfixes.enable-custom-lord-nervous-speech-fix", SettingsCategory.Fixes, ClientDisplay);
+            AddOption("EnableRuinTerrainSideFix", "bugfixes.enable-ruin-terrain-side-fix", SettingsCategory.Fixes, ClientDisplay);
             AddOption("EnableGatehouseTargetMarkerHeightFix", "bugfixes.gatehouse-target-marker-height", SettingsCategory.Fixes, ClientDisplay);
             AddOption("EnableTroopPanelPageCountFix", "bugfixes.troop-panel-page-count", SettingsCategory.Fixes, ClientDisplay);
             AddOption("EnableVanillaPerformanceOptimizations", "bugfixes.vanilla-performance-optimizations", SettingsCategory.Fixes, ClientDisplay);
@@ -156,6 +171,7 @@ namespace BugfixesAndQoL
             AddOption("ArabianIdleSoundVolumePercent", "bugfixes.arabian-idle-sound-volume", SettingsCategory.Possible, ClientDisplay);
             ClientControls = AddTopic("ClientControls", "bugfixes.topic.client-controls", false);
             AddOption("EnableMinimapCursorFollowFix", "bugfixes.enable-minimap-cursor-follow-fix", SettingsCategory.Fixes, ClientControls);
+            AddOption("EnableAttackHereModeFix", "bugfixes.enable-attack-here-mode-fix", SettingsCategory.Fixes, ClientControls);
             AddOption("EnableDisbandedUnitControlGroupCleanup", "bugfixes.disbanded-unit-control-group-cleanup", SettingsCategory.Fixes, ClientControls);
             AddOption("EnableEnemyProximityBulldozeCursorFix", "bugfixes.enable-enemy-proximity-bulldoze-cursor-fix", SettingsCategory.Fixes, ClientControls);
             AddOption("EnableAutoSend", "bugfixes.auto-send", SettingsCategory.Qol, ClientControls);
@@ -170,6 +186,7 @@ namespace BugfixesAndQoL
             AddOption("EnableResolutionAwareExtendedZoom", "bugfixes.resolution-aware-extended-zoom", SettingsCategory.Qol, ClientControls);
             ClientMenus = AddTopic("ClientMenus", "bugfixes.topic.client-menus", false);
             AddOption("EnableCustomTrailExtremeGoldFix", "bugfixes.enable-custom-trail-extreme-gold-fix", SettingsCategory.Fixes, ClientMenus);
+            AddOption("KeepFixesSuppressMessagesLocal", "bugfixes.keep-fixes-suppress-messages-local", SettingsCategory.Fixes, ClientMenus);
             AddOption("ShowLoadSaveDialogControls", "bugfixes.show-vanilla-maps-in-editor", SettingsCategory.Qol, ClientMenus);
             AddOption("EnableSoloMultiplayerSaveLoading", "bugfixes.solo-multiplayer-save-loading", SettingsCategory.Qol, ClientMenus);
             AddOption("FixSkirmishLoadButtonVisibility", "bugfixes.skirmish-load-button-visibility", SettingsCategory.Qol, ClientMenus);
@@ -187,11 +204,14 @@ namespace BugfixesAndQoL
             AddOption("EnableAllyGoodsAmountModifiers", "bugfixes.enable-ally-goods-amount-modifiers", SettingsCategory.Qol, ClientMarket);
             AddOption("HdMarketView", "bugfixes.hd-market-view", SettingsCategory.Qol, ClientMarket);
             HostSetup = AddTopic("HostSetup", "bugfixes.topic.host-setup", true);
+            AddOption("EnableFixesModCorrections", "bugfixes.enable-fixes-mod-corrections", SettingsCategory.Fixes, HostSetup);
+            AddOption("EnableEditorRegionRefresh", "bugfixes.enable-editor-region-refresh", SettingsCategory.Fixes, HostSetup);
             AddOption("EnableAbruptHostMigrationFix", "bugfixes.enable-abrupt-host-migration-fix", SettingsCategory.Fixes, HostSetup);
             AddOption("EnableConnectionRecoverySave", "bugfixes.enable-connection-recovery-save", SettingsCategory.Fixes, HostSetup);
             AddOption("EnableResyncHostKick", "bugfixes.enable-resync-host-kick", SettingsCategory.Fixes, HostSetup);
             AddOption("EnableCorruptLordDataSpawnFix", "bugfixes.enable-corrupt-lord-data-spawn-fix", SettingsCategory.Fixes, HostSetup);
             AddOption("EnableMultiplayerStartupStateFix", "bugfixes.enable-multiplayer-startup-state-fix", SettingsCategory.Fixes, HostSetup);
+            AddOption("EnableMultiplayerAutosaveDeferral", "bugfixes.enable-multiplayer-autosave-deferral", SettingsCategory.Fixes, HostSetup);
             AddOption("EnablePeaceTimeGameplayFixes", "bugfixes.enable-peace-time-gameplay-fixes", SettingsCategory.Fixes, HostSetup);
             AddOption("EnablePeaceTimeCivilianProximityReduction", "bugfixes.enable-peace-time-civilian-proximity-reduction", SettingsCategory.Qol, HostSetup);
             AddOption("ShowMpAdvancedSettingsInSingleplayer", "bugfixes.show-mp-advanced-settings-in-sp", SettingsCategory.Qol, HostSetup);
@@ -208,6 +228,7 @@ namespace BugfixesAndQoL
             AddOption("EnableRandomOpponentSelectionEnhancements", "bugfixes.enable-random-opponent-selection-enhancements", SettingsCategory.Qol, HostSetup);
             HostAi = AddTopic("HostAi", "bugfixes.topic.host-ai", true);
             AddOption("EnableAiMarketOverbuyFix", "bugfixes.enable-ai-market-overbuy-fix", SettingsCategory.Fixes, HostAi);
+            AddOption("EnableAiSelectionRepair", "bugfixes.enable-ai-selection-repair", SettingsCategory.Fixes, HostAi);
             AddOption("EnableAiStoneReserveFix", "bugfixes.enable-ai-stone-reserve-fix", SettingsCategory.Fixes, HostAi);
             AddOption("EnableAiDefensePatrolFix", "bugfixes.enable-ai-defense-patrol-fix", SettingsCategory.Fixes, HostAi);
             AddOption("EnableAiOutpostRetargetFix", "bugfixes.enable-ai-outpost-retarget-fix", SettingsCategory.Fixes, HostAi);
@@ -226,6 +247,8 @@ namespace BugfixesAndQoL
             AddOption("RememberAiAivSettings", "bugfixes.remember-ai-aiv-settings", SettingsCategory.Qol, HostAi);
             AddOption("EnableAIQuarryPileTowardsKeep", "bugfixes.ai-quarry-pile-towards-keep", SettingsCategory.Qol, HostAi);
             AddOption("EnableAiSellThresholdFix", "bugfixes.enable-ai-sell-threshold-fix", SettingsCategory.Possible, HostAi);
+            HostAivFixes = AddTopic("HostAivFixes", "bugfixes.topic.host-aiv-fixes", true);
+            AddOption("EnableSnake2StockpileAivFix", "bugfixes.snake2-stockpile-aiv", SettingsCategory.Fixes, HostAivFixes);
             HostTroops = AddTopic("HostTroops", "bugfixes.topic.host-troops", true);
             AddOption("EnableHealerAttackCommandFix", "bugfixes.enable-healer-attack-command-fix", SettingsCategory.Fixes, HostTroops);
             AddOption("EnableLordReturnTeleportFix", "bugfixes.lord-return-teleport-fix", SettingsCategory.Fixes, HostTroops);
@@ -259,6 +282,7 @@ namespace BugfixesAndQoL
             AddOption("EnableWallDepositRestoration", "bugfixes.wall-deposit-restoration", SettingsCategory.Fixes, HostSiege);
             AddOption("EnablePitchStairsFix", "bugfixes.pitch-stairs-fix", SettingsCategory.Fixes, HostSiege);
             AddOption("EnableCrenelCheckerboard", "bugfixes.crenel-checkerboard", SettingsCategory.Fixes, HostSiege);
+            AddOption("EnableCrenelCheckerboardAI", "bugfixes.crenel-checkerboard-ai", SettingsCategory.Fixes, HostSiege);
             AddOption("AlignExistingCrenelsInEditor", "bugfixes.align-existing-crenels-in-editor", SettingsCategory.Fixes, HostSiege);
             AddOption("AlignExistingCrenelsOnSaveLoad", "bugfixes.align-existing-crenels-on-save-load", SettingsCategory.Fixes, HostSiege);
             AddOption("AlignExistingCrenelsOnMapStart", "bugfixes.align-existing-crenels-on-map-start", SettingsCategory.Fixes, HostSiege);

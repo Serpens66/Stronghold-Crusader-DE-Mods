@@ -185,9 +185,6 @@ namespace BugfixesAndQoL
             senderHuman &&
             IsValidLord(senderLord);
 
-        internal static bool IsChoreDelivery(bool senderSteamIdPresent) =>
-            !senderSteamIdPresent;
-
         internal static bool CanExecute(
             int packetPlayerId,
             SurrenderLordSnapshot currentLord,

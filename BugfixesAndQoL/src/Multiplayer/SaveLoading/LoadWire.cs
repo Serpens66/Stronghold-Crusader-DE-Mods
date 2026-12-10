@@ -8,12 +8,11 @@ namespace BugfixesAndQoL.Multiplayer.SaveLoading
     [MessagePackFormatter(typeof(LoadWireFormatter))]
     internal sealed class LoadWire
     {
-        internal const int WireVersion = 1;
+        internal const ushort WireVersion = 2;
         internal const int MaximumBytes = 512;
         internal int Control; // 0=transition, 1=capability hello, 2=hello reply.
-        internal short PacketId;
         internal LoadPacket Packet;
-        internal LoadWire Copy() => new LoadWire { Control = Control, PacketId = PacketId,
+        internal LoadWire Copy() => new LoadWire { Control = Control,
             Packet = Packet == null ? null : new LoadPacket { Kind = Packet.Kind, Session = Packet.Session,
                 Operation = Packet.Operation, LobbyId = Packet.LobbyId } };
     }
@@ -22,7 +21,7 @@ namespace BugfixesAndQoL.Multiplayer.SaveLoading
         public void Serialize(ref MessagePackWriter writer, LoadWire value, MessagePackSerializerOptions options)
         {
             Validate(value);
-            writer.WriteArrayHeader(7); writer.Write(LoadWire.WireVersion); writer.Write(value.Control); writer.Write(value.PacketId);
+            writer.WriteArrayHeader(6); writer.Write(LoadWire.WireVersion); writer.Write(value.Control);
             writer.Write((int)value.Packet.Kind); writer.Write(value.Packet.Session);
             writer.Write(value.Packet.Operation); writer.Write(value.Packet.LobbyId);
         }
@@ -31,9 +30,9 @@ namespace BugfixesAndQoL.Multiplayer.SaveLoading
             options.Security.DepthStep(ref reader);
             try
             {
-                if (reader.ReadArrayHeader() != 7 || reader.ReadInt32() != LoadWire.WireVersion)
+                if (reader.ReadArrayHeader() != 6 || reader.ReadInt32() != LoadWire.WireVersion)
                     throw new MessagePackSerializationException("Multiplayer load protocol version/schema mismatch.");
-                var value = new LoadWire { Control = reader.ReadInt32(), PacketId = reader.ReadInt16(),
+                var value = new LoadWire { Control = reader.ReadInt32(),
                     Packet = new LoadPacket { Kind = (LoadMessageKind)reader.ReadInt32(), Session = reader.ReadUInt64(),
                         Operation = Text(ref reader), LobbyId = reader.ReadUInt64() } };
                 if (!reader.End) throw new MessagePackSerializationException("Multiplayer load protocol has trailing bytes.");
@@ -51,7 +50,7 @@ namespace BugfixesAndQoL.Multiplayer.SaveLoading
         private static void Validate(LoadWire value)
         {
             LoadPacket packet = value?.Packet;
-            if (packet == null || value.Control < 0 || value.Control > 2 || value.PacketId <= 0 || packet.Session == 0 ||
+            if (packet == null || value.Control < 0 || value.Control > 2 || packet.Session == 0 ||
                 !Enum.IsDefined(typeof(LoadMessageKind), packet.Kind) || packet.Operation == null)
                 throw new MessagePackSerializationException("Invalid multiplayer load envelope.");
             if (value.Control != 0)
