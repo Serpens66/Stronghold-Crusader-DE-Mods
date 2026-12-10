@@ -132,7 +132,7 @@ Die Startkachel beim ersten Jagdauftrag und die Identität der Beute festhalten.
 
 ### Zugbrückenquerung bei regulärer Friedenszeit
 
-Für eine Wegprobe nach Toreroberung zuerst die aktive reguläre Friedenszeit und die native Eroberung prüfen. Falls der Speerträger während der Wegprobe geschützt werden muss, `Testmods/HumanUnitInvulnerability` erst nach der Eroberung gezielt für seine Einheiten-ID und Global-ID aktivieren. Für beide Richtungen Deckkontakt mit derselben Brücke und tatsächliche Ankunft derselben Einheit erfassen.
+Für eine Wegprobe nach Toreroberung zuerst die aktive reguläre Friedenszeit und die native Eroberung prüfen. Falls der Speerträger während der Wegprobe geschützt werden muss, `Testmods/HumanUnitInvulnerability` erst nach der Eroberung gezielt für seine Einheiten-ID und Global-ID aktivieren. Für beide Richtungen Deckkontakt mit derselben Brücke und tatsächliche Ankunft derselben Einheit erfassen. Nach dem Unity-Startup-Cleanup kann der Unity-Nullvergleich den verwalteten Plugin-Verweis als leer behandeln. Für den geprüften Aufruf von `BeginActorProtection` auf den langlebigen verwalteten Zustand `ReferenceEquals(instance, null)` verwenden und die wirksame Sitzung und Einheitenidentität kontrollieren.
 
 Einzelspielerlauf 035 vom 9. Dezember 2026 auf `3-No Rush` (`4spielerkarte.map`), 60 Minuten Frieden, Run-ID `3d8509552fd2494c8a8e6f3b34abf741`: Eroberung bei Tick 229, Deckkontakte bei Tick 300 und 352, Ankunft bei `(378,285)` und `(407,280)` in Tick 336 und 700. Der Nachweis gilt für die geschützte Wegprobe in diesem Gefecht. [Wiederherstellungsnachweis](.work/a/drawbridge-peace-host/004/restore.json)
 
