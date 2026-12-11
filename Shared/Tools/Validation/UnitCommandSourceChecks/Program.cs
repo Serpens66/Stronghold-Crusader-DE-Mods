@@ -97,14 +97,25 @@ foreach (var relative in orderedProjects)
     bool diagnosticsEnabled = args.Contains("--diagnostic");
     if (diagnosticsEnabled) defines = defines.Append("SERP_DEVDIAG");
     var parse = new CSharpParseOptions(LanguageVersion.Preview, preprocessorSymbols: defines);
-    var sources = xml.Descendants().Where(e => e.Name.LocalName == "Compile" && e.Attribute("Include") != null).SelectMany(e => {
-        string path = Path.GetFullPath(Path.Combine(folder, (string)e.Attribute("Include")));
+    string[] ExpandCompileItems(string pattern, bool required)
+    {
+        string path = Path.GetFullPath(Path.Combine(folder, pattern));
         if (!path.Contains('*')) return new[] { path };
         int wildcard = path.IndexOf('*');
         string directory = path.Substring(0, wildcard).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        if (!Directory.Exists(directory)) throw new DirectoryNotFoundException(directory);
+        if (!Directory.Exists(directory))
+        {
+            if (required) throw new DirectoryNotFoundException(directory);
+            return Array.Empty<string>();
+        }
         return Directory.GetFiles(directory, Path.GetFileName(path),
             path.Contains("**") ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly);
+    }
+    // Honour the item's own Exclude like MSBuild (APIShared builds ProjectileEvents into its bootstrap).
+    var sources = xml.Descendants().Where(e => e.Name.LocalName == "Compile" && e.Attribute("Include") != null).SelectMany(e => {
+        var excluded = ((string)e.Attribute("Exclude") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .SelectMany(x => ExpandCompileItems(x, false)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return ExpandCompileItems((string)e.Attribute("Include"), true).Where(p => !excluded.Contains(p));
     }).Distinct().ToArray();
     bool coreProject = xml.Root.Attribute("Sdk") != null;
     if (coreProject)

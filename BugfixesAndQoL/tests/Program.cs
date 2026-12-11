@@ -1842,7 +1842,12 @@ namespace BugfixesAndQoL
             var patchDocument = new XmlDocument();
             patchDocument.LoadXml(mainHudPatch);
             XmlNodeList patchOperations = patchDocument.SelectNodes("/Patch/Operation");
-            Check(patchOperations.Count == 5 &&
+            // Operation 6 inserts the map-ping button next to the radar zoom buttons (MapPings/PingView.cs).
+            Check(patchOperations.Count == 6 &&
+                  patchOperations[5].Attributes?["Type"]?.Value == "InsertAfter" &&
+                  patchOperations[5].Attributes?["XPath"]?.Value ==
+                      "//n:Button[@CommandParameter='2' and @Command='{Binding ButtonRadarZoomCommand}']" &&
+                  patchOperations[5].InnerXml.Contains("x:Name=\"SerpSendMapPing\"") &&
                   mainHudPatch.Contains(
                       "xmlns:bugfixes=\"clr-namespace:BugfixesAndQoL;assembly=BugfixesAndQoL\"") &&
                   patchOperations[0].Attributes?["Type"]?.Value == "AddNamespace" &&

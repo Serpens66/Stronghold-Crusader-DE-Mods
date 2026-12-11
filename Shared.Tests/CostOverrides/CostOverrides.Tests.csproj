@@ -19,6 +19,9 @@
     <Compile Include="..\..\UnitCosts\src\UnitCostOverrides.cs"><Link>UnitCostOverrides.cs</Link></Compile>
     <Compile Include="..\..\APIShared\src\Economy\MarketPriceTableCoordinator.cs"><Link>MarketPriceTableCoordinator.cs</Link></Compile>
     <Compile Include="..\..\APIShared\src\Modifiers\ValueModifiers.cs"><Link>ValueModifiers.cs</Link></Compile>
+    <Compile Include="..\..\APIShared\src\Economy\MarketPriceCompositionTrace.cs"><Link>MarketPriceCompositionTrace.cs</Link></Compile>
+    <Compile Include="..\..\APIShared\src\Modifiers\ValueModifierStatus.cs"><Link>ValueModifierStatus.cs</Link></Compile>
+    <Compile Include="MarketPriceModifierHandleStub.cs" />
     <Compile Include="Program.cs" />
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />

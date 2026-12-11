@@ -3,7 +3,7 @@
   "Author": "Serpens66",
   "Name": "Pathfinding",
   "Description": "Faster and smarter unit movement: shared group routes, better commands, gate routing, Assassin climbing, formations, command queue and synchronized troop movement.",
-  "Version": "0.1.19",
+  "Version": "0.1.21",
   "Website": "https://github.com/Serpens66/Stronghold-Crusader-DE-Mods/tree/main",
   "MinimumScriptExtenderVersion": "2.14.3",
   "MaximumScriptExtenderVersion": "",
@@ -19,6 +19,20 @@
     "2.8.0.2"
   ],
   "SerpChangelog": [
+    {
+      "Version": "0.1.21",
+      "Changes": [
+        "A new attack on a building now clears earlier Shift orders for melee troops that take the attack, even with improved manual commands off."
+      ]
+    },
+    {
+      "Version": "0.1.20",
+      "Changes": [
+        "Let troops attack buildings behind walls through existing ladder routes. Units that cannot reach the target keep their orders.",
+        "Improve mixed attacks on moving and elevated targets and keep Shift queues moving past an unreachable order.",
+        "Apply the hostile gatehouse setting to routes that hunters use to reach live prey and carcasses."
+      ]
+    },
     {
       "Version": "0.1.19",
       "Changes": [
