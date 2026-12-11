@@ -53,6 +53,8 @@ internal static class Program
     {
         try
         {
+            // AuditedEntryDetour publishes with NativeDetourBackend.Instance (thread suspension); bind RedBird's imports first.
+            RedBirdPatchBinding.PrelinkThreadPatchImports();
             string game = Environment.GetEnvironmentVariable("SHCDE_GAME_DIR") ??
                 @"E:\ProgrammeE\Steam\steamapps\common\Stronghold Crusader Definitive Edition";
             byte[] dll = File.ReadAllBytes(Path.Combine(game,

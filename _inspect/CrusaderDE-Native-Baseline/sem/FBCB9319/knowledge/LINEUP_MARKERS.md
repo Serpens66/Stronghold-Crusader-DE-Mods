@@ -58,3 +58,25 @@ existing early return. Preview and execution use the existing native region
 query and preserve its scratch state, without additional per-unit full paths.
 Production-source fixture acceptance and actual Unity/editor acceptance are
 separate: fixture success does not establish in-game visual behavior.
+
+## 2026-12-11: per-member target marker source
+
+Installed native SHA-256 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`. Static audit of 2026-12-11; marker
+category, image and field offsets rechecked against `0x1222A0`.
+
+- `0x1222A0` (from `0x8C5F0` at `0x8C6BA`) draws for each selected member
+  of the local player (`+0x8F8 == 0`, `+0x9B0 == 0`) the persistent marker
+  (category 107, images 82..89) at the member's own tile `+0x934/+0x936`
+  (typed `+0x2D8/+0x2DA`, Extender `r_AttackMoveToTargetTileX/Y`), while the
+  countdown `+0x6D4` (typed `+0x78`) runs or the member still has a route
+  (cursor `+0x752` below length `+0x754`). [confirmed for fields and
+  category, rechecked; route condition audit only]
+- `0x417A0` drops duplicates with the same tile, image and category, so
+  members sharing a tile show one marker. [confirmed, see above]
+- `0x11B520` assigns individual slots via `0xE0970/0xE0AC0/0xE1D30` (also
+  for structures), stores them in these marker fields (the `d34/d36` of the
+  group-move notes are `0x67E8D34/0x67E8D36` = native `+0x934/+0x936`) and
+  arms the countdown 16; `0x118E00` writes the clicked tile to every member
+  and arms no countdown. [probable, audit only; countdown writer confirmed in
+  GATEHOUSE_TARGET_MARKER_HEIGHT.md, first `+0x934` store of `0x118E00` in
+  MANUAL_GROUP_ADMISSION.md]

@@ -211,3 +211,38 @@ Complete instruction decoding found 15 portal-record read instructions in the
 entrance routine, all based on `r12 + rbp`, and three in `0x19AB10`, all
 based on `r10 + r8`. The latter three occur before movement or height
 progression and contain the record state, serial and type.
+
+## Siege tower, ladders and height rules (2026-12-11)
+
+Installed native SHA-256 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`. Static audit of 2026-12-11, partly rechecked.
+
+- A deployed siege tower is not a portal. Direct callers of portal
+  allocation `0xD8510` are only `0x74080`/`0x74240` (gatehouses) and
+  `0x1950B0` (ladder, type 1). [confirmed, xrefs, rechecked]
+- Deployment places building `0x5E` (type `0x45`, STRUCT_SIEGE_TOWER);
+  `0x76D40` is a generic footprint creator that ORs `0x10000000` into every
+  footprint tile (`0x76E14`), stores building ID and height and ends in
+  `0x725E0`. For the tower this marks the known 3x3 block. [confirmed,
+  disassembly, rechecked]
+- The direction-byte builder `0xD86F0` then links these tiles in all eight
+  directions with non-high wall tiles (`0x100`), so outside ground, wall
+  crest and courtyard merge into one PCL; the ladder handler `0xD7D50`
+  afterwards rewrites both region fields of a ladder record to that PCL
+  (A == B == merged region). [probable, static audit only; consistent
+  with the in-game observation in
+  [CRENELATED_WALLS.md](CRENELATED_WALLS.md#ladders-and-siege-tower-in-game-2026-11-22-vanilla-facts--mod-integration)
+  and a dry-Spearman game observation reported with the audit, undated]
+- Height rule: moat mode `0xDAFD0` requires a height difference <= `0x10`
+  and adds `0xC07C0` on `0x10000000` tiles; `0xC07C0` returns `0x76` for
+  type `0x45` (table `0xC0858`/`0xC0830`). Ground mode `0xDA590` reads only
+  the direction byte. [confirmed for `0xC07C0`, PE read, rechecked; rest see
+  GROUND_ROUTE_BUILDERS.md]
+- Physical step `0xDCE60` (class 0, arg 6 = 0) first accepts the start
+  tile's direction bit or the target tile's reverse bit, independent of the
+  moat word. Only then is the moat branch `0xDCFF9` taken, gated by arg 7,
+  which `0x1855A0` loads from unit `+0x9C8` (`0x18593E`); without it the
+  Assassin branch (type `0x49`) follows. [confirmed, disassembly, rechecked]
+- Ladder choice `0xDF720` (distance + 8 * registered count) and the
+  participant registration in `0xF4630` during `0x196280` (counter at
+  record `+0x2060`, at most `0x32` = 50) are covered in the sections above.
+  [probable for the `+0x2060` offset, audit only]

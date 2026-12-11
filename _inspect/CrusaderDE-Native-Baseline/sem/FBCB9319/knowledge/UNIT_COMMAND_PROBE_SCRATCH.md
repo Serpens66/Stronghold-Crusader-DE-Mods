@@ -291,3 +291,162 @@ separate observation in the specific map layout. Command 36 has its own cases.
   and dealt 35 damage using one native record. With portal ID 0 and the unadjusted
   completion predicate, the same test reached the same contact after restoring
   action 2, and the Hovel took no damage.
+
+## 2026-12-11: Tribe attack dispatcher cases and approach candidate builders
+
+Installed native SHA-256 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2` (rechecked 2026-12-11). Source: static
+read-only audits of 2026-12-11 (decompile and `query.ps1 instructions`).
+Statements marked "rechecked" were confirmed again on 2026-12-11 against the
+instruction exports of `0x11E960`, `0xDBC60`, `0x123090`, `0x1232E0`,
+`0xDA020`, `0xDC3C0`, `0x1855A0` and `0xDCE60` and a PE read of the switch
+table. Statements marked "audit only" were not re-derived and stay `probable`.
+Offsets below are native (unit manager row, `+0x65C` = typed GameUnit start).
+
+### Command switch
+
+- `0x11E960` switches on `command - 3` (0..0x23) through the DWORD RVA table
+  at `0x121D4C`. Handlers: 4 AttackUnit `0x11EB5D`; 5 and 22 (`0x16`)
+  share `0x11F81B` (ground attack / AttackTilePosition); 9, 36 and 38 share
+  the building handler `0x11FC25`; 23, 35 and 37 share the wall handler
+  `0x120370`; 32 and 33 share `0x11F156`. [confirmed, PE read, rechecked]
+- Cases 32/33 call `0xDBC60` like case 4 (call at `0x11F46B`) and skip
+  members in AI state `0x6A` (`0x11F54F`, `0x11F609`). Native callers of
+  commands 32, 33, 37 and 38 are not identified. [confirmed, disassembly,
+  rechecked; callers open]
+
+### Member admission
+
+- All member loops enumerate `0x119F90(tribeManager, tribe, i)` for
+  `i < tribe+0x5C`; cases 4, 9 and 23 have a first loop (count/direct orders)
+  and a second loop (slot assignment). [probable, audit only]
+- Cases 4, 9/36/38 and 23/35/37 admit a member only when `+0x6E4 == 2`,
+  `+0x8F8 == 0`, byte `+0xA6B == 0` and `+0x8F6 != 1` (typed `+0x88`,
+  `+0x29C`, `+0x40F`, `+0x29A`), then switch on the unit type
+  (`0x11EBBB..0x11EBEF`, `0x11FC8F..0x11FCC3`, `0x1203C5..0x1203F9`).
+  [confirmed, disassembly, rechecked]
+- `0x11E960` contains no read of the group-move exclusion mark `+0xA84`
+  (typed `+0x428`), the group-command eligibility `+0xA9E` (typed `+0x442`)
+  or the movement class `+0x6EC` (typed `+0x90`). Unlike `0x11B520`, the
+  attack commands therefore do not apply the `+0xA84` mark, the nonzero
+  `+0xA9E` rule or the siege deployment rules of the group move.
+  [confirmed, disassembly, rechecked]
+- The deferred-move DWORD `+0x748` (typed `+0xEC/+0xEE`) is cleared for every
+  admitted member before the type dispatch: case 4 `0x11EC00`, building
+  `0x11FCC9`, wall `0x1203FF`. A member rejected by the admission gates keeps
+  it. [confirmed, disassembly, rechecked]
+- Tribe-wide fields are written before or independently of member admission:
+  wall `+0x582` at `0x12038A`; case 4 `+0x63C` (target slot) and `+0x640`
+  at `0x11EE5A/0x11EE64`; the audit also lists `+0x630..+0x650`.
+  [confirmed for the cited stores, rechecked; complete field list probable]
+  Whether a continuation with `a6 == 1` (`0x11A980`) relies on them for
+  excluded members is open. [candidate]
+
+### Case 4 (AttackUnit)
+
+- Ranged and siege recipients receive command 4 directly. For melee members
+  the target position is predicted by `0x118310` from the leader
+  (`0x11EDF0`), then `0xDBC60` is called at `0x11EE47` with the leader's
+  PCL (`0x50EC690[leader+0x72C]`) and the leader's signed control word
+  `+0x6EE` as the last argument. That argument is a player for
+  `0xE2610`, not a movement class (the class would be `+0x6EC`).
+  [confirmed, disassembly, rechecked]
+- The second loop assigns candidate entries in list order. Before
+  `0x196280` at `0x11F08A` the tribe predicate `0x117820` selects the mode:
+  Assassin-only tribe sets manager `+0x88 = 1`; otherwise `+0x80 = 1`
+  (direct `0xDA590` mode) and `+0x88 = 0` (`0x11F052..0x11F06E`). The
+  return value of `0x196280` is not tested; `+0x80` is cleared again at
+  `0x11F0F2`. [confirmed, disassembly, rechecked]
+- Members beyond the emitted candidate list receive no new order (see
+  the zero-entry stop at `0x11EF8D` above). [probable, audit only]
+
+### Case 5/22 (ground attack)
+
+- Admission checks only life `+0x6E4`, death marker `+0x8F8` and the type;
+  Catapult and Trebuchet additionally need crew state (typed `+0x3B0`). No
+  route search and no leader are involved. [probable, audit only;
+  consistent with [MOVE_COMMAND_RELEASE.md](MOVE_COMMAND_RELEASE.md#2026-12-07-attack-here-and-fortification-movement-priority)]
+
+### Building cases 9/36/38
+
+- `0xDA020(manager, tribe, building, requested, srcPCL, queryPlayer)` builds
+  ring pairs around the building from the leader's PCL; query player =
+  leader `+0x6EE` for 9/38 and 0 for 36 (`0x11FF65..0x11FF89`). `0xC0270`
+  writes the scratch pair `0x67E8380/0x67E8384` (building manager
+  `+0x31B7D0/+0x31B7D4`); entries of the second pass carry companion 0.
+  Then `0x123090` scores from the leader's tile (`0x11FFA7`); the empty
+  gate `0x11FFAC` tests the first entry's companion field `M+0x1B348`.
+  [confirmed, disassembly, rechecked]
+
+### Wall cases 23/35/37
+
+- Start tile: among the leader's neighbour candidates (table walked from
+  `0x1205D0`, skipping tiles with `0x10000300`) the one with the smallest
+  positive `0x18E1E0` result (`0x120608`) wins; fallback is the leader's
+  current tile. [confirmed, disassembly, rechecked]
+- Case 35 calls `0xDC3C0` with player 0 (`0x1206C3`) and then `0x123090`
+  (`0x1206DF`, with Assassin branch and sorting); empty gate `0x1206EA` on
+  `M+0x1B348`. Cases 23/37 branch to `0x1208AE`, pass the leader's signed
+  control word `+0x6EE` to `0xDC3C0` (`0x1208D8`) and score with `0x1232E0`
+  (`0x120912`, no Assassin branch, no sorting). [confirmed, disassembly,
+  rechecked]
+- The wall path writes manager `+0x80` (`0x60AD6E0`, direct `0xDA590`
+  mode) = 1 at `0x120AD3` without consulting `0x117820`. It is not the
+  Assassin mode `+0x88` (`0x60AD6E8`). Assassins (type `0x49`) are admitted
+  only by case 35. [confirmed for the store, rechecked; Assassin admission
+  audit only]
+
+### Approach-flood builders
+
+- Path manager `M = 0x60AD660`. `0xDBC60`, `0xDA020` and `0xDC3C0` emit
+  12-byte entries at `M+0x1B344`: `+0` tile, `+4` companion (`0xDBC60`:
+  action flag 1/0; `0xDA020`/`0xDC3C0`: paired building or structure tile,
+  0 = movement only), `+8` score written later by `0x123090`/`0x1232E0`.
+  `0xDBC60` never writes `+8`, so its scores are stale until a consumer
+  runs. [confirmed, disassembly, rechecked]
+- `0xDBC60(M, tribe, p3, x, y, requested, srcPCL, player)`: capacity
+  `clamp(2*requested, 50, 500)`; when the list fills, no terminator is
+  written, otherwise `(0, 0)` (`0xDC364` skips `0xDC383/0xDC38F`). Generation
+  `M+0x04` is incremented; above 32000 it restarts at 1 and `0x7490` clears
+  only the stamp grid `0x52C2550` (not the distances `0x5225B10`).
+  Queue setup writes the QWORD at `M+0x155F38` = 1, tail `+0x155F44`, rings
+  tile `+0x155F6C`, Y `+0x28F3EC`, X `+0x32BE2C`. [confirmed, disassembly,
+  rechecked]
+- Flood from the (predicted) target, depth <= 10. A tile is admitted when its
+  PCL equals `srcPCL`, else when `0xE2610(M, player, srcPCL, pcl, 0)` is
+  nonzero, else (Assassin-only tribe from `0x117820`) when `0xE2CA0` is
+  nonzero. Keep rule: if the target tile belongs to a building of type
+  `0x29..0x2C` (KEEP_TWO..KEEP_FIVE), the flood leaves that building only
+  into tiles of a building of type `0x49` (KEEPDOOR); building-free
+  neighbours are skipped. [confirmed, disassembly, rechecked]
+- Passes: (1) distance exactly 2 with `|dh| < 0x20` (heights include the
+  `0xC07C0` bonus on `0x10000000` tiles) -> flag 1; (2) only when pass 1
+  emitted at most 4 entries: distance 1 with the same height rule -> flag 1;
+  (3) distance > 2 -> flag 0. [confirmed, disassembly, rechecked]
+- `0xE2CA0` keeps its pair cache at `M+0x416D8C..+0x416E2B` (10 positive and
+  10 negative pairs, no eviction, init flag `M+0x90`). This lies outside the
+  `0x18E1E0` probe closure (`M..+0x3C886C`). On a cache miss it runs
+  `0xD9C40` with budget 400000 inside the `0xDBC60` flood. [confirmed,
+  static; offsets match the existing baseline]
+- `0xE2610` writes `M+0xC4` (+1), `M+0xC0` (0, then 1) and `M+0x98`
+  (`0x60AD6F8`). [confirmed, see the existing baseline]
+- `0xDC3C0(M, startTile, requested, srcPCL, player, mode, dir)`: mode 1 uses
+  depth 3 and requires an empty occupancy head `0x4C559B0` (`0xDC7CE`),
+  otherwise depth 10; `dir` comes from `0x34A9F60`; `+0` stand tile, `+4`
+  wall/structure tile. [confirmed for depth/occupancy/E2610, rechecked;
+  argument names audit only]
+- `0x123090` reads the leader from tribe `+0x5A` and starts at its tile
+  (`+0x71C/+0x71E`); search `0xDB650` (variant != 0), `0xD9C40`
+  (Assassin-only tribe) or `0xDA590`; score = distance when the stamp is
+  current, else 10,000,000; stable bubble sort over the prefix with nonzero
+  companion; compaction removes 10,000,000 entries. `0x1232E0` is the same
+  without the Assassin branch and without sorting. [confirmed, disassembly,
+  rechecked] With exactly 500 entries and no terminator `0x123090` may
+  continue until a zero tile in `M+0x1CAB4`. [candidate, not checked]
+- No unit, tribe or building writes and no RNG in `0xDBC60`, `0xDA020`,
+  `0xDC3C0`, `0x123090`, `0x1232E0`. [probable, audit only]
+- Restoration set for an extra (speculative) builder call: `M..+0x3C886C`,
+  both grids (0x139480 bytes from `0x5225B10`), helper `0x60AD648` (0x18
+  bytes), `M+0x416D8C..+0x416E2B` (0xA0 bytes) and `0x67E8380/0x67E8384`.
+  Open: proof for all 89 stamp readers, write-before-read of
+  `0x67E8380/84`, reset site of `M+0x90`. [probable, derived from the
+  writes above]

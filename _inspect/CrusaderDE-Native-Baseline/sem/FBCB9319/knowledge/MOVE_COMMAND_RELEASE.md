@@ -533,3 +533,40 @@ input sites, and the same move cursor, climb and actual target arrival were
 observed. Directing only the later `8F1BF` query left this fixture in the
 original wall-interaction branch and did not offer Move. The alternative
 `8E8EA` branch is established by disassembly. [Test evidence](../../../../../Testmods/SlotlessLadder/AUDIT.md)
+
+## 2026-12-11: cursor representative and attack target probes
+
+Installed native SHA-256 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2` (rechecked 2026-12-11). Static audit of
+2026-12-11; items marked "rechecked" were confirmed again against the
+instruction exports of `0x8C5F0`, `0xB70C0`, `0xB72C0`, `0x196870` and
+`0x18D460`.
+
+- `0x18D460(manager, 1)` collects, per unit type, the first selected living
+  unit of the local player (`+0x6E4 == 2`, `+0x8F8 == 0`, `+0x6EE ==
+  [0x88E3D70]`, selection mark `+0x68C` (typed `+0x30`) != 0) and writes the current-unit
+  global `0x9302C4` while doing so. The representative is then taken by a
+  fixed type priority. [confirmed for the collection loop, rechecked;
+  priority order not audited]
+- Unit-target cursor (`0x8D6F9..0x8D75A`): `0x18DC40` gives the route
+  mode, then `0xE2610(representative player, target PCL, representative
+  PCL, mode)`; Assassin selections use `0xE2CA0`; otherwise squared
+  distance <= `0xB64` (2916, about 54 tiles) unless `0x196790` applies. No
+  contact or route test. [confirmed for the calls and the constant,
+  rechecked; exact branch order audit only]
+- `0x196870(selection)` returns 0 when counter index `0x16` (`+0x5BC`) is
+  zero; otherwise 1 only when all other 35 counters from `+0x564` are zero.
+  It is therefore "selection consists only of units of counter class
+  0x16", i.e. Assassins. [confirmed, disassembly, rechecked; the counter
+  class meaning is probable]
+- Building target (also HUD mode 5): `0xB70C0` at `0x8DFF6` tests only the
+  representative's PCL and height difference `< 0x10` against the ring
+  tiles (`0xC07C0` bonus, `0xE2CA0` for Assassins, otherwise `0x18DC40` +
+  `0xE2610`); then distance limit `0xB64` (`0x8E0AD`) and the damageability
+  table `0x2E6710` (`0x8E0CD`). [confirmed, disassembly, rechecked]
+- Wall target `0xB72C0(tile, representative)`: returns 0 at once when
+  `0x196870` is nonzero (pure Assassin selection). Otherwise it tests the
+  eight neighbours of the tile: nonzero PCL and `0xE2610(player
+  +0x6EE, representative PCL, neighbour PCL, 0x18DC40 mode)`. The height
+  test compares the clicked tile's height with itself (`0xB7307` and
+  `0xB7330` both read `0x4DDD350[tile]`), so it never rejects. `0xB72C0`
+  does not call `0xE2CA0`. [confirmed, disassembly, rechecked]

@@ -153,6 +153,10 @@ Unit fields: view offset first, native displacement (+0x65C) in brackets where n
 - The simulation tick (Extender `OnTick`) runs on a different managed thread than the Unity main thread (16 vs 1 in the observation). The Extender tick counter starts at 1 after loading and is unrelated to the native game tick. `[confirmed, runtime]` ([RUNTIME_STATE_ACCESS.md](../RUNTIME_STATE_ACCESS.md))
 - `r_AliveState` was 2 for every non-empty slot in a ~1970-unit save. `[confirmed, runtime]` ([RUNTIME_STATE_ACCESS.md](../RUNTIME_STATE_ACCESS.md))
 
+### Mono collector threshold and HUD snapshots
+- The installed Mono runtime caches its automatic collection threshold against the collection counter. It includes a thread-stack total in the threshold calculation and has a separate explicit full-collection path. Wine bug 59333 can leave the stack total wrapped and the automatic threshold unreachable. A full collection restored automatic collection in CrusaderArena's single-player runs. [confirmed, disassembly + external runtime] ([RUNTIME_STATE_ACCESS.md](../RUNTIME_STATE_ACCESS.md#collector-threshold-in-the-installed-mono-runtime-vanilla-facts))
+- `OnScreenText.lastStartingGoodsValues` is a HUD cache refreshed from `lastGameState.keep_storage` in the active starting-goods update path. It may contain its reset sentinel or an earlier value when the path is inactive. [confirmed, static] ([RUNTIME_STATE_ACCESS.md](../RUNTIME_STATE_ACCESS.md#starting-goods-hud-snapshot-vanilla-facts))
+
 ### Engage range and target search
 - Native compares of the nearest-enemy distance are signed 16-bit although the public storage is UInt16; keep signedness separate from managed naming. `[confirmed, disassembly]` ([SE_2_14_1_ENGAGE_RANGE.md](../SE_2_14_1_ENGAGE_RANGE.md))
 - The 13 ranged update functions contain 35 compares of native `+0x8FE`; Trebuchet, Catapult and Mangonel updates contain none. Several compares are followed by `call 0x18E9A0` or by a store of 0xB into native `+0x918`. `[confirmed, disassembly]` ([SE_2_14_1_ENGAGE_RANGE.md](../SE_2_14_1_ENGAGE_RANGE.md))
@@ -199,7 +203,7 @@ Unit fields: view offset first, native displacement (+0x65C) in brackets where n
 
 ## Sources
 - [MOVE_STAGER_DATA_ANCHORS.md](../MOVE_STAGER_DATA_ANCHORS.md): static code anchors in `0x195E30` and chore handlers for globals, strides and scratch values, each with second evidence; dependency note for the command runtime.
-- [RUNTIME_STATE_ACCESS.md](../RUNTIME_STATE_ACCESS.md): runtime-confirmed manager globals, record layouts, tick consistency; GameMemReader / GameStateProbe usage (mod part).
+- [RUNTIME_STATE_ACCESS.md](../RUNTIME_STATE_ACCESS.md): manager globals, record layouts, tick consistency, Mono threshold and starting-goods HUD cache. It includes GameMemReader and GameStateProbe usage and external CrusaderArena recovery evidence.
 - [SE210_RANGE_HOOKS.md](../SE210_RANGE_HOOKS.md): Extender 2.10.1 hook audit (external); Vanilla facts on selection, target selection, distance predicate, projectile initializer.
 - [SE_2_11_SPEECH_PATH.md](../SE_2_11_SPEECH_PATH.md): Extender 2.11.0 speech hook (external); Vanilla message-manager overflow defect.
 - [SE_2_14_1_ENGAGE_RANGE.md](../SE_2_14_1_ENGAGE_RANGE.md): Extender 2.14.1 engage-range hooks (external); dispatcher, distance producers, unit sentinel/stride mapping, 13 update functions.
