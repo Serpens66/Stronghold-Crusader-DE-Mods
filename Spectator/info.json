@@ -10,7 +10,7 @@
   "Dependencies": [
     {
       "GUID": "APIShared_Serp",
-      "MinimumVersion": "0.79.3"
+      "MinimumVersion": "0.87.4"
     }
   ],
   "Manifest": 1,
