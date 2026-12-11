@@ -67,8 +67,8 @@ invalidate history rather than repainting the new object.
 
 BugfixesAndQoL's private native stubs own only the disjoint soil/capture spans listed
 in its `MoatTerrain/NativeDefinition.cs`. ExtraFeatures retains its height hooks;
-command-runtime task entry detours remain authoritative. The native-site registry
-records the new exclusive spans. No new APIShared interception API is introduced.
+command-runtime task entry detours remain authoritative. Paint (`0x7082E`) and clear (`0x7AFF0`,
+after `0x7AFAF`) invalidation use APIShared's TerrainCellEditBroker since 2026-12-04/2026-12-11.
 
 The map-scoped ushort buffer is mod memory: planned, dug, bridge and transient direct
 placement states are distinct. It never occupies spare Vanilla record fields. Only

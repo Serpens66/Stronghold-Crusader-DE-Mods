@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using APIShared.WorldMutations;
 using BugfixesAndQoL.MoatTerrain;
 using Iced.Intel;
 using RedBird.X64.Extensions;
@@ -140,6 +141,9 @@ internal static unsafe partial class Program
         history.ClearPaintHistory(Tile);
         Check(paintEnabled && history.Tiles[Tile] == 0 && history.Tiles[OtherTile] == TerrainState.Bridge,
             "accepted paint invalidates only the observed tile");
+        // The editor eraser/brush preparation (0x7AE50) now arrives as the broker's Clear event.
+        Check(TerrainHistory.ClearsHistory(TerrainCellEditKind.Paint) && TerrainHistory.ClearsHistory(TerrainCellEditKind.Clear) &&
+              !TerrainHistory.ClearsHistory((TerrainCellEditKind)99), "paint and clear edits invalidate history; other kinds do not");
         history.ClearPaintHistory(-1);
         Check(history.InvalidContext, "invalid paint index marks the boundary violation");
         history.Tiles[Tile] = TerrainState.Dug | 1;
@@ -239,7 +243,6 @@ internal static unsafe partial class Program
             case TerrainSiteKind.AreaRemoved:
                 a.mov(r14d, tile); a.mov(rdi, unchecked((ulong)obj.ToInt64()) + 0x50);
                 a.mov(r15, unchecked((ulong)obj.ToInt64()) + 0x60); break;
-            case TerrainSiteKind.Erased: a.mov(rdi, M); a.mov(r13, M - NativeDefinition.TileManager); break;
             case TerrainSiteKind.Vegetation: a.mov(rbx, unchecked((ulong)obj.ToInt64())); a.mov(rdi, M); break;
             case TerrainSiteKind.VegetationUpdate: a.mov(rbx, unchecked((ulong)obj.ToInt64())); a.mov(rsi, M); break;
         }
@@ -375,7 +378,7 @@ internal static unsafe partial class Program
         Execute(TerrainSiteKind.BridgeRemoved);
         Check(Soil[Tile] == 0x10 && History[Tile] == 0, "subsequent bridge demolition restores the same original exactly");
         foreach (TerrainSiteKind kind in new[] { TerrainSiteKind.BuildingPrepare, TerrainSiteKind.Replaced,
-            TerrainSiteKind.Erased, TerrainSiteKind.Vegetation, TerrainSiteKind.VegetationUpdate })
+            TerrainSiteKind.Vegetation, TerrainSiteKind.VegetationUpdate })
         {
             Reset(true, 0x40, 0, TerrainState.Dug | 0x10); Execute(kind);
             Check(History[Tile] == 0 && Soil[Tile] == 0x40, kind + " invalidates without overwriting the replacement");

@@ -739,7 +739,6 @@ it has not been independently derived for an unknown binary.
 | AreaRemoved | `0xED2E0` | `0xEDA8C..0xEDA9B` | 15 |
 | BuildingPrepare | `0x6D580` | `0x6D8DF..0x6D8F3` | 20 |
 | Replaced | `0x5D740` | `0x5D76F..0x5D783` | 20 |
-| Erased | `0x7AE50` | `0x7AFAF..0x7AFC0` | 17 |
 | Vegetation | `0x108320` | `0x1085D0..0x1085E2` | 18 |
 | VegetationUpdate | `0x109930` | `0x109A05..0x109A16` | 17 |
 
@@ -756,7 +755,10 @@ are saved/restored; our native operations use no XMM instructions or managed cal
 APIShared's `TerrainCellEditBroker` owns the Paint span at `0x7082E`. MoatTerrain
 clears the accepted tile's history through `beforeWrite`, before the logic flags
 change. The observer follows the native history buffer's activation, including
-repair suspension. The separate Erased span remains owned by BugfixesAndQoL.
+repair suspension. The clear operation `0x7AE50` (editor eraser and brush preparation)
+arrives the same way as the broker's `Clear` event at `0x7AFF0`, which every accepted cell
+reaches directly after the soil-zero write at `0x7AFAF`; BugfixesAndQoL no longer hooks
+`0x7AFAF` (2026-12-11).
 
 Data anchors: module+`0x405EDB0` tile manager; manager+`0x898400` uint logic flags,
 +`0x9D2500` byte soil, +`0xB0BCA0` ushort building IDs; physical capacity 320800.

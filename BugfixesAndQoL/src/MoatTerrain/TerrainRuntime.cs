@@ -127,7 +127,7 @@ namespace BugfixesAndQoL.MoatTerrain
                     MultiplayerResyncData.TryRegister<ushort[]>(BugfixesAndQoLPlugin.PluginGuid, "moat-terrain", 1,
                         TerrainState.RecordBytes, history.CaptureRepair, PrepareRepair, history.CommitRepair, out reason);
                 if (!resyncReady) Error("Multiplayer data registration failed: " + reason, null);
-                Info($"MOAT_TERRAIN_READY: {hooks.Count} private native sites and shared paint observer; save schema 1; resync={resyncReady}; awaiting mission.");
+                Info($"MOAT_TERRAIN_READY: {hooks.Count} private native sites and shared paint/clear observer; save schema 1; resync={resyncReady}; awaiting mission.");
             }
             catch
             {
@@ -144,7 +144,7 @@ namespace BugfixesAndQoL.MoatTerrain
 
         private void BeforeTerrainWrite(in TerrainCellEdit edit)
         {
-            if (edit.Kind == TerrainCellEditKind.Paint) history.ClearPaintHistory(edit.TileId);
+            if (TerrainHistory.ClearsHistory(edit.Kind)) history.ClearPaintHistory(edit.TileId);
         }
 
         internal void Refresh()

@@ -10,7 +10,7 @@ namespace BugfixesAndQoL.MoatTerrain
     internal enum TerrainSiteKind
     {
         TaskCreated, Excavated, Filled, DirectPrepare, BrushFinished, BridgeRemoved,
-        BridgePurged, AreaRemoved, BuildingPrepare, Replaced, Erased, Vegetation, VegetationUpdate
+        BridgePurged, AreaRemoved, BuildingPrepare, Replaced, Vegetation, VegetationUpdate
     }
 
     internal static class NativeCode
@@ -93,7 +93,6 @@ namespace BugfixesAndQoL.MoatTerrain
                 case TerrainSiteKind.BuildingPrepare: a.mov(r11d, esi); break;
                 case TerrainSiteKind.AreaRemoved: a.mov(r11d, r14d); break;
                 case TerrainSiteKind.Replaced: a.mov(r11d, edi); break;
-                case TerrainSiteKind.Erased: a.mov(r11d, ebp); break;
                 case TerrainSiteKind.Vegetation: a.mov(r11d, __dword_ptr[rbx + 0x8C]); break;
                 case TerrainSiteKind.VegetationUpdate: a.mov(r11d, __dword_ptr[rbx + 0x24]); break;
                 default: throw new ArgumentOutOfRangeException(nameof(kind));

@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Threading;
+using APIShared.WorldMutations;
 
 namespace BugfixesAndQoL.MoatTerrain
 {
@@ -72,6 +73,11 @@ namespace BugfixesAndQoL.MoatTerrain
             Volatile.Write(ref *(int*)buffer, active ? 1 : 0);
             setPaintObserverEnabled?.Invoke(active);
         }
+
+        // Paint (0x7082E) and the clear operation 0x7AE50 (0x7AFF0, editor eraser and brush
+        // preparation) replace the soil explicitly; both arrive through APIShared's TerrainCellEditBroker.
+        internal static bool ClearsHistory(TerrainCellEditKind kind) =>
+            kind == TerrainCellEditKind.Paint || kind == TerrainCellEditKind.Clear;
 
         internal void ClearPaintHistory(int tileId)
         {
