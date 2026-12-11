@@ -5,7 +5,7 @@
   "steps": [
     { "id": "menu", "do": "WaitMainMenu", "timeoutMs": 180000, "stopOnFail": true, "allowErrors": true },
     { "id": "load", "do": "LoadSave", "args": ["test_gates.sav"], "timeoutMs": 120000, "stopOnFail": true },
-    { "id": "select-lord", "do": "SelectOwnUnits", "args": ["1", "1"] },
+    { "id": "select-lord", "do": "SelectOwnUnitsNative", "args": ["1", "1"] },
     { "id": "shot-selection", "do": "Screenshot", "args": ["selection"] },
     { "id": "hud-default", "do": "Hud", "args": ["default"] },
     { "id": "focus", "do": "FocusCycle", "args": ["1500"], "timeoutMs": 20000 },

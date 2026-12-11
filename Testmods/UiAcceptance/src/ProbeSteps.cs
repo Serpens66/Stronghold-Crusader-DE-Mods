@@ -25,7 +25,6 @@ namespace UiAcceptance
             Runner.Register("UiWork.Dump", s => GameSteps.Do(() => AcceptLog.Info("UIWORK " + string.Join(", ", ActiveUiWork()))));
             Runner.Register("CountCalls", CountCalls);
             Runner.Register("ExpectCalls", ExpectCalls);
-            Runner.Register("SelectOwnUnits", SelectOwnUnits);
             Runner.Register("SelectOwnUnitsNative", SelectOwnUnitsNative);
             Runner.Register("PlayerMove", PlayerMove);
             Runner.Register("ExpectMoveMode", ExpectMoveMode);
@@ -257,19 +256,8 @@ namespace UiAcceptance
 
         internal static ushort MoveMode(int tribe) => *(ushort*)(image + TribeManagerRva + (ulong)(tribe * TribeStride) + MoveModeOffset);
 
-        // args: player, count — selects that many alive own units through Vanilla's selection entry.
-        private static IEnumerable<Wait> SelectOwnUnits(Step step)
-        {
-            int player = step.Int(0), count = step.Int(1);
-            List<int> selected = OwnUnits(player, count);
-            Runner.Require(selected.Count == count, "player " + player + " has only " + selected.Count + " alive units");
-            EngineInterface.TroopSelectionChanged(selected.ToArray());
-            lastSelection = selected;
-            AcceptLog.Info("SELECTED player=" + player + " units=" + string.Join(",", selected));
-            yield return new Delay(300);
-        }
-
         // Native selection of own units through the Extender, which also opens the troop panel. args: player, count.
+        // EngineInterface.TroopSelectionChanged is no substitute: it only deselects already marked units.
         private static IEnumerable<Wait> SelectOwnUnitsNative(Step step)
         {
             int player = step.Int(0), count = step.Int(1);

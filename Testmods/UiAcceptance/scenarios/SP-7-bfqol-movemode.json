@@ -6,7 +6,7 @@
     { "id": "menu", "do": "WaitMainMenu", "timeoutMs": 180000, "stopOnFail": true, "allowErrors": true },
     { "id": "wrapper", "do": "WaitMarker", "args": ["player-move wrapper reference-rva=0x196100", "any"], "timeoutMs": 5000, "allowErrors": true },
     { "id": "load", "do": "LoadSave", "args": ["test_gates.sav"], "timeoutMs": 120000, "stopOnFail": true },
-    { "id": "select", "do": "SelectOwnUnits", "args": ["1", "8"], "stopOnFail": true },
+    { "id": "select", "do": "SelectOwnUnitsNative", "args": ["1", "8"], "stopOnFail": true },
     { "id": "group", "do": "WaitGroup", "args": ["1", "1"], "timeoutMs": 20000, "stopOnFail": true },
     { "id": "scan", "do": "RegionScan", "args": ["4", "4", "796", "796", "6"], "stopOnFail": true },
     { "id": "mark", "do": "Mark", "args": ["probe"] },

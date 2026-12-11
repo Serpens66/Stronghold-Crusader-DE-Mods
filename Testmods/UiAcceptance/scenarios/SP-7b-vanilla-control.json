@@ -49,7 +49,7 @@
     },
     {
       "id": "select",
-      "do": "SelectOwnUnits",
+      "do": "SelectOwnUnitsNative",
       "args": [
         "1",
         "8"
