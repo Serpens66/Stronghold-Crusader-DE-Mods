@@ -859,6 +859,12 @@
       ]
     },
     {
+      "file": "MANUAL_MARKET_LOTS.md",
+      "scope": "vanilla",
+      "components": [],
+      "integrationSections": []
+    },
+    {
       "file": "MARKET_PRICE_QUERIES.md",
       "scope": "vanilla+integration",
       "components": [

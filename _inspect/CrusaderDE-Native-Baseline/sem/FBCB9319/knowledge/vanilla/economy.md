@@ -165,6 +165,7 @@ Worker handlers (table `0x321CB0`; building handlers table `0x2DEAE0`): Woodcutt
 - The map tick `0x3665F58` (Int32) is incremented by `0xCDE60` only in its advancing branch (`mpFrameSkip == 0`), right before `0xD1AD0`; managed `Director.getSimTickCount()` is a different local counter reset in `startSimThread`. [confirmed, static] ([GOLD](../PERIODIC_GOLD.md))
 
 ### Market
+- Manual sale size follows current stock: normal lots are the whole stock below 5, then 5/10/20/50 at thresholds 5/50/100/200. Large lots are the whole stock below 25, then 25/50/100/200 at thresholds 25/50/100/200. The HUD and trade execution use the same helpers. Purchases request 5 or 25 units. [confirmed, disassembly; normal sale corroborated by external runtime] ([MANUAL_MARKET_LOTS.md](../MANUAL_MARKET_LOTS.md))
 - `0xCEB10`/`0xCEB90` (31 bytes each, single block, no internal branch): sign-extended good indexes the packed pair at manager `+0x1817B8`/`+0x1817BC`; result `(basePrice/5)*amount`, truncating division then unchecked Int32 multiply; playerId unused; no side effects. [confirmed, disassembly] ([MARKET](../MARKET_PRICE_QUERIES.md), function-claims.jsonl)
 - Callers: buy execution `0x29650` (goods addition succeeds before gold/stat deduction), AI affordability `0x3EC90`, sale `0x29700`, ally request `0xD78C0`, ally gift `0xD7AD0` (valuation only). Replacing a price with 0 changes cost, it does not cancel the trade. [confirmed, static] ([MARKET](../MARKET_PRICE_QUERIES.md), [SESS](../EXTRAFEATURES_SESSION_CALLBACKS.md))
 - HUD report preview: `0x19EC2E` stores AX buy lot price, `0x19EC82..0x19EC92` multiplies by 5 in 16 bits (25-good lot), so buy base must be <= 6553; sell path `0x19ECB0/0x19ECB5` allows base <= 6554 (6555 gives 32775). [confirmed, disassembly] ([MARKET](../MARKET_PRICE_QUERIES.md))
@@ -331,6 +332,8 @@ Vanilla instruction boundaries that mods hook or that carry separate meaning (al
 - External (Script Extender, Fixes, Tweaker): [mods](../mods/economy.md#external-components).
 
 ## Sources
+
+- [MANUAL_MARKET_LOTS.md](../MANUAL_MARKET_LOTS.md) records the manual marketplace lot helpers, HUD prices and executed quantity.
 - [ALLY_GOODS_TRANSFERS.md](../ALLY_GOODS_TRANSFERS.md): gift/request execution, capacity, gift messages and chat gate; APIShared adapter.
 - [DEFEAT_LOOT.md](../DEFEAT_LOOT.md): Lord-death reward block and ExtraFeatures suppression hooks.
 - [EXTRAFEATURES_SESSION_CALLBACKS.md](../EXTRAFEATURES_SESSION_CALLBACKS.md): mostly mod; Lord HP timing and buy/sell caller starts.

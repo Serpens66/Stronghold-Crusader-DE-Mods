@@ -1,0 +1,17 @@
+<Project ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <Import Project="$(MSBuildExtensionsPath)/$(MSBuildToolsVersion)/Microsoft.Common.props" />
+  <PropertyGroup>
+    <TargetFrameworkVersion>v4.8.1</TargetFrameworkVersion>
+    <LangVersion>latest</LangVersion>
+    <OutputType>Exe</OutputType>
+    <OutputPath>bin/</OutputPath>
+    <AssemblyName>ProtonGcRecovery.Tests</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="System;System.Core" />
+    <Compile Include="Program.cs" />
+    <Compile Include="../src/MonoCollector.DevDiag.cs" />
+    <Compile Include="../src/StallDetector.DevDiag.cs" />
+  </ItemGroup>
+  <Import Project="$(MSBuildToolsPath)/Microsoft.CSharp.targets" />
+</Project>

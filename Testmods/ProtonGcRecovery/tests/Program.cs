@@ -1,0 +1,46 @@
+using System;
+
+namespace ProtonGcRecovery
+{
+    internal static class Program
+    {
+        private const long MiB = 1024 * 1024;
+        private const long Baseline = 800 * MiB;
+
+        private static void Main()
+        {
+            Require(!WineHost.IsLinux(), "Native Windows must be inactive.");
+
+            var healthy = new StallDetector(1);
+            for (int time = 0; time <= 100; time += 5)
+                Require(!healthy.Observe(time, Baseline + time * MiB, time / 5, true), "Healthy GC must stay idle.");
+
+            var stall = new StallDetector(1);
+            for (int time = 0; time < 20; time += 5)
+                Require(!stall.Observe(time, Baseline + time * 48 * MiB, 4039, true), "Transient growth must not trigger.");
+            Require(stall.Observe(20, Baseline + 960 * MiB, 4039, true), "Report 8 pattern must trigger.");
+            Require(!stall.Observe(25, Baseline, 4040, true), "A new collection must reset the window.");
+
+            var slow = new StallDetector(1);
+            for (int time = 0; time <= 20; time += 5)
+                Require(!slow.Observe(time, Baseline + time * MiB, 5, true), "Small growth must stay idle.");
+            Require(!slow.Observe(120, Baseline + 1000 * MiB, 5, true), "A sampling gap must not count towards a stall.");
+            Require(!slow.Observe(125, Baseline + 1000 * MiB, 5, false), "Disabled or manual GC must clear the window.");
+
+            const ulong wrapped = ulong.MaxValue - 2900000000;
+            const ulong threshold = 3100000000000000000;
+            Require(new CollectorState(wrapped, threshold, false, false).HasWrappedThreshold, "The audited signature must match.");
+            Require(!new CollectorState(166000, 24000000, false, false).HasWrappedThreshold, "A patched or healthy collector must stay idle.");
+            Require(!new CollectorState(wrapped, 24000000, false, false).HasWrappedThreshold, "Both signs of the Wine bug are required.");
+            Require(!new CollectorState(166000, threshold, false, false).HasWrappedThreshold, "An unrelated threshold must stay idle.");
+            Require(!new CollectorState(wrapped, threshold, true, false).HasWrappedThreshold, "Explicitly disabled GC must stay idle.");
+            Require(!new CollectorState(wrapped, threshold, false, true).HasWrappedThreshold, "Manual GC must stay idle.");
+            Console.WriteLine("Passed Windows gate, stall detection and native signature tests.");
+        }
+
+        private static void Require(bool condition, string message)
+        {
+            if (!condition) throw new InvalidOperationException(message);
+        }
+    }
+}
