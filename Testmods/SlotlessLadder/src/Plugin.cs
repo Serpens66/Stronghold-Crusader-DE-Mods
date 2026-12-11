@@ -38,6 +38,8 @@ namespace SlotlessLadder
         private const string PathfindingAttackBuildingNative = "ladder-pathfinding-attack-building-native";
         private const string VanillaAiSiege = "ladder-vanilla-ai-siege";
         private const string PathfindingAiSiege = "ladder-pathfinding-ai-siege";
+        private const string VanillaAiSiegeCover = "ladder-vanilla-ai-siege-cover";
+        private const string PathfindingAiSiegeCover = "ladder-pathfinding-ai-siege-cover";
         private static ManualLogSource log;
         private static CrusaderLibraryLoadContext nativeContext;
         private static SlotlessLadderRuntime candidate;
@@ -60,7 +62,8 @@ namespace SlotlessLadder
                  lines[1] != PathfindingAttackBuilding && lines[1] != PathfindingAttackBuildingNative &&
                  lines[1] != PathfindingAttackMoving && lines[1] != PathfindingAttackMovingGroup &&
                  lines[1] != VanillaAttackMoving && lines[1] != PathfindingEditor && lines[1] != PathfindingEditorSave &&
-                 lines[1] != PathfindingEditorPlay && lines[1] != VanillaAiSiege && lines[1] != PathfindingAiSiege) ||
+                 lines[1] != PathfindingEditorPlay && lines[1] != VanillaAiSiege && lines[1] != PathfindingAiSiege &&
+                 lines[1] != VanillaAiSiegeCover && lines[1] != PathfindingAiSiegeCover) ||
                 !System.Guid.TryParseExact(lines[0], "N", out var runId) || runId == System.Guid.Empty)
                 return;
 
@@ -115,10 +118,11 @@ namespace SlotlessLadder
                 steps = PreparePathfindingSteps(LadderAcceptanceFixture.CreateMovingAttackGroupSteps(Report));
             else if (scenario == VanillaAttackMoving)
                 steps = LadderAcceptanceFixture.CreateMovingAttackSteps(Report, expectSlotless: false);
-            else if (scenario == VanillaAiSiege)
-                steps = LadderAcceptanceFixture.CreateAiSiegeSteps(Report, expectSlotless: false);
-            else if (scenario == PathfindingAiSiege)
-                steps = PreparePathfindingSteps(LadderAcceptanceFixture.CreateAiSiegeSteps(Report, expectSlotless: true));
+            else if (scenario == VanillaAiSiege || scenario == VanillaAiSiegeCover)
+                steps = LadderAcceptanceFixture.CreateAiSiegeSteps(Report, expectSlotless: false, withCover: scenario == VanillaAiSiegeCover);
+            else if (scenario == PathfindingAiSiege || scenario == PathfindingAiSiegeCover)
+                steps = PreparePathfindingSteps(LadderAcceptanceFixture.CreateAiSiegeSteps(Report, expectSlotless: true,
+                    withCover: scenario == PathfindingAiSiegeCover));
             else if (scenario == PathfindingEditor || scenario == PathfindingEditorSave || scenario == PathfindingEditorPlay)
                 steps = PreparePathfindingSteps(LadderAcceptanceFixture.CreateEditorSteps(Report, runId,
                     saveDuringClimb: scenario != PathfindingEditor, ReturnToMenu, startAsSkirmish: scenario == PathfindingEditorPlay));

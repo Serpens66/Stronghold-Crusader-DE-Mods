@@ -217,7 +217,10 @@ function Read-Scenario([string]$Path, [string]$Role, [switch]$AllowNoQuit) {
     $full = Get-InGameTestPath $Path
     Assert-InGameTestUnlinked $full
     if (-not [IO.File]::Exists($full)) { throw "Scenario not found: $full" }
-    $data = [IO.File]::ReadAllText($full) | ConvertFrom-Json
+    $bytes = [IO.File]::ReadAllBytes($full)
+    $reader = [IO.StreamReader]::new([IO.MemoryStream]::new($bytes, $false), [Text.Encoding]::UTF8, $true)
+    try { $data = $reader.ReadToEnd() | ConvertFrom-Json }
+    finally { $reader.Dispose() }
     if ($data.enabled -ne $true) { throw "Scenario must set enabled=true: $full" }
     # Manual observer scenarios run until the user exits the game.
     if (-not $AllowNoQuit -and $data.PSObject.Properties['quitWhenDone'] -and $data.quitWhenDone -ne $true) {
@@ -231,7 +234,14 @@ function Read-Scenario([string]$Path, [string]$Role, [switch]$AllowNoQuit) {
         $id = [string]$step.id
         if ($id -notmatch '^\S+$' -or -not $ids.Add($id)) { throw "Scenario step ids must be unique and non-empty: $full ($id)" }
     }
-    return [pscustomobject]@{ Path = $full; Data = $data; Ids = $ids; Does = @($steps | ForEach-Object { [string]$_.do }) }
+    return [pscustomobject]@{ Path = $full; Bytes = $bytes; Data = $data; Ids = $ids; Does = @($steps | ForEach-Object { [string]$_.do }) }
+}
+
+function Write-ScenarioSnapshot($Scenario, [string]$Path) {
+    # Validation, evidence and both games use the same bytes even if an input is edited during staging.
+    $destination = [IO.File]::Open($Path, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)
+    try { $destination.Write($Scenario.Bytes, 0, $Scenario.Bytes.Length) }
+    finally { $destination.Dispose() }
 }
 
 function Get-SaveEvidenceMode($HostScenario, $ClientScenario, [bool]$ManualRun) {
@@ -1006,7 +1016,7 @@ function Set-SideScenario($Side) {
     $null = [IO.Directory]::CreateDirectory($Side.Ui)
     $copy = Join-Path $Side.Ui ($label + '-' + $Side.Name + '.json')
     $Side.TestPaths.Add($copy)
-    [IO.File]::Copy($Side.Scenario.Path, $copy, $false)
+    Write-ScenarioSnapshot $Side.Scenario $copy
     $cfg = @('[Run]', 'Enabled = true', ('Scenario = ' + [IO.Path]::GetFileName($copy)), ('RunLabel = ' + $label), '')
     [IO.File]::WriteAllText((Join-Path $Side.Config 'UiAcceptance_Serp.cfg'), ($cfg -join $crlf), $utf8)
 }
@@ -2096,8 +2106,8 @@ if ($Manual) {
             $backup = [IO.Directory]::CreateDirectory((Join-Path $run 'rollback')).FullName
             $stopFile = Join-Path $run 'stop.txt'
             Write-ProgressLine "Evidence: $run"
-            [IO.File]::Copy($hostSide.Scenario.Path, (Join-Path $run ($label + '-host.json')))
-            [IO.File]::Copy($clientSide.Scenario.Path, (Join-Path $run ($label + '-client.json')))
+            Write-ScenarioSnapshot $hostSide.Scenario (Join-Path $run ($label + '-host.json'))
+            Write-ScenarioSnapshot $clientSide.Scenario (Join-Path $run ($label + '-client.json'))
 
             foreach ($side in @($hostSide, $clientSide)) { Initialize-SideLayout $side }
             Remove-PendingBackups
@@ -2325,8 +2335,8 @@ try {
         $run = New-ShortWorkDirectory -Root $workspace -Kind a -Name paired -Identity $label
         $backup = [IO.Directory]::CreateDirectory((Join-Path $run 'rollback')).FullName
         Write-ProgressLine "Evidence: $run"
-        [IO.File]::Copy($hostSide.Scenario.Path, (Join-Path $run ($label + '-host.json')))
-        [IO.File]::Copy($clientSide.Scenario.Path, (Join-Path $run ($label + '-client.json')))
+        Write-ScenarioSnapshot $hostSide.Scenario (Join-Path $run ($label + '-host.json'))
+        Write-ScenarioSnapshot $clientSide.Scenario (Join-Path $run ($label + '-client.json'))
 
         foreach ($side in @($hostSide, $clientSide)) { Initialize-SideLayout $side }
         Remove-PendingBackups

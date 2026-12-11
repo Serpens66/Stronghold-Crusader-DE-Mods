@@ -17,9 +17,9 @@ namespace SlotlessLadder
 {
     internal sealed partial class LadderAcceptanceFixture
     {
-        internal static IEnumerable<AutomationStep> CreateAiSiegeSteps(Action<string> note, bool expectSlotless)
+        internal static IEnumerable<AutomationStep> CreateAiSiegeSteps(Action<string> note, bool expectSlotless, bool withCover)
         {
-            var siege = new AiSiegeProbe(note, expectSlotless);
+            var siege = new AiSiegeProbe(note, expectSlotless, withCover);
             yield return new AutomationStep("start the controlled two-AI siege map", TimeSpan.FromSeconds(120), siege.Start);
             yield return new AutomationStep("observe native AI ladder installation and an infantry climb",
                 TimeSpan.FromMinutes(8), siege.Observe, true);
@@ -31,6 +31,7 @@ namespace SlotlessLadder
             private const string MapHash = "17E118C1E809F599C824BAB2EEDDCCFE08F0574C13E5FD1731CA671809B3E9B3";
             // The test-only AIC uses macemen and waits for all counted siege groups at the rally point.
             private const string AttackerAicHash = "FBA375927165C49B84174A5DBB3D0003584F8878B1784D795EEBC858AC776192";
+            private const string CoverAicHash = "2CB0CEF613B5BFBC67496BB8712730E05BF9FBB0563BD2C07D0B3AED76B40647";
             private const string DefenderAicHash = "E20D0BDA6B1AC9D97F9A1E2BDE3F26EAC6385C5D49F84BE92915E32152463348";
             private const string EmptyAivHash = "733FCBA924438DC3142EAC8A0326376DE9DD422A0FE0EC2A2F8B7068574A5606";
             private const int Attacker = 1, Defender = 2, InfantryCount = 6;
@@ -41,13 +42,16 @@ namespace SlotlessLadder
             private const int StairLength = 6;
             private readonly Action<string> note;
             private readonly bool expectSlotless;
-            private string Marker => expectSlotless ? "AI_SLOTLESS" : "AI_STOCK";
+            private readonly bool withCover;
+            private string Marker => (expectSlotless ? "AI_SLOTLESS" : "AI_STOCK") + (withCover ? "_COVER" : "");
             private readonly Dictionary<int, AiMilitaryAssignmentResult> admissions =
                 new Dictionary<int, AiMilitaryAssignmentResult>();
             private readonly List<int> wallTiles = new List<int>();
             private readonly Actor[] infantry = new Actor[InfantryCount];
             private readonly int[] climbStarted = new int[InfantryCount];
-            private Actor carrier;
+            private readonly int[] climbArrivals = new int[InfantryCount];
+            private Actor carrier, coveringArcher;
+            private AiGroupRef coverGroup;
             private int carrierTribe, dispatches, dispatchTick = -1, portalSlot, installedTick = -1, placedTick = -1;
             private int outside, inside, foot, crest, arrivedTick = -1;
             private bool portalRegistered;
@@ -55,12 +59,14 @@ namespace SlotlessLadder
             private Actor arrived;
             private int lastPhase = -1, lastSampleTick;
             private readonly HashSet<(int Phase, string Kind)> loggedOrders = new HashSet<(int, string)>();
+            private readonly HashSet<(int X, int Y)> loggedCoverTargets = new HashSet<(int, int)>();
             private volatile bool observing;
 
-            internal AiSiegeProbe(Action<string> note, bool expectSlotless)
+            internal AiSiegeProbe(Action<string> note, bool expectSlotless, bool withCover)
             {
                 this.note = note;
                 this.expectSlotless = expectSlotless;
+                this.withCover = withCover;
             }
 
             internal IEnumerable<AutomationWait> Start(AutomationRun run)
@@ -76,7 +82,8 @@ namespace SlotlessLadder
                     out string error), error);
                 foreach (var wait in run.StartSkirmish(new SkirmishStartOptions(path, new[]
                 {
-                    CreateAiSlot("DoNothingEngage", AttackerAicHash, position: 0, team: 1),
+                    CreateAiSlot(withCover ? "DoNothingEngageCover" : "DoNothingEngage",
+                        withCover ? CoverAicHash : AttackerAicHash, position: 0, team: 1),
                     CreateAiSlot("DoNothing", DefenderAicHash, position: 1, team: 2)
                 })
                 {
@@ -144,6 +151,23 @@ namespace SlotlessLadder
                         return true;
                     }));
 
+                if (withCover)
+                {
+                    coveringArcher = run.InSimulation(mission,
+                        () => Spawn(military, eChimps.CHIMP_TYPE_ARCHER, AiMilitaryRole.SiegeCover, new Actor[1]));
+                    yield return AutomationWait.Until("the original live archer holds native SiegeCover0 before Shock admission",
+                        () => run.InSimulation(mission, () =>
+                        {
+                            if (!TryReadAdmission(coveringArcher, out var assignment))
+                                return false;
+                            Require(ReadSiegePhase() == 0 && assignment.Assignment.Role == AiMilitaryRole.SiegeCover,
+                                "the original Cover0 must be live before the native siege begins");
+                            coverGroup = assignment.Group;
+                            ConfirmCover0(Tick(), 0);
+                            return true;
+                        }));
+                }
+
                 try
                 {
                     using var orders = ObserveNaturalInfantryOrders();
@@ -154,13 +178,15 @@ namespace SlotlessLadder
                         return true;
                     });
                     int start = run.InSimulation(mission, Tick);
-                    yield return AutomationWait.Until("AI 0x3F4 installs a ladder and AI infantry climbs it",
+                    yield return AutomationWait.Until(withCover ? "the six original Shock units climb and enter with live Cover0 at dispatch"
+                        : "AI 0x3F4 installs a ladder and AI infantry climbs it",
                         () => run.InSimulation(mission, () =>
                         {
                             int tick = Tick();
                             Require(tick - start < 8000, $"AI siege timed out phase={lastPhase} dispatches={dispatches} " +
                                 $"portalSlot={portalSlot} placedTick={placedTick} installedTick={installedTick} " +
-                                $"nativeOrderCategories={loggedOrders.Count} climbers={climbStarted.Count(value => value != 0)}");
+                                $"nativeOrderCategories={loggedOrders.Count} climbers={climbStarted.Count(value => value != 0)} " +
+                                $"arrivals={climbArrivals.Count(value => value != 0)}");
                             if (expectSlotless)
                             {
                                 var records = ReadPortals();
@@ -172,7 +198,7 @@ namespace SlotlessLadder
                         }));
                     note($"{Marker}_ARRIVED actor={arrived} carrier={carrier} tick={arrivedTick} " +
                         $"dispatchTick={dispatchTick} installedTick={installedTick} portal={portalSlot}/{portalSerial} " +
-                        $"nativeSlots={(expectSlotless ? 0 : 1)}");
+                        $"nativeSlots={(expectSlotless ? 0 : 1)} shockArrivals={climbArrivals.Count(value => value != 0)}");
                 }
                 finally
                 {
@@ -311,13 +337,45 @@ namespace SlotlessLadder
                 return true;
             }
 
+            private unsafe void ConfirmCover0(int tick, int phase)
+            {
+                Require(Tribes.TryGetAITribeStorageRole(Attacker, AITribeStorageRole16.SiegeCover0,
+                    out ushort tribeId, out uint tribeGlobal) && tribeId == coverGroup.TribeId && tribeGlobal == coverGroup.GlobalId &&
+                    UnitAccess.TryGetById(coveringArcher.Id, out GameUnit* unit, out _) &&
+                    unit->r_GlobalId == coveringArcher.GlobalId && UnitAccess.IsReallyAlive(unit) &&
+                    unit->r_UnitChimp == eChimps.CHIMP_TYPE_ARCHER && unit->r_ControllableForPlayerId == Attacker &&
+                    unit->r_TribeId == tribeId &&
+                    Tribes.TryResolveAITribeStorageRole(Attacker, AITribeStorageRole16.SiegeCover0, out GameTribe* group) &&
+                    group != null && group->r_UnitsInGroup > 0, $"original archer {coveringArcher} did not occupy live SiegeCover0 in phase {phase}");
+                note($"{Marker}_COVER0 tick={tick} phase={phase} actor={coveringArcher} tribe={tribeId}/{tribeGlobal}");
+            }
+
+            private unsafe void ConfirmShockGroup(int tick, int phase)
+            {
+                Require(Tribes.TryGetAITribeStorageRole(Attacker, AITribeStorageRole16.SiegeShock,
+                    out ushort tribeId, out uint tribeGlobal) && tribeId > 0 && tribeGlobal != 0 && tribeId != coverGroup.TribeId,
+                    "the later native SiegeShock slot must hold a different live group's identity");
+                foreach (var actor in infantry)
+                    Require(TryReadAdmission(actor, out var admission) && admission.Assignment.Role == AiMilitaryRole.SiegeShock &&
+                        UnitAccess.TryGetById(actor.Id, out GameUnit* unit, out _) &&
+                        unit->r_GlobalId == actor.GlobalId && UnitAccess.IsReallyAlive(unit) && unit->r_TribeId == tribeId &&
+                        unit->r_ControllableForPlayerId == Attacker,
+                        $"original Shock unit {actor} does not belong to the live native SiegeShock group in phase {phase}");
+                note($"{Marker}_SHOCK tick={tick} phase={phase} tribe={tribeId}/{tribeGlobal} actors={string.Join(",", infantry)}");
+            }
+
             private IDisposable ObserveNaturalInfantryOrders()
             {
                 var subscriptions = new CompositeDisposable();
                 subscriptions.Add(TribeR3EventHooks.OnTribeIssueOrderMoveHere.Observable.Subscribe(args =>
                 {
-                    if (args.Phase == EventHookPhase.Post && IsInfantryGroup(args.TribeId))
+                    if (args.Phase != EventHookPhase.Post)
+                        return;
+                    if (IsInfantryGroup(args.TribeId))
                         NoteInfantryOrder("group-move", args.TribeId, $"to={args.TileX},{args.TileY} result={args.ReturnValue}");
+                    else if (withCover && args.TribeId == coverGroup.TribeId && ReadSiegePhase() == 6 &&
+                        loggedCoverTargets.Add((args.TileX, args.TileY)))
+                        note($"{Marker}_COVER0_ORDER tick={Tick()} tribe={args.TribeId} to={args.TileX},{args.TileY} result={args.ReturnValue}");
                 }));
                 subscriptions.Add(TribeR3EventHooks.OnTribeIssueOrderWithTarget.Observable.Subscribe(args =>
                 {
@@ -400,7 +458,14 @@ namespace SlotlessLadder
                     note($"{Marker}_PHASE tick={tick} old={lastPhase} new={phase}");
                     lastPhase = phase;
                     if (InLateSiegePhase(phase))
+                    {
+                        if (withCover)
+                        {
+                            ConfirmCover0(tick, phase);
+                            ConfirmShockGroup(tick, phase);
+                        }
                         NoteInfantryState(tick, phase, "phase-enter");
+                    }
                 }
                 if (dispatchTick >= 0 && tick - lastSampleTick >= 400)
                 {
@@ -478,15 +543,18 @@ namespace SlotlessLadder
                         note($"{Marker}_CLIMB tick={tick} actor={actor} carrier={carrier} portal={portalSlot}/{portalSerial} " +
                             $"nativeSlots={(expectSlotless ? 0 : 1)} progress={state.Progress} tile={state.Tile}");
                     }
-                    if (climbStarted[index] != 0 && !state.Climbing && Region(state.Tile) == inside)
+                    if (climbStarted[index] != 0 && climbArrivals[index] == 0 && !state.Climbing && Region(state.Tile) == inside)
                     {
                         Require(wallTiles.All(IsDefenderWall), "the defender wall was breached before the observed climb finished");
+                        climbArrivals[index] = tick;
                         arrived = actor;
                         arrivedTick = tick;
-                        return true;
+                        if (!withCover)
+                            return true;
+                        note($"{Marker}_SHOCK_ARRIVED tick={tick} actor={actor} climbedAt={climbStarted[index]} cell={state.Tile}");
                     }
                 }
-                return false;
+                return withCover && climbArrivals.All(value => value != 0);
             }
 
             private unsafe void NoteInfantryState(int tick, int phase, string reason)

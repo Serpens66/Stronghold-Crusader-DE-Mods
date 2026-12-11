@@ -299,7 +299,10 @@ fields to the tribe row (`187CC6720 + id*0x688`), unit fields to the Extender `G
 - The phase-5 stair/ladder access decision at 3C7B1 and the phase-6 fallback at 3C839 are the
   only direct callers of CF400 in this native build. CF400 asks E2610 in mode 1 for the
   current keep-to-keep component pair and consumes the result as boolean.
-- The phase-6 dispatcher calls 3B450 at 3C805. The first native Lord move calls 11B520
+- The phase-6 dispatcher calls 3B450 at 3C805. The first-move logic
+  compares the whole Cover window's base 186 at 3B5F8. All three member slots 186–188
+  skip the direct Lord move. Their building/staging branch can continue to the later
+  Shock window without using the first Lord move. The native Lord call uses 11B520
   at 3B634 with the normal NoChange move type, no new-order flag and no patrol. Failure
   aborts this assault pass. The later call at 3B766 is the fallback staging move.
   Fixes 1.31.1 can replace the call at 3B634 and issue a preliminary move to the ground

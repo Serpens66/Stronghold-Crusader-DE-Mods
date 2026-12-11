@@ -256,6 +256,8 @@ def verify(dll, baseline):
         (0x3C805, "call", "0x3b450"),
         (0x3C839, "call", "0xcf400"),
         (0x3C83E, "test", "eax, eax"),
+        (0x3B5F8, "cmp", "r15d, 0xba"),
+        (0x3B5FF, "je", "0x3b67c"),
         (0x3B634, "call", "0x11b520"),
         (0x3B639, "test", "eax, eax"),
         (0x3B766, "call", "0x11b520"),
