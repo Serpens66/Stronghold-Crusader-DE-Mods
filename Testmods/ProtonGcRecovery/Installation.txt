@@ -6,6 +6,7 @@ Proton GC Recovery 0.1.0
    für diesen Test so lassen.
 3. Nach der Partie bitte BepInEx/ProtonGcRecovery.log schicken, auch wenn
    alles funktioniert hat. Der nächste Spielstart beginnt ein neues Protokoll.
+   Falls die Datei fehlt, schick bitte BepInEx/LogOutput.log.
 
 Falls im Spiel eine Warnung erscheint, beende es bitte normal.
 Der Mod ist für Linux mit Proton gedacht. Zum Entfernen den Ordner

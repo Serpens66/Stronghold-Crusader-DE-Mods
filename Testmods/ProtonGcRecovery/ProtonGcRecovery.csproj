@@ -16,7 +16,7 @@
   <ItemGroup>
     <Reference Include="System;System.Core" />
     <Reference Include="BepInEx"><HintPath>$(GameDir)/BepInEx/core/BepInEx.dll</HintPath><Private>false</Private></Reference>
-    <Reference Include="UnityEngine.CoreModule;UnityEngine.UIModule;UnityEngine.UI;UnityEngine.TextRenderingModule">
+    <Reference Include="UnityEngine;UnityEngine.CoreModule;UnityEngine.UIModule;UnityEngine.UI;UnityEngine.TextRenderingModule">
       <HintPath>$(ManagedDir)/%(Identity).dll</HintPath><Private>false</Private>
     </Reference>
     <Compile Include="src/*.cs" Exclude="src/*.DevDiag.cs" />

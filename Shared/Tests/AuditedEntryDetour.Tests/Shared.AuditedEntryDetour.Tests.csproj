@@ -11,6 +11,7 @@
   <PropertyGroup Condition="'$(ExtenderDir)' == ''"><ExtenderDir>$(GameDir)\BepInEx\plugins\000shcdese</ExtenderDir></PropertyGroup>
   <ItemGroup>
     <Compile Include="..\..\Runtime\Native\AuditedEntryDetour.cs" Link="AuditedEntryDetour.cs" />
+    <Compile Include="..\..\Runtime\Native\StartupPatchWindow.cs" Link="StartupPatchWindow.cs" />
     <Compile Include="..\..\Runtime\Native\NativePatchGuard.cs" Link="NativePatchGuard.cs" />
     <Compile Include="..\..\Runtime\Native\CommittedMemory.cs" Link="CommittedMemory.cs" />
     <Compile Include="..\..\Runtime\Diagnostics\DebugLogHelper.cs" Link="DebugLogHelper.cs" />

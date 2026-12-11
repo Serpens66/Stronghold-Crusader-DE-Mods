@@ -39,6 +39,7 @@
   <ItemGroup>
     <Compile Include="src\*.cs" />
     <Compile Include="..\..\Shared\Runtime\Native\AuditedEntryDetour.cs"><Link>Shared\Runtime\Native\AuditedEntryDetour.cs</Link></Compile>
+    <Compile Include="..\..\Shared\Runtime\Native\StartupPatchWindow.cs"><Link>Shared\Runtime\Native\StartupPatchWindow.cs</Link></Compile>
     <Compile Include="..\..\Shared\Runtime\Native\NativePatchGuard.cs"><Link>Shared\Runtime\Native\NativePatchGuard.cs</Link></Compile>
     <Compile Include="..\..\Shared\Runtime\Native\CommittedMemory.cs"><Link>Shared\Runtime\Native\CommittedMemory.cs</Link></Compile>
     <Compile Include="..\..\Shared\Runtime\Diagnostics\DebugLogHelper.cs"><Link>Shared\Runtime\Diagnostics\DebugLogHelper.cs</Link></Compile>

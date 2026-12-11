@@ -17,6 +17,7 @@
     <Compile Include="..\..\..\src\AI\Market\MarketDemandSites.cs" Link="MarketDemandSites.cs" />
     <Compile Include="..\..\..\src\AI\Market\MarketAmmoDemandSource.cs" Link="MarketAmmoDemandSource.cs" />
     <Compile Include="..\..\..\..\Shared\Runtime\Native\AuditedEntryDetour.cs" Link="AuditedEntryDetour.cs" />
+    <Compile Include="..\..\..\..\Shared\Runtime\Native\StartupPatchWindow.cs" Link="StartupPatchWindow.cs" />
     <Compile Include="..\..\..\..\Shared\Runtime\Native\NativePatchGuard.cs" Link="NativePatchGuard.cs" />
     <Compile Include="..\..\..\..\Shared\Runtime\Native\CommittedMemory.cs" Link="CommittedMemory.cs" />
     <Compile Include="..\..\..\..\Shared\Runtime\Diagnostics\DebugLogHelper.cs" Link="DebugLogHelper.cs" />

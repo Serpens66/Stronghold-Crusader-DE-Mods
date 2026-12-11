@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.InteropServices;
 
 namespace ProtonGcRecovery
 {
@@ -9,7 +10,8 @@ namespace ProtonGcRecovery
 
         private static void Main()
         {
-            Require(!WineHost.IsLinux(), "Native Windows must be inactive.");
+            Require(Environment.Is64BitProcess && !WineHost.IsLinux(), "Native x64 Windows must be inactive.");
+            CheckNativeRead();
 
             var healthy = new StallDetector(1);
             for (int time = 0; time <= 100; time += 5)
@@ -36,6 +38,20 @@ namespace ProtonGcRecovery
             Require(!new CollectorState(wrapped, threshold, true, false).HasWrappedThreshold, "Explicitly disabled GC must stay idle.");
             Require(!new CollectorState(wrapped, threshold, false, true).HasWrappedThreshold, "Manual GC must stay idle.");
             Console.WriteLine("Passed Windows gate, stall detection and native signature tests.");
+        }
+
+        private static void CheckNativeRead()
+        {
+            long value = 3100000000000000000;
+            IntPtr address = Marshal.AllocHGlobal(sizeof(long));
+            try
+            {
+                Marshal.WriteInt64(address, value);
+                var buffer = new byte[8];
+                Require(Native.ReadProcessMemory(Native.GetCurrentProcess(), address, buffer, (UIntPtr)8, out UIntPtr read) &&
+                    read.ToUInt64() == 8 && BitConverter.ToInt64(buffer, 0) == value, "ReadProcessMemory native ABI.");
+            }
+            finally { Marshal.FreeHGlobal(address); }
         }
 
         private static void Require(bool condition, string message)

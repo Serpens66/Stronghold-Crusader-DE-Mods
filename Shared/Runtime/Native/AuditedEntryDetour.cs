@@ -17,6 +17,9 @@ namespace Shared
     /// candidate (scheme, displaced length, trampoline replay and continuation) before Enable, the live
     /// span by NativePatchGuard (foreign patches), and the patch form after Enable. No live probes; the
     /// offline test runs the installed backend on the real entries.
+    /// Thread suspension: inside the mod's StartupPatchWindow (its LibraryLoaded handler) the detour is
+    /// written without suspending other threads; elsewhere the default backend suspends them, after
+    /// RedBird's thread-patch imports were bound (RedBirdThreadPatchPrelink, deadlock safety net).
     /// </summary>
     internal static class AuditedEntryDetour
     {
@@ -80,7 +83,8 @@ namespace Shared
 
             var request = new DetourRequest<T> { Name = feature, TargetAddress = target, Callback = callback,
                 IntermediaryFactory = intermediary };
-            var candidate = NativeDetourBackend.Instance.CreateDetour(in request) as NativeDetour<T>;
+            // Same options as NativeDetourBackend.Instance; only thread suspension is dropped inside the startup window.
+            var candidate = StartupPatchWindow.DetourBackend(NativeDetourBackend.Instance).CreateDetour(in request) as NativeDetour<T>;
             try
             {
                 if (candidate == null || candidate.Scheme.ToString() != "Indirect" ||
@@ -110,6 +114,8 @@ namespace Shared
         {
             if (candidate == null) throw new ArgumentNullException(nameof(candidate));
             NativePatchGuard.RequireUnpatched(candidate, feature);
+            // A candidate prepared outside the startup window suspends threads in Enable: bind RedBird's imports first.
+            if (!StartupPatchWindow.IsOpen) RedBirdThreadPatchPrelink.EnsureBound(null);
             lock (Gate) { Roots.Add(candidate); Roots.Add(callback); } // From here on WasPublished is true.
             candidate.Enable();
             VerifyPatch(candidate, feature);

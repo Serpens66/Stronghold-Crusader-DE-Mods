@@ -250,11 +250,10 @@ namespace BugfixesAndQoL
             // Load snapshot for the foreign-patch check of every hook (AGENTS/native-hooks.md#fremde-patches-erkennen).
             Shared.NativePatchGuard.Bind(context, Logger);
             SubscribeNativePatchRecheck();
-            // Initial native installation window (see BugfixesHookInfrastructure.DetourBackend).
-            HookInstallPhase.InitialLibraryLoad = true;
+            // Initial native installation window (HookInstallPhase, AuditedEntryDetour): no thread suspension.
             bool completed;
-            try { completed = InitializeLibraryRuntime(context); }
-            finally { HookInstallPhase.InitialLibraryLoad = false; }
+            using (Shared.StartupPatchWindow.Open(Logger))
+                completed = InitializeLibraryRuntime(context);
             // A fail-closed stop inside the runtime initialization leaves the breadcrumb incomplete, as before.
             if (!completed) return;
             diagnostic.Complete();

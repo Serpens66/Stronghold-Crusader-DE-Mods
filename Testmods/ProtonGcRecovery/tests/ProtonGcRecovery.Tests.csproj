@@ -6,6 +6,7 @@
     <OutputType>Exe</OutputType>
     <OutputPath>bin/</OutputPath>
     <AssemblyName>ProtonGcRecovery.Tests</AssemblyName>
+    <PlatformTarget>x64</PlatformTarget>
   </PropertyGroup>
   <ItemGroup>
     <Reference Include="System;System.Core" />

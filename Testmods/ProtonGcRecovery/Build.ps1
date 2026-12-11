@@ -18,7 +18,7 @@ $info = Join-Path $PSScriptRoot 'info.json'
 $manifest = Get-Content -Encoding utf8 -Raw -LiteralPath $info | ConvertFrom-Json
 $dll = Join-Path $PSScriptRoot 'bin/Release/ProtonGcRecovery.dll'
 $gameDir = 'E:\ProgrammeE\Steam\steamapps\common\Stronghold Crusader Definitive Edition'
-Add-Type -Path (Join-Path $gameDir 'BepInEx/core/Mono.Cecil.dll')
+$null = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes((Join-Path $gameDir 'BepInEx/core/Mono.Cecil.dll')))
 $assembly = [Mono.Cecil.AssemblyDefinition]::ReadAssembly($dll)
 try {
     if ($assembly.Name.Version.ToString(3) -ne $manifest.Version) { throw 'Assembly and package versions differ.' }
