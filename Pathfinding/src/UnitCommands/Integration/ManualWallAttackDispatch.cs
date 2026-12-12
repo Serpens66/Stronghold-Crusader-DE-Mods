@@ -164,10 +164,8 @@ namespace Pathfinding.UnitCommands
                 !IsValidTileId(targetTile) || nativePathManager == IntPtr.Zero) return 0;
             try
             {
-                var players = GamePlayerManagerAPI.Instance;
                 if (!GameTribeManagerAPI.Instance.TryGetTribeById(tribeId, out GameTribe* tribe) || tribe == null ||
-                    !players.IsPlayerIdValid(tribe->r_PlayerIdOwner) ||
-                    (!APIShared.GameModes.GameModeHelper.IsMapEditor() && players.IsAIPlayer(tribe->r_PlayerIdOwner))) return 0;
+                    !ManualCommandOwner.Is(tribe->r_PlayerIdOwner)) return 0;
 
                 // Keep the command's exact tile even when DC3C0 found targets on nearby segments.
                 // A zero first footprint would also stop native ranged and special parts of the order.

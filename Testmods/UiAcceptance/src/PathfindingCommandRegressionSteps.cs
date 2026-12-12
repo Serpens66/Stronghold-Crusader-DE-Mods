@@ -42,6 +42,12 @@ namespace UiAcceptance
             RegisterGroupRuleSteps();
             RegisterGroupG14Steps();
             RegisterGroupPatrolSteps();
+            RegisterRouteChainSteps();
+            RegisterSettingsLifecycleSteps();
+            RegisterGroupEdgeSteps();
+            RegisterGateAssassinTroopSteps();
+            RegisterEditorGroupSteps();
+            RegisterRallyRecruitSteps();
         }
 
         private static IEnumerable<Wait> RegressionClosedWall(Step step)
@@ -187,6 +193,10 @@ namespace UiAcceptance
             Runner.Require(RegressionLadderConnects(terrain, RegressionRegion((west - 2, terrain.Y)), RegressionRegion(target)),
                 "the attached owned ladder must connect the approach to the requested wall crest");
             var start = (X: west - 4, target.Y);
+            if (mixed)
+                foreach (Wait wait in KeepRegressionLordOutOfRange(eChimps.CHIMP_TYPE_ARAB_HORSEMAN, movingRider
+                    ? new[] { (start.X, start.Y + 1), FindLadderRegressionRally((start.X, start.Y + 1)) }
+                    : new[] { (start.X, start.Y + 1) })) yield return wait;
             var (maceman, rider) = mixed ? SpawnRegressionPair(lead, start, eChimps.CHIMP_TYPE_MACEMAN,
                 (start.X, start.Y + 1), eChimps.CHIMP_TYPE_ARAB_HORSEMAN) :
                 (SpawnRegressionActor(owner, start, eChimps.CHIMP_TYPE_MACEMAN), 0);

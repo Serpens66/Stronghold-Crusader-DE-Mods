@@ -2402,7 +2402,7 @@ namespace Pathfinding
             if (!GameTribeManagerAPI.Instance.IsValidId(tribeId) ||
                 !GameTribeManagerAPI.Instance.TryGetTribeById(tribeId, out tribe) ||
                 tribe == null || tribe->r_AliveState != AliveState.IsAlive ||
-                GamePlayerManagerAPI.Instance.IsAIPlayer(tribe->r_PlayerIdOwner) ||
+                !ManualCommandOwner.Is(tribe->r_PlayerIdOwner) ||
                 tribe->r_PlayerIdOwner != GamePlayerManagerAPI.Instance.GetLocalPlayerId())
             {
                 return false;
@@ -2449,9 +2449,12 @@ namespace Pathfinding
                 tribe->r_AliveState == AliveState.IsAlive;
         }
 
+        // AI-controlled: a valid owner whose orders are not player-issued. In the map editor the user
+        // commands AI-owned players as well (ManualCommandOwner), so their Shift orders use the queue.
         private static bool IsAiOwnedAliveTribe(int tribeId) =>
             TryGetAliveTribe(tribeId, out GameTribe* tribe) &&
-            GamePlayerManagerAPI.Instance.IsAIPlayer(tribe->r_PlayerIdOwner);
+            GamePlayerManagerAPI.Instance.IsPlayerIdValid(tribe->r_PlayerIdOwner) &&
+            !ManualCommandOwner.Is(tribe->r_PlayerIdOwner);
 
         private static bool TryGetMatchingAliveTribe(
             int tribeId,

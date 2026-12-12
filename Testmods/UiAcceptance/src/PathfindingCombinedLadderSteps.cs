@@ -36,7 +36,9 @@ namespace UiAcceptance
         private static IEnumerable<Wait> ClosedWallNearOwnKeep(Step step)
         {
             RequireCursorLayout();
-            ReadEffectiveSettings(moats: true, manualCommands: step.Arg(0, "") != "no-manual");
+            // "mod-off": the same wall for the EnableMod=false control (PathfindingSettingsLifecycleSteps).
+            if (step.Arg(0, "") == "mod-off") RequirePathfindingModOff();
+            else ReadEffectiveSettings(moats: true, manualCommands: step.Arg(0, "") != "no-manual");
             PrepareRegressionWallReference();
             var tiles = GameTileManagerAPI.Instance;
             var players = GamePlayerManagerAPI.Instance;
@@ -297,15 +299,8 @@ namespace UiAcceptance
             if (fixture.Kind == "moat")
                 Runner.Require(RegressionRegion(fixture.NearShore) == approach && IsFreeGround(fixture.NearShore.X, fixture.NearShore.Y),
                     "straight moat control must end on free dry land in the same component as the ladder approach");
-            if (fixture.Gate != 0)
-            {
-                var pathing = GamePathingManagerAPI.Instance;
-                Runner.Require(pathing.TryGetPathConnectionRecordByBuildingId(fixture.Gate, out PathConnectionRecord* gate) && gate != null &&
-                    gate->r_SubjectGlobalId == fixture.GateGlobal && gate->r_OwnerOrAccessPlayerId == owner && gate->r_IsEnabledOrOpen != 0 &&
-                    (gate->r_PathComponentA == start && gate->r_PathComponentB == approach ||
-                     gate->r_PathComponentB == start && gate->r_PathComponentA == approach),
-                    "own enabled gate does not connect the two distinct dry components");
-            }
+            if (fixture.Gate != 0 && !LadderBarrierGateConnects(fixture))
+                throw new StepFailure("own enabled gate does not connect the two distinct dry components: " + DescribeLadderBarrierGate(fixture));
             if (regressionLadderId != 0)
                 Runner.Require(RegressionLadderConnects((west, wallCenter.Y), approach, crest),
                     "own installed ladder must connect the far dry shore and the crest");
@@ -361,6 +356,7 @@ namespace UiAcceptance
             {
                 lock (HuntSteps.Engine()) return tiles.GetDamageLayer()[targetId];
             }
+            foreach (Wait wait in SettleLadderBarrierGate(fixture)) yield return wait;
             lock (HuntSteps.Engine())
             {
                 VerifyLadderBarrier(fixture);

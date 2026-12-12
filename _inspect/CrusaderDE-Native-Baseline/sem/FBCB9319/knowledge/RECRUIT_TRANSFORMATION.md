@@ -365,3 +365,49 @@ Canonical native SHA-256 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C
 -187200 only performs the9B0 unhide branch and180230 call; it is not an independent AI/route writer.19BA40 performs its separately audited pose/occupancy normalization without restoring a job/cargo or choosing a new AI.190B30's employer9F0 and recruitment/transition exclusions remain independent constraints; a temporary Peasant type does not identify a free, unreserved civilian.
 
 All numbers above are native RVAs or native unit-field offsets for this exact image, not offsets into the public biased GameUnit view. Test staging and the observed Campfire terrain qualification failure belong to the mod acceptance record, not to these Vanilla facts.
+
+## Player recruitment command, rally flag storage and rally target, 12 December 2026 [Vanilla facts]
+
+Canonical DLL SHA-256 freshly rechecked as
+`FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`. Confidence:
+confirmed static control/data flow from the CURRENT-selected function records and a
+capstone read of `0x92860..0x92A20`; no runtime test is claimed by this section.
+
+- Managed `MainViewModel.ButtonCreateTroop` (HUD command `ButtonCreateTroopCommand`)
+  sends `GameAction(MakeTroop=1007, amount 1/5/1000 by Shift/Ctrl, chimp)`; the same
+  command with a `MAPPER_PLACE_ASSEMBLY_POINT*` parameter only calls
+  `EditorDirector.placeBuildingInteraction` (flag placement mode). Chore 31 handler
+  `0x127A0` reads type byte and amount and calls `0xD5250(player, type, amount)`.
+  `0xD5250` loops `0x190CA0` (European types, building argument player resources
+  `+0x15C`), `0x1819D0` (types 70..76 with `+0x24C`, 78..85 with `+0x29C`, engineer/
+  tunneler/monk variants) until one call returns 0. `0x190CA0` checks gold `+0x50C`
+  and the per-type goods at `+0x4D0+good*4`, then takes the first living own type-1
+  unit in ID order whose AI state is not 4/5/0x6A/0x6D; it does not require the
+  building argument to be nonzero.
+- Player resource record base for player p is `0x366C210+0x1343FC+(p-1)*0x583C`
+  (equivalently `0x379ADD0+p*0x583C`); gold `+0x50C` and bows `+0x514` match the
+  installed Extender `GamePlayerResources` fields.
+- Chore 102 handler `0x19AF0` (signed category byte, short X, short Y; only when the
+  movement-target mask `0x3A11EA4[y*800+x]` is set) stores rally flags as two signed
+  shorts: European categories 0..6 at record `+0x22E0+c*4`, categories 10..16 at
+  `+0x3950+(c-10)*4`, 20..24 at `+0x39A4+(c-20)*4`, 30..39 at `+0x39AC`, 40..49 at
+  `+0x39B0`, 50..57 at `+0x3F04+(c-50)*4`. A click on the player's own building of
+  the category's excluded types (8/9/0x38/0x39/0x3A/0x6C for European) clears it.
+  `0xB8790` only draws these flags for the open panel.
+- Placement `0x90CD0`: for the European flag mapper 332+c the click branch at
+  `0x929D3` rejects (`JE 0x91FEB`) when the clicked tile is not reachable through
+  `0xE2610`; the preview branch sets status 0x18000D instead of 0xD at `0x912A3`.
+  The mercenary branch at `0x928E0` is the same test with category mapper-350.
+- `0xBED20(manager, player, category, unit)` is the European rally target choice
+  (callers include the type handlers `0x13F540`, `0x141DA0`, `0x143400`, `0x145030`,
+  `0x146A70`, `0x1483F0`, `0x1493E0`). With a set flag it scans 49 spiral offsets
+  (`0x2DD500`) around it from the player/category counter `0x379F5FC` and accepts the
+  first tile that is unoccupied (or own) and has a reachable path component via
+  `c_game_get_next_reachable_pcl_to_destination_for_player`; if none, it returns 0 and
+  no rally target is written. Without a flag it uses 72 stored places when the
+  building `+0x15C` exists. `0xBFD40` is the analogous single-flag choice at `+0x39AC`.
+
+The mapping of `MAPPER_PLACE_ASSEMBLY_POINT1` (category 0) to the Archer is taken from
+the barracks HUD layout (`HUD_Buildings.xaml`, button beside the Archer); the
+category argument of each type handler's `0xBED20` call was not traced. The
+UiAcceptance series `SP-pathfinding-rally-recruits` observes it at runtime.

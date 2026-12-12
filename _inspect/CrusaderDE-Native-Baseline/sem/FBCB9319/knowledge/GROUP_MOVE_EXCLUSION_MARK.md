@@ -111,3 +111,35 @@ all 236 units spawned with `CreateUnitLocal` and admitted through APIShared into
 600 and 3000 ticks. The `+0x428` marks they carried were set after they had reached their post (proximity rule
 of `11DD10`), not before their first order. This confirms the spawn audit above for this path; barracks recruits
 were not sampled (peace time, two own AI units).
+
+## AI state 207 (`0xCF`), the second skip of `0x11B520` (2026-12-12)
+
+Static audit 2026-12-12, installed native SHA-256 `FBCB9319...31E2` (rehash-checked against `CURRENT.json`), semantic
+decompilation and the raw Xref export; no runtime evidence yet. Unit field `r_AIState` is the word at public `+0x2BC`
+(raw `0x1867E8D18 + slot*0x490`, manager-relative `+0x918`).
+
+- Only writer of the literal 207: `0x181240(manager, chaser, target)`. If both are alive (AliveState 2), both have
+  `+0x29C == 0` and the chaser is not already in 207 or `0x6A`, it writes the chaser's `+0x342` and `+0x39A` = target ID,
+  `+0x39C` = target global ID, `+0x370` = 1, increments the target's `+0x3AE` and sets AI state 207; returns 1.
+  Writes of a variable state (for example the pending-state copies from `+0x2BE`/`+0x2C8`) were not traced to their sources.
+  Callers are only the per-type handlers `0x156DC0`, `0x166FE0` and `0x17F2F0`, reached through the type dispatch table
+  `0x321CB0` (no direct calls): Lion (45) and Hyena (87) -> `0x156DC0`, War dog (67) -> `0x166FE0`, Crocodile (88) ->
+  `0x17F2F0`. Each calls it from its idle state 0 with the unit returned by its search (`0x190780`, `0x1905E0`, `0x18AE60`; not audited).
+- Its tick handler (same three functions): walk to the target's tile through `0x196280` while the target global ID
+  matches, `+0x29C == 0` and `+0x354 == 0`; a failed path or a lost target clears `+0x39A`/`+0x342` and writes AI state 0.
+  So 207 is the predator "chase unit" state; no player-soldier handler sets it.
+- Readers that test for 207: the group move `0x11B520` (all three member loops skip it, `FIRE_EFFECTS.md`), `0x11B370`
+  (also tests it; role not audited), `0x181240` itself, and the ranged target search's lion/hyena branch (`HUNTER_PREY_RULES.md`).
+  The unit dispatcher `0x182B00` has no case for 207: its only state ranges are the dying transition (`+0x8F8` set, state
+  not `0x6E` and not `0x6F..0x75` -> `0x6F`) and the melee-contact step `0x195170`, which can overwrite any state with
+  `0x6A` when an enemy is adjacent. Movement `0x1855A0` runs after the handler independent of the AI state.
+- Maceman (type 26) handler `0x146A70` (table slot `0x321D80`): `if (state > 0x7D) return;` right after writing
+  `+0x2A0 = 1` and the tribe counter. A Maceman forced into 207 therefore does nothing in its handler; an idle one (state 0,
+  no route) stands still; a walking one would probably keep stepping its old route without arrival handling (probable). Writing state 0 back
+  resumes the normal idle branch; no other field is touched by the forced write. Other unit types were not audited.
+
+### Test use [mod integration]
+
+`Testmods/UiAcceptance` `PathfindingGroupEdges.Move ... state207` (scenario `SP-pathfinding-group-edges`, G3 of
+`Pathfinding/Anforderungen.md`) writes 207 only on idle Macemen (state 0) after selection, checks after four ticks that it
+survived, expects the group click to leave them unordered, and writes 0 back in `finally` while the state still reads 207.

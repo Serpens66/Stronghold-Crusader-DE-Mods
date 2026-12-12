@@ -1,0 +1,71 @@
+{
+  "enabled": true,
+  "series": "SP-pathfinding-testmap",
+  "role": "sp",
+  "quitWhenDone": true,
+  "comment": "G15-G18, reverse route and patrol on the user's map test_pathfinding.map (survey .work/a/grp-accept-run/020). Human on keep place 2 = player 1, DoNothing on place 0 = player 2 owns all map walls. Target: double wall A (x373-374) and the corridor behind it, reachable only by ladder. The user's moat ring around the island (396,401), siege tower, laddermen and troops belong to the absent map player 3 after the slot remap: PathfindingTestMap.Fixture removes the foreign units (and the AI's map spearmen, which push ladders), deletes the foreign tower and hands the existing moat records to player 1; own ladders and the own tower are placed at the map's walls. Walls, stairs, moat tiles and buildings stay unchanged.",
+  "steps": [
+    {"id":"menu","do":"WaitMainMenu","timeoutMs":60000,"allowErrors":true,"stopOnFail":true},
+    {"id":"pathfinding-present","do":"ExpectPlugin","args":["Pathfinding_Serp","present"],"stopOnFail":true},
+    {"id":"apishared-present","do":"ExpectPlugin","args":["APIShared_Serp","present"],"stopOnFail":true},
+    {"id":"defaults","do":"ModSettingsDefaults","args":["UiAcceptance_Serp"],"stopOnFail":true},
+    {"id":"no-random-events","do":"RandomEvents","args":["off"],"stopOnFail":true},
+    {"id":"pathfinding-enable","do":"SetModSetting","args":["Pathfinding.PathfindingPlugin::processRoot.Settings","EnableMod","true"],"stopOnFail":true},
+    {"id":"manual-commands","do":"SetModSetting","args":["Pathfinding.PathfindingPlugin::processRoot.Settings","EnableImprovedManualUnitCommands","true"],"stopOnFail":true},
+    {"id":"moat-crossing","do":"SetModSetting","args":["Pathfinding.PathfindingPlugin::processRoot.Settings","EnableFriendlyMoatTraversal","true"],"stopOnFail":true},
+    {"id":"assassin-pathfinding","do":"SetModSetting","args":["Pathfinding.PathfindingPlugin::processRoot.Settings","EnableImprovedAssassinPathfinding","true"],"stopOnFail":true},
+    {"id":"pathfinding-core","do":"SetModSetting","args":["Pathfinding.PathfindingPlugin::processRoot.Settings","EnablePathfindingCore","true"],"stopOnFail":true},
+    {"id":"gate-pathfinding","do":"SetModSetting","args":["Pathfinding.PathfindingPlugin::processRoot.Settings","EnableEnemyGatePathfindingFix","true"],"stopOnFail":true},
+    {"id":"formations-enabled","do":"SetModSetting","args":["Pathfinding.PathfindingPlugin::processRoot.Settings","EnableMoveFormationEnhancements","true"],"stopOnFail":true},
+    {"id":"lobby","do":"Skirmish.Open","timeoutMs":15000,"stopOnFail":true},
+    {"id":"map","do":"Lobby.SelectMap","args":["test_pathfinding.map"],"timeoutMs":15000,"stopOnFail":true},
+    {"id":"opponent","do":"Lobby.AddCustomAi","args":["DoNothing"],"timeoutMs":15000,"stopOnFail":true},
+    {"id":"human-place2-ai-place0","do":"Lobby.StartPositions","args":["2","0"],"timeoutMs":15000,"stopOnFail":true},
+    {"id":"peace","do":"Lobby.PeaceTime","args":["0"],"timeoutMs":15000,"stopOnFail":true},
+    {"id":"play","do":"Lobby.Play","timeoutMs":45000,"stopOnFail":true},
+    {"id":"briefing","do":"AiMilitary.ResumeBriefing","timeoutMs":15000,"stopOnFail":true},
+    {"id":"unpause","do":"Pause","args":["off"],"stopOnFail":true},
+    {"id":"speed","do":"Speed","args":["250"],"stopOnFail":true},
+    {"id":"ticks","do":"WaitTicks","args":["100"],"timeoutMs":15000,"stopOnFail":true},
+    {"id":"group-reset","do":"PathfindingGroupRules.ResetFixture","stopOnFail":true},
+    {"id":"map-fixture","do":"PathfindingTestMap.Fixture","args":["corridor=364,396,373,404","crest=373,400","inside=369,400","defender=367,402","corridor-start=368,399","island=396,401","moat=385,390,407,413","dry=380,388","scan=332,336,409,431"],"timeoutMs":30000,"stopOnFail":true},
+    {"id":"own-ladder-1","do":"PathfindingTestMap.Ladder","args":["slot=1","wall=374,402","foot=376,402"],"timeoutMs":23000,"stopOnFail":true},
+
+    {"id":"g15-moat-crest","do":"PathfindingGroupRules.Move","args":["moat","testmap-crest","6xMACEMAN|1xKNIGHT","require-ladder"],"timeoutMs":240000},
+    {"id":"g15-moat-crest-knight-leads","do":"PathfindingGroupRules.Move","args":["moat","testmap-crest","6xMACEMAN|1xKNIGHT","require-ladder","excluded-first"],"timeoutMs":240000},
+    {"id":"g15-moat-crest-single","do":"PathfindingGroupRules.Move","args":["moat","testmap-crest","1xMACEMAN","require-ladder"],"timeoutMs":240000},
+    {"id":"g15-moat-inside","do":"PathfindingGroupRules.Move","args":["moat","testmap-inside","6xMACEMAN|1xKNIGHT","require-ladder"],"timeoutMs":240000},
+    {"id":"g15-dry-crest-control","do":"PathfindingGroupRules.Move","args":["testmap-dry","testmap-crest","6xMACEMAN|1xKNIGHT","require-ladder"],"timeoutMs":240000},
+    {"id":"queue-speed-slow","do":"Speed","args":["40"],"stopOnFail":true},
+    {"id":"g15-moat-crest-knight-queue","do":"PathfindingGroupRules.Move","args":["moat","testmap-crest","4xMACEMAN|1xKNIGHT","require-ladder","queue","deadline=4000"],"timeoutMs":150000},
+    {"id":"queue-speed-fast","do":"Speed","args":["250"],"stopOnFail":true},
+
+    {"id":"reverse-corridor-ladder-moat-island","do":"PathfindingGroupRules.Move","args":["testmap-corridor","testmap-island","4xMACEMAN|1xKNIGHT","require-ladder"],"timeoutMs":240000},
+
+    {"id":"g17-unit-single","do":"PathfindingGroupRules.AttackUnit","args":["moat","1xMACEMAN"],"timeoutMs":240000},
+    {"id":"g17-unit-mixed","do":"PathfindingGroupRules.AttackUnit","args":["moat","3xMACEMAN|1xKNIGHT"],"timeoutMs":240000},
+    {"id":"g17-unit-mixed-knight-leads","do":"PathfindingGroupRules.AttackUnit","args":["moat","3xMACEMAN|1xKNIGHT","excluded-first"],"timeoutMs":240000},
+
+    {"id":"g18-dry-crest-assassin","do":"PathfindingGroupRules.Move","args":["testmap-dry","testmap-crest","3xMACEMAN+1xARAB_ASSASIN|1xKNIGHT"],"timeoutMs":240000},
+    {"id":"g18-moat-crest-formation","do":"PathfindingGroupRules.Move","args":["moat","testmap-crest","4xMACEMAN|1xKNIGHT","formation"],"timeoutMs":240000},
+
+    {"id":"own-ladder-2","do":"PathfindingTestMap.Ladder","args":["slot=2","wall=374,404","foot=376,404"],"timeoutMs":23000,"stopOnFail":true},
+    {"id":"g15-2l-moat-crest","do":"PathfindingGroupRules.Move","args":["moat","testmap-crest","8xMACEMAN|1xKNIGHT","require-ladder"],"timeoutMs":240000},
+    {"id":"g15-2l-moat-inside","do":"PathfindingGroupRules.Move","args":["moat","testmap-inside","8xMACEMAN|1xKNIGHT","require-ladder"],"timeoutMs":240000},
+    {"id":"g17-2l-unit-mixed","do":"PathfindingGroupRules.AttackUnit","args":["moat","3xMACEMAN|1xKNIGHT"],"timeoutMs":240000},
+
+    {"id":"patrol-moat-crest","do":"PathfindingGroupPatrol.Patrol","args":["moat","testmap-crest","4xMACEMAN","legs=3"],"timeoutMs":300000},
+    {"id":"patrol-mixed-knights-move","do":"PathfindingGroupPatrol.Patrol","args":["moat","testmap-crest","4xMACEMAN|2xKNIGHT","previous=move","legs=3"],"timeoutMs":300000},
+    {"id":"patrol-mixed-knights-patrol","do":"PathfindingGroupPatrol.Patrol","args":["moat","testmap-crest","4xMACEMAN|2xKNIGHT","previous=patrol","legs=3"],"timeoutMs":300000},
+
+    {"id":"g16-own-tower","do":"PathfindingTestMap.SiegeTower","args":["wall=380,398","spawn=376,398","crew=375,395|376,395|375,401|376,401"],"timeoutMs":120000,"stopOnFail":true},
+    {"id":"g16-moat-tower-single","do":"PathfindingGroupRules.Move","args":["moat","tower-crest","1xMACEMAN"],"timeoutMs":240000},
+    {"id":"g16-moat-tower-group","do":"PathfindingGroupRules.Move","args":["moat","tower-crest","6xMACEMAN|1xKNIGHT"],"timeoutMs":240000},
+    {"id":"g16-moat-ladder-with-tower","do":"PathfindingGroupRules.Move","args":["moat","testmap-crest","4xMACEMAN|1xKNIGHT","require-ladder"],"timeoutMs":240000},
+    {"id":"g16-moat-inside-with-tower","do":"PathfindingGroupRules.Move","args":["moat","testmap-inside","4xMACEMAN|1xKNIGHT","require-ladder"],"timeoutMs":240000},
+    {"id":"g16-unit-attack-with-tower","do":"PathfindingGroupRules.AttackUnit","args":["moat","3xMACEMAN|1xKNIGHT"],"timeoutMs":240000},
+
+    {"id":"back","do":"QuitToMenu","timeoutMs":30000,"stopOnFail":true},
+    {"id":"restore-random-events","do":"RandomEvents","args":["on"]}
+  ]
+}

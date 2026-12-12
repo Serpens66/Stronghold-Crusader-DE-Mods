@@ -59,7 +59,7 @@ Codestand `develop` `7b9fc8ee2`. Jede Zeile wurde am Quelltext nachverfolgt. Der
 | `G4` | `BeginManualGroupAdmission` | Grabenfeld als Ziel ohne Mitgliedszulassung. | benannte Ausnahme |
 | `G5` | `ManualRegionAdmissionBatch.Evaluate` | Gemeinsames Grabenbudget; ein unentschiedenes Mitglied kippte die Gruppe. | Budget je Mitglied |
 | `G6` | `CapturePreviewFormationAdmission` | Formationsvorschau mit eigener, schwächerer Regel. | Mitgliedsregel; Formationsslots für exakte Ziele offen |
-| `G7` | `TryQualifyNativeSelection` | Cursorzeuge lehnte im Editor KI-eigene Auswahl ab, die Ausführung nicht. | Bewegung: Mitgliedsregel; Angriff offen (Cursor lehnt KI-Auswahl weiter ab) |
+| `G7` | `TryQualifyNativeSelection` | Cursorzeuge lehnte im Editor KI-eigene Auswahl ab, die Ausführung nicht. | Mitgliedsregel. Behoben im Code (ungeprüft im Spiel): Cursor, Zulassung und Ausführung von Bewegung und Angriff, Formationsauswahl und Shift-Warteschlange fragen dieselbe Besitzerregel `ManualCommandOwner.Is` (gültiger Spieler; im Editor auch KI-Besitzer). Außerhalb des Editors und im MP unverändert. |
 | `G8` | `TryQualifyNativeSelection` | Bei befreundet besetztem Ziel durften nur Kletterer Cursorzeuge sein. | Mitgliedsregel |
 | `G9` | Cursor gegen Zulassung | Stationäre Belagerung nur im Cursor ausgeschlossen. | Mitgliedsregel |
 | `G10` | `PrepareManualUnitAttack` | Einheitenangriff nur mit kletterndem Assassinen je Mitglied; sonst Anführerflut ohne Ausschluss; Einzelauswahl auf anderem Weg. | Stehendes Ziel: Mitgliedsregel `PrepareUnitAttackByRule` (Mitglied in Anführer-PCL nativ, sonst eigener Kontakt oder Ausschluss); bewegtes Ziel und interne Wiederholung (`a6 == 1`) benannte Ausnahmen |

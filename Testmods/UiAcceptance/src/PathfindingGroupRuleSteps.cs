@@ -65,6 +65,7 @@ namespace UiAcceptance
             Runner.Register("PathfindingGroupRules.StartupLogScan", GroupStartupLogScan);
             Runner.Register("PathfindingGroupRules.SurveyMap", GroupSurveyMap);
             RegisterGroupPerfSteps();
+            RegisterTestMapSteps();
         }
 
         // Statics survive QuitToMenu; every match that uses these steps starts with this reset.
@@ -124,8 +125,13 @@ namespace UiAcceptance
                 case "moat":
                 {
                     var fixture = ladderBarrier ?? throw new StepFailure("the own moat island is not prepared");
-                    Runner.Require(fixture.Kind == "moat", "the group moat start needs the completed own moat ring");
-                    VerifyLadderBarrierMoat(fixture.Start);
+                    // The test_pathfinding.map island keeps the map's moat ring (PathfindingTestMapSteps.cs).
+                    if (fixture.Kind == TestMapMoatKind) VerifyTestMapMoat();
+                    else
+                    {
+                        Runner.Require(fixture.Kind == "moat", "the group moat start needs the completed own moat ring");
+                        VerifyLadderBarrierMoat(fixture.Start);
+                    }
                     center = fixture.Start;
                     region = RegressionRegion(center);
                     area = GroupSquare(center, 3);
@@ -148,7 +154,9 @@ namespace UiAcceptance
                     break;
                 }
                 default:
-                    throw new StepFailure($"unknown group start {kind}");
+                    if (!TryTestMapStartArea(kind, out center, out area)) throw new StepFailure($"unknown group start {kind}");
+                    region = RegressionRegion(center);
+                    break;
             }
             Runner.Require(region > 0, $"the {kind} start area has no path component at {center}");
             return area.Where(p => IsFreeGround(p.X, p.Y) && !IsGroupMoatTile(p.X, p.Y) && RegressionRegion(p) == region)
@@ -171,6 +179,8 @@ namespace UiAcceptance
         {
             var tiles = GameTileManagerAPI.Instance;
             var players = GamePlayerManagerAPI.Instance;
+            var testMapTarget = ResolveTestMapTarget(kind);
+            if (testMapTarget != null) return testMapTarget;
             switch (kind)
             {
                 case "crest":
@@ -627,12 +637,16 @@ namespace UiAcceptance
             lock (HuntSteps.Engine())
             {
                 VerifyGroupLadders();
-                Runner.Require(groupTowerBuilding == 0, "the unit attack fixture expects separate outside and crest components (no tower)");
-                Runner.Require(RegressionLadderConnects((west, wallCenter.Y), RegressionRegion((west - 2, wallCenter.Y)), RegressionRegion((west, wallCenter.Y))),
-                    "the first own ladder must connect the dry approach and the crest");
-                var interior = GroupInteriorTiles();
-                Runner.Require(interior.Count > 1, "no free interior tile for the hostile defender");
-                defenderTile = interior[1];
+                // test_pathfinding.map: defender and ladder checks of the map fixture (PathfindingTestMapSteps.cs).
+                if (!TryTestMapDefender(out defenderTile))
+                {
+                    Runner.Require(groupTowerBuilding == 0, "the unit attack fixture expects separate outside and crest components (no tower)");
+                    Runner.Require(RegressionLadderConnects((west, wallCenter.Y), RegressionRegion((west - 2, wallCenter.Y)), RegressionRegion((west, wallCenter.Y))),
+                        "the first own ladder must connect the dry approach and the crest");
+                    var interior = GroupInteriorTiles();
+                    Runner.Require(interior.Count > 1, "no free interior tile for the hostile defender");
+                    defenderTile = interior[1];
+                }
                 pool = GroupStartPool(startKind);
             }
             // Spearmen push ladders (native defence); a held Swordsman keeps the ladder intact.

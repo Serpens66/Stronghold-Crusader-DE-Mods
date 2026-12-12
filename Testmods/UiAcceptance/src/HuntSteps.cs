@@ -399,7 +399,7 @@ namespace UiAcceptance
         }
 
         // Iterators cannot hold pointers, so the lookup lives outside the step body.
-        private static bool TryKillUnit(int unitId)
+        internal static bool TryKillUnit(int unitId)
         {
             if (APIShared.UnitAccess.TryGetById(unitId, out GameUnit* _, out _))
                 GameUnitManagerAPI.Instance.KillUnit(unitId);

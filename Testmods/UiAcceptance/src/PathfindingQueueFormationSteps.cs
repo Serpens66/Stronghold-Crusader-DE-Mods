@@ -1,0 +1,851 @@
+using APIShared;
+using APIShared.Patching;
+using CrusaderDE;
+using HarmonyLib;
+using R3;
+using SHCDESE.API;
+using SHCDESE.EventAPI;
+using SHCDESE.EventAPI.Tribes;
+using SHCDESE.Interop;
+using SHCDESE.Interop.Enums;
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using System.Reflection.Emit;
+using System.Text.RegularExpressions;
+using System.Threading;
+using UnityEngine;
+
+namespace UiAcceptance
+{
+    // Pathfinding FOR-01 (formation through the game's input path), QUE-01/02 (Shift queue lifecycle) and the GRP-04
+    // remainder (one-pass Shift chain, members Vanilla itself skips). Reuses the hostile ring, own moat island and
+    // own ladder of the group-rule fixtures.
+    internal static partial class PathfindingHoverSteps
+    {
+        private static void RegisterQueueFormationSteps()
+        {
+            Runner.Register("PathfindingFormation.Input", FormationInputCase);
+            Runner.Register("PathfindingQueue.Case", QueueLifecycleCase);
+            Runner.Register("PathfindingGroupPatrol.Once", GroupPatrolOnce);
+            Runner.Register("PathfindingGroupPatrol.Skipped", GroupPatrolSkipped);
+        }
+
+        // ---------------------------------------------------------------------------------------------------------
+        // Formation input. Pathfinding's formation starts on the Script Extender key events that KeyManager.Update
+        // raises for the command mouse button, takes its anchor and facing from GameMap.CalcMapTileFromMousePos(
+        // Input.mousePosition) and claims the release from EditorDirector's engine mouse fields. The test feeds those
+        // three seams instead of the Windows mouse: KeyManager reads a held synthetic button, the map pointer maps to a
+        // fixed tile, and the release edge is written where EditorDirector.Update writes it. The native press edge stays
+        // masked by the map hover (InputSteps.AfterMouseState), like every other hover click of this test mod.
+        private static KeyCode? formationKey;
+        private static (int X, int Y)? formationPointer;
+        private static bool formationGesture, formationOverUi, formationInputPatched, formationKeyApplied;
+        private static readonly MethodInfo InputGetKey = AccessTools.Method(typeof(Input), nameof(Input.GetKey), new[] { typeof(KeyCode) });
+        private static MethodInfo KeyManagerUpdate => AccessTools.Method(typeof(KeyManager), "Update");
+
+        private static void EnsureFormationInput()
+        {
+            if (!formationInputPatched)
+            {
+                formationInputPatched = true;
+                // Validate first so a changed game fails here instead of silently never pressing the button.
+                InsertFormationKey(PatchProcessor.GetOriginalInstructions(KeyManagerUpdate));
+                var harmony = UiAcceptancePlugin.Harmony;
+                harmony.Patch(KeyManagerUpdate, transpiler: new HarmonyMethod(typeof(PathfindingHoverSteps), nameof(TranspileFormationKey)));
+                harmony.Patch(AccessTools.Method(typeof(GameMap), nameof(GameMap.CalcMapTileFromMousePos)),
+                    postfix: new HarmonyMethod(typeof(PathfindingHoverSteps), nameof(AfterFormationMapTile)));
+                harmony.Patch(AccessTools.Method(typeof(FatControler), nameof(FatControler.overNoesisGUI)),
+                    postfix: new HarmonyMethod(typeof(PathfindingHoverSteps), nameof(AfterFormationOverUi)));
+            }
+            Runner.Require(Volatile.Read(ref formationKeyApplied), "the KeyManager button transpiler is not installed (see the Patching error in the log)");
+        }
+
+        private static IEnumerable<CodeInstruction> TranspileFormationKey(IEnumerable<CodeInstruction> instructions) =>
+            SafeTranspiler.Run(UiAcceptancePlugin.Guid, "formation-key", instructions, InsertFormationKey, UiAcceptancePlugin.Log,
+                applied => Volatile.Write(ref formationKeyApplied, applied));
+
+        private static List<CodeInstruction> InsertFormationKey(IEnumerable<CodeInstruction> instructions)
+        {
+            var code = instructions.ToList();
+            var sites = code.Where(instruction => instruction.opcode == OpCodes.Call && Equals(instruction.operand, InputGetKey)).ToList();
+            // KeyManager.Update reads every slot once in the selector branch and once in the normal branch.
+            if (sites.Count != 2) throw new InvalidOperationException($"KeyManager.Update has {sites.Count} Input.GetKey(KeyCode) calls, expected 2");
+            var helper = AccessTools.Method(typeof(PathfindingHoverSteps), nameof(FormationGetKey));
+            foreach (var site in sites) site.operand = helper;
+            return code;
+        }
+
+        private static bool FormationGetKey(KeyCode key) => Input.GetKey(key) || formationKey == key;
+
+        // Only the reads of the real mouse position; screen-centre calls pass other positions.
+        private static void AfterFormationMapTile(Vector3 mousePosition, ref Vector3Int mouseTileMapVector)
+        {
+            if (!(formationPointer is { } tile) || GameMap.instance == null || mousePosition != Input.mousePosition) return;
+            GameMap.instance.mapGameTileToTilemapCoord(tile.X, tile.Y, out int mapX, out int mapY);
+            mouseTileMapVector = new Vector3Int(mapX, mapY, 0);
+        }
+
+        private static void AfterFormationOverUi(ref bool __result)
+        {
+            if (formationGesture) __result = formationOverUi;
+        }
+
+        private static void ResetFormationInput()
+        {
+            formationKey = null;
+            formationPointer = null;
+            formationGesture = formationOverUi = false;
+        }
+
+        private static (int X, int Y) FormationPointerTile()
+        {
+            Vector3 map = Vector3.zero;
+            Vector3Int tile = Vector3Int.zero;
+            int depth = 0;
+            GameMap.instance.CalcMapTileFromMousePos(Input.mousePosition, ref map, ref tile, ref depth);
+            var mapTile = GameMap.instance.getMapTile(tile.x, tile.y);
+            return mapTile == null ? (-1, -1) : (mapTile.gameMapX, mapTile.gameMapY);
+        }
+
+        private static object FormationRuntime()
+        {
+            object commands = GameSteps.ResolveStatic("Pathfinding.PathfindingRuntime::processUnitCommandPathRuntime");
+            object formations = AccessTools.Field(commands.GetType(), "formationRuntime")?.GetValue(commands);
+            Runner.Require(formations != null, "Pathfinding has no formation runtime");
+            Runner.Require((bool)AccessTools.Property(formations.GetType(), "Enabled").GetValue(formations), "the formation runtime is disabled");
+            return formations;
+        }
+
+        private static object Member(object owner, string name)
+        {
+            if (owner == null) return null;
+            var field = AccessTools.Field(owner.GetType(), name);
+            if (field != null) return field.GetValue(owner);
+            var property = AccessTools.Property(owner.GetType(), name);
+            if (property != null) return property.GetValue(owner, null);
+            throw new StepFailure($"Pathfinding formation member {owner.GetType().Name}.{name} is missing");
+        }
+
+        // Preview state of the running gesture: confirmed, admitted preview count, explicit facing.
+        private static (bool Active, bool Confirmed, int Preview, bool Facing) ReadFormationDrag(object formations)
+        {
+            object drag = Member(formations, "drag");
+            if (drag == null) return (false, false, -1, false);
+            bool confirmed = (bool)Member(Member(drag, "Authorization"), "IsConfirmed");
+            var preview = Member(drag, "PreviewUnits") as Array;
+            bool captured = (bool)Member(drag, "PreviewAdmissionCaptured");
+            bool facing = (bool)Member(Member(drag, "Geometry"), "ExplicitDirection");
+            return (true, confirmed, captured && preview != null ? preview.Length : -1, facing);
+        }
+
+        private static readonly FieldInfo DirectorRightDown = AccessTools.Field(typeof(EditorDirector), "rightDownForEngine");
+        private static readonly FieldInfo DirectorRightUp = AccessTools.Field(typeof(EditorDirector), "rightUpForEngine");
+
+        // The engine edges EditorDirector.Update writes for a press or release over the map.
+        private static void WriteFormationEngineEdge(bool rightButton, bool press)
+        {
+            lock (HuntSteps.Engine())
+            {
+                var director = EditorDirector.instance;
+                Runner.Require(director != null && DirectorRightDown?.FieldType == typeof(bool) && DirectorRightUp?.FieldType == typeof(bool),
+                    "the EditorDirector engine mouse contract has changed");
+                if (rightButton) (press ? DirectorRightDown : DirectorRightUp).SetValue(director, true);
+                else director.updateLeftMouseStateForEngine(press ? 1 : 3);
+            }
+        }
+
+        private static bool TryFindGroundNear((int X, int Y) from, int region, int minimum, int maximum, (int X, int Y) direction, out (int X, int Y) found)
+        {
+            for (int distance = minimum; distance <= maximum; distance++)
+            for (int side = 0; side <= 4; side++)
+            foreach (int sign in new[] { 1, -1 })
+            {
+                var point = (X: from.X + direction.X * distance + direction.Y * side * sign, Y: from.Y + direction.Y * distance + direction.X * side * sign);
+                if (GroupSquare(point, 1).All(p => GameTileManagerAPI.Instance.IsTileInsideMapBounds(p.X, p.Y) && IsFreeGround(p.X, p.Y) &&
+                    !IsGroupMoatTile(p.X, p.Y) && RegressionRegion(p) == region))
+                {
+                    found = point;
+                    return true;
+                }
+            }
+            found = default;
+            return false;
+        }
+
+        private static (int X, int Y) FindGroundNear((int X, int Y) from, int region, int minimum, int maximum, (int X, int Y) direction) =>
+            TryFindGroundNear(from, region, minimum, maximum, direction, out var found) ? found :
+                throw new StepFailure($"no free 3x3 ground {minimum}-{maximum} tiles from {from} towards {direction} in component {region}");
+
+        private static GroupTarget GroundTarget((int X, int Y) tile)
+        {
+            int region = RegressionRegion(tile);
+            return new GroupTarget
+            {
+                Kind = "ground", Tile = tile,
+                // Formation slots and G18 places spread around the anchor on the same component.
+                Surface = (x, y) => Math.Max(Math.Abs(x - tile.X), Math.Abs(y - tile.Y)) <= 8 && RegressionRegion((x, y)) == region,
+                Arrived = id => { var p = PathfindingShiftOrders.Tile(id); return Math.Max(Math.Abs(p.X - tile.X), Math.Abs(p.Y - tile.Y)) <= 8; },
+                Hover = () => CursorMatchesTile(tile) && GamePlayerManagerAPI.Instance.GetHoveredBuildingId() == 0 &&
+                    GamePlayerManagerAPI.Instance.GetHoveredUnitId() == 0
+            };
+        }
+
+        // args: <click|drag|abort> <start dry|moat> <target crest|ground> <composition>
+        // click: press and release on one tile (default facing); drag: the pointer moves 4 tiles before the release
+        // (explicit facing); abort: the release happens over the UI, so neither the formation nor Vanilla may order.
+        // G6/FOR-01: admitted preview count = members that receive the order = distinct destination markers; excluded
+        // members keep their previous order.
+        private static IEnumerable<Wait> FormationInputCase(Step step)
+        {
+            string gesture = step.Arg(0), startKind = step.Arg(1), targetKind = step.Arg(2);
+            Runner.Require(new[] { "click", "drag", "abort" }.Contains(gesture), "PathfindingFormation.Input expects click|drag|abort");
+            var composition = ParseGroupComposition(step.Arg(3));
+            string label = $"{step.Id}:{gesture}:{startKind}->{targetKind}";
+            bool rightButton = !ConfigSettings.Settings_SH1RTSControls;
+            KeyCode button = rightButton ? KeyCode.Mouse1 : KeyCode.Mouse0;
+            GroupTarget target;
+            List<(int X, int Y)> pool;
+            lock (HuntSteps.Engine())
+            {
+                pool = GroupStartPool(startKind);
+                if (targetKind == "ground")
+                {
+                    // Away from the ring (east of the dry pool); the first direction with free ground wins.
+                    int region = RegressionRegion(pool[0]);
+                    (int X, int Y) anchor = default;
+                    Runner.Require(new[] { (X: -1, Y: 0), (X: 0, Y: -1), (X: 0, Y: 1) }.Any(direction =>
+                        TryFindGroundNear(pool[0], region, 14, 24, direction, out anchor)), $"no free formation ground next to {pool[0]}");
+                    target = GroundTarget(anchor);
+                }
+                else
+                {
+                    target = ResolveGroupTarget(targetKind);
+                    VerifyGroupLadders();
+                }
+            }
+            object formations = FormationRuntime();
+            EnsureFormationInput();
+            var actors = SpawnGroupActors(composition, pool, false);
+            var capable = actors.Where(actor => actor.Capable).ToList();
+            var excluded = actors.Where(actor => !actor.Capable).ToList();
+            var keyEvents = new List<(EventHookPhase Phase, string Kind)>();
+            var problems = new List<string>();
+            int clicked = 0, preview = -1, attackOrders = 0;
+            bool confirmed = false, facing = false, finished = false;
+            Action<int> observe = _ => ObserveGroupActors(actors, target);
+            long logMark = AcceptLog.Position;
+            try
+            {
+                foreach (Wait wait in SelectRegressionActors(actors.Select(actor => actor.Id).ToArray())) yield return wait;
+                int tribe = RegressionTribe(actors[0].Id);
+                if (excluded.Count > 0)
+                {
+                    lock (HuntSteps.Engine())
+                        foreach (var actor in excluded) MoveRegressionActor(actor.Id, actor.Rally);
+                    yield return new Until("excluded members hold their own live Move before the formation", () =>
+                        excluded.All(actor => ReadRegressionOrder(actor.Id, actor.Global).Target == actor.Rally));
+                }
+                foreach (var actor in actors) actor.Before = ReadRegressionOrder(actor.Id, actor.Global);
+                var preMarkers = actors.ToDictionary(actor => actor.Id, actor => ReadGroupMarker(actor.Id, actor.Global));
+                GameTimeManagerAPI.Instance.OnTick += observe;
+                using var keyDowns = InputR3EventHooks.OnKeyDown.Observable.Subscribe(args => { if (args.Key == button) lock (keyEvents) keyEvents.Add((args.Phase, "down")); });
+                using var keyUps = InputR3EventHooks.OnKeyUp.Observable.Subscribe(args => { if (args.Key == button) lock (keyEvents) keyEvents.Add((args.Phase, "up")); });
+                using var moves = UnitR3EventHooks.OnUnitMoveHere.Observable.Subscribe(args =>
+                {
+                    if (args.Phase != EventHookPhase.Post || args.ReturnValue != 1 || Volatile.Read(ref clicked) == 0) return;
+                    var actor = actors.FirstOrDefault(member => member.Id == args.UnitId);
+                    if (actor == null || !target.Surface(args.TileX, args.TileY)) return;
+                    lock (actors)
+                        if (actor.Accepted == 0) { actor.Accepted = 1; actor.AcceptedTile = (args.TileX, args.TileY); }
+                });
+                using var targeted = TribeR3EventHooks.OnTribeIssueOrderWithTarget.Observable.Subscribe(args =>
+                {
+                    if (args.Phase == EventHookPhase.Post && args.TribeId == tribe && Volatile.Read(ref clicked) != 0) Interlocked.Increment(ref attackOrders);
+                });
+                try
+                {
+                    // Hover first: the gesture is authorized by Vanilla's own move feedback on the anchor tile.
+                    GamePlayerManagerAPI.Instance.SetScreenCenterToTilePosition(new System.Numerics.Vector2(target.Tile.X, target.Tile.Y));
+                    lock (HuntSteps.Engine()) InputSteps.HoverMapTile(target.Tile.X, target.Tile.Y);
+                    int hoverTick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                    yield return new Until($"the native hover is published at {target.Tile}", () =>
+                    {
+                        lock (HuntSteps.Engine())
+                        {
+                            Runner.Require(Volatile.Read(ref UiAcceptancePlugin.Ticks) < hoverTick + 120, "the native cursor did not reach the formation anchor");
+                            return Volatile.Read(ref UiAcceptancePlugin.Ticks) >= hoverTick + 4 && target.Hover();
+                        }
+                    });
+                    formationGesture = true;
+                    formationPointer = target.Tile;
+                    yield return NextFrame.Instance;
+                    var pointer = FormationPointerTile();
+                    Runner.Require(pointer == target.Tile, $"the synthetic map pointer resolves to {pointer}, not {target.Tile}");
+                    AcceptLog.Info($"PATHFINDING_FORMATION_SETUP case={label} anchor={target.Tile} button={button} cursor={ReadCursorFeedback()} " +
+                        $"tribe={tribe} members={DescribeGroupActors(actors)}");
+
+                    Interlocked.Exchange(ref clicked, -1);
+                    formationKey = button;
+                    WriteFormationEngineEdge(rightButton, press: true);
+                    int pressTick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                    yield return new Until("KeyManager published the button press through the Script Extender", () =>
+                    {
+                        Runner.Require(Volatile.Read(ref UiAcceptancePlugin.Ticks) < pressTick + 120, "no OnKeyDown for the synthetic button");
+                        lock (keyEvents) return keyEvents.Contains((EventHookPhase.Post, "down"));
+                    });
+                    yield return new Until("the formation gesture is confirmed with an admitted preview", () =>
+                    {
+                        var state = ReadFormationDrag(formations);
+                        Runner.Require(Volatile.Read(ref UiAcceptancePlugin.Ticks) < pressTick + 240,
+                            $"the formation gesture did not confirm (active={state.Active} confirmed={state.Confirmed} preview={state.Preview})");
+                        return state.Active && state.Confirmed && state.Preview >= 0;
+                    });
+                    if (gesture == "drag")
+                    {
+                        // Facing comes from the pointer only; the native hover stays on the anchor (command anchor).
+                        formationPointer = (target.Tile.X, target.Tile.Y + 4);
+                        int dragTick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                        yield return new Until("the drag set an explicit facing", () =>
+                        {
+                            Runner.Require(Volatile.Read(ref UiAcceptancePlugin.Ticks) < dragTick + 240, "the drag never set an explicit facing");
+                            return ReadFormationDrag(formations).Facing;
+                        });
+                    }
+                    var held = ReadFormationDrag(formations);
+                    (confirmed, preview, facing) = (held.Confirmed, held.Preview, held.Facing);
+                    AcceptLog.Info($"PATHFINDING_FORMATION_PREVIEW case={label} confirmed={confirmed} preview={preview} facing={facing} capable={capable.Count}");
+
+                    if (gesture == "abort") formationOverUi = true;
+                    formationKey = null;
+                    int releaseTick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                    yield return new Until("KeyManager published the button release", () =>
+                    {
+                        Runner.Require(Volatile.Read(ref UiAcceptancePlugin.Ticks) < releaseTick + 120, "no OnKeyUp for the synthetic button");
+                        lock (keyEvents) return keyEvents.Contains((EventHookPhase.Post, "up"));
+                    });
+                    // Over the UI EditorDirector writes no engine release; over the map it does.
+                    if (gesture != "abort") WriteFormationEngineEdge(rightButton, press: false);
+                    Interlocked.Exchange(ref clicked, Volatile.Read(ref UiAcceptancePlugin.Ticks));
+                    int dispatchTick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                    yield return new Until("the gesture ended and the dispatch window closed", () =>
+                        !ReadFormationDrag(formations).Active &&
+                        (gesture == "abort" ? Volatile.Read(ref UiAcceptancePlugin.Ticks) >= dispatchTick + 90
+                            : capable.All(actor => Volatile.Read(ref actor.Accepted) != 0) || Volatile.Read(ref UiAcceptancePlugin.Ticks) >= dispatchTick + 90));
+                }
+                finally
+                {
+                    ResetFormationInput();
+                    lock (HuntSteps.Engine()) InputSteps.ClearMapHover();
+                }
+                foreach (var actor in actors) actor.Marker = ReadGroupMarker(actor.Id, actor.Global);
+                var movers = actors.Where(actor => actor.Accepted != 0).ToList();
+                AcceptLog.Info($"PATHFINDING_FORMATION_MARKERS case={label} preview={preview} movers={movers.Count}/{capable.Count} " +
+                    $"distinct={movers.Select(actor => actor.Marker).Distinct().Count()} markers=[{string.Join(" ", movers.Select(actor => $"{actor.Id}@{actor.Marker}"))}]");
+                if (AcceptLog.Count(logMark, new Regex("FORMATION_ORDER_FELL_BACK_TO_VANILLA|FORMATION_ORDER_PARTIAL_FALLBACK")) != 0)
+                    problems.Add("the formation fell back to Vanilla");
+                if (gesture == "abort")
+                {
+                    if (movers.Count != 0) problems.Add($"an aborted gesture moved members: [{string.Join(",", movers.Select(actor => actor.Id))}]");
+                    foreach (var actor in actors)
+                    {
+                        var after = ReadRegressionOrder(actor.Id, actor.Global);
+                        if (after.Target != actor.Before.Target || after.AIOrder != actor.Before.AIOrder) problems.Add($"abort changed {actor.Id}: {actor.Before} -> {after}");
+                    }
+                }
+                else
+                {
+                    if (preview != capable.Count) problems.Add($"G6 preview admitted {preview} members, {capable.Count} are capable");
+                    var missing = capable.Where(actor => actor.Accepted == 0).Select(actor => actor.Id).ToList();
+                    if (missing.Count > 0) problems.Add($"capable members without the formation order: [{string.Join(",", missing)}]");
+                    var wrong = excluded.Where(actor => actor.Accepted != 0).Select(actor => actor.Id).ToList();
+                    if (wrong.Count > 0) problems.Add($"excluded members received the formation order: [{string.Join(",", wrong)}]");
+                    int distinct = movers.Select(actor => actor.Marker).Distinct().Count();
+                    if (distinct != movers.Count || movers.Count != preview) problems.Add($"G6 preview={preview} orders={movers.Count} markers={distinct}");
+                    var offSurface = movers.Where(actor => !target.Surface(actor.Marker.X, actor.Marker.Y)).Select(actor => $"{actor.Id}@{actor.Marker}").ToList();
+                    if (offSurface.Count > 0) problems.Add($"markers off the target surface: [{string.Join(",", offSurface)}]");
+                    if (gesture == "drag" && !facing) problems.Add("the drag had no explicit facing at the release");
+                    if (Volatile.Read(ref attackOrders) != 0) problems.Add($"the formation issued {attackOrders} targeted orders");
+                    foreach (var actor in excluded)
+                    {
+                        var after = ReadRegressionOrder(actor.Id, actor.Global);
+                        if (after.Target != actor.Before.Target || after.AIOrder != actor.Before.AIOrder) problems.Add($"excluded {actor.Id} order changed {actor.Before} -> {after}");
+                    }
+                    int arriveTick = Volatile.Read(ref UiAcceptancePlugin.Ticks), lastLog = arriveTick;
+                    yield return new Until("all formation members reached the target surface", () =>
+                    {
+                        int now = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                        if (now - lastLog >= 500)
+                        {
+                            lastLog = now;
+                            AcceptLog.Info($"PATHFINDING_FORMATION_PROGRESS case={label} tick={now - arriveTick} {DescribeGroupActors(movers)}");
+                        }
+                        return movers.All(actor => target.Arrived(actor.Id)) || now >= arriveTick + 9000;
+                    });
+                    var late = movers.Where(actor => !target.Arrived(actor.Id)).Select(actor => actor.Id).ToList();
+                    if (late.Count > 0) problems.Add($"members without arrival: [{string.Join(",", late)}]");
+                    var excludedOnTarget = excluded.Where(actor => actor.OnTarget != 0 && targetKind != "ground").Select(actor => actor.Id).ToList();
+                    if (excludedOnTarget.Count > 0) problems.Add($"excluded members reached the target surface: [{string.Join(",", excludedOnTarget)}]");
+                }
+                finished = true;
+                Runner.Require(problems.Count == 0, $"{label}: " + string.Join("; ", problems));
+            }
+            finally
+            {
+                ResetFormationInput();
+                GameTimeManagerAPI.Instance.OnTick -= observe;
+                AcceptLog.Info($"PATHFINDING_FORMATION_RESULT case={label} finished={finished} pass={finished && problems.Count == 0} preview={preview} " +
+                    $"confirmed={confirmed} facing={facing} keys=[{string.Join(" ", keyEvents)}] problems=[{string.Join("; ", problems)}] members={DescribeGroupActors(actors)}");
+                ReleaseRegressionActors(actors.Select(actor => (actor.Id, actor.Global)).ToArray());
+            }
+            foreach (Wait wait in RemoveGroupActors(actors)) yield return wait;
+        }
+
+        // ---------------------------------------------------------------------------------------------------------
+        // QUE-01/02: Shift queue lifecycle with real Shift clicks (PathfindingShiftOrders, mouse path).
+
+        private static IDictionary QueueCohorts()
+        {
+            object queue = GameSteps.ResolveStatic("Pathfinding.PathfindingRuntime::processExtendedShiftCommandQueueRuntime");
+            return AccessTools.Field(queue?.GetType(), "cohorts")?.GetValue(queue) as IDictionary ??
+                throw new StepFailure("the Pathfinding Shift queue state (cohorts) is not readable");
+        }
+
+        private static int QueueCohortCount(IDictionary cohorts) { lock (HuntSteps.Engine()) return cohorts.Count; }
+
+        private static bool NearGroupWaypoint((int X, int Y) tile, (int X, int Y) waypoint) =>
+            Math.Max(Math.Abs(tile.X - waypoint.X), Math.Abs(tile.Y - waypoint.Y)) <= 4;
+
+        private sealed class QueueWatch : IDisposable
+        {
+            private readonly IDisposable moves, targets;
+            internal readonly List<(int Tick, int Unit, (int X, int Y) Tile)> Moves = new List<(int, int, (int, int))>();
+            internal readonly List<(int Tick, int Tribe, TribeAICommand Command, int Target, long Result)> Targets =
+                new List<(int, int, TribeAICommand, int, long)>();
+
+            internal QueueWatch(ICollection<int> units)
+            {
+                moves = UnitR3EventHooks.OnUnitMoveHere.Observable.Subscribe(args =>
+                {
+                    if (args.Phase == EventHookPhase.Post && args.ReturnValue == 1 && units.Contains(args.UnitId))
+                        lock (Moves) Moves.Add((Volatile.Read(ref UiAcceptancePlugin.Ticks), args.UnitId, (args.TileX, args.TileY)));
+                });
+                targets = TribeR3EventHooks.OnTribeIssueOrderWithTarget.Observable.Subscribe(args =>
+                {
+                    if (args.Phase == EventHookPhase.Post)
+                        lock (Targets) Targets.Add((Volatile.Read(ref UiAcceptancePlugin.Ticks), args.TribeId, args.AICommand, args.TargetValue1, args.ReturnValue));
+                });
+            }
+
+            // Accepted moves of these units near the waypoint after the given tick.
+            internal List<int> MovedTowards((int X, int Y) waypoint, int after, IEnumerable<int> units)
+            {
+                lock (Moves) return Moves.Where(move => move.Tick > after && units.Contains(move.Unit) && NearGroupWaypoint(move.Tile, waypoint))
+                    .Select(move => move.Unit).Distinct().ToList();
+            }
+
+            public void Dispose() { moves.Dispose(); targets.Dispose(); }
+        }
+
+        private static IEnumerable<Wait> EnqueueByMouse(int[] units, IEnumerable<((int X, int Y) Tile, int Unit)> entries)
+        {
+            foreach (Wait wait in SelectRegressionActors(units)) yield return wait;
+            foreach (var entry in entries)
+            {
+                var cursor = (File: 0, Image: 0, Command: 0, Detail: 0);
+                Func<bool> hover = entry.Unit != 0
+                    ? () => GamePlayerManagerAPI.Instance.GetHoveredUnitId() == entry.Unit
+                    : () => CursorMatchesTile(entry.Tile) && GamePlayerManagerAPI.Instance.GetHoveredBuildingId() == 0 && GamePlayerManagerAPI.Instance.GetHoveredUnitId() == 0;
+                foreach (Wait wait in RegressionClick(entry.Tile, hover, actual => cursor = actual, entry.Unit, shift: true)) yield return wait;
+                AcceptLog.Info($"PATHFINDING_QUEUE_ENTRY target={entry.Tile} unit={entry.Unit} cursor={cursor}");
+            }
+        }
+
+        private static bool AllNear(IEnumerable<GroupActor> actors, (int X, int Y) waypoint) =>
+            actors.All(actor => NearGroupWaypoint(PathfindingShiftOrders.Tile(actor.Id), waypoint));
+
+        // args: <stop|replace|death|split-merge|target-loss>. Dry start outside the hostile ring, waypoints westwards.
+        // stop/replace: after the first entry started, HUD Stop or a plain click must end the whole queue (no later entry).
+        // death: one member dies with a full queue, the others finish it. split-merge: a plain click for two queued members
+        // plus two fresh ones leaves the other two on their queue; then all six receive one new queue together.
+        // target-loss: the queued attack target disappears before it is due; the entry is skipped and the next move runs.
+        private static IEnumerable<Wait> QueueLifecycleCase(Step step)
+        {
+            string kind = step.Arg(0);
+            Runner.Require(new[] { "stop", "replace", "death", "split-merge", "target-loss" }.Contains(kind), $"unknown queue case {kind}");
+            string label = $"{step.Id}:{kind}";
+            List<(int X, int Y)> pool;
+            (int X, int Y) w1, w2, w3, replacement, v1 = default, v2 = default, enemyTile = default;
+            lock (HuntSteps.Engine())
+            {
+                pool = GroupStartPool("dry");
+                int region = RegressionRegion(pool[0]);
+                // The dry pool lies west of the ring: the waypoints lead away from it, the first direction with
+                // free ground for all three wins (logged), the replacement lies to the side.
+                (int X, int Y) direction = default;
+                w1 = w2 = w3 = default;
+                foreach (var candidate in new[] { (X: -1, Y: 0), (X: 0, Y: -1), (X: 0, Y: 1) })
+                    if (TryFindGroundNear(pool[0], region, 10, 14, candidate, out w1) && TryFindGroundNear(pool[0], region, 18, 22, candidate, out w2) &&
+                        TryFindGroundNear(pool[0], region, 26, 32, candidate, out w3))
+                    {
+                        direction = candidate;
+                        break;
+                    }
+                Runner.Require(direction != default, $"no free waypoint line away from the ring next to {pool[0]}");
+                replacement = direction.X != 0
+                    ? (TryFindGroundNear(pool[0], region, 12, 20, (0, -1), out var north) ? north : FindGroundNear(pool[0], region, 12, 20, (0, 1)))
+                    : FindGroundNear(pool[0], region, 12, 20, (-1, 0));
+                if (kind == "split-merge")
+                {
+                    v1 = FindGroundNear(replacement, region, 6, 10, direction);
+                    v2 = FindGroundNear(replacement, region, 12, 16, direction);
+                }
+                // Beside the second waypoint, on the side away from the first leg's straight line.
+                if (kind == "target-loss")
+                    enemyTile = TryFindGroundNear(w2, region, 7, 10, (direction.Y, direction.X), out var side) ? side
+                        : FindGroundNear(w2, region, 7, 10, (-direction.Y, -direction.X));
+            }
+            int queued = kind == "split-merge" ? 6 : 4;
+            var actors = SpawnGroupActors(Enumerable.Repeat((eChimps.CHIMP_TYPE_MACEMAN, true), queued).ToList(), pool, false);
+            var group = actors.Take(4).ToList();
+            int enemyUnit = 0;
+            uint enemyGlobal = 0;
+            var cohorts = QueueCohorts();
+            var problems = new List<string>();
+            bool finished = false;
+            QueueWatch watch = null;
+            try
+            {
+                Runner.Require(QueueCohortCount(cohorts) == 0, "the queue case needs an empty Shift queue");
+                watch = new QueueWatch(actors.Select(actor => actor.Id).ToList());
+                var entries = new List<((int X, int Y) Tile, int Unit)> { (w1, 0) };
+                if (kind == "target-loss")
+                {
+                    enemyUnit = SpawnRegressionActor(enemy, enemyTile, eChimps.CHIMP_TYPE_SWORDSMAN);
+                    enemyGlobal = ReadRegressionActorIdentity(enemyUnit);
+                    foreach (Wait wait in HoldRegressionDefender(enemyUnit, enemyTile)) yield return wait;
+                    entries.Add((enemyTile, enemyUnit));
+                }
+                else entries.Add((w2, 0));
+                entries.Add((w3, 0));
+                AcceptLog.Info($"PATHFINDING_QUEUE_SETUP case={label} w1={w1} w2={w2} w3={w3} replacement={replacement} v1={v1} v2={v2} " +
+                    $"enemy={enemyUnit}@{enemyTile} members={DescribeGroupActors(actors)}");
+                foreach (Wait wait in EnqueueByMouse(group.Select(actor => actor.Id).ToArray(), entries)) yield return wait;
+                int enqueued = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                yield return new Until("the group started towards the first waypoint", () =>
+                {
+                    Runner.Require(Volatile.Read(ref UiAcceptancePlugin.Ticks) < enqueued + 300, "the first queued waypoint never started");
+                    return group.Any(actor => NearGroupWaypoint(ReadRegressionOrder(actor.Id, actor.Global).Target, w1));
+                });
+                Runner.Require(!AllNear(group, w1), "test timing: the group already reached the first waypoint");
+                int eventTick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                int lastLog = eventTick;
+                bool Progress(string what, Func<bool> done, int deadline)
+                {
+                    int now = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                    if (now - lastLog >= 500)
+                    {
+                        lastLog = now;
+                        AcceptLog.Info($"PATHFINDING_QUEUE_PROGRESS case={label} {what} tick={now - eventTick} cohorts={QueueCohortCount(cohorts)} {DescribeGroupActors(actors)}");
+                    }
+                    return done() || now >= eventTick + deadline;
+                }
+                switch (kind)
+                {
+                    case "stop":
+                    case "replace":
+                    {
+                        if (kind == "stop") MainViewModel.Instance.ButtonUnitStopCommand.Execute(null);
+                        else foreach (Wait wait in RegressionClick(replacement, () => CursorMatchesTile(replacement) &&
+                            GamePlayerManagerAPI.Instance.GetHoveredUnitId() == 0, _ => { })) yield return wait;
+                        eventTick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                        AcceptLog.Info($"PATHFINDING_QUEUE_EVENT case={label} event={kind} tick={eventTick} cohorts={QueueCohortCount(cohorts)}");
+                        if (kind == "replace")
+                            yield return new Until("the group reached the replacement", () => Progress("replace", () => AllNear(group, replacement), 4000));
+                        else
+                            yield return new Until("the stopped group stays idle", () => Progress("stop", () => false, 600));
+                        if (kind == "replace" && !AllNear(group, replacement)) problems.Add("not all members reached the replacement target");
+                        var later = watch.MovedTowards(w2, eventTick, group.Select(a => a.Id)).Concat(watch.MovedTowards(w3, eventTick, group.Select(a => a.Id))).Distinct().ToList();
+                        if (later.Count > 0) problems.Add($"queued waypoints still ran after {kind}: [{string.Join(",", later)}]");
+                        if (group.Any(actor => NearGroupWaypoint(PathfindingShiftOrders.Tile(actor.Id), w3))) problems.Add($"members reached the last waypoint after {kind}");
+                        if (QueueCohortCount(cohorts) != 0) problems.Add($"{QueueCohortCount(cohorts)} queue cohorts survive the {kind}");
+                        break;
+                    }
+                    case "death":
+                    {
+                        var victim = group[0];
+                        lock (HuntSteps.Engine()) Runner.Require(HuntSteps.TryKillUnit(victim.Id), "the queue member disappeared before it could be killed");
+                        eventTick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                        var survivors = group.Skip(1).ToList();
+                        yield return new Until("the survivors finished the queue", () =>
+                            Progress("death", () => AllNear(survivors, w3) && QueueCohortCount(cohorts) == 0, 6000));
+                        if (!AllNear(survivors, w3)) problems.Add("the survivors did not reach the last waypoint");
+                        if (QueueCohortCount(cohorts) != 0) problems.Add("the queue did not finish after the death");
+                        lock (watch.Moves)
+                            if (watch.Moves.Any(move => move.Unit == victim.Id && move.Tick > eventTick + 2))
+                                problems.Add("the dead member still received queued moves");
+                        break;
+                    }
+                    case "split-merge":
+                    {
+                        var split = new[] { group[0], group[1], actors[4], actors[5] };
+                        var stay = new[] { group[2], group[3] };
+                        foreach (Wait wait in SelectRegressionActors(split.Select(actor => actor.Id).ToArray())) yield return wait;
+                        foreach (Wait wait in RegressionClick(replacement, () => CursorMatchesTile(replacement) &&
+                            GamePlayerManagerAPI.Instance.GetHoveredUnitId() == 0, _ => { })) yield return wait;
+                        eventTick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                        AcceptLog.Info($"PATHFINDING_QUEUE_EVENT case={label} event=split tick={eventTick} cohorts={QueueCohortCount(cohorts)}");
+                        yield return new Until("the split part reached the replacement and the rest finished its queue", () =>
+                            Progress("split", () => AllNear(split, replacement) && AllNear(stay, w3) && QueueCohortCount(cohorts) == 0, 6000));
+                        if (!AllNear(split, replacement)) problems.Add("the reselected members did not reach the replacement");
+                        if (!AllNear(stay, w3)) problems.Add("the members left behind did not finish their own queue");
+                        var leaked = watch.MovedTowards(w3, eventTick, split.Select(a => a.Id));
+                        if (leaked.Count > 0) problems.Add($"reselected members still ran the old queue: [{string.Join(",", leaked)}]");
+                        if (problems.Count > 0) break;
+                        int maxCohorts = 0;
+                        foreach (Wait wait in EnqueueByMouse(actors.Select(actor => actor.Id).ToArray(), new[] { (v1, 0), (v2, 0) })) yield return wait;
+                        eventTick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                        AcceptLog.Info($"PATHFINDING_QUEUE_EVENT case={label} event=merge tick={eventTick} cohorts={QueueCohortCount(cohorts)}");
+                        yield return new Until("the merged group finished its new queue", () =>
+                        {
+                            maxCohorts = Math.Max(maxCohorts, QueueCohortCount(cohorts));
+                            return Progress("merge", () => AllNear(actors, v2) && QueueCohortCount(cohorts) == 0, 6000);
+                        });
+                        if (!AllNear(actors, v2)) problems.Add("the merged group did not reach its last waypoint");
+                        if (maxCohorts > 1) problems.Add($"the merged selection ran in {maxCohorts} cohorts");
+                        break;
+                    }
+                    case "target-loss":
+                    {
+                        // The attack entry is due only after the first waypoint; the target vanishes before that.
+                        RemoveRegressionActor(enemyUnit, enemyGlobal);
+                        eventTick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                        AcceptLog.Info($"PATHFINDING_QUEUE_EVENT case={label} event=target-removed tick={eventTick} cohorts={QueueCohortCount(cohorts)}");
+                        yield return new Until("the group skipped the lost target and finished the queue", () =>
+                            Progress("target-loss", () => AllNear(group, w3) && QueueCohortCount(cohorts) == 0, 6000));
+                        if (!AllNear(group, w3)) problems.Add("the move after the lost attack target did not run");
+                        if (QueueCohortCount(cohorts) != 0) problems.Add("the queue did not finish after the lost target");
+                        lock (watch.Targets)
+                            foreach (var order in watch.Targets.Where(order => order.Tick > eventTick && order.Target == enemyUnit && order.Result == 1))
+                                problems.Add($"an attack on the removed target was accepted at tick {order.Tick} ({order.Command})");
+                        if (group.Any(actor => ReadRegressionOrder(actor.Id, actor.Global).AIOrder == (int)TribeAICommand.AttackUnit))
+                            problems.Add("members still hold an AttackUnit order");
+                        break;
+                    }
+                }
+                finished = true;
+                Runner.Require(problems.Count == 0, $"{label}: " + string.Join("; ", problems));
+            }
+            finally
+            {
+                watch?.Dispose();
+                AcceptLog.Info($"PATHFINDING_QUEUE_RESULT case={label} finished={finished} pass={finished && problems.Count == 0} cohorts={QueueCohortCount(cohorts)} " +
+                    $"problems=[{string.Join("; ", problems)}] members={DescribeGroupActors(actors)}");
+                // The killed member of the death case is left to the game (its corpse slot may be reused).
+                ReleaseRegressionActors(actors.Where(actor => kind != "death" || actor != actors[0]).Select(actor => (actor.Id, actor.Global)).ToArray());
+                if (enemyUnit != 0) RemoveRegressionActor(enemyUnit, enemyGlobal);
+            }
+            foreach (Wait wait in RemoveGroupActors(actors.Where(actor => kind != "death" || actor != actors[0]).ToList())) yield return wait;
+            yield return new Until("the queue state is empty after cleanup", () => QueueCohortCount(cohorts) == 0);
+        }
+
+        // ---------------------------------------------------------------------------------------------------------
+        // GRP-04 remainder.
+
+        // args: <start moat|dry> <target crest|inside> <composition>. The first Shift waypoint of a one-pass chain is a new
+        // native order with the PatrolOnce sentinel; the excluded members leave into one new tribe with the previous order
+        // fields, are deselected and keep their order; the admitted members run the chain to the clicked surface.
+        private static IEnumerable<Wait> GroupPatrolOnce(Step step)
+        {
+            string startKind = step.Arg(0), targetKind = step.Arg(1);
+            var composition = ParseGroupComposition(step.Arg(2));
+            string label = $"{step.Id}:{startKind}->{targetKind}";
+            GroupTarget target;
+            List<(int X, int Y)> pool;
+            lock (HuntSteps.Engine())
+            {
+                target = ResolveGroupTarget(targetKind);
+                pool = GroupStartPool(startKind);
+                VerifyGroupLadders();
+            }
+            var actors = SpawnGroupActors(composition, pool, excludedFirst: false);
+            var capable = actors.Where(actor => actor.Capable).ToList();
+            var excluded = actors.Where(actor => !actor.Capable).ToList();
+            Runner.Require(excluded.Count > 0, "the one-pass case needs excluded members");
+            var problems = new List<string>();
+            bool finished = false;
+            int tribe = 0, splitTribe = 0, orders = 0;
+            long result = -1;
+            PatrolTribeState before = null, after = null, split = null;
+            var cursor = (File: 0, Image: 0, Command: 0, Detail: 0);
+            Action<int> observe = _ => ObserveGroupActors(actors, target);
+            var cohorts = QueueCohorts();
+            try
+            {
+                Runner.Require(QueueCohortCount(cohorts) == 0, "the one-pass case needs an empty Shift queue");
+                foreach (Wait wait in SelectRegressionActors(actors.Select(actor => actor.Id).ToArray())) yield return wait;
+                tribe = RegressionTribe(actors[0].Id);
+                int leader = GameTribeManagerAPI.Instance.GetLeaderUnitId(tribe);
+                Runner.Require(capable.Any(actor => actor.Id == leader), $"test precondition: native leader {leader} is not an admitted member");
+                lock (HuntSteps.Engine())
+                    foreach (var actor in excluded) MoveRegressionActor(actor.Id, actor.Rally);
+                yield return new Until("excluded members hold their own live Move before the Shift waypoint", () =>
+                    excluded.All(actor => ReadRegressionOrder(actor.Id, actor.Global).Target == actor.Rally));
+                foreach (var actor in excluded) actor.Before = ReadRegressionOrder(actor.Id, actor.Global);
+                GameTimeManagerAPI.Instance.OnTick += observe;
+                using (TribeR3EventHooks.OnTribeIssueOrderMoveHere.Observable.Subscribe(args =>
+                {
+                    if (args.TribeId != tribe || !args.IsNewOrder || args.IsPatrolPath != (short)TribePatrolMode.PatrolOnce) return;
+                    if (args.Phase == EventHookPhase.Pre) { if (before == null) before = ReadPatrolTribe(tribe); return; }
+                    if (Interlocked.Increment(ref orders) != 1) return;
+                    result = args.ReturnValue;
+                    after = ReadPatrolTribe(tribe);
+                    var tribes = excluded.Select(actor => RegressionTribe(actor.Id)).Distinct().ToList();
+                    if (tribes.Count == 1 && tribes[0] > 0 && tribes[0] != tribe) { splitTribe = tribes[0]; split = ReadPatrolTribe(splitTribe); }
+                }))
+                {
+                    foreach (Wait wait in RegressionClick(target.Tile, target.Hover, actual => cursor = actual, shift: true)) yield return wait;
+                    int clickTick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                    yield return new Until("the one-pass order reached the native tribe", () =>
+                        Volatile.Read(ref orders) > 0 || Volatile.Read(ref UiAcceptancePlugin.Ticks) >= clickTick + 60);
+                }
+                AcceptLog.Info($"PATHFINDING_PATROL_ONCE_ORDER case={label} cursor={cursor} result={result} before=[{before}] after=[{after}] split=[{split}]");
+                if (orders == 0) problems.Add("no native PatrolOnce order for the first Shift waypoint");
+                else
+                {
+                    if (result != 1) problems.Add($"PatrolOnce order result {result}");
+                    if (after == null || after.Mode != (short)TribePatrolMode.PatrolOnce) problems.Add($"the tribe did not store the one-pass chain: [{after}]");
+                    if (splitTribe == 0 || split == null) problems.Add($"excluded members did not move into one new tribe: [{string.Join(",", excluded.Select(actor => RegressionTribe(actor.Id)))}]");
+                    else
+                    {
+                        if (!split.SameOrder(before)) problems.Add($"split tribe order fields differ from the previous order: before=[{before}] split=[{split}]");
+                        string splitMembers = PatrolMembership(splitTribe, excluded);
+                        if (splitMembers != null) problems.Add("split membership: " + splitMembers);
+                    }
+                    string chainMembers = PatrolMembership(tribe, capable);
+                    if (chainMembers != null) problems.Add("chain membership: " + chainMembers);
+                    int selectTick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                    yield return new Until("only the chain members stay selected", () =>
+                        PatrolSelectionIs(capable, excluded) || Volatile.Read(ref UiAcceptancePlugin.Ticks) >= selectTick + 60);
+                    if (!PatrolSelectionIs(capable, excluded)) problems.Add($"selection after the split: {DescribePatrolSelection(actors)}");
+                    foreach (var actor in excluded)
+                    {
+                        var order = ReadRegressionOrder(actor.Id, actor.Global);
+                        if (order.Target != actor.Before.Target || order.AIOrder != actor.Before.AIOrder) problems.Add($"excluded {actor.Id} order changed {actor.Before} -> {order}");
+                    }
+                    int arriveTick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                    yield return new Until("the chain members reached the clicked surface", () =>
+                        capable.All(actor => target.Arrived(actor.Id)) || Volatile.Read(ref UiAcceptancePlugin.Ticks) >= arriveTick + 9000);
+                    var late = capable.Where(actor => !target.Arrived(actor.Id)).Select(actor => actor.Id).ToList();
+                    if (late.Count > 0) problems.Add($"chain members without arrival: [{string.Join(",", late)}]");
+                    var onTarget = excluded.Where(actor => actor.OnTarget != 0).Select(actor => actor.Id).ToList();
+                    if (onTarget.Count > 0) problems.Add($"excluded members reached the target surface: [{string.Join(",", onTarget)}]");
+                }
+                finished = true;
+                Runner.Require(problems.Count == 0, $"{label}: " + string.Join("; ", problems));
+            }
+            finally
+            {
+                GameTimeManagerAPI.Instance.OnTick -= observe;
+                AcceptLog.Info($"PATHFINDING_PATROL_ONCE_RESULT case={label} finished={finished} pass={finished && problems.Count == 0} tribe={tribe} split={splitTribe} " +
+                    $"problems=[{string.Join("; ", problems)}] members={DescribeGroupActors(actors)}");
+                ReleaseRegressionActors(actors.Select(actor => (actor.Id, actor.Global)).ToArray());
+            }
+            foreach (Wait wait in RemoveGroupActors(actors)) yield return wait;
+            yield return new Until("the one-pass queue state is empty after cleanup", () => QueueCohortCount(cohorts) == 0);
+        }
+
+        // args: <start moat|dry> <target crest> <composition> [skipped type, default MANGONEL]. GRP-04: a member Vanilla's
+        // patrol skips itself (here a stationary siege engine) stays in the patrolling tribe; only the members excluded by
+        // way, surface or position leave. The patrol still advances (the idle engine does not hold the legs).
+        private static IEnumerable<Wait> GroupPatrolSkipped(Step step)
+        {
+            string startKind = step.Arg(0), targetKind = step.Arg(1);
+            var composition = ParseGroupComposition(step.Arg(2));
+            string skippedName = step.Arg(3, "MANGONEL");
+            Runner.Require(Enum.TryParse("CHIMP_TYPE_" + skippedName, false, out eChimps skippedType) &&
+                UnitCommandStationarySiege(skippedType), $"{skippedName} is not a stationary siege engine");
+            string label = $"{step.Id}:{startKind}->{targetKind}+{skippedName}";
+            GroupTarget target;
+            List<(int X, int Y)> pool;
+            int homeRegion;
+            lock (HuntSteps.Engine())
+            {
+                target = ResolveGroupTarget(targetKind);
+                pool = GroupStartPool(startKind);
+                VerifyGroupLadders();
+                homeRegion = RegressionRegion(pool[0]);
+            }
+            Func<int, int, bool> home = (x, y) => RegressionRegion((x, y)) == homeRegion && !IsGroupMoatTile(x, y);
+            var actors = SpawnGroupActors(composition, pool, excludedFirst: false);
+            var capable = actors.Where(actor => actor.Capable).ToList();
+            var excluded = actors.Where(actor => !actor.Capable).ToList();
+            Runner.Require(pool.Count > actors.Count + 2 * excluded.Count, "no free start tile for the stationary siege engine");
+            var engineTile = pool[actors.Count];
+            int engine = SpawnRegressionActor(owner, engineTile, skippedType);
+            var engineActor = new GroupActor { Id = engine, Global = ReadRegressionActorIdentity(engine), Type = skippedType, Start = engineTile };
+            var problems = new List<string>();
+            bool finished = false;
+            PatrolWatch watch = null;
+            PatrolPhase phase = null;
+            int tribe = 0;
+            try
+            {
+                foreach (Wait wait in SelectRegressionActors(actors.Select(actor => actor.Id).Append(engine).ToArray())) yield return wait;
+                tribe = RegressionTribe(actors[0].Id);
+                uint tribeGlobal;
+                lock (HuntSteps.Engine()) tribeGlobal = ReadPatrolTribe(tribe)?.Global ?? 0;
+                Runner.Require(tribe > 0 && tribeGlobal != 0 && RegressionTribe(engine) == tribe,
+                    $"test precondition: the siege engine is not in the selected tribe ({RegressionTribe(engine)} vs {tribe})");
+                int leader = GameTribeManagerAPI.Instance.GetLeaderUnitId(tribe);
+                Runner.Require(capable.Any(actor => actor.Id == leader), $"test precondition: native leader {leader} is not an admitted member");
+                lock (HuntSteps.Engine())
+                    foreach (var actor in excluded) MoveRegressionActor(actor.Id, actor.Rally);
+                yield return new Until("excluded members hold their own live Move before the patrol", () =>
+                    excluded.All(actor => ReadRegressionOrder(actor.Id, actor.Global).Target == actor.Rally));
+                watch = new PatrolWatch(actors, target);
+                phase = watch.Begin(label, tribe, tribeGlobal, target.Tile, home, target.Surface);
+                foreach (Wait wait in IssueHudPatrol(watch, phase, target.Tile)) yield return wait;
+                if (phase.Result != 1) problems.Add($"patrol order result {phase.Result}");
+                if (RegressionTribe(engine) != tribe) problems.Add($"the {skippedName} left the patrol tribe (now {RegressionTribe(engine)})");
+                string members = PatrolMembership(tribe, capable.Append(engineActor));
+                if (members != null) problems.Add("patrol membership: " + members);
+                if (excluded.Count > 0)
+                {
+                    if (phase.SplitTribe == 0) problems.Add("excluded members did not leave into one new tribe");
+                    else
+                    {
+                        string splitMembers = PatrolMembership(phase.SplitTribe, excluded);
+                        if (splitMembers != null) problems.Add("split membership: " + splitMembers);
+                    }
+                }
+                int orderTick = phase.PostTick;
+                yield return new Until("the patrol advanced two legs with the idle siege engine in its tribe", () =>
+                {
+                    lock (HuntSteps.Engine()) return phase.Changes.Count >= 2 || Volatile.Read(ref UiAcceptancePlugin.Ticks) >= orderTick + 20000;
+                });
+                lock (HuntSteps.Engine())
+                    if (phase.Changes.Count < 2) problems.Add($"only {phase.Changes.Count}/2 patrol legs with the {skippedName} in the tribe");
+                if (PathfindingShiftOrders.Tile(engine) != engineTile) problems.Add($"the {skippedName} moved to {PathfindingShiftOrders.Tile(engine)}");
+                if (RegressionTribe(engine) != tribe) problems.Add($"the {skippedName} left the patrol tribe during the legs");
+                finished = true;
+                Runner.Require(problems.Count == 0, $"{label}: " + string.Join("; ", problems));
+            }
+            finally
+            {
+                watch?.Dispose();
+                AcceptLog.Info($"PATHFINDING_PATROL_SKIPPED_RESULT case={label} finished={finished} pass={finished && problems.Count == 0} tribe={tribe} " +
+                    $"split={phase?.SplitTribe ?? 0} legs={phase?.Changes.Count ?? 0} engine={DescribeRegressionActor(engine)} problems=[{string.Join("; ", problems)}] " +
+                    $"members={DescribeGroupActors(actors)}");
+                ReleaseRegressionActors(actors.Select(actor => (actor.Id, actor.Global)).Append((engine, engineActor.Global)).ToArray());
+            }
+            foreach (Wait wait in RemoveGroupActors(actors.Append(engineActor).ToList())) yield return wait;
+        }
+
+        // Pathfinding's list (UnitCommandPathRuntime.IsStationarySiege): Trebuchet, Mangonel, Ballista.
+        private static bool UnitCommandStationarySiege(eChimps type) =>
+            type == eChimps.CHIMP_TYPE_TREBUCHET || type == eChimps.CHIMP_TYPE_MANGONEL || type == eChimps.CHIMP_TYPE_BALLISTA;
+    }
+}

@@ -101,7 +101,7 @@ if (!File.Exists(apiSharedPath))
 string[] runtimeSourceNames =
 {
     "AssassinSelectionAdapters.cs", "FortificationMovePriority.cs", "HudBuildingAttackCursor.cs", "ManualBuildingAttackDispatch.cs", "ManualBuildingAttackApproach.cs",
-    "ManualUnitAttackDispatch.cs", "ManualUnitAttackApproach.cs", "ManualWallAttackDispatch.cs", "ManualWallAttackApproach.cs", "UnitCommandPathRuntime.AttackMemberRule.cs", "SlotlessLadderBuildingAttack.cs", "NativeGroundAttackAdmission.cs",
+    "ManualUnitAttackDispatch.cs", "ManualUnitAttackApproach.cs", "ManualWallAttackDispatch.cs", "ManualWallAttackApproach.cs", "UnitCommandPathRuntime.AttackMemberRule.cs", "SlotlessLadderBuildingAttack.cs", "NativeGroundAttackAdmission.cs", "ManualCommandOwner.cs",
     "CursorConnectivity.cs", "CursorRegionGraph.cs", "DirectMoatCommandScopes.cs", "ForbiddenMoveTargets.cs",
     "AnchorRouting.cs", "MovementSurfaces.cs", "RouteReplanWatch.cs", "FireEscape.cs", "SoldierTribeMoves.cs", "MovementCaseSave.cs", "AnchorEdgeMemo.cs", "PlagueDamageModel.cs", "GroundFailureProofs.cs", "MoatFailureProofs.cs", "FastIntegration.cs", "DigWorkFallback.cs", "IFastRouteField.cs", "FastRouteField.cs", "FastPortalEdges.cs", "BuildingCursorSearch.cs", "FastCommandQueue.cs", "FastRoutePool.cs", "FastTraversalCache.cs",
     "FastMoatRouting.cs", "FastMovementScheduler.cs", "FastGroupDistribution.cs", "FillWeightedRoutes.cs",

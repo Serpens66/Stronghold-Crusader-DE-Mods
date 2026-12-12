@@ -22,6 +22,7 @@
       "island-centre:396,401","island-west:391,400","moat-west:388,400","strip:385,400",
       "enclosure-east-wall:384,400","enclosure-interior:382,403","enclosure-stairs:383,399","outer-stairs:382,407",
       "diagonal-wall:373,397","keep-place0:340,397","keep-place2:387,339","pentagon-interior:340,410"]},
+    {"id":"grid-a","do":"PathfindingTestMap.Survey","args":["bbox:332,336,409,431"],"timeoutMs":15000},
     {"id":"back-a","do":"QuitToMenu","timeoutMs":30000,"stopOnFail":true},
     {"id":"lobby-b","do":"Skirmish.Open","timeoutMs":15000,"stopOnFail":true},
     {"id":"map-b","do":"Lobby.SelectMap","args":["test_pathfinding.map"],"timeoutMs":15000,"stopOnFail":true},
@@ -38,6 +39,7 @@
       "island-centre:396,401","island-west:391,400","moat-west:388,400","strip:385,400",
       "enclosure-east-wall:384,400","enclosure-interior:382,403","enclosure-stairs:383,399","outer-stairs:382,407",
       "diagonal-wall:373,397","keep-place0:340,397","keep-place2:387,339","pentagon-interior:340,410"]},
+    {"id":"grid-b","do":"PathfindingTestMap.Survey","args":["bbox:332,336,409,431"],"timeoutMs":15000},
     {"id":"back-b","do":"QuitToMenu","timeoutMs":30000,"stopOnFail":true},
     {"id":"restore-random-events","do":"RandomEvents","args":["on"]}
   ]

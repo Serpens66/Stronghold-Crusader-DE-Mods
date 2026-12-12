@@ -249,7 +249,7 @@ namespace Pathfinding.UnitCommands
             summary = default;
             if (nativeManualProbe || !ManualCommandsEnabled || plan == null ||
                 !APIShared.UnitAccess.TryGetById(plan.UnitId, out GameUnit* unit, out _) || unit == null ||
-                GamePlayerManagerAPI.Instance.IsAIPlayer(unit->r_ControllableForPlayerId) ||
+                !ManualCommandOwner.Is(unit->r_ControllableForPlayerId) ||
                 !IsCompletedMoatTile(unchecked((int)unit->r_CurrentPositionTileId)) ||
                 !ProbeNativeManualPath(plan.UnitId, plan.TargetX, plan.TargetY)) return false;
             plan.PlayerId = unit->r_ControllableForPlayerId;
@@ -265,7 +265,7 @@ namespace Pathfinding.UnitCommands
         {
             summary = new RouteProbeSummary(player);
             if (!ManualCommandsEnabled || !IsValidTileId(start) || !IsValidTileId(target) ||
-                GamePlayerManagerAPI.Instance.IsAIPlayer(player)) return false;
+                !ManualCommandOwner.Is(player)) return false;
             // The exact unit binding is supplied by TryQualifyNativeSelection. Other
             // native callers retain their own result instead of a synthetic PCL answer.
             BuildingCursorConnectivityScope binding = activeBuildingCursorConnectivity;
@@ -329,7 +329,7 @@ namespace Pathfinding.UnitCommands
             out AttackCursorPairScope bound, out CursorGroupRouteSummary group)
         {
             bound = null; group = default; group.SelectionSignature = token;
-            if (!ManualCommandsEnabled || GamePlayerManagerAPI.Instance.IsAIPlayer(template.PlayerId)) return false;
+            if (!ManualCommandsEnabled || !ManualCommandOwner.Is(template.PlayerId)) return false;
             // Tile probes run back to back with only managed reads between them. The building
             // branch runs native B70C0 between its probes and therefore keeps per-probe copies.
             bool batch = template.FallbackKind != CursorPairFallbackKind.BuildingApproach;
@@ -401,7 +401,7 @@ namespace Pathfinding.UnitCommands
                 (manualAdmission?.Supported == true && ReferenceEquals(manualAdmission.NativeArguments, args)) ||
                 activeMoveCommand == null ||
                 !GameTribeManagerAPI.Instance.TryGetTribeById(args.TribeId, out GameTribe* tribe) || tribe == null ||
-                GamePlayerManagerAPI.Instance.IsAIPlayer(tribe->r_PlayerIdOwner)) return;
+                !ManualCommandOwner.Is(tribe->r_PlayerIdOwner)) return;
             EnsureMoveCommandGroupSummary(activeMoveCommand);
             if (activeMoveCommand.UnitsOnMoatAtDispatch == 0 ||
                 (uint)args.TileX >= MapWidth || (uint)args.TileY >= MapWidth) return;

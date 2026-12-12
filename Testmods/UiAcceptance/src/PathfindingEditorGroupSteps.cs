@@ -1,0 +1,243 @@
+using APIShared;
+using APIShared.Pathfinding;
+using CrusaderDE;
+using SHCDESE.API;
+using SHCDESE.Interop;
+using SHCDESE.Interop.Enums;
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Threading;
+
+namespace UiAcceptance
+{
+    // G7 (Pathfinding/Anforderungen.md): map editor with a selection owned by an AI player. The blank editor map has
+    // no Keeps or Lords, so this file builds the g15-g18 world without them: a hostile wall ring, the own moat island
+    // and the editor player set to an AI slot. Interior stairs, Hovel and the own slotless ladder come from the
+    // existing steps (PrepareLadderBuildingAttack, AttachLadder); the cases are PathfindingGroupRules.Move/AttackUnit,
+    // which click through the real map input (scenario SP-pathfinding-editor-groups).
+    internal static partial class PathfindingHoverSteps
+    {
+        private sealed class EditorGroupRestore
+        {
+            internal int ActivePlayer, AiOwner, WallOwner, AiOwnerTeam, WallOwnerTeam;
+            internal Enums.AILords AiOwnerLord;
+        }
+
+        private static EditorGroupRestore editorGroupRestore;
+
+        private static void RegisterEditorGroupSteps()
+        {
+            Runner.Register("PathfindingEditorGroups.Prepare", EditorGroupPrepare);
+            Runner.Register("PathfindingEditorGroups.Island", EditorGroupIsland);
+            Runner.Register("PathfindingEditorGroups.ExpectAiSelection", EditorGroupExpectAiSelection);
+            Runner.Register("PathfindingEditorGroups.Restore", EditorGroupRestoreStep);
+        }
+
+        private static void RequireLocalEditor()
+        {
+            var context = UiAcceptancePlugin.LastContext;
+            Runner.Require(context != null && context.IsEditor && !context.Mode.IsRealMultiplayer,
+                $"the editor group fixture needs a local map editor mission, found {context?.Mode.ToDiagnosticString() ?? "<none>"}");
+        }
+
+        // The ring (13x13), the dry approach west of it and the island 22 tiles further west need one level land block.
+        private static bool IsEditorGroupSite((int X, int Y) center, int half)
+        {
+            var tiles = GameTileManagerAPI.Instance;
+            int height = tiles.GetTileHeight(tiles.GetTileId(center.X, center.Y));
+            for (int y = center.Y - half - 6; y <= center.Y + half + 6; y++)
+            for (int x = center.X - half - 32; x <= center.X + half + 6; x++)
+            {
+                if (!IsFreeGround(x, y)) return false;
+                int tile = tiles.GetTileId(x, y);
+                if (tiles.GetTileHeight(tile) != height || tiles.GetTilePropertyFlag(tile) != TilePropertyFlag.IsLand) return false;
+            }
+            return true;
+        }
+
+        // args: [aiOwner=2] [wallOwner=3]. Fixes the editor player to the AI slot (lord SK_RAT, team 1) and the wall
+        // owner to the hostile team 2, then builds the closed hostile ring on level ground near the map centre.
+        private static IEnumerable<Wait> EditorGroupPrepare(Step step)
+        {
+            RequireLocalEditor();
+            RequireCursorLayout();
+            ReadEffectiveSettings(moats: true);
+            int aiOwner = int.Parse(step.Arg(0, "2"), CultureInfo.InvariantCulture);
+            int wallOwner = int.Parse(step.Arg(1, "3"), CultureInfo.InvariantCulture);
+            var players = GamePlayerManagerAPI.Instance;
+            Runner.Require(aiOwner != wallOwner && players.IsPlayerIdValid(aiOwner) && players.IsPlayerIdValid(wallOwner),
+                $"invalid editor owners {aiOwner}/{wallOwner}");
+            const int half = 6;
+            lock (HuntSteps.Engine())
+            {
+                var director = EditorDirector.instance;
+                Runner.Require(director != null, "the editor director is missing");
+                editorGroupRestore = new EditorGroupRestore
+                {
+                    ActivePlayer = director.ActivePlayerID, AiOwner = aiOwner, WallOwner = wallOwner,
+                    AiOwnerLord = players.GetAILord(aiOwner),
+                    AiOwnerTeam = players.GetPlayerTeam(aiOwner), WallOwnerTeam = players.GetPlayerTeam(wallOwner)
+                };
+                players.SetAILord(aiOwner, Enums.AILords.SK_RAT);
+                players.SetPlayerTeam(aiOwner, 1);
+                players.SetPlayerTeam(wallOwner, 2);
+                director.SetEditorPlayerID(aiOwner);
+                Runner.Require(players.IsAIPlayer(aiOwner) && !players.IsPlayerAlliedTo(aiOwner, wallOwner),
+                    $"editor owners not fixed: ai={players.IsAIPlayer(aiOwner)} allied={players.IsPlayerAlliedTo(aiOwner, wallOwner)}");
+                Runner.Require(director.ActivePlayerID == aiOwner && HuntSteps.Local() == aiOwner,
+                    $"the native editor player setter declined {aiOwner}: active={director.ActivePlayerID}");
+                owner = aiOwner;
+                enemy = wallOwner;
+                regressionLadderId = 0;
+                regressionLadderGlobalId = 0;
+                ladderBarrier = null;
+
+                var tiles = GameTileManagerAPI.Instance;
+                int size = tiles.GetCurrentMapSize();
+                var middle = (X: size / 2 + 10, Y: size / 2);
+                wallCenter = Enumerable.Range(0, 13).SelectMany(ring => Enumerable.Range(-ring, 2 * ring + 1)
+                        .SelectMany(offset => new[]
+                        {
+                            (X: middle.X + offset * 8, Y: middle.Y - ring * 8), (X: middle.X + offset * 8, Y: middle.Y + ring * 8),
+                            (X: middle.X - ring * 8, Y: middle.Y + offset * 8), (X: middle.X + ring * 8, Y: middle.Y + offset * 8)
+                        }))
+                    .FirstOrDefault(center => IsEditorGroupSite(center, half));
+                Runner.Require(wallCenter != default, $"no level free editor site for ring, approach and island (map {size})");
+                west = wallCenter.X - half; east = wallCenter.X + half;
+                north = wallCenter.Y - half; south = wallCenter.Y + half;
+                WithLadderBarrierBuildRange(() =>
+                {
+                    BuildWallRing(enemy);
+                    foreach (var point in RingTiles())
+                        if (!IsStressWall(tiles, point.X, point.Y))
+                            GameBuildingManagerAPI.Instance.CreateWall(enemy, point.X, point.Y, point.X, point.Y, eMappers.MAPPER_WALL);
+                });
+            }
+            int tick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+            yield return new Until("the hostile editor ring is published", () => Volatile.Read(ref UiAcceptancePlugin.Ticks) >= tick + 20);
+            CheckWalls(enemy);
+            lock (HuntSteps.Engine())
+            {
+                Runner.Require(PathComponentRefresh.TryRefresh(true, out _, out string why), why);
+                int inside = RegressionRegion(wallCenter), outside = RegressionRegion((west - 4, wallCenter.Y));
+                Runner.Require(inside > 0 && outside > 0 && inside != outside, $"the editor ring did not separate ground components: {inside}/{outside}");
+                AcceptLog.Info($"PATHFINDING_EDITOR_GROUPS_FIXTURE aiOwner={owner} lord={GamePlayerManagerAPI.Instance.GetAILord(owner)} " +
+                    $"wallOwner={enemy} active={EditorDirector.instance.ActivePlayerID} center={wallCenter} ring={west},{north}..{east},{south} " +
+                    $"components={inside}/{outside} map={GameTileManagerAPI.Instance.GetCurrentMapSize()}");
+            }
+        }
+
+        // The own completed moat ring around a dry island 22 tiles west of the ladder approach (the island site of
+        // PrepareLadderBarrier needs Keeps and Lords, which the blank editor map lacks).
+        private static IEnumerable<Wait> EditorGroupIsland(Step step)
+        {
+            RequireLocalEditor();
+            var fixture = new LadderBarrierFixture { Kind = "moat", Approach = (west - 4, wallCenter.Y + 1), Crest = (west, wallCenter.Y + 1) };
+            ladderBarrier = null;
+            lock (HuntSteps.Engine())
+            {
+                var site = (X: west - 22, Y: wallCenter.Y + 1);
+                var tiles = GameTileManagerAPI.Instance;
+                int height = tiles.GetTileHeight(tiles.GetTileId(fixture.Approach.X, fixture.Approach.Y));
+                Runner.Require(GroupSquare(site, 6).All(p => IsFreeGround(p.X, p.Y) &&
+                        tiles.GetTileHeight(tiles.GetTileId(p.X, p.Y)) == height &&
+                        tiles.GetTilePropertyFlag(tiles.GetTileId(p.X, p.Y)) == TilePropertyFlag.IsLand) &&
+                    RegressionRegion(site) == RegressionRegion(fixture.Approach),
+                    $"the editor island site {site} is not level free land of the approach component");
+                WithLadderBarrierBuildRange(() => PlaceLadderBarrierMoat(fixture, site));
+                AcceptLog.Info($"PATHFINDING_EDITOR_GROUPS_ISLAND owner={owner} site={site} approach={fixture.Approach}");
+            }
+            int tick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+            yield return new Until("the own editor moat ring is published", () => Volatile.Read(ref UiAcceptancePlugin.Ticks) >= tick + 20);
+            lock (HuntSteps.Engine())
+            {
+                Runner.Require(PathComponentRefresh.TryRefresh(true, out _, out string why), why);
+                VerifyLadderBarrierMoat(fixture.Start);
+            }
+            yield return new Until("portal records reflect the rebuilt editor components", () =>
+                Volatile.Read(ref UiAcceptancePlugin.Ticks) >= tick + 23);
+            lock (HuntSteps.Engine())
+            {
+                VerifyLadderBarrier(fixture);
+                ladderBarrier = fixture;
+            }
+        }
+
+        // Ownership precondition of every G7 case, plus one probe Maceman of the AI owner that must stay idle, unmarked
+        // (+0x428) and in place for 300 ticks: an AI routine ordering or marking editor units would mix other causes
+        // into the G7 cases. Its tribe is only logged (a fresh unit's tribe is not part of that contract).
+        private static IEnumerable<Wait> EditorGroupExpectAiSelection(Step step)
+        {
+            RequireLocalEditor();
+            lock (HuntSteps.Engine())
+            {
+                var players = GamePlayerManagerAPI.Instance;
+                Runner.Require(owner > 0 && editorGroupRestore != null && editorGroupRestore.AiOwner == owner,
+                    "PathfindingEditorGroups.Prepare did not run in this editor session");
+                Runner.Require(EditorDirector.instance.ActivePlayerID == owner && HuntSteps.Local() == owner && players.IsAIPlayer(owner) &&
+                    !players.IsPlayerAlliedTo(owner, enemy),
+                    $"the editor selection is no longer AI-owned: active={EditorDirector.instance.ActivePlayerID} owner={owner} " +
+                    $"ai={players.IsAIPlayer(owner)} allied={players.IsPlayerAlliedTo(owner, enemy)}");
+            }
+            if (step.Arg(0, "") == "no-probe")
+            {
+                AcceptLog.Info($"PATHFINDING_EDITOR_GROUPS_OWNER owner={owner} active={EditorDirector.instance.ActivePlayerID} ai=True");
+                yield break;
+            }
+            (int X, int Y) tile;
+            lock (HuntSteps.Engine())
+            {
+                var pool = GroupStartPool("dry");
+                Runner.Require(pool.Count > 0, "no free dry tile for the AI quiet probe");
+                tile = pool[pool.Count - 1];
+            }
+            int probe = SpawnRegressionActor(owner, tile, eChimps.CHIMP_TYPE_MACEMAN);
+            uint global = ReadRegressionActorIdentity(probe);
+            var probeActors = new List<GroupActor> { new GroupActor { Id = probe, Global = global, Type = eChimps.CHIMP_TYPE_MACEMAN, Start = tile } };
+            string state = "unread";
+            try
+            {
+                yield return new Until("the AI quiet probe is live", () => IsAlive(probe));
+                int start = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                yield return new Until("300 ticks with the AI quiet probe", () => Volatile.Read(ref UiAcceptancePlugin.Ticks) >= start + 300);
+                int tribe, mark, aiState;
+                (int X, int Y) at;
+                lock (HuntSteps.Engine())
+                {
+                    tribe = RegressionTribe(probe);
+                    mark = ReadEdgeGroupMark(probe, global);
+                    aiState = ReadEdgeAiState(probe, global);
+                    at = PathfindingShiftOrders.Tile(probe);
+                }
+                state = $"tribe={tribe} mark={mark} aiState={aiState} at={at} start={tile}";
+                Runner.Require(IsRegressionActorAlive(probe, global) && mark == 0 && aiState == 0 && at == tile,
+                    $"precondition: a native AI routine changed the editor unit of the AI owner: {state}");
+                AcceptLog.Info($"PATHFINDING_EDITOR_GROUPS_AI_QUIET owner={owner} active={EditorDirector.instance.ActivePlayerID} probe={probe}/{global} {state}");
+            }
+            finally
+            {
+                RemoveRegressionActor(probe, global);
+            }
+            foreach (Wait wait in RemoveGroupActors(probeActors)) yield return wait;
+        }
+
+        private static IEnumerable<Wait> EditorGroupRestoreStep(Step step)
+        {
+            var restore = editorGroupRestore;
+            editorGroupRestore = null;
+            if (restore == null) yield break;
+            lock (HuntSteps.Engine())
+            {
+                var players = GamePlayerManagerAPI.Instance;
+                players.SetAILord(restore.AiOwner, restore.AiOwnerLord);
+                players.SetPlayerTeam(restore.AiOwner, restore.AiOwnerTeam);
+                players.SetPlayerTeam(restore.WallOwner, restore.WallOwnerTeam);
+                if (EditorDirector.instance != null && restore.ActivePlayer >= 1) EditorDirector.instance.SetEditorPlayerID(restore.ActivePlayer);
+                AcceptLog.Info($"PATHFINDING_EDITOR_GROUPS_RESTORE active={EditorDirector.instance?.ActivePlayerID} " +
+                    $"lord{restore.AiOwner}={players.GetAILord(restore.AiOwner)} teams={players.GetPlayerTeam(restore.AiOwner)}/{players.GetPlayerTeam(restore.WallOwner)}");
+            }
+        }
+    }
+}

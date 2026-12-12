@@ -43,7 +43,7 @@ namespace Pathfinding.UnitCommands
             var players = GamePlayerManagerAPI.Instance;
             if (!manualUnitAttackReady || !ManualCommandsEnabled || args.AICommand != TribeAICommand.AttackUnit ||
                 !GameTribeManagerAPI.Instance.TryGetTribeById(args.TribeId, out GameTribe* tribe) || tribe == null ||
-                !players.IsPlayerIdValid(tribe->r_PlayerIdOwner) || players.IsAIPlayer(tribe->r_PlayerIdOwner) ||
+                !ManualCommandOwner.Is(tribe->r_PlayerIdOwner) ||
                 !APIShared.UnitAccess.TryGetById(args.TargetValue1, out GameUnit* target, out _) || target == null ||
                 !APIShared.UnitAccess.IsReallyAlive(target) || target->r_GlobalId != unchecked((uint)args.TargetValue2) ||
                 target->r_UnitChimp == eChimps.CHIMP_TYPE_DEER || target->r_UnitChimp == eChimps.CHIMP_TYPE_GOAT ||

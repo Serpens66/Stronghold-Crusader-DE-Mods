@@ -158,8 +158,8 @@ namespace Pathfinding.UnitCommands
                 !GamePlayerManagerAPI.Instance.IsPlayerIdValid(tribe->r_PlayerIdOwner)) return parent;
             // AI orders stay NamedGroupException.NonPlayerCommand, except the native AI assault move whose
             // siege decision a slotless ladder enabled (IsAiLadderAssaultMove): it takes the member rule.
-            bool aiLadderMove = !APIShared.GameModes.GameModeHelper.IsMapEditor() &&
-                GamePlayerManagerAPI.Instance.IsAIPlayer(tribe->r_PlayerIdOwner);
+            // The owner is valid here, so a non-manual owner is an AI owner outside the map editor.
+            bool aiLadderMove = !ManualCommandOwner.Is(tribe->r_PlayerIdOwner);
             if (aiLadderMove && !(aiLadderMove = IsAiLadderAssaultMove(args, tribe))) return parent;
             // NamedGroupException.NativeLeaderUnavailable, then InvalidTarget / MoatTileTarget.
             if (!APIShared.UnitAccess.TryGetById(tribe->r_LeaderUnitId, out GameUnit* leader, out _) ||
@@ -404,9 +404,7 @@ namespace Pathfinding.UnitCommands
                 (uint)x >= MapWidth || (uint)y >= MapWidth ||
                 movementTargetAvailability[y * MapWidth + x] == 0 ||
                 !GameTribeManagerAPI.Instance.TryGetTribeById(tribeId, out GameTribe* tribe) || tribe == null ||
-                !GamePlayerManagerAPI.Instance.IsPlayerIdValid(tribe->r_PlayerIdOwner) ||
-                (!APIShared.GameModes.GameModeHelper.IsMapEditor() &&
-                 GamePlayerManagerAPI.Instance.IsAIPlayer(tribe->r_PlayerIdOwner))) return units;
+                !ManualCommandOwner.Is(tribe->r_PlayerIdOwner)) return units;
             ManualRegionAdmissionBatch batch = manualAdmissionPool.Count != 0 ? manualAdmissionPool.Pop() : new ManualRegionAdmissionBatch();
             batch.Reset(checked(++manualAdmissionGeneration));
             batch.Tribe = tribeId; batch.Player = tribe->r_PlayerIdOwner;

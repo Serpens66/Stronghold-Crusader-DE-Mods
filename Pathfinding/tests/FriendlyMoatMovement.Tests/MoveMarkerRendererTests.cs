@@ -134,7 +134,8 @@ __CLASS__
             n is FieldDeclarationSyntax f && f.Declaration.Variables.Any(v=>v.Identifier.Text=="MaximumUnitCount"));
         string fixture = """
 using System;using System.Linq;using System.Runtime.InteropServices;
-using SHCDESE.API;using SHCDESE.Interop;
+using SHCDESE.API;using SHCDESE.Interop;using Pathfinding.UnitCommands;
+namespace APIShared.GameModes {public static class GameModeHelper {public static bool IsMapEditor()=>MainViewModel.Instance.IsMapEditorMode;}}
 public class MainViewModel {public static bool viewModelLoaded=true;public static MainViewModel Instance=new();public bool IsMapEditorMode;}
 public class EditorDirector {public static EditorDirector instance=new();public int ActivePlayerID;}
 namespace SHCDESE.Interop {
@@ -148,7 +149,7 @@ public class LocalSelectionSnapshot {public int Count=>LocalSelectionAPI.Count;p
 public static unsafe class UnitAccess {public static GameUnit* Units;public static bool TryGetById(int id,out GameUnit* u,out int failure){u=Units+id;failure=0;return id>0&&id<=10000;}public static bool IsReallyAlive(GameUnit* unit)=>unit!=null;}
 }
 namespace SHCDESE.API {
-public class GamePlayerManagerAPI {public static GamePlayerManagerAPI Instance=new();public int Player=1;public bool Ai;public int GetLocalPlayerId()=>Player;public bool IsAIPlayer(int player)=>Ai;}
+public class GamePlayerManagerAPI {public static GamePlayerManagerAPI Instance=new();public int Player=1;public bool Ai;public int GetLocalPlayerId()=>Player;public bool IsAIPlayer(int player)=>Ai;public bool IsPlayerIdValid(int player)=>player>0&&player<=8;}
 public unsafe class GameTribeManagerAPI {public static GameTribeManagerAPI Instance=new();public GameTribe* Tribe;public bool IsValidId(int id)=>id==2;public bool TryGetTribeById(int id,out GameTribe* t){t=Tribe;return id==2;}}
 }
 public unsafe class SelectionFixture {
@@ -178,7 +179,9 @@ public static void Run(){
 """.Replace("__MEMBERS__",string.Join("\n",members.Select(n=>n.ToFullString())));
         var refs = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
             .Select(p=>MetadataReference.CreateFromFile(p));
-        var compilation=CSharpCompilation.Create("ProductionFormationSelection",new[]{CSharpSyntaxTree.ParseText(fixture)},refs,
+        // Production owner rule shared with every manual-command stage (GRP-01 G7).
+        var owner=File.ReadAllText(Path.Combine(root,"Pathfinding/src/UnitCommands/Rules/ManualCommandOwner.cs"));
+        var compilation=CSharpCompilation.Create("ProductionFormationSelection",new[]{CSharpSyntaxTree.ParseText(fixture),CSharpSyntaxTree.ParseText(owner)},refs,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary,allowUnsafe:true));
         using var output=new MemoryStream();var result=compilation.Emit(output);
         if(!result.Success)throw new Exception(string.Join("\n",result.Diagnostics.Where(d=>d.Severity==DiagnosticSeverity.Error)));

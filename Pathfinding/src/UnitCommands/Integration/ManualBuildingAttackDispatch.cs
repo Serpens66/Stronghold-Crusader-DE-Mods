@@ -204,9 +204,7 @@ namespace Pathfinding.UnitCommands
                 command != null && command.MapEpoch == mapEpoch && command.TribeId == tribeId &&
                 IsBuildingAttackCommand(command.Command) &&
                 GameTribeManagerAPI.Instance.TryGetTribeById(tribeId, out GameTribe* tribe) && tribe != null &&
-                GamePlayerManagerAPI.Instance.IsPlayerIdValid(tribe->r_PlayerIdOwner) &&
-                (APIShared.GameModes.GameModeHelper.IsMapEditor() ||
-                 !GamePlayerManagerAPI.Instance.IsAIPlayer(tribe->r_PlayerIdOwner)) &&
+                ManualCommandOwner.Is(tribe->r_PlayerIdOwner) &&
                 (command.Command == TribeAICommand.AttackBuilding ||
                  (ManualCommandsEnabled && IsDamageableHostileForcedAttack(command, tribe->r_PlayerIdOwner)));
         }

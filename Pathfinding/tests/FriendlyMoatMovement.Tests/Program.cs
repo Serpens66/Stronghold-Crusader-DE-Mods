@@ -101,6 +101,9 @@ trees.Add(CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfin
 trees.Add(CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfinding/tests/FriendlyMoatMovement.Tests/ManualLadderHarness.cs")), options));
 trees.Add(CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfinding/src/UnitCommands/Runtime/ManualRegionAdmissionBatch.cs")), options));
 trees.Add(CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfinding/src/UnitCommands/Rules/GroupCommandRules.cs")), options));
+// The shared manual-command owner rule binds to the fixture's player and editor doubles.
+trees.Add(CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfinding/src/UnitCommands/Rules/ManualCommandOwner.cs"))
+    .Replace("using SHCDESE.API;","").Replace("namespace Pathfinding.UnitCommands","namespace CommandFixture"), options));
 trees.Add(CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfinding/src/UnitCommands/Ladders/SlotlessLadderApproach.cs")), options));
 var references=((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES"))!.Split(Path.PathSeparator)
     .Select(p=>MetadataReference.CreateFromFile(p));
@@ -113,6 +116,18 @@ try { Assembly.Load(stream.ToArray()).GetType("CommandFixture.UnitCommandPathRun
 catch(TargetInvocationException e){System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(e.InnerException??e).Throw();}
 }
 MoatModeFlagContract.Validate();
+// GRP-01 G7: player-issued manual commands decide their owner only through ManualCommandOwner.Is, so cursor,
+// admission and execution cannot disagree about AI-owned selections in the map editor. Direct IsAIPlayer
+// reads under UnitCommands, Formations and CommandQueue stay limited to genuine AI behaviour (AI siege) and log text.
+{
+    var aiReadAllowed=new[]{"ManualCommandOwner.cs","SlotlessLadderAiSiege.cs","UnitCommandPathRuntime.WorkTargetSelection.cs"};
+    var ownerOffenders=new[]{"UnitCommands","Formations","CommandQueue"}
+        .SelectMany(d=>Directory.GetFiles(Path.Combine(root,"Pathfinding/src",d),"*.cs",SearchOption.AllDirectories))
+        .Where(f=>!aiReadAllowed.Contains(Path.GetFileName(f))&&File.ReadAllText(f).Contains("IsAIPlayer(")).Select(Path.GetFileName).ToArray();
+    if(ownerOffenders.Length!=0)
+        throw new Exception("Manual-command owner checks must use ManualCommandOwner.Is: "+string.Join(", ",ownerOffenders));
+    Console.WriteLine("PASS: manual-command owner checks in UnitCommands, Formations and CommandQueue use ManualCommandOwner.Is.");
+}
 NativeCommandDetourContract.Validate(root);
 ManualAdmissionMachineTests.Validate();
 // Shared render ABI/dormant-gate coverage now executes APIShared VisibleMapRenderBridge.

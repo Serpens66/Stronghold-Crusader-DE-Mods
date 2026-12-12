@@ -182,6 +182,17 @@ namespace CommandFixture
                 units[550].r_CurrentTilePositionX=21;fixtureTick++;calls=queries=0;
                 Check(TryQualifyNativeSelection(new(),ids,"mixed",out var witness,out var mixed)&&mixed.AllowFallback&&witness.UnitId==550&&calls==2,
                     "late reachable group member is not hidden by another component's rejection");units[550].r_CurrentTilePositionX=10;Restored();
+                // GRP-01 G7: one owner rule for every manual-command stage. Outside the editor an AI-owned
+                // selection is no manual command; in the editor the user commands it like a human selection.
+                units[550].r_CurrentTilePositionX=21;GamePlayerManagerAPI.Instance.Ai=true;fixtureTick++;calls=queries=0;
+                Check(!TryQualifyNativeSelection(new(),ids,"ai",out var aiWitness,out var aiGroup)&&aiWitness==null&&
+                    aiGroup.SelectedUnits==0&&calls==0,"AI-owned selection outside the editor gets no manual cursor witness");
+                APIShared.GameModes.GameModeHelper.Editor=true;fixtureTick++;calls=queries=0;
+                Check(TryQualifyNativeSelection(new(),ids,"editor-ai",out var editorWitness,out var editorGroup)&&
+                    editorGroup.AllowFallback&&editorWitness.UnitId==550&&calls==2,
+                    "editor AI-owned selection gets the same cursor witness as a human selection");
+                APIShared.GameModes.GameModeHelper.Editor=false;GamePlayerManagerAPI.Instance.Ai=false;
+                units[550].r_CurrentTilePositionX=10;Restored();
                 units[2].r_UnitChimp=(int)SHCDESE.Interop.eChimps.CHIMP_TYPE_ARAB_ASSASIN;
                 AssassinClimbingAllowed=player=>player==1;
                 fixtureTick++;calls=queries=0;

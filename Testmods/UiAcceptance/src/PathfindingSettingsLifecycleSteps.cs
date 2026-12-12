@@ -1,0 +1,627 @@
+using APIShared;
+using CrusaderDE;
+using HarmonyLib;
+using R3;
+using SHCDESE.API;
+using SHCDESE.EventAPI;
+using SHCDESE.EventAPI.Tribes;
+using SHCDESE.Interop;
+using SHCDESE.Interop.Enums;
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Threading;
+
+namespace UiAcceptance
+{
+    // Pathfinding SYS-01/SYS-02 and the WEG-05 base capability (Pathfinding/Anforderungen.md, 12.12.2026):
+    // slotless ladders are always active while the mod runs, only EnableMod=false restores Vanilla; the
+    // retired EnableLadderAttackPathfindingFix must not break old presets; the read-only info entry explains it.
+    // Missions, save/load during a climb and the personal performance switch are covered as lifecycle cases.
+    internal static partial class PathfindingHoverSteps
+    {
+        private const string SettingsModel = "Pathfinding.PathfindingPlugin::processRoot.Settings";
+        private const string RetiredLadderSetting = "EnableLadderAttackPathfindingFix";
+
+        private sealed class KeptClimb
+        {
+            internal int Id, Ladder;
+            internal uint Global, LadderGlobal;
+            internal (int X, int Y) Position, Target;
+            internal int Height;
+            internal bool SlotlessModel;
+        }
+
+        private sealed class SimSample
+        {
+            internal int Offset;
+            internal (int X, int Y) Position, Target, Marker;
+            internal int Order, PlanIndex, PlanLength;
+
+            public override string ToString() =>
+                $"+{Offset} pos={Position} target={Target} marker={Marker} order={Order} plan={PlanIndex}/{PlanLength}";
+        }
+
+        private sealed class SimRun
+        {
+            internal string Label, World;
+            internal List<eChimps> Types = new List<eChimps>();
+            internal List<SimSample>[] Samples;
+        }
+
+        private static readonly int[] SimSampleOffsets = { 20, 60, 150, 300 };
+        private static readonly Dictionary<string, SimRun> simRuns = new Dictionary<string, SimRun>(StringComparer.Ordinal);
+        private static KeptClimb keptClimb;
+        private static string climbSavePath;
+
+        private static void RegisterSettingsLifecycleSteps()
+        {
+            Runner.Register("PathfindingSettings.LadderInfoEntry", SettingsLadderInfoEntry);
+            Runner.Register("PathfindingSettings.ImportRetiredPreset", SettingsImportRetiredPreset);
+            Runner.Register("PathfindingSettings.ExpectEffective", SettingsExpectEffective);
+            Runner.Register("PathfindingSettings.ExpectLadderModel", SettingsExpectLadderModel);
+            Runner.Register("PathfindingSettings.LadderMove", SettingsLadderMove);
+            Runner.Register("PathfindingSettings.ModOffAttack", SettingsModOffAttack);
+            Runner.Register("PathfindingSettings.ClimbSave", SettingsClimbSave);
+            Runner.Register("PathfindingSettings.ClimbReload", SettingsClimbReload);
+            Runner.Register("PathfindingSettings.ClimbVerify", SettingsClimbVerify);
+            Runner.Register("PathfindingSettings.SimSnapshot", SettingsSimSnapshot);
+            RegisterQueueFormationSteps();
+        }
+
+        private static object PathfindingSettingsModel() =>
+            GameSteps.ResolveStatic(SettingsModel) ?? throw new StepFailure("Pathfinding settings model is unavailable");
+
+        private static bool ReadPathfindingBool(object model, string name)
+        {
+            object value = model.GetType().GetProperty(name)?.GetValue(model, null);
+            Runner.Require(value is bool, $"Pathfinding setting {name} is not a readable bool ({value ?? "missing"})");
+            return (bool)value;
+        }
+
+        // Used by PathfindingRegression.ClosedWallNearOwnKeep mod-off: Pathfinding is installed but globally off.
+        private static void RequirePathfindingModOff()
+        {
+            object model = PathfindingSettingsModel();
+            Runner.Require(!ReadPathfindingBool(model, "EnableMod"), "test precondition: Pathfinding EnableMod must be false");
+            AcceptLog.Info("PATHFINDING_SETTINGS_EFFECTIVE EnableMod=False");
+        }
+
+        private static string LocalizedPathfindingText(object model, string key)
+        {
+            object table = model.GetType().GetProperty("Text")?.GetValue(model, null);
+            PropertyInfo item = table?.GetType().GetProperty("Item", new[] { typeof(string) });
+            Runner.Require(item != null, "the Pathfinding settings model exposes no Text[key] table");
+            return item.GetValue(table, new object[] { key }) as string;
+        }
+
+        // The info CheckBox has no x:Name; it is the visible CheckBox of the Pathfinding page with the localized title.
+        private static Noesis.CheckBox FindPathfindingCheckBox(string modelType, string content)
+        {
+            foreach (NoesisView view in UnityEngine.Object.FindObjectsOfType<NoesisView>())
+            {
+                if (view == null || view.Content == null) continue;
+                var pending = new Queue<Noesis.DependencyObject>();
+                pending.Enqueue(view.Content);
+                for (int visited = 0; pending.Count > 0 && visited < 40000; visited++)
+                {
+                    Noesis.DependencyObject node = pending.Dequeue();
+                    if (node is Noesis.CheckBox box && box.DataContext?.GetType().Name == modelType && Equals(box.Content, content))
+                        return box;
+                    for (int i = 0; i < Noesis.VisualTreeHelper.GetChildrenCount(node); i++)
+                        pending.Enqueue(Noesis.VisualTreeHelper.GetChild(node, i));
+                }
+            }
+            return null;
+        }
+
+        // args: none. Needs the open hub with the Pathfinding_Serp tab selected (ModSettings.SelectTab).
+        private static IEnumerable<Wait> SettingsLadderInfoEntry(Step step)
+        {
+            object model = PathfindingSettingsModel();
+            string title = LocalizedPathfindingText(model, "SlotlessLaddersInfo");
+            string help = LocalizedPathfindingText(model, "SlotlessLaddersInfoHelp");
+            Runner.Require(!string.IsNullOrWhiteSpace(title) && title != "SlotlessLaddersInfo", $"the info title is not localized: '{title}'");
+            Runner.Require(!string.IsNullOrWhiteSpace(help) && help != "SlotlessLaddersInfoHelp", $"the info tooltip is not localized: '{help}'");
+            Runner.Require(ReadPathfindingBool(model, "SlotlessLaddersAlwaysActive"), "SlotlessLaddersAlwaysActive must always be true");
+            // The retired switch must be gone from the model (no hidden second ladder switch).
+            Runner.Require(model.GetType().GetProperty(RetiredLadderSetting) == null, $"{RetiredLadderSetting} still exists on the settings model");
+            Noesis.CheckBox box = null;
+            yield return new Until("the slotless ladder info entry on the Pathfinding page", () =>
+                (box = FindPathfindingCheckBox(model.GetType().Name, title)) != null && box.IsVisible);
+            var tip = Noesis.ToolTipService.GetToolTip(box) as Noesis.ToolTip;
+            int duration = Noesis.ToolTipService.GetShowDuration(box);
+            bool onDisabled = Noesis.ToolTipService.GetShowOnDisabled(box);
+            AcceptLog.Info($"PATHFINDING_SETTINGS_LADDER_INFO visible={box.IsVisible} checked={box.IsChecked} enabled={box.IsEnabled} " +
+                $"tooltip='{tip?.Content}' duration={duration} showOnDisabled={onDisabled}");
+            var problems = new List<string>();
+            if (box.IsChecked != true) problems.Add($"not checked ({box.IsChecked})");
+            if (box.IsEnabled) problems.Add("editable");
+            if (tip == null || !Equals(tip.Content, help)) problems.Add($"tooltip '{tip?.Content}' differs from '{help}'");
+            if (duration != 60000) problems.Add($"tooltip duration {duration}");
+            if (!onDisabled) problems.Add("tooltip hidden while disabled");
+            Runner.Require(problems.Count == 0, "ladder info entry: " + string.Join("; ", problems));
+        }
+
+        private static object PresetController(object model)
+        {
+            for (Type type = model.GetType(); type != null; type = type.BaseType)
+            {
+                FieldInfo field = type.GetField("presetController", BindingFlags.Instance | BindingFlags.NonPublic);
+                if (field != null) return field.GetValue(model) ?? throw new StepFailure("the Pathfinding preset controller is not initialized");
+            }
+            throw new StepFailure("the Pathfinding settings model has no preset controller");
+        }
+
+        // A personal preset as an older Pathfinding/BFQoL user exported it: still carrying the retired
+        // EnableLadderAttackPathfindingFix=false. Import + load through the preset system's own entry points,
+        // then the preset file is deleted again; the applied working settings stay (APIShared contract).
+        private static IEnumerable<Wait> SettingsImportRetiredPreset(Step step)
+        {
+            Runner.Require(FatControler.currentScene == Enums.SceneIDS.FrontEnd, "presets are loaded only outside missions");
+            object model = PathfindingSettingsModel();
+            object controller = PresetController(model);
+            Type type = controller.GetType();
+            string id = "serp-acceptance-retired-ladder-" + Guid.NewGuid().ToString("N").Substring(0, 8);
+            var fixedValues = new Dictionary<string, bool>
+            {
+                [RetiredLadderSetting] = false,
+                ["EnableMod"] = true,
+                ["EnableImprovedManualUnitCommands"] = true,
+                ["EnableFriendlyMoatTraversal"] = true,
+                ["EnablePathfindingCore"] = true,
+            };
+            string json = "{\"schemaVersion\":1,\"id\":\"" + id + "\",\"name\":\"Acceptance retired ladder switch\",\"targetGuid\":\"Pathfinding_Serp\",\"settings\":{" +
+                string.Join(",", fixedValues.Select(entry => $"\"{entry.Key}\":{{\"mode\":\"fixed\",\"value\":{(entry.Value ? "true" : "false")}}}")) + "}}";
+            long mark = AcceptLog.Position;
+            string path = null;
+            object preset = null;
+            try
+            {
+                path = (string)AccessTools.Method(type, "ImportPresetJson").Invoke(controller, new object[] { json });
+                Runner.Require(File.Exists(path), $"the imported preset file {path} is missing");
+                var presets = AccessTools.Field(type, "publishedPresets")?.GetValue(controller) as IEnumerable;
+                Runner.Require(presets != null, "the preset catalog is not readable");
+                preset = presets.Cast<object>().FirstOrDefault(entry =>
+                    string.Equals(AccessTools.Property(entry.GetType(), "Id")?.GetValue(entry, null) as string ?? AccessTools.Field(entry.GetType(), "Id")?.GetValue(entry) as string,
+                        id, StringComparison.OrdinalIgnoreCase));
+                Runner.Require(preset != null, $"the imported preset {id} did not enter the catalog");
+                AccessTools.Method(type, "LoadPreset").Invoke(controller, new[] { preset });
+                foreach (var entry in fixedValues.Where(entry => entry.Key != RetiredLadderSetting))
+                    Runner.Require(ReadPathfindingBool(model, entry.Key) == entry.Value, $"the loaded preset did not apply {entry.Key}={entry.Value}");
+                Runner.Require(model.GetType().GetProperty(RetiredLadderSetting) == null, $"{RetiredLadderSetting} reappeared on the model");
+                var errors = AcceptLog.Errors(mark);
+                Runner.Require(errors.Count == 0, "preset import/load logged errors: " + string.Join(" | ", errors));
+                AcceptLog.Info($"PATHFINDING_SETTINGS_RETIRED_PRESET loaded id={id} path={path} json={json}");
+            }
+            finally
+            {
+                // Delete through the preset system so its catalog stays consistent; the file is the only artifact.
+                if (preset != null)
+                    try { AccessTools.Method(type, "DeletePersonalPreset").Invoke(controller, new[] { preset }); }
+                    catch (Exception error) { AcceptLog.Warn("PATHFINDING_SETTINGS_RETIRED_PRESET delete failed: " + (error.InnerException?.Message ?? error.Message)); }
+                if (path != null && File.Exists(path)) File.Delete(path);
+            }
+            Runner.Require(path == null || !File.Exists(path), "the imported acceptance preset file was not removed");
+            foreach (var entry in fixedValues.Where(entry => entry.Key != RetiredLadderSetting))
+                Runner.Require(ReadPathfindingBool(model, entry.Key) == entry.Value, $"removing the preset file changed {entry.Key}");
+            yield break;
+        }
+
+        // args: Name=value ... (bool settings of the Pathfinding model, read in or outside a mission)
+        private static IEnumerable<Wait> SettingsExpectEffective(Step step)
+        {
+            object model = PathfindingSettingsModel();
+            foreach (string pair in step.Args)
+            {
+                int split = pair.IndexOf('=');
+                Runner.Require(split > 0, $"expected Name=value, got {pair}");
+                string name = pair.Substring(0, split);
+                bool expected = bool.Parse(pair.Substring(split + 1));
+                Runner.Require(ReadPathfindingBool(model, name) == expected, $"unexpected effective {name} (expected {expected})");
+            }
+            AcceptLog.Info("PATHFINDING_SETTINGS_EFFECTIVE " + string.Join(" ", step.Args));
+            yield break;
+        }
+
+        // args: native|slotless [count]. The ladder of PathfindingRegression.AttachLadder; slotless also checks that the
+        // session holds exactly <count> ladders (a restarted mission must not inherit ladders of the previous one).
+        private static IEnumerable<Wait> SettingsExpectLadderModel(Step step)
+        {
+            string expected = step.Arg(0);
+            Runner.Require(expected == "native" || expected == "slotless", "ExpectLadderModel expects native|slotless");
+            lock (HuntSteps.Engine())
+            {
+                Runner.Require(regressionLadderId != 0, "no fixture ladder (PathfindingRegression.AttachLadder)");
+                Runner.Require(SlotlessLadderState.TryGet(regressionLadderId, regressionLadderGlobalId, out var ladder, out bool accepting),
+                    "the fixture ladder is neither slotless nor a native ladder record: " + DescribeNativeLadderRecord(regressionLadderId));
+                var session = SlotlessLadderState.Read(out bool sessionAccepting);
+                AcceptLog.Info($"PATHFINDING_SETTINGS_LADDER_MODEL expected={expected} ladder=[{ladder}] accepting={accepting} " +
+                    $"session=[{string.Join("; ", session)}] sessionAccepting={sessionAccepting} nativeRecord={DescribeNativeLadderRecord(regressionLadderId)}");
+                Runner.Require(ladder.Installed && accepting, "the fixture ladder is not installed or does not accept orders");
+                if (expected == "native")
+                {
+                    Runner.Require(ladder.Native, "EnableMod=false must leave Vanilla's portal ladder, found a slotless ladder");
+                    Runner.Require(session.Count == 0, "EnableMod=false still runs a slotless ladder session");
+                }
+                else
+                {
+                    Runner.Require(!ladder.Native, "Pathfinding is on: the ladder must be slotless, found a native portal record");
+                    if (step.Args.Length > 1)
+                        Runner.Require(session.Count == step.Int(1), $"the slotless session holds {session.Count} ladders, expected {step.Int(1)}");
+                }
+            }
+            yield break;
+        }
+
+        private static unsafe bool ReadLadderClimb(int id, uint global, out bool native, out uint ladderGlobal)
+        {
+            native = false;
+            ladderGlobal = 0;
+            if (!UnitAccess.TryGetById(id, out GameUnit* unit, out _) || unit == null || !UnitAccess.IsReallyAlive(unit) || unit->r_GlobalId != global ||
+                !SlotlessLadderState.TryGetClimb(unit, out var ladder)) return false;
+            native = ladder.Native;
+            ladderGlobal = ladder.GlobalId;
+            return true;
+        }
+
+        // args: <dry> <count> <native|slotless>. <count> Macemen from the dry outside of the ring are clicked onto the crest;
+        // every one must climb a ladder of the expected model and stand on the wall. With manual commands off this is
+        // Vanilla's group handling where each unit takes the ladder on its own (WEG-05).
+        private static IEnumerable<Wait> SettingsLadderMove(Step step)
+        {
+            string startKind = step.Arg(0);
+            int count = step.Int(1);
+            bool native = step.Arg(2) == "native";
+            Runner.Require(step.Arg(2) == "native" || step.Arg(2) == "slotless", "LadderMove expects native|slotless");
+            GroupTarget target;
+            List<(int X, int Y)> pool;
+            lock (HuntSteps.Engine())
+            {
+                target = ResolveGroupTarget("crest");
+                pool = GroupStartPool(startKind);
+                VerifyGroupLadders();
+            }
+            var actors = SpawnGroupActors(Enumerable.Repeat((eChimps.CHIMP_TYPE_MACEMAN, true), count).ToList(), pool, false);
+            var climbs = new Dictionary<int, (bool Native, uint Ladder)>();
+            var approaches = new HashSet<int>();
+            Action<int> observe = tick =>
+            {
+                lock (climbs)
+                    foreach (var actor in actors)
+                    {
+                        if (!climbs.ContainsKey(actor.Id) && ReadLadderClimb(actor.Id, actor.Global, out bool climbNative, out uint ladder))
+                            climbs[actor.Id] = (climbNative, ladder);
+                        if (SlotlessLadderState.TryGetApproach(actor.Id, actor.Global, out _)) approaches.Add(actor.Id);
+                    }
+            };
+            var cursor = (File: 0, Image: 0, Command: 0, Detail: 0);
+            var problems = new List<string>();
+            bool finished = false;
+            try
+            {
+                foreach (Wait wait in SelectRegressionActors(actors.Select(actor => actor.Id).ToArray())) yield return wait;
+                GameTimeManagerAPI.Instance.OnTick += observe;
+                foreach (Wait wait in RegressionClick(target.Tile, target.Hover, actual => cursor = actual)) yield return wait;
+                int clickTick = Volatile.Read(ref UiAcceptancePlugin.Ticks), lastLog = clickTick;
+                yield return new Until("every Maceman stands on the wall", () =>
+                {
+                    int now = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                    if (now - lastLog >= 500)
+                    {
+                        lastLog = now;
+                        AcceptLog.Info($"PATHFINDING_SETTINGS_LADDER_MOVE_PROGRESS tick={now - clickTick} {DescribeGroupActors(actors)}");
+                    }
+                    return actors.All(actor => IsOnWall(actor.Id)) || now >= clickTick + 6000;
+                });
+                var late = actors.Where(actor => !IsOnWall(actor.Id)).Select(actor => actor.Id).ToList();
+                if (late.Count > 0) problems.Add($"Macemen without arrival on the wall: [{string.Join(",", late)}]");
+                lock (climbs)
+                {
+                    var noClimb = actors.Where(actor => !climbs.ContainsKey(actor.Id)).Select(actor => actor.Id).ToList();
+                    if (noClimb.Count > 0) problems.Add($"no recorded ladder climb: [{string.Join(",", noClimb)}]");
+                    var wrong = climbs.Where(entry => entry.Value.Native != native).Select(entry => $"{entry.Key}:native={entry.Value.Native}").ToList();
+                    if (wrong.Count > 0) problems.Add($"ladder model differs from {step.Arg(2)}: [{string.Join(",", wrong)}]");
+                    if (native && approaches.Count > 0) problems.Add($"Pathfinding slotless approaches with EnableMod=false: [{string.Join(",", approaches)}]");
+                }
+                finished = true;
+                Runner.Require(problems.Count == 0, string.Join("; ", problems));
+            }
+            finally
+            {
+                GameTimeManagerAPI.Instance.OnTick -= observe;
+                AcceptLog.Info($"PATHFINDING_SETTINGS_LADDER_MOVE_RESULT case={step.Id} model={step.Arg(2)} finished={finished} pass={finished && problems.Count == 0} " +
+                    $"cursor={cursor} climbs=[{string.Join(" ", climbs.Select(entry => $"{entry.Key}:{entry.Value}"))}] problems=[{string.Join("; ", problems)}] " +
+                    $"members={DescribeGroupActors(actors)}");
+                foreach (var actor in actors) RemoveRegressionActor(actor.Id, actor.Global);
+            }
+            foreach (Wait wait in RemoveGroupActors(actors)) yield return wait;
+        }
+
+        // EnableMod=false: a Maceman attacks a held Swordsman on the crest across the own native ladder. There is no
+        // Vanilla oracle in the same process, so the outcome (damage, climb) is recorded as observation; the step only
+        // fails if Pathfinding's ladder mechanics take part (slotless approach or slotless climb) or the click posts nothing.
+        private static IEnumerable<Wait> SettingsModOffAttack(Step step)
+        {
+            RequirePathfindingModOff();
+            var wall = (X: west, Y: wallCenter.Y);
+            var target = (X: east, Y: wallCenter.Y);
+            var start = (X: west - 4, Y: wallCenter.Y + 2);
+            Runner.Require(RegressionLadderConnects(wall, RegressionRegion(start), RegressionRegion(target)),
+                "the far wall target must be on the crest reached by the native ladder");
+            int defender = SpawnRegressionActor(enemy, target, eChimps.CHIMP_TYPE_SWORDSMAN, onWall: true);
+            int maceman = SpawnRegressionActor(owner, start, eChimps.CHIMP_TYPE_MACEMAN);
+            uint defenderGlobal = ReadRegressionActorIdentity(defender), macemanGlobal = ReadRegressionActorIdentity(maceman);
+            var cursor = (File: 0, Image: 0, Command: 0, Detail: 0);
+            long result = -1;
+            bool slotless = false, climbed = false, climbedNative = false;
+            uint health = 0, endHealth = 0;
+            try
+            {
+                foreach (Wait wait in HoldRegressionDefender(defender, target)) yield return wait;
+                foreach (Wait wait in SelectRegressionActors(new[] { maceman })) yield return wait;
+                health = ReadRegressionUnitHealth(defender);
+                int tribe = RegressionTribe(maceman);
+                Action<int> observe = tick =>
+                {
+                    if (SlotlessLadderState.TryGetApproach(maceman, macemanGlobal, out _)) slotless = true;
+                    if (ReadLadderClimb(maceman, macemanGlobal, out bool native, out _)) { climbed = true; climbedNative |= native; slotless |= !native; }
+                };
+                GameTimeManagerAPI.Instance.OnTick += observe;
+                try
+                {
+                    using (TribeR3EventHooks.OnTribeIssueOrderWithTarget.Observable.Subscribe(args =>
+                    {
+                        if (args.Phase == EventHookPhase.Post && args.TribeId == tribe && args.AICommand == TribeAICommand.AttackUnit &&
+                            args.TargetValue1 == defender) result = args.ReturnValue;
+                    }))
+                    {
+                        foreach (Wait wait in RegressionClick(target, () => GamePlayerManagerAPI.Instance.GetHoveredUnitId() == defender,
+                            actual => cursor = actual, defender)) yield return wait;
+                        int clickTick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                        yield return new Until("the Vanilla attack observation window", () =>
+                            IsOnWall(maceman) && ReadRegressionUnitHealth(defender) < health ||
+                            !IsRegressionActorAlive(maceman, macemanGlobal) || Volatile.Read(ref UiAcceptancePlugin.Ticks) >= clickTick + 3000);
+                    }
+                }
+                finally { GameTimeManagerAPI.Instance.OnTick -= observe; }
+                endHealth = ReadRegressionUnitHealth(defender);
+                Runner.Require(!slotless, "Pathfinding's slotless ladder handling took part although EnableMod=false");
+            }
+            finally
+            {
+                AcceptLog.Info($"PATHFINDING_SETTINGS_MODOFF_ATTACK cursor={cursor} orderResult={result} climbed={climbed} nativeClimb={climbedNative} " +
+                    $"slotless={slotless} defenderHp={health}->{endHealth} onWall={IsOnWall(maceman)} vanillaOutcome={(endHealth < health ? "damage" : "no-damage")} " +
+                    $"actor={DescribeRegressionActor(maceman)}");
+                RemoveRegressionActor(maceman, macemanGlobal);
+                RemoveRegressionActor(defender, defenderGlobal);
+            }
+            yield return new Until("both mod-off attack actors retired", () =>
+            {
+                lock (HuntSteps.Engine()) return RegressionIdentityRemoved(maceman, macemanGlobal) && RegressionIdentityRemoved(defender, defenderGlobal);
+            });
+        }
+
+        private static unsafe int ReadUnitHeight(int id) =>
+            UnitAccess.TryGetById(id, out GameUnit* unit, out _) && unit != null ? unit->r_HeightElevation : -1;
+
+        // args: <dry>. One Maceman is clicked onto the crest; the game is paused while it climbs and saved through the
+        // normal writer into the run's SerpAcceptance-<RunId>.sav. Run at a low speed (Speed 10) so the climb lasts frames.
+        private static IEnumerable<Wait> SettingsClimbSave(Step step)
+        {
+            Runner.Require(keptClimb == null, "an earlier climb save was not verified");
+            GroupTarget target;
+            List<(int X, int Y)> pool;
+            lock (HuntSteps.Engine())
+            {
+                target = ResolveGroupTarget("crest");
+                pool = GroupStartPool(step.Arg(0, "dry"));
+                VerifyGroupLadders();
+            }
+            var actors = SpawnGroupActors(new List<(eChimps, bool)> { (eChimps.CHIMP_TYPE_MACEMAN, true) }, pool, false);
+            var actor = actors[0];
+            bool kept = false;
+            try
+            {
+                foreach (Wait wait in SelectRegressionActors(new[] { actor.Id })) yield return wait;
+                foreach (Wait wait in RegressionClick(target.Tile, target.Hover, _ => { })) yield return wait;
+                int clickTick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                yield return new Until("the Maceman is on the ladder", () =>
+                {
+                    lock (HuntSteps.Engine())
+                    {
+                        Runner.Require(!IsOnWall(actor.Id), "test timing: the climb finished before a frame saw it (lower the speed)");
+                        Runner.Require(Volatile.Read(ref UiAcceptancePlugin.Ticks) < clickTick + 3000, "the Maceman never climbed");
+                        return ReadLadderClimb(actor.Id, actor.Global, out _, out _);
+                    }
+                });
+                EngineInterface.GameAction(Enums.GameActionCommand.Game_Paused, 1, 1);
+                yield return new Until("the game is paused during the climb", () => GamePlayerManagerAPI.Instance.IsLocalPaused());
+                var climb = new KeptClimb { Id = actor.Id, Global = actor.Global };
+                lock (HuntSteps.Engine())
+                {
+                    Runner.Require(ReadLadderClimb(actor.Id, actor.Global, out bool native, out uint ladder),
+                        "test timing: the climb ended before the pause took effect");
+                    climb.SlotlessModel = !native;
+                    climb.Ladder = regressionLadderId;
+                    climb.LadderGlobal = regressionLadderGlobalId;
+                    climb.Position = PathfindingShiftOrders.Tile(actor.Id);
+                    climb.Height = ReadUnitHeight(actor.Id);
+                    climb.Target = ReadRegressionOrder(actor.Id, actor.Global).Target;
+                }
+                string path = PatrolSavePath();
+                Runner.Require(!File.Exists(path), "the run's fixture save already exists");
+                yield return new Until("game safe to save", () => Director.instance.SafeToSave());
+                var screen = CameraControls2D.instance.getScreenXYForSaveCentring(1, 1);
+                int centreX = -1, centreY = -1;
+                GameMap.instance.getRotationCentre(ref centreX, ref centreY);
+                Runner.Require(EngineInterface.SaveSaveGame(path, screen.x, screen.y, centreX, centreY, false, false, false),
+                    "the game rejected the climb save");
+                yield return new Until("climb save written", () => File.Exists(path) && new FileInfo(path).Length > 0);
+                lock (HuntSteps.Engine())
+                    Runner.Require(ReadLadderClimb(actor.Id, actor.Global, out _, out _), "the climb ended while the paused game saved");
+                climbSavePath = path;
+                keptClimb = climb;
+                kept = true;
+                AcceptLog.Info($"PATHFINDING_SETTINGS_CLIMB_SAVED path={path} actor={actor.Id}/{actor.Global} pos={climb.Position} height={climb.Height} " +
+                    $"target={climb.Target} slotless={climb.SlotlessModel} ladder={climb.Ladder}/{climb.LadderGlobal}");
+            }
+            finally
+            {
+                if (!kept) ReleaseRegressionActors((actor.Id, actor.Global));
+            }
+        }
+
+        private static IEnumerable<Wait> SettingsClimbReload(Step step)
+        {
+            Runner.Require(keptClimb != null && climbSavePath != null && File.Exists(climbSavePath), "no climb save of this run");
+            long before = Interlocked.Read(ref UiAcceptancePlugin.StartedSession);
+            foreach (Wait wait in GameSteps.LoadSave(new Step { Id = step.Id + "-native", Args = new[] { climbSavePath } })) yield return wait;
+            Runner.Require(Interlocked.Read(ref UiAcceptancePlugin.StartedSession) != before, "the reload did not start a new mission session");
+        }
+
+        // The reloaded climber is the same identity, still bound to the same installed ladder, and completes its climb.
+        private static IEnumerable<Wait> SettingsClimbVerify(Step step)
+        {
+            var climb = keptClimb ?? throw new StepFailure("no kept climb");
+            var problems = new List<string>();
+            try
+            {
+                lock (HuntSteps.Engine())
+                {
+                    Runner.Require(IsRegressionActorAlive(climb.Id, climb.Global), $"climber {climb.Id}/{climb.Global} missing after the reload: {DescribeRegressionActor(climb.Id)}");
+                    Runner.Require(SlotlessLadderState.TryGet(climb.Ladder, climb.LadderGlobal, out var ladder, out bool accepting) && ladder.Installed && accepting,
+                        "the fixture ladder is not installed and accepting after the reload: " + SlotlessLadderState.Describe(climb.Ladder, climb.LadderGlobal));
+                    if (ladder.Native == climb.SlotlessModel) problems.Add($"ladder model changed by the reload (slotless before={climb.SlotlessModel})");
+                    AcceptLog.Info($"PATHFINDING_SETTINGS_CLIMB_RELOADED actor={DescribeRegressionActor(climb.Id)} ladder=[{ladder}] " +
+                        $"climbing={ReadLadderClimb(climb.Id, climb.Global, out _, out _)} height={ReadUnitHeight(climb.Id)}");
+                }
+                int start = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                yield return new Until("the reloaded climber completes its climb onto the wall", () =>
+                    IsOnWall(climb.Id) && !ReadLadderClimb(climb.Id, climb.Global, out _, out _) ||
+                    Volatile.Read(ref UiAcceptancePlugin.Ticks) >= start + 3000);
+                if (!IsOnWall(climb.Id)) problems.Add($"the climber did not reach the wall after the reload: {DescribeRegressionActor(climb.Id)}");
+                Runner.Require(problems.Count == 0, string.Join("; ", problems));
+            }
+            finally
+            {
+                AcceptLog.Info($"PATHFINDING_SETTINGS_CLIMB_RESULT pass={problems.Count == 0} problems=[{string.Join("; ", problems)}] actor={DescribeRegressionActor(climb.Id)}");
+                ReleaseRegressionActors((climb.Id, climb.Global));
+                keptClimb = null;
+            }
+            yield return new Until("the climber retired", () => { lock (HuntSteps.Engine()) return RegressionIdentityRemoved(climb.Id, climb.Global); });
+        }
+
+        // Deterministic destination near the own Keep: first free 3x3 ground in a fixed search order, same component.
+        private static (int X, int Y) FindSimTarget((int X, int Y) from, int region)
+        {
+            for (int distance = 22; distance <= 34; distance++)
+            foreach (var direction in new[] { (1, 0), (0, 1), (-1, 0), (0, -1), (1, 1), (-1, 1), (1, -1), (-1, -1) })
+            {
+                var point = (X: from.X + direction.Item1 * distance, Y: from.Y + direction.Item2 * distance);
+                if (GroupSquare(point, 1).All(p => GameTileManagerAPI.Instance.IsTileInsideMapBounds(p.X, p.Y) && IsFreeGround(p.X, p.Y) &&
+                    !IsGroupMoatTile(p.X, p.Y) && RegressionRegion(p) == region))
+                    return point;
+            }
+            throw new StepFailure($"no free deterministic destination 22-34 tiles from {from}");
+        }
+
+        private static unsafe SimSample ReadSimSample(int id, uint global, int offset)
+        {
+            if (!UnitAccess.TryGetById(id, out GameUnit* unit, out _) || unit == null || !UnitAccess.IsReallyAlive(unit) || unit->r_GlobalId != global)
+                return new SimSample { Offset = offset, Position = (-1, -1) };
+            return new SimSample
+            {
+                Offset = offset,
+                Position = (unit->r_CurrentTilePositionX, unit->r_CurrentTilePositionY),
+                Target = (unit->r_TargetTilePositionX2, unit->r_TargetTilePositionY2),
+                Marker = (unit->r_AttackMoveToTargetTileX, unit->r_AttackMoveToTargetTileY),
+                Order = unit->r_AI_LastIssuedTribeCommand,
+                PlanIndex = unit->r_CurrentPathPlanIndex,
+                PlanLength = unit->r_PathPlanLength
+            };
+        }
+
+        // args: <label> [compare-label]. SYS-01: the personal EnableVanillaPerformanceOptimizations switch must produce the
+        // same simulation. A fixed mixed group next to the own Keep receives the same click; member states are sampled
+        // on the simulation thread at fixed tick offsets after the accepted tribe order. With a compare label the samples
+        // must equal that earlier match (same map, start positions and fixture; set by the scenario).
+        private static IEnumerable<Wait> SettingsSimSnapshot(Step step)
+        {
+            string label = step.Arg(0), compare = step.Arg(1, "");
+            Runner.Require(compare.Length == 0 || simRuns.ContainsKey(compare), $"no earlier simulation snapshot {compare}");
+            PrepareRegressionWallReference();
+            var composition = new List<(eChimps Type, bool Capable)>();
+            composition.AddRange(Enumerable.Repeat((eChimps.CHIMP_TYPE_MACEMAN, true), 4));
+            composition.AddRange(Enumerable.Repeat((eChimps.CHIMP_TYPE_ARCHER, true), 2));
+            composition.Add((eChimps.CHIMP_TYPE_KNIGHT, true));
+            List<(int X, int Y)> pool;
+            (int X, int Y) target;
+            lock (HuntSteps.Engine())
+            {
+                pool = GroupStartPool("keep");
+                target = FindSimTarget(pool[0], RegressionRegion(pool[0]));
+            }
+            var actors = SpawnGroupActors(composition, pool, false);
+            var run = new SimRun { Label = label, Samples = actors.Select(_ => new List<SimSample>()).ToArray(), Types = actors.Select(actor => actor.Type).ToList() };
+            run.World = $"owner={owner} starts=[{string.Join(" ", actors.Select(actor => actor.Start))}] target={target}";
+            int orderTick = -1, tribe = 0;
+            Action<int> sample = _ =>
+            {
+                int start = Volatile.Read(ref orderTick);
+                if (start < 0) return;
+                int offset = Volatile.Read(ref UiAcceptancePlugin.Ticks) - start;
+                if (!SimSampleOffsets.Contains(offset)) return;
+                for (int i = 0; i < actors.Count; i++) run.Samples[i].Add(ReadSimSample(actors[i].Id, actors[i].Global, offset));
+            };
+            var problems = new List<string>();
+            try
+            {
+                foreach (Wait wait in SelectRegressionActors(actors.Select(actor => actor.Id).ToArray())) yield return wait;
+                tribe = RegressionTribe(actors[0].Id);
+                GameTimeManagerAPI.Instance.OnTick += sample;
+                using (TribeR3EventHooks.OnTribeIssueOrderMoveHere.Observable.Subscribe(args =>
+                {
+                    if (args.Phase == EventHookPhase.Post && args.TribeId == tribe && args.IsNewOrder && args.ReturnValue == 1 && Volatile.Read(ref orderTick) < 0)
+                        Volatile.Write(ref orderTick, Volatile.Read(ref UiAcceptancePlugin.Ticks));
+                }))
+                {
+                    foreach (Wait wait in RegressionClick(target, () => CursorMatchesTile(target) && GamePlayerManagerAPI.Instance.GetHoveredBuildingId() == 0 &&
+                        GamePlayerManagerAPI.Instance.GetHoveredUnitId() == 0, _ => { })) yield return wait;
+                    int clickTick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                    yield return new Until("all simulation samples were taken", () =>
+                    {
+                        Runner.Require(Volatile.Read(ref orderTick) >= 0 || Volatile.Read(ref UiAcceptancePlugin.Ticks) < clickTick + 60,
+                            "the click posted no tribe move order");
+                        return run.Samples.All(list => list.Count == SimSampleOffsets.Length);
+                    });
+                }
+                simRuns[label] = run;
+                for (int i = 0; i < actors.Count; i++)
+                    AcceptLog.Info($"PATHFINDING_SETTINGS_SIM label={label} member={i} {actors[i].Type} samples=[{string.Join("; ", run.Samples[i])}]");
+                if (compare.Length > 0)
+                {
+                    var other = simRuns[compare];
+                    Runner.Require(other.World == run.World && other.Types.SequenceEqual(run.Types),
+                        $"test world differs between {compare} and {label}: [{other.World}] vs [{run.World}]");
+                    for (int i = 0; i < actors.Count; i++)
+                        for (int s = 0; s < SimSampleOffsets.Length; s++)
+                            if (other.Samples[i][s].ToString() != run.Samples[i][s].ToString())
+                                problems.Add($"member {i} {run.Types[i]} {compare}=[{other.Samples[i][s]}] {label}=[{run.Samples[i][s]}]");
+                }
+                Runner.Require(problems.Count == 0, "simulation differs: " + string.Join("; ", problems.Take(6)));
+            }
+            finally
+            {
+                GameTimeManagerAPI.Instance.OnTick -= sample;
+                AcceptLog.Info($"PATHFINDING_SETTINGS_SIM_RESULT label={label} compare={compare} world=[{run.World}] pass={problems.Count == 0} differences={problems.Count}");
+                foreach (var actor in actors) RemoveRegressionActor(actor.Id, actor.Global);
+            }
+            foreach (Wait wait in RemoveGroupActors(actors)) yield return wait;
+        }
+    }
+}

@@ -1,0 +1,832 @@
+using APIShared;
+using APIShared.Pathfinding;
+using CrusaderDE;
+using HarmonyLib;
+using R3;
+using SHCDESE.API;
+using SHCDESE.EventAPI;
+using SHCDESE.EventAPI.Projectiles;
+using SHCDESE.Interop;
+using SHCDESE.Interop.Enums;
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Threading;
+
+namespace UiAcceptance
+{
+    // Attack matrix of Pathfinding/Anforderungen.md: BEF-07 (no Move witness -> Attack, neither -> blocked) for wall,
+    // tower and gate, ANG-03 ranged attacks across the own moat (in and out of range, hostile moat as control), ANG-04
+    // target lifecycle (death, demolition, slot reuse, delayed Shift attack) and the open G17 case of a defender on a
+    // tower or gatehouse (log only). World: hostile ring near the own Keep, own moat island, no ladder
+    // (scenario SP-pathfinding-attack-matrix). Every case places its own actors and buildings and removes them.
+    internal static partial class PathfindingHoverSteps
+    {
+        // Island enclosed by a completed moat of the hostile player (ANG-03 control); default = not prepared.
+        private static (int X, int Y) matrixEnemyIsland;
+
+        private static void RegisterAttackMatrixSteps()
+        {
+            Runner.Register("PathfindingAttackMatrix.Reset", MatrixReset);
+            Runner.Register("PathfindingAttackMatrix.FortificationPriority", MatrixFortification);
+            Runner.Register("PathfindingAttackMatrix.PrepareEnemyMoatIsland", MatrixPrepareEnemyIsland);
+            Runner.Register("PathfindingAttackMatrix.RangedOverMoat", MatrixRangedOverMoat);
+            Runner.Register("PathfindingAttackMatrix.TargetLifecycle", MatrixTargetLifecycle);
+            Runner.Register("PathfindingAttackMatrix.RoofDefenderLog", MatrixRoofDefenderLog);
+        }
+
+        // Statics survive QuitToMenu; the matrix world starts with this reset.
+        private static IEnumerable<Wait> MatrixReset(Step step)
+        {
+            matrixEnemyIsland = default;
+            g14RingWalls = null;
+            AcceptLog.Info("PATHFINDING_ATTACK_MATRIX_RESET");
+            yield break;
+        }
+
+        private static bool IsAttackFeedback((int File, int Image, int Command, int Detail) feedback) =>
+            feedback.File == 0x6B && feedback.Image == 0x20 && feedback.Command == 9 && feedback.Detail > 0;
+
+        private static int MatrixSteps((int X, int Y) a, (int X, int Y) b) => Math.Max(Math.Abs(a.X - b.X), Math.Abs(a.Y - b.Y));
+
+        private static double MatrixDistance((int X, int Y) a, (int X, int Y) b) => Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y));
+
+        // Same footprint predicate as FindRegressionBuildingSite plus distance to both islands, so no fixture building
+        // can be reached from an island shore. Candidates are visited in the caller's order; the first fitting one wins.
+        private static (int X, int Y) MatrixBuildingSite(IEnumerable<(int X, int Y)> candidates, eMappers mapper, int groundRegion)
+        {
+            var tiles = GameTileManagerAPI.Instance;
+            int footprint = BuildingScales.GetScale(mapper);
+            var islands = new List<(int X, int Y)>();
+            if (ladderBarrier != null) islands.Add(ladderBarrier.Start);
+            if (matrixEnemyIsland != default) islands.Add(matrixEnemyIsland);
+            foreach (var site in candidates)
+            {
+                if (islands.Any(island => MatrixSteps(site, island) < 14 + footprint)) continue;
+                if (!IsFreeGround(site.X, site.Y) || RegressionRegion((site.X - 3, site.Y)) != groundRegion) continue;
+                int height = tiles.GetTileHeight(tiles.GetTileId(site.X, site.Y));
+                if (Enumerable.Range(site.Y - 1, footprint + 2).All(row => Enumerable.Range(site.X - 3, footprint + 4).All(column =>
+                    IsFreeGround(column, row) && !IsGroupMoatTile(column, row) && tiles.GetTileHeight(tiles.GetTileId(column, row)) == height)))
+                    return site;
+            }
+            return default;
+        }
+
+        // Rings of increasing Chebyshev distance around a centre, deterministic order.
+        private static IEnumerable<(int X, int Y)> MatrixRings((int X, int Y) center, int from, int to)
+        {
+            for (int d = from; d <= to; d++)
+            for (int i = -d; i <= d; i++)
+            {
+                yield return (center.X + i, center.Y - d);
+                yield return (center.X + i, center.Y + d);
+                if (i != -d && i != d)
+                {
+                    yield return (center.X - d, center.Y + i);
+                    yield return (center.X + d, center.Y + i);
+                }
+            }
+        }
+
+        private static IEnumerable<Wait> MatrixPlaceBuilding((int X, int Y) site, eMappers mapper, Action<int, uint> record)
+        {
+            lock (HuntSteps.Engine()) WithLadderBarrierBuildRange(() => PlaceRegressionBuilding(site, mapper));
+            yield return new Until($"hostile {mapper} exists at {site}", () => RegressionBuildingGlobal(site) != 0);
+            int tick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+            yield return new Until("the new building is published", () => Volatile.Read(ref UiAcceptancePlugin.Ticks) >= tick + 20);
+            lock (HuntSteps.Engine())
+            {
+                Runner.Require(PathComponentRefresh.TryRefresh(true, out _, out string why), why);
+                record(BuildingIdAtRegressionTile(site), RegressionBuildingGlobal(site));
+            }
+        }
+
+        private static IEnumerable<Wait> MatrixRemoveBuilding((int X, int Y) site, int building, uint global)
+        {
+            if (building == 0 || global == 0) yield break;
+            lock (HuntSteps.Engine())
+                if (RegressionBuildingGlobal(site) == global) GameBuildingManagerAPI.Instance.DeleteBuildingSafe(building);
+            yield return new Until($"fixture building {building}/{global} removed", () => RegressionBuildingGlobal(site) != global);
+            int tick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+            yield return new Until("the removal is published", () => Volatile.Read(ref UiAcceptancePlugin.Ticks) >= tick + 20);
+            lock (HuntSteps.Engine()) Runner.Require(PathComponentRefresh.TryRefresh(true, out _, out string why), why);
+        }
+
+        private static IEnumerable<Wait> MatrixAwaitRemoved(params (int Id, uint Global)[] actors)
+        {
+            yield return new Until("matrix actors retired", () =>
+            {
+                lock (HuntSteps.Engine()) return actors.All(actor => actor.Id == 0 || RegressionIdentityRemoved(actor.Id, actor.Global));
+            });
+        }
+
+        // ---------------------------------------------------------------------------------------------------------
+        // BEF-07: args <wall|tower|gate> <attack-only|blocked-all> [wall row offset, default -3] [attacker type].
+        // attack-only: a ground attacker that cannot reach the top (wall: Maceman without ladder, tower/gate: Knight,
+        //   which may not stand on structures) -> attack cursor, AttackBuilding/AttackWallTileId, damage, no Move.
+        // blocked-all: a Knight on the own moat island can neither reach the top nor approach the fortification
+        //   -> blocked cursor, no accepted order, unchanged live order and undamaged target.
+        // The scenario repeats every case in both control schemes (Relay.Controls).
+        private static IEnumerable<Wait> MatrixFortification(Step step)
+        {
+            string kind = step.Arg(0), variant = step.Arg(1);
+            Runner.Require(kind == "wall" || kind == "tower" || kind == "gate", $"unknown fortification {kind}");
+            Runner.Require(variant == "attack-only" || variant == "blocked-all", $"unknown BEF-07 variant {variant}");
+            bool blockedAll = variant == "blocked-all";
+            string label = $"{step.Id}:{kind}:{variant}:{(ConfigSettings.Settings_SH1RTSControls ? "classic" : "modern")}";
+            int building = 0;
+            uint buildingGlobal = 0;
+            (int X, int Y) target, ground, site = default;
+            if (kind == "wall")
+            {
+                foreach (Wait wait in G14RestoreRingWall()) yield return wait;
+                int offset = int.Parse(step.Arg(2, "-3"), CultureInfo.InvariantCulture);
+                target = (west, wallCenter.Y + offset);
+                ground = (west - 3, target.Y + 1);
+                lock (HuntSteps.Engine())
+                    Runner.Require(IsStressWall(GameTileManagerAPI.Instance, target.X, target.Y) && regressionLadderId == 0 &&
+                        IsFreeGround(ground.X, ground.Y) && RegressionRegion(ground) != RegressionRegion(target),
+                        $"BEF-07 wall fixture needs a closed hostile wall at {target} without ladder and free ground at {ground}");
+            }
+            else
+            {
+                eMappers mapper = kind == "tower" ? eMappers.MAPPER_TOWER2 : eMappers.MAPPER_GATE_STONE1A;
+                lock (HuntSteps.Engine())
+                {
+                    int approach = RegressionRegion((west - 4, wallCenter.Y + 1));
+                    site = MatrixBuildingSite(MatrixRings((west - 16, wallCenter.Y), 0, 14), mapper, approach);
+                    Runner.Require(site != default, $"no clear flat site for the hostile {kind} on the dry approach away from the islands");
+                }
+                foreach (Wait wait in MatrixPlaceBuilding(site, mapper, (id, global) => { building = id; buildingGlobal = global; })) yield return wait;
+                (_, target, ground) = RegressionRoofSites(building, site);
+            }
+            bool finished = false;
+            var problems = new List<string>();
+            var cursor = (File: 0, Image: 0, Command: 0, Detail: 0);
+            int actor = 0;
+            uint actorGlobal = 0;
+            try
+            {
+                if (!blockedAll)
+                {
+                    eChimps type = kind == "wall" ? eChimps.CHIMP_TYPE_MACEMAN : eChimps.CHIMP_TYPE_KNIGHT;
+                    if (step.Args.Length > 3)
+                        Runner.Require(Enum.TryParse("CHIMP_TYPE_" + step.Arg(3), false, out type), $"unknown attacker type {step.Arg(3)}");
+                    actor = SpawnRegressionActor(owner, ground, type);
+                    actorGlobal = ReadRegressionActorIdentity(actor);
+                    foreach (Wait wait in SelectRegressionActors(new[] { actor })) yield return wait;
+                    int tribe = RegressionTribe(actor);
+                    int moved = 0;
+                    var roof = target;
+                    using (TribeR3EventHooks.OnTribeIssueOrderMoveHere.Observable.Subscribe(args =>
+                    {
+                        if (args.Phase == EventHookPhase.Post && args.TribeId == tribe && args.ReturnValue == 1 && (args.TileX, args.TileY) == roof)
+                            Interlocked.Exchange(ref moved, 1);
+                    }))
+                        // Asserts the object attack cursor, the accepted native attack and the physical damage.
+                        foreach (Wait wait in RegressionAttackFortification(kind, target, building, actor)) yield return wait;
+                    // RegressionAttack already required the object attack cursor (PATHFINDING_REGRESSION_CURSOR line).
+                    if (moved != 0) problems.Add($"the attack-only click also moved the {type} onto the top {target}");
+                }
+                else
+                {
+                    var fixture = ladderBarrier ?? throw new StepFailure("BEF-07 blocked-all needs the own moat island");
+                    lock (HuntSteps.Engine())
+                    {
+                        VerifyLadderBarrierMoat(fixture.Start);
+                        Runner.Require(IsFreeGround(fixture.Start.X, fixture.Start.Y), "the island start is occupied");
+                    }
+                    actor = SpawnRegressionActor(owner, fixture.Start, eChimps.CHIMP_TYPE_KNIGHT);
+                    actorGlobal = ReadRegressionActorIdentity(actor);
+                    foreach (Wait wait in SelectRegressionActors(new[] { actor })) yield return wait;
+                    var rally = FindMoatIslandRally(fixture.Start, fixture.Companion);
+                    lock (HuntSteps.Engine()) MoveRegressionActor(actor, rally);
+                    yield return new Until("the island Knight holds its own live Move", () => ReadRegressionOrder(actor, actorGlobal).Target == rally);
+                    var before = ReadRegressionOrder(actor, actorGlobal);
+                    int tribe = RegressionTribe(actor);
+                    var tiles = GameTileManagerAPI.Instance;
+                    int wallTile = tiles.GetTileId(target.X, target.Y);
+                    byte damage = tiles.GetDamageLayer()[wallTile];
+                    int health = building != 0 ? ReadRegressionBuildingHealth(building, buildingGlobal) : 0;
+                    var accepted = new List<string>();
+                    using (TribeR3EventHooks.OnTribeIssueOrderMoveHere.Observable.Subscribe(args =>
+                    {
+                        if (args.Phase == EventHookPhase.Post && args.TribeId == tribe && args.ReturnValue == 1)
+                            lock (accepted) accepted.Add($"MoveHere ({args.TileX},{args.TileY})");
+                    }))
+                    using (TribeR3EventHooks.OnTribeIssueOrderWithTarget.Observable.Subscribe(args =>
+                    {
+                        if (args.Phase == EventHookPhase.Post && args.TribeId == tribe && args.ReturnValue == 1)
+                            lock (accepted) accepted.Add($"{args.AICommand} {args.TargetValue1}/{args.TargetValue2}");
+                    }))
+                    {
+                        foreach (Wait wait in RegressionClick(target, () => RegressionFortificationHover(kind, target, building), actual => cursor = actual))
+                            yield return wait;
+                        int clicked = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                        yield return new Until("the refused click passed the native command window", () =>
+                            Volatile.Read(ref UiAcceptancePlugin.Ticks) >= clicked + 20);
+                    }
+                    var after = ReadRegressionOrder(actor, actorGlobal);
+                    if (!IsBlockedFeedback(cursor)) problems.Add($"cursor {cursor} is not blocked although neither Move nor Attack is possible");
+                    lock (accepted) if (accepted.Count > 0) problems.Add($"the refused click was accepted: [{string.Join("; ", accepted)}]");
+                    if (after.Target != before.Target || after.AIOrder != before.AIOrder || after.ContextTarget != before.ContextTarget)
+                        problems.Add($"the refused click changed the Knight's order {before} -> {after}");
+                    if (building != 0 ? ReadRegressionBuildingHealth(building, buildingGlobal) != health : tiles.GetDamageLayer()[wallTile] != damage)
+                        problems.Add("the refused click damaged the fortification");
+                }
+                finished = true;
+                Runner.Require(problems.Count == 0, $"{label}: " + string.Join("; ", problems));
+            }
+            finally
+            {
+                AcceptLog.Info($"PATHFINDING_ATTACK_MATRIX_FORT case={label} finished={finished} pass={finished && problems.Count == 0} " +
+                    $"target={target} building={building}/{buildingGlobal} ground={ground} cursor={cursor} " +
+                    $"actor={(actor == 0 ? "none" : DescribeRegressionActor(actor))} problems=[{string.Join("; ", problems)}]");
+                if (actor != 0) RemoveRegressionActor(actor, actorGlobal);
+            }
+            foreach (Wait wait in MatrixAwaitRemoved((actor, actorGlobal))) yield return wait;
+            foreach (Wait wait in MatrixRemoveBuilding(site, building, buildingGlobal)) yield return wait;
+        }
+
+        // ---------------------------------------------------------------------------------------------------------
+        // ANG-03 control: a second island enclosed by a completed moat of the hostile player.
+        private static IEnumerable<Wait> MatrixPrepareEnemyIsland(Step step)
+        {
+            var fixture = ladderBarrier ?? throw new StepFailure("the own moat island must exist before the hostile moat island");
+            (int X, int Y) site = default;
+            lock (HuntSteps.Engine())
+            {
+                WithLadderBarrierBuildRange(() => site = FindLadderBarrierSite(fixture.Approach, true));
+                Runner.Require(MatrixSteps(site, fixture.Start) >= 20, $"the hostile moat site {site} is too close to the own island {fixture.Start}");
+                int brush = (int)eMappers.MAPPER_DUGMOAT;
+                WithLadderBarrierBuildRange(() =>
+                {
+                    Runner.Require(EngineInterface.StartMapperItem(brush) == brush, "completed moat brush unavailable");
+                    try
+                    {
+                        foreach (var cell in LadderBarrierMoatBrushes(site))
+                            EngineInterface.PlaceMapperItem(brush, cell.X, cell.Y, 0, enemy, true, false, 1);
+                    }
+                    finally { EngineInterface.StartMapperItem(0); }
+                });
+            }
+            int tick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+            yield return new Until("the hostile moat ring is published", () => Volatile.Read(ref UiAcceptancePlugin.Ticks) >= tick + 20);
+            lock (HuntSteps.Engine())
+            {
+                Runner.Require(PathComponentRefresh.TryRefresh(true, out _, out string why), why);
+                string missing = MatrixMissingMoat(site, enemy);
+                Runner.Require(missing == null, $"precondition: the hostile moat ring is incomplete: {missing}");
+                int island = RegressionRegion(site), outside = RegressionRegion((site.X + 7, site.Y));
+                Runner.Require(island > 0 && outside > 0 && island != outside && IsFreeGround(site.X, site.Y) && IsFreeGround(site.X + 1, site.Y) &&
+                    RegressionRegion((site.X + 1, site.Y)) == island,
+                    $"the hostile moat did not isolate its island: island={island} outside={outside}");
+                matrixEnemyIsland = site;
+                AcceptLog.Info($"PATHFINDING_ATTACK_MATRIX_ENEMY_ISLAND site={site} island={island} outside={outside} moatOwner={enemy} ownIsland={fixture.Start}");
+            }
+        }
+
+        private static unsafe string MatrixMissingMoat((int X, int Y) site, int moatOwner)
+        {
+            var tiles = GameTileManagerAPI.Instance;
+            var missing = new List<string>();
+            foreach (var cell in LadderBarrierMoatBrushes(site))
+            for (int dx = -1; dx <= 1; dx++)
+            for (int dy = -1; dy <= 1; dy++)
+            {
+                int x = cell.X + dx, y = cell.Y + dy;
+                bool task = tiles.TryGetMoatWorkTaskAtTile(x, y, out var work) && !work.IsNull;
+                if ((tiles.GetTilePropertyFlag(tiles.GetTileId(x, y)) & TilePropertyFlag.IsMoat) == 0 || !task || work.Pointer->r_OwnerPlayerId != moatOwner)
+                    missing.Add($"({x},{y})/{(task ? $"owner={work.Pointer->r_OwnerPlayerId}" : "no task")}");
+            }
+            return missing.Count == 0 ? null : $"{missing.Count} tiles, first: {string.Join(" ", missing.Take(8))}";
+        }
+
+        // ---------------------------------------------------------------------------------------------------------
+        // ANG-03 ranged: args <ARCHER|XBOWMAN> <hovel|tower> <near|far> <own|enemy> [expect=attack|blocked].
+        // Two units of the type start on the island (own moat or hostile moat). near = inside the native attack range
+        // (GetUnitAttackRange), far = beyond it, so a legal approach is needed. Invariants of every case (BEF-01,
+        // ANG-01, BEF-05): the cursor shows what the click does (attack cursor <=> accepted attack; blocked cursor <=>
+        // no order, unchanged state), an accepted attack has an effect (own projectile or damage), a non-digger and
+        // every unit at a hostile moat never enter moat water. expect= adds the requirement's verdict for the case.
+        private static IEnumerable<Wait> MatrixRangedOverMoat(Step step)
+        {
+            Runner.Require(Enum.TryParse("CHIMP_TYPE_" + step.Arg(0), false, out eChimps type) &&
+                (type == eChimps.CHIMP_TYPE_ARCHER || type == eChimps.CHIMP_TYPE_XBOWMAN), $"ranged type {step.Arg(0)} is not ARCHER or XBOWMAN");
+            string targetKind = step.Arg(1), band = step.Arg(2), moatSide = step.Arg(3);
+            string expect = step.Args.Skip(4).Where(o => o.StartsWith("expect=", StringComparison.Ordinal)).Select(o => o.Substring(7)).FirstOrDefault() ?? "any";
+            Runner.Require((targetKind == "hovel" || targetKind == "tower") && (band == "near" || band == "far") &&
+                (moatSide == "own" || moatSide == "enemy") && (expect == "any" || expect == "attack" || expect == "blocked"),
+                "args: <ARCHER|XBOWMAN> <hovel|tower> <near|far> <own|enemy> [expect=attack|blocked]");
+            string label = $"{step.Id}:{type}:{targetKind}:{band}:{moatSide}";
+            (int X, int Y) start, companion, outerShore;
+            if (moatSide == "own")
+            {
+                var fixture = ladderBarrier ?? throw new StepFailure("the own moat island is not prepared");
+                lock (HuntSteps.Engine()) VerifyLadderBarrierMoat(fixture.Start);
+                (start, companion, outerShore) = (fixture.Start, fixture.Companion, fixture.NearShore);
+            }
+            else
+            {
+                Runner.Require(matrixEnemyIsland != default, "the hostile moat island is not prepared");
+                lock (HuntSteps.Engine())
+                {
+                    string missing = MatrixMissingMoat(matrixEnemyIsland, enemy);
+                    Runner.Require(missing == null, $"the hostile moat ring changed: {missing}");
+                }
+                (start, companion, outerShore) = (matrixEnemyIsland, (matrixEnemyIsland.X + 1, matrixEnemyIsland.Y), (matrixEnemyIsland.X + 7, matrixEnemyIsland.Y));
+            }
+            eMappers mapper = targetKind == "tower" ? eMappers.MAPPER_TOWER2 : eMappers.MAPPER_HOVEL;
+            int range = GameUnitManagerAPI.Instance.GetUnitAttackRange(type);
+            Runner.Require(range > 12, $"implausible native attack range {range} for {type}");
+            (int X, int Y) site;
+            lock (HuntSteps.Engine())
+            {
+                int outer = RegressionRegion(outerShore);
+                Runner.Require(outer > 0 && outer != RegressionRegion(start), $"the island {start} is not separated from its outer shore {outerShore}");
+                int from = band == "near" ? 9 : range + 6, to = band == "near" ? Math.Max(10, range / 2) : range + 30;
+                var island = start;
+                if (band == "far")
+                    site = MatrixBuildingSite(MatrixRings(start, from, to).Where(p => MatrixDistance(p, island) >= range + 6), mapper, outer);
+                else
+                {
+                    // Just beyond the island's own moat ring (radius 6), on its outer shore; MatrixBuildingSite would keep
+                    // 14+ tiles from this island, so the near band has its own search with the same footprint predicate.
+                    var tiles = GameTileManagerAPI.Instance;
+                    int footprint = BuildingScales.GetScale(mapper);
+                    var other = moatSide == "own" ? matrixEnemyIsland : ladderBarrier?.Start ?? default;
+                    site = MatrixRings(start, from, to).FirstOrDefault(p => MatrixDistance(p, island) <= range - 6 &&
+                        (other == default || MatrixSteps(p, other) >= 14 + footprint) &&
+                        RegressionRegion((p.X - 3, p.Y)) == outer && IsFreeGround(p.X, p.Y) &&
+                        Enumerable.Range(p.Y - 1, footprint + 2).All(row => Enumerable.Range(p.X - 3, footprint + 4).All(column =>
+                            IsFreeGround(column, row) && !IsGroupMoatTile(column, row) &&
+                            tiles.GetTileHeight(tiles.GetTileId(column, row)) == tiles.GetTileHeight(tiles.GetTileId(p.X, p.Y)))));
+                }
+                Runner.Require(site != default, $"precondition: no clear flat {mapper} site in the {band} band ({from}..{to}, range {range}) " +
+                    $"of island {start} on its outer shore component {outer}");
+            }
+            int building = 0;
+            uint buildingGlobal = 0;
+            foreach (Wait wait in MatrixPlaceBuilding(site, mapper, (id, global) => { building = id; buildingGlobal = global; })) yield return wait;
+            int first = SpawnRegressionActor(owner, start, type), second = SpawnRegressionActor(owner, companion, type);
+            uint firstGlobal = ReadRegressionActorIdentity(first), secondGlobal = ReadRegressionActorIdentity(second);
+            var members = new[] { (Id: first, Global: firstGlobal), (Id: second, Global: secondGlobal) };
+            var cursor = (File: 0, Image: 0, Command: 0, Detail: 0);
+            var problems = new List<string>();
+            bool finished = false;
+            int accepted = 0, rejected = 0, fired = 0, wet = 0, clicked = 0;
+            int health = 0, endHealth = 0;
+            var orders = new List<string>();
+            Action<int> observe = _ =>
+            {
+                try
+                {
+                    foreach (var member in members)
+                    {
+                        var tile = MatrixUnitTile(member.Id, member.Global);
+                        if (tile.HasValue && IsGroupMoatTile(tile.Value.X, tile.Value.Y)) Interlocked.Exchange(ref wet, 1);
+                    }
+                }
+                catch (Exception error) { AcceptLog.Warn("PATHFINDING_ATTACK_MATRIX_OBSERVE_ERROR " + error.Message); }
+            };
+            var time = GameTimeManagerAPI.Instance;
+            try
+            {
+                foreach (Wait wait in SelectRegressionActors(new[] { first, second })) yield return wait;
+                int tribe = RegressionTribe(first);
+                health = ReadRegressionBuildingHealth(building, buildingGlobal);
+                var before = members.Select(member => ReadRegressionOrder(member.Id, member.Global)).ToArray();
+                time.OnTick += observe;
+                using (TribeR3EventHooks.OnTribeIssueOrderWithTarget.Observable.Subscribe(args =>
+                {
+                    if (args.Phase != EventHookPhase.Post || args.TribeId != tribe || Volatile.Read(ref clicked) == 0) return;
+                    lock (orders) orders.Add($"{args.AICommand} {args.TargetValue1}/{args.TargetValue2} result={args.ReturnValue}");
+                    if ((args.AICommand == TribeAICommand.AttackBuilding || args.AICommand == TribeAICommand.ForceAttackBuilding) &&
+                        args.TargetValue1 == building && args.TargetValue2 == unchecked((int)buildingGlobal))
+                    {
+                        if (args.ReturnValue == 1) Interlocked.Increment(ref accepted);
+                        else Interlocked.Increment(ref rejected);
+                    }
+                }))
+                using (TribeR3EventHooks.OnTribeIssueOrderMoveHere.Observable.Subscribe(args =>
+                {
+                    if (args.Phase == EventHookPhase.Post && args.TribeId == tribe && Volatile.Read(ref clicked) != 0)
+                        lock (orders) orders.Add($"MoveHere ({args.TileX},{args.TileY}) result={args.ReturnValue}");
+                }))
+                using (ProjectileR3EventHooks.OnProjectileSpawn.Observable.Subscribe(args =>
+                {
+                    if (Volatile.Read(ref clicked) != 0 && args.Phase == EventHookPhase.Post && args.ReturnValue > 0 &&
+                        (args.SourceUnitId == first || args.SourceUnitId == second)) Interlocked.Increment(ref fired);
+                }))
+                {
+                    Interlocked.Exchange(ref clicked, 1);
+                    foreach (Wait wait in RegressionClick(site, () => GamePlayerManagerAPI.Instance.GetHoveredBuildingId() == building,
+                        actual => cursor = actual)) yield return wait;
+                    int clickTick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                    yield return new Until("the native attack window after the click closed", () =>
+                        Volatile.Read(ref accepted) != 0 || Volatile.Read(ref UiAcceptancePlugin.Ticks) >= clickTick + 30);
+                    int lastLog = clickTick;
+                    yield return new Until("an accepted ranged attack shows its effect", () =>
+                    {
+                        int now = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                        if (now - lastLog >= 500)
+                        {
+                            lastLog = now;
+                            AcceptLog.Info($"PATHFINDING_ATTACK_MATRIX_RANGED_PROGRESS case={label} tick={now - clickTick} fired={fired} " +
+                                $"hp={ReadRegressionBuildingHealth(building, buildingGlobal)} wet={wet} {DescribeRegressionActor(first)} | {DescribeRegressionActor(second)}");
+                        }
+                        if (Volatile.Read(ref accepted) == 0) return now >= clickTick + 60;
+                        return Volatile.Read(ref fired) > 0 || ReadRegressionBuildingHealth(building, buildingGlobal) < health || now >= clickTick + 5000;
+                    });
+                    endHealth = ReadRegressionBuildingHealth(building, buildingGlobal);
+                    bool attackCursor = IsAttackFeedback(cursor), blockedCursor = IsBlockedFeedback(cursor);
+                    bool effect = fired > 0 || endHealth < health;
+                    if (attackCursor != (accepted > 0)) problems.Add($"cursor {cursor} does not match the click result accepted={accepted}");
+                    if (!attackCursor && !blockedCursor) problems.Add($"cursor {cursor} is neither attack nor blocked");
+                    if (accepted > 0 && !effect) problems.Add("the accepted ranged attack neither fired nor damaged the target within 5000 ticks");
+                    if (blockedCursor)
+                        for (int i = 0; i < members.Length; i++)
+                        {
+                            var after = ReadRegressionOrder(members[i].Id, members[i].Global);
+                            if (after.Target != before[i].Target || after.AIOrder != before[i].AIOrder || after.Position != before[i].Position)
+                                problems.Add($"the refused click changed member {members[i].Id}: {before[i]} -> {after}");
+                        }
+                    if (wet != 0 && (type == eChimps.CHIMP_TYPE_XBOWMAN || moatSide == "enemy"))
+                        problems.Add($"{type} entered moat water although it may not cross this {moatSide} moat");
+                    if (expect == "attack" && !(attackCursor && accepted > 0 && effect)) problems.Add("requirement expects an executed attack");
+                    if (expect == "blocked" && !blockedCursor) problems.Add("requirement expects the blocked cursor");
+                    finished = true;
+                    Runner.Require(problems.Count == 0, $"{label}: " + string.Join("; ", problems));
+                }
+            }
+            finally
+            {
+                time.OnTick -= observe;
+                string seen;
+                lock (orders) seen = string.Join("; ", orders);
+                AcceptLog.Info($"PATHFINDING_ATTACK_MATRIX_RANGED case={label} finished={finished} pass={finished && problems.Count == 0} expect={expect} " +
+                    $"range={range} building={building}/{buildingGlobal}@{site} distance={MatrixDistance(site, start):F1} cursor={cursor} " +
+                    $"accepted={accepted} rejected={rejected} fired={fired} hp={health}->{endHealth} wet={wet} orders=[{seen}] " +
+                    $"problems=[{string.Join("; ", problems)}] members={DescribeRegressionActor(first)} | {DescribeRegressionActor(second)}");
+                RemoveRegressionActor(first, firstGlobal);
+                RemoveRegressionActor(second, secondGlobal);
+            }
+            foreach (Wait wait in MatrixAwaitRemoved((first, firstGlobal), (second, secondGlobal))) yield return wait;
+            foreach (Wait wait in MatrixRemoveBuilding(site, building, buildingGlobal)) yield return wait;
+        }
+
+        private static unsafe (int X, int Y)? MatrixUnitTile(int id, uint global) =>
+            UnitAccess.TryGetById(id, out GameUnit* unit, out _) && unit != null && UnitAccess.IsReallyAlive(unit) && unit->r_GlobalId == global
+                ? (unit->r_CurrentTilePositionX, unit->r_CurrentTilePositionY) : ((int X, int Y)?)null;
+
+        // ---------------------------------------------------------------------------------------------------------
+        // ANG-04: args <unit-dies|building-demolished|slot-reuse|shift-dead|shift-reuse>. Three Macemen on the dry
+        // approach outside the ring; targets on the same dry component.
+        //  unit-dies / building-demolished: the target is hovered with the attack cursor, then removed; the click must
+        //    not accept an attack on the old identity and no member may keep it as its target.
+        //  slot-reuse: a killed target's slot is reused by a new hostile unit; the click must dispatch the new global ID.
+        //  shift-dead / shift-reuse: Shift chain Move W1 -> AttackUnit T -> Move W2; T dies (and its slot is reused)
+        //    before the attack is due. The due attack must not run on the dead or reused identity and W2 must follow.
+        private static IEnumerable<Wait> MatrixTargetLifecycle(Step step)
+        {
+            string mode = step.Arg(0);
+            Runner.Require(new[] { "unit-dies", "building-demolished", "slot-reuse", "shift-dead", "shift-reuse" }.Contains(mode), $"unknown lifecycle case {mode}");
+            bool shift = mode.StartsWith("shift-", StringComparison.Ordinal), reuse = mode.EndsWith("reuse", StringComparison.Ordinal);
+            string label = $"{step.Id}:{mode}";
+            List<(int X, int Y)> pool;
+            (int X, int Y) targetTile = default, w1 = default, w2 = default, site = default;
+            int approach;
+            lock (HuntSteps.Engine())
+            {
+                approach = RegressionRegion((west - 4, wallCenter.Y + 1));
+                pool = GroupStartPool("dry");
+                Runner.Require(pool.Count >= 9, $"the dry approach offers only {pool.Count} free tiles");
+                (int X, int Y) Dry((int X, int Y) center, int radius) => GroupSquare(center, radius)
+                    .Where(p => IsFreeGround(p.X, p.Y) && !IsGroupMoatTile(p.X, p.Y) && RegressionRegion(p) == approach && !pool.Take(3).Contains(p))
+                    .OrderBy(p => MatrixSteps(p, center)).ThenBy(p => p.Y).ThenBy(p => p.X).FirstOrDefault();
+                if (mode != "building-demolished")
+                {
+                    targetTile = Dry((west - 14, wallCenter.Y - 6), 4);
+                    Runner.Require(targetTile != default, "no free dry tile for the hostile lifecycle target");
+                }
+                else
+                {
+                    site = MatrixBuildingSite(MatrixRings((west - 16, wallCenter.Y - 6), 0, 12), eMappers.MAPPER_HOVEL, approach);
+                    Runner.Require(site != default, "no clear flat site for the hostile Hovel on the dry approach");
+                }
+                if (shift)
+                {
+                    w1 = Dry((west - 22, wallCenter.Y + 8), 4);
+                    w2 = Dry((west - 8, wallCenter.Y + 8), 3);
+                    Runner.Require(w1 != default && w2 != default && MatrixSteps(w1, w2) >= 6 && MatrixSteps(w1, targetTile) >= 8,
+                        $"no distinct dry waypoints for the Shift chain (W1={w1} W2={w2} target={targetTile})");
+                }
+            }
+            var attackers = new List<(int Id, uint Global)>();
+            int target = 0, building = 0;
+            uint targetGlobal = 0, buildingGlobal = 0;
+            int reused = 0;
+            uint reusedGlobal = 0;
+            var problems = new List<string>();
+            var orders = new List<string>();
+            var cursor = (File: 0, Image: 0, Command: 0, Detail: 0);
+            var cursorAfterRemoval = cursor;
+            bool finished = false;
+            try
+            {
+                for (int i = 0; i < 3; i++)
+                {
+                    int id = SpawnRegressionActor(owner, pool[i], eChimps.CHIMP_TYPE_MACEMAN);
+                    attackers.Add((id, ReadRegressionActorIdentity(id)));
+                }
+                foreach (Wait wait in SelectRegressionActors(attackers.Select(a => a.Id).ToArray())) yield return wait;
+                int tribe = RegressionTribe(attackers[0].Id);
+                if (mode == "building-demolished")
+                    foreach (Wait wait in MatrixPlaceBuilding(site, eMappers.MAPPER_HOVEL, (id, global) => { building = id; buildingGlobal = global; })) yield return wait;
+                else
+                {
+                    target = SpawnRegressionActor(enemy, targetTile, eChimps.CHIMP_TYPE_SWORDSMAN);
+                    targetGlobal = ReadRegressionActorIdentity(target);
+                    foreach (Wait wait in HoldRegressionDefender(target, targetTile)) yield return wait;
+                    lock (HuntSteps.Engine()) SetGroupDefenderHealth(target, targetGlobal, 100000);
+                }
+                AcceptLog.Info($"PATHFINDING_ATTACK_MATRIX_LIFECYCLE_SETUP case={label} tribe={tribe} attackers=[{string.Join(" | ", attackers.Select(a => DescribeRegressionActor(a.Id)))}] " +
+                    $"target={(target != 0 ? DescribeRegressionActor(target) : $"building {building}/{buildingGlobal}@{site}")} w1={w1} w2={w2}");
+                using (TribeR3EventHooks.OnTribeIssueOrderWithTarget.Observable.Subscribe(args =>
+                {
+                    if (args.TribeId != tribe && !attackers.Any(a => RegressionTribe(a.Id) == args.TribeId)) return;
+                    lock (orders) orders.Add(AcceptLog.Stamp($"{args.Phase} {args.AICommand} {args.TargetValue1}/{args.TargetValue2} result={args.ReturnValue}"));
+                }))
+                {
+                    if (!shift)
+                    {
+                        var before = attackers.Select(a => ReadRegressionOrder(a.Id, a.Global)).ToArray();
+                        if (mode == "slot-reuse")
+                        {
+                            foreach (Wait wait in MatrixReuseSlot(target, targetGlobal, targetTile, (id, global) => { reused = id; reusedGlobal = global; })) yield return wait;
+                            int health = (int)ReadRegressionUnitHealth(reused);
+                            foreach (Wait wait in RegressionClick(targetTile, () => GamePlayerManagerAPI.Instance.GetHoveredUnitId() == reused,
+                                actual => cursor = actual, reused)) yield return wait;
+                            int clickTick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                            yield return new Until("the attack on the reused slot hit the new unit", () =>
+                                ReadRegressionUnitHealth(reused) < health || Volatile.Read(ref UiAcceptancePlugin.Ticks) >= clickTick + 6000);
+                            string[] seen;
+                            lock (orders) seen = orders.ToArray();
+                            string fresh = $"Post AttackUnit {reused}/{unchecked((int)reusedGlobal)} result=1";
+                            string stale = $"AttackUnit {target}/{unchecked((int)targetGlobal)}";
+                            if (!IsAttackFeedback(cursor)) problems.Add($"cursor {cursor} offers no attack on the new unit");
+                            if (!seen.Any(order => order.Contains(fresh))) problems.Add($"no accepted AttackUnit with the new global ID ({fresh})");
+                            if (seen.Any(order => order.Contains(stale))) problems.Add("an order carried the dead occupant's global ID");
+                            var context = attackers.Select(a => ReadRegressionOrder(a.Id, a.Global)).Where(o => o.AIOrder == (int)TribeAICommand.AttackUnit).ToList();
+                            if (context.Count == 0 || context.Any(o => o.ContextTarget != reusedGlobal))
+                                problems.Add($"members do not target the new global {reusedGlobal}: [{string.Join(" ", context.Select(o => o.ContextTarget))}]");
+                            if (ReadRegressionUnitHealth(reused) >= health) problems.Add("the new unit in the reused slot took no damage");
+                        }
+                        else
+                        {
+                            // Hover with the attack cursor, remove the target, then click the same hover.
+                            (int X, int Y) hover = mode == "unit-dies" ? targetTile : site;
+                            GamePlayerManagerAPI.Instance.SetScreenCenterToTilePosition(new System.Numerics.Vector2(hover.X, hover.Y));
+                            try
+                            {
+                                lock (HuntSteps.Engine())
+                                {
+                                    if (mode == "unit-dies") InputSteps.HoverMapUnit(hover.X, hover.Y, target);
+                                    else InputSteps.HoverMapTile(hover.X, hover.Y);
+                                }
+                                int hoverTick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                                yield return new Until("the live target shows the attack cursor", () =>
+                                {
+                                    lock (HuntSteps.Engine())
+                                    {
+                                        Runner.Require(Volatile.Read(ref UiAcceptancePlugin.Ticks) < hoverTick + 120,
+                                            $"the live target did not show the attack cursor: {ReadCursorFeedback()}");
+                                        bool hovered = mode == "unit-dies" ? GamePlayerManagerAPI.Instance.GetHoveredUnitId() == target
+                                            : GamePlayerManagerAPI.Instance.GetHoveredBuildingId() == building;
+                                        return Volatile.Read(ref UiAcceptancePlugin.Ticks) >= hoverTick + 4 && hovered && IsAttackFeedback(ReadCursorFeedback());
+                                    }
+                                });
+                                cursor = ReadCursorFeedback();
+                                lock (HuntSteps.Engine())
+                                {
+                                    if (mode == "unit-dies") Runner.Require(HuntSteps.TryKillUnit(target), "the attack target disappeared before it could be killed");
+                                    else GameBuildingManagerAPI.Instance.DeleteBuildingSafe(building);
+                                }
+                                yield return new Until("the hovered target is gone", () => mode == "unit-dies"
+                                    ? !IsRegressionActorAlive(target, targetGlobal) : RegressionBuildingGlobal(site) != buildingGlobal);
+                                int gone = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                                yield return new Until("the removal reached the cursor", () => Volatile.Read(ref UiAcceptancePlugin.Ticks) >= gone + 3);
+                                cursorAfterRemoval = ReadCursorFeedback();
+                                foreach (Wait wait in InputSteps.ClickTile(hover.X, hover.Y, !ConfigSettings.Settings_SH1RTSControls)) yield return wait;
+                            }
+                            finally { lock (HuntSteps.Engine()) InputSteps.ClearMapHover(); }
+                            int clicked = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                            yield return new Until("the click passed the native command window", () => Volatile.Read(ref UiAcceptancePlugin.Ticks) >= clicked + 30);
+                            string[] seen;
+                            lock (orders) seen = orders.ToArray();
+                            string stale = mode == "unit-dies" ? $"AttackUnit {target}/{unchecked((int)targetGlobal)} result=1"
+                                : $"AttackBuilding {building}/{unchecked((int)buildingGlobal)} result=1";
+                            if (seen.Any(order => order.Contains("Post " + stale))) problems.Add($"the click accepted an attack on the removed target ({stale})");
+                            // The members were idle before the click; an attack order now can only point at the removed target.
+                            for (int i = 0; i < attackers.Count; i++)
+                            {
+                                var after = ReadRegressionOrder(attackers[i].Id, attackers[i].Global);
+                                bool staleOrder = mode == "unit-dies"
+                                    ? after.AIOrder == (int)TribeAICommand.AttackUnit && after.ContextTarget == targetGlobal
+                                    : after.AIOrder == (int)TribeAICommand.AttackBuilding && before[i].AIOrder != after.AIOrder;
+                                if (staleOrder) problems.Add($"member {attackers[i].Id} took the removed target: {after}");
+                            }
+                        }
+                    }
+                    else
+                    {
+                        object queue = GameSteps.ResolveStatic("Pathfinding.PathfindingRuntime::processExtendedShiftCommandQueueRuntime");
+                        var cohorts = queue == null ? null : AccessTools.Field(queue.GetType(), "cohorts")?.GetValue(queue) as IDictionary;
+                        Runner.Require(cohorts != null, "the extended Shift queue is not active (EnableExtendedShiftCommandQueue)");
+                        Runner.Require(QueueCount(cohorts) == 0, "the Shift lifecycle case needs an empty queue");
+                        lock (HuntSteps.Engine())
+                        {
+                            var director = EditorDirector.instance;
+                            Runner.Require(director != null, "the native input context is missing");
+                            bool oldShift = director.shiftPressed;
+                            var tribes = GameTribeManagerAPI.Instance;
+                            director.shiftPressed = true;
+                            try
+                            {
+                                Runner.Require(tribes.IssueMoveHereCommand(tribe, w1.X, w1.Y, tribeMoveType: TribeMoveType.DefaultInSync), "Shift move to W1 rejected");
+                                Runner.Require(tribes.IssueTargettedCommand(tribe, TribeAICommand.AttackUnit, target, unchecked((int)targetGlobal)), "Shift attack not inserted");
+                                Runner.Require(tribes.IssueMoveHereCommand(tribe, w2.X, w2.Y, tribeMoveType: TribeMoveType.DefaultInSync), "Shift move to W2 rejected");
+                            }
+                            finally { director.shiftPressed = oldShift; }
+                        }
+                        string[] early;
+                        lock (orders) early = orders.ToArray();
+                        Runner.Require(!early.Any(order => order.Contains($"Post AttackUnit {target}/")), "the Shift attack ran immediately instead of waiting for W1");
+                        Runner.Require(QueueCount(cohorts) > 0, "the Shift chain did not enter the extended queue");
+                        lock (HuntSteps.Engine()) Runner.Require(HuntSteps.TryKillUnit(target), "the attack target disappeared before it could be killed");
+                        yield return new Until("the queued attack target died", () => !IsRegressionActorAlive(target, targetGlobal));
+                        int killedAt = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                        if (reuse)
+                        {
+                            foreach (Wait wait in MatrixReuseSlot(target, targetGlobal, targetTile, (id, global) => { reused = id; reusedGlobal = global; },
+                                killed: true)) yield return wait;
+                            string[] dueBefore;
+                            lock (orders) dueBefore = orders.ToArray();
+                            // The reuse must precede the due attack, otherwise the case proves nothing (test timing).
+                            Runner.Require(!dueBefore.Any(order => order.Contains($"AttackUnit {target}/")) &&
+                                attackers.All(a => MatrixSteps(ReadRegressionOrder(a.Id, a.Global).Position, w1) > 1),
+                                "precondition: the queued attack became due before the slot was reused (raise W1 distance or lower the speed)");
+                        }
+                        int reusedHealth = reused != 0 ? (int)ReadRegressionUnitHealth(reused) : 0;
+                        int lastLog = killedAt;
+                        yield return new Until("every member reached W2 after the skipped attack and the queue emptied", () =>
+                        {
+                            int now = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                            if (now - lastLog >= 500)
+                            {
+                                lastLog = now;
+                                AcceptLog.Info($"PATHFINDING_ATTACK_MATRIX_LIFECYCLE_PROGRESS case={label} tick={now - killedAt} queue={QueueCount(cohorts)} " +
+                                    $"members=[{string.Join(" | ", attackers.Select(a => DescribeRegressionActor(a.Id)))}]");
+                            }
+                            Runner.Require(now < killedAt + 8000, $"the Shift chain did not reach W2 within 8000 ticks (queue={QueueCount(cohorts)})");
+                            return QueueCount(cohorts) == 0 && attackers.All(a => NearQueueWaypoint(ReadRegressionOrder(a.Id, a.Global).Position, w2));
+                        });
+                        string[] seen;
+                        lock (orders) seen = orders.ToArray();
+                        if (seen.Any(order => order.Contains($"Post AttackUnit {target}/") && order.EndsWith("result=1", StringComparison.Ordinal)))
+                            problems.Add("the due Shift attack was accepted for the dead or reused slot");
+                        if (reused != 0 && ReadRegressionUnitHealth(reused) < reusedHealth) problems.Add("the reused slot's new unit was attacked by the stale Shift entry");
+                        var stale = attackers.Select(a => ReadRegressionOrder(a.Id, a.Global))
+                            .Where(o => o.AIOrder == (int)TribeAICommand.AttackUnit && (o.ContextTarget == targetGlobal || reused != 0 && o.ContextTarget == reusedGlobal)).ToList();
+                        if (stale.Count > 0) problems.Add($"members still target the stale identity: [{string.Join(" ", stale)}]");
+                    }
+                    finished = true;
+                    Runner.Require(problems.Count == 0, $"{label}: " + string.Join("; ", problems));
+                }
+            }
+            finally
+            {
+                string seenText;
+                lock (orders) seenText = string.Join("; ", orders);
+                AcceptLog.Info($"PATHFINDING_ATTACK_MATRIX_LIFECYCLE case={label} finished={finished} pass={finished && problems.Count == 0} " +
+                    $"cursor={cursor} cursorAfterRemoval={cursorAfterRemoval} target={target}/{targetGlobal} reused={reused}/{reusedGlobal} " +
+                    $"building={building}/{buildingGlobal} orders=[{seenText}] problems=[{string.Join("; ", problems)}] " +
+                    $"members=[{string.Join(" | ", attackers.Select(a => DescribeRegressionActor(a.Id)))}]");
+                ReleaseRegressionActors(attackers.ToArray());
+                if (target != 0) RemoveRegressionActor(target, targetGlobal);
+                if (reused != 0) RemoveRegressionActor(reused, reusedGlobal);
+            }
+            foreach (Wait wait in MatrixAwaitRemoved(attackers.Concat(new[] { (target, targetGlobal), (reused, reusedGlobal) }).ToArray())) yield return wait;
+            if (building != 0) foreach (Wait wait in MatrixRemoveBuilding(site, building, buildingGlobal)) yield return wait;
+        }
+
+        private static int QueueCount(IDictionary cohorts)
+        {
+            lock (HuntSteps.Engine()) return cohorts.Count;
+        }
+
+        // Kills (unless already killed) a hostile unit, waits until Vanilla freed its slot and spawns a new hostile unit,
+        // which takes the first free slot from 1 (0x17FEF0, GROUP_MOVE_EXCLUSION_MARK.md). The freed slot must be that
+        // first free slot; otherwise the case cannot show a reuse and fails as a test precondition.
+        private static IEnumerable<Wait> MatrixReuseSlot(int id, uint global, (int X, int Y) tile, Action<int, uint> record, bool killed = false)
+        {
+            if (!killed)
+            {
+                lock (HuntSteps.Engine()) Runner.Require(HuntSteps.TryKillUnit(id), "the unit disappeared before it could be killed");
+                yield return new Until("the original target died", () => !IsRegressionActorAlive(id, global));
+            }
+            int start = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+            yield return new Until("Vanilla freed the dead target's slot and tile", () =>
+            {
+                Runner.Require(Volatile.Read(ref UiAcceptancePlugin.Ticks) < start + 4000, "the dead target's slot was not freed within 4000 ticks");
+                lock (HuntSteps.Engine()) return !RegressionActorSlotHeld(id, global) && MatrixSlotFree(id) && UnitIdAtRegressionTile(tile) == 0;
+            });
+            int next = SpawnRegressionActor(enemy, tile, eChimps.CHIMP_TYPE_SWORDSMAN);
+            uint nextGlobal = ReadRegressionActorIdentity(next);
+            record(next, nextGlobal);
+            Runner.Require(next == id && nextGlobal != global,
+                $"precondition: the new unit took slot {next}/{nextGlobal} instead of the freed slot {id} (another lower slot was free)");
+            foreach (Wait wait in HoldRegressionDefender(next, tile)) yield return wait;
+            lock (HuntSteps.Engine()) SetGroupDefenderHealth(next, nextGlobal, 100000);
+            AcceptLog.Info($"PATHFINDING_ATTACK_MATRIX_SLOT_REUSE slot={id} old={global} new={nextGlobal} tile={tile} unit={DescribeRegressionActor(next)}");
+        }
+
+        private static unsafe bool MatrixSlotFree(int id) =>
+            UnitAccess.TryGetById(id, out GameUnit* unit, out _) && unit != null && unit->r_AliveState == AliveState.None;
+
+        // ---------------------------------------------------------------------------------------------------------
+        // G17 rest (Anforderungen G17 "Offen"): a hostile defender on a tower or gatehouse tile, three Macemen on the dry
+        // approach click it. Only the behaviour is logged (cursor, order, member orders, damage); no verdict.
+        private static IEnumerable<Wait> MatrixRoofDefenderLog(Step step)
+        {
+            string kind = step.Arg(0);
+            Runner.Require(kind == "tower" || kind == "gate", $"unknown roof kind {kind}");
+            eMappers mapper = kind == "tower" ? eMappers.MAPPER_TOWER2 : eMappers.MAPPER_GATE_STONE1A;
+            (int X, int Y) site;
+            lock (HuntSteps.Engine())
+            {
+                int approach = RegressionRegion((west - 4, wallCenter.Y + 1));
+                site = MatrixBuildingSite(MatrixRings((west - 16, wallCenter.Y + 4), 0, 14), mapper, approach);
+                Runner.Require(site != default, $"no clear flat site for the hostile {kind}");
+            }
+            int building = 0;
+            uint buildingGlobal = 0;
+            foreach (Wait wait in MatrixPlaceBuilding(site, mapper, (id, global) => { building = id; buildingGlobal = global; })) yield return wait;
+            var (_, roof, _) = RegressionRoofSites(building, site);
+            List<(int X, int Y)> pool;
+            lock (HuntSteps.Engine()) pool = GroupStartPool("dry");
+            int defender = SpawnRegressionActor(enemy, roof, eChimps.CHIMP_TYPE_SWORDSMAN, building);
+            uint defenderGlobal = ReadRegressionActorIdentity(defender);
+            var attackers = new List<(int Id, uint Global)>();
+            var cursor = (File: 0, Image: 0, Command: 0, Detail: 0);
+            long result = 0;
+            int delivered = 0;
+            uint health = 0, endHealth = 0;
+            string memberOrders = "none";
+            try
+            {
+                foreach (Wait wait in HoldRegressionDefender(defender, roof)) yield return wait;
+                lock (HuntSteps.Engine()) SetGroupDefenderHealth(defender, defenderGlobal, 100000);
+                health = ReadRegressionUnitHealth(defender);
+                for (int i = 0; i < 3; i++)
+                {
+                    int id = SpawnRegressionActor(owner, pool[i], eChimps.CHIMP_TYPE_MACEMAN);
+                    attackers.Add((id, ReadRegressionActorIdentity(id)));
+                }
+                foreach (Wait wait in SelectRegressionActors(attackers.Select(a => a.Id).ToArray())) yield return wait;
+                int tribe = RegressionTribe(attackers[0].Id);
+                using (TribeR3EventHooks.OnTribeIssueOrderWithTarget.Observable.Subscribe(args =>
+                {
+                    if (args.Phase != EventHookPhase.Post || args.TribeId != tribe || args.AICommand != TribeAICommand.AttackUnit ||
+                        args.TargetValue1 != defender) return;
+                    result = args.ReturnValue;
+                    Interlocked.Exchange(ref delivered, 1);
+                }))
+                {
+                    foreach (Wait wait in RegressionClick(roof, () => GamePlayerManagerAPI.Instance.GetHoveredUnitId() == defender,
+                        actual => cursor = actual, defender)) yield return wait;
+                    int clickTick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                    yield return new Until("the roof attack window closed", () => Volatile.Read(ref UiAcceptancePlugin.Ticks) >= clickTick + 30);
+                    memberOrders = string.Join(" ", attackers.Select(a => ReadRegressionOrder(a.Id, a.Global)));
+                    yield return new Until("the roof defender took damage or the observation ended", () =>
+                        Volatile.Read(ref delivered) == 0 || ReadRegressionUnitHealth(defender) < health ||
+                        Volatile.Read(ref UiAcceptancePlugin.Ticks) >= clickTick + 3000);
+                    endHealth = ReadRegressionUnitHealth(defender);
+                }
+            }
+            finally
+            {
+                AcceptLog.Info($"PATHFINDING_ATTACK_MATRIX_G17_ROOF kind={kind} building={building}/{buildingGlobal}@{site} roof={roof} " +
+                    $"defender={defender}/{defenderGlobal} cursor={cursor} attackCursor={IsAttackFeedback(cursor)} blockedCursor={IsBlockedFeedback(cursor)} " +
+                    $"delivered={delivered} result={result} hp={health}->{endHealth} memberOrdersAfterClick=[{memberOrders}] " +
+                    $"members=[{string.Join(" | ", attackers.Select(a => DescribeRegressionActor(a.Id)))}]");
+                ReleaseRegressionActors(attackers.ToArray());
+                RemoveRegressionActor(defender, defenderGlobal);
+            }
+            foreach (Wait wait in MatrixAwaitRemoved(attackers.Concat(new[] { (defender, defenderGlobal) }).ToArray())) yield return wait;
+            foreach (Wait wait in MatrixRemoveBuilding(site, building, buildingGlobal)) yield return wait;
+        }
+    }
+}

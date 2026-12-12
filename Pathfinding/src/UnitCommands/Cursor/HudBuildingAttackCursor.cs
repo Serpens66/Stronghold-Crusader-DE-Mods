@@ -162,8 +162,7 @@ namespace Pathfinding.UnitCommands
                 if (cursor == null || cursor->r_HoverOverBuildingId != unchecked((uint)buildingId) ||
                     !APIShared.UnitAccess.TryGetById(representative, out GameUnit* unit, out _) || unit == null) return 1;
                 int player = unit->r_ControllableForPlayerId;
-                if (!GamePlayerManagerAPI.Instance.IsPlayerIdValid(player) ||
-                    (!APIShared.GameModes.GameModeHelper.IsMapEditor() && GamePlayerManagerAPI.Instance.IsAIPlayer(player)) ||
+                if (!ManualCommandOwner.Is(player) ||
                     !APIShared.BuildingAccess.TryGetById(buildingId, out GameBuilding* live, out _) || live == null ||
                     !TryValidateHostileBuildingTarget(buildingId, live->r_GlobalId, player, out GameBuilding* building))
                     return 1;
