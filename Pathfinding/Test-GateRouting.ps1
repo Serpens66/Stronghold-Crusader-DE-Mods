@@ -18,7 +18,7 @@ try {
         & dotnet run --no-build --project 'Pathfinding/tests/GateMigrationFeatureTests' -- --config-save-fails
         if ($LASTEXITCODE -ne 0) { throw "Config save failure broke feature orchestration (diagnostics=$diagnostics)." }
         & dotnet run --no-build --project 'Pathfinding/tests/GateMigrationFeatureTests' -- --own-fix-off
-        if ($LASTEXITCODE -ne 0) { throw "Gate routing was installed although it is not wanted (diagnostics=$diagnostics)." }
+        if ($LASTEXITCODE -ne 0) { throw "Gate routing with the fix off was not installed at startup or not kept inactive (diagnostics=$diagnostics)." }
     }
     # A fresh isolated worktree has no NuGet assets yet.
     & dotnet run --project 'Pathfinding/tests/AssassinDescentRuntimeTests'

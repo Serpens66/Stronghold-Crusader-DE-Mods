@@ -17,11 +17,23 @@ path before accepting its hash. Unknown images remain inactive.
 The recovery requires 20 seconds without a GC and at least 64 MiB of heap
 growth, plus a wrapped stack total and a threshold of at least 1 PiB. Both
 disable flags must be clear. A full `GC.Collect()` uses the ordinary Mono
-collection path. There is one attempt until a later collection is observed, with
-a 60-second minimum between attempts. The collector's own call and later GC
-progress are logged separately. The process can resume normal operation even if
-Mono retains the freed memory for reuse. The log reports used heap bytes.
+collection path. A second attempt is allowed after 60 seconds if the stall
+detector and Wine signature both still match. No further attempts occur in the
+same episode. Recovery requires a later collection and a sane stack total and
+threshold. The collector's own call and later GC progress are logged separately.
+The process can resume normal operation even if Mono retains the freed memory
+for reuse. The log reports used heap bytes.
 
 `GC_RECOVERY_NOT_CONFIRMED` means the automatic collection counter had not moved
 again after 30 seconds. The local overlay asks the player to end the game normally.
 It does not pause the game or send network traffic.
+
+All records use the normal BepInEx log. `GC_RUNTIME` reports Wine's version and
+build ID and, when available, the Proton folder name as a hint. These values
+never determine eligibility. `GC_STATUS` is sampled at most once per minute.
+`GC_END` records a normal shutdown, with the same observation summary.
+`not_observed` means the run supplied eligible measurements and no Wine signature
+was detected within the observed windows. `GC_FORCE_BEGIN` is written and the
+BepInEx disk listener is flushed before the final check. The next force-related
+record says whether the collection was skipped or returned. If the process
+ends abruptly, the summary and last event show how far monitoring had progressed.

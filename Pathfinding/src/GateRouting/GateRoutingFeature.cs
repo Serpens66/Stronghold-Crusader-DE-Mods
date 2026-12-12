@@ -86,10 +86,11 @@ namespace Pathfinding.GateRouting
             context=library;
             // Native gate hooks install here, not in the first map tick (~0.3-0.5 s freeze there).
             // User decision 2026-10-20: a longer game start is preferred over map-start lags.
-            // Only when gate routing can be wanted (same rule as RefreshCore, without the map): with the
-            // fix off and no foreign rules the hooks stay uninstalled; later enabling uses the lazy path.
-            if(settings!=null&&((settings.EnableMod&&settings.EnableEnemyGatePathfindingFix)||GateAccessRules.HasRegistrations))
-                lock(StateGate) EnsureRuntime();
+            // Always, also with the fix off and no foreign rules: this LibraryLoaded run is the startup
+            // patch window (no thread suspension; RedBird's first suspending patch can deadlock), and a
+            // later enable or a host-synchronized setting must never patch during a game. Inactive, the
+            // published hooks follow Vanilla (mapActive/active gates); RefreshCore only switches logically.
+            lock(StateGate) EnsureRuntime();
             if (!simulationTickRegistered)
             {
                 if (!APIShared.Simulation.SimulationTickEvents.TryRegister(PathfindingPlugin.PluginGuid, "gate-topology", Tick, out string tickReason, 400))

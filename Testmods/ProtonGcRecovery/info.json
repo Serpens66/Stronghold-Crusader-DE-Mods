@@ -3,7 +3,7 @@
   "Author": "Serpens66",
   "Name": "Proton GC Recovery",
   "Description": "Local Linux diagnostics and recovery for the Unity Mono collector stall caused by Wine bug 59333.",
-  "Version": "0.1.0",
+  "Version": "0.1.2",
   "Manifest": 1,
   "NetworkMode": 0
 }

@@ -154,10 +154,12 @@ namespace Shared
                 uint* word = (uint*)((byte*)context + X64ContextBytes);
                 Warm(imports, "SuspendThread", failures, IntPtr.Zero);
                 Warm(imports, "ResumeThread", failures, IntPtr.Zero);
-                Warm(imports, "GetExitCodeThread", failures, IntPtr.Zero, Pointer.Box(word, typeof(uint*)));
-                Warm(imports, "GetThreadContext", failures, IntPtr.Zero, Pointer.Box(context, typeof(void*)));
-                Warm(imports, "SetThreadContext", failures, IntPtr.Zero, Pointer.Box(context, typeof(void*)));
-                Warm(imports, "VirtualProtect", failures, IntPtr.Zero, UIntPtr.Zero, PageReadOnly, Pointer.Box(word, typeof(uint*)));
+                // Pointer arguments are passed as null: Mono's reflection rejects System.Reflection.Pointer
+                // boxes (in-game 12.12.2026). Every call fails on its null handle/address before any write.
+                Warm(imports, "GetExitCodeThread", failures, IntPtr.Zero, null);
+                Warm(imports, "GetThreadContext", failures, IntPtr.Zero, null);
+                Warm(imports, "SetThreadContext", failures, IntPtr.Zero, null);
+                Warm(imports, "VirtualProtect", failures, IntPtr.Zero, UIntPtr.Zero, PageReadOnly, null);
                 Warm(imports, "GetLastError", failures);
             }
             finally { Marshal.FreeHGlobal(buffer); }

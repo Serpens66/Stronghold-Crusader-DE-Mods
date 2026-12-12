@@ -2,12 +2,13 @@
   "GUID": "AiGroupAdmissionTest_Serp",
   "Author": "Serpens66",
   "Name": "AI Group Admission Test",
-  "Description": "Explicit-request-only acceptance: every unit type into every offered AI group role, fresh and after save/load (ai-groups), and every siege role in each phase of a real AI siege (ai-siege; ai-siege-lord also kills the target lord to reach siege state 7).",
-  "Version": "0.1.0",
+  "Description": "Explicit-request-only AI admission acceptance in fresh games, saves and real sieges, with a passive SiegeShock trace (ai-engage) for prepared local saves.",
+  "Version": "0.1.1",
   "MinimumScriptExtenderVersion": "2.14.3",
   "Dependencies": [
-    { "GUID": "APIShared_Serp", "MinimumVersion": "0.56.1" }
+    { "GUID": "APIShared_Serp", "MinimumVersion": "0.79.6" }
   ],
   "Manifest": 1,
-  "NetworkMode": 1
+  "NetworkMode": 1,
+  "SerpChangelog": [{ "Version": "0.1.1", "Changes": ["Trace SiegeShock building selection and Raid retargeting, and compare wall fallback with and without an enemy using the DoNothingEngage test lord.", "Save and reload a failed Engage building target before the next native review."] }]
 }

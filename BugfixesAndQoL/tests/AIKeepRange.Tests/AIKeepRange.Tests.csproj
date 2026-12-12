@@ -9,6 +9,8 @@
     <RootNamespace>BugfixesAndQoL</RootNamespace>
     <TargetFrameworkVersion>v4.8.1</TargetFrameworkVersion>
     <LangVersion>latest</LangVersion>
+    <!-- Shared StartupPatchWindow (linked through HookInstallPhase) boxes pointers for RedBird warm-up calls. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <OutputPath>bin\</OutputPath>
     <DebugSymbols>true</DebugSymbols>
     <DebugType>portable</DebugType>

@@ -130,32 +130,32 @@ namespace Pathfinding.GateRouting
             settings.SettingChanged += _ => Apply();
             ended = Shared.MissionEvents.Ended.Subscribe(_ => instance?.LogSummary());
             started = Shared.GameplaySessionLifecycle.SubscribeStarted(log, _ => instance?.BeginSession());
+            Install();
             Apply();
         }
 
         private static bool SettingWanted() => settings != null && settings.EnableMod && settings.EnableEnemyGatePathfindingFix && settings.EnableEnemyDrawbridgeClosure;
 
-        // Hooks are installed when the setting is first wanted: during the initial library load
-        // (no thread suspension) or later on a settings change between games. Once published
-        // they stay installed; the setting only changes the logical state.
-        private static void Apply()
+        // Hooks are installed once during the initial library load (HookInstallPhase: no thread
+        // suspension), also with the setting off, so a later settings change never patches code,
+        // in particular not during a game (RedBird's first suspending patch can deadlock). Both
+        // callbacks are inert while the setting is off; it only changes the logical state.
+        private static void Install()
         {
-            bool next = SettingWanted();
-            if (next && instance == null && !installAttempted)
+            if (instance != null || installAttempted) return;
+            installAttempted = true;
+            if (!compatible)
+                Shared.DebugLogHelper.LogError(log, "PATHFINDING_DRAWBRIDGE_CLOSURE_INACTIVE: the native layout is not validated for this CrusaderDE.dll; lowered drawbridges keep Vanilla planning.");
+            else
             {
-                installAttempted = true;
-                if (!compatible)
-                    Shared.DebugLogHelper.LogError(log, "PATHFINDING_DRAWBRIDGE_CLOSURE_INACTIVE: the native layout is not validated for this CrusaderDE.dll; lowered drawbridges keep Vanilla planning.");
-                else
-                {
-                    var candidate = new DrawbridgeDeckClosure();
-                    candidateRoot = candidate;
-                    try { candidate.Install(library); instance = candidate; }
-                    catch (Exception error) { Shared.DebugLogHelper.LogError(log, "PATHFINDING_DRAWBRIDGE_CLOSURE_INACTIVE: " + error); }
-                }
+                var candidate = new DrawbridgeDeckClosure();
+                candidateRoot = candidate;
+                try { candidate.Install(library); instance = candidate; }
+                catch (Exception error) { Shared.DebugLogHelper.LogError(log, "PATHFINDING_DRAWBRIDGE_CLOSURE_INACTIVE: " + error); }
             }
-            wanted = next;
         }
+
+        private static void Apply() => wanted = SettingWanted();
 
         private void Install(CrusaderLibraryLoadContext context)
         {
@@ -193,8 +193,8 @@ namespace Pathfinding.GateRouting
             GateClosureDelegate closure = OnGateClosure;
             PortalRefreshDelegate refresh = OnPortalRefresh;
             rooted.Add(closure); rooted.Add(refresh);
-            // Default options (thread suspension) with the audited scheme; HookInstallPhase drops
-            // the suspension only inside the initial library-load window.
+            // Default options with the audited scheme; HookInstallPhase drops the thread suspension
+            // inside the initial library-load window, the only place this runs.
             var backend = HookInstallPhase.Backend(new NativeDetourBackend(NativeDetourBackend.Instance.Options with
             {
                 AllowedSchemes = DetourScheme.Indirect, FollowCalls = false, FollowJumps = false, Chaining = HookChainingPolicy.Refuse

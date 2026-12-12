@@ -11,6 +11,11 @@ namespace ProtonGcRecovery
         private static void Main()
         {
             Require(Environment.Is64BitProcess && !WineHost.IsLinux(), "Native x64 Windows must be inactive.");
+            Require(WineHost.ProtonToolHint("/steam/SteamLinuxRuntime_sniper:/home/person/compatibilitytools.d/GE-Proton11-17/") ==
+                "GE-Proton11-17", "Record only the Proton folder name, without personal installation paths.");
+            Require(WineHost.ProtonToolHint("/steam/SteamLinuxRuntime_sniper") == "unknown", "Absent version metadata is unknown.");
+            Require(WineHost.ProtonToolHint("/steam/Proton Experimental\nGC_END") == "Proton_Experimental_GC_END",
+                "Runtime metadata must not inject log lines.");
             CheckNativeRead();
 
             var healthy = new StallDetector(1);
@@ -37,7 +42,24 @@ namespace ProtonGcRecovery
             Require(!new CollectorState(166000, threshold, false, false).HasWrappedThreshold, "An unrelated threshold must stay idle.");
             Require(!new CollectorState(wrapped, threshold, true, false).HasWrappedThreshold, "Explicitly disabled GC must stay idle.");
             Require(!new CollectorState(wrapped, threshold, false, true).HasWrappedThreshold, "Manual GC must stay idle.");
-            Console.WriteLine("Passed Windows gate, stall detection and native signature tests.");
+            CheckRecoveryEpisode(new CollectorState(wrapped, threshold, false, false),
+                new CollectorState(166000, 24000000, false, false));
+            Console.WriteLine("Passed Windows gate, stall detection, native signature and bounded recovery tests.");
+        }
+
+        private static void CheckRecoveryEpisode(CollectorState broken, CollectorState sane)
+        {
+            var episode = new RecoveryEpisode(1);
+            Require(episode.CanAttempt(20), "First confirmed stall may be handled immediately.");
+            episode.CompleteAttempt(20, 4040);
+            Require(!episode.ConfirmProgress(4040, sane), "The forced collection cannot confirm later GC progress.");
+            Require(!episode.ConfirmProgress(4041, broken), "Counter movement with a repeated Wine signature is not recovery.");
+            Require(!episode.TakeWarning(49) && episode.TakeWarning(50) && !episode.TakeWarning(78), "Warn once for an unresolved episode.");
+            Require(!episode.CanAttempt(79) && episode.CanAttempt(80), "A failed first attempt may be retried after the cooldown.");
+            episode.CompleteAttempt(80, 4042);
+            Require(!episode.CanAttempt(1000), "Never keep forcing collections while the same episode remains unresolved.");
+            Require(episode.ConfirmProgress(4043, sane), "A later collection with sane native values confirms recovery.");
+            Require(!episode.CanAttempt(139) && episode.CanAttempt(140), "Next independent stall may be handled after cooldown.");
         }
 
         private static void CheckNativeRead()

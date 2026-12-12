@@ -10,7 +10,7 @@ namespace ProtonGcRecovery
     public sealed partial class Plugin : BaseUnityPlugin
     {
         internal const string Guid = "ProtonGcRecovery_Serp";
-        internal const string Version = "0.1.0";
+        internal const string Version = "0.1.2";
 
         private void Awake() => StartRecovery();
 

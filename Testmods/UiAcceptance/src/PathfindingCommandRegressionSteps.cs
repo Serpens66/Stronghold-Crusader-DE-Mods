@@ -39,6 +39,7 @@ namespace UiAcceptance
             RegisterAttackTargetRegressions();
             RegisterMovingAttackPerformance();
             RegisterCombinedLadderRegressions();
+            RegisterGroupRuleSteps();
         }
 
         private static IEnumerable<Wait> RegressionClosedWall(Step step)

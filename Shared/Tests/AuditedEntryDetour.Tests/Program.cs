@@ -15,7 +15,9 @@ using Shared;
 // PAGE_NOACCESS page, so a read beyond it faults instead of passing. Per entry: an audited entry that
 // differs from the load image is rejected, a foreign jump inside the live span blocks the install before
 // any byte is written, and the clean entry is published as an Indirect detour whose trampoline replays
-// (or, for a conditional branch, relocates) the entry and continues behind it.
+// (or, for a conditional branch, relocates) the entry and continues behind it. Every second site is
+// published inside StartupPatchWindow (LibraryLoaded): there no other thread may be suspended (RedBird's
+// first suspending patch can deadlock); outside the window the default backend still suspends them.
 internal static class Program
 {
     private const string NativeSha256 = "FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2";
@@ -53,8 +55,10 @@ internal static class Program
     {
         try
         {
-            // AuditedEntryDetour publishes with NativeDetourBackend.Instance (thread suspension); bind RedBird's imports first.
+            // Outside the startup window AuditedEntryDetour suspends threads; bind RedBird's imports first.
             RedBirdPatchBinding.PrelinkThreadPatchImports();
+            // The runtime safety net reaches the same RedBird internals; a RedBird change must fail here, not silently in game.
+            Check(RedBirdThreadPatchPrelink.EnsureBound(null), "runtime prelink binds and warms every RedBird thread-patch import");
             string game = Environment.GetEnvironmentVariable("SHCDE_GAME_DIR") ??
                 @"E:\ProgrammeE\Steam\steamapps\common\Stronghold Crusader Definitive Edition";
             byte[] dll = File.ReadAllBytes(Path.Combine(game,
@@ -68,12 +72,13 @@ internal static class Program
             {
                 if ((args.Level & LogLevel.Error) != 0) Errors.Add(Convert.ToString(args.Data));
             };
-            foreach (Site site in Sites)
+            for (int index = 0; index < Sites.Length; index++)
             {
+                Site site = Sites[index];
                 string text = File.ReadAllText(Path.Combine(workspace, site.Source));
                 string literal = string.Join(", ", site.Entry.Select(value => "0x" + value.ToString("X2")));
                 Check(text.Contains("{ " + literal + " }"), site.Name + ": audited entry constant is unchanged in " + site.Source);
-                RunSite(dll, site, log);
+                RunSite(dll, site, log, startupWindow: index % 2 == 1);
             }
             Check(NativePatchGuard.Recheck() == 0, "published copies are not reported as overwritten");
         }
@@ -91,7 +96,7 @@ internal static class Program
         return 0;
     }
 
-    private static void RunSite(byte[] dll, Site site, ManualLogSource log)
+    private static void RunSite(byte[] dll, Site site, ManualLogSource log, bool startupWindow)
     {
         // The backend may decode the whole FunctionScanLimit window; +16 covers a last instruction.
         int length = NativeDetourBackend.Instance.Options.FunctionScanLimit + 16;
@@ -127,17 +132,38 @@ internal static class Program
             site.Name + ": the occupied span stays untouched and an Error is logged");
         Marshal.Copy(original, 0, copy, original.Length);
 
-        var detour = AuditedEntryDetour.Prepare(loadImage, moduleBase, site.Rva, site.Entry, Probe, site.Name);
-        Check(detour.Original != null && !detour.IsInstalled && detour.DisplacedByteCount == site.Entry.Length,
-            site.Name + ": prepared Indirect/" + site.Entry.Length + " candidate with its original delegate");
+        NativeDetour<Callback> detour;
         int watched = NativePatchGuard.WatchedCount;
-        AuditedEntryDetour.Publish(detour, Probe, site.Name);
+        if (startupWindow)
+            using (StartupPatchWindow.Open(log))
+                detour = PrepareAndPublish(loadImage, moduleBase, site);
+        else
+            detour = PrepareAndPublish(loadImage, moduleBase, site);
+        int? suspended = SuspendedThreads(detour);
+        Check(suspended.HasValue && (startupWindow ? suspended == 0 : suspended > 0), site.Name + ": " +
+            (startupWindow ? "inside the startup window no thread is suspended" : "outside the window the other threads are suspended") +
+            " (suspended=" + (suspended?.ToString() ?? "unreadable") + ")");
         byte[] live = Read(copy, site.Entry.Length);
         bool padded = true;
         for (int index = 6; index < live.Length; index++) padded &= live[index] == 0x90;
         Check(detour.IsInstalled && live[0] == 0xFF && live[1] == 0x25 && padded && NativePatchGuard.WatchedCount == watched + 1,
             site.Name + ": published as jmp [rip+slot] with nop padding and watched");
     }
+
+    private static NativeDetour<Callback> PrepareAndPublish(byte[] loadImage, ulong moduleBase, Site site)
+    {
+        var detour = AuditedEntryDetour.Prepare(loadImage, moduleBase, site.Rva, site.Entry, Probe, site.Name);
+        Check(detour.Original != null && !detour.IsInstalled && detour.DisplacedByteCount == site.Entry.Length,
+            site.Name + ": prepared Indirect/" + site.Entry.Length + " candidate with its original delegate");
+        AuditedEntryDetour.Publish(detour, Probe, site.Name);
+        return detour;
+    }
+
+    // RedBird records the threads suspended by the last patch (internal; null if that member changed).
+    private static int? SuspendedThreads(NativeDetour<Callback> detour) =>
+        typeof(NativeDetour<Callback>).GetProperty("LastPatchSuspendedThreadCount",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic |
+            System.Reflection.BindingFlags.Public)?.GetValue(detour) as int?;
 
     private static string FindWorkspace()
     {

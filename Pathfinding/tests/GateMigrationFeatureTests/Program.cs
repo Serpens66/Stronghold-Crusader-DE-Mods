@@ -32,13 +32,14 @@ class Program {
  }
  if(fixOff)
  {
-  // Fix off and no foreign rules: no native hooks at library load; enabling later installs lazily.
-  Check(EnemyGatePathfindingRuntime.Created==0,"library load without wanted gate routing installs nothing");
+  // Fix off and no foreign rules: the hooks still install in the library-load window (no thread
+  // suspension, never during a game); the map stays Vanilla and enabling later only activates them.
+  Check(EnemyGatePathfindingRuntime.Created==1&&EnemyGatePathfindingRuntime.Begin==0&&!GateRoutingFeature.IsActive,"library load installs the gate hooks although gate routing is not wanted");
   Shared.GameplaySessionLifecycle.Start.Fire(new Shared.Session());
-  Check(!GateRoutingFeature.IsActive&&EnemyGatePathfindingRuntime.Created==0,"map without wanted gate routing stays Vanilla");
+  Check(!GateRoutingFeature.IsActive&&EnemyGatePathfindingRuntime.Begin==0,"map without wanted gate routing stays Vanilla");
   vm.EnableEnemyGatePathfindingFix=true;vm.Changed(nameof(vm.EnableEnemyGatePathfindingFix));
-  Check(GateRoutingFeature.IsActive&&EnemyGatePathfindingRuntime.Created==1&&EnemyGatePathfindingRuntime.Begin==1,"later enabling uses the lazy path once");
-  Console.WriteLine("PASS: "+checks+" fix-off orchestration checks (no eager install).");
+  Check(GateRoutingFeature.IsActive&&EnemyGatePathfindingRuntime.Created==1&&EnemyGatePathfindingRuntime.Begin==1,"later enabling activates the startup hooks without a second installation");
+  Console.WriteLine("PASS: "+checks+" fix-off orchestration checks (startup install, logical activation).");
   return;
  }
  // Native hooks install at library load (user decision 2026-10-20: longer start instead of a

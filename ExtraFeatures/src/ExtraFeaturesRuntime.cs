@@ -237,6 +237,7 @@ namespace ExtraFeatures
                 Shared.DebugLogHelper.LogErrorLimited(log, "ExtraFeatures/BuildingRepairHudVisibility/unavailable",
                     "Building repair HUD hidden: native damage eligibility table could not be validated.");
             nativeLibraryAvailable = true;
+            RegisterMarketPriceModifier();
             elevatedMoatRuntime.InitializeNative(context, fixedLayoutHashValidated);
             TryRunFeature("multiplayer moat synchronization",
                 () => InitializeMoatLandRotation(context, fixedLayoutHashValidated));

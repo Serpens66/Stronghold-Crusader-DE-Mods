@@ -39,7 +39,12 @@ namespace ExtremePowers.API
                     throw new InvalidOperationException("the native load context and log are required for the native hooks.");
                 // Load snapshot for the foreign-patch check of the native hooks (AGENTS/native-hooks.md).
                 Shared.NativePatchGuard.Bind(options.NativeLoadContext, options.NativeLog);
-                NativeExtremePowersRuntime pendingNative = new NativeExtremePowersRuntime(this, libraryHandle, libraryMemory);
+                // The native bootstrap runs once, from the plugin's CrusaderLibrary.LibraryLoaded handler (the source of
+                // NativeLoadContext; later calls return this instance), so these hooks are written in that synchronous
+                // startup run before any game code can execute them: no thread suspension (Shared.StartupPatchWindow).
+                NativeExtremePowersRuntime pendingNative;
+                using (Shared.StartupPatchWindow.Open(options.NativeLog))
+                    pendingNative = new NativeExtremePowersRuntime(this, libraryHandle, libraryMemory);
                 networkRuntime = pendingNetwork;
                 nativeRuntime = pendingNative;
                 pendingNative.RegisterRegenerationRepair(options.RequiresRegenerationRepair, options.NativeLog);

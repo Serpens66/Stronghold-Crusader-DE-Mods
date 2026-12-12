@@ -225,8 +225,8 @@ both peers. [SDK build proof](../../.work/a/sdk-wait-locale/001/review-full-cand
 ## Retained test material
 
 The working checkout has been retired. Historical test scenarios and native
-diagnostics remain traceable through the local `codex/engage-mp-acceptance`
-branch at `88f03fd25`. The maintained offline fixture takes `-Workspace`
+diagnostics are archived at commit `88f03fd25` under the local Git tag
+`archive/engage-mp-acceptance`. The maintained offline fixture takes `-Workspace`
 and `-Archive`. Point `-Archive` to the verified host copy in the
 [archive provenance](../../.work/a/engage-mp/001/.work/a/engage-fresh-archive/001/archive-provenance.json).
 The current release package and the paired evidence linked above are

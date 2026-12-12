@@ -33,7 +33,16 @@ namespace Spectator
     internal static partial class SpectatorRuntime
     {
         private static volatile bool availabilityReady, visualsReady;
+        // The synchronous LibraryLoaded run is Spectator's startup patch window: its detours are written
+        // without suspending other threads (Shared.StartupPatchWindow; RedBird's first suspending patch can
+        // deadlock). No game code that the hooked entries belong to has run yet.
         private static void OnNativeLibraryLoaded(CrusaderLibraryLoadContext context)
+        {
+            using (Shared.StartupPatchWindow.Open(RawLog))
+                InitializeNativeLibrary(context);
+        }
+
+        private static void InitializeNativeLibrary(CrusaderLibraryLoadContext context)
         {
             byte[] image;
             try
@@ -78,7 +87,7 @@ namespace Spectator
                     TargetAddress = entry,
                     Callback = CheckBuildingAvailability
                 };
-                candidate = NativeDetourBackend.Instance.CreateDetour(in request)
+                candidate = Shared.StartupPatchWindow.DetourBackend(NativeDetourBackend.Instance).CreateDetour(in request)
                     as NativeDetour<BuildAvailabilityDelegate>;
                 if (candidate == null || candidate.Scheme.ToString() != "Indirect" ||
                     candidate.DisplacedByteCount != AvailabilityEntry.Length ||
@@ -270,7 +279,7 @@ namespace Spectator
                 Name = "Spectator visual " + name,
                 TargetAddress = entry, Callback = callback
             };
-            var candidate = NativeDetourBackend.Instance.CreateDetour(in request) as NativeDetour<T>;
+            var candidate = Shared.StartupPatchWindow.DetourBackend(NativeDetourBackend.Instance).CreateDetour(in request) as NativeDetour<T>;
             try
             {
                 if (candidate == null || candidate.Scheme.ToString() != "Indirect" ||

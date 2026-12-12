@@ -79,7 +79,9 @@ namespace RandomEvents
             {
                 // Load snapshot for the foreign-patch check of every native detour (AGENTS/native-hooks.md).
                 Shared.NativePatchGuard.Bind(context, Logger);
-                runtime.InitializeNative(context.ModuleHandle, context.Memory, referenceHashMatches);
+                // The detours are written in this synchronous startup run without thread suspension.
+                using (Shared.StartupPatchWindow.Open(Logger))
+                    runtime.InitializeNative(context.ModuleHandle, context.Memory, referenceHashMatches);
             }
             catch (Exception ex)
             {

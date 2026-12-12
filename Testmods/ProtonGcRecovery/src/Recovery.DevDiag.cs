@@ -1,6 +1,5 @@
 using System;
 using System.Diagnostics;
-using System.IO;
 using BepInEx;
 using BepInEx.Logging;
 using UnityEngine;
@@ -18,41 +17,53 @@ namespace ProtonGcRecovery
             {
                 if (!WineHost.IsLinux()) return;
                 Shared.DevDiag.Attach(Logger);
-                var collector = MonoCollector.Open();
-                if (collector == null)
-                {
-                    Logger.LogWarning($"{DateTime.UtcNow:O} GC_UNSUPPORTED_MONO");
-                    return;
-                }
-                new Recovery(collector, Logger).Start();
+                new Recovery(Logger).Start();
             }
             catch (Exception error)
             {
-                Logger.LogWarning($"{DateTime.UtcNow:O} GC_INITIALIZATION_ERROR {error.GetType().Name}");
+                Logger.LogWarning($"{DateTime.UtcNow:O} GC_INITIALIZATION_ERROR phase=platform_or_start {Recovery.ErrorDetails(error)}");
             }
         }
     }
 
     internal sealed class Recovery
     {
-        private readonly MonoCollector collector;
         private readonly ManualLogSource logger;
         private readonly StallDetector detector = new StallDetector(Stopwatch.Frequency);
-        private readonly string path = Path.Combine(Paths.BepInExRootPath, "ProtonGcRecovery.log");
-        private long nextSample, nextAttempt, confirmationDeadline;
-        private int samples, attempts, recoveries, postCollectionCount, lastIgnoredCount = -1;
-        private bool awaitingAutomatic, failureReported, logUnavailable;
+        private readonly RecoveryEpisode episode = new RecoveryEpisode(Stopwatch.Frequency);
+        private readonly long started = Stopwatch.GetTimestamp();
+        private long nextSample, nextStatus, previousSample, peakUsed, lastUsed;
+        private int samples, eligibleSamples, attempts, recoveries, lastCount, lastIgnoredCount = -1, gaps;
+        private bool collecting, monitorFailed, invalidSample, signatureSeen, otherStallSeen;
+        private string lastBlockedReason;
+        private GarbageCollector.Mode lastMode;
         private GameObject notice;
+        private MonoCollector collector;
 
-        internal Recovery(MonoCollector collector, ManualLogSource logger)
-        {
-            this.collector = collector;
-            this.logger = logger;
-        }
+        internal Recovery(ManualLogSource logger) => this.logger = logger;
 
         internal void Start()
         {
-            Write("GC_READY platform=linux thresholdMiB=64 windowSeconds=20", fresh: true);
+            Write($"GC_START platform=linux version={Plugin.Version}");
+            try { Write($"GC_RUNTIME {WineHost.DescribeRuntime()}"); }
+            catch (Exception error) { Write($"GC_RUNTIME_METADATA_UNAVAILABLE {ErrorDetails(error)}", warning: true); }
+
+            string mono;
+            try { collector = MonoCollector.Open(out mono); }
+            catch (Exception error)
+            {
+                Write($"GC_INITIALIZATION_ERROR phase=verify_mono monitoring=inactive {ErrorDetails(error)}", warning: true);
+                FlushDiskLog();
+                return;
+            }
+            if (collector == null)
+            {
+                Write($"GC_UNSUPPORTED_MONO monitoring=inactive {mono}", warning: true);
+                FlushDiskLog();
+                return;
+            }
+
+            Write($"GC_READY thresholdMiB=64 windowSeconds=20 {mono}");
             // These process-lived Unity events survive destruction of the BepInEx startup object.
             Application.onBeforeRender += Sample;
             Application.quitting += Quit;
@@ -67,28 +78,28 @@ namespace ProtonGcRecovery
             {
                 int count = GC.CollectionCount(0);
                 long used = Profiler.GetMonoUsedSizeLong();
-                bool enabled = GarbageCollector.GCMode == GarbageCollector.Mode.Enabled;
-                if (samples++ == 0) Write($"GC_SAMPLING count={count} used={used} enabled={enabled}");
+                var mode = GarbageCollector.GCMode;
+                bool enabled = mode == GarbageCollector.Mode.Enabled;
+                ObserveCoverage(now, count, used, mode);
 
-                if (awaitingAutomatic)
+                if (enabled && ConfirmProgress(count))
                 {
-                    if (enabled && count != postCollectionCount)
-                    {
-                        awaitingAutomatic = false;
-                        recoveries++;
-                        Write($"GC_RECOVERED attempt={attempts} count={count} used={used}");
-                        if (notice != null) UnityEngine.Object.Destroy(notice);
-                    }
-                    else if (!failureReported && now >= confirmationDeadline)
-                    {
-                        failureReported = true;
-                        Write($"GC_RECOVERY_NOT_CONFIRMED attempt={attempts} count={count} used={used}", warning: true);
-                        ShowNotice();
-                    }
+                    recoveries++;
+                    Write($"GC_RECOVERED attempt={attempts} count={count} used={used}");
+                    if (notice != null) UnityEngine.Object.Destroy(notice);
+                }
+                else if (episode.TakeWarning(now))
+                {
+                    Write($"GC_RECOVERY_NOT_CONFIRMED attempt={attempts} count={count} used={used}", warning: true);
+                    ShowNotice();
                 }
 
                 bool stalled = detector.Observe(now, used, count, enabled);
-                if (!stalled || awaitingAutomatic || now < nextAttempt) return;
+                if (!stalled)
+                {
+                    lastBlockedReason = null;
+                    return;
+                }
 
                 CollectorState state = collector.Read();
                 if (!state.HasWrappedThreshold)
@@ -96,7 +107,21 @@ namespace ProtonGcRecovery
                     if (lastIgnoredCount != count)
                     {
                         lastIgnoredCount = count;
-                        Write($"GC_STALL_WITHOUT_WINE_SIGNATURE count={count} used={used} stack={state.StackBytes} threshold={state.Threshold}");
+                        otherStallSeen = true;
+                        Write($"GC_STALL_WITHOUT_WINE_SIGNATURE count={count} used={used} {DescribeState(state)}");
+                    }
+                    return;
+                }
+
+                signatureSeen = true;
+                if (!episode.CanAttempt(now))
+                {
+                    string reason = episode.RetryLimitReached ? "retry_limit" : "cooldown";
+                    if (reason != lastBlockedReason)
+                    {
+                        lastBlockedReason = reason;
+                        Write($"GC_WINE_SIGNATURE_RECOVERY_DEFERRED reason={reason} count={count} used={used} {DescribeState(state)}",
+                            warning: episode.RetryLimitReached);
                     }
                     return;
                 }
@@ -106,36 +131,92 @@ namespace ProtonGcRecovery
             catch (Exception error)
             {
                 Application.onBeforeRender -= Sample;
-                Write($"GC_MONITOR_ERROR {error.GetType().Name}", warning: true);
-                if (attempts > recoveries) ShowNotice();
+                monitorFailed = true;
+                string phase = collecting ? "forced_collection_or_result" : "sample_or_evidence";
+                Write($"GC_MONITOR_ERROR phase={phase} monitoring=stopped {Summary(now)} {ErrorDetails(error)}", warning: true);
+                FlushDiskLog();
+                if (collecting || episode.InProgress) ShowNotice();
             }
+        }
+
+        private void ObserveCoverage(long now, int count, long used, GarbageCollector.Mode mode)
+        {
+            if (samples == 0)
+                Write($"GC_SAMPLING count={count} used={used} mode={mode}");
+            else
+            {
+                if (mode != lastMode) Write($"GC_MODE_CHANGED before={lastMode} after={mode} count={count} used={used}");
+                long gapSeconds = (now - previousSample) / Stopwatch.Frequency;
+                if (gapSeconds > 10)
+                {
+                    gaps++;
+                    if (gaps == 1 || now >= nextStatus) Write($"GC_SAMPLING_GAP seconds={gapSeconds} gaps={gaps}", warning: true);
+                }
+            }
+
+            bool invalid = count < 0 || used <= 0;
+            if (invalid != invalidSample)
+                Write($"GC_SAMPLE_STATUS valid={!invalid} count={count} used={used}", warning: invalid);
+            invalidSample = invalid;
+            if (!invalid && mode == GarbageCollector.Mode.Enabled) eligibleSamples++;
+            samples++;
+            lastCount = count;
+            lastUsed = used;
+            lastMode = mode;
+            previousSample = now;
+            peakUsed = Math.Max(peakUsed, used);
+
+            if (now < nextStatus) return;
+            nextStatus = now + 60 * Stopwatch.Frequency;
+            Write($"GC_STATUS {Summary(now)}");
+        }
+
+        private bool ConfirmProgress(int count)
+        {
+            if (!episode.HasLaterCollection(count)) return false;
+            CollectorState state = collector.Read();
+            return GC.CollectionCount(0) == count && episode.ConfirmProgress(count, state);
         }
 
         private void Recover(int count, long used, CollectorState state)
         {
-            Write($"GC_WINE_SIGNATURE count={count} used={used} stack={state.StackBytes} threshold={state.Threshold}");
+            Write($"GC_WINE_SIGNATURE nextAttempt={attempts + 1} count={count} used={used} {DescribeState(state)}");
+            Write($"GC_FORCE_BEGIN attempt={attempts + 1} count={count} used={used}");
+            FlushDiskLog();
             // A collection on another thread can finish while we read the fields or write the log.
-            if (GarbageCollector.GCMode != GarbageCollector.Mode.Enabled || GC.CollectionCount(0) != count ||
-                !collector.Read().HasWrappedThreshold || GC.CollectionCount(0) != count)
+            var mode = GarbageCollector.GCMode;
+            int currentCount = GC.CollectionCount(0);
+            if (mode != GarbageCollector.Mode.Enabled || currentCount != count)
+            {
+                Write($"GC_FORCE_SKIPPED reason=mode_or_count_changed mode={mode} expectedCount={count} count={currentCount}");
                 return;
+            }
+            CollectorState currentState = collector.Read();
+            currentCount = GC.CollectionCount(0);
+            if (!currentState.HasWrappedThreshold || currentCount != count)
+            {
+                Write($"GC_FORCE_SKIPPED reason=signature_or_count_changed expectedCount={count} count={currentCount} {DescribeState(currentState)}");
+                return;
+            }
 
             attempts++;
+            collecting = true;
             long start = Stopwatch.GetTimestamp();
             GC.Collect();
             long completed = Stopwatch.GetTimestamp();
-            postCollectionCount = GC.CollectionCount(0);
+            int postCollectionCount = GC.CollectionCount(0);
             long after = Profiler.GetMonoUsedSizeLong();
-            awaitingAutomatic = true;
-            failureReported = false;
-            confirmationDeadline = completed + 30 * Stopwatch.Frequency;
-            nextAttempt = completed + 60 * Stopwatch.Frequency;
+            episode.CompleteAttempt(completed, postCollectionCount);
+            collecting = false;
             detector.Observe(completed, after, postCollectionCount, enabled: false);
             Write($"GC_FORCED attempt={attempts} before={count} after={postCollectionCount} usedBefore={used} usedAfter={after} " +
                 $"durationMs={(completed - start) * 1000 / Stopwatch.Frequency}");
+            FlushDiskLog();
         }
 
         private void ShowNotice()
         {
+            if (notice != null) return;
             try
             {
                 notice = new GameObject("Proton GC Recovery", typeof(Canvas));
@@ -160,6 +241,7 @@ namespace ProtonGcRecovery
                 label.rectTransform.offsetMin = new Vector2(8, 6);
                 label.rectTransform.offsetMax = new Vector2(-8, -6);
                 label.font = Resources.GetBuiltinResource<Font>("Arial.ttf");
+                if (label.font == null) throw new InvalidOperationException("Unity's built-in Arial.ttf was unavailable.");
                 label.fontSize = 20;
                 label.color = Color.white;
                 label.alignment = TextAnchor.MiddleCenter;
@@ -169,7 +251,7 @@ namespace ProtonGcRecovery
             catch (Exception error)
             {
                 if (notice != null) UnityEngine.Object.Destroy(notice);
-                Write($"GC_NOTICE_UNAVAILABLE {error.GetType().Name}", warning: true);
+                Write($"GC_NOTICE_UNAVAILABLE {ErrorDetails(error)}", warning: true);
             }
         }
 
@@ -177,31 +259,54 @@ namespace ProtonGcRecovery
         {
             Application.onBeforeRender -= Sample;
             Application.quitting -= Quit;
-            Write($"GC_END samples={samples} attempts={attempts} recovered={recoveries}");
+            Write($"GC_END {Summary(Stopwatch.GetTimestamp())}");
+            FlushDiskLog();
         }
 
-        private void Write(string message, bool warning = false, bool fresh = false)
+        private string Summary(long now)
+        {
+            string result = ClassifyRun(monitorFailed, signatureSeen, otherStallSeen, eligibleSamples);
+            long sinceSample = samples == 0 ? -1 : (now - previousSample) / Stopwatch.Frequency;
+            return $"result={result} monitorFailed={monitorFailed} uptimeSeconds={(now - started) / Stopwatch.Frequency} lastSampleAgeSeconds={sinceSample} " +
+                $"samples={samples} eligibleSamples={eligibleSamples} gaps={gaps} mode={lastMode} count={lastCount} " +
+                $"used={lastUsed} peakUsed={peakUsed} attempts={attempts} recovered={recoveries} recoveryPending={collecting || episode.InProgress}";
+        }
+
+        internal static string ClassifyRun(bool monitorFailed, bool signatureSeen, bool otherStallSeen, int eligibleSamples)
+        {
+            if (signatureSeen) return "wine_signature_seen";
+            if (monitorFailed) return "monitor_failed";
+            if (otherStallSeen) return "stall_without_wine_signature";
+            return eligibleSamples > 0 ? "not_observed" : "no_eligible_samples";
+        }
+
+        private static string DescribeState(CollectorState state) =>
+            $"stack={state.StackBytes} threshold={state.Threshold} disabled={state.Disabled} automaticDisabled={state.AutomaticDisabled}";
+
+        internal static string ErrorDetails(Exception error)
+        {
+            string text = error.ToString().Replace("\r", "").Replace("\n", " | ");
+            return text.Length <= 2400 ? text : text.Substring(0, 2400) + " [truncated]";
+        }
+
+        private void Write(string message, bool warning = false)
         {
             string line = $"{DateTime.UtcNow:O} {message}";
             if (warning) logger.LogWarning(line);
             else logger.LogInfo(line);
-            if (logUnavailable) return;
-            try
-            {
-                // Event-only journal. Reset on a new run, or at 32 KiB during a very long run.
-                if (fresh || (File.Exists(path) && new FileInfo(path).Length >= 32768))
-                    File.WriteAllText(path, line + Environment.NewLine);
-                else
-                    File.AppendAllText(path, line + Environment.NewLine);
-            }
-            catch (IOException error) { DisableFileLog(error); }
-            catch (UnauthorizedAccessException error) { DisableFileLog(error); }
         }
 
-        private void DisableFileLog(Exception error)
+        private void FlushDiskLog()
         {
-            logUnavailable = true;
-            logger.LogWarning($"{DateTime.UtcNow:O} GC_FILE_LOG_UNAVAILABLE {error.GetType().Name}");
+            try
+            {
+                foreach (var listener in BepInEx.Logging.Logger.Listeners)
+                    if (listener is DiskLogListener disk) disk.LogWriter?.Flush();
+            }
+            catch (Exception error)
+            {
+                Write($"GC_LOG_FLUSH_ERROR {ErrorDetails(error)}", warning: true);
+            }
         }
     }
 }

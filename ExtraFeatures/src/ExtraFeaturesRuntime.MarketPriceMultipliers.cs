@@ -15,18 +15,36 @@ namespace ExtraFeatures
             internal MarketFactors(decimal[] buy, decimal[] sell) { Buy = buy; Sell = sell; }
         }
         private MarketFactors marketFactors;
+        // Startup registration failure, reported when the multipliers are first wanted (null = registered or not tried).
+        private string marketPriceUnavailable;
+        // True once the multipliers were wanted; before that a disabled apply does nothing, as before startup registration.
+        private bool marketPriceActivated;
+
+        // LibraryLoaded only (inside APIShared's startup patch window). The first registration installs APIShared's
+        // native market-price hook for the process, so it is never written during a running mission; the handle
+        // starts disabled and the settings only switch it logically (AGENTS/native-hooks.md, RedBird finding).
+        private void RegisterMarketPriceModifier()
+        {
+            if (marketPriceModifier != null || marketPriceUnavailable != null) return;
+            try
+            {
+                if (!MarketPriceModifiers.TryRegister(ExtraFeaturesPlugin.PluginGuid, "market-price-factors",
+                    GetMarketPriceContribution, out marketPriceModifier, out string reason))
+                    marketPriceUnavailable = string.IsNullOrEmpty(reason) ? "registration was refused" : reason;
+            }
+            catch (Exception ex) { marketPriceModifier = null; marketPriceUnavailable = ex.Message; }
+        }
 
         private void ApplyMarketPriceMultipliers()
         {
             bool enabled = Shared.GameplayModActivationGate.IsEnabled(settings.EnableMod) &&
                 !APIShared.GameModes.GameModeHelper.IsMapEditor();
+            if (!enabled && !marketPriceActivated) return;
+            // No late registration: it would patch the native market helpers during a running game.
             if (marketPriceModifier == null)
-            {
-                if (!enabled) return;
-                if (!MarketPriceModifiers.TryRegister(ExtraFeaturesPlugin.PluginGuid, "market-price-factors",
-                    GetMarketPriceContribution, out marketPriceModifier, out string reason))
-                    throw new InvalidOperationException("Shared market-price modifiers unavailable: " + reason);
-            }
+                throw new InvalidOperationException("Shared market-price modifiers unavailable: " +
+                    (marketPriceUnavailable ?? "not registered at library load"));
+            marketPriceActivated = true;
             var buy = new decimal[GoodsCount];
             var sell = new decimal[GoodsCount];
             for (int i = 0; i < GoodsCount; i++)
