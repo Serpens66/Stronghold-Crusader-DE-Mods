@@ -29,7 +29,7 @@ namespace Pathfinding
             if (CanEditHostSettings)
             {
                 EnableMod = true; EnablePathfindingCore = true; AnchorSingleMoves = true; EnableFriendlyMoatTraversal = false;
-                EnableImprovedManualUnitCommands = true; EnableImprovedMoatFilling = true; EnableLadderAttackPathfindingFix = true;
+                EnableImprovedManualUnitCommands = true; EnableImprovedMoatFilling = true;
                 EnableEnemyGatePathfindingFix = true; EnableEnemyDrawbridgeClosure = true; RequireReachableEnemyForAutomaticGateClosing = true;
                 EnableImprovedAssassinPathfinding = true; EnableImprovedAssassinPathfindingAI = true;
                 EnableAssassinGatehouseClimbFix = true; EnableAssassinCombatResumeFix = true;
@@ -48,6 +48,14 @@ namespace Pathfinding
 
         protected override string ResolveSettingsUiText(string key, string fallback) => SerpLocalization.Get(key);
 
+        // Removed settings: values in older personal files, presets and missions are ignored, not rejected.
+        protected override bool IsRetiredPresetProperty(string propertyName) =>
+            Array.IndexOf(LegacyBfqolSettings.RetiredKeys, propertyName) >= 0;
+
+        // Information entry for the fixed ladder base capability. Getter-only and without a sync attribute:
+        // the preset system neither persists nor synchronizes it, and the UI cannot change it.
+        public bool SlotlessLaddersAlwaysActive => true;
+
         protected override void ConfigurePerPlayerLobbySettings(PerPlayerLobbySettingsBuilder settings)
         {
             settings.ResetSlotsWith(nameof(EnableClientFeatures), () => true)
@@ -56,7 +64,7 @@ namespace Pathfinding
 
         private bool enableMod = true;
         private bool enablePathfindingCore = true, anchorSingleMoves = true, enableFriendlyMoatTraversal;
-        private bool enableImprovedManualUnitCommands = true, enableImprovedMoatFilling = true, enableLadderAttackPathfindingFix = true;
+        private bool enableImprovedManualUnitCommands = true, enableImprovedMoatFilling = true;
         private bool enableEnemyGatePathfindingFix = true, enableEnemyDrawbridgeClosure = true, requireReachableEnemyForAutomaticGateClosing = true;
         private bool enableImprovedAssassinPathfinding = true, enableImprovedAssassinPathfindingAI = true;
         private bool enableAssassinGatehouseClimbFix = true, enableAssassinCombatResumeFix = true;
@@ -76,7 +84,6 @@ namespace Pathfinding
         [SyncHostOnly] public bool EnableFriendlyMoatTraversal { get => enableFriendlyMoatTraversal; set => Set(ref enableFriendlyMoatTraversal, value, nameof(EnableFriendlyMoatTraversal)); }
         [SyncHostOnly] public bool EnableImprovedManualUnitCommands { get => enableImprovedManualUnitCommands; set => Set(ref enableImprovedManualUnitCommands, value, nameof(EnableImprovedManualUnitCommands)); }
         [SyncHostOnly] public bool EnableImprovedMoatFilling { get => enableImprovedMoatFilling; set => Set(ref enableImprovedMoatFilling, value, nameof(EnableImprovedMoatFilling)); }
-        [SyncHostOnly] public bool EnableLadderAttackPathfindingFix { get => enableLadderAttackPathfindingFix; set => Set(ref enableLadderAttackPathfindingFix, value, nameof(EnableLadderAttackPathfindingFix)); }
         [SyncHostOnly] public bool EnableEnemyGatePathfindingFix { get => enableEnemyGatePathfindingFix; set => Set(ref enableEnemyGatePathfindingFix, value, nameof(EnableEnemyGatePathfindingFix)); }
         // Child of EnableEnemyGatePathfindingFix: the deck entry mask lives in the gate route policy.
         [SyncHostOnly] public bool EnableEnemyDrawbridgeClosure { get => enableEnemyDrawbridgeClosure; set => Set(ref enableEnemyDrawbridgeClosure, value, nameof(EnableEnemyDrawbridgeClosure)); }

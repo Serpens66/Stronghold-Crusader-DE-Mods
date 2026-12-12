@@ -94,9 +94,9 @@ namespace UiAcceptance
         internal static List<Ladder> Read() => Read(out _);
 
         // The ladder of exactly this ladderman identity, also while it is no longer installed. Pathfinding places a
-        // slotless ladder only while its session accepts orders; otherwise (e.g. single player with
-        // EnableImprovedManualUnitCommands=false, SlotlessLadderRuntime.OnMissionStart) the stock placement publishes
-        // a vanilla portal record, which is read as Native ladder (accepting = true, vanilla routing uses it).
+        // slotless ladder whenever the mod runs (user decision 12.12.2026, independent of the manual command setting);
+        // a ladder of an old save that the stock placement published as vanilla portal record is read as Native ladder
+        // (accepting = true, vanilla routing uses it).
         internal static bool TryGet(int id, uint global, out Ladder ladder, out bool accepting)
         {
             ladder = null;

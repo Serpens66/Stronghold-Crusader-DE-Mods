@@ -1536,6 +1536,7 @@ namespace EngineHarness {
         }
         internal readonly List<InstalledLadder> Installed = new List<InstalledLadder>();
         internal void CollectInstalled(List<InstalledLadder> output) => output.AddRange(Installed);
+        internal bool HasActiveLadders => Installed.Count != 0;
     }
     internal static class SlotlessLadderCandidate { internal static SlotlessLadderRuntime Runtime { get; set; } }
     internal struct ManualRouteStage
@@ -1584,7 +1585,7 @@ namespace EngineHarness {
  internal sealed class EngineOptions {
   internal bool EnableMod=true;
   internal bool EnableImprovedMoatFilling=true;
-  internal bool EnableLadderAttackPathfindingFix=true;
+  
   // 1: Pathfinding's required-only flow (its only mode); 0 only models Pathfinding without Pathfinding.
   internal int RouteMode=1;
   internal bool AnchorSingleMoves;

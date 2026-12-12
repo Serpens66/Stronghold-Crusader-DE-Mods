@@ -80,7 +80,7 @@ namespace Pathfinding.UnitCommands
             var scope = activeBuildingCursorConnectivity;
             // B70C0 passes E2CA0 arguments in the opposite order to the direct cursor.
             // Its footprint enumeration and strict native height test run unchanged.
-            if ((!ManualCommandsEnabled && !TraversalEnabled) || scope == null || useCache != 0 || nativeStart != scope.StartTile) return false;
+            if ((!ManualCommandsEnabled && !TraversalEnabled && SlotlessLadderCandidate.Runtime?.HasActiveLadders != true) || scope == null || useCache != 0 || nativeStart != scope.StartTile) return false;
             if (!APIShared.UnitAccess.TryGetById(scope.UnitId, out GameUnit* unit, out _) || unit == null ||
                 unit->r_GlobalId != scope.UnitGlobalId || unit->r_ControllableForPlayerId != scope.PlayerId ||
                 !APIShared.BuildingAccess.TryGetById(scope.BuildingId, out GameBuilding* building, out _) || building == null ||

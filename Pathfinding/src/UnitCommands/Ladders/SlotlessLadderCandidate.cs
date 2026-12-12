@@ -10,7 +10,9 @@ namespace Pathfinding.UnitCommands
 {
     internal sealed unsafe partial class UnitCommandPathRuntime
     {
-        internal bool CanDispatchSlotlessLadders => manualAdmissionReady && ManualCommandsEnabled && !disposed;
+        // Slotless ladders are the base of Pathfinding (user decision 12.12.2026): active whenever the mod runs,
+        // independent of the improved manual commands; manualAdmissionReady is hook readiness, not a setting.
+        internal bool CanDispatchSlotlessLadders => manualAdmissionReady && !disposed && settings.EnableMod;
 
         internal bool SlotlessLadderCommandHooksReady =>
             manualAdmissionReady && manualUnitAttackReady && manualBuildingAttackReady && !disposed &&

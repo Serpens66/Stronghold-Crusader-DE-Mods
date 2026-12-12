@@ -19,13 +19,15 @@ using UnityEngine;
 
 namespace UiAcceptance
 {
-    // GRP-01 cost estimates (wip/group-rules, measured on the Release build without DevDiag):
-    //  1. wet-ladder rebind in the native 196280 region callback (TryRebindWetLadder). OBSOLETE with slotless
-    //     ladders: the forced divergence injects registrations into the native ladder portal record, which slotless
-    //     ladders no longer publish, and the generic ladder edge model removes TryRebindWetLadder. Kept until the
-    //     edge model lands; FarMoatIsland reads the slotless ladder geometry, so the scenario still reaches 2 and 3,
-    //  2. Assassin climber slot proofs (TryAcceptMemberSlot -> ProbeMoveMemberNative, at most 32 per command),
-    //  3. cursor witness of a pure digger group behind an own moat with a far target (sliced moat field).
+    // GRP-01 / WEG-05 cost estimates (measured on the Release build without DevDiag):
+    //  2. Assassin climber slot proofs (TryAcceptMemberSlot -> ProbeMoveMemberNative, at most 32 per command) and
+    //     the member rule of the click (ClassifyMemberRoute over the route graph),
+    //  3. cursor witness of a pure digger group behind an own moat with a far target (sliced route field),
+    //  4. ladder traffic: hover and click of a group onto a target behind a ladder while another group climbs it.
+    //     Every confirmed or released ladder participation changes the ladder edge cost and rebuilds the
+    //     ladder-capable route fields (FastRoutePool.Acquire -> FastRouteField.Reset); compared with a control
+    //     hover/click of the same group without traffic (LEI-01: no extra work per unit and hover frame).
+    // (Case 1, the WetLadder rebind, was removed with the WetLadder mechanism.)
     // Timing: step-scoped Harmony wrappers around the named Pathfinding methods (keyed by the nearest
     // wrapped caller), Unity frame intervals (static onBeforeRender) and simulation tick intervals.
     // No contract exists for these costs: limits only flag values. A step fails only when the measured
@@ -35,8 +37,9 @@ namespace UiAcceptance
         private static readonly string[] PerfMethods =
         {
             "BeginManualGroupAdmission", "EvaluateMoveMembersByRule", "PrepareDefaultGroupDestinations", "TryAcceptMemberSlot",
-            "ProbeMoveMemberNative", "RejectUnreachableCursorClimb", "TryAllowUnitMoveRegion", "TryRebindWetLadder",
-            "TryPrepareShortManualMoatRoute", "ClassifyManualMoatRoute", "ClassifyMoveMemberMoat", "TryQualifyMoveWitness"
+            "ProbeMoveMemberNative", "RejectUnreachableCursorClimb", "TryAllowUnitMoveRegion", "TryPrepareShortManualMoatRoute",
+            "ClassifyManualMoatRoute", "ClassifyMoveMemberRoute", "ClassifyMemberRoute", "ClassifyManualRoute", "TrySelectLadder",
+            "TryQualifyMoveWitness"
         };
 
         private sealed class PerfStat
@@ -96,35 +99,21 @@ namespace UiAcceptance
             }
         }
 
-        private sealed class PerfInjection
-        {
-            internal int Tribe, Count, Slot, LadderUnit, Removed;
-            internal uint RecordIdentity;
-            internal bool Armed, Applied, Restored;
-            internal string Reason = "not-reached", RestoredBy = "none";
-            internal List<(int Id, uint Global)> Dummies = new List<(int Id, uint Global)>();
-            internal readonly Dictionary<int, uint> AdmittedRecords = new Dictionary<int, uint>();
-        }
-
         private static readonly object perfGate = new object();
         private static readonly Dictionary<string, PerfStat> perfStats = new Dictionary<string, PerfStat>(StringComparer.Ordinal);
         private static bool perfActive;
         private static List<(MethodBase Target, MethodInfo Prefix, MethodInfo Postfix)> perfPatches;
         [ThreadStatic] private static List<string> perfStack;
         private static PerfWindow perfWindow;
-        private static PerfInjection perfInjection;
-        private static MethodBase perfInjectionTarget;
-        private static (int X, int Y) perfIsland;
         private static (int X, int Y) perfRing;
         private static int perfRingRadius;
 
         private static void RegisterGroupPerfSteps()
         {
-            Runner.Register("PathfindingGroupPerf.FarMoatIsland", PerfFarMoatIsland);
-            Runner.Register("PathfindingGroupPerf.Rebind", PerfRebind);
             Runner.Register("PathfindingGroupPerf.ClimberSlots", PerfClimberSlots);
             Runner.Register("PathfindingGroupPerf.DiggerRing", PerfDiggerRing);
             Runner.Register("PathfindingGroupPerf.DiggerCursor", PerfDiggerCursor);
+            Runner.Register("PathfindingGroupPerf.LadderTraffic", PerfLadderTraffic);
         }
 
         // ---- Instrumentation -------------------------------------------------------------------------
@@ -240,11 +229,20 @@ namespace UiAcceptance
                 $"{scope}over100={sorted.Count(value => PerfMs(value) > 100)}";
         }
 
-        private static (double FrameMax, double TickMax) LogGroupPerfWindow(string label, string phase)
+        private static (double FrameMax, double TickMax, double FrameP95) LogGroupPerfWindow(string label, string phase)
         {
             var (frames, ticks) = perfWindow.Cut();
             AcceptLog.Info($"PATHFINDING_GROUP_PERF_FRAMES case={label} phase={phase} {PerfTimes(frames, "frame")} {PerfTimes(ticks, "tick")}");
-            return (frames.Count == 0 ? 0 : PerfMs(frames.Max()), ticks.Count == 0 ? 0 : PerfMs(ticks.Max()));
+            return (frames.Count == 0 ? 0 : PerfMs(frames.Max()), ticks.Count == 0 ? 0 : PerfMs(ticks.Max()), PerfQuantileMs(frames, 0.95));
+        }
+
+        // Same quantile rule as PerfTimes.
+        private static double PerfQuantileMs(List<long> samples, double quantile)
+        {
+            if (samples.Count == 0) return 0;
+            long[] sorted = samples.ToArray();
+            Array.Sort(sorted);
+            return PerfMs(sorted[Math.Min(sorted.Length - 1, (int)Math.Ceiling(quantile * (sorted.Length - 1)))]);
         }
 
         private static PerfStat PerfFind(Dictionary<string, PerfStat> stats, string key) =>
@@ -292,8 +290,6 @@ namespace UiAcceptance
 
         private static int PerfChebyshev((int X, int Y) a, (int X, int Y) b) => Math.Max(Math.Abs(a.X - b.X), Math.Abs(a.Y - b.Y));
 
-        private static int PerfManhattan((int X, int Y) a, (int X, int Y) b) => Math.Abs(a.X - b.X) + Math.Abs(a.Y - b.Y);
-
         private static List<(int Id, uint Global)> PerfSpawn(IEnumerable<(int X, int Y)> tiles, eChimps type) =>
             tiles.Select(tile => SpawnRegressionActor(owner, tile, type)).ToList()
                 .Select(id => (id, ReadRegressionActorIdentity(id))).ToList();
@@ -313,9 +309,10 @@ namespace UiAcceptance
         {
             internal (int File, int Image, int Command, int Detail) Cursor;
             internal long ClickStamp, PreStamp, OuterPost, OuterResult, LastPost, LastResult;
-            internal int ClickTick, Depth;
+            internal int HoverTick, ClickTick, Depth, HoverFramesSampled;
+            internal bool HoverExtensionMet = true;
             internal Dictionary<string, PerfStat> Hover, Click;
-            internal (double FrameMax, double TickMax) HoverWindow, ClickWindow;
+            internal (double FrameMax, double TickMax, double FrameP95) HoverWindow, ClickWindow;
             // The outermost Post closes the clicked order; nested same-tribe orders post earlier. Without a
             // balanced outer Post (a skipped nested Pre emits none) the last observed Post stands in.
             internal long PostStamp => OuterPost != 0 ? OuterPost : LastPost;
@@ -323,8 +320,10 @@ namespace UiAcceptance
             internal bool Delivered => PostStamp != 0 && Result > 0;
         }
 
+        // hoverUntil (optional): the hover window lasts at least hoverFrames and then until hoverUntil(hoverTick) holds,
+        // at most maxHoverFrames frames or maxHoverTicks ticks; click.HoverExtensionMet reports whether it held.
         private static IEnumerable<Wait> PerfHoverAndClick(string label, (int X, int Y) target, Func<bool> hover, int tribe,
-            int hoverFrames, int settleTicks, PerfClick click)
+            int hoverFrames, int settleTicks, PerfClick click, Func<int, bool> hoverUntil = null, int maxHoverFrames = 0, int maxHoverTicks = 0)
         {
             int armed = 0;
             using var orders = TribeR3EventHooks.OnTribeIssueOrderMoveHere.Observable.Subscribe(args =>
@@ -342,8 +341,6 @@ namespace UiAcceptance
                 if (Interlocked.Decrement(ref click.Depth) <= 0 && Interlocked.CompareExchange(ref click.OuterPost, now, 0) == 0)
                 {
                     Volatile.Write(ref click.OuterResult, args.ReturnValue);
-                    // After the native dispatch of the clicked order: drop the injected registrations.
-                    RestorePerfInjection("post");
                 }
             });
             GamePlayerManagerAPI.Instance.SetScreenCenterToTilePosition(new System.Numerics.Vector2(target.X, target.Y));
@@ -362,12 +359,20 @@ namespace UiAcceptance
                 perfWindow.Cut();
                 lock (perfGate) perfStats.Clear();
                 int sampled = perfWindow.FrameCount;
-                yield return new Until("hover frames sampled", () => perfWindow.FrameCount >= sampled + hoverFrames);
+                click.HoverTick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                yield return new Until("hover frames sampled", () =>
+                {
+                    int frames = perfWindow.FrameCount - sampled;
+                    if (frames < hoverFrames) return false;
+                    if (hoverUntil == null || hoverUntil(click.HoverTick)) return true;
+                    return frames >= maxHoverFrames || Volatile.Read(ref UiAcceptancePlugin.Ticks) >= click.HoverTick + maxHoverTicks;
+                });
+                click.HoverFramesSampled = perfWindow.FrameCount - sampled;
+                click.HoverExtensionMet = hoverUntil == null || hoverUntil(click.HoverTick);
                 click.Cursor = ReadCursorFeedback();
                 click.HoverWindow = LogGroupPerfWindow(label, "hover");
                 click.Hover = LogGroupPerfMethods(label, "hover");
                 Volatile.Write(ref armed, 1);
-                if (perfInjection != null) perfInjection.Armed = perfInjection.Count > 0;
                 click.ClickStamp = Stopwatch.GetTimestamp();
                 click.ClickTick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
                 foreach (Wait wait in InputSteps.ClickTile(target.X, target.Y, !ConfigSettings.Settings_SH1RTSControls)) yield return wait;
@@ -412,69 +417,6 @@ namespace UiAcceptance
             return flags;
         }
 
-        // ---- Case 1: wet-ladder rebind -----------------------------------------------------------------
-
-        // Own moat island far from both ladder feet: every wet member is more than 48 Manhattan tiles
-        // (ShortMoatProbeEdges) away from any ladder entrance, so a rebind cannot use the short trace and
-        // must expand the alternative entrance's reverse moat field. args: min=<manhattan, default 52>
-        private static IEnumerable<Wait> PerfFarMoatIsland(Step step)
-        {
-            var args = PerfArgs(step);
-            int minimum = PerfInt(args, "min", 52);
-            Runner.Require(minimum > 48, "the far island must lie beyond the 48-edge short moat trace");
-            (int X, int Y) site;
-            List<(int X, int Y)> feet;
-            perfIsland = default;
-            lock (HuntSteps.Engine())
-            {
-                VerifyGroupLadders();
-                Runner.Require(groupLadderId != 0, "the rebind case needs two own ladders (PathfindingGroupRules.SecondLadder)");
-                int approach = RegressionRegion((west - 4, wallCenter.Y + 1));
-                feet = new List<(int X, int Y)> { PerfLadderFoot(regressionLadderId, regressionLadderGlobalId, approach),
-                    PerfLadderFoot(groupLadderId, groupLadderGlobal, approach) };
-                // Interior tiles lie within 3 of the site, so site distance minimum + 6 keeps every member beyond minimum.
-                site = FindPerfSite(approach, 6, center => feet.All(foot => PerfManhattan(center, foot) >= minimum + 6), true);
-                var fixture = new LadderBarrierFixture { Kind = "moat" };
-                WithLadderBarrierBuildRange(() => PlaceLadderBarrierMoat(fixture, site));
-            }
-            int tick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
-            yield return new Until("the far own moat island is published", () => Volatile.Read(ref UiAcceptancePlugin.Ticks) >= tick + 23);
-            lock (HuntSteps.Engine())
-            {
-                Runner.Require(PathComponentRefresh.TryRefresh(true, out _, out string why), why);
-                VerifyLadderBarrierMoat(site);
-                int island = RegressionRegion(site), approach = RegressionRegion((west - 4, wallCenter.Y + 1));
-                int outside = RegressionRegion((site.X + 6, site.Y)); // inside the clear 13x13 patch, outside the brushes
-                Runner.Require(island > 0 && approach > 0 && island != approach && outside == approach,
-                    $"far moat island did not separate from the ladder approach: island={island} approach={approach} outside={outside}");
-                var interior = PerfIslandTiles(site);
-                int nearest = interior.Min(tile => feet.Min(foot => PerfManhattan(tile, foot)));
-                Runner.Require(nearest > 48, $"far island interior is only {nearest} Manhattan tiles from a ladder foot");
-                perfIsland = site;
-                AcceptLog.Info($"PATHFINDING_GROUP_PERF_FAR_ISLAND site={site} interior={interior.Count} components={island}/{approach} " +
-                    $"feet=[{string.Join(" ", feet)}] nearestManhattan={nearest} ownKeep={GamePlayerManagerAPI.Instance.GetPlayerKeepPosition(owner)}");
-            }
-        }
-
-        // Slotless ladders: foot and crest come from Pathfinding's private ladder geometry (no native record).
-        private static (int X, int Y) PerfLadderFoot(int unit, uint global, int approach)
-        {
-            Runner.Require(SlotlessLadderState.TryGet(unit, global, out var ladder) && ladder.Installed,
-                $"ladder {unit}/{global} is no installed ladder: {SlotlessLadderState.Describe(unit, global)}");
-            if (ladder.FootComponent == approach) return ladder.FootTile;
-            Runner.Require(ladder.CrestComponent == approach, $"ladder {unit} has no end in the approach component {approach}");
-            return ladder.CrestTile;
-        }
-
-        private static string PerfDescribeLadder(int unit, uint global) => SlotlessLadderState.Describe(unit, global);
-
-        private static List<(int X, int Y)> PerfIslandTiles((int X, int Y) site)
-        {
-            int region = RegressionRegion(site);
-            return GroupSquare(site, 3).Where(p => IsFreeGround(p.X, p.Y) && !IsGroupMoatTile(p.X, p.Y) && RegressionRegion(p) == region)
-                .OrderBy(p => PerfChebyshev(p, site)).ThenBy(p => p.Y).ThenBy(p => p.X).ToList();
-        }
-
         // A flat, clear land square of the given radius in one component, away from the other fixtures.
         // Sites inside the own Keep build range come first; beyond it the placement runs under the
         // test's build-range override and the moat verification decides.
@@ -503,7 +445,6 @@ namespace UiAcceptance
                 if (PerfChebyshev(site, lord) <= radius + 17 || PerfChebyshev(site, hostileKeep) <= radius + 17) continue;
                 if (liveLadderFixture && (PerfChebyshev(site, wallCenter) <= radius + 14 ||
                     ladderBarrier != null && PerfChebyshev(site, ladderBarrier.Start) <= radius + 10)) continue;
-                if (perfIsland != default && PerfChebyshev(site, perfIsland) <= radius + 10) continue;
                 if (perfRing != default && PerfChebyshev(site, perfRing) <= radius + perfRingRadius + 4) continue;
                 if (!IsFreeGround(site.X, site.Y) || RegressionRegion(site) != component || !accept(site)) continue;
                 int elevation = tiles.GetTileHeight(tiles.GetTileId(site.X, site.Y));
@@ -521,130 +462,6 @@ namespace UiAcceptance
                 return site;
             }
             throw new StepFailure($"no clear level site of radius {radius} in component {component} around the own Keep {keep} (build range {range})");
-        }
-
-        // args: wet=<n> dry=<n> inject=<k|auto> observe=<ticks> hover=<frames> settle=<ticks>
-        // inject>0 adds k registrations of idle own Macemen to the ladder the admission chose for the most
-        // wet members, after admission and before the native dispatch (the "extra live registrations after
-        // admission" case). DF720 then ranks that ladder worse than admission did, so the members admitted to
-        // it reach 196280 with a different live choice and take TryRebindWetLadder. Restored at the order's Post.
-        // OBSOLETE (slotless ladders, see the file header): inject>0 cannot apply because no native ladder record exists.
-        private static IEnumerable<Wait> PerfRebind(Step step)
-        {
-            var args = PerfArgs(step);
-            int wet = PerfInt(args, "wet", 1), dry = PerfInt(args, "dry", 4), observe = PerfInt(args, "observe", 0);
-            int inject = args.TryGetValue("inject", out string injectText) && injectText != "auto"
-                ? int.Parse(injectText, CultureInfo.InvariantCulture) : dry + 4;
-            int hoverFrames = PerfInt(args, "hover", 90), settle = PerfInt(args, "settle", 120);
-            string label = step.Id;
-            Runner.Require(wet > 0 && dry >= 0 && inject >= 0 && inject <= 20, "rebind case needs wet>0, dry>=0 and 0<=inject<=20");
-            GroupTarget target;
-            List<(int X, int Y)> wetPool, dryPool;
-            lock (HuntSteps.Engine())
-            {
-                VerifyGroupLadders();
-                Runner.Require(groupLadderId != 0, "the rebind case needs two own ladders (PathfindingGroupRules.SecondLadder)");
-                Runner.Require(perfIsland != default, "the far own moat island is missing (PathfindingGroupPerf.FarMoatIsland)");
-                VerifyLadderBarrierMoat(perfIsland);
-                target = ResolveGroupTarget("crest");
-                wetPool = PerfIslandTiles(perfIsland);
-                dryPool = GroupStartPool("dry");
-            }
-            Runner.Require(wetPool.Count >= wet, $"far island offers {wetPool.Count} tiles for {wet} wet members");
-            Runner.Require(dryPool.Count >= dry + inject, $"dry pool offers {dryPool.Count} tiles for {dry} members and {inject} registrants");
-            // Dry members first: with fresh IDs they precede the wet members in the native roster (logged below).
-            var dryActors = PerfSpawn(dryPool.Take(dry), eChimps.CHIMP_TYPE_MACEMAN);
-            var wetActors = PerfSpawn(wetPool.Take(wet), eChimps.CHIMP_TYPE_MACEMAN);
-            var dummies = PerfSpawn(Enumerable.Range(0, inject).Select(i => dryPool[dryPool.Count - 1 - i]), eChimps.CHIMP_TYPE_MACEMAN);
-            var members = dryActors.Concat(wetActors).ToList();
-            var observed = wetActors.Select(actor => new GroupActor { Id = actor.Id, Global = actor.Global, Type = eChimps.CHIMP_TYPE_MACEMAN, Capable = true }).ToList();
-            var click = new PerfClick();
-            var problems = new List<string>();
-            var flags = new List<string>();
-            Dictionary<string, PerfStat> stats = null;
-            bool finished = false, injectionPatched = false;
-            var time = GameTimeManagerAPI.Instance;
-            Action<int> onTick = _ =>
-            {
-                perfWindow?.Tick();
-                // OnTick never interleaves with a dispatch, so a still injected record is restored here at the latest.
-                RestorePerfInjection("tick");
-                ObserveGroupActors(observed, target);
-            };
-            try
-            {
-                foreach (Wait wait in SelectRegressionActors(members.Select(actor => actor.Id).ToArray())) yield return wait;
-                int tribe = RegressionTribe(members[0].Id);
-                perfInjection = new PerfInjection { Tribe = tribe, Count = inject, Dummies = dummies };
-                lock (HuntSteps.Engine())
-                    AcceptLog.Info($"PATHFINDING_GROUP_PERF_REBIND_SETUP case={label} target={target.Tile} tribe={tribe} " +
-                        $"leader={GameTribeManagerAPI.Instance.GetLeaderUnitId(tribe)} wet=[{string.Join(",", wetActors.Select(a => a.Id))}] " +
-                        $"dry=[{string.Join(",", dryActors.Select(a => a.Id))}] inject={inject} island={perfIsland} " +
-                        $"ladders=[{PerfDescribeLadder(regressionLadderId, regressionLadderGlobalId)}; {PerfDescribeLadder(groupLadderId, groupLadderGlobal)}]");
-                BeginGroupPerf();
-                if (inject > 0)
-                {
-                    perfInjectionTarget = PerfFindMethod("EvaluateMoveMembersByRule");
-                    lock (HuntSteps.Engine())
-                        UiAcceptancePlugin.Harmony.Patch(perfInjectionTarget, postfix: new HarmonyMethod(
-                            AccessTools.Method(typeof(PathfindingHoverSteps), nameof(PerfInjectAfterAdmission))) { priority = Priority.Last });
-                    injectionPatched = true;
-                }
-                time.OnTick += onTick;
-                foreach (Wait wait in PerfHoverAndClick(label, target.Tile, target.Hover, tribe, hoverFrames, settle, click)) yield return wait;
-                stats = click.Click;
-                if (!click.Delivered) problems.Add($"the group Move was not delivered (post={click.PostStamp != 0} result={click.Result})");
-                var injection = perfInjection;
-                var rebind = PerfAll(stats, "TryRebindWetLadder");
-                var field = PerfFind(stats, "ClassifyManualMoatRoute<TryRebindWetLadder");
-                var shortRoute = PerfFind(stats, "TryPrepareShortManualMoatRoute<TryRebindWetLadder");
-                if (inject > 0)
-                {
-                    if (!injection.Applied)
-                        problems.Add($"extra registrations not applied (obsolete with slotless ladders: no native ladder record): {injection.Reason}");
-                    else if (!injection.Restored || injection.Removed != inject)
-                        problems.Add($"extra registrations not fully restored: restored={injection.Restored} removed={injection.Removed}/{inject}");
-                    if (rebind.Calls == 0) problems.Add("the forced divergence did not reach TryRebindWetLadder");
-                    if (rebind.Calls > 0 && field.Calls == 0) flags.Add("rebind-without-field-expansion");
-                }
-                double rebindMax = PerfMaxAll(stats, "TryRebindWetLadder");
-                if (rebindMax > 40) flags.Add("rebind-above-estimate-40ms");
-                flags.AddRange(PerfFlags(click));
-                if (observe > 0 && click.Delivered)
-                {
-                    foreach (Wait wait in PerfObserveClimbs(label, observed, click.ClickTick, observe)) yield return wait;
-                }
-                AcceptLog.Info(
-                    $"PATHFINDING_GROUP_PERF_REBIND case={label} wet={wet} dry={dry} inject={inject} applied={injection.Applied} " +
-                    $"injectReason={injection.Reason} injectedLadder={injection.LadderUnit}/slot{injection.Slot}/record{injection.RecordIdentity} " +
-                    $"restoredBy={injection.RestoredBy} removed={injection.Removed} rebindCalls={rebind.Calls} rebindTrue={rebind.True} " +
-                    $"rebindMaxMs={PerfF(rebindMax, "F3")} rebindTotalMs={PerfF(PerfSum(stats, "TryRebindWetLadder"), "F3")} shortRouteTrue={shortRoute.True}/{shortRoute.Calls} " +
-                    $"fieldCalls={field.Calls} fieldMaxMs={PerfF(PerfMax(stats, "ClassifyManualMoatRoute<TryRebindWetLadder"), "F3")} " +
-                    $"admitted=[{string.Join(" ", injection.AdmittedRecords.Select(pair => $"{pair.Key}:{pair.Value}"))}]");
-                finished = true;
-            }
-            finally
-            {
-                time.OnTick -= onTick;
-                lock (HuntSteps.Engine()) RestorePerfInjection("finally");
-                if (injectionPatched) lock (HuntSteps.Engine()) UiAcceptancePlugin.Harmony.Unpatch(perfInjectionTarget,
-                    AccessTools.Method(typeof(PathfindingHoverSteps), nameof(PerfInjectAfterAdmission)));
-                perfInjectionTarget = null;
-                EndGroupPerf();
-                AcceptLog.Info($"PATHFINDING_GROUP_PERF_RESULT case={label} finished={finished} pass={finished && problems.Count == 0} " +
-                    $"flags=[{string.Join(",", flags)}] problems=[{string.Join("; ", problems)}] members={DescribeGroupActors(observed)}");
-                perfInjection = null;
-                foreach (var actor in members.Concat(dummies)) RemoveRegressionActor(actor.Id, actor.Global);
-            }
-            foreach (Wait wait in PerfRemove(members.Concat(dummies).ToList())) yield return wait;
-            Runner.Require(problems.Count == 0, $"{label}: " + string.Join("; ", problems));
-        }
-
-        private static MethodBase PerfFindMethod(string name)
-        {
-            var methods = PerfResolveMethods(new[] { name });
-            Runner.Require(methods.Count == 1, $"the Pathfinding build declares {methods.Count} methods named {name}");
-            return methods[0];
         }
 
         // Every non-abstract method body with one of the names in the live Pathfinding assembly.
@@ -665,129 +482,15 @@ namespace UiAcceptance
             return targets;
         }
 
-        private static IEnumerable<Wait> PerfObserveClimbs(string label, List<GroupActor> observed, int clickTick, int ticks)
+        // Member rule over the route graph (WEG-05): calls and time of ClassifyMemberRoute, its field searches
+        // (Traversal.ClassifyManualRoute) and ladder choices (SlotlessLadderRuntime.TrySelectLadder).
+        private static string PerfMemberRule(Dictionary<string, PerfStat> stats)
         {
-            int lastLog = clickTick;
-            yield return new Until("wet members climbed a ladder or the observation window closed", () =>
-            {
-                int now = Volatile.Read(ref UiAcceptancePlugin.Ticks);
-                if (now - lastLog >= 500)
-                {
-                    lastLog = now;
-                    AcceptLog.Info($"PATHFINDING_GROUP_PERF_CLIMB_PROGRESS case={label} tick={now - clickTick} {DescribeGroupActors(observed)}");
-                }
-                return observed.All(actor => Volatile.Read(ref actor.Climbed) != 0) || now >= clickTick + ticks;
-            });
-            AcceptLog.Info($"PATHFINDING_GROUP_PERF_CLIMBS case={label} climbed={observed.Count(actor => actor.Climbed != 0)}/{observed.Count} " +
-                $"members={DescribeGroupActors(observed)}");
-        }
-
-        // Postfix of the click admission (simulation thread, engine lock held by the native order).
-        private static void PerfInjectAfterAdmission(object[] __args)
-        {
-            PerfInjection injection = perfInjection;
-            if (injection == null || !injection.Armed || injection.Applied || __args == null || __args.Length == 0 || __args[0] == null) return;
-            try
-            {
-                object batch = __args[0];
-                if (!(AccessTools.Field(batch.GetType(), "Tribe")?.GetValue(batch) is int tribe) || tribe != injection.Tribe) return;
-                injection.Armed = false;
-                if (!(AccessTools.Field(batch.GetType(), "MoatRoutes")?.GetValue(batch) is IDictionary routes) || routes.Count == 0)
-                {
-                    injection.Reason = "no admitted moat route";
-                    return;
-                }
-                var bySlot = new Dictionary<(int Slot, uint Identity), int>();
-                foreach (DictionaryEntry entry in routes)
-                {
-                    object ladder = entry.Value == null ? null : AccessTools.Property(entry.Value.GetType(), "WetLadder")?.GetValue(entry.Value);
-                    if (ladder == null) continue;
-                    int slot = (int)AccessTools.Property(ladder.GetType(), "Slot").GetValue(ladder);
-                    uint identity = (uint)AccessTools.Property(ladder.GetType(), "RecordIdentity").GetValue(ladder);
-                    injection.AdmittedRecords[(int)entry.Key] = identity;
-                    bySlot[(slot, identity)] = bySlot.TryGetValue((slot, identity), out int count) ? count + 1 : 1;
-                }
-                if (bySlot.Count == 0)
-                {
-                    injection.Reason = "no wet ladder plan admitted";
-                    return;
-                }
-                var chosen = bySlot.OrderByDescending(pair => pair.Value).ThenBy(pair => pair.Key.Slot).First().Key;
-                ApplyPerfInjection(injection, chosen.Slot, chosen.Identity);
-            }
-            catch (Exception error)
-            {
-                injection.Reason = "exception " + error.GetType().Name + ": " + error.Message;
-            }
-        }
-
-        private static unsafe void ApplyPerfInjection(PerfInjection injection, int slot, uint identity)
-        {
-            var pathing = GamePathingManagerAPI.Instance;
-            foreach (var ladder in new[] { (Id: regressionLadderId, Global: regressionLadderGlobalId), (Id: groupLadderId, Global: groupLadderGlobal) })
-            {
-                if (!pathing.TryGetPathConnectionRecordByUnitId(ladder.Id, out PathConnectionRecord* record) || record == null ||
-                    record->r_RecordGlobalId != identity || record->r_SubjectGlobalId != ladder.Global) continue;
-                int count = record->r_RegisteredUnitCount;
-                // Keep room below the native capacity (50) for the measured members' own registrations.
-                if (count < 0 || count + injection.Count > 30)
-                {
-                    injection.Reason = $"ladder {ladder.Id} already holds {count} registrations";
-                    return;
-                }
-                for (int i = 0; i < injection.Count; i++)
-                {
-                    record->r_RegisteredUnitIds[count + i] = injection.Dummies[i].Id;
-                    record->r_RegisteredUnitGlobalIds[count + i] = injection.Dummies[i].Global;
-                }
-                record->r_RegisteredUnitCount = count + injection.Count;
-                injection.Slot = slot;
-                injection.RecordIdentity = identity;
-                injection.LadderUnit = ladder.Id;
-                injection.Applied = true;
-                injection.Reason = $"applied at count {count}";
-                return;
-            }
-            injection.Reason = $"admitted record {slot}/{identity} is neither fixture ladder";
-        }
-
-        // Removes exactly the injected registrations and keeps the order of every native registration.
-        private static unsafe void RestorePerfInjection(string by)
-        {
-            PerfInjection injection = perfInjection;
-            if (injection == null || !injection.Applied || injection.Restored) return;
-            lock (injection)
-            {
-                if (injection.Restored) return;
-                injection.Restored = true;
-                injection.RestoredBy = by;
-                uint ladderGlobal = injection.LadderUnit == regressionLadderId ? regressionLadderGlobalId : groupLadderGlobal;
-                if (!GamePathingManagerAPI.Instance.TryGetPathConnectionRecordByUnitId(injection.LadderUnit, out PathConnectionRecord* record) ||
-                    record == null || record->r_RecordGlobalId != injection.RecordIdentity || record->r_SubjectGlobalId != ladderGlobal)
-                {
-                    injection.RestoredBy = by + "/record-gone";
-                    return;
-                }
-                var pending = new List<(int Id, uint Global)>(injection.Dummies.Take(injection.Count));
-                int count = Math.Min(record->r_RegisteredUnitCount, 50), kept = 0;
-                for (int i = 0; i < count; i++)
-                {
-                    int id = record->r_RegisteredUnitIds[i];
-                    uint global = record->r_RegisteredUnitGlobalIds[i];
-                    int match = pending.IndexOf((id, global));
-                    if (match >= 0) { pending.RemoveAt(match); continue; }
-                    record->r_RegisteredUnitIds[kept] = id;
-                    record->r_RegisteredUnitGlobalIds[kept] = global;
-                    kept++;
-                }
-                for (int i = kept; i < count; i++)
-                {
-                    record->r_RegisteredUnitIds[i] = 0;
-                    record->r_RegisteredUnitGlobalIds[i] = 0;
-                }
-                record->r_RegisteredUnitCount = kept;
-                injection.Removed = injection.Count - pending.Count;
-            }
+            var rule = PerfAll(stats, "ClassifyMemberRoute");
+            var fields = PerfFind(stats, "ClassifyManualRoute<ClassifyMemberRoute");
+            return $"memberRuleCalls={rule.Calls} memberRuleMs={PerfF(PerfSum(stats, "ClassifyMemberRoute"), "F3")} " +
+                $"memberRuleMaxMs={PerfF(PerfMaxAll(stats, "ClassifyMemberRoute"), "F3")} memberFieldCalls={fields.Calls} " +
+                $"memberFieldMs={PerfF(PerfMs(fields.Samples.Sum()), "F3")} ladderChoices={PerfAll(stats, "TrySelectLadder").Calls}";
         }
 
         // ---- Case 2: climber slot proofs ---------------------------------------------------------------
@@ -845,7 +548,8 @@ namespace UiAcceptance
                     $"slotsMs={PerfF(PerfSum(stats, "PrepareDefaultGroupDestinations"), "F3")} proofs={proofs.Calls} proofsTrue={proofs.True} " +
                     $"proofMaxMs={PerfF(PerfMax(stats, "ProbeMoveMemberNative<TryAcceptMemberSlot"), "F3")} " +
                     $"proofTotalMs={PerfF(PerfMs(proofs.Samples.Sum()), "F3")} climbRejectCalls={climbRejects.Calls} " +
-                    $"admissionProbes={PerfFind(stats, "ProbeMoveMemberNative<EvaluateMoveMembersByRule").Calls}");
+                    $"admissionProbes={PerfFind(stats, "ProbeMoveMemberNative<EvaluateMoveMembersByRule").Calls} " +
+                    $"{PerfMemberRule(stats)}");
                 finished = true;
             }
             finally
@@ -1050,7 +754,8 @@ namespace UiAcceptance
                 var settled = LogGroupPerfMethods(label, "positive");
                 var witness = PerfAll(pending, "TryQualifyMoveWitness");
                 int probes = PerfFind(pending, "ProbeMoveMemberNative<TryQualifyMoveWitness").Calls;
-                int fields = PerfFind(pending, "ClassifyManualMoatRoute<ClassifyMoveMemberMoat").Calls;
+                // Route graph searches of the witness (WEG-05: ClassifyMemberRoute -> Traversal.ClassifyManualRoute).
+                int fields = PerfFind(pending, "ClassifyManualRoute<ClassifyMemberRoute").Calls;
                 if (pendingWindow.FrameMax > 100 || positiveWindow.FrameMax > 100) flags.Add("frame-over-100ms");
                 else if (pendingWindow.FrameMax > 50 || positiveWindow.FrameMax > 50) flags.Add("frame-over-50ms");
                 if (PerfMaxAll(pending, "TryQualifyMoveWitness") > 16.7) flags.Add("witness-over-one-60fps-frame");
@@ -1060,7 +765,8 @@ namespace UiAcceptance
                     $"witnessCalls={witness.Calls} witnessTrue={witness.True} witnessMaxMs={PerfF(PerfMaxAll(pending, "TryQualifyMoveWitness"), "F3")} " +
                     $"probesPerWitness={PerfF((witness.Calls == 0 ? 0 : probes / (double)witness.Calls), "F2")} fieldCallsPerWitness={PerfF((witness.Calls == 0 ? 0 : fields / (double)witness.Calls), "F2")} " +
                     $"pendingFrameMaxMs={PerfF(pendingWindow.FrameMax, "F3")} positiveFrameMaxMs={PerfF(positiveWindow.FrameMax, "F3")} " +
-                    $"positiveWitnessMaxMs={PerfF(PerfMaxAll(settled, "TryQualifyMoveWitness"), "F3")}");
+                    $"positiveWitnessMaxMs={PerfF(PerfMaxAll(settled, "TryQualifyMoveWitness"), "F3")} " +
+                    $"pendingFieldMs={PerfF(PerfSum(pending, "ClassifyManualRoute"), "F3")} pending{PerfMemberRule(pending)}");
                 finished = true;
             }
             finally
@@ -1074,6 +780,201 @@ namespace UiAcceptance
             }
             foreach (Wait wait in PerfRemove(diggers)) yield return wait;
             Runner.Require(problems.Count == 0, $"{label}: " + string.Join("; ", problems));
+        }
+
+        // ---- Case 4: route graph under ladder traffic --------------------------------------------------
+
+        // args: climbers=<n, 40-64> group=<n> hover=<min frames> changes=<min load changes in the hover>
+        //       maxframes=<hover frame limit> maxticks=<hover tick limit> settle=<ticks> wait=<ticks until the first release>
+        // The climbers get a regular Move onto the crest (one click; the member rule binds each to a ladder and adds
+        // its participation). A participation is released only when its climb ends (SlotlessLadderRuntime.Release),
+        // so the measurement starts after the first release, and the measured group's hover lasts until it contains
+        // at least `changes` ladder load changes (limit maxframes/maxticks, else a test failure with diagnosis).
+        // Each load change changes the ladder edge cost (SlotlessLadderEdgeCost) and so the portal fingerprint of
+        // every ladder-capable route field; those fields restart from their target (FastRouteField.Reset).
+        // Afterwards all traffic is removed and the same group composition on the same tiles hovers equally long
+        // and clicks as control. Logged: hover frame p95/max, click cost, member rule cost, field resets and load
+        // changes per phase. Flags only (LEI-01 has no numeric budget; performance.md lag limits 50/100 ms).
+        private static IEnumerable<Wait> PerfLadderTraffic(Step step)
+        {
+            var args = PerfArgs(step);
+            int climberCount = PerfInt(args, "climbers", 48), groupCount = PerfInt(args, "group", 12);
+            int hoverFrames = PerfInt(args, "hover", 180), minChanges = PerfInt(args, "changes", 3);
+            int maxFrames = PerfInt(args, "maxframes", 1500), maxTicks = PerfInt(args, "maxticks", 3000);
+            int settle = PerfInt(args, "settle", 120), maxWait = PerfInt(args, "wait", 3000);
+            string label = step.Id;
+            Runner.Require(climberCount >= 1 && climberCount <= 100 && groupCount >= 1 && minChanges >= 1 && maxFrames >= hoverFrames,
+                "ladder traffic needs climbers, a group, changes>=1 and maxframes>=hover");
+            GroupTarget crest, inside;
+            List<(int X, int Y)> climberTiles, groupTiles;
+            lock (HuntSteps.Engine())
+            {
+                VerifyGroupLadders();
+                crest = ResolveGroupTarget("crest");
+                inside = ResolveGroupTarget("inside");
+                int approach = RegressionRegion((west - 4, wallCenter.Y + 1));
+                var pool = GroupSquare(crest.Tile, 40)
+                    .Where(p => PerfChebyshev(p, crest.Tile) >= 4 && IsFreeGround(p.X, p.Y) && !IsGroupMoatTile(p.X, p.Y) && RegressionRegion(p) == approach)
+                    .OrderBy(p => PerfChebyshev(p, crest.Tile)).ThenBy(p => p.Y).ThenBy(p => p.X).Take(climberCount + groupCount).ToList();
+                Runner.Require(pool.Count == climberCount + groupCount, $"only {pool.Count} free approach tiles for {climberCount} climbers and {groupCount} group members");
+                // Climbers nearest to the ladders, the measured group behind them.
+                climberTiles = pool.Take(climberCount).ToList();
+                groupTiles = pool.Skip(climberCount).ToList();
+                AcceptLog.Info($"PATHFINDING_GROUP_PERF_TRAFFIC_SETUP case={label} crest={crest.Tile} inside={inside.Tile} climbers={climberCount} " +
+                    $"group={groupCount} ladders=[{string.Join("; ", SlotlessLadderState.Read())}]");
+            }
+            var problems = new List<string>();
+            var flags = new List<string>();
+            bool finished = false;
+            var time = GameTimeManagerAPI.Instance;
+            // Simulation tick: ladder load changes, releases (total participants fell) and climbs of the traffic.
+            var loadChanges = new List<int>();
+            var releases = new List<int>();
+            var climbed = new HashSet<int>();
+            List<(int Id, uint Global)> climbers = null, group = null;
+            string lastLoad = null, loadNow = "";
+            int lastTotal = -1;
+            Action<int> onTick = _ =>
+            {
+                perfWindow?.Tick();
+                try
+                {
+                    int now = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                    var ladders = SlotlessLadderState.Read();
+                    string load = string.Join(",", ladders.Select(ladder => ladder.Id + ":" + ladder.Participants));
+                    int total = ladders.Sum(ladder => ladder.Participants);
+                    lock (loadChanges)
+                    {
+                        if (lastLoad != null && load != lastLoad) loadChanges.Add(now);
+                        if (lastTotal >= 0 && total < lastTotal) releases.Add(now);
+                        lastLoad = load;
+                        lastTotal = total;
+                        loadNow = load;
+                    }
+                    var current = climbers;
+                    if (current == null) return;
+                    foreach (var actor in current)
+                        if (PerfIsClimbing(actor.Id, actor.Global))
+                            lock (climbed) climbed.Add(actor.Id);
+                }
+                catch (Exception error) { AcceptLog.Warn("PATHFINDING_GROUP_PERF_TRAFFIC_OBSERVE_ERROR " + error.Message); }
+            };
+            int LoadChanges(int from, int to) { lock (loadChanges) return loadChanges.Count(tick => tick >= from && tick < to); }
+            int Releases(int from, int to) { lock (loadChanges) return releases.Count(tick => tick >= from && tick < to); }
+            string Load() { lock (loadChanges) return loadNow; }
+            int Climbed() { lock (climbed) return climbed.Count; }
+            var control = new PerfClick();
+            var measured = new PerfClick();
+            List<(int Id, uint Global)> All() =>
+                (climbers ?? new List<(int Id, uint Global)>()).Concat(group ?? new List<(int Id, uint Global)>()).ToList();
+            try
+            {
+                BeginGroupPerf();
+                PerfPatchFieldResets();
+                time.OnTick += onTick;
+
+                // Traffic: the climbers' regular Move onto the crest.
+                climbers = PerfSpawn(climberTiles, eChimps.CHIMP_TYPE_MACEMAN);
+                foreach (Wait wait in SelectRegressionActors(climbers.Select(actor => actor.Id).ToArray())) yield return wait;
+                var cursor = (File: 0, Image: 0, Command: 0, Detail: 0);
+                foreach (Wait wait in RegressionClick(crest.Tile, crest.Hover, actual => cursor = actual)) yield return wait;
+                int ordered = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                yield return new Until("the first climber finished its transit (ladder load fell) or the wait limit passed", () =>
+                    Releases(ordered, int.MaxValue) > 0 || Volatile.Read(ref UiAcceptancePlugin.Ticks) >= ordered + maxWait);
+                int bound;
+                lock (HuntSteps.Engine()) bound = climbers.Count(actor => SlotlessLadderState.TryGetApproach(actor.Id, actor.Global, out _));
+                AcceptLog.Info($"PATHFINDING_GROUP_PERF_TRAFFIC_STARTED case={label} cursor={cursor} ticks={Volatile.Read(ref UiAcceptancePlugin.Ticks) - ordered} " +
+                    $"climbed={Climbed()}/{climbers.Count} boundOrClimbing={bound} loadChanges={LoadChanges(ordered, int.MaxValue)} " +
+                    $"releases={Releases(ordered, int.MaxValue)} load=[{Load()}]");
+                if (Releases(ordered, int.MaxValue) == 0)
+                    problems.Add($"no climber finished its transit within {maxWait} ticks: climbed={Climbed()}/{climbers.Count} " +
+                        $"bound={bound} load=[{Load()}] cursor={cursor}");
+                else
+                    foreach (Wait wait in PerfMeasureTraffic()) yield return wait;
+                finished = true;
+            }
+            finally
+            {
+                time.OnTick -= onTick;
+                EndGroupPerf();
+                AcceptLog.Info($"PATHFINDING_GROUP_PERF_RESULT case={label} finished={finished} pass={finished && problems.Count == 0} " +
+                    $"flags=[{string.Join(",", flags)}] problems=[{string.Join("; ", problems)}]");
+                foreach (var actor in All()) RemoveRegressionActor(actor.Id, actor.Global);
+            }
+            foreach (Wait wait in PerfRemove(All())) yield return wait;
+            Runner.Require(problems.Count == 0, $"{label}: " + string.Join("; ", problems));
+
+            // Measured hover/click during the traffic, then the equally long control without traffic.
+            IEnumerable<Wait> PerfMeasureTraffic()
+            {
+                group = PerfSpawn(groupTiles, eChimps.CHIMP_TYPE_MACEMAN);
+                foreach (Wait wait in SelectRegressionActors(group.Select(actor => actor.Id).ToArray())) yield return wait;
+                int climbedBefore = Climbed();
+                foreach (Wait wait in PerfHoverAndClick(label, inside.Tile, inside.Hover, RegressionTribe(group[0].Id),
+                    hoverFrames, settle, measured, hoverTick => LoadChanges(hoverTick, int.MaxValue) >= minChanges, maxFrames, maxTicks)) yield return wait;
+                int climbedAfter = Climbed();
+                int hoverChanges = LoadChanges(measured.HoverTick, measured.ClickTick);
+                int hoverReleases = Releases(measured.HoverTick, measured.ClickTick);
+                int clickChanges = LoadChanges(measured.ClickTick, measured.ClickTick + settle);
+                int hoverTicks = measured.ClickTick - measured.HoverTick;
+                if (!measured.Delivered) problems.Add($"the measured Move was not delivered (result={measured.Result})");
+                if (!measured.HoverExtensionMet)
+                    problems.Add($"only {hoverChanges} of {minChanges} ladder load changes ({hoverReleases} releases) in the measured hover " +
+                        $"after {measured.HoverFramesSampled} frames/{hoverTicks} ticks (limits {maxFrames}/{maxTicks}): climbed={climbedAfter}/{climbers.Count} load=[{Load()}]");
+
+                // Control: no traffic, same group composition and tiles, same hover length.
+                foreach (Wait wait in PerfRemove(All())) yield return wait;
+                climbers = group = null;
+                int quiet = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                yield return new Until("released ladders settled before the control", () =>
+                    Volatile.Read(ref UiAcceptancePlugin.Ticks) >= quiet + 10);
+                string controlLoad = Load();
+                group = PerfSpawn(groupTiles, eChimps.CHIMP_TYPE_MACEMAN);
+                foreach (Wait wait in SelectRegressionActors(group.Select(actor => actor.Id).ToArray())) yield return wait;
+                foreach (Wait wait in PerfHoverAndClick(label + "-control", inside.Tile, inside.Hover, RegressionTribe(group[0].Id),
+                    Math.Max(hoverFrames, measured.HoverFramesSampled), settle, control)) yield return wait;
+                if (!control.Delivered) problems.Add($"the control Move was not delivered (result={control.Result})");
+                int controlHoverChanges = LoadChanges(control.HoverTick, control.ClickTick);
+
+                int controlResets = PerfAll(control.Hover, "Reset").Calls, hoverResets = PerfAll(measured.Hover, "Reset").Calls;
+                // The cursor pool holds three fields; beyond those per load change the hover rebuilt per frame.
+                if (hoverResets > 3 * (hoverChanges + 1)) flags.Add("hover-field-resets-beyond-ladder-changes");
+                if (measured.HoverWindow.FrameP95 > 1.5 * control.HoverWindow.FrameP95 && measured.HoverWindow.FrameP95 - control.HoverWindow.FrameP95 > 2)
+                    flags.Add("traffic-hover-p95-above-control");
+                if (measured.HoverWindow.FrameMax > 100) flags.Add("hover-frame-over-100ms");
+                else if (measured.HoverWindow.FrameMax > 50) flags.Add("hover-frame-over-50ms");
+                flags.AddRange(PerfFlags(measured));
+                AcceptLog.Info(
+                    $"PATHFINDING_GROUP_PERF_TRAFFIC case={label} climbedBefore={climbedBefore} climbedAfter={climbedAfter} " +
+                    $"hoverFrames={measured.HoverFramesSampled} hoverTicks={hoverTicks} controlHoverFrames={control.HoverFramesSampled} " +
+                    $"hoverP95Ms={PerfF(measured.HoverWindow.FrameP95, "F3")} controlHoverP95Ms={PerfF(control.HoverWindow.FrameP95, "F3")} " +
+                    $"hoverMaxMs={PerfF(measured.HoverWindow.FrameMax, "F3")} controlHoverMaxMs={PerfF(control.HoverWindow.FrameMax, "F3")} " +
+                    $"hoverLoadChanges={hoverChanges} hoverReleases={hoverReleases} controlHoverLoadChanges={controlHoverChanges} controlLoad=[{controlLoad}] " +
+                    $"hoverFieldResets={hoverResets} controlHoverFieldResets={controlResets} " +
+                    $"hoverResetMs={PerfF(PerfSum(measured.Hover, "Reset"), "F3")} hoverWitness={PerfAll(measured.Hover, "TryQualifyMoveWitness").Calls}/" +
+                    $"{PerfF(PerfSum(measured.Hover, "TryQualifyMoveWitness"), "F3")}ms hover{PerfMemberRule(measured.Hover)} " +
+                    $"clickSimUpperMs={PerfF(PerfClickSimulationMs(measured), "F3")} controlClickSimUpperMs={PerfF(PerfClickSimulationMs(control), "F3")} " +
+                    $"clickLoadChanges={clickChanges} clickFieldResets={PerfAll(measured.Click, "Reset").Calls} " +
+                    $"controlClickFieldResets={PerfAll(control.Click, "Reset").Calls} click{PerfMemberRule(measured.Click)} " +
+                    $"controlClick{PerfMemberRule(control.Click)}");
+            }
+        }
+
+        private static unsafe bool PerfIsClimbing(int id, uint global) =>
+            UnitAccess.TryGetById(id, out GameUnit* unit, out _) && unit != null && unit->r_GlobalId == global &&
+            SlotlessLadderState.TryGetClimb(unit, out _);
+
+        // FastRouteField.Reset is the restart of a route field (new build or invalidation); timed with the same
+        // wrappers and unpatched by EndGroupPerf.
+        private static void PerfPatchFieldResets()
+        {
+            Type field = GameSteps.FindType("Pathfinding.Engine.FastRouteField") ?? throw new StepFailure("Pathfinding has no FastRouteField");
+            MethodInfo reset = AccessTools.Method(field, "Reset", new[] { typeof(int) }) ?? throw new StepFailure("FastRouteField.Reset(int) is missing");
+            var prefix = AccessTools.Method(typeof(PathfindingHoverSteps), nameof(PerfPrefix));
+            var postfix = AccessTools.Method(typeof(PathfindingHoverSteps), nameof(PerfPostfix));
+            lock (HuntSteps.Engine())
+                UiAcceptancePlugin.Harmony.Patch(reset, prefix: new HarmonyMethod(prefix), postfix: new HarmonyMethod(postfix));
+            perfPatches.Add((reset, prefix, postfix));
         }
     }
 }

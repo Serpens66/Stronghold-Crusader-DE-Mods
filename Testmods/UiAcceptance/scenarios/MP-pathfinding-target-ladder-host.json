@@ -11,7 +11,6 @@
     {"id":"pathfinding","do":"ExpectPlugin","args":["Pathfinding_Serp"],"stopOnFail":true},
     {"id":"enable-mod","do":"SetModSetting","args":["Pathfinding.PathfindingPlugin::processRoot.Settings","EnableMod","true"],"stopOnFail":true},
     {"id":"manual-commands","do":"SetModSetting","args":["Pathfinding.PathfindingPlugin::processRoot.Settings","EnableImprovedManualUnitCommands","true"],"stopOnFail":true},
-    {"id":"ladder-attacks","do":"SetModSetting","args":["Pathfinding.PathfindingPlugin::processRoot.Settings","EnableLadderAttackPathfindingFix","true"],"stopOnFail":true},
     {"id":"pathfinding-core","do":"SetModSetting","args":["Pathfinding.PathfindingPlugin::processRoot.Settings","EnablePathfindingCore","true"],"stopOnFail":true},
     {"id":"host","do":"Mp.Host","args":["DoHostDefault","private"],"timeoutMs":70000,"stopOnFail":true},
     {"id":"map","do":"Lobby.SelectMap","args":["Back to Back.map"],"stopOnFail":true},

@@ -10,7 +10,6 @@
     {"id":"pathfinding-enable","do":"SetModSetting","args":["Pathfinding.PathfindingPlugin::processRoot.Settings","EnableMod","true"],"stopOnFail":true},
     {"id":"manual-commands","do":"SetModSetting","args":["Pathfinding.PathfindingPlugin::processRoot.Settings","EnableImprovedManualUnitCommands","true"],"stopOnFail":true},
     {"id":"moat-crossing","do":"SetModSetting","args":["Pathfinding.PathfindingPlugin::processRoot.Settings","EnableFriendlyMoatTraversal","true"],"stopOnFail":true},
-    {"id":"ladder-attack-fix","do":"SetModSetting","args":["Pathfinding.PathfindingPlugin::processRoot.Settings","EnableLadderAttackPathfindingFix","true"],"stopOnFail":true},
     {"id":"assassin-pathfinding","do":"SetModSetting","args":["Pathfinding.PathfindingPlugin::processRoot.Settings","EnableImprovedAssassinPathfinding","true"],"stopOnFail":true},
     {"id":"pathfinding-core","do":"SetModSetting","args":["Pathfinding.PathfindingPlugin::processRoot.Settings","EnablePathfindingCore","true"],"stopOnFail":true},
     {"id":"lobby","do":"Skirmish.Open","timeoutMs":15000,"stopOnFail":true},

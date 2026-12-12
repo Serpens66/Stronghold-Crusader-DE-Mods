@@ -58,7 +58,7 @@ namespace CommandFixture
     {
         private int disallowedLadderTile = -1;
         private readonly LadderSettings settings = new();
-        private sealed class LadderSettings { internal bool EnableLadderAttackPathfindingFix = true; }
+        private sealed class LadderSettings { }
 
         private bool IsMovementSurfaceAllowed(int profile, int tile) => tile != disallowedLadderTile;
 
@@ -293,8 +293,8 @@ namespace CommandFixture
                         "the building cursor asks the route graph without native ladders, in any route mode: " + mode);
                 }
                 ManualCommandsEnabled = false;
-                Check(!TryProbeBuildingCursorLadder(1, units + 1, 8008, 8012),
-                    "a ladder stage needs the improved manual commands like the click's slotless building stage");
+                Check(TryProbeBuildingCursorLadder(1, units + 1, 8008, 8012),
+                    "ladder stages are a base capability, also without the improved manual commands (12.12.2026)");
                 ManualCommandsEnabled = true;
                 buildingRouteGraphChecks = 0;
                 Check(!TryProbeBuildingCursorLadder(1, units + 1, 8008, 8012), "outside a cursor decision the graph is not asked");

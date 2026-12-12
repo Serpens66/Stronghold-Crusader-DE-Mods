@@ -42,6 +42,7 @@ var admissionNames = new HashSet<string> { "BeginManualGroupAdmission", "IssueQu
     "FilterFormationMembers", "ApplyDefaultGroupDestination", "PrepareDefaultGroupDestinations", "TryRejectPreparedFormationWithoutSlots", "BindFormationDestinations", "IsRouteBoundMember", "TryAcceptMemberSlot", "CommitSlotMoatRoutes", "CreateTargetSurfaceFilter", "ReadSurfaceClass", "FindMoatPlanFor", "RejectPreparedMove", "manualAdmissionReady", "manualAdmissionPool", "manualAdmission", "manualAdmissionGeneration", "AdmitFormationMembers", "manualPlayerMove", "ManualPlayerMoveFrame" };
 admissionNames.Add("GetMoveQueueExclusions");
 admissionNames.Add("IsNativePatrolLeg");
+admissionNames.Add("ladderLoad"); admissionNames.Add("ladderLoadGeneration");
 names.Add("moveAdmissionParents");
 names.Add("queueDefersMove");
 var unitMovement=CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfinding/src/UnitCommands/Movement/UnitMovementContext.cs")), options);

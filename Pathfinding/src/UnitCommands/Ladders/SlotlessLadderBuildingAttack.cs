@@ -14,7 +14,7 @@ namespace Pathfinding.UnitCommands
             approach = footprint = 0;
             route = null;
             var ladder = SlotlessLadderCandidate.Runtime;
-            if (ladder == null || !ManualCommandsEnabled || !IsCurrentSlotlessBuildingAttack(command) ||
+            if (ladder == null || !IsCurrentSlotlessBuildingAttack(command) ||
                 !IsDamageableHostileForcedAttack(command, unit->r_ControllableForPlayerId))
                 return false;
 

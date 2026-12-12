@@ -213,7 +213,7 @@ namespace Pathfinding.UnitCommands
             var endpoint = GameTileManagerAPI.Instance.GetTileVectorFromId(candidate);
 
             int mode = unchecked((short)unit->r_PathConnectionMode);
-            if (settings.EnableLadderAttackPathfindingFix && IncludesLadders(mode) && nativePathManager != IntPtr.Zero &&
+            if (IncludesLadders(mode) && nativePathManager != IntPtr.Zero &&
                 originalRegionPairReachability != null && !APIShared.Pathfinding.RouteTileRules.HasRules &&
                 ManualCommandsEnabled && source > 0 && source != target && !IsCompletedMoatTile(start))
             {
@@ -227,15 +227,15 @@ namespace Pathfinding.UnitCommands
                     ProbeNativeCursorPath(unitId, endpoint.X, endpoint.Y, fromMovementStart: fromMovementStart)) return true;
             }
 
-            // Route graph (WEG-05): own/allied moat and slotless ladders in any order, cursor pool. A ladder
-            // stage needs the improved manual commands like the click's slotless building stage.
+            // Route graph (WEG-05): own/allied moat and slotless ladders in any order, cursor pool. Ladder stages are
+            // a base capability, independent of the improved manual commands (user decision 12.12.2026).
             if (!(TraversalEnabled && CanDigMoat(unit) || CanClimbSlotlessLadders(unit)) || buildingRouteGraphChecks <= 0) return false;
             buildingRouteGraphChecks--;
             int remaining = GroupCommandRules.MemberMoatRouteBudget;
             bool refreshed = false;
             return ClassifyMemberRoute(unit, unitId, unit->r_ControllableForPlayerId, endpoint.X, endpoint.Y, cursor: true,
-                    fullField: false, ref remaining, ref refreshed, null, out _, out SlotlessLadderApproach ladder) ==
-                ManualRegionAdmission.Reachable && (ladder == null || ManualCommandsEnabled);
+                    fullField: false, ref remaining, ref refreshed, null, out _, out _) ==
+                ManualRegionAdmission.Reachable;
         }
         private bool TryReadLiveLadder(in PathConnectionRecord record, bool forward, int player, int source, int next,
             bool useRecordEntrance, out int entryX, out int entryY, out int exitX, out int exitY, out int exitTile,

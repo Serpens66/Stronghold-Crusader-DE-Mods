@@ -341,17 +341,26 @@ namespace Pathfinding.UnitCommands
                 : ManualRegionAdmission.Excluded;
         }
 
+        // G15 ladder load of one traversal-only admission (reset per batch generation).
+        private RouteLadderLoad ladderLoad = new RouteLadderLoad();
+        private long ladderLoadGeneration = -1;
+
         private ManualRegionAdmission ClassifyManualMoatMember(ManualRegionAdmissionBatch batch, int id, ref int remaining, ref bool refreshed)
         {
+            if (ladderLoadGeneration != batch.Generation) { ladderLoad = new RouteLadderLoad(); ladderLoadGeneration = batch.Generation; }
             if (!APIShared.UnitAccess.TryGetById(id, out GameUnit* unit, out _) || unit == null ||
                 unit->r_ControllableForPlayerId != batch.Player || unit->r_TribeId != batch.Tribe)
                 return ManualRegionAdmission.Unknown;
             var plan = new PlanScope(id, batch.X, batch.Y) {
                 PlayerId = batch.Player, UnitGlobalId = unit->r_GlobalId, IdentityBound = true
             };
-            // Traversal-only admission (improved manual commands off): moat routes only; ladder chains are
-            // part of the member rule's route graph, which needs the manual commands (NamedGroupException).
-            ManualRegionAdmission result = Traversal.ClassifyManualMoatRoute(plan, unit, ref remaining, ref refreshed);
+            // Traversal-only admission (improved manual commands off): the same route graph as the member rule,
+            // because slotless ladders are a base capability (user decision 12.12.2026). A moat route to the
+            // target keeps its plan; a first stage ending at a ladder is dispatched like a rule member's.
+            ManualRegionAdmission result = ClassifyMemberRoute(unit, id, batch.Player, batch.X, batch.Y, cursor: false,
+                fullField: false, ref remaining, ref refreshed, ladderLoad, out PlanScope graphPlan, out SlotlessLadderApproach ladder);
+            if (result == ManualRegionAdmission.Reachable && ladder != null) { batch.SetSlotlessRoute(id, ladder); return result; }
+            if (graphPlan != null) plan = graphPlan;
             if (result == ManualRegionAdmission.Reachable)
             {
                 var routes = batch.MoatRoutes as Dictionary<int, PlanScope>;

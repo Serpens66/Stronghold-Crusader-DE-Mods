@@ -83,7 +83,7 @@ namespace Pathfinding.UnitCommands
             if (leaderRegion == targetRegion || assassinsOnly || originalRegionPairReachability == null ||
                 nativePathManager == IntPtr.Zero || !CanUseVanillaRegionRejection()) return true;
             if (QueryGroupRegionPreservingState(player, leaderRegion, targetRegion, 0) != 0) return true;
-            if (!settings.EnableMod || !settings.EnableLadderAttackPathfindingFix || getTribeMovementMode == null) return false;
+            if (!settings.EnableMod || getTribeMovementMode == null) return false;
             int mode = getTribeMovementMode(nativeTribeManager, tribeId);
             return mode > 0 && QueryGroupRegionPreservingState(player, leaderRegion, targetRegion, mode) != 0;
         }

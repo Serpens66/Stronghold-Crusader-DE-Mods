@@ -51,11 +51,11 @@ namespace Pathfinding.UnitCommands
 
         // Command-level preconditions. A failure names the exception that keeps native handling.
         private bool TryCreateMoveRuleQuery(int tribe, int player, int x, int y, ManualRegionAdmissionBatch batch,
-            out MoveRuleQuery query, out NamedGroupException exception)
+            out MoveRuleQuery query, out NamedGroupException exception, bool requireManualCommands = true)
         {
             query = default;
             exception = NamedGroupException.None;
-            if (!ManualCommandsEnabled) { exception = NamedGroupException.ManualCommandsDisabled; return false; }
+            if (requireManualCommands && !ManualCommandsEnabled) { exception = NamedGroupException.ManualCommandsDisabled; return false; }
             if ((uint)x >= MapWidth || (uint)y >= MapWidth || (x == 0 && y == 0) ||
                 movementTargetAvailability[y * MapWidth + x] == 0)
             { exception = NamedGroupException.InvalidTarget; return false; }
@@ -158,7 +158,9 @@ namespace Pathfinding.UnitCommands
         // so a true answer here means the click accepts the member as well.
         private bool WitnessSlotlessMoveMember(int id, GameUnit* unit, int player, int x, int y)
         {
-            if (!TryCreateMoveRuleQuery(-1, player, x, y, null, out MoveRuleQuery query, out _)) return false;
+            // The ladder cursor offers what the click executes: with the member rule, its route graph stage; without it,
+            // the per-unit ladder replan of the native group move (both use the same graph). Independent of the setting.
+            if (!TryCreateMoveRuleQuery(-1, player, x, y, null, out MoveRuleQuery query, out _, requireManualCommands: false)) return false;
             MoveMemberTraits traits = ReadMoveMemberTraits(unit, query, out _, out _);
             return GroupCommandRules.GateMove(traits) == MemberExclusion.None &&
                 (GroupCommandRules.PlanMove(traits, query.StructureTarget) & MoveRouteStages.GraphRoute) != 0 &&

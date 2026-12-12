@@ -537,3 +537,25 @@ tables. Type names follow the Script Extender enums `eChimps`/`eStructs`.
   rechecked; computed or aliased bases not excluded] Writers outside this
   list include `0x118E00` (`0x118F77`), `0x11B520` (`0x11BFE7`) and further
   `0x11E960` cases.
+
+### Exits without loop 2 and the deferred move (2026-12-12)
+
+Installed native SHA-256 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`.
+Source: `query.ps1 instructions 0x11E960` (paged export, 2443 instructions), static read-only.
+
+- `0x121B20` is the shared epilogue of `0x11E960` (`MOV EAX,1`; stack release; `RET`) with about 50
+  jump sources across all command cases. [confirmed]
+- Building cases leave after loop 1 without loop 2 at `0x11FF05`, `0x11FF0E`, `0x11FF17`, `0x11FF20`,
+  `0x11FF29` (tower types `0x4A..0x4E` while `0x8574B90` and `0x37ED4C4` are nonzero), `0x11FF32`
+  (R13D = 0), `0x11FFB2` (`[0x60C89A8] == 0` after `0xDA020`/`0x123090`) and `0x11FFC5` (member
+  count 0). Wall cases leave at `0x1206EA` (empty list after `0xDC3C0`/`0x123090`) and `0x1206FD`
+  (member count 0); `0x12055F` is a further wall-branch exit, not fully traced. [confirmed for the listed
+  jumps]
+- Loop 1 clears `+0x748` (`0x11FCC9` / `0x1203FF`) for every admitted member before the type switch,
+  also for members that get their order in loop 1 (ranged direct fire `0x11FD8A`, siege `0x11FE02`). On
+  the exits above the cleared value stays cleared, for a single unit as well. [confirmed]
+
+#### [mod integration] Pathfinding decision
+
+The user decided on 12.12.2026 to keep this Vanilla behaviour (`Pathfinding\Anforderungen.md`, attack rule
+paragraph): restoring would need adapters at every exit plus a per-member record of loop-1 orders.

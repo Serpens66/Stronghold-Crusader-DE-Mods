@@ -12,7 +12,6 @@
     {"id":"pathfinding-enable","do":"SetModSetting","args":["Pathfinding.PathfindingPlugin::processRoot.Settings","EnableMod","true"],"stopOnFail":true},
     {"id":"manual-commands","do":"SetModSetting","args":["Pathfinding.PathfindingPlugin::processRoot.Settings","EnableImprovedManualUnitCommands","true"],"stopOnFail":true},
     {"id":"moat-crossing","do":"SetModSetting","args":["Pathfinding.PathfindingPlugin::processRoot.Settings","EnableFriendlyMoatTraversal","true"],"stopOnFail":true},
-    {"id":"ladder-attack-fix","do":"SetModSetting","args":["Pathfinding.PathfindingPlugin::processRoot.Settings","EnableLadderAttackPathfindingFix","true"],"stopOnFail":true},
     {"id":"assassin-pathfinding","do":"SetModSetting","args":["Pathfinding.PathfindingPlugin::processRoot.Settings","EnableImprovedAssassinPathfinding","true"],"stopOnFail":true},
     {"id":"pathfinding-core","do":"SetModSetting","args":["Pathfinding.PathfindingPlugin::processRoot.Settings","EnablePathfindingCore","true"],"stopOnFail":true},
     {"id":"gate-pathfinding","do":"SetModSetting","args":["Pathfinding.PathfindingPlugin::processRoot.Settings","EnableEnemyGatePathfindingFix","true"],"stopOnFail":true},
@@ -36,13 +35,11 @@
     {"id":"m1-own-ladder","do":"PathfindingRegression.AttachLadder","timeoutMs":23000,"stopOnFail":true},
     {"id":"m1-second-ladder","do":"PathfindingGroupRules.SecondLadder","args":["4"],"timeoutMs":30000,"stopOnFail":true},
 
-    {"id":"c1-far-island","do":"PathfindingGroupPerf.FarMoatIsland","args":["min=52"],"timeoutMs":30000,"stopOnFail":true},
-    {"id":"c1-rebind-cold-single","do":"PathfindingGroupPerf.Rebind","args":["wet=1","dry=4","inject=auto","observe=3000"],"timeoutMs":120000},
-    {"id":"c1-rebind-control-group","do":"PathfindingGroupPerf.Rebind","args":["wet=12","dry=6","inject=0"],"timeoutMs":90000},
-    {"id":"c1-rebind-forced-group","do":"PathfindingGroupPerf.Rebind","args":["wet=12","dry=6","inject=auto","observe=3000"],"timeoutMs":120000},
-
     {"id":"c2-climber-slots-40","do":"PathfindingGroupPerf.ClimberSlots","args":["assassins=40","ordinary=8","min=40"],"timeoutMs":90000},
     {"id":"c2-climber-slots-64","do":"PathfindingGroupPerf.ClimberSlots","args":["assassins=64","ordinary=8","min=60"],"timeoutMs":90000},
+
+    {"id":"c4-ladder-traffic-40","do":"PathfindingGroupPerf.LadderTraffic","args":["climbers=40","group=12"],"timeoutMs":360000},
+    {"id":"c4-ladder-traffic-64","do":"PathfindingGroupPerf.LadderTraffic","args":["climbers=64","group=12"],"timeoutMs":420000},
 
     {"id":"c3-digger-ring","do":"PathfindingGroupPerf.DiggerRing","args":["radius=9"],"timeoutMs":60000,"stopOnFail":true},
     {"id":"c3-digger-cursor-200","do":"PathfindingGroupPerf.DiggerCursor","args":["count=200","frames=1200","after=60"],"timeoutMs":180000},
