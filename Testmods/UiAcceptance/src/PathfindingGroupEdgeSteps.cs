@@ -712,7 +712,12 @@ namespace UiAcceptance
                     }))
                     {
                         Interlocked.Exchange(ref clicked, 1);
-                        foreach (Wait wait in RegressionClick(target.Tile, target.Hover, actual => cursor = actual)) yield return wait;
+                        // Run 027: a type that cannot climb is offered the attack on the own crest wall (BEF-07: nobody
+                        // can move there). Clicking it damaged the shared crest and broke every later case; the
+                        // offered attack instead of a move is the refusal under test, so it is only hovered.
+                        bool attackOffered = false;
+                        foreach (Wait wait in RegressionClick(target.Tile, target.Hover, actual => cursor = actual,
+                            hoverOnly: feedback => attackOffered = !expected && IsAttackFeedback(feedback))) yield return wait;
                         int clickTick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
                         yield return new Until($"{type} reached the crest or the observation window closed", () =>
                         {
@@ -727,7 +732,7 @@ namespace UiAcceptance
                         string problem = null;
                         if (expected && !(moveCursor && actor.Accepted != 0 && arrived && actor.Climbed != 0))
                             problem = $"{type} must move over the ladder onto the crest: {outcome}";
-                        else if (!expected && !(blockedCursor && actor.Accepted == 0 && actor.OnTarget == 0 &&
+                        else if (!expected && !((blockedCursor || attackOffered) && actor.Accepted == 0 && actor.OnTarget == 0 &&
                             after.Target == actor.Before.Target && after.AIOrder == actor.Before.AIOrder))
                             problem = $"{type} must be refused with an unchanged order: {outcome} before={actor.Before} after={after}";
                         if (problem != null) problems.Add(problem);

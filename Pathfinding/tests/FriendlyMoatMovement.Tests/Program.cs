@@ -47,7 +47,7 @@ names.Add("moveAdmissionParents");
 names.Add("queueDefersMove");
 // Frame of the 11B520 invocation in progress (Begin/EndManualGroupAdmission; SlotlessLadderGroupMove.cs).
 var groupMove=CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfinding/src/UnitCommands/Ladders/SlotlessLadderGroupMove.cs")), options);
-var groupMoveNames=new HashSet<string>{"EnterTribeMoveFrame","LeaveTribeMoveFrame","ResetTribeMoveFrames","tribeMoveFrames","currentTribeMove"};
+var groupMoveNames=new HashSet<string>{"EnterTribeMoveFrame","LeaveTribeMoveFrame","ResetTribeMoveFrames","tribeMoveFrames","currentTribeMove","ladderAdmittedMove"};
 var unitMovement=CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfinding/src/UnitCommands/Movement/UnitMovementContext.cs")), options);
 names.Add("ObserveFinalRegionPairReachability");
 names.Add("TransformScopedRegionPairReachability");

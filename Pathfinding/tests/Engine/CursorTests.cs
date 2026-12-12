@@ -856,6 +856,17 @@ namespace EngineHarness
                 *(short*)(member + 0x6E4) = 2; *(short*)(member + 0x8F8) = 0; *(int*)(member + 0x72C) = 9; stamps[9] = 0;
                 Check(Reference(7) == 0 && TribeFloodMembership.Check(tribe, unitRecords, stamps, 7) == 0 && TribeFloodMembership.Check(tribe, unitRecords, stamps, 0) == 1,
                     "one-pass flood member check ignores the member's stamp");
+                // Slotless-ladder variant: the same unstamped member counts as reached only outside the target component.
+                ushort* regions = (ushort*)NativeMemory.AllocZeroed(tiles * 2);
+                try
+                {
+                    regions[9] = 3;
+                    Check(TribeFloodMembership.Check(tribe, unitRecords, stamps, 7, regions, tiles, 5) == 1 &&
+                        TribeFloodMembership.Check(tribe, unitRecords, stamps, 7, regions, tiles, 3) == 0 &&
+                        TribeFloodMembership.Check(tribe, unitRecords, stamps, 7, regions, 9, 5) == 0,
+                        "slotless-ladder flood member check must admit only members outside the target component");
+                }
+                finally { NativeMemory.Free(regions); }
             }
             finally
             {

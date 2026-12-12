@@ -23,9 +23,9 @@ namespace ExtendedData
             internal bool MissionOwned => Ownership.MissionOwned;
             internal FileHeader Header;
             internal bool LegacyNamedLords;
-            internal bool KeepPresentation;
+            internal bool KeepPresentation, SkipSnapshotAgreement;
         }
-        private PreparedLordSave saveCandidate, preparedLordSave, provisionalLordSave;
+        private PreparedLordSave saveCandidate, preparedLordSave, provisionalLordSave, localPresentationSave;
 
         internal bool HasPreparedLordSave => saveCandidate != null || preparedLordSave != null;
 
@@ -47,12 +47,13 @@ namespace ExtendedData
                 KeepPresentation = keepPresentation };
         }
 
-        private bool PrepareEmptyLordSave(FRONT_Multiplayer lobby, FileHeader header, string originalHash)
+        private bool PrepareEmptyLordSave(FRONT_Multiplayer lobby, FileHeader header, string originalHash,
+            LordDataSnapshot author = null, LordPackageManifest authorManifest = null, bool keepPresentation = false)
         {
             if (!IsHostLobby(lobby)) throw new InvalidDataException("Only the authenticated host can prepare saved Lord data.");
             var snapshot = LordDataSnapshot.Create(CurrentSessionId(lobby), fixes.Installed, Array.Empty<LordDataSlot>());
             var manifest = LordPackageManifest.Create(CurrentSessionId(lobby), false, Array.Empty<LordPackageSlot>());
-            BeginSaveCandidate(header, null, null, manifest, snapshot, originalHash);
+            BeginSaveCandidate(header, author, authorManifest, manifest, snapshot, originalHash, keepPresentation);
             PublishPackageManifest(manifest, "multiplayer-save");
             Publish(snapshot, "multiplayer-save");
             return true;
@@ -168,7 +169,11 @@ namespace ExtendedData
             var current = MultiplayerSavePreparation.Current;
             if (preparedLordSave != null && current?.OperationId == preparedLordSave.Operation &&
                 current.Phase == MultiplayerSavePreparationPhase.NativeLoading)
-            { preparedLordSave.Ownership.Initializing(session); activeFromSave = true; }
+            {
+                preparedLordSave.Ownership.Initializing(session);
+                activeFromSave = true;
+                if (preparedLordSave.SkipSnapshotAgreement) localPresentationSave = preparedLordSave;
+            }
         }
 
         private void CommitSavePreparationToMission(long session)
@@ -234,9 +239,14 @@ namespace ExtendedData
             if (!LordSaveFileRead.MatchesSource(scope.Path, scope.Hash,
                 System.IO.Path.GetFullPath(preparation.LocalPath), preparation.LocalHash))
                 return LobbyLaunchGuardResult.Rejected("The selected Lord save provenance changed.");
+            // The authenticated host manifest confirms that both archives need no Lord gameplay
+            // overlay. The local archive owns its optional presentation and needs no peer receipt.
+            bool hasHostManifest = packageManifest != null && packageManifest.SessionId == preparation.LobbyId.ToString();
+            scope.SkipSnapshotAgreement = hasHostManifest && LordSaveAuthorProof.AcceptsEmptyGameplayManifest(
+                scope.Author, scope.AuthorManifest, packageManifest);
+            if (scope.SkipSnapshotAgreement) return LobbyLaunchGuardResult.Ready;
             if (!string.IsNullOrEmpty(scope.Failure)) return LobbyLaunchGuardResult.Rejected(scope.Failure);
-            if (packageManifest == null || packageManifest.SessionId != preparation.LobbyId.ToString())
-                return LobbyLaunchGuardResult.Waiting("Waiting for the saved Lord package publication.");
+            if (!hasHostManifest) return LobbyLaunchGuardResult.Waiting("Waiting for the saved Lord package publication.");
             try
             {
                 if (!ValidatePreparedAuthor(scope, packageManifest, active))
@@ -295,7 +305,7 @@ namespace ExtendedData
         private bool ValidatePreparedAuthor(PreparedLordSave scope, LordPackageManifest manifest, LordDataSnapshot received)
         {
             if (LordSaveAuthorProof.AcceptsEmptyPublication(scope.Author, scope.AuthorManifest, manifest, received,
-                fixes.Installed, scope.KeepPresentation))
+                fixes.Installed))
                 return true;
             if (scope.AuthorManifest != null)
             {
@@ -324,7 +334,7 @@ namespace ExtendedData
                 ValidateSavedLords(scope.Header, received, manifest);
                 return manifest.MatchesSnapshot(received, fixes.Normalize);
             }
-            if (!LordSaveAuthorProof.Matches(scope.Author, received, fixes.Normalize)) return false;
+            if (!LordSaveAuthorProof.MatchesGameplay(scope.Author, received, fixes.Normalize)) return false;
             return manifest.MatchesSnapshot(received, fixes.Normalize);
         }
 
@@ -332,7 +342,7 @@ namespace ExtendedData
         {
             // A no-sync author may legitimately receive the host's empty publication, so its
             // digests are adopted from the first validated publication instead.
-            if (LordSaveAuthorProof.NeedsNoSync(scope.Author, scope.AuthorManifest, scope.KeepPresentation)) return;
+            if (LordSaveAuthorProof.NeedsNoSync(scope.Author, scope.AuthorManifest)) return;
             if (scope.ManifestDigest != null || scope.AuthorManifest == null || scope.Author == null ||
                 scope.Author.Slots.Any(slot => slot.FixesSources == null && scope.Author.FixesInstalled || !slot.LordType.HasValue)) return;
             var slots = scope.Author.Slots.Select(slot => new LordDataSlot {
@@ -340,9 +350,9 @@ namespace ExtendedData
                 ConfigName = slot.ConfigName, ConfigChecksum = slot.ConfigChecksum, ModLordJson = slot.ModLordJson,
                 Presentation = slot.Presentation, FixesJson = fixes.Normalize(slot.FixesJson), FixesSources = fixes.NormalizeSources(slot.FixesSources),
             }).ToArray();
-            var expected = LordDataSnapshot.Create(session, scope.Author.FixesInstalled, slots);
             scope.ManifestDigest = UpdateSavedManifest(scope.AuthorManifest, session, slots).Digest;
-            scope.SnapshotDigest = scope.AuthorManifest.UseLocalValues ? null : expected.Digest;
+            // The verified host publication supplies the wire digest. The local archive can have
+            // different presentation while the authenticated gameplay values match.
             scope.ExactDigests = true;
         }
     }

@@ -18,28 +18,31 @@ internal static class LordSaveAuthorProofTests
         Ownership();
         var author = Record(Slot());
         string wire = author.WireJson, digest = author.Digest;
-        Require(LordSaveAuthorProof.Matches(author, Record(Slot(), "new-lobby"), value => value),
+        Require(LordSaveAuthorProof.MatchesGameplay(author, Record(Slot(), "new-lobby"), value => value),
             "Session rebasing changed immutable author values.");
         foreach (Action<LordDataSlot> change in new Action<LordDataSlot>[] {
             slot => slot.LordType = -1, slot => slot.LordName = "Other", slot => slot.ConfigName = "other",
             slot => slot.ConfigChecksum = "43", slot => slot.FixesJson = "{\"Value\":10}",
             slot => slot.FixesSources = new[] { new FixesPreferenceSource { LordType = 0, Json = "{\"Value\":8}" } },
-            slot => slot.Presentation = new LordPresentationData { DisplayName = "Different" },
         })
         {
             var changed = Slot(); change(changed);
-            Require(!LordSaveAuthorProof.Matches(author, Record(changed), value => value),
+            Require(!LordSaveAuthorProof.MatchesGameplay(author, Record(changed), value => value),
                 "A changed authored value was admitted as a migration.");
         }
+        var differentPresentation = Slot();
+        differentPresentation.Presentation = new LordPresentationData { DisplayName = "Different" };
+        Require(LordSaveAuthorProof.MatchesGameplay(author, Record(differentPresentation), value => value),
+            "A different display name blocked identical authored gameplay values.");
         var legacySlot = Slot(); legacySlot.FixesSources = null;
         var legacy = Record(legacySlot);
         string legacyWire = legacy.WireJson, legacyDigest = legacy.Digest;
-        Require(LordSaveAuthorProof.Matches(legacy, Record(Slot(), "new-lobby"), value => value),
+        Require(LordSaveAuthorProof.MatchesGameplay(legacy, Record(Slot(), "new-lobby"), value => value),
             "Host-authorized completion of legacy missing sources was rejected.");
-        Require(!LordSaveAuthorProof.Matches(legacy, Record(legacySlot, "new-lobby"), value => value),
+        Require(!LordSaveAuthorProof.MatchesGameplay(legacy, Record(legacySlot, "new-lobby"), value => value),
             "Legacy missing sources were treated as a complete current publication.");
         var changedLegacy = Slot(); changedLegacy.FixesJson = "{\"Value\":123}";
-        Require(!LordSaveAuthorProof.Matches(legacy, Record(changedLegacy), value => value),
+        Require(!LordSaveAuthorProof.MatchesGameplay(legacy, Record(changedLegacy), value => value),
             "Source completion changed previously authored own preferences.");
         Require(author.WireJson == wire && author.Digest == digest && legacy.WireJson == legacyWire &&
             legacy.Digest == legacyDigest && legacy.Slots[0].FixesSources == null,
@@ -101,13 +104,10 @@ internal static class LordSaveAuthorProofTests
             var presentationManifest = Manifest(PlainPackage());
             Require(LordSaveAuthorProof.HasSavedPresentation(presentationAuthor),
                 "Saved presentation was classified as a fallback name.");
-            Require(!LordSaveAuthorProof.NeedsNoSync(presentationAuthor, presentationManifest, keepPresentation: true) &&
-                !LordSaveAuthorProof.AcceptsEmptyPublication(presentationAuthor, presentationManifest,
-                    emptyManifest, emptySnapshot, false, keepPresentation: true),
-                "The empty publication discarded presentation-only Lord data from a readable Coop save.");
-            Require(LordSaveAuthorProof.AcceptsEmptyPublication(presentationAuthor, presentationManifest,
-                emptyManifest, emptySnapshot, false, keepPresentation: false),
-                "An older save without restart identities lost its legacy empty-publication path.");
+            Require(LordSaveAuthorProof.AcceptsEmptyGameplayManifest(presentationAuthor, presentationManifest, emptyManifest),
+                "Local presentation unnecessarily requires a matching host snapshot.");
+            Require(presentationAuthor.Slots[0].Presentation == presentation,
+                "Recognizing local presentation erased the presentation available for this peer.");
         }
         var fallbackOnly = PlainSlot();
         fallbackOnly.Presentation = new LordPresentationData { DisplayName = "Wolf" };

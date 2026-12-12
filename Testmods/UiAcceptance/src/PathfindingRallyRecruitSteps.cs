@@ -217,11 +217,14 @@ namespace UiAcceptance
 
         // Series 26 (12.12.2026): with a CreatePrefab barracks the corridor flag click changed no flag slot.
         // Placement 0x90CD0 (0x92942..0x929D5) needs the barracks ID at record +0x15C and measures reachability
-        // from the first default rally place of the archer category at record +0x2558 (written by 0xC0880, which
-        // fills the 72 places only when the barracks has its three parade grounds, STRUCT 56..58; count at
-        // +0xC18). An unset place (0,0) makes every flag "unreachable". The test therefore builds the barracks the
-        // way a player does (build mode + map click) and requires those native places before any flag click.
-        private const int RallyDefaultPlaceOffset = 0x2558, RallyDefaultPlaceCountOffset = 0xC18;
+        // from the first default rally place at 0x379B328/0x379B32A + p*0x583C = record +0x558/+0x55A, for every
+        // European flag mapper 332..338. 0xC0880 clears 0x6C0 bytes there and, only when the barracks has its three
+        // parade grounds (STRUCT 56..58), writes 6 category blocks of 72 XY short pairs (0x120 bytes each) and the
+        // count 0x48 at 0x379B9E8 = record +0xC18. An unset place (0,0) makes every flag "unreachable". The test
+        // builds the barracks through the player's build-mode boundary and requires those places before any flag.
+        // Series 28: +0x2558 (typo for +0x558) read (0,0) although the same 0xC0880 branch had written count 72.
+        private const int RallyDefaultPlaceOffset = 0x558, RallyDefaultPlaceCountOffset = 0xC18;
+        private const int RallyBarracksOrderTicks = 30;
 
         private static IEnumerable<Wait> RallyBuildBarracks(RallyFixture fixture)
         {
@@ -239,6 +242,9 @@ namespace UiAcceptance
                             sites.Add(c);
                     }
                 Runner.Require(sites.Count > 0, $"no clear 11x11 barracks site 12..28 tiles from the Keep {keep}");
+                Runner.Require(owner == EditorDirector.instance.ActivePlayerID,
+                    $"the barracks order needs the local player's own view (owner={owner} active={EditorDirector.instance.ActivePlayerID})");
+                const int mapper = (int)Enums.eMappers.MAPPER_BARRACKS_STONE;
                 EditorDirector.instance.placeBuildingInteraction(Enums.eMappers.MAPPER_BARRACKS_STONE);
                 yield return new Until("the barracks build mode is active", () => MainControls.instance.CurrentAction == 5);
                 bool built = false;
@@ -247,13 +253,42 @@ namespace UiAcceptance
                     foreach (var site in sites.Take(10))
                     {
                         GamePlayerManagerAPI.Instance.SetScreenCenterToTilePosition(new System.Numerics.Vector2(site.X, site.Y));
-                        foreach (Wait wait in InputSteps.ClickTile(site.X, site.Y)) yield return wait;
+                        // Series 27/28: InputSteps.ClickTile cannot steer a build click. EditorDirector.preDLLCallActions
+                        // places at getMapTile(mouseTileX, mouseTileY) inside its body (EditorDirector.cs 947-953,
+                        // 1101-1104); Update copies those from MainControls.mouseTileMapVector, which MainControls
+                        // recomputes from the real OS cursor every frame. ClickTile only rewrites mouseOverX/Y in the
+                        // postfix (read by DLL_RunTick, not by the placement), so the order landed at the user's cursor
+                        // tile or nowhere (027: 10/10 none; 028: m2/m4 none, m1/m3 one barracks at an unlogged tile).
+                        // The same managed boundary Vanilla's click calls, with the site instead of the OS cursor:
+                        // DLL_MapAction 0x85BD0 -> 0x8AAF0 -> 0x90CD0 (active native mapper, validator 0x77E60,
+                        // 0xCC420, Chore 28) -> 0x12090 -> 0x6D580.
+                        lock (HuntSteps.Engine())
+                        {
+                            Runner.Require(MainControls.instance.CurrentAction == 5 && MainControls.instance.CurrentSubAction == mapper,
+                                $"the barracks build mode was left (action={MainControls.instance.CurrentAction}/{MainControls.instance.CurrentSubAction})");
+                            EngineInterface.PlaceMapperItem(mapper, site.X, site.Y, 0, owner, true, false, 1);
+                        }
                         int clicked = Volatile.Read(ref UiAcceptancePlugin.Ticks);
-                        yield return new Until("a few ticks after the barracks click", () => Volatile.Read(ref UiAcceptancePlugin.Ticks) >= clicked + 5);
-                        lock (HuntSteps.Engine()) built = HuntSteps.TryFindBuilding(owner, eStructs.STRUCT_BARRACKS_STONE, out _, out _);
-                        AcceptLog.Info($"PATHFINDING_RALLY_BARRACKS_CLICK site={site} built={built} " +
-                            $"stone={GamePlayerManagerAPI.Instance.GetGoodAmount(owner, eGoods.STORED_STONE_BLOCKS)}");
-                        if (built) break;
+                        // Chore 28 runs on a later tick; a short wait would misread a delayed order as a rejection.
+                        yield return new Until("the barracks order ran or was rejected", () =>
+                        {
+                            lock (HuntSteps.Engine()) built = HuntSteps.TryFindBuilding(owner, eStructs.STRUCT_BARRACKS_STONE, out _, out _);
+                            return built || Volatile.Read(ref UiAcceptancePlugin.Ticks) >= clicked + RallyBarracksOrderTicks;
+                        });
+                        string identity;
+                        lock (HuntSteps.Engine()) identity = RallyBarracksIdentity(owner);
+                        AcceptLog.Info($"PATHFINDING_RALLY_BARRACKS_CLICK site={site} built={built} ticks={Volatile.Read(ref UiAcceptancePlugin.Ticks) - clicked} " +
+                            $"stone={GamePlayerManagerAPI.Instance.GetGoodAmount(owner, eGoods.STORED_STONE_BLOCKS)} " +
+                            $"wood={GamePlayerManagerAPI.Instance.GetGoodAmount(owner, eGoods.STORED_WOOD_PLANKS)} {identity}");
+                        if (built)
+                        {
+                            // The barracks must be the one this order built: anchored inside the checked 11x11 site.
+                            int anchorX, anchorY;
+                            lock (HuntSteps.Engine()) HuntSteps.TryFindBuilding(owner, eStructs.STRUCT_BARRACKS_STONE, out anchorX, out anchorY);
+                            Runner.Require(Math.Abs(anchorX - site.X) <= 5 && Math.Abs(anchorY - site.Y) <= 5,
+                                $"the new barracks anchor ({anchorX},{anchorY}) lies outside the ordered site {site}: {identity}");
+                            break;
+                        }
                         if (MainControls.instance.CurrentAction != 5)
                         {
                             EditorDirector.instance.placeBuildingInteraction(Enums.eMappers.MAPPER_BARRACKS_STONE);
@@ -309,16 +344,33 @@ namespace UiAcceptance
             int count = *(int*)(record + RallyDefaultPlaceCountOffset);
             int barracks = (int)resources->r_EuroMercPostId;
             int parade = 0;
+            var paradeTiles = new List<string>();
             var buildings = GameBuildingManagerAPI.Instance.GetBuildingsArray();
             for (int index = 0; index < buildings.Length; index++)
             {
                 GameBuilding* b = buildings.GetValuePointer(index);
                 if (b->r_AliveState != AliveState.None && b->r_PlayerIdOwner == player &&
                     (b->r_BuildingType == eStructs.STRUCT_PARADEGROUND_MISS || b->r_BuildingType == eStructs.STRUCT_PARADEGROUND_LGT ||
-                     b->r_BuildingType == eStructs.STRUCT_PARADEGROUND_HVY)) parade++;
+                     b->r_BuildingType == eStructs.STRUCT_PARADEGROUND_HVY))
+                {
+                    parade++;
+                    paradeTiles.Add($"{b->r_BuildingType}@({b->r_TilePositionXBegin},{b->r_TilePositionYBegin})");
+                }
             }
             ready = barracks > 0 && count > 0 && (place[0] != 0 || place[1] != 0);
-            return $"barracks={barracks} paradeGrounds={parade} defaultPlaces={count} firstArcherPlace=({place[0]},{place[1]})";
+            // place[0..1] is the reachability source of 0x90CD0; the next entries show the table is not a stray hit.
+            return $"barracks={barracks} paradeGrounds={parade} defaultPlaces={count} firstPlace=({place[0]},{place[1]}) " +
+                $"nextPlaces=({place[2]},{place[3]}),({place[4]},{place[5]}) parade=[{string.Join(",", paradeTiles)}] {RallyBarracksIdentity(player)}";
+        }
+
+        // The barracks registered in the player record (+0x15C) with its live identity and anchor.
+        private static unsafe string RallyBarracksIdentity(int player)
+        {
+            int id = RallyBarracksId(player);
+            if (id <= 0) return "barracksRecord=0";
+            if (!BuildingAccess.TryGetById(id, out GameBuilding* b, out _) || b == null) return $"barracksRecord={id} live=unresolved";
+            return $"barracksRecord={id} global={b->r_GlobalId} type={b->r_BuildingType} owner={b->r_PlayerIdOwner} " +
+                $"life={b->r_AliveState} anchor=({b->r_TilePositionXBegin},{b->r_TilePositionYBegin})";
         }
 
         // Live own armoury registered in the player record (r_FirstArmouryId) plus the current bow stock.
@@ -587,8 +639,17 @@ namespace UiAcceptance
                     InputSteps.BuildingHoverCalls >= 3 && Volatile.Read(ref UiAcceptancePlugin.Ticks) >= hoverTick + 3);
                 previewStatus = InputSteps.BuildingHoverStatus;
                 previewCalls = InputSteps.BuildingHoverCalls;
-                lock (HuntSteps.Engine()) InputSteps.ClearHoverTile();
-                foreach (Wait wait in InputSteps.ClickTile(target.X, target.Y)) yield return wait;
+                lock (HuntSteps.Engine())
+                {
+                    InputSteps.ClearHoverTile();
+                    // Like the barracks order: a build-mode click is placed by preDLLCallActions at the OS cursor tile,
+                    // which ClickTile cannot steer. Vanilla's click boundary with the target tile instead (0x90CD0
+                    // flag branch, Chore 102 -> 0x19AF0).
+                    Runner.Require(MainControls.instance.CurrentAction == 5 && owner == EditorDirector.instance.ActivePlayerID,
+                        $"the flag placement mode was left before the click (action={MainControls.instance.CurrentAction}/" +
+                        $"{MainControls.instance.CurrentSubAction} owner={owner} active={EditorDirector.instance.ActivePlayerID})");
+                    EngineInterface.PlaceMapperItem(mapper, target.X, target.Y, 0, owner, true, false, 1);
+                }
                 int clickTick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
                 if (accept)
                     yield return new Until("the native rally flag moved to the clicked tile", () =>

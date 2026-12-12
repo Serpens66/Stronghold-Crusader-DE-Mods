@@ -52,7 +52,7 @@
     {"id":"restore-controls","do":"Relay.Controls","args":["restore"],"stopOnFail":true},
 
     {"id":"ang03-archer-hovel-near-own","do":"PathfindingAttackMatrix.RangedOverMoat","args":["ARCHER","hovel","near","own","expect=attack"],"timeoutMs":120000},
-    {"id":"ang03-archer-hovel-far-own","do":"PathfindingAttackMatrix.RangedOverMoat","args":["ARCHER","hovel","far","own","expect=attack"],"timeoutMs":120000},
+    {"id":"ang03-archer-hovel-far-own","do":"PathfindingAttackMatrix.RangedOverMoat","args":["ARCHER","hovel","far","own","expect=blocked"],"timeoutMs":120000},
     {"id":"ang03-xbow-hovel-near-own","do":"PathfindingAttackMatrix.RangedOverMoat","args":["XBOWMAN","hovel","near","own","expect=attack"],"timeoutMs":120000},
     {"id":"ang03-xbow-hovel-far-own","do":"PathfindingAttackMatrix.RangedOverMoat","args":["XBOWMAN","hovel","far","own","expect=blocked"],"timeoutMs":120000},
     {"id":"ang03-xbow-tower-near-own","do":"PathfindingAttackMatrix.RangedOverMoat","args":["XBOWMAN","tower","near","own"],"timeoutMs":120000},

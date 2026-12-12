@@ -150,6 +150,20 @@ namespace ExtendedData
                 DiagSaveInitialization(notification);
                 if (!activation.LordDataIntegration && !activeFromSave) return;
                 ExtendedDataModDataApi.SetSelectedLordIntegrationEnabled(true);
+                if (notification.Context.IsSave && localPresentationSave?.Ownership.InitializingSession == notification.Context.SessionId)
+                {
+                    if (notification.Phase == MissionInitializationPhase.BeforeLoad)
+                    {
+                        // Retire the lobby overlay even if the empty network snapshot has not
+                        // arrived. The local archive supplies presentation only.
+                        fixes.Restore();
+                        active = LordDataSnapshot.Create(packageManifest.SessionId, fixes.Installed, Array.Empty<LordDataSlot>());
+                        localLordPaths.Clear();
+                        ExtendedDataModDataApi.SetNetworkSnapshot(active, true);
+                        RefreshPresentation(localPresentationSave.KeepPresentation ? localPresentationSave.Author : null);
+                    }
+                    return;
+                }
                 if (notification.Context.IsSave && activeFromSave && packageManifest?.UseLocalValues == true)
                 {
                     fixes.Restore();
@@ -248,6 +262,7 @@ namespace ExtendedData
                 sessionStarted = false;
                 RefreshPresentation(null);
                 activeFromSave = false;
+                localPresentationSave = null;
                 ExtendedDataModDataApi.SetSelectedLordIntegrationEnabled(activation.LordDataIntegration);
                 bool hadLordSession = active != null || lobbyId.HasValue;
                 fixes.Restore();
@@ -774,13 +789,13 @@ namespace ExtendedData
 
         private void OnPackageManifestChanged(string wire)
         {
-            if (!activation.LordDataIntegration || string.IsNullOrEmpty(wire)) return;
+            if (!activation.LordDataIntegration || localPresentationSave != null || string.IsNullOrEmpty(wire)) return;
 
             if (GameNetworkAPI.IsLocalHost())
                 return;
             UnityMainThreadDispatch.TryRunInlineOrEnqueue(() =>
             {
-                if (!activation.LordDataIntegration) return;
+                if (!activation.LordDataIntegration || localPresentationSave != null) return;
                 if (!string.Equals(settings.LordPackageManifest, wire, StringComparison.Ordinal))
                     return;
                 try
@@ -976,8 +991,8 @@ namespace ExtendedData
                 if (savedManifest == null)
                     savedManifest = CaptureSavedPackageManifest(saved);
                 bool keepPresentation = !reconstructed && CanKeepSavedPresentation(header.filePath, saved);
-                if (LordSaveAuthorProof.NeedsNoSync(saved, savedManifest, keepPresentation))
-                    return PrepareEmptyLordSave(lobby, header, originalHash);
+                if (LordSaveAuthorProof.NeedsNoSync(saved, savedManifest))
+                    return PrepareEmptyLordSave(lobby, header, originalHash, saved, savedManifest, keepPresentation);
                 if (!IsHostLobby(lobby))
                 {
                     LogHostGateSkip(lobby, "multiplayer-save");
@@ -1488,7 +1503,7 @@ namespace ExtendedData
 
         private void OnSnapshotChanged(string wireJson)
         {
-            if (!activation.LordDataIntegration || string.IsNullOrEmpty(wireJson)) return;
+            if (!activation.LordDataIntegration || localPresentationSave != null || string.IsNullOrEmpty(wireJson)) return;
 
             if (packageManifest?.UseLocalValues == true)
                 return;
@@ -1500,7 +1515,7 @@ namespace ExtendedData
             DiagClientReceived(wireJson);
             UnityMainThreadDispatch.TryRunInlineOrEnqueue(() =>
             {
-                if (!activation.LordDataIntegration) return;
+                if (!activation.LordDataIntegration || localPresentationSave != null) return;
                 if (packageManifest?.UseLocalValues == true ||
                     !string.Equals(settings.LordDataSnapshot, wireJson, StringComparison.Ordinal))
                     return;
@@ -1558,8 +1573,10 @@ namespace ExtendedData
 
         private byte[] SaveSnapshot(SaveContext context)
         {
-            LordDataSnapshot snapshot = trailApplied ? pendingTrail : active;
-            LordPackageManifest manifest = trailApplied ? trailSaveManifest : packageManifest;
+            LordDataSnapshot snapshot = localPresentationSave != null ? localPresentationSave.Author :
+                trailApplied ? pendingTrail : active;
+            LordPackageManifest manifest = localPresentationSave != null ? localPresentationSave.AuthorManifest :
+                trailApplied ? trailSaveManifest : packageManifest;
             if (!context.IsSaveFile || (snapshot == null && manifest == null))
                 return null;
             string json = LordDataSaveRecord.Write(snapshot, manifest);
@@ -1623,7 +1640,7 @@ namespace ExtendedData
 
         private void LoadSnapshot(byte[] bytes, LoadContext context)
         {
-            if (!context.IsSaveFile || bytes == null)
+            if (!context.IsSaveFile || bytes == null || localPresentationSave != null)
                 return;
             try
             {
@@ -1675,6 +1692,8 @@ namespace ExtendedData
             if (snapshot?.LobbyId == lobbyId)
                 return;
             lobbyId = snapshot?.LobbyId;
+            // A loaded game leaves the Steam lobby while retaining its own Lord presentation.
+            if (lobbyId == null && localPresentationSave != null) return;
             RefreshPresentation(null);
             fixes.Restore();
             active = null;

@@ -25,7 +25,7 @@ namespace BugfixesAndQoL.MapPings
         internal void Initialize(ModApiClient client)
         {
             channel = client.Network.RegisterStableMessage("map-ping", 1, Receive,
-                new MessageChannelOptions<PingPacket> { MaximumBodyBytes = 64 });
+                new MessageChannelOptions<PingPacket> { RequiresPeerAgreement = false, MaximumBodyBytes = 64 });
             chatRecipients = HarmonyLib.AccessTools.DeclaredField(typeof(HUD_MPChatPanel), "multiplayerChatSelectedPlayers");
             if (chatRecipients?.FieldType != typeof(bool[]))
             {

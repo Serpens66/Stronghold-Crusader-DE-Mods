@@ -22,7 +22,7 @@ namespace Pathfinding.UnitCommands
     // (return 0x11B75A) when the route graph lets the leader reach the target over a ladder edge, the same decision
     // the leader's own 196280 later takes in TryApplyRouteGraphReplan. The answer is the target PCL with
     // path manager +0xC0 = 0 (E2610 phase-1 form): 0xDF720 then returns its sentinel 200 at 0xDF75D without writes,
-    // and 11B520 continues on its stock path. Each member's ladder stage is chosen per member by the route-graph
+    // and 11B520 continues on its stock path up to its admission flood check (TryAdmitLadderFloodMembers). Each member's ladder stage is chosen per member by the route-graph
     // replan in 196280 (Vanilla's per-unit portal query); a member without a route fails natively, as in Vanilla.
     // Orders the member rule owns (GRP-01) keep its decision. Simulation state only (MP deterministic).
     internal sealed unsafe partial class UnitCommandPathRuntime
@@ -33,6 +33,8 @@ namespace Pathfinding.UnitCommands
         // The 11B520 invocation in progress on this thread (Begin/EndManualGroupAdmission, balanced per event pair).
         [System.ThreadStatic] private static System.Collections.Generic.Stack<TribeIssueOrderMoveHereEventArgs> tribeMoveFrames;
         [System.ThreadStatic] private static TribeIssueOrderMoveHereEventArgs currentTribeMove;
+        // The 11B520 invocation whose leader query this file answered with a ladder (TryAdmitLadderFloodMembers).
+        [System.ThreadStatic] private static TribeIssueOrderMoveHereEventArgs ladderAdmittedMove;
 
         private static void EnterTribeMoveFrame(TribeIssueOrderMoveHereEventArgs args)
         {
@@ -40,13 +42,17 @@ namespace Pathfinding.UnitCommands
             currentTribeMove = args;
         }
 
-        private static void LeaveTribeMoveFrame() =>
+        private static void LeaveTribeMoveFrame()
+        {
+            if (ReferenceEquals(currentTribeMove, ladderAdmittedMove)) ladderAdmittedMove = null;
             currentTribeMove = tribeMoveFrames?.Count > 0 ? tribeMoveFrames.Pop() : null;
+        }
 
         private static void ResetTribeMoveFrames()
         {
             tribeMoveFrames?.Clear();
             currentTribeMove = null;
+            ladderAdmittedMove = null;
         }
 
         // Call on the Unity thread during LibraryLoaded; the ladder owner enables it with the runtime.
@@ -109,8 +115,34 @@ namespace Pathfinding.UnitCommands
             reason = "route-" + result + (route == null ? "-noladder" : "");
             if (result != ManualRegionAdmission.Reachable || route == null) return null;
             *(int*)((byte*)query.Manager + PathManagerPortalPhaseOffset) = 0;
+            ladderAdmittedMove = args;
             reason = "ladder";
             return query.SecondComponent;
+        }
+
+        // 0x124740 in the same 11B520 call (FBCB9319, MANUAL_GROUP_ADMISSION.md "Admission flood"): 11B520 floods
+        // from the target with 0xDA590 and repeats it with a growing budget while an active member stands on an
+        // unstamped tile; at the cap it floods target -> leader (budget 100,000) and returns 0 if that fails.
+        // A native ladder joins the components for that ground flood, a slotless ladder cannot, so every group
+        // across a slotless ladder failed here after the leader query above admitted it (Result 0, run 027).
+        // Members outside the target's component count as reached, as the flood across a native ladder reaches
+        // them; members inside it keep Vanilla's growing flood. Each member's own 196280 then takes its ladder
+        // stage or fails natively (TryApplyRouteGraphReplan), as Vanilla's per-unit portal query would.
+        // Known difference: a member in a component no ladder reaches lets Vanilla grow to the cap and assign
+        // slots through 0x119E30; here 0x119EE0 assigns them from the first flood. Simulation state only.
+        private bool TryAdmitLadderFloodMembers(System.IntPtr tribeManager, int tribeId, int stamp)
+        {
+            TribeIssueOrderMoveHereEventArgs args = currentTribeMove;
+            if (args == null || !ReferenceEquals(args, ladderAdmittedMove) || args.TribeId != tribeId || !exactFloodMembership ||
+                floodStamps == null || tribeManager != nativeTribeManager || (uint)args.TileX >= MapWidth || (uint)args.TileY >= MapWidth)
+                return false;
+            int target = GameTileManagerAPI.Instance.GetTileId(args.TileX, args.TileY);
+            if (!IsValidTileId(target)) return false;
+            short targetRegion = unchecked((short)pathRegionGrid[target]);
+            bool admitted = TribeFloodMembership.Check((byte*)tribeManager.ToPointer() + (long)tribeId * TribeFloodMembership.TribeStride,
+                nativeUnitManager, floodStamps, stamp, pathRegionGrid, MapWidth * MapWidth, targetRegion) != 0;
+            Shared.DevDiag.Log(() => $"LADDER_GROUP_FLOOD tribe={tribeId} target=({args.TileX},{args.TileY}) region={targetRegion} admitted={admitted}");
+            return admitted;
         }
 
         // GRP-01: a move the member rule decided (improved manual commands on, supported batch of this very order).

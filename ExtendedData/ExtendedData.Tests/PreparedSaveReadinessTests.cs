@@ -42,7 +42,7 @@ namespace APIShared.Savegames {
 namespace ExtendedData {
  public class Fixture {
   private class Scope { public string Operation="operation",Path=System.IO.Path.GetFullPath("fixture.sav"),Hash="hash",Failure;
-   public bool SeenPublication=true,ExactDigests=true,Frozen;
+   public bool SeenPublication=true,ExactDigests=true,Frozen,SkipSnapshotAgreement,Author,AuthorManifest;
    public string ManifestDigest="package-new",SnapshotDigest="snapshot-new"; }
   private class Slot { public int PlayerId=3; public bool NeedsLocalFiles,NeedsSnapshot=true; }
   private class Manifest { public string SessionId="10",Digest="package-new"; public bool UseLocalValues;
@@ -54,6 +54,10 @@ namespace ExtendedData {
   }
   private Scope preparedLordSave=new(); private Manifest packageManifest=new();
   private Snapshot active=new(); private Settings settings=new();
+  private static class LordSaveAuthorProof {
+   public static bool AcceptsEmptyGameplayManifest(bool author,bool authorManifest,Manifest manifest) =>
+    author && !authorManifest && !manifest.UseLocalValues && manifest.Slots.Count==0;
+  }
   private bool ValidatePreparedAuthor(Scope scope,Manifest manifest,Snapshot snapshot)=>true;
   private bool HasVerifiedSnapshot(out string reason) { reason=""; return true; }
   __METHOD__
@@ -98,6 +102,18 @@ namespace ExtendedData {
    fixture.settings.LordDataStatusData[2]="ERROR|remote old selection";
    Require(fixture.PreparedSaveReadiness(preparation).State==LobbyLaunchGuardState.Ready,
     "The client's own readiness unexpectedly started enforcing remote reports.");
+   fixture.preparedLordSave.Author=true;
+   fixture.packageManifest.Slots.Clear();
+   fixture.active=null;
+   fixture.settings.LordDataStatus="ERROR|portrait unavailable";
+   Require(fixture.PreparedSaveReadiness(preparation).State==LobbyLaunchGuardState.Ready &&
+    fixture.preparedLordSave.SkipSnapshotAgreement,
+    "An authenticated empty gameplay manifest still required a presentation acknowledgement.");
+   fixture.preparedLordSave.AuthorManifest=true;
+   fixture.preparedLordSave.Failure="required Lord values failed";
+   Require(fixture.PreparedSaveReadiness(preparation).State==LobbyLaunchGuardState.Rejected &&
+    !fixture.preparedLordSave.SkipSnapshotAgreement,
+    "A gameplay requirement inherited the preceding presentation-only decision.");
    preparation.OperationId="retired-operation";
    Require(fixture.PreparedSaveReadiness(preparation).State==LobbyLaunchGuardState.Rejected,
     "An unrelated operation inherited the prepared Lord scope.");

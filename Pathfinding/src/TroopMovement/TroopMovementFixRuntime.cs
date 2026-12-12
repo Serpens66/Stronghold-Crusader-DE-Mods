@@ -537,7 +537,12 @@ namespace Pathfinding
             activeMoveOrderTribeIds.Add(args.TribeId);
             RemoveSynchronization(args.TribeId, restoreSpeed: true);
 
-            if (args.MoveType != TribeMoveType.DefaultInSync)
+            // Vanilla's march mode is the tribe's freeUnitSpeeds field (+0x56C), which the player move wrapper
+            // 0x196100 sets from input bit 7 before 11B520 and 0x19B260 reads for the speed sync. 11B520 tests its
+            // move-type argument only for != 0; an ordinary click arrives as -255 (low byte 0x01, run 027), so the
+            // enum value does not tell a synchronized from a fast march.
+            if (!TryGetTribe(args.TribeId, out GameTribe* tribe) ||
+                *(ushort*)((byte*)tribe + TribeFreeUnitSpeedsOffset) != 0)
                 return;
 
             TryApplyMixedGroupSynchronization(args.TribeId);

@@ -266,20 +266,15 @@ namespace UiAcceptance
             (int X, int Y) site = default;
             lock (HuntSteps.Engine())
             {
-                WithLadderBarrierBuildRange(() => site = FindLadderBarrierSite(fixture.Approach, true));
+                WithLadderBarrierBuildRange(() => site = MatrixFindEnemyIslandSite(fixture));
                 Runner.Require(MatrixSteps(site, fixture.Start) >= 20, $"the hostile moat site {site} is too close to the own island {fixture.Start}");
-                int brush = (int)eMappers.MAPPER_DUGMOAT;
-                WithLadderBarrierBuildRange(() =>
-                {
-                    Runner.Require(EngineInterface.StartMapperItem(brush) == brush, "completed moat brush unavailable");
-                    try
-                    {
-                        foreach (var cell in LadderBarrierMoatBrushes(site))
-                            EngineInterface.PlaceMapperItem(brush, cell.X, cell.Y, 0, owner, true, false, 1);
-                    }
-                    finally { EngineInterface.StartMapperItem(0); }
-                });
             }
+            // Runs 027 and 028 both lost exactly the brush (305,388) of site (301,384): its tiles stayed plain land
+            // (no planned moat, no task), 4 tiles from the hostile local wall ring (y=393). Moat placement outside
+            // the editor rejects a brush near foreign walls/buildings (0xEE320, radius 7+width/2, baseline
+            // vanilla/pathing.md); MatrixFindEnemyIslandSite keeps every brush clear of them. ChainPlaceMoat holds the
+            // build range until the chore dug the brushes and logs every missing tile.
+            foreach (Wait wait in ChainPlaceMoat("hostile-island", LadderBarrierMoatBrushes(site).ToList())) yield return wait;
             int tick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
             yield return new Until("the hostile moat ring is published", () => Volatile.Read(ref UiAcceptancePlugin.Ticks) >= tick + 20);
             lock (HuntSteps.Engine())
@@ -301,6 +296,84 @@ namespace UiAcceptance
                 matrixEnemyIsland = site;
                 AcceptLog.Info($"PATHFINDING_ATTACK_MATRIX_ENEMY_ISLAND site={site} island={island} outside={outside} moatOwner={enemy} ownIsland={fixture.Start}");
             }
+        }
+
+        // Native foreign wall/building search of a moat brush: radius 7 + width/2 (= 8 for the 3x3 brush), metric not
+        // audited. Every metric used there is >= Chebyshev, so an empty Chebyshev square of 7 + full width (= 10)
+        // around the brush centre also covers a per-tile origin.
+        private const int MatrixMoatForeignStructureClearance = 10;
+
+        // FindLadderBarrierSite's candidate order and conditions (same approach, flat clear 13x13 IsLand square, own
+        // build range, hostile Lord and Keep clearance), plus: 20+ tiles from the own island and no foreign wall or
+        // building within MatrixMoatForeignStructureClearance of any brush centre. Candidates refused only for that
+        // reason are logged, so a later layout change shows which structure moved the site.
+        private static (int X, int Y) MatrixFindEnemyIslandSite(LadderBarrierFixture fixture)
+        {
+            const int radius = 6;
+            var tiles = GameTileManagerAPI.Instance;
+            var approach = fixture.Approach;
+            int elevation = tiles.GetTileHeight(tiles.GetTileId(approach.X, approach.Y));
+            int component = RegressionRegion(approach);
+            var players = GamePlayerManagerAPI.Instance;
+            var lord = PathfindingShiftOrders.Tile(players.GetLordUnitId(enemy));
+            var hostileKeep = players.GetPlayerKeepPosition(enemy);
+            var keep = players.GetPlayerKeepPosition(owner);
+            var buildings = GameBuildingManagerAPI.Instance;
+            int range = buildings.KeepProximityOverride.GetValue();
+            if (range <= 0) range = buildings.GetKeepProximityRange(tiles.GetCurrentMapSize());
+            var refused = new List<string>();
+            for (int distance = radius + 10; distance <= 52; distance++)
+            foreach (var direction in new[] { (X: -1, Y: 0), (X: 0, Y: -1), (X: 0, Y: 1), (X: 1, Y: 0) })
+            foreach (int side in new[] { 0, -6, 6, -12, 12 })
+            {
+                var site = (X: approach.X + distance * direction.X - side * direction.Y,
+                    Y: approach.Y + distance * direction.Y + side * direction.X);
+                if (Math.Max(Math.Abs(site.X - keep.X), Math.Abs(site.Y - keep.Y)) + radius > range ||
+                    MatrixSteps(site, fixture.Start) < 20 ||
+                    Math.Max(Math.Abs(site.X - lord.X), Math.Abs(site.Y - lord.Y)) <= radius + 17 ||
+                    Math.Max(Math.Abs(site.X - hostileKeep.X), Math.Abs(site.Y - hostileKeep.Y)) <= radius + 17 ||
+                    !IsFreeGround(site.X, site.Y) || RegressionRegion(site) != component) continue;
+                if (!Enumerable.Range(site.Y - radius, 2 * radius + 1).All(y =>
+                    Enumerable.Range(site.X - radius, 2 * radius + 1).All(x =>
+                        IsFreeGround(x, y) && tiles.GetTileHeight(tiles.GetTileId(x, y)) == elevation &&
+                        tiles.GetTilePropertyFlag(tiles.GetTileId(x, y)) == TilePropertyFlag.IsLand))) continue;
+                string foreign = LadderBarrierMoatBrushes(site)
+                    .Select(cell => (Cell: cell, Hit: MatrixForeignStructureNear(cell, MatrixMoatForeignStructureClearance)))
+                    .Where(hit => hit.Hit != null).Select(hit => $"brush {hit.Cell} near {hit.Hit}").FirstOrDefault();
+                if (foreign != null)
+                {
+                    refused.Add($"{site}: {foreign}");
+                    continue;
+                }
+                AcceptLog.Info($"PATHFINDING_ATTACK_MATRIX_ENEMY_ISLAND_SITE site={site} approach={approach} ownKeep=({keep.X}, {keep.Y}) " +
+                    $"lord={lord} hostileKeep=({hostileKeep.X}, {hostileKeep.Y}) clearance={MatrixMoatForeignStructureClearance} " +
+                    $"brushes=[{string.Join(" ", LadderBarrierMoatBrushes(site).Select(cell => $"{cell}/keep={MatrixSteps(cell, ((int)keep.X, (int)keep.Y))}"))}] " +
+                    $"refusedForForeignStructures={refused.Count} [{string.Join("; ", refused.Take(6))}]");
+                return site;
+            }
+            throw new StepFailure($"precondition: no clear level hostile-moat site near {approach} with every brush {MatrixMoatForeignStructureClearance}+ " +
+                $"tiles from foreign walls and buildings; refused for structures: {refused.Count} [{string.Join("; ", refused.Take(6))}]");
+        }
+
+        // First wall or building tile not owned by the local player within the Chebyshev square, or null.
+        private static unsafe string MatrixForeignStructureNear((int X, int Y) center, int clearance)
+        {
+            var tiles = GameTileManagerAPI.Instance;
+            for (int y = center.Y - clearance; y <= center.Y + clearance; y++)
+            for (int x = center.X - clearance; x <= center.X + clearance; x++)
+            {
+                if (!tiles.IsTileInsideMapBounds(x, y)) continue;
+                int tile = tiles.GetTileId(x, y);
+                TilePropertyFlag flags = tiles.GetTilePropertyFlag(tile);
+                if ((flags & (TilePropertyFlag.IsWall | TilePropertyFlag.IsBuilding)) == 0) continue;
+                int id = tiles.GetTileBuildingId(tile);
+                int structureOwner = id != 0 && BuildingAccess.TryGetById(id, out GameBuilding* building, out _) && building != null
+                    ? building->r_PlayerIdOwner
+                    : (flags & TilePropertyFlag.IsWall) != 0 ? (tiles.GetWallOwnerLayer()[tile] & 7) + 1 : 0;
+                if (structureOwner == owner) continue;
+                return $"({x},{y})/{flags}/owner={structureOwner}/building={id}";
+            }
+            return null;
         }
 
         private static unsafe int MatrixHandMoatTo((int X, int Y) site, int moatOwner)
@@ -339,10 +412,17 @@ namespace UiAcceptance
         // ---------------------------------------------------------------------------------------------------------
         // ANG-03 ranged: args <ARCHER|XBOWMAN> <hovel|tower> <near|far> <own|enemy> [expect=attack|blocked].
         // Two units of the type start on the island (own moat or hostile moat). near = inside the native attack range
-        // (GetUnitAttackRange), far = beyond it, so a legal approach is needed. Invariants of every case (BEF-01,
+        // (GetUnitAttackRange), far = beyond it. Vanilla's building cursor (0x8C5F0, mode 5 and the ordinary object
+        // branch) refuses a ranged representative against an ordinary building whose squared distance exceeds 0xB64
+        // (54 tiles) at 0x8E0AD, before the Pathfinding hook at 0x8E0B1 and also on dry land (baseline
+        // MOVE_COMMAND_RELEASE.md, mode-5 building cursor, 2026-12-12); far therefore expects the blocked cursor, and
+        // the Archer move control shows that the refusal is not the moat's. Invariants of every case (BEF-01,
         // ANG-01, BEF-05): the cursor shows what the click does (attack cursor <=> accepted attack; blocked cursor <=>
         // no order, unchanged state), an accepted attack has an effect (own projectile or damage), a non-digger and
         // every unit at a hostile moat never enter moat water. expect= adds the requirement's verdict for the case.
+        // 0xB64 = 54 * 54, the squared ranged building-cursor distance at 0x8E0AD (FBCB9319).
+        private const int NativeRangedBuildingCursorReach = 54;
+
         private static IEnumerable<Wait> MatrixRangedOverMoat(Step step)
         {
             Runner.Require(Enum.TryParse("CHIMP_TYPE_" + step.Arg(0), false, out eChimps type) &&
@@ -402,6 +482,13 @@ namespace UiAcceptance
                 }
                 Runner.Require(site != default, $"precondition: no clear flat {mapper} site in the {band} band ({from}..{to}, range {range}) " +
                     $"of island {start} on its outer shore component {outer}");
+                // far must lie outside Vanilla's ranged building-cursor reach for either possible representative
+                // (anchor distance minus the footprint covers the building centre).
+                int footprintSlack = BuildingScales.GetScale(mapper);
+                var representatives = new[] { start, companion };
+                Runner.Require(band != "far" || representatives.All(p => MatrixDistance(site, p) - footprintSlack > NativeRangedBuildingCursorReach),
+                    $"precondition: the far site {site} is not clearly outside the native ranged building-cursor reach " +
+                    $"{NativeRangedBuildingCursorReach} of {start}/{companion}");
             }
             int building = 0;
             uint buildingGlobal = 0;
@@ -495,7 +582,8 @@ namespace UiAcceptance
                     if (band == "far" && accepted == 0 && type == eChimps.CHIMP_TYPE_ARCHER && moatSide == "own")
                     {
                         // Control: is the legal approach real? The same Archers get an ordinary Move to the ground beside
-                        // the building (the approach tile of the footprint search). Move accepted = refusal is the attack's.
+                        // the building (the approach tile of the footprint search). Move accepted across the own moat =
+                        // the attack refusal is Vanilla's cursor distance, not the moat (runs 027/028: accepted=2, wet=1).
                         var approachTile = (X: site.X - 3, Y: site.Y);
                         var moveCursor = (File: 0, Image: 0, Command: 0, Detail: 0);
                         int moveAccepted = 0;
@@ -575,7 +663,9 @@ namespace UiAcceptance
                 }
                 if (shift)
                 {
-                    w1 = Dry((west - 22, wallCenter.Y + 8), 4);
+                    // Run 027: at Speed 40 the members reached W1 at west-22 (7 s) before Vanilla freed the dead
+                    // target's slot for reuse (also about 7 s); the first leg must outlast that.
+                    w1 = Dry((west - 40, wallCenter.Y + 8), 4);
                     w2 = Dry((west - 8, wallCenter.Y + 8), 3);
                     Runner.Require(w1 != default && w2 != default && MatrixSteps(w1, w2) >= 6 && MatrixSteps(w1, targetTile) >= 8,
                         $"no distinct dry waypoints for the Shift chain (W1={w1} W2={w2} target={targetTile})");
@@ -761,7 +851,13 @@ namespace UiAcceptance
                         lock (orders) seen = orders.ToArray();
                         if (seen.Any(order => order.Contains($"Post AttackUnit {target}/") && order.EndsWith("result=1", StringComparison.Ordinal)))
                             problems.Add("the due Shift attack was accepted for the dead or reused slot");
-                        if (reused != 0 && ReadRegressionUnitHealth(reused) < reusedHealth) problems.Add("the reused slot's new unit was attacked by the stale Shift entry");
+                        // Run 028: damage alone also came from the members' own engagement while they passed the hostile
+                        // on the way back from W1 (no attack order on the new identity was issued); a stale entry shows
+                        // as an attack order on the reused slot's new identity. Damage stays logged as an observation.
+                        if (reused != 0 && seen.Any(order => order.Contains($"AttackUnit {reused}/{unchecked((int)reusedGlobal)}")))
+                            problems.Add("the reused slot's new unit was attacked by the stale Shift entry");
+                        if (reused != 0)
+                            AcceptLog.Info($"PATHFINDING_ATTACK_MATRIX_REUSED_HEALTH unit={reused}/{reusedGlobal} hp={reusedHealth}->{ReadRegressionUnitHealth(reused)}");
                         var stale = attackers.Select(a => ReadRegressionOrder(a.Id, a.Global))
                             .Where(o => o.AIOrder == (int)TribeAICommand.AttackUnit && (o.ContextTarget == targetGlobal || reused != 0 && o.ContextTarget == reusedGlobal)).ToList();
                         if (stale.Count > 0) problems.Add($"members still target the stale identity: [{string.Join(" ", stale)}]");

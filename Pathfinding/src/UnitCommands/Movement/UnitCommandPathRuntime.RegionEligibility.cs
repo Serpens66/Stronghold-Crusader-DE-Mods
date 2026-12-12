@@ -307,6 +307,9 @@ namespace Pathfinding.UnitCommands
             int vanillaResult = TribeFloodFillMembership(tribeManager, tribeId, floodFillStamp);
             if (disposed)
                 return vanillaResult;
+            // WEG-05: a group move whose leader crosses a slotless ladder (SlotlessLadderGroupMove).
+            if (vanillaResult == 0 && TryAdmitLadderFloodMembers(tribeManager, tribeId, floodFillStamp))
+                return 1;
 
             try
             {

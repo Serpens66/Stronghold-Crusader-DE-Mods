@@ -30,19 +30,24 @@ namespace ExtendedData
                     !string.Equals(slot.Presentation.DisplayName, LordPresentationData.FallbackName(slot.LordName),
                         StringComparison.Ordinal))) == true;
 
-        // Host and client must agree when a save needs its full author snapshot.
-        internal static bool NeedsNoSync(LordDataSnapshot author, LordPackageManifest authorManifest, bool keepPresentation = false)
-            => !keepPresentation && (author != null || authorManifest != null) && authorManifest?.UseLocalValues != true &&
+        // Presentation in a validated save can be restored locally without a gameplay snapshot.
+        internal static bool NeedsNoSync(LordDataSnapshot author, LordPackageManifest authorManifest)
+            => (author != null || authorManifest != null) && authorManifest?.UseLocalValues != true &&
                 (authorManifest == null || !authorManifest.Slots.Any(slot => slot.NeedsSnapshot || slot.NeedsLocalFiles)) &&
                 (author == null || !author.FixesInstalled && author.Slots.All(slot => slot.ModLordJson == null));
 
+        internal static bool AcceptsEmptyGameplayManifest(LordDataSnapshot author, LordPackageManifest authorManifest,
+            LordPackageManifest manifest)
+            => NeedsNoSync(author, authorManifest) && manifest != null && !manifest.UseLocalValues &&
+                manifest.Slots.Count == 0;
+
         internal static bool AcceptsEmptyPublication(LordDataSnapshot author, LordPackageManifest authorManifest,
-            LordPackageManifest manifest, LordDataSnapshot received, bool localFixesInstalled, bool keepPresentation = false)
-            => NeedsNoSync(author, authorManifest, keepPresentation) && manifest != null && !manifest.UseLocalValues &&
-                manifest.Slots.Count == 0 && received != null && received.Slots.Count == 0 &&
+            LordPackageManifest manifest, LordDataSnapshot received, bool localFixesInstalled)
+            => AcceptsEmptyGameplayManifest(author, authorManifest, manifest) &&
+                received != null && received.Slots.Count == 0 &&
                 received.FixesInstalled == localFixesInstalled;
 
-        internal static bool Matches(LordDataSnapshot author, LordDataSnapshot received, Func<string, string> normalize)
+        internal static bool MatchesGameplay(LordDataSnapshot author, LordDataSnapshot received, Func<string, string> normalize)
         {
             if (author == null || received == null || received.FixesInstalled != author.FixesInstalled ||
                 received.Slots.Count != author.Slots.Count) return false;
@@ -51,9 +56,8 @@ namespace ExtendedData
                 var value = received.GetSlot(original.PlayerId);
                 if (value == null || original.LordType.HasValue && original.LordType != value.LordType ||
                     original.LordName != value.LordName || original.ConfigName != value.ConfigName || original.ConfigChecksum != value.ConfigChecksum ||
-                    original.ModLordJson != value.ModLordJson || normalize(original.FixesJson) != normalize(value.FixesJson) ||
-                    Shared.DependencyFreeJson.Serialize(LordPresentationData.Encode(original.Presentation)) !=
-                    Shared.DependencyFreeJson.Serialize(LordPresentationData.Encode(value.Presentation))) return false;
+                    original.ModLordJson != value.ModLordJson ||
+                    normalize(original.FixesJson) != normalize(value.FixesJson)) return false;
                 string Sources(LordDataSlot slot) => FixesPreferenceSources.Digest(slot.FixesSources?.Select(source =>
                     new FixesPreferenceSource { CustomName = source.CustomName, LordType = source.LordType, Json = normalize(source.Json) }).ToArray());
                 if (original.FixesSources != null && Sources(original) != Sources(value)) return false;

@@ -121,8 +121,9 @@ namespace UiAcceptance
 
         // A flat, free land square (half-size plus margin) in the local Lord's path component, away from
         // every keep and from earlier fixtures of this match. Caller holds the engine lock.
-        private static (int X, int Y) ReqSite(int half)
+        private static (int X, int Y) ReqSite(int half, Func<(int X, int Y), string> reject = null)
         {
+            var rejected = new List<string>();
             long session = Interlocked.Read(ref UiAcceptancePlugin.StartedSession);
             if (reqSitesSession != session) { reqSites.Clear(); reqSitesSession = session; }
             var players = GamePlayerManagerAPI.Instance;
@@ -156,11 +157,15 @@ namespace UiAcceptance
                         tiles.GetTileHeight(tile) == height && tiles.GetTilePropertyFlag(tile) == TilePropertyFlag.IsLand;
                 }
                 if (!flat) continue;
+                string reason = reject?.Invoke(c);
+                if (reason != null) { if (rejected.Count < 12) rejected.Add($"({c.X},{c.Y}):{reason}"); continue; }
                 reqSites.Add((c.X - margin - 2, c.Y - margin - 2, c.X + margin + 2, c.Y + margin + 2));
-                AcceptLog.Info($"PATHFINDING_REQ_SITE center=({c.X},{c.Y}) half={half} component={home} height={height}");
+                AcceptLog.Info($"PATHFINDING_REQ_SITE center=({c.X},{c.Y}) half={half} component={home} height={height}" +
+                    (rejected.Count > 0 ? $" rejected=[{string.Join(" ", rejected)}]" : ""));
                 return c;
             }
-            throw new StepFailure($"no free flat site of half-size {half} in the local component ({reqSites.Count} fixtures placed)");
+            throw new StepFailure($"no free flat site of half-size {half} in the local component ({reqSites.Count} fixtures placed)" +
+                (rejected.Count > 0 ? $" rejected=[{string.Join(" ", rejected)}]" : ""));
         }
 
         private static (int Id, uint Global) ReqSpawn(int player, (int X, int Y) tile, eChimps type)
@@ -474,12 +479,14 @@ namespace UiAcceptance
             int gateOwner = relation == "own" ? owner : relation == "ally" ? reqAlly : reqHostile;
             var gate = new ReqGate();
             foreach (Wait wait in ReqBuildGate(gate, gateOwner, layout == "detour")) yield return wait;
+            long logStart = AcceptLog.Position;
             using (KeepReqGateOpen(gate))
             {
                 if (relation == "captured")
                 {
-                    // Series 25/26: an Extender error "TryGetTribeById [0/…]" appeared during this case even with a
-                    // tribe-assigned squad. The trace names the calling stack for the whole case.
+                    // Series 25-27: an Extender error "TryGetTribeById [0/…]" appears during the capture. The trace
+                    // (run 027) names the caller: the Fixes mod (Fixes.Events.FixesBuildingEvents.OnBuildingCapture),
+                    // a known foreign error, reported to the user. It is tolerated only with that caller (below).
                     ReqArmTribeZeroTrace(true);
                     foreach (Wait wait in ReqCaptureGate(gate)) yield return wait;
                 }
@@ -525,7 +532,14 @@ namespace UiAcceptance
                 }
                 ReleaseRegressionActors(actor);
             }
-            if (relation == "captured") ReqArmTribeZeroTrace(false);
+            if (relation == "captured")
+            {
+                ReqArmTribeZeroTrace(false);
+                List<string> errors = AcceptLog.Errors(logStart);
+                bool foreignOnly = errors.All(error => error.Contains("[TryGetTribeById] Tried to access tribe index that was out of range: [0/"));
+                AcceptLog.Info($"PATHFINDING_GATES_TRIBE0_TOLERANCE errors={errors.Count} foreignOnly={foreignOnly} fixesCaller={reqTribeTraceFixesCaller}");
+                step.AllowErrors = errors.Count == 0 || foreignOnly && reqTribeTraceFixesCaller;
+            }
         }
 
         // Diagnosis only: a permanent Harmony prefix (installed once, never unpatched) that is active only
@@ -533,6 +547,7 @@ namespace UiAcceptance
         private static bool reqTribeTracePatched;
         private static volatile bool reqTribeTraceArmed;
         private static int reqTribeTraceCount;
+        private static volatile bool reqTribeTraceFixesCaller;
 
         private static void ReqArmTribeZeroTrace(bool armed)
         {
@@ -545,15 +560,19 @@ namespace UiAcceptance
                 reqTribeTracePatched = true;
             }
             Interlocked.Exchange(ref reqTribeTraceCount, 0);
+            if (armed) reqTribeTraceFixesCaller = false;
             reqTribeTraceArmed = armed;
             AcceptLog.Info($"PATHFINDING_GATES_TRIBE0_TRACE armed={armed}");
         }
 
         private static void ReqTribeZeroPrefix(int tribeId)
         {
-            if (!reqTribeTraceArmed || tribeId != 0 || Interlocked.Increment(ref reqTribeTraceCount) > 5) return;
+            if (!reqTribeTraceArmed || tribeId != 0) return;
+            string stack = Environment.StackTrace;
+            if (stack.Contains("FixesBuildingEvents.OnBuildingCapture")) reqTribeTraceFixesCaller = true;
+            if (Interlocked.Increment(ref reqTribeTraceCount) > 5) return;
             AcceptLog.Info($"PATHFINDING_GATES_TRIBE0_CALLER thread={Thread.CurrentThread.ManagedThreadId} tick=" +
-                $"{Volatile.Read(ref UiAcceptancePlugin.Ticks)} stack={Environment.StackTrace.Replace(Environment.NewLine, " <- ")}");
+                $"{Volatile.Read(ref UiAcceptancePlugin.Ticks)} stack={stack.Replace(Environment.NewLine, " <- ")}");
         }
 
         // TOR-03. args: entrance|detour|isolated, close|open.
@@ -726,8 +745,10 @@ namespace UiAcceptance
                     string detail = $"mode={mode} option={option} bridge={bridge}/{bridgeGlobal} orientation={orientation} cursor={cursor} " +
                         $"onDeck={onDeck} arrived={arrived} watch={watch.Describe()}";
                     AcceptLog.Info("PATHFINDING_DRAWBRIDGE_FIRST " + detail);
+                    // Control (run 027): Vanilla lets the soldier onto the lowered hostile deck; whether he also reaches
+                    // the deck target tile behind the gate entry is not part of TOR-02.
                     if (mode == "enemy-deck")
-                        Runner.Require(option ? !onDeck && !arrived : arrived && onDeck,
+                        Runner.Require(option ? !onDeck && !arrived : onDeck,
                             (option ? "a lowered hostile deck must not be entered: " : "control: Vanilla lets the soldier onto the lowered deck: ") + detail);
                     else
                         Runner.Require(onDeck && arrived, "the gate owner must cross the own lowered deck and gate: " + detail);
@@ -747,6 +768,18 @@ namespace UiAcceptance
                     foreach (Wait wait in ReqRefreshTopology()) yield return wait;
                     lock (HuntSteps.Engine())
                         Runner.Require(BuildingIdAtRegressionTile(deck) != bridge, "the removed drawbridge still occupies its deck");
+                    // Run 027: the actor walked straight over the former deck, so the removal left no moat there.
+                    // TOR-02 asks for the moat that cuts the enclosure off; restore it under the deck before the check.
+                    int deckMoatAfter;
+                    lock (HuntSteps.Engine()) deckMoatAfter = ReqMoatCells(deck, gateOwner, dug: true).Count;
+                    AcceptLog.Info($"PATHFINDING_DRAWBRIDGE_DECK_MOAT afterRemoval={deckMoatAfter}");
+                    if (deckMoatAfter < 9)
+                    {
+                        foreach (Wait wait in ReqPlaceMoat(eMappers.MAPPER_DUGMOAT, gateOwner, brushCells.Concat(new[] { deck }).ToList())) yield return wait;
+                        foreach (Wait wait in ReqRefreshTopology()) yield return wait;
+                        lock (HuntSteps.Engine()) deckMoatAfter = ReqMoatCells(deck, gateOwner, dug: true).Count;
+                        Runner.Require(deckMoatAfter >= 9, $"test precondition: the moat under the removed deck could not be restored ({deckMoatAfter} tiles)");
+                    }
                     using (var cut = new ReqWatch(new[] { actor.Id }, new[] { actor.Global }, 0, (i, p) => Chebyshev(p, start) <= 1))
                     {
                         foreach (Wait wait in ReqClickMove(new[] { actor.Id }, start, value => cursor = value)) yield return wait;
@@ -890,7 +923,10 @@ namespace UiAcceptance
             lock (HuntSteps.Engine())
             {
                 ring.Half = half;
-                ring.Center = ReqSite(half + 9);
+                // Run 027 ass01-mixed: the whole north row y=419 of the ring at (307,422) was refused (7/24 cells, stone
+                // 76->68) while the other rows stood - the row nearest the local castle. Same Vanilla enemy-proximity
+                // validation as for the hostile moat (ReqMoatWork); the ring site keeps that clearance for player 3.
+                ring.Center = ReqSite(half + 9, c => ReqForeignNear(c, reqHostile, ReqMoatUnitClearance, ReqMoatStructureClearance + half));
                 var cells = new List<(int X, int Y)>();
                 for (int d = -half; d <= half; d++)
                 {
@@ -985,6 +1021,38 @@ namespace UiAcceptance
             if (side == "human") foreach (Wait wait in ReqSetClimb(actors.Select(a => a.Id).ToArray(), climb == "allowed")) yield return wait;
             var maceBefore = composition == "mixed" ? ReadRegressionOrder(mace.Id, mace.Global) : default;
             (int File, int Image, int Command, int Detail) cursor = default;
+            // Run 028 (027 passed with the same rings): in ass01-pure-ai and ctl-ass01-ai-switch-only the AI-owned
+            // Assassins left for (392,421) - one after it had already arrived inside the ring - i.e. they got a later
+            // order that was not the test's. Who issued it (the AI player's own unit management or the climb route) is
+            // not in the log; the AI side now records every order and target/tribe change of the fixture members, and
+            // a member re-targeted away from the ring before its arrival is reported as a disturbed fixture.
+            var aiOrders = new List<string>();
+            var aiTrack = new List<string>();
+            var lastTrack = new string[all.Length];
+            var retargeted = new int[all.Length];
+            int aiTribe = 0;
+            Action<int> trackAi = tick =>
+            {
+                lock (aiTrack)
+                    for (int i = 0; i < all.Length; i++)
+                    {
+                        string text = ReqUnitTargetText(all[i].Id);
+                        int tribeNow = RegressionTribe(all[i].Id);
+                        string key = text.Substring(text.IndexOf(' ') + 1) + $" tribe={tribeNow}";
+                        if (key == lastTrack[i]) continue;
+                        lastTrack[i] = key;
+                        if (aiTrack.Count < 80) aiTrack.Add($"{all[i].Id}:{text} tribe={tribeNow}");
+                        (int X, int Y) target = ReqUnitTarget(all[i].Id);
+                        if (retargeted[i] == 0 && aiTribe != 0 && (tribeNow != aiTribe || target != default && Chebyshev(target, ring.Center) > ring.Half + 4))
+                            retargeted[i] = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                    }
+            };
+            using (TribeR3EventHooks.OnTribeIssueOrderMoveHere.Observable.Subscribe(args =>
+            {
+                if (side != "ai" || args.TribeId != Volatile.Read(ref aiTribe)) return;
+                lock (aiOrders) if (aiOrders.Count < 20) aiOrders.Add($"t{Volatile.Read(ref UiAcceptancePlugin.Ticks)} {args.Phase}:({args.TileX},{args.TileY}) " +
+                    $"new={args.IsNewOrder} type={args.MoveType} skip={args.SkipOriginalFunction} result={args.ReturnValue}");
+            }))
             using (var watch = new ReqWatch(all.Select(a => a.Id).ToArray(), all.Select(a => a.Global).ToArray(), 0, (i, p) => ring.Inside(p)))
             {
                 if (side == "human")
@@ -995,14 +1063,33 @@ namespace UiAcceptance
                     lock (HuntSteps.Engine())
                         Runner.Require(GameTribeManagerAPI.Instance.IssueMoveHereCommand(tribe, ring.Center.X, ring.Center.Y),
                             "the native AI move was refused");
+                    Volatile.Write(ref aiTribe, tribe);
+                    GameTimeManagerAPI.Instance.OnTick += trackAi;
                 }
                 bool expectIn = climb == "allowed";
-                foreach (Wait wait in ReqWaitTicks("assassin group outcome", expectIn ? 1500 : 700,
-                    () => watch.AllArrived(i => i < actors.Count))) yield return wait;
+                try
+                {
+                    foreach (Wait wait in ReqWaitTicks("assassin group outcome", expectIn ? 1500 : 700,
+                        () => watch.AllArrived(i => i < actors.Count))) yield return wait;
+                }
+                finally { if (side == "ai") GameTimeManagerAPI.Instance.OnTick -= trackAi; }
                 if (composition == "mixed") foreach (Wait wait in ReqWaitTicks("excluded member settles", 60)) yield return wait;
                 string detail = $"composition={composition} climb={climb} side={side} player={player} humanSwitch={human} aiSwitch={ai} " +
                     $"cursor={cursor} watch={watch.Describe()}";
                 AcceptLog.Info("PATHFINDING_ASSASSIN_GROUP " + detail);
+                if (side == "ai")
+                {
+                    string aiDetail;
+                    lock (aiOrders) lock (aiTrack)
+                        aiDetail = $"tribe={aiTribe} retargeted=[{string.Join(",", retargeted)}] orders=[{string.Join(" | ", aiOrders)}] " +
+                            $"track=[{string.Join(" | ", aiTrack)}]";
+                    AcceptLog.Info("PATHFINDING_ASSASSIN_GROUP_AI " + aiDetail);
+                    lock (watch)
+                        for (int i = 0; i < actors.Count; i++)
+                            Runner.Require(watch.Arrival[i] > 0 || retargeted[i] == 0,
+                                $"test fixture disturbed: Assassin {actors[i].Id} was re-targeted away from the ring (or left tribe {aiTribe}) " +
+                                $"at tick {retargeted[i]} before it arrived; see PATHFINDING_ASSASSIN_GROUP_AI: " + aiDetail);
+                }
                 lock (watch)
                 {
                     for (int i = 0; i < actors.Count; i++)
@@ -1149,6 +1236,11 @@ namespace UiAcceptance
                     $"target=({unit->r_TargetTilePositionX2},{unit->r_TargetTilePositionY2}) order={unit->r_AI_LastIssuedTribeCommand}"
                 : "missing";
 
+        private static unsafe (int X, int Y) ReqUnitTarget(int id) =>
+            UnitAccess.TryGetById(id, out GameUnit* unit, out _) && unit != null
+                ? ((int)unit->r_TargetTilePositionX2, (int)unit->r_TargetTilePositionY2)
+                : (0, 0);
+
         private static unsafe int ReqUnitState(int id)
         {
             lock (HuntSteps.Engine())
@@ -1229,6 +1321,7 @@ namespace UiAcceptance
                 var orders = new List<string>();
                 int tribe = 0, clicked;
                 bool synchronized = false;
+                ushort fastFlag = 0;
                 using (TribeR3EventHooks.OnTribeIssueOrderMoveHere.Observable.Subscribe(args =>
                 {
                     if (args.TribeId != Volatile.Read(ref tribe)) return;
@@ -1253,6 +1346,7 @@ namespace UiAcceptance
                     clicked = Volatile.Read(ref UiAcceptancePlugin.Ticks);
                     foreach (Wait wait in ReqWaitTicks("synchronization registered", 5)) yield return wait;
                     synchronized = ReqTroopSynchronized(tribe);
+                    lock (HuntSteps.Engine()) fastFlag = ReqTribeFastFlag(tribe);
                     foreach (Wait wait in ReqWaitTicks("mixed march arrives", 3000, () => watch.AllArrived())) yield return wait;
                 }
                 string orderText;
@@ -1263,18 +1357,29 @@ namespace UiAcceptance
                 int spread = arrivals.Max() - arrivals.Min(), duration = arrivals.Max() - clicked;
                 int fastFirst = Enumerable.Take(arrivals, 3).Min(), slowLast = arrivals.Skip(3).Max();
                 string detail = $"input={input} fix={fix} cursor={cursor} tribe={tribe} synchronized={synchronized} spread={spread} duration={duration} " +
-                    $"spearFirst={fastFirst - clicked} pikeLast={slowLast - clicked} onSpread={reqMarchSpreadOn} orders=[{orderText}]";
+                    $"spearFirst={fastFirst - clicked} pikeLast={slowLast - clicked} onSpread={reqMarchSpreadOn} fastFlag={fastFlag} orders=[{orderText}]";
                 AcceptLog.Info((fix ? "PATHFINDING_TROOPS_MARCH " : "PATHFINDING_TROOPS_MARCH_CONTROL ") + detail);
-                if (fix)
+                // Run 027: the march leaves no fixture behind, but its 37x37 reservation exhausted the flat ground for
+                // the following native march. Released before the verdict, so a failed case does not starve the next.
+                lock (HuntSteps.Engine()) reqSites.RemoveAll(s => s.X0 <= site.X && site.X <= s.X1 && s.Y0 <= site.Y && site.Y <= s.Y1);
+                // Run 028: the test click arrives with the tribe's fast-march field +0x56C set (0x196100, input bit 7),
+                // i.e. Vanilla's fast march; TRP-01 keeps its own speeds for that and synchronizes only a normal march.
+                if (fix && fastFlag != 0)
+                    Runner.Require(!synchronized, "a fast march must keep the members' own speeds: " + detail);
+                else if (fix)
                 {
-                    Runner.Require(spread <= Math.Max(40, duration / 4), "the mixed group did not march together: " + detail);
-                    if (input == "click") reqMarchSpreadOn = spread;
+                    Runner.Require(synchronized && spread <= Math.Max(40, duration / 4), "the mixed group did not march together: " + detail);
+                    reqMarchSpreadOn = spread;
                 }
-                else if (reqMarchSpreadOn >= 0)
+                else if (reqMarchSpreadOn >= 0 && fastFlag == 0)
                     Runner.Require(spread > reqMarchSpreadOn, "control: without the fix the fast units should arrive ahead: " + detail);
             }
             ReleaseRegressionActors(actors.ToArray());
         }
+
+        // GameTribe +0x542 (native tribe +0x56C): Vanilla's fast-march field, read by 0x19B260's speed sync.
+        private static unsafe ushort ReqTribeFastFlag(int tribe) =>
+            GameTribeManagerAPI.Instance.TryGetTribeById(tribe, out GameTribe* record) && record != null ? record->N00000564_2 : (ushort)0;
 
         // TroopMovementFixRuntime.synchronizationByTribeId: did the fix register this tribe's synchronized march?
         private static bool ReqTroopSynchronized(int tribe)
@@ -1309,7 +1414,9 @@ namespace UiAcceptance
             {
                 (int File, int Image, int Command, int Detail) seen = default;
                 foreach (Wait wait in ReqHoverCursor(candidate.Tile, value => seen = value)) yield return wait;
-                probed.Add($"{candidate.Tile}:{seen}");
+                string info;
+                lock (HuntSteps.Engine()) info = ReqStockpileTileInfo(candidate.Tile);
+                probed.Add($"{candidate.Tile}:{seen}:{info}");
                 if (!ReqAcceptedMoveCursor(seen)) continue;
                 (yard, tile) = candidate;
                 found = true;
@@ -1321,8 +1428,12 @@ namespace UiAcceptance
             var actors = new List<(int Id, uint Global)> { ReqSpawn(owner, start, eChimps.CHIMP_TYPE_KNIGHT) };
             if (composition == "mixed") actors.Add(ReqSpawn(owner, ReqNearFree(start), eChimps.CHIMP_TYPE_MACEMAN));
             (int File, int Image, int Command, int Detail) cursor = default;
-            using (var watch = new ReqWatch(actors.Select(a => a.Id).ToArray(), actors.Select(a => a.Global).ToArray(), yard,
-                (i, p) => BuildingIdAtRegressionTile(p) == yard))
+            // The passable target is a building-0 connection tile, so "on the stockpile" means standing on one of the
+            // yard's Goodsyard tiles, not on its building ID.
+            HashSet<(int X, int Y)> goods;
+            lock (HuntSteps.Engine()) goods = ReqStockpileGoodsTiles(yard);
+            using (var watch = new ReqWatch(actors.Select(a => a.Id).ToArray(), actors.Select(a => a.Global).ToArray(), 0,
+                (i, p) => goods.Contains(p)))
             {
                 foreach (Wait wait in ReqClickMove(actors.Select(a => a.Id).ToArray(), tile, value => cursor = value)) yield return wait;
                 foreach (Wait wait in ReqWaitTicks("rider outcome", fix ? 900 : 500, () => watch.AllArrived(i => i == 0))) yield return wait;
@@ -1330,7 +1441,7 @@ namespace UiAcceptance
                     $"acceptedCursor={ReqAcceptedMoveCursor(cursor)} blockedCursor={ReqBlockedCursor(cursor)} watch={watch.Describe()}";
                 AcceptLog.Info((fix ? "PATHFINDING_TROOPS_STOCKPILE " : "PATHFINDING_TROOPS_STOCKPILE_CONTROL ") + detail);
                 lock (watch)
-                    Runner.Require(fix ? watch.OnBuilding[0] : !watch.OnBuilding[0],
+                    Runner.Require(fix ? watch.Arrival[0] > 0 : watch.Arrival[0] == 0,
                         (fix ? "the Knight did not move onto the passable stockpile tile: " : "control: Vanilla let the Knight onto the stockpile: ") + detail);
             }
             ReleaseRegressionActors(actors.ToArray());
@@ -1388,10 +1499,14 @@ namespace UiAcceptance
                 string.Join(" | ", report) + "]");
         }
 
-        // Tiles of own goods yards with the GoodsyardRelated flag (the fix's target condition), nearest first.
+        // Tiles of own goods yards with the GoodsyardRelated flag (the fix's target condition). Runs 027/028: all 16
+        // probed tiles carried the yard's building ID (the goods piles) and showed the blocked cursor (0xAC,0x41,0x11)
+        // even for a Maceman; the lanes x=284 / y=393 of the 5x5 yard were never probed. Vanilla's passable stockpile
+        // tiles are the connection tiles with flags 0x102 and building ID 0 (0xDCD60 predicate R, baseline
+        // MOVEMENT_SURFACE_PROFILES.md / ASSASSIN_STOCKPILE_CLIMB.md). Footprint plus one ring, building-0 tiles first.
         private static unsafe List<(int Yard, (int X, int Y) Tile)> ReqStockpileCandidates((int X, int Y) start)
         {
-            var result = new List<(int Yard, (int X, int Y) Tile)>();
+            var result = new List<(int Yard, (int X, int Y) Tile, bool Lane)>();
             lock (HuntSteps.Engine())
             {
                 var buildings = GameBuildingManagerAPI.Instance.GetBuildingsArray();
@@ -1401,17 +1516,45 @@ namespace UiAcceptance
                     GameBuilding* b = buildings.GetValuePointer(index);
                     if (b->r_AliveState != AliveState.IsAlive || b->r_BuildingType != eStructs.STRUCT_GOODS_YARD || b->r_PlayerIdOwner != owner) continue;
                     int size = Math.Max(1, (int)b->r_OccupyTileGridSize);
-                    for (int dy = 0; dy < size; dy++)
-                    for (int dx = 0; dx < size; dx++)
+                    for (int dy = -1; dy <= size; dy++)
+                    for (int dx = -1; dx <= size; dx++)
                     {
                         var tile = (X: b->r_TilePositionXBegin + dx, Y: b->r_TilePositionYBegin + dy);
-                        if (BuildingIdAtRegressionTile(tile) != index + 1 || UnitIdAtRegressionTile(tile) != 0 ||
+                        int building = BuildingIdAtRegressionTile(tile);
+                        if (building != 0 && building != index + 1 || UnitIdAtRegressionTile(tile) != 0 ||
                             (tiles.GetTilePropertyFlag(tiles.GetTileId(tile.X, tile.Y)) & TilePropertyFlag.GoodsyardRelated) == 0) continue;
-                        result.Add((index + 1, tile));
+                        if (result.Any(r => r.Tile == tile)) continue;
+                        result.Add((index + 1, tile, building == 0));
                     }
                 }
             }
-            return result.OrderBy(c => Chebyshev(c.Tile, start)).Take(16).ToList();
+            return result.OrderBy(c => c.Lane ? 0 : 1).ThenBy(c => Chebyshev(c.Tile, start)).Take(24)
+                .Select(c => (c.Yard, c.Tile)).ToList();
+        }
+
+        private static string ReqStockpileTileInfo((int X, int Y) tile)
+        {
+            var tiles = GameTileManagerAPI.Instance;
+            return $"flags=0x{(uint)tiles.GetTilePropertyFlag(tiles.GetTileId(tile.X, tile.Y)):X} building={BuildingIdAtRegressionTile(tile)}";
+        }
+
+        // Stockpile tiles the rider may end on: the GoodsyardRelated tiles of the yard's footprint plus one ring.
+        private static unsafe HashSet<(int X, int Y)> ReqStockpileGoodsTiles(int yard)
+        {
+            var result = new HashSet<(int X, int Y)>();
+            var buildings = GameBuildingManagerAPI.Instance.GetBuildingsArray();
+            var tiles = GameTileManagerAPI.Instance;
+            GameBuilding* b = buildings.GetValuePointer(yard - 1);
+            int size = Math.Max(1, (int)b->r_OccupyTileGridSize);
+            for (int dy = -1; dy <= size; dy++)
+            for (int dx = -1; dx <= size; dx++)
+            {
+                var tile = (X: b->r_TilePositionXBegin + dx, Y: b->r_TilePositionYBegin + dy);
+                int building = BuildingIdAtRegressionTile(tile);
+                if ((building == 0 || building == yard) &&
+                    (tiles.GetTilePropertyFlag(tiles.GetTileId(tile.X, tile.Y)) & TilePropertyFlag.GoodsyardRelated) != 0) result.Add(tile);
+            }
+            return result;
         }
 
         // Hover only: the settled native cursor feedback over a map tile for the current selection.
@@ -1464,13 +1607,24 @@ namespace UiAcceptance
             int moatOwner = fill ? reqHostile : owner;
             (int X, int Y) site;
             List<(int X, int Y)> cells;
-            lock (HuntSteps.Engine()) site = ReqSite(8);
+            // Runs 027/028: the hostile moat (player 3) was accepted at (294,348) and (273,375) but not at (306,405) and
+            // (279,372) (0 tasks), all four flat and free at selection. Vanilla's build validation rejects a brush near
+            // units (0xEE640, includes civilian workers; radii 30/15, brush-adjusted elsewhere) or buildings/walls of
+            // the placing player's enemies (0xEE320/0xEB9A0) - baseline ENEMY_BUILD_PROXIMITY.md. The two rejected
+            // sites lie by the local castle where the local workers move. For the hostile moat the site now keeps
+            // the foreign-structure and foreign-unit clearance below; which check fired is logged if it still fails.
+            Func<(int X, int Y), string> clearance = null;
+            if (fill) clearance = c => ReqForeignNear(c, moatOwner, ReqMoatUnitClearance, ReqMoatStructureClearance);
+            lock (HuntSteps.Engine()) site = ReqSite(8, clearance);
+            var brushes = new List<(int X, int Y)> { (site.X, site.Y - 3), site, (site.X, site.Y + 3) };
             // Series 23/25: the mapper path posts a chore; the range stays extended until it ran.
-            foreach (Wait wait in ReqPlaceMoat(fill ? eMappers.MAPPER_DUGMOAT : eMappers.MAPPER_MOAT, moatOwner,
-                new List<(int X, int Y)> { (site.X, site.Y - 3), site, (site.X, site.Y + 3) })) yield return wait;
+            foreach (Wait wait in ReqPlaceMoat(fill ? eMappers.MAPPER_DUGMOAT : eMappers.MAPPER_MOAT, moatOwner, brushes)) yield return wait;
             lock (HuntSteps.Engine())
             {
                 cells = ReqMoatCells(site, moatOwner, fill);
+                if (cells.Count < 9)
+                    AcceptLog.Info($"PATHFINDING_MOATWORK_PLACE_REJECTED site={site} moatOwner={moatOwner} cells={cells.Count} " +
+                        $"near=[{string.Join(" ", brushes.Select(b => $"{b}:{ReqForeignNear(b, moatOwner, ReqMoatUnitClearance, ReqMoatStructureClearance) ?? "clear"}"))}]");
                 Runner.Require(cells.Count >= 9, $"moat work precondition: only {cells.Count} {(fill ? "dug" : "planned")} moat tasks of player {moatOwner}");
             }
             var before = ReqMoatProgress(cells);
@@ -1531,6 +1685,41 @@ namespace UiAcceptance
                 Runner.Require(changed == 0, $"moat work continued on {changed} tiles after the Stop: " + detail);
             }
             ReleaseRegressionActors(actors.ToArray());
+        }
+
+        // Conservative clearances for a moat brush of another player: the largest ordinary unit radius of 0xEE640 (30)
+        // and a Chebyshev square of 10 around foreign buildings and walls (0xEE320 radius 7 + brush/2).
+        private const int ReqMoatUnitClearance = 30, ReqMoatStructureClearance = 10;
+
+        // First unit of another player within the Euclidean unit radius, or first building/wall tile not owned by
+        // the placing player within the structure square (any wall counts: conservative), else null. Engine lock held.
+        private static unsafe string ReqForeignNear((int X, int Y) center, int placer, int unitRadius, int structureRadius)
+        {
+            var units = GameUnitManagerAPI.Instance.GetUnitArray();
+            for (int index = 0; index < units.Length; index++)
+            {
+                GameUnit* unit = units.GetValuePointer(index);
+                if (unit == null || !UnitAccess.IsReallyAlive(unit)) continue;
+                int player = unit->r_ControllableForPlayerId;
+                if (player == 0 || player == placer) continue;
+                int dx = unit->r_CurrentTilePositionX - center.X, dy = unit->r_CurrentTilePositionY - center.Y;
+                if (dx * dx + dy * dy < unitRadius * unitRadius)
+                    return $"unit={index + 1}/{unit->r_UnitChimp}/player={player}@({unit->r_CurrentTilePositionX},{unit->r_CurrentTilePositionY})";
+            }
+            var tiles = GameTileManagerAPI.Instance;
+            for (int y = center.Y - structureRadius; y <= center.Y + structureRadius; y++)
+            for (int x = center.X - structureRadius; x <= center.X + structureRadius; x++)
+            {
+                if (!tiles.IsTileInsideMapBounds(x, y)) continue;
+                int tile = tiles.GetTileId(x, y);
+                TilePropertyFlag flags = tiles.GetTilePropertyFlag(tile);
+                if ((flags & (TilePropertyFlag.IsWall | TilePropertyFlag.IsBuilding)) == 0) continue;
+                int id = tiles.GetTileBuildingId(tile);
+                if (id != 0 && BuildingAccess.TryGetById(id, out GameBuilding* building, out _) && building != null &&
+                    building->r_PlayerIdOwner == placer) continue;
+                return $"structure=({x},{y})/{flags}/building={id}";
+            }
+            return null;
         }
 
         private static unsafe List<(int X, int Y)> ReqMoatCells((int X, int Y) site, int moatOwner, bool dug)
