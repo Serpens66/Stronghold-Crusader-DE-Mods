@@ -41,6 +41,7 @@ namespace UiAcceptance
             RegisterCombinedLadderRegressions();
             RegisterGroupRuleSteps();
             RegisterGroupG14Steps();
+            RegisterGroupPatrolSteps();
         }
 
         private static IEnumerable<Wait> RegressionClosedWall(Step step)
@@ -1428,13 +1429,27 @@ namespace UiAcceptance
             try
             {
                 int hoverTick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                (int File, int Image, int Command, int Detail)? settledCursor = null;
+                int settledTick = 0;
                 yield return new Until("native hover resolved the actual regression fixture target", () =>
                 {
                     lock (HuntSteps.Engine())
                     {
-                        int elapsed = Volatile.Read(ref UiAcceptancePlugin.Ticks) - hoverTick;
+                        int now = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                        int elapsed = now - hoverTick;
                         if (elapsed < 4) return false;
-                        if (hoverMatches()) return true;
+                        if (hoverMatches())
+                        {
+                            // The hover target resolves before the frame's cursor feedback follows it
+                            // (series 10: one stale move cursor, attack cursor a few ms later); the cursor
+                            // is sampled only after it stayed unchanged for 3 simulation ticks.
+                            var feedback = ReadCursorFeedback();
+                            if (settledCursor != feedback) { settledCursor = feedback; settledTick = now; }
+                            else if (now - settledTick >= 3) return true;
+                            Runner.Require(elapsed < 120, "cursor feedback over the fixture target did not settle after 120 simulation ticks");
+                            return false;
+                        }
+                        else settledCursor = null;
                         if (elapsed >= 20 && !loggedMiss)
                         {
                             loggedMiss = true;
