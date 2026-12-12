@@ -31,8 +31,47 @@ internal static class Program
         CheckGroundMovePreviewEligibility();
         CheckGroundMoveAuthorization();
         CheckNativeReference();
+        CheckPatrolOrderTransfer();
         Console.WriteLine($"Extended Shift command queue static tests passed: {checks} checks.");
     }
+
+    // GRP-01 patrol split: the moved members keep their order like Vanilla's subset reselection
+    // (11DB40 field list, 11D510 statistics), FBCB9319. Every other byte of the new record stays.
+    private static void CheckPatrolOrderTransfer()
+    {
+        var source = new byte[PatrolOrderTransfer.RecordSize];
+        for (int i = 0; i < source.Length; i++) source[i] = (byte)(i * 7 + 3);
+        var target = new byte[PatrolOrderTransfer.RecordSize];
+        for (int i = 0; i < target.Length; i++) target[i] = 0xEE;
+        PatrolOrderTransfer.CopyOrder(source, target);
+        var copied = new HashSet<int>();
+        foreach ((int offset, int length) in new[] { (0x42, 2), (0x50, 2), (0x582, 2), (0x5B4, 40), (0x5DC, 2), (0x5DE, 2),
+            (0x630, 4), (0x634, 2), (0x63A, 2), (0x63C, 2), (0x640, 4), (0x644, 4) })
+            for (int i = 0; i < length; i++) copied.Add(offset + i);
+        bool exact = true;
+        for (int i = 0; i < target.Length; i++)
+            exact &= copied.Contains(i) ? target[i] == source[i] : target[i] == 0xEE;
+        Check(exact, "patrol split copies exactly 11DB40's order fields (mode, ten points, index, count, stance, attack follow-up)");
+        Check(target[0x56] == 0xEE && target[0x56C] == 0xEE, "the 51-update counter and the fast flag are not copied, as in Vanilla");
+
+        var record = new byte[PatrolOrderTransfer.RecordSize];
+        record[0x5C] = 3;
+        var statistics = PatrolOrderTransfer.Statistics.Start();
+        statistics.Add(120, 100);
+        statistics.Add(40, 50);
+        statistics.Add(-2, 1);
+        PatrolOrderTransfer.WriteStatistics(record, statistics, 6, -9);
+        short Word(int offset) => BitConverter.ToInt16(record, offset);
+        Check(Word(0x5E) == 3 && Word(0x576) == -2 && Word(0x578) == -2 && Word(0x57A) == 120 && Word(0x586) == 50 &&
+              Word(0x48) == 6 && Word(0x4A) == 6 && Word(0x4C) == 6 && Word(0x4E) == -9,
+              "split tribe statistics follow 11D510 (signed min from 100, max from 0, average health, leader words)");
+        var empty = new byte[PatrolOrderTransfer.RecordSize];
+        empty[0x5E] = 9;
+        PatrolOrderTransfer.WriteStatistics(empty, PatrolOrderTransfer.Statistics.Start(), 1, 1);
+        Check(Word0(empty, 0x5E) == 0 && empty[0x578] == 0 && empty[0x48] == 0, "an empty tribe only copies its zero count");
+    }
+
+    private static short Word0(byte[] record, int offset) => BitConverter.ToInt16(record, offset);
 
     private static void CheckDiscardPendingAfterRepair()
     {

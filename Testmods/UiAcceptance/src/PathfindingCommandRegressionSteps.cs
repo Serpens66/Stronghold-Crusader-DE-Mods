@@ -128,28 +128,36 @@ namespace UiAcceptance
                 Runner.Require(tribes.AttachLadderToWall(tribe, GameTileManagerAPI.Instance.GetTileId(wall.X, wall.Y)),
                     "native AttachLadderToWall rejected the intended wall segment");
             }
-            yield return new Until("the actor's ladder connects the outside to the selected wall", () =>
+            yield return new Until("the actor's ladder (slotless or vanilla) connects the outside to the selected wall", () =>
                 RegressionLadderConnects(wall, outsideRegion, wallRegion));
-            AcceptLog.Info($"PATHFINDING_REGRESSION_LADDER owner={owner} unit={regressionLadderId}/{regressionLadderGlobalId} wall={wall} components={outsideRegion}/{wallRegion}");
+            lock (HuntSteps.Engine())
+                AcceptLog.Info($"PATHFINDING_REGRESSION_LADDER owner={owner} unit={regressionLadderId}/{regressionLadderGlobalId} wall={wall} " +
+                    $"components={outsideRegion}/{wallRegion} ladder=[{SlotlessLadderState.Describe(regressionLadderId, regressionLadderGlobalId)}] " +
+                    $"nativeRecord={DescribeNativeLadderRecord(regressionLadderId)}");
         }
 
-        private static unsafe bool RegressionLadderConnects((int X, int Y) wall, int outsideRegion, int wallRegion, int ladderOwner = 0)
+        // Slotless model: the ladder is Pathfinding's private record for this ladderman identity, installed
+        // (ladderman state, foot marker, wall crest) and accepting orders. Without a slotless session (single player
+        // with improved manual commands off) Pathfinding keeps the vanilla placement; then its native record is checked.
+        private static bool RegressionLadderConnects((int X, int Y) wall, int outsideRegion, int wallRegion, int ladderOwner = 0) =>
+            SlotlessLadderConnects(regressionLadderId, regressionLadderGlobalId, wall, outsideRegion, wallRegion,
+                ladderOwner != 0 ? ladderOwner : owner);
+
+        private static bool SlotlessLadderConnects(int id, uint global, (int X, int Y) wall, int outsideRegion, int wallRegion, int ladderOwner)
         {
             lock (HuntSteps.Engine())
             {
-                var tiles = GameTileManagerAPI.Instance;
-                var pathing = GamePathingManagerAPI.Instance;
-                int wallTile = tiles.GetTileId(wall.X, wall.Y);
-                if (!pathing.TryGetPathConnectionRecordByUnitId(regressionLadderId, out PathConnectionRecord* ladder) ||
-                    ladder == null || ladder->r_ConnectionClass != PathConnectionClass.LadderClimb ||
-                    ladder->r_SubjectGlobalId != regressionLadderGlobalId ||
-                    ladder->r_OwnerOrAccessPlayerId != (ladderOwner != 0 ? ladderOwner : owner) || ladder->r_IsEnabledOrOpen == 0)
-                    return false;
-                return (ladder->r_EntryTileId == wallTile || ladder->r_ExitTileId == wallTile) &&
-                    (ladder->r_PathComponentA == outsideRegion && ladder->r_PathComponentB == wallRegion ||
-                     ladder->r_PathComponentB == outsideRegion && ladder->r_PathComponentA == wallRegion);
+                int wallTile = GameTileManagerAPI.Instance.GetTileId(wall.X, wall.Y);
+                return SlotlessLadderState.TryGet(id, global, out var ladder, out bool accepting) && accepting &&
+                    ladder.Owner == ladderOwner && (ladder.Foot == wallTile || ladder.Crest == wallTile) &&
+                    ladder.Connects(outsideRegion, wallRegion);
             }
         }
+
+        // Diagnostic only: a slotless ladder is expected to leave the native portal table alone.
+        private static unsafe string DescribeNativeLadderRecord(int id) =>
+            GamePathingManagerAPI.Instance.TryGetPathConnectionRecordByUnitId(id, out PathConnectionRecord* record) && record != null
+                ? $"{record->r_RecordGlobalId}/active={record->r_IsActive}/class={record->r_ConnectionClass}" : "none";
 
         private static IEnumerable<Wait> RegressionDetachLadder(Step step)
         {
@@ -157,18 +165,16 @@ namespace UiAcceptance
             uint global = regressionLadderGlobalId;
             Runner.Require(id > 0 && global != 0, "this fixture has no ladder to remove");
             RemoveRegressionActor(id, global);
-            yield return new Until("the removed ladder no longer publishes a portal", () => RegressionLadderPortalRemoved(id, global));
+            yield return new Until("the removed ladder is no longer an installed ladder", () => RegressionLadderRemoved(id, global));
             regressionLadderId = 0;
             regressionLadderGlobalId = 0;
             AcceptLog.Info($"PATHFINDING_REGRESSION_LADDER_DETACHED unit={id}/{global}");
         }
 
-        private static unsafe bool RegressionLadderPortalRemoved(int id, uint global)
+        private static bool RegressionLadderRemoved(int id, uint global)
         {
             lock (HuntSteps.Engine())
-                return !IsRegressionActorAlive(id, global) &&
-                    (!GamePathingManagerAPI.Instance.TryGetPathConnectionRecordByUnitId(id, out PathConnectionRecord* record) ||
-                     record->r_SubjectGlobalId != global || record->r_IsActive == 0);
+                return !IsRegressionActorAlive(id, global) && !SlotlessLadderState.IsInstalled(id, global);
         }
 
         private static IEnumerable<Wait> RegressionLadderMove(Step step)
@@ -888,22 +894,23 @@ namespace UiAcceptance
                 climbing = ladderFalling = actorFalling = false;
                 if (!UnitAccess.TryGetById(actor, out GameUnit* unit, out _) || unit == null || unit->r_GlobalId != global)
                     return "actor-removed";
-                var records = GamePathingManagerAPI.Instance.GetPathConnectionRecords();
                 int slot = unit->r_SelectedConnectionRecordId;
-                PathConnectionRecord record = slot > 0 && slot < records.Length ? records[slot] : default;
                 bool ladderPresent = UnitAccess.TryGetById(regressionLadderId, out GameUnit* ladder, out _) && ladder != null &&
                     ladder->r_GlobalId == regressionLadderGlobalId;
-                // Native 19AB10 reads phase and signed progress before marking a fall on a record mismatch.
+                bool registered = SlotlessLadderState.TryGet(regressionLadderId, regressionLadderGlobalId, out var slotless);
+                // Native 19AB10 reads phase and signed progress before marking a fall on a missing ladder.
                 const int fallingAIState = 0x70;
-                climbing = unit->r_InterestingTodo1 == 1 && record.r_IsActive == 1 &&
-                    record.r_RecordGlobalId == unit->r_SelectedConnectionRecordGlobalId && record.r_SubjectGlobalId == regressionLadderGlobalId;
+                // Slotless climb: native climb state with portal id 0 and the fixture ladder's private serial.
+                climbing = SlotlessLadderState.TryGetClimb(unit, out var climbed) &&
+                    climbed.Id == regressionLadderId && climbed.GlobalId == regressionLadderGlobalId;
                 ladderFalling = ladderPresent && ladder->r_AIState == fallingAIState && ladder->r_IsKilledByProjectile != 0;
-                actorFalling = record.r_IsActive == 0 && unit->r_AIState == fallingAIState && unit->r_IsKilledByProjectile != 0 &&
-                    unit->r_CurrentHealth == unit->r_MaxHealth;
+                // The pushed ladder is no longer installed, so the climb tick receives the inactive private record.
+                actorFalling = !(registered && slotless.Installed) && unit->r_AIState == fallingAIState &&
+                    unit->r_IsKilledByProjectile != 0 && unit->r_CurrentHealth == unit->r_MaxHealth;
                 return $"phase={unit->r_InterestingTodo1} progress={unchecked((short)unit->N000000BF)} action={unit->r_AIState} " +
                     $"actorPortal={slot}/{unit->r_SelectedConnectionRecordGlobalId} deathMarker={unit->r_IsKilledByProjectile} " +
-                    $"livePortal={record.r_IsActive}/{record.r_RecordGlobalId}/{record.r_IsEnabledOrOpen} users={record.r_RegisteredUnitCount} " +
-                    $"ladderSubject={record.r_UnitId}/{record.r_SubjectGlobalId} stagedLadderAction={(ladderPresent ? ladder->r_AIState : -1)}";
+                    $"slotless=[{(registered ? slotless.ToString() : "missing")}] climbing={climbing} " +
+                    $"stagedLadderAction={(ladderPresent ? ladder->r_AIState : -1)}";
             }
         }
 

@@ -491,11 +491,8 @@ namespace UiAcceptance
         {
             if (!(AccessTools.Field(__instance.GetType(), "nativePathManager")?.GetValue(__instance) is IntPtr pointer) || pointer == IntPtr.Zero) return;
             byte* manager = (byte*)pointer;
-            var pathing = GamePathingManagerAPI.Instance;
-            string live = pathing.TryGetPathConnectionRecordByUnitId(regressionLadderId, out PathConnectionRecord* ladder)
-                ? $"record={ladder->r_RecordGlobalId}/{ladder->r_IsActive}/{ladder->r_IsEnabledOrOpen} " +
-                    $"ends=({ladder->r_EntryTilePositionX},{ladder->r_EntryTilePositionY})/({ladder->r_ExitTilePositionX},{ladder->r_ExitTilePositionY})"
-                : "record=missing";
+            // The fixture ladder is slotless: Pathfinding's private record, no native portal record.
+            string live = "slotless=[" + SlotlessLadderState.Describe(regressionLadderId, regressionLadderGlobalId) + "]";
             AcceptLog.Info($"PATHFINDING_COMBINED_LADDER_PROBE_SEGMENT actor={__2} target=({__3},{__4}) mode={__5} tiles={__6}->{__7} " +
                 $"result={__result} selected=({*(int*)(manager + 0x18)},{*(int*)(manager + 0x1C)}) portals={*(int*)(manager + 0xC0)} {live}");
         }

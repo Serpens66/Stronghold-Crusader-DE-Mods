@@ -37,7 +37,7 @@ namespace SHCDESE.EventAPI.Units {
 namespace SHCDESE.Interop {
     public struct GameUnit {
         public uint r_GlobalId;public int r_TribeId;public bool Alive;
-        public ushort r_TargetTilePositionX,r_TargetTilePositionY,r_AttackMoveToTargetTileX,r_AttackMoveToTargetTileY;
+        public ushort r_TargetTilePositionX,r_TargetTilePositionY,r_TargetTilePositionX2,r_TargetTilePositionY2,r_AttackMoveToTargetTileX,r_AttackMoveToTargetTileY;
     }
 }
 namespace APIShared {
@@ -63,7 +63,12 @@ namespace Pathfinding.UnitCommands {
     using SHCDESE.EventAPI.Tribes;
     internal static class UnitCommandPathAPI {internal static Commands Runtime=new Commands();internal static UnitCommandTraversalProvider Traversal;}
     internal class UnitCommandTraversalProvider {internal int Plans,Tribe;internal int[] Ids,Xs;internal virtual void ObserveFormationDestinations(int tribeId,int[] unitIds,uint[] globalIds,int[] targetX,int[] targetY){Plans++;Tribe=tribeId;Ids=unitIds;Xs=targetX;}}
-    internal sealed class Commands {internal bool ExactDestinations; internal bool UsesExactManualDestinations(TribeIssueOrderMoveHereEventArgs args)=>ExactDestinations; internal bool TryRejectPreparedFormationWithoutSlots(TribeIssueOrderMoveHereEventArgs args){args.SkipOriginalFunction=true;args.ReturnValue=0;return true;}
+    // Route graph seam of FormationRuntime's per-unit Post (WEG-05): no ladder redirect unless a test sets one.
+    internal delegate bool LadderStageProbe(object args,int x,int y,out int entryX,out int entryY);
+    internal sealed class Commands {internal int Binds,AnchorUnit; internal bool IsLadderStageOf(object args,int x,int y,out int entryX,out int entryY){entryX=entryY=-1;return LadderStage!=null&&LadderStage(args,x,y,out entryX,out entryY);} internal LadderStageProbe LadderStage;
+        internal void BindFormationDestinations(TribeIssueOrderMoveHereEventArgs args,FormationUnit[] units,EligibilityFixture.NativeDestination[] destinations){
+            Binds++;for(int i=0;i<units.Length;i++)if(units[i].UnitId==AnchorUnit)destinations[i]=new EligibilityFixture.NativeDestination(0,562,360,destinations[i].Role);}
+        internal bool TryRejectPreparedFormationWithoutSlots(TribeIssueOrderMoveHereEventArgs args){args.SkipOriginalFunction=true;args.ReturnValue=0;return true;}
         internal void RejectPreparedMove(TribeIssueOrderMoveHereEventArgs args) { args.SkipOriginalFunction=true;args.ReturnValue=0; } internal int Blocked;
         internal FormationUnit[] AdmitFormationMembers(FormationUnit[] units,int tribe,int x,int y)=>units.Where(u=>u.UnitId>Blocked).ToArray();
     }
@@ -111,7 +116,9 @@ namespace Pathfinding.UnitCommands {
             if(changedArgs)pre.Unknown=8;
             if(!veto&&!missingPost) {
                 var unit=APIShared.UnitAccess.Units+id-1;
-                if(result>0) {unit->r_TargetTilePositionX=(ushort)(targetMatches?pre.TileX:599);unit->r_TargetTilePositionY=(ushort)pre.TileY;}
+                // 196280: X2/Y2 is the requested tile; X/Y only the current leg (here a ladder waypoint).
+                if(result>0) {unit->r_TargetTilePositionX2=(ushort)(targetMatches?pre.TileX:599);unit->r_TargetTilePositionY2=(ushort)pre.TileY;
+                    unit->r_TargetTilePositionX=(ushort)(pre.TileX-4);unit->r_TargetTilePositionY=(ushort)pre.TileY;}
                 OnUnitMoveHere(new UnitMoveHereEventArgs {Phase=EventHookPhase.Post,UnitId=id,TileX=562,TileY=360,Unknown=7,ReturnValue=result});
             }
         }
@@ -124,7 +131,8 @@ namespace Pathfinding.UnitCommands {
             for(int i=0;i<8;i++)memory[i]=new GameUnit {Alive=true,r_GlobalId=(uint)(i+101),r_TribeId=415};
             var calls=new List<(int Id,int Unknown)>();EligibilityFixture current=null;
             GameUnitManagerAPI.Instance.Move=(id,x,y,unknown)=>{
-                calls.Add((id,unknown));memory[id-1].r_TargetTilePositionX=(ushort)x;memory[id-1].r_TargetTilePositionY=(ushort)y;
+                calls.Add((id,unknown));memory[id-1].r_TargetTilePositionX2=(ushort)x;memory[id-1].r_TargetTilePositionY2=(ushort)y;
+                memory[id-1].r_TargetTilePositionX=(ushort)(x-4);memory[id-1].r_TargetTilePositionY=(ushort)y;
                 current.OnUnitMoveHere(new UnitMoveHereEventArgs {Phase=EventHookPhase.Post,UnitId=id,TileX=x,TileY=y,Unknown=unknown,ReturnValue=1});
             };
             // Standard/Assassin selectors and the native moat common path all end
@@ -207,17 +215,19 @@ namespace Pathfinding.UnitCommands {
                 "the formation plan does not reach the traversal provider exactly once with each unit's slot");
             UnitCommandPathAPI.Traversal=null;
             current=new EligibilityFixture();
-            current.ordered=new[]{new FormationUnit(1,101,22,FormationRole.Neutral)};
+            current.ordered=new[]{new FormationUnit(1,101,22,FormationRole.Neutral),new FormationUnit(2,102,22,FormationRole.Neutral)};
             current.pendingCommand=new PendingFormationCommand();
             var exact=current.pendingCommand;
-            exact.Packet.UnitCount=1;exact.Packet.SelectionHash=ComputeSelectionHash(current.ordered);
-            UnitCommandPathAPI.Runtime.ExactDestinations=true;
+            exact.Packet.UnitCount=2;exact.Packet.SelectionHash=ComputeSelectionHash(current.ordered);
+            UnitCommandPathAPI.Runtime.Binds=0;UnitCommandPathAPI.Runtime.AnchorUnit=2;
             var exactArgs=new TribeIssueOrderMoveHereEventArgs{Phase=EventHookPhase.Pre};
             current.OnTribeIssueOrderMoveHere(exactArgs);
-            Check(exact.NativeDispatchObserved && current.pendingCommand==null && current.activeCommand==null &&
-                current.plannedCount==0 && !exactArgs.SkipOriginalFunction,
-                "an exact per-member command keeps its validated anchor without assigning formation offsets");
-            UnitCommandPathAPI.Runtime.ExactDestinations=false;
+            Check(exact.NativeDispatchObserved && current.pendingCommand==null && current.activeCommand!=null &&
+                current.plannedCount==2 && UnitCommandPathAPI.Runtime.Binds==1 && !exactArgs.SkipOriginalFunction &&
+                current.activeCommand.TryGetUnitDestination(1,out NativeDestination kept,out _) && kept.X==571 &&
+                current.activeCommand.TryGetUnitDestination(2,out NativeDestination clicked,out _) && clicked.X==562 && clicked.Y==360,
+                "G18/FOR-01: an exact command keeps its formation; a member that cannot be bound to its slot keeps the clicked tile");
+            UnitCommandPathAPI.Runtime.AnchorUnit=0;
             current=new EligibilityFixture();current.pendingCommand=new PendingFormationCommand();
             var consumed=current.pendingCommand;
             current.OnTribeIssueOrderMoveHere(new TribeIssueOrderMoveHereEventArgs{Phase=EventHookPhase.Pre,SkipOriginalFunction=true});

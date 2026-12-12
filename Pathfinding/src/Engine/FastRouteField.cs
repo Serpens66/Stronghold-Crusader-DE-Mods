@@ -13,12 +13,17 @@ namespace Pathfinding.Engine
         InvalidQuery
     }
 
-    // One reverse, unweighted directed BFS serves every start for this destination.
-    // The caller owns an immutable traversal revision until Reset/Cancel. No native
-    // state, unit pointers, timers or publication side effects belong in this class.
+    // One reverse directed search serves every start for this destination. Tile edges have
+    // cost 1; portal edges (FastPortalEdges, e.g. slotless ladders) carry their own integer cost,
+    // so the expansion is a Dial search: tile steps keep the FIFO order and a portal predecessor
+    // waits in a pending list until the frontier reaches its distance. Without portals it is the
+    // former unweighted BFS, node for node. The caller owns an immutable traversal revision until
+    // Reset/Cancel. No native state, unit pointers, timers or publication side effects belong here.
     internal sealed class FastRouteField : IFastRouteField
     {
         private const byte MoatOnRoute = 0x80;
+        // The node's next hop is the portal edge in portalNext, not a direction.
+        private const byte PortalHop = 0x40;
         internal static readonly int[] Dx = { 0, 1, 1, 1, 0, -1, -1, -1 };
         internal static readonly int[] Dy = { -1, -1, 0, 1, 1, 1, 0, -1 };
         private readonly int width, height;
@@ -26,6 +31,10 @@ namespace Pathfinding.Engine
         private readonly bool trackMoat;
         private readonly int[] distances, queue;
         private readonly byte[] nextDirections;
+        private readonly Dictionary<int, FastPortalEdge> portalNext = new Dictionary<int, FastPortalEdge>();
+        // Portal predecessors waiting for the frontier: (node, encoded distance, edge), insertion order.
+        private readonly List<(int Node, int Encoded, FastPortalEdge Edge)> pending = new List<(int, int, FastPortalEdge)>();
+        private FastPortalEdges portals = FastPortalEdges.Empty;
         private int head, tail, destination = -1;
         private bool cancelled;
 
@@ -46,17 +55,31 @@ namespace Pathfinding.Engine
         internal int Discovered => tail;
         public long BufferBytes => (long)distances.Length * 9;
         public bool HasDiscovered(int node) => (uint)node < distances.Length && distances[node] != 0;
+        // Weighted route cost (tile steps plus portal costs); equal to the step count without portals.
         public int Distance(int node) => HasDiscovered(node) ? distances[node] - 1 : -1;
         internal bool RouteUsesMoat(int node) => HasDiscovered(node) && (nextDirections[node] & MoatOnRoute) != 0;
-        public bool Exhausted => destination >= 0 && head == tail && !cancelled;
+        public bool Exhausted => destination >= 0 && head == tail && pending.Count == 0 && !cancelled;
+        public FastPortalEdges Portals => portals;
 
-        // Native low-nibble-first format, without allocating an intermediate node path.
+        // Takes effect at the next Reset/ResetRoots; a field never mixes two portal sets.
+        public void UsePortals(FastPortalEdges edges) => portals = edges ?? FastPortalEdges.Empty;
+
+        private int Next(int node)
+        {
+            if ((nextDirections[node] & PortalHop) != 0) return portalNext[node].To;
+            int direction = nextDirections[node] & 7;
+            return node + Dy[direction] * width + Dx[direction];
+        }
+
+        // Native low-nibble-first format, without allocating an intermediate node path. A route
+        // with a portal hop has no packed form (InvalidQuery); WriteStage returns its first part.
         public FastRouteStatus WritePacked(int start, byte[] buffer, out int count, int maximumEdges = 2000)
         {
             count = 0;
             FastRouteStatus status = Status(start, maximumEdges);
             if (status != FastRouteStatus.Found) return status;
-            int length = distances[start] - 1;
+            int length = StageLength(start, out bool portal, out _);
+            if (portal) return FastRouteStatus.InvalidQuery;
             if (buffer == null || buffer.Length < (length + 1) / 2)
                 return FastRouteStatus.InvalidQuery;
             Array.Clear(buffer, 0, (length + 1) / 2);
@@ -72,12 +95,57 @@ namespace Pathfinding.Engine
             return FastRouteStatus.Found;
         }
 
+        // The tile steps from a discovered start up to the first portal hop or the destination.
+        // portal: the route continues over portalEdge from the stage's last node (portalEdge.From).
+        public int StageLength(int start, out bool portal, out FastPortalEdge portalEdge)
+        {
+            portal = false; portalEdge = default;
+            if (!HasDiscovered(start)) return -1;
+            int node = start, length = 0;
+            while (distances[node] > 1)
+            {
+                if ((nextDirections[node] & PortalHop) != 0)
+                {
+                    portal = true; portalEdge = portalNext[node];
+                    return length;
+                }
+                int direction = nextDirections[node] & 7;
+                node += Dy[direction] * width + Dx[direction];
+                if (++length > distances.Length) throw new InvalidOperationException("Fast stage chain changed.");
+            }
+            return length;
+        }
+
+        // Packed first stage (same format as WritePacked). Found also for a zero-length stage
+        // (the start is the portal's own entry).
+        public FastRouteStatus WriteStage(int start, byte[] buffer, out int count, out bool portal, out FastPortalEdge portalEdge,
+            int maximumEdges = 2000)
+        {
+            count = 0; portal = false; portalEdge = default;
+            FastRouteStatus status = Status(start, int.MaxValue);
+            if (status != FastRouteStatus.Found) return status;
+            int length = StageLength(start, out portal, out portalEdge);
+            if (length > maximumEdges) return FastRouteStatus.TooLong;
+            if (buffer == null || buffer.Length < (length + 1) / 2) return FastRouteStatus.InvalidQuery;
+            Array.Clear(buffer, 0, (length + 1) / 2);
+            int node = start;
+            for (int i = 0; i < length; i++)
+            {
+                int direction = nextDirections[node] & 7;
+                buffer[i >> 1] |= (byte)(direction << ((i & 1) * 4));
+                node += Dy[direction] * width + Dx[direction];
+            }
+            count = length;
+            return FastRouteStatus.Found;
+        }
+
         public void Reset(int target)
         {
             if ((uint)target >= distances.Length) throw new ArgumentOutOfRangeException(nameof(target));
             // Clear only cells touched by the preceding command, including its frontier.
             for (int i = 0; i < tail; i++) distances[queue[i]] = 0;
             head = tail = 0; cancelled = false; destination = target;
+            pending.Clear(); portalNext.Clear();
             distances[target] = 1;
             nextDirections[target] = 0;
             queue[tail++] = target;
@@ -88,6 +156,7 @@ namespace Pathfinding.Engine
             if (roots == null) throw new ArgumentNullException(nameof(roots));
             for (int i = 0; i < tail; i++) distances[queue[i]] = 0;
             head = tail = 0; cancelled = false; destination = -1;
+            pending.Clear(); portalNext.Clear();
             foreach (int root in roots)
             {
                 if ((uint)root >= distances.Length) throw new ArgumentOutOfRangeException(nameof(roots));
@@ -107,7 +176,35 @@ namespace Pathfinding.Engine
             if (cancelled) return FastRouteStatus.Cancelled;
             if (distances[start] != 0)
                 return distances[start] - 1 > maximumEdges ? FastRouteStatus.TooLong : FastRouteStatus.Found;
-            return head == tail ? FastRouteStatus.NoRoute : FastRouteStatus.Pending;
+            return head == tail && pending.Count == 0 ? FastRouteStatus.NoRoute : FastRouteStatus.Pending;
+        }
+
+        // Moves every waiting portal predecessor with an encoded distance up to `limit` into the
+        // frontier. Called before a node of encoded distance limit - 1 is expanded, i.e. while the
+        // queue's tail holds distance `limit`, so FIFO order stays nondecreasing (exact Dijkstra for
+        // integer costs). A node already reached by a cheaper route keeps it.
+        private void FlushPending(int limit)
+        {
+            if (pending.Count == 0) return;
+            int kept = 0;
+            for (int i = 0; i < pending.Count; i++)
+            {
+                var entry = pending[i];
+                if (entry.Encoded > limit) { pending[kept++] = entry; continue; }
+                if (distances[entry.Node] != 0) continue;
+                distances[entry.Node] = entry.Encoded;
+                nextDirections[entry.Node] = (byte)(PortalHop | (trackMoat ? nextDirections[entry.Edge.To] & MoatOnRoute : 0));
+                portalNext[entry.Node] = entry.Edge;
+                queue[tail++] = entry.Node;
+            }
+            pending.RemoveRange(kept, pending.Count - kept);
+        }
+
+        private int MinimumPending()
+        {
+            int minimum = int.MaxValue;
+            foreach (var entry in pending) if (entry.Encoded < minimum) minimum = entry.Encoded;
+            return minimum;
         }
 
         // Budget limits this slice, not the lifetime of a command. A zero slice never
@@ -118,11 +215,21 @@ namespace Pathfinding.Engine
             FastRouteStatus status = Status(start, maximumEdges);
             if (status != FastRouteStatus.Pending) return status;
             int expanded = 0;
-            while (head < tail && expanded < maximumExpanded)
+            while (expanded < maximumExpanded)
             {
+                if (head == tail)
+                {
+                    // The tile frontier is empty: continue at the cheapest waiting portal.
+                    if (pending.Count == 0) break;
+                    FlushPending(MinimumPending());
+                    status = Status(start, maximumEdges);
+                    if (status != FastRouteStatus.Pending) return status;
+                    continue;
+                }
                 // Finish all neighbors before consuming this queue entry. A throwing
                 // predicate can be retried without losing the unexplored directions.
                 int node = queue[head], x = node % width, y = node / width;
+                FlushPending(distances[node] + 1);
                 for (int d = 0; d < 8; d++)
                 {
                     int nx = x + Dx[d], ny = y + Dy[d];
@@ -137,6 +244,10 @@ namespace Pathfinding.Engine
                         : (byte)originalDirection;
                     queue[tail++] = predecessor;
                 }
+                if (portals.Count != 0 && portals.TryGetIncoming(node, out FastPortalEdge[] incoming))
+                    foreach (FastPortalEdge portal in incoming)
+                        if ((uint)portal.From < distances.Length && distances[portal.From] == 0)
+                            pending.Add((portal.From, distances[node] + portal.Cost, portal));
                 head++; expanded++;
                 status = Status(start, maximumEdges);
                 if (status != FastRouteStatus.Pending) return status;
@@ -148,33 +259,26 @@ namespace Pathfinding.Engine
         {
             if (Status(start, maximumEdges) != FastRouteStatus.Found) return -1;
             int node = start;
-            while (distances[node] > 1)
-            {
-                int direction = nextDirections[node] & 7;
-                node += Dy[direction] * width + Dx[direction];
-            }
+            while (distances[node] > 1) node = Next(node);
             return node;
         }
 
+        // Every node on the route, portal hops included (a hop joins two non-adjacent nodes).
         public FastRouteStatus GetPath(int start, out int[] path, int maximumEdges = 2000)
         {
             path = null;
             FastRouteStatus status = Status(start, maximumEdges);
             if (status != FastRouteStatus.Found) return status;
-            int length = distances[start];
-            var result = new int[length];
+            var result = new List<int>();
             int node = start;
-            for (int i = 0; i < length; i++)
+            result.Add(node);
+            while (distances[node] > 1)
             {
-                result[i] = node;
-                if (i + 1 < length)
-                {
-                    int d = nextDirections[node] & 7;
-                    node += Dy[d] * width + Dx[d];
-                }
+                node = Next(node);
+                result.Add(node);
+                if (result.Count > distances.Length) throw new InvalidOperationException("Fast field parent chain changed.");
             }
-            if (distances[node] != 1) throw new InvalidOperationException("Fast field parent chain changed.");
-            path = result;
+            path = result.ToArray();
             return FastRouteStatus.Found;
         }
     }

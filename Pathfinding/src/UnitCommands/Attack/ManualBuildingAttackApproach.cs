@@ -40,7 +40,7 @@ namespace Pathfinding.UnitCommands
                         !IsManualBuildingMelee(unit))
                         continue;
                     if (!TryResolveManualBuildingAttackApproach(unitId, 0, 0,
-                        out int approach, out int footprint, out _))
+                        out int approach, out int footprint, out _, out _))
                         continue;
                     WriteBuildingApproachCandidate(manager, 0, new BuildingApproachCandidate(approach, footprint, 1));
                     // 123090 only consumes the approach field of its sentinel.
@@ -80,8 +80,10 @@ namespace Pathfinding.UnitCommands
         }
 
         internal bool TryResolveManualBuildingAttackApproach(int unitId, int nativeApproachTileId,
-            int nativeFootprintTileId, out int approachTileId, out int footprintTileId, out bool assassinMode)
+            int nativeFootprintTileId, out int approachTileId, out int footprintTileId, out bool assassinMode,
+            out SlotlessLadderApproach slotlessRoute)
         {
+            slotlessRoute = null;
             approachTileId = footprintTileId = 0;
             assassinMode = false;
             AttackCommandScope command = activeAttackCommand;
@@ -122,7 +124,8 @@ namespace Pathfinding.UnitCommands
                 footprintTileId = candidate.FootprintTileId;
                 return true;
             }
-            return false;
+            return TryResolveSlotlessBuildingAttack(command, unit, unitId, out approachTileId,
+                out footprintTileId, out slotlessRoute);
         }
 
         private bool TryRouteToManualBuildingAttackApproach(AttackCommandScope command, GameUnit* unit, int unitId,
@@ -152,9 +155,9 @@ namespace Pathfinding.UnitCommands
 
             var start = GameTileManagerAPI.Instance.GetTileVectorFromId(startTile);
             var plan = CreateExactAttackApproachPlan(unitId, unit, start.X, start.Y, target.X, target.Y);
+            // A route over slotless ladders (route graph) is the separate last stage, TryResolveSlotlessBuildingAttack.
             if (!TryFindRequiredFriendlyCompletedMoatRouteForPlan(plan, exactTarget: true,
-                allowReservedTarget: nativeBuildingLayer[approach] != 0, out _) &&
-                !TryRouteBuildingAttackViaWetLadder(command, unit, plan))
+                allowReservedTarget: nativeBuildingLayer[approach] != 0, out _))
                 return false;
 
             plan.FriendlyRouteQualified = true;
@@ -163,18 +166,6 @@ namespace Pathfinding.UnitCommands
                 command.PublishedBuildingApproaches.Add(approach, footprints = new HashSet<int>());
             footprints.Add(footprint);
             return true;
-        }
-
-        private bool TryRouteBuildingAttackViaWetLadder(AttackCommandScope command, GameUnit* unit, PlanScope plan)
-        {
-            if (!settings.EnableLadderAttackPathfindingFix || APIShared.Pathfinding.RouteTileRules.HasRules ||
-                command.BuildingLadderWorkRemaining <= 0) return false;
-
-            // Share the work between the first candidate seed and all member choices.
-            // Even a short prefix consumes some of this dispatch's optional work.
-            command.BuildingLadderWorkRemaining--;
-            return TryFindWetLadderRoute(unit, plan.UnitId, plan, plan.TargetX, plan.TargetY,
-                ref command.BuildingLadderWorkRemaining, ref command.BuildingLadderSearchRefreshed);
         }
 
         internal bool IsAllowedBuildingAttackApproach(int playerId, RouteSurfaceClass surface, int tile)

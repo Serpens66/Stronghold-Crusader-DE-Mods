@@ -31,9 +31,10 @@ namespace Pathfinding.UnitCommands
             int unitId)
         {
             BuildingCursorDecision previous = activeBuildingCursorDecision;
-            WetLadderCursorSearch previousLadderSearch = buildingWetLadderCursorSearch;
-            buildingWetLadderCursorSearch = new WetLadderCursorSearch
-                { Remaining = WetLadderCursorSearchBudget, ReusePortalFingerprint = true };
+            PortalFingerprintCache previousLadderSearch = buildingPortalFingerprint;
+            int previousGraphChecks = buildingRouteGraphChecks;
+            buildingPortalFingerprint = new PortalFingerprintCache { Reuse = true };
+            buildingRouteGraphChecks = BuildingRouteGraphCheckLimit;
             activeBuildingCursorDecision = !disposed && ManualCommandsEnabled && !TraversalEnabled &&
                 buildingId > 0 && unitId > 0
                 ? new BuildingCursorDecision {
@@ -44,7 +45,8 @@ namespace Pathfinding.UnitCommands
             finally
             {
                 activeBuildingCursorDecision = previous;
-                buildingWetLadderCursorSearch = previousLadderSearch;
+                buildingPortalFingerprint = previousLadderSearch;
+                buildingRouteGraphChecks = previousGraphChecks;
             }
         }
 

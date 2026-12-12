@@ -252,6 +252,16 @@ unsafe partial class QueueFixture
             if(!shift)fixture.OnMoveOrderCore(new(){Phase=SHCDESE.EventAPI.EventHookPhase.Post,ReturnValue=1});
             Check(ordinary.SkipOriginalFunction == shift && fixture.queued.GetValueOrDefault(7) == (shift ? 1 : 0),
                 "The direct API insertion must agree with admission");
+
+            // S6: a patrol leg of 11A980 (11B520(point, patrol 0, newOrder 0)) is no Shift insertion,
+            // even while the player holds Shift.
+            int queuedBeforeLeg = fixture.queued.GetValueOrDefault(7);
+            var leg = new TribeIssueOrderMoveHereEventArgs { IsNewOrder = false };
+            Check(!fixture.DefersMoveOrder(leg), "A native patrol leg must not defer route admission");
+            fixture.OnMoveOrderCore(leg);
+            Check(!leg.SkipOriginalFunction && fixture.queued.GetValueOrDefault(7) == queuedBeforeLeg,
+                "A native patrol leg must run natively and never become a queue entry");
+            fixture.OnMoveOrderCore(new(){Phase=SHCDESE.EventAPI.EventHookPhase.Post,ReturnValue=1});
         }
     }
 

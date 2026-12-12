@@ -34,7 +34,7 @@ namespace EngineHarness
             CHIMP_TYPE_ARAB_SLINGER = 0x48, CHIMP_TYPE_ARAB_GRENADIER = 0x4C,
             CHIMP_TYPE_BEDOUIN_AMBUSHER = 0x51, CHIMP_TYPE_BEDOUIN_SKIRMISHER = 0x52;
     }
-    internal enum TribeAICommand { Move, AttackUnit=4, AttackTilePosition=5, DigMoatTileId = 6, Unknown7 = 7, AttackBuilding=9 }
+    internal enum TribeAICommand { Move, AttackUnit=4, AttackTilePosition=5, DigMoatTileId = 6, Unknown7 = 7, AttackBuilding=9, ForceAttackBuilding=36 }
     internal enum EventHookPhase { Pre, Post }
     internal sealed class TribeIssueOrderWithTargetEventArgs { }
     internal class UnitMoveHereEventArgs
@@ -183,12 +183,12 @@ namespace EngineHarness
         // native gate and scoped decisions run in FriendlyMoatMovement.Tests.
         private IntPtr manualAdmissionSlot;
         private sealed class DryAdmissionBoundary { internal bool CommonEntered; internal IntPtr NativeState; internal int Tribe,X,Y,Player; internal HashSet<int> AssassinClimbers; }
-        private sealed class WetLadderRoute { internal PlanScope Prefix; internal int Component, Slot; internal uint RecordIdentity; internal long RuleVersion; }
-        private static bool MatchesWetLadderChoice(GameUnit* unit, WetLadderRoute ladder) => true;
         private DryAdmissionBoundary manualAdmission;
         private bool RequiresManualMemberDispatch(int tribe,int x,int y)=>false;
         internal bool HasProvedAttackUnitExclusion(TribeIssueOrderWithTargetEventArgs args,int unitId,uint globalId)=>false;
         private bool CanRestoreManualAdmission(IntPtr state)=>state==IntPtr.Zero;
+        // Route graph ladder capability (WEG-05): this cursor/connectivity fixture installs no slotless ladder.
+        private bool CanClimbSlotlessLadders(GameUnit* unit) => false;
         private void InvalidateManualGroupAdmission(){}
         private bool TryQualifyNativeMoatStart(PlanScope p,out RouteProbeSummary s) { s=default; return false; }
         private Func<int,int,int,bool> nativeManualPathProbe;
@@ -201,12 +201,20 @@ namespace EngineHarness
         private bool TryProbeBuildingCursorLadder(int id,GameUnit* unit,int start,int target,bool fromMovementStart = true) =>
             buildingCursorLadderProbe?.Invoke(id,start,target)==true;
         private Func<int,int,int,bool> buildingCursorLadderProbe;
+        // Slotless ladders: none is registered in this harness, so the building cursor stage never offers.
+        private bool TryOfferSlotlessBuildingAttackCursor(BuildingCursorConnectivityScope scope, GameUnit* unit,
+            int routeStart, int approachTile) => false;
         // The ordinary manual-cursor family executes in FriendlyMoatMovement.Tests;
         // this fixture isolates the existing traversal provider, like its exact-probe seam below.
         private sealed class ManualCommandMode { internal int Read()=>1; }
         private static class ManualRegionAdmissionBatch { internal const int Capacity=10000; }
         private ManualCommandMode manualGroundCommandMode=new();
-        private bool TryQualifySameRegionSelection(AttackCursorPairScope p,int[] ids,string token,out AttackCursorPairScope b,out CursorGroupRouteSummary s) {b=null;s=default;return false;}
+        // The GRP-01 move witness is covered by FriendlyMoatMovement.Tests; this harness keeps exercising the
+        // traversal witnesses that named exceptions (e.g. MoatTileTarget) still use.
+        internal struct MoveRuleQuery {}
+        private bool TryCreateMoveRuleQuery(int tribe,int player,int x,int y,object batch,out MoveRuleQuery q,out int exception){q=default;exception=0;return false;}
+        private bool TryQualifyMoveWitness(AttackCursorPairScope p,int[] ids,string token,ref MoveRuleQuery q,out AttackCursorPairScope b,out CursorGroupRouteSummary s){b=null;s=default;return false;}
+        private static bool IsStationarySiege(int type)=>type==40||type==41||type==61;
         private bool TryQualifyNativeSelection(AttackCursorPairScope p,int[] ids,string token,out AttackCursorPairScope b,out CursorGroupRouteSummary s) { b=null;s=default;return false; }
 
         private static int tick = 10;
@@ -430,8 +438,46 @@ namespace EngineHarness
         {
             var f = new FriendlyMoatMovementRuntime();
             f.Tests();
+            f.SlotlessBuildingAttackCommandTests();
             Console.WriteLine("PASS: " + assertions + " assertions (unit plans, native buffers, real tile graph, work selection cache).");
         }
+        // Serie 15 g14b-hud-mixed-ec-building: commands 9 and 36 share 11E960's building branch, and 0x11FC25
+        // commits the target to tribe +0x622/+0x626 for both, so the forced HUD attack takes the slotless ladder
+        // stage like the click. Wall and unit attacks, a stale target and another command scope stay outside.
+        private void SlotlessBuildingAttackCommandTests()
+        {
+            byte* tribe = (byte*)NativeMemory.AllocZeroed(0x700);
+            GameTribe* previous = GameTribeManagerAPI.Instance.Tribe, previousTable = GameTribeManagerAPI.Instance.Table;
+            AttackCommandScope previousCommand = activeAttackCommand;
+            try
+            {
+                GameTribeManagerAPI.Instance.Table = null;
+                GameTribeManagerAPI.Instance.Tribe = (GameTribe*)tribe;
+                *(ushort*)(tribe + 0x622) = 41; *(uint*)(tribe + 0x626) = 1086;
+                foreach (var (command, expected) in new[] { (TribeAICommand.AttackBuilding, true), (TribeAICommand.ForceAttackBuilding, true),
+                    (TribeAICommand.AttackUnit, false) })
+                {
+                    var scope = new AttackCommandScope { Command = command, TribeId = 1, TargetValue1 = 41, TargetValue2 = 1086, MapEpoch = mapEpoch };
+                    activeAttackCommand = scope;
+                    Check(IsCurrentSlotlessBuildingAttack(scope) == expected, "slotless building stage for command " + command);
+                }
+                var forced = new AttackCommandScope { Command = TribeAICommand.ForceAttackBuilding, TribeId = 1, TargetValue1 = 41,
+                    TargetValue2 = 1086, MapEpoch = mapEpoch };
+                activeAttackCommand = forced;
+                *(uint*)(tribe + 0x626) = 1087;
+                Check(!IsCurrentSlotlessBuildingAttack(forced), "a forced attack with another committed target identity keeps no ladder stage");
+                *(uint*)(tribe + 0x626) = 1086;
+                activeAttackCommand = null;
+                Check(!IsCurrentSlotlessBuildingAttack(forced), "a forced attack outside its own command scope keeps no ladder stage");
+            }
+            finally
+            {
+                activeAttackCommand = previousCommand;
+                GameTribeManagerAPI.Instance.Tribe = previous; GameTribeManagerAPI.Instance.Table = previousTable;
+                NativeMemory.Free(tribe);
+            }
+        }
+
         private void Tests()
         {
             var allocations = new List<IntPtr>();
@@ -640,85 +686,9 @@ namespace EngineHarness
                 *moatPathMode = 0;
                 Check(EnableCompletedMoatModeForScopedMovement((IntPtr)nativeUnitManager, 2) == 0 &&
                     pendingPlan == null, "unqualified second attack member does not inherit the first plan");
-                // The building approach remains the native end target. Only the exact registered
-                // ladder foot may consume the retained wet-prefix route in the direct builder.
-                var wetPrefix = qualifiedAttackProbe;
-                wetPrefix.ModeObserved = false;
-                var wetLadderAttack = new PlanScope(1, 18, 10)
-                {
-                    PlayerId = 1,
-                    UnitGlobalId = units[1].r_GlobalId,
-                    IdentityBound = true,
-                    AttackMovementQualified = true,
-                    FriendlyRouteQualified = true,
-                    WetLadder = new WetLadderRoute { Prefix = wetPrefix, Component = approachRegion, Slot = 2,
-                        RecordIdentity = 42, RuleVersion = APIShared.Pathfinding.RouteTileRules.Version }
-                };
-                activeAttackCommand.MapEpoch = mapEpoch;
-                activeAttackCommand.ManualBuildingAttackPlan = qualifiedAttackProbe = wetLadderAttack;
+                // The former native-record wet ladder handoff (WetLadderRoute) is gone: ladder chains are route graph
+                // stages (WEG-05) published per UnitMoveHere frame; see FastRouteFieldTests.RouteGraph*.
                 ushort finalRegion = pathRegionGrid[1018];
-                pathRegionGrid[1018] = (ushort)(approachRegion + 1);
-                originalRegionReachability = (_, _, region, _, _) => region;
-                pendingPlan = wetPrefix;
-                Check(EnableCompletedMoatModeForScopedMovement((IntPtr)nativeUnitManager, 1) == 1 && pendingPlan == wetLadderAttack &&
-                    wetLadderAttack.ModeObserved && !wetLadderAttack.WetLadderApplied,
-                    "direct building attack replaces its inherited plan at the actual mode callback");
-                *moatPathMode = 1;
-                Check(AllowBuilderAfterFailedRegionSearch(nativePathManager, 1, approachRegion + 1, 10, 10) == approachRegion &&
-                    wetLadderAttack.WetLadderApplied,
-                    "a successful native moat region answer still gets replaced with the proved dry entrance component");
-                wetLadderAttack.WetLadder.RuleVersion--;
-                Check(AllowBuilderAfterFailedRegionSearch(nativePathManager, 1, approachRegion + 1, 10, 10) == approachRegion + 1 &&
-                    !wetLadderAttack.WetLadderApplied, "a rule change leaves the native region result intact");
-                wetLadderAttack.WetLadder.RuleVersion++;
-                Check(AllowBuilderAfterFailedRegionSearch(nativePathManager, 1, approachRegion + 1, 10, 10) == approachRegion,
-                    "matching region context prepares the validated prefix");
-                *(int*)(manager + 0x10) = 18;
-                Check(GetBuilderPlan(nativePathManager) == null, "the final attack target cannot consume the earlier wet leg");
-                *(int*)(manager + 0x10) = 17;
-                units[1].r_SelectedConnectionRecordId = 3;
-                units[1].r_SelectedConnectionRecordGlobalId = 42;
-                Check(GetBuilderPlan(nativePathManager) == null, "another portal at the same entrance cannot consume the wet leg");
-                units[1].r_SelectedConnectionRecordId = 2;
-                units[1].r_SelectedConnectionRecordGlobalId = 43;
-                Check(GetBuilderPlan(nativePathManager) == null, "a recycled portal slot cannot consume the wet leg");
-                units[1].r_SelectedConnectionRecordGlobalId = 42;
-                int wetPrefixLength = BuildPathWithCompletedMoatRouteVariant(nativePathManager, 1, 1);
-                Check(wetPrefixLength == 7 && *moatPathMode == 1 && attackBuffer[0] == 0x22 && wetPrefix.ModeObserved &&
-                    !wetLadderAttack.WetLadderApplied && GetBuilderPlan(nativePathManager) == null,
-                    "the native registered slot publishes the exact prefix once, without rewriting the final attack target");
-                new Span<byte>(attackBuffer, NativeUnitPathBufferStride).Clear();
-                *(int*)(manager + PathManagerOutputLengthOffset) = 0;
-                pendingPlan = null;
-                ObserveUnitMoveOrder(new UnitMoveHereEventArgs(EventHookPhase.Pre, 1, 17, 10, 0));
-                Check(EnableCompletedMoatModeForScopedMovement((IntPtr)nativeUnitManager, 1) == 0 &&
-                    GetCurrentUnitMoveFrame().Plan != wetLadderAttack,
-                    "a different MoveHere target cannot take over a building's ladder approach");
-                ObserveUnitMoveOrder(new UnitMoveHereEventArgs(EventHookPhase.Post, 1, 17, 10, 0));
-                ObserveUnitMoveOrder(new UnitMoveHereEventArgs(EventHookPhase.Pre, 1, 18, 10, 0));
-                Check(EnableCompletedMoatModeForScopedMovement((IntPtr)nativeUnitManager, 1) == 1 &&
-                    GetCurrentUnitMoveFrame().Plan == wetLadderAttack,
-                    "the native attack can hand off through the Extender's exact MoveHere frame");
-                Check(AllowBuilderAfterFailedRegionSearch(nativePathManager, 1, approachRegion + 1, 10, 10) == approachRegion,
-                    "the framed attack also uses the admitted portal source region");
-                units[1].r_SelectedConnectionRecordId = 3;
-                Check(GetBuilderPlan(nativePathManager) == null, "the frame cannot bypass native portal registration");
-                units[1].r_SelectedConnectionRecordId = 2;
-                activeAttackCommand.ManualBuildingAttackPlan = null;
-                Check(GetBuilderPlan(nativePathManager) == null &&
-                    AllowBuilderAfterFailedRegionSearch(nativePathManager, 1, approachRegion + 1, 10, 10) == approachRegion + 1,
-                    "an obsolete framed attack cannot reuse the generic MoveHere portal handoff");
-                activeAttackCommand.ManualBuildingAttackPlan = wetLadderAttack;
-                Check(GetBuilderPlan(nativePathManager) == wetPrefix, "the native portal receives the exact prefix through the frame");
-                ObserveUnitMoveOrder(new UnitMoveHereEventArgs(EventHookPhase.Post, 1, 18, 10, 0));
-                activeAttackCommand.ManualBuildingAttackPlan = qualifiedAttackProbe = null;
-                Check(EnableCompletedMoatModeForScopedMovement((IntPtr)nativeUnitManager, 1) == 0,
-                    "an inherited wet-ladder plan cannot turn on moat mode for another attack");
-                *(int*)(manager + 0x10) = 18;
-                originalRegionReachability = (_, _, _, _, _) => 0;
-                Check(AllowBuilderAfterFailedRegionSearch(nativePathManager, 1, approachRegion + 1, 10, 10) == 0 &&
-                    GetBuilderPlan(nativePathManager) == null, "legacy region and builder paths cannot inherit another attack's wet-ladder plan");
-                *(int*)(manager + 0x10) = 17;
                 units[1].r_SelectedConnectionRecordId = 0;
                 units[1].r_SelectedConnectionRecordGlobalId = 0;
                 originalRegionReachability = (_, _, _, _, _) => 0;
@@ -993,24 +963,9 @@ namespace EngineHarness
             FastRoutePool cursorPool = GetFastRouting(true).Pool;
             for (int target = 8011; target <= 8013; target++)
                 using (cursorPool.Acquire(new FastFieldKey(1, target, true))) { }
-            long twoCursorFields = 2L * MapWidth * MapWidth * 9;
-            Check(cursorPool.BufferBytes == twoCursorFields,
-                "ordinary cursor lookups keep the original two-field capacity even across three targets");
-            int ladderCursorBudget = 1;
-            Check(!TryProbeManualMoatLadderCursorRoute(1, unit, 10, 10, ref ladderCursorBudget) && ladderCursorBudget == 0,
-                "the ladder entrance cursor debits the assigned reverse-field slice");
-            using (FastFieldLease directDry = fastCursorRouting.Pool.Acquire(new FastFieldKey(1, 8011, true)))
-            using (FastFieldLease directWet = fastCursorRouting.Pool.Acquire(new FastFieldKey(1, 8011, false)))
-                Check(directDry != null && directWet != null, "both normal cursor fields remain available during a ladder proof");
-            using (FastFieldLease ladder = fastCursorRouting.Pool.Acquire(new FastFieldKey(1, 8010, false)))
-                Check(ladder.Field.Work == 1, "normal cursor fields do not evict pending ladder entrance work");
-            Check(cursorPool.BufferBytes == twoCursorFields / 2 * 3, "only the composed ladder lookup enables the reserved field");
-            ladderCursorBudget = 1000;
-            Check(TryProbeManualMoatLadderCursorRoute(1, unit, 10, 10, ref ladderCursorBudget) && ladderCursorBudget < 1000,
-                "a later ladder entrance cursor query resumes the pending friendly field");
-            ladderCursorBudget = 3;
-            Check(TryProbeManualMoatLadderCursorRoute(1, unit, 10, 10, ref ladderCursorBudget) && ladderCursorBudget == 2,
-                "a warm ladder entrance cursor field uses only one budget unit for the lookup");
+            // Three cursor fields (the former reserved ladder-entrance field now serves route graph keys).
+            Check(cursorPool.BufferBytes == 3L * MapWidth * MapWidth * 9,
+                "cursor lookups use at most three fields even across three targets");
             enemyTiles.Clear();
             enemyPlayerId = 0;
             fastSimulationRouting = null;
@@ -1034,6 +989,47 @@ namespace EngineHarness
             Check(ClassifyManualMoatRoute(repaired, unit, ref budget, ref refreshed) == ManualRegionAdmission.Reachable &&
                 repaired.QualifiedRoute.Route.DirectionCount == 9 && repaired.QualifiedRoute.Summary.MoatEdges > 0,
                 "the same command repairs its stale Fast edge and takes the still-legal detour through the moat");
+
+            // GRP-01: a member far from the target is decided by the shared field, not by its own budget.
+            // An open row next to the target puts 24 nodes into earlier reverse-BFS layers than the start
+            // (route 9); a member budget of 15 covers its own work (lookup + route) but not that area. The
+            // former rank charge left it undecided on a cold field and admitted it only on a warm one.
+            rows[9 * 3] = 2600;
+            for (int x = 0; x <= 40; x++)
+            {
+                tileFlags[2600 + x] = OrdinaryWalkableTileFlag;
+                nativeHeightLayer[2600 + x] = 0;
+                nativeBuildingLayer[2600 + x] = 0;
+                masks[2600 + x] = (byte)(x == 0 ? 0x04 : x == 40 ? 0x40 : 0x44);
+            }
+            masks[2610] |= 1 << 4;
+            for (int order = 0; order < 2; order++)
+            {
+                if (order == 0) fastSimulationRouting = null; // cold field first, then the warm field
+                var far = new PlanScope(1, 10, 10) { PlayerId = 1 };
+                refreshed = false;
+                budget = 15;
+                Check(ClassifyManualMoatRoute(far, unit, ref budget, ref refreshed) == ManualRegionAdmission.Reachable &&
+                    far.QualifiedRoute.Route.DirectionCount == 9 && budget == 15 - 1 - 9,
+                    "a far moat member is admitted with only its own work charged, on a cold and a warm field alike");
+            }
+            // G18: a slot extends the admitted route by a dry suffix; the whole route is audited live.
+            masks[1010] |= 1 << 0;
+            var admitted = new PlanScope(1, 10, 10) { PlayerId = 1, UnitGlobalId = unit->r_GlobalId, IdentityBound = true };
+            refreshed = false;
+            budget = 1000;
+            Check(ClassifyManualMoatRoute(admitted, unit, ref budget, ref refreshed) == ManualRegionAdmission.Reachable &&
+                TryExtendManualMoatRoute(admitted, unit, 11, 9, new byte[] { 0, 2 }, out PlanScope slot) &&
+                slot.TargetX == 11 && slot.TargetY == 9 && slot.QualifiedRoute.Route.DirectionCount == 11 &&
+                slot.QualifiedRoute.Summary.MoatEdges > 0 && GetReusableQualifiedRoute(slot, unit) != null &&
+                GetReusableQualifiedRoute(admitted, unit) != null,
+                "a slot route is the admitted route plus its suffix and keeps the clicked-tile route");
+            Check(!TryExtendManualMoatRoute(admitted, unit, 10, 11, new byte[] { 4 }, out _) && // no south bit at (10,10)
+                !TryExtendManualMoatRoute(admitted, unit, 11, 9, new byte[] { 0 }, out _),
+                "a suffix edge the live audit rejects or a suffix ending elsewhere gives no slot route");
+            masks[1010] &= unchecked((byte)~(1 << 0));
+            rows[9 * 3] = NativeTileCount;
+            fastSimulationRouting = null;
         }
 
         private void TestUnitMovePipeline(byte* manager, GameUnit* units)
@@ -1523,6 +1519,31 @@ namespace EngineHarness
 
 public static class EngineInterface { private static int[] selectedChimps = Array.Empty<int>(); public static int[] Selection { get=>selectedChimps; set=>selectedChimps=value; } }
 namespace EngineHarness {
+    // Route type of the slotless ladder stage (src/UnitCommands/Ladders); no harness path creates one.
+    internal sealed class SlotlessLadderApproach { }
+    // Ladder records of the route graph (FastMoatRouting.ResolveLadderPortals). Empty unless a test installs ladders.
+    internal sealed class SlotlessLadderRuntime
+    {
+        internal readonly struct InstalledLadder
+        {
+            internal InstalledLadder(int id, int participants, int owner, int foot, int crest, int footX, int footY, int crestX, int crestY,
+                int footComponent, int crestComponent)
+            {
+                Id = id; Participants = participants; Owner = owner; Foot = foot; Crest = crest; FootX = footX; FootY = footY;
+                CrestX = crestX; CrestY = crestY; FootComponent = footComponent; CrestComponent = crestComponent;
+            }
+            internal readonly int Id, Participants, Owner, Foot, Crest, FootX, FootY, CrestX, CrestY, FootComponent, CrestComponent;
+        }
+        internal readonly List<InstalledLadder> Installed = new List<InstalledLadder>();
+        internal void CollectInstalled(List<InstalledLadder> output) => output.AddRange(Installed);
+    }
+    internal static class SlotlessLadderCandidate { internal static SlotlessLadderRuntime Runtime { get; set; } }
+    internal struct ManualRouteStage
+    {
+        internal bool Ladder;
+        internal int LadderId, EntryX, EntryY, ExitX, ExitY;
+        internal object StagePlan;
+    }
     internal struct GameBuilding { public uint r_GlobalId; public AliveState r_AliveState; public int r_PlayerIdOwner; public eStructs r_BuildingType; public ushort r_TilePositionXBegin, r_TilePositionYBegin, r_HeightElevation; public uint r_OccupyTileGridSize, r_OccupiedTileIdsArrayBegin, r_TileIdBegin; }
     internal unsafe class GameBuildingManagerAPI {
         public static GameBuildingManagerAPI Instance = new GameBuildingManagerAPI();

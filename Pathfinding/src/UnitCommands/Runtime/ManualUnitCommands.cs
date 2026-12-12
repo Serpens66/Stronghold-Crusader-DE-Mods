@@ -188,15 +188,18 @@ namespace Pathfinding.UnitCommands
             public override int GetHashCode() => unchecked(unit * 397 ^ x * 31 ^ y ^ (int)unitState ^
                 (int)revision ^ epoch ^ (int)access ^ (int)portals ^ (int)ruleVersion);
         }
-        private bool ProbeNativeCursorPath(int id, int x, int y, bool includeWetLadder = false, bool fromMovementStart = false)
+        private bool ProbeNativeCursorPath(int id, int x, int y, bool includeRouteGraph = false, bool fromMovementStart = false)
         {
-            if (buildingWetLadderCursorSearch.ReusePortalFingerprint && activeBuildingCursorConnectivity != null)
-                return ProbeNativeCursorPath(id, x, y, includeWetLadder, ref buildingWetLadderCursorSearch, fromMovementStart);
-            var wetSearch = new WetLadderCursorSearch { Remaining = WetLadderCursorSearchBudget };
-            return ProbeNativeCursorPath(id, x, y, includeWetLadder, ref wetSearch, fromMovementStart);
+            if (buildingPortalFingerprint.Reuse && activeBuildingCursorConnectivity != null)
+                return ProbeNativeCursorPath(id, x, y, includeRouteGraph, ref buildingPortalFingerprint, fromMovementStart);
+            var portalSearch = new PortalFingerprintCache();
+            return ProbeNativeCursorPath(id, x, y, includeRouteGraph, ref portalSearch, fromMovementStart);
         }
 
-        private bool ProbeNativeCursorPath(int id, int x, int y, bool includeWetLadder, ref WetLadderCursorSearch wetSearch,
+        // includeRouteGraph: after the native probe, the member's route over the route graph (WEG-05,
+        // moat and slotless ladders in any order) from the cursor pool. A sliced graph answer that is
+        // still undecided is not cached; the warm field continues in a later frame.
+        private bool ProbeNativeCursorPath(int id, int x, int y, bool includeRouteGraph, ref PortalFingerprintCache portalSearch,
             bool fromMovementStart = false)
         {
             if (!APIShared.UnitAccess.TryGetById(id, out GameUnit* unit, out _) || unit == null) return false;
@@ -215,10 +218,10 @@ namespace Pathfinding.UnitCommands
             for (int i = 0; i < wordCount; i++) state = unchecked((state ^ words[i]) * 1099511628211UL);
             for (int i = wordCount * sizeof(ulong); i < sizeof(GameUnit); i++)
                 state = unchecked((state ^ ((byte*)unit)[i]) * 1099511628211UL);
-            ulong routeOptions = (CanUseAssassinClimb(unit) ? 1UL : 0UL) | (includeWetLadder ? 2UL : 0UL) |
+            ulong routeOptions = (CanUseAssassinClimb(unit) ? 1UL : 0UL) | (includeRouteGraph ? 2UL : 0UL) |
                 (fromMovementStart ? 4UL : 0UL);
             state = unchecked((state ^ routeOptions) * 1099511628211UL);
-            ulong portals = ReadLadderCursorFingerprint(unit, x, y, fromMovementStart, includeWetLadder, ref wetSearch);
+            ulong portals = ReadLadderCursorFingerprint(unit, x, y, fromMovementStart, ref portalSearch);
             var key = new NativeCursorProbeKey(id, x, y, mapEpoch, placementRevision,
                 APIShared.Pathfinding.RouteTileRules.Version, state, cursorDiplomacy, portals);
             if (nativeCursorAnswers.TryGetValue(key, out bool result))
@@ -228,18 +231,19 @@ namespace Pathfinding.UnitCommands
             result = fromMovementStart
                 ? ProbeNativeManualPath(id, x, y, out _, fromMovementStart: true)
                 : ProbeCursorWithRegionReject(id, unit, x, y, tick);
-            bool cursorBudgetLimited = false;
-            if (!result && includeWetLadder)
+            bool undecided = false;
+            if (!result && includeRouteGraph)
             {
-                int remaining = 0;
+                int remaining = GroupCommandRules.MemberMoatRouteBudget;
                 bool refreshed = false;
-                result = TryFindWetLadderRoute(unit, id, null, x, y, ref remaining, ref refreshed, ref wetSearch, out cursorBudgetLimited);
+                ManualRegionAdmission graph = ClassifyMemberRoute(unit, id, unit->r_ControllableForPlayerId, x, y, cursor: true,
+                    fullField: false, ref remaining, ref refreshed, null, out _, out _);
+                result = graph == ManualRegionAdmission.Reachable;
+                undecided = graph == ManualRegionAdmission.Unknown;
             }
-            // Another evaluation can resume the same wet field with a fresh budget in this tick.
-            if (result || !cursorBudgetLimited) nativeCursorAnswers[key] = result;
+            if (result || !undecided) nativeCursorAnswers[key] = result;
             return result;
         }
-
         internal bool TryQualifyNativeMoatStart(PlanScope plan, out RouteProbeSummary summary)
         {
             summary = default;
@@ -335,8 +339,10 @@ namespace Pathfinding.UnitCommands
             // moved, dead or deselected witness cannot authorize the target.
             int first = keepMove ? Math.Max(0, Array.IndexOf(ids, preferredKeepCursorWitness)) : 0;
             int tick = CaptureCurrentGameTick();
-            var wetSearch = new WetLadderCursorSearch { Remaining = WetLadderCursorSearchBudget, ReusePortalFingerprint = true };
+            var portalSearch = new PortalFingerprintCache { Reuse = true };
             Dictionary<(int Source, int Mode), bool> ladderStarts = null;
+            // GRP-01/G13: melee witnesses of a stationary unit target use the click's contact rule.
+            UnitAttackCursorRule unitAttackRule = batch ? CreateUnitAttackCursorRule(template) : null;
             using var cursorRejectScope = BeginCursorRejectBatch(batch, ids.Length);
             if (batch) BeginNativeProbeBatch();
             try
@@ -356,12 +362,15 @@ namespace Pathfinding.UnitCommands
                     if (!batch)
                         reachable = originalBuildingCursorReachability != null &&
                             CallBuildingCursorWithRegions((IntPtr)GameBuildingManagerAPI.Instance.GetBuildingManager().Pointer, template.BuildingId, id) != 0;
+                    else if (unitAttackRule != null && IsManualUnitAttackMelee(unit->r_UnitChimp))
+                        reachable = WitnessUnitAttackContact(id, unit, unitAttackRule, ref portalSearch);
                     else
                     {
                         if (ids.Length > 1 && CanUseAssassinClimb(unit) && AssassinCursorRuntime?.RejectUnreachableCursorClimb(
                             unit, template.TargetX, template.TargetY, tick, placementRevision) == true &&
                             !CanProbeLadderAfterRejectedClimb(unit, template.TargetTileId, ref ladderStarts)) continue;
-                        reachable = ProbeNativeCursorPath(id, template.TargetX, template.TargetY, directMove && canDig, ref wetSearch);
+                        reachable = ProbeNativeCursorPath(id, template.TargetX, template.TargetY,
+                            directMove && (canDig || CanClimbSlotlessLadders(unit)), ref portalSearch);
                     }
                     if (!reachable) continue;
                     var source = new SelectedCursorUnitSnapshot(id, unit->r_CurrentTilePositionX,
@@ -386,7 +395,10 @@ namespace Pathfinding.UnitCommands
 
         internal void PrepareNativeManualGroup(TribeIssueOrderMoveHereEventArgs args)
         {
+            // A supported member admission already decided every member (GRP-01); its common-mover
+            // entry replaces this whole-group native fallback.
             if (!ManualCommandsEnabled || args.SkipOriginalFunction ||
+                (manualAdmission?.Supported == true && ReferenceEquals(manualAdmission.NativeArguments, args)) ||
                 activeMoveCommand == null ||
                 !GameTribeManagerAPI.Instance.TryGetTribeById(args.TribeId, out GameTribe* tribe) || tribe == null ||
                 GamePlayerManagerAPI.Instance.IsAIPlayer(tribe->r_PlayerIdOwner)) return;

@@ -568,6 +568,13 @@ namespace Pathfinding.UnitCommands
             internal int BuildingLadderWorkRemaining = 32768;
             internal bool BuildingLadderSearchRefreshed;
             internal Dictionary<int, ManualUnitAttackRoute> ManualUnitAttackRoutes;
+            // GRP-01 decided every member of this AttackUnit order (PrepareUnitAttackByRule).
+            internal bool UnitAttackByRule;
+            internal int SharedUnitAttackSlots;
+            internal HashSet<int> SlotlessUnitAttackChosen;
+            internal int SlotlessObservedTargetTile;
+            internal int SlotlessBuildingAttackMember;
+            internal SlotlessLadderApproach SlotlessBuildingAttackRoute;
             internal Dictionary<QueueUnitIdentity, int> QueueBuildingAssignments;
             internal bool QueueBuildingConsumerWasEmpty;
             public HashSet<LadderRegionTransition> PositiveLadderRegionTransitions { get; } =

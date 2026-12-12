@@ -764,8 +764,17 @@ namespace UiAcceptance
 
         private static string PatrolSavePath()
         {
-            Runner.Require(Guid.TryParseExact(AcceptLog.RunId, "N", out Guid id) && id != Guid.Empty,
-                "the test runner must assign a nonempty GUID to own its save");
+            // Runners that label runs by name (e.g. the group series, whose saves folder is snapshotted and
+            // restored) get a run-unique name from the label and this game process; the caller still refuses
+            // an existing file, so no foreign save is ever overwritten.
+            if (!Guid.TryParseExact(AcceptLog.RunId, "N", out Guid id) || id == Guid.Empty)
+            {
+                Runner.Require(!string.IsNullOrEmpty(AcceptLog.RunId) && AcceptLog.RunId != "none",
+                    "the test runner must label the run to own its save");
+                using (var md5 = System.Security.Cryptography.MD5.Create())
+                    id = new Guid(md5.ComputeHash(System.Text.Encoding.UTF8.GetBytes(AcceptLog.RunId + "|" +
+                        System.Diagnostics.Process.GetCurrentProcess().StartTime.Ticks)));
+            }
             return Path.Combine(ConfigSettings.GetSavesPath(), "SerpAcceptance-" + id.ToString("N") + ".sav");
         }
 

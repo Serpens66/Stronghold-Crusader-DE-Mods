@@ -14,8 +14,10 @@ namespace Pathfinding.UnitCommands
             internal WetWallAttackScope Parent;
             internal int Tribe, Tile, Epoch;
             internal TribeAICommand Command;
+            // Per-member wall decisions (GRP-01): Tile > 0 own contact, Tile 0 excluded, absent native.
             internal Dictionary<int, ManualUnitAttackRoute> Routes;
             internal PlanScope PublishedPlan;
+            internal int SharedContacts;
 
             internal bool Matches(TribeIssueOrderWithTargetEventArgs args) =>
                 Tribe == args.TribeId && Tile == args.TargetValue1 && Command == args.AICommand;
@@ -31,7 +33,9 @@ namespace Pathfinding.UnitCommands
 
         private void BeginWetWallAttack(TribeIssueOrderWithTargetEventArgs args)
         {
-            if (!manualWallAttackReady || !TraversalEnabled || args.SkipOriginalFunction || !IsWallAttackCommand(args.AICommand)) return;
+            // Historically wet-only; the scope now carries every member decision of a wall attack.
+            if (!manualWallAttackReady || (!TraversalEnabled && !ManualCommandsEnabled) || args.SkipOriginalFunction ||
+                !IsWallAttackCommand(args.AICommand)) return;
             wetWallAttack = new WetWallAttackScope {
                 Parent = wetWallAttack, Tribe = args.TribeId, Tile = args.TargetValue1, Command = args.AICommand, Epoch = mapEpoch
             };
@@ -48,11 +52,17 @@ namespace Pathfinding.UnitCommands
         private bool TryGetWetWallAttackContacts(int player, int targetTile, Span<int> contacts, out int count)
         {
             count = 0;
-            if (!TraversalEnabled || !IsValidTileId(targetTile) || nativeBuildingLayer[targetTile] != 0 ||
+            IntPtr manager = GameTileManagerAPI.Instance.GetTileManager();
+            if (!TraversalEnabled || manager == IntPtr.Zero || *(int*)((byte*)manager + MoatRecordCountOffset) == 0) return false;
+            return TryGetWallAttackContacts(player, targetTile, contacts, out count);
+        }
+
+        private bool TryGetWallAttackContacts(int player, int targetTile, Span<int> contacts, out int count)
+        {
+            count = 0;
+            if (!IsValidTileId(targetTile) || nativeBuildingLayer[targetTile] != 0 ||
                 (tileFlags[targetTile] & ((uint)TilePropertyFlag.IsWall | 2u)) != (uint)TilePropertyFlag.IsWall) return false;
             var tiles = GameTileManagerAPI.Instance;
-            IntPtr manager = tiles.GetTileManager();
-            if (manager == IntPtr.Zero || *(int*)((byte*)manager + MoatRecordCountOffset) == 0) return false;
             int owner = (tiles.GetTilePlayerOwnerId(targetTile) & 7) + 1;
             var players = GamePlayerManagerAPI.Instance;
             if (!players.IsPlayerIdValid(player) || !players.IsPlayerIdValid(owner) || owner == player ||
@@ -122,23 +132,115 @@ namespace Pathfinding.UnitCommands
                     break;
                 }
             }
-            if (first == 0) return false;
-            // Keep the native loop open when the dry candidates are empty. The wet member
-            // adapter uses the admitted route; an unrelated member cannot use this marker.
-            if (*(int*)(manager + PathManagerFloodResultTileOffset + BuildingCandidateFootprintTileOffset) == 0)
-                WriteBuildingApproachCandidate(manager, 0, new BuildingApproachCandidate(first, -1, 0));
-            return true;
+            return first != 0;
         }
 
-        private int ChooseWetWallAttackContact(int unitId, int tile)
+        // GRP-01 for a dry wall attack. 11E960 assigns DC3C0's pairs, flooded from the leader's PCL,
+        // to every member. A single unit floods from its own PCL, so a member is native only in the
+        // leader's PCL. Every other melee member needs its own N4 contact of the clicked wall tile:
+        // a proved region pair (DC3C0's own standard), or the exact probe for a crossing climber or
+        // a start on a structure or in a moat. Otherwise it keeps its order (Tile 0).
+        private void PrepareDryWallAttackMembers(WetWallAttackScope scope, GameTribe* tribe, int targetTile)
         {
-            WetWallAttackScope scope = wetWallAttack;
-            if (scope?.Routes == null || scope.Tile != tile || scope.Epoch != mapEpoch) return 0;
+            int player = tribe->r_PlayerIdOwner;
+            if (!TryReadManualAttackLeaderRegion(tribe, scope.Tribe, out int leaderRegion) ||
+                !TryCaptureOrderedActiveGroupUnits(nativeTribeManager, scope.Tribe, out int[] units)) return;
+            Span<int> contacts = stackalloc int[4];
+            TryGetWallAttackContacts(player, targetTile, contacts, out int count);
+            var tiles = GameTileManagerAPI.Instance;
+            var regions = new Dictionary<(int Source, int Target, int Mode), bool>();
+            bool regionQueries = originalRegionPairReachability != null && CanUseVanillaRegionRejection();
+            int rotation = 0;
+            BeginNativeProbeBatch();
             try
             {
-                if (!scope.Routes.TryGetValue(unitId, out ManualUnitAttackRoute route) ||
-                    !TryReadManualAttackMember(unitId, scope.Tribe, out GameUnit* unit) || route.GlobalId != unit->r_GlobalId ||
-                    GetReusableQualifiedRoute(route.MoatPlan, unit) == null) return 0;
+                foreach (int id in units)
+                {
+                    if ((scope.Routes?.ContainsKey(id) ?? false) || !TryReadManualAttackMember(id, scope.Tribe, out GameUnit* unit) ||
+                        unit->r_ControllableForPlayerId != player || !IsManualUnitAttackMelee(unit->r_UnitChimp)) continue;
+                    bool climber = CanUseAssassinClimb(unit);
+                    // 11E960 gives Assassins a wall slot only for command 35.
+                    if (unit->r_UnitChimp == eChimps.CHIMP_TYPE_ARAB_ASSASIN && scope.Command == TribeAICommand.AttackWallTileId) continue;
+                    int current = unchecked((int)unit->r_CurrentPositionTileId);
+                    if (!climber && IsValidTileId(current) && pathRegionGrid[current] == leaderRegion) continue;
+                    var route = new ManualUnitAttackRoute(unit->r_GlobalId, 0, false);
+                    // count == 0 excluding everyone here is the single-unit standard (review 12.12.2026): the
+                    // dispatch only takes pairs of the exact tile (mode 2 replays the footprint test), and
+                    // those are N4 contacts of that tile, so no own flood and no leader-PCL member gets one either.
+                    if (count > 0 && TryReadManualAttackStart(unit, out int start))
+                    {
+                        int source = pathRegionGrid[start], mode = unchecked((short)unit->r_PathConnectionMode);
+                        bool plain = !climber && !APIShared.Pathfinding.RouteTileRules.HasRules &&
+                            (tileFlags[start] & (CursorSpecialStructureTileFlagMask | CompletedMoatTileFlag)) == 0;
+                        RouteSurfaceClass surface = ResolveMovementSurface(unit);
+                        for (int i = 0; i < count; i++)
+                        {
+                            int contact = contacts[(i + rotation) % count];
+                            if (!IsMovementSurfaceAllowed(surface, contact)) continue;
+                            int target = pathRegionGrid[contact];
+                            bool reachable;
+                            if (plain && source > 0 && (source == target || regionQueries))
+                            {
+                                var key = (source, target, mode);
+                                if (!regions.TryGetValue(key, out reachable))
+                                    regions[key] = reachable = source == target ||
+                                        QueryGroupRegionPreservingState(player, source, target, mode) != 0;
+                            }
+                            else
+                            {
+                                var position = tiles.GetTileVectorFromId(contact);
+                                reachable = ProbeNativeManualPath(id, position.X, position.Y, fromMovementStart: true);
+                            }
+                            if (!reachable) continue;
+                            route = new ManualUnitAttackRoute(unit->r_GlobalId, contact, false);
+                            break;
+                        }
+                        rotation++;
+                    }
+                    (scope.Routes ??= new Dictionary<int, ManualUnitAttackRoute>()).Add(id, route);
+                }
+            }
+            finally { EndNativeProbeBatch(); }
+        }
+
+        private bool TryReadManualAttackLeaderRegion(GameTribe* tribe, int tribeId, out int region)
+        {
+            region = 0;
+            if (!TryReadManualAttackMember(tribe->r_LeaderUnitId, tribeId, out GameUnit* leader) ||
+                leader->r_ControllableForPlayerId != tribe->r_PlayerIdOwner) return false;
+            int tile = unchecked((int)leader->r_CurrentPositionTileId);
+            if (!IsValidTileId(tile)) return false;
+            region = pathRegionGrid[tile];
+            return region > 0;
+        }
+
+        // Keep the native loop open when DC3C0 left no exact pair. An own-contact member uses its
+        // admitted route; a native member cannot use this marker (its footprint is -1).
+        private static void OpenWallAttackLoop(byte* manager, WetWallAttackScope scope)
+        {
+            if (*(int*)(manager + PathManagerFloodResultTileOffset + BuildingCandidateFootprintTileOffset) != 0 ||
+                scope?.Routes == null) return;
+            foreach (ManualUnitAttackRoute route in scope.Routes.Values)
+            {
+                if (route.Tile == 0) continue;
+                WriteBuildingApproachCandidate(manager, 0, new BuildingApproachCandidate(route.Tile, -1, 0));
+                return;
+            }
+        }
+
+        // Member choice of a wall attack: > 0 own contact, -1 keep the old order, 0 native pair.
+        private int ChooseWetWallAttackContact(int unitId, int tile, int* nativePair)
+        {
+            WetWallAttackScope scope = wetWallAttack;
+            if (scope == null || scope.Tile != tile || scope.Epoch != mapEpoch) return 0;
+            try
+            {
+                if (scope.Routes?.TryGetValue(unitId, out ManualUnitAttackRoute route) != true)
+                    return ShareExhaustedWallContact(scope, unitId, tile, nativePair);
+                if (!TryReadManualAttackMember(unitId, scope.Tribe, out GameUnit* unit) || route.GlobalId != unit->r_GlobalId) return 0;
+                if (route.Tile == 0) return -1;
+                if (route.MoatPlan == null) return route.Tile;
+                if (GetReusableQualifiedRoute(route.MoatPlan, unit) == null) return 0;
                 pendingPlan = scope.PublishedPlan = route.MoatPlan;
                 return route.Tile;
             }
@@ -147,6 +249,24 @@ namespace Pathfinding.UnitCommands
                 ReportNativeDetourBarrier("manual-wall-attack-contact", exception);
                 return 0;
             }
+        }
+
+        // A native member past DC3C0's exact pairs shares one of them (user decision 11.12.2026:
+        // share slots, do not create new ones). The list is the exact one KeepExactWallAttackCandidates left.
+        // Sharing belongs to the GRP-01 attack rule only. With improved manual commands off, a wet member
+        // still forces mode 2 (PrepareExactWallAttack), but the group keeps Vanilla plus traversal
+        // (NamedGroupException.ManualCommandsDisabled): 0 replays 120AAE, whose je +0x10B skips the member.
+        private int ShareExhaustedWallContact(WetWallAttackScope scope, int unitId, int tile, int* nativePair)
+        {
+            if (!ManualCommandsEnabled || nativePair[-1] != 0 || nativePathManager == IntPtr.Zero ||
+                !TryReadManualAttackMember(unitId, scope.Tribe, out _)) return 0;
+            byte* results = (byte*)nativePathManager + PathManagerFloodResultTileOffset;
+            int exact = 0;
+            while (exact < VanillaAttackFloodResultCapacity &&
+                *(int*)(results + exact * PathManagerFloodResultStride + BuildingCandidateApproachTileOffset) != 0 &&
+                *(int*)(results + exact * PathManagerFloodResultStride + BuildingCandidateFootprintTileOffset) == tile) exact++;
+            if (exact == 0) return 0;
+            return *(int*)(results + (scope.SharedContacts++ % exact) * PathManagerFloodResultStride);
         }
 
         private int ObserveWallCursorReachability(IntPtr manager, int tile, int representative)

@@ -15,6 +15,12 @@ namespace Pathfinding.Engine
             internal readonly SortedDictionary<int, FastTraversalCache> Maps = new SortedDictionary<int, FastTraversalCache>();
             internal ulong Access;
             internal bool AccessKnown;
+            // Last ladder portal set per (player, surface, portal class); reused while its live
+            // inputs hash equally (one pool per thread: simulation and local UI never share it).
+            internal readonly Dictionary<(int Player, RouteSurfaceClass Surface, int Portals), (ulong Raw, FastPortalEdges Edges)> Ladders =
+                new Dictionary<(int, RouteSurfaceClass, int), (ulong, FastPortalEdges)>();
+            internal readonly List<SlotlessLadderRuntime.InstalledLadder> LadderScratch = new List<SlotlessLadderRuntime.InstalledLadder>();
+            internal readonly List<FastPortalEdge> EdgeScratch = new List<FastPortalEdge>();
         }
         private FastRoutingState fastSimulationRouting, fastCursorRouting;
         private long fastNewQueries, fastNewExpanded, fastNewTooLong, fastNewInvalidations;
@@ -63,17 +69,66 @@ namespace Pathfinding.Engine
             state = new FastRoutingState();
             FastRoutingState captured = state;
             long oneField = (long)MapWidth * MapWidth * 9;
-            // One forward candidate field is accounted for in the simulation budget.
-            // Reserve the optional third cursor field until a ladder approach needs
-            // its own pending work alongside both ordinary final-target fields.
+            // One forward candidate field is accounted for in the simulation budget. The cursor keeps
+            // three fields: both ordinary final-target fields and the route graph field of a ladder-capable
+            // member (portal class), which formerly was a reserved ladder-entrance field.
             state.Pool = new FastRoutePool(MapWidth, MapWidth,
                 cursor ? oneField * 3 : 64L * 1024 * 1024 - oneField,
                 key => MakeFastEdge(captured, key),
                 cursor ? (_, edge) => new FastRouteField(MapWidth, MapWidth, edge, trackMoat: true) : null,
-                oneField, reservedFields: cursor ? 1 : 0);
+                oneField);
+            state.Pool.PortalEdges = key => ResolveLadderPortals(captured, key);
             if (cursor) fastCursorRouting = state; else fastSimulationRouting = state;
             return state;
         }
+
+        // Route graph edge kind Ladder (Anforderungen WEG-05): every installed slotless ladder is a
+        // directed edge foot -> crest and crest -> foot, read from SlotlessLadderRuntime's live records
+        // and filtered exactly like its approach: ladder owner allied to the player, both endpoint
+        // components positive and different, landing tile allowed for the surface class and not a
+        // forbidden route tile, fewer than 50 participants. The unit class (LadderClimb) selects the
+        // portal class of the field key; ladders a command already filled are excluded by class.
+        private FastPortalEdges ResolveLadderPortals(FastRoutingState state, FastFieldKey key)
+        {
+            SlotlessLadderRuntime ladders = SlotlessLadderCandidate.Runtime;
+            if (key.Portals == 0 || ladders == null) return FastPortalEdges.Empty;
+            int[] excluded = runtime.GetLadderPortalExclusions(key.Portals);
+            List<SlotlessLadderRuntime.InstalledLadder> installed = state.LadderScratch;
+            installed.Clear();
+            ladders.CollectInstalled(installed);
+            List<FastPortalEdge> edges = state.EdgeScratch;
+            edges.Clear();
+            var players = GamePlayerManagerAPI.Instance;
+            ulong raw = 14695981039346656037UL;
+            foreach (SlotlessLadderRuntime.InstalledLadder ladder in installed)
+            {
+                if (ladder.Participants >= UnitCommandPathRuntime.SlotlessLadderCapacity ||
+                    (excluded != null && Array.IndexOf(excluded, ladder.Id) >= 0) ||
+                    ladder.FootComponent <= 0 || ladder.CrestComponent <= 0 || ladder.FootComponent == ladder.CrestComponent ||
+                    !players.IsPlayerIdValid(key.Player) || !players.IsPlayerIdValid(ladder.Owner) ||
+                    !players.IsPlayerAlliedTo(key.Player, ladder.Owner)) continue;
+                int cost = UnitCommandPathRuntime.SlotlessLadderEdgeCost(ladder.Participants);
+                int foot = ladder.FootY * MapWidth + ladder.FootX, crest = ladder.CrestY * MapWidth + ladder.CrestX;
+                if (CanLandOnLadderEnd(key, ladder.Crest, ladder.CrestX, ladder.CrestY))
+                    edges.Add(new FastPortalEdge(foot, crest, cost, ladder.Id));
+                if (CanLandOnLadderEnd(key, ladder.Foot, ladder.FootX, ladder.FootY))
+                    edges.Add(new FastPortalEdge(crest, foot, cost, ladder.Id));
+            }
+            foreach (FastPortalEdge edge in edges)
+                raw = unchecked((((((raw ^ (uint)edge.From) * 1099511628211UL) ^ (uint)edge.To) * 1099511628211UL ^ (uint)edge.Cost) *
+                    1099511628211UL ^ (uint)edge.Id) * 1099511628211UL);
+            raw = unchecked((raw ^ (uint)edges.Count) * 1099511628211UL);
+            var cacheKey = (key.Player, key.Surface, key.Portals);
+            if (state.Ladders.TryGetValue(cacheKey, out var cached) && cached.Raw == raw) return cached.Edges;
+            var built = edges.Count == 0 ? FastPortalEdges.Empty : new FastPortalEdges(edges);
+            state.Ladders[cacheKey] = (raw, built);
+            return built;
+        }
+
+        private bool CanLandOnLadderEnd(FastFieldKey key, int tile, int x, int y) =>
+            IsValidTileId(tile) && runtime.IsMovementSurfaceAllowed(key.Surface, tile) &&
+            !(APIShared.Pathfinding.RouteTileRules.HasRules &&
+              APIShared.Pathfinding.RouteTileRules.GetEffect(x, y, key.Player, out _) == APIShared.Pathfinding.RouteTileEffect.Forbidden);
 
         private MoatSearchEdge MakeFastEdge(FastRoutingState state, FastFieldKey key)
         {
@@ -128,11 +183,6 @@ namespace Pathfinding.Engine
                 direction, false, false, ground ? MoatTraversalPolicy.GroundOnly : MoatTraversalPolicy.FriendlyOnly,
                 out MoatTraversalEdgeKind kind, out structure);
             wet = kind != MoatTraversalEdgeKind.Ground;
-            // Ground edges follow Vanilla's ground search DA590: the native direction byte alone.
-            // The height correction is DAFD0's (moat mode); GroundOnly reaches it only for an edge
-            // that passed every other rule. Without this, keeps, towers and walls had no ground
-            // edges and their units fell back to Vanilla (pf-iter-7).
-            if (!allowed && ground && planner.edgeRejectionRule == "height") { allowed = true; wet = false; }
             // The publication audit rejects a diagonal past an enemy moat corner; GroundOnly does not
             // check corners (FriendlyOnly does), so ground edges apply the audit's rule themselves.
             // APIShared route tile rules: a Forbidden tile has no incoming edges (leaving stays possible).
@@ -332,7 +382,7 @@ namespace Pathfinding.Engine
         // failed edge re-reads only the area of the stale node instead of every anchor mask.
         private bool TryFinishFastEncoded(int player, int start, int requestedTarget, byte[] bytes, int written, bool groundOnly,
             int expanded, out WeightedMoatRouteSummary summary, out WeightedMoatEncodedRoute route, bool anchor = false,
-            RouteSurfaceClass surface = RouteSurfaceClass.Any, FastTraversalCache staleEdgeCache = null)
+            RouteSurfaceClass surface = RouteSurfaceClass.Any, FastTraversalCache staleEdgeCache = null, bool markStale = true)
         {
             route = default;
             if (!AuditRouteSurface(bytes, written, start, surface))
@@ -347,9 +397,14 @@ namespace Pathfinding.Engine
                     : FastLiveEdge(player, node, next, direction, groundOnly, out wet, out structure);
                 if (!live)
                 {
-                    if (staleEdgeCache == null) MarkFastTopologyAll(anchorMasks: false);
-                    else staleEdgeCache.Mark(node);
-                    MarkAnchorArea(node);
+                    // markStale false: a caller-built route (G18 slot suffix from native edge bytes) comes
+                    // from no Fast cache, so its rejection proves no cache entry stale.
+                    if (markStale)
+                    {
+                        if (staleEdgeCache == null) MarkFastTopologyAll(anchorMasks: false);
+                        else staleEdgeCache.Mark(node);
+                        MarkAnchorArea(node);
+                    }
                     summary = WeightedMoatRouteSummary.Failed("fast-live-edge-changed", 0); return false;
                 }
                 if (wet) moat++; if (structure) structures++; if ((direction & 1) != 0) diagonal++;
@@ -428,15 +483,44 @@ namespace Pathfinding.Engine
                 runtime.ResolveMovementSurface(unit), null);
         }
 
-        internal override ManualRegionAdmission ClassifyManualMoatRoute(PlanScope plan, GameUnit* unit, ref int remaining, ref bool refreshed)
+        // Field expansion per cursor/preview call (one member's admission budget).
+        private const int CursorMoatFieldSlice = 32768;
+
+        internal override ManualRegionAdmission ClassifyManualMoatRoute(PlanScope plan, GameUnit* unit, ref int remaining, ref bool refreshed,
+            bool cursor = false, bool fullField = false)
         {
+            // Tile edges only (friendly moat): the former moat-only question, answered by the same search.
+            ManualRegionAdmission result = ClassifyManualRoute(plan, unit, true, 0, ref remaining, ref refreshed, cursor, fullField,
+                out ManualRouteStage stage);
+            return result == ManualRegionAdmission.Reachable && stage.Ladder ? ManualRegionAdmission.Unknown : result;
+        }
+
+        // The route graph search of one member (Anforderungen WEG-05). Edge kinds: Dry (native direction
+        // byte, gates and stairs through the traversal words), Moat (own/allied completed moat; moat
+        // set only when the member may cross), Ladder (portal class != 0). Returns the FIRST stage:
+        // the whole route when it has no ladder, otherwise the part up to the first ladder edge. The
+        // executor publishes only that stage; the landing replan after the climb asks this search
+        // again from the landing tile, so no chain state is stored and the obstacle order of a route
+        // never selects code. Reachable: the route needs the mod (a moat edge or a ladder). Unknown: no
+        // decision (budget, cursor slice, a purely dry route native decides itself). Excluded: the
+        // complete reverse search proved that no route exists in this graph.
+        internal override ManualRegionAdmission ClassifyManualRoute(PlanScope plan, GameUnit* unit, bool moat, int portals,
+            ref int remaining, ref bool refreshed, bool cursor, bool fullField, out ManualRouteStage stage)
+        {
+            stage = default;
             GetNativeMovementStart(unit, out int x, out int y);
             if ((uint)x >= MapWidth || (uint)y >= MapWidth) return ManualRegionAdmission.Unknown;
             int start = y * MapWidth + x, target = plan.TargetY * MapWidth + plan.TargetX;
             RouteSurfaceClass surface = runtime.ResolveMovementSurface(unit);
-            FastRoutingState state = GetFastRouting(false);
+            FastRoutingState state = GetFastRouting(cursor);
             if (remaining <= 0) return ManualRegionAdmission.Unknown;
-            if (!refreshed)
+            if (!refreshed && cursor)
+            {
+                // Like TryProbeFastCursorRoute: the UI pool follows marks, never the rule journal.
+                RefreshFastRouting(state);
+                refreshed = true;
+            }
+            else if (!refreshed)
             {
                 // In scheduler mode a field may already be warm before the rule journal starts.
                 if (routeTileRuleCursor < 0)
@@ -445,34 +529,72 @@ namespace Pathfinding.Engine
                 RefreshFastRouting(state);
                 refreshed = true;
             }
-            using (FastFieldLease lease = state.Pool.Acquire(new FastFieldKey(plan.PlayerId, target, false, surface: surface)))
+            using (FastFieldLease lease = state.Pool.Acquire(new FastFieldKey(plan.PlayerId, target, !moat, surface: surface, portals: portals)))
             {
                 if (lease == null) return ManualRegionAdmission.Unknown;
                 var field = lease.Field;
                 FastTraversalCache edgeCache = state.Maps[plan.PlayerId];
+                bool shortFallback = moat && portals == 0;
                 for (int attempt = 0; attempt < 2 && remaining > 0; attempt++)
                 {
                     remaining--; // Count even a lookup of a cached result.
-                    long before = field.Work;
-                    FastRouteStatus status = AdvanceFastField(lease, start, remaining);
-                    remaining -= (int)(field.Work - before);
+                    // GRP-01: the reverse field belongs to the target, not to a member. Every member of
+                    // this command (and later commands and cursor frames of an unchanged topology) shares
+                    // it, so its expansion is bounded once per field by the map, never by a member's
+                    // budget. A member pays only its own work (lookup, route length). The answer thus
+                    // depends neither on the member order nor on how warm the field is, and a member far
+                    // from the target (a long move out of a castle) is decided like a near one.
+                    // The cursor witness runs per frame on the main thread: it advances the shared UI
+                    // field by a bounded slice and answers Unknown (no witness this frame) until it
+                    // reaches the start; the warm field continues next frame. The formation preview
+                    // (fullField) runs once per drag anchor and terrain revision and is never asked
+                    // again for the same anchor, so it expands its UI field completely like the
+                    // unbounded simulation click; a slice would exclude far moat members for good.
+                    FastRouteStatus status = AdvanceFastField(lease, start,
+                        cursor && !fullField ? CursorMoatFieldSlice : int.MaxValue);
+                    if (cursor && status == FastRouteStatus.Pending) return ManualRegionAdmission.Unknown;
+                    // A complete reverse search without the start proves that no friendly route exists.
                     if (status == FastRouteStatus.NoRoute) return ManualRegionAdmission.Excluded;
-                    if (status != FastRouteStatus.Found)
-                        return TryPrepareShortManualMoatRoute(plan, start, target, surface, edgeCache)
+                    // The member pays the length of the stage it would walk now (tile steps).
+                    bool portal = false; FastPortalEdge ladder = default;
+                    int distance = status == FastRouteStatus.Found ? field.StageLength(start, out portal, out ladder) : -1;
+                    if (status != FastRouteStatus.Found || distance < 0 || distance > remaining)
+                        return shortFallback && TryPrepareShortManualMoatRoute(plan, start, target, surface, edgeCache)
                             ? ManualRegionAdmission.Reachable : ManualRegionAdmission.Unknown;
-                    int distance = field.Distance(start);
-                    if (distance > remaining) return ManualRegionAdmission.Unknown;
                     remaining -= distance;
+                    int stageEnd = portal ? ladder.From : target;
+                    if (portal)
+                    {
+                        stage.Ladder = true; stage.LadderId = ladder.Id;
+                        stage.EntryX = ladder.From % MapWidth; stage.EntryY = ladder.From / MapWidth;
+                        stage.ExitX = ladder.To % MapWidth; stage.ExitY = ladder.To / MapWidth;
+                        // The start is the ladder's own entry: the climb is the first stage.
+                        if (distance == 0) return ManualRegionAdmission.Reachable;
+                    }
                     var bytes = new byte[(distance + 1) / 2];
-                    if (field.WritePacked(start, bytes, out int count) != FastRouteStatus.Found)
+                    if (field.WriteStage(start, bytes, out int count, out _, out _) != FastRouteStatus.Found)
                         return ManualRegionAdmission.Unknown;
-                    if (TryFinishFastEncoded(plan.PlayerId, start, target, bytes, count, false, field.Expanded,
+                    if (TryFinishFastEncoded(plan.PlayerId, start, stageEnd, bytes, count, !moat, field.Expanded,
                         out WeightedMoatRouteSummary summary, out WeightedMoatEncodedRoute route, surface: surface, staleEdgeCache: edgeCache))
                     {
+                        if (portal)
+                        {
+                            // A dry stage is the normal movement path to the entry; only a wet one is published.
+                            if (summary.MoatEdges != 0)
+                            {
+                                var stagePlan = new PlanScope(plan.UnitId, stage.EntryX, stage.EntryY) {
+                                    PlayerId = plan.PlayerId, UnitGlobalId = plan.UnitGlobalId, IdentityBound = plan.IdentityBound,
+                                    RouteStartX = x, RouteStartY = y, ExactRouteEndpoints = true };
+                                RecordManualMoatRoute(stagePlan, start, surface, route, summary);
+                                stage.StagePlan = stagePlan;
+                            }
+                            return ManualRegionAdmission.Reachable;
+                        }
                         if (summary.MoatEdges == 0) return ManualRegionAdmission.Unknown;
                         RecordManualMoatRoute(plan, start, surface, route, summary);
                         return ManualRegionAdmission.Reachable;
                     }
+                    stage = default;
                     if (attempt != 0 || remaining == 0 ||
                         (summary.Reason != "fast-live-edge-changed" && summary.Reason != "movement-surface-rejected"))
                         return ManualRegionAdmission.Unknown;
@@ -504,6 +626,34 @@ namespace Pathfinding.Engine
             plan.QualifiedRoute = new QualifiedMovementRoute(start % MapWidth, start / MapWidth, plan.TargetX, plan.TargetY,
                 plan.PlayerId, runtime.mapEpoch, CaptureCurrentGameTick(), runtime.placementRevision, route, summary, default,
                 false, surface, GetMovementSurfaceRevision(surface));
+        }
+
+        // G18: a route-bound member's slot costs no new field and no native probe. Its admitted route to
+        // the clicked tile (same tick, revision and surface) is extended by the dry suffix of the
+        // command's one slot search (TraceGroundSlotSuffixes); the complete route is audited live edge
+        // by edge like any published Fast route, so the member gets the slot only on a legal route.
+        internal override bool TryExtendManualMoatRoute(PlanScope admitted, GameUnit* unit, int x, int y, byte[] suffix,
+            out PlanScope plan)
+        {
+            plan = null;
+            QualifiedMovementRoute prefix = runtime.GetReusableQualifiedRoute(admitted, unit);
+            if (prefix == null || suffix == null || (uint)x >= MapWidth || (uint)y >= MapWidth ||
+                prefix.TargetX != admitted.TargetX || prefix.TargetY != admitted.TargetY) return false;
+            int count = prefix.Route.DirectionCount + suffix.Length;
+            if (count > WeightedMoatRoutePlanner.MaximumRouteEdges) return false;
+            var bytes = new byte[(count + 1) / 2];
+            Array.Copy(prefix.Route.Bytes, bytes, prefix.Route.Bytes.Length);
+            int written = prefix.Route.DirectionCount;
+            foreach (byte direction in suffix) { bytes[written >> 1] |= (byte)(direction << ((written & 1) * 4)); written++; }
+            int start = prefix.StartY * MapWidth + prefix.StartX;
+            if (!TryFinishFastEncoded(admitted.PlayerId, start, y * MapWidth + x, bytes, written, false,
+                    prefix.Summary.ExpandedNodes, out WeightedMoatRouteSummary summary, out WeightedMoatEncodedRoute route,
+                    surface: prefix.SurfaceClass, markStale: false) || summary.MoatEdges == 0)
+                return false;
+            plan = new PlanScope(admitted.UnitId, x, y) {
+                PlayerId = admitted.PlayerId, UnitGlobalId = admitted.UnitGlobalId, IdentityBound = true };
+            RecordManualMoatRoute(plan, start, prefix.SurfaceClass, route, summary);
+            return true;
         }
 
         internal override bool TryFindFastRequiredRoute(PlanScope plan, bool reserved, bool evaluateMissing, out RouteProbeSummary summary)

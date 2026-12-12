@@ -89,13 +89,28 @@ namespace EngineHarness
                 roof.Any(i => i.Mnemonic == Mnemonic.Mov && i.Op0Register == Register.EDX && i.Op1Register == Register.EAX),
                 "roof priority preserves both the native object route and the native ground route");
 
+            // GRP-01 deferred move (+0x748): loop 1 saves the dword before the native clear; only a member skip
+            // of the mod writes it back, from the member's own slot into its own row.
+            const ulong saves = 0x1122334455667700;
+            Instruction[] buildingSave = DecodeCommands(0x11FCC9, "89B41F480700000FBF841FE6060000",
+                (asm, original) => EmitAttackDeferredMoveSave(asm, original, saves, AssemblerRegisters.rdi, AssemblerRegisters.r8));
+            CheckDeferredMoveSave(buildingSave, Register.RDI, Register.R8, Register.EAX, "building loop 1");
+            Instruction[] wallSave = DecodeCommands(0x1203FF, "89B419480700004C8D1DF3FBEDFF",
+                (asm, original) => EmitAttackDeferredMoveSave(asm, original, saves, AssemblerRegisters.rcx, AssemblerRegisters.rbp));
+            CheckDeferredMoveSave(wallSave, Register.RCX, Register.RBP, Register.R11, "wall loop 1");
+            Check(wallSave.Last().Mnemonic == Mnemonic.Lea && wallSave.Last().IsIPRelativeMemoryOperand &&
+                wallSave.Last().IPRelativeMemoryAddress == library,
+                "the wall save adapter replays the RIP-relative image-base LEA unchanged");
+
             Instruction[] choice = DecodeCommands(0x1201F4, "49636FFC85ED0F8444010000490FBF9468A4E2AA03",
-                (asm, original) => EmitManualBuildingAttackChoice(asm, original, callback, skipMember));
+                (asm, original) => EmitManualBuildingAttackChoice(asm, original, callback, skipMember, saves));
             Check(choice.Any(i => i.IsJmpShortOrNear && i.NearBranchTarget == skipMember) &&
                 choice.Any(i => i.IsJccShortOrNear && i.NearBranchTarget == skipMember) &&
                 choice.Any(i => i.Mnemonic == Mnemonic.Lea && i.Op0Register == Register.R15 &&
                     i.MemoryBase == Register.RSP && i.MemoryDisplacement64 == 0x144),
                 "building dispatch preserves native rejection and publishes an accepted pair on the current stack");
+            Check(CountDeferredMoveRestores(choice, Register.R12) == 1,
+                "only the excluded building member (callback -1) gets its deferred move back before the next member");
 
             Instruction[] mode = DecodeCommands(0x12027E, "E89D75FFFF85C0B8010000007408",
                 (asm, original) => EmitManualBuildingAttackMode(asm, original));
@@ -109,6 +124,30 @@ namespace EngineHarness
                     i.MemoryBase == Register.RSP && i.MemoryDisplacement64 == 0x88) &&
                 next.Any(i => i.Mnemonic == Mnemonic.Mov && i.Op0Register == Register.R15 && i.MemoryBase == Register.RAX),
                 "only the synthesized pair continuation restores the saved native iterator");
+
+            // G14: the Attack Here gate passes RSI/RBP, lowers only via Vanilla's distance-fail continuation
+            // and otherwise replays 18DCD0, the siege branch to 8E0D7 and the damageability type load.
+            ulong hudReject = library + 0x8E130;
+            Instruction[] hud = DecodeCommands(0x8E0B1, "498BC9E817FC0F0085C0751A480FBF843E2E010000",
+                (asm, original) => EmitHudBuildingAttackCursor(asm, original, callback, hudReject));
+            Check(hud.Any(i => i.IsJmpShortOrNear && i.NearBranchTarget == hudReject) &&
+                hud.Any(i => i.Code == Code.Call_rel32_64 && i.NearBranchTarget == library + 0x18DCD0) &&
+                hud.Any(i => i.IsJccShortOrNear && i.NearBranchTarget == library + 0x8E0D7) &&
+                hud.Any(i => i.Mnemonic == Mnemonic.Mov && i.Op0Register == Register.RCX && i.Op1Register == Register.RSI) &&
+                hud.Any(i => i.Mnemonic == Mnemonic.Mov && i.Op0Register == Register.RDX && i.Op1Register == Register.RBP) &&
+                hud.Any(i => i.Mnemonic == Mnemonic.Movsx && i.Op0Register == Register.RAX &&
+                    i.MemoryBase == Register.RSI && i.MemoryIndex == Register.RDI && i.MemoryDisplacement64 == 0x12E),
+                "Attack Here building gate keeps the native siege, damageability and distance-fail continuations");
+            // 11E960 command 36 member roles (FBCB9319 tables 121FD0, 12202C, 122060).
+            Check(ClassifyHudBuildingAttackMember(eChimps.CHIMP_TYPE_ARCHER, eStructs.STRUCT_TOWER3, false) == HudBuildingAttackRole.Direct &&
+                ClassifyHudBuildingAttackMember(eChimps.CHIMP_TYPE_ARCHER, eStructs.STRUCT_GATE_WOOD, false) == HudBuildingAttackRole.Direct &&
+                ClassifyHudBuildingAttackMember(eChimps.CHIMP_TYPE_XBOWMAN, eStructs.STRUCT_GATEHOUSE, false) == HudBuildingAttackRole.Approach &&
+                ClassifyHudBuildingAttackMember(eChimps.CHIMP_TYPE_ARAB_HORSEMAN, eStructs.STRUCT_TOWER, false) == HudBuildingAttackRole.Approach &&
+                ClassifyHudBuildingAttackMember(eChimps.CHIMP_TYPE_MANGONEL, eStructs.STRUCT_GATEHOUSE, false) == HudBuildingAttackRole.Direct &&
+                ClassifyHudBuildingAttackMember(eChimps.CHIMP_TYPE_BATTERING_RAM, eStructs.STRUCT_TOWER1, false) == HudBuildingAttackRole.Native &&
+                ClassifyHudBuildingAttackMember(eChimps.CHIMP_TYPE_MACEMAN, eStructs.STRUCT_TOWER1, true) == HudBuildingAttackRole.Approach &&
+                ClassifyHudBuildingAttackMember(eChimps.CHIMP_TYPE_ENGINEER, eStructs.STRUCT_TOWER1, false) == HudBuildingAttackRole.None,
+                "Attack Here member roles follow the native command-36 dispatch tables");
             Console.WriteLine("PASS: fortification and building-command adapters preserve native branch and stack contracts.");
 
             ulong skipAttackFilter = library + 0x11ED82, skipAttackChoice = library + 0x11F11D;
@@ -159,11 +198,16 @@ namespace EngineHarness
                 "the wall adapter passes the original tile, preserves the first native pair gate and binds its decision to the stack frame");
             ulong skipWall = library + 0x120BC6;
             Instruction[] wall = DecodeCommands(0x120AAE, "4D6347FC4585C00F840B0100004B0FBF9442A4E2AA03",
-                (asm, original) => EmitManualWallAttackChoice(asm, original, callback, skipWall));
+                (asm, original) => EmitManualWallAttackChoice(asm, original, callback, skipWall, saves));
+            int emptyEntry = Array.FindIndex(wall, i => i.Mnemonic == Mnemonic.Cmp && i.MemoryBase == Register.R15 &&
+                i.MemoryDisplacement64 == unchecked((ulong)-4L) && i.GetImmediate(1) == 0);
             Check(wall.Any(i => i.Mnemonic == Mnemonic.Cmp && i.MemoryBase == Register.RSP && i.MemoryDisplacement64 == 0x5C) &&
                 wall.Any(i => i.Mnemonic == Mnemonic.Cmp && i.MemoryBase == Register.R15 && i.Op1Register == Register.R14D) &&
+                emptyEntry >= 0 && wall[emptyEntry + 1].IsJccShortOrNear && wall[emptyEntry + 1].NearBranchTarget == skipWall &&
                 wall.Count(i => i.IsJccShortOrNear && i.NearBranchTarget == skipWall) == 2,
-                "both a mismatched exact tile and a missing native approach bypass melee publication");
+                "both a mismatched exact tile and a missing native approach bypass melee publication; an empty entry stays Vanilla's skip");
+            Check(CountDeferredMoveRestores(wall, Register.R13) == 2,
+                "a rejected wall member and a pair of another wall tile both return the member's deferred move");
             Check(wall.Any(i => i.Mnemonic == Mnemonic.Lea && i.Op0Register == Register.R15 &&
                     i.MemoryBase == Register.RSP && i.MemoryDisplacement64 == 0x154),
                 "the approved wet member receives its own exact pair in the current stack frame");
@@ -198,6 +242,45 @@ namespace EngineHarness
                     instructions.Add(instruction);
                 }
                 return instructions.ToArray();
+            }
+
+            // Bounded slot write from the row's +0x748 dword, then the replayed native clear and its successor.
+            static void CheckDeferredMoveSave(Instruction[] code, Register row, Register unit, Register lastTarget, string site)
+            {
+                int bound = Array.FindIndex(code, i => i.Mnemonic == Mnemonic.Cmp && i.Op0Register == unit &&
+                    i.GetImmediate(1) == MaximumUnitCount);
+                int load = Array.FindIndex(code, i => i.Mnemonic == Mnemonic.Mov && i.Op0Register == Register.EAX &&
+                    i.Op1Kind == OpKind.Memory && i.MemoryBase == row && i.MemoryIndex == Register.RBX && i.MemoryDisplacement64 == 0x748);
+                int store = Array.FindIndex(code, i => i.Mnemonic == Mnemonic.Mov && i.Op0Kind == OpKind.Memory &&
+                    i.MemoryBase == Register.RDX && i.MemoryIndex == unit && i.MemoryIndexScale == 4 && i.Op1Register == Register.EAX);
+                int clear = Array.FindIndex(code, i => i.Mnemonic == Mnemonic.Mov && i.Op0Kind == OpKind.Memory &&
+                    i.MemoryBase == row && i.MemoryIndex == Register.RBX && i.MemoryDisplacement64 == 0x748 && i.Op1Register == Register.ESI);
+                Check(bound == 0 && code[1].IsJccShortOrNear && code[1].NearBranchTarget == code[clear].IP &&
+                    code.Any(i => i.Code == Code.Mov_r64_imm64 && i.Op0Register == Register.RDX && i.Immediate64 == saves) &&
+                    bound < load && load < store && store < clear && clear == code.Length - 2 && code.Last().Op0Register == lastTarget,
+                    site + " saves the deferred move of an in-range member before replaying the native clear unchanged");
+            }
+
+            static int CountDeferredMoveRestores(Instruction[] code, Register unit)
+            {
+                int count = 0;
+                for (int k = 5; k + 1 < code.Length; k++)
+                {
+                    Instruction write = code[k];
+                    if (write.Mnemonic != Mnemonic.Mov || write.Op0Kind != OpKind.Memory || write.MemoryBase != Register.RBP ||
+                        write.MemoryIndex != Register.RBX || write.MemoryDisplacement64 != 0x748 || write.Op1Register != Register.EAX) continue;
+                    Check(code[k - 5].Mnemonic == Mnemonic.Cmp && code[k - 5].Op0Register == unit && code[k - 5].GetImmediate(1) == MaximumUnitCount &&
+                        code[k - 4].IsJccShortOrNear && code[k - 4].NearBranchTarget == code[k + 1].IP &&
+                        code[k - 3].Code == Code.Mov_r64_imm64 && code[k - 3].Op0Register == Register.RAX && code[k - 3].Immediate64 == saves &&
+                        code[k - 2].Op0Register == Register.EAX && code[k - 2].MemoryBase == Register.RAX && code[k - 2].MemoryIndex == unit &&
+                        code[k - 2].MemoryIndexScale == 4 &&
+                        code[k - 1].Mnemonic == Mnemonic.Imul && code[k - 1].Op0Register == Register.RBP && code[k - 1].Op1Register == unit &&
+                        code[k - 1].GetImmediate(2) == 0x490 &&
+                        code[k + 1].IsJmpShortOrNear,
+                        "the deferred-move restore reads the member's own slot, writes its own row and then leaves for the next member");
+                    count++;
+                }
+                return count;
             }
         }
 
@@ -404,8 +487,14 @@ namespace EngineHarness
                     Check(Hover()==1,"friendly structure sprite hover does not become an attack or veto movement reachability");
                     cursor->r_HoverOverUnitId=0; GameTileManagerAPI.Instance.Occupants.Clear();
                     Check(!ProbeCursorConnectivity(1,1017,1010,out var reverse) && !reverse.RouteFound && reverse.AttackProbeEvaluated,"incoming structure endpoint invents no reverse edge");
+                    // G16 (user decision 11.12.2026): dry edges follow DA590/DCE60, the native direction
+                    // byte alone; DAFD0's height correction applies to moat edges only. A height step
+                    // with the native incoming bit is walkable, without it the endpoint stays blocked.
                     nativeHeightLayer[1017]=100; TileChanged(1017);
-                    Check(Hover()==0,"inaccessible structure height remains blocked");
+                    Check(Hover()==1,"dry structure step follows the native direction byte, not the moat-mode height");
+                    nativeMovementMasks[1016]=0x40; TileChanged(1016);
+                    Check(Hover()==0,"dry structure step without the native direction bit remains blocked");
+                    nativeMovementMasks[1016]=0x44; TileChanged(1016);
                     nativeHeightLayer[1017]=0; TileChanged(1017);
                 }
                 GameBuilding* gate=(GameBuilding*)NativeMemory.AllocZeroed((nuint)sizeof(GameBuilding));

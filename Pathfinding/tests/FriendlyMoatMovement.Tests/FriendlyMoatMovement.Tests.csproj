@@ -14,6 +14,8 @@
     <Compile Remove="ManualRecoveryHarness.cs" />
     <Compile Remove="ManualLadderHarness.cs" />
     <Compile Include="..\..\src\UnitCommands\Runtime\ManualRegionAdmissionBatch.cs" Link="ManualRegionAdmissionBatch.cs" />
+    <Compile Include="..\..\src\UnitCommands\Ladders\SlotlessLadderApproach.cs" Link="SlotlessLadderApproach.cs" />
+    <Compile Include="..\..\src\UnitCommands\Rules\GroupCommandRules.cs" Link="GroupCommandRules.cs" />
     <Compile Include="..\..\src\UnitCommands\Native\ManualGroupAdmissionGate.cs" Link="ManualGroupAdmissionGate.cs" />
     <Compile Include="..\..\src\Core\Native\DemandGatedContextHook.cs" Link="DemandGatedContextHook.cs" />
     <Compile Include="..\..\..\Pathfinding\tests\Engine\SplitContracts.cs" Link="SplitContracts.cs" />

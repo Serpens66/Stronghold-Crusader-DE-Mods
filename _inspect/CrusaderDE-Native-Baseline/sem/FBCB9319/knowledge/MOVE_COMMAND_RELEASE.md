@@ -724,3 +724,46 @@ next check.
   towers, reach `0xB70C0`. Ranged types against ordinary buildings use the
   distance and damageability checks only; against gates and towers mode 5
   refuses them. [confirmed, disassembly, rechecked]
+
+## 2026-12-12: HUD patrol button, move detours and the pointer router
+
+Installed native SHA-256 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`
+(rechecked 2026-12-12). Each item was re-derived on 2026-12-12 from the
+`query.ps1 instructions` exports, jump tables read from the installed PE and
+the managed baseline `BC8B6A39`.
+
+- HUD patrol: managed `Troops_Patrol` (`1019`, `0x3FB`) enters `DLL_GameAction`
+  `0x81870`. Table `0x83200` (index action - `0x3EA`, `0x81E7E`) leads to case
+  `0x821A6`, which returns `0x22`. `EngineInterface` passes a defined
+  `eMappers` result to `placeBuilding`; `MAPPER_PATROL` = 34 = `0x22`.
+  `StartMapperItem` calls `DLL_StartMapAction` `0x87830`. Nonzero calls
+  `0x8BD60` (`0x8785E`), whose table (byte `0x8C538`, DWORD `0x8C4DC`, index
+  code - `0x19`) sends `0x22` to `0x8BF11`. After `0x18D9F0 != -1` it sets
+  `0x90500(old == 0)` (`0x8BF26..0x8BF32`) and writes 1 to `0x7CC6740`
+  (`0x8BF37`); `0x8BD60` then returns 0, so `0x87830` returns -1 and
+  `placeBuilding` leaves `MainControls.CurrentAction` unchanged. `0x90500` only stores ECX into `0x7CC673C` (tribe manager
+  `0x7CC6720 + 0x1C`, `r_TroopsPatrolMode`), so the button toggles 0/1. The
+  branch does not write the troop command mode `0x67E8410`, which stays 1.
+  Attack Here `0x90510` calls `0x90500(0)` at `0x90584`. [confirmed]
+- Patrol legs: `0x11A980` stores the index at `0x11AD05` and then calls
+  `0x11B520(manager, tribe, point[idx], patrol 0, new order 0, move type 0)` at
+  `0x11AE2E` directly, without `0x196100`. [confirmed, see the 2026-12-12
+  patrol section above]
+- Script Extender detours of the local fork (patterns in `BulkUnitDetours`/
+  `BulkTribeDetours`, each unique in the installed PE): `UnitMoveHere` is the
+  entry of `0x196280`, `TribeIssueOrderMoveHere` the entry of `0x11B520`.
+  Native internal calls of `0x196280` therefore raise `UnitMoveHere` without
+  `TribeIssueOrderMoveHere`: the post-climb replan in `0x19AB10` (`0x19B156`),
+  the gate branch of `0x1988F0` (`0x198AEE`), the portal retry in `0x1855A0`
+  (`0x1856FA`) and the rejected-step replan to the sub-goal (`0x185F9B`). See
+  [PORTAL_TABLE.md](PORTAL_TABLE.md#ladder-descent-post-portal-replan-and-the-portal-query-chain-2026-12-12).
+  [confirmed]
+- Pointer router `0x459D0`: `DLL_RunTick` loads RCX = `0x3A11DC0` at
+  `0x867FB` and calls it at `0x86812`. It zeroes `+0x68..+0x77` (`0x459DC`,
+  `0x459E0`) and `+0x24`. On a building tile (flag `0x400`) the type switch
+  (`0x45B01`, bytes `0x45D04`, DWORDs `0x45CFC`, index type - `0x28`) keeps a
+  routed tile only for Keeps `0x28..0x2C`, type `0x3D` and towers
+  `0x4A..0x4E` (`0x45B17`). All other building types reach `0x45B2D`
+  (routed tile 0). With tile 0, `0x45B54` skips the X/Y stores, so
+  `0x3A11E28` (routed tile) and `0x3A11E2C/0x3A11E30` (X/Y) stay 0 over
+  ordinary building footprints. [confirmed]

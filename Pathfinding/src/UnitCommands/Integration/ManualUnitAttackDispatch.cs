@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using Iced.Intel;
@@ -217,16 +218,35 @@ namespace Pathfinding.UnitCommands
         private int ResolveManualUnitAttackMember(int unitId, int operation, int* nativeCandidate, ulong targetIdentity)
         {
             AttackCommandScope command = activeAttackCommand;
-            if (!manualUnitAttackReady || nativeManualProbe || command?.ManualUnitAttackRoutes == null ||
+            if (!manualUnitAttackReady || nativeManualProbe || command == null ||
+                (command.ManualUnitAttackRoutes == null && !command.UnitAttackByRule) ||
                 command.TargetValue1 != unchecked((int)targetIdentity) ||
                 command.TargetValue2 != unchecked((int)(targetIdentity >> 32))) return 0;
             try
             {
-                if (command.MapEpoch != mapEpoch || !command.ManualUnitAttackRoutes.TryGetValue(unitId, out ManualUnitAttackRoute route) ||
-                    !TryReadManualAttackMember(unitId, command.TribeId, out GameUnit* unit) || route.GlobalId != unit->r_GlobalId) return 0;
+                if (command.MapEpoch != mapEpoch) return 0;
+                if (command.ManualUnitAttackRoutes?.TryGetValue(unitId, out ManualUnitAttackRoute route) != true)
+                {
+                    // A native member past the end of DBC60's list shares an existing slot.
+                    if (operation != 1 || !command.UnitAttackByRule || nativeCandidate[-1] != 0 ||
+                        !TryReadManualAttackMember(unitId, command.TribeId, out _)) return 0;
+                    int shared = ShareExhaustedUnitAttackSlot(command);
+                    return shared == 0 ? 0 : shared | MovingAttackReplacement;
+                }
+                if (!TryReadManualAttackMember(unitId, command.TribeId, out GameUnit* unit) || route.GlobalId != unit->r_GlobalId) return 0;
+                // A slotless ladder contact: only this member's first move goes to the ladder entry
+                // (TryApplySlotlessAttackDestination); the attack itself stays native.
+                if (operation == 1 && route.SlotlessRoute != null)
+                {
+                    if (!IsCurrentSlotlessUnitAttack(command)) return 0;
+                    (command.SlotlessUnitAttackChosen ??= new HashSet<int>()).Add(unitId);
+                    return route.Tile | MovingAttackReplacement;
+                }
                 if (operation == 2) return route.Climb ? 1 : 0;
                 if (operation == 1 && route.MoatPlan != null) command.PublishedUnitAttackApproaches.Add(route.Tile);
                 if (route.Tile == 0) return -1;
+                // A member's own contact never consumes one of the leader's native slots.
+                if (command.UnitAttackByRule) return route.Tile | MovingAttackReplacement;
                 if (!route.MovingSupplement) return route.Tile;
                 // Vanilla owns an existing placement, including the score-0 move.
                 // Ordinary supplements fill only an empty native candidate slot.

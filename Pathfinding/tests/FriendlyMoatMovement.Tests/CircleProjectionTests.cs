@@ -86,9 +86,11 @@ namespace Pathfinding.UnitCommands {
     public class DestinationFixture {
         private const int MaximumPreviewCandidates=100000;private bool Blocked;
         private bool IsAssassinOnly(FormationUnit[] units)=>false;
-        private NativeDestination[] CaptureVanillaDestinations(int x,int y,int n,int d,bool a)=>throw new Exception("Circle unexpectedly became Vanilla");
+        private sealed class SurfaceRuntime {internal Func<int,bool> CreateTargetSurfaceFilter(int x,int y)=>null;}
+        private readonly SurfaceRuntime commandRuntime=new SurfaceRuntime();
+        private NativeDestination[] CaptureVanillaDestinations(int x,int y,int n,int d,bool a,Func<int,bool> s)=>throw new Exception("Circle unexpectedly became Vanilla");
         private List<FormationPoint> BuildVanillaSlotMetadata(int x,int y,NativeDestination[] slots,int direction)=>throw new Exception("Vanilla metadata used");
-        private List<NativeDestination> CaptureReachableCandidates(int x,int y,int n,bool a,IReadOnlyList<FormationPoint> slots)=>
+        private List<NativeDestination> CaptureReachableCandidates(int x,int y,int n,bool a,IReadOnlyList<FormationPoint> slots,Func<int,bool> s)=>
             FormationPlacementModel.EnumerateReachabilityProbes(slots)
                 .Select(p=>new NativeDestination((x+p.X)*1000+y+p.Y,x+p.X,y+p.Y,FormationRole.Neutral))
                 .Where(p=>!Blocked||p.X!=x).ToList();

@@ -50,6 +50,8 @@ namespace Pathfinding {
    internal TribeAICommand Command=TribeAICommand.AttackBuilding;
    internal bool QueueBuildingConsumerWasEmpty;
    internal Dictionary<QueueUnitIdentity,int> QueueBuildingAssignments;
+   internal int SlotlessBuildingAttackMember;
+   internal SlotlessLadderApproach SlotlessBuildingAttackRoute;
    internal bool Matches(TribeIssueOrderWithTargetEventArgs args,int epoch)=>args.TribeId==TribeId && args.AICommand==Command && args.TargetValue1==30 && args.TargetValue2==31;
   }
   private static bool IsBuildingAttackCommand(TribeAICommand command)=>command==TribeAICommand.AttackBuilding;
@@ -61,8 +63,9 @@ namespace Pathfinding {
       target==30 && global==31 && (unit->r_AI_ContextTargetBuildingTileId==80 || unit->r_AI_ContextTargetBuildingTileId==81);
   private static void BeginNativeProbeBatch()=>throw new Exception("Vanilla path must not enter the manual probe");
   private static void EndNativeProbeBatch(){}
-  private static bool TryResolveManualBuildingAttackApproach(int id,int a,int f,out int approach,out int footprint,out bool assassin)
-  { approach=footprint=0;assassin=false;return false; }
+  private static bool TryResolveManualBuildingAttackApproach(int id,int a,int f,out int approach,out int footprint,out bool assassin,
+      out SlotlessLadderApproach slotless)
+  { approach=footprint=0;assassin=false;slotless=null;return false; }
   private static void ReportNativeDetourBarrier(string context,Exception error)=>throw new Exception(context,error);
   internal void ObserveVanillaBuildingPair(int unit,int approach,int footprint) {
    int* pair=stackalloc int[] {approach,footprint};
@@ -74,6 +77,8 @@ namespace Pathfinding {
   __RECEIPT__
  }
  struct GameTribe {public uint r_GlobalId;}
+ // Slotless ladder route of a building attack member; the Vanilla-path checks never produce one.
+ sealed class SlotlessLadderApproach {}
  struct GameUnit {
   public uint r_GlobalId,r_AI_ContextTargetBuildingTileId,r_AI_ContextTargetUnitGlobalId;
   public ushort r_AIState,r_AI_LastIssuedTribeCommand;
@@ -270,7 +275,8 @@ namespace Shared {static class DebugLogHelper {public static void LogWarningLimi
   fixture=fixture.Replace("__MEMBERS__",members).Replace("__RECEIPT__",receipt);
   var refs=((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(p=>MetadataReference.CreateFromFile(p));
   var trees=new[]{CSharpSyntaxTree.ParseText(fixture),CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfinding/src/CommandQueue/ExtendedShiftCommandQueueModel.cs"))),
-      CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfinding/src/UnitCommands/Runtime/ManualRegionAdmissionBatch.cs")))};
+      CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfinding/src/UnitCommands/Runtime/ManualRegionAdmissionBatch.cs"))),
+      CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfinding/src/UnitCommands/Rules/GroupCommandRules.cs")))};
   var compilation=CSharpCompilation.Create("ActualTargetQueueVeto",trees,refs,new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary,allowUnsafe:true));using var bytes=new MemoryStream();var result=compilation.Emit(bytes);if(!result.Success)throw new Exception(string.Join("\n",result.Diagnostics.Where(d=>d.Severity==DiagnosticSeverity.Error)));
   try{Assembly.Load(bytes.ToArray()).GetType("Pathfinding.Fixture")!.GetMethod("Run")!.Invoke(null,null);}catch(TargetInvocationException error){System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(error.InnerException??error).Throw();}
  }

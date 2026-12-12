@@ -56,6 +56,7 @@ namespace Pathfinding
             runtime = new PathfindingRuntime(Logger, Settings, System.IO.Path.GetDirectoryName(Info.Location));
             SimulationAgreement.Register(PluginGuid, ExtendedShiftCommandQueueRuntime.AdmissionId, false,
                 () => runtime.IsShiftQueueReady, ExtendedShiftCommandQueueRuntime.ApplyMultiplayerAdmission);
+            UnitCommands.SlotlessLadderCandidate.RegisterMultiplayerAdmission();
             CrusaderLibrary.Instance.LibraryLoaded += OnCrusaderLibraryLoaded;
             Shared.DebugLogHelper.LogInfo(Logger, $"{PluginName} {PluginVersion} loaded; awaiting native library.");
             ReportOutdatedBugfixesAndQoL();
@@ -89,7 +90,8 @@ namespace Pathfinding
                 // Initial native installation window (see PathfindingHookInfrastructure.DetourBackend).
                 HookInstallPhase.InitialLibraryLoad = true;
                 bool completed;
-                try { completed = InitializeLibraryRuntime(context); }
+                // The shared window covers AuditedEntryDetour (slotless ladder hooks) the same way.
+                try { using (Shared.StartupPatchWindow.Open(Logger)) completed = InitializeLibraryRuntime(context); }
                 finally { HookInstallPhase.InitialLibraryLoad = false; }
                 if (completed) diagnostic.Complete();
             }

@@ -11,37 +11,18 @@ namespace Pathfinding.UnitCommands
         [ThreadStatic] private static NativeLadderProbe nativeLadderProbe;
         private const int NativePortalRegistrationCapacity = 50;
         private const ushort NativeInstalledLadderState = 3;
-        private const int WetLadderCursorSearchBudget = 8192;
-        private WetLadderCursorSearch buildingWetLadderCursorSearch;
-
-        private struct WetLadderCursorSearch
+        // A synchronous cursor decision snapshots the native portal table once per player
+        // (ReadLadderCursorFingerprint); Reuse only within one such decision.
+        private struct PortalFingerprintCache
         {
-            internal int Remaining;
-            internal Dictionary<(int Player, int Source, int Target, int Mode), (int Next, bool Portals)> Components;
-            internal bool ReusePortalFingerprint;
-            internal int PortalFingerprintPlayer;
-            internal ulong? PortalFingerprint;
+            internal bool Reuse;
+            internal int Player;
+            internal ulong? Value;
         }
-
-        internal sealed class WetLadderRoute
-        {
-            internal WetLadderRoute(PlanScope prefix, int component, int next, int slot, uint recordIdentity)
-            {
-                Prefix = prefix;
-                Component = component;
-                Next = next;
-                Slot = slot;
-                RecordIdentity = recordIdentity;
-                RuleVersion = APIShared.Pathfinding.RouteTileRules.Version;
-            }
-            internal PlanScope Prefix { get; }
-            internal int Component { get; }
-            internal int Next { get; }
-            internal int Slot { get; }
-            internal uint RecordIdentity { get; }
-            internal long RuleVersion { get; }
-        }
-
+        private PortalFingerprintCache buildingPortalFingerprint;
+        // Route graph candidates one building cursor decision may ask (cursor pool, sliced per frame).
+        private const int BuildingRouteGraphCheckLimit = 64;
+        private int buildingRouteGraphChecks;
         private struct NativeLadderProbe
         {
             internal int Player, Source, Destination, Mode, Next;
@@ -153,8 +134,9 @@ namespace Pathfinding.UnitCommands
         private static bool IncludesLadders(int mode) => mode == (int)PathConnectionQueryMode.IncludeAll ||
             mode == (int)PathConnectionQueryMode.LadderClimbOnly;
 
+        // Native portal records only (ladders of old saves; slotless ladders are route graph edges).
         private ulong ReadLadderCursorFingerprint(GameUnit* unit, int x, int y, bool fromMovementStart,
-            bool includeWetLadder, ref WetLadderCursorSearch search)
+            ref PortalFingerprintCache search)
         {
             if (nativePathManager == IntPtr.Zero || *(int*)nativePathManager <= 1 ||
                 !IncludesLadders(unchecked((short)unit->r_PathConnectionMode)) || (uint)x >= MapWidth || (uint)y >= MapWidth)
@@ -162,19 +144,18 @@ namespace Pathfinding.UnitCommands
             var tiles = GameTileManagerAPI.Instance;
             int current = unchecked((int)unit->r_CurrentPositionTileId);
             int start = current;
-            if (fromMovementStart || includeWetLadder)
+            if (fromMovementStart)
             {
                 GetNativeMovementStart(unit, out int sx, out int sy);
                 if ((uint)sx < MapWidth && (uint)sy < MapWidth) start = tiles.GetTileId(sx, sy);
             }
             int target = tiles.GetTileId(x, y);
             if (!IsValidTileId(target) ||
-                (IsValidTileId(start) && pathRegionGrid[start] == pathRegionGrid[target] &&
-                    (!includeWetLadder || IsValidTileId(current) && pathRegionGrid[current] == pathRegionGrid[target])))
+                (IsValidTileId(start) && pathRegionGrid[start] == pathRegionGrid[target]))
                 return 0;
             int player = unit->r_ControllableForPlayerId;
-            if (search.PortalFingerprintPlayer == player && search.PortalFingerprint.HasValue)
-                return search.PortalFingerprint.Value;
+            if (search.Player == player && search.Value.HasValue)
+                return search.Value.Value;
 
             // Participant registration can change in the same game tick without a terrain refresh.
             // Snapshot once for a synchronous cursor decision; a later decision must reread the live table.
@@ -207,175 +188,58 @@ namespace Pathfinding.UnitCommands
                     fingerprint = MixLadderCursorState(fingerprint, (uint)ladder->r_AIState);
                 }
             }
-            if (search.ReusePortalFingerprint)
+            if (search.Reuse)
             {
-                search.PortalFingerprint = fingerprint;
-                search.PortalFingerprintPlayer = player;
+                search.Value = fingerprint;
+                search.Player = player;
             }
             return fingerprint;
         }
 
         private static ulong MixLadderCursorState(ulong hash, uint value) => unchecked((hash ^ value) * 1099511628211UL);
 
+        // Building attack cursor (B70C0 tile-pair callback), after the dry and moat answers rejected the
+        // candidate: first a native portal ladder (ladders of old saves: ladder attack fix, ladder route
+        // mode, no foreign route rules), then the route graph (WEG-05), exactly the stage the click asks
+        // (TryResolveSlotlessBuildingAttack / TryRouteToManualBuildingAttackApproach). The native part only
+        // adds a witness; its own preconditions never close the graph (since every new ladder is slotless,
+        // the former early return on "no enabled native ladder" blocked every ladder chain, Serie 14 g17-building).
         private bool TryProbeBuildingCursorLadder(int unitId, GameUnit* unit, int start, int candidate, bool fromMovementStart = true)
         {
-            int mode = unchecked((short)unit->r_PathConnectionMode);
-            if (!settings.EnableLadderAttackPathfindingFix || nativeManualProbe ||
-                !IncludesLadders(mode) || nativePathManager == IntPtr.Zero || originalRegionPairReachability == null ||
-                !IsValidTileId(start) || !IsValidTileId(candidate) ||
-                APIShared.Pathfinding.RouteTileRules.HasRules) return false;
-
+            if (nativeManualProbe || !IsValidTileId(start) || !IsValidTileId(candidate)) return false;
             int source = pathRegionGrid[start], target = pathRegionGrid[candidate];
             if (target <= 0 || !IsMovementSurfaceAllowed(ResolveMovementSurface(unit), candidate)) return false;
-
-            bool canProbeDry = ManualCommandsEnabled && source > 0 && source != target && !IsCompletedMoatTile(start);
-            bool canProbeWet = TraversalEnabled && CanDigMoat(unit) && buildingWetLadderCursorSearch.Remaining > 0;
-            if (!canProbeDry && !canProbeWet)
-                return false;
-
             // B70C0 supplied the candidate and applied its own height and range rules.
             var endpoint = GameTileManagerAPI.Instance.GetTileVectorFromId(candidate);
-            if (canProbeDry)
+
+            int mode = unchecked((short)unit->r_PathConnectionMode);
+            if (settings.EnableLadderAttackPathfindingFix && IncludesLadders(mode) && nativePathManager != IntPtr.Zero &&
+                originalRegionPairReachability != null && !APIShared.Pathfinding.RouteTileRules.HasRules &&
+                ManualCommandsEnabled && source > 0 && source != target && !IsCompletedMoatTile(start))
             {
                 var pathing = GamePathingManagerAPI.Instance;
                 Span<PathConnectionRecord> records = pathing.GetPathConnectionRecords();
                 int bound = Math.Min(*(int*)nativePathManager, records.Length);
-                if (!HasEnabledLadder(records, bound) ||
-                    !pathing.CanUnitTypeUsePathConnectionClass((eChimps)unit->r_UnitChimp, PathConnectionClass.LadderClimb))
-                    return false;
-                bool dryPossible = !CanUseVanillaRegionRejection() ||
-                    QueryGroupRegionPreservingState(unit->r_ControllableForPlayerId, source, target, mode, out _) > 0;
-                if (dryPossible && ProbeNativeCursorPath(unitId, endpoint.X, endpoint.Y, fromMovementStart: fromMovementStart)) return true;
+                if (HasEnabledLadder(records, bound) &&
+                    pathing.CanUnitTypeUsePathConnectionClass((eChimps)unit->r_UnitChimp, PathConnectionClass.LadderClimb) &&
+                    (!CanUseVanillaRegionRejection() ||
+                     QueryGroupRegionPreservingState(unit->r_ControllableForPlayerId, source, target, mode, out _) > 0) &&
+                    ProbeNativeCursorPath(unitId, endpoint.X, endpoint.Y, fromMovementStart: fromMovementStart)) return true;
             }
 
-            // The attack gate can qualify a wet prefix independently of the dry
-            // command setting. Its search starts at the same live movement position.
-            if (!canProbeWet) return false;
-            buildingWetLadderCursorSearch.Remaining--;
-            int unused = 0;
+            // Route graph (WEG-05): own/allied moat and slotless ladders in any order, cursor pool. A ladder
+            // stage needs the improved manual commands like the click's slotless building stage.
+            if (!(TraversalEnabled && CanDigMoat(unit) || CanClimbSlotlessLadders(unit)) || buildingRouteGraphChecks <= 0) return false;
+            buildingRouteGraphChecks--;
+            int remaining = GroupCommandRules.MemberMoatRouteBudget;
             bool refreshed = false;
-            return TryFindWetLadderRoute(unit, unitId, null, endpoint.X, endpoint.Y, ref unused, ref refreshed,
-                ref buildingWetLadderCursorSearch, out _);
+            return ClassifyMemberRoute(unit, unitId, unit->r_ControllableForPlayerId, endpoint.X, endpoint.Y, cursor: true,
+                    fullField: false, ref remaining, ref refreshed, null, out _, out SlotlessLadderApproach ladder) ==
+                ManualRegionAdmission.Reachable && (ladder == null || ManualCommandsEnabled);
         }
-
-        private bool TryFindWetLadderRoute(GameUnit* unit, int id, PlanScope destinationPlan, int x, int y,
-            ref int remaining, ref bool refreshed)
-        {
-            WetLadderCursorSearch unused = default;
-            return TryFindWetLadderRoute(unit, id, destinationPlan, x, y, ref remaining, ref refreshed, ref unused, out _);
-        }
-
-        private bool TryFindWetLadderRoute(GameUnit* unit, int id, PlanScope destinationPlan, int x, int y,
-            ref int remaining, ref bool refreshed, ref WetLadderCursorSearch wetSearch, out bool cursorBudgetLimited)
-        {
-            cursorBudgetLimited = false;
-            int mode = unchecked((short)unit->r_PathConnectionMode);
-            if (!TraversalEnabled || !CanDigMoat(unit) || !IncludesLadders(mode) || nativePathManager == IntPtr.Zero ||
-                originalRegionPairReachability == null || *(int*)nativePathManager <= 1 ||
-                (uint)x >= MapWidth || (uint)y >= MapWidth) return false;
-            GetNativeMovementStart(unit, out int startX, out int startY);
-            if ((uint)startX >= MapWidth || (uint)startY >= MapWidth) return false;
-            var tiles = GameTileManagerAPI.Instance;
-            int start = tiles.GetTileId(startX, startY), target = tiles.GetTileId(x, y);
-            if (!IsValidTileId(start) || !IsValidTileId(target)) return false;
-            int startComponent = pathRegionGrid[start], targetComponent = pathRegionGrid[target];
-            var pathing = GamePathingManagerAPI.Instance;
-            if (startComponent == targetComponent || targetComponent <= 0 ||
-                !pathing.CanUnitTypeUsePathConnectionClass((eChimps)unit->r_UnitChimp, PathConnectionClass.LadderClimb)) return false;
-            Span<PathConnectionRecord> records = pathing.GetPathConnectionRecords();
-            int bound = Math.Min(*(int*)nativePathManager, records.Length);
-            if (!HasEnabledLadder(records, bound)) return false;
-
-            int player = unit->r_ControllableForPlayerId;
-            Span<int> testedComponents = stackalloc int[bound * 2];
-            int componentCount = 0;
-            for (int i = 1; i < bound; i++)
-            {
-                ref readonly PathConnectionRecord record = ref records[i];
-                if (!IsEnabledLadder(record)) continue;
-                for (int direction = 0; direction < 2; direction++)
-                {
-                    int component = direction == 0 ? record.r_PathComponentA : record.r_PathComponentB;
-                    if (component <= 0 || component == targetComponent || testedComponents.Slice(0, componentCount).IndexOf(component) >= 0) continue;
-                    int candidateX = direction == 0 ? record.r_EntryTilePositionX : record.r_ExitTilePositionX;
-                    int candidateY = direction == 0 ? record.r_EntryTilePositionY : record.r_ExitTilePositionY;
-                    bool shortPrefix = destinationPlan == null && Traversal.TryProbeShortManualMoatRoute(player, unit, candidateX, candidateY);
-                    if (destinationPlan == null && !shortPrefix && wetSearch.Remaining <= 0)
-                    {
-                        cursorBudgetLimited = true;
-                        continue;
-                    }
-                    testedComponents[componentCount++] = component;
-                    var key = (player, component, targetComponent, mode);
-                    if (destinationPlan != null || wetSearch.Components?.TryGetValue(key, out var continuation) != true)
-                    {
-                        int result = QueryGroupRegionPreservingState(player, component, targetComponent, mode, out bool portals);
-                        continuation = (result, portals);
-                        if (destinationPlan == null)
-                            (wetSearch.Components ??= new Dictionary<(int, int, int, int), (int, bool)>()).Add(key, continuation);
-                    }
-                    int next = continuation.Next;
-                    if (!continuation.Portals || next <= 0 || next == component ||
-                        !TrySelectNativeLadder(records, bound, unit, component, next, out int slot, out bool forward) ||
-                        !TryReadLiveLadder(records[slot], forward, player, component, next,
-                            true, out int entryX, out int entryY, out int exitX, out int exitY, out int exitTile) ||
-                        !IsMovementSurfaceAllowed(ResolveMovementSurface(unit), exitTile)) continue;
-
-                    PlanScope prefix = null;
-                    if (destinationPlan == null)
-                    {
-                        bool quick = candidateX == entryX && candidateY == entryY ? shortPrefix :
-                            Traversal.TryProbeShortManualMoatRoute(player, unit, entryX, entryY);
-                        if (!quick && !Traversal.TryProbeManualMoatLadderCursorRoute(player, unit, entryX, entryY, ref wetSearch.Remaining))
-                        {
-                            cursorBudgetLimited |= wetSearch.Remaining <= 0;
-                            continue;
-                        }
-                    }
-                    else
-                    {
-                        prefix = new PlanScope(id, entryX, entryY) { PlayerId = player, UnitGlobalId = unit->r_GlobalId,
-                            IdentityBound = true, RouteStartX = startX, RouteStartY = startY, ExactRouteEndpoints = true };
-                        if (!Traversal.TryPrepareShortManualMoatRoute(prefix, unit) &&
-                            (remaining <= 0 || Traversal.ClassifyManualMoatRoute(prefix, unit, ref remaining, ref refreshed) !=
-                            ManualRegionAdmission.Reachable)) continue;
-                    }
-                    if ((x != exitX || y != exitY) && !ProbeNativeManualPath(id, x, y, out _, false, exitX, exitY)) continue;
-                    if (destinationPlan != null)
-                        destinationPlan.WetLadder = new WetLadderRoute(prefix, component, next, slot, records[slot].r_RecordGlobalId);
-                    return true;
-                }
-            }
-            return false;
-        }
-
-        private static bool TrySelectNativeLadder(Span<PathConnectionRecord> records, int bound, GameUnit* unit,
-            int component, int next, out int slot, out bool forward)
-        {
-            slot = 0;
-            forward = false;
-            int best = 1000;
-            for (int i = 1; i < bound; i++)
-            {
-                ref readonly PathConnectionRecord record = ref records[i];
-                if (!IsEnabledLadder(record)) continue;
-                bool entersA = record.r_PathComponentA == component && record.r_PathComponentB == next;
-                if (!entersA && (record.r_PathComponentB != component || record.r_PathComponentA != next)) continue;
-                int x = entersA ? record.r_EntryTilePositionX : record.r_ExitTilePositionX;
-                int y = entersA ? record.r_EntryTilePositionY : record.r_ExitTilePositionY;
-                // DF720 uses the maximum axis distance computed by 79C0, from Current, even if 196280 uses Next2.
-                int score = Math.Max(Math.Abs(unit->r_CurrentTilePositionX - x), Math.Abs(unit->r_CurrentTilePositionY - y)) +
-                    8 * record.r_RegisteredUnitCount;
-                if (score >= best) continue;
-                best = score;
-                slot = i;
-                forward = entersA;
-            }
-            return slot != 0;
-        }
-
         private bool TryReadLiveLadder(in PathConnectionRecord record, bool forward, int player, int source, int next,
-            bool useRecordEntrance, out int entryX, out int entryY, out int exitX, out int exitY, out int exitTile)
+            bool useRecordEntrance, out int entryX, out int entryY, out int exitX, out int exitY, out int exitTile,
+            int pendingRegistrations = 0)
         {
             entryX = forward ? record.r_EntryTilePositionX : record.r_ExitTilePositionX;
             entryY = forward ? record.r_EntryTilePositionY : record.r_ExitTilePositionY;
@@ -383,7 +247,7 @@ namespace Pathfinding.UnitCommands
             exitY = forward ? record.r_ExitTilePositionY : record.r_EntryTilePositionY;
             int entryTile = forward ? record.r_EntryTileId : record.r_ExitTileId;
             exitTile = forward ? record.r_ExitTileId : record.r_EntryTileId;
-            if (record.r_RegisteredUnitCount >= NativePortalRegistrationCapacity ||
+            if (record.r_RegisteredUnitCount + pendingRegistrations >= NativePortalRegistrationCapacity ||
                 (record.r_OwnerOrAccessPlayerId != player &&
                  !GamePlayerManagerAPI.Instance.IsPlayerAlliedTo(player, record.r_OwnerOrAccessPlayerId)) ||
                 !APIShared.UnitAccess.TryGetById(record.r_UnitId, out GameUnit* ladder, out _) || ladder == null ||
@@ -395,17 +259,6 @@ namespace Pathfinding.UnitCommands
             return tiles.GetTileId(exitX, exitY) == exitTile && (!useRecordEntrance ||
                 IsValidTileId(entryTile) && pathRegionGrid[entryTile] == source && (uint)entryX < MapWidth && (uint)entryY < MapWidth &&
                 tiles.GetTileId(entryX, entryY) == entryTile);
-        }
-
-        private bool MatchesWetLadderChoice(GameUnit* unit, WetLadderRoute route)
-        {
-            Span<PathConnectionRecord> records = GamePathingManagerAPI.Instance.GetPathConnectionRecords();
-            int bound = Math.Min(*(int*)nativePathManager, records.Length);
-            return TrySelectNativeLadder(records, bound, unit, route.Component, route.Next, out int slot, out bool forward) &&
-                slot == route.Slot && records[slot].r_RecordGlobalId == route.RecordIdentity &&
-                TryReadLiveLadder(records[slot], forward, route.Prefix.PlayerId, route.Component, route.Next,
-                    true, out int entryX, out int entryY, out _, out _, out _) &&
-                entryX == route.Prefix.TargetX && entryY == route.Prefix.TargetY;
         }
 
         private bool CanProbeLadderAfterRejectedClimb(GameUnit* unit, int destination,

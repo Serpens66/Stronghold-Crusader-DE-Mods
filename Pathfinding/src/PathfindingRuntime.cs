@@ -155,6 +155,7 @@ namespace Pathfinding
             catch (Exception ex) { Shared.DebugLogHelper.LogError(log, "PATHFINDING_TROOP_MOVEMENT_INACTIVE: " + ex); }
             reachableEnemyGatehouseRuntime.SetNativeCompatibility(isFixedLayoutHashValidated);
             TryInitialize("unit commands", () => InitializeCommands(context, isFixedLayoutHashValidated));
+            TryInitialize("slotless ladders", () => SlotlessLadderCandidate.Initialize(context, log, commandRuntime));
             TryPersistent("Assassin gatehouse descent", () =>
                 GateRouting.AssassinGatehouseDescentFeature.Initialize(context, log, settings, isFixedLayoutHashValidated));
             TryPersistent("Assassin gatehouse climb", ApplyAssassinGatehouseClimbFix);

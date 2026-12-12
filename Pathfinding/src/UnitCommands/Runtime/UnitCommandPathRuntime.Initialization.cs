@@ -634,6 +634,8 @@ namespace Pathfinding.UnitCommands
                 InstallManualGroupAdmission(memory, libraryBase);
                 TryInstallFortificationMovePriority(memory, libraryBase);
                 TryInstallManualBuildingAttackDispatch(memory, libraryBase);
+                // G14: the cursor gate only acts while the building dispatch above is ready.
+                TryInstallHudBuildingAttackCursor(memory, libraryBase);
                 TryInstallManualUnitAttackDispatch(memory, libraryBase);
                 TryInstallManualWallAttackDispatch(memory, libraryBase);
 #if SERP_DEVDIAG

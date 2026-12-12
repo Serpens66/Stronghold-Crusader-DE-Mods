@@ -47,10 +47,11 @@ namespace Pathfinding.UnitCommands
 
         private static void ValidateNativeContracts(ReadOnlySpan<byte> memory)
         {
-            if (Marshal.OffsetOf(typeof(GameUnit), nameof(GameUnit.r_TargetTilePositionX)).ToInt32() !=
-                    0xC4 ||
-                Marshal.OffsetOf(typeof(GameUnit), nameof(GameUnit.r_TargetTilePositionY)).ToInt32() !=
-                    0xC6 ||
+            // Final requested tile of 196280 (unit +0xE8/+0xEA); the terminal checks read it.
+            if (Marshal.OffsetOf(typeof(GameUnit), nameof(GameUnit.r_TargetTilePositionX2)).ToInt32() !=
+                    0xE8 ||
+                Marshal.OffsetOf(typeof(GameUnit), nameof(GameUnit.r_TargetTilePositionY2)).ToInt32() !=
+                    0xEA ||
                 Marshal.OffsetOf(typeof(GameUnit), nameof(GameUnit.r_AttackMoveToTargetTileX)).ToInt32() !=
                     0x2D8 ||
                 Marshal.OffsetOf(typeof(GameUnit), nameof(GameUnit.r_AttackMoveToTargetTileY)).ToInt32() !=

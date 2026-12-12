@@ -30,7 +30,7 @@ namespace SHCDESE.EventAPI.Units {
         public int UnitId,TileX,TileY,Unknown;
     }
 }
-namespace SHCDESE.Interop {public struct GameUnit {public ushort r_TargetTilePositionX,r_TargetTilePositionY;public int r_TribeId;}}
+namespace SHCDESE.Interop {public struct GameUnit {public ushort r_TargetTilePositionX,r_TargetTilePositionY,r_TargetTilePositionX2,r_TargetTilePositionY2;public int r_TribeId;}}
 namespace APIShared {
     public unsafe static class UnitAccess {
         internal static SHCDESE.Interop.GameUnit* Unit;
@@ -72,7 +72,10 @@ namespace Pathfinding.UnitCommands {
             GameUnitManagerAPI.Instance.Move=(id,x,y,u)=>{
                 calls++;
                 if(throws)throw new InvalidOperationException("fixture failure");
-                APIShared.UnitAccess.Unit->r_TargetTilePositionX=(ushort)(targetMatches?x:x+1);
+                // 196280: X2/Y2 is the requested tile; X/Y is only the current leg (here a ladder waypoint).
+                APIShared.UnitAccess.Unit->r_TargetTilePositionX2=(ushort)(targetMatches?x:x+1);
+                APIShared.UnitAccess.Unit->r_TargetTilePositionY2=(ushort)y;
+                APIShared.UnitAccess.Unit->r_TargetTilePositionX=(ushort)(x-4);
                 APIShared.UnitAccess.Unit->r_TargetTilePositionY=(ushort)y;
                 if(feedback)f.unitFallbackAttempt.Observe(returns[id-1]);
             };

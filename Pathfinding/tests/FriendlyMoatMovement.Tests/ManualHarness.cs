@@ -29,7 +29,10 @@ namespace CommandFixture
         internal int r_AIState;
     }
     internal enum TribeMoveType { DefaultInSync, Fast }
-    internal struct GameTribe { internal int r_PlayerIdOwner, r_LeaderUnitId, r_UnitsInGroup; }
+    internal unsafe struct GameTribe { internal int r_PlayerIdOwner, r_LeaderUnitId, r_UnitsInGroup;
+        // Patrol order fields in production order: ten contiguous (X, Y) points, then index and count.
+        internal SHCDESE.Interop.Enums.TribePatrolMode r_PatrolMode; internal ushort r_PatrolPoint1TileX, r_PatrolPoint1TileY;
+        internal fixed ushort PatrolPointTail[18]; internal ushort r_PatrolCurrentTargetIndex, r_CurrentPatrolPoints; }
     internal unsafe sealed class GameTribeManagerAPI
     {
         internal static GameTribeManagerAPI Instance = new();
@@ -89,9 +92,54 @@ namespace CommandFixture
         internal Action<TribeIssueOrderMoveHereEventArgs> Observe;
         internal void OnTribeIssueOrderMoveHere(TribeIssueOrderMoveHereEventArgs args) => Observe?.Invoke(args);
     }
+    // Slotless ladder seam of the route graph (MoveRouteStages.GraphRoute). The legacy fixtures register
+    // no ladder (Runtime null); the route graph tests (ManualLadderHarness) install a scripted runtime:
+    // ladders by id with their endpoint components and live participants, DF720 ranking as in production.
+    internal sealed class SlotlessLadderRuntime
+    {
+        internal sealed class Ladder { internal int Id, EntryTile, ExitTile, EntryComponent, ExitComponent, Participants; }
+        internal readonly List<Ladder> Ladders = new();
+        internal bool HasActiveLadders => Ladders.Count != 0;
+        internal Func<int, int, int> Distance = (unit, tile) => 0;
+        internal bool TrySelectLadder(int unitId, int source, int target, Func<int, int> pending, out int ladderId, out int entryTile)
+        {
+            ladderId = entryTile = 0; int best = 1000;
+            foreach (Ladder ladder in Ladders)
+            {
+                int load = ladder.Participants + (pending?.Invoke(ladder.Id) ?? 0);
+                if (load >= 50 || ladder.EntryComponent != source || ladder.ExitComponent != target) continue;
+                int score = Distance(unitId, ladder.EntryTile) + 8 * load;
+                if (score > best || score == best && ladderId != 0 && ladder.Id >= ladderId) continue;
+                best = score; ladderId = ladder.Id; entryTile = ladder.EntryTile;
+            }
+            return ladderId != 0;
+        }
+        internal bool TryCreateApproach(int unitId, int ladderId, int entryTile, int x, int y, bool localUi, out SlotlessLadderApproach route)
+        {
+            route = null;
+            foreach (Ladder ladder in Ladders)
+                if (ladder.Id == ladderId && ladder.EntryTile == entryTile)
+                    route = new SlotlessLadderApproach { Ladder = new SlotlessLadderRecord(ladderId, 1, 1) { Participants = ladder.Participants },
+                        EntryTile = entryTile, ExitTile = ladder.ExitTile, EntryX = entryTile % 800, EntryY = entryTile / 800, TargetX = x, TargetY = y };
+            return route != null;
+        }
+        internal static bool TryRetarget(SlotlessLadderApproach admitted, int x, int y, out SlotlessLadderApproach route)
+        { route = admitted?.WithTarget(x, y); return route != null; }
+    }
+    internal static class SlotlessLadderCandidate { internal static SlotlessLadderRuntime Runtime { get; set; } }
+    internal struct ManualRouteStage
+    {
+        internal bool Ladder;
+        internal int LadderId, EntryX, EntryY, ExitX, ExitY;
+        internal UnitCommandPathRuntime.PlanScope StagePlan;
+    }
     public unsafe partial class UnitCommandPathRuntime
     {
         private FormationRuntime formationRuntime;
+        // Only the native AI siege assault (SlotlessLadderAiSiege) is admitted for AI tribes; none here.
+        private static bool IsAiLadderAssaultMove(TribeIssueOrderMoveHereEventArgs args, GameTribe* tribe) => false;
+        // Defers a native AttackUnit reissue only while a private ladder climber waits; no climber here.
+        private void DeferSlotlessAttackReissue(TribeIssueOrderWithTargetEventArgs args) { }
         private const int MapWidth=800;
         private IntPtr nativePathManager;
         private IntPtr nativeTribeManager;
@@ -114,11 +162,51 @@ namespace CommandFixture
             internal Func<int, int, bool> WetPrefix = null;
             internal Func<int, int, bool> CursorWetPrefix = null;
             internal bool TryProbeShortManualMoatRoute(int player, GameUnit* unit, int x, int y) => WetPrefix?.Invoke(x, y) == true;
-            internal bool TryProbeManualMoatLadderCursorRoute(int player, GameUnit* unit, int x, int y, ref int remaining) =>
-                remaining > 0 && --remaining >= 0 && CursorWetPrefix?.Invoke(x, y) == true;
             internal bool TryPrepareShortManualMoatRoute(PlanScope plan, GameUnit* unit) => WetPrefix?.Invoke(plan.TargetX, plan.TargetY) == true;
-            internal ManualRegionAdmission ClassifyManualMoatRoute(PlanScope plan, GameUnit* unit, ref int remaining, ref bool refreshed) =>
-                WetPrefix == null ? MoatVerdict : WetPrefix(plan.TargetX, plan.TargetY) ? ManualRegionAdmission.Reachable : ManualRegionAdmission.Excluded;
+            internal int CursorClassifications;
+            // WetPrefixVerdict (optional) models a budget end (Unknown) of the entrance field.
+            internal Func<int, int, ManualRegionAdmission> WetPrefixVerdict = null;
+            // CursorSlicePending models a far member whose UI field the per-frame cursor slice cannot reach:
+            // only a sliced cursor call answers Unknown; the click and the full-field preview see MoatVerdict.
+            internal bool CursorSlicePending;
+            internal int FullFieldClassifications;
+            // Route graph double: Graph (optional) scripts the first stage per target, moat flag and portal
+            // class; without it the legacy moat verdicts answer moat-only questions.
+            internal Func<int, int, bool, int, (ManualRegionAdmission Result, ManualRouteStage Stage)> Graph;
+            internal int GraphQueries;
+            internal ManualRegionAdmission ClassifyManualRoute(PlanScope plan, GameUnit* unit, bool moat, int portals,
+                ref int remaining, ref bool refreshed, bool cursor, bool fullField, out ManualRouteStage stage)
+            {
+                stage = default; GraphQueries++;
+                if (Graph != null) { var answer = Graph(plan.TargetX, plan.TargetY, moat, portals); stage = answer.Stage; return answer.Result; }
+                return moat ? ClassifyManualMoatRoute(plan, unit, ref remaining, ref refreshed, cursor, fullField) : ManualRegionAdmission.Unknown;
+            }
+            internal ManualRegionAdmission ClassifyManualMoatRoute(PlanScope plan, GameUnit* unit, ref int remaining, ref bool refreshed,
+                bool cursor = false, bool fullField = false)
+            {
+                if (cursor) CursorClassifications++;
+                if (cursor && fullField) FullFieldClassifications++;
+                if (cursor && !fullField && CursorSlicePending) return ManualRegionAdmission.Unknown;
+                if (WetPrefixVerdict != null) return WetPrefixVerdict(plan.TargetX, plan.TargetY);
+                return WetPrefix == null ? MoatVerdict : WetPrefix(plan.TargetX, plan.TargetY) ? ManualRegionAdmission.Reachable : ManualRegionAdmission.Excluded;
+            }
+            // G18 slot extension: SlotAudit models the live audit of admitted route + suffix. The suffix must
+            // lead from the admitted (clicked) tile to the slot; a wrong suffix is counted and refused.
+            internal bool SlotAudit = true;
+            internal int SlotExtensions, SuffixMismatches;
+            internal bool TryExtendManualMoatRoute(PlanScope admitted, GameUnit* unit, int x, int y, byte[] suffix, out PlanScope plan)
+            {
+                plan = null;
+                SlotExtensions++;
+                int[] dx = { 0, 1, 1, 1, 0, -1, -1, -1 }, dy = { -1, -1, 0, 1, 1, 1, 0, -1 };
+                int cx = admitted.TargetX, cy = admitted.TargetY;
+                foreach (byte direction in suffix) { cx += dx[direction]; cy += dy[direction]; }
+                if (cx != x || cy != y) { SuffixMismatches++; return false; }
+                if (!SlotAudit) return false;
+                plan = new PlanScope(admitted.UnitId, x, y) {
+                    PlayerId = admitted.PlayerId, UnitGlobalId = admitted.UnitGlobalId, IdentityBound = true };
+                return true;
+            }
         }
         private MoveCommandScope activeMoveCommand;
         private AttackCommandScope activeAttackCommand;
@@ -143,11 +231,10 @@ namespace CommandFixture
         internal sealed class PlanScope
         {
             internal PlanScope() {}
-            internal PlanScope(int id,int x,int y) { TargetX=x; TargetY=y; }
-            internal int PlayerId, TargetX, TargetY, RouteStartX, RouteStartY;
+            internal PlanScope(int id,int x,int y) { UnitId=id; TargetX=x; TargetY=y; }
+            internal int UnitId, PlayerId, TargetX, TargetY, RouteStartX, RouteStartY;
             internal uint UnitGlobalId;
             internal bool IdentityBound, ExactRouteEndpoints;
-            internal WetLadderRoute WetLadder;
         }
         private sealed class UnitMoveFrame {internal bool Stale;}
         private UnitMoveFrame GetCurrentUnitMoveFrame(){if(unitMoveFrame?.Stale==true)unitMoveFrame=null;return unitMoveFrame;}
@@ -189,6 +276,12 @@ namespace CommandFixture
         private readonly HashSet<int> completedMoatTiles = new();
         private bool IsCompletedMoatTile(int tile) => completedMoatTiles.Contains(tile);
         private static bool CanDigMoat(GameUnit* unit) => unit->Digger;
+        // G13 attack-contact witness: production returns no rule without a living stationary target
+        // unit. This fixture models no hostile target units, so every template yields none.
+        internal sealed class UnitAttackCursorRule { }
+        private UnitAttackCursorRule CreateUnitAttackCursorRule(AttackCursorPairScope template) => null;
+        private static bool IsManualUnitAttackMelee(int type) => false;
+        private bool WitnessUnitAttackContact(int id, GameUnit* unit, UnitAttackCursorRule rule, ref PortalFingerprintCache portalSearch) => false;
         private static int assertions;
         private static void Check(bool value,string text) { assertions++;if(!value)throw new Exception(text); }
         private int mapEpoch=1;
@@ -395,6 +488,18 @@ namespace CommandFixture
                 args.SkipOriginalFunction = false;
                 batch.Epoch--;
                 Check(GetMoveQueueExclusions(args) == null, "a map change discards even executed exclusions from the previous map");
+                // G12: a member that native admission skips by itself (here: not group-commandable)
+                // keeps its old order, so its Shift queue survives without a gate receipt.
+                batch.Reset(2);
+                batch.NativeArguments = args; batch.Tribe = args.TribeId; batch.X = args.TileX; batch.Y = args.TileY;
+                batch.Epoch = mapEpoch; batch.Tick = fixtureTick; batch.Revision = placementRevision;
+                batch.Add(1, 100, 5, 0, true, true);
+                batch.Add(3, 300, 5, 0, true, false);
+                batch.Evaluate(1, 5, (_, _, _, _) => 1);
+                batch.Publish(IntPtr.Zero, IntPtr.Zero);
+                Check(GetMoveQueueExclusions(args)?.KeepsPreviousOrder(3, 300) == true &&
+                    !batch.KeepsPreviousOrder(1, 100) && !batch.KeepsPreviousOrder(3, 301),
+                    "a natively skipped member keeps its Shift queue; the ordered member and a reused ID do not");
             }
             finally
             {

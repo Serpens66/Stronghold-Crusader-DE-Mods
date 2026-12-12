@@ -20,7 +20,10 @@ using UnityEngine;
 namespace UiAcceptance
 {
     // GRP-01 cost estimates (wip/group-rules, measured on the Release build without DevDiag):
-    //  1. wet-ladder rebind in the native 196280 region callback (TryRebindWetLadder),
+    //  1. wet-ladder rebind in the native 196280 region callback (TryRebindWetLadder). OBSOLETE with slotless
+    //     ladders: the forced divergence injects registrations into the native ladder portal record, which slotless
+    //     ladders no longer publish, and the generic ladder edge model removes TryRebindWetLadder. Kept until the
+    //     edge model lands; FarMoatIsland reads the slotless ladder geometry, so the scenario still reaches 2 and 3,
     //  2. Assassin climber slot proofs (TryAcceptMemberSlot -> ProbeMoveMemberNative, at most 32 per command),
     //  3. cursor witness of a pure digger group behind an own moat with a far target (sliced moat field).
     // Timing: step-scoped Harmony wrappers around the named Pathfinding methods (keyed by the nearest
@@ -453,25 +456,17 @@ namespace UiAcceptance
             }
         }
 
-        private static unsafe (int X, int Y) PerfLadderFoot(int unit, uint global, int approach)
+        // Slotless ladders: foot and crest come from Pathfinding's private ladder geometry (no native record).
+        private static (int X, int Y) PerfLadderFoot(int unit, uint global, int approach)
         {
-            Runner.Require(GamePathingManagerAPI.Instance.TryGetPathConnectionRecordByUnitId(unit, out PathConnectionRecord* record) &&
-                record != null && record->r_SubjectGlobalId == global && record->r_ConnectionClass == PathConnectionClass.LadderClimb,
-                $"ladder {unit}/{global} has no live ladder record");
-            var entry = ((int)record->r_EntryTilePositionX, (int)record->r_EntryTilePositionY);
-            var exit = ((int)record->r_ExitTilePositionX, (int)record->r_ExitTilePositionY);
-            if (RegressionRegion(entry) == approach) return entry;
-            Runner.Require(RegressionRegion(exit) == approach, $"ladder {unit} has no end in the approach component {approach}");
-            return exit;
+            Runner.Require(SlotlessLadderState.TryGet(unit, global, out var ladder) && ladder.Installed,
+                $"ladder {unit}/{global} is no installed ladder: {SlotlessLadderState.Describe(unit, global)}");
+            if (ladder.FootComponent == approach) return ladder.FootTile;
+            Runner.Require(ladder.CrestComponent == approach, $"ladder {unit} has no end in the approach component {approach}");
+            return ladder.CrestTile;
         }
 
-        private static unsafe string PerfDescribeLadder(int unit, uint global)
-        {
-            return GamePathingManagerAPI.Instance.TryGetPathConnectionRecordByUnitId(unit, out PathConnectionRecord* record) && record != null
-                ? $"{unit}/{global} record={record->r_RecordGlobalId} registered={record->r_RegisteredUnitCount} " +
-                  $"ends=({record->r_EntryTilePositionX},{record->r_EntryTilePositionY})/({record->r_ExitTilePositionX},{record->r_ExitTilePositionY})"
-                : $"{unit}/{global} record=missing";
-        }
+        private static string PerfDescribeLadder(int unit, uint global) => SlotlessLadderState.Describe(unit, global);
 
         private static List<(int X, int Y)> PerfIslandTiles((int X, int Y) site)
         {
@@ -533,6 +528,7 @@ namespace UiAcceptance
         // wet members, after admission and before the native dispatch (the "extra live registrations after
         // admission" case). DF720 then ranks that ladder worse than admission did, so the members admitted to
         // it reach 196280 with a different live choice and take TryRebindWetLadder. Restored at the order's Post.
+        // OBSOLETE (slotless ladders, see the file header): inject>0 cannot apply because no native ladder record exists.
         private static IEnumerable<Wait> PerfRebind(Step step)
         {
             var args = PerfArgs(step);
@@ -604,7 +600,8 @@ namespace UiAcceptance
                 var shortRoute = PerfFind(stats, "TryPrepareShortManualMoatRoute<TryRebindWetLadder");
                 if (inject > 0)
                 {
-                    if (!injection.Applied) problems.Add($"extra registrations not applied: {injection.Reason}");
+                    if (!injection.Applied)
+                        problems.Add($"extra registrations not applied (obsolete with slotless ladders: no native ladder record): {injection.Reason}");
                     else if (!injection.Restored || injection.Removed != inject)
                         problems.Add($"extra registrations not fully restored: restored={injection.Restored} removed={injection.Removed}/{inject}");
                     if (rebind.Calls == 0) problems.Add("the forced divergence did not reach TryRebindWetLadder");

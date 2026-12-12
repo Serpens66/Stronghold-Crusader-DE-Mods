@@ -608,8 +608,14 @@ namespace Pathfinding
 
         private void OnTribeCreate(TribeCreateEventArgs args)
         {
+            // The patrol split's tribe has no selection source. In real multiplayer the selection
+            // (tribe manager +0) is local to each peer while simulation-side creates run on all peers;
+            // a pending source would make only the owner restore speed/cadence of the source tribe
+            // (desync, analysis 12.12.2026), so the heuristic is single-player only.
             if (!IsFeatureEnabled || args.Phase != EventHookPhase.Post ||
-                args.ReturnValue <= 0 || args.ReturnValue > int.MaxValue)
+                args.ReturnValue <= 0 || args.ReturnValue > int.MaxValue ||
+                Pathfinding.UnitCommands.UnitCommandPathRuntime.CreatingPatrolSplitTribe ||
+                Shared.MissionEvents.CurrentContext?.Mode.IsRealMultiplayer == true)
             {
                 return;
             }

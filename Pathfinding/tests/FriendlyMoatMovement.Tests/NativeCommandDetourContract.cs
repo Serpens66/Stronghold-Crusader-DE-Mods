@@ -34,8 +34,11 @@ internal static class NativeCommandDetourContract
             0x196840,0xE7C40,0xE9FF0,0xE2CA0,0xE9D90,0xB70C0,0xDBC60,0xDA020,0x123090,
             0x69D60,0x6AF60,0x6C490,0xE1D30,0xE0970,0x118E00,0x181890,0xF03C0,
             0x59210,0x61E70,0xDAA50,0x196100,0x12BF0,0x11C3A0,0xE49D0,0xC3E50,0xDE6A0};
+        // No thread suspension, as in MoatModeFlagContract: RedBird's suspended-peer patch window
+        // can deadlock on the process heap in this multi-threaded test process; the fixtures run
+        // only on this thread and the published patch is identical (startup install path).
         var backend=new NativeDetourBackend(new NativeDetourOptions {
-            AllowedSchemes=DetourScheme.Indirect,FollowJumps=false });
+            AllowedSchemes=DetourScheme.Indirect,FollowJumps=false,SuspendThreadsDuringPatch=false });
         foreach(int rva in targets)
         {
             Match entry=Regex.Match(table,@"\{ 0x"+rva.ToString("X")+@", ""([0-9A-F]+)"" \}");

@@ -6,17 +6,22 @@ namespace Pathfinding.Engine
 {
     internal readonly struct FastFieldKey : IEquatable<FastFieldKey>
     {
-        internal FastFieldKey(int player, int target, bool ground, bool reserved = false, RouteSurfaceClass surface = RouteSurfaceClass.Any)
-        { Player = player; Target = target; Ground = ground; Reserved = reserved; Surface = surface; }
+        internal FastFieldKey(int player, int target, bool ground, bool reserved = false, RouteSurfaceClass surface = RouteSurfaceClass.Any,
+            int portals = 0)
+        { Player = player; Target = target; Ground = ground; Reserved = reserved; Surface = surface; Portals = portals; }
         internal int Player { get; }
         internal int Target { get; }
         internal bool Ground { get; }
         internal bool Reserved { get; }
         internal RouteSurfaceClass Surface { get; }
+        // Portal capability class of the searching unit (0: tile edges only). The pool's portal
+        // resolver turns it into the edge set; equal keys always share one edge definition.
+        internal int Portals { get; }
         public bool Equals(FastFieldKey other) => Player == other.Player && Target == other.Target &&
-            Ground == other.Ground && Reserved == other.Reserved && Surface == other.Surface;
+            Ground == other.Ground && Reserved == other.Reserved && Surface == other.Surface && Portals == other.Portals;
         public override bool Equals(object value) => value is FastFieldKey key && Equals(key);
-        public override int GetHashCode() => unchecked(((Player * 397 ^ Target) * 397 ^ (int)Surface) * 397 ^ (Ground ? 2 : 0) ^ (Reserved ? 1 : 0));
+        public override int GetHashCode() => unchecked((((Player * 397 ^ Target) * 397 ^ (int)Surface) * 397 ^ Portals) * 397 ^
+            (Ground ? 2 : 0) ^ (Reserved ? 1 : 0));
     }
 
     internal sealed class FastFieldLease : IDisposable
@@ -50,6 +55,9 @@ namespace Pathfinding.Engine
         private long use;
         private readonly long fieldBytes;
         private readonly Func<Func<FastFieldKey>, MoatSearchEdge, IFastRouteField> factory;
+        // Portal edges of a key (null or Empty: none). Read at every Acquire: a field whose portal set
+        // changed (a ladder placed, removed or loaded) restarts from its target with the new set.
+        internal Func<FastFieldKey, FastPortalEdges> PortalEdges { get; set; }
         internal int PendingGroupCapacity => Math.Max(1, (capacity - 2) / 2);
         internal FastRoutePool(int width, int height, long budget, Func<FastFieldKey, MoatSearchEdge> edges,
             Func<Func<FastFieldKey>, MoatSearchEdge, IFastRouteField> factory = null, long fieldBytes = 0, int reservedFields = 0)
@@ -72,11 +80,20 @@ namespace Pathfinding.Engine
         internal FastFieldLease Acquire(FastFieldKey key, bool enableReservedFields = false)
         {
             if (enableReservedFields) activeCapacity = capacity;
+            FastPortalEdges portals = key.Portals == 0 ? FastPortalEdges.Empty : PortalEdges?.Invoke(key) ?? FastPortalEdges.Empty;
             Entry oldest = null;
             foreach (Entry entry in entries)
             {
                 if (entry.Key.Equals(key))
-                { Hits++; entry.Use = ++use; return new FastFieldLease(this, entry); }
+                {
+                    Hits++; entry.Use = ++use;
+                    if (entry.Field.Portals.Fingerprint != portals.Fingerprint)
+                    {
+                        // Unpinned or not: the old set's answers are no route of the current graph.
+                        entry.Field.UsePortals(portals); entry.Field.Reset(key.Target); Invalidations++;
+                    }
+                    return new FastFieldLease(this, entry);
+                }
                 if (entry.Pins == 0 && (oldest == null || entry.Use < oldest.Use)) oldest = entry;
             }
             if (entries.Count < activeCapacity)
@@ -90,7 +107,8 @@ namespace Pathfinding.Engine
                 entries.Add(oldest);
             }
             if (oldest == null) return null;
-            oldest.Key = key; oldest.Resolve = edges(key); oldest.Use = ++use; oldest.Field.Reset(key.Target); Builds++;
+            oldest.Key = key; oldest.Resolve = edges(key); oldest.Use = ++use;
+            oldest.Field.UsePortals(portals); oldest.Field.Reset(key.Target); Builds++;
             return new FastFieldLease(this, oldest);
         }
 

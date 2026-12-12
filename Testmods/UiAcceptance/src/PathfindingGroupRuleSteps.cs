@@ -37,7 +37,10 @@ namespace UiAcceptance
             internal (int X, int Y) Start, Rally, RallyLast;
             internal int Accepted, OnMoat, Climbed, OnTarget;
             internal (int X, int Y) AcceptedTile, Marker;
+            // Ladderman global IDs of the slotless ladders this member climbed.
             internal readonly HashSet<uint> Ladders = new HashSet<uint>();
+            // Ladderman global ID of the first confirmed slotless approach (SlotlessLadderRuntime.Actors), 0 = none.
+            internal uint BoundLadder;
             internal ((int X, int Y) Position, (int X, int Y) Target, int AIOrder, uint ContextTarget, int PlanIndex, int PlanLength) Before;
         }
 
@@ -269,13 +272,14 @@ namespace UiAcceptance
                     ? (unit->r_AttackMoveToTargetTileX, unit->r_AttackMoveToTargetTileY) : (-1, -1);
         }
 
-        // Runs on the simulation tick. Records moat contact, the climbed ladder identity and target-surface contact.
+        // Runs on the simulation tick. Records moat contact, the bound and climbed slotless ladder identities and
+        // target-surface contact. A slotless climber is in the native climb state with portal id 0 and carries the
+        // ladder's private serial; the ladder owns no native portal record.
         private static unsafe void ObserveGroupActors(List<GroupActor> actors, GroupTarget target)
         {
             try
             {
                 var tiles = GameTileManagerAPI.Instance;
-                var records = GamePathingManagerAPI.Instance.GetPathConnectionRecords();
                 foreach (var actor in actors)
                 {
                     if (!UnitAccess.TryGetById(actor.Id, out GameUnit* unit, out _) || !UnitAccess.IsReallyAlive(unit) ||
@@ -284,16 +288,58 @@ namespace UiAcceptance
                     if ((tiles.GetTilePropertyFlag(tiles.GetTileId(x, y)) & TilePropertyFlag.IsMoat) != 0)
                         Interlocked.Exchange(ref actor.OnMoat, 1);
                     if (target != null && target.Surface(x, y)) Interlocked.Exchange(ref actor.OnTarget, 1);
-                    int slot = unit->r_SelectedConnectionRecordId;
-                    if (unit->r_InterestingTodo1 != 1 || slot <= 0 || slot >= records.Length) continue;
-                    PathConnectionRecord record = records[slot];
-                    if (record.r_IsActive != 1 || record.r_ConnectionClass != PathConnectionClass.LadderClimb ||
-                        record.r_RecordGlobalId != unit->r_SelectedConnectionRecordGlobalId) continue;
+                    if (actor.BoundLadder == 0 && SlotlessLadderState.TryGetApproach(actor.Id, actor.Global, out var approach))
+                        actor.BoundLadder = approach.LadderGlobal;
+                    if (!SlotlessLadderState.TryGetClimb(unit, out var ladder)) continue;
                     Interlocked.Exchange(ref actor.Climbed, 1);
-                    lock (actor.Ladders) actor.Ladders.Add(record.r_SubjectGlobalId);
+                    lock (actor.Ladders) actor.Ladders.Add(ladder.GlobalId);
                 }
             }
             catch (Exception error) { AcceptLog.Warn("PATHFINDING_GROUP_OBSERVE_ERROR " + error.Message); }
+        }
+
+        // G15 in the route graph model (Pathfinding WEG-05, ClassifyMemberRoute -> SlotlessLadderRuntime.TrySelectLadder):
+        // in the click's member order (119F90 ordinals; the native roster follows the unit IDs, see SpawnGroupActors)
+        // each member takes the installed ladder of its component pair with the lowest max axis distance from its own
+        // tile to the entry + 8 x (confirmed participants + members of the same click that chose this ladder before it),
+        // a ladder with 50 such participants is full, ties go to the lower ladderman ID. Returns the expected ladderman
+        // global ID per member (0 = no ladder). Holds for members that reach every entry of the pair on a dry first stage.
+        private static Dictionary<int, uint> ExpectSlotlessLadders(IEnumerable<GroupActor> members, (int X, int Y) target, out string description)
+        {
+            var ladders = SlotlessLadderState.Read(out bool accepting);
+            Runner.Require(accepting && ladders.Count > 0, $"no slotless ladder accepts orders (ladders={ladders.Count} accepting={accepting})");
+            var expected = new Dictionary<int, uint>();
+            var notes = new List<string>();
+            int destination = RegressionRegion(target);
+            var pending = new Dictionary<int, int>();
+            foreach (var actor in members.OrderBy(member => member.Id))
+            {
+                var tile = PathfindingShiftOrders.Tile(actor.Id);
+                int source = RegressionRegion(tile);
+                SlotlessLadderState.Ladder best = null;
+                int bestScore = int.MaxValue;
+                var scores = new List<string>();
+                foreach (var ladder in ladders)
+                {
+                    pending.TryGetValue(ladder.Id, out int earlier);
+                    int load = ladder.Participants + earlier;
+                    if (!ladder.Connects(source, destination) || load >= SlotlessLadderState.ParticipantLimit) continue;
+                    var entry = ladder.EntryFrom(source);
+                    int score = Math.Max(Math.Abs(tile.X - entry.X), Math.Abs(tile.Y - entry.Y)) +
+                        SlotlessLadderState.ParticipantCost * load;
+                    scores.Add($"{ladder.Id}:{score}");
+                    if (score < bestScore || score == bestScore && ladder.Id < best.Id)
+                    {
+                        best = ladder;
+                        bestScore = score;
+                    }
+                }
+                expected[actor.Id] = best?.GlobalId ?? 0;
+                if (best != null) pending[best.Id] = (pending.TryGetValue(best.Id, out int taken) ? taken : 0) + 1;
+                notes.Add($"{actor.Id}@{tile}->{best?.Id ?? 0}[{string.Join(",", scores)}]");
+            }
+            description = $"ladders=[{string.Join("; ", ladders)}] members=[{string.Join(" ", notes)}]";
+            return expected;
         }
 
         private static string DescribeGroupActors(IEnumerable<GroupActor> actors) => string.Join("; ", actors.Select(actor =>
@@ -301,7 +347,7 @@ namespace UiAcceptance
             string ladders;
             lock (actor.Ladders) ladders = string.Join("/", actor.Ladders);
             return $"{actor.Id}/{actor.Global} {actor.Type} capable={actor.Capable} start={actor.Start} accepted={actor.Accepted}@{actor.AcceptedTile} " +
-                $"marker={actor.Marker} moat={actor.OnMoat} climbed={actor.Climbed} ladders=[{ladders}] onTarget={actor.OnTarget} " +
+                $"marker={actor.Marker} moat={actor.OnMoat} climbed={actor.Climbed} bound={actor.BoundLadder} ladders=[{ladders}] onTarget={actor.OnTarget} " +
                 $"now={DescribeRegressionActor(actor.Id)}";
         }));
 
@@ -436,6 +482,15 @@ namespace UiAcceptance
                 }
                 {
                     var preMarkers = actors.ToDictionary(actor => actor.Id, actor => ReadGroupMarker(actor.Id, actor.Global));
+                    // Idle dry starts: the ladder each capable member must be bound to (queued or formation orders
+                    // take other admission paths; moat starts use the moat-and-ladder route).
+                    Dictionary<int, uint> expectedLadders = null;
+                    if (requireLadder && startKind == "dry" && !queue && !formation)
+                        lock (HuntSteps.Engine())
+                        {
+                            expectedLadders = ExpectSlotlessLadders(capable, target.Tile, out string selection);
+                            AcceptLog.Info($"PATHFINDING_GROUP_LADDER_SELECTION case={label} {selection}");
+                        }
                     // Accepted moves after this point belong to the tested command.
                     Interlocked.Exchange(ref clicked, -1);
                     if (formation)
@@ -511,6 +566,12 @@ namespace UiAcceptance
                         var noLadder = movers.Where(actor => actor.Type != eChimps.CHIMP_TYPE_ARAB_ASSASIN && actor.Climbed == 0).Select(actor => actor.Id).ToList();
                         if (noLadder.Count > 0) problems.Add($"members reached the wall without a recorded ladder climb: [{string.Join(",", noLadder)}]");
                     }
+                    if (expectedLadders != null)
+                    {
+                        var misbound = capable.Where(actor => actor.BoundLadder != expectedLadders[actor.Id])
+                            .Select(actor => $"{actor.Id}:{actor.BoundLadder}!={expectedLadders[actor.Id]}").ToList();
+                        if (misbound.Count > 0) problems.Add($"G15 slotless ladder selection differs (bound!=expected): [{string.Join(",", misbound)}]");
+                    }
                     if (options.Contains("record-ladder-spread")) groupDryLadderSpread = spread;
                     if (options.Contains("match-ladder-spread") && (groupDryLadderSpread <= 0 || spread < groupDryLadderSpread))
                         problems.Add($"ladder distribution {spread} below the dry control {groupDryLadderSpread}");
@@ -546,10 +607,12 @@ namespace UiAcceptance
 
         private static void VerifyGroupLadders()
         {
-            Runner.Require(regressionLadderId != 0 && IsRegressionActorAlive(regressionLadderId, regressionLadderGlobalId),
-                "the first own ladder is not attached");
+            Runner.Require(regressionLadderId != 0 && IsRegressionActorAlive(regressionLadderId, regressionLadderGlobalId) &&
+                SlotlessLadderState.IsInstalled(regressionLadderId, regressionLadderGlobalId),
+                "the first own ladder is not attached: " + SlotlessLadderState.Describe(regressionLadderId, regressionLadderGlobalId));
             if (groupLadderId != 0)
-                Runner.Require(IsRegressionActorAlive(groupLadderId, groupLadderGlobal), "the second own ladder was lost");
+                Runner.Require(IsRegressionActorAlive(groupLadderId, groupLadderGlobal) && SlotlessLadderState.IsInstalled(groupLadderId, groupLadderGlobal),
+                    "the second own ladder was lost: " + SlotlessLadderState.Describe(groupLadderId, groupLadderGlobal));
         }
 
         // args: <start moat|dry> <composition> [excluded-first]
@@ -706,23 +769,12 @@ namespace UiAcceptance
                 Runner.Require(GameTribeManagerAPI.Instance.AttachLadderToWall(tribe, GameTileManagerAPI.Instance.GetTileId(wall.X, wall.Y)),
                     "native AttachLadderToWall rejected the second wall segment");
             }
-            yield return new Until("the second own ladder connects the outside to the crest", () => GroupLadderConnects(wall, outside, crest));
-            AcceptLog.Info($"PATHFINDING_GROUP_SECOND_LADDER unit={groupLadderId}/{groupLadderGlobal} wall={wall} components={outside}/{crest} " +
-                $"first={regressionLadderId}/{regressionLadderGlobalId}");
-        }
-
-        private static unsafe bool GroupLadderConnects((int X, int Y) wall, int outside, int crest)
-        {
+            yield return new Until("the second own ladder connects the outside to the crest", () =>
+                SlotlessLadderConnects(groupLadderId, groupLadderGlobal, wall, outside, crest, owner));
             lock (HuntSteps.Engine())
-            {
-                int wallTile = GameTileManagerAPI.Instance.GetTileId(wall.X, wall.Y);
-                return GamePathingManagerAPI.Instance.TryGetPathConnectionRecordByUnitId(groupLadderId, out PathConnectionRecord* ladder) &&
-                    ladder != null && ladder->r_ConnectionClass == PathConnectionClass.LadderClimb && ladder->r_SubjectGlobalId == groupLadderGlobal &&
-                    ladder->r_OwnerOrAccessPlayerId == owner && ladder->r_IsEnabledOrOpen != 0 &&
-                    (ladder->r_EntryTileId == wallTile || ladder->r_ExitTileId == wallTile) &&
-                    (ladder->r_PathComponentA == outside && ladder->r_PathComponentB == crest ||
-                     ladder->r_PathComponentB == outside && ladder->r_PathComponentA == crest);
-            }
+                AcceptLog.Info($"PATHFINDING_GROUP_SECOND_LADDER unit={groupLadderId}/{groupLadderGlobal} wall={wall} components={outside}/{crest} " +
+                    $"first={regressionLadderId}/{regressionLadderGlobalId} slotless=[{SlotlessLadderState.Describe(groupLadderId, groupLadderGlobal)}] " +
+                    $"nativeRecord={DescribeNativeLadderRecord(groupLadderId)}");
         }
 
         // A hostile stone tower east of the ring (away from the ladder side and the moat island).

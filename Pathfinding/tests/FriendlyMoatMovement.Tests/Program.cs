@@ -33,18 +33,23 @@ var region=CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfi
 var recovery=CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfinding/src/UnitCommands/Runtime/ManualGroupAdmission.cs")), options);
 var ladder=CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfinding/src/UnitCommands/Runtime/ManualLadderProbe.cs")), options);
 var wallAttack=CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfinding/src/UnitCommands/Attack/ManualWallAttackApproach.cs")), options);
+// GRP-01 member rule: every member of the runtime rule file belongs to the command seam.
+var memberRule=CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfinding/src/UnitCommands/Rules/UnitCommandPathRuntime.MoveMemberRule.cs")), options);
+// WEG-05 route graph rule (first stage, ladder load, DF720 choice): every member belongs to the seam as well.
+var routeGraph=CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfinding/src/UnitCommands/Rules/UnitCommandPathRuntime.RouteGraph.cs")), options);
 var admissionNames = new HashSet<string> { "BeginManualGroupAdmission", "IssueQueuedMove", "QueuedMoveDispatch", "queuedMoveDispatch", "ConsumeQueuedMoveDispatch", "EndManualGroupAdmission", "RequiresManualMemberDispatch", "QueryManualGroupRegion",
     "AddManualAdmissionMember", "ClassifyManualMoatMember", "ClassifySpecialManualMember", "FindManualMoatPlan", "IsAdmittedAssassinClimber", "QueryGroupRegionPreservingState", "QueryPreviewGroupRegion", "CapturePreviewFormationAdmission",
-    "FilterFormationMembers", "ApplyDefaultGroupDestination", "PrepareDefaultGroupDestinations", "TryRejectPreparedFormationWithoutSlots", "UsesExactManualDestinations", "RejectPreparedMove", "manualAdmissionReady", "manualAdmissionPool", "manualAdmission", "manualAdmissionGeneration", "AdmitFormationMembers", "manualPlayerMove", "ManualPlayerMoveFrame" };
+    "FilterFormationMembers", "ApplyDefaultGroupDestination", "PrepareDefaultGroupDestinations", "TryRejectPreparedFormationWithoutSlots", "BindFormationDestinations", "IsRouteBoundMember", "TryAcceptMemberSlot", "CommitSlotMoatRoutes", "CreateTargetSurfaceFilter", "ReadSurfaceClass", "FindMoatPlanFor", "RejectPreparedMove", "manualAdmissionReady", "manualAdmissionPool", "manualAdmission", "manualAdmissionGeneration", "AdmitFormationMembers", "manualPlayerMove", "ManualPlayerMoveFrame" };
 admissionNames.Add("GetMoveQueueExclusions");
+admissionNames.Add("IsNativePatrolLeg");
 names.Add("moveAdmissionParents");
 names.Add("queueDefersMove");
 var unitMovement=CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfinding/src/UnitCommands/Movement/UnitMovementContext.cs")), options);
 names.Add("ObserveFinalRegionPairReachability");
 names.Add("TransformScopedRegionPairReachability");
-var members=(diagnostic ? new[]{syntax,permanent,traversal,proof,proofDiag,region,ground,recovery,ladder,wallAttack} : new[]{syntax,permanent,traversal,proof,region,ground,recovery,ladder,wallAttack}).SelectMany(t=>t.GetRoot().DescendantNodes().OfType<ClassDeclarationSyntax>()
+var members=(diagnostic ? new[]{syntax,permanent,traversal,proof,proofDiag,region,ground,recovery,ladder,wallAttack,memberRule,routeGraph} : new[]{syntax,permanent,traversal,proof,region,ground,recovery,ladder,wallAttack,memberRule,routeGraph}).SelectMany(t=>t.GetRoot().DescendantNodes().OfType<ClassDeclarationSyntax>()
     .Single(c=>c.Identifier.Text=="UnitCommandPathRuntime").Members).Where(m=>m switch {
-        _ when m.SyntaxTree==proof || m.SyntaxTree==proofDiag || m.SyntaxTree==ground || m.SyntaxTree==ladder=>true,
+        _ when m.SyntaxTree==proof || m.SyntaxTree==proofDiag || m.SyntaxTree==ground || m.SyntaxTree==ladder || m.SyntaxTree==memberRule || m.SyntaxTree==routeGraph=>true,
         MethodDeclarationSyntax method when m.SyntaxTree==recovery=>admissionNames.Contains(method.Identifier.Text),
         FieldDeclarationSyntax field when m.SyntaxTree==recovery=>field.Declaration.Variables.Any(v=>admissionNames.Contains(v.Identifier.Text)),
         StructDeclarationSyntax type when m.SyntaxTree==recovery=>admissionNames.Contains(type.Identifier.Text),
@@ -54,7 +59,7 @@ var members=(diagnostic ? new[]{syntax,permanent,traversal,proof,proofDiag,regio
         FieldDeclarationSyntax field=>field.Declaration.Variables.Any(v=>names.Contains(v.Identifier.Text)),
         _=>false}).ToArray();
 var selectionSyntax=CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfinding/src/UnitCommands/Cursor/UnitCommandPathRuntime.Selection.cs")));
-members=members.Concat(selectionSyntax.GetRoot().DescendantNodes().OfType<MethodDeclarationSyntax>().Where(m=>new[]{"TryGetLivingControlledCursorUnit","CanWitnessGroundMove","TryQualifySameRegionSelection","TryGetOwnCursorUnit","TryBindFriendlyGroundCursor"}.Contains(m.Identifier.Text))).ToArray();
+members=members.Concat(selectionSyntax.GetRoot().DescendantNodes().OfType<MethodDeclarationSyntax>().Where(m=>new[]{"TryGetLivingControlledCursorUnit","CanWitnessGroundMove","IsStationarySiege","TryGetOwnCursorUnit","TryBindFriendlyGroundCursor"}.Contains(m.Identifier.Text))).ToArray();
 members = members.Append(unitMovement.GetRoot().DescendantNodes().OfType<MethodDeclarationSyntax>().Single(m=>m.Identifier.Text=="GetNativeMovementStart")).ToArray();
 // Exercise the actual native fallback dispatch before the unrelated addon
 // qualification branches. These original-first prefixes are the command seam.
@@ -75,11 +80,11 @@ string source="using Pathfinding;using Pathfinding.UnitCommands;using APIShared;
     string.Join("\n",members.Select(m=>m.ToFullString()).Concat(fallbackPrefixes.Select(m=>m.ToFullString()))).Replace("SHCDESE.EventAPI.Units.","").Replace("SHCDESE.EventAPI.Tribes.","")
         .Replace("SHCDESE.EventAPI.","")+"}}";
 // DEVDIAG measurement calls compile to nothing in production; the fixture only needs the API shape.
-const string devDiagStub="namespace Shared { internal static class DebugLogHelper {internal static void LogWarningLimited(object l,string k,string t){} } internal static class DevDiag { internal static void StopSpike(ref long t,string n,int threshold,System.Func<string> detail){} internal static void Log(System.Func<string> text){} internal static void Start(ref long t){} internal static void Stop(ref long t,string n){} internal static void Count(string n){} internal static void Count(string n,long a){} } }";
+const string devDiagStub="namespace Shared { internal static class DebugLogHelper {internal static void LogWarningLimited(object l,string k,string t){} internal static void LogErrorLimited(object l,string k,string t){} } internal static class DevDiag { internal static void StopSpike(ref long t,string n,int threshold,System.Func<string> detail){} internal static void Log(System.Func<string> text){} internal static void Start(ref long t){} internal static void Stop(ref long t,string n){} internal static void Count(string n){} internal static void Count(string n,long a){} } }";
 var trees=new List<SyntaxTree> { CSharpSyntaxTree.ParseText(source, options), CSharpSyntaxTree.ParseText(devDiagStub, options), CSharpSyntaxTree.ParseText(File.ReadAllText(
     Path.Combine(root,"Pathfinding/tests/FriendlyMoatMovement.Tests/ManualHarness.cs")), options) };
 var destinationSyntax=CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfinding/src/Formations/FormationRuntime.Destinations.cs")));
-var slotNames=new HashSet<string>{"CaptureGroundSlots","TryEnqueueVanillaCandidate","RentVisited","ReturnVisited","NativeDestination","VanillaSearchNode","visitedScratch","vanillaQueueScratch"};
+var slotNames=new HashSet<string>{"CaptureGroundSlots","TraceGroundSlotSuffixes","SlotStepX","TryEnqueueVanillaCandidate","RentVisited","ReturnVisited","NativeDestination","VanillaSearchNode","visitedScratch","vanillaQueueScratch"};
 var slotMembers=destinationSyntax.GetRoot().DescendantNodes().OfType<ClassDeclarationSyntax>().Single(c=>c.Identifier.Text=="FormationRuntime").Members.Where(m=>m switch {
     MethodDeclarationSyntax method=>slotNames.Contains(method.Identifier.Text),
     StructDeclarationSyntax type=>slotNames.Contains(type.Identifier.Text),
@@ -94,6 +99,8 @@ trees.Add(CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfin
 trees.Add(CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfinding/tests/FriendlyMoatMovement.Tests/ManualRecoveryHarness.cs")), options));
 trees.Add(CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfinding/tests/FriendlyMoatMovement.Tests/ManualLadderHarness.cs")), options));
 trees.Add(CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfinding/src/UnitCommands/Runtime/ManualRegionAdmissionBatch.cs")), options));
+trees.Add(CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfinding/src/UnitCommands/Rules/GroupCommandRules.cs")), options));
+trees.Add(CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfinding/src/UnitCommands/Ladders/SlotlessLadderApproach.cs")), options));
 var references=((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES"))!.Split(Path.PathSeparator)
     .Select(p=>MetadataReference.CreateFromFile(p));
 trees.Add(CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"APIShared/src/Core/Collections/IndexBounds.cs")), options));

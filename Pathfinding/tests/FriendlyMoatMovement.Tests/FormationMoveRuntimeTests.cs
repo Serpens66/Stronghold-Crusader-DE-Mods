@@ -139,7 +139,9 @@ namespace Pathfinding.UnitCommands {
     }
     internal sealed class Entry<T> {internal T Value;internal Entry(T value) {Value=value;}}
     internal sealed class FrameObserver {internal bool Active;internal void SetActive(bool active)=>Active=active;}
-    internal sealed class Commands {internal int mapEpoch;internal long placementRevision;internal int Reads,Allowed=-1;internal bool Forbidden;
+    // Route graph seam of FormationRuntime's per-unit Post (WEG-05): no ladder redirect unless a test sets one.
+    internal delegate bool LadderStageProbe(object args,int x,int y,out int entryX,out int entryY);
+    internal sealed class Commands {internal int mapEpoch;internal long placementRevision;internal int Reads,Allowed=-1;internal bool Forbidden; internal bool IsLadderStageOf(object args,int x,int y,out int entryX,out int entryY){entryX=entryY=-1;return LadderStage!=null&&LadderStage(args,x,y,out entryX,out entryY);} internal LadderStageProbe LadderStage;
         internal bool IsForbiddenMoveDestination(int player,int x,int y)=>Forbidden;
         internal FormationUnit[] CapturePreviewFormationAdmission(FormationUnit[] units,int tribe,int x,int y,out long revision) {
             Reads++;revision=placementRevision;return Allowed<0?units:units.Take(Allowed).ToArray();

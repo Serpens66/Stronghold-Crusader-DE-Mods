@@ -68,25 +68,6 @@ namespace Pathfinding.Engine
             out RouteProbeSummary summary) =>
             TryProbeFastCursorRoute(playerId, startTileId, targetTileId, RouteSurfaceClass.Any, out summary);
 
-        internal override bool TryProbeManualMoatLadderCursorRoute(int playerId, GameUnit* unit, int targetX, int targetY,
-            ref int remaining)
-        {
-            GetNativeMovementStart(unit, out int x, out int y);
-            if (remaining <= 0 || (uint)x >= MapWidth || (uint)y >= MapWidth ||
-                (uint)targetX >= MapWidth || (uint)targetY >= MapWidth) return false;
-            RouteSurfaceClass surface = runtime.ResolveMovementSurface(unit);
-            FastRoutingState state = GetFastRouting(true);
-            RefreshFastRouting(state);
-            using var lease = state.Pool.Acquire(new FastFieldKey(playerId, targetY * MapWidth + targetX, false, surface: surface),
-                enableReservedFields: true);
-            if (lease?.Field is not FastRouteField field) return false;
-            int start = y * MapWidth + x;
-            long before = field.Work;
-            FastRouteStatus status = field.Advance(start, remaining);
-            remaining -= (int)Math.Max(1, field.Work - before);
-            return status == FastRouteStatus.Found && field.RouteUsesMoat(start);
-        }
-
         private bool TryProbeFastCursorRoute(int playerId, int startTileId, int targetTileId,
             RouteSurfaceClass surface, out RouteProbeSummary summary, bool allowWetWitness = false)
         {

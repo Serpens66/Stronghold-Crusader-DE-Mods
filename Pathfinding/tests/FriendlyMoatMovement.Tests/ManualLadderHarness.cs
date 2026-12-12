@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using SHCDESE.Interop;
 using SHCDESE.Interop.Enums;
+using Pathfinding.UnitCommands;
 
 namespace SHCDESE.Interop.Enums
 {
@@ -229,77 +230,88 @@ namespace CommandFixture
                 records[1].r_RegisteredUnitCount = 50;
                 Check(!ProbeNativeManualPath(1, 17, 10), "a full gate portal cannot qualify the ladder");
 
-                records[1] = default;
-                records[2].r_RecordGlobalId = 24;
+                // WEG-05 route graph rule (ClassifyMemberRoute): the field names the first stage; this rule
+                // binds the ladder by DF720's ranking with the command's load and never stores chain state.
+                records[1] = records[2] = default;
+                APIShared.BuildingAccess.Gate = null;
                 units[1].Digger = true;
                 TraversalEnabled = true;
-                Traversal = new MaintenanceProvider { WetPrefix = (x, y) => x == 15 && y == 10 };
-                originalRegionPairReachability = (_, _, source, target, _) =>
+                var slotless = new SlotlessLadderRuntime();
+                slotless.Ladders.Add(new SlotlessLadderRuntime.Ladder { Id = 2, EntryTile = 8010, ExitTile = 8011, EntryComponent = 4, ExitComponent = 5 });
+                SlotlessLadderCandidate.Runtime = slotless;
+                PlanScope wetStage = null;
+                // Script: from the start the route's first stage ends at ladder 2 (8010 -> 8011); with portals
+                // excluded by load or without ladder edges no route exists in this graph.
+                Traversal = new MaintenanceProvider { Graph = (x, y, moat, portals) => portals == 1
+                    ? (ManualRegionAdmission.Reachable, new ManualRouteStage { Ladder = true, LadderId = 2, EntryX = 10, EntryY = 10,
+                        ExitX = 11, ExitY = 10, StagePlan = wetStage })
+                    : (ManualRegionAdmission.Excluded, default) };
+                int graphBudget = 100;
+                bool graphRefreshed = false;
+                // ladder -> moat (crest -> island) and every other order: only the first stage is bound here.
+                Check(ClassifyMemberRoute(units + 1, 1, 1, 30, 10, false, false, ref graphBudget, ref graphRefreshed, null,
+                        out PlanScope moatPlan, out SlotlessLadderApproach approach) == ManualRegionAdmission.Reachable &&
+                    moatPlan == null && approach is { EntryTile: 8010, ExitTile: 8011, TargetX: 30, TargetY: 10, Stage: null },
+                    "a dry first stage binds the ladder approach and keeps the final target for the landing replan");
+                wetStage = new PlanScope(1, 10, 10);
+                Check(ClassifyMemberRoute(units + 1, 1, 1, 30, 10, false, false, ref graphBudget, ref graphRefreshed, null,
+                        out _, out approach) == ManualRegionAdmission.Reachable && ReferenceEquals(approach.Stage, wetStage),
+                    "a wet first stage rides on the approach (moat -> ladder)");
+                wetStage = null;
+                // Cursor = click: the local UI asks the same rule (no load, no simulation writes).
+                Check(ClassifyMemberRoute(units + 1, 1, 1, 30, 10, true, false, ref graphBudget, ref graphRefreshed, null,
+                        out _, out SlotlessLadderApproach cursorApproach) == ManualRegionAdmission.Reachable &&
+                    cursorApproach.EntryTile == 8010, "the cursor witness takes the click's first stage");
+                // G15: DF720 ranking with the earlier members of the same command (equal distances).
+                slotless.Ladders.Add(new SlotlessLadderRuntime.Ladder { Id = 3, EntryTile = 8008, ExitTile = 8011, EntryComponent = 4, ExitComponent = 5 });
+                var load = new RouteLadderLoad();
+                var chosen = new List<int>();
+                for (int member = 0; member < 3; member++)
                 {
-                    *(int*)(manager + 0xC0) = source == 5 && target == 6 ? 1 : 0;
-                    return source == 5 && target == 6 ? 6 : 0;
-                };
-                int remaining = 0;
-                bool refreshed = false;
-                var destinationPlan = new PlanScope(1, 17, 10);
-                legs.Clear();
-                Check(TryFindWetLadderRoute(units + 1, 1, destinationPlan, 17, 10, ref remaining, ref refreshed) &&
-                    destinationPlan.WetLadder is { Component: 5, Next: 6, Slot: 2, RecordIdentity: 24 } &&
-                    destinationPlan.WetLadder.Prefix is { TargetX: 15, RouteStartX: 9, ExactRouteEndpoints: true } &&
-                    legs.Contains("16/6 to 17/6"), "bounded wet prefix still binds the real start and ladder entrance with no field budget left");
-                Check(TryFindWetLadderRoute(units + 1, 1, null, 17, 10, ref remaining, ref refreshed),
-                    "the bounded wet cursor proof reaches the same far tile through the ladder");
-                ManualCommandsEnabled = false;
-                buildingWetLadderCursorSearch = new WetLadderCursorSearch { Remaining = 2 };
-                Check(TryProbeBuildingCursorLadder(1, units + 1, 8008, 8017),
-                    "the building cursor can qualify the wet attack with only moat traversal and ladder fixes enabled");
-                ManualCommandsEnabled = true;
-                completedMoatTiles.Add(8008);
-                ushort dryRegion = pathRegionGrid[8008];
-                pathRegionGrid[8008] = 0;
-                buildingWetLadderCursorSearch = new WetLadderCursorSearch { Remaining = 2 };
-                Check(TryProbeBuildingCursorLadder(1, units + 1, 8008, 8017),
-                    "a cursor source on a completed moat can still reach the ladder from the live movement start");
-                pathRegionGrid[8008] = dryRegion;
-                completedMoatTiles.Remove(8008);
-                buildingWetLadderCursorSearch = default;
-                Check(MatchesWetLadderChoice(units + 1, destinationPlan.WetLadder), "the execution rechecks the exact ladder slot");
-                records[2].r_RecordGlobalId++;
-                Check(!MatchesWetLadderChoice(units + 1, destinationPlan.WetLadder), "a replacement portal does not inherit the staged prefix");
-                Traversal.WetPrefix = (x, y) => false;
-                Check(!TryFindWetLadderRoute(units + 1, 1, null, 17, 10, ref remaining, ref refreshed),
-                    "a connected dry ladder is insufficient when the owner's wet prefix is blocked");
-                Traversal.CursorWetPrefix = (x, y) => x == 15 && y == 10;
-                var cursorSearch = new WetLadderCursorSearch { Remaining = 2 };
-                Check(TryFindWetLadderRoute(units + 1, 1, null, 17, 10, ref remaining, ref refreshed, ref cursorSearch, out _) &&
-                    cursorSearch.Remaining == 1, "the alternative exact reverse-field entrance uses the group's shared cursor budget");
-                cursorSearch.Remaining = 0;
-                Check(!TryFindWetLadderRoute(units + 1, 1, null, 17, 10, ref remaining, ref refreshed, ref cursorSearch, out bool budgetLimited) && budgetLimited,
-                    "exhausting a cursor slice cannot invent an eligible route");
-
-                int wetFieldProbes = 0;
-                Traversal.CursorWetPrefix = (x, y) => ++wetFieldProbes == 2 && x == 15 && y == 10;
-                cursorSearch = new WetLadderCursorSearch { Remaining = 1 };
-                Check(!ProbeNativeCursorPath(1, 17, 10, true, ref cursorSearch) && cursorSearch.Remaining == 0 && wetFieldProbes == 1,
-                    "the first cursor probe uses its last expansion without proving or rejecting the wet prefix");
-                cursorSearch = new WetLadderCursorSearch { Remaining = 2 };
-                Check(ProbeNativeCursorPath(1, 17, 10, true, ref cursorSearch) && wetFieldProbes == 2,
-                    "fresh budget can finish the same unit and target in the same tick");
-                cursorSearch.Remaining = 0;
-                Check(ProbeNativeCursorPath(1, 17, 10, true, ref cursorSearch) && wetFieldProbes == 2,
-                    "a proved wet route can still be reused without extra field work");
-
+                    Check(ClassifyMemberRoute(units + 1, 1, 1, 30, 10, false, false, ref graphBudget, ref graphRefreshed, load,
+                        out _, out approach) == ManualRegionAdmission.Reachable, "every member of the pair finds a ladder");
+                    chosen.Add(approach.Ladder.Id);
+                }
+                Check(string.Join(",", chosen) == "2,3,2", "members spread like DF720: distance + 8 x load, ties to the lower id: " + string.Join(",", chosen));
+                // Capacity 50 including the command's pending members; a full pair routes around (here: no route).
+                slotless.Ladders.RemoveAt(1);
+                slotless.Ladders[0].Participants = 49;
+                load = new RouteLadderLoad();
+                Check(ClassifyMemberRoute(units + 1, 1, 1, 30, 10, false, false, ref graphBudget, ref graphRefreshed, load,
+                    out _, out _) == ManualRegionAdmission.Reachable, "the last free participant slot is usable");
+                Check(ClassifyMemberRoute(units + 1, 1, 1, 30, 10, false, false, ref graphBudget, ref graphRefreshed, load,
+                    out _, out approach) == ManualRegionAdmission.Excluded && approach == null && load.Full.Contains(2),
+                    "a ladder filled by this command is excluded from the next member's graph");
+                // Building attack cursor (Serie 14 g17-building / g14): with every ladder slotless there is no
+                // enabled native ladder; that native-portal precondition must not close the route graph stage.
                 fixtureTick++;
-                Traversal.CursorWetPrefix = (_, _) => { wetFieldProbes++; return false; };
-                cursorSearch = new WetLadderCursorSearch { Remaining = 2 };
-                Check(!ProbeNativeCursorPath(1, 17, 10, true, ref cursorSearch) && cursorSearch.Remaining == 1,
-                    "a completed negative field check leaves budget unused");
-                Check(!ProbeNativeCursorPath(1, 17, 10, true, ref cursorSearch) && wetFieldProbes == 3,
-                    "a completed negative answer can still be reused without extra field work");
-                Traversal.WetPrefix = (x, y) => x == 15 && y == 10;
+                buildingRouteGraphChecks = 4;
+                foreach (ushort mode in new[] { (ushort)PathConnectionQueryMode.IncludeAll, (ushort)PathConnectionQueryMode.ExcludeLadderClimb })
+                {
+                    units[1].r_PathConnectionMode = mode;
+                    Check(TryProbeBuildingCursorLadder(1, units + 1, 8008, 8012),
+                        "the building cursor asks the route graph without native ladders, in any route mode: " + mode);
+                }
+                ManualCommandsEnabled = false;
+                Check(!TryProbeBuildingCursorLadder(1, units + 1, 8008, 8012),
+                    "a ladder stage needs the improved manual commands like the click's slotless building stage");
+                ManualCommandsEnabled = true;
+                buildingRouteGraphChecks = 0;
+                Check(!TryProbeBuildingCursorLadder(1, units + 1, 8008, 8012), "outside a cursor decision the graph is not asked");
+                units[1].r_PathConnectionMode = (ushort)PathConnectionQueryMode.IncludeAll;
+                // Without ladder edges (no installed ladder, or a class/owner the graph filters) the portal class is 0.
+                slotless.Ladders.Clear();
+                Check(ClassifyMemberRoute(units + 1, 1, 1, 30, 10, false, false, ref graphBudget, ref graphRefreshed, null,
+                    out _, out approach) == ManualRegionAdmission.Excluded && approach == null,
+                    "a unit without a usable ladder edge gets no ladder route");
+                units[1].Digger = false;
                 TraversalEnabled = false;
-                Check(!TryFindWetLadderRoute(units + 1, 1, destinationPlan, 17, 10, ref remaining, ref refreshed),
-                    "turning off additional moat traversal removes the wet prefix");
+                int queries = Traversal.GraphQueries;
+                Check(ClassifyMemberRoute(units + 1, 1, 1, 30, 10, false, false, ref graphBudget, ref graphRefreshed, null,
+                    out _, out _) == ManualRegionAdmission.Unknown && Traversal.GraphQueries == queries,
+                    "a member that may neither cross a moat nor climb a ladder asks no graph");
+                SlotlessLadderCandidate.Runtime = null;                *(int*)manager = 3;
+                TraversalEnabled = false;
                 Console.WriteLine("PASS: native gate and ladder probe legs, multiple transitions, topology/identity guards and scratch restoration.");
             }
             finally

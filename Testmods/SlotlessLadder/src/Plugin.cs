@@ -214,6 +214,12 @@ namespace SlotlessLadder
                 reason = cursorError ?? "The ladder cursor did not acquire the reachability broker.";
                 return false;
             }
+            // Pathfinding publishes the same native ladder hooks in every build; never install a second owner.
+            if (BepInEx.Bootstrap.Chainloader.PluginInfos.ContainsKey("Pathfinding_Serp"))
+            {
+                reason = "Pathfinding owns the native ladder hooks; run the standalone ladder scenarios without Pathfinding.";
+                return false;
+            }
             if (!NativeLadderHooks.TryInstall(context, log, candidate, out var hooks, out reason) ||
                 !candidate.Activate(api, hooks, out reason))
                 return false;

@@ -100,13 +100,7 @@ namespace Pathfinding.UnitCommands
             if (frame == null || activeMoatWorkSelection != null || activeAttackApproachDiagnostic != null) return false;
             frame.RegionReached = true;
             PlanScope plan = GetUnitMovePlan(frame, frame.Args.UnitId);
-            if (IsWetLadderAttackPlan(plan))
-            {
-                if (IsCurrentWetBuildingAttackPlan(plan))
-                    result = ResolveWetBuildingAttackRegion(plan, pathManager, playerId, targetRegion, startX, startY, vanilla);
-                return true;
-            }
-            if (plan == null || pathManager != nativePathManager || (vanilla != 0 && plan.WetLadder == null)) return true;
+            if (plan == null || pathManager != nativePathManager || vanilla != 0) return true;
             if (!APIShared.UnitAccess.TryGetById(plan.UnitId, out GameUnit* unit, out _) || unit == null)
                 return true;
             GetNativeMovementStart(unit, out int actualX, out int actualY);
@@ -115,30 +109,9 @@ namespace Pathfinding.UnitCommands
                 plan.PlayerId == playerId && *moatPathMode == 1 &&
                 actualX == startX && actualY == startY && IsValidTileId(tile) &&
                 targetRegion > 0 && targetRegion <= MaximumRegionId && pathRegionGrid[tile] == targetRegion;
-            if (plan.WetLadder is WetLadderRoute ladder)
-            {
-                plan.WetLadderApplied = valid && CanApplyWetLadder(plan, unit);
-                // 196280 uses this return as the portal source when it differs
-                // from the final component; the builder retains the real start.
-                if (plan.WetLadderApplied) result = ladder.Component;
-                return true;
-            }
             if (!valid) return false;
             result = targetRegion;
             return true;
-        }
-
-        internal static bool IsWetLadderAttackPlan(PlanScope plan) => plan?.WetLadder != null && plan.AttackMovementQualified;
-
-        internal bool IsCurrentWetBuildingAttackPlan(PlanScope plan) =>
-            IsWetLadderAttackPlan(plan) && plan.IdentityBound &&
-            activeAttackCommand is AttackCommandScope command && command.MapEpoch == mapEpoch &&
-            IsBuildingAttackCommand(command.Command) && ReferenceEquals(command.ManualBuildingAttackPlan, plan);
-
-        internal bool CanApplyWetLadder(PlanScope plan, GameUnit* unit)
-        {
-            WetLadderRoute ladder = plan.WetLadder;
-            return GetReusableQualifiedRoute(ladder.Prefix, unit) != null && MatchesWetLadderChoice(unit, ladder);
         }
     }
 }

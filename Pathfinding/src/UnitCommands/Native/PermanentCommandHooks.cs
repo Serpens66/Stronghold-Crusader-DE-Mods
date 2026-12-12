@@ -270,6 +270,7 @@ namespace Pathfinding.UnitCommands
                 try
                 {
                     queueTargetEvent?.Invoke(args);
+                    DeferSlotlessAttackReissue(args);
                     if (args.SkipOriginalFunction)
                     {
                         targetEventObservers.Pop(); targetCommandParents.Pop().Invoke();

@@ -60,7 +60,13 @@ internal static class MoatModeFlagContract
             Callback = callback,
             IntermediaryFactory = MoatModeFlagIntermediaryFactory.Instance
         };
-        var candidate = (NativeDetour<ModeProbe>)new NativeDetourBackend(new NativeDetourOptions { AllowedSchemes=DetourScheme.Indirect, FollowJumps=false }).CreateDetour(in request);
+        // Same options as Pathfinding's startup install (HookInstallPhase: no thread suspension).
+        // Suspension is wrong here: RedBird binds its P/Invoke stubs lazily while every other thread
+        // is suspended (stub creation allocates from the process heap). After the Roslyn harness
+        // passes the finalizer frees System.Reflection.Metadata memory; suspended inside RtlFreeHeap
+        // it holds the heap lock and Enable() deadlocks (dump 11.12.2026). Only this thread runs
+        // the fixture, so suspension protects nothing; patch form, slot and stub are unchanged.
+        var candidate = (NativeDetour<ModeProbe>)new NativeDetourBackend(new NativeDetourOptions { AllowedSchemes=DetourScheme.Indirect, FollowJumps=false, SuspendThreadsDuringPatch=false }).CreateDetour(in request);
         // A published executable hook remains rooted until this test process exits.
         targetRoot = target;
         callerRoot = caller;

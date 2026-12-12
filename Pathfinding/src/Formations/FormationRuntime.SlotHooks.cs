@@ -183,14 +183,21 @@ namespace Pathfinding.UnitCommands
                     try
                     {
                         bool originalObserved = false;
+                        // Route graph (WEG-05): a slot behind a slotless ladder is walked as the ladder's first
+                        // stage. The same call then requests the ladder entry; the slot stays the member's final
+                        // target (approach target, written to +0xE8 at the climb) and its AttackMoveTo marker.
+                        int requestedX = frame.Destination.X, requestedY = frame.Destination.Y;
+                        if (UnitCommandPathAPI.Runtime?.IsLadderStageOf(frame.PreArgs, frame.Destination.X, frame.Destination.Y,
+                                out int entryX, out int entryY) == true)
+                        { requestedX = entryX; requestedY = entryY; }
                         if (args.UnitId == frame.UnitId &&
                             args.TileX == frame.OriginalX &&
                             args.TileY == frame.OriginalY &&
                             args.Unknown == frame.OriginalUnknown &&
                             !frame.PreArgs.SkipOriginalFunction &&
                             frame.PreArgs.UnitId == frame.UnitId &&
-                            frame.PreArgs.TileX == frame.Destination.X &&
-                            frame.PreArgs.TileY == frame.Destination.Y &&
+                            frame.PreArgs.TileX == requestedX &&
+                            frame.PreArgs.TileY == requestedY &&
                             frame.PreArgs.Unknown == frame.OriginalUnknown &&
                             ReferenceEquals(activeCommand, frame.Command) &&
                             TryGetMatchingUnit(
@@ -199,10 +206,14 @@ namespace Pathfinding.UnitCommands
                         {
                             originalObserved = true;
                         }
+                        // 196280 writes the requested tile to +0xE8/+0xEA (X2/Y2) on every accepted call;
+                        // +0xC4/+0xC6 is only the current leg and holds the ladder/gate waypoint when the
+                        // slot lies in another PCL (dry ground -> wall crest). Checking the leg rejected
+                        // every such member and reset its marker to the clicked tile (G18 formation).
                         bool accepted = originalObserved && args.ReturnValue > 0 &&
                             TryGetMatchingUnit(frame.UnitId, frame.GlobalId, out GameUnit* verifiedUnit) &&
-                            verifiedUnit->r_TargetTilePositionX == frame.Destination.X &&
-                            verifiedUnit->r_TargetTilePositionY == frame.Destination.Y &&
+                            verifiedUnit->r_TargetTilePositionX2 == requestedX &&
+                            verifiedUnit->r_TargetTilePositionY2 == requestedY &&
                             verifiedUnit->r_AttackMoveToTargetTileX == frame.Destination.X &&
                             verifiedUnit->r_AttackMoveToTargetTileY == frame.Destination.Y;
                         FinishUnitAssignmentFrame(frame, accepted, originalObserved, args.ReturnValue);

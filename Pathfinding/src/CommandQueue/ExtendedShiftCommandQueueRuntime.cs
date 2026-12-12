@@ -894,11 +894,13 @@ namespace Pathfinding
                 IsLocalSelectedTribe(args.TribeId, out _);
         }
 
+        // Only a new order can be a Shift insertion. The native patrol legs of 11A980 (11B520(point,
+        // patrol 0, newOrder 0)) are continuations of the running order, whatever key the player holds.
         private bool IsSinglePlayerShiftMove(TribeIssueOrderMoveHereEventArgs args, bool fromNativeMoveChore) =>
-            !UnitCommandPathAPI.FormationDispatchActive &&
+            !UnitCommandPathAPI.FormationDispatchActive && args.IsNewOrder &&
             // Chore 17 preserves Shift at click time, even if execution happens after key-up.
             (fromNativeMoveChore
-                ? args.IsNewOrder && args.IsPatrolPath == (short)TribePatrolMode.PatrolOnce
+                ? args.IsPatrolPath == (short)TribePatrolMode.PatrolOnce
                 : IsShiftPressed());
 
         private void OnTribeAssignUnit(TribeAssignUnitEventArgs args)
@@ -958,8 +960,13 @@ namespace Pathfinding
 
         private void OnTribeCreate(TribeCreateEventArgs args)
         {
+            // The patrol split's tribe has no selection source. In real multiplayer the selection
+            // (tribe manager +0) is local to each peer while simulation-side creates (fast scheduler,
+            // soldier isolation, dedicated queue tribes) run on all peers: mirroring state from it
+            // would diverge (analysis 12.12.2026), so the heuristic is single-player only.
             if (!installed || !FeatureEnabled || args.Phase != EventHookPhase.Post ||
-                args.ReturnValue <= 0 || args.ReturnValue > int.MaxValue)
+                args.ReturnValue <= 0 || args.ReturnValue > int.MaxValue ||
+                UnitCommandPathRuntime.CreatingPatrolSplitTribe || IsRealMultiplayer())
             {
                 return;
             }
@@ -1856,7 +1863,7 @@ namespace Pathfinding
                 bool allExcluded = targetOrder != null && affected.Count != 0;
                 foreach (QueueUnitIdentity member in affected)
                 {
-                    if (moveExclusions?.WasRejectedByGate(member.UnitId, member.GlobalId) == true)
+                    if (moveExclusions?.KeepsPreviousOrder(member.UnitId, member.GlobalId) == true)
                         continue;
                     if (wallCandidates != null)
                     {

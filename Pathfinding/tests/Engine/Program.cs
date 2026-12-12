@@ -66,7 +66,7 @@ string GitSource(string path)
 
 if (args.Contains("--fast-model-only"))
 {
-    var modelSources = new[] { "IFastRouteField.cs", "FastRouteField.cs", "BuildingCursorSearch.cs", "FastCommandQueue.cs", "FastRoutePool.cs", "FastTraversalCache.cs" }
+    var modelSources = new[] { "IFastRouteField.cs", "FastRouteField.cs", "FastPortalEdges.cs", "BuildingCursorSearch.cs", "FastCommandQueue.cs", "FastRoutePool.cs", "FastTraversalCache.cs" }
         .Select(name => CSharpSyntaxTree.ParseText(RuntimeSource(name))).ToList();
     var edgeDeclaration = CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root, "Pathfinding/src/UnitCommands/Moat/MoatCandidateField.cs")))
         .GetRoot().DescendantNodes().OfType<DelegateDeclarationSyntax>().Single(d => d.Identifier.Text == "MoatSearchEdge");
@@ -100,10 +100,10 @@ if (!File.Exists(apiSharedPath))
     throw new FileNotFoundException("APIShared test reference is required; build and install APIShared first.", apiSharedPath);
 string[] runtimeSourceNames =
 {
-    "AssassinSelectionAdapters.cs", "FortificationMovePriority.cs", "ManualBuildingAttackDispatch.cs", "ManualBuildingAttackApproach.cs",
-    "ManualUnitAttackDispatch.cs", "ManualUnitAttackApproach.cs", "ManualWallAttackDispatch.cs", "ManualWallAttackApproach.cs", "NativeGroundAttackAdmission.cs",
+    "AssassinSelectionAdapters.cs", "FortificationMovePriority.cs", "HudBuildingAttackCursor.cs", "ManualBuildingAttackDispatch.cs", "ManualBuildingAttackApproach.cs",
+    "ManualUnitAttackDispatch.cs", "ManualUnitAttackApproach.cs", "ManualWallAttackDispatch.cs", "ManualWallAttackApproach.cs", "UnitCommandPathRuntime.AttackMemberRule.cs", "SlotlessLadderBuildingAttack.cs", "NativeGroundAttackAdmission.cs",
     "CursorConnectivity.cs", "CursorRegionGraph.cs", "DirectMoatCommandScopes.cs", "ForbiddenMoveTargets.cs",
-    "AnchorRouting.cs", "MovementSurfaces.cs", "RouteReplanWatch.cs", "FireEscape.cs", "SoldierTribeMoves.cs", "MovementCaseSave.cs", "AnchorEdgeMemo.cs", "PlagueDamageModel.cs", "GroundFailureProofs.cs", "MoatFailureProofs.cs", "FastIntegration.cs", "DigWorkFallback.cs", "IFastRouteField.cs", "FastRouteField.cs", "BuildingCursorSearch.cs", "FastCommandQueue.cs", "FastRoutePool.cs", "FastTraversalCache.cs",
+    "AnchorRouting.cs", "MovementSurfaces.cs", "RouteReplanWatch.cs", "FireEscape.cs", "SoldierTribeMoves.cs", "MovementCaseSave.cs", "AnchorEdgeMemo.cs", "PlagueDamageModel.cs", "GroundFailureProofs.cs", "MoatFailureProofs.cs", "FastIntegration.cs", "DigWorkFallback.cs", "IFastRouteField.cs", "FastRouteField.cs", "FastPortalEdges.cs", "BuildingCursorSearch.cs", "FastCommandQueue.cs", "FastRoutePool.cs", "FastTraversalCache.cs",
     "FastMoatRouting.cs", "FastMovementScheduler.cs", "FastGroupDistribution.cs", "FillWeightedRoutes.cs",
     "FriendlyMoatMovementRuntime.cs",
     "MoatPlacement.cs", "MoatPlacementSearch.cs",
@@ -135,9 +135,12 @@ var methods = new HashSet<string>(new[] {
     "EmitManualUnitAttackFilter", "EmitManualUnitAttackChoice", "EmitManualUnitAttackMode", "EmitManualUnitAttackNextMember", "EmitCallBoundManualUnitAttackMember",
     "EmitManualWallAttackCandidates", "EmitManualWallAttackChoice", "EmitWetWallAttackNextMember", "KeepExactWallAttackCandidates",
     "EmitLeaveCommandChoiceFrame", "EmitManualBuildingAttackChoice", "EmitManualBuildingAttackMode", "EmitManualBuildingAttackNextMember",
+    "EmitAttackDeferredMoveSave", "EmitAttackDeferredMoveRestore",
+    "EmitHudBuildingAttackCursor", "ClassifyHudBuildingAttackMember", "IsHudRangedFortification",
     "LogDetailedInfo",
-    "EnsureMoveCommandGroupSummary", "TryGetLivingControlledCursorUnit", "IsWetLadderAttackPlan", "IsCurrentWetBuildingAttackPlan", "CanApplyWetLadder",
-    "ResolveWetBuildingAttackRegion", "GetWetBuildingAttackBuilderPlan",
+    "FindRouteStagePlan", "GetLadderPortalExclusions", "SlotlessLadderEdgeCost", "IsCurrentSlotlessBuildingAttack",
+    "EnsureMoveCommandGroupSummary", "TryGetLivingControlledCursorUnit",
+    
     "TryApplyBuildingConsumerFallback", "IsLegalBuildingCandidate", "BuildingCandidateEdge", "TryCaptureOrderedActiveGroupUnits", "CaptureBuildingApproachCandidates", "CaptureBuildingApproachBuffer", "RestoreBuildingApproachBuffer", "WriteBuildingApproachCandidates", "WriteBuildingApproachCandidate", "PublishBuildingApproachPairs", "TryGetPublishedBuildingFootprint", "MatchesSynchronousAttackMovementContext", "TryGetUnitAttackMoveTile", "IsValidBuildingApproachPair", "IsWalkableBuildingApproachEndpoint", "IsExactBuildingContextTile", "TryValidateHostileBuildingTarget",
     "GetReusableQualifiedRoute", "TryCaptureAnchorMoveSpecs", "CaptureFastMembers", "TryGetFastMember", "ResolveMovementSurface", "ReadMovementSurfaceTile", "IsMovementSurfaceAllowed", "GetMovementSurfaceBuildingPolicyFingerprint", "FilterPublishedMovementSurface", "RejectPublishedMovementSurface", "PathBuilderBarrier", "PathReconstructionBarrier",
     "InvalidateMovementSearchData",
@@ -161,17 +164,19 @@ var methods = new HashSet<string>(new[] {
     "GetCachedRouteSummaryForTarget", "GetCachedRouteSummaryForRegion"
 });
 var types = new HashSet<string>(new[] {
-    "BuildingFallbackWorkBuffers", "RedBirdDetour",
+    "BuildingFallbackWorkBuffers", "RedBirdDetour", "HudBuildingAttackRole",
     "BuildingApproachCandidate", "BuildingConsumerFallbackResult", "BuildingConsumerPerformanceScope", "AttackApproachState",
     "AttackApproachKind", "LadderAttackProbeScope", "LadderRegionTransition", "LadderBuildingCandidateRestoreResult",
     "QualifiedMovementRoute", "RouteDecisionKey", "RequiredRouteMetrics", "RequiredRouteCache",
-    "PendingDigMoatTarget",
+    "PendingDigMoatTarget", "ManualUnitAttackRoute",
     "DirectCursorMoveScope", "BuildingCursorTarget", "BuildingHoverTileSource", "AttackCursorPairScope", "CursorPairFallbackKind", "CursorGroupRouteSummary", "SelectedCursorUnitSnapshot", "UnitMoveFrame", "PlanScope", "RouteProbeSummary", "TargetedRouteDecision", "MoatWorkSelectionScope", "MoatWorkApproach", "PendingFillMoatApproach"
 });
 var properties = new HashSet<string>(new[] { "CurrentOptions", "ExtensionsEnabled", "RequiredOnlyMode" });
 var constants = new HashSet<string>(new[] {
+    "SlotlessLadderCapacity", "SlotlessLadderParticipantCost", "ladderPortalClassLock", "ladderPortalExclusions", "pendingStagePlan",
     "ForbiddenGroundCursorResult", "preferredKeepCursorWitness", "priorityFortificationWitness", "BuildingAttackRingTableRvas",
     "NativeBuildingAttackPairFrameOffset", "CommandChoiceFrameSize", "MovingAttackReplacement", "MovingAttackIteratorOffset", "MovingAttackIteratorMarkerOffset", "WallOrderExactFrameOffset", "WetWallPairFrameOffset",
+    "AttackDeferredMoveRowOffset",
     "buildingFallbackWorkBuffers", "DetailedDiagnosticsEnabled", "assassinExactPublicationLogged",
     "movementSurfaceBuildingWhitelist", "movementSurfaceBuildingTypes", "movementSurfaceBuildingTypeCount",
     "VanillaUnreachableCandidateScore", "buildingCandidateFields", "BuildingContextBlockingTileFlagMask", "VanillaAttackFloodResultCapacity", "PathManagerFloodGenerationOffset", "PathManagerFloodDepthOffset", "PathManagerFloodQueueHeadOffset", "PathManagerFloodQueueTailOffset", "PathManagerFloodResultTileOffset", "PathManagerFloodResultStride", "BuildingCandidateApproachTileOffset", "BuildingCandidateFootprintTileOffset", "BuildingCandidateScoreOffset",
@@ -306,6 +311,7 @@ var compilation = CSharpCompilation.Create("Assembly-CSharp", new[] {
     CSharpSyntaxTree.ParseText("namespace EngineHarness {" + CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root, "Pathfinding/src/UnitCommands/Runtime/UnitCommandContracts.cs"))).GetRoot().DescendantNodes().OfType<InterfaceDeclarationSyntax>().Single(n => n.Identifier.Text == "IMoatSearchKernel") + "}"),
     CSharpSyntaxTree.ParseText(RuntimeSource("IFastRouteField.cs")),
     CSharpSyntaxTree.ParseText(RuntimeSource("FastRouteField.cs")),
+    CSharpSyntaxTree.ParseText(RuntimeSource("FastPortalEdges.cs")),
     CSharpSyntaxTree.ParseText(RuntimeSource("BuildingCursorSearch.cs")),
     CSharpSyntaxTree.ParseText(RuntimeSource("BuildingCursorPreview.cs")),
     CSharpSyntaxTree.ParseText(RuntimeSource("FastCommandQueue.cs")),

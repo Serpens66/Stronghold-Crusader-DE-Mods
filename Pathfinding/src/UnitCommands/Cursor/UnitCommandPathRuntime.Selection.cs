@@ -41,8 +41,12 @@ namespace Pathfinding.UnitCommands
             boundScope = null;
             group = default;
             group.SelectionSignature = token;
-            if (ManualCommandsEnabled && TryQualifySameRegionSelection(template, ids, token, out boundScope, out group))
-                return true;
+            // GRP-01: Move witnesses use exactly the click admission's member rule (ResolveMoveMember).
+            if (ManualCommandsEnabled && template.FallbackKind == CursorPairFallbackKind.DirectTile &&
+                TryCreateMoveRuleQuery(-1, template.PlayerId, template.TargetX, template.TargetY, null, out MoveRuleQuery query, out _))
+                return TryQualifyMoveWitness(template, ids, token, ref query, out boundScope, out group);
+            // Named exceptions (ManualCommandsDisabled, MoatTileTarget, InvalidTarget) keep the former witnesses below,
+            // exactly like the click admission keeps the former routing for them.
             if (template.FriendlyGroundMove)
             {
                 bool evaluated = TraversalEnabled &&
@@ -131,53 +135,12 @@ namespace Pathfinding.UnitCommands
             APIShared.UnitAccess.IsReallyAlive(unit) && unit->r_ControllableForPlayerId == playerId;
 
         internal static bool CanWitnessGroundMove(GameUnit* unit) =>
-            unit->N000000DB != 0 &&
-            (int)unit->r_UnitChimp != (int)eChimps.CHIMP_TYPE_TREBUCHET &&
-            (int)unit->r_UnitChimp != (int)eChimps.CHIMP_TYPE_MANGONEL &&
-            (int)unit->r_UnitChimp != (int)eChimps.CHIMP_TYPE_BALLISTA;
+            unit->N000000DB != 0 && !IsStationarySiege((int)unit->r_UnitChimp);
 
-        private bool TryQualifySameRegionSelection(AttackCursorPairScope template, int[] ids, string token,
-            out AttackCursorPairScope bound, out CursorGroupRouteSummary group)
-        {
-            bound = null; group = default; group.SelectionSignature = token;
-            int target = template.TargetTileId;
-            if (!template.OrdinaryGroundMove || template.FallbackKind != CursorPairFallbackKind.DirectTile || !cursorGroundContractReady ||
-                !IsValidTileId(target) || IsCompletedMoatTile(target) ||
-                (tileFlags[target] & CursorSpecialStructureTileFlagMask) != 0 ||
-                unchecked((short)pathRegionGrid[target]) <= 0) return false;
-            foreach (int id in ids)
-            {
-                if (!TryGetLivingControlledCursorUnit(id, template.PlayerId, out GameUnit* unit)) continue;
-                group.SelectedUnits++;
-                if (CanDigMoat(unit)) group.DiggerUnits++;
-                if (!CanWitnessGroundMove(unit) || (int)unit->r_UnitChimp == (int)eChimps.CHIMP_TYPE_ARAB_ASSASIN ||
-                    TryRejectCursorNativeTarget(unit, template.TargetX, template.TargetY)) continue;
-                int current = unchecked((int)unit->r_CurrentPositionTileId);
-                if ((uint)unit->r_CurrentTilePositionX >= MapWidth || (uint)unit->r_CurrentTilePositionY >= MapWidth ||
-                    !IsValidTileId(current) || IsCompletedMoatTile(current) ||
-                    (tileFlags[current] & CursorSpecialStructureTileFlagMask) != 0 ||
-                    current != GameTileManagerAPI.Instance.GetTileId(unit->r_CurrentTilePositionX, unit->r_CurrentTilePositionY) ||
-                    pathRegionGrid[current] != pathRegionGrid[target]) continue;
-                GetNativeMovementStart(unit, out int x, out int y);
-                if ((uint)x >= MapWidth || (uint)y >= MapWidth) continue;
-                int source = GameTileManagerAPI.Instance.GetTileId(x, y);
-                if (!IsValidTileId(source) || IsCompletedMoatTile(source) ||
-                    (tileFlags[source] & CursorSpecialStructureTileFlagMask) != 0 ||
-                    pathRegionGrid[source] != pathRegionGrid[target]) continue;
-                // E2CA0 itself accepts equal PCLs without a tile search. Only positive,
-                // ordinary regions are used here; this never authorizes dispatch.
-                var snapshot = new SelectedCursorUnitSnapshot(id, x, y, source, CanDigMoat(unit));
-                bound = CreateCursorScopeForSnapshot(template, snapshot);
-                bound.GroupCursorAuthorized = true; bound.GroupSelectionSignature = token;
-                group.AllowFallback = true; group.LegallyReachableUnits = 1;
-                group.RepresentativeUnitId = id; group.RepresentativeStartX = x;
-                group.RepresentativeStartY = y; group.RepresentativeStartTileId = source;
-                group.RepresentativeCanDig = snapshot.CanDig;
-                Shared.DevDiag.Count("manual.cursor.sameRegionWitness");
-                return true;
-            }
-            return false;
-        }
+        // 1811A0 and 11B520 skip types 0x28/0x29/0x3D (FORMATION_MOVEMENT_PERMISSION).
+        internal static bool IsStationarySiege(int type) =>
+            type == (int)eChimps.CHIMP_TYPE_TREBUCHET || type == (int)eChimps.CHIMP_TYPE_MANGONEL ||
+            type == (int)eChimps.CHIMP_TYPE_BALLISTA;
 
         private bool TryGetOwnCursorUnit(int player, uint rawId, int targetTile, out int id, out uint globalId)
         {

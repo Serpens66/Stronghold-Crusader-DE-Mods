@@ -18,7 +18,13 @@ namespace Pathfinding.UnitCommands
             internal uint GlobalId;
             internal ManualRegionAdmission Decision;
             internal bool CanCrossMoat;
+            // Native admission (11B520/118E00) skips this member by itself; it keeps its order without a gate receipt.
+            internal bool NativeSkip;
             internal int DestinationX, DestinationY;
+            // G18: DestinationX/Y is this member's final tile; without it the member keeps the clicked tile.
+            internal bool HasDestination;
+            // GRP-01 exclusion reason of a rule-decided member (AddDecided); None otherwise.
+            internal MemberExclusion Reason;
         }
 
         internal readonly Member[] Members = new Member[Capacity];
@@ -30,16 +36,29 @@ namespace Pathfinding.UnitCommands
         internal readonly IntPtr NativeState = Marshal.AllocHGlobal(HeaderBytes + (Capacity + 1) * EntryBytes);
         internal int Count, Reachable, Excluded, Queries;
         internal bool Supported, HasMoatMember, HasSpecialMember, HasExcludedMovableMember;
+        // A member accepted from a moat start needs the common mover, as the former native fallback did.
+        internal bool HasAcceptedMoatStart;
+        internal bool HasNativeSkipMember;
         internal long Generation;
         internal int Tribe, X, Y, Player, Epoch, Tick;
         internal long Revision, MoatRuleVersion;
         internal bool CommonEntered;
         internal object NativeArguments, MoatRoutes;
+        // G18: moat/wet-ladder plans re-proven for a member's slot (id -> plan); MoatRoutes keeps the
+        // clicked-tile plans, so a member falling back to the clicked tile still finds its route.
+        internal object SlotMoatRoutes;
         internal HashSet<int> AssassinClimbers;
         internal ManualRegionAdmissionBatch Parent;
         internal bool HasQualifiedMoatRoutes => MoatRoutes != null;
+        // Members admitted by the slotless ladder stage (MoveRouteStages.SlotlessLadder): their move is
+        // redirected to the ladder entry per member, which needs the common mover like a moat route.
+        private Dictionary<int, SlotlessLadderApproach> slotlessRoutes;
+        internal bool HasSlotlessRoutes => slotlessRoutes?.Count > 0;
+        // !HasMoatMember also forces 118E00 when only native-skip members are excluded (checked G18,
+        // 11.12.2026: kept). Unforced, 11B520 decides by the leader's E7C40 region, and the leader may be
+        // the skipped member; forced, the gate keeps the per-member result and G18 slots spread it.
         internal bool RequiresMemberDispatch => Supported && Reachable != 0 &&
-            (HasQualifiedMoatRoutes || AssassinClimbers?.Count > 0 ||
+            (HasQualifiedMoatRoutes || AssassinClimbers?.Count > 0 || HasAcceptedMoatStart || HasSlotlessRoutes ||
              (Excluded != 0 && (!HasMoatMember || HasExcludedMovableMember || ExactDestinations)));
         internal bool RejectAll => Supported && Count != 0 && Excluded == Count;
 
@@ -52,21 +71,61 @@ namespace Pathfinding.UnitCommands
         {
             Count = Reachable = Excluded = Queries = 0;
             Supported = true; CommonEntered = false; Generation = generation;
-            DefaultSlotsPrepared = ExactDestinations = false; MoatRoutes = null; AssassinClimbers?.Clear();
-            HasMoatMember = HasSpecialMember = HasExcludedMovableMember = false;
+            DefaultSlotsPrepared = ExactDestinations = false; MoatRoutes = SlotMoatRoutes = null; AssassinClimbers?.Clear();
+            HasMoatMember = HasSpecialMember = HasExcludedMovableMember = HasAcceptedMoatStart = HasNativeSkipMember = false;
             MoatRuleVersion = -1;
             answers.Clear();
+            slotlessRoutes?.Clear();
         }
 
         internal void Add(int id, uint globalId, int source, int mode, bool ordinary, bool movable, bool canCrossMoat = false)
         {
             if (Count == Capacity) { Supported = false; return; }
             Members[Count++] = new Member { Id = id, GlobalId = globalId, Source = source, Mode = mode,
-                Decision = movable ? ManualRegionAdmission.Unknown : ManualRegionAdmission.Excluded, CanCrossMoat = canCrossMoat };
+                Decision = movable ? ManualRegionAdmission.Unknown : ManualRegionAdmission.Excluded, CanCrossMoat = canCrossMoat,
+                NativeSkip = !movable };
+            HasNativeSkipMember |= !movable;
             HasMoatMember |= canCrossMoat;
             if (!ordinary || id <= 0 || id > Capacity || globalId == 0 || source <= 0)
                 Supported = false;
             else memberOrdinals[id] = Count - 1;
+        }
+
+        // GRP-01: a member decided by GroupCommandRules. Its own state never changes Supported;
+        // only a full table does (NamedGroupException.CapacityExceeded).
+        internal void AddDecided(int id, uint globalId, ManualRegionAdmission decision, MemberExclusion reason, bool canCrossMoat)
+        {
+            if (Count == Capacity || id <= 0 || id > Capacity) { Supported = false; return; }
+            if (decision != ManualRegionAdmission.Reachable) decision = ManualRegionAdmission.Excluded;
+            bool nativeSkip = reason == MemberExclusion.NotGroupCommandable || reason == MemberExclusion.StationarySiege ||
+                reason == MemberExclusion.NativeGroupMark || reason == MemberExclusion.NativeExcludedState;
+            Members[Count++] = new Member { Id = id, GlobalId = globalId, Decision = decision, CanCrossMoat = canCrossMoat,
+                NativeSkip = decision != ManualRegionAdmission.Reachable && nativeSkip,
+                Reason = decision == ManualRegionAdmission.Reachable ? MemberExclusion.None : reason };
+            HasNativeSkipMember |= decision != ManualRegionAdmission.Reachable && nativeSkip;
+            memberOrdinals[id] = Count - 1;
+            HasMoatMember |= canCrossMoat;
+            if (decision == ManualRegionAdmission.Reachable) Reachable++;
+            else
+            {
+                Excluded++;
+                // Members that native admission would skip anyway do not force the common mover.
+                HasExcludedMovableMember |= !nativeSkip;
+            }
+        }
+
+        // One E2610 answer per (player, source, target, mode) for this command.
+        internal bool QueryRegion(int player, int source, int target, int mode, Func<int, int, int, int, int> query)
+        {
+            ulong key = unchecked((ushort)player | ((ulong)(ushort)source << 16) |
+                ((ulong)(ushort)target << 32) | ((ulong)(ushort)mode << 48));
+            if (!answers.TryGetValue(key, out ManualRegionAdmission answer))
+            {
+                Queries++;
+                answer = query(player, source, target, mode) != 0 ? ManualRegionAdmission.Reachable : ManualRegionAdmission.Excluded;
+                answers.Add(key, answer);
+            }
+            return answer == ManualRegionAdmission.Reachable;
         }
 
         internal void Evaluate(int player, int target, Func<int, int, int, int, int> query, Func<int, ManualRegionAdmission> checkMoat = null)
@@ -102,6 +161,45 @@ namespace Pathfinding.UnitCommands
             }
         }
 
+        // Patrol split: rule-excluded members that leave the patrolling tribe (GroupCommandRules.LeavesTribeForPatrol),
+        // as (unit id, global id) in ascending unit-id order.
+        internal void CollectPatrolLeavers(List<KeyValuePair<int, uint>> leavers)
+        {
+            for (int i = 0; i < Count; i++)
+            {
+                Member member = Members[i];
+                if (member.Decision == ManualRegionAdmission.Excluded && GroupCommandRules.LeavesTribeForPatrol(member.Reason))
+                    leavers.Add(new KeyValuePair<int, uint>(member.Id, member.GlobalId));
+            }
+            leavers.Sort((a, b) => a.Key.CompareTo(b.Key));
+        }
+
+        // Patrol split: the given excluded members left the tribe before any native write, so this
+        // command no longer concerns them. The counters then equal a fresh rule evaluation of the
+        // remaining tribe (each member's decision is independent of the others, GRP-01). Before Publish.
+        internal void RemoveMembers(HashSet<int> ids)
+        {
+            int kept = 0;
+            Reachable = Excluded = 0;
+            HasExcludedMovableMember = HasNativeSkipMember = HasMoatMember = false;
+            for (int i = 0; i < Count; i++)
+            {
+                Member member = Members[i];
+                if (ids.Contains(member.Id)) { memberOrdinals[member.Id] = -1; continue; }
+                Members[kept] = member;
+                memberOrdinals[member.Id] = kept++;
+                HasMoatMember |= member.CanCrossMoat;
+                if (member.Decision == ManualRegionAdmission.Reachable) Reachable++;
+                else
+                {
+                    Excluded++;
+                    HasNativeSkipMember |= member.NativeSkip;
+                    HasExcludedMovableMember |= !member.NativeSkip;
+                }
+            }
+            Count = kept;
+        }
+
         internal void Publish(IntPtr threadToken, IntPtr unitManager)
         {
             byte* state = (byte*)NativeState;
@@ -132,6 +230,25 @@ namespace Pathfinding.UnitCommands
             }
         }
 
+        internal void SetSlotlessRoute(int id, SlotlessLadderApproach route)
+        {
+            slotlessRoutes ??= new Dictionary<int, SlotlessLadderApproach>();
+            slotlessRoutes[id] = route;
+        }
+
+        internal bool TryGetSlotlessRoute(int id, uint globalId, out SlotlessLadderApproach route)
+        {
+            route = default;
+            if (!Supported || slotlessRoutes == null || id <= 0 || id > Capacity) return false;
+            int ordinal = memberOrdinals[id];
+            if ((uint)ordinal >= (uint)Count) return false;
+            Member member = Members[ordinal];
+            return member.Id == id && member.GlobalId == globalId && member.Decision == ManualRegionAdmission.Reachable &&
+                slotlessRoutes.TryGetValue(id, out route);
+        }
+
+        internal bool HasSlotlessRoute(int id) => slotlessRoutes?.ContainsKey(id) == true;
+
         internal bool IsExcluded(int id, uint globalId)
         {
             if (!Supported || id <= 0 || id > Capacity) return false;
@@ -149,6 +266,17 @@ namespace Pathfinding.UnitCommands
                 entry[RejectedByGateOffset] != 0;
         }
 
+        // G12: a member keeps its previous order (and Shift queue) when the gate rejected it or native
+        // admission skips it by itself. Every other member received the new order.
+        internal bool KeepsPreviousOrder(int id, uint globalId)
+        {
+            if (WasRejectedByGate(id, globalId)) return true;
+            if (id <= 0 || id > Capacity) return false;
+            int ordinal = memberOrdinals[id];
+            return (uint)ordinal < (uint)Count && Members[ordinal].Id == id && Members[ordinal].GlobalId == globalId &&
+                Members[ordinal].NativeSkip;
+        }
+
         internal bool TryGetDefaultDestination(int id, uint globalId, out int x, out int y)
         {
             x = y = 0;
@@ -159,6 +287,28 @@ namespace Pathfinding.UnitCommands
             if (member.Id != id || member.GlobalId != globalId || member.Decision != ManualRegionAdmission.Reachable) return false;
             x = member.DestinationX; y = member.DestinationY;
             return true;
+        }
+
+        // G18: a route bound at admission (moat/ladder route, climbing Assassin) belongs to the member's
+        // final tile: its re-proven slot, or the clicked tile when it received none.
+        internal bool IsMemberDestination(int id, int x, int y)
+        {
+            if (id > 0 && id <= Capacity)
+            {
+                int ordinal = memberOrdinals[id];
+                if ((uint)ordinal < (uint)Count && Members[ordinal].Id == id && Members[ordinal].HasDestination)
+                    return Members[ordinal].DestinationX == x && Members[ordinal].DestinationY == y;
+            }
+            return X == x && Y == y;
+        }
+
+        internal void SetMemberDestination(int id, int x, int y)
+        {
+            if (id <= 0 || id > Capacity) return;
+            int ordinal = memberOrdinals[id];
+            if ((uint)ordinal >= (uint)Count || Members[ordinal].Id != id) return;
+            Members[ordinal].DestinationX = x; Members[ordinal].DestinationY = y;
+            Members[ordinal].HasDestination = true;
         }
     }
 }

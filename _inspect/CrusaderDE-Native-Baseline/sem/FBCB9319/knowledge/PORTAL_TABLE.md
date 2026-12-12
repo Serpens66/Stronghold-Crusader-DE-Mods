@@ -246,3 +246,184 @@ Installed native SHA-256 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C
   participant registration in `0xF4630` during `0x196280` (counter at
   record `+0x2060`, at most `0x32` = 50) are covered in the sections above.
   [probable for the `+0x2060` offset, audit only]
+
+## Ladder descent, post-portal replan and the portal query chain (2026-12-12)
+
+Installed native SHA-256 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`
+(rechecked 2026-12-12). Static read-only audit of the `query.ps1 instructions`
+exports of `0x196280`, `0x1988F0`, `0x19AB10`, `0x1855A0`, `0x182B00`,
+`0xDF720`, `0xF4630`, `0xF4760`, `0xE2610`, `0xE7C40`, `0xDCE60`, `0xD86F0`,
+`0xE49D0`, `0x187110` and `0x185190`. Native unit offsets are typed + `0x65C`.
+Record offsets below are relative to the record base `0x60AF684 + id*0x204`
+(= path manager `+0x2024 + id*0x204`).
+
+### Record fields read by `0x1988F0` and `0xDF720` [confirmed]
+
+`+0x00` state, `+0x04` type, `+0x08` serial, `+0x10` subject unit, `+0x1C/+0x20`
+entry X/Y, `+0x24` entry tile, `+0x28/+0x2C` exit X/Y, `+0x30` exit tile,
+`+0x34/+0x38` components A/B, `+0x3C` participant count (absolute `+0x2060`),
+50 unit IDs from `+0x40` (absolute `+0x2064`), 50 global IDs from `+0x108`
+(absolute `+0x212C`), `+0x1E8` component C (`-1` for ladders).
+
+### Direction and climb, ascent versus descent [confirmed]
+
+- `0xDF720` ladder loop (slots 1..`[0]`-1, state exactly 1, enabled, `0x181E00`
+  permission, type 1): A == source and B == next gives direction 0 and the
+  entry as near endpoint; A == next and B == source gives direction 1 and the
+  exit as near endpoint. The winner's direction is stored to unit `+0x8F4` at
+  `0xDF8E3` (0 when no ladder wins, so also for gates), its near endpoint to
+  manager `+0x18/+0x1C`.
+- `0x1988F0` (only caller `0x1855A0`, call `0x1856B3`): portal 0 returns 1,
+  200 returns 0, a serial different from unit `+0x8F0` clears `+0x8EC`
+  (`0x198968`) and returns 0. Type 1 requires the record's subject in the
+  occupancy chain `0x4C559B0` of the entry tile `+0x24` for both directions
+  (`0x1989BA`), otherwise 0. Then `+0x8F6` = type, `+0x9B4` = `+0x9BC` = 0.
+  Direction 0: `+0x9B6` = 0, snap to the entry via `0x185190` when the packed
+  current tile differs from `+0x24`, Next = exit. Direction 1: `+0x9B6` = 1,
+  snap to the exit when it differs from `+0x30`, Next = entry, height
+  `+0x712 -= 0x28` (`0x198A8B`). Both save AI state to `+0x9CE` and set AI
+  `0x68`. Gate types 3..7 with a matching serial run `0x187110`,
+  `0x196280(+0x744,+0x746,0)` at `0x198AEE` and `0x196810`.
+- `0x182B00` calls `0x19AB10` at `0x1841D6` instead of the movement step while
+  `+0x8F6 != 0`. `0x19AB10` advances `+0x9BC` every 96 updates and moves the
+  height by 15 (minus 15 when `+0x9B6 == 1`). Progress becomes 5 once the height
+  passes the Next tile's height, above it for ascent and below it for descent.
+  At `+0x9BC >= 5` (`0x19AFEA`) it sets the Next tile height (`0x19B025`),
+  commits Next as Current through `0x187110`, restores the AI state from
+  `+0x9CE`, and calls `0x196280(manager, unit, +0x744, +0x746, 0)` at
+  `0x19B156`, then `0x196810`. `0x187110` clears `+0x8F6`/`+0x9B4`, sets
+  substep 8 and relinks occupancy. It leaves `+0x8EC`, `+0x9C8`, `+0x720`,
+  `+0x744` and `+0x74E` unchanged.
+- Ascent and descent use the same code. They differ only in the direction source
+  `+0x8F4`, the initial `-0x28` of a descent, the mirrored height comparison and
+  the presentation tables `0x32CBA0`/`0x32CB88`. During the climb the unit stays
+  on its start endpoint tile and keeps `+0x8EC`.
+
+### State when the post-climb replan starts [confirmed]
+
+- The fifth argument of `0x196280` (R13D, `[RSP+0x90]`) is the reconstruction
+  selector (`0xE32B0`, and no `0xE2610` outside moat mode when nonzero). It is
+  not a new-order flag. No tribe function (`0x196100`, `0x11B520`) is involved.
+- On entry: path flags 0 (the route end at `0x185CB8` wrote dword `0x80000`) and
+  substep 8, so the start is Current = the landing endpoint; `+0x8EC` = the
+  ladder ID (cleared at `0x196371`); `+0x9C8` = the moat word of the approach
+  leg (rewritten only on success at `0x19671B`); `+0x720/+0x722` (typed
+  `+0xC4/+0xC6`) = the approach sub-goal, i.e. the ladder start endpoint;
+  `+0x744/+0x746` = the stored final target; `+0x8F4`/`+0x9B6` still hold the
+  climb direction.
+- When `0xF4630` returns -1, `0x196280` has already written the `0xDF720`
+  result to `+0x8EC` (`0x19654D`) and takes the failure exit `0x19664B` without
+  clearing it. The next idle `0x1855A0` call then enters `0x1988F0` with that
+  ID. [path confirmed; runtime consequence probable]
+
+### `0xE2610` return value and `+0xC0` [confirmed]
+
+- Equal PCLs return that PCL, a zero PCL returns 0, neither writes state.
+  Otherwise `+0xC4++` and the candidate list holds active, enabled records
+  admitted by team table `0x37EDF3C` or the open/captured short `0x64CCED2`.
+  Type 1 is admitted only for mode != 0, other types only for mode != 2
+  (`0xE26DD..0xE26EB`).
+- `+0xC0 = 0` (`0xE2747`). Phase 1 is a breadth-first search backward from the
+  destination over non-ladder candidates (type-1 skip `0xE276F`). The first
+  candidate whose other side is the source returns the current frontier
+  component: the component one portal hop from the source on a path to the
+  destination (the destination for a single hop). If phase 1 fails,
+  `+0xC0 = 1` and `+0x98 = 1` (`0xE297E/0xE298A` or `0xE2996/0xE29A5`), and
+  phase 2 repeats with all candidates, ladders included. Total failure writes
+  `+0x98 = 0` and returns 0 with `+0xC0` still 1.
+
+### `0xDF720`, `0xF4630` and `0xF4760` in `0x196280` [confirmed]
+
+- `+0xC0 == 0` (gates suffice): `0xDF720` returns 200 at `0xDF75D` without
+  writing `+0x8F4`. `0xF4630` returns 0 without registration, and the builder
+  targets the final tile through the gates with `+0x8EC = 200`. At the route
+  end `0x1988F0` returns 0 for 200, and `0x1855A0` re-issues
+  `0x196280(+0x744)`, which clears `+0x8EC` with a zero-length result.
+- `+0xC0 == 1`: ladder loop as above; otherwise the gate loop over slots
+  1..199 (fixed bound) accepts state 1, enabled, permission, C > 0 and A or B
+  equal to the next component. It does not compare the source. The endpoint
+  lies on the next-component side.
+- `0xF4630`: `+0xC0 == 0` returns 0; state 0 or count `+0x2060 >= 0x32`
+  returns -1; otherwise count++, unit `+0x8F0` = serial (0 for types 3, 4, 5),
+  first free of 50 slots, return 1. Then the builder targets manager
+  `+0x18/+0x1C`. -1 takes the failure exit `0x19664B`.
+- `0xF4760` resets the count every portal pass and counts only listed units with
+  `+0x6E4 == 2`, a matching global ID and `+0x8EC` equal to the record. It
+  clears all other slots. At most 50 registrations per record therefore succeed
+  between two passes.
+
+### `0xE7C40` and stages that start inside a moat [confirmed]
+
+- Arguments: manager, player, destination PCL, start X, start Y. The start tile
+  is seeded without a flag test. Expansion enters only 8-neighbours with bit 30
+  (completed moat), with no direction-byte, wall or height test. Every
+  neighbour outside the blocking mask `0x4A5014B1` (tree exception `0x1000`/
+  `0x107160`) yields its PCL, tested once per generation (stamps at manager
+  `+0x1084`) with `0xE2610(player, pcl, destination, mode 0)`, i.e. gates only.
+  The first passing PCL is returned, and manager `+0x18/+0x1C` gets that dry
+  tile. Exhaustion or an out-of-range start returns 0. It also writes manager
+  `+0x44`, `+0x48` (qword) and the shared search generation and scratch.
+- In `0x196280`, a result equal to the destination PCL builds directly, without
+  `0xDF720`/`0xF4630`. Another nonzero result becomes the source for
+  `0xE2610(result, destination, +0x9B8)` and `0xDF720(result, next)`. A zero
+  result fails through `0xE2610(0, destination)`.
+- `0x196840` probes the packed Current tile (`+0x72C`), while `0x196280` starts
+  at Next when path flags or substep show a step in progress.
+- Completed-moat tiles have PCL 0. `0xD86F0` returns a zero direction byte for a
+  source in the blocking mask (`0xD8890..0xD88DB`) and adds no edge to such a
+  neighbour (`0xD8A3A..0xD8A46`). `0xE49D0` seeds only tiles outside the mask
+  (`0xE4B0B`) and floods along direction bits. Exception: tiles that also
+  carry one of the bits tested earlier in `0xD86F0` (`0x800000`, `0x200000`,
+  `0x800`, `0x400000`, `0x100`, `0x2`).
+
+### Route end, rejected steps and gates in `0x1855A0` [confirmed]
+
+- Route end (cursor >= length, `+0xA4C == 0`): `+0x92A = 0`, dword `+0x74E =
+  0x80000` (`0x185CB8`). With `+0x8EC != 0` it returns, and the portal is handled
+  on the next idle call. With `+0x8EC == 0` the request `+0x744/+0x746` is
+  overwritten with the current tile (`0x185CE8/0x185CFA`).
+- Rejected step (`0x185DF9`): after the `+0xA4C` countdown,
+  `0xE2610(player, current PCL, PCL of +0x720/+0x722, 0)` at `0x185EBC`, then
+  `0x196280(+0x720, +0x722, 0)` at `0x185F9B` with the unit from `0x9302C4`. The
+  new request is the current sub-goal. The final target and the portal
+  continuation are lost. A failure sets `+0xA4C = 40`.
+- `0xDCE60` and `0xDCD60` read no portal record. A route crosses a gate aperture
+  whenever its direction bits exist (`0xD8CE0` removes them when the gate
+  closes). Gate reads in `0x1855A0` are limited to the closed-gatehouse stop
+  (`0x1858E4..0x18592E`: `+0xA5A != 0`, type `0x2D`/`0x2E` under the
+  current tile, `+0x2FE == 2` → `0x185D55`) and the entry marker
+  `+0xAA7 = 2` (`0x185A59..0x185AB6`). Registration and the capacity of 50
+  concern only waypoints chosen through `0xDF720` with `+0xC0 == 1`.
+- `0xDCE60` after a failed direction-bit test: nonzero argument 7 (unit
+  `+0x9C8`, loaded at `0x18593E`) takes only the moat branch `0xDCFF9`. Zero
+  takes the Assassin branch for type `0x49` only. A route carries one moat word.
+- Determinism: these paths read no local player, cursor or camera global, except
+  `0x19AB10`'s fall branch. It reads view rotation `0x60AD40C` at `0x19B0D0`
+  for the presentation facing `+0x6AC`. `0xDCE60` also reads `0x2F7A690`, a
+  count of type-9 records that `0x9C6B0` writes; its caller was not audited.
+
+## Ladder foot marker in the direction-byte builder (2026-12-12)
+
+Installed native SHA-256 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`
+(rechecked 2026-12-12). Evidence: semantic-database pseudocode export of `0xD86F0`
+(`query.ps1 function 0xD86F0`), cross-checked with runtime component reads.
+
+- A placed ladder creates no tile edge. `0x1950B0` only ORs `0x800000` into the foot tile
+  flags. When the source tile carries `0x800000`, `0xD86F0` skips its whole source
+  classification (the `0x10000000`, `0x402`, `0x2`, `0x200000`, `0x800`, `0x400000`,
+  `0x100` and `0x4A5014B1` branches), so all mode locals stay 0. A plain wall neighbour
+  (`0x100`, not high) then takes the ordinary height window `[h-16, h+16]`; for a ground
+  foot next to a wall crest (observed heights 23 and 98) no direction bit is written. In
+  the reverse direction a wall source (`0x100`) tests a `0x800000` neighbour with the same
+  window (`0x800000` is outside `0x4A5014B1`), so the crest gets no bit toward the foot
+  either. Consequently `0xE49D0` keeps foot and crest in different PCLs and the type-1
+  record carries A != B. [confirmed, pseudocode export; consistent with runtime: with an
+  installed ladder the Back-to-Back test wall kept ground component 2 and wall component
+  46, and the 2026-12-12 group-patrol run kept island, outer ground and crest separate]
+- Contrast: a deployed siege tower marks its footprint `0x10000000`; `0xD86F0` then raises
+  the height window by `0xC07C0`'s type bonus and links the footprint to low wall tiles,
+  so the tower merges PCLs and needs no portal (section 2026-12-11).
+- The marker's only route effect in `0xD86F0` is that the foot tile itself still emits
+  height-compatible ordinary edges even if it also carries a blocking bit. Climbing
+  between foot and crest exists only through the type-1 portal (`0xE2610` phase 2,
+  `0xDF720`, `0xF4630`, `0x1988F0`, `0x19AB10`).

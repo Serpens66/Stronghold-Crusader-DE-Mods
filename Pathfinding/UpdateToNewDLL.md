@@ -1576,6 +1576,28 @@ unit and its exact approach carry the friendly-moat plan into the existing
 path builder. Maintain the live byte checks and both native continuations
 when porting these adapters.
 
+Deferred move of excluded members (GRP-01). `11E960` clears the unit-row
+DWORD `+0x748` (typed `+0xEC/+0xEE`) in the first member loop for every
+admitted member, before the second loop decides. Two inline adapters save the
+old value in a process-lifetime array indexed by unit ID (bound
+`MaximumUnitCount`) and then replay the clear unchanged: building
+`0x11FCC9` (`89B41F48070000 0FBF841FE6060000`, 15 bytes, returns to
+`0x11FCD8`; R8 = unit ID, RDI = row, RBX = unit manager) and wall `0x1203FF`
+(`89B41948070000 4C8D1DF3FBEDFF`, 14 bytes, RIP-relative image-base LEA,
+returns to `0x12040D`; RBP = unit ID, RCX = row). No branch of `11E960`
+targets either span interior. EAX and the flags are dead at both sites
+(the next displaced instruction loads EAX; the type dispatch recomputes the
+flags). The member-skip branches of the choice adapters at `0x1201F4`
+(callback -1; R12 = unit ID) and `0x120AAE` (callback -1, or a pair of
+another wall tile with a nonzero tile; R13 = unit ID) write the saved value
+back, using RAX and RBP, which `0x120344` and `0x120BC6` reload. The
+second loops repeat the four gates of the first loop (`+0x6E4`, `+0x8F8`,
+`+0xA6B`, `+0x8F6`) on unchanged fields, so a restored slot was always
+saved in the same call. Re-audit both loops, the gates, the registers and
+the reloads at both next-member continuations on a new DLL. There is no
+pattern fallback: the frame registers cannot be proven from a signature, so
+a byte mismatch at either span turns its whole dispatch off with an error.
+
 The Shift queue reconciles exact wall recipients using final Pre and real
 Post. Native `120832` publishes command 23 on its ranged branch. The melee
 branches at `120A14` and `120AE5` clear the command. These branches publish
@@ -1649,6 +1671,26 @@ The manual approach override handles a validated hostile target from the
 native damageability table used at `0x8E0CD`. The original forced opcode
 and native special-target cases remain in effect.
 
+The Attack Here building cursor (G14, `HudBuildingAttackCursor.cs`) is an
+inline hook at `0x8E0B1` in `0x8C5F0`, reference hash `FBCB9319`, span
+`498BC9E817FC0F0085C0751A480FBF843E2E010000` (21 bytes, returns to
+`0x8E0C6`). It is reached only after the native distance test at `0x8E0AD`
+passed, from the mode-5 branch (`0x8DC86`) and from the ordinary object
+branch (`0x8E36B` to `0x8DD56`); the callback acts only in mode 5. RSI holds
+building × `0x32C` and RBP representative × `0x490` on both entries. A
+rejection continues at `0x8E130`, the native target of `jg` at `0x8E0AF`.
+No direct jump or switch-table entry of `0x8C5F0` targets the span interior.
+BugfixesAndQoL patches `0x8E05E..0x8E064` and `0x8E0D7..0x8E0DF`; keep the
+span clear of both. The member roles mirror the command-36 tables of
+`0x11E960`: first loop `0x121FD0`/`0x121FB0` (type − 5), building switch
+`0x12202C`/`0x122024` (type − `0x2D`; gates `0x2D..0x30` and towers
+`0x4A..0x4E` give ranged members the direct order at `0x11FD8A`), melee loop
+`0x122060`/`0x122050` (`0x12009E` admits ranged types for command 36 only).
+Re-audit these tables, the register contract and both entries on a new
+DLL. There is no pattern fallback: the frame registers and the reject
+continuation cannot be proven from a signature alone, so the feature stays
+off with an error on another hash.
+
 The existing `0x195E30` stager detour skips the mode-5 ground branch's
 preliminary Move when improved manual unit commands are active. On this
 image, `0x8F7BA` is its only callsite in mode 5. The ground release separately
@@ -1676,3 +1718,75 @@ is the portal source. The native registration in `F4630` chooses the portal.
 Only the selected record ID and serial, matching path buffer and matching
 entrance may consume the retained first leg. Re-audit that sequence and the
 continuation from the ladder to the building before porting it to a new DLL.
+
+### Patrol split of excluded members (GRP-01/GRP-04, 2026-12-12)
+
+Owner: `src/UnitCommands/Runtime/PatrolMemberSplit.cs`, `PatrolOrderTransfer.cs`, called from
+`BeginManualGroupAdmission` before `Publish`. Reference SHA-256:
+`FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`. No new hook, no code
+patch and no new native call target: tribes are created and filled only through the Extender
+wrappers `Create` (119C00), `UnassignUnit` (123EA0) and `AssignUnit` (11D370).
+
+Trigger: the player frame of the 196100 wrapper (Chore-17 consumer 10AE0, or the fast
+scheduler's own dispatch, which already calls 119C00 there) with `newOrder != 0` and patrol
+1 (loop) or -1 (first Shift waypoint). Never from 11A980 legs (`11B520(point, 0, 0, 0)`).
+119C00 must not run inside 117520 or 1261F0: both loop over the global tribe cursor
+`1809302B0`, which 119C00 and 11D1B0 reset. Chore execution (1F7E0) precedes the
+simulation step CDE60. 119C00 searches upwards from slot 1 for `+0x40 == 0`. It is not
+reservation-safe against a pending local selection slot from 11D1B0 (+0x2A, top-down lanes).
+Vanilla's own callers share this limitation.
+
+Raw tribe record = tribe manager (7CC6720) + id * 0x688. The Extender's `GameTribe*` must
+equal record + 0x2A; the split checks this for both tribes and stays inactive otherwise.
+
+Copied order fields, mirroring 11DB40 with one source tribe:
+- `+0x63A` (2), `+0x63C` (2), `+0x640` (4), `+0x644` (4), `+0x630` (4): attack follow-up;
+- `+0x5DC` (2): waypoint index; `+0x5DE` (2): waypoint count; `+0x582` (2): patrol mode;
+- `+0x634` (2): stance; `+0x42` (2): role; `+0x50` (2);
+- `+0x5B4..+0x5DB`: ten waypoints as x/y words.
+
+Not copied, as in 191250: the 51-update counter `+0x56` and the fast flag `+0x56C`.
+
+Statistics are written after the assignment, mirroring 11D510:
+- `+0x5E` = `+0x5C`.
+- With members:
+  - `+0x48/+0x4A/+0x4C` = leader unit `+0x90C`; `+0x4E` = leader unit `+0x914`.
+  - `+0x576/+0x578` = minimum of unit `+0x9A4`, starting at 100. `+0x57A` = maximum, starting at 0.
+  - `+0x586` = sum of unit `+0x92C` divided by the count.
+  - `+0x57C` (dword), `+0x580`, `+0x584`, `+0x588` = 0.
+
+Unit fields, as public offsets (raw - 0x65C):
+- `r_CurrentSpeed` 0x348, `r_CurrentHealthPercentage` 0x2D0, `r_MovementDirection` 0x2B0, `N000000AA` 0x2B8;
+- `r_UnitSelected` 0xAE (in the MP checksum) and `GameUnitManager.r_SelectedChimpsCount` at +0x24.
+
+The deselection mirrors the individual branch of 19A5D0 (SURRENDER_SELECTION.md).
+
+Member order: removal by descending unit id (a removed leader is re-elected by 11A2B0 at most
+once), then assignment by ascending unit id like 11D510 (first assignment = leader). 123EA0
+nulls unit `+0x92E` (dword with the tribe id) of a member of that tribe. 11D370 sets the
+leader only when it is 0. Neither touches the unit's route.
+
+Update check: re-audit 11DB40, 11D510, 11B150, 191250, 119C00, 11D370, 123EA0, 11A2B0,
+11A980/1178D0/188340 and 19A5D0. Check the tribe record size and the +0x2A Extender base.
+There is no pattern fallback: these are structure offsets without a second independent anchor,
+so the split stays hash-bound like the enclosing runtime.
+
+### Slotless ladders (integrated 12.12.2026, `src/UnitCommands/Ladders`)
+
+Owner: `SlotlessLadderCandidate`, `NativeLadderHooks`, `NativeLadderBridge`; reference hash `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`, hash-bound without pattern fallback (bridge stubs replicate stack frames and live registers of the audited bodies; no second evidence exists for a changed image). Failure: Error `SLOTLESS_LADDERS_INACTIVE` with a timestamp, only this feature stays Vanilla (native ladder portals), the multiplayer admission `slotless-ladder-v2` then reports not ready.
+
+| RVA | Use |
+|---|---|
+| `0x1950B0` (6 bytes) | Placement detour (AuditedEntryDetour, Indirect); private placement via bridge into `0x1950FD` |
+| `0x19AB10` (10 bytes) | Climb tick detour; bridge continues at `0x19AB4A` |
+| `0x185691` (14 bytes) | Arrival inline hook; continuations `0x1856AE` (stock) / `0x1856B8` (private climb) |
+| `0x188355` (19 bytes) | Building-attack completion inline hook; continuations `0x188368`, `0x188384`, `0x18838A` |
+| `0xCF400` (7 bytes) | AI siege keep-access detour |
+| `0x3B450` (6 bytes) | AI siege assault detour |
+| `0x19895C`, `0x3C7B1`, `0x3C805`, `0x3C839`, `0x18569F` | Observed continuation spans (hash-pinned, NativeSiteRegistry Observe) |
+| `0x8E872`, `0x8E8EF`, `0x8F1C4` | Move cursor dispatcher query returns (PCL broker `slotless-ladder-move-cursor`) |
+| `0x8D71D`, `0x8D54E`, `0x8EC064`, `0x8EEF90` | Unit-attack cursor query return, picker arguments, picked count/IDs |
+
+Route graph (WEG-05, 12.12.2026): no new RVA. The landing replan relies on the audited call `0x196280(+0x744, +0x746, 0)` at `0x19B156` inside the hooked climb tick `0x19AB10` (after `0x187110` committed the exit tile as Current; [PORTAL_TABLE.md](../_inspect/CrusaderDE-Native-Baseline/sem/FBCB9319/knowledge/PORTAL_TABLE.md#state-when-the-post-climb-replan-starts-confirmed)); the Extender reports it as `UnitMoveHere`. A changed image must re-audit that the climb tick still replans to `+0x744` from the landing tile, otherwise ladder chains end at the landing tile.
+
+The machine contract, offline checks and in-game evidence are in [Testmods/SlotlessLadder/UpdateToNewDLL.md](../Testmods/SlotlessLadder/UpdateToNewDLL.md) and [AUDIT.md](../Testmods/SlotlessLadder/AUDIT.md). The hooks are published once in Pathfinding's LibraryLoaded handler (StartupPatchWindow), never during a match.

@@ -11,6 +11,7 @@
     <Compile Include="..\..\src\CommandQueue\ExtendedShiftCommandQueueModel.cs" Link="ExtendedShiftCommandQueueModel.cs" />
     <Compile Include="..\..\..\Shared\Runtime\Gameplay\GroundMovePreviewEligibility.cs" Link="GroundMovePreviewEligibility.cs" />
     <Compile Include="..\..\..\Pathfinding\src\UnitCommands\Movement\QueueNativeContract.cs" Link="QueueNativeContract.cs" />
+    <Compile Include="..\..\..\Pathfinding\src\UnitCommands\Runtime\PatrolOrderTransfer.cs" Link="PatrolOrderTransfer.cs" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="..\..\..\Pathfinding\src\UnitCommands\Cursor\GroundMovePreviewEligibility.cs" />

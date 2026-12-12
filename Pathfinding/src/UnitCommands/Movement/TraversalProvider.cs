@@ -5,6 +5,17 @@ using SHCDESE.Interop;
 using static Pathfinding.UnitCommands.UnitCommandPathRuntime;
 namespace Pathfinding.UnitCommands
 {
+    // First stage of a member's route in the route graph. Without Ladder the stage is the whole
+    // route. With Ladder the member walks to (EntryX, EntryY), climbs ladder LadderId to
+    // (ExitX, ExitY), and the landing replan decides the rest. StagePlan carries the published moat
+    // route of a wet stage (target = stage end); a dry stage has none and uses the normal movement path.
+    internal struct ManualRouteStage
+    {
+        internal bool Ladder;
+        internal int LadderId, EntryX, EntryY, ExitX, ExitY;
+        internal PlanScope StagePlan;
+    }
+
     internal abstract unsafe class UnitCommandTraversalProvider
     {
         // Friendly-moat movement (Pathfinding). Pathfinding owns the native hooks and calls these
@@ -41,13 +52,26 @@ namespace Pathfinding.UnitCommands
         internal abstract int SelectOwnerSafeGroupMoatModeTraversal(
             IntPtr tribeManager, int tribeId, int vanillaResult, MoveCommandScope command);
         internal virtual bool TryProbeShortManualMoatRoute(int playerId, GameUnit* unit, int targetX, int targetY) => false;
-        internal virtual bool TryProbeManualMoatLadderCursorRoute(int playerId, GameUnit* unit, int targetX, int targetY,
-            ref int remaining) => false;
 
         internal virtual bool TryPrepareShortManualMoatRoute(PlanScope plan, GameUnit* unit) => false;
 
-        internal virtual ManualRegionAdmission ClassifyManualMoatRoute(PlanScope plan, GameUnit* unit, ref int remaining, ref bool refreshed) =>
+        // cursor: local UI (cursor witness, formation preview) uses the separate cursor pool and never
+        // reads the simulation's rule journal, so it cannot warm or change simulation state (MP).
+        // fullField (cursor only): expand the cursor-pool field completely like the click instead of the
+        // per-frame slice; the one-shot formation preview must count exactly the members the click orders.
+        internal virtual ManualRegionAdmission ClassifyManualMoatRoute(PlanScope plan, GameUnit* unit, ref int remaining, ref bool refreshed,
+            bool cursor = false, bool fullField = false) =>
             ManualRegionAdmission.Unknown;
+        // The route graph (Anforderungen WEG-05): moat edges only when moat is set, ladder edges for a
+        // nonzero portal class (UnitCommandPathRuntime.ResolveLadderPortalClass). stage names the first
+        // stage only; the default provider decides nothing.
+        internal virtual ManualRegionAdmission ClassifyManualRoute(PlanScope plan, GameUnit* unit, bool moat, int portals,
+            ref int remaining, ref bool refreshed, bool cursor, bool fullField, out ManualRouteStage stage)
+        { stage = default; return ManualRegionAdmission.Unknown; }
+        // G18: the admitted moat route to the clicked tile plus a dry suffix to the member's slot, audited live.
+        internal virtual bool TryExtendManualMoatRoute(PlanScope admitted, GameUnit* unit, int x, int y, byte[] suffix,
+            out PlanScope plan)
+        { plan = null; return false; }
         internal abstract bool TryFindRequiredFriendlyRouteTraversal(
             PlanScope plan,
             bool exactTarget,

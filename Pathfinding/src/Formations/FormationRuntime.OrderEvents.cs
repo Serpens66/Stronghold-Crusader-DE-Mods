@@ -60,13 +60,10 @@ namespace Pathfinding.UnitCommands
                         lock (stateSync) if (ReferenceEquals(pendingCommand, pending)) pendingCommand = null;
                         return;
                     }
-                    // The native per-member batch has already validated this anchor.
-                    // Ordinary formation offsets may be on the wrong side of a wall or moat.
-                    if (commandRuntime.UsesExactManualDestinations(args))
-                    {
-                        lock (stateSync) if (ReferenceEquals(pendingCommand, pending)) pendingCommand = null;
-                        return;
-                    }
+                    // G18/FOR-01: exact commands (structure target, moat/ladder routes, climbers) keep the
+                    // formation the preview showed. Slots come from the target's own PCL (and surface class
+                    // for a structure target, CreateTargetSurfaceFilter); BindFormationDestinations re-proves
+                    // route-bound members for their slot. The former drop to one clicked tile is gone.
                     FormationUnit[] selected = units;
                     units = UnitCommandPathAPI.Runtime?.AdmitFormationMembers(units, packet.TribeId, packet.TargetX, packet.TargetY) ?? units;
                     if (units.Length == 0)
@@ -100,6 +97,8 @@ namespace Pathfinding.UnitCommands
                         lock (stateSync) if (ReferenceEquals(pendingCommand, pending)) pendingCommand = null;
                         return;
                     }
+                    // A member that cannot use its slot keeps the clicked tile (deterministic on every peer).
+                    commandRuntime.BindFormationDestinations(args, units, destinations);
                     ulong actualPlanHash = ComputePlanHash(
                         units, destinations,
                         FormationModel.NormalizePlacementMode(packet.PlacementMode), rows);
@@ -264,8 +263,9 @@ namespace Pathfinding.UnitCommands
                 bool accepted = attempt.ReturnValue > 0 &&
                     TryGetMatchingUnit(
                         request.UnitId, request.GlobalId, out GameUnit* verifiedUnit) &&
-                    verifiedUnit->r_TargetTilePositionX == command.TargetX &&
-                    verifiedUnit->r_TargetTilePositionY == command.TargetY;
+                    // Final requested tile (X2/Y2), not the current leg: see OnUnitMoveHere.
+                    verifiedUnit->r_TargetTilePositionX2 == command.TargetX &&
+                    verifiedUnit->r_TargetTilePositionY2 == command.TargetY;
                 if (accepted)
                     succeeded++;
                 else

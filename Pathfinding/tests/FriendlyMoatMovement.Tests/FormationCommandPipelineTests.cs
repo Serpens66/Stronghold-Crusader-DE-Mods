@@ -31,7 +31,8 @@ internal static class FormationCommandPipelineTests
             .Replace("__MEMBERS__", members);
         string[] files = { "Formations/FormationModel.cs", "Formations/FormationOrderPacket.cs",
             "Formations/FormationPresentation.cs", "Formations/FormationReleaseStateModel.cs", "Formations/FormationMoveSupport.cs",
-            "UnitCommands/Runtime/ManualRegionAdmissionBatch.cs" };
+            "UnitCommands/Runtime/ManualRegionAdmissionBatch.cs", "UnitCommands/Ladders/SlotlessLadderApproach.cs",
+            "UnitCommands/Rules/GroupCommandRules.cs" };
         var trees = files.Select(p => CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,
             "Pathfinding/src", p)))).Append(CSharpSyntaxTree.ParseText(fixture))
             .Append(CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root, "APIShared/src/Core/Collections/IndexBounds.cs"))));
@@ -44,6 +45,6 @@ internal static class FormationCommandPipelineTests
         if (!result.Success) throw new Exception(string.Join("\n", result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)));
         try { Assembly.Load(output.ToArray()).GetType("Pathfinding.UnitCommands.PipelineFixture")!.GetMethod("Run")!.Invoke(null, null); }
         catch (TargetInvocationException e) { throw e.InnerException ?? e; }
-        Console.WriteLine("PASS: production gesture/packet/formatter/validation/dispatch/admission/slot/event pipeline; six shapes through 1300, Line 4001/10000, zero/one/all admitted, current identities and bounded shared search.");
+        Console.WriteLine("PASS: production gesture/packet/formatter/validation/dispatch/admission/slot/event pipeline; six shapes through 1300, Line 4001/10000, zero/one/all admitted, current identities, distinct slots and markers on a narrow ladder crest and bounded shared search.");
     }
 }

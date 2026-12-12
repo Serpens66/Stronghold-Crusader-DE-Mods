@@ -22,6 +22,13 @@ namespace Pathfinding.UnitCommands
             internal readonly bool Climb;
             internal readonly PlanScope MoatPlan;
             internal readonly bool MovingSupplement, PreferNative;
+            internal readonly SlotlessLadderApproach SlotlessRoute;
+
+            internal ManualUnitAttackRoute(uint globalId, int tile, SlotlessLadderApproach approach)
+                : this(globalId, tile, false)
+            {
+                SlotlessRoute = approach;
+            }
 
             internal ManualUnitAttackRoute(uint globalId, int tile, bool climb, PlanScope moatPlan = null,
                 bool movingSupplement = false, bool preferNative = false)
@@ -36,7 +43,7 @@ namespace Pathfinding.UnitCommands
             var players = GamePlayerManagerAPI.Instance;
             if (!manualUnitAttackReady || !ManualCommandsEnabled || args.AICommand != TribeAICommand.AttackUnit ||
                 !GameTribeManagerAPI.Instance.TryGetTribeById(args.TribeId, out GameTribe* tribe) || tribe == null ||
-                tribe->r_UnitsInGroup < 2 || !players.IsPlayerIdValid(tribe->r_PlayerIdOwner) || players.IsAIPlayer(tribe->r_PlayerIdOwner) ||
+                !players.IsPlayerIdValid(tribe->r_PlayerIdOwner) || players.IsAIPlayer(tribe->r_PlayerIdOwner) ||
                 !APIShared.UnitAccess.TryGetById(args.TargetValue1, out GameUnit* target, out _) || target == null ||
                 !APIShared.UnitAccess.IsReallyAlive(target) || target->r_GlobalId != unchecked((uint)args.TargetValue2) ||
                 target->r_UnitChimp == eChimps.CHIMP_TYPE_DEER || target->r_UnitChimp == eChimps.CHIMP_TYPE_GOAT ||
@@ -46,7 +53,13 @@ namespace Pathfinding.UnitCommands
                 players.IsPlayerAlliedTo(tribe->r_PlayerIdOwner, target->r_ControllableForPlayerId)) return;
 
             bool moving = target->r_PathPlanStateBitFlags == 2;
-            int targetTile = unchecked((int)target->r_CurrentPositionTileId);
+            // G17/GRP-01: a single unit is the group of one and takes the member rule for a
+            // stationary target (11E960 case 4 runs the same member loop with itself as leader).
+            // The named exceptions below (moving target, a6 == 1) keep a single unit native as before,
+            // except for a slotless ladder contact on a wall (checked below once the target is known).
+            if ((moving || args.a6 == 1) && tribe->r_UnitsInGroup < 2 && SlotlessLadderCandidate.Runtime == null) return;
+            int observedTargetTile = unchecked((int)target->r_CurrentPositionTileId);
+            int targetTile = observedTargetTile;
             int leaderId = 0, leaderRegion = 0;
             if (moving || args.a6 == 1)
             {
@@ -58,7 +71,26 @@ namespace Pathfinding.UnitCommands
             bool wallTarget = (tileFlags[targetTile] & (uint)TilePropertyFlag.IsWall) != 0;
             if (!(wallTarget ? IsFortificationRoofDestination(targetTile) : IsWalkableBuildingApproachEndpoint(targetTile)) ||
                 !TryCaptureOrderedActiveGroupUnits(nativeTribeManager, args.TribeId, out int[] units)) return;
+            if (!moving && args.a6 != 1)
+            {
+                // The slotless ladder is the last per-member stage of the rule on a wall target.
+                PrepareUnitAttackByRule(command, tribe, units, targetTile, wallTarget,
+                    wallTarget && !args.SkipOriginalFunction ? SlotlessLadderCandidate.Runtime : null);
+                return;
+            }
+            // Below: named exceptions MovingUnitTarget (moving target) and NonPlayerCommand
+            // (a6 == 1, Vanilla's internal reissue of a running attack).
 
+            // Contacts are centered on the native prediction. The commit still
+            // binds the target's actual tile at the start of this synchronous order.
+            var slotless = wallTarget && !args.SkipOriginalFunction &&
+                (!moving || (IsValidTileId(observedTargetTile) &&
+                 (tileFlags[observedTargetTile] & (uint)TilePropertyFlag.IsWall) != 0 &&
+                 pathRegionGrid[observedTargetTile] == pathRegionGrid[targetTile] &&
+                 IsFortificationRoofDestination(observedTargetTile)))
+                ? SlotlessLadderCandidate.Runtime : null;
+            bool singleton = tribe->r_UnitsInGroup == 1;
+            if (singleton && slotless == null) return;
             int targetRegion = pathRegionGrid[targetTile];
             bool mixed = false, crossingAssassin = false, arrivedAssassin = false, arrivedAssassinLeads = false;
             bool differentComponent = false;
@@ -117,6 +149,7 @@ namespace Pathfinding.UnitCommands
                 *(int*)((byte*)tileManager + MoatRecordCountOffset) != 0;
             bool wallExclusionProved = !moving || !wallTarget || HasOnlyMovingAttackContactRegion(targetTile, targetRegion);
             bool foundClimb = false;
+            var ladderLoad = new RouteLadderLoad();
             BeginNativeProbeBatch();
             try
             {
@@ -144,10 +177,21 @@ namespace Pathfinding.UnitCommands
                     ManualUnitAttackRoute route = TryReadManualAttackStart(unit, out int start)
                         ? ResolveManualUnitAttackPosition(id, unit, start, targetRegion, candidates.Slice(0, candidateCount), ordinaryRegions, moatPossible, wallTarget)
                         : new ManualUnitAttackRoute(unit->r_GlobalId, 0, false);
+                    if (slotless != null && route.Tile == 0)
+                    {
+                        // Route graph (WEG-05) over slotless ladders to one of the contacts.
+                        var alternative = ResolveGraphUnitAttack(id, unit, candidates.Slice(0, candidateCount), ladderLoad);
+                        if (alternative.SlotlessRoute != null)
+                        {
+                            route = alternative;
+                            command.SlotlessObservedTargetTile = observedTargetTile;
+                        }
+                    }
                     if (route.Tile != 0 || wallExclusionProved) routes.Add(id, route);
                 }
             }
             finally { EndNativeProbeBatch(); }
+            if (singleton && command.SlotlessObservedTargetTile == 0) return;
             command.ManualUnitAttackRoutes = routes;
         }
 
@@ -526,12 +570,16 @@ namespace Pathfinding.UnitCommands
         }
 
         private ManualUnitAttackRoute ResolveManualUnitAttackPosition(int unitId, GameUnit* unit, int start, int targetRegion,
-            ReadOnlySpan<int> candidates, Dictionary<(int Player, int Source, int Mode), bool> ordinaryRegions, bool moatPossible, bool wallTarget)
+            ReadOnlySpan<int> candidates, Dictionary<(int Player, int Source, int Mode), bool> ordinaryRegions, bool moatPossible, bool wallTarget,
+            bool regionLevel = false, int rotation = 0, RouteLadderLoad ladders = null)
         {
             bool assassin = CanUseAssassinClimb(unit);
             bool dryPossible = true;
             bool wetPossible = moatPossible && CanDigMoat(unit);
+            // Route graph (WEG-05) for the member rule: moat and slotless ladders in any order.
+            bool graphPossible = regionLevel && (wetPossible || CanClimbSlotlessLadders(unit));
             int source = pathRegionGrid[start], player = unit->r_ControllableForPlayerId;
+            bool regionProved = source > 0 && source == targetRegion;
             if (!assassin && source > 0 && source != targetRegion && !IsCompletedMoatTile(start) &&
                 originalRegionPairReachability != null && CanUseVanillaRegionRejection())
             {
@@ -539,11 +587,28 @@ namespace Pathfinding.UnitCommands
                 var key = (player, source, mode);
                 if (!ordinaryRegions.TryGetValue(key, out dryPossible))
                     ordinaryRegions[key] = dryPossible = QueryGroupRegionPreservingState(player, source, targetRegion, mode) != 0;
+                regionProved = dryPossible;
             }
-            if (!dryPossible && !wetPossible) return new ManualUnitAttackRoute(unit->r_GlobalId, 0, false);
+            if (!dryPossible && !wetPossible && !graphPossible) return new ManualUnitAttackRoute(unit->r_GlobalId, 0, false);
 
             RouteSurfaceClass surface = ResolveMovementSurface(unit);
             var tiles = GameTileManagerAPI.Instance;
+            // Region level is DBC60's own standard for a single unit: a proved region pair
+            // admits the contact without a tile route. Crossing climbers and starts on a structure
+            // or in a moat keep the exact probe, like the Move rule (GroupCommandRules.PlanMove).
+            if (regionLevel && regionProved && (!assassin || source == targetRegion) && !APIShared.Pathfinding.RouteTileRules.HasRules &&
+                (tileFlags[start] & (CursorSpecialStructureTileFlagMask | CompletedMoatTileFlag)) == 0)
+            {
+                for (int i = 0; i < candidates.Length; i++)
+                {
+                    // Rotate the first contact so members spread before they share one.
+                    int approach = candidates[(i + rotation) % candidates.Length];
+                    var position = tiles.GetTileVectorFromId(approach);
+                    if (IsMovementSurfaceAllowed(surface, approach) && !IsForbiddenMoveDestination(player, position.X, position.Y))
+                        return new ManualUnitAttackRoute(unit->r_GlobalId, approach, false);
+                }
+                if (!wetPossible && !graphPossible) return new ManualUnitAttackRoute(unit->r_GlobalId, 0, false);
+            }
             Span<int> legal = stackalloc int[candidates.Length];
             int legalCount = 0;
             foreach (int approach in candidates)
@@ -555,10 +620,10 @@ namespace Pathfinding.UnitCommands
                     return new ManualUnitAttackRoute(unit->r_GlobalId, approach, false);
                 if (dryPossible && ProbeNativeManualPath(unitId, position.X, position.Y, out bool ladder, fromMovementStart: true))
                     return new ManualUnitAttackRoute(unit->r_GlobalId, approach, assassin && !ladder && (!wallTarget || source != targetRegion));
-                if (wetPossible) legal[legalCount++] = approach;
+                if (wetPossible || graphPossible) legal[legalCount++] = approach;
             }
             var origin = tiles.GetTileVectorFromId(start);
-            foreach (int approach in legal.Slice(0, legalCount))
+            foreach (int approach in wetPossible ? legal.Slice(0, legalCount) : Span<int>.Empty)
             {
                 var position = tiles.GetTileVectorFromId(approach);
                 var plan = CreateExactAttackApproachPlan(unitId, unit, origin.X, origin.Y, position.X, position.Y);
@@ -566,7 +631,49 @@ namespace Pathfinding.UnitCommands
                 plan.FriendlyRouteQualified = true;
                 return new ManualUnitAttackRoute(unit->r_GlobalId, approach, false, plan);
             }
+            // G17 and every further obstacle order (WEG-05): the member's route over the route graph to
+            // the contact. A moat-only route was decided by the exact planner above; here the graph adds
+            // the routes over slotless ladders (first stage dry or wet, the landing replan continues).
+            // The budget belongs to this member alone; ladders carries the ladder load of the members
+            // 11E960 dispatches before this one (G15).
+            if (graphPossible && legalCount > 0)
+            {
+                int graphBudget = GroupCommandRules.MemberMoatRouteBudget;
+                bool refreshed = false;
+                foreach (int approach in legal.Slice(0, legalCount))
+                {
+                    if (graphBudget <= 0) break;
+                    graphBudget--;
+                    var position = tiles.GetTileVectorFromId(approach);
+                    if (ClassifyMemberRoute(unit, unitId, player, position.X, position.Y, cursor: false, fullField: false,
+                            ref graphBudget, ref refreshed, ladders, out _, out SlotlessLadderApproach ladder) ==
+                            ManualRegionAdmission.Reachable && ladder != null)
+                        return new ManualUnitAttackRoute(unit->r_GlobalId, approach, ladder);
+                }
+            }
             return new ManualUnitAttackRoute(unit->r_GlobalId, 0, false);
+        }
+
+        // A contact over slotless ladders (route graph, any obstacle order) for a member without another contact.
+        private ManualUnitAttackRoute ResolveGraphUnitAttack(int unitId, GameUnit* unit, ReadOnlySpan<int> contacts, RouteLadderLoad load)
+        {
+            var tiles = GameTileManagerAPI.Instance;
+            int player = unit->r_ControllableForPlayerId;
+            RouteSurfaceClass surface = ResolveMovementSurface(unit);
+            int budget = GroupCommandRules.MemberMoatRouteBudget;
+            bool refreshed = false;
+            foreach (int contact in contacts)
+            {
+                if (budget <= 0) break;
+                budget--;
+                var position = tiles.GetTileVectorFromId(contact);
+                if (!IsMovementSurfaceAllowed(surface, contact) || IsForbiddenMoveDestination(player, position.X, position.Y)) continue;
+                if (ClassifyMemberRoute(unit, unitId, player, position.X, position.Y, cursor: false, fullField: false,
+                        ref budget, ref refreshed, load, out _, out SlotlessLadderApproach ladder) == ManualRegionAdmission.Reachable &&
+                    ladder != null)
+                    return new ManualUnitAttackRoute(unit->r_GlobalId, contact, ladder);
+            }
+            return default;
         }
 
         private bool HasDirectWallAttackRoute(int start, int targetX, int targetY, int region, int player, RouteSurfaceClass surface)

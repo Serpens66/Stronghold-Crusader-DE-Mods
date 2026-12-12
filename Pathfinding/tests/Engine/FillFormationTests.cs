@@ -252,11 +252,12 @@ namespace EngineHarness
             public long NativeBuilderTicks, AuditTicks, WeightedPhaseTicks, WeightedAuditTicks;
             public int NativeBuilderCalls, AuditCalls;
             internal PlanScope ManualBuildingAttackPlan;
+            internal System.Collections.Generic.Dictionary<int, ManualUnitAttackRoute> ManualUnitAttackRoutes;
             public System.Collections.Generic.Dictionary<int,System.Collections.Generic.HashSet<int>> PublishedBuildingApproaches = new System.Collections.Generic.Dictionary<int,System.Collections.Generic.HashSet<int>>();
         }
         private sealed class AttackApproachDiagnosticScope
         { public AttackCommandScope OwnerCommand; public int TribeId; }
-        private static bool IsBuildingAttackCommand(TribeAICommand command) => command == TribeAICommand.AttackBuilding;
+        private static bool IsBuildingAttackCommand(TribeAICommand command) => command == TribeAICommand.AttackBuilding || command == TribeAICommand.ForceAttackBuilding;
         private static bool IsWallStairOrRampStructure(eStructs type) => (int)type==99;
         private bool MatchesAttackTargetContext(GameUnit* unit,TribeAICommand command,int id,int global) => false;
 

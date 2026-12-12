@@ -139,6 +139,25 @@ function Get-FreshPageAllowance([string]$Path, [string[]]$Lines) {
             $text -notmatch 'VirtualAlloc\(IntPtr\.Zero, \(UIntPtr\)4096, 0x3000, 0x04\)') { return $null }
         return @($constructor)
     }
+    if ($Path -eq (Join-Path $workspace 'Pathfinding\src\UnitCommands\Ladders\NativeLadderHooks.cs')) {
+        # Slotless ladder bridges (audited Win64 entries, Testmods/SlotlessLadder/UpdateToNewDLL.md): each is a
+        # fresh RW page, copied once, made RX and flushed in Prepare before any hook can reach it. Pages are
+        # freed only by ReleaseUnpublished, which TryInstall calls only before publication started.
+        $bridge = Get-SourceBlock $Lines 'private T CreateBridge<T>(byte[] bytes) where T : Delegate'
+        $install = Get-SourceBlock $Lines 'internal static bool TryInstall('
+        if (-not $bridge -or -not $install) { return $null }
+        $bridgeText = [string]::Join("`n", $Lines[$bridge.Start..$bridge.End])
+        $installText = [string]::Join("`n", $Lines[$install.Start..$install.End])
+        if ($bridgeText -notmatch 'IntPtr memory = VirtualAlloc\(IntPtr\.Zero, size, 0x3000, 0x04\)' -or
+            $bridgeText -notmatch 'VirtualProtect\(memory, size, 0x20, out _\)' -or
+            $bridgeText -notmatch 'FlushInstructionCache\(GetCurrentProcess\(\), memory, size\)' -or
+            [regex]::Matches($text, '\bVirtualProtect\s*\(').Count -ne 2 -or
+            [regex]::Matches($text, '\bFlushInstructionCache\s*\(').Count -ne 2 -or
+            [regex]::Matches($text, '\bVirtualFree\s*\(').Count -ne 2 -or
+            [regex]::Matches($text, '\bReleaseUnpublished\s*\(').Count -ne 2 -or
+            $installText -notmatch 'if \(!publishing\)\s*\{\s*candidate\.ReleaseUnpublished\(\);') { return $null }
+        return @($bridge)
+    }
     if ($Path -eq (Join-Path $workspace 'Testmods\AICoarsePathComponentFixTest\src\WoodSiteGuardExperiment.cs')) {
         # Opt-in experiment: an 8-byte branch site that no RedBird hook type can replace. The
         # live site is written once; only an unpublished candidate is restored.

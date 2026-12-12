@@ -27,6 +27,30 @@ namespace CommandFixture
         private int ResolveMovementSurface(GameUnit* unit) => 0;
         private byte ReadMovementSurfaceTile(int tile) => 0x80;
 
+        // Seam double of PatrolMemberSplit.TrySplitExcludedPatrolMembers (the production split needs the native
+        // tribe table; its record layout is tested in ExtendedShiftCommandQueue.Tests). A successful split
+        // removes the same leavers from the batch as production does.
+        private bool patrolSplitSucceeds = true;
+        private readonly List<int[]> patrolSplitCalls = new();
+        private bool TrySplitExcludedPatrolMembers(ManualRegionAdmissionBatch batch, out string failure)
+        {
+            var leavers = new List<KeyValuePair<int, uint>>();
+            batch.CollectPatrolLeavers(leavers);
+            patrolSplitCalls.Add(leavers.Select(pair => pair.Key).ToArray());
+            failure = patrolSplitSucceeds ? null : "fixture";
+            if (!patrolSplitSucceeds) return false;
+            if (leavers.Count != 0) batch.RemoveMembers(new HashSet<int>(leavers.Select(pair => pair.Key)));
+            return true;
+        }
+
+        // Same command-level query as TryQualifyCapturedGroupCursorRoute builds for a DirectTile template.
+        private bool QualifyMoveWitness(AttackCursorPairScope c, int[] ids, string token, out AttackCursorPairScope w, out CursorGroupRouteSummary s)
+        {
+            w = null; s = default;
+            return TryCreateMoveRuleQuery(-1, c.PlayerId, c.TargetX, c.TargetY, null, out MoveRuleQuery q, out _) &&
+                TryQualifyMoveWitness(c, ids, token, ref q, out w, out s);
+        }
+
         private void RecoveryTests()
         {
             int firstAssertion = assertions;
@@ -200,9 +224,10 @@ namespace CommandFixture
                     return 1;
                 };
                 manualPlayerMove = new ManualPlayerMoveFrame { Valid = true, Tribe = 1 };
+                fixtureTick++; // Each command below is a new tick: no cached member probe answers.
                 var roofOrder = new TribeIssueOrderMoveHereEventArgs();
                 var roofParent = BeginManualGroupAdmission(roofOrder);
-                Check(manualAdmission.RequiresMemberDispatch && UsesExactManualDestinations(roofOrder) && probes == 2 &&
+                Check(manualAdmission.RequiresMemberDispatch && manualAdmission.ExactDestinations && probes == 2 &&
                     manualAdmission.AssassinClimbers.Contains(1) && manualAdmission.IsExcluded(2, units[2].r_GlobalId),
                     "a mixed Keep roof move applies the per-member exact result before native writes");
                 Check(units[1].r_CurrentTilePositionX == 101 && units[1].r_CurrentPositionTileId == 80101,
@@ -210,15 +235,19 @@ namespace CommandFixture
                 EndManualGroupAdmission(roofParent);
                 keepMoveSurfaces.Clear();
                 manualPlayerMove = new ManualPlayerMoveFrame { Valid = true, Tribe = 1 };
+                fixtureTick++;
                 roofParent = BeginManualGroupAdmission(new());
-                Check(!manualAdmission.Supported && probes == 2, "unrelated elevated structures keep their original dispatch policy");
+                Check(manualAdmission.Supported && probes == 4 && manualAdmission.AssassinClimbers.Contains(1) &&
+                    manualAdmission.IsExcluded(2, units[2].r_GlobalId),
+                    "GRP-01: every structure target uses the same exact member rule instead of a group fallback");
                 EndManualGroupAdmission(roofParent);
 
                 fortificationRoofSurfaces.Add(16020);
                 manualPlayerMove = new ManualPlayerMoveFrame { Valid = true, Tribe = 1 };
                 var towerOrder = new TribeIssueOrderMoveHereEventArgs();
+                fixtureTick++;
                 roofParent = BeginManualGroupAdmission(towerOrder);
-                Check(manualAdmission.RequiresMemberDispatch && UsesExactManualDestinations(towerOrder) && probes == 4 &&
+                Check(manualAdmission.RequiresMemberDispatch && manualAdmission.ExactDestinations && probes == 6 &&
                     manualAdmission.AssassinClimbers.Contains(1) && manualAdmission.IsExcluded(2, units[2].r_GlobalId),
                     "an elevated fortification roof uses the same exact admission as the cursor's roof witness");
                 EndManualGroupAdmission(roofParent);
@@ -228,8 +257,10 @@ namespace CommandFixture
                 tileFlags[80106] = 0x10000000;
                 fortificationRoofSurfaces.Add(80106);
                 manualPlayerMove = new ManualPlayerMoveFrame { Valid = true, Tribe = 1 };
+                fixtureTick++;
                 roofParent = BeginManualGroupAdmission(new());
-                Check(manualAdmission.RequiresMemberDispatch && probes == 6 &&
+                // Only the member starting on the roof needs the exact probe; the ground member uses its region answer.
+                Check(manualAdmission.RequiresMemberDispatch && probes == 7 &&
                     manualAdmission.IsExcluded(2, units[2].r_GlobalId),
                     "an actor whose real movement start is on a fortification roof can leave it on an exact route");
                 EndManualGroupAdmission(roofParent);
@@ -239,29 +270,31 @@ namespace CommandFixture
                 manualPlayerMove = default;
                 originalCentralMovementPlan = (m,id,x,y) => { probes++; throw new Exception("Forbidden full path probe"); };
 
-                Setup(8,4);cursorGroundContractReady=true;var cursor=new AttackCursorPairScope();
-                Check(TryQualifySameRegionSelection(cursor,Enumerable.Range(1,8).ToArray(),"full-selection",out var witness,out var summary)&&witness.UnitId==5&&summary.AllowFallback&&probes==0,"Cursor finds reachable member after excluded leader without path probes");
+                // GRP-01: the Move cursor witness is the click admission's member rule, stopped at the first member.
+                Setup(8,4);cursorGroundContractReady=true;var cursor=new AttackCursorPairScope();fixtureTick++;
+                Check(QualifyMoveWitness(cursor,Enumerable.Range(1,8).ToArray(),"full-selection",out var witness,out var summary)&&witness.UnitId==5&&summary.AllowFallback&&probes==0,"Cursor finds reachable member after excluded leader without path probes");
+                Check(queries==1,"the cursor witness asks E2610 once per (source, mode), not once per start-tile class");
                 units[5].N000000DB=0;
-                Check(TryQualifySameRegionSelection(cursor,Enumerable.Range(1,8).ToArray(),"s",out witness,out summary)&&witness.UnitId==6,"Cursor witness excludes stationary member");
+                Check(QualifyMoveWitness(cursor,Enumerable.Range(1,8).ToArray(),"s",out witness,out summary)&&witness.UnitId==6,"Cursor witness excludes a member the native group move never admits");
                 units[6].Digger=true;TraversalEnabled=true;
-                Check(TryQualifySameRegionSelection(cursor,new[]{6},"s",out _,out _)&&probes==0,"Digger capability alone does not block a proven ordinary same-PCL Move with Pathfinding enabled");
+                Check(QualifyMoveWitness(cursor,new[]{6},"s",out _,out summary)&&summary.AllowFallback&&probes==0,"Digger capability alone does not block a proven ordinary same-PCL Move");
                 completedMoatTiles.Add((int)units[6].r_CurrentPositionTileId);
-                Check(!TryQualifySameRegionSelection(cursor,new[]{6},"s",out _,out _),"Actual moat starter still retains its traversal-specific checks");
+                originalCentralMovementPlan=(m,id,x,y)=>{probes++;return id==6?1:0;};
+                Check(QualifyMoveWitness(cursor,new[]{6},"s",out _,out summary)&&summary.AllowFallback&&probes==1,"A moat starter is decided by its own exact native path, not by a group fallback");
+                originalCentralMovementPlan=(m,id,x,y)=>{probes++;throw new Exception("Forbidden full path probe");};
                 completedMoatTiles.Clear();units[6].Digger=false;TraversalEnabled=false;
                 foreach(int mode in new[]{0,1,5,20})foreach(int permission in new[]{0,1})foreach(bool interaction in new[]{false,true}){
                     Check(TryBindFriendlyGroundCursor(1,2,16020,0x8F325,permission,mode,interaction,out int own,out uint global)==(mode==1&&permission!=0&&!interaction),"Own hover preserves native veto and command kind");
                 }
                 units[2].r_ControllableForPlayerId=2;
                 Check(!TryBindFriendlyGroundCursor(1,2,16020,0x8F325,1,1,false,out _,out _),"Foreign hover cannot use friendly fallback");
-                foreach(int type in new[]{40,41,61,73}) {
+                foreach(int type in new[]{40,41,61}) {
                     units[6].r_UnitChimp=type;
-                    Check(!TryQualifySameRegionSelection(cursor,new[]{6},"s",out _,out _),"Native stationary siege and Assassin types cannot provide ordinary cursor witness");
+                    Check(QualifyMoveWitness(cursor,new[]{6},"s",out _,out summary)&&!summary.AllowFallback,"Native stationary siege types cannot witness a Move");
                 }
-                units[6].r_UnitChimp=0;cursor.OrdinaryGroundMove=false;
-                Check(!TryQualifySameRegionSelection(cursor,new[]{6},"s",out _,out _),"AttackHere/other native contexts retain original checks even on ground");
-                cursor.OrdinaryGroundMove=true;
-                cursor.FallbackKind=CursorPairFallbackKind.UnitApproach;
-                Check(!TryQualifySameRegionSelection(cursor,new[]{6},"s",out _,out _),"Attack retains its precise path checks");
+                units[6].r_UnitChimp=73;
+                Check(QualifyMoveWitness(cursor,new[]{6},"s",out _,out summary)&&summary.AllowFallback&&probes==1,"An Assassin without climb permission walks by the ordinary member rule");
+                units[6].r_UnitChimp=0;
                 cursorGroundContractReady=false;
 
                 Setup(2,1);unitMoveFrame=new UnitMoveFrame{Stale=true};
@@ -304,7 +337,7 @@ namespace CommandFixture
                 Check(!manualAdmission.Supported && queries==0,"units requiring native position normalization remain native-owned");
                 EndManualGroupAdmission(outer);
 
-                foreach(int variant in new[]{0,1,2,3,4,5,6})
+                foreach(int variant in new[]{0,1,2,3,4,6})
                 {
                     Setup(2,1);
                     switch(variant){
@@ -319,9 +352,53 @@ namespace CommandFixture
                     }
                     outer=BeginManualGroupAdmission(new());
                     Check(manualAdmission==null || !manualAdmission.Supported,"special routes retain existing providers");
-                    Check(queries==(variant==5 ? 1 : 0) && probes==0,"unknown moat proof preserves the original and special routes are not probed");
+                    Check(queries==0 && probes==0,"nested or non-player special routes are not probed");
                     EndManualGroupAdmission(outer); manualPlayerMove=default; tileFlags[units[1].r_CurrentPositionTileId]=0;
                 }
+                // GRP-01/G5: an undecided moat search falls back to this member's exact path and then
+                // excludes only this member. The shore member is still ordered.
+                Setup(2,1);
+                TraversalEnabled=true; units[1].Digger=true; Traversal.MoatVerdict=ManualRegionAdmission.Unknown;
+                originalCentralMovementPlan=(m,id,x,y)=>{probes++;return 0;};
+                manualPlayerMove=new ManualPlayerMoveFrame{Valid=true,Tribe=1}; fixtureTick++;
+                outer=BeginManualGroupAdmission(new());
+                Check(manualAdmission.Supported && manualAdmission.IsExcluded(1,units[1].r_GlobalId) &&
+                    !manualAdmission.IsExcluded(2,units[2].r_GlobalId) && queries==1 && probes==1,
+                    "an undecided member is excluded alone instead of switching the group to Vanilla");
+                EndManualGroupAdmission(outer); manualPlayerMove=default;
+                // GRP-01 (review 12.12.2026): a moat member far from the target, whose UI field the per-frame
+                // cursor slice cannot finish, is counted by the one-shot formation preview exactly like the
+                // click orders it. The preview is never recomputed for the same anchor, so a sliced preview
+                // excluded this member for the whole drag. The cursor witness itself stays sliced.
+                Setup(2,1);
+                TraversalEnabled=true; units[1].Digger=true;
+                Traversal.MoatVerdict=ManualRegionAdmission.Reachable; Traversal.CursorSlicePending=true;
+                originalCentralMovementPlan=(m,id,x,y)=>{probes++;return 0;};
+                manualPlayerMove=new ManualPlayerMoveFrame{Valid=true,Tribe=1}; fixtureTick++;
+                outer=BeginManualGroupAdmission(new());
+                bool farClickAdmits=manualAdmission.Supported && !manualAdmission.IsExcluded(1,units[1].r_GlobalId) &&
+                    !manualAdmission.IsExcluded(2,units[2].r_GlobalId);
+                var farSelection=new[]{new FormationUnit{UnitId=1,GlobalId=units[1].r_GlobalId},
+                    new FormationUnit{UnitId=2,GlobalId=units[2].r_GlobalId}};
+                var farPreview=CapturePreviewFormationAdmission(farSelection,1,20,20,out _);
+                Check(farClickAdmits && farPreview.Length==2 && farPreview.Any(u=>u.UnitId==1) &&
+                    Traversal.FullFieldClassifications==1 && probes==0,
+                    "the formation preview counts a far moat member with the click's full field");
+                EndManualGroupAdmission(outer); manualPlayerMove=default;
+                cursorGroundContractReady=true; fixtureTick++;
+                Check(QualifyMoveWitness(new AttackCursorPairScope(),new[]{1},"far",out _,out summary) && !summary.AllowFallback &&
+                    Traversal.FullFieldClassifications==1 && probes==1,
+                    "the per-frame cursor witness keeps its bounded slice and falls back to the member's exact probe");
+                cursorGroundContractReady=false;
+                // The preview mirrors ladder loads in the click's tribe ordinal order (119F90), not in the
+                // unit-id order of the formation selection; members the tribe no longer lists come last.
+                Setup(4,0); tribe->r_UnitsInGroup=3; getGroupUnitId=(m,t,i)=>3-i;
+                Check(PreviewDispatchOrder(Enumerable.Range(1,4).Select(id=>new FormationUnit{UnitId=id,
+                    GlobalId=units[id].r_GlobalId}).ToArray(),1).SequenceEqual(new[]{2,1,0,3}),
+                    "the formation preview decides members in the click's tribe ordinal order");
+                getGroupUnitId=(m,t,i)=>i+1;
+                originalCentralMovementPlan=(m,id,x,y)=>{probes++;throw new Exception("Forbidden full path probe");};
+                Traversal.MoatVerdict=default;
                 Setup(3,2);
                 TraversalEnabled=true; units[2].Digger=true;
                 Traversal.MoatVerdict=ManualRegionAdmission.Reachable;
@@ -378,14 +455,21 @@ namespace CommandFixture
                     Traversal.MoatVerdict = ManualRegionAdmission.Reachable;
                     manualPlayerMove = new ManualPlayerMoveFrame { Valid = true, Tribe = 1 };
                     outer = BeginManualGroupAdmission(new() { IsPatrolPath = patrol });
-                    Check(manualAdmission.RequiresMemberDispatch == (patrol == -1),
-                        "a first one-pass native waypoint qualifies but a looping patrol retains its native path");
+                    // GRP-04 (user decision 12.12.2026): the looping patrol no longer keeps a native exception.
+                    Check(manualAdmission.RequiresMemberDispatch,
+                        "a first one-pass native waypoint and a looping player patrol both receive the member's moat route");
                     EndManualGroupAdmission(outer);
                 }
 
+                // G18 (user decision 11.12.2026): route-bound members are spread too. Each member's admitted
+                // route is extended by the dry suffix of the command's one slot search and audited live
+                // (TryExtendManualMoatRoute); no new field and no native probe. A failed audit leaves the clicked tile.
+                for (int y=1; y<80; y++) for (int x=1; x<80; x++) tiles.PathEdgeMaskGrid[y*800+x]=255; // cleared by the shortage test
                 foreach (int count in new[] { 1, 4 })
+                foreach (bool slotsOnTargetPcl in new[] { true, false })
                 {
                     Setup(count, count);
+                    Traversal.SlotAudit=slotsOnTargetPcl;
                     TraversalEnabled=true;
                     for (int id=1; id<=count; id++) units[id].Digger=true;
                     Traversal.MoatVerdict=ManualRegionAdmission.Reachable;
@@ -394,18 +478,52 @@ namespace CommandFixture
                     outer=BeginManualGroupAdmission(command);
                     Check(manualAdmission.RequiresMemberDispatch && manualAdmission.Reachable==count &&
                         manualAdmission.Excluded==0 && RequiresManualMemberDispatch(1,20,20) &&
-                        UsesExactManualDestinations(command),
+                        manualAdmission.HasQualifiedMoatRoutes,
                         "even a lone digger or homogeneous group needs exact handoff of admitted moat routes");
                     PrepareDefaultGroupDestinations(command);
-                    Check(!manualAdmission.DefaultSlotsPrepared && !command.SkipOriginalFunction && queries==1 && probes==0,
-                        "an all-wet group uses its verified target without building or vetoing ordinary slots");
+                    var assigned=manualAdmission.Members.Take(count).Select(m=>(m.DestinationX,m.DestinationY)).ToArray();
+                    Check(manualAdmission.DefaultSlotsPrepared && !command.SkipOriginalFunction && queries==1 && probes==0 &&
+                        assigned.Distinct().Count()==(slotsOnTargetPcl ? count : 1) && assigned[0]==(20,20) &&
+                        Traversal.SlotExtensions==count-1 && Traversal.SuffixMismatches==0,
+                        "G18: an all-wet group spreads over slots reached by its admitted routes; unaudited slots keep the clicked tile");
                     manualAdmission.CommonEntered=true;
                     Marshal.WriteIntPtr(manualAdmissionSlot,manualAdmission.NativeState);
-                    Check(FindManualMoatPlan(count,20,20)!=null && FindManualMoatPlan(count,21,20)==null,
-                        "the homogeneous route is consumed only for the matching native unit target");
+                    for (int id=1; id<=count; id++)
+                    {
+                        var move=new UnitMoveHereEventArgs{UnitId=id,TileX=20,TileY=20};
+                        ApplyDefaultGroupDestination(move);
+                        Check((move.TileX,move.TileY)==assigned[id-1] && units[id].r_AttackMoveToTargetTileX==move.TileX &&
+                            units[id].r_AttackMoveToTargetTileY==move.TileY && FindManualMoatPlan(id,move.TileX,move.TileY)!=null,
+                            "the moat member's order fields and admitted route both name its own destination");
+                    }
+                    Check(FindManualMoatPlan(1,20,20)!=null && FindManualMoatPlan(1,21,20)==null,
+                        "a route is consumed only for the matching native unit target");
                     Marshal.WriteIntPtr(manualAdmissionSlot,IntPtr.Zero);
                     EndManualGroupAdmission(outer);
                 }
+                // FOR-01/G18: an exact formation keeps its slots; route-bound members are re-proven for theirs.
+                // (90,20) lies outside the anchor's component: no suffix, so its member keeps the clicked tile.
+                Setup(3, 3);
+                for (int y=1; y<80; y++) for (int x=1; x<80; x++) pathRegionGrid[y*800+x]=42;
+                TraversalEnabled=true;
+                for (int id=1; id<=3; id++) units[id].Digger=true;
+                Traversal.MoatVerdict=ManualRegionAdmission.Reachable;
+                manualPlayerMove=new ManualPlayerMoveFrame{Valid=true,Tribe=1};
+                var formationOrder=new TribeIssueOrderMoveHereEventArgs();
+                outer=BeginManualGroupAdmission(formationOrder);
+                var formationUnits=Enumerable.Range(1,3).Select(id=>new FormationUnit{UnitId=id,GlobalId=units[id].r_GlobalId}).ToArray();
+                var formationSlots=new[]{new FormationRuntime.NativeDestination(16020,20,20,FormationRole.Neutral),
+                    new FormationRuntime.NativeDestination(16022,22,20,FormationRole.Neutral),
+                    new FormationRuntime.NativeDestination(16090,90,20,FormationRole.Neutral)};
+                BindFormationDestinations(formationOrder,formationUnits,formationSlots);
+                manualAdmission.CommonEntered=true;
+                Marshal.WriteIntPtr(manualAdmissionSlot,manualAdmission.NativeState);
+                Check(formationSlots[0].X==20 && formationSlots[1].X==22 && formationSlots[2].X==20 && formationSlots[2].TileId==16020 &&
+                    FindManualMoatPlan(2,22,20)!=null && FindManualMoatPlan(3,20,20)!=null && FindManualMoatPlan(3,90,20)==null &&
+                    !manualAdmission.DefaultSlotsPrepared && probes==0,
+                    "an exact formation keeps proven slots and returns an unprovable member to the clicked tile");
+                Marshal.WriteIntPtr(manualAdmissionSlot,IntPtr.Zero);
+                EndManualGroupAdmission(outer);
 
                 foreach (bool assassinOnDestinationShore in new[] { false, true })
                 {
@@ -466,6 +584,70 @@ namespace CommandFixture
                 RejectPreparedMove(rejected);Check(!manualPlayerMove.Rejected,"Nested preparation failure cannot roll back parent flag");
                 manualPlayerMove.GroupArguments=rejected;RejectPreparedMove(rejected);
                 Check(manualPlayerMove.Rejected,"Own preparation failure restores earlier wrapper write");manualPlayerMove=default;
+
+                // GRP-01 patrol (option A): the player's looping patrol and the first Shift waypoint use the member
+                // rule; the excluded route members leave the tribe before Publish, native-skip members stay.
+                foreach(short patrol in new[]{(short)SHCDESE.Interop.Enums.TribePatrolMode.PatrolInfinite,(short)SHCDESE.Interop.Enums.TribePatrolMode.PatrolOnce}){
+                    Setup(8,4);units[2].N000000DB=0;patrolSplitCalls.Clear();patrolSplitSucceeds=true;
+                    manualPlayerMove=new ManualPlayerMoveFrame{Valid=true,Tribe=1};
+                    var patrolOrder=new TribeIssueOrderMoveHereEventArgs{IsPatrolPath=patrol,IsNewOrder=true};
+                    outer=BeginManualGroupAdmission(patrolOrder);var split=manualAdmission;
+                    Check(patrolSplitCalls.Count==1&&patrolSplitCalls[0].SequenceEqual(new[]{1,3,4}),
+                        "a player patrol splits off exactly the route-excluded members, in unit-id order");
+                    Check(split.Supported&&split.Count==5&&split.Reachable==4&&split.Excluded==1&&split.HasNativeSkipMember&&
+                        !split.HasExcludedMovableMember&&!patrolOrder.SkipOriginalFunction,
+                        "after the split the batch equals the remaining tribe: admitted members plus the native-skip member");
+                    Check(split.IsExcluded(2,units[2].r_GlobalId)&&!split.IsExcluded(1,units[1].r_GlobalId)&&
+                        !split.KeepsPreviousOrder(1,units[1].r_GlobalId),
+                        "only remaining members are published; split members no longer belong to this command");
+                    EndManualGroupAdmission(outer);manualPlayerMove=default;
+
+                    Setup(8,4);patrolSplitCalls.Clear();patrolSplitSucceeds=false;
+                    manualPlayerMove=new ManualPlayerMoveFrame{Valid=true,Tribe=1};
+                    patrolOrder=new TribeIssueOrderMoveHereEventArgs{IsPatrolPath=patrol,IsNewOrder=true};
+                    outer=BeginManualGroupAdmission(patrolOrder);
+                    Check(patrolSplitCalls.Count==1&&!manualAdmission.Supported&&!manualAdmission.IsExcluded(1,units[1].r_GlobalId)&&
+                        !patrolOrder.SkipOriginalFunction&&!manualPlayerMove.Rejected,
+                        "PatrolSplitUnavailable leaves the whole patrol to Vanilla without exclusions or rejection");
+                    EndManualGroupAdmission(outer);manualPlayerMove=default;patrolSplitSucceeds=true;
+                }
+                Setup(4,4);patrolSplitCalls.Clear();manualPlayerMove=new ManualPlayerMoveFrame{Valid=true,Tribe=1};
+                var unreachablePatrol=new TribeIssueOrderMoveHereEventArgs{IsPatrolPath=(short)SHCDESE.Interop.Enums.TribePatrolMode.PatrolInfinite,IsNewOrder=true};
+                outer=BeginManualGroupAdmission(unreachablePatrol);
+                Check(patrolSplitCalls.Count==0&&unreachablePatrol.SkipOriginalFunction&&manualPlayerMove.Rejected,
+                    "a patrol no member can take is rejected like a Move; nobody leaves the tribe");
+                EndManualGroupAdmission(outer);manualPlayerMove=default;
+                // GRP-04: a native patrol leg of 11A980 (newOrder 0, patrol 0, target = current waypoint of a patrolling
+                // tribe) uses the member rule without a player frame, so a member's moat route returns across the moat.
+                // A frameless order to another tile, or with improved manual commands off, keeps the former handling.
+                foreach (var (leg, waypointY, manual) in new[] { (true, 20, true), (false, 21, true), (false, 20, false) })
+                {
+                    Setup(1, 1); patrolSplitCalls.Clear();
+                    TraversalEnabled = true; ManualCommandsEnabled = manual;
+                    units[1].Digger = true;
+                    Traversal.MoatVerdict = ManualRegionAdmission.Reachable;
+                    tribe->r_PatrolMode = SHCDESE.Interop.Enums.TribePatrolMode.PatrolInfinite;
+                    tribe->r_CurrentPatrolPoints = 2; tribe->r_PatrolCurrentTargetIndex = 0;
+                    tribe->r_PatrolPoint1TileX = 20; tribe->r_PatrolPoint1TileY = (ushort)waypointY;
+                    var patrolLeg = new TribeIssueOrderMoveHereEventArgs { IsPatrolPath = 0, IsNewOrder = false };
+                    outer = BeginManualGroupAdmission(patrolLeg);
+                    Check(patrolSplitCalls.Count == 0 && manualAdmission.RequiresMemberDispatch == leg && !manualPlayerMove.Rejected,
+                        leg ? "a native patrol leg receives the member's moat route like the player's Move"
+                            : "a frameless order that is no current patrol leg keeps the former region filter");
+                    EndManualGroupAdmission(outer);
+                    tribe->r_PatrolMode = SHCDESE.Interop.Enums.TribePatrolMode.None;
+                    tribe->r_CurrentPatrolPoints = tribe->r_PatrolCurrentTargetIndex = 0;
+                    tribe->r_PatrolPoint1TileX = tribe->r_PatrolPoint1TileY = 0;
+                }
+                // Frameless orders that are no current patrol leg (here: tribe not patrolling) and frameless patrols keep the former region filter.
+                foreach(var leg in new[]{new TribeIssueOrderMoveHereEventArgs{IsPatrolPath=0,IsNewOrder=false},
+                    new TribeIssueOrderMoveHereEventArgs{IsPatrolPath=(short)SHCDESE.Interop.Enums.TribePatrolMode.PatrolInfinite,IsNewOrder=true}}){
+                    Setup(8,4);patrolSplitCalls.Clear();
+                    outer=BeginManualGroupAdmission(leg);
+                    Check(patrolSplitCalls.Count==0&&manualAdmission.Supported&&manualAdmission.Excluded==4,
+                        "orders without a player frame never split and keep the region filter (E4)");
+                    EndManualGroupAdmission(outer);
+                }
                 Console.WriteLine($"PASS: {assertions-firstAssertion} production pre-dispatch admission checks; 100/200/550/1000, no full probes.");
             }
             finally

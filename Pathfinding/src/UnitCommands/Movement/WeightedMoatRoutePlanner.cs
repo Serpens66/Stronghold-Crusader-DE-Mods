@@ -627,6 +627,9 @@ namespace Pathfinding.UnitCommands
                         // Pricing an existing native buffer is not permission to publish it.
                         // Only calibrated ground/friendly moat (or the bound work contact)
                         // can supply a comparison bound. All replacements use the strict mode.
+                        // Checked after G16 (11.12.2026): the height test here is no edge rule. A native
+                        // buffer that fails it (e.g. a ground->siege-tower step) only stays unpriced, so
+                        // Vanilla's own path is kept; the uncalibrated cost must not bound a replacement.
                         structuralEdge = IsStructuralTile(currentTile) || IsStructuralTile(nextTile);
                         moatEdge = IsCompletedMoat(currentTile) || IsCompletedMoat(nextTile);
                         bool forbidden = (IsCompletedMoat(currentTile) &&
@@ -789,11 +792,12 @@ namespace Pathfinding.UnitCommands
             structuralEdge = IsStructuralTile(currentTile) || IsStructuralTile(nextTile);
             if (!currentMoat && !nextMoat)
             {
-                // DAFD0 lets the native direction mask decide ordinary ground, stair,
-                // ramp, wall-top and walkable-reservation edges. Structure presence alone
-                // is not a blocker; the height correction below is part of that same edge.
-                return ordinaryEdge ? (HasCompatibleNativeHeight(currentTile, nextTile) || RejectTraversal("height"))
-                    : RejectTraversal("ground-direction-mask");
+                // Dry edges follow Vanilla's ground search DA590 and the physical step DCE60:
+                // the native direction mask alone decides ordinary ground, stair, ramp,
+                // wall-top, siege-tower and walkable-reservation edges. DAFD0's height
+                // correction belongs to its moat mode only; on dry edges it rejected the
+                // ground->siege-tower step Vanilla allows (G16, user decision 11.12.2026).
+                return ordinaryEdge || RejectTraversal("ground-direction-mask");
             }
 
             edgeKind = enemyMoat

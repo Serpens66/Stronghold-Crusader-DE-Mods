@@ -103,11 +103,10 @@ namespace UiAcceptance
             hasFirstLeg = false;
             if (!UnitAccess.TryGetById(id, out GameUnit* unit, out _) || unit == null || unit->r_GlobalId != global)
                 return false;
-            var records = GamePathingManagerAPI.Instance.GetPathConnectionRecords();
-            int slot = unit->r_SelectedConnectionRecordId;
-            hasFirstLeg = slot > 0 && slot < records.Length &&
-                records[slot].r_RecordGlobalId == unit->r_SelectedConnectionRecordGlobalId &&
-                records[slot].r_SubjectGlobalId == regressionLadderGlobalId &&
+            // The first leg is the confirmed approach to the fixture ladder (slotless: Pathfinding's private approach,
+            // native portal id 0; vanilla ladder: the native registration), with a live native route.
+            hasFirstLeg = SlotlessLadderState.TryGetApproach(id, global, out var approach) &&
+                approach.LadderId == regressionLadderId && approach.LadderGlobal == regressionLadderGlobalId &&
                 unit->r_CurrentPathPlanIndex < unit->r_PathPlanLength;
             uint footprint = unit->r_AI_ContextTargetBuildingTileId;
             return footprint > 0 && footprint <= int.MaxValue &&

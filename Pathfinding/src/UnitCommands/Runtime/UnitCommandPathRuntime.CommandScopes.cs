@@ -263,6 +263,11 @@ namespace Pathfinding.UnitCommands
             public short PrePortalRegion, FailedDestinationRegion, FailedPortalRegion;
             public bool RecoveryApplied;
             public PlacementUnit Placement;
+            internal SlotlessLadderApproach LadderApproach;
+            internal Func<bool> LadderScopeCurrent;
+            // Route graph (WEG-05): the published first stage of this move (moat route to a ladder entry,
+            // or the landing replan's moat route); GetUnitMovePlan adopts it like an admitted moat plan.
+            internal PlanScope StagePlan;
         }
 
         internal sealed class PlanScope
@@ -285,8 +290,6 @@ namespace Pathfinding.UnitCommands
             public bool PublishedUsesMoat { get; set; }
             public WeightedMoatEncodedRoute QualifiedTerminalRoute { get; set; }
             public QualifiedMovementRoute QualifiedRoute { get; set; }
-            internal WetLadderRoute WetLadder { get; set; }
-            internal bool WetLadderApplied { get; set; }
             public WeightedMoatRouteSummary QualifiedTerminalSummary { get; set; }
             public int PlayerId { get; set; } = -1;
             public uint UnitGlobalId { get; set; }
