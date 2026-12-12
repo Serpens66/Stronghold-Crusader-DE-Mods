@@ -26,6 +26,7 @@
 - Sichere, eindeutige Wiederholungen nach Infrastruktur- oder Sandboxfehlern sind erlaubt, wenn der Eskalationsweg feststeht und keine fachliche Entscheidung nötig ist.
 - Pfade außerhalb des Workspace (z. B. die UNC-Freigabe des Client-Logs) können erhöhten Zugriff erfordern.
 - **Codex-spezifisch:** Scheitert ein PowerShell-Aufruf schon beim Prozessstart mit `CreateProcessAsUserW failed: 5 (Zugriff verweigert)` mit Verweis auf die WindowsApps-Weiterleitung zu `pwsh.exe`, liegt kein Fehler im Nutzbefehl vor. Den unveränderten Aufruf einmal über den erhöhten Sandbox-/Berechtigungsweg wiederholen; nicht durch Umformulieren, andere Quotings oder Shellverschachtelungen umgehen. Scheitert auch das, anhalten und den Nutzer fragen.
+- **Codex und APIShared-Builds (12.12.2026 geprüft):** `Test-WorkshopPackaging.ps1` legt als Sicherheitsfixture eine temporäre NTFS-Junction an. Meldet `New-Item -ItemType Junction` in der Sandbox „Zugriff verweigert“, denselben Test oder den beauftragten Build mit unverändertem Prüfumfang und Installationsmodus über den Freigabeweg außerhalb der Sandbox wiederholen. Den Testfall beibehalten. Tritt der Fehler dort erneut auf, die lokalen Zugriffsrechte und den Fixture-Pfad prüfen. Der Pakettest und der Vollbuild mit `/tests:full /noinstall` bestanden am 12.12.2026 außerhalb der Sandbox.
 
 ## Spieltests im Hintergrund ohne Störung des Nutzers
 

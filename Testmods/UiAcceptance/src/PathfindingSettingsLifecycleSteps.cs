@@ -42,6 +42,11 @@ namespace UiAcceptance
             internal (int X, int Y) Position, Target, Marker;
             internal int Order, PlanIndex, PlanLength;
 
+            internal bool Arrived => Position == Target && PlanLength > 0 && PlanIndex >= PlanLength;
+
+            // Everything an order decides (destination, marker, command, route length), without the walk phase.
+            internal string Outcome => $"target={Target} marker={Marker} order={Order} planLength={PlanLength}";
+
             public override string ToString() =>
                 $"+{Offset} pos={Position} target={Target} marker={Marker} order={Order} plan={PlanIndex}/{PlanLength}";
         }
@@ -50,10 +55,24 @@ namespace UiAcceptance
         {
             internal string Label, World;
             internal List<eChimps> Types = new List<eChimps>();
+            // One sample per simulation tick after the accepted order (offset 1..end), per member.
             internal List<SimSample>[] Samples;
+            // Mission ticks (sim tick counter of the frame provider) at spawn and at the accepted order.
+            internal int SpawnMissionTick = -1, OrderMissionTick = -1;
+
+            // Tiles in walking order (consecutive duplicates removed): the route, independent of the walk phase.
+            internal string Route(int member)
+            {
+                var tiles = new List<(int X, int Y)>();
+                foreach (var sample in Samples[member])
+                    if (tiles.Count == 0 || tiles[tiles.Count - 1] != sample.Position) tiles.Add(sample.Position);
+                return string.Join(" ", tiles);
+            }
         }
 
+        // Logged offsets of the per-tick trajectory; sampling ends once every member arrived and the minimum passed.
         private static readonly int[] SimSampleOffsets = { 20, 60, 150, 300 };
+        private const int SimMinimumTicks = 300, SimMaximumTicks = 2000;
         private static readonly Dictionary<string, SimRun> simRuns = new Dictionary<string, SimRun>(StringComparer.Ordinal);
         private static KeptClimb keptClimb;
         private static string climbSavePath;
@@ -134,14 +153,33 @@ namespace UiAcceptance
             yield return new Until("the slotless ladder info entry on the Pathfinding page", () =>
                 (box = FindPathfindingCheckBox(model.GetType().Name, title)) != null && box.IsVisible);
             var tip = Noesis.ToolTipService.GetToolTip(box) as Noesis.ToolTip;
+            Runner.Require(tip != null, "the ladder info entry has no explicit ToolTip");
             int duration = Noesis.ToolTipService.GetShowDuration(box);
             bool onDisabled = Noesis.ToolTipService.GetShowOnDisabled(box);
+            // Run 023: a closed ToolTip is outside the visual tree, so its Content binding is still empty. Open it on its
+            // owner like a hover does (same way as SpectatorTooltipPixels), read the shown text, then restore it.
+            Noesis.UIElement previousTarget = tip.PlacementTarget;
+            bool previousOpen = tip.IsOpen;
+            object shown;
+            try
+            {
+                tip.PlacementTarget = box;
+                tip.IsOpen = true;
+                yield return new Until("the ladder info tooltip opened", () => tip.IsOpen && tip.IsLoaded && tip.IsVisible);
+                yield return NextFrame.Instance;
+                shown = tip.Content;
+            }
+            finally
+            {
+                try { tip.IsOpen = false; tip.PlacementTarget = previousTarget; if (previousOpen) tip.IsOpen = true; }
+                catch (Exception error) { AcceptLog.Warn("PATHFINDING_SETTINGS_LADDER_INFO tooltip restore failed: " + error.Message); }
+            }
             AcceptLog.Info($"PATHFINDING_SETTINGS_LADDER_INFO visible={box.IsVisible} checked={box.IsChecked} enabled={box.IsEnabled} " +
-                $"tooltip='{tip?.Content}' duration={duration} showOnDisabled={onDisabled}");
+                $"tooltip='{shown}' duration={duration} showOnDisabled={onDisabled}");
             var problems = new List<string>();
             if (box.IsChecked != true) problems.Add($"not checked ({box.IsChecked})");
             if (box.IsEnabled) problems.Add("editable");
-            if (tip == null || !Equals(tip.Content, help)) problems.Add($"tooltip '{tip?.Content}' differs from '{help}'");
+            if (!Equals(shown, help)) problems.Add($"tooltip '{shown}' differs from '{help}'");
             if (duration != 60000) problems.Add($"tooltip duration {duration}");
             if (!onDisabled) problems.Add("tooltip hidden while disabled");
             Runner.Require(problems.Count == 0, "ladder info entry: " + string.Join("; ", problems));
@@ -296,7 +334,7 @@ namespace UiAcceptance
                     {
                         if (!climbs.ContainsKey(actor.Id) && ReadLadderClimb(actor.Id, actor.Global, out bool climbNative, out uint ladder))
                             climbs[actor.Id] = (climbNative, ladder);
-                        if (SlotlessLadderState.TryGetApproach(actor.Id, actor.Global, out _)) approaches.Add(actor.Id);
+                        if (SlotlessLadderState.TryGetApproach(actor.Id, actor.Global, out _, includeNative: false)) approaches.Add(actor.Id);
                     }
             };
             var cursor = (File: 0, Image: 0, Command: 0, Detail: 0);
@@ -368,7 +406,7 @@ namespace UiAcceptance
                 int tribe = RegressionTribe(maceman);
                 Action<int> observe = tick =>
                 {
-                    if (SlotlessLadderState.TryGetApproach(maceman, macemanGlobal, out _)) slotless = true;
+                    if (SlotlessLadderState.TryGetApproach(maceman, macemanGlobal, out _, includeNative: false)) slotless = true;
                     if (ReadLadderClimb(maceman, macemanGlobal, out bool native, out _)) { climbed = true; climbedNative |= native; slotless |= !native; }
                 };
                 GameTimeManagerAPI.Instance.OnTick += observe;
@@ -548,8 +586,16 @@ namespace UiAcceptance
 
         // args: <label> [compare-label]. SYS-01: the personal EnableVanillaPerformanceOptimizations switch must produce the
         // same simulation. A fixed mixed group next to the own Keep receives the same click; member states are sampled
-        // on the simulation thread at fixed tick offsets after the accepted tribe order. With a compare label the samples
-        // must equal that earlier match (same map, start positions and fixture; set by the scenario).
+        // on the simulation thread every tick after the accepted tribe order until all arrived. With a compare label the
+        // run must equal that earlier match (same map, start positions and fixture; set by the scenario).
+        // Run 026: the two matches are not tick-identical worlds. The click lands at a wall-clock-dependent mission tick
+        // (spawn, selection and hover take frames, ~4 ticks each at speed 250) and every match draws a new SE seed, so a
+        // unit's walk phase on the same route may differ by a tick (one Maceman showed plan 12/23 vs 11/23 on the same tile
+        // at +150, with identical targets, routes and arrival). The setting only replaces 11B520's admission member check
+        // at the order, so the hard comparison covers what an order decides: per member target, marker, command, route
+        // length, the walked tile sequence and the arrival state. The per-tick trajectory must also match whenever both
+        // matches spawned and ordered at the same mission ticks; otherwise its first divergence is logged as not comparable.
+        // The scenario's control match (setting on vs on) measures this phase noise without any setting difference.
         private static IEnumerable<Wait> SettingsSimSnapshot(Step step)
         {
             string label = step.Arg(0), compare = step.Arg(1, "");
@@ -569,14 +615,23 @@ namespace UiAcceptance
             var actors = SpawnGroupActors(composition, pool, false);
             var run = new SimRun { Label = label, Samples = actors.Select(_ => new List<SimSample>()).ToArray(), Types = actors.Select(actor => actor.Type).ToList() };
             run.World = $"owner={owner} starts=[{string.Join(" ", actors.Select(actor => actor.Start))}] target={target}";
-            int orderTick = -1, tribe = 0;
+            run.SpawnMissionTick = GameTimeManagerAPI.Instance.GetFrameProvider().CurrentGameTick;
+            int orderTick = -1, tribe = 0, sampled = 0;
+            // Sim thread only: one sample per member and tick; sets sampled=1 once all arrived after the minimum, or at the cap.
             Action<int> sample = _ =>
             {
                 int start = Volatile.Read(ref orderTick);
-                if (start < 0) return;
+                if (start < 0 || Volatile.Read(ref sampled) != 0) return;
                 int offset = Volatile.Read(ref UiAcceptancePlugin.Ticks) - start;
-                if (!SimSampleOffsets.Contains(offset)) return;
-                for (int i = 0; i < actors.Count; i++) run.Samples[i].Add(ReadSimSample(actors[i].Id, actors[i].Global, offset));
+                if (offset <= 0) return;
+                bool arrived = true;
+                for (int i = 0; i < actors.Count; i++)
+                {
+                    SimSample next = ReadSimSample(actors[i].Id, actors[i].Global, offset);
+                    run.Samples[i].Add(next);
+                    arrived &= next.Arrived;
+                }
+                if ((arrived && offset >= SimMinimumTicks) || offset >= SimMaximumTicks) Volatile.Write(ref sampled, 1);
             };
             var problems = new List<string>();
             try
@@ -587,7 +642,10 @@ namespace UiAcceptance
                 using (TribeR3EventHooks.OnTribeIssueOrderMoveHere.Observable.Subscribe(args =>
                 {
                     if (args.Phase == EventHookPhase.Post && args.TribeId == tribe && args.IsNewOrder && args.ReturnValue == 1 && Volatile.Read(ref orderTick) < 0)
+                    {
+                        run.OrderMissionTick = GameTimeManagerAPI.Instance.GetFrameProvider().CurrentGameTick;
                         Volatile.Write(ref orderTick, Volatile.Read(ref UiAcceptancePlugin.Ticks));
+                    }
                 }))
                 {
                     foreach (Wait wait in RegressionClick(target, () => CursorMatchesTile(target) && GamePlayerManagerAPI.Instance.GetHoveredBuildingId() == 0 &&
@@ -597,21 +655,45 @@ namespace UiAcceptance
                     {
                         Runner.Require(Volatile.Read(ref orderTick) >= 0 || Volatile.Read(ref UiAcceptancePlugin.Ticks) < clickTick + 60,
                             "the click posted no tribe move order");
-                        return run.Samples.All(list => list.Count == SimSampleOffsets.Length);
+                        return Volatile.Read(ref sampled) != 0;
                     });
                 }
+                GameTimeManagerAPI.Instance.OnTick -= sample;
                 simRuns[label] = run;
+                AcceptLog.Info($"PATHFINDING_SETTINGS_SIM_TIMING label={label} spawnMissionTick={run.SpawnMissionTick} orderMissionTick={run.OrderMissionTick} " +
+                    $"sampledTicks={run.Samples[0].Count}");
                 for (int i = 0; i < actors.Count; i++)
-                    AcceptLog.Info($"PATHFINDING_SETTINGS_SIM label={label} member={i} {actors[i].Type} samples=[{string.Join("; ", run.Samples[i])}]");
+                {
+                    var samples = run.Samples[i];
+                    var arrival = samples.FirstOrDefault(s => s.Arrived);
+                    AcceptLog.Info($"PATHFINDING_SETTINGS_SIM label={label} member={i} {actors[i].Type} arrivedAt={arrival?.Offset ?? -1} " +
+                        $"samples=[{string.Join("; ", samples.Where(s => SimSampleOffsets.Contains(s.Offset)).Concat(new[] { samples[samples.Count - 1] }))}] route=[{run.Route(i)}]");
+                    if (!samples[samples.Count - 1].Arrived)
+                        problems.Add($"member {i} {run.Types[i]} did not arrive within {SimMaximumTicks} ticks: [{samples[samples.Count - 1]}]");
+                }
                 if (compare.Length > 0)
                 {
                     var other = simRuns[compare];
                     Runner.Require(other.World == run.World && other.Types.SequenceEqual(run.Types),
                         $"test world differs between {compare} and {label}: [{other.World}] vs [{run.World}]");
+                    bool aligned = other.SpawnMissionTick == run.SpawnMissionTick && other.OrderMissionTick == run.OrderMissionTick;
                     for (int i = 0; i < actors.Count; i++)
-                        for (int s = 0; s < SimSampleOffsets.Length; s++)
-                            if (other.Samples[i][s].ToString() != run.Samples[i][s].ToString())
-                                problems.Add($"member {i} {run.Types[i]} {compare}=[{other.Samples[i][s]}] {label}=[{run.Samples[i][s]}]");
+                    {
+                        SimSample mine = run.Samples[i][run.Samples[i].Count - 1], theirs = other.Samples[i][other.Samples[i].Count - 1];
+                        if (mine.Outcome != theirs.Outcome || mine.Position != theirs.Position)
+                            problems.Add($"member {i} {run.Types[i]} order outcome {compare}=[{theirs}] {label}=[{mine}]");
+                        if (other.Route(i) != run.Route(i))
+                            problems.Add($"member {i} {run.Types[i]} route {compare}=[{other.Route(i)}] {label}=[{run.Route(i)}]");
+                        int common = Math.Min(other.Samples[i].Count, run.Samples[i].Count), first = 0;
+                        while (first < common && other.Samples[i][first].ToString() == run.Samples[i][first].ToString()) first++;
+                        if (first == common && other.Samples[i].Count == run.Samples[i].Count) continue;
+                        string divergence = first < common
+                            ? $"{compare}=[{other.Samples[i][first]}] {label}=[{run.Samples[i][first]}]"
+                            : $"sampled ticks {other.Samples[i].Count} vs {run.Samples[i].Count}";
+                        AcceptLog.Info($"PATHFINDING_SETTINGS_SIM_DIVERGENCE label={label} compare={compare} member={i} {run.Types[i]} comparable={aligned} " +
+                            $"first={divergence} missionTicks spawn={other.SpawnMissionTick}/{run.SpawnMissionTick} order={other.OrderMissionTick}/{run.OrderMissionTick}");
+                        if (aligned) problems.Add($"member {i} {run.Types[i]} trajectory from {divergence}");
+                    }
                 }
                 Runner.Require(problems.Count == 0, "simulation differs: " + string.Join("; ", problems.Take(6)));
             }

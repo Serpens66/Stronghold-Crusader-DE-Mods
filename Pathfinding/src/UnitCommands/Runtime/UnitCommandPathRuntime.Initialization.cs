@@ -633,6 +633,7 @@ namespace Pathfinding.UnitCommands
                 InstallConnectivityAndRecovery(memory, libraryBase);
                 InstallManualGroupAdmission(memory, libraryBase);
                 TryInstallFortificationMovePriority(memory, libraryBase);
+                TryInstallWallMovePriority(memory, libraryBase);
                 TryInstallManualBuildingAttackDispatch(memory, libraryBase);
                 // G14: the cursor gate only acts while the building dispatch above is ready.
                 TryInstallHudBuildingAttackCursor(memory, libraryBase);

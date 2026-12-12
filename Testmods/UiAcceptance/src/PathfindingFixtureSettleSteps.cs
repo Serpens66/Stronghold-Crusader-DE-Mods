@@ -13,51 +13,50 @@ namespace UiAcceptance
     // their names and arguments.
     internal static partial class PathfindingHoverSteps
     {
-        // A mounted archer in a mixed test selection fires on its own at the parked hostile Lord when the
-        // Lord is inside its native attack radius. The Lord then leaves its Hold tile and kills the rider.
-        // Series 19 (command-regression-repeats, maceman-lead-ladder-move): first projectile of the
-        // mission 0.4 s after the pair spawned, Lord 150000 -> 148695 HP, OnUnitKilledByMelee by the Lord
-        // on the rider's tile. That duel is not the subject of an excluded-member test, so the Lord is
-        // parked beyond the radius of every tile the rider will use before the rider exists. Chebyshev is
-        // the smallest common tile metric, so the clearance also holds for the native distance.
-        private static IEnumerable<Wait> KeepRegressionLordOutOfRange(eChimps riderType, params (int X, int Y)[] riderTiles)
-        {
-            int lord = GamePlayerManagerAPI.Instance.GetLordUnitId(enemy);
-            int range = GameUnitManagerAPI.Instance.GetUnitAttackRange(riderType);
-            Runner.Require(range > 0 && riderTiles.Length > 0, $"implausible native attack range {range} for {riderType}");
-            int clearance = range + 6;
-            bool Clear((int X, int Y) p) => riderTiles.All(t => Math.Max(Math.Abs(p.X - t.X), Math.Abs(p.Y - t.Y)) >= clearance);
-            uint global;
-            (int X, int Y) current, parked;
-            lock (HuntSteps.Engine())
-            {
-                global = ReadRegressionActorIdentity(lord);
-                current = PathfindingShiftOrders.Tile(lord);
-                parked = current;
-                if (!Clear(current))
-                {
-                    int component = RegressionRegion(current);
-                    parked = Enumerable.Range(1, 96).SelectMany(radius => RegressionRing(current, radius))
-                        .FirstOrDefault(p => Clear(p) && IsFreeGround(p.X, p.Y) && RegressionRegion(p) == component);
-                    Runner.Require(parked != default,
-                        $"no dry ground in the Lord's component {component} at least {clearance} tiles from the rider tiles");
-                    MoveRegressionActor(lord, parked);
-                }
-                AcceptLog.Info($"PATHFINDING_REGRESSION_LORD_CLEARANCE rider={riderType} range={range} clearance={clearance} " +
-                    $"riderTiles=[{string.Join(" ", riderTiles)}] lord={lord}/{global} from={current} to={parked}");
-            }
-            if (parked != current)
-                yield return new Until("hostile Lord parked beyond the rider's native attack radius", () =>
-                    IsRegressionActorAlive(lord, global) && PathfindingShiftOrders.Tile(lord) == parked);
-        }
+        // A mounted archer in a mixed test selection fires on its own at the hostile Lord inside its native
+        // attack radius (54 tiles in series 24); the Lord then leaves Hold and kills the rider. Series 19: first
+        // projectile of the mission 0.4 s after the pair spawned, Lord 150000 -> 148695 HP, melee kill by the
+        // Lord on the rider's tile. Parking the Lord does not hold: in series 24 he stood on his keep (303,160)
+        // again instead of the parked (288,159) and did not reach a tile 60 tiles away within 40 s. The duel
+        // is not the subject of an excluded-member test, so the rider type's target-acquisition radius is
+        // narrowed for the step (Extender range override at the native ranged target selection 0x18EB20).
+        // Move admission, ladder class and orders do not read this radius. Dispose restores the exact
+        // previous override state (none, or another caller's value).
+        private static IDisposable SuppressRegressionAutoFire(eChimps type) => new RegressionAutoFireSuppression(type);
 
-        // Tiles at exactly this Chebyshev radius, in a fixed order.
-        private static IEnumerable<(int X, int Y)> RegressionRing((int X, int Y) center, int radius)
+        private sealed class RegressionAutoFireSuppression : IDisposable
         {
-            for (int dy = -radius; dy <= radius; dy++)
-            for (int dx = -radius; dx <= radius; dx++)
-                if (Math.Max(Math.Abs(dx), Math.Abs(dy)) == radius)
-                    yield return (center.X + dx, center.Y + dy);
+            private const int SuppressedRangeTiles = 1;
+            private readonly eChimps type;
+            private readonly int previous;
+            private readonly bool hadOverride;
+            private bool disposed;
+
+            internal RegressionAutoFireSuppression(eChimps type)
+            {
+                this.type = type;
+                var units = GameUnitManagerAPI.Instance;
+                lock (HuntSteps.Engine())
+                {
+                    previous = units.GetUnitAttackRange(type);
+                    hadOverride = units.ResetUnitAttackRange(type);
+                    units.SetUnitAttackRange(type, SuppressedRangeTiles);
+                }
+                AcceptLog.Info($"PATHFINDING_REGRESSION_RIDER_FIRE_SUPPRESSED type={type} range={previous}->{SuppressedRangeTiles} hadOverride={hadOverride}");
+            }
+
+            public void Dispose()
+            {
+                if (disposed) return;
+                disposed = true;
+                var units = GameUnitManagerAPI.Instance;
+                lock (HuntSteps.Engine())
+                {
+                    if (hadOverride) units.SetUnitAttackRange(type, previous);
+                    else units.ResetUnitAttackRange(type);
+                }
+                AcceptLog.Info($"PATHFINDING_REGRESSION_RIDER_FIRE_RESTORED type={type} range={GameUnitManagerAPI.Instance.GetUnitAttackRange(type)} hadOverride={hadOverride}");
+            }
         }
 
         // Native 0xF4540 copies the path components into the portal records once per simulation tick.

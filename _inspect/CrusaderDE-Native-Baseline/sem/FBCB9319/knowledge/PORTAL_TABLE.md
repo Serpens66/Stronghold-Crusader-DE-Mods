@@ -427,3 +427,45 @@ Installed native SHA-256 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C
   height-compatible ordinary edges even if it also carries a blocking bit. Climbing
   between foot and crest exists only through the type-1 portal (`0xE2610` phase 2,
   `0xDF720`, `0xF4630`, `0x1988F0`, `0x19AB10`).
+
+## Spearman ladder search and the group leader's portal query (2026-12-12)
+
+Installed native SHA-256 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`
+(rechecked 2026-12-12). Static audit: capstone disassembly of the installed PE, semantic
+pseudocode of `0x18E760`, `0xE2C60`, `0x18CD10`, `0x11B520`, a byte-wise rel8/rel32 edge scan of
+the executable section. Native unit offsets are typed + `0x65C`.
+
+### Ladder search `0x18E760` [confirmed]
+
+- Only caller `0x143400` (Spearman handler). Requires the Spearman's packed current tile
+  `+0x72C` to carry `0x100` (wall); its component (`0x50EC690[tile]`, sign-extended) is kept in
+  ECX / `[rsp+0x88]`.
+- Walks a per-player unit list (count `0x379CE58 + player*0x583C`, shorts from
+  `0x38C19E8 + player*0x4E20`, player = Spearman `+0x6EE`). Per entry (R14 = unit id,
+  RBX = id*0x490, RSI = unit manager): type `+0x6E6 == 0x1D` and state `+0x918 == 3`, then
+  `0xE2C60(0x60AD660, component, ladderman +0x8EA)` at `0x18E86B`.
+- `0xE2C60` (only caller `0x18E760`): record `id*0x204`: state `+0x2024 == 1`, enabled
+  `+0x203C != 0` and region A `+0x2058` or B `+0x205C` equal to the component. No owner or team
+  test. Portal id 0 reads record slot 0, which is never allocated.
+- On a hit `0xE0880` picks a tile near the ladderman in the component (`manager +0x18/+0x1C`),
+  score = Chebyshev distance + 10 if the ladderman `+0x902` is already set; the best is stored
+  to the Spearman `+0x99C` (target), `+0x6F8` (its global id), `+0x9B2` (score) and the
+  ladderman's `+0x902 = 0x19`.
+- The push `0x18CD10` reads only the occupancy chain of the eight neighbours, the team table
+  `0x37EDF3C` (different team, player != 0), type `0x1D` and state 3; it reads no portal record.
+  It sets the ladderman's state `0x70`, death marker `+0x8F8 = 1` and related fields.
+- `0xD7D50` (type-1 handler) sets enabled = 1 while global id, state 3 and death marker 0
+  hold, region A = component of the entry (foot) tile, B = component of foot + direction offset
+  (`0x2D2E50`); otherwise it clears the state. It does not test the crest's wall flags.
+
+### Group move leader query in `0x11B520` [confirmed]
+
+- Outside the moat (`0x117BC0`) and Assassin (`0x117820`) branches and with leader PCL !=
+  target PCL, `0x11B520` calls `0x117C70` (group mode) and `0xE2610(0x60AD660, tribe +0x2C,
+  leader PCL, target PCL, mode)` at `0x11B755` (return `0x11B75A`).
+- Zero: `0xE9D90` / `0xE9FF0` fallback; either zero returns 0 (`0x11BDF2`) before any member
+  write. Nonzero: `0xDF720(0x60AD660, leader, leader PCL, result)` at `0x11B7C7`; zero returns 0.
+  The E2610 result is used only for this zero test and as DF720's argument; DF720's result only
+  for its zero test. Afterwards the target flood, slot assignment and per-member `0x196280` run.
+- With `+0xC0 == 0` `0xDF720` returns 200 at `0xDF75D` without writes (see above). A native
+  ladder thus admits the group through phase 2 and DF720's type-1 loop for the leader.

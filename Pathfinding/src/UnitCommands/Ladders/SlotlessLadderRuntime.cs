@@ -191,6 +191,19 @@ namespace Pathfinding.UnitCommands
             }
         }
 
+        // Spearman ladder search 0x18E760 asks 0xE2C60(pathManager, own component, ladderman portal id) for each
+        // installed hostile ladderman. A slotless ladderman has portal id 0; this answers the record Vanilla would
+        // have allocated: active and enabled (see TryReadPortalRecord) and region A (foot) or B (crest) equal to
+        // the component. 0xE2C60 compares no owner or team: the caller's unit list and the push 0x18CD10 decide that.
+        // Every peer holds the same records (simulation state), so the answer is deterministic.
+        internal bool IsDefendable(int laddermanId, int component)
+        {
+            var session = Volatile.Read(ref current);
+            return session != null && !session.Ended && session.Ladders.TryGetValue(laddermanId, out var ladder) &&
+                SlotlessLadderGeometry.TryReadPortalRecord(ladder.Id, ladder.GlobalId, out var geometry) &&
+                (geometry.FootComponent == component || geometry.CrestComponent == component);
+        }
+
         internal bool HasAiSiegeConnection(int player, int source, int destination)
         {
             var session = Volatile.Read(ref current);

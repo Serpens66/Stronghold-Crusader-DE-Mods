@@ -909,6 +909,27 @@ An owned two-tile drag consumes its rejected release without staging any move
 or voice. A confirmed Move keeps its press anchor. Vanilla/unclassified clicks
 retain the native path. Once claimed, dispatch/UI errors cannot restore the edge.
 
+Wall move priority (12.12.2026, BEF-07/GRP-01, `src/UnitCommands/Integration/WallMovePriority.cs`): inline hook
+at 0x8E8A8, 15 bytes `4A0FBF8426E6060000 6683F83B 7710` (MOVSX RAX,[RSI+R12+6E6]; CMP AX,3B; JA 8E8C7),
+resume 0x8E8B7 (mask `49B8000000108001000C 490FA3C0 7230` validated), accepted continuation 0x8EF78
+(`488D3D31FEFC03 EB0E`, the continuation of Vanilla's successful mode-0 query at 0x8E8F1). Only incoming
+edge 0x8E843 plus the fall-through from 0x8E8A0 (byte-wise rel8/rel32 scan, 12.12.2026). Live registers: CL
+overTopHalf (0x2D4D78), DL Ctrl ([RSP+0xE8]), R14 representative of 0x18D460, RSI = R14*0x490, R12 unit
+manager; the stub saves all volatile registers, XMM0-5 and flags like 0x8E207 (same aligned frame of
+0x8C5F0). Ladder-capable types are read once from the DWORD table 0x32BDB0 (0x181E00) of the load image.
+The witness is FortificationMovePriority's (building 0, member rule DirectTile) restricted to members that
+pass Vanilla's single-unit gate; it is consumed at 0x8F325 like the roof priority. Requires the roof priority
+to be installed; otherwise Error PATHFINDING_WALL_MOVE_PRIORITY_UNAVAILABLE and Vanilla. A changed image must
+re-audit the gate order 0x8E82E..0x8E8F1, the mask, the table and the register contract; hash-bound, no
+pattern fallback (register liveness cannot be proven by a signature).
+
+Formation climb confirmation (12.12.2026, G18/FOR-01, `FormationClimbMoveAllowed`): the accepted
+ground/structure branch (edges 0x8F360/0x8F367) reaches 0x8F419; with wall hover 0x3A11E34 == 1 it
+writes detail -1, image B5, file AC, command 1 and R13D 4, and the kind table 0x90088[R13D+1]
+sends 4 to 0x90054 (kind 5). 0x8F432 is the only image-B5 writer in .text; all other R13D=4 sites
+(0x8CEBB, 0x8DC7B, 0x8E7FB, 0x8F3E4, 0x8D8AE) write image 41. A changed image must re-audit the
+kind table, the single B5 writer and that this cursor still releases an ordinary Move.
+
 Survivor refresh runs under EngineInterface.threadLock then stateSync, using the
 existing LocalSelectionAPI completed snapshot and UnitAccess.IsReallyAlive.
 The native WORD death marker at GameUnit+29C covers melee as well as projectiles;
@@ -1786,7 +1807,11 @@ Owner: `SlotlessLadderCandidate`, `NativeLadderHooks`, `NativeLadderBridge`; ref
 | `0x19895C`, `0x3C7B1`, `0x3C805`, `0x3C839`, `0x18569F` | Observed continuation spans (hash-pinned, NativeSiteRegistry Observe) |
 | `0x8E872`, `0x8E8EF`, `0x8F1C4` | Move cursor dispatcher query returns (PCL broker `slotless-ladder-move-cursor`) |
 | `0x8D71D`, `0x8D54E`, `0x8EC064`, `0x8EEF90` | Unit-attack cursor query return, picker arguments, picked count/IDs |
+| `0x18E859` (18 bytes) | Spearman ladder defence inline hook in the ladder search `0x18E760` (`SlotlessLadderDefense.cs`): `MOVSX R8D,[RBX+RSI+8EA]`, `MOV EDX,ECX`, `LEA RCX,[0x60AD660]`. Portal id != 0 or a non-slotless answer: re-emitted instructions and the stock call at `0x18E86B` (`0xE2C60`, only caller `0x18E760`). Slotless ladderman accepted: continue at `0x18E870` (`TEST EAX,EAX`) with EAX = 1. Live registers R14 = ladderman id, ECX = spearman component, RSI unit manager, RBX = id * 0x490. No direct edge targets the span interior (byte-wise rel8/rel32 scan of the executable section, 12.12.2026). Observe span `0x18E86B` (13 bytes, call + test + jz). Offline: `tests/LadderDefense.Tests` executes the generated stub on the copied bytes |
+| `0x11B75A` | Return of the group leader's `0xE2610` call at `0x11B755` inside `0x11B520` (PCL broker `slotless-ladder-group-move`, `SlotlessLadderGroupMove.cs`). Answer only for original result 0 and mode != 0: target PCL with path manager `+0xC0 = 0`, so `0xDF720` at `0x11B7C7` returns its sentinel 200 at `0xDF75D` without writes. Depends on: `0x11B520` reads `+0x2C` (player), leader `+0x5A`, and consumes the E2610 result only as zero/nonzero plus the DF720 argument (audited 12.12.2026) |
 
 Route graph (WEG-05, 12.12.2026): no new RVA. The landing replan relies on the audited call `0x196280(+0x744, +0x746, 0)` at `0x19B156` inside the hooked climb tick `0x19AB10` (after `0x187110` committed the exit tile as Current; [PORTAL_TABLE.md](../_inspect/CrusaderDE-Native-Baseline/sem/FBCB9319/knowledge/PORTAL_TABLE.md#state-when-the-post-climb-replan-starts-confirmed)); the Extender reports it as `UnitMoveHere`. A changed image must re-audit that the climb tick still replans to `+0x744` from the landing tile, otherwise ladder chains end at the landing tile.
+
+A changed image must re-audit, besides the RVAs above: `0x18E760`'s loop registers (R14/ECX/RSI/RBX) and that `0xE2C60` still compares only state, enabled and region A/B; that `0xD7D50` still validates global id, state 3 and the death marker `+0x8F8` (typed `r_IsKilledByProjectile`, checked by `Marshal.OffsetOf` at installation together with `r_GlobalId`, `r_AIState`, `r_MovementDirection`); that `0x11B520`'s leader query is still followed only by `0xDF720` and that `0xDF720` still returns 200 for `+0xC0 == 0`. No risk-free pattern fallback: the answers depend on register liveness and record semantics that a signature cannot prove.
 
 The machine contract, offline checks and in-game evidence are in [Testmods/SlotlessLadder/UpdateToNewDLL.md](../Testmods/SlotlessLadder/UpdateToNewDLL.md) and [AUDIT.md](../Testmods/SlotlessLadder/AUDIT.md). The hooks are published once in Pathfinding's LibraryLoaded handler (StartupPatchWindow), never during a match.

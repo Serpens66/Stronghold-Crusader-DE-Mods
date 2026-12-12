@@ -53,7 +53,7 @@ namespace Pathfinding.UnitCommands
                 fortificationGroundVeto = Marshal.GetDelegateForFunctionPointer<GroundTargetVetoDelegate>((IntPtr)(libraryBase + GroundTargetVetoRva));
                 fortificationGroundSelection = Marshal.GetDelegateForFunctionPointer<GroundSelectionPermissionDelegate>((IntPtr)(libraryBase + GroundSelectionPermissionRva));
                 fortificationFootprintScratch = (int*)(libraryBase + 0x60AD508);
-                rootedFortificationChoice = TryChooseFortificationMove;
+                rootedFortificationChoice = (building, representative) => TryChooseFortificationMove(building, representative);
                 ulong callback = unchecked((ulong)Marshal.GetFunctionPointerForDelegate(rootedFortificationChoice).ToInt64());
                 transaction = CreateOwnedHookTransaction();
                 transaction.AddInline(fortificationChoice, HookTarget.FromAddress(libraryBase + FortificationChoiceRva),
@@ -142,7 +142,9 @@ namespace Pathfinding.UnitCommands
             asm.popfq();
         }
 
-        private int TryChooseFortificationMove(int buildingId, int representative)
+        // member: optional per-member precondition (WallMovePriority: Vanilla's wall type gate as a single unit);
+        // the move witness then comes only from members that pass it.
+        private int TryChooseFortificationMove(int buildingId, int representative, Func<int, bool> member = null)
         {
             priorityFortificationWitness = null;
             if (!fortificationPriorityReady || !ManualCommandsEnabled || representative <= 0 || nativeManualProbe ||
@@ -160,6 +162,7 @@ namespace Pathfinding.UnitCommands
                 var target = GameTileManagerAPI.Instance.GetTileVectorFromId(tile);
                 if (!GamePlayerManagerAPI.Instance.IsPlayerIdValid(player) || IsForbiddenMoveDestination(player, target.X, target.Y) ||
                     !AllowsNativeFortificationMove(tile) || !TryCaptureSelectedGroup(player, out int[] ids, out string token)) return 0;
+                if (member != null && (ids = Array.FindAll(ids, id => member(id))).Length == 0) return 0;
 
                 var template = new AttackCursorPairScope(mapEpoch, representative, player,
                     unit->r_CurrentTilePositionX, unit->r_CurrentTilePositionY,

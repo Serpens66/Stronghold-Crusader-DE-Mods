@@ -13,6 +13,8 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Threading;
 
 namespace UiAcceptance
@@ -35,6 +37,7 @@ namespace UiAcceptance
             Runner.Register("PathfindingAttackMatrix.RangedOverMoat", MatrixRangedOverMoat);
             Runner.Register("PathfindingAttackMatrix.TargetLifecycle", MatrixTargetLifecycle);
             Runner.Register("PathfindingAttackMatrix.RoofDefenderLog", MatrixRoofDefenderLog);
+            Runner.Register("PathfindingAttackMatrix.BlockedGroundControl", MatrixBlockedGroundControl);
         }
 
         // Statics survive QuitToMenu; the matrix world starts with this reset.
@@ -222,7 +225,12 @@ namespace UiAcceptance
                             lock (accepted) accepted.Add($"{args.AICommand} {args.TargetValue1}/{args.TargetValue2}");
                     }))
                     {
-                        foreach (Wait wait in RegressionClick(target, () => RegressionFortificationHover(kind, target, building), actual => cursor = actual))
+                        foreach (Wait wait in MatrixReleaseSelectionInput(label)) yield return wait;
+                        foreach (Wait wait in RegressionClick(target, () => RegressionFortificationHover(kind, target, building), actual =>
+                        {
+                            cursor = actual;
+                            AcceptLog.Info($"PATHFINDING_ATTACK_MATRIX_INPUT_STATE phase=cursor-sample case={label} cursor={actual} {DescribeMatrixInputState()}");
+                        }))
                             yield return wait;
                         int clicked = Volatile.Read(ref UiAcceptancePlugin.Ticks);
                         yield return new Until("the refused click passed the native command window", () =>
@@ -267,7 +275,7 @@ namespace UiAcceptance
                     try
                     {
                         foreach (var cell in LadderBarrierMoatBrushes(site))
-                            EngineInterface.PlaceMapperItem(brush, cell.X, cell.Y, 0, enemy, true, false, 1);
+                            EngineInterface.PlaceMapperItem(brush, cell.X, cell.Y, 0, owner, true, false, 1);
                     }
                     finally { EngineInterface.StartMapperItem(0); }
                 });
@@ -276,7 +284,14 @@ namespace UiAcceptance
             yield return new Until("the hostile moat ring is published", () => Volatile.Read(ref UiAcceptancePlugin.Ticks) >= tick + 20);
             lock (HuntSteps.Engine())
             {
+                // Run 023: the brush placed nothing for the hostile player beside the own Keep (all 54 tiles without
+                // a record). The ring is dug for the local player and its completed records are handed to the
+                // hostile player; Pathfinding reads the owner from this record byte (as ClaimTestMapMoat).
+                string own = MatrixMissingMoat(site, owner);
+                Runner.Require(own == null, $"precondition: the moat ring for the hostile island at {site} is incomplete: {own}");
+                int handed = MatrixHandMoatTo(site, enemy);
                 Runner.Require(PathComponentRefresh.TryRefresh(true, out _, out string why), why);
+                AcceptLog.Info($"PATHFINDING_ATTACK_MATRIX_ENEMY_MOAT_OWNER site={site} handed={handed} newOwner={enemy}");
                 string missing = MatrixMissingMoat(site, enemy);
                 Runner.Require(missing == null, $"precondition: the hostile moat ring is incomplete: {missing}");
                 int island = RegressionRegion(site), outside = RegressionRegion((site.X + 7, site.Y));
@@ -286,6 +301,23 @@ namespace UiAcceptance
                 matrixEnemyIsland = site;
                 AcceptLog.Info($"PATHFINDING_ATTACK_MATRIX_ENEMY_ISLAND site={site} island={island} outside={outside} moatOwner={enemy} ownIsland={fixture.Start}");
             }
+        }
+
+        private static unsafe int MatrixHandMoatTo((int X, int Y) site, int moatOwner)
+        {
+            var tiles = GameTileManagerAPI.Instance;
+            var done = new HashSet<(int X, int Y)>();
+            int handed = 0;
+            foreach (var cell in LadderBarrierMoatBrushes(site))
+            for (int dx = -1; dx <= 1; dx++)
+            for (int dy = -1; dy <= 1; dy++)
+            {
+                int x = cell.X + dx, y = cell.Y + dy;
+                if (!done.Add((x, y)) || !tiles.TryGetMoatWorkTaskAtTile(x, y, out var work) || work.IsNull) continue;
+                work.Pointer->r_OwnerPlayerId = checked((byte)moatOwner);
+                handed++;
+            }
+            return handed;
         }
 
         private static unsafe string MatrixMissingMoat((int X, int Y) site, int moatOwner)
@@ -346,10 +378,14 @@ namespace UiAcceptance
             {
                 int outer = RegressionRegion(outerShore);
                 Runner.Require(outer > 0 && outer != RegressionRegion(start), $"the island {start} is not separated from its outer shore {outerShore}");
-                int from = band == "near" ? 9 : range + 6, to = band == "near" ? Math.Max(10, range / 2) : range + 30;
+                int from = band == "near" ? 9 : range + 6, to = band == "near" ? Math.Max(10, range / 2) : range + 20;
                 var island = start;
+                // Run 025: the Chebyshev rings put the first far site 84 tiles away (a corner); a far target just beyond
+                // the range (Euclidean range+6..range+20, nearest first) keeps the approach short.
                 if (band == "far")
-                    site = MatrixBuildingSite(MatrixRings(start, from, to).Where(p => MatrixDistance(p, island) >= range + 6), mapper, outer);
+                    site = MatrixBuildingSite(MatrixRings(start, from, to)
+                        .Where(p => MatrixDistance(p, island) >= range + 6 && MatrixDistance(p, island) <= range + 20)
+                        .OrderBy(p => MatrixDistance(p, island)).ThenBy(p => p.Y).ThenBy(p => p.X), mapper, outer);
                 else
                 {
                     // Just beyond the island's own moat ring (radius 6), on its outer shore; MatrixBuildingSite would keep
@@ -456,6 +492,27 @@ namespace UiAcceptance
                     if (wet != 0 && (type == eChimps.CHIMP_TYPE_XBOWMAN || moatSide == "enemy"))
                         problems.Add($"{type} entered moat water although it may not cross this {moatSide} moat");
                     if (expect == "attack" && !(attackCursor && accepted > 0 && effect)) problems.Add("requirement expects an executed attack");
+                    if (band == "far" && accepted == 0 && type == eChimps.CHIMP_TYPE_ARCHER && moatSide == "own")
+                    {
+                        // Control: is the legal approach real? The same Archers get an ordinary Move to the ground beside
+                        // the building (the approach tile of the footprint search). Move accepted = refusal is the attack's.
+                        var approachTile = (X: site.X - 3, Y: site.Y);
+                        var moveCursor = (File: 0, Image: 0, Command: 0, Detail: 0);
+                        int moveAccepted = 0;
+                        using (UnitR3EventHooks.OnUnitMoveHere.Observable.Subscribe(args =>
+                        {
+                            if (args.Phase == EventHookPhase.Post && args.ReturnValue == 1 && (args.UnitId == first || args.UnitId == second))
+                                Interlocked.Increment(ref moveAccepted);
+                        }))
+                        {
+                            foreach (Wait wait in RegressionClick(approachTile, () => CursorMatchesTile(approachTile) &&
+                                GamePlayerManagerAPI.Instance.GetHoveredBuildingId() == 0, actual => moveCursor = actual)) yield return wait;
+                            int moveTick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                            yield return new Until("the control Move settled", () => Volatile.Read(ref UiAcceptancePlugin.Ticks) >= moveTick + 30);
+                        }
+                        AcceptLog.Info($"PATHFINDING_ATTACK_MATRIX_RANGED_MOVE_CONTROL case={label} approach={approachTile} cursor={moveCursor} " +
+                            $"accepted={moveAccepted} wet={wet} members={DescribeRegressionActor(first)} | {DescribeRegressionActor(second)}");
+                    }
                     if (expect == "blocked" && !blockedCursor) problems.Add("requirement expects the blocked cursor");
                     finished = true;
                     Runner.Require(problems.Count == 0, $"{label}: " + string.Join("; ", problems));
@@ -618,6 +675,11 @@ namespace UiAcceptance
                                     ? !IsRegressionActorAlive(target, targetGlobal) : RegressionBuildingGlobal(site) != buildingGlobal);
                                 int gone = Volatile.Read(ref UiAcceptancePlugin.Ticks);
                                 yield return new Until("the removal reached the cursor", () => Volatile.Read(ref UiAcceptancePlugin.Ticks) >= gone + 3);
+                                // Run 025: a hover bound to the dead unit is never picked again (pick=unit-dead) and the click
+                                // waited forever. A real mouse stays on the tile: hover the tile itself before the click.
+                                lock (HuntSteps.Engine()) InputSteps.HoverMapTile(hover.X, hover.Y);
+                                int rehover = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                                yield return new Until("the tile hover reached the cursor", () => Volatile.Read(ref UiAcceptancePlugin.Ticks) >= rehover + 4);
                                 cursorAfterRemoval = ReadCursorFeedback();
                                 foreach (Wait wait in InputSteps.ClickTile(hover.X, hover.Y, !ConfigSettings.Settings_SH1RTSControls)) yield return wait;
                             }
@@ -662,7 +724,8 @@ namespace UiAcceptance
                             finally { director.shiftPressed = oldShift; }
                         }
                         string[] early;
-                        lock (orders) early = orders.ToArray();
+                        int inserted;
+                        lock (orders) { early = orders.ToArray(); inserted = orders.Count; }
                         Runner.Require(!early.Any(order => order.Contains($"Post AttackUnit {target}/")), "the Shift attack ran immediately instead of waiting for W1");
                         Runner.Require(QueueCount(cohorts) > 0, "the Shift chain did not enter the extended queue");
                         lock (HuntSteps.Engine()) Runner.Require(HuntSteps.TryKillUnit(target), "the attack target disappeared before it could be killed");
@@ -673,7 +736,8 @@ namespace UiAcceptance
                             foreach (Wait wait in MatrixReuseSlot(target, targetGlobal, targetTile, (id, global) => { reused = id; reusedGlobal = global; },
                                 killed: true)) yield return wait;
                             string[] dueBefore;
-                            lock (orders) dueBefore = orders.ToArray();
+                            // Run 025: the insertion's own Pre event matched here; only later events can be the due attack.
+                            lock (orders) dueBefore = orders.Skip(inserted).ToArray();
                             // The reuse must precede the due attack, otherwise the case proves nothing (test timing).
                             Runner.Require(!dueBefore.Any(order => order.Contains($"AttackUnit {target}/")) &&
                                 attackers.All(a => MatrixSteps(ReadRegressionOrder(a.Id, a.Global).Position, w1) > 1),
@@ -768,7 +832,8 @@ namespace UiAcceptance
             lock (HuntSteps.Engine())
             {
                 int approach = RegressionRegion((west - 4, wallCenter.Y + 1));
-                site = MatrixBuildingSite(MatrixRings((west - 16, wallCenter.Y + 4), 0, 14), mapper, approach);
+                // Run 025: the gate found no free site within 14 tiles after the earlier fortification fixtures.
+                site = MatrixBuildingSite(MatrixRings((west - 16, wallCenter.Y + 4), 0, 30), mapper, approach);
                 Runner.Require(site != default, $"no clear flat site for the hostile {kind}");
             }
             int building = 0;
@@ -805,8 +870,32 @@ namespace UiAcceptance
                     Interlocked.Exchange(ref delivered, 1);
                 }))
                 {
-                    foreach (Wait wait in RegressionClick(roof, () => GamePlayerManagerAPI.Instance.GetHoveredUnitId() == defender,
-                        actual => cursor = actual, defender)) yield return wait;
+                    // Run 025: the native hover did not resolve the defender on the tower (rawUnit=0, building hovered).
+                    // Log only: hover the defender, record whether it is picked, then click the tile either way.
+                    GamePlayerManagerAPI.Instance.SetScreenCenterToTilePosition(new System.Numerics.Vector2(roof.X, roof.Y));
+                    int hoverTick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                    bool picked = false;
+                    try
+                    {
+                        lock (HuntSteps.Engine()) InputSteps.HoverMapUnit(roof.X, roof.Y, defender);
+                        yield return new Until("the roof defender hover settled or 120 ticks passed", () =>
+                        {
+                            lock (HuntSteps.Engine())
+                            {
+                                picked = GamePlayerManagerAPI.Instance.GetHoveredUnitId() == defender;
+                                int elapsed = Volatile.Read(ref UiAcceptancePlugin.Ticks) - hoverTick;
+                                return elapsed >= 8 && picked || elapsed >= 120;
+                            }
+                        });
+                        if (!picked) lock (HuntSteps.Engine()) InputSteps.HoverMapTile(roof.X, roof.Y);
+                        int settle = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                        yield return new Until("the roof cursor settled", () => Volatile.Read(ref UiAcceptancePlugin.Ticks) >= settle + 4);
+                        cursor = ReadCursorFeedback();
+                        AcceptLog.Info($"PATHFINDING_ATTACK_MATRIX_G17_HOVER roof={roof} defenderPicked={picked} hoveredUnit={GamePlayerManagerAPI.Instance.GetHoveredUnitId()} " +
+                            $"hoveredBuilding={GamePlayerManagerAPI.Instance.GetHoveredBuildingId()} cursor={cursor}");
+                        foreach (Wait wait in InputSteps.ClickTile(roof.X, roof.Y, !ConfigSettings.Settings_SH1RTSControls)) yield return wait;
+                    }
+                    finally { lock (HuntSteps.Engine()) InputSteps.ClearMapHover(); }
                     int clickTick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
                     yield return new Until("the roof attack window closed", () => Volatile.Read(ref UiAcceptancePlugin.Ticks) >= clickTick + 30);
                     memberOrders = string.Join(" ", attackers.Select(a => ReadRegressionOrder(a.Id, a.Global)));
@@ -827,6 +916,132 @@ namespace UiAcceptance
             }
             foreach (Wait wait in MatrixAwaitRemoved(attackers.Concat(new[] { (defender, defenderGlobal) }).ToArray())) yield return wait;
             foreach (Wait wait in MatrixRemoveBuilding(site, building, buildingGlobal)) yield return wait;
+        }
+        // Control for BEF-07 blocked-all (run 025: classic scheme showed (107,0,1,0) on fortifications although the click
+        // did nothing). A Knight on the own moat island clicks dry ground it cannot reach, no structure involved. The
+        // case logs the cursor per control scheme and requires that the click changes nothing; whether the cursor is the
+        // blocked one is only logged here, so this control separates a scheme-wide cursor from a fortification path.
+        private static IEnumerable<Wait> MatrixBlockedGroundControl(Step step)
+        {
+            var fixture = ladderBarrier ?? throw new StepFailure("the ground control needs the own moat island");
+            var target = fixture.NearShore;
+            lock (HuntSteps.Engine())
+            {
+                VerifyLadderBarrierMoat(fixture.Start);
+                Runner.Require(IsFreeGround(target.X, target.Y) && RegressionRegion(target) != RegressionRegion(fixture.Start),
+                    $"the control target {target} must be free dry ground off the island");
+            }
+            int knight = SpawnRegressionActor(owner, fixture.Start, eChimps.CHIMP_TYPE_KNIGHT);
+            uint global = ReadRegressionActorIdentity(knight);
+            var cursor = (File: 0, Image: 0, Command: 0, Detail: 0);
+            var accepted = new List<string>();
+            string scheme = ConfigSettings.Settings_SH1RTSControls ? "classic" : "modern";
+            try
+            {
+                foreach (Wait wait in SelectRegressionActors(new[] { knight })) yield return wait;
+                var before = ReadRegressionOrder(knight, global);
+                int tribe = RegressionTribe(knight);
+                using (TribeR3EventHooks.OnTribeIssueOrderMoveHere.Observable.Subscribe(args =>
+                {
+                    if (args.Phase == EventHookPhase.Post && args.TribeId == tribe && args.ReturnValue == 1)
+                        lock (accepted) accepted.Add($"MoveHere ({args.TileX},{args.TileY})");
+                }))
+                using (UnitR3EventHooks.OnUnitMoveHere.Observable.Subscribe(args =>
+                {
+                    if (args.Phase == EventHookPhase.Post && args.UnitId == knight && args.ReturnValue == 1)
+                        lock (accepted) accepted.Add($"UnitMoveHere ({args.TileX},{args.TileY})");
+                }))
+                {
+                    foreach (Wait wait in MatrixReleaseSelectionInput("ground-control:" + scheme)) yield return wait;
+                    foreach (Wait wait in RegressionClick(target, () => CursorMatchesTile(target) && GamePlayerManagerAPI.Instance.GetHoveredBuildingId() == 0 &&
+                        GamePlayerManagerAPI.Instance.GetHoveredUnitId() == 0, actual =>
+                        {
+                            cursor = actual;
+                            AcceptLog.Info($"PATHFINDING_ATTACK_MATRIX_INPUT_STATE phase=cursor-sample case=ground-control:{scheme} cursor={actual} {DescribeMatrixInputState()}");
+                        })) yield return wait;
+                    int clicked = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                    yield return new Until("the control click passed the native command window", () => Volatile.Read(ref UiAcceptancePlugin.Ticks) >= clicked + 20);
+                }
+                var after = ReadRegressionOrder(knight, global);
+                string seen;
+                lock (accepted) seen = string.Join("; ", accepted);
+                AcceptLog.Info($"PATHFINDING_ATTACK_MATRIX_GROUND_CONTROL scheme={scheme} target={target} cursor={cursor} blockedCursor={IsBlockedFeedback(cursor)} " +
+                    $"accepted=[{seen}] before={before} after={after}");
+                Runner.Require(after.Target == before.Target && after.AIOrder == before.AIOrder && after.Position == before.Position,
+                    $"the unreachable ground click changed the Knight {before} -> {after} ({seen})");
+            }
+            finally { ReleaseRegressionActors((knight, global)); }
+            foreach (Wait wait in MatrixAwaitRemoved((knight, global))) yield return wait;
+        }
+        // Native input words named by the coordinator's audit (FBCB9319 RVAs, read only): 0x34A9D00 is the selection-box
+        // flag that makes 0x8EFCD skip the ground decision (then 0x8D377 leaves the mode-1 default cursor 107/0/1/0);
+        // the others are logged beside it for the audit.
+        private static readonly int[] MatrixInputStateRvas = { 0x34A9D00, 0x34A9D04, 0x60AD56C, 0x67E8410 };
+        private const int MatrixSelectionBoxFlagRva = 0x34A9D00;
+        private static FieldInfo matrixBoxOnField, matrixSelectionOnField, matrixSelectorInstanceField;
+        private static PropertyInfo matrixSelectorInstanceProperty;
+
+        private static object MatrixTroopSelector()
+        {
+            Type type = AccessTools.TypeByName("TroopSelector");
+            if (type == null) return null;
+            matrixSelectorInstanceField ??= AccessTools.Field(type, "instance");
+            matrixSelectorInstanceProperty ??= matrixSelectorInstanceField == null ? AccessTools.Property(type, "instance") : null;
+            matrixSelectionOnField ??= AccessTools.Field(type, "selection_on");
+            return matrixSelectorInstanceField?.GetValue(null) ?? matrixSelectorInstanceProperty?.GetValue(null, null);
+        }
+
+        private static string DescribeMatrixInputState()
+        {
+            IntPtr image = GetModuleHandle("CrusaderDE.dll");
+            string natives = image == IntPtr.Zero ? "natives=unavailable"
+                : string.Join(" ", MatrixInputStateRvas.Select(rva => $"0x{rva:X}={Marshal.ReadInt32(image, rva)}"));
+            object selector = MatrixTroopSelector();
+            object selectionOn = selector == null || matrixSelectionOnField == null ? "n/a" : matrixSelectionOnField.GetValue(selector);
+            var director = EditorDirector.instance;
+            matrixBoxOnField ??= AccessTools.Field(typeof(EditorDirector), "troopSelectionBoxOn");
+            object boxOn = director == null || matrixBoxOnField == null ? "n/a" : matrixBoxOnField.GetValue(director);
+            object action = MainControls.instance == null ? "n/a" : (object)MainControls.instance.CurrentAction;
+            return $"{natives} selection_on={selectionOn} troopSelectionBoxOn={boxOn} CurrentAction={action} " +
+                $"classic={ConfigSettings.Settings_SH1RTSControls}";
+        }
+
+        private static int MatrixSelectionBoxFlag()
+        {
+            IntPtr image = GetModuleHandle("CrusaderDE.dll");
+            return image == IntPtr.Zero ? -1 : Marshal.ReadInt32(image, MatrixSelectionBoxFlagRva);
+        }
+
+        // Before the hover: leave the input as after a real button release. Only the managed selection-box sources
+        // (TroopSelector.selection_on, EditorDirector.troopSelectionBoxOn) are cleared; the native flag follows them on
+        // the next passes and is then required to be clear, otherwise the case fails as a named precondition.
+        private static IEnumerable<Wait> MatrixReleaseSelectionInput(string label)
+        {
+            string before = DescribeMatrixInputState();
+            bool cleared = false;
+            object selector = MatrixTroopSelector();
+            if (selector != null && matrixSelectionOnField?.GetValue(selector) is bool on && on)
+            {
+                matrixSelectionOnField.SetValue(selector, false);
+                cleared = true;
+            }
+            var director = EditorDirector.instance;
+            matrixBoxOnField ??= AccessTools.Field(typeof(EditorDirector), "troopSelectionBoxOn");
+            if (director != null && matrixBoxOnField?.GetValue(director) is bool box && box)
+            {
+                matrixBoxOnField.SetValue(director, false);
+                cleared = true;
+            }
+            int start = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+            yield return new Until("the native selection-box flag is clear before the hover", () =>
+            {
+                int now = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                if (now < start + 3) return false;
+                if (MatrixSelectionBoxFlag() == 0) return true;
+                Runner.Require(now < start + 60, $"precondition: the native selection-box flag stayed set after the release: {DescribeMatrixInputState()}");
+                return false;
+            });
+            AcceptLog.Info($"PATHFINDING_ATTACK_MATRIX_INPUT_STATE phase=released case={label} cleared={cleared} before=[{before}] after=[{DescribeMatrixInputState()}]");
         }
     }
 }

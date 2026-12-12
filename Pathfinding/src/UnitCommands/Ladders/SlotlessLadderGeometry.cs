@@ -47,8 +47,15 @@ namespace Pathfinding.UnitCommands
         internal static unsafe bool TryReadPlacement(int unitId, uint globalId, out SlotlessLadderGeometry geometry)
             => TryRead(unitId, globalId, requireMarker: false, out geometry);
 
+        // The fields Vanilla's type-1 portal handler 0xD7D50 validates and writes each tick: same global id,
+        // state 3, death marker zero (enabled), region A = component of the foot, B = component of foot +
+        // direction offset. The handler does not test the crest's wall flags, so neither does this read.
+        // The foot marker stands for "record not retired": 0x195110 clears it when the ladderman leaves state 3.
+        internal static unsafe bool TryReadPortalRecord(int unitId, uint globalId, out SlotlessLadderGeometry geometry)
+            => TryRead(unitId, globalId, requireMarker: true, out geometry, requireCrestWall: false);
+
         private static unsafe bool TryRead(int unitId, uint globalId, bool requireMarker,
-            out SlotlessLadderGeometry geometry)
+            out SlotlessLadderGeometry geometry, bool requireCrestWall = true)
         {
             geometry = default;
             if (!UnitAccess.TryGetById(unitId, out GameUnit* unit, out _) ||
@@ -74,7 +81,7 @@ namespace Pathfinding.UnitCommands
                 return false;
 
             if ((requireMarker && (tiles.GetTilePropertyFlag(foot) & FootMarker) == 0) ||
-                (tiles.GetTilePropertyFlag(crest) & CrestMask) != TilePropertyFlag.IsWall)
+                (requireCrestWall && (tiles.GetTilePropertyFlag(crest) & CrestMask) != TilePropertyFlag.IsWall))
                 return false;
 
             int footComponent = (short)components[foot];

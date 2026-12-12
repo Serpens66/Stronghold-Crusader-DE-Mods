@@ -12,7 +12,7 @@ internal static class FormationMoveRuntimeTests
             .Single(c => c.Identifier.Text == "FormationRuntime");
         string[] methods = { "TryStartDrag", "CompleteDragStart", "TryCompletePendingStart", "TryCaptureCommandTarget", "TryCaptureTarget",
             "EvaluateFormationTargetBounds", "IsTargetInsideNativeMap", "EvaluateCommandMode",
-            "ValidateActiveDrag", "RefreshGestureSelection", "RefreshGestureSelectionLocked", "AuthorizePreview", "ObserveNativeGroundFeedback", "CapturePreviewAdmission", "HasCurrentPreviewAdmission", "EngineRunHook",
+            "ValidateActiveDrag", "RefreshGestureSelection", "RefreshGestureSelectionLocked", "AuthorizePreview", "DiagUnconfirmedGestureCore", "ObserveNativeGroundFeedback", "CapturePreviewAdmission", "HasCurrentPreviewAdmission", "EngineRunHook",
             "RunOriginalOnce", "RunOriginalAfterReleaseConsumed", "DiscardDeferredRelease", "AbortDrag", "AbortCommandMode", "LogCommandHandoff", "EmitCommandHandoff", "LogDispatchRejected", "OnKeyDown", "TryGetMouseButton", "PrepareFormationRelease", "RunOriginalWithDeferredRelease", "ConsumeGestureRelease", "UpdateGesture",
             "OnKeyHeld", "OnKeyUp", "PublishPreview", "PublishPreviewLocked", "ResolveDirectionAndWidth",
             "HasExplicitDirection", "ClearPreview", "FailOpen", "TryCreatePacket", "ValidatePacket", "ComputeSelectionHash" };
@@ -531,6 +531,23 @@ namespace Pathfinding.UnitCommands {
                 var proof=new FormationMoveAuthorization(1,2,31,10,20,0);
                 var feedback=new GroundMoveFeedback(1,2,31,1,10,20,kind,0x6B,0,1,detail,42);
                 Check(proof.Observe(feedback,1,true)==(kind==3&&detail==0),"Move classifier accepted other command");
+            }
+            // G18/FOR-01: the move/climb cursor on a structure surface (0x8F419: kind 5, 0xAC/0xB5, command 1,
+            // detail -1, wall hover 1) confirms the formation; the reject tuple, other kinds and the queue do not.
+            foreach(int kind in new[]{-1,0,1,2,3,4,5}) foreach(int wall in new[]{0,1,2}) foreach(int detail in new[]{-10,-1,0}) {
+                var proof=new FormationMoveAuthorization(1,2,31,10,20,0);
+                var climb=new GroundMoveFeedback(1,2,31,1,10,20,kind,0xAC,0xB5,1,detail,42,0,wall);
+                Check(proof.Observe(climb,1,true)==(kind==5&&wall==1&&detail==-1),"Climb classifier accepted another cursor");
+                Check(!legacy.Observe(climb),"Queue policy accepted the climb cursor");
+            }
+            foreach(int image in new[]{0x41,0xB4,0xB6}) foreach(int command in new[]{1,0x11}) {
+                var proof=new FormationMoveAuthorization(1,2,31,10,20,0);
+                Check(!proof.Observe(new GroundMoveFeedback(1,2,31,1,10,20,5,0xAC,image,command,-1,0,0,1),1,true),"Reject sprite confirmed a formation");
+            }
+            {
+                var proof=new FormationMoveAuthorization(1,2,31,10,20,0);
+                Check(!proof.Observe(new GroundMoveFeedback(1,2,31,1,10,20,5,0xAC,0xB5,0x11,-1,0,0,1),1,true),"Climb sprite with another command confirmed a formation");
+                Check(!new FormationMoveAuthorization(1,2,31,10,20,0).Observe(new GroundMoveFeedback(1,2,31,2,10,20,5,0xAC,0xB5,1,-1,0,0,1),1,true),"Climb cursor outside troop mode confirmed a formation");
             }
             Console.WriteLine("PASS anchored release/survivors: "+checks+" production assertions, both controls, 100/200/550/1000/1300, zero allocations in unchanged survivor passes.");
         }

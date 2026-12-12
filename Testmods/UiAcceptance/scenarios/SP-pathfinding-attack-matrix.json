@@ -31,8 +31,10 @@
     {"id":"matrix-reset","do":"PathfindingAttackMatrix.Reset","stopOnFail":true},
     {"id":"isolate-wall-approach","do":"PathfindingRegression.IsolateWallApproach","timeoutMs":20000,"stopOnFail":true},
     {"id":"prepare-moat","do":"PathfindingRegression.PrepareLadderBarrier","args":["moat"],"timeoutMs":22000,"stopOnFail":true},
+    {"id":"enemy-moat-island","do":"PathfindingAttackMatrix.PrepareEnemyMoatIsland","timeoutMs":30000},
 
     {"id":"classic","do":"Relay.Controls","args":["left"],"stopOnFail":true},
+    {"id":"bef07-classic-ground-control","do":"PathfindingAttackMatrix.BlockedGroundControl","timeoutMs":60000},
     {"id":"bef07-classic-wall-attack-only","do":"PathfindingAttackMatrix.FortificationPriority","args":["wall","attack-only","-3"],"timeoutMs":60000},
     {"id":"bef07-classic-tower-attack-only","do":"PathfindingAttackMatrix.FortificationPriority","args":["tower","attack-only"],"timeoutMs":60000},
     {"id":"bef07-classic-gate-attack-only","do":"PathfindingAttackMatrix.FortificationPriority","args":["gate","attack-only"],"timeoutMs":60000},
@@ -40,6 +42,7 @@
     {"id":"bef07-classic-tower-blocked-all","do":"PathfindingAttackMatrix.FortificationPriority","args":["tower","blocked-all"],"timeoutMs":60000},
     {"id":"bef07-classic-gate-blocked-all","do":"PathfindingAttackMatrix.FortificationPriority","args":["gate","blocked-all"],"timeoutMs":60000},
     {"id":"modern","do":"Relay.Controls","args":["right"],"stopOnFail":true},
+    {"id":"bef07-modern-ground-control","do":"PathfindingAttackMatrix.BlockedGroundControl","timeoutMs":60000},
     {"id":"bef07-modern-wall-attack-only","do":"PathfindingAttackMatrix.FortificationPriority","args":["wall","attack-only","3"],"timeoutMs":60000},
     {"id":"bef07-modern-tower-attack-only","do":"PathfindingAttackMatrix.FortificationPriority","args":["tower","attack-only"],"timeoutMs":60000},
     {"id":"bef07-modern-gate-attack-only","do":"PathfindingAttackMatrix.FortificationPriority","args":["gate","attack-only"],"timeoutMs":60000},
@@ -48,7 +51,6 @@
     {"id":"bef07-modern-gate-blocked-all","do":"PathfindingAttackMatrix.FortificationPriority","args":["gate","blocked-all"],"timeoutMs":60000},
     {"id":"restore-controls","do":"Relay.Controls","args":["restore"],"stopOnFail":true},
 
-    {"id":"enemy-moat-island","do":"PathfindingAttackMatrix.PrepareEnemyMoatIsland","timeoutMs":30000,"stopOnFail":true},
     {"id":"ang03-archer-hovel-near-own","do":"PathfindingAttackMatrix.RangedOverMoat","args":["ARCHER","hovel","near","own","expect=attack"],"timeoutMs":120000},
     {"id":"ang03-archer-hovel-far-own","do":"PathfindingAttackMatrix.RangedOverMoat","args":["ARCHER","hovel","far","own","expect=attack"],"timeoutMs":120000},
     {"id":"ang03-xbow-hovel-near-own","do":"PathfindingAttackMatrix.RangedOverMoat","args":["XBOWMAN","hovel","near","own","expect=attack"],"timeoutMs":120000},

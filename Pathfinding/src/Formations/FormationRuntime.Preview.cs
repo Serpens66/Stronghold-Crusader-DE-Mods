@@ -152,6 +152,23 @@ namespace Pathfinding.UnitCommands
 
         private static bool HasExplicitDirection(ActiveDrag state) => state.Geometry.ExplicitDirection;
 
+        // DEVDIAG only (remove once the G18 crest gesture is explained): the complete native feedback of an
+        // unconfirmed formation gesture, logged when it changes. Release builds drop the call.
+        [System.Diagnostics.Conditional("SERP_DEVDIAG")]
+        private static void DiagUnconfirmedGestureCore(ActiveDrag state, GroundMoveFeedback feedback, bool coherent)
+        {
+#if SERP_DEVDIAG
+            string signature = $"anchor=({state.Target.NativeX},{state.Target.NativeY}) feedback=({feedback.X},{feedback.Y}) " +
+                $"mode={feedback.Mode} kind={feedback.Kind} file=0x{feedback.File:X} image=0x{feedback.Image:X} " +
+                $"command={feedback.Command} detail={feedback.CommandDetail} wall={feedback.Wall} hoverUnit={feedback.HoveredUnit} " +
+                $"hoverBuilding={feedback.HoveredBuilding} player={feedback.Player}/{state.PlayerId} tribe={feedback.Tribe}/{state.TribeId} " +
+                $"count={feedback.Count} coherent={coherent}";
+            if (signature == state.DiagLastFeedback) return;
+            state.DiagLastFeedback = signature;
+            Shared.DevDiag.Log(() => "FORMATION_GESTURE_UNCONFIRMED " + signature);
+#endif
+        }
+
         private bool AuthorizePreview(ActiveDrag state)
         {
             if (!nativeFeedbackRunActive || speechEngineLock == null ||
@@ -179,6 +196,7 @@ namespace Pathfinding.UnitCommands
                     allowed = state.Authorization.Observe(feedback, nativeFeedbackRunGeneration, coherent);
                     if (!wasConfirmed && allowed) Shared.DevDiag.Count("manual.gesture.confirmed");
                     if (!allowed) Shared.DevDiag.Count("manual.gesture.unconfirmed");
+                    if (!allowed) DiagUnconfirmedGestureCore(state, feedback, coherent);
                 }
             }
             if (state.DisplayedAuthorization != allowed)
@@ -267,6 +285,7 @@ namespace Pathfinding.UnitCommands
             internal long PreviewAdmissionRevision;
             internal long PreviewRuleVersion;
             internal bool PreviewAnchorForbidden;
+            internal string DiagLastFeedback; // DEVDIAG only (DiagUnconfirmedGestureCore)
             internal bool PreviewAdmissionCaptured;
             internal bool PreviewDirty;
             internal bool UseVanillaFallback;

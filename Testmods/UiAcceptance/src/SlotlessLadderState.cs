@@ -172,13 +172,15 @@ namespace UiAcceptance
 
         // The confirmed private approach or climb of a unit (SlotlessLadderRuntime.Actors); only on the simulation
         // tick or under the engine monitor, because the simulation owns that table. For a vanilla ladder the unit's
-        // registration at the native record (+0x8EC portal id) stands for the approach.
-        internal static unsafe bool TryGetApproach(int unitId, uint unitGlobal, out Approach approach)
+        // registration at the native record (+0x8EC portal id) stands for the approach; includeNative=false reports
+        // only Pathfinding's own session entries (EnableMod=false checks must not count the Vanilla portal).
+        internal static unsafe bool TryGetApproach(int unitId, uint unitGlobal, out Approach approach, bool includeNative = true)
         {
             approach = null;
             object session = Session(out _);
             if (session == null || !(Table(session, "Actors")[unitId] is object route))
             {
+                if (!includeNative) return false;
                 if (!UnitAccess.TryGetById(unitId, out GameUnit* unit, out _) || unit == null || unit->r_GlobalId != unitGlobal)
                     return false;
                 int slot = unit->r_SelectedConnectionRecordId;

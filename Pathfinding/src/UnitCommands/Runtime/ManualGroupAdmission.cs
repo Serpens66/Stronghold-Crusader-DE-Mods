@@ -141,6 +141,7 @@ namespace Pathfinding.UnitCommands
         private ManualRegionAdmissionBatch BeginManualGroupAdmission(TribeIssueOrderMoveHereEventArgs args)
         {
             ManualRegionAdmissionBatch parent = manualAdmission;
+            EnterTribeMoveFrame(args); // Left in EndManualGroupAdmission (SlotlessLadderGroupMove).
             bool ownsQueuedDispatch = ConsumeQueuedMoveDispatch(args);
             bool ownsPlayerFrame = manualPlayerMove.Valid && !manualPlayerMove.GroupSeen && manualPlayerMove.Tribe == args.TribeId;
             if (ownsPlayerFrame) { manualPlayerMove.GroupSeen = true; manualPlayerMove.GroupArguments = args; }
@@ -423,6 +424,7 @@ namespace Pathfinding.UnitCommands
         {
             ManualRegionAdmissionBatch completed = manualAdmission;
             manualAdmission = parent;
+            LeaveTribeMoveFrame();
             if (completed != null && !ReferenceEquals(completed, parent))
             {
                 completed.Parent = null;
@@ -704,6 +706,7 @@ namespace Pathfinding.UnitCommands
         {
             InvalidateManualGroupAdmission();
             manualAdmission = null;
+            ResetTribeMoveFrames();
             moveAdmissionParents?.Clear();
             manualPlayerMove = default;
         }

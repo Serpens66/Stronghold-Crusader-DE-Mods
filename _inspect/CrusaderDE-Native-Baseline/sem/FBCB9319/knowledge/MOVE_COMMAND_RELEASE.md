@@ -767,3 +767,68 @@ the managed baseline `BC8B6A39`.
   (routed tile 0). With tile 0, `0x45B54` skips the X/Y stores, so
   `0x3A11E28` (routed tile) and `0x3A11E2C/0x3A11E30` (X/Y) stay 0 over
   ordinary building footprints. [confirmed]
+
+## 2026-12-12: kind of the climb movement cursor [Vanilla facts]
+
+Installed native SHA-256 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`, capstone
+disassembly. The only edges into the climb block are `0x8F360` and `0x8F367`, both on the accepted
+ground/structure movement branch. With wall hover `0x3A11E34 == 1`, `0x8F419` writes detail -1,
+image `0xB5` (`0x8F432`, the only image-`0xB5` writer in the code range), file `0xAC`, command 1 and
+`R13D = 4`; otherwise `R13D = 2`. The cursor kind table at `0x90088` (index `R13D + 1`) maps 4 to
+`0x90054`, which stores kind 5 to `0x34A9E4C`, and 2 to `0x90028` (kind 3). The other `R13D = 4`
+sites (`0x8CEBB`, `0x8DC7B`, `0x8E7FB`, `0x8F3E4`, `0x8D8AE`) write the reject image `0x41`. The
+climb tuple therefore has kind 5 like the reject tuple and is told apart by image `0xB5`, command 1
+and detail -1. Pathfinding's formation gesture accepts it as a Move (`FormationClimbMoveAllowed`,
+[UpdateToNewDLL](../../../../../Pathfinding/UpdateToNewDLL.md)).
+
+## 2026-12-12: wall-hover branch, representative priority and input arguments of `0x8C5F0` [Vanilla facts]
+
+Installed native SHA-256 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`
+(rechecked 2026-12-12). Static read-only audit from the `query.ps1 instructions` exports of
+`0x8C5F0`, `0x86680`, `0x879A0`, `0x18D460`, `0x182750`, `0x181E00`, `0x196BC0`, `0x18DBB0`,
+`0x1968B0`, jump tables and the DWORD table `0x32BDB0` read from the installed PE, and the managed
+baseline `BC8B6A39`. Supersedes "priority order not audited" in the 2026-12-11 section.
+
+- Arguments of `0x8C5F0` (frame: 8 pushes + `0x78`): ECX mouse state, DL right-down, R8B Shift
+  (`[RSP+0xD0]`), R9B `SH1RtsControls` (`[RSP+0xD8]`, nonzero = classic left-command scheme, also in
+  R14D at `0x8C614`), stack arg 5 right-up, arg 6 Ctrl (`[RSP+0xE8]`), arg 7 Alt (`[RSP+0xF0]`).
+  Derived from `DLL_RunTick` `0x866AD`/`0x866B9`/`0x868A8` and the call at `0x86920` against the
+  managed `DLL_RunTick` signature (args 6, 7, 8, 26). Byte `0x2D4D78` is `overTopHalf`
+  (`DLL_TroopSelection` arg 12, stored at `0x879D8`; managed `GameMap.overTopHalf` = cursor over the
+  upper half of the structure sprite). [confirmed]
+- `0x18D460(manager, 1)` priority (first selected living own unit per type, then the first type
+  present in this order): `0x16`, `0x26`, `0x17`, `0x46`, `0x4A`, `0x48`, `0x4C`, `0x52`, `0x51`,
+  `0x53`, `0x4D`, `0x27` Catapult, `0x28` Trebuchet, `0x29` Mangonel, `0x3D`, `0x18`, `0x19`, `0x1A`
+  Maceman, `0x1B`, `0x1C` Knight, `0x4E`, `0x4F`, `0x50`, `0x54`, `0x55`, `0x05`, `0x1D`, `0x1E`,
+  `0x25`, `0x47`, `0x49` Assassin, `0x4B`, `0x37`, `0x3A`, `0x3B`, `0x3C`; else -1
+  (`0x18D577..0x18D6C9`, stack slot = type * 4). Siege engines therefore outrank all melee types.
+  [confirmed, disassembly]
+- `0x182750(manager)` returns 1 only if every selected living own unit passes `0x181E00(manager,
+  unit, 1)`, a DWORD lookup `0x32BDB0[type]`; nonzero only for `0x16`, `0x18`, `0x1A`, `0x52`
+  (ladder-capable types). [confirmed, disassembly + PE read; meaning "ladder-capable" probable]
+- Ordinary wall hover (hovered building 0, `0x8E1E6` -> `0x8E62F`, wall flags `0x10000300` on the
+  raw mouse tile `0x3A11E38`): `0x1968B0` / tile flag 2 exits, then representative `0x18D460` at
+  `0x8E702`; `0x18DBB0` (any Ladderman) -> ladder placement; representative type `0x3A` -> `0x181E30`.
+  At `0x8E82E`: unless (not `overTopHalf` and Ctrl), `0x182750 != 0` runs `0xE2610` mode 1 at
+  `0x8E86D` (success continues to the ground/structure movement decision at `0x8EF8F`). Otherwise `0x8E8A8` tests the representative type
+  against mask `0x0C00018010000000` (`0x8E8B7`/`0x8E8C1`: `0x1C` Knight, `0x27`, `0x28`, `0x3A`,
+  `0x3B`); only when the type is not in the mask, Ctrl is up and `overTopHalf` is set does `0xE2610`
+  mode 0 run at `0x8E8EA` (success continues via `0x8EF78`). Then `0x196BC0` (selection only of counter class
+  `0xF`) and an own/allied wall owner (`0x8E96F`) also continue to that decision. Finally the representative-type switch
+  `0x8E99C` (bytes `0x9036C`, DWORDs `0x90350`, index type - `0x16`): `0x27` radius `0x15F9`, `0x28`
+  `0x1C39`, `0x29` `0x1324` without `0xB72C0`; `0x16`, `0x17`, `0x46`, `0x47`, `0x48`, `0x4A`, `0x4C`,
+  `0x51` give no wall attack in mode 1 (`EDI = -1`); `0x3D`, `0x4D`, `0x4F` refuse; other types reach
+  `0xB72C0` at `0x8EA0A`. The success at `0x8EAC8..0x8EAF3` publishes `(0x6B, 0x20, 9, 6)`; a failed
+  distance test goes to the ground decision via `0x8EF78`. [confirmed, disassembly + PE read]
+- Consequence: with a mixed selection that is not all ladder-capable, a Trebuchet, Catapult,
+  Knight, siege tower or ram representative suppresses the only native move query, and a Trebuchet
+  within `0x1C39` publishes the wall attack. A Mangonel representative is not in the mask and keeps
+  the mode-0 query. Group-edges run 025 (`g9-trebuchet-excluded` cursor `(107, 32, 9, 6)` and a wall
+  attack; `g9-mangonel-excluded` climb cursor `(172, 181, 1, -1)`) matches this; in both cases the
+  siege engine is the `0x18D460` representative, not the tribe leader. [static confirmed; runtime
+  consistent]
+- Control-scheme dependence on the hover path from these branches to the ground decision: only
+  `0x8EFB6` (state `R13D == -1` requires mouse state 1 and the non-classic scheme). `0x8EFCD` skips
+  the ground decision while the selection-box flag `0x34A9D00` (set from `selection_on` at
+  `0x87AA6`, cleared at `0x87A2A`) is nonzero; that exit writes no feedback, so the mode-1 default
+  `(0x6B, 0, 1, 0)` from `0x8D377` remains. [confirmed, disassembly]

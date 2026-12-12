@@ -56,6 +56,11 @@ namespace UiAcceptance
         private static LadderBarrierFixture chainGate;
         private static (int X, int Y) chainIsland, chainCrest2, chainStairExit, chainGateMoatCenter;
         private static int chainInnerWallX, chainThird;
+        // Set only by a completed Ring step of the current match, so later steps fail fast instead of using stale geometry.
+        private static bool chainRingReady;
+
+        private static void RequireChainRing() =>
+            Runner.Require(chainRingReady, "the route chain ring of this match is not prepared (PathfindingRouteChain.Ring failed or did not run)");
 
         private static void RegisterRouteChainSteps()
         {
@@ -78,6 +83,7 @@ namespace UiAcceptance
             chainGate = null;
             chainIsland = chainCrest2 = chainStairExit = chainGateMoatCenter = default;
             chainInnerWallX = chainThird = 0;
+            chainRingReady = false;
         }
 
         private static IEnumerable<Wait> ChainReset(Step step)
@@ -94,6 +100,67 @@ namespace UiAcceptance
         }
 
         // ---- Fixtures ---------------------------------------------------------------------------------
+
+        // Own completed moat brushes (3x3). PlaceMapperItem only posts the placement; the native chore digs it some ticks
+        // later and checks the Keep build range then (series 25, PathfindingGateAssassinTroopSteps.ReqPlaceMoat: brushes
+        // far from the own Keep were dropped after the range was restored). The extended range is therefore held until
+        // every brush tile carries a completed own moat record or 80 ticks passed; missing tiles are logged per tile.
+        private static IEnumerable<Wait> ChainPlaceMoat(string what, List<(int X, int Y)> cells)
+        {
+            var range = GameBuildingManagerAPI.Instance.KeepProximityOverride;
+            int previous, nativeRange;
+            (int X, int Y) keep;
+            lock (HuntSteps.Engine())
+            {
+                var tiles = GameTileManagerAPI.Instance;
+                var position = GamePlayerManagerAPI.Instance.GetPlayerKeepPosition(owner);
+                keep = ((int)position.X, (int)position.Y);
+                nativeRange = GameBuildingManagerAPI.Instance.GetKeepProximityRange(tiles.GetCurrentMapSize());
+                previous = range.GetValue();
+                var blocked = cells.SelectMany(cell => GroupSquare(cell, 1)).Where(p => !IsFreeGround(p.X, p.Y)).Distinct().ToList();
+                Runner.Require(blocked.Count == 0, $"the {what} moat site is not clear ground: {string.Join(" ", blocked.Take(12))}");
+                range.SetValue(tiles.GetCurrentMapSize());
+            }
+            int start = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+            string missing = null;
+            try
+            {
+                lock (HuntSteps.Engine())
+                {
+                    int brush = (int)eMappers.MAPPER_DUGMOAT;
+                    Runner.Require(EngineInterface.StartMapperItem(brush) == brush, "completed moat brush unavailable");
+                    try
+                    {
+                        foreach (var cell in cells) EngineInterface.PlaceMapperItem(brush, cell.X, cell.Y, 0, owner, true, false, 1);
+                    }
+                    finally { EngineInterface.StartMapperItem(0); }
+                }
+                yield return new Until($"the {what} moat chore dug every brush tile or 80 ticks passed", () =>
+                {
+                    lock (HuntSteps.Engine()) missing = ChainMissingMoat(cells);
+                    return missing == null || Volatile.Read(ref UiAcceptancePlugin.Ticks) >= start + 80;
+                });
+            }
+            finally { lock (HuntSteps.Engine()) range.SetValue(previous); }
+            AcceptLog.Info($"PATHFINDING_ROUTECHAIN_MOAT what={what} brushes={cells.Count} ticks={Volatile.Read(ref UiAcceptancePlugin.Ticks) - start} " +
+                $"ownKeep={keep} nativeKeepRange={nativeRange} previousOverride={previous} " +
+                $"keepDistance={cells.Min(cell => PerfChebyshev(cell, keep))}..{cells.Max(cell => PerfChebyshev(cell, keep))} missing=[{missing ?? "none"}]");
+        }
+
+        // null when every 3x3 tile of the brushes is moat with an own record (same rule as PerfVerifyRing); otherwise count and per-tile state.
+        private static unsafe string ChainMissingMoat(IEnumerable<(int X, int Y)> cells)
+        {
+            var tiles = GameTileManagerAPI.Instance;
+            var missing = new List<string>();
+            foreach (var p in cells.SelectMany(cell => GroupSquare(cell, 1)).Distinct())
+            {
+                TilePropertyFlag flags = tiles.GetTilePropertyFlag(tiles.GetTileId(p.X, p.Y));
+                bool task = tiles.TryGetMoatWorkTaskAtTile(p.X, p.Y, out var work) && !work.IsNull;
+                if ((flags & TilePropertyFlag.IsMoat) == 0 || !task || work.Pointer->r_OwnerPlayerId != owner)
+                    missing.Add($"{p}/{flags}/{(task ? $"owner={work.Pointer->r_OwnerPlayerId}/progress={work.Pointer->r_Progress}" : "no task")}");
+            }
+            return missing.Count == 0 ? null : $"{missing.Count}: {string.Join(" ", missing.Take(16))}";
+        }
 
         // Hostile ring like PathfindingRegression.ClosedWallNearOwnKeep, but with a courtyard large enough for stairs,
         // an inner moat island and a free-standing inner wall. Sets the shared ring statics, so the existing ladder,
@@ -137,6 +204,14 @@ namespace UiAcceptance
                 Runner.Require(half > 0, $"no clear flat site for a hostile ring of half width {string.Join("/", halves)} near the own Keep {keep}");
                 west = wallCenter.X - half; east = wallCenter.X + half;
                 north = wallCenter.Y - half; south = wallCenter.Y + half;
+            }
+            // The courtyard's own moat island is dug before the hostile walls exist (run 026: brushes inside the finished
+            // ring, ~34 tiles from the own Keep, left 63 of 72 tiles undug, see ChainPlaceMoat).
+            var island = (X: wallCenter.X - 1, Y: wallCenter.Y + 3);
+            foreach (Wait wait in ChainPlaceMoat("courtyard-island", PerfRingBrushes(island, ChainIslandRadius).ToList())) yield return wait;
+            lock (HuntSteps.Engine())
+            {
+                Runner.Require(ChainMissingMoat(PerfRingBrushes(island, ChainIslandRadius)) == null, "the courtyard moat island was not dug");
                 WithLadderBarrierBuildRange(() =>
                 {
                     BuildWallRing(enemy);
@@ -151,10 +226,13 @@ namespace UiAcceptance
             lock (HuntSteps.Engine())
             {
                 Runner.Require(PathComponentRefresh.TryRefresh(true, out _, out string why), why);
-                int inside = RegressionRegion(wallCenter), outside = RegressionRegion((west - 4, wallCenter.Y));
+                // The ring centre lies on the island moat; a dry courtyard tile in the south-west stands for the inside.
+                int inside = RegressionRegion((west + 2, south - 2)), outside = RegressionRegion((west - 4, wallCenter.Y));
                 Runner.Require(inside > 0 && outside > 0 && inside != outside, $"the route chain ring did not separate ground components: {inside}/{outside}");
                 AcceptLog.Info($"PATHFINDING_ROUTECHAIN_RING center={wallCenter} half={half} ownKeep={keep} owner={owner} enemy={enemy} " +
-                    $"components={inside}/{outside} moats={moats} manual={manual}");
+                    $"components={inside}/{outside} moats={moats} manual={manual} island={island}/{RegressionRegion(island)}");
+                chainIsland = island;
+                chainRingReady = true;
             }
         }
 
@@ -164,37 +242,26 @@ namespace UiAcceptance
         // free column to the east wall so its crest is a separate component. Needs the first own ladder.
         private static IEnumerable<Wait> ChainCourtyard(Step step)
         {
+            RequireChainRing();
             var island = (X: wallCenter.X - 1, Y: wallCenter.Y + 3);
             int wallX = wallCenter.X + ChainInnerWallOffset;
             int top = wallCenter.Y - ChainInnerWallHalf, bottom = wallCenter.Y + ChainInnerWallHalf;
             lock (HuntSteps.Engine())
             {
-                Runner.Require(regressionLadderId != 0 && east - wallCenter.X >= 9 && south - wallCenter.Y >= 9,
-                    "the courtyard needs the route chain ring (half >= 9) and the first own ladder");
+                Runner.Require(regressionLadderId != 0 && east - wallCenter.X >= 9 && south - wallCenter.Y >= 9 && chainIsland == island,
+                    "the courtyard needs the route chain ring (half >= 9) with its moat island and the first own ladder");
                 chainStairExit = BuildChainStairs();
-                Runner.Require(GroupSquare(island, ChainIslandRadius + 1).All(p => IsFreeGround(p.X, p.Y)),
-                    $"the inner moat island site {island} is not clear courtyard ground");
+                Runner.Require(GroupSquare(island, 1).All(p => IsFreeGround(p.X, p.Y)), $"the inner moat island interior {island} is not clear ground");
                 Runner.Require(Enumerable.Range(top - 1, bottom - top + 3).All(y => Enumerable.Range(wallX - 2, 4).All(x => IsFreeGround(x, y))),
                     $"the inner wall site x={wallX} rows {top}..{bottom} is not clear courtyard ground");
                 var players = GamePlayerManagerAPI.Instance;
                 const eGoods stone = eGoods.STORED_STONE_BLOCKS;
                 for (int i = 0; i < 4 && players.GetGoodAmount(enemy, stone) < 2 * (bottom - top + 1); i++) players.TryAddGood(enemy, stone, 25);
                 Runner.Require(players.GetGoodAmount(enemy, stone) >= bottom - top + 1, "the inner wall needs native stone");
-                int brush = (int)eMappers.MAPPER_DUGMOAT;
-                WithLadderBarrierBuildRange(() =>
-                {
-                    Runner.Require(EngineInterface.StartMapperItem(brush) == brush, "completed moat brush unavailable");
-                    try
-                    {
-                        foreach (var cell in PerfRingBrushes(island, ChainIslandRadius))
-                            EngineInterface.PlaceMapperItem(brush, cell.X, cell.Y, 0, owner, true, false, 1);
-                    }
-                    finally { EngineInterface.StartMapperItem(0); }
-                    GameBuildingManagerAPI.Instance.CreateWall(enemy, wallX, top, wallX, bottom, eMappers.MAPPER_WALL);
-                });
+                WithLadderBarrierBuildRange(() => GameBuildingManagerAPI.Instance.CreateWall(enemy, wallX, top, wallX, bottom, eMappers.MAPPER_WALL));
             }
             int tick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
-            yield return new Until("the courtyard moat and inner wall are published", () => Volatile.Read(ref UiAcceptancePlugin.Ticks) >= tick + 23);
+            yield return new Until("the stairs and the inner wall are published", () => Volatile.Read(ref UiAcceptancePlugin.Ticks) >= tick + 23);
             lock (HuntSteps.Engine())
             {
                 Runner.Require(PathComponentRefresh.TryRefresh(true, out _, out string why), why);
@@ -256,6 +323,7 @@ namespace UiAcceptance
         // ring's dry approach component, far from the ring and the outer moat island.
         private static IEnumerable<Wait> ChainGateFixture(Step step)
         {
+            RequireChainRing();
             var fixture = new LadderBarrierFixture
             {
                 Kind = "gate",
@@ -305,6 +373,7 @@ namespace UiAcceptance
         // enclosure centre): enclosure -> gate -> front ground -> moat -> dry approach -> first own ladder.
         private static IEnumerable<Wait> ChainGateMoat(Step step)
         {
+            RequireChainRing();
             var fixture = chainGate ?? throw new StepFailure("the route chain gate is not prepared");
             var dir = fixture.GateDepthDirection;
             (int X, int Y) Depth(int depth) => (fixture.Start.X + (depth - 6) * dir.X, fixture.Start.Y + (depth - 6) * dir.Y);
@@ -316,20 +385,8 @@ namespace UiAcceptance
                 approach = RegressionRegion(fixture.Approach);
                 VerifyChainGate(fixture, approach);
                 Runner.Require(IsFreeGround(front.X, front.Y) && RegressionRegion(front) == approach, $"the ground in front of the gate {front} is not on the approach");
-                var cells = PerfRingBrushes(center, ChainGateMoatRadius).ToList();
-                var blocked = cells.SelectMany(cell => GroupSquare(cell, 1)).Where(p => !IsFreeGround(p.X, p.Y)).Distinct().ToList();
-                Runner.Require(blocked.Count == 0, $"the gate moat ring is not clear ground: {string.Join(" ", blocked.Take(12))}");
-                int brush = (int)eMappers.MAPPER_DUGMOAT;
-                WithLadderBarrierBuildRange(() =>
-                {
-                    Runner.Require(EngineInterface.StartMapperItem(brush) == brush, "completed moat brush unavailable");
-                    try
-                    {
-                        foreach (var cell in cells) EngineInterface.PlaceMapperItem(brush, cell.X, cell.Y, 0, owner, true, false, 1);
-                    }
-                    finally { EngineInterface.StartMapperItem(0); }
-                });
             }
+            foreach (Wait wait in ChainPlaceMoat("gate-ring", PerfRingBrushes(center, ChainGateMoatRadius).ToList())) yield return wait;
             int tick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
             yield return new Until("the gate moat ring is published", () => Volatile.Read(ref UiAcceptancePlugin.Ticks) >= tick + 20);
             lock (HuntSteps.Engine()) Runner.Require(PathComponentRefresh.TryRefresh(true, out _, out string why), why);
@@ -354,6 +411,7 @@ namespace UiAcceptance
         // attach to the ring.
         private static IEnumerable<Wait> ChainTeams(Step step)
         {
+            RequireChainRing();
             var args = PerfArgs(step);
             Runner.Require(args.TryGetValue("third", out string relation) && (relation == "ally" || relation == "hostile"), "argument third=ally|hostile is required");
             lock (HuntSteps.Engine())
@@ -383,6 +441,7 @@ namespace UiAcceptance
         // args: <label> <owner own|third> <site west:<row offset from the ring centre>|inner>
         private static IEnumerable<Wait> ChainPlaceLadder(Step step)
         {
+            RequireChainRing();
             string label = step.Arg(0), who = step.Arg(1), site = step.Arg(2);
             Runner.Require(label != "own" && !chainLadders.ContainsKey(label), $"ladder label {label} is reserved or already placed");
             int player = who == "own" ? owner : who == "third" ? chainThird : 0;
@@ -518,7 +577,8 @@ namespace UiAcceptance
                 case "island":
                 {
                     var tile = kind == "island" ? (ladderBarrier ?? throw new StepFailure("the outer moat island is not prepared")).Start : chainIsland;
-                    Runner.Require(tile != default, $"{kind} is not prepared");
+                    // The inner island is reachable only through the courtyard, which a completed Courtyard step marks (inner wall).
+                    Runner.Require(tile != default && (kind == "island" || chainInnerWallX != 0), $"{kind} is not prepared");
                     int region = RegressionRegion(tile);
                     Runner.Require(region > 0 && !IsGroupMoatTile(tile.X, tile.Y), $"{kind} target {tile} has no dry island component");
                     return new GroupTarget
@@ -717,6 +777,7 @@ namespace UiAcceptance
         //   no order and every member's live order unchanged), deadline=<ticks, default 12000>.
         private static IEnumerable<Wait> ChainMove(Step step)
         {
+            RequireChainRing();
             string startKind = step.Arg(0), targetKind = step.Arg(1);
             var composition = ParseGroupComposition(step.Arg(2));
             var options = ParseChainOptions(step.Args.Skip(3));
@@ -969,6 +1030,7 @@ namespace UiAcceptance
         // args: traffic=<n, default 50> group=<n, default 6> ladder=<label, default third> slow=<speed, 40> fast=<speed, 250>
         private static IEnumerable<Wait> ChainLadderCapacity(Step step)
         {
+            RequireChainRing();
             var args = PerfArgs(step);
             int trafficCount = PerfInt(args, "traffic", SlotlessLadderState.ParticipantLimit), groupCount = PerfInt(args, "group", 6);
             int slow = PerfInt(args, "slow", 40), fast = PerfInt(args, "fast", 250);

@@ -193,14 +193,12 @@ namespace UiAcceptance
             Runner.Require(RegressionLadderConnects(terrain, RegressionRegion((west - 2, terrain.Y)), RegressionRegion(target)),
                 "the attached owned ladder must connect the approach to the requested wall crest");
             var start = (X: west - 4, target.Y);
-            if (mixed)
-                foreach (Wait wait in KeepRegressionLordOutOfRange(eChimps.CHIMP_TYPE_ARAB_HORSEMAN, movingRider
-                    ? new[] { (start.X, start.Y + 1), FindLadderRegressionRally((start.X, start.Y + 1)) }
-                    : new[] { (start.X, start.Y + 1) })) yield return wait;
             var (maceman, rider) = mixed ? SpawnRegressionPair(lead, start, eChimps.CHIMP_TYPE_MACEMAN,
                 (start.X, start.Y + 1), eChimps.CHIMP_TYPE_ARAB_HORSEMAN) :
                 (SpawnRegressionActor(owner, start, eChimps.CHIMP_TYPE_MACEMAN), 0);
             uint macemanGlobal = ReadRegressionActorIdentity(maceman), riderGlobal = mixed ? ReadRegressionActorIdentity(rider) : 0;
+            // Same frame as the spawn, so the rider never acquires the hostile Lord (series 19/24).
+            IDisposable riderFire = mixed ? SuppressRegressionAutoFire(eChimps.CHIMP_TYPE_ARAB_HORSEMAN) : null;
             bool groupAccepted = false, unitAccepted = false, completed = false;
             var observed = new List<string>();
             try
@@ -287,6 +285,7 @@ namespace UiAcceptance
                         $"events=[{string.Join(", ", observed)}]");
                 RemoveRegressionActor(maceman, macemanGlobal);
                 if (mixed) RemoveRegressionActor(rider, riderGlobal);
+                riderFire?.Dispose();
             }
         }
 

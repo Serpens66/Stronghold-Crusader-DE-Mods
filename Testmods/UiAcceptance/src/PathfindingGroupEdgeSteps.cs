@@ -26,8 +26,59 @@ namespace UiAcceptance
             Runner.Register("PathfindingGroupEdges.Move", EdgeMove);
             Runner.Register("PathfindingGroupEdges.TypeSweep", EdgeTypeSweep);
             Runner.Register("PathfindingGroupEdges.AttackUnit", EdgeAttackUnit);
+            Runner.Register("PathfindingGroupEdges.Reset", EdgeReset);
+            Runner.Register("PathfindingGroupEdges.DamagedCrest", EdgeDamagedCrest);
+            Runner.Register("PathfindingGroupEdges.AssassinSlotDiagnosis", EdgeAssassinSlotDiagnosis);
             // N4 shares this single registration line in RegisterCommandRegressions.
             RegisterAttackMatrixSteps();
+        }
+
+        // Statics survive QuitToMenu: the ring captured by G14RestoreRingWall belongs to one world.
+        private static IEnumerable<Wait> EdgeReset(Step step)
+        {
+            g14RingWalls = null;
+            edgeDamagedTile = default;
+            AcceptLog.Info("PATHFINDING_GROUP_EDGE_RESET");
+            yield break;
+        }
+
+        // Run 023: a case whose click became a wall attack (BEF-07 is right to offer it when nobody can move) damaged
+        // the shared crest; every later crest case then saw the wall attack cursor and the type sweep lost the ladder.
+        // Missing ring walls are rebuilt; a damaged wall tile cannot be repaired. Only the tiles a case depends on
+        // fail as a named precondition: the ladder crest, the shared crest target and the case's own target (run 025:
+        // damage on another ring tile must not make every later case unusable). Other damage is logged.
+        // A case with its own crest tile (crest-row) does not depend on the shared crest target (run 026: the G9
+        // Trebuchet cases at the end of the scenario must not block each other through the shared tile).
+        private static IEnumerable<Wait> EdgeRequireIntactRing((int X, int Y)? caseTarget = null)
+        {
+            foreach (Wait wait in G14RestoreRingWall()) yield return wait;
+            lock (HuntSteps.Engine())
+            {
+                var critical = new HashSet<(int X, int Y)> { (west, wallCenter.Y) };
+                if (caseTarget.HasValue) critical.Add(caseTarget.Value);
+                else critical.Add((west, wallCenter.Y + 1));
+                var damaged = EdgeRingDamage();
+                var blocking = damaged.Where(entry => critical.Contains(entry.Tile)).Select(entry => $"{entry.Tile}:{entry.Damage}").ToList();
+                var elsewhere = damaged.Where(entry => !critical.Contains(entry.Tile)).Select(entry => $"{entry.Tile}:{entry.Damage}").ToList();
+                if (elsewhere.Count > 0) AcceptLog.Info($"PATHFINDING_GROUP_EDGE_RING_DAMAGE_ELSEWHERE tiles=[{string.Join(" ", elsewhere)}]");
+                Runner.Require(blocking.Count == 0,
+                    $"precondition: an earlier case damaged a ring tile this case depends on (wall attack instead of the tested order): [{string.Join(" ", blocking)}]");
+                VerifyGroupLadders();
+            }
+        }
+
+        private static List<((int X, int Y) Tile, byte Damage)> EdgeRingDamage()
+        {
+            var tiles = GameTileManagerAPI.Instance;
+            var layer = tiles.GetDamageLayer();
+            var damaged = new List<((int X, int Y), byte)>();
+            foreach (var p in RingTiles())
+            {
+                int id = tiles.GetTileId(p.X, p.Y);
+                // The deliberately damaged tile of EdgeDamagedCrest is part of its own fixture.
+                if (layer[id] != 0 && p != edgeDamagedTile) damaged.Add((p, layer[id]));
+            }
+            return damaged;
         }
 
         // Native blocked command cursor (0xAC/0x41/0x11); the detail differs per refusing branch and is logged.
@@ -203,6 +254,10 @@ namespace UiAcceptance
             bool requireLadder = options.Contains("require-ladder"), noLadder = options.Contains("no-ladder");
             bool mark = options.Contains("mark"), occupy = options.Contains("occupy-target");
             bool state207 = options.Contains("state207");
+            // G9 (run 025): spawn order decides the native leader; siege-leads/-trails fix and assert it.
+            bool siegeLeads = options.Contains("siege-leads"), siegeTrails = options.Contains("siege-trails");
+            int? crestRow = options.Where(o => o.StartsWith("crest-row=", StringComparison.Ordinal))
+                .Select(o => (int?)int.Parse(o.Substring(10), CultureInfo.InvariantCulture)).FirstOrDefault();
             int deadline = options.Where(o => o.StartsWith("deadline=", StringComparison.Ordinal))
                 .Select(o => int.Parse(o.Substring(9), CultureInfo.InvariantCulture)).DefaultIfEmpty(9000).First();
             var composition = ParseGroupComposition(step.Arg(2));
@@ -216,9 +271,21 @@ namespace UiAcceptance
             GroupTarget target;
             List<(int X, int Y)> pool;
             (int X, int Y) moatStart = default;
+            Runner.Require(!(siegeLeads && siegeTrails) && (crestRow == null || targetKind == "crest" && crestRow != 0),
+                "contradicting siege order or crest-row outside a crest target / on the ladder row");
+            (int X, int Y)? ownCrest = crestRow.HasValue ? (west, wallCenter.Y + crestRow.Value) : ((int X, int Y)?)null;
+            if (targetKind == "crest" || targetKind == "inside")
+                foreach (Wait wait in EdgeRequireIntactRing(ownCrest)) yield return wait;
             lock (HuntSteps.Engine())
             {
                 target = ResolveEdgeTarget(targetKind);
+                if (ownCrest is { } crest)
+                {
+                    // A case-own crest tile: a wrong wall attack there leaves the shared crest target intact.
+                    Runner.Require(IsStressWall(GameTileManagerAPI.Instance, crest.X, crest.Y), $"crest-row target {crest} is not on the hostile wall");
+                    target.Tile = crest;
+                    target.Hover = () => CursorMatchesTile(crest) && GamePlayerManagerAPI.Instance.GetHoveredBuildingId() == 0;
+                }
                 pool = GroupStartPool(poolKind);
                 if (targetKind == "crest" || targetKind == "inside") VerifyGroupLadders();
                 if (startKind == "in-moat")
@@ -252,19 +319,30 @@ namespace UiAcceptance
             var time = GameTimeManagerAPI.Instance;
             try
             {
-                // Siege engines first take a free 3x3 block (their footprint), then the others fill the pool in order.
+                // Released slots of the previous case first, so the spawn order below decides the unit IDs (leader).
+                foreach (Wait wait in AwaitRegressionCleanup()) yield return wait;
+                // Siege engines take a free 3x3 block (their footprint), then the others fill the pool in order.
                 var used = new HashSet<(int X, int Y)>();
+                var siegeTiles = new List<((int X, int Y) Tile, eChimps Type)>();
                 foreach (var member in composition.Where(member => IsEdgeStationarySiege(member.Type)))
                 {
                     var tile = pool.FirstOrDefault(p => !used.Contains(p) && GroupSquare(p, 1).All(q => pool.Contains(q) && !used.Contains(q)));
                     Runner.Require(tile != default, $"no free 3x3 block in the {poolKind} start area for {member.Type}");
                     foreach (var q in GroupSquare(tile, 1)) used.Add(q);
-                    int id = SpawnRegressionActor(owner, tile, member.Type);
-                    var actor = new GroupActor { Id = id, Global = ReadRegressionActorIdentity(id), Type = member.Type, Capable = false, Start = tile };
-                    lock (HuntSteps.Engine()) PrepareEdgeSiege(actor.Id, actor.Global);
-                    siegeIds.Add(id);
-                    actors.Add(actor);
+                    siegeTiles.Add((tile, member.Type));
                 }
+                void SpawnSiege()
+                {
+                    foreach (var entry in siegeTiles)
+                    {
+                        int id = SpawnRegressionActor(owner, entry.Tile, entry.Type);
+                        var actor = new GroupActor { Id = id, Global = ReadRegressionActorIdentity(id), Type = entry.Type, Capable = false, Start = entry.Tile };
+                        lock (HuntSteps.Engine()) PrepareEdgeSiege(actor.Id, actor.Global);
+                        siegeIds.Add(id);
+                        actors.Add(actor);
+                    }
+                }
+                if (!siegeTrails) SpawnSiege();
                 var free = pool.Where(p => !used.Contains(p)).ToList();
                 var mobile = composition.Where(member => !IsEdgeStationarySiege(member.Type)).ToList();
                 int excludedMobile = mobile.Count(member => !member.Capable);
@@ -275,6 +353,7 @@ namespace UiAcceptance
                     int id = SpawnRegressionActor(owner, free[i], mobile[i].Type);
                     actors.Add(new GroupActor { Id = id, Global = ReadRegressionActorIdentity(id), Type = mobile[i].Type, Capable = mobile[i].Capable, Start = free[i] });
                 }
+                if (siegeTrails) SpawnSiege();
                 int rally = free.Count - 1;
                 foreach (var actor in actors.Where(member => !member.Capable && !siegeIds.Contains(member.Id)))
                 {
@@ -310,21 +389,35 @@ namespace UiAcceptance
                 }
                 if (startKind == "in-moat")
                 {
+                    // Run 023: a direct MoveToTile onto moat water is not executed (order 0, empty plan); only a player
+                    // Move onto the moat tile (named exception G4, owner-safe digger routing) parks a digger in the water.
                     var wader = capable.FirstOrDefault(actor => actor.Type != eChimps.CHIMP_TYPE_ARAB_ASSASIN);
                     Runner.Require(wader != null, "the in-moat start needs a capable moat digger");
-                    lock (HuntSteps.Engine()) MoveRegressionActor(wader.Id, moatStart);
+                    foreach (Wait wait in SelectRegressionActors(new[] { wader.Id })) yield return wait;
+                    var waderCursor = (File: 0, Image: 0, Command: 0, Detail: 0);
+                    var moatTile = moatStart;
+                    foreach (Wait wait in RegressionClick(moatTile, () => CursorMatchesTile(moatTile) &&
+                        GamePlayerManagerAPI.Instance.GetHoveredBuildingId() == 0 && GamePlayerManagerAPI.Instance.GetHoveredUnitId() == 0,
+                        actual => waderCursor = actual)) yield return wait;
+                    Runner.Require(IsKeepMoveFeedback(waderCursor), $"precondition: the own moat tile {moatTile} offers no Move: {waderCursor}");
                     int sent = Volatile.Read(ref UiAcceptancePlugin.Ticks);
-                    yield return new Until($"member {wader.Id} stands in own moat water at {moatStart}", () =>
+                    yield return new Until($"member {wader.Id} stands still in own moat water", () =>
                     {
                         var order = ReadRegressionOrder(wader.Id, wader.Global);
                         Runner.Require(Volatile.Read(ref UiAcceptancePlugin.Ticks) < sent + 1500,
-                            $"precondition: member {wader.Id} did not reach the own moat tile {moatStart} within 1500 ticks: {DescribeRegressionActor(wader.Id)}");
-                        return order.Position == moatStart && IsGroupMoatTile(order.Position.X, order.Position.Y);
+                            $"precondition: member {wader.Id} did not stop in own moat water within 1500 ticks: {DescribeRegressionActor(wader.Id)}");
+                        return IsGroupMoatTile(order.Position.X, order.Position.Y) && order.PlanIndex >= order.PlanLength;
                     });
-                    AcceptLog.Info($"PATHFINDING_GROUP_EDGE_IN_MOAT case={label} member={DescribeRegressionActor(wader.Id)} moat={moatStart}");
+                    AcceptLog.Info($"PATHFINDING_GROUP_EDGE_IN_MOAT case={label} member={DescribeRegressionActor(wader.Id)} clicked={moatTile} cursor={waderCursor}");
                 }
                 foreach (Wait wait in SelectEdgeActors(actors.Select(actor => actor.Id).ToArray(), siegeIds)) yield return wait;
                 int tribe = RegressionTribe(actors.First(actor => !siegeIds.Contains(actor.Id)).Id);
+                if (siegeLeads || siegeTrails)
+                {
+                    int leader = GameTribeManagerAPI.Instance.GetLeaderUnitId(tribe);
+                    Runner.Require(siegeLeads == siegeIds.Contains(leader),
+                        $"precondition: native leader {leader} {(siegeLeads ? "is not" : "is")} the stationary siege member [{string.Join(",", siegeIds)}]");
+                }
                 observe = _ => ObserveGroupActors(actors, target);
                 time.OnTick += observe;
                 // State-207 members stay idle on their start: a walking member would keep its route in 207.
@@ -338,21 +431,24 @@ namespace UiAcceptance
                 }
                 if (stated.Count > 0)
                 {
+                    // An idle Maceman alternates between state 0 and the stationary animation 1 (146A70 case 1, back to 0
+                    // via 181890); each member is switched in the same engine lock in which it reads 0, so no animation
+                    // is cut and no tick passes between check and write.
                     int waitFrom = Volatile.Read(ref UiAcceptancePlugin.Ticks);
-                    yield return new Until("state-207 members stand idle (AI state 0) before their state is written", () =>
+                    yield return new Until("state-207 members are switched from idle state 0", () =>
                     {
-                        bool idle;
-                        lock (HuntSteps.Engine()) idle = stated.All(actor => ReadEdgeAiState(actor.Id, actor.Global) == 0);
-                        Runner.Require(idle || Volatile.Read(ref UiAcceptancePlugin.Ticks) < waitFrom + 600,
+                        lock (HuntSteps.Engine())
+                            foreach (var actor in stated)
+                                if (!statedSet.Contains(actor) && ReadEdgeAiState(actor.Id, actor.Global) == 0)
+                                {
+                                    SetEdgeAiState(actor.Id, actor.Global, 0, EdgeExcludedAiState);
+                                    statedSet.Add(actor);
+                                }
+                        bool done = statedSet.Count == stated.Count;
+                        Runner.Require(done || Volatile.Read(ref UiAcceptancePlugin.Ticks) < waitFrom + 600,
                             $"precondition: state-207 members not idle after 600 ticks: {string.Join(",", stated.Select(actor => $"{actor.Id}:{ReadEdgeAiState(actor.Id, actor.Global)}"))}");
-                        return idle;
+                        return done;
                     });
-                    lock (HuntSteps.Engine())
-                        foreach (var actor in stated)
-                        {
-                            SetEdgeAiState(actor.Id, actor.Global, 0, EdgeExcludedAiState);
-                            statedSet.Add(actor);
-                        }
                     int setTick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
                     // A few simulation ticks prove that nothing (melee contact 195170, handlers) rewrote the forced state.
                     yield return new Until("the forced AI state 207 survives four simulation ticks", () =>
@@ -394,7 +490,19 @@ namespace UiAcceptance
                     Interlocked.Exchange(ref clicked, clickTick);
                     yield return new Until("the dispatch window after the edge click closed", () =>
                         capable.Count > 0 && capable.All(actor => Volatile.Read(ref actor.Accepted) != 0) ||
+                        !logOnly && Volatile.Read(ref attackOrders) > 0 ||
                         Volatile.Read(ref UiAcceptancePlugin.Ticks) >= clickTick + 60);
+                    if (!logOnly && Volatile.Read(ref attackOrders) > 0)
+                    {
+                        // A Move or refused click must never attack (run 023/025: the attack damaged the shared ring).
+                        // Remove the actors in the same frame, before they reach the wall, and fail with the evidence.
+                        string evidence = DescribeGroupActors(actors);
+                        foreach (var actor in actors) RemoveRegressionActor(actor.Id, actor.Global);
+                        problems.Add($"the click issued {attackOrders} targeted tribe orders (cursor {cursor}); actors removed before contact");
+                        AcceptLog.Info($"PATHFINDING_GROUP_EDGE_ABORTED_ATTACK case={label} cursor={cursor} members={evidence}");
+                        finished = true;
+                        Runner.Require(false, $"{label}: " + string.Join("; ", problems));
+                    }
                     foreach (var actor in actors)
                     {
                         actor.Marker = ReadGroupMarker(actor.Id, actor.Global);
@@ -557,6 +665,7 @@ namespace UiAcceptance
             var results = new List<string>();
             foreach (var type in types)
             {
+                foreach (Wait wait in EdgeRequireIntactRing()) yield return wait;
                 GroupTarget target;
                 List<(int X, int Y)> pool;
                 bool expected;

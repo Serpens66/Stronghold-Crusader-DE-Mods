@@ -50,6 +50,10 @@ namespace Pathfinding.UnitCommands
             new NativeSiteSpan(CompletionRva, CompletionSpan.Length, NativeSiteMode.Exclusive),
             new NativeSiteSpan(AiKeepAccessRva, AiKeepAccessSpan.Length, NativeSiteMode.Exclusive),
             new NativeSiteSpan(AiAssaultRva, AiAssaultSpan.Length, NativeSiteMode.Exclusive),
+            new NativeSiteSpan(DefenseRva, DefenseSpanLength, NativeSiteMode.Exclusive),
+            // Defence continuation: CALL 0xE2C60, TEST EAX,EAX, JZ (the accepted path resumes at 0x18E870).
+            new NativeSiteSpan(DefenseCall, 13, NativeSiteMode.Observe,
+                "1E8CC218694CC376812E074B530B92A7BB6E773A67808F419CBB63F36CFEF8A7"),
             new NativeSiteSpan(0x3C7B1, 13, NativeSiteMode.Observe,
                 "EB177719D2BEF0144E6C84143F62530B8FED5DB745874F6BF584326637C95232"),
             new NativeSiteSpan(0x3C805, 13, NativeSiteMode.Observe,
@@ -239,6 +243,7 @@ namespace Pathfinding.UnitCommands
             CheckOwnedSpan(CompletionRva, CompletionSpan, "building attack completion");
             CheckOwnedSpan(AiKeepAccessRva, AiKeepAccessSpan, "AI siege keep access");
             CheckOwnedSpan(AiAssaultRva, AiAssaultSpan, "AI siege assault");
+            CheckOwnedSpan(DefenseRva, DefenseSpan, "spearman ladder defence");
             VerifyObservedSites();
         }
 
@@ -285,6 +290,7 @@ namespace Pathfinding.UnitCommands
             aiAssaultHook = AuditedEntryDetour.Prepare(context.Memory, module, AiAssaultRva,
                 AiAssaultSpan, aiAssaultCallback, Feature + " AI siege assault");
             stockAiAssault = aiAssaultHook.Original;
+            PrepareDefenseHook();
         }
 
         private X64InlineHook PrepareCompletion()
@@ -405,14 +411,16 @@ namespace Pathfinding.UnitCommands
             NativePatchGuard.Watch(completionHook, Feature);
             AuditedEntryDetour.Publish(aiKeepAccessHook, aiKeepAccessCallback, Feature + " AI siege keep access");
             AuditedEntryDetour.Publish(aiAssaultHook, aiAssaultCallback, Feature + " AI siege assault");
+            PublishDefenseHook();
             publishedIntegrity = NativePatchGuard.CaptureIntegrity(
-                new IHook[] { placementHook, tickHook, arrivalHook, completionHook, aiKeepAccessHook, aiAssaultHook }, Feature);
+                new IHook[] { placementHook, tickHook, arrivalHook, completionHook, aiKeepAccessHook, aiAssaultHook, defenseHook }, Feature);
             ready = true;
             DebugLogHelper.LogInfo(log, $"LADDER_NATIVE_READY method=reference-rva " +
                 $"placement=0x{PlacementRva:X}/Indirect/{PlacementSpan.Length} " +
                 $"arrival=0x{ArrivalRva:X}/Inline/{ArrivalSpan.Length} " +
                 $"climb=0x{TickRva:X}/Indirect/{TickSpan.Length} " +
-                $"completion=0x{CompletionRva:X}/Inline/{CompletionSpan.Length}");
+                $"completion=0x{CompletionRva:X}/Inline/{CompletionSpan.Length} " +
+                $"defence=0x{DefenseRva:X}/Inline/{DefenseSpan.Length}");
         }
 
         private void Place(int unitId)
@@ -480,6 +488,7 @@ namespace Pathfinding.UnitCommands
 
         private void ReleaseUnpublished()
         {
+            defenseHook?.Dispose();
             aiAssaultHook?.Dispose();
             aiKeepAccessHook?.Dispose();
             completionHook?.Dispose();

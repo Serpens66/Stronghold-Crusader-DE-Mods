@@ -45,12 +45,18 @@ admissionNames.Add("IsNativePatrolLeg");
 admissionNames.Add("ladderLoad"); admissionNames.Add("ladderLoadGeneration");
 names.Add("moveAdmissionParents");
 names.Add("queueDefersMove");
+// Frame of the 11B520 invocation in progress (Begin/EndManualGroupAdmission; SlotlessLadderGroupMove.cs).
+var groupMove=CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfinding/src/UnitCommands/Ladders/SlotlessLadderGroupMove.cs")), options);
+var groupMoveNames=new HashSet<string>{"EnterTribeMoveFrame","LeaveTribeMoveFrame","ResetTribeMoveFrames","tribeMoveFrames","currentTribeMove"};
 var unitMovement=CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfinding/src/UnitCommands/Movement/UnitMovementContext.cs")), options);
 names.Add("ObserveFinalRegionPairReachability");
 names.Add("TransformScopedRegionPairReachability");
-var members=(diagnostic ? new[]{syntax,permanent,traversal,proof,proofDiag,region,ground,recovery,ladder,wallAttack,memberRule,routeGraph} : new[]{syntax,permanent,traversal,proof,region,ground,recovery,ladder,wallAttack,memberRule,routeGraph}).SelectMany(t=>t.GetRoot().DescendantNodes().OfType<ClassDeclarationSyntax>()
+var members=(diagnostic ? new[]{syntax,permanent,traversal,proof,proofDiag,region,ground,recovery,ladder,wallAttack,memberRule,routeGraph,groupMove} : new[]{syntax,permanent,traversal,proof,region,ground,recovery,ladder,wallAttack,memberRule,routeGraph,groupMove}).SelectMany(t=>t.GetRoot().DescendantNodes().OfType<ClassDeclarationSyntax>()
     .Single(c=>c.Identifier.Text=="UnitCommandPathRuntime").Members).Where(m=>m switch {
         _ when m.SyntaxTree==proof || m.SyntaxTree==proofDiag || m.SyntaxTree==ground || m.SyntaxTree==ladder || m.SyntaxTree==memberRule || m.SyntaxTree==routeGraph=>true,
+        MethodDeclarationSyntax method when m.SyntaxTree==groupMove=>groupMoveNames.Contains(method.Identifier.Text),
+        FieldDeclarationSyntax field when m.SyntaxTree==groupMove=>field.Declaration.Variables.Any(v=>groupMoveNames.Contains(v.Identifier.Text)),
+        _ when m.SyntaxTree==groupMove=>false,
         MethodDeclarationSyntax method when m.SyntaxTree==recovery=>admissionNames.Contains(method.Identifier.Text),
         FieldDeclarationSyntax field when m.SyntaxTree==recovery=>field.Declaration.Variables.Any(v=>admissionNames.Contains(v.Identifier.Text)),
         StructDeclarationSyntax type when m.SyntaxTree==recovery=>admissionNames.Contains(type.Identifier.Text),

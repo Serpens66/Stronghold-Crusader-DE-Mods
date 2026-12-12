@@ -122,10 +122,15 @@ namespace UiAcceptance
         private static object Member(object owner, string name)
         {
             if (owner == null) return null;
-            var field = AccessTools.Field(owner.GetType(), name);
-            if (field != null) return field.GetValue(owner);
-            var property = AccessTools.Property(owner.GetType(), name);
-            if (property != null) return property.GetValue(owner, null);
+            // Plain reflection: AccessTools.Field logs a HarmonyX warning for every property lookup.
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+            for (Type type = owner.GetType(); type != null; type = type.BaseType)
+            {
+                var field = type.GetField(name, flags);
+                if (field != null) return field.GetValue(owner);
+                var property = type.GetProperty(name, flags);
+                if (property != null) return property.GetValue(owner, null);
+            }
             throw new StepFailure($"Pathfinding formation member {owner.GetType().Name}.{name} is missing");
         }
 
@@ -155,6 +160,26 @@ namespace UiAcceptance
                 if (rightButton) (press ? DirectorRightDown : DirectorRightUp).SetValue(director, true);
                 else director.updateLeftMouseStateForEngine(press ? 1 : 3);
             }
+        }
+
+        // The release edge still waits for the next engine run (not yet read by Pathfinding or the native reader).
+        private static bool FormationReleaseEdgePending(bool rightButton)
+        {
+            lock (HuntSteps.Engine())
+            {
+                var director = EditorDirector.instance;
+                return director != null && (rightButton ? (bool)DirectorRightUp.GetValue(director) : director.peekleftMouseStateForEngine() == 3);
+            }
+        }
+
+        private static string DescribeFormationDrag(object formations)
+        {
+            object drag = Member(formations, "drag");
+            if (drag == null) return "drag=none";
+            object gate = Member(drag, "ReleaseGate");
+            bool selection = LocalSelectionAPI.TryCapture(GamePlayerManagerAPI.Instance.GetLocalPlayerId(), out var selected);
+            return $"drag=active confirmed={Member(Member(drag, "Authorization"), "IsConfirmed")} releaseSeen={Member(gate, "ReleaseEventSeen")} " +
+                $"claimed={Member(gate, "VanillaReleaseClaimed")} deferred={Member(drag, "ReleaseDeferred")} selection={(selection ? selected.Count.ToString() : "unavailable")}";
         }
 
         private static bool TryFindGroundNear((int X, int Y) from, int region, int minimum, int maximum, (int X, int Y) direction, out (int X, int Y) found)
@@ -300,13 +325,15 @@ namespace UiAcceptance
                     {
                         var state = ReadFormationDrag(formations);
                         Runner.Require(Volatile.Read(ref UiAcceptancePlugin.Ticks) < pressTick + 240,
-                            $"the formation gesture did not confirm (active={state.Active} confirmed={state.Confirmed} preview={state.Preview})");
+                            $"the formation gesture did not confirm (active={state.Active} confirmed={state.Confirmed} preview={state.Preview} " +
+                            $"anchorCursor={ReadCursorFeedback()}; Pathfinding confirms only Vanilla's ordinary move cursor 0x6B)");
                         return state.Active && state.Confirmed && state.Preview >= 0;
                     });
                     if (gesture == "drag")
                     {
-                        // Facing comes from the pointer only; the native hover stays on the anchor (command anchor).
+                        // Like a real mouse the native hover follows the pointer; the confirmed press keeps the anchor.
                         formationPointer = (target.Tile.X, target.Tile.Y + 4);
+                        lock (HuntSteps.Engine()) InputSteps.HoverMapTile(target.Tile.X, target.Tile.Y + 4);
                         int dragTick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
                         yield return new Until("the drag set an explicit facing", () =>
                         {
@@ -330,10 +357,28 @@ namespace UiAcceptance
                     if (gesture != "abort") WriteFormationEngineEdge(rightButton, press: false);
                     Interlocked.Exchange(ref clicked, Volatile.Read(ref UiAcceptancePlugin.Ticks));
                     int dispatchTick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                    int lostEdges = 0;
                     yield return new Until("the gesture ended and the dispatch window closed", () =>
-                        !ReadFormationDrag(formations).Active &&
-                        (gesture == "abort" ? Volatile.Read(ref UiAcceptancePlugin.Ticks) >= dispatchTick + 90
-                            : capable.All(actor => Volatile.Read(ref actor.Accepted) != 0) || Volatile.Read(ref UiAcceptancePlugin.Ticks) >= dispatchTick + 90));
+                    {
+                        int now = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                        object drag = Member(formations, "drag");
+                        bool active = drag != null;
+                        // Order matters: gesture, then edge, then claim (the claim precedes the edge cleanup).
+                        if (gesture != "abort" && active && !FormationReleaseEdgePending(rightButton) &&
+                            !(bool)Member(Member(drag, "ReleaseGate"), "VanillaReleaseClaimed"))
+                        {
+                            // Run 023 f2: the gesture stayed active for two minutes after the edge was gone. The hook reads the
+                            // engine mouse fields before the engine lock, so an edge written in between reaches only the
+                            // native reader (masked by the hover). Logged as evidence, then the same edge is offered again.
+                            Runner.Require(++lostEdges <= 3, $"the release edge was lost {lostEdges - 1} times; {DescribeFormationDrag(formations)}");
+                            AcceptLog.Warn($"PATHFINDING_FORMATION_RELEASE_EDGE_LOST case={label} attempt={lostEdges} tick={now - dispatchTick} {DescribeFormationDrag(formations)}");
+                            WriteFormationEngineEdge(rightButton, press: false);
+                        }
+                        Runner.Require(now < dispatchTick + 600, $"the gesture did not end within 600 ticks: {DescribeFormationDrag(formations)}");
+                        return !active && (gesture == "abort" ? now >= dispatchTick + 90
+                            : capable.All(actor => Volatile.Read(ref actor.Accepted) != 0) || now >= dispatchTick + 90);
+                    });
+                    if (lostEdges > 0) AcceptLog.Warn($"PATHFINDING_FORMATION_RELEASE_EDGE_RETRIED case={label} lost={lostEdges}");
                 }
                 finally
                 {
@@ -449,15 +494,88 @@ namespace UiAcceptance
             public void Dispose() { moves.Dispose(); targets.Dispose(); }
         }
 
-        private static IEnumerable<Wait> EnqueueByMouse(int[] units, IEnumerable<((int X, int Y) Tile, int Unit)> entries)
+        // Selection across native tribes (run 025 q4): Vanilla keeps the members in their tribes while they are only
+        // selected and forms the common tribe with the next command. SelectRegressionActors demands one tribe and is
+        // therefore the wrong precondition here; only the exact roster is required, the tribes are logged.
+        private static IEnumerable<Wait> SelectAcrossTribes(int[] units)
         {
-            foreach (Wait wait in SelectRegressionActors(units)) yield return wait;
+            yield return new Until("all selected queue actors are alive", () => units.All(IsAlive));
+            int start = Volatile.Read(ref UiAcceptancePlugin.Ticks), issued = start, retries = 0;
+            Runner.Require(GamePlayerManagerAPI.Instance.SetSelectedChimps(units.ToList()), "queue selection refused");
+            yield return new Until("the native roster holds exactly the selected queue actors", () =>
+            {
+                int now = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                bool exact;
+                lock (HuntSteps.Engine())
+                    exact = CaptureRegressionRoster(out int[] roster) != "unavailable" && roster.OrderBy(id => id).SequenceEqual(units.OrderBy(id => id));
+                if (exact && now >= issued + 4) return true;
+                if (now >= issued + 40)
+                {
+                    Runner.Require(++retries <= 4, $"the native roster never matched {string.Join(",", units)}: {CaptureRegressionRoster(out _)}");
+                    issued = now;
+                    GamePlayerManagerAPI.Instance.SetSelectedChimps(units.ToList());
+                }
+                return false;
+            });
+            AcceptLog.Info($"PATHFINDING_QUEUE_SELECTION units=[{string.Join(",", units)}] tribes=[{string.Join(",", units.Select(RegressionTribe))}] " +
+                $"retries={retries} ticks={Volatile.Read(ref UiAcceptancePlugin.Ticks) - start}");
+        }
+
+        // Cases must not inherit queue state: a failed case skips its own trailing cleanup (the exception leaves the
+        // iterator after its finally), so every case first waits for the queue entries of removed actors to drain.
+        private static IEnumerable<Wait> AwaitEmptyQueue(IDictionary cohorts, string label)
+        {
+            int start = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+            yield return new Until("no Shift queue entries remain from earlier cases", () =>
+            {
+                if (QueueCohortCount(cohorts) == 0) return true;
+                Runner.Require(Volatile.Read(ref UiAcceptancePlugin.Ticks) < start + 600,
+                    $"{label}: {QueueCohortCount(cohorts)} queue cohorts survive their removed actors for 600 ticks: {DescribeQueueCohorts(cohorts)}");
+                return false;
+            });
+            int waited = Volatile.Read(ref UiAcceptancePlugin.Ticks) - start;
+            if (waited > 0) AcceptLog.Info($"PATHFINDING_QUEUE_DRAINED case={label} ticks={waited}");
+        }
+
+        private static string DescribeQueueCohorts(IDictionary cohorts)
+        {
+            lock (HuntSteps.Engine())
+            {
+                var parts = new List<string>();
+                foreach (DictionaryEntry entry in cohorts)
+                {
+                    var members = (Member(entry.Value, "Members") as IEnumerable)?.Cast<object>() ?? Enumerable.Empty<object>();
+                    parts.Add($"{entry.Key}:[{string.Join(",", members.Select(member => $"{Member(member, "UnitId")}/{Member(member, "GlobalId")}"))}]");
+                }
+                return string.Join(" ", parts);
+            }
+        }
+
+        // Ground waypoint hover. The test hover sets only the tile; the unit under the cursor still comes from the real
+        // OS pointer (EditorDirector.Update). Run 026: that pointer happened to lie on an own fixture Maceman (rawUnit=73)
+        // and every queue case timed out. An own unit under the pointer is accepted while Vanilla's feedback is the plain
+        // Move cursor, because the cursor shows what the click issues (BEF-01); the cases then verify the movement itself.
+        private static unsafe bool QueueGroundHover((int X, int Y) tile)
+        {
+            var players = GamePlayerManagerAPI.Instance;
+            if (!CursorMatchesTile(tile) || players.GetHoveredBuildingId() != 0) return false;
+            int hovered = players.GetHoveredUnitId();
+            if (hovered == 0) return true;
+            bool own = UnitAccess.TryGetById(hovered, out GameUnit* unit, out _) && unit != null && unit->r_ControllableForPlayerId == owner;
+            bool accepted = own && ReadCursorFeedback() == (0x6B, 0, 1, 0);
+            if (accepted) AcceptLog.Info($"PATHFINDING_QUEUE_HOVER_OWN_UNIT tile={tile} unit={hovered} feedback={ReadCursorFeedback()}");
+            return accepted;
+        }
+
+        private static IEnumerable<Wait> EnqueueByMouse(int[] units, IEnumerable<((int X, int Y) Tile, int Unit)> entries, bool acrossTribes = false)
+        {
+            foreach (Wait wait in acrossTribes ? SelectAcrossTribes(units) : SelectRegressionActors(units)) yield return wait;
             foreach (var entry in entries)
             {
                 var cursor = (File: 0, Image: 0, Command: 0, Detail: 0);
                 Func<bool> hover = entry.Unit != 0
                     ? () => GamePlayerManagerAPI.Instance.GetHoveredUnitId() == entry.Unit
-                    : () => CursorMatchesTile(entry.Tile) && GamePlayerManagerAPI.Instance.GetHoveredBuildingId() == 0 && GamePlayerManagerAPI.Instance.GetHoveredUnitId() == 0;
+                    : () => QueueGroundHover(entry.Tile);
                 foreach (Wait wait in RegressionClick(entry.Tile, hover, actual => cursor = actual, entry.Unit, shift: true)) yield return wait;
                 AcceptLog.Info($"PATHFINDING_QUEUE_ENTRY target={entry.Tile} unit={entry.Unit} cursor={cursor}");
             }
@@ -487,8 +605,10 @@ namespace UiAcceptance
                 (int X, int Y) direction = default;
                 w1 = w2 = w3 = default;
                 foreach (var candidate in new[] { (X: -1, Y: 0), (X: 0, Y: -1), (X: 0, Y: 1) })
-                    if (TryFindGroundNear(pool[0], region, 10, 14, candidate, out w1) && TryFindGroundNear(pool[0], region, 18, 22, candidate, out w2) &&
-                        TryFindGroundNear(pool[0], region, 26, 32, candidate, out w3))
+                    // Run 023: at 10/18/26 tiles the group finished the whole queue while the later entries were still
+                    // being clicked. The first leg must outlast the clicks of the later entries (scenario: Speed 40).
+                    if (TryFindGroundNear(pool[0], region, 22, 26, candidate, out w1) && TryFindGroundNear(pool[0], region, 32, 36, candidate, out w2) &&
+                        TryFindGroundNear(pool[0], region, 42, 48, candidate, out w3))
                     {
                         direction = candidate;
                         break;
@@ -518,7 +638,7 @@ namespace UiAcceptance
             QueueWatch watch = null;
             try
             {
-                Runner.Require(QueueCohortCount(cohorts) == 0, "the queue case needs an empty Shift queue");
+                foreach (Wait wait in AwaitEmptyQueue(cohorts, label)) yield return wait;
                 watch = new QueueWatch(actors.Select(actor => actor.Id).ToList());
                 var entries = new List<((int X, int Y) Tile, int Unit)> { (w1, 0) };
                 if (kind == "target-loss")
@@ -534,12 +654,19 @@ namespace UiAcceptance
                     $"enemy={enemyUnit}@{enemyTile} members={DescribeGroupActors(actors)}");
                 foreach (Wait wait in EnqueueByMouse(group.Select(actor => actor.Id).ToArray(), entries)) yield return wait;
                 int enqueued = Volatile.Read(ref UiAcceptancePlugin.Ticks);
-                yield return new Until("the group started towards the first waypoint", () =>
+                // The first entry runs from its own click on (native order); the event must hit while it is still the
+                // running entry. A queue that already moved on is a test-timing error, not a product result.
+                yield return new Until("the group left its start for the first waypoint", () =>
                 {
-                    Runner.Require(Volatile.Read(ref UiAcceptancePlugin.Ticks) < enqueued + 300, "the first queued waypoint never started");
-                    return group.Any(actor => NearGroupWaypoint(ReadRegressionOrder(actor.Id, actor.Global).Target, w1));
+                    Runner.Require(Volatile.Read(ref UiAcceptancePlugin.Ticks) < enqueued + 300,
+                        $"no member left its start after the clicks: {DescribeGroupActors(group)}");
+                    return group.Any(actor => PathfindingShiftOrders.Tile(actor.Id) != actor.Start);
                 });
-                Runner.Require(!AllNear(group, w1), "test timing: the group already reached the first waypoint");
+                Runner.Require(!group.Any(actor => NearGroupWaypoint(PathfindingShiftOrders.Tile(actor.Id), w1)) &&
+                    watch.MovedTowards(w2, 0, group.Select(actor => actor.Id)).Count == 0 &&
+                    watch.MovedTowards(w3, 0, group.Select(actor => actor.Id)).Count == 0,
+                    $"test timing: the queue already passed its first entry before the event: {DescribeGroupActors(group)}");
+                AcceptLog.Info($"PATHFINDING_QUEUE_RUNNING case={label} tick={Volatile.Read(ref UiAcceptancePlugin.Ticks) - enqueued} cohorts={QueueCohortCount(cohorts)}");
                 int eventTick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
                 int lastLog = eventTick;
                 bool Progress(string what, Func<bool> done, int deadline)
@@ -558,8 +685,7 @@ namespace UiAcceptance
                     case "replace":
                     {
                         if (kind == "stop") MainViewModel.Instance.ButtonUnitStopCommand.Execute(null);
-                        else foreach (Wait wait in RegressionClick(replacement, () => CursorMatchesTile(replacement) &&
-                            GamePlayerManagerAPI.Instance.GetHoveredUnitId() == 0, _ => { })) yield return wait;
+                        else foreach (Wait wait in RegressionClick(replacement, () => QueueGroundHover(replacement), _ => { })) yield return wait;
                         eventTick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
                         AcceptLog.Info($"PATHFINDING_QUEUE_EVENT case={label} event={kind} tick={eventTick} cohorts={QueueCohortCount(cohorts)}");
                         if (kind == "replace")
@@ -592,9 +718,8 @@ namespace UiAcceptance
                     {
                         var split = new[] { group[0], group[1], actors[4], actors[5] };
                         var stay = new[] { group[2], group[3] };
-                        foreach (Wait wait in SelectRegressionActors(split.Select(actor => actor.Id).ToArray())) yield return wait;
-                        foreach (Wait wait in RegressionClick(replacement, () => CursorMatchesTile(replacement) &&
-                            GamePlayerManagerAPI.Instance.GetHoveredUnitId() == 0, _ => { })) yield return wait;
+                        foreach (Wait wait in SelectAcrossTribes(split.Select(actor => actor.Id).ToArray())) yield return wait;
+                        foreach (Wait wait in RegressionClick(replacement, () => QueueGroundHover(replacement), _ => { })) yield return wait;
                         eventTick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
                         AcceptLog.Info($"PATHFINDING_QUEUE_EVENT case={label} event=split tick={eventTick} cohorts={QueueCohortCount(cohorts)}");
                         yield return new Until("the split part reached the replacement and the rest finished its queue", () =>
@@ -605,7 +730,7 @@ namespace UiAcceptance
                         if (leaked.Count > 0) problems.Add($"reselected members still ran the old queue: [{string.Join(",", leaked)}]");
                         if (problems.Count > 0) break;
                         int maxCohorts = 0;
-                        foreach (Wait wait in EnqueueByMouse(actors.Select(actor => actor.Id).ToArray(), new[] { (v1, 0), (v2, 0) })) yield return wait;
+                        foreach (Wait wait in EnqueueByMouse(actors.Select(actor => actor.Id).ToArray(), new[] { (v1, 0), (v2, 0) }, acrossTribes: true)) yield return wait;
                         eventTick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
                         AcceptLog.Info($"PATHFINDING_QUEUE_EVENT case={label} event=merge tick={eventTick} cohorts={QueueCohortCount(cohorts)}");
                         yield return new Until("the merged group finished its new queue", () =>
@@ -684,7 +809,7 @@ namespace UiAcceptance
             var cohorts = QueueCohorts();
             try
             {
-                Runner.Require(QueueCohortCount(cohorts) == 0, "the one-pass case needs an empty Shift queue");
+                foreach (Wait wait in AwaitEmptyQueue(cohorts, label)) yield return wait;
                 foreach (Wait wait in SelectRegressionActors(actors.Select(actor => actor.Id).ToArray())) yield return wait;
                 tribe = RegressionTribe(actors[0].Id);
                 int leader = GameTribeManagerAPI.Instance.GetLeaderUnitId(tribe);

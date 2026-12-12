@@ -89,6 +89,33 @@ namespace EngineHarness
                 roof.Any(i => i.Mnemonic == Mnemonic.Mov && i.Op0Register == Register.EDX && i.Op1Register == Register.EAX),
                 "roof priority preserves both the native object route and the native ground route");
 
+            // BEF-07 wall crest (0x8E8A8): the accepted member jumps to 0x8EF78 (Vanilla's successful mode-0
+            // query continuation); otherwise the representative type gate runs unchanged (JA 0x8E8C7, resume 0x8E8B7).
+            ulong wallMove = library + 0x8EF78;
+            Instruction[] wallGate = DecodeCommands(0x8E8A8, "4A0FBF8426E60600006683F83B7710",
+                (asm, original) => EmitWallMoveChoice(asm, original, callback, wallMove));
+            Check(wallGate.Any(i => i.IsJmpShortOrNear && i.NearBranchTarget == wallMove) &&
+                wallGate.Any(i => i.IsJccShortOrNear && i.NearBranchTarget == library + 0x8E8C7) &&
+                wallGate.Any(i => i.Mnemonic == Mnemonic.Movsx && i.Op0Register == Register.RAX && i.MemoryBase == Register.RSI &&
+                    i.MemoryIndex == Register.R12 && i.MemoryDisplacement64 == 0x6E6) &&
+                wallGate.Any(i => i.Mnemonic == Mnemonic.Cmp && i.Op0Register == Register.AX && i.Immediate16 == 0x3B) &&
+                wallGate.Any(i => i.Mnemonic == Mnemonic.Movzx && i.Op0Register == Register.ECX && i.Op1Register == Register.CL) &&
+                wallGate.Any(i => i.Mnemonic == Mnemonic.Movzx && i.Op0Register == Register.EDX && i.Op1Register == Register.DL) &&
+                wallGate.Any(i => i.Mnemonic == Mnemonic.Mov && i.Op0Register == Register.R8D && i.Op1Register == Register.R14D) &&
+                wallGate.Any(i => i.Mnemonic == Mnemonic.Pushfq) && wallGate.Any(i => i.Mnemonic == Mnemonic.Popfq),
+                "wall priority passes overTopHalf, Ctrl and the representative and keeps both native continuations");
+            // Vanilla's wall gate for a single-unit selection (0x8E82E..0x8E8CD): ladder-capable types (0x32BDB0)
+            // unless Ctrl off the upper half; other types only outside the mask with Ctrl up over the upper half.
+            for (int type = 0; type < 0x60; type++)
+                foreach (bool ladder in new[] { false, true })
+                    foreach (bool top in new[] { false, true })
+                        foreach (bool ctrl in new[] { false, true })
+                        {
+                            bool masked = type == 0x1C || type == 0x27 || type == 0x28 || type == 0x3A || type == 0x3B;
+                            bool expected = ladder ? top || !ctrl : top && !ctrl && !masked;
+                            Check(PassesWallTypeGateAlone(type, ladder, top, ctrl) == expected, "wall type gate as a single unit");
+                        }
+
             // GRP-01 deferred move (+0x748): loop 1 saves the dword before the native clear; only a member skip
             // of the mod writes it back, from the member's own slot into its own row.
             const ulong saves = 0x1122334455667700;

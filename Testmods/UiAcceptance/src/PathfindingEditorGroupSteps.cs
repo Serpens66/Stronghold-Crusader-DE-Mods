@@ -43,12 +43,17 @@ namespace UiAcceptance
         }
 
         // The ring (13x13), the dry approach west of it and the island 22 tiles further west need one level land block.
+        // The playable map is a diamond in the 800x800 grid, so the convex block is inside iff its four corners are;
+        // tiles outside it have no valid tile ID (series 23: the height read of an outside centre threw).
         private static bool IsEditorGroupSite((int X, int Y) center, int half)
         {
             var tiles = GameTileManagerAPI.Instance;
+            int minX = center.X - half - 32, maxX = center.X + half + 6, minY = center.Y - half - 6, maxY = center.Y + half + 6;
+            if (!tiles.IsTileInsideMapBounds(minX, minY) || !tiles.IsTileInsideMapBounds(maxX, minY) ||
+                !tiles.IsTileInsideMapBounds(minX, maxY) || !tiles.IsTileInsideMapBounds(maxX, maxY)) return false;
             int height = tiles.GetTileHeight(tiles.GetTileId(center.X, center.Y));
-            for (int y = center.Y - half - 6; y <= center.Y + half + 6; y++)
-            for (int x = center.X - half - 32; x <= center.X + half + 6; x++)
+            for (int y = minY; y <= maxY; y++)
+            for (int x = minX; x <= maxX; x++)
             {
                 if (!IsFreeGround(x, y)) return false;
                 int tile = tiles.GetTileId(x, y);
@@ -74,6 +79,18 @@ namespace UiAcceptance
             {
                 var director = EditorDirector.instance;
                 Runner.Require(director != null, "the editor director is missing");
+                // Site first: a missing site must fail before any owner state of the editor changes.
+                var tiles = GameTileManagerAPI.Instance;
+                int size = tiles.GetCurrentMapSize();
+                var middle = (X: GameTileManagerAPI.MAX_WIDTH / 2 + 10, Y: GameTileManagerAPI.MAX_HEIGHT / 2);
+                var site = Enumerable.Range(0, 13).SelectMany(ring => Enumerable.Range(-ring, 2 * ring + 1)
+                        .SelectMany(offset => new[]
+                        {
+                            (X: middle.X + offset * 8, Y: middle.Y - ring * 8), (X: middle.X + offset * 8, Y: middle.Y + ring * 8),
+                            (X: middle.X - ring * 8, Y: middle.Y + offset * 8), (X: middle.X + ring * 8, Y: middle.Y + offset * 8)
+                        }))
+                    .FirstOrDefault(center => IsEditorGroupSite(center, half));
+                Runner.Require(site != default, $"no level free editor site for ring, approach and island (map {size}, search centre {middle})");
                 editorGroupRestore = new EditorGroupRestore
                 {
                     ActivePlayer = director.ActivePlayerID, AiOwner = aiOwner, WallOwner = wallOwner,
@@ -93,23 +110,20 @@ namespace UiAcceptance
                 regressionLadderId = 0;
                 regressionLadderGlobalId = 0;
                 ladderBarrier = null;
-
-                var tiles = GameTileManagerAPI.Instance;
-                int size = tiles.GetCurrentMapSize();
-                var middle = (X: size / 2 + 10, Y: size / 2);
-                wallCenter = Enumerable.Range(0, 13).SelectMany(ring => Enumerable.Range(-ring, 2 * ring + 1)
-                        .SelectMany(offset => new[]
-                        {
-                            (X: middle.X + offset * 8, Y: middle.Y - ring * 8), (X: middle.X + offset * 8, Y: middle.Y + ring * 8),
-                            (X: middle.X - ring * 8, Y: middle.Y + offset * 8), (X: middle.X + ring * 8, Y: middle.Y + offset * 8)
-                        }))
-                    .FirstOrDefault(center => IsEditorGroupSite(center, half));
-                Runner.Require(wallCenter != default, $"no level free editor site for ring, approach and island (map {size})");
+                wallCenter = site;
                 west = wallCenter.X - half; east = wallCenter.X + half;
                 north = wallCenter.Y - half; south = wallCenter.Y + half;
+                // Not BuildWallRing: its stone precondition cannot hold in the editor (no stockpile, series 25: stone 0/0),
+                // and none is needed there. CreateWall is c_game_build_wall 0x6F230, whose availability 0xCF640 returns 100
+                // while the game type 0x3665F28 is 1 (GAMETYPE_BUILDER, editor), without reading stone (CRENELATED_WALLS.md). CheckWalls
+                // below proves the result.
                 WithLadderBarrierBuildRange(() =>
                 {
-                    BuildWallRing(enemy);
+                    var buildings = GameBuildingManagerAPI.Instance;
+                    buildings.CreateWall(enemy, west, south, east, south, eMappers.MAPPER_WALL);
+                    buildings.CreateWall(enemy, west, north, east, north, eMappers.MAPPER_WALL);
+                    buildings.CreateWall(enemy, west, north, west, south, eMappers.MAPPER_WALL);
+                    buildings.CreateWall(enemy, east, north, east, south, eMappers.MAPPER_WALL);
                     foreach (var point in RingTiles())
                         if (!IsStressWall(tiles, point.X, point.Y))
                             GameBuildingManagerAPI.Instance.CreateWall(enemy, point.X, point.Y, point.X, point.Y, eMappers.MAPPER_WALL);
@@ -124,7 +138,7 @@ namespace UiAcceptance
                 int inside = RegressionRegion(wallCenter), outside = RegressionRegion((west - 4, wallCenter.Y));
                 Runner.Require(inside > 0 && outside > 0 && inside != outside, $"the editor ring did not separate ground components: {inside}/{outside}");
                 AcceptLog.Info($"PATHFINDING_EDITOR_GROUPS_FIXTURE aiOwner={owner} lord={GamePlayerManagerAPI.Instance.GetAILord(owner)} " +
-                    $"wallOwner={enemy} active={EditorDirector.instance.ActivePlayerID} center={wallCenter} ring={west},{north}..{east},{south} " +
+                    $"wallOwner={enemy} gameType={GamePlayerManagerAPI.Instance.GetCurrentGameTypeMode()} active={EditorDirector.instance.ActivePlayerID} center={wallCenter} ring={west},{north}..{east},{south} " +
                     $"components={inside}/{outside} map={GameTileManagerAPI.Instance.GetCurrentMapSize()}");
             }
         }
@@ -165,9 +179,11 @@ namespace UiAcceptance
             }
         }
 
-        // Ownership precondition of every G7 case, plus one probe Maceman of the AI owner that must stay idle, unmarked
-        // (+0x428) and in place for 300 ticks: an AI routine ordering or marking editor units would mix other causes
-        // into the G7 cases. Its tribe is only logged (a fresh unit's tribe is not part of that contract).
+        // Ownership precondition of every G7 case, plus one probe Maceman of the AI owner that must stay unmarked (+0x428),
+        // on its tile and without a new order (target tile, last tribe command) for 300 ticks: an AI routine ordering or
+        // marking editor units would mix other causes into the G7 cases. Tribe and AI state are only logged: an idle
+        // Maceman alternates natively between state 0 and the stationary idle animation 1 (handler 146A70 case 1 plays it
+        // and returns to 0 via 181890; series 26 saw state 1), which is no AI activity.
         private static IEnumerable<Wait> EditorGroupExpectAiSelection(Step step)
         {
             RequireLocalEditor();
@@ -200,6 +216,7 @@ namespace UiAcceptance
             try
             {
                 yield return new Until("the AI quiet probe is live", () => IsAlive(probe));
+                var before = ReadRegressionOrder(probe, global);
                 int start = Volatile.Read(ref UiAcceptancePlugin.Ticks);
                 yield return new Until("300 ticks with the AI quiet probe", () => Volatile.Read(ref UiAcceptancePlugin.Ticks) >= start + 300);
                 int tribe, mark, aiState;
@@ -211,8 +228,10 @@ namespace UiAcceptance
                     aiState = ReadEdgeAiState(probe, global);
                     at = PathfindingShiftOrders.Tile(probe);
                 }
-                state = $"tribe={tribe} mark={mark} aiState={aiState} at={at} start={tile}";
-                Runner.Require(IsRegressionActorAlive(probe, global) && mark == 0 && aiState == 0 && at == tile,
+                var after = ReadRegressionOrder(probe, global);
+                state = $"tribe={tribe} mark={mark} aiState={aiState} at={at} start={tile} order={before}->{after}";
+                Runner.Require(IsRegressionActorAlive(probe, global) && mark == 0 && at == tile &&
+                    after.Target == before.Target && after.AIOrder == before.AIOrder,
                     $"precondition: a native AI routine changed the editor unit of the AI owner: {state}");
                 AcceptLog.Info($"PATHFINDING_EDITOR_GROUPS_AI_QUIET owner={owner} active={EditorDirector.instance.ActivePlayerID} probe={probe}/{global} {state}");
             }
