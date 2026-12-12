@@ -61,6 +61,7 @@ namespace UiAcceptance
             Runner.Register("PathfindingGroupRules.AttackUnit", GroupAttackUnit);
             Runner.Register("PathfindingGroupRules.StartupLogScan", GroupStartupLogScan);
             Runner.Register("PathfindingGroupRules.SurveyMap", GroupSurveyMap);
+            RegisterGroupPerfSteps();
         }
 
         // Statics survive QuitToMenu; every match that uses these steps starts with this reset.

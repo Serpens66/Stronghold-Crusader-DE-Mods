@@ -570,3 +570,157 @@ instruction exports of `0x8C5F0`, `0xB70C0`, `0xB72C0`, `0x196870` and
   test compares the clicked tile's height with itself (`0xB7307` and
   `0xB7330` both read `0x4DDD350[tile]`), so it never rejects. `0xB72C0`
   does not call `0xE2CA0`. [confirmed, disassembly, rechecked]
+
+## 2026-12-12: move targets, patrol advancement and mode-5 building cursor
+
+Installed native SHA-256 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`
+(rechecked 2026-12-12 against the installed DLL). Source: static read-only
+audits of 2026-12-12. Every item marked "rechecked" was re-derived on
+2026-12-12 from the `query.ps1 instructions` exports of the named functions
+and, for jump tables, from a PE read of the installed DLL. Items marked
+"audit only" were not re-derived. Native unit offsets are typed + `0x65C`.
+
+### Per-unit move targets (`0x196280`)
+
+- Gate first: X and Y must be `<= 0x31F` and byte `0x3A11EA4[y*800+x]`
+  nonzero (`0x1962CA..0x1962F5`); failure exits at `0x19676C` with 0 and
+  no unit write. After that gate the requested tile is written to native
+  `+0x744/+0x746` (typed `+0xE8/+0xEA`, `r_TargetTilePositionX2/Y2`) at
+  `0x196379/0x196381`, before any route decision, together with
+  `+0x8EC = 0` and `+0xA4C = 0`. A later rejection (flags `& 0x30` at
+  `0x196476`, failed `0xE2610`/`0xDF720`/`0xF4930`) keeps this request.
+  [confirmed, disassembly, rechecked]
+- Native `+0x720/+0x722` (typed `+0xC4/+0xC6`, `r_TargetTilePositionX/Y`)
+  are written only on success (`0x1963BC` same start and target,
+  `0x1966B9` after `0xF4930 > 0`). When the target PCL differs from the
+  start PCL, `0xE2610` -> `0xDF720` (result into `+0x8EC`) -> `0xF4630 == 1`
+  replace the goal with `0x60AD678/0x60AD67C` (`0x19657E/0x196578`). The
+  field then holds the current sub-goal (ladder or gate point), not the
+  ordered tile. [confirmed for the data flow, rechecked; "ladder or gate
+  point" probable, consistent with PORTAL_TABLE.md]
+- Readers that need the ordered tile must use `+0x744/+0x746`; `+0x720`
+  is only the current leg. [derived from the two items above]
+
+### Patrol and Shift-chain state
+
+- `0x196100` calls `0x11B520(manager, tribe, x, y, patrol, 1, moveType)`
+  at `0x19614F`; `patrol` comes from the Chore-17 byte (see 2026-10-17).
+  [confirmed, rechecked]
+- `0x11B520` writes the tribe patrol fields only when argument 6
+  (`[RSP+0xE8]`, new order) is nonzero (test `0x11B7DD`): `+0x582` =
+  argument 5 (`0x11B7F6`); point 0 `+0x5B4/+0x5B6` = leader (`+0x5A`) tile
+  `+0x71C/+0x71E` (`0x11B810/0x11B820`); point 1 `+0x5B8/+0x5BA` = click
+  tile; DWORD `+0x5DC = 0x20001` (index 1, count 2, `0x11B838`); `+0x58E =
+  0` (`0x11B843`). [confirmed, disassembly, rechecked]
+- `0x11B520` hands over to `0x118E00` at `0x11B6C9` (leader equals the
+  `0x117BC0` result and `0xE7C40` returns 0). `0x118E00` clears `+0x63C`
+  (`0x118E48`) and, when its argument 6 is nonzero, writes mode, point 0,
+  point 1 and `0x20001` at `0x118E57..0x118EB2`; it does not write
+  `+0x58E`. [confirmed, disassembly, rechecked; corrects the audit note
+  that `0x118E00` also writes `+0x58E`]
+- `0x11B520` returns 0 at `0x11BDF2` without tribe or unit writes for
+  X = Y = 0, X or Y `> 0x31F`, zero byte `0x3A11EA4`, flags `& 0x30`,
+  target PCL `<= 0` (`0x11B6EA`), failed `0xE2610` plus failed
+  `0xE9D90`/`0xE9FF0`, or failed `0xDF720`. Before the PCL test it already
+  zeroes `0x60AD6F8` and increments tribe manager `+0x736B10`
+  (`0x11B653/0x11B65D`). Members then keep their idle state and pass
+  `0x1178D0`. [confirmed for the exits, rechecked; the consequence is
+  derived from `0x188340` below]
+- Chore 71: handler `0x176C0` unpacks tribe `0x86C132C`, X `0x86C1330`,
+  Y `0x86C1334`, signed byte `0x86C1338` (here the point index, not the
+  patrol mode) and signed byte `0x86C133C` (mode), then calls `0x11C3A0`
+  at `0x1789D`. `0x11C3A0` writes point[idx] at `+0x5B4+idx*4`, `idx+1` at
+  `+0x5DE` and the mode at `+0x582`. Neither function bounds idx. Ten
+  points fit between `+0x5B4` and `+0x5DB`; a "maximum 10" check is not
+  in these two functions. [confirmed, disassembly, rechecked; producer
+  bound not audited]
+- Tribe pass `0x117520` (caller `0xCDE60`) walks tribes 1..`0x1193`
+  ascending (`0x1176EE`) and only those with state `+0x40 == 2`. It
+  dispatches on `+0x42` through two jump tables: when
+  `0x8574BCC[tribe+0x2C] == -1` and `0x8574B90 == 0`, values 2..`0xC` and
+  `0x13..0x27` go to `0x10AA20`, `0xD..0x12` and `0x28..0x2A` to own
+  handlers, other values to `0x11A980` (`0x1176B1`); otherwise
+  `0x11..0x27` and values outside `0xD..0x2A` go to `0x11A980`. So
+  `0x11A980` is the default target, not a call for every tribe.
+  [confirmed control flow, rechecked with PE table read; meaning of the
+  selector globals open]
+- `0x11A980` (after the target-slot branch `+0x63C` and the `+0x634 == 2`
+  scan) increments `+0x56` at `0x11AC77` and returns while it is
+  `<= 0x32`. With `+0x582 == 0` it takes the auto-attack branch
+  `0x11AE38`: only when `+0x634 == 2` and counter `+0x5A6` reaches
+  `0x3C`, `0xEDF30(radius 0xF)`, then `0x11E960` command `0x26` (building
+  found) or `0x25`. With `+0x582 != 0` it calls `0x1178D0` (`0x11AC99`)
+  and returns on 0. On 1: `+0x56 = 0`, idx = `+0x5DC + 1`; when idx
+  `>= +0x5DE`, mode -1 writes `+0x5DC = 0` and `+0x582 = 0` and issues no
+  leg, other modes wrap idx to 0. The index is stored at `0x11AD05`,
+  then the leader gate runs, then `0x11B520(manager, tribe, point[idx],
+  0, 0, 0)` at `0x11AE2E` (no new order, so mode and points stay).
+  [confirmed, disassembly, rechecked]
+- Leader gate: leader type in {`0x16`, `0x17`, `0x46`, `0x48`, `0x4C`,
+  `0x51`, `0x52`} (mask `0x1845000000000003` at `0x11AD2D`) with leader
+  `+0x8FE <= 0x1B0` skips the leg; for other types the leg runs when the
+  type is `0x4A` or `+0x8FE > 0x60`, else it is skipped when tribe
+  `+0x634 == 2`. The index has already advanced. [control flow confirmed,
+  rechecked; meaning of `+0x8FE` and `+0x634` candidate]
+- `0x1178D0` walks members through `0x119F90` for `i < +0x5C`. Members with
+  `+0x6E4 == 2` and `+0x8F8 == 0` must pass `0x188340`; others are
+  skipped. `0x188340` returns 1 only for `+0x74E == 0` and either
+  `+0x8EC == 0` or current tile `+0x71C/+0x71E` equal to the unit's own
+  request `+0x744/+0x746`. No tribe waypoint is read: the predicate means
+  "every living member is idle", not "at the tribe waypoint". It does not
+  apply the `0x118E00` admission filters (`+0x8F6`, `+0xA6B`, `+0x918 !=
+  0x6A`, `+0xA9E`, `+0x6EC != 1`), so an idle member the move skipped
+  still counts. Callers: `0x11A980`, `0x10AA20`, `0x3CAC0`. [confirmed,
+  disassembly and callers query, rechecked]
+
+### Correction (2026-12-12)
+
+The 2026-12-07 section above calls `0x1178D0` the "all-members-arrived
+predicate" whose leaf needs "the exact recorded target coordinates". The
+compared coordinates are each unit's own request `+0x744/+0x746`, and only
+while `+0x8EC != 0`; with `+0x8EC == 0` an idle unit passes wherever it
+stands. The curated network summary and mod-side names ("movement
+complete") carried the same arrival reading. Correct reading: all living
+members idle. A leg that `0x11B520` rejects therefore advances on the
+next check.
+
+### Attack Here (mode 5) building cursor in `0x8C5F0`
+
+- `0x8DC86` compares the troop-command mode (`0x67E8410`, loaded at
+  `0x8D328`) with 5. `0x8DC8F` calls `0x18D460` for the representative and
+  reads the hovered building `0x3A11DE4`; then `0x18DCD0`, `0xC2280` (with
+  the representative PCL) and `0x196B20`, a refusal for building type
+  `0x43` (`0x8DD27`), `0x196C00` and `0x1968B0`. The ordinary object branch
+  enters the same evaluator at `0x8DD56` from `0x8E36B`. [confirmed,
+  disassembly, rechecked]
+- Unit-type switch `0x8DD72` (bytes `0x90154`, DWORDs `0x9012C`, index
+  type - `0x16`):
+  - `0x16`, `0x17`, `0x46`, `0x4A`, `0x53` -> `0x8DDA0`, `EBX = R15D`
+    (`0xB64`, set at `0x8D34C`). Building switch (`0x9019C`/`0x90194`):
+    gates `0x2D..0x30` and towers `0x4A..0x4E` -> `0x8DDD7`, `EBX = -1`;
+    for `0x53` `EBX = 0` and the `0xB70C0` path; otherwise the mode-5 test
+    at `0x8DE27` leads to `0x8DF92` with `EBX = -1` and a refusal. Other
+    buildings -> `0x8E028`: distance test only, no `0xB70C0`.
+  - `0x48`, `0x4C`/`0x51`, `0x27`, `0x28`, `0x29`, `0x3D`, `0x4D` have own
+    radius branches with the same gate/tower switch; `0x4F` -> `0x8DF36`
+    (refusal). [table mapping confirmed; radii not audited]
+  - All other types (melee, `0x3B`, `0x52`) -> `0x8DF8B`. At `0x8DF92` a
+    gate/tower target is refused when `0x8574B90 != 0`, `0x37ED4C4 != 0`
+    and the type is not `0x3B`. Otherwise `0xB70C0` at `0x8DFF6` with
+    `EBX = 100000000`. A zero result calls `0x196790`: nonzero ("no
+    selected unit of counter classes 0, 3, 11, 12, 16, 17, 19, 21, 23, 25,
+    26, 30, 32", counters `+0x564+4*k`) gives `EBX = -1`, else
+    `EBX = R15D`. [confirmed, disassembly + PE table read, rechecked]
+- Common tail `0x8E02D..0x8E0D5`: pitch ditch `0x44` needs `0x191C70`
+  (`0x8E042`); flag `0x38722DC` with `0x8574B90` not 0 or `0x63` refuses;
+  squared distance from the representative tile to the building centre is
+  compared at `0x8E0AD` (`jg 0x8E130`); `0x18DCD0` nonzero skips the
+  damageability table, else `0x2E6710` at `0x8E0CD`; success from
+  `0x8E0D7` publishes file `0x6B`, image `0x20`, command 9, detail 1. In
+  mode 5 a failed distance (`[RSP+0x58] = 1` from `0x8DC92`) goes to
+  `0x8ED3C`. [confirmed, rechecked; `0x8ED3C` as refusal exit audit only]
+- Refinement of the 2026-12-11 item "Building target (also HUD mode 5):
+  `0xB70C0` at `0x8DFF6`": only melee types, and `0x53` against gates and
+  towers, reach `0xB70C0`. Ranged types against ordinary buildings use the
+  distance and damageability checks only; against gates and towers mode 5
+  refuses them. [confirmed, disassembly, rechecked]

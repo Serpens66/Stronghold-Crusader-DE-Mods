@@ -450,3 +450,90 @@ Offsets below are native (unit manager row, `+0x65C` = typed GameUnit start).
   Open: proof for all 89 stamp readers, write-before-read of
   `0x67E8380/84`, reset site of `M+0x90`. [probable, derived from the
   writes above]
+
+## 2026-12-12: building and wall attack loops and command 36
+
+Installed native SHA-256 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`
+(rechecked 2026-12-12). Source: static read-only audits of 2026-12-12.
+Items marked "rechecked" were re-derived on 2026-12-12 from the
+`query.ps1 instructions` export of `0x11E960` and PE reads of its jump
+tables. Type names follow the Script Extender enums `eChimps`/`eStructs`.
+
+### Building cases 9/36/38: loop 1
+
+- `0x11FC25` writes tribe `+0x64C` (building), `+0x650` and `+0x582 = 0`
+  (`0x11FC47`) before the member loop. [confirmed, rechecked]
+- Admission `0x11FC8F..0x11FCC3`, failure `0x11FEC1`. `0x11FCC9`
+  `89B41F48070000` is `mov [rdi+rbx+0x748], esi` with ESI = 0, R8 = unit
+  ID (`0x11FC7E`), RDI = ID * `0x490` (`0x11FC88`), RBX = unit manager
+  `0x67E8400` (`0x11FC40`). [confirmed, rechecked]
+- Type switch (bytes `0x121FD0`, DWORDs `0x121FB0`, index type - 5):
+  Archer `0x16`, Crossbowman `0x17`, Arab Bow `0x46`, Slinger `0x48`,
+  Grenadier `0x4C`, Ambusher `0x51` -> `0x11FD47`; Horse Archer `0x4A` ->
+  `0x11FD44` (R15D + 1, then `0x11FD47`); Skirmisher `0x52` -> `0x11FD03`;
+  siege `0x27`, `0x28`, `0x29`, `0x3D`, `0x4D` -> `0x11FE02` (direct order
+  unless command `0x26` or building `0x44`); Battering Ram `0x3B` ->
+  `0x11FE70` (needs `+0xA0C == 4`, R13D + 1, R15D + 1); Knight `0x1C` ->
+  `0x11FE95` (R15D + 1, R13D + 1 unless building `0x44`); melee `0x5`,
+  `0x18..0x1B`, `0x25`, `0x37`, `0x47`, `0x49`, `0x4B`, `0x4E`, `0x50`,
+  `0x53..0x55` -> `0x11FEAC` (R13D + 1 unless building `0x44`, pitch
+  ditch); other types -> `0x11FEC1`. [confirmed, PE read, rechecked]
+- Ranged at `0x11FD47`: command `0x24` (36) switches on the building type
+  (bytes `0x12202C`, DWORDs `0x122024`, index type - `0x2D`). Gates
+  `0x2D..0x30` and towers `0x4A..0x4E` -> `0x11FD8A`, the direct fire order
+  (AI `0x69` -> `0x65`, target `+0x716/+0x718/+0x71A` from the building,
+  then `0x11FE22`: `+0x98E`, `+0xA1D`/`+0x9F4 = 9`, `0x197950`,
+  `+0xA30 = 10`). All other building types -> `0x11FEAC`, counted like
+  melee. Command `0x26` (38) skips ranged members; command 9 sends them to
+  `0x11FD8A` for every building. [confirmed, rechecked]
+- After loop 1, `0x11FEE3` skips the rest when `0x8574B90 != 0`,
+  `0x37ED4C4 != 0` and the building is a tower `0x4A..0x4E`; `0x11FF2F`
+  skips when R13D = 0. `0xDA020` gets R13D as requested count
+  (`0x11FF8D`), `0x123090` gets R15D (`0x11FF9F`); empty-list gate
+  `0x11FFAC`. [confirmed, rechecked]
+
+### Building cases: loop 2
+
+- Loop from `0x11FFE0`, R12 = unit ID (`0x11FFFF`); repeated admission
+  `0x120009..0x12003D`, failure `0x120344`. Switch bytes `0x122060`,
+  DWORDs `0x122050`: entry 0 -> `0x1200A8` for 17 types (the 15 melee
+  types above, Knight `0x1C` and Ram `0x3B`). `0x1200A8` sends a Ram with
+  `+0xA0C == 4` to the `0xDECE0` branch while flag `[RSP+0x68]` is clear
+  (later Rams and a zero `0xDECE0` result fall through to `0x1201F4`);
+  the other 16 types go to `0x1201F4`.
+  Ranged types (`0x16`, `0x17`, `0x46`, `0x48`, `0x4A`, `0x4C`, `0x51`)
+  -> `0x12009E`, which continues only when R13D, loaded from the command
+  argument at `0x11FFCB`, is `0x24`, then `0x1201F4`. Skirmisher `0x52`
+  -> `0x120076`. [confirmed, PE read, rechecked]
+- `0x1201F4` takes the approach at `[R15-4]` (R15 walks `0x60C89A8` in
+  12-byte steps) with R12 = unit ID. `0x120344` reloads RBP (tribe
+  manager), RAX (tribe row offset), R12D (loop counter from `[RSP+0x48]`)
+  and EDI (tribe) for the next member. [confirmed, rechecked]
+- Open (candidate): `0x12009E` -> `0x1201F4` does not test the building
+  type. With command 36 against a gate or tower, a ranged member that got
+  the direct fire order in loop 1 can still take an approach entry in
+  loop 2 if melee members made the list non-empty. Not runtime-checked.
+
+### Wall cases 23/35/37
+
+- `0x120370` writes `+0x582 = 0` (`0x12038A`). Admission
+  `0x1203C5..0x1203F9`, failure `0x120510`. `0x1203FF` `89B41948070000`
+  is `mov [rcx+rbx+0x748], esi`, with RBP = unit ID (`0x1203B4`), RCX =
+  ID * `0x490`, RBX = `0x67E8400`. The next instruction `0x120406` is
+  `lea r11, [imagebase]` (RIP-relative). [confirmed, rechecked]
+- `0xDC3C0` gets R13D as requested count (`0x1206A6` case 35, `0x1208B6`
+  cases 23/37); `0x123090` gets R15D (`0x1206D0`). Loop 2 admission
+  `0x120735..0x120769`, failure `0x120BC6`; R13 = unit ID (`0x120732`);
+  the candidate is read at `0x120AAE` (`[R15-4]`). `0x120BC6` reloads
+  RBP, RAX, R13D (counter from `[RSP+0xE8]`) and EDI. [confirmed,
+  rechecked]
+
+### Deferred-move DWORD `+0x748`
+
+- No instruction with displacement `+0x748`/`+0x74A` or folded
+  `0x67E8B48` in `0x196280`, `0xDA020`, `0x123090`, `0xDC3C0`, `0x1232E0`,
+  `0x119F90`, `0x197950`, `0x198780`, `0x181E30`, `0xDECE0`, `0xDF000` and
+  `0x117820`. [confirmed by text search of the instruction exports,
+  rechecked; computed or aliased bases not excluded] Writers outside this
+  list include `0x118E00` (`0x118F77`), `0x11B520` (`0x11BFE7`) and further
+  `0x11E960` cases.
