@@ -1373,7 +1373,7 @@ gate does not admit. Two parts that are only consistent together (`DrawbridgeDec
 
 Reference image: `CrusaderDE.dll` SHA-256 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`.
 The whole feature is hash-bound (`isFixedLayoutHashValidated` from the plugin plus the constant
-in the class): on any other build one `PATHFINDING_DRAWBRIDGE_CLOSURE_INACTIVE` error is logged,
+in the class): on any other build one `PATHFINDING_DRAWBRIDGE_CLOSURE_INACTIVE` error is logged while the closure is wanted,
 nothing is hooked or written and the mask stays off (gatehouse masks unaffected). No pattern
 fallback: several data tables below have no independent second anchor.
 

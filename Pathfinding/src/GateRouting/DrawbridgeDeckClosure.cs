@@ -69,7 +69,9 @@ namespace Pathfinding.GateRouting
         private static PathfindingViewModel settings;
         private static ManualLogSource log;
         private static CrusaderLibraryLoadContext library;
-        private static bool compatible, installAttempted;
+        private static bool compatible, installAttempted, unavailableReported;
+        // Why the closure could not be installed (null = installed or not tried); reported when wanted.
+        private static string unavailable;
         private static IDisposable started, ended;
         private static volatile bool wanted;
 
@@ -145,17 +147,28 @@ namespace Pathfinding.GateRouting
             if (instance != null || installAttempted) return;
             installAttempted = true;
             if (!compatible)
-                Shared.DebugLogHelper.LogError(log, "PATHFINDING_DRAWBRIDGE_CLOSURE_INACTIVE: the native layout is not validated for this CrusaderDE.dll; lowered drawbridges keep Vanilla planning.");
+                unavailable = "the native layout is not validated for this CrusaderDE.dll; lowered drawbridges keep Vanilla planning.";
             else
             {
                 var candidate = new DrawbridgeDeckClosure();
                 candidateRoot = candidate;
                 try { candidate.Install(library); instance = candidate; }
-                catch (Exception error) { Shared.DebugLogHelper.LogError(log, "PATHFINDING_DRAWBRIDGE_CLOSURE_INACTIVE: " + error); }
+                catch (Exception error) { unavailable = error.ToString(); }
             }
         }
 
-        private static void Apply() => wanted = SettingWanted();
+        private static void Apply()
+        {
+            wanted = SettingWanted();
+            // The hooks are installed with the setting off too; an unavailable closure is an Error only while it is
+            // wanted (as the other Pathfinding features), once per process. Foreign patches are still reported by
+            // NativePatchGuard on their own.
+            if (wanted && unavailable != null && !unavailableReported)
+            {
+                unavailableReported = true;
+                Shared.DebugLogHelper.LogError(log, "PATHFINDING_DRAWBRIDGE_CLOSURE_INACTIVE: " + unavailable);
+            }
+        }
 
         private void Install(CrusaderLibraryLoadContext context)
         {
@@ -262,7 +275,8 @@ namespace Pathfinding.GateRouting
             if (cutActive) RestoreCut();
             closureHook.Original(manager, mode);
             windows++;
-            if (windowsSinceStart == 0) { windowsSinceStart = 1; Shared.DebugLogHelper.LogInfo(log, "Drawbridge deck closure: first gate-closure window after map start (runtime confirmed)."); }
+            // Runtime confirmation only while the closure is wanted: the hooks also run with the setting off.
+            if (windowsSinceStart == 0 && wanted) { windowsSinceStart = 1; Shared.DebugLogHelper.LogInfo(log, "Drawbridge deck closure: first gate-closure window after map start (runtime confirmed)."); }
             if (mode != 1 || !wanted || !installed || (byte*)manager != buildings) return; // inert unless fully published
             long started = System.Diagnostics.Stopwatch.GetTimestamp();
             try { ApplyCut(); }
@@ -378,7 +392,7 @@ namespace Pathfinding.GateRouting
         {
             refreshHook.Original(manager);
             refreshes++;
-            if (refreshesSinceStart == 0) { refreshesSinceStart = 1; Shared.DebugLogHelper.LogInfo(log, "Drawbridge deck closure: first portal refresh after map start (runtime confirmed)."); }
+            if (refreshesSinceStart == 0 && wanted) { refreshesSinceStart = 1; Shared.DebugLogHelper.LogInfo(log, "Drawbridge deck closure: first portal refresh after map start (runtime confirmed)."); }
             if (!wanted || !installed || (byte*)manager != pathManager) return;
             long started = System.Diagnostics.Stopwatch.GetTimestamp();
             try { PatchPortals(); }

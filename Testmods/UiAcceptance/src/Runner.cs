@@ -21,6 +21,10 @@ namespace UiAcceptance
 
     internal static class Runner
     {
+        private static readonly System.Text.RegularExpressions.Regex KnownFixesTribeZeroCaptureError =
+            new System.Text.RegularExpressions.Regex(
+                @"\ASHCDE-SE: \[T\d+-\d{2}:\d{2}:\d{2}\.\d{3}\] \[GameTribeManagerAPI\] \[TryGetTribeById\] Tried to access tribe index that was out of range: \[0/4500\]\z",
+                System.Text.RegularExpressions.RegexOptions.CultureInvariant);
         internal delegate IEnumerable<Wait> Handler(Step step);
         private static readonly Dictionary<string, Handler> handlers = new Dictionary<string, Handler>(StringComparer.OrdinalIgnoreCase);
         private static Scenario scenario;
@@ -34,6 +38,8 @@ namespace UiAcceptance
         private static bool finished, completing;
         private static int lastFrame = -1;
         internal static Scenario Active => scenario;
+        // Lets a wait report its own diagnosis before the generic step timeout fires.
+        internal static long RemainingStepMs => step == null || stepClock == null ? long.MaxValue : step.TimeoutMs - stepClock.ElapsedMilliseconds;
 
         internal static void Register(string name, Handler handler) => handlers.Add(name, handler);
 
@@ -113,6 +119,12 @@ namespace UiAcceptance
                         problems.Add("marker /" + e.Text + "/ count=" + count + " expected " + e.Min + ".." + (e.Max == int.MaxValue ? "inf" : e.Max.ToString()));
                 }
                 List<string> errors = AcceptLog.Errors(stepLog);
+                // Known foreign error (Fixes 1.31.1, FixesBuildingEvents.OnBuildingCapture): a tribeless unit
+                // capturing an enemy gatehouse makes Fixes look up tribe 0 before checking it. The fortification
+                // fixture spawns a tribeless Assassin on a gatehouse; Vanilla and our mods behave correctly.
+                // Only this exact message, only in that step handler (analysis 12.12.2026).
+                if (string.Equals(step.Do, "PathfindingRegression.FortificationPriority", StringComparison.OrdinalIgnoreCase))
+                    errors.RemoveAll(error => KnownFixesTribeZeroCaptureError.IsMatch(error));
                 if (!step.AllowErrors && errors.Count > 0)
                     problems.Add("errors=" + errors.Count + " first=" + errors[0].Replace('\n', ' '));
                 bool pass = problems.Count == 0;

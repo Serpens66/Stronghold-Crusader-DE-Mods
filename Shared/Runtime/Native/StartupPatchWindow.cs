@@ -79,9 +79,10 @@ namespace Shared
     /// while every other thread is suspended. Additive; the published patches are unchanged.
     /// - Marshal.Prelink per method: PrelinkAll visits only public methods and these imports are internal.
     ///   Proven against the deadlock on CoreCLR and .NET Framework (Findings, repro table).
-    /// - One harmless call of each import used inside the suspension window (invalid handle, null address,
-    ///   zeroed context with ContextFlags 0): Mono compiles the managed-to-native wrapper on the first call,
-    ///   and its Marshal.Prelink only resolves the export. NOT YET PROVEN IN THE GAME (Unity 2021.3 Mono):
+    /// - One harmless call of each import used inside the suspension window (null thread handle, null
+    ///   address of size 0, null pointer arguments): Mono compiles the managed-to-native wrapper on the first
+    ///   call, and its Marshal.Prelink only resolves the export. Pointer arguments are null because Mono's
+    ///   reflection rejects System.Reflection.Pointer boxes. NOT YET PROVEN IN THE GAME (Unity 2021.3 Mono):
     ///   whether this removes every lazy step of the first ApplyCritical there still needs an in-game check.
     /// The result is shared process-wide through an AppDomain slot (APIShared keeps its own copy with the
     /// same key), so the work and its log line happen once. Never throws.
@@ -91,7 +92,6 @@ namespace Shared
         private const string ImportType = "RedBird.Core.Memory.ThreadPatchScope+WindowsThreadMethods";
         // Process-wide marker shared by every source copy (mods and APIShared): boxed bool = bound.
         internal const string ProcessSlot = "Serp.RedBirdThreadPatchPrelink.v1";
-        private const int X64ContextBytes = 1232; // CONTEXT size RedBird passes; 16-byte aligned below.
         private const uint PageReadOnly = 0x02;
         private static readonly object Gate = new object();
 
@@ -123,7 +123,7 @@ namespace Shared
             }
         }
 
-        private static unsafe bool Bind(out string problem, out int methods)
+        private static bool Bind(out string problem, out int methods)
         {
             methods = 0;
             var failures = new List<string>();
@@ -143,26 +143,17 @@ namespace Shared
             }
 
             // Calls ThreadPatchScope.ApplyCritical makes while peers are suspended. Each one fails without
-            // effect: null thread handle (never valid; the current-thread pseudo handle is -2), null address
-            // with size 0, and a zeroed context whose ContextFlags 0 selects no register set.
-            IntPtr buffer = Marshal.AllocHGlobal(X64ContextBytes + 16 + 16);
-            try
-            {
-                byte* raw = (byte*)buffer;
-                for (int index = 0; index < X64ContextBytes + 32; index++) raw[index] = 0;
-                void* context = (void*)(((long)raw + 15) & ~15L);
-                uint* word = (uint*)((byte*)context + X64ContextBytes);
-                Warm(imports, "SuspendThread", failures, IntPtr.Zero);
-                Warm(imports, "ResumeThread", failures, IntPtr.Zero);
-                // Pointer arguments are passed as null: Mono's reflection rejects System.Reflection.Pointer
-                // boxes (in-game 12.12.2026). Every call fails on its null handle/address before any write.
-                Warm(imports, "GetExitCodeThread", failures, IntPtr.Zero, null);
-                Warm(imports, "GetThreadContext", failures, IntPtr.Zero, null);
-                Warm(imports, "SetThreadContext", failures, IntPtr.Zero, null);
-                Warm(imports, "VirtualProtect", failures, IntPtr.Zero, UIntPtr.Zero, PageReadOnly, null);
-                Warm(imports, "GetLastError", failures);
-            }
-            finally { Marshal.FreeHGlobal(buffer); }
+            // effect on its null thread handle (never valid; the current-thread pseudo handle is -2) or its
+            // null address of size 0, before anything is read or written through a pointer argument.
+            // Pointer arguments are passed as null, not as buffers: Mono's reflection rejects
+            // System.Reflection.Pointer boxes (in-game 12.12.2026).
+            Warm(imports, "SuspendThread", failures, IntPtr.Zero);
+            Warm(imports, "ResumeThread", failures, IntPtr.Zero);
+            Warm(imports, "GetExitCodeThread", failures, IntPtr.Zero, null);
+            Warm(imports, "GetThreadContext", failures, IntPtr.Zero, null);
+            Warm(imports, "SetThreadContext", failures, IntPtr.Zero, null);
+            Warm(imports, "VirtualProtect", failures, IntPtr.Zero, UIntPtr.Zero, PageReadOnly, null);
+            Warm(imports, "GetLastError", failures);
             problem = string.Join("; ", failures.ToArray());
             return failures.Count == 0;
         }

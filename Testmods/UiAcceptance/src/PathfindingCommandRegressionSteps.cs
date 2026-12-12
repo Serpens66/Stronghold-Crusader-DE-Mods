@@ -1214,11 +1214,7 @@ namespace UiAcceptance
                     () => PathfindingShiftOrders.Tile(maceman).X > east && ReadRegressionBuildingHealth(buildingId, global) < health)) yield return wait;
                 Runner.Require(ReadRegressionOrder(rider, riderGlobal) == before, "attack across the moat changed the excluded rider's order or position");
             }
-            finally
-            {
-                RemoveRegressionActor(maceman, macemanGlobal);
-                RemoveRegressionActor(rider, riderGlobal);
-            }
+            finally { ReleaseRegressionActors((maceman, macemanGlobal), (rider, riderGlobal)); }
         }
 
         private static IEnumerable<Wait> RejectRegressionMoatAttack((int X, int Y) target, int buildingId, uint global, int rider, uint riderGlobal)
@@ -1305,6 +1301,26 @@ namespace UiAcceptance
             Runner.Require(!queuedAfterMove.HasValue || queueDispatch?.FieldType == typeof(bool), "the Shift dispatch marker is unavailable");
             bool delivered = false;
             long result = 0;
+            // Diagnostics for a missing order: every order of the actor's tribe while waiting. A Pre without its
+            // Post means a later Pre subscriber skipped the original (veto); SkipOriginalFunction is as seen here.
+            var orders = new List<string>();
+            void RecordOrder(string order)
+            {
+                lock (orders) if (orders.Count < 32) orders.Add(AcceptLog.Stamp(order));
+            }
+            bool OrderTribe(int id) => id == tribe || id == RegressionTribe(actor);
+            using (TribeR3EventHooks.OnTribeIssueOrderMoveHere.Observable.Subscribe(args =>
+            {
+                if (OrderTribe(args.TribeId))
+                    RecordOrder($"MoveHere {args.Phase} tribe={args.TribeId} tile=({args.TileX},{args.TileY}) newOrder={args.IsNewOrder} " +
+                        $"moveType={args.MoveType} skip={args.SkipOriginalFunction} result={args.ReturnValue}");
+            }))
+            using (TribeR3EventHooks.OnTribeIssueOrderWithTarget.Observable.Subscribe(args =>
+            {
+                if (OrderTribe(args.TribeId))
+                    RecordOrder($"WithTarget {args.Phase} tribe={args.TribeId} command={args.AICommand} target={args.TargetValue1}/{args.TargetValue2} " +
+                        $"skip={args.SkipOriginalFunction} result={args.ReturnValue}");
+            }))
             using (TribeR3EventHooks.OnTribeIssueOrderWithTarget.Observable.Subscribe(args =>
             {
                 if (args.Phase == EventHookPhase.Post && args.AICommand == command &&
@@ -1354,7 +1370,25 @@ namespace UiAcceptance
                         Runner.Require(GameTribeManagerAPI.Instance.IssueTargettedCommand(tribe, command, subject, unchecked((int)global)),
                             $"native direct control rejected {command} for {subject}/{global}");
                 }
-                yield return new Until($"native {command} posted for {subject}/{global}", () => delivered);
+                bool posted = false;
+                try
+                {
+                    yield return new Until($"native {command} posted for {subject}/{global}", () => delivered);
+                    posted = true;
+                }
+                finally
+                {
+                    if (!posted)
+                    {
+                        string[] seen;
+                        lock (orders) seen = orders.ToArray();
+                        // With INPUT_CLICK_TRACE: empty/foreign underCursor = input, correct list but MoveHere =
+                        // product cursor, AttackUnit Pre without Post = veto by a Pre subscriber.
+                        AcceptLog.Info($"PATHFINDING_REGRESSION_ORDER_MISSING command={command} target={subject}/{global} " +
+                            $"input={(viaClick ? "click" : "direct")} tribe={tribe} actor={DescribeRegressionActor(actor)} orders={seen.Length}");
+                        foreach (string order in seen) AcceptLog.Info("PATHFINDING_REGRESSION_ORDER_SEEN " + order);
+                    }
+                }
                 Runner.Require(result == 1, $"native {command} returned {result} for {subject}/{global}");
                 bool completed = false;
                 try
@@ -1423,13 +1457,42 @@ namespace UiAcceptance
         private static IEnumerable<Wait> SelectRegressionActors(int[] actors, int expectedLeader = 0)
         {
             yield return new Until("all command fixture actors are spawned", () => actors.All(IsAlive));
-            int start = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+            foreach (Wait wait in AwaitRegressionCleanup()) yield return wait;
+            // SetSelectedChimps only queues a one-shot gesture without feedback; a lost or superseded
+            // gesture is re-issued a bounded number of times, and every miss is diagnosed in the log.
+            var total = new RegressionTickWindow();
+            var issued = new RegressionTickWindow();
+            int retries = 0;
+            bool reported = false;
             Runner.Require(GamePlayerManagerAPI.Instance.SetSelectedChimps(actors.ToList()), "regression fixture selection refused");
             yield return new Until("native roster contains exactly the intended command actors", () =>
-                Volatile.Read(ref UiAcceptancePlugin.Ticks) >= start + 4 &&
-                LocalSelectionAPI.TryCapture(owner, out var selection) && selection.Count == actors.Length &&
-                Enumerable.Range(0, selection.Count).All(i => actors.Contains(selection[i].UnitId)) &&
-                actors.All(id => RegressionTribe(id) > 0 && RegressionTribe(id) == RegressionTribe(actors[0])));
+            {
+                // An earlier roster stays published until the gesture's TroopSelection calls have run.
+                string unmet = issued.Ticks < 4 ? "selection gesture still settling" : RegressionSelectionUnmet(actors);
+                if (unmet == null) return true;
+                if (!reported && total.Elapsed(60, 20))
+                {
+                    reported = true;
+                    LogRegressionSelectionMiss("report", total, retries, unmet, actors);
+                }
+                if (total.Elapsed(150, 60) || Runner.RemainingStepMs < 1000)
+                {
+                    // A re-issue may still be settling; name the roster's own unmet part when it has one.
+                    unmet = RegressionSelectionUnmet(actors) ?? unmet;
+                    LogRegressionSelectionMiss("timeout", total, retries, unmet, actors);
+                    throw new StepFailure($"native roster did not contain exactly the intended command actors after " +
+                        $"{total.Ticks} ticks/{total.Frames} frames and {retries} re-issues: {unmet}");
+                }
+                if (retries < RegressionSelectionRetries && issued.Elapsed(30, 10))
+                {
+                    retries++;
+                    AcceptLog.Info($"PATHFINDING_REGRESSION_SELECTION_RETRY attempt={retries}/{RegressionSelectionRetries} " +
+                        $"ticks={total.Ticks} frames={total.Frames} unmet={unmet} request=[{string.Join(",", actors)}]");
+                    Runner.Require(GamePlayerManagerAPI.Instance.SetSelectedChimps(actors.ToList()), "regression fixture selection refused");
+                    issued.Restart();
+                }
+                return false;
+            });
             if (actors.Length > 1 && LocalSelectionAPI.TryCapture(owner, out var roster))
             {
                 int tribe = RegressionTribe(actors[0]);
@@ -1440,6 +1503,124 @@ namespace UiAcceptance
                 Runner.Require(expectedLeader == 0 || leader == expectedLeader,
                     $"native tribe chose leader {leader}, expected {expectedLeader} from fixture creation order");
             }
+        }
+
+        private const int RegressionSelectionRetries = 3;
+
+        // Fixture actors marked for deletion keep their native slot until Vanilla zeroes it; their IDs can
+        // then be reused by the next fixture. Entries belong to one mission session.
+        private static readonly List<(long Session, int Id, uint Global)> regressionRemovedActors = new List<(long, int, uint)>();
+        private static long regressionSelectionClearSession;
+
+        // Counts game ticks and Unity frames together: at high speed several ticks can share one frame,
+        // while the queued selection gesture advances per managed TroopSelection call.
+        private sealed class RegressionTickWindow
+        {
+            private int startTick, startFrame;
+            internal RegressionTickWindow() => Restart();
+            internal void Restart()
+            {
+                startTick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                startFrame = UnityEngine.Time.frameCount;
+            }
+            internal int Ticks => Volatile.Read(ref UiAcceptancePlugin.Ticks) - startTick;
+            internal int Frames => UnityEngine.Time.frameCount - startFrame;
+            internal bool Elapsed(int ticks, int frames) => Ticks >= ticks && Frames >= frames;
+        }
+
+        // Returns the first unmet part of the selection contract, or null when the roster matches.
+        private static string RegressionSelectionUnmet(int[] actors)
+        {
+            if (!LocalSelectionAPI.TryCapture(owner, out var selection))
+                return $"local roster of player {owner} is not available";
+            int[] roster = Enumerable.Range(0, selection.Count).Select(i => selection[i].UnitId).ToArray();
+            int[] extra = roster.Where(id => !actors.Contains(id)).ToArray();
+            if (roster.Length != actors.Length || extra.Length > 0)
+                return $"roster mismatch count={roster.Length}/{actors.Length} " +
+                    $"missing=[{string.Join(",", actors.Where(id => !roster.Contains(id)))}] extra=[{string.Join(",", extra)}]";
+            int[] tribes = actors.Select(RegressionTribe).ToArray();
+            if (tribes.Any(tribe => tribe <= 0))
+                return $"an actor has no live tribe tribes=[{string.Join(",", tribes)}]";
+            if (tribes.Any(tribe => tribe != tribes[0]))
+                return $"actors are not in one tribe tribes=[{string.Join(",", tribes)}]";
+            return null;
+        }
+
+        private static string CaptureRegressionRoster(out int[] roster)
+        {
+            roster = Array.Empty<int>();
+            if (!LocalSelectionAPI.TryCapture(owner, out var selection)) return "unavailable";
+            roster = Enumerable.Range(0, selection.Count).Select(i => selection[i].UnitId).ToArray();
+            return $"[{string.Join(",", roster)}] count={selection.Count}";
+        }
+
+        private static void LogRegressionSelectionMiss(string phase, RegressionTickWindow total, int retries, string unmet, int[] actors)
+        {
+            string roster = CaptureRegressionRoster(out int[] ids);
+            // Roster entries outside the request are described too: they reveal stale or reused fixture slots.
+            string described = string.Join(" | ", actors.Concat(ids.Where(id => !actors.Contains(id))).Select(DescribeRegressionActor));
+            AcceptLog.Warn($"PATHFINDING_REGRESSION_SELECTION_MISS phase={phase} ticks={total.Ticks} frames={total.Frames} " +
+                $"retries={retries}/{RegressionSelectionRetries} unmet={unmet} owner={owner} request=[{string.Join(",", actors)}] " +
+                $"roster={roster} actors={described}");
+        }
+
+        private static unsafe bool RegressionActorSlotHeld(int id, uint global)
+        {
+            lock (HuntSteps.Engine())
+                return UnitAccess.TryGetById(id, out GameUnit* unit, out _) && unit != null &&
+                    unit->r_GlobalId == global && unit->r_AliveState != AliveState.None;
+        }
+
+        // Waits until the previous fixture's removed actors have left their native slots and a selection
+        // clear requested by ReleaseRegressionActors has emptied the roster.
+        private static IEnumerable<Wait> AwaitRegressionCleanup()
+        {
+            long session = Interlocked.Read(ref UiAcceptancePlugin.StartedSession);
+            regressionRemovedActors.RemoveAll(actor => actor.Session != session);
+            bool clearPending = regressionSelectionClearSession == session && session != 0;
+            if (regressionRemovedActors.Count == 0 && !clearPending) yield break;
+            var total = new RegressionTickWindow();
+            var issued = new RegressionTickWindow();
+            int retries = 0;
+            bool reported = false;
+            yield return new Until("previous fixture actors are gone and the cleared selection is empty", () =>
+            {
+                var held = regressionRemovedActors.Where(actor => RegressionActorSlotHeld(actor.Id, actor.Global)).ToArray();
+                string roster = CaptureRegressionRoster(out int[] ids);
+                bool empty = !clearPending || roster != "unavailable" && ids.Length == 0;
+                if (held.Length == 0 && empty) return true;
+                string unmet = (held.Length > 0 ? $"old actors still present=[{string.Join(",", held.Select(a => $"{a.Id}/{a.Global}"))}] " : "") +
+                    (empty ? "" : $"selection not empty roster={roster}");
+                bool timeout = total.Elapsed(240, 80) || Runner.RemainingStepMs < 1000;
+                if (!reported && total.Elapsed(60, 20) || timeout)
+                {
+                    reported = true;
+                    AcceptLog.Warn($"PATHFINDING_REGRESSION_CLEANUP_MISS phase={(timeout ? "timeout" : "report")} ticks={total.Ticks} " +
+                        $"frames={total.Frames} clearRetries={retries}/{RegressionSelectionRetries} unmet={unmet} " +
+                        $"actors={string.Join(" | ", held.Select(a => a.Id).Concat(ids).Distinct().Select(DescribeRegressionActor))}");
+                }
+                if (timeout)
+                    throw new StepFailure($"previous fixture cleanup did not finish after {total.Ticks} ticks/{total.Frames} frames: {unmet}");
+                if (!empty && retries < RegressionSelectionRetries && issued.Elapsed(30, 10))
+                {
+                    retries++;
+                    AcceptLog.Info($"PATHFINDING_REGRESSION_SELECTION_CLEAR_RETRY attempt={retries}/{RegressionSelectionRetries} roster={roster}");
+                    Runner.Require(GamePlayerManagerAPI.Instance.SetSelectedChimps(new List<int>()), "regression selection clear refused");
+                    issued.Restart();
+                }
+                return false;
+            });
+            regressionRemovedActors.Clear();
+            regressionSelectionClearSession = 0;
+        }
+
+        // Clears the native selection before deleting, so the next fixture never inherits these actors as selected.
+        private static void ReleaseRegressionActors(params (int Id, uint Global)[] actors)
+        {
+            regressionSelectionClearSession = Interlocked.Read(ref UiAcceptancePlugin.StartedSession);
+            GamePlayerManagerAPI.Instance.SetSelectedChimps(new List<int>());
+            foreach (var actor in actors)
+                if (actor.Id != 0) RemoveRegressionActor(actor.Id, actor.Global);
         }
 
         private static IEnumerable<Wait> SelectRegressionPair(string lead, int capable, int companion)
@@ -1568,7 +1749,13 @@ namespace UiAcceptance
 
         private static void RemoveRegressionActor(int id, uint global)
         {
-            lock (HuntSteps.Engine()) DeleteWallActor(id, global);
+            lock (HuntSteps.Engine())
+            {
+                // Only actors this call marks are tracked; dead bodies may keep their slot much longer.
+                bool marked = global != 0 && IsRegressionActorAlive(id, global);
+                DeleteWallActor(id, global);
+                if (marked) regressionRemovedActors.Add((Interlocked.Read(ref UiAcceptancePlugin.StartedSession), id, global));
+            }
         }
     }
 }

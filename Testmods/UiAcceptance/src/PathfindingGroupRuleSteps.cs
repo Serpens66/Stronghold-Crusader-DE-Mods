@@ -885,18 +885,31 @@ namespace UiAcceptance
             return false;
         }
 
-        // args: [marker regex] [failure regex]. Default markers cover the RedBird thread-patch prelink helper.
+        // First line of every game start in the appended BepInEx log (no fixed BepInEx version).
+        private static readonly Regex BepInExSessionStart =
+            new Regex(@"^\[Message:\s+BepInEx\] BepInEx .* - Stronghold Crusader Definitive Edition", RegexOptions.CultureInvariant);
+
+        // args: [success regex] [failure regex]. Passes only when this game session logged the RedBird thread-patch
+        // prelink success line (Shared/APIShared RedBirdThreadPatchPrelink, once per process) and no prelink failure.
         private static IEnumerable<Wait> GroupStartupLogScan(Step step)
         {
-            var marker = new Regex(step.Arg(0, "Prelink|WindowsThreadMethods|ThreadPatchScope"), RegexOptions.CultureInvariant);
-            var failure = new Regex(step.Arg(1, "(?i)exception|error|failed|DllNotFound|EntryPointNotFound|MarshalDirective"), RegexOptions.CultureInvariant);
-            var bad = new Regex("(?=.*(?:" + marker + "))(?=.*(?:" + failure + "))", RegexOptions.CultureInvariant);
-            var monoLoad = new Regex("RedBird.*(TypeLoadException|MissingMethodException|EntryPointNotFoundException|MarshalDirectiveException|DllNotFoundException)",
+            // Every pattern skips this step's own summary line, which quotes matched lines (repeated runs per session).
+            const string notSummary = "^(?!.*PATHFINDING_PRELINK_SCAN)";
+            var success = new Regex(notSummary + "(?:.*(?:" + step.Arg(0, "RedBird thread-patch imports bound before the first suspending patch") + "))",
                 RegexOptions.CultureInvariant);
-            int markers = AcceptLog.Count(0, marker), failures = AcceptLog.Count(0, bad), loads = AcceptLog.Count(0, monoLoad);
-            AcceptLog.Info($"PATHFINDING_PRELINK_SCAN markers={markers} failures={failures} redbirdLoadErrors={loads} " +
-                $"last=[{AcceptLog.Last(0, marker) ?? "none"}] lastFailure=[{AcceptLog.Last(0, bad) ?? AcceptLog.Last(0, monoLoad) ?? "none"}]" +
-                (markers == 0 ? " status=inconclusive-no-marker" : ""));
+            string failure = step.Arg(1, "(?i:exception|error|failed|DllNotFound|EntryPointNotFound|MarshalDirective)");
+            const string related = "Prelink|WindowsThreadMethods|ThreadPatchScope|thread-patch imports";
+            // The helper's Warning when binding fails, or any prelink-related line that reports a failure.
+            var bad = new Regex(notSummary + "(?:.*thread-patch imports could not be bound|(?=.*(?:" + related + "))(?=.*(?:" + failure + ")))",
+                RegexOptions.CultureInvariant);
+            var monoLoad = new Regex(notSummary + ".*RedBird.*(TypeLoadException|MissingMethodException|EntryPointNotFoundException|MarshalDirectiveException|DllNotFoundException)",
+                RegexOptions.CultureInvariant);
+            // AppendLog keeps earlier sessions in the imported log; only this session counts.
+            long session = AcceptLog.LastPosition(BepInExSessionStart);
+            int successes = AcceptLog.Count(session, success), failures = AcceptLog.Count(session, bad), loads = AcceptLog.Count(session, monoLoad);
+            AcceptLog.Info($"PATHFINDING_PRELINK_SCAN sessionFrom={session} success={successes} failures={failures} redbirdLoadErrors={loads} " +
+                $"last=[{AcceptLog.Last(session, success) ?? "none"}] lastFailure=[{AcceptLog.Last(session, bad) ?? AcceptLog.Last(session, monoLoad) ?? "none"}]");
+            Runner.Require(successes > 0, "the startup log of this session lacks the RedBird thread-patch prelink success line");
             Runner.Require(failures == 0 && loads == 0, "the startup log reports a failing RedBird prelink or Mono load error");
             yield break;
         }

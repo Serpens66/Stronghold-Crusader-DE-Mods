@@ -76,6 +76,16 @@ namespace UiAcceptance
             return null;
         }
 
+        // Position of the last matching entry, 0 when none matches. BepInEx appends to LogOutput.log (AppendLog),
+        // so the imported startup log can hold earlier game sessions; this finds the current session's start line.
+        internal static long LastPosition(Regex pattern)
+        {
+            lock (sync)
+                for (int i = entries.Count - 1; i >= 0; i--)
+                    if (pattern.IsMatch(entries[i].Text)) return first + i;
+            return 0;
+        }
+
         // Error/Fatal events of other sources since a position; own FAIL lines are excluded.
         internal static List<string> Errors(long from)
         {

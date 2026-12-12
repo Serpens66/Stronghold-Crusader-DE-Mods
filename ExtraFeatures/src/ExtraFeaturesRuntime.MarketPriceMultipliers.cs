@@ -23,6 +23,10 @@ namespace ExtraFeatures
         // LibraryLoaded only (inside APIShared's startup patch window). The first registration installs APIShared's
         // native market-price hook for the process, so it is never written during a running mission; the handle
         // starts disabled and the settings only switch it logically (AGENTS/native-hooks.md, RedBird finding).
+        // It is registered even with EnableMod off, so APIShared's broker also runs then. User decision 12.12.2026:
+        // ExtraFeatures off means Vanilla. A save with ExtraFeatures price factors loaded while ExtraFeatures is off
+        // gets the saved Vanilla base prices back, because the disabled handle contributes nothing (see
+        // Findings/RedBird-ThreadPatchScope-Deadlock.md, "Späte Installationen beim Start").
         private void RegisterMarketPriceModifier()
         {
             if (marketPriceModifier != null || marketPriceUnavailable != null) return;
