@@ -39,12 +39,21 @@
     <Reference Include="System.Runtime.CompilerServices.Unsafe"><HintPath>$(ExtenderDir)\System.Runtime.CompilerServices.Unsafe.dll</HintPath><Private>true</Private></Reference>
     <Reference Include="MessagePack"><HintPath>$(ExtenderDir)\MessagePack.dll</HintPath><Private>true</Private></Reference>
     <Reference Include="MessagePack.Annotations"><HintPath>$(ExtenderDir)\MessagePack.Annotations.dll</HintPath><Private>true</Private></Reference>
+    <!-- Installed backend for the mounted-stockpile probe span test (MountedStockpileProbeGateTests). -->
+    <Reference Include="Iced"><HintPath>$(ExtenderDir)\Iced.dll</HintPath><Private>true</Private></Reference>
+    <Reference Include="RedBird.Abstractions"><HintPath>$(ExtenderDir)\RedBird.Abstractions.dll</HintPath><Private>true</Private></Reference>
+    <Reference Include="RedBird.Core"><HintPath>$(ExtenderDir)\RedBird.Core.dll</HintPath><Private>true</Private></Reference>
+    <Reference Include="RedBird.X64"><HintPath>$(ExtenderDir)\RedBird.X64.dll</HintPath><Private>true</Private></Reference>
+    <Reference Include="Microsoft.Extensions.Logging.Abstractions"><HintPath>$(ExtenderDir)\Microsoft.Extensions.Logging.Abstractions.dll</HintPath><Private>true</Private></Reference>
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Program.cs" />
     <Compile Include="MovementFastPathParityHarness.cs" />
     <Compile Include="TraversalBoundary.cs" />
     <Compile Include="LegacySettingsMigrationTests.cs" />
+    <Compile Include="MountedStockpileProbeGateTests.cs" />
+    <Compile Include="..\..\src\TroopMovement\MountedStockpileMovementPolicy.cs"><Link>MountedStockpileMovementPolicy.cs</Link></Compile>
+    <Compile Include="..\..\..\Shared\Tests\TestSupport\RedBirdPatchBinding.cs"><Link>RedBirdPatchBinding.cs</Link></Compile>
     <Compile Include="MigrationModelReference.cs" />
     <Compile Include="..\..\src\Settings\LegacyBfqolSettings.cs"><Link>LegacyBfqolSettings.cs</Link></Compile>
     <Compile Include="..\..\src\Settings\LegacyMissionSettingsMigration.cs"><Link>LegacyMissionSettingsMigration.cs</Link></Compile>

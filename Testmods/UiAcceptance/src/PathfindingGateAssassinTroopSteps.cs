@@ -437,8 +437,7 @@ namespace UiAcceptance
                 }
             }
             Runner.Require(squad.Count > 0, "no free gatehouse surface tile for the capture squad");
-            // Series 25: a tribe-less squad coincided with an Extender error for tribe 0. Vanilla soldiers always
-            // belong to a tribe, so the squad joins one before the capture is observed.
+            // Vanilla soldiers belong to a tribe; a tribe-less capturer reads tribe 0 in Fixes' capture handler.
             yield return new Until("capture squad alive", () => { lock (HuntSteps.Engine()) return squad.All(a => IsRegressionActorAlive(a.Id, a.Global)); });
             ReqTribe(owner, squad.Select(a => a.Id), hold: true);
             int start = Volatile.Read(ref UiAcceptancePlugin.Ticks);
@@ -455,6 +454,11 @@ namespace UiAcceptance
                         return false;
                     }
                 });
+                // The Extender raises the capture Post event 100 ms game time (4 ticks) after the capture and passes
+                // the capturer's unit ID unchecked (BulkBuildingDetours AddDelayedAction(100)). Removing the squad
+                // earlier left a cleared slot with tribe 0, and Fixes' OnBuildingCapture then logged an Extender
+                // error for TryGetTribeById(0) (runs 025-027). Keep the squad until the Post event has passed.
+                foreach (Wait wait in ReqWaitTicks("capture Post event delivered to the live squad", 5)) yield return wait;
             }
             finally { ReleaseRegressionActors(squad.ToArray()); }
             foreach (Wait wait in AwaitRegressionCleanup()) yield return wait;
@@ -479,17 +483,10 @@ namespace UiAcceptance
             int gateOwner = relation == "own" ? owner : relation == "ally" ? reqAlly : reqHostile;
             var gate = new ReqGate();
             foreach (Wait wait in ReqBuildGate(gate, gateOwner, layout == "detour")) yield return wait;
-            long logStart = AcceptLog.Position;
             using (KeepReqGateOpen(gate))
             {
                 if (relation == "captured")
-                {
-                    // Series 25-27: an Extender error "TryGetTribeById [0/…]" appears during the capture. The trace
-                    // (run 027) names the caller: the Fixes mod (Fixes.Events.FixesBuildingEvents.OnBuildingCapture),
-                    // a known foreign error, reported to the user. It is tolerated only with that caller (below).
-                    ReqArmTribeZeroTrace(true);
                     foreach (Wait wait in ReqCaptureGate(gate)) yield return wait;
-                }
                 yield return new Until("fixture gate open", () => { lock (HuntSteps.Engine()) return ReqGateOpen(gate); });
                 var start = direction == "in" ? gate.Outside : gate.Inside;
                 var target = direction == "in" ? gate.Inside : gate.Outside;
@@ -532,47 +529,6 @@ namespace UiAcceptance
                 }
                 ReleaseRegressionActors(actor);
             }
-            if (relation == "captured")
-            {
-                ReqArmTribeZeroTrace(false);
-                List<string> errors = AcceptLog.Errors(logStart);
-                bool foreignOnly = errors.All(error => error.Contains("[TryGetTribeById] Tried to access tribe index that was out of range: [0/"));
-                AcceptLog.Info($"PATHFINDING_GATES_TRIBE0_TOLERANCE errors={errors.Count} foreignOnly={foreignOnly} fixesCaller={reqTribeTraceFixesCaller}");
-                step.AllowErrors = errors.Count == 0 || foreignOnly && reqTribeTraceFixesCaller;
-            }
-        }
-
-        // Diagnosis only: a permanent Harmony prefix (installed once, never unpatched) that is active only
-        // while a case arms it and logs the managed stack of every TryGetTribeById(0) call, at most 5 per case.
-        private static bool reqTribeTracePatched;
-        private static volatile bool reqTribeTraceArmed;
-        private static int reqTribeTraceCount;
-        private static volatile bool reqTribeTraceFixesCaller;
-
-        private static void ReqArmTribeZeroTrace(bool armed)
-        {
-            if (armed && !reqTribeTracePatched)
-            {
-                var target = typeof(GameTribeManagerAPI).GetMethod(nameof(GameTribeManagerAPI.TryGetTribeById),
-                    BindingFlags.Instance | BindingFlags.Public);
-                Runner.Require(target != null, "GameTribeManagerAPI.TryGetTribeById not found");
-                UiAcceptancePlugin.Harmony.Patch(target, prefix: new HarmonyLib.HarmonyMethod(typeof(PathfindingHoverSteps), nameof(ReqTribeZeroPrefix)));
-                reqTribeTracePatched = true;
-            }
-            Interlocked.Exchange(ref reqTribeTraceCount, 0);
-            if (armed) reqTribeTraceFixesCaller = false;
-            reqTribeTraceArmed = armed;
-            AcceptLog.Info($"PATHFINDING_GATES_TRIBE0_TRACE armed={armed}");
-        }
-
-        private static void ReqTribeZeroPrefix(int tribeId)
-        {
-            if (!reqTribeTraceArmed || tribeId != 0) return;
-            string stack = Environment.StackTrace;
-            if (stack.Contains("FixesBuildingEvents.OnBuildingCapture")) reqTribeTraceFixesCaller = true;
-            if (Interlocked.Increment(ref reqTribeTraceCount) > 5) return;
-            AcceptLog.Info($"PATHFINDING_GATES_TRIBE0_CALLER thread={Thread.CurrentThread.ManagedThreadId} tick=" +
-                $"{Volatile.Read(ref UiAcceptancePlugin.Ticks)} stack={stack.Replace(Environment.NewLine, " <- ")}");
         }
 
         // TOR-03. args: entrance|detour|isolated, close|open.
@@ -1021,11 +977,13 @@ namespace UiAcceptance
             if (side == "human") foreach (Wait wait in ReqSetClimb(actors.Select(a => a.Id).ToArray(), climb == "allowed")) yield return wait;
             var maceBefore = composition == "mixed" ? ReadRegressionOrder(mace.Id, mace.Global) : default;
             (int File, int Image, int Command, int Detail) cursor = default;
-            // Run 028 (027 passed with the same rings): in ass01-pure-ai and ctl-ass01-ai-switch-only the AI-owned
-            // Assassins left for (392,421) - one after it had already arrived inside the ring - i.e. they got a later
-            // order that was not the test's. Who issued it (the AI player's own unit management or the climb route) is
-            // not in the log; the AI side now records every order and target/tribe change of the fixture members, and
-            // a member re-targeted away from the ring before its arrival is reported as a disturbed fixture.
+            // Runs 028/034: the AI-owned Assassins left the fixture tribe (034: 6 -> 4498 about 18 ticks after the order)
+            // and later went to a fixed AI home point ((392,421) in 028, (403,283) in 034), even after arriving. Cause
+            // (Vanilla, FBCB9319): the AI pass 0x2AE40 -> 0x29520 classifies every military unit of an AI player whose
+            // r_AITribeRole (+0x426) is 0 through 0x291F0/0x29360 and moves it into an AI group (0x11D370); the AI
+            // controllers then send that group home periodically. 027 only passed because the climb finished first.
+            // The fixture therefore sets role 65535 (no automatic classification) before the order. Every order and
+            // target/tribe change is still recorded, and a member re-targeted before its arrival is a disturbed fixture.
             var aiOrders = new List<string>();
             var aiTrack = new List<string>();
             var lastTrack = new string[all.Length];
@@ -1061,8 +1019,12 @@ namespace UiAcceptance
                 {
                     int tribe = ReqTribe(player, all.Select(a => a.Id), hold: false);
                     lock (HuntSteps.Engine())
+                    {
+                        // Keep Vanilla's AI military pass (0x29520 requires role 0) from adopting the fixture (see above).
+                        foreach (var actor in all) ReqExcludeFromAiMilitary(actor.Id, actor.Global);
                         Runner.Require(GameTribeManagerAPI.Instance.IssueMoveHereCommand(tribe, ring.Center.X, ring.Center.Y),
                             "the native AI move was refused");
+                    }
                     Volatile.Write(ref aiTribe, tribe);
                     GameTimeManagerAPI.Instance.OnTick += trackAi;
                 }
@@ -1112,7 +1074,9 @@ namespace UiAcceptance
         // ASS-03. args: stop|reorder|combat|save.
         // stop: Vanilla's Stop button during the climb ends the climb state (AssassinClimbCancellationRuntime) and
         //       the Assassin stays put outside the ring interior.
-        // reorder: a new move during the climb is followed; the old interior target is never reached.
+        // reorder: (1) a new move during the climb is accepted but the climbing Assassin keeps its old order and
+        //       arrives inside (known Vanilla limit, user decision 12.12.2026); (2) HUD Stop during the climb, then
+        //       the new move: the new target is reached and the old interior target never.
         // combat: hostile slaves block the climb spot; after the fight the original order continues
         //       (EnableAssassinCombatResumeFix; without it the outcome is logged as a control).
         // save: saves the world during the climb; PathfindingReq.AssassinVerifyReloaded continues after the reload.
@@ -1124,13 +1088,18 @@ namespace UiAcceptance
             foreach (Wait wait in ReqBuildRing(ring)) yield return wait;
             var actor = ReqSpawn(owner, (ring.West - 7, ring.Center.Y), eChimps.CHIMP_TYPE_ARAB_ASSASIN);
             var guards = new List<(int Id, uint Global)>();
+            // Run 035 ass03-combat-resume: three slaves at (West-1, Y-1..Y+1) with AttackUnit right after the order left
+            // their line; the straight route (384..392,512) passed without melee (guard health 18000->18000) and arrived
+            // 563 ticks after the click instead of 683/684/683 with a fight (runs 027/028/034). The holding line now
+            // covers the whole west face plus both corners, so any approach from the west passes a guard tile.
             if (kind == "combat")
-                for (int dy = -1; dy <= 1; dy++) guards.Add(ReqSpawn(reqHostile, (ring.West - 1, ring.Center.Y + dy), eChimps.CHIMP_TYPE_ARAB_SLAVE));
+                for (int dy = -ring.Half - 1; dy <= ring.Half + 1; dy++)
+                    guards.Add(ReqSpawn(reqHostile, (ring.West - 1, ring.Center.Y + dy), eChimps.CHIMP_TYPE_ARAB_SLAVE));
             yield return new Until("fixture actors alive", () =>
             {
                 lock (HuntSteps.Engine()) return IsRegressionActorAlive(actor.Id, actor.Global) && guards.All(g => IsRegressionActorAlive(g.Id, g.Global));
             });
-            if (guards.Count > 0) ReqTribe(reqHostile, guards.Select(g => g.Id), hold: true);
+            int guardTribe = guards.Count > 0 ? ReqTribe(reqHostile, guards.Select(g => g.Id), hold: true) : 0;
             uint guardHealth = 0;
             lock (HuntSteps.Engine()) foreach (var g in guards) guardHealth += ReadRegressionUnitHealth(g.Id);
             foreach (Wait wait in ReqSetClimb(new[] { actor.Id }, true)) yield return wait;
@@ -1141,10 +1110,47 @@ namespace UiAcceptance
                 foreach (Wait wait in ReqClickMove(new[] { actor.Id }, ring.Center, value => cursor = value)) yield return wait;
                 if (kind == "combat")
                 {
-                    foreach (Wait wait in ReqWaitTicks("combat and resumed climb", 2400, () => watch.AllArrived())) yield return wait;
+                    // Run 027 ctl-ass03-combat: with the guards only holding, Vanilla picked the free climb tile y=280 next to
+                    // them and climbed in without a fight (guard health 18000->18000); hence the attack order. It is given
+                    // only on contact (Assassin within two tiles of a guard) and only to the guards within two tiles, which
+                    // move into a new tribe: the line keeps blocking until then and the Assassin is not swarmed by all nine.
+                    // Fix and control use the same fixture; only the resume setting decides what follows the fight.
+                    int start = Volatile.Read(ref UiAcceptancePlugin.Ticks), contactTick = -1;
+                    string contact = "none";
+                    var actorStates = new SortedSet<int>();
+                    yield return new Until("contact, combat and resumed climb", () =>
+                    {
+                        lock (HuntSteps.Engine())
+                        {
+                            int state = ReqUnitState(actor.Id);
+                            if (state >= 0) actorStates.Add(state);
+                            var at = MatrixUnitTile(actor.Id, actor.Global);
+                            if (contactTick < 0 && at.HasValue)
+                            {
+                                var near = guards.Where(g =>
+                                {
+                                    var p = MatrixUnitTile(g.Id, g.Global);
+                                    return p.HasValue && Chebyshev(p.Value, at.Value) <= 2;
+                                }).ToList();
+                                if (near.Count > 0)
+                                {
+                                    contactTick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                                    int strike = ReqTribe(reqHostile, near.Select(g => g.Id), hold: false);
+                                    Runner.Require(GameTribeManagerAPI.Instance.AttackUnit(strike, actor.Id),
+                                        "the near guards' attack order on the Assassin was refused");
+                                    contact = $"tick={contactTick} afterClick={contactTick - start} assassin={at.Value} state={state} strikeTribe={strike} " +
+                                        $"guards=[{string.Join(" ", near.Select(g => $"{g.Id}@{MatrixUnitTile(g.Id, g.Global)}"))}]";
+                                    AcceptLog.Info($"PATHFINDING_ASSASSIN_GUARDS_ATTACK holdTribe={guardTribe} target={actor.Id}/{actor.Global} {contact}");
+                                }
+                            }
+                            if (watch.AllArrived()) return true;
+                        }
+                        return Volatile.Read(ref UiAcceptancePlugin.Ticks) >= start + 2400;
+                    });
                     uint after = 0;
                     lock (HuntSteps.Engine()) foreach (var g in guards) after += ReadRegressionUnitHealth(g.Id);
-                    string detail = $"resumeFix={resume} guardHealth={guardHealth}->{after} cursor={cursor} watch={watch.Describe()}";
+                    string detail = $"resumeFix={resume} guardHealth={guardHealth}->{after} contact=[{contact}] " +
+                        $"assassinStates=[{string.Join(",", actorStates)}] cursor={cursor} watch={watch.Describe()}";
                     AcceptLog.Info((resume ? "PATHFINDING_ASSASSIN_RESUME " : "PATHFINDING_ASSASSIN_RESUME_CONTROL ") + detail);
                     Runner.Require(after < guardHealth, "test precondition: the Assassin was not drawn into melee: " + detail);
                     lock (watch)
@@ -1182,9 +1188,11 @@ namespace UiAcceptance
                 else if (kind == "reorder")
                 {
                     var away = (ring.West - 10, ring.Center.Y + 2);
-                    // Series 26: the accepted cursor was followed by a climb into the ring; the new target was never
-                    // reached. Evidence for the decision test vs. product: the roster at the click, every MoveHere of the
-                    // Assassin's tribe and the unit's stored targets/states afterwards.
+                    // ASS-03, user decision 12.12.2026: a new move during the climb stays Vanilla. 16CD70 sets +0xA6B in
+                    // climb states 126..129 and 11B520 admits only members with +0xA6B == 0, so the order is accepted
+                    // (wrapper result 1) but the climbing Assassin keeps its old target; 180A80 does not replan after the
+                    // climb (ASSASSIN_STOCKPILE_CLIMB.md, "Order during a climb (2026-12-12)"; run 034). Phase 1 records
+                    // this limit; phase 2 (ReqReorderAfterStop) checks the intended path: HUD Stop, then the new order.
                     var orders = new List<string>();
                     var targets = new List<string>();
                     int tribe;
@@ -1209,22 +1217,100 @@ namespace UiAcceptance
                             int stateAtClick = ReqUnitState(actor.Id);
                             foreach (Wait wait in RegressionClick(away, () => true, value => cursor = value)) yield return wait;
                             Director.instance.SetEngineFrameRate(250);
-                            foreach (Wait wait in ReqWaitTicks("new order reached", 1200, () => second.AllArrived())) yield return wait;
+                            foreach (Wait wait in ReqWaitTicks("old order completes after the climb", 1200, () => watch.AllArrived())) yield return wait;
                             string detail;
+                            bool accepted;
                             lock (orders) lock (targets)
+                            {
+                                accepted = orders.Any(o => o.StartsWith("Post:", StringComparison.Ordinal) && o.Contains(" result=1 "));
                                 detail = $"cursor={cursor} stateAtClick={stateAtClick} tribe={tribe} roster={roster} " +
                                     $"orders=[{string.Join(" | ", orders)}] targets=[{string.Join(" | ", targets)}] new={second.Describe()} old={watch.Describe()}";
-                            AcceptLog.Info("PATHFINDING_ASSASSIN_REORDER " + detail);
+                            }
+                            AcceptLog.Info("PATHFINDING_ASSASSIN_REORDER_VANILLA_LIMIT " + detail);
+                            Runner.Require(stateAtClick >= ReqClimbHook && stateAtClick <= ReqClimbLast,
+                                "test precondition: the second click did not happen during the climb: " + detail);
+                            Runner.Require(accepted, "the move during the climb was not accepted by the native order: " + detail);
                             lock (second) lock (watch)
-                                Runner.Require(second.Arrival[0] > 0 && watch.Arrival[0] == 0, "the Assassin did not follow the new order: " + detail);
+                                Runner.Require(watch.Arrival[0] > 0 && second.Arrival[0] == 0,
+                                    "the known Vanilla limit changed (the climbing Assassin did not keep its old order): " + detail);
                         }
                     }
                     finally { GameTimeManagerAPI.Instance.OnTick -= trackTarget; }
+                    foreach (Wait wait in ReqReorderAfterStop(ring, away)) yield return wait;
                 }
                 else
                 {
                     foreach (Wait wait in ReqSaveDuringClimb(actor, ring)) yield return wait;
                     yield break; // The actor stays for the reload check.
+                }
+            }
+            ReleaseRegressionActors(actor);
+        }
+
+        // Role 65535 prevents Vanilla's automatic AI military classification (AI_MILITARY_ADMISSION.md); the unit
+        // stays in its current tribe and receives no AI group orders. Test fixtures are released afterwards.
+        private static unsafe void ReqExcludeFromAiMilitary(int id, uint global)
+        {
+            Runner.Require(UnitAccess.TryGetById(id, out GameUnit* unit, out _) && unit != null && UnitAccess.IsReallyAlive(unit) &&
+                unit->r_GlobalId == global, $"fixture actor {id} is not alive for the AI role exclusion");
+            unit->r_AITribeRole = ushort.MaxValue;
+            Runner.Require(unit->r_AITribeRole == ushort.MaxValue, $"fixture actor {id} did not keep AI role 65535");
+        }
+
+        // ASS-03 phase 2: the player's path for a new order during a climb. Stop (HUD, AssassinClimbCancellationRuntime)
+        // ends the climb; the following move is then admitted like any other and the old interior target stays unreached.
+        private static IEnumerable<Wait> ReqReorderAfterStop(ReqRing ring, (int X, int Y) away)
+        {
+            var actor = ReqSpawn(owner, (ring.West - 7, ring.Center.Y), eChimps.CHIMP_TYPE_ARAB_ASSASIN);
+            yield return new Until("stop-reorder actor alive", () => { lock (HuntSteps.Engine()) return IsRegressionActorAlive(actor.Id, actor.Global); });
+            foreach (Wait wait in ReqSetClimb(new[] { actor.Id }, true)) yield return wait;
+            (int File, int Image, int Command, int Detail) cursor = default, cursorAfterStop = default;
+            var targets = new List<string>();
+            Action<int> trackTarget = _ =>
+            {
+                string t = ReqUnitTargetText(actor.Id);
+                lock (targets) if ((targets.Count == 0 || targets[targets.Count - 1] != t) && targets.Count < 40) targets.Add(t);
+            };
+            using (var watch = new ReqWatch(new[] { actor.Id }, new[] { actor.Global }, 0, (i, p) => ring.Inside(p)))
+            using (var second = new ReqWatch(new[] { actor.Id }, new[] { actor.Global }, 0, (i, p) => Chebyshev(p, away) <= 1))
+            {
+                foreach (Wait wait in ReqClickMove(new[] { actor.Id }, ring.Center, value => cursor = value)) yield return wait;
+                // Normal speed for the interrupt window only; at 250 the climb can end between two frames.
+                Director.instance.SetEngineFrameRate(40);
+                GameTimeManagerAPI.Instance.OnTick += trackTarget;
+                try
+                {
+                    int clicked = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                    yield return new Until("stop-reorder Assassin enters the climb", () =>
+                    {
+                        lock (watch) if (watch.Climbed[0]) return true;
+                        Runner.Require(Volatile.Read(ref UiAcceptancePlugin.Ticks) < clicked + 900, "the Assassin never started climbing: " + watch.Describe());
+                        return false;
+                    });
+                    int stateAtStop = ReqUnitState(actor.Id);
+                    MainViewModel.Instance.ButtonUnitStopCommand.Execute(null);
+                    foreach (Wait wait in ReqWaitTicks("climb cancelled before the new order", 60)) yield return wait;
+                    int stateAfterStop = ReqUnitState(actor.Id);
+                    Runner.Require(stateAfterStop < ReqClimbHook || stateAfterStop > ReqClimbLast,
+                        $"the Assassin is still climbing after Stop: stateAtStop={stateAtStop} stateAfterStop={stateAfterStop} watch={watch.Describe()}");
+                    foreach (Wait wait in RegressionClick(away, () => true, value => cursorAfterStop = value)) yield return wait;
+                    Director.instance.SetEngineFrameRate(250);
+                    foreach (Wait wait in ReqWaitTicks("new order after Stop reached", 1200, () => second.AllArrived())) yield return wait;
+                    // A late resumption of the old order would show up here.
+                    foreach (Wait wait in ReqWaitTicks("old interior target stays unreached", 120)) yield return wait;
+                    string detail;
+                    lock (targets)
+                        detail = $"cursor={cursor} stateAtStop={stateAtStop} stateAfterStop={stateAfterStop} cursorAfterStop={cursorAfterStop} " +
+                            $"targets=[{string.Join(" | ", targets)}] new={second.Describe()} old={watch.Describe()}";
+                    AcceptLog.Info("PATHFINDING_ASSASSIN_REORDER_AFTER_STOP " + detail);
+                    lock (second) lock (watch)
+                        Runner.Require(second.Arrival[0] > 0 && watch.Arrival[0] == 0,
+                            "after Stop the Assassin did not follow the new order (or reached the old target): " + detail);
+                }
+                finally
+                {
+                    GameTimeManagerAPI.Instance.OnTick -= trackTarget;
+                    Director.instance.SetEngineFrameRate(250);
                 }
             }
             ReleaseRegressionActors(actor);
@@ -1301,15 +1387,26 @@ namespace UiAcceptance
         // arrivals stay together (spread at most a quarter of the march, at least 40 ticks); without it
         // (control, later match) the spread must exceed the spread measured with the fix in this process.
         // args: [click|native]. "native" issues the same group move through GameTribeManagerAPI with
-        // TribeMoveType.DefaultInSync (no player frame); Series 26 showed a spread of 263 ticks after the click,
-        // and the fix only acts on DefaultInSync orders (TroopMovementFixRuntime.OnTribeIssueOrderMoveHere).
+        // TribeMoveType.DefaultInSync (no player frame). The fix synchronizes a normal march only, i.e. while the
+        // tribe's fast-march field +0x56C is clear (TroopMovementFixRuntime.OnTribeIssueOrderMoveHere); the test
+        // click arrives as a fast march (run 028), so the click case expects own speeds and the native case the sync.
         private static IEnumerable<Wait> ReqMixedMarch(Step step)
         {
             string input = step.Arg(0, "click");
             Runner.Require(input == "click" || input == "native", "usage: [click|native]");
             bool fix = ReqSetting("EnableTroopMovementFix");
             (int X, int Y) site;
-            lock (HuntSteps.Engine()) site = ReqSite(16);
+            // Run 035: the native case follows the click case directly; its released site still held the marchers
+            // that RemoveRegressionActor retires a few ticks later. Wait for the ground instead of failing at once.
+            bool siteFound = false;
+            string siteFailure = null;
+            site = default;
+            for (int attempt = 0; attempt < 10 && !siteFound; attempt++)
+            {
+                lock (HuntSteps.Engine()) siteFound = ReqTrySite(16, out site, out siteFailure);
+                if (!siteFound) foreach (Wait wait in ReqWaitTicks("previous fixture actors retired", 20)) yield return wait;
+            }
+            Runner.Require(siteFound, siteFailure);
             var target = (site.X + 12, site.Y);
             var actors = new List<(int Id, uint Global)>();
             for (int i = 0; i < 3; i++) actors.Add(ReqSpawn(owner, (site.X - 12, site.Y - 2 + i), eChimps.CHIMP_TYPE_SPEARMAN));
@@ -1380,6 +1477,12 @@ namespace UiAcceptance
         // GameTribe +0x542 (native tribe +0x56C): Vanilla's fast-march field, read by 0x19B260's speed sync.
         private static unsafe ushort ReqTribeFastFlag(int tribe) =>
             GameTribeManagerAPI.Instance.TryGetTribeById(tribe, out GameTribe* record) && record != null ? record->N00000564_2 : (ushort)0;
+
+        private static bool ReqTrySite(int half, out (int X, int Y) site, out string failure)
+        {
+            try { site = ReqSite(half); failure = null; return true; }
+            catch (StepFailure ex) { site = default; failure = ex.Message; return false; }
+        }
 
         // TroopMovementFixRuntime.synchronizationByTribeId: did the fix register this tribe's synchronized march?
         private static bool ReqTroopSynchronized(int tribe)

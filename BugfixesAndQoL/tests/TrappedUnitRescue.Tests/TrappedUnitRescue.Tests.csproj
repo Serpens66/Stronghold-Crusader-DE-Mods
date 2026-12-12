@@ -37,6 +37,10 @@
       <HintPath>$(GameDir)/BepInEx/core/MonoMod.Utils.dll</HintPath>
       <Private>true</Private>
     </Reference>
+    <Reference Include="0Harmony">
+      <HintPath>$(GameDir)/BepInEx/core/0Harmony.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
     <Reference Include="Mono.Cecil">
       <HintPath>$(GameDir)/BepInEx/core/Mono.Cecil.dll</HintPath>
       <Private>true</Private>
@@ -143,6 +147,10 @@
       <Link>Production/FixesHarassmentOrderCorrection.cs</Link>
     </Compile>
     <Compile Include="Fixtures/FixesHarassmentOrderFixture.cs" />
+    <Compile Include="../../src/FixesCompatibility/FixesCaptureTribeCorrection.cs">
+      <Link>Production/FixesCaptureTribeCorrection.cs</Link>
+    </Compile>
+    <Compile Include="Fixtures/FixesCaptureTribeFixture.cs" />
     <Compile Include="WorkerGuardFixture.cs" />
     <Compile Include="../../src/TrappedUnitRescue/RescueCaptureDiagnostics.DevDiag.cs" Condition="'$(SHCDE_DEVDIAG)' == '1' or '$(SerpDevDiagnostics)' == 'true'">
       <Link>Production/RescueCaptureDiagnostics.DevDiag.cs</Link>

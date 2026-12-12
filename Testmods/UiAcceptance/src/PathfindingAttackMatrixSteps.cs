@@ -58,13 +58,16 @@ namespace UiAcceptance
 
         // Same footprint predicate as FindRegressionBuildingSite plus distance to both islands, so no fixture building
         // can be reached from an island shore. Candidates are visited in the caller's order; the first fitting one wins.
-        private static (int X, int Y) MatrixBuildingSite(IEnumerable<(int X, int Y)> candidates, eMappers mapper, int groundRegion)
+        // plannedIsland: a hostile island candidate that is not dug yet (reservation check of MatrixFindEnemyIslandSite).
+        private static (int X, int Y) MatrixBuildingSite(IEnumerable<(int X, int Y)> candidates, eMappers mapper, int groundRegion,
+            (int X, int Y) plannedIsland = default)
         {
             var tiles = GameTileManagerAPI.Instance;
             int footprint = BuildingScales.GetScale(mapper);
             var islands = new List<(int X, int Y)>();
             if (ladderBarrier != null) islands.Add(ladderBarrier.Start);
             if (matrixEnemyIsland != default) islands.Add(matrixEnemyIsland);
+            if (plannedIsland != default) islands.Add(plannedIsland);
             foreach (var site in candidates)
             {
                 if (islands.Any(island => MatrixSteps(site, island) < 14 + footprint)) continue;
@@ -75,6 +78,27 @@ namespace UiAcceptance
                     return site;
             }
             return default;
+        }
+
+        // The dry-approach fixture sites of BEF-07 (tower/gate) and ANG-04 (Hovel); MatrixFindEnemyIslandSite reserves them.
+        private static int MatrixApproachRegion() => RegressionRegion((west - 4, wallCenter.Y + 1));
+
+        private static (int X, int Y) MatrixFortificationSite(eMappers mapper, int approach, (int X, int Y) plannedIsland = default) =>
+            MatrixBuildingSite(MatrixRings((west - 16, wallCenter.Y), 0, 14), mapper, approach, plannedIsland);
+
+        private static (int X, int Y) MatrixLifecycleHovelSite(int approach, (int X, int Y) plannedIsland = default) =>
+            MatrixBuildingSite(MatrixRings((west - 16, wallCenter.Y - 6), 0, 12), eMappers.MAPPER_HOVEL, approach, plannedIsland);
+
+        // Null when a hostile island at the candidate still leaves every dry-approach fixture a site. The gate has the
+        // largest footprint of the BEF-07 buildings: MatrixBuildingSite's footprint rectangle and island distance grow
+        // with it, so a gate site is also a tower site, and the G17 roof search (radius 30 around (west-16, Y+4))
+        // contains this whole candidate area.
+        private static string MatrixReservedFixtureMissing((int X, int Y) island)
+        {
+            int approach = MatrixApproachRegion();
+            if (MatrixFortificationSite(eMappers.MAPPER_GATE_STONE1A, approach, island) == default) return "BEF-07 gate";
+            if (MatrixLifecycleHovelSite(approach, island) == default) return "ANG-04 Hovel";
+            return null;
         }
 
         // Rings of increasing Chebyshev distance around a centre, deterministic order.
@@ -158,8 +182,7 @@ namespace UiAcceptance
                 eMappers mapper = kind == "tower" ? eMappers.MAPPER_TOWER2 : eMappers.MAPPER_GATE_STONE1A;
                 lock (HuntSteps.Engine())
                 {
-                    int approach = RegressionRegion((west - 4, wallCenter.Y + 1));
-                    site = MatrixBuildingSite(MatrixRings((west - 16, wallCenter.Y), 0, 14), mapper, approach);
+                    site = MatrixFortificationSite(mapper, MatrixApproachRegion());
                     Runner.Require(site != default, $"no clear flat site for the hostile {kind} on the dry approach away from the islands");
                 }
                 foreach (Wait wait in MatrixPlaceBuilding(site, mapper, (id, global) => { building = id; buildingGlobal = global; })) yield return wait;
@@ -305,8 +328,9 @@ namespace UiAcceptance
 
         // FindLadderBarrierSite's candidate order and conditions (same approach, flat clear 13x13 IsLand square, own
         // build range, hostile Lord and Keep clearance), plus: 20+ tiles from the own island and no foreign wall or
-        // building within MatrixMoatForeignStructureClearance of any brush centre. Candidates refused only for that
-        // reason are logged, so a later layout change shows which structure moved the site.
+        // building within MatrixMoatForeignStructureClearance of any brush centre, and the dry-approach fixture sites
+        // stay available (MatrixReservedFixtureMissing). Candidates refused only for these reasons are logged, so a later
+        // layout change shows which structure or reservation moved the site.
         private static (int X, int Y) MatrixFindEnemyIslandSite(LadderBarrierFixture fixture)
         {
             const int radius = 6;
@@ -322,6 +346,7 @@ namespace UiAcceptance
             int range = buildings.KeepProximityOverride.GetValue();
             if (range <= 0) range = buildings.GetKeepProximityRange(tiles.GetCurrentMapSize());
             var refused = new List<string>();
+            var reserved = new List<string>();
             for (int distance = radius + 10; distance <= 52; distance++)
             foreach (var direction in new[] { (X: -1, Y: 0), (X: 0, Y: -1), (X: 0, Y: 1), (X: 1, Y: 0) })
             foreach (int side in new[] { 0, -6, 6, -12, 12 })
@@ -345,14 +370,25 @@ namespace UiAcceptance
                     refused.Add($"{site}: {foreign}");
                     continue;
                 }
+                // Run 034: the first free site (289, 384) lay 15 tiles from the BEF-07/ANG-04 search centres; with the
+                // own island (285, 412) the island distance of MatrixBuildingSite then left no gate and no Hovel site
+                // (028 had no hostile island and placed both). The island only takes a site that leaves them one.
+                string starved = MatrixReservedFixtureMissing(site);
+                if (starved != null)
+                {
+                    reserved.Add($"{site}: no {starved} site");
+                    continue;
+                }
                 AcceptLog.Info($"PATHFINDING_ATTACK_MATRIX_ENEMY_ISLAND_SITE site={site} approach={approach} ownKeep=({keep.X}, {keep.Y}) " +
                     $"lord={lord} hostileKeep=({hostileKeep.X}, {hostileKeep.Y}) clearance={MatrixMoatForeignStructureClearance} " +
                     $"brushes=[{string.Join(" ", LadderBarrierMoatBrushes(site).Select(cell => $"{cell}/keep={MatrixSteps(cell, ((int)keep.X, (int)keep.Y))}"))}] " +
-                    $"refusedForForeignStructures={refused.Count} [{string.Join("; ", refused.Take(6))}]");
+                    $"refusedForForeignStructures={refused.Count} [{string.Join("; ", refused.Take(6))}] " +
+                    $"refusedForReservedFixtures={reserved.Count} [{string.Join("; ", reserved.Take(6))}]");
                 return site;
             }
             throw new StepFailure($"precondition: no clear level hostile-moat site near {approach} with every brush {MatrixMoatForeignStructureClearance}+ " +
-                $"tiles from foreign walls and buildings; refused for structures: {refused.Count} [{string.Join("; ", refused.Take(6))}]");
+                $"tiles from foreign walls and buildings; refused for structures: {refused.Count} [{string.Join("; ", refused.Take(6))}]; " +
+                $"refused for reserved fixtures: {reserved.Count} [{string.Join("; ", reserved.Take(6))}]");
         }
 
         // First wall or building tile not owned by the local player within the Chebyshev square, or null.
@@ -420,6 +456,8 @@ namespace UiAcceptance
         // ANG-01, BEF-05): the cursor shows what the click does (attack cursor <=> accepted attack; blocked cursor <=>
         // no order, unchanged state), an accepted attack has an effect (own projectile or damage), a non-digger and
         // every unit at a hostile moat never enter moat water. expect= adds the requirement's verdict for the case.
+        // Future feature "ranged units attack distant buildings and walk into range" (not implemented): the far cases
+        // then switch to expect=attack; see Pathfinding/Anforderungen.md, "Offene Feature-Idee: Fernkampf-Gebäudeangriff".
         // 0xB64 = 54 * 54, the squared ranged building-cursor distance at 0x8E0AD (FBCB9319).
         private const int NativeRangedBuildingCursorReach = 54;
 
@@ -658,7 +696,7 @@ namespace UiAcceptance
                 }
                 else
                 {
-                    site = MatrixBuildingSite(MatrixRings((west - 16, wallCenter.Y - 6), 0, 12), eMappers.MAPPER_HOVEL, approach);
+                    site = MatrixLifecycleHovelSite(approach);
                     Runner.Require(site != default, "no clear flat site for the hostile Hovel on the dry approach");
                 }
                 if (shift)

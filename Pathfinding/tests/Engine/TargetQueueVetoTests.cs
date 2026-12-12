@@ -28,7 +28,7 @@ namespace Pathfinding {
    Faults++; LastFault=(ownerGuid,featureId,causeCode);
   }
  }
- enum EventHookPhase {Pre,Post} enum TribeAICommand {Unknown0=0,MoveHerePosition=3,AttackUnit=4,AttackTilePosition=5,AttackBuilding=9,AttackWallTileId=23,Unknown35=35}
+ enum EventHookPhase {Pre,Post} enum TribeAICommand {Unknown0=0,MoveHerePosition=3,AttackUnit=4,AttackTilePosition=5,AttackBuilding=9,AttackWallTileId=23,UnitStop=31,Unknown35=35}
  enum QueueTargetRecipient {Unobserved,Excluded,Accepted}
  class TribeIssueOrderWithTargetEventArgs {public bool SkipOriginalFunction;public EventHookPhase Phase;public TribeAICommand AICommand=TribeAICommand.AttackUnit;public int TribeId=1,TargetValue1=30,TargetValue2=31,a6=32;public long ReturnValue=45;}
  class TribeIssueOrderMoveHereEventArgs {public int TribeId=1;}
@@ -123,6 +123,7 @@ namespace Pathfinding {
  void CaptureTribeMembers(int id,List<QueueUnitIdentity> output,bool groundAttackOnly=false){output.Add(new QueueUnitIdentity(1,100));if(!groundAttackOnly)output.Add(new QueueUnitIdentity(2,200));}
  bool TryGetLivingUnit(QueueUnitIdentity member,out GameUnit* unit){unit=member.UnitId==1?firstUnit:secondUnit;return unit!=null&&unit->r_GlobalId==member.GlobalId;}
  void CompleteObservedTarget(long result=1){var args=UnitCommandPathAPI.Runtime.StagedTarget;UnitCommandPathAPI.Runtime.StagedTarget=null;if(args!=null&&!args.SkipOriginalFunction)OnTargetApplied(args,result);}
+ int stopGathers;void GatherSelectionForStop(TribeIssueOrderWithTargetEventArgs args){stopGathers++;}
  __MEMBERS__
  void Seed(bool mixed=false){var member=new QueueUnitIdentity(1,100);var excluded=new QueueUnitIdentity(2,200);var state=new TribeQueueState(9,128,mixed?new[]{member,excluded}:new[]{member},1,7,1);state.ExternalAttack=new QueueCommand(QueueCommandKind.AttackUnit,10,11,12);state.TryEnqueue(new QueueCommand(QueueCommandKind.AttackBuilding,20,21,22));cohorts.Add(7,state);unitToCohort.Add(member,7);if(mixed)unitToCohort.Add(excluded,7);observedAttacks.Add(1,new ObservedAttack(9,state.ExternalAttack));}
  public static void Run(){int checks=0;void Check(bool value,string why){checks++;if(!value)throw new Exception("target queue veto: "+why);}
@@ -139,6 +140,8 @@ namespace Pathfinding {
    Check(f.cohorts.Count==0&&f.unitToCohort.Count==0&&f.observedAttacks[1].Command.Argument1==30&&f.enqueued==0,"native completion retires A/B and records C without enqueuing");
   }
   foreach(int mode in new[]{0,1,2,3}){var f=new Fixture{tribe=&live,ai=mode==0,FeatureEnabled=mode!=1,selected=mode!=2,mp=mode==3,MultiplayerQueueAdmitted=mode!=3};f.Seed();var args=new TribeIssueOrderWithTargetEventArgs{SkipOriginalFunction=true};f.OnTargetOrderCore(args);args.SkipOriginalFunction=false;f.OnFinalAcceptedTarget(args);Check(f.cohorts.Count==1,"AI/disabled SP/unselected/unadmitted MP eligibility preserved");}
+  // HUD Stop gathering: synchronized decision, so it does not depend on the local selection (mode 2).
+  foreach(int mode in new[]{0,1,2,3,4}){var f=new Fixture{tribe=&live,ai=mode==0,FeatureEnabled=mode!=1,selected=mode!=2,mp=mode>=3,MultiplayerQueueAdmitted=mode!=3};f.Seed();var stop=new TribeIssueOrderWithTargetEventArgs{AICommand=TribeAICommand.UnitStop};f.OnFinalAcceptedTarget(stop);var other=new TribeIssueOrderWithTargetEventArgs{AICommand=TribeAICommand.AttackUnit};f.OnFinalAcceptedTarget(other);UnitCommandPathAPI.Runtime.StagedTarget=null;Check(f.stopGathers==(mode>=2&&mode!=3?1:0),"Stop gathering runs for accepted human Stops only (AI, disabled SP and unadmitted MP excluded)");}
   var regular=new Fixture{tribe=&live};regular.Seed();var replacement=new TribeIssueOrderWithTargetEventArgs();regular.OnTargetOrderCore(replacement);
   replacement.SkipOriginalFunction=true;regular.OnFinalAcceptedTarget(replacement);regular.CompleteObservedTarget();
   Check(regular.cohorts.Count==1&&regular.observedAttacks[1].Command.Argument1==10,"late veto preserves ordinary target predecessors");

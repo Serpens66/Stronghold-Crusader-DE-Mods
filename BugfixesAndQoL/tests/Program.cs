@@ -5436,7 +5436,8 @@ namespace BugfixesAndQoL
                 (0x5471F, 17, 17, "AIV defender-position rejection"),
                 (0x8F20E, 18, 18, "mounted-stockpile cursor classification"),
                 (0x195F63, 18, 18, "mounted-stockpile feedback classification"),
-                (0x19648D, 17, 17, "mounted-stockpile endpoint wall gate")
+                (0x19648D, 17, 17, "mounted-stockpile endpoint wall gate"),
+                (0x18E2FE, 16, 16, "mounted-stockpile probe endpoint wall gate")
             };
             foreach (var span in hookSpans)
             {

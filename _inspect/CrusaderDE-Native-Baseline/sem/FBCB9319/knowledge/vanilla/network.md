@@ -87,9 +87,9 @@ Machine-readable Chore data (link, not copied): [chore-opcodes.jsonl](../chore-o
 | 0x8C5F0 | Input dispatcher | Called only from RunTick and recursively; args `(leftState, rightDown, shift, SH1RtsControls, rightUp, ctrl, alt)`. Nested spectator boundary `0x8D0D0..0x8D16D`. | confirmed, static | PCC, STT |
 | 0x879A0 | `DLL_TroopSelection` export | Writes mouseState/rightDown/rightUp to `0x8EBA98`/`0x8EBA93`/`0x8EBA9C`. A conflicting name-only record at `0x86C00` has no body and is not authoritative. | confirmed, export | STT |
 | 0x191130 | Selection builder | 1250-byte unit mask; reserves tribe via `0x11D1B0` (by native view); queues opcode 16. | confirmed, static | PCC |
-| 0x191250 | Selection group creation | Creates a new group for selected units. | confirmed, static | PCC |
+| 0x191250 | Selection group creation (Chore 16) | Marks mask units `+0xAE` = player; moves **every** unit with `+0xAE == player` into the reserved tribe (`0x1173F0` remove, `0x119CE0` create, `0x11D510` -> `0x11D370` assign); `0x11B150`/`0x11DB40` copy the order only when all came from one tribe. | confirmed, static | PCC |
 | 0x11D1B0 | Group reservation | Requires state and reservation clear; writes `+0x2A` = 1 in net mode 0, else low 16 bits of tick + 400. | confirmed, static | PCC |
-| 0x119CE0 | Create requested group | Clears full record, assigns owner/state/new global ID. | confirmed, static | PCC |
+| 0x119CE0 | Create requested group | Clears full record, assigns owner/state/new global ID. Only caller `0x191250`. | confirmed, static | PCC |
 | 0x119C00 | Create-group (allocation) | Tests state `+0x40` only, not reservation `+0x2A`; call at `0x11E17C`. | confirmed, static | PCC |
 | 0x11D370 | Assign unit to group | Adds membership bit/count, rewrites tribe/leader/global refs; does not remove previous membership. | confirmed, static | PCC |
 | 0x123EA0 | Remove unit from tribe | 312 bytes (end `0x123FD7`); ABI `void(manager, unitId, tribeId)`; only match of the Extender `UnassignUnit` pattern. | confirmed, static | QT, PCC |
@@ -409,7 +409,7 @@ Machine-readable Chore data (link, not copied): [chore-opcodes.jsonl](../chore-o
 | 4 | InitGame | confirmed-static | - |
 | 5 | ResetPlayerList | confirmed-static | - |
 | 15 | UnselectUnits (producer `0x19A5B0`) | candidate | - |
-| 16 | SelectUnits (producer `0x191130`) | candidate | - |
+| 16 | SelectUnits (producer `0x191130`; handler -> `0x191250`) | confirmed-static (handler) | 0x10960 |
 | 17 | MoveUnits (8 bytes) | probable | 0x10AE0 |
 | 20, 21, 23, 24 | Tile raise/property/min height/height | candidate | - |
 | 25 | PlaceWall (24 bytes) | probable | 0x11B50 (SBP) |

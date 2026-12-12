@@ -12,6 +12,7 @@ Der Host-Schalter `EnableFixesModCorrections` ist standardmäßig aktiv. Alle hi
 | Gebäudezugänge, Arbeiterzuweisung und Ochsen | [FixesBuildingEntranceCorrection](src/FixesCompatibility/FixesBuildingEntranceCorrection.cs) | `EnableWorkersKeepPCLDependencyOriginFix` oder `EnableStuckOxGruntsFix` |
 | Ausrichtung von KI-Belagerungszelten | [FixesSiegeTentDirectionCorrection](src/SiegeCrew/FixesSiegeTentDirectionCorrection.cs) | `AIBuildDistancedSiegeTents.Enabled` |
 | Störangriffe von KI-Belagerungszelten | [FixesHarassmentOrderCorrection](src/SiegeCrew/FixesHarassmentOrderCorrection.cs) | `HarassingTentIdleEngineersFix.Enabled` |
+| Falscher Extender-Error `TryGetTribeById [0/…]` nach einer Torhaus-Eroberung ohne Tribe (Fixes' Zielwahl liefe ohne Wirkung; der Prefix überspringt nur diesen Fall) | [FixesCaptureTribeCorrection](src/FixesCompatibility/FixesCaptureTribeCorrection.cs) | `SmarterSiegeAssassins.Enabled` |
 | Rettung berittener Einheiten am Bergfried | [MountedScannerEarlyProvider](src/TrappedUnitRescue/FixesMountedScannerCorrection.cs) | `EnableMountedUnitsKeepRecovery`, zusätzlich `EnableTrappedUnitRescue` in BugfixesAndQoL |
 
 ### Gebäudezugänge in Fixes 1.31.1

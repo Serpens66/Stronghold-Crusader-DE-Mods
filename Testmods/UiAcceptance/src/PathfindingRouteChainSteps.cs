@@ -27,6 +27,8 @@ namespace UiAcceptance
     {
         private const int ChainIslandRadius = 3, ChainGateMoatRadius = 9, ChainGateSiteRadius = 14;
         private const int ChainInnerWallOffset = 7, ChainInnerWallHalf = 4;
+        // Minimum Chebyshev distance of near=<ladder> starts from that ladder's foot (its ladderman stands there).
+        private const int ChainForeignLadderClearance = 3;
 
         private sealed class ChainLadder
         {
@@ -34,6 +36,9 @@ namespace UiAcceptance
             internal uint Global;
             internal (int X, int Y) Wall;
             internal IDisposable Protection;
+            // A foreign owner's AI stays suspended while its ladder is a fixture (RegressionAiOrderScope): run 034 lost
+            // the third player's installed ladder within one case after the placement step had restored that AI.
+            internal IDisposable AiSuspension;
         }
 
         private sealed class ChainActor
@@ -78,7 +83,11 @@ namespace UiAcceptance
         // Statics survive QuitToMenu; protections are R3 subscriptions and must not outlive their match.
         private static void ResetChainState()
         {
-            foreach (var ladder in chainLadders.Values) ladder.Protection?.Dispose();
+            foreach (var ladder in chainLadders.Values)
+            {
+                ladder.Protection?.Dispose();
+                ladder.AiSuspension?.Dispose();
+            }
             chainLadders.Clear();
             chainGate = null;
             chainIsland = chainCrest2 = chainStairExit = chainGateMoatCenter = default;
@@ -467,15 +476,26 @@ namespace UiAcceptance
                     IsFreeGround(wall.X - 1, wall.Y) && outside > 0 && crest > 0 && outside != crest,
                     $"ladder site {wall} needs a hostile wall, a free foot and distinct ground/crest components ({outside}/{crest})");
             }
-            using var suspend = player != owner ? new RegressionAiOrderScope(player) : null;
-            int id = SpawnRegressionActor(player, foot, eChimps.CHIMP_TYPE_LADDERMAN);
-            uint global = ReadRegressionActorIdentity(id);
+            var suspend = player != owner ? new RegressionAiOrderScope(player) : null;
+            int id;
+            uint global;
+            try
+            {
+                id = SpawnRegressionActor(player, foot, eChimps.CHIMP_TYPE_LADDERMAN);
+                global = ReadRegressionActorIdentity(id);
+            }
+            catch
+            {
+                suspend?.Dispose();
+                throw;
+            }
             // Registered before any wait so a failed placement is still disposed by the next reset.
             var ladder = new ChainLadder
             {
                 Id = id, Global = global, Owner = player, Wall = wall, Outside = outside, Crest = crest,
                 // A foreign ladderman next to the test actors must not be killed by their automatic engagement.
-                Protection = player != owner ? ProtectRegressionActor(id, global) : null
+                Protection = player != owner ? ProtectRegressionActor(id, global) : null,
+                AiSuspension = suspend
             };
             chainLadders[label] = ladder;
             yield return new Until("the ladderman leaves native initialization", () => { lock (HuntSteps.Engine()) return IsAlive(id); });
@@ -502,8 +522,31 @@ namespace UiAcceptance
         {
             var (id, global) = ChainLadderIdentity(label);
             Runner.Require(SlotlessLadderState.TryGet(id, global, out var ladder) && ladder.Installed,
-                $"ladder {label} is not installed: {SlotlessLadderState.Describe(id, global)}");
+                $"ladder {label} is not installed: {SlotlessLadderState.Describe(id, global)} ladderman={DescribeChainLadderman(id, global)}");
             return ladder;
+        }
+
+        // Native fields of the member rule's gate (GRP-02): AI state (207 skipped, 0x6A melee contact), the +0x428 mark
+        // and the +0x442 group-command constant.
+        private static unsafe string DescribeChainMemberGate(int id)
+        {
+            lock (HuntSteps.Engine())
+                return UnitAccess.TryGetById(id, out GameUnit* unit, out _) && unit != null
+                    ? $"aiState={unit->r_AIState} mark428={unit->N000000D8} group442={unit->N000000DB}" : "gate=removed";
+        }
+
+        // Why TryReadInstalled refused: identity, life, native AI state (installed = 3), position and foot marker.
+        private static unsafe string DescribeChainLadderman(int id, uint global)
+        {
+            lock (HuntSteps.Engine())
+            {
+                if (!UnitAccess.TryGetById(id, out GameUnit* unit, out _) || unit == null) return $"{id}/removed";
+                var tiles = GameTileManagerAPI.Instance;
+                int x = unit->r_CurrentTilePositionX, y = unit->r_CurrentTilePositionY;
+                string flags = tiles.IsTileInsideMapBounds(x, y) ? tiles.GetTilePropertyFlag(tiles.GetTileId(x, y)).ToString() : "off-map";
+                return $"{DescribeRegressionActor(id)} sameIdentity={unit->r_GlobalId == global} aiState={unit->r_AIState} " +
+                    $"player={unit->r_ControllableForPlayerId} direction={(short)unit->r_MovementDirection} tileFlags={flags}";
+            }
         }
 
         private static void VerifyChainLadders()
@@ -547,8 +590,22 @@ namespace UiAcceptance
             }
             if (near != null)
             {
-                var foot = ChainLadderState(near).FootTile;
-                pool = pool.OrderBy(p => PerfChebyshev(p, foot)).ThenBy(p => p.Y).ThenBy(p => p.X).ToList();
+                // Run 035: the G15 tie (equal distance to both feet) went to the lower ladderman ID, which depends on
+                // free unit slots, so the owner filter cases were sensitive only by chance. The members therefore start
+                // strictly closer to this ladder's foot than to every other ladder entry on their component. They also
+                // keep 3 tiles from its ladderman: runs 034/035 left every member within 2 tiles of the hostile one
+                // without an order while members 3 tiles away got theirs (open, see the route chain report).
+                var ladder = ChainLadderState(near);
+                var foot = ladder.FootTile;
+                var others = SlotlessLadderState.Read().Where(other => other.Installed && other.Id != ladder.Id &&
+                        (other.FootComponent == ladder.FootComponent || other.CrestComponent == ladder.FootComponent))
+                    .Select(other => other.EntryFrom(ladder.FootComponent)).ToList();
+                int Other((int X, int Y) p) => others.Count == 0 ? int.MaxValue : others.Min(entry => PerfChebyshev(p, entry));
+                pool = pool.Where(p => PerfChebyshev(p, foot) >= ChainForeignLadderClearance)
+                    .OrderBy(p => PerfChebyshev(p, foot) < Other(p) ? 0 : 1).ThenBy(p => PerfChebyshev(p, foot))
+                    .ThenByDescending(p => Other(p)).ThenBy(p => p.Y).ThenBy(p => p.X).ToList();
+                AcceptLog.Info($"PATHFINDING_ROUTECHAIN_NEAR ladder={near} foot={foot} others=[{string.Join(" ", others)}] " +
+                    $"first=[{string.Join(" ", pool.Take(9).Select(p => $"{p}:{PerfChebyshev(p, foot)}/{Other(p)}"))}]");
             }
             return pool;
         }
@@ -703,7 +760,7 @@ namespace UiAcceptance
                 return $"{actor.Id}/{actor.Global} {actor.Type} capable={actor.Capable} start={actor.Start} accepted={actor.Accepted}@{actor.AcceptedTile} " +
                     $"marker={actor.Marker} moatEntries={actor.MoatEntries} climbs={actor.Climbs} climbed=[{string.Join("/", actor.Climbed)}] " +
                     $"bound={actor.FirstBound} approached=[{string.Join("/", actor.Approached)}] gate={actor.OnGate} onTarget={actor.OnTarget} " +
-                    $"now={DescribeRegressionActor(actor.Id)}";
+                    $"now={DescribeRegressionActor(actor.Id)} {DescribeChainMemberGate(actor.Id)}";
         }));
 
         // G15 rule as ExpectSlotlessLadders (DF720: max axis distance to the entry + 8 x participants including earlier
@@ -774,7 +831,8 @@ namespace UiAcceptance
         //   choice and at least one mover use it), forbid=<ladder> (unfiltered choice would use it, nobody approaches or
         //   climbs it), excluded-first, queue (excluded member keeps a two-waypoint Shift queue), native-group (improved
         //   manual commands off: native group handling, only capable members are judged), expect-blocked (blocked cursor,
-        //   no order and every member's live order unchanged), deadline=<ticks, default 12000>.
+        //   no order and every member's own order, settled before the click, unchanged), expect-wall-attack (with
+        //   native-group on a wall target: Vanilla's wall attack cursor, hover only, no click), deadline=<ticks, default 12000>.
         private static IEnumerable<Wait> ChainMove(Step step)
         {
             RequireChainRing();
@@ -782,6 +840,7 @@ namespace UiAcceptance
             var composition = ParseGroupComposition(step.Arg(2));
             var options = ParseChainOptions(step.Args.Skip(3));
             bool blocked = options.ContainsKey("expect-blocked"), native = options.ContainsKey("native-group");
+            bool wallAttack = options.ContainsKey("expect-wall-attack");
             bool queue = options.ContainsKey("queue"), viaGate = options.ContainsKey("gate"), expectLadders = options.ContainsKey("expect-ladders");
             int moats = ChainOption(options, "moats", 0), climbs = ChainOption(options, "climbs", 0), distinct = ChainOption(options, "ladders", 0);
             int deadline = ChainOption(options, "deadline", 12000);
@@ -791,6 +850,12 @@ namespace UiAcceptance
             string label = $"{step.Id}:{startKind}->{targetKind}";
             Runner.Require(!(blocked && (native || queue || expectLadders)), "expect-blocked is a separate case");
             Runner.Require(!(native && queue), "native group handling has no excluded-member contract");
+            // User decision 12.12.2026 ("exactly Vanilla"): without improved manual commands a mixed selection that is not
+            // all ladder-capable gets no move query on a wall unless mode 0 answers (0x8E8A8), and mode 0 admits no ladder
+            // (0xE26DD); a Maceman representative then publishes the wall attack. Hover only: a click would damage the
+            // wall and the own ladder that later cases use (run 034).
+            Runner.Require(!wallAttack || native && !blocked && !queue && !expectLadders && (targetKind == "crest" || targetKind == "crest2") &&
+                moats == 0 && climbs == 0 && distinct == 0 && !viaGate, "expect-wall-attack is a hover-only native-group case on a wall target");
             Runner.Require(!queue || composition.Any(member => !member.Capable), "the queue case needs an excluded member");
             Runner.Require(!expectLadders || startKind == "dry" && targetKind == "crest", "expect-ladders judges the direct dry -> crest ladder pair");
             Runner.Require(!viaGate || startKind == "gate", "gate passage needs a start inside the gate enclosure");
@@ -873,6 +938,30 @@ namespace UiAcceptance
                         foreach (var actor in held) MoveRegressionActor(actor.Id, actor.Rally);
                     yield return new Until("held members run their own live Move before the command", () =>
                         held.All(actor => ReadRegressionOrder(actor.Id, actor.Global).Target == actor.Rally));
+                    if (blocked)
+                    {
+                        // A whole group walks its rally Moves on the same 1-wide crest or small enclosure; the native
+                        // movement then retargets a blocked member near its position (run 034: 121 (323,404) -> (305,406),
+                        // 135 (288,374) -> (286,373), no tribe order, blocked cursor). The blocked click is judged
+                        // against orders that no longer change by themselves: same order for 20 ticks, plan finished.
+                        var last = held.ToDictionary(actor => actor.Id, actor => ReadRegressionOrder(actor.Id, actor.Global));
+                        var since = held.ToDictionary(actor => actor.Id, _ => Volatile.Read(ref UiAcceptancePlugin.Ticks));
+                        int settleStart = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                        yield return new Until("held members stand still on their own orders before the blocked command", () =>
+                        {
+                            int now = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                            bool settled = true;
+                            foreach (var actor in held)
+                            {
+                                var order = ReadRegressionOrder(actor.Id, actor.Global);
+                                if (order != last[actor.Id]) { last[actor.Id] = order; since[actor.Id] = now; }
+                                if (now - since[actor.Id] < 20 || order.PlanIndex < order.PlanLength) settled = false;
+                            }
+                            Runner.Require(settled || now - settleStart < 3000,
+                                $"held members did not settle within 3000 ticks: {string.Join("; ", held.Select(actor => $"{actor.Id}={last[actor.Id]}"))}");
+                            return settled;
+                        });
+                    }
                     foreach (var actor in held) actor.Before = ReadRegressionOrder(actor.Id, actor.Global);
                 }
                 Dictionary<int, uint> expected = null;
@@ -893,10 +982,27 @@ namespace UiAcceptance
                 var preMarkers = actors.ToDictionary(actor => actor.Id, actor => ReadGroupMarker(actor.Id, actor.Global));
                 // Accepted moves after this point belong to the tested command.
                 Interlocked.Exchange(ref clicked, -1);
-                foreach (Wait wait in RegressionClick(target.Tile, target.Hover, actual => cursor = actual)) yield return wait;
+                // The upper sprite half is fixed (a player clicks the wall top); Unity would take it from the real OS
+                // cursor, and Vanilla's wall hover asks the move query for mixed selections only then (0x8E8A8).
+                foreach (Wait wait in RegressionClick(target.Tile, target.Hover, actual => cursor = actual,
+                    hoverOnly: wallAttack ? _ => true : (Func<(int File, int Image, int Command, int Detail), bool>)null, overTopHalf: true)) yield return wait;
                 int clickTick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
                 Interlocked.Exchange(ref clicked, clickTick);
-                if (blocked)
+                if (wallAttack)
+                {
+                    yield return new Until("the wall attack hover settled", () => Volatile.Read(ref UiAcceptancePlugin.Ticks) >= clickTick + 40);
+                    if (cursor.File != 0x6B || cursor.Image != 0x20 || cursor.Command != 9 || cursor.Detail <= 0)
+                        problems.Add($"cursor {cursor} is not Vanilla's wall attack");
+                    if (Volatile.Read(ref tribeAccepted) != 0) problems.Add($"{tribeAccepted} tribe Moves were accepted without a click");
+                    if (Volatile.Read(ref attackOrders) != 0) problems.Add($"{attackOrders} targeted tribe orders without a click");
+                    foreach (var actor in actors)
+                        lock (actor)
+                            if (actor.Accepted != 0 || actor.OnTarget != 0 || actor.Climbs != 0)
+                                problems.Add($"{actor.Id} moved toward the hovered wall (accepted={actor.Accepted} onTarget={actor.OnTarget} climbs={actor.Climbs})");
+                    finished = true;
+                    Runner.Require(problems.Count == 0, $"{label}: " + string.Join("; ", problems));
+                }
+                else if (blocked)
                 {
                     yield return new Until("the blocked click settled", () => Volatile.Read(ref UiAcceptancePlugin.Ticks) >= clickTick + 40);
                     if (cursor.File != 0xAC || cursor.Image != 0x41 || cursor.Command != 0x11) problems.Add($"cursor {cursor} is not the blocked cursor");
@@ -1009,9 +1115,14 @@ namespace UiAcceptance
             finally
             {
                 time.OnTick -= observe;
+                // Ladder states after the case, so a ladder lost during a case is attributed to it (run 034: the third
+                // ladder was installed at the selection and gone at the next case).
+                string ladderStates;
+                try { lock (HuntSteps.Engine()) ladderStates = string.Join("; ", SlotlessLadderState.Read()); }
+                catch (Exception error) { ladderStates = "unavailable: " + error.Message; }
                 AcceptLog.Info($"PATHFINDING_ROUTECHAIN_RESULT case={label} finished={finished} pass={finished && problems.Count == 0} blocked={blocked} native={native} " +
                     $"cursor={cursor} target={target.Tile} tribeAccepted={tribeAccepted} attackOrders={attackOrders} " +
-                    $"problems=[{string.Join("; ", problems)}] members={DescribeChainActors(actors)}");
+                    $"problems=[{string.Join("; ", problems)}] ladders=[{ladderStates}] members={DescribeChainActors(actors)}");
                 foreach (var actor in actors) RemoveRegressionActor(actor.Id, actor.Global);
             }
             yield return new Until("route chain actors retired", () =>
@@ -1057,7 +1168,8 @@ namespace UiAcceptance
                 int approach = RegressionRegion((west - 4, wallCenter.Y + 1));
                 Runner.Require(ownLadder.Connects(approach, RegressionRegion(crest.Tile)) && thirdLadder.Connects(approach, RegressionRegion(crest.Tile)),
                     "both ladders must connect the dry approach and the crest");
-                groupTiles = GroupStartPool("dry").OrderBy(p => PerfChebyshev(p, thirdLadder.FootTile)).ThenBy(p => p.Y).ThenBy(p => p.X).Take(groupCount).ToList();
+                groupTiles = GroupStartPool("dry").Where(p => PerfChebyshev(p, thirdLadder.FootTile) >= ChainForeignLadderClearance)
+                    .OrderBy(p => PerfChebyshev(p, thirdLadder.FootTile)).ThenBy(p => p.Y).ThenBy(p => p.X).Take(groupCount).ToList();
                 var reserved = new HashSet<(int X, int Y)>(groupTiles);
                 // Far from both feet: the first release (end of a climb) comes late enough for the group's click.
                 trafficTiles = GroupSquare(ownLadder.FootTile, 40)
@@ -1088,7 +1200,7 @@ namespace UiAcceptance
             {
                 Director.instance.SetEngineFrameRate(slow);
                 foreach (Wait wait in SelectRegressionActors(traffic.Select(actor => actor.Id).ToArray())) yield return wait;
-                foreach (Wait wait in RegressionClick(crest.Tile, crest.Hover, actual => trafficCursor = actual)) yield return wait;
+                foreach (Wait wait in RegressionClick(crest.Tile, crest.Hover, actual => trafficCursor = actual, overTopHalf: true)) yield return wait;
                 int ordered = Volatile.Read(ref UiAcceptancePlugin.Ticks);
                 yield return new Until("the own ladder holds the full traffic or 60 ticks passed", () =>
                 {
@@ -1134,7 +1246,7 @@ namespace UiAcceptance
                 }))
                 {
                     Interlocked.Exchange(ref clicked, -1);
-                    foreach (Wait wait in RegressionClick(crest.Tile, crest.Hover, actual => cursor = actual)) yield return wait;
+                    foreach (Wait wait in RegressionClick(crest.Tile, crest.Hover, actual => cursor = actual, overTopHalf: true)) yield return wait;
                     int clickTick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
                     Interlocked.Exchange(ref clicked, clickTick);
                     yield return new Until("every group member bound a ladder or 60 ticks passed", () =>

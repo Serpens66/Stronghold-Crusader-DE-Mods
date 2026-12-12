@@ -37,6 +37,10 @@ namespace UiAcceptance
     {
         private const string RallySettingsPath = "Pathfinding.PathfindingPlugin::processRoot.Settings";
         private const int RallyAiState = 105;
+        // Settled unit: not moving (path flags not 2/4, see MillerMoatMpSteps) and substep 8. 30 ticks is well above one dry rally
+        // step (7..16 ticks), so a short pause between route segments does not count as arrival.
+        private const ushort SettledRallySubstep = 8;
+        private const int RallySettledTicks = 30;
         private const int RallyEuropeanFlagOffset = 0x22E0;
         private const int RallyArcherCategory = 0;
         // Square rings (Chebyshev distance d to the flag) instead of a corridor: every walk from outside to the
@@ -298,7 +302,7 @@ namespace UiAcceptance
                 }
                 finally
                 {
-                    if (MainControls.instance?.CurrentAction == 5) EditorDirector.instance.CancelPlacement();
+                    RallyStopPlacement();
                 }
                 Runner.Require(built, $"no hand-placed barracks at {string.Join(",", sites.Take(10))}");
             }
@@ -317,6 +321,17 @@ namespace UiAcceptance
             });
             lock (HuntSteps.Engine()) fixture.Barracks = RallyBarracksId(owner);
             AcceptLog.Info("PATHFINDING_RALLY_BARRACKS " + state);
+        }
+
+        // Series 34 (12.12.2026): every barracks click after the build/flag mode was left through
+        // EditorDirector.CancelPlacement selected nothing (inStructure=0, 8/8). CancelPlacement only clears the managed
+        // CurrentAction; the native active mapper 0x1860AD45C set by StartMapperItem stays, and the native left-click
+        // release path (0x8B9EF, mouse state 3) returns before the building selection 0x89F40 while it is non-zero.
+        // A player's right click leaves build mode through MainControls.StopAllPlacement (EditorDirector right-button
+        // branch), which also calls DLL_StartMapAction(0) and clears that mapper.
+        private static void RallyStopPlacement()
+        {
+            if (MainControls.instance != null && EditorDirector.instance != null) MainControls.instance.StopAllPlacement();
         }
 
         private static string RallyPanelState()
@@ -543,7 +558,7 @@ namespace UiAcceptance
         private static IEnumerable<Wait> RallyCleanup(Step step)
         {
             long session = Interlocked.Read(ref UiAcceptancePlugin.StartedSession);
-            if (EditorDirector.instance != null && MainControls.instance?.CurrentAction == 5) EditorDirector.instance.CancelPlacement();
+            RallyStopPlacement();
             if (rally != null && rally.Session == session)
             {
                 RestoreRallyTiles(rally);
@@ -612,6 +627,8 @@ namespace UiAcceptance
                     Runner.Require(HuntSteps.TryFindBuilding(owner, eStructs.STRUCT_BARRACKS_STONE, out barracksX, out barracksY),
                         "the own barracks disappeared");
                 var barracksTile = (X: barracksX, Y: barracksY);
+                // Like a player's right click before the selection click: no build mode or native mapper may remain.
+                RallyStopPlacement();
                 GamePlayerManagerAPI.Instance.SetScreenCenterToTilePosition(new System.Numerics.Vector2(barracksTile.X, barracksTile.Y));
                 foreach (Wait wait in InputSteps.ClickTile(barracksTile.X, barracksTile.Y)) yield return wait;
                 int selectTick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
@@ -676,7 +693,7 @@ namespace UiAcceptance
             finally
             {
                 lock (HuntSteps.Engine()) InputSteps.ClearHoverTile();
-                if (MainControls.instance?.CurrentAction == 5) EditorDirector.instance.CancelPlacement();
+                RallyStopPlacement();
             }
             yield return new Until("the placement mode was left", () => MainControls.instance.CurrentAction != 5);
         }
@@ -693,7 +710,7 @@ namespace UiAcceptance
             private readonly List<RallyStep> steps = new List<RallyStep>();
             private readonly SortedSet<int> states = new SortedSet<int>();
             private (int X, int Y) last = (-1, -1), position, rallyTarget;
-            private int ticks, enterTick = -1, rallyTicks, maxRallyBonus = -1, firstRallyTick = -1, lastState = -1, sinceRallyEnd;
+            private int ticks, enterTick = -1, rallyTicks, maxRallyBonus = -1, firstRallyTick = -1, lastState = -1, sinceRallyEnd, settledTicks;
             private int maxRallyDelay = -1, minRallyBaseDelay = int.MaxValue;
             private bool dwellAllRally, lost, typeReady;
             private int disposed;
@@ -744,6 +761,12 @@ namespace UiAcceptance
                     }
                     else if (firstRallyTick >= 0) sinceRallyEnd++;
                     var tile = ((int)unit->r_CurrentTilePositionX, (int)unit->r_CurrentTilePositionY);
+                    // Settled = not moving (path flags neither 2 nor 4; 0 or the arrival barrier 5 both count) and the step
+                    // completed (substep 8) on an unchanged tile.
+                    int pathFlags = unit->r_PathPlanStateBitFlags;
+                    bool settled = firstRallyTick >= 0 && tile == position && pathFlags != 2 && pathFlags != 4 &&
+                        unit->r_MovementSubstep == SettledRallySubstep;
+                    settledTicks = settled ? settledTicks + 1 : 0;
                     position = tile;
                     if (rallyOnly && !inRally)
                     {
@@ -765,9 +788,9 @@ namespace UiAcceptance
                 }
             }
 
-            internal (bool Lost, bool TypeReady, int State, (int X, int Y) Position, int FirstRallyTick, int SinceRallyEnd, int Ticks) Snapshot()
+            internal (bool Lost, bool TypeReady, int State, (int X, int Y) Position, int FirstRallyTick, int SinceRallyEnd, int Ticks, int SettledTicks) Snapshot()
             {
-                lock (gate) return (lost, typeReady, lastState, position, firstRallyTick, sinceRallyEnd, ticks);
+                lock (gate) return (lost, typeReady, lastState, position, firstRallyTick, sinceRallyEnd, ticks, settledTicks);
             }
 
             internal List<RallyStep> Steps() { lock (gate) return steps.ToList(); }
@@ -777,7 +800,7 @@ namespace UiAcceptance
                 lock (gate)
                     return $"unit={id}/{global} ticks={ticks} rallyTicks={rallyTicks} firstRally={firstRallyTick} rallyTarget={rallyTarget} " +
                         $"maxRallyBonus={maxRallyBonus} maxRallyDelay={maxRallyDelay} minRallyBaseDelay={(minRallyBaseDelay == int.MaxValue ? -1 : minRallyBaseDelay)} " +
-                        $"states=[{string.Join(",", states)}] position={position} steps={steps.Count} lost={lost}";
+                        $"states=[{string.Join(",", states)}] lastState={lastState} settled={settledTicks} position={position} steps={steps.Count} lost={lost}";
             }
 
             internal int MaxRallyBonus { get { lock (gate) return maxRallyBonus; } }
@@ -978,7 +1001,10 @@ namespace UiAcceptance
                     var now = trace.Snapshot();
                     Runner.Require(!now.Lost, "the recruit disappeared during the rally walk: " + trace.Describe());
                     int distance = Math.Max(Math.Abs(now.Position.X - fixture.Flag.X), Math.Abs(now.Position.Y - fixture.Flag.Y));
-                    if (now.State != RallyAiState && now.SinceRallyEnd >= 10)
+                    // Run 035 (12.12.2026): the recruit stays in AI state 105 after arriving (rallyTicks 7938 of 8000
+                    // at (306,370), in all four switch combinations, also with both rally fixes off), so 105 is not
+                    // "walking". The walk ends when the state changes or the unit stands settled without a route.
+                    if ((now.State != RallyAiState && now.SinceRallyEnd >= 10) || now.SettledTicks >= RallySettledTicks)
                     {
                         // 0xBED20's 49-entry spiral around the flag reaches at most three tiles away.
                         Runner.Require(distance <= 3, $"the rally walk ended {distance} tiles from the flag: " + trace.Describe());

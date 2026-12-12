@@ -114,3 +114,30 @@ and identical route bytes for every worker variant; counted peak was 598,563,448
 bytes. See `.work/a/pf-surface/001/native-abi11-tests.log`. These resource tests
 address internal counted-budget determinism, not actual multiplayer acceptance or
 arbitrary operating-system allocation failures.
+
+## Probe endpoint wall test (2026-12-12)
+
+Native SHA-256 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`, verified
+on the installed DLL; capstone disassembly of `0x18E1E0..0x18E3F0`. Confidence: confirmed (static).
+
+- The read-only probe `0x18E1E0` loads the profile `r12d = [0x322540 + type*4]` at `0x18E228`
+  and the target flags `eax = [0x48F71B0 + tile*4]` at `0x18E2E5` (`rcx` = tile, `rbp`/`rsi` =
+  target X/Y, `r15` = one-based unit ID, `rbx` = manager + ID * 0x490).
+- `0x18E2FE`: `test r12d,r12d; jne 0x18E30E; test eax,0x10000100; jne 0x18E468` (return -1).
+  This is the same endpoint-only wall test as `196280` at `0x19648D`. A profile-zero unit
+  (Knight, Arab Horseman, camels) is therefore rejected on a Goodsyard connection tile
+  (`0x102`) before any route search, although `F4930` (B) and `DCD60` (R, building 0) accept it.
+- No direct branch of the function lands in `0x18E2FF..0x18E30D`; `0x18E301` targets `0x18E30E`.
+  EAX is dead after `0x18E308` (all successors write it before reading).
+- Callers: Vanilla `0x11E960` (targeted group order; result consumed at `0x120608`) and the
+  Pathfinding mod's manual probes.
+
+### Probe exception for mounted stockpile moves [mod integration]
+
+Pathfinding's `MountedStockpileMovementPatch` adds a 16-byte context hook at `0x18E2FE` (same
+transaction and logical switch as the `196280` endpoint hook). It clears EAX only for a live
+playable mounted unit, profile 0, a Goodsyard-related wall tile that satisfies `DCD60`'s rule R,
+and an available target. Run 034 (trp02) had shown the mod's per-member admission excluding the
+Knight as unreachable through this probe. The installed RedBird backend's relocation of the
+displaced JNE rel8 is executed offline in `Pathfinding/tests/Movement.Tests`. In-game acceptance
+is separate.

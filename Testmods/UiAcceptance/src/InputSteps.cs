@@ -146,6 +146,7 @@ namespace UiAcceptance
         private static (int X, int Y)? mapHover;
         private static int mapHoverUnit;
         private static bool mapHoverUnitPicked;
+        private static bool? mapHoverTopHalf;
         private static readonly FieldInfo MapTroopVisuals = AccessTools.Field(typeof(GameMap), "chimps");
         private static int? previousMapBuildingDepth;
 
@@ -173,11 +174,15 @@ namespace UiAcceptance
         private static (int X, int Y) traceTile;
         private static int traceClickDepth;
 
-        internal static void HoverMapTile(int x, int y)
+        // overTopHalf: fixed GameMap.overTopHalf for this hover (DLL_TroopSelection arg 12, native byte 0x2D4D78).
+        // Unity derives it from the real OS cursor over the structure sprite; on a wall the native hover uses it for
+        // mixed selections (0x8E8A8: mode-0 move query only with the upper half). null keeps the Unity value.
+        internal static void HoverMapTile(int x, int y, bool? overTopHalf = null)
         {
             EnsureMapInput();
             mapHover = (x, y);
             mapHoverUnit = 0;
+            mapHoverTopHalf = overTopHalf;
         }
 
         internal static void HoverMapUnit(int x, int y, int unitId)
@@ -193,6 +198,7 @@ namespace UiAcceptance
             previousMapBuildingDepth = null;
             mapHover = null;
             mapHoverUnit = 0;
+            mapHoverTopHalf = null;
         }
         private static bool patched;
         internal static int BuildingHoverCalls { get; private set; }
@@ -392,10 +398,13 @@ namespace UiAcceptance
                 $"feedbackBeforeTick={feedback}");
         }
 
-        private static void ObserveTroopSelection(int mouseState, bool rightDown, bool rightUp, int[] selectedChimps, int[] underCursorChimps)
+        private static void ObserveTroopSelection(int mouseState, bool rightDown, bool rightUp, int[] selectedChimps, int[] underCursorChimps,
+            ref bool overTopHalf)
         {
+            if (mapHover.HasValue && mapHoverTopHalf is bool fixedHalf) overTopHalf = fixedHalf;
             if (!tracingPass) return;
-            traceSelection = $"mouse={mouseState} rightDown={rightDown} rightUp={rightUp} selected={Ids(selectedChimps)} underCursor={Ids(underCursorChimps)}";
+            traceSelection = $"mouse={mouseState} rightDown={rightDown} rightUp={rightUp} selected={Ids(selectedChimps)} underCursor={Ids(underCursorChimps)} " +
+                $"overTopHalf={overTopHalf}";
         }
 
         private static string Ids(int[] ids) => ids == null ? "null" : "[" + string.Join(",", ids) + "]";

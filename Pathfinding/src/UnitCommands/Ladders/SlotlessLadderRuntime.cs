@@ -261,10 +261,16 @@ namespace Pathfinding.UnitCommands
                 (entryTile != geometry.Foot && entryTile != geometry.Crest) ||
                 !UnitAccess.TryGetById(unitId, out GameUnit* actor, out _) || !UnitAccess.IsReallyAlive(actor))
                 return false;
+            // A climbing actor gets no new approach, except its own landing replan (WEG-05 ladder -> ladder,
+            // run 029: the second ladder was always refused here). 0x19AB10 commits the exit tile and calls
+            // 196280(final target) while the actor is still registered as climbing; Confirm then releases
+            // the finished climb (Release) and registers the next leg, TryTick's own Release only drops the
+            // instance it still holds.
             if (localUi
                 ? actor->r_InterestingTodo1 == (ushort)PathConnectionClass.LadderClimb && actor->r_SelectedConnectionRecordId == 0
                 : session.Actors.TryGetValue(unitId, out var existing) &&
-                  existing.Climbing && existing.ActorGlobalId == actor->r_GlobalId)
+                  existing.Climbing && existing.ActorGlobalId == actor->r_GlobalId &&
+                  !(actor->r_CurrentPositionTileId == existing.ExitTile && existing.TargetX == targetX && existing.TargetY == targetY))
                 return false;
             int exitTile = entryTile == geometry.Foot ? geometry.Crest : geometry.Foot;
             var pathing = GamePathingManagerAPI.Instance;

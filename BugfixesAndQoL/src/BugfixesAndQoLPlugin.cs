@@ -13,7 +13,7 @@ using System.Reflection;
 namespace BugfixesAndQoL
 {
     [BepInDependency(ScriptExtenderGuid, "2.14.4")]
-    [BepInDependency(ApiSharedGuid, "0.87.4")]
+    [BepInDependency(ApiSharedGuid, "0.87.6")]
     [BepInDependency("ActiveAIVDetector_Serp", BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency("ExtraFeatures_Serp", BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency("PingTest_Serp", BepInDependency.DependencyFlags.SoftDependency)]
@@ -43,7 +43,7 @@ namespace BugfixesAndQoL
 
         public const string PluginGuid = "BugfixesAndQoL_Serp";
         public const string PluginName = "Bugfixes and QoL";
-        public const string PluginVersion = "1.0.259";
+        public const string PluginVersion = "1.0.260";
 
         private static DisplayResolutionPersistenceHook displayResolutionPersistenceHook;
         private static DamagedHealthBarsRuntime damagedHealthBarsRuntime;
@@ -140,6 +140,7 @@ namespace BugfixesAndQoL
                 };
                 SiegeCrew.FixesHarassmentOrderCorrection.ApplyInitialSettings(fixes, Settings.FixesModCorrectionsEnabled, Logger);
                 SiegeCrew.FixesSiegeTentDirectionCorrection.Initialize(fixes, Logger);
+                FixesCompatibility.FixesCaptureTribeCorrection.Initialize(fixes.Instance.GetType().Assembly, Logger);
             }
             LobbySaveLoadingFeature.Initialize(Logger, Settings);
             BuildPreview.BuildPreviewRuntime.Configure(Logger, Settings);

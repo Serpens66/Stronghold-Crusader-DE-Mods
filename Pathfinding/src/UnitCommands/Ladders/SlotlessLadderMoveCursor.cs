@@ -30,6 +30,11 @@ namespace Pathfinding.UnitCommands
                 query.OriginalResult != 0 || query.CurrentResult != 0 || query.Manager != nativePathManager ||
                 manualGroundCommandMode?.Read() != GroundMovePreviewEligibility.OrdinaryMoveCommandMode)
                 return null;
+            // Without improved manual commands the ladder replaces exactly the native portal query (user decision
+            // 12.12.2026, exact Vanilla): 0xE2610 admits type-1 ladder records only for mode != 0 (0xE26DD), so a
+            // mode-0 query (e.g. the wall ground choice of a mixed group) keeps Vanilla's wall attack cursor.
+            if (!ManualCommandsEnabled && query.Mode == 0)
+                return null;
 
             var players = GamePlayerManagerAPI.Instance;
             GameCursorManager* cursor = players.GetCursorManager().Pointer;

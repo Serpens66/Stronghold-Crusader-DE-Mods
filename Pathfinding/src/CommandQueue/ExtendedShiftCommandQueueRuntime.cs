@@ -793,10 +793,124 @@ namespace Pathfinding
                 return;
             }
             if (IsAiOwnedAliveTribe(args.TribeId) || (multiplayer && !MultiplayerQueueAdmitted)) return;
+            // Before the local-selection gate: the decision uses synchronized fields only.
+            if (args.AICommand == TribeAICommand.UnitStop && (multiplayer || FeatureEnabled))
+                GatherSelectionForStop(args);
             if (!multiplayer && (!FeatureEnabled || !IsLocalSelectedTribe(args.TribeId, out _))) return;
             if (IsWallQueueCommand(args.AICommand) && unitToCohort.Count != 0)
                 CaptureWallQueueCandidates(args);
             UnitCommandPathAPI.Runtime?.StageQueueTarget(args);
+        }
+
+        // HUD Stop to the owner's selection tribe: queue members the queue isolated out of that selection rejoin
+        // it before Vanilla's Stop, and their queues end. Runs on every peer at the same accepted dispatch.
+        private void GatherSelectionForStop(TribeIssueOrderWithTargetEventArgs args)
+        {
+            if (unitToCohort.Count == 0 || !TryGetAliveTribe(args.TribeId, out GameTribe* target))
+                return;
+            int targetTribeId = args.TribeId;
+            int owner = target->r_PlayerIdOwner;
+            QueueWorkBuffers buffers = RentWorkBuffers();
+            try
+            {
+                List<QueueStopUnit> views = buffers.StopUnits;
+                Span<GameUnit> units = GameUnitManagerAPI.Instance.GetUnitsAsSpan();
+                for (int spanIndex = 0; spanIndex < units.Length; spanIndex++)
+                {
+                    ref GameUnit unit = ref units[spanIndex];
+                    if (unit.r_TribeId != targetTribeId && unit.r_UnitSelected != owner)
+                        continue;
+                    views.Add(new QueueStopUnit(spanIndex + 1, unit.r_GlobalId, unit.r_TribeId,
+                        unit.r_ControllableForPlayerId, unit.r_UnitSelected, APIShared.UnitAccess.IsReallyAlive(in unit)));
+                }
+                List<QueueStopMove> plan = buffers.StopMoves;
+                if (!QueueStopSelectionGathering.TryPlan(targetTribeId, owner, views, unitToCohort.ContainsKey, plan))
+                    return;
+
+                List<(QueueStopMove Move, uint SourceGlobal)> moved = buffers.StopMoved;
+                foreach (QueueStopMove move in plan)
+                {
+                    uint sourceGlobal = TryGetAliveTribe(move.SourceTribeId, out GameTribe* source) ? source->r_GlobalId : 0;
+                    if (sourceGlobal == 0 || !TryUnassignUnit(move.Identity, move.SourceTribeId) ||
+                        !GameTribeManagerAPI.Instance.AssignUnit(targetTribeId, move.Identity.UnitId) ||
+                        !TryGetLivingUnit(move.Identity, out GameUnit* joined) || joined->r_TribeId != targetTribeId)
+                    {
+                        moved.Add((move, sourceGlobal));
+                        bool restored = RollBackStopGathering(moved, targetTribeId);
+                        Shared.CrashBreadcrumbDiagnostics.Record("ShiftQueueStopGatherFailure", targetTribeId,
+                            move.Identity.UnitId, currentTick, outcome: -1);
+                        Shared.DebugLogHelper.LogErrorLimited(log, "Pathfinding/ExtendedShiftCommandQueueRuntime/GatherSelectionForStop",
+                            $"STOP_GATHER_FAILED: tribeId={targetTribeId}, unitId={move.Identity.UnitId}, sourceTribeId={move.SourceTribeId}, " +
+                            $"rolledBack={restored}; Vanilla Stop reaches only the current tribe members, the other queues continue.");
+                        return;
+                    }
+                    moved.Add((move, sourceGlobal));
+                }
+
+                foreach (var entry in moved)
+                    RetireQueueMember(entry.Move.Identity);
+                Shared.CrashBreadcrumbDiagnostics.Record("ShiftQueueStopGather", targetTribeId, moved.Count, currentTick);
+            }
+            catch (Exception exception)
+            {
+                if (IsRealMultiplayer() && MultiplayerQueueAdmitted)
+                    SimulationAgreement.ReportFault(PathfindingPlugin.PluginGuid, AdmissionId, "stop-gather-failed",
+                        "Pathfinding Shift queue Stop gathering failed: " + exception.Message, exception, currentTick);
+                Shared.DebugLogHelper.LogErrorLimited(log, "Pathfinding/ExtendedShiftCommandQueueRuntime/GatherSelectionForStop",
+                    $"STOP_GATHER_EXCEPTION: tribeId={targetTribeId}, error={exception}");
+            }
+            finally
+            {
+                buffers.Clear();
+                workBufferPool.Push(buffers);
+            }
+        }
+
+        // Every attempted member (the last one may have failed midway) returns to its source tribe,
+        // newest first. A source tribe that emptied meanwhile is gone; such a member stays in the
+        // selection tribe, where its queue ends like the others.
+        private bool RollBackStopGathering(List<(QueueStopMove Move, uint SourceGlobal)> attempted, int targetTribeId)
+        {
+            bool restored = true;
+            for (int index = attempted.Count - 1; index >= 0; index--)
+            {
+                (QueueStopMove move, uint sourceGlobal) = attempted[index];
+                if (!TryGetLivingUnit(move.Identity, out GameUnit* unit))
+                    continue;
+                if (unit->r_TribeId == move.SourceTribeId)
+                    continue;
+                bool sourceAlive = TryGetAliveTribe(move.SourceTribeId, out GameTribe* source) && source->r_GlobalId == sourceGlobal;
+                if (!sourceAlive)
+                {
+                    restored = false;
+                    if (unit->r_TribeId == 0)
+                        GameTribeManagerAPI.Instance.AssignUnit(targetTribeId, move.Identity.UnitId);
+                    RetireQueueMember(move.Identity);
+                    continue;
+                }
+                if (unit->r_TribeId == targetTribeId && !TryUnassignUnit(move.Identity, targetTribeId))
+                {
+                    restored = false;
+                    RetireQueueMember(move.Identity);
+                    continue;
+                }
+                if (!TryGetLivingUnit(move.Identity, out unit) || unit->r_TribeId != 0 ||
+                    !GameTribeManagerAPI.Instance.AssignUnit(move.SourceTribeId, move.Identity.UnitId))
+                    restored = false;
+            }
+            return restored;
+        }
+
+        private void RetireQueueMember(QueueUnitIdentity member)
+        {
+            if (!unitToCohort.TryGetValue(member, out long cohortId))
+                return;
+            unitToCohort.Remove(member);
+            if (!cohorts.TryGetValue(cohortId, out TribeQueueState state))
+                return;
+            state.RemoveMember(member);
+            if (state.Members.Count == 0)
+                RemoveCohort(cohortId);
         }
 
         private static bool IsWallQueueCommand(TribeAICommand command) =>
@@ -2186,6 +2300,10 @@ namespace Pathfinding
             internal readonly List<TribeQueueState> States = new List<TribeQueueState>();
             internal readonly HashSet<long> SeenCohorts = new HashSet<long>();
             internal readonly HashSet<QueueUnitIdentity> SeenMembers = new HashSet<QueueUnitIdentity>();
+            internal readonly List<QueueStopUnit> StopUnits = new List<QueueStopUnit>();
+            internal readonly List<QueueStopMove> StopMoves = new List<QueueStopMove>();
+            internal readonly List<(QueueStopMove Move, uint SourceGlobal)> StopMoved =
+                new List<(QueueStopMove Move, uint SourceGlobal)>();
             internal readonly SortedDictionary<int, List<QueueUnitIdentity>> Branches =
                 new SortedDictionary<int, List<QueueUnitIdentity>>();
             internal readonly Dictionary<int, List<TribeQueueState>> ByTribe =
@@ -2224,6 +2342,9 @@ namespace Pathfinding
                 States.Clear();
                 SeenCohorts.Clear();
                 SeenMembers.Clear();
+                StopUnits.Clear();
+                StopMoves.Clear();
+                StopMoved.Clear();
             }
         }
 

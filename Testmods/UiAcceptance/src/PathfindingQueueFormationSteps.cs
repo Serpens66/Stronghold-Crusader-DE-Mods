@@ -460,6 +460,18 @@ namespace UiAcceptance
 
         private static int QueueCohortCount(IDictionary cohorts) { lock (HuntSteps.Engine()) return cohorts.Count; }
 
+        private static HashSet<int> QueuedUnitIds(IDictionary cohorts)
+        {
+            lock (HuntSteps.Engine())
+            {
+                var ids = new HashSet<int>();
+                foreach (DictionaryEntry entry in cohorts)
+                    foreach (object member in (Member(entry.Value, "Members") as IEnumerable)?.Cast<object>() ?? Enumerable.Empty<object>())
+                        ids.Add((int)Member(member, "UnitId"));
+                return ids;
+            }
+        }
+
         private static bool NearGroupWaypoint((int X, int Y) tile, (int X, int Y) waypoint) =>
             Math.Max(Math.Abs(tile.X - waypoint.X), Math.Abs(tile.Y - waypoint.Y)) <= 4;
 
@@ -494,9 +506,11 @@ namespace UiAcceptance
             public void Dispose() { moves.Dispose(); targets.Dispose(); }
         }
 
-        // Selection across native tribes (run 025 q4): Vanilla keeps the members in their tribes while they are only
-        // selected and forms the common tribe with the next command. SelectRegressionActors demands one tribe and is
-        // therefore the wrong precondition here; only the exact roster is required, the tribes are logged.
+        // Selection across native tribes (run 025 q4): Vanilla forms the common tribe with the selection itself (Chore 16,
+        // handler 0x10960 -> 0x191250 moves every unit with +0xAE == player into one fresh tribe). The Shift queue then
+        // isolates its selected members into their own tribe again, so a plain selection keeps their queue (run 027).
+        // SelectRegressionActors demands one tribe and is therefore the wrong precondition; only the exact roster is
+        // required, the tribes are logged.
         private static IEnumerable<Wait> SelectAcrossTribes(int[] units)
         {
             yield return new Until("all selected queue actors are alive", () => units.All(IsAlive));
@@ -586,8 +600,10 @@ namespace UiAcceptance
 
         // args: <stop|replace|death|split-merge|target-loss>. Dry start outside the hostile ring, waypoints westwards.
         // stop/replace: after the first entry started, HUD Stop or a plain click must end the whole queue (no later entry).
-        // death: one member dies with a full queue, the others finish it. split-merge: a plain click for two queued members
-        // plus two fresh ones leaves the other two on their queue; then all six receive one new queue together.
+        // death: one member dies with a full queue, the others finish it. split-merge: two queued members plus two fresh ones
+        // are selected; a plain click keeps the queued pair on its queue (a selection alone never ends a queue), the HUD
+        // Stop gathers the whole selection into one tribe and ends its queues, the next click reaches all four, the two
+        // unselected members finish their own queue; then all six receive one new queue together.
         // target-loss: the queued attack target disappears before it is due; the entry is skipped and the next move runs.
         private static IEnumerable<Wait> QueueLifecycleCase(Step step)
         {
@@ -717,17 +733,49 @@ namespace UiAcceptance
                     case "split-merge":
                     {
                         var split = new[] { group[0], group[1], actors[4], actors[5] };
+                        var queuedSplit = new[] { group[0], group[1] };
                         var stay = new[] { group[2], group[3] };
                         foreach (Wait wait in SelectAcrossTribes(split.Select(actor => actor.Id).ToArray())) yield return wait;
                         foreach (Wait wait in RegressionClick(replacement, () => QueueGroundHover(replacement), _ => { })) yield return wait;
                         eventTick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
                         AcceptLog.Info($"PATHFINDING_QUEUE_EVENT case={label} event=split tick={eventTick} cohorts={QueueCohortCount(cohorts)}");
-                        yield return new Until("the split part reached the replacement and the rest finished its queue", () =>
+                        // (a) A plain click to the mixed selection: the queued pair keeps its queue (intended), only the
+                        // fresh pair takes the click. Run 034: the player's group move raised no recorded OnUnitMoveHere for
+                        // the fresh pair although it arrived, so arrival is judged by position, like every other target here.
+                        var fresh = new[] { actors[4], actors[5] };
+                        yield return new Until("the plain click brought the fresh pair to the replacement", () => Progress("split-click",
+                            () => AllNear(fresh, replacement), 400));
+                        var queuedBeforeStop = QueuedUnitIds(cohorts);
+                        Runner.Require(queuedSplit.All(actor => queuedBeforeStop.Contains(actor.Id)),
+                            $"test timing: the queued pair finished its queue before the HUD Stop: {DescribeGroupActors(actors)}");
+                        if (queuedSplit.Any(actor => NearGroupWaypoint(PathfindingShiftOrders.Tile(actor.Id), replacement)) ||
+                            watch.MovedTowards(replacement, eventTick, queuedSplit.Select(a => a.Id)).Count > 0)
+                            problems.Add("a plain click to the mixed selection ended the queue of the queued pair");
+                        if (!AllNear(fresh, replacement))
+                            problems.Add("the plain click did not reach the fresh pair");
+                        // (b) HUD Stop: the whole selection joins the commanded selection tribe, the queued pair's queue ends.
+                        MainViewModel.Instance.ButtonUnitStopCommand.Execute(null);
+                        eventTick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                        AcceptLog.Info($"PATHFINDING_QUEUE_EVENT case={label} event=stop tick={eventTick} cohorts={QueueCohortCount(cohorts)}");
+                        yield return new Until("the HUD Stop gathered the selection into one tribe", () => Progress("split-stop", () =>
+                            split.Select(actor => RegressionTribe(actor.Id)).Distinct().Count() == 1 &&
+                            !queuedSplit.Any(actor => QueuedUnitIds(cohorts).Contains(actor.Id)), 200));
+                        var stopTribes = split.Select(actor => RegressionTribe(actor.Id)).ToList();
+                        AcceptLog.Info($"PATHFINDING_QUEUE_STOP_GATHER case={label} tribes=[{string.Join(",", stopTribes)}] " +
+                            $"queued=[{string.Join(",", QueuedUnitIds(cohorts))}] cohorts={QueueCohortCount(cohorts)}");
+                        if (stopTribes.Distinct().Count() != 1) problems.Add($"the HUD Stop left the selection in several tribes [{string.Join(",", stopTribes)}]");
+                        if (queuedSplit.Any(actor => QueuedUnitIds(cohorts).Contains(actor.Id))) problems.Add("the HUD Stop kept the queue of the queued pair");
+                        if (problems.Count > 0) break;
+                        int stopTick = eventTick;
+                        foreach (Wait wait in RegressionClick(replacement, () => QueueGroundHover(replacement), _ => { })) yield return wait;
+                        eventTick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                        AcceptLog.Info($"PATHFINDING_QUEUE_EVENT case={label} event=replacement tick={eventTick} cohorts={QueueCohortCount(cohorts)}");
+                        yield return new Until("the stopped selection reached the replacement and the rest finished its queue", () =>
                             Progress("split", () => AllNear(split, replacement) && AllNear(stay, w3) && QueueCohortCount(cohorts) == 0, 6000));
-                        if (!AllNear(split, replacement)) problems.Add("the reselected members did not reach the replacement");
-                        if (!AllNear(stay, w3)) problems.Add("the members left behind did not finish their own queue");
-                        var leaked = watch.MovedTowards(w3, eventTick, split.Select(a => a.Id));
-                        if (leaked.Count > 0) problems.Add($"reselected members still ran the old queue: [{string.Join(",", leaked)}]");
+                        if (!AllNear(split, replacement)) problems.Add("the click after the HUD Stop did not bring the whole selection to the replacement");
+                        if (!AllNear(stay, w3)) problems.Add("the unselected members did not finish their own queue");
+                        var leaked = watch.MovedTowards(w3, stopTick, split.Select(a => a.Id));
+                        if (leaked.Count > 0) problems.Add($"selected members still ran the old queue after the HUD Stop: [{string.Join(",", leaked)}]");
                         if (problems.Count > 0) break;
                         int maxCohorts = 0;
                         foreach (Wait wait in EnqueueByMouse(actors.Select(actor => actor.Id).ToArray(), new[] { (v1, 0), (v2, 0) }, acrossTribes: true)) yield return wait;

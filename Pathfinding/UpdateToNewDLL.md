@@ -1815,3 +1815,26 @@ Route graph (WEG-05, 12.12.2026): no new RVA. The landing replan relies on the a
 A changed image must re-audit, besides the RVAs above: `0x18E760`'s loop registers (R14/ECX/RSI/RBX) and that `0xE2C60` still compares only state, enabled and region A/B; that `0xD7D50` still validates global id, state 3 and the death marker `+0x8F8` (typed `r_IsKilledByProjectile`, checked by `Marshal.OffsetOf` at installation together with `r_GlobalId`, `r_AIState`, `r_MovementDirection`); that `0x11B520`'s leader query is still followed only by `0xDF720` and that `0xDF720` still returns 200 for `+0xC0 == 0`. No risk-free pattern fallback: the answers depend on register liveness and record semantics that a signature cannot prove.
 
 The machine contract, offline checks and in-game evidence are in [Testmods/SlotlessLadder/UpdateToNewDLL.md](../Testmods/SlotlessLadder/UpdateToNewDLL.md) and [AUDIT.md](../Testmods/SlotlessLadder/AUDIT.md). The hooks are published once in Pathfinding's LibraryLoaded handler (StartupPatchWindow), never during a match.
+
+### Mounted stockpile movement: probe endpoint exception (TRP-02, 2026-12-12, `src/TroopMovement/MountedStockpileMovementPatch.cs`)
+
+Reference hash `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`. Hash-bound
+like the other three hooks of this feature (constructor requires the audited layout); no
+pattern fallback, because the register contract (R15/RBX/RBP/RSI/R12/RCX/EAX) and the table
+addresses below are only proven for this image.
+
+| Item | RVA | Contract |
+| --- | --- | --- |
+| Probe register setup and gate | `0x18E206..0x18E30E` | Exact bytes (`ProbeEndpointWallGatePattern`); resolution must return the reference RVA, otherwise fail-closed. |
+| Context hook span | `0x18E2FE`, 16 bytes | `45 85 E4 75 0B A9 00 01 00 10 0F 85 5A 01 00 00`; `DisplacedByteCount` must be 16 after commit. |
+| Inner JNE rel8 | `0x18E301` -> `0x18E30E` | Targets the span end (not interior); relocated by RedBird/Iced, executed offline in `tests/Movement.Tests` (`MountedStockpileProbeGateTests`). |
+| Rejection JNE rel32 | `0x18E308` -> `0x18E468` | Return -1. |
+| DCD60 rule R anchor | `0xDCDC0`, 71 bytes | Building layer `0x4B6AA50` (word), type word `0x64CCCDE + ID * 0x32C`, whitelist `0x2E68D0 + type * 4`. |
+
+Callback: only when the logical switch is on, R12D == 0, EAX has `0x2` and `0x10000100`, RCX is
+the tile of RBP/RSI with the same live flags, the target is available, rule R allows the tile,
+and R15 is a live Knight/Arab Horseman/Camel Lancer/Heavy Camel whose GameUnit is RBX + 0x65C:
+RAX = 0 (EAX is dead after the displaced JNE). Failure keeps Vanilla (error logged once).
+Published through `NativePatchGuard.Commit` with the other hooks (foreign-overlap check, later
+re-check). Update checks: re-audit `0x18E1E0` registers and branch targets, the span bytes,
+EAX liveness after `0x18E308`, `DCD60` predicate and the RedBird replay test.

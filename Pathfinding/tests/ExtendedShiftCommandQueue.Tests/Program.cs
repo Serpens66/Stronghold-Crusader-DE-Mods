@@ -32,7 +32,67 @@ internal static class Program
         CheckGroundMoveAuthorization();
         CheckNativeReference();
         CheckPatrolOrderTransfer();
+        CheckStopSelectionGathering();
         Console.WriteLine($"Extended Shift command queue static tests passed: {checks} checks.");
+    }
+
+    // q4 split-merge: a plain selection keeps the queues (the queue isolates its members out of the Chore-16
+    // selection tribe); the HUD Stop to the selection tribe gathers the owner's selected queue members back.
+    private static void CheckStopSelectionGathering()
+    {
+        var queued = new HashSet<QueueUnitIdentity> { new QueueUnitIdentity(62, 1158), new QueueUnitIdentity(63, 1159) };
+        Func<QueueUnitIdentity, bool> isQueued = queued.Contains;
+        var moves = new List<QueueStopMove>();
+        // Run 027: selection [62,63,89,90]; 89/90 in selection tribe 487, 62/63 isolated into queue tribe 7,
+        // the unselected queue members 64/73 in 495. Units arrive in any order; the plan is ascending.
+        var mixed = new List<QueueStopUnit>
+        {
+            new QueueStopUnit(90, 1163, 487, 1, 1, true),
+            new QueueStopUnit(63, 1159, 7, 1, 1, true),
+            new QueueStopUnit(64, 1160, 495, 1, 0, true),
+            new QueueStopUnit(62, 1158, 7, 1, 1, true),
+            new QueueStopUnit(89, 1162, 487, 1, 1, true),
+        };
+        Check(QueueStopSelectionGathering.TryPlan(487, 1, mixed, isQueued, moves) &&
+              moves.Select(move => move.Identity.UnitId).SequenceEqual(new[] { 62, 63 }) &&
+              moves.All(move => move.SourceTribeId == 7),
+            "Stop to the selection tribe gathers the isolated selected queue members in ascending ID order");
+
+        var pure = new List<QueueStopUnit>
+        {
+            new QueueStopUnit(62, 1158, 7, 1, 1, true),
+            new QueueStopUnit(63, 1159, 7, 1, 1, true),
+        };
+        Check(!QueueStopSelectionGathering.TryPlan(7, 1, pure, isQueued, moves) && moves.Count == 0,
+            "a Stop to a selection that is already one tribe changes no membership");
+
+        var unselectedMember = new List<QueueStopUnit>(mixed) { new QueueStopUnit(91, 1164, 487, 1, 0, true) };
+        Check(!QueueStopSelectionGathering.TryPlan(487, 1, unselectedMember, isQueued, moves),
+            "a tribe with an unselected member is not the owner's selection (AI or scripted Stop)");
+
+        var foreign = new List<QueueStopUnit>
+        {
+            new QueueStopUnit(89, 1162, 487, 1, 1, true),
+            new QueueStopUnit(62, 1158, 7, 2, 1, true),
+            new QueueStopUnit(63, 1159, 7, 1, 2, true),
+        };
+        Check(!QueueStopSelectionGathering.TryPlan(487, 1, foreign, isQueued, moves),
+            "units of another owner or another player's selection are never gathered");
+
+        var unqueued = new List<QueueStopUnit>
+        {
+            new QueueStopUnit(89, 1162, 487, 1, 1, true),
+            new QueueStopUnit(70, 1170, 12, 1, 1, true),
+            new QueueStopUnit(62, 1158, 0, 1, 1, true),
+            new QueueStopUnit(63, 1159, 7, 1, 1, false),
+        };
+        Check(!QueueStopSelectionGathering.TryPlan(487, 1, unqueued, isQueued, moves),
+            "only living queue members inside a tribe are gathered; other mod groups stay untouched");
+
+        var empty = new List<QueueStopUnit> { new QueueStopUnit(89, 1162, 487, 1, 1, false), new QueueStopUnit(62, 1158, 7, 1, 1, true) };
+        Check(!QueueStopSelectionGathering.TryPlan(487, 1, empty, isQueued, moves) &&
+              !QueueStopSelectionGathering.TryPlan(0, 1, mixed, isQueued, moves),
+            "a target without living members or an invalid tribe gathers nothing");
     }
 
     // GRP-01 patrol split: the moved members keep their order like Vanilla's subset reselection

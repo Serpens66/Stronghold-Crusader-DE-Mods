@@ -449,3 +449,42 @@ Observation from `SP-relay.json`, 2026-11-05, AI player 2, 150 archers spawned i
 `0x19D960` writes the play-state troop fields: `troops_show_attack_here_and_type` is 1 (`0x1968B0` and `0x1968F0`), 2 (`0x196CB0`), 3 (types 0x27/0x28, with `0x40A` as ammunition), 4 (`0x196A30`), 5 or 0 (`0x196AC0` true gives 0). `DLL_GameAction` maps Stop 0x3F2 and Disband 0x3F3 to queued group commands 0x1F and 0x1E, arms Attack Here 0x3F4 through `0x90510`, and returns mapper 0x22 for Patrol 0x3FB, which the managed wrapper turns into `placeBuilding`.
 
 Evidence: decompiled current image and managed export. Observed through `SP-relay.json`; the classification of the `0x196A30` and `0x196AC0` type lists was not resolved to unit names.
+
+## Selection Chore 16 regroups the whole selection (2026-12-12)
+
+Native SHA-256 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`, checked against the installed DLL on
+2026-12-12. Static: handler pointer read from the DLL bytes, function bodies from the semantic decompiler export
+(pseudocode; no separate disassembly pass, no isolated execution).
+
+- The normal Chore handler table at `0x2C7A30` holds `0x10960` for opcode 16 (entries 15 `0x10870`, 17 `0x10AE0`).
+  `0x10960` transfers the 0x4E2-byte unit mask (unit manager `+0x74`) and the 2-byte tribe at `0x86C132C`, then calls
+  `0x191250(unitManager, player 0x88E3D6C, tribe)`.
+- `0x191130` (input) marks units with life 2, `+0x8F8 == 0`, owner `+0x92` == view, local mark `+0x30` != 0 and
+  synchronized selection `+0xAE` != view (unless `0x8574B90` is set) in the mask via `0x123D60`, reserves the tribe
+  through `0x11D1B0` (net mode 0: free slots scanned downwards from 499), stores it in tribe manager `+0`
+  (current selected tribe) and in the Chore payload, and queues opcode 16.
+- `0x191250` in this order: zeroes the player's selection count (unit manager `+0x24 + player*4`); every owned
+  life-2 unit in the mask gets `+0xAE` = player and typed `+0xB0` = 1; `0x11B150` checks whether all units with
+  `+0xAE == player` share one tribe and only then copies that tribe record into scratch slot 0 (flag manager
+  `+0x736B14`); `0x1173F0` removes every unit with `+0xAE == player` from its tribe (`0x123FE0`; the last removal
+  sets tribe life 3); `0x119CE0` (only caller `0x191250`) clears and creates the reserved tribe; `0x11D510` assigns
+  every unit with `+0xAE == player` through `0x11D370` and writes the group statistics; `0x11DB40` copies the order
+  fields (patrol mode, ten points, index, count, stance, attack follow-up) from slot 0 only when the flag is set,
+  otherwise only the majority formation word.
+- Consequence: the common tribe exists right after the selection, before any command. A selection from one source
+  tribe keeps its order; a mixed selection starts without an order. The move click passes tribe manager `+0` to
+  `0x195E30` (call sites in `0x8C5F0`), so Chore 17, `0x196100` and `0x11B520` do not regroup.
+- `0x119C00` (`GameTribeManagerAPI.Create`) scans slots upwards from 1 and never calls `0x119CE0`. In the q4 run
+  027 (`.work/a/grp-accept-run/027`) the selection tribe was 487 and a mod-created tribe 7, which separates both
+  creation paths in logs.
+
+### Shift queue and HUD Stop [mod integration]
+
+Pathfinding's Shift queue isolates queued members of a mixed selection tribe into their own tribe again
+(`ReconcileCohorts`/`EnsureDedicatedTribe`), so a plain selection keeps their queue and a plain click reaches only the
+other members. Decision of 2026-12-12: an accepted Stop (`TribeAICommand.UnitStop`) to a tribe whose living members
+all carry `+0xAE` == owner first moves the owner's other living, selected queue members (ascending unit IDs) into
+that tribe and ends their queues; afterwards Stop and later commands reach the whole selection. Only synchronized
+fields decide (`+0xAE`, `+0x92`, tribe membership), never tribe manager `+0` or the local selection. Code:
+`Pathfinding/src/CommandQueue/ExtendedShiftCommandQueueRuntime.cs` (`GatherSelectionForStop`), plan
+`QueueStopSelectionGathering` in `ExtendedShiftCommandQueueModel.cs`; acceptance case `q4-split-merge` (pending).

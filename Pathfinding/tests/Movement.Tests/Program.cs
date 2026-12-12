@@ -24,6 +24,8 @@ namespace Pathfinding.Movement.Tests
         private static int Main()
         {
             TestMountedStockpilePermanentLifecycle();
+            TestMountedStockpileProbePolicy();
+            MountedStockpileProbeGateTests.Run(Check, FindProjectDirectory());
             TestFriendlyMoatCursorIdGuard();
             TestMovementLoggingState();
             TestFriendlyMoatMovementPolicy();
@@ -56,6 +58,20 @@ namespace Pathfinding.Movement.Tests
                     patch.Contains("Volatile.Read(ref enabled) == 0") &&
                     !patch.Contains("class MountedStockpileMovementPatch : IDisposable"),
                 "mounted-stockpile hooks remain rooted and use only an atomic logical activation gate");
+        }
+        // TRP-02: the probe exception (0x18E1E0) needs every condition of the 196280 one plus rule R.
+        private static void TestMountedStockpileProbePolicy()
+        {
+            const uint goodsyardWall = 0x102, wallOnly = 0x100;
+            Check(MountedStockpileMovementPolicy.ShouldBypassMountedProbeEndpointWallGate(true, true, true, goodsyardWall, true, true),
+                "mounted probe bypass for a mounted unit on an R-permitted Goodsyard wall tile");
+            Check(!MountedStockpileMovementPolicy.ShouldBypassMountedProbeEndpointWallGate(true, true, true, goodsyardWall, false, true) &&
+                    !MountedStockpileMovementPolicy.ShouldBypassMountedProbeEndpointWallGate(true, true, true, wallOnly, true, true) &&
+                    !MountedStockpileMovementPolicy.ShouldBypassMountedProbeEndpointWallGate(true, true, true, goodsyardWall, true, false) &&
+                    !MountedStockpileMovementPolicy.ShouldBypassMountedProbeEndpointWallGate(true, true, false, goodsyardWall, true, true) &&
+                    !MountedStockpileMovementPolicy.ShouldBypassMountedProbeEndpointWallGate(true, false, true, goodsyardWall, true, true) &&
+                    !MountedStockpileMovementPolicy.ShouldBypassMountedProbeEndpointWallGate(false, true, true, goodsyardWall, true, true),
+                "mounted probe bypass refuses rule-R violations, plain walls, non-mounted units, unavailable or unresolved targets and an open gate");
         }
         private static void TestFriendlyMoatCursorIdGuard()
         {

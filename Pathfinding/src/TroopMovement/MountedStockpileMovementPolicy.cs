@@ -32,5 +32,21 @@ namespace Pathfinding
             targetAvailable &&
             (targetFlags & GoodsyardRelated) != 0 &&
             currentUnitResolvedAndMounted;
+
+        // Probe 0x18E1E0: narrower than the 196280 bypass. It additionally requires DCD60's
+        // physical rule R for the tile, so a probe never admits a tile the unit cannot enter.
+        public static bool ShouldBypassMountedProbeEndpointWallGate(
+            bool vanillaProbeWallGateRejects,
+            bool coordinateValid,
+            bool targetAvailable,
+            uint targetFlags,
+            bool restrictedSurfaceAllowed,
+            bool currentUnitResolvedAndMounted) =>
+            vanillaProbeWallGateRejects &&
+            coordinateValid &&
+            targetAvailable &&
+            (targetFlags & GoodsyardRelated) != 0 &&
+            restrictedSurfaceAllowed &&
+            currentUnitResolvedAndMounted;
     }
 }

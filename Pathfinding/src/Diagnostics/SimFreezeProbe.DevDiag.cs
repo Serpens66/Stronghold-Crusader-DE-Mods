@@ -42,12 +42,20 @@ namespace Pathfinding.Diagnostics
         private static void Watch()
         {
             long dumpedFor = 0;
-            int dumps = 0;
+            int dumps = 0, beat = 0;
             while (true)
             {
                 Thread.Sleep(500);
                 try
                 {
+                    // Memory trend (run 028: 5.5 GB working set at the freeze): every 30 s, only while ticks advance,
+                    // so a frozen game leaves the log silent and the test wrapper's stall detection still fires.
+                    if (++beat % 60 == 0 && (Stopwatch.GetTimestamp() - Volatile.Read(ref lastTickStamp)) < Stopwatch.Frequency * 8)
+                    {
+                        long managed = GC.GetTotalMemory(false), working = Environment.WorkingSet;
+                        int collections = GC.CollectionCount(0), tick = Volatile.Read(ref lastTick);
+                        Shared.DevDiag.Log(() => $"SIM_FREEZE_PROBE memory managedMB={managed >> 20} workingMB={working >> 20} gc0={collections} tick={tick}");
+                    }
                     long stamp = Volatile.Read(ref lastTickStamp);
                     if (stamp == 0) continue;
                     double idle = (Stopwatch.GetTimestamp() - stamp) / (double)Stopwatch.Frequency;
@@ -119,7 +127,93 @@ namespace Pathfinding.Diagnostics
                 shown++;
             }
             Shared.DevDiag.Log(() => frames.ToString());
+            DumpOtherThreads(thread);
         }
+
+        // Every other thread of the process: instruction pointer and the first resolvable code addresses of its
+        // stack (who holds the GC or a lock the simulation thread waits for). Raw copies first, resolution after
+        // all threads were resumed.
+        private static void DumpOtherThreads(int simThread)
+        {
+            int self = (int)GetCurrentThreadId();
+            uint pid = (uint)Process.GetCurrentProcess().Id;
+            var ids = new List<uint>();
+            IntPtr snapshot = CreateToolhelp32Snapshot(0x4, 0);
+            if (snapshot == (IntPtr)(-1)) return;
+            try
+            {
+                var entry = new THREADENTRY32 { dwSize = (uint)sizeof(THREADENTRY32) };
+                for (bool ok = Thread32First(snapshot, ref entry); ok; ok = Thread32Next(snapshot, ref entry))
+                    if (entry.th32OwnerProcessID == pid && entry.th32ThreadID != (uint)self && entry.th32ThreadID != (uint)simThread)
+                        ids.Add(entry.th32ThreadID);
+            }
+            finally { CloseHandle(snapshot); }
+            const int Qwords = 1024;
+            var captures = new List<(uint Id, ulong Rip, ulong[] Stack, int Count)>();
+            byte* raw = stackalloc byte[1232 + 16];
+            byte* context = (byte*)(((ulong)raw + 15) & ~15UL);
+            foreach (uint id in ids)
+            {
+                IntPtr handle = OpenThread(0x0002 | 0x0008 | 0x0040, false, id);
+                if (handle == IntPtr.Zero) continue;
+                try
+                {
+                    if (SuspendThread(handle) == uint.MaxValue) continue;
+                    var stack = new ulong[Qwords];
+                    int count = 0;
+                    ulong rip = 0;
+                    try
+                    {
+                        for (int i = 0; i < 1232; i++) context[i] = 0;
+                        *(uint*)(context + 0x30) = 0x00100003;
+                        if (GetThreadContext(handle, context))
+                        {
+                            rip = *(ulong*)(context + 0xF8);
+                            ulong rsp = *(ulong*)(context + 0x98);
+                            MEMORY_BASIC_INFORMATION info;
+                            if (VirtualQuery((IntPtr)(long)rsp, out info, (IntPtr)sizeof(MEMORY_BASIC_INFORMATION)) != IntPtr.Zero)
+                            {
+                                ulong end = (ulong)(long)info.BaseAddress + (ulong)(long)info.RegionSize;
+                                count = (int)Math.Min(Qwords, (end - rsp) / 8);
+                                for (int i = 0; i < count; i++) stack[i] = ((ulong*)rsp)[i];
+                            }
+                        }
+                    }
+                    finally { ResumeThread(handle); }
+                    captures.Add((id, rip, stack, count));
+                }
+                finally { CloseHandle(handle); }
+            }
+            foreach (var capture in captures)
+            {
+                var line = new StringBuilder($"SIM_FREEZE_PROBE thread={capture.Id} rip={Describe(capture.Rip)}:");
+                int shown = 0;
+                bool managed = false;
+                for (int i = 0; i < capture.Count && shown < 14; i++)
+                {
+                    string d = DescribeCode(capture.Stack[i]);
+                    if (d == null) continue;
+                    if (d.StartsWith("jit:", StringComparison.Ordinal) || d.StartsWith("CrusaderDE", StringComparison.Ordinal)) managed = true;
+                    line.Append(" | ").Append(d.Length > 160 ? d.Substring(0, 160) : d);
+                    shown++;
+                }
+                // Run 035: the GC lock holder had no managed frame and was filtered out; log every thread.
+                Shared.DevDiag.Log(() => (managed ? "" : "native ") + line.ToString());
+            }
+            Shared.DevDiag.Log(() => $"SIM_FREEZE_PROBE threads={captures.Count}");
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct THREADENTRY32
+        {
+            public uint dwSize, cntUsage, th32ThreadID, th32OwnerProcessID;
+            public int tpBasePri, tpDeltaPri;
+            public uint dwFlags;
+        }
+
+        [DllImport("kernel32.dll")] private static extern IntPtr CreateToolhelp32Snapshot(uint flags, uint process);
+        [DllImport("kernel32.dll")] private static extern bool Thread32First(IntPtr snapshot, ref THREADENTRY32 entry);
+        [DllImport("kernel32.dll")] private static extern bool Thread32Next(IntPtr snapshot, ref THREADENTRY32 entry);
 
         private static string Describe(ulong address) => DescribeCode(address) ?? $"0x{address:X}";
 
