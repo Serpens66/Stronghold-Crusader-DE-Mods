@@ -41,7 +41,7 @@
     {"id":"g15-1l-dry-inside","do":"PathfindingGroupRules.Move","args":["dry","inside","6xMACEMAN|1xKNIGHT","require-ladder"],"timeoutMs":240000},
     {"id":"g15-1l-moat-inside","do":"PathfindingGroupRules.Move","args":["moat","inside","6xMACEMAN|1xKNIGHT","require-ladder"],"timeoutMs":240000},
     {"id":"queue-speed-slow","do":"Speed","args":["40"],"stopOnFail":true},
-    {"id":"g15-1l-moat-crest-knight-queue","do":"PathfindingGroupRules.Move","args":["moat","crest","4xMACEMAN|1xKNIGHT","require-ladder","queue","deadline=4000"],"timeoutMs":300000},
+    {"id":"g15-1l-moat-crest-knight-queue","do":"PathfindingGroupRules.Move","args":["moat","crest","4xMACEMAN|1xKNIGHT","require-ladder","queue","deadline=4000"],"timeoutMs":150000},
     {"id":"queue-speed-fast","do":"Speed","args":["250"],"stopOnFail":true},
 
     {"id":"g17-unit-single","do":"PathfindingGroupRules.AttackUnit","args":["moat","1xMACEMAN"],"timeoutMs":240000},

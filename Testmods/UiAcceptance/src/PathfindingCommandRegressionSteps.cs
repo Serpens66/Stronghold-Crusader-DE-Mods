@@ -281,6 +281,32 @@ namespace UiAcceptance
             throw new StepFailure("no dry ground rally for the moving rider outside the ladder enclosure");
         }
 
+        // The rider cannot leave the own moat island, so its live Move must stay on the island.
+        // Take the island tile farthest from the rider (then from the Maceman, who leaves toward
+        // the ladder) so the Move is still running at the building click; fixed order = deterministic.
+        private static (int X, int Y) FindMoatIslandRally((int X, int Y) island, (int X, int Y) riderStart)
+        {
+            lock (HuntSteps.Engine())
+            {
+                var tiles = GameTileManagerAPI.Instance;
+                int component = RegressionRegion(riderStart);
+                Runner.Require(component > 0 && RegressionRegion(island) == component,
+                    $"the rider {riderStart} must start on the moat island {island}");
+                int Steps((int X, int Y) a, (int X, int Y) b) => Math.Max(Math.Abs(a.X - b.X), Math.Abs(a.Y - b.Y));
+                var rally = Enumerable.Range(island.Y - 3, 7)
+                    .SelectMany(y => Enumerable.Range(island.X - 3, 7).Select(x => (X: x, Y: y)))
+                    .Where(p => p != island && p != riderStart && IsFreeGround(p.X, p.Y) &&
+                        (tiles.GetTilePropertyFlag(tiles.GetTileId(p.X, p.Y)) & TilePropertyFlag.IsMoat) == 0 &&
+                        RegressionRegion(p) == component)
+                    .OrderByDescending(p => Steps(p, riderStart)).ThenByDescending(p => Steps(p, island))
+                    .ThenBy(p => p.X).ThenBy(p => p.Y).FirstOrDefault();
+                Runner.Require(rally != default && Steps(rally, riderStart) >= 3,
+                    $"no dry island rally at least three steps from the rider {riderStart} on moat island {island}");
+                AcceptLog.Info($"PATHFINDING_LADDER_BUILDING_ISLAND_RALLY island={island} rider={riderStart} rally={rally}");
+                return rally;
+            }
+        }
+
         private static IEnumerable<Wait> RegressionAttackUnitBehindWall(Step step)
         {
             var target = (X: west + 3, Y: wallCenter.Y + 2);
@@ -654,7 +680,7 @@ namespace UiAcceptance
                     (int X, int Y) rally = default;
                     if (mixed && !queuedAttack && riderQueue == null)
                     {
-                        rally = FindLadderRegressionRally(riderStart);
+                        rally = crossesMoat ? FindMoatIslandRally(start, riderStart) : FindLadderRegressionRally(riderStart);
                         lock (HuntSteps.Engine()) MoveRegressionActor(rider, rally);
                         yield return new Until("excluded rider has an active exterior Move before the building click", () =>
                         {
