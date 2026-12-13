@@ -131,3 +131,150 @@ the Chore handler at `0x15C60` transfers the corresponding range. The
 adjacent per-player AutoTrade pause bytes are outside that range and are
 zeroed by the native repair lifecycle. The global setup permission at
 RVA `0x87ECAC0` is separate from those arrays and price cells.
+
+## Native resync start and empty category set, 2026-12-13 [Vanilla facts]
+
+Confidence **confirmed-static** for the rehashed native image named above.
+Line anchors refer to `exports/semantic-decompiled-functions.c`. The branch
+and dispatch-table addresses were also checked in the canonical PE.
+
+### Regular reports and trigger
+
+`0xD1AD0` calls `0x27C50` on advancing multiplayer ticks when native mode
+`0x8574B90` is neither 0 nor 99. On exact multiples of 200 map ticks the
+same caller invokes `0x22020(manager, 0)` **after** `0x27C50`
+(lines 122480–122493). The builder replaces the local sender's 32-bit
+aggregate and sampled map tick in `manager + 0x14D0C0 + slot*4` and
+`manager + 0x14D0E4 + slot*4`. It can spend a probe decrementing the native
+counter `+0x279FA4` instead (lines 20017–20027, 20556–20561). The ordinary
+report is Chore 12, table `0x2C7A30` entry 12, handler `0x104C0`. Its PACK
+uses the local native slot, and phase 0 overwrites the corresponding fields
+for the executing native sender via `0x1F5F0` (lines 10796–10814). The
+aggregate and tick are each full DWORDs. The additional two-byte report
+field precedes them in the wire body. A slot keeps its latest report as
+received, so peer rows can refer to different sample ticks.
+
+`0x27C50` requires `+0x279FA4 == 0`, then clears `+0xDA8`. Native slots
+1 through 8 are eligible when `manager + 0x8B0 + (slot-1)*4` contains a
+nonnegative native roster entry in ordinary operation (the comparison is
+specifically `!= -1`) and `manager + 0x2786A4 + (slot-1)*4` is zero.
+`0x284E0` can set that exclusion word while scheduling remote removal,
+before the roster cell disappears. The exclusion DWORD is separate from
+the kick byte at `+0x919 + slot-1`. The first eligible row supplies the
+reference. Only the native host (`0x8574CC0 != 0`) with `+0xE04 == 0` can
+schedule repair. `DLL_RegisterMultiplayerUser` sets the local native host
+flag from `playerID == 1` (lines 78250–78269). This role says nothing by
+itself about the managed authenticated Steam roster.
+
+The first pass checks every eligible row for a nonzero aggregate and a
+sampled tick of at least 10. The second pass selects a differing aggregate
+only on a row whose tick equals the reference tick (lines 23282–23342).
+`0x27D47` branches to the success tail `0x27D5F` for such a mismatch.
+The exhaustion epilogue at `0x27D54` can therefore mean all rows matched,
+some were sampled at different ticks, or there were no eligible rows.
+Early exits use the distinct epilogue at `0x27DC7`.
+
+The success tail conditionally clears `+0x14D02C` and sets `+0x370BFC` to
+30, calls `0x23990(manager,54)` at `0x27D80`, sets the pending-request
+latch `+0xE04` at `0x27D85`, and clears both 8-DWORD ACK arrays (`+0x2759B8`
+and `+0x2759DC`). The slot allocator `0x20950` visits at most 500 entries
+looking for signed state zero or at least 10. On exhaustion it still
+returns a slot, so `0x23990` can overwrite an active entry
+(lines 19104–19116, 20689–20712). Chore 54 PACK adds 30 to the selected
+slot's scheduled tick. Phase 0 of `0x15170` enters repair state 10 and
+takes a fresh native repair census via `0x22020(manager,1)`
+(lines 12723–12745). The due-list tail can still execute later commands
+in that same selection pass. See [AI Market lifecycle](AI_MARKET_LIFECYCLE.md)
+for a concrete case.
+
+### Native continuation with zero flags
+
+The host state-10 scheduler `0x27960` waits for Chore 100 from its roster
+and computes all 14 category flags at `manager + 0x14D34C`. It resets each
+flag before comparison and always sends Chore 101 after the comparisons
+(lines 23137–23261). Equal category reports at this repair boundary leave
+all flags zero. Regular report equality is weaker than that result because
+the ordinary report collapses the categories into a single aggregate and
+precedes the repair boundary. The state-10 roster checks occupied native
+rows even when the earlier `0x27C50` exclusion word had skipped one.
+
+`0x26D30` waits for the detail ACK, skips the category-gated detail work
+when all flags are zero, initializes the subsequent cursors/ACKs, enters
+state 2 and sends Chore 90 (lines 22585–22598, 22646–22653, 23116–23131).
+State 2 in `0x251F0` gates the sector work on the reported flags and then
+queues Chore 55 at `0x262CE` and sets state 3 even with no sector batches
+(lines 21576–21613, 22262–22271). Chore 55 still transfers fixed globals
+including the map tick and refreshes native map/pathing state
+(lines 12757–12819). Native acknowledgements then reach `0x28160` and
+Chore 67 as in an ordinary repair. Phase 0 of `0x16E40` clears both the
+repair state and the request latch (`0x8575124` = manager `+0xE04`)
+(lines 13701–13703). An empty sector set thus still follows the real
+repair lifecycle and may have native side effects.
+
+### APIShared trigger candidate and release checks [mod integration]
+
+The two candidate approaches have different synchronization boundaries.
+A separate mod-only hold would need to coordinate its own ingress, ticks,
+heartbeat and queue limits. The [hold audit](#candidate-hold-boundaries-for-mod-only-repair-2026-12-13-vanilla-facts)
+records the native pause, autosave and input limitations. Starting the real
+native route instead reaches the existing Chore 54/67 gates and preserves
+Vanilla's own category choice and side effects.
+
+The `0x27D54` path and `0x27D5F` success tail identify where Vanilla's
+natural decision can be distinguished from a managed request. The
+epilogue covers only 11 bytes, through `0x27D5E`. The installed
+RedBird `X64InlineHook` needs at least 14 bytes and displaces 17 here,
+including the natural mismatch entry at `0x27D5F`. A true five-byte near
+jump can preserve both continuations. The dormant branch replays
+`mov rbx,[rsp+0x30]` and returns to `0x27D59`. The armed branch crosses
+to `0x27D5F` while RBX still holds the manager, EDI is zero and the native
+Win64 frame remains intact. A replacement at the caller's CALL cannot
+enter `0x27D5F` directly because it lacks that frame. Native checksum rows
+and category flags stay under Vanilla ownership.
+
+A private executable copy of `0x27C50` from the canonical PE was exercised
+with the five-byte branch, an isolated manager and a recording stand-in for
+`0x23990`. Equal reports used the normal return when unarmed and ran the
+native start tail once when armed, including the latch, both ACK arrays and
+the catch-up adjustment. A real differing aggregate took the untouched
+native branch ahead of the relay. Mixed report ticks with no request,
+the native inhibit counter, an existing start latch and the non-host flag
+each left the queue untouched. The test did not publish a live patch or
+exercise the original queue, network, Steam roster or native apply phase.
+
+A candidate admission must run on the native host under the same engine
+monitor, retain Vanilla priority, and revalidate the current managed
+attempt against the map/session, authenticated Steam-to-native slot
+mapping, native occupied slots, exclusion words and outstanding kicks.
+Every admitted peer must have a fresh nonzero native report for the same
+explicit checkpoint tick. The vanilla epilogue alone cannot establish
+this. The active repair state and native start latch must be clear, and
+the audited free-slot check must precede the one enqueue under that
+monitor. Keep elective attempts off the native 200-tick boundary unless
+the follow-on Chore 12 also has capacity. Chore 54 re-evaluates native state at Apply, so emerging
+native differences can still get their normal sector repair. Suppressing
+a concurrent legitimate Vanilla request would lose that protection.
+
+An alternative with no new patch site uses the existing engine-run owner
+and the bound `0x23990` QueueCall. It must observe an actual advancing
+native tick after the successful outermost run. The public End observer
+also runs on exceptions, no advancement and nested calls, so it cannot
+supply that witness alone. Defer while `+0xDA8` or `+0x14D02C` is active.
+Validate the live native modes, physical issuer at `+0x36FA50`, positive
+scheduled tick and outbound queue behavior. The native start tail's
+pending latch and both ACK arrays must be set as part of the one enqueue.
+This route runs after inbound drain, heartbeat and the current MPChores
+buffer export at `0x1A3DA0` (`DLL_RunTick`, lines 78602–78605).
+`0x23990` appends to the next output buffer through `0x23800` and
+`0x19D3C0`. Live qualification must establish that this next buffer
+reaches the client and both peers execute the same Chore 54, with the
+same issuer, command ID and scheduled tick. A post-enqueue ambiguity
+cannot be retried blindly because the native queue has already mutated.
+
+Open runtime verification on real peers includes a managed-only mismatch
+with zero sector flags traversing Chores 54/55/67 once, no trigger on a
+mixed or stale sample, a natural native mismatch winning a simultaneous
+request, and defer/retry behavior near queue saturation, disconnect and
+session teardown. Measure input/heartbeat and repair-gate timing with
+the actual Extender and co-installed hooks. Static evidence above does
+not establish a live automatic trigger or its compatibility.

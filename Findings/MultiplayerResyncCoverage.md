@@ -48,9 +48,9 @@ Chore-67-Callback sichtbar. [Resync-Vertrag](../APIShared/docs/THIRD_PARTY_GUIDE
 - **Frühes Laden und autonome Reparatur.** Spielerslot und Archivherkunft bleiben
   lokal. KI-Militär und AutoTrade haben eine vom lokalen Archiv getrennte Hostbereitstellung.
   Die aktuellen Prüfberichte erkennen reine Modabweichungen bei registrierten
-  Checkpoint-Providern.
-  Für automatische Veröffentlichung fehlt der nachgewiesene gemeinsame
-  Haltepunkt mit weiterlaufendem Transport.
+  Checkpoint-Providern. Ein automatischer Start der nativen Reparatur ist
+  noch nicht freigegeben. Eine eigenständige Reparatur benötigt zusätzlich
+  einen gemeinsamen Haltepunkt mit weiterlaufendem Transport.
 
 Der native AutoTrade-Schalter liegt bei `0x87ECAC0`. Setup und Laden besitzen
 Schreibpfade dorthin. Die gesichteten Vanilla-Transportziele der Reparatur
@@ -70,6 +70,42 @@ Heartbeat-Pakete. Die BepInEx-Nachrichtenroute für Moddaten ersetzt den vom
 Vanilla-Verbindungswächter erwarteten Heartbeat nicht. Vor Aktivierung braucht
 APIShared einen belegten Heartbeat- und Empfangspfad während des Halts sowie
 die Bestätigung aller Peers am selben Tick.
+
+## Automatischer Start einer nativen Reparatur
+
+Der erste Live-Versuch soll den bestehenden `WorkerProductionRunGate` nach
+einem erfolgreichen äußersten Engine-Aufruf mit genau einem fortgeschrittenen
+nativen Tick verwenden. Dort ist der Engine-Monitor noch gehalten und der
+vorhandene native Queue-Aufruf kann Chore 54 einreihen. Vanilla hatte zuvor
+Gelegenheit, selbst einen Resync einzureihen. Vor einem eigenen Start sind
+Sitzung, authentifizierte Spielerkohorte, physischer Hostslot, frische
+übereinstimmende native Chore-12-Berichte, native Queue-Kapazität und freie
+Reparaturzustände erneut zu prüfen. Die Steam-Abfrage läuft auf dem
+Unity-Hauptthread. Der Engine-Pfad braucht eine publizierte Kohorte, deren
+Invalidierung bei einem Peerwechsel vor der nächsten Startfreigabe greift.
+Ein verschachtelter Engine-Aufruf entwertet den Ticknachweis. Der Start
+übernimmt die geprüfte native Latch-/ACK-Sequenz. Der Prototyp soll warten,
+solange die native Barriere blockiert oder Catch-up aktiv ist. Chore 54
+ermittelt beim Ausführen die tatsächlichen Sektorflags. Chore 55 aktualisiert
+auch bei null Sektorflags native Weltzustände, bevor Chore 67 den bestehenden
+Provider-Commit abschließt.
+[Native Start- und Abschlussgrenzen](../_inspect/CrusaderDE-Native-Baseline/sem/FBCB9319/knowledge/DESYNC_CAPTURE.md#native-resync-start-and-empty-category-set-2026-12-13-vanilla-facts)
+
+Der Host darf einen Versuch aus einem Managed-Prüfpunkt erst nach Berichten
+aller erwarteten Peers für dieselbe Sitzung, Reparaturgeneration und denselben
+Tick einplanen. Abweichungen werden pro Record und Peer bis zur nachgewiesenen
+Übereinstimmung verfolgt. Maximal zwei tatsächlich gestartete eigene Versuche
+pro fortdauernder Abweichung. Fehlende Berichte, eine volle Queue und eine
+bereits laufende Vanilla-Reparatur verbrauchen keinen Versuch. Ein späterer
+bestätigter Gleichstand setzt das Budget zurück. Ein Fehler nach möglicher
+Veröffentlichung folgt der bestehenden terminalen Reparaturbehandlung.
+
+Die Abnahme braucht einen echten Managed-only-Drift, genau einen Start und
+Abschluss auf beiden PCs, null native Sektorflags und den Hostwert beim ersten
+Verbraucher. Gegenproben umfassen einen gleichzeitig auftretenden nativen
+Mismatch, überholte/fehlende Berichte, volle Queue, Pause, Peerwechsel und
+die Unterdrückung eines dritten Versuchs. Die ausführbare Gegenprobe der
+Fünf-Byte-Alternative prüft derzeit nur den lokalen nativen Kontrollfluss.
 
 ## Abnahmedaten
 
