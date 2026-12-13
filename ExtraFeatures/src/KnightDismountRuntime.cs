@@ -20,7 +20,6 @@ namespace ExtraFeatures
 {
     internal sealed unsafe partial class KnightDismountRuntime
     {
-        private const int StableHorseSlotCount = 4;
         private const int ChoreProtocolVersion = 2;
         private const int MountAction = KnightTransformationPacket.StartMountAction;
         private const int DismountAction = KnightTransformationPacket.StartDismountAction;

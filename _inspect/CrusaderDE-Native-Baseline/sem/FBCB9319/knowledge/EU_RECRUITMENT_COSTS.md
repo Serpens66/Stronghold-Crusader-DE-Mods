@@ -163,10 +163,10 @@ combat/state machine was not reaudited. A horse is not generally returned merely
 because a Knight dies or disbands: explicit consumption reduces Total and later
 production must restore it. Generic stale-global cleanup is a different operation.
 
-`0xCA480`, called by `0xC8380`, rebuilds used reservations for all type 35 records by
-scanning Unit type 28 with matching stable ID/global, at most four matches.
-It does not reconstruct arbitrary non-Knight backlinks. Its static reconstruction
-behavior does not establish a general save contract for custom mounted types.
+`0x71670` passes the loaded and current format to `0xC8380`. The latter calls
+`0xCA480` only for differing versions and loaded formats below `0xA7`.
+That migration rebuilds up to four type 28 reservations per type 35 record
+from unit backlinks. Loading the current format skips this reconstruction.
 Other shared-array users include `0xAB6E0`/`0xABB90`/`0x110010` for different building
 contexts; sharing these offsets is not evidence that every building is a stable.
 

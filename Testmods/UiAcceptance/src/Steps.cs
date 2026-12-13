@@ -37,6 +37,7 @@ namespace UiAcceptance
             ArcherStartSteps.Register();
             HuntAiCastleSteps.Register();
             HuntMpSteps.Register();
+            HorseLinkSteps.Register();
             SiegeAmmoMpSteps.Register();
             TannerSteps.Register();
             MissionReadinessSteps.Register();

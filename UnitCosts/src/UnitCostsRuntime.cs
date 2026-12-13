@@ -1,3 +1,4 @@
+using APIShared;
 using APIShared.Presentation;
 using Shared;
 using BepInEx.Logging;
@@ -53,8 +54,6 @@ namespace UnitCosts
         private const string MissingWeaponsSpeechFileName = "Other_Warning6.wav";
         private static readonly string[] MissingGoldSpeechFileNames = { "Units_Warning3.wav", "Units_Warning4.wav" };
         private static readonly Random SpeechRandom = new Random();
-        // Reused per thread: the horse count runs per frame for tooltip/button checks.
-        [ThreadStatic] private static List<int> horseStableIdsBuffer;
         private static readonly UnitGoldCostSnapshot<eChimps> VanillaGoldCosts = new UnitGoldCostSnapshot<eChimps>();
         private readonly UnitCostOverrides costOverrides = new UnitCostOverrides(
             unit => GameUnitManagerAPI.Instance.GetUnitGoldCost(unit),
@@ -712,14 +711,14 @@ namespace UnitCosts
                     return;
                 }
 
-                HorseAllocation horseAllocation = default;
+                StableHorseSlot horseSlot = default;
+                uint horseUnitGlobalId = 0;
                 bool horseLinked = false;
                 if (costs.RequiresHorse)
                 {
                     // This hook is UnitCosts' existing successful recruitment commit point.
                     // Reserve the horse before charging the remaining extra costs.
-                    if (!TryFindAvailableHorseAllocation(playerId, out horseAllocation) ||
-                        !TryLinkStableHorse(horseAllocation, args.UnitId, playerId))
+                    if (!TryReserveRecruitmentHorse(args.UnitId, playerId, out horseSlot, out horseUnitGlobalId))
                     {
                         {
                             if (Shared.DebugLogHelper.DiagnosticsEnabled)
@@ -741,8 +740,11 @@ namespace UnitCosts
                 }
                 catch
                 {
-                    if (horseLinked)
-                        RollbackStableHorseLink(horseAllocation, args.UnitId);
+                    if (horseLinked && !StableHorseAccess.Current.TryRelease(horseSlot, args.UnitId, horseUnitGlobalId))
+                    {
+                        Shared.DebugLogHelper.LogErrorLimited(log, "UnitCosts/recruitment-horse-rollback",
+                            "UnitCosts could not release the horse after failed recruitment costs:", args.UnitId, horseUnitGlobalId);
+                    }
                     throw;
                 }
             }
@@ -979,7 +981,7 @@ namespace UnitCosts
             if (horseCountScope != 0 && horseCountStoredScope == horseCountScope && horseCountStoredPlayer == playerId)
                 return horseCountStoredValue;
 
-            int count = CountAvailableHorseSlotsUncached(playerId);
+            int count = StableHorseAccess.Current.CountAvailable(playerId);
             if (horseCountScope != 0)
             {
                 horseCountStoredScope = horseCountScope;
@@ -989,540 +991,47 @@ namespace UnitCosts
             return count;
         }
 
-        private static int CountAvailableHorseSlotsUncached(int playerId)
+        private static unsafe bool TryReserveRecruitmentHorse(int unitId, int playerId,
+            out StableHorseSlot slot, out uint unitGlobalId)
         {
-            int count = 0;
-            List<int> stableIds = horseStableIdsBuffer ?? (horseStableIdsBuffer = new List<int>());
-            stableIds.Clear();
-            GameBuildingManagerAPI.Instance.GetAllBuildings(
-                stableIds,
-                AliveState.IsAlive,
-                eStructs.STRUCT_STABLES,
-                PlayerRelationship.Self,
-                playerId);
-
-            // A sum is order-independent, so no sort here (allocation keeps its sorted order).
-            foreach (int stableId in stableIds)
-            {
-                unsafe
-                {
-                    if (!global::APIShared.BuildingAccess.TryGetById(stableId, out GameBuilding* stable, out _) ||
-                        !IsUsableStable(stable, playerId))
-                    {
-                        continue;
-                    }
-
-                    count += GetAvailableStableHorseCount(stable);
-                }
-            }
-
-            return count;
-        }
-
-        private static bool TryFindAvailableHorseAllocation(int playerId, out HorseAllocation allocation)
-        {
-            List<int> stableIds = new List<int>();
-            GameBuildingManagerAPI.Instance.GetAllBuildings(
-                stableIds,
-                AliveState.IsAlive,
-                eStructs.STRUCT_STABLES,
-                PlayerRelationship.Self,
-                playerId);
-            stableIds.Sort();
-
-            foreach (int stableId in stableIds)
-            {
-                unsafe
-                {
-                    if (!global::APIShared.BuildingAccess.TryGetById(stableId, out GameBuilding* stable, out _) ||
-                        !IsUsableStable(stable, playerId) ||
-                        GetAvailableStableHorseCount(stable) <= 0)
-                    {
-                        continue;
-                    }
-
-                    for (int slot = 0; slot < StableHorseSlotCount; slot++)
-                    {
-                        if (!IsStableHorseSlotFree(stable, slot))
-                            continue;
-
-                        allocation = new HorseAllocation(stableId, (int)stable->r_GlobalId, playerId, slot);
-                        return true;
-                    }
-                }
-            }
-
-            allocation = default;
-            return false;
-        }
-
-        private unsafe bool TryLinkStableHorse(HorseAllocation allocation, int unitId, int playerId)
-        {
-            if (unitId <= 0 || unitId > ushort.MaxValue ||
-                allocation.StableId <= 0 || allocation.StableId > ushort.MaxValue ||
-                allocation.Slot < 0 || allocation.Slot >= StableHorseSlotCount ||
-                allocation.OwnerPlayerId != playerId)
+            slot = default;
+            unitGlobalId = 0;
+            if (!UnitAccess.TryGetById(unitId, out GameUnit* unit, out _) ||
+                unit->r_ControllableForPlayerId != playerId)
             {
                 return false;
             }
 
-            if (!APIShared.UnitAccess.TryGetById(unitId, out GameUnit* unit, out _) ||
-                (APIShared.UnitAccess.TryGetById(unitId, out _, out _) ? GameUnitManagerAPI.Instance.GetOwner(unitId) : -1) != playerId ||
-                unit->r_GlobalId == 0 ||
-                unit->r_LinkedStableBuildingId != 0 ||
-                unit->r_LinkedStableGlobalId != 0)
-            {
+            var horses = StableHorseAccess.Current;
+            var candidates = horses.FindAvailable(playerId, 1);
+            if (candidates.Count == 0)
                 return false;
-            }
 
-            if (!global::APIShared.BuildingAccess.TryGetById(allocation.StableId, out GameBuilding* stable, out _) ||
-                !IsUsableStable(stable, playerId) ||
-                (int)stable->r_GlobalId != allocation.StableGlobalId ||
-                GetAvailableStableHorseCount(stable) <= 0 ||
-                !IsStableHorseSlotFree(stable, allocation.Slot))
-            {
-                return false;
-            }
-
-            int unitGlobalId = (int)unit->r_GlobalId;
-            GameBuildingManagerAPI.Instance.SetStablesUnitIdLink(
-                allocation.StableId,
-                allocation.Slot,
-                unitId,
-                unitGlobalId,
-                bidirectional: true);
-
-            bool slotMatches = GetStableHorseSlotUnitId(stable, allocation.Slot) == unitId &&
-                GetStableHorseSlotGlobalId(stable, allocation.Slot) == unitGlobalId;
-            bool backlinkMatches = unit->r_LinkedStableBuildingId == allocation.StableId &&
-                unit->r_LinkedStableGlobalId == (uint)allocation.StableGlobalId;
-            if (slotMatches && backlinkMatches)
-                return true;
-
-            if (slotMatches)
-            {
-                GameBuildingManagerAPI.Instance.UnlinkStablesUnitIdLink(
-                    allocation.StableId,
-                    allocation.Slot,
-                    bidirectional: true);
-            }
-            if (unit->r_LinkedStableBuildingId == allocation.StableId &&
-                unit->r_LinkedStableGlobalId == (uint)allocation.StableGlobalId)
-            {
-                unit->r_LinkedStableBuildingId = 0;
-                unit->r_LinkedStableGlobalId = 0;
-            }
-
-            {
-                if (Shared.DebugLogHelper.DiagnosticsEnabled)
-                    LogDebug("UnitCosts/UnitCostsRuntime/TryLinkStableHorse",
-                "UnitCosts rolled back incomplete stable horse link:",
-                "stableId", allocation.StableId,
-                "slot", allocation.Slot,
-                "unitId", unitId,
-                "slotMatches", slotMatches,
-                "backlinkMatches", backlinkMatches);
-            }
-            return false;
-        }
-
-        private unsafe void RollbackStableHorseLink(HorseAllocation allocation, int unitId)
-        {
-            if (allocation.Slot < 0 || allocation.Slot >= StableHorseSlotCount ||
-                !global::APIShared.BuildingAccess.TryGetById(allocation.StableId, out GameBuilding* stable, out _) ||
-                (int)stable->r_GlobalId != allocation.StableGlobalId ||
-                GetStableHorseSlotUnitId(stable, allocation.Slot) != unitId)
-            {
-                return;
-            }
-
-            GameBuildingManagerAPI.Instance.UnlinkStablesUnitIdLink(
-                allocation.StableId,
-                allocation.Slot,
-                bidirectional: true);
+            slot = candidates[0];
+            unitGlobalId = unit->r_GlobalId;
+            return horses.TryReserve(slot, unitId, unitGlobalId);
         }
 
         private unsafe void TryConsumeStableHorseForDisband(int unitId, int playerId)
         {
-            if (unitId <= 0 || unitId > ushort.MaxValue ||
-                !APIShared.UnitAccess.TryGetById(unitId, out GameUnit* unit, out _) ||
-                (APIShared.UnitAccess.TryGetById(unitId, out _, out _) ? GameUnitManagerAPI.Instance.GetOwner(unitId) : -1) != playerId ||
-                unit->r_GlobalId == 0)
+            if (playerId <= 0 || !UnitAccess.TryGetById(unitId, out GameUnit* unit, out _) ||
+                unit->r_ControllableForPlayerId != playerId)
             {
-                {
-                    if (Shared.DebugLogHelper.DiagnosticsEnabled)
-                        LogDebug("UnitCosts/UnitCostsRuntime/TryConsumeStableHorseForDisband.ignored-invalid-disband-horse",
-                    "UnitCosts ignored invalid disband horse-link source:",
-                    "unitId", unitId,
-                    "player", playerId);
-                }
                 return;
             }
 
-            int stableId = unit->r_LinkedStableBuildingId;
-            uint stableGlobalId = unit->r_LinkedStableGlobalId;
-            uint unitGlobalId = unit->r_GlobalId;
-            if (stableId <= 0 || stableId > ushort.MaxValue || stableGlobalId == 0)
+            var horses = StableHorseAccess.Current;
+            uint globalId = unit->r_GlobalId;
+            StableHorseLinkStatus status = horses.FindLink(unitId, globalId, playerId, out StableHorseSlot slot);
+            if (status == StableHorseLinkStatus.NoLink)
                 return;
 
-            if (!global::APIShared.BuildingAccess.TryGetById(stableId, out GameBuilding* stable, out _) ||
-                !IsUsableStable(stable, playerId) ||
-                stable->r_GlobalId != stableGlobalId)
+            if (status != StableHorseLinkStatus.Linked ||
+                !horses.TryConsume(slot, unitId, globalId, reduceStock: true, validateAllLinks: false, out _))
             {
-                {
-                    if (Shared.DebugLogHelper.DiagnosticsEnabled)
-                        LogDebug("UnitCosts/UnitCostsRuntime/TryConsumeStableHorseForDisband.kept-inconsistent-disband-horse",
-                    "UnitCosts kept inconsistent disband horse link:",
-                    "unitId", unitId,
-                    "unitGlobalId", unitGlobalId,
-                    "stableId", stableId,
-                    "stableGlobalId", stableGlobalId,
-                    "reason", "stable validation failed");
-                }
-                return;
+                Shared.DebugLogHelper.LogDebugLimited(log, "UnitCosts/disband-horse", "UnitCosts could not consume the disbanded unit's horse:",
+                    "unitId", unitId, "unitGlobalId", globalId, "status", status);
             }
-
-            int matchingSlot = -1;
-            for (int slot = 0; slot < StableHorseSlotCount; slot++)
-            {
-                if (GetStableHorseSlotUnitId(stable, slot) != unitId ||
-                    unchecked((uint)GetStableHorseSlotGlobalId(stable, slot)) != unitGlobalId)
-                {
-                    continue;
-                }
-
-                if (matchingSlot >= 0)
-                {
-                    {
-                        if (Shared.DebugLogHelper.DiagnosticsEnabled)
-                            LogDebug("UnitCosts/UnitCostsRuntime/TryConsumeStableHorseForDisband.kept-ambiguous-disband-horse",
-                        "UnitCosts kept ambiguous disband horse link:",
-                        "unitId", unitId,
-                        "unitGlobalId", unitGlobalId,
-                        "stableId", stableId,
-                        "firstSlot", matchingSlot,
-                        "secondSlot", slot);
-                    }
-                    return;
-                }
-
-                matchingSlot = slot;
-            }
-
-            if (matchingSlot < 0)
-            {
-                {
-                    if (Shared.DebugLogHelper.DiagnosticsEnabled)
-                        LogDebug("UnitCosts/UnitCostsRuntime/TryConsumeStableHorseForDisband.kept-unmatched-disband-horse",
-                    "UnitCosts kept unmatched disband horse backlink:",
-                    "unitId", unitId,
-                    "unitGlobalId", unitGlobalId,
-                    "stableId", stableId);
-                }
-                return;
-            }
-
-            int totalBefore = stable->r_TotalHorses;
-            int usedBefore = stable->r_UsedHorses;
-            int rechargeBefore = stable->r_HorseRechargeTimer;
-            if (!TryCountOccupiedStableHorseSlots(stable, out int occupiedSlotsBefore) ||
-                !UnitExtraHorseCostPolicy.IsOccupiedStableHorseSlotCountValid(
-                    totalBefore,
-                    occupiedSlotsBefore) ||
-                !UnitExtraHorseCostPolicy.TryCalculateConsumedHorseTotal(
-                    totalBefore,
-                    usedBefore,
-                    out int totalAfter))
-            {
-                {
-                    if (Shared.DebugLogHelper.DiagnosticsEnabled)
-                        LogDebug("UnitCosts/UnitCostsRuntime/TryConsumeStableHorseForDisband.kept-invalid-disband-horse",
-                    "UnitCosts kept invalid disband horse accounting:",
-                    "unitId", unitId,
-                    "stableId", stableId,
-                    "total", totalBefore,
-                    "used", usedBefore,
-                    "occupiedSlots", occupiedSlotsBefore,
-                    "recharge", rechargeBefore);
-                }
-                return;
-            }
-
-            stable->r_TotalHorses = (byte)totalAfter;
-            try
-            {
-                GameBuildingManagerAPI.Instance.UnlinkStablesUnitIdLink(
-                    stableId,
-                    matchingSlot,
-                    bidirectional: true);
-            }
-            catch
-            {
-                RollbackDisbandHorseConsumption(
-                    stableId,
-                    stableGlobalId,
-                    playerId,
-                    matchingSlot,
-                    unitId,
-                    unitGlobalId,
-                    totalBefore,
-                    totalAfter,
-                    usedBefore,
-                    rechargeBefore,
-                    occupiedSlotsBefore);
-                throw;
-            }
-
-            bool slotCleared = GetStableHorseSlotUnitId(stable, matchingSlot) == 0 &&
-                GetStableHorseSlotGlobalId(stable, matchingSlot) == 0;
-            bool backlinkCleared = unit->r_LinkedStableBuildingId == 0 &&
-                unit->r_LinkedStableGlobalId == 0;
-            bool slotTopologyMatches = TryCountOccupiedStableHorseSlots(stable, out int occupiedSlotsAfter) &&
-                occupiedSlotsAfter == occupiedSlotsBefore - 1 &&
-                UnitExtraHorseCostPolicy.IsOccupiedStableHorseSlotCountValid(
-                    totalAfter,
-                    occupiedSlotsAfter);
-            bool accountingMatches = stable->r_TotalHorses == totalAfter &&
-                stable->r_UsedHorses == usedBefore &&
-                stable->r_HorseRechargeTimer == rechargeBefore;
-            if (!slotCleared || !backlinkCleared || !slotTopologyMatches || !accountingMatches)
-            {
-                {
-                    if (Shared.DebugLogHelper.DiagnosticsEnabled)
-                        LogDebug("UnitCosts/UnitCostsRuntime/TryConsumeStableHorseForDisband.disband-horse-consumption-verification",
-                    "UnitCosts disband horse consumption verification failed:",
-                    "unitId", unitId,
-                    "stableId", stableId,
-                    "slot", matchingSlot,
-                    "slotCleared", slotCleared,
-                    "backlinkCleared", backlinkCleared,
-                    "slotTopologyMatches", slotTopologyMatches,
-                    "occupiedSlotsBefore", occupiedSlotsBefore,
-                    "occupiedSlotsAfter", occupiedSlotsAfter,
-                    "accountingMatches", accountingMatches);
-                }
-                RollbackDisbandHorseConsumption(
-                    stableId,
-                    stableGlobalId,
-                    playerId,
-                    matchingSlot,
-                    unitId,
-                    unitGlobalId,
-                    totalBefore,
-                    totalAfter,
-                    usedBefore,
-                    rechargeBefore,
-                    occupiedSlotsBefore);
-                return;
-            }
-
-            Shared.DebugLogHelper.LogDebugLimited(log, "UnitCosts/UnitCostsRuntime/TryConsumeStableHorseForDisband.consumed-stable-horse-disband", "UnitCosts consumed stable horse on disband:",
-                "unitId", unitId,
-                "stableId", stableId,
-                "slot", matchingSlot,
-                "totalBefore", totalBefore,
-                "totalAfter", totalAfter);
-        }
-
-        private unsafe void RollbackDisbandHorseConsumption(
-            int stableId,
-            uint stableGlobalId,
-            int playerId,
-            int slot,
-            int unitId,
-            uint unitGlobalId,
-            int totalBefore,
-            int totalAfter,
-            int usedBefore,
-            int rechargeBefore,
-            int occupiedSlotsBefore)
-        {
-            if (slot < 0 || slot >= StableHorseSlotCount ||
-                !global::APIShared.BuildingAccess.TryGetById(stableId, out GameBuilding* stable, out _) ||
-                !IsUsableStable(stable, playerId) ||
-                stable->r_GlobalId != stableGlobalId ||
-                !APIShared.UnitAccess.TryGetById(unitId, out GameUnit* unit, out _) ||
-                unit->r_GlobalId != unitGlobalId)
-            {
-                {
-                    if (Shared.DebugLogHelper.DiagnosticsEnabled)
-                        LogDebug("UnitCosts/UnitCostsRuntime/RollbackDisbandHorseConsumption.could-not-reacquire-disband",
-                    "UnitCosts could not reacquire disband horse rollback objects:",
-                    "unitId", unitId,
-                    "stableId", stableId,
-                    "slot", slot);
-                }
-                return;
-            }
-
-            bool slotIsFree = IsStableHorseSlotFree(stable, slot);
-            bool slotAlreadyRestored = GetStableHorseSlotUnitId(stable, slot) == unitId &&
-                unchecked((uint)GetStableHorseSlotGlobalId(stable, slot)) == unitGlobalId;
-            bool backlinkIsFree = unit->r_LinkedStableBuildingId == 0 &&
-                unit->r_LinkedStableGlobalId == 0;
-            bool backlinkAlreadyRestored = unit->r_LinkedStableBuildingId == stableId &&
-                unit->r_LinkedStableGlobalId == stableGlobalId;
-            bool backlinkCanRestore = backlinkIsFree || backlinkAlreadyRestored;
-            bool totalCanRestore = stable->r_TotalHorses == totalAfter ||
-                stable->r_TotalHorses == totalBefore;
-            bool vanillaAccountingUnchanged = stable->r_UsedHorses == usedBefore &&
-                stable->r_HorseRechargeTimer == rechargeBefore;
-            bool slotTopologyCanRestore = TryCountOccupiedStableHorseSlots(stable, out int occupiedSlotsCurrent) &&
-                ((slotIsFree && occupiedSlotsCurrent == occupiedSlotsBefore - 1) ||
-                 (slotAlreadyRestored && occupiedSlotsCurrent == occupiedSlotsBefore));
-            if ((!slotIsFree && !slotAlreadyRestored) ||
-                !backlinkCanRestore || !totalCanRestore || !vanillaAccountingUnchanged ||
-                !slotTopologyCanRestore)
-            {
-                {
-                    if (Shared.DebugLogHelper.DiagnosticsEnabled)
-                        LogDebug("UnitCosts/UnitCostsRuntime/RollbackDisbandHorseConsumption.skipped-unsafe-disband-horse",
-                    "UnitCosts skipped unsafe disband horse rollback:",
-                    "unitId", unitId,
-                    "stableId", stableId,
-                    "slot", slot,
-                    "slotIsFree", slotIsFree,
-                    "slotAlreadyRestored", slotAlreadyRestored,
-                    "backlinkCanRestore", backlinkCanRestore,
-                    "totalCanRestore", totalCanRestore,
-                    "vanillaAccountingUnchanged", vanillaAccountingUnchanged,
-                    "slotTopologyCanRestore", slotTopologyCanRestore,
-                    "occupiedSlotsCurrent", occupiedSlotsCurrent);
-                }
-                return;
-            }
-
-            stable->r_TotalHorses = (byte)totalBefore;
-            if (slotIsFree || !backlinkAlreadyRestored)
-            {
-                GameBuildingManagerAPI.Instance.SetStablesUnitIdLink(
-                    stableId,
-                    slot,
-                    unitId,
-                    unchecked((int)unitGlobalId),
-                    bidirectional: true);
-            }
-
-            bool rollbackMatches = GetStableHorseSlotUnitId(stable, slot) == unitId &&
-                unchecked((uint)GetStableHorseSlotGlobalId(stable, slot)) == unitGlobalId &&
-                unit->r_LinkedStableBuildingId == stableId &&
-                unit->r_LinkedStableGlobalId == stableGlobalId &&
-                stable->r_TotalHorses == totalBefore &&
-                stable->r_UsedHorses == usedBefore &&
-                stable->r_HorseRechargeTimer == rechargeBefore &&
-                TryCountOccupiedStableHorseSlots(stable, out int occupiedSlotsRestored) &&
-                occupiedSlotsRestored == occupiedSlotsBefore;
-            {
-                if (Shared.DebugLogHelper.DiagnosticsEnabled)
-                    LogDebug("UnitCosts/UnitCostsRuntime/RollbackDisbandHorseConsumption.rolled-back-disband-horse",
-                rollbackMatches
-                    ? "UnitCosts rolled back disband horse consumption:"
-                    : "UnitCosts disband horse rollback verification failed:",
-                "unitId", unitId,
-                "stableId", stableId,
-                "slot", slot);
-            }
-        }
-
-        private static unsafe bool TryCountOccupiedStableHorseSlots(
-            GameBuilding* stable,
-            out int occupiedSlots)
-        {
-            occupiedSlots = 0;
-            for (int slot = 0; slot < StableHorseSlotCount; slot++)
-            {
-                int linkedUnitId = GetStableHorseSlotUnitId(stable, slot);
-                long linkedUnitGlobalId = GetStableHorseSlotGlobalId(stable, slot);
-                if (!UnitExtraHorseCostPolicy.IsStableHorseSlotPairComplete(
-                        linkedUnitId,
-                        linkedUnitGlobalId))
-                {
-                    return false;
-                }
-
-                if (linkedUnitId != 0)
-                    occupiedSlots++;
-            }
-
-            return true;
-        }
-
-        private const int StableHorseSlotCount = 4;
-
-        private static unsafe bool IsUsableStable(GameBuilding* stable, int playerId)
-        {
-            return stable != null &&
-                stable->r_AliveState == AliveState.IsAlive &&
-                stable->r_BuildingType == eStructs.STRUCT_STABLES &&
-                stable->r_PlayerIdOwner == playerId;
-        }
-
-        private static unsafe int GetAvailableStableHorseCount(GameBuilding* stable)
-        {
-            // Vanilla owns both counters. Free link pairs additionally cap availability while
-            // r_UsedHorses is waiting for the regular stable update to recount them.
-            return UnitExtraHorseCostPolicy.CalculateAvailableHorseSlots(
-                stable->r_TotalHorses,
-                stable->r_UsedHorses,
-                CountFreeStableHorseSlots(stable));
-        }
-
-        private static unsafe int CountFreeStableHorseSlots(GameBuilding* stable)
-        {
-            int count = 0;
-            for (int slot = 0; slot < StableHorseSlotCount; slot++)
-            {
-                if (IsStableHorseSlotFree(stable, slot))
-                    count++;
-            }
-
-            return count;
-        }
-
-        private static unsafe bool IsStableHorseSlotFree(GameBuilding* stable, int slot) =>
-            GetStableHorseSlotUnitId(stable, slot) == 0 &&
-            GetStableHorseSlotGlobalId(stable, slot) == 0;
-
-        private static unsafe int GetStableHorseSlotUnitId(GameBuilding* stable, int slot)
-        {
-            // The Script Extender getter reads these ushort fields through int*, so use
-            // explicit, range-checked field access until that API is corrected upstream.
-            switch (slot)
-            {
-                case 0: return stable->r_UsedHorse1UnitId;
-                case 1: return stable->r_UsedHorse2UnitId;
-                case 2: return stable->r_UsedHorse3UnitId;
-                case 3: return stable->r_UsedHorse4UnitId;
-                default: return -1;
-            }
-        }
-
-        private static unsafe int GetStableHorseSlotGlobalId(GameBuilding* stable, int slot)
-        {
-            switch (slot)
-            {
-                case 0: return (int)stable->r_UsedHorse1GlobalId;
-                case 1: return (int)stable->r_UsedHorse2GlobalId;
-                case 2: return (int)stable->r_UsedHorse3GlobalId;
-                case 3: return (int)stable->r_UsedHorse4GlobalId;
-                default: return -1;
-            }
-        }
-
-        private readonly struct HorseAllocation
-        {
-            public HorseAllocation(int stableId, int stableGlobalId, int ownerPlayerId, int slot)
-            {
-                StableId = stableId;
-                StableGlobalId = stableGlobalId;
-                OwnerPlayerId = ownerPlayerId;
-                Slot = slot;
-            }
-
-            public int StableId { get; }
-            public int StableGlobalId { get; }
-            public int OwnerPlayerId { get; }
-            public int Slot { get; }
         }
 
         private static int GetLocalHumanPlayerId()

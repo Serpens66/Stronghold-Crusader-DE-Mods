@@ -1,0 +1,32 @@
+{
+  "enabled": true,
+  "series": "SP-horse-link-round-trip",
+  "role": "sp",
+  "quitWhenDone": true,
+  "steps": [
+    {"id":"menu","do":"WaitMainMenu","timeoutMs":180000,"stopOnFail":true},
+    {"id":"defaults","do":"ModSettingsDefaults","args":["000shcdese","APIShared_Serp","UiAcceptance_Serp"],"timeoutMs":90000,"stopOnFail":true},
+    {"id":"options","do":"HorseLink.Settings","timeoutMs":90000,"stopOnFail":true},
+    {"id":"skirmish","do":"Skirmish.Open","timeoutMs":30000,"stopOnFail":true},
+    {"id":"map","do":"Lobby.SelectMap","args":["4spielerkarte.map"],"timeoutMs":30000,"stopOnFail":true},
+    {"id":"ai","do":"Lobby.AddCustomAi","args":["DoNothing"],"timeoutMs":30000,"stopOnFail":true},
+    {"id":"positions","do":"Lobby.StartPositions","args":["0","1"],"timeoutMs":15000,"stopOnFail":true},
+    {"id":"play","do":"Lobby.Play","timeoutMs":90000,"stopOnFail":true},
+    {"id":"briefing","do":"AiMilitary.ResumeBriefing","timeoutMs":15000,"stopOnFail":true},
+    {"id":"unpause","do":"Pause","args":["off"],"timeoutMs":15000,"stopOnFail":true},
+    {"id":"arm","do":"HorseLink.Arm","args":["900"],"timeoutMs":20000,"stopOnFail":true},
+    {"id":"fixture","do":"HorseLink.Fixture","timeoutMs":90000,"stopOnFail":true},
+    {"id":"before","do":"HorseLink.Before","timeoutMs":25000,"stopOnFail":true},
+    {"id":"attempt","do":"HorseLink.Mount","args":["linked"],"timeoutMs":35000,"stopOnFail":true},
+    {"id":"blocked","do":"HorseLink.Expect","args":["blocked"],"timeoutMs":20000,"stopOnFail":true},
+    {"id":"save","do":"HorseLink.SaveSingle","timeoutMs":45000,"stopOnFail":true},
+    {"id":"leave","do":"QuitToMenu","timeoutMs":50000,"stopOnFail":true},
+    {"id":"load","do":"HorseLink.LoadSingle","timeoutMs":90000,"stopOnFail":true},
+    {"id":"loaded","do":"HorseLink.Expect","args":["loaded"],"timeoutMs":20000,"stopOnFail":true},
+    {"id":"mount-control","do":"HorseLink.Mount","args":["control"],"timeoutMs":35000,"stopOnFail":true},
+    {"id":"control","do":"HorseLink.Control","timeoutMs":45000,"stopOnFail":true},
+    {"id":"disband","do":"HorseLink.Disband","timeoutMs":15000,"stopOnFail":true},
+    {"id":"discharged","do":"HorseLink.Discharged","timeoutMs":90000,"stopOnFail":true},
+    {"id":"leave-final","do":"QuitToMenu","timeoutMs":50000,"stopOnFail":true}
+  ]
+}

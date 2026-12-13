@@ -2,29 +2,18 @@
 
 ## Referenzstand
 
-Diese Notiz beschreibt den untersuchten Vertrag für folgende Versionen:
+Der ursprüngliche native Audit bezog sich auf folgende Versionen:
 
 - `CrusaderDE.dll` SHA-256: `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`
 - Script Extender: `2.6.0`, Commit `2cee24e33b5a5d81d1c275efabc714ac59917b7b`
 
-Native RVAs und Verhaltensaussagen müssen nach einem Spiel- oder Script-Extender-Update erneut gegen die kanonische installierte DLL und die aktuelle Native-Baseline geprüft werden.
+Der modseitige Ablauf unten beschreibt die Umstellung auf APIShared 0.88.0. Native RVAs und Verhaltensaussagen müssen nach einem Spiel- oder Script-Extender-Update erneut gegen die kanonische installierte DLL und die aktuelle Native-Baseline geprüft werden.
 
 ## Von UnitCosts angelegter Horse-Link
 
 Wenn eine menschliche Einheit ein Pferd als Zusatzkosten benötigt, sucht UnitCosts beim erfolgreichen Rekrutierungsübergang einen verwendbaren Stall. Die Ställe werden nach ihrer 1-basierten Building-Game-ID sortiert; innerhalb eines Stalls wird der erste freie Slot in der Reihenfolge `0..3` gewählt. Die verfügbare Menge ist auf das Minimum aus `r_TotalHorses - r_UsedHorses` und der Zahl vollständig freier Slotpaare begrenzt.
 
-UnitCosts ruft anschließend
-
-```csharp
-GameBuildingManagerAPI.Instance.SetStablesUnitIdLink(
-    stableId,
-    slot,
-    unitId,
-    unitGlobalId,
-    bidirectional: true);
-```
-
-auf. Dadurch werden im Stall die Unit-ID und Unit-Global-ID des Slots sowie in der Einheit `r_LinkedStableBuildingId` und `r_LinkedStableGlobalId` gesetzt. Der Script Extender verändert dabei weder `r_TotalHorses` noch `r_UsedHorses`. Vanillas regelmäßiges Stall-Update zählt die gültigen Slotpaare anschließend neu.
+UnitCosts reserviert den Platz über `APIShared.StableHorseAccess.TryReserve`. APIShared prüft Stall und Einheit anhand ihrer IDs, verlangt einen freien Slot und einen leeren Rückverweis und verifiziert beide Seiten nach dem Extender-Aufruf. Im Stall werden Unit-ID und Unit-Global-ID gesetzt, in der Einheit `r_LinkedStableBuildingId` und `r_LinkedStableGlobalId`. Vanillas regelmäßiges Stall-Update zählt die gültigen Slotpaare anschließend neu. Die Reservierung ändert die Pferdezähler nicht.
 
 Für alle beteiligten IDs gilt:
 
@@ -59,7 +48,7 @@ Der Disband-/Entfernungsweg bei RVA `0x186D10` ruft die direkte Vanilla-Stallfre
 
 Der Script Extender löst sein `UnitTransitionSource.Disband`-Ereignis bei RVA `0x186E7A` aus: nach Vanillas ritterbeschränkter Freigabe, aber bevor die weitere Transformation die benötigten Unit-Felder verändert. UnitCosts hält diese Ereignisregistrierung unabhängig vom aktuellen Aktivierungszustand der Kostenfunktion am Leben. Dadurch können auch Links aus einer laufenden Partie oder einem geladenen Savegame bereinigt werden, nachdem der Mod deaktiviert wurde.
 
-Beim `Pre`-Ereignis validiert UnitCosts die 1-basierte Unit-ID, Unit-Global-ID, Owner-ID, Stall-ID, Stall-Global-ID und alle vier 0-basierten Slots. Nur wenn genau ein Slot vollständig zur Einheit und ihrem Backlink passt, wird das verknüpfte Pferd verbraucht: UnitCosts reduziert `r_TotalHorses` genau einmal und löst danach den Slot über `UnlinkStablesUnitIdLink(..., bidirectional: true)`.
+Beim `Pre`-Ereignis validiert UnitCosts die 1-basierte Unit-ID, Unit-Global-ID, Owner-ID, Stall-ID, Stall-Global-ID und alle vier 0-basierten Slots. Nur wenn genau ein Slot vollständig zur Einheit und ihrem Backlink passt, wird das verknüpfte Pferd verbraucht: UnitCosts ruft `StableHorseAccess.TryConsume` mit Bestandsabzug auf. APIShared reduziert `r_TotalHorses` genau einmal und löst beide Seiten der Verknüpfung.
 
 Bei einem Gruppen-Disband werden die Übergänge synchron nacheinander verarbeitet, ohne dass Vanilla dazwischen zwingend einen Stall-Recount ausführt. `r_UsedHorses` darf deshalb vorübergehend größer als `r_TotalHorses` sein, beispielsweise `Total=3`, `Used=4` und drei vollständig belegte Slots nach dem ersten Disband aus einem vollen Stall. Maßgeblich ist in diesem Zeitraum die tatsächliche Slotstruktur. Jeder der vier Slots muss entweder vollständig frei oder mit Unit-ID und Unit-Global-ID vollständig belegt sein; halb belegte Slots werden abgelehnt. Außerdem darf die Zahl vollständig belegter Slots `r_TotalHorses` nicht überschreiten. Da ein erfolgreicher Disband sowohl den Gesamtbestand als auch die Zahl belegter Slots genau um eins reduziert, bleibt diese Invariante über die gesamte Disband-Serie erhalten.
 

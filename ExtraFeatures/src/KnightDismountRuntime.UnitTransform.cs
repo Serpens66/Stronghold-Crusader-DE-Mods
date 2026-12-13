@@ -1,3 +1,4 @@
+using APIShared;
 // Feature: Snapshots of selected units and their replacement by the transformed unit type.
 using SHCDESE.API;
 using SHCDESE.Interop;
@@ -100,16 +101,17 @@ namespace ExtraFeatures
                 return false;
             }
 
-            if (!TryConsumeLinkedStableHorse(currentKnightId, currentKnight, reason, out ConsumedStableHorse consumedHorse))
+            bool transferSelection = ShouldTransferSelection(currentSnapshot, currentKnight);
+            if (!TryConsumeLinkedStableHorse(currentKnightId, currentKnight, reason, out StableHorseConsumption consumedHorse))
             {
                 if (APIShared.UnitAccess.TryGetById(swordsmanUnitId, out _, out _)) GameUnitManagerAPI.Instance.DeleteUnit(swordsmanUnitId);
                 return false;
             }
 
-            bool transferSelection = ShouldTransferSelection(currentSnapshot, currentKnight);
             if (!(APIShared.UnitAccess.TryGetById(currentKnightId, out _, out _) && GameUnitManagerAPI.Instance.DeleteUnitSafe(currentKnightId)))
             {
-                RollbackConsumedStableHorse(consumedHorse, reason);
+                if (consumedHorse.IsValid && !StableHorseAccess.Current.TryRollback(consumedHorse))
+                    LogError($"Knight dismount could not restore the linked horse: reason={reason}, unitId={currentKnightId}.");
                 LogError($"Knight dismount could not mark the original knight for Vanilla deletion: reason={reason}, unitId={currentKnightId}, globalId={currentSnapshot.GlobalId}.");
                 if (APIShared.UnitAccess.TryGetById(swordsmanUnitId, out _, out _)) GameUnitManagerAPI.Instance.DeleteUnit(swordsmanUnitId);
                 return false;
@@ -121,7 +123,7 @@ namespace ExtraFeatures
             if (Shared.DebugLogHelper.DiagnosticsEnabled)
                 LogDebug(
                     $"Knight dismount completed: reason={reason}, sourceGlobalId={currentSnapshot.GlobalId}, " +
-                    $"swordsmanUnitId={swordsmanUnitId}, linkedHorseConsumed={consumedHorse.IsActive}.");
+                    $"swordsmanUnitId={swordsmanUnitId}, linkedHorseConsumed={consumedHorse.IsValid}.");
             return true;
         }
 

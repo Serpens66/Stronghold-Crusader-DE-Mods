@@ -1,3 +1,4 @@
+using APIShared;
 using APIShared.Commands;
 using CrusaderDE;
 using MonoMod.RuntimeDetour;
@@ -305,8 +306,8 @@ namespace ExtraFeatures
             int affordableCount = goldCost == 0
                 ? ordered.Count
                 : Math.Min(ordered.Count, Math.Max(0, GamePlayerManagerAPI.Instance.GetPlayerGold(playerId) / goldCost));
-            List<HorseAllocation> allocations = action == MountAction
-                ? FindHorseAllocations(playerId, affordableCount)
+            IReadOnlyList<StableHorseSlot> allocations = action == MountAction
+                ? StableHorseAccess.Current.FindAvailable(playerId, affordableCount)
                 : null;
             int startLimit = action == MountAction ? Math.Min(affordableCount, allocations.Count) : affordableCount;
             int started = 0;
@@ -339,7 +340,7 @@ namespace ExtraFeatures
                     break;
                 }
 
-                HorseAllocation allocation = default;
+                StableHorseSlot allocation = default;
                 bool horseReserved = false;
                 bool pendingAdded = false;
                 bool goldRemoved = false;
@@ -352,19 +353,19 @@ namespace ExtraFeatures
                         break;
                     }
 
+                    if (action == MountAction)
+                    {
+                        allocation = allocations[started];
+                        if (!StableHorseAccess.Current.TryReserve(allocation, currentUnitId, (uint)snapshot.GlobalId))
+                            continue;
+
+                        horseReserved = true;
+                    }
+
                     if (goldCost > 0)
                     {
                         GamePlayerManagerAPI.Instance.RemoveGood(playerId, eGoods.STORED_GOLD, goldCost);
                         goldRemoved = true;
-                    }
-
-                    if (action == MountAction)
-                    {
-                        allocation = allocations[started];
-                        if (!TryConsumeStableHorse(allocation, currentUnitId, snapshot.GlobalId, reason + "-reserve"))
-                            continue;
-
-                        horseReserved = true;
                     }
 
                     snapshot = CreateSnapshotFromUnit(currentUnitId, currentUnit);
@@ -464,7 +465,7 @@ namespace ExtraFeatures
                 }
 
                 pending.Snapshot = CreateSnapshotFromUnit(currentUnitId, unit);
-                if (pending.HasHorseAllocation && !ReservationMatches(pending, currentUnitId, unit))
+                if (pending.HasHorseAllocation && !ReservationMatches(pending, currentUnitId))
                 {
                     CancelPending(pending, "horse-reservation-invalid", refundGold: true, releaseReservedHorse: true);
                     cancelledCount++;
@@ -509,7 +510,7 @@ namespace ExtraFeatures
             selectedReplacementUnitId = 0;
             if (!TryResolveAliveUnitByGlobalId(pending.Snapshot, eChimps.CHIMP_TYPE_SWORDSMAN, out int swordsmanUnitId) ||
                 !APIShared.UnitAccess.TryGetById(swordsmanUnitId, out GameUnit* swordsman, out _) ||
-                !ReservationMatches(pending, swordsmanUnitId, swordsman))
+                !ReservationMatches(pending, swordsmanUnitId))
             {
                 return false;
             }
@@ -528,19 +529,21 @@ namespace ExtraFeatures
                 return false;
             }
 
-            HorseAllocation allocation = pending.Allocation;
-            if (!TryTransferReservationToKnight(
-                    pending, swordsmanUnitId, swordsman, knightUnitId, knight, reason + "-transfer"))
+            bool transferSelection = ShouldTransferSelection(currentSnapshot, swordsman);
+            StableHorseSlot allocation = pending.Allocation;
+            uint knightGlobalId = knight->r_GlobalId;
+            uint swordsmanGlobalId = (uint)pending.Snapshot.GlobalId;
+            if (!TryTransferHorse(allocation, swordsmanUnitId, swordsmanGlobalId, knightUnitId, knightGlobalId, reason))
             {
+                LogError($"Knight mount could not transfer its horse: reason={reason}, stableId={allocation.StableId}, slot={allocation.Slot}, sourceUnitId={swordsmanUnitId}.");
                 if (APIShared.UnitAccess.TryGetById(knightUnitId, out _, out _)) GameUnitManagerAPI.Instance.DeleteUnit(knightUnitId);
                 return false;
             }
 
-            bool transferSelection = ShouldTransferSelection(currentSnapshot, swordsman);
             if (!(APIShared.UnitAccess.TryGetById(swordsmanUnitId, out _, out _) && GameUnitManagerAPI.Instance.DeleteUnitSafe(swordsmanUnitId)))
             {
-                ReleaseExactHorseLink(allocation, knightUnitId, (int)knight->r_GlobalId, reason + "-delete-rollback");
-                RestoreReservationToSwordsman(pending, swordsmanUnitId, reason + "-delete-rollback");
+                if (!TryTransferHorse(allocation, knightUnitId, knightGlobalId, swordsmanUnitId, swordsmanGlobalId, reason))
+                    LogError($"Knight mount could not restore its reservation: reason={reason}, stableId={allocation.StableId}, sourceUnitId={swordsmanUnitId}.");
                 if (APIShared.UnitAccess.TryGetById(knightUnitId, out _, out _)) GameUnitManagerAPI.Instance.DeleteUnit(knightUnitId);
                 return false;
             }
@@ -571,176 +574,33 @@ namespace ExtraFeatures
                     snapshot.GlobalId, (int)source->r_UnitChimp), IsSelected(source));
         }
 
-        private bool TryTransferReservationToKnight(
-            PendingKnightTransformation pending,
-            int swordsmanUnitId,
-            GameUnit* swordsman,
-            int knightUnitId,
-            GameUnit* knight,
-            string reason)
+        private static bool ReservationMatches(PendingKnightTransformation pending, int unitId) =>
+            StableHorseAccess.Current.Matches(pending.Allocation, unitId, (uint)pending.Snapshot.GlobalId);
+
+        private bool TryTransferHorse(StableHorseSlot allocation, int sourceId, uint sourceGlobalId,
+            int targetId, uint targetGlobalId, string reason)
         {
-            HorseAllocation allocation = pending.Allocation;
-            int knightGlobalId = knight == null ? 0 : (int)knight->r_GlobalId;
-            if (knightGlobalId <= 0 || knightUnitId <= 0 ||
-                knight->r_LinkedStableBuildingId != 0 || knight->r_LinkedStableGlobalId != 0 ||
-                !ReservationMatches(pending, swordsmanUnitId, swordsman) ||
-                !global::APIShared.BuildingAccess.TryGetById(allocation.StableId, out GameBuilding* stable, out _) ||
-                !IsUsableStable(stable, allocation.OwnerPlayerId) ||
-                (int)stable->r_GlobalId != allocation.StableGlobalId)
+            try
             {
+                return StableHorseAccess.Current.TryTransfer(allocation, sourceId, sourceGlobalId, targetId, targetGlobalId);
+            }
+            catch (Exception ex)
+            {
+                LogError($"Horse reservation transfer failed: reason={reason}, stableId={allocation.StableId}, error={ex.GetBaseException().Message}.");
                 return false;
             }
-
-            int totalBefore = stable->r_TotalHorses;
-            int usedBefore = stable->r_UsedHorses;
-            int rechargeBefore = stable->r_HorseRechargeTimer;
-            GameBuildingManagerAPI.Instance.UnlinkStablesUnitIdLink(
-                allocation.StableId, allocation.Slot, bidirectional: true);
-
-            if (!IsStableHorseSlotFree(stable, allocation.Slot) ||
-                swordsman->r_LinkedStableBuildingId != 0 || swordsman->r_LinkedStableGlobalId != 0)
-            {
-                RestoreReservationToSwordsman(pending, swordsmanUnitId, reason + "-unlink-rollback");
-                LogError(
-                    $"Knight mount could not cleanly unlink its reservation: reason={reason}, " +
-                    $"stableId={allocation.StableId}, slot={allocation.Slot}, sourceUnitId={swordsmanUnitId}.");
-                return false;
-            }
-
-            GameBuildingManagerAPI.Instance.SetStablesUnitIdLink(
-                allocation.StableId,
-                allocation.Slot,
-                knightUnitId,
-                knightGlobalId,
-                bidirectional: true);
-
-            bool transferMatches =
-                GetStableHorseSlotUnitId(stable, allocation.Slot) == knightUnitId &&
-                GetStableHorseSlotGlobalId(stable, allocation.Slot) == knightGlobalId &&
-                knight->r_LinkedStableBuildingId == allocation.StableId &&
-                knight->r_LinkedStableGlobalId == (uint)allocation.StableGlobalId &&
-                swordsman->r_LinkedStableBuildingId == 0 && swordsman->r_LinkedStableGlobalId == 0 &&
-                stable->r_TotalHorses == totalBefore &&
-                stable->r_UsedHorses == usedBefore &&
-                stable->r_HorseRechargeTimer == rechargeBefore;
-            if (transferMatches)
-                return true;
-
-            if (GetStableHorseSlotUnitId(stable, allocation.Slot) == knightUnitId &&
-                GetStableHorseSlotGlobalId(stable, allocation.Slot) == knightGlobalId &&
-                knight->r_LinkedStableBuildingId == allocation.StableId &&
-                knight->r_LinkedStableGlobalId == (uint)allocation.StableGlobalId)
-            {
-                GameBuildingManagerAPI.Instance.UnlinkStablesUnitIdLink(
-                    allocation.StableId, allocation.Slot, bidirectional: true);
-            }
-
-            bool restored = RestoreReservationToSwordsman(
-                pending, swordsmanUnitId, reason + "-validation-rollback");
-            LogError(
-                $"Knight mount rolled back an invalid direct reservation transfer: reason={reason}, " +
-                $"stableId={allocation.StableId}, slot={allocation.Slot}, sourceUnitId={swordsmanUnitId}, " +
-                $"knightUnitId={knightUnitId}, restored={restored}.");
-            return false;
         }
 
-        private bool ReservationMatches(PendingKnightTransformation pending, int unitId, GameUnit* unit)
+        private void ReleaseExactHorseLink(StableHorseSlot allocation, int unitId, int unitGlobalId, string reason)
         {
-            HorseAllocation allocation = pending.Allocation;
-            if (!global::APIShared.BuildingAccess.TryGetById(allocation.StableId, out GameBuilding* stable, out _) ||
-                !IsUsableStable(stable, allocation.OwnerPlayerId) ||
-                (int)stable->r_GlobalId != allocation.StableGlobalId)
+            try
             {
-                return false;
+                if (!StableHorseAccess.Current.TryRelease(allocation, unitId, (uint)unitGlobalId))
+                    LogError($"Could not release the horse reservation: reason={reason}, stableId={allocation.StableId}, slot={allocation.Slot}, unitId={unitId}, globalId={unitGlobalId}.");
             }
-
-            return GetStableHorseSlotUnitId(stable, allocation.Slot) == unitId &&
-                GetStableHorseSlotGlobalId(stable, allocation.Slot) == pending.Snapshot.GlobalId &&
-                unit->r_LinkedStableBuildingId == allocation.StableId &&
-                unit->r_LinkedStableGlobalId == (uint)allocation.StableGlobalId;
-        }
-
-        private static bool ReservationSlotIsFree(HorseAllocation allocation)
-        {
-            return global::APIShared.BuildingAccess.TryGetById(allocation.StableId, out GameBuilding* stable, out _) &&
-                IsUsableStable(stable, allocation.OwnerPlayerId) &&
-                (int)stable->r_GlobalId == allocation.StableGlobalId &&
-                IsStableHorseSlotFree(stable, allocation.Slot);
-        }
-
-        private bool RestoreReservationToSwordsman(PendingKnightTransformation pending, int unitId, string reason)
-        {
-            HorseAllocation allocation = pending.Allocation;
-            if (!ReservationSlotIsFree(allocation) ||
-                !APIShared.UnitAccess.TryGetById(unitId, out GameUnit* swordsman, out _) ||
-                (int)swordsman->r_GlobalId != pending.Snapshot.GlobalId ||
-                swordsman->r_LinkedStableBuildingId != 0 || swordsman->r_LinkedStableGlobalId != 0)
+            catch (Exception ex)
             {
-                LogError(
-                    $"Knight mount could not restore its swordsman reservation: reason={reason}, " +
-                    $"stableId={allocation.StableId}, slot={allocation.Slot}, unitId={unitId}.");
-                return false;
-            }
-
-            GameBuildingManagerAPI.Instance.SetStablesUnitIdLink(
-                allocation.StableId,
-                allocation.Slot,
-                unitId,
-                pending.Snapshot.GlobalId,
-                bidirectional: true);
-
-            bool restored = ReservationMatches(pending, unitId, swordsman);
-            if (!restored)
-            {
-                LogError(
-                    $"Knight mount restored an incomplete swordsman reservation: reason={reason}, " +
-                    $"stableId={allocation.StableId}, slot={allocation.Slot}, unitId={unitId}.");
-            }
-
-            return restored;
-        }
-
-        private bool ReleaseExactHorseLink(
-            HorseAllocation allocation,
-            int unitId,
-            int unitGlobalId,
-            string reason)
-        {
-            if (!global::APIShared.BuildingAccess.TryGetById(allocation.StableId, out GameBuilding* stable, out _) ||
-                !IsUsableStable(stable, allocation.OwnerPlayerId) ||
-                (int)stable->r_GlobalId != allocation.StableGlobalId)
-            {
-                ClearMatchingUnitBacklink(unitId, unitGlobalId, allocation);
-                return false;
-            }
-
-            if (GetStableHorseSlotUnitId(stable, allocation.Slot) != unitId ||
-                GetStableHorseSlotGlobalId(stable, allocation.Slot) != unitGlobalId ||
-                !APIShared.UnitAccess.TryGetById(unitId, out GameUnit* unit, out _) ||
-                (int)unit->r_GlobalId != unitGlobalId ||
-                unit->r_LinkedStableBuildingId != allocation.StableId ||
-                unit->r_LinkedStableGlobalId != (uint)allocation.StableGlobalId)
-            {
-                LogError($"Skipped unsafe horse unlink: reason={reason}, stableId={allocation.StableId}, slot={allocation.Slot}, unitId={unitId}, globalId={unitGlobalId}.");
-                return false;
-            }
-
-            GameBuildingManagerAPI.Instance.UnlinkStablesUnitIdLink(allocation.StableId, allocation.Slot, bidirectional: true);
-            return true;
-        }
-
-        private static void ClearMatchingUnitBacklink(
-            int unitId,
-            int unitGlobalId,
-            HorseAllocation allocation)
-        {
-            if (APIShared.UnitAccess.TryGetById(unitId, out GameUnit* unit, out _) &&
-                (int)unit->r_GlobalId == unitGlobalId &&
-                unit->r_LinkedStableBuildingId == allocation.StableId &&
-                unit->r_LinkedStableGlobalId == (uint)allocation.StableGlobalId)
-            {
-                unit->r_LinkedStableBuildingId = 0;
-                unit->r_LinkedStableGlobalId = 0;
+                LogError($"Horse reservation release failed: reason={reason}, stableId={allocation.StableId}, unitId={unitId}, error={ex.GetBaseException().Message}.");
             }
         }
 
@@ -1154,7 +1014,7 @@ namespace ExtraFeatures
             public int PaidGold;
             public long LimitReservationId;
             public bool HasHorseAllocation;
-            public HorseAllocation Allocation;
+            public StableHorseSlot Allocation;
 
             public eChimps ExpectedType => Action == MountAction
                 ? eChimps.CHIMP_TYPE_SWORDSMAN
