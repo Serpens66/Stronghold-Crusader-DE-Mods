@@ -46,6 +46,8 @@ State 2026-11-27, native hash FBCB9319. Vanilla facts referenced here are in [va
 
 ## RandomEvents
 
+- Farm events call the native prerequisite and fixed-strength-free crop helpers; theft requires a registered first granary and passes validated 1..100 strength. `Applied` is invocation status, not proof of positive goods removal. Current source-only contract and native immediate effects: [FARM_RANDOM_EVENTS.md](../FARM_RANDOM_EVENTS.md#randomevents-consumer-mod-integration). No new runtime or MP acceptance.
+
 Uses Vanilla `FreeBuild_Event`; Tree Blight goes through `0x107A00`, so the BugfixesAndQoL decay fix covers it without dependency. ([BLIGHT](../TREE_BLIGHT_DECAY.md))
 
 ## Testmods

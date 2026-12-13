@@ -408,6 +408,8 @@ Offsets are given as native anchor offset (manager + id*stride) and, where known
 
 ## Sources
 
+- [EU_RECRUITMENT_COSTS.md](../EU_RECRUITMENT_COSTS.md): European gold/material tables, admission/UI differences, paid batch prefixes and stable horse lifecycle.
+
 - [BEDOUIN_HEALER_TARGETS.md](../BEDOUIN_HEALER_TARGETS.md): Bedouin healer candidate lists, selector, heal pulse; RedBird entry contract.
 - [ENEMY_HP_MULTIPLIER.md](../ENEMY_HP_MULTIPLIER.md): Enemy HP mode gate, team reference, HP initializers, building HP, arithmetic bounds, transfers; shared-HP mod note.
 - [EXTREME_TROOPS.md](../EXTREME_TROOPS.md): unit/effect bounds, afterimage trails, effect allocation pressure, HD comparison; trail renderer mod results.
@@ -441,3 +443,9 @@ Offsets are given as native anchor offset (manager + id*stride) and, where known
 
 - HUD `ButtonCreateTroopCommand` -> `GameAction(MakeTroop)` -> chore 31 (`0x127A0`) -> `0xD5250` loops `0x190CA0`/`0x1819D0`; the European path checks gold `+0x50C` and goods `+0x4D0+good*4` of the player resource record (`0x379ADD0+player*0x583C`) and takes the first eligible own type-1 unit by ID. [confirmed static,2026-12-12] ([audit](../RECRUIT_TRANSFORMATION.md#player-recruitment-command-rally-flag-storage-and-rally-target-12-december-2026-vanilla-facts))
 - Rally flags are per player and category (chore 102 handler `0x19AF0`); European category c at record `+0x22E0+c*4` (short X, Y). Placement `0x90CD0` rejects an unreachable European/mercenary flag at `0x929D3`/`0x928E0`; `0xBED20` sends a recruit only to a reachable free tile of a 49-step spiral around the flag and otherwise issues no rally target. [confirmed static,2026-12-12] ([audit](../RECRUIT_TRANSFORMATION.md#player-recruitment-command-rally-flag-storage-and-rally-target-12-december-2026-vanilla-facts))
+
+## European recruitment costs and stable horses, 13 December 2026
+
+- Native execution `0x190CA0` reads gold `0x311CF0+(type-22)*4` and seven four-Int32 rows `0x3219F0+(type-22)*16`. Only the first three entries debit ordinary goods; fourth `-1` requires a horse. Canonical gold defaults for types22..28 are12/20/8/20/20/40/40. [confirmed static + canonical PE] ([audit](../EU_RECRUITMENT_COSTS.md#native-tables-and-valid-cost-domain-vanilla-facts))
+- Admission checks gold, ordinary goods, refreshed horse availability and an existing eligible Peasant. Failure codes manager+650 are1 gold/2 material-or-horse/3 Peasant; dry-run still refreshes horse aggregation. `0xD5250` keeps earlier paid successes and stops at first failure. UI `0xD69A0` checks all four entries and cached availability; it is not identical execution semantics. [confirmed static] ([audit](../EU_RECRUITMENT_COSTS.md#admission-failure-and-successful-prefix-vanilla-facts))
+- Stable aggregation `0xCCF30` sums total-used; reservation `0xD4040` binds unit ID/global. `0xC8D90` recounts matching globals. `0xA49E0` produces a horse after551 qualifying handler updates (max4); no seconds claim. `0xC4110` consumes total and clears the slot, called by Knight disband `0x186D10` and the bounded Knight AI110 branch. Load reconstruction `0xCA480` only reconstructs type28 links. [confirmed static] ([audit](../EU_RECRUITMENT_COSTS.md#stable-fields-counting-and-reservation-vanilla-facts))

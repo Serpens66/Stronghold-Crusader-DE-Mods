@@ -20,6 +20,8 @@
     "untaggedReason": "Their exact bytes are pinned by validators that do not resolve Git history; their scope is recorded only here and in CURRENT.md."
   },
   "documents": [
+    {"file":"EU_RECRUITMENT_COSTS.md","scope":"vanilla+integration","components":["CrusaderDE.dll","UnitCosts","UnitLimit","Script Extender"],"note":"European cost defaults, admission versus UI, successful batch prefixes and stable reservation/consumption/load contracts; current mod source integration separated."},
+    {"file":"FARM_RANDOM_EVENTS.md","scope":"vanilla+integration","components":["CrusaderDE.dll","RandomEvents"],"note":"Immediate crop event writes, bounded crop readers and granary theft arithmetic; source-only mod integration separated."},
     {"file":"TAX_DONATION_SETTLEMENT.md","scope":"vanilla","components":["CrusaderDE.dll","Assembly-CSharp.dll"],"note":"Static calendar-based tax/donation accumulation, fairness modifiers, booking, previews and bounded tax-base counter provenance."},
     {"file":"TICK_PRESENTATION_PIPELINE.md","scope":"vanilla","components":[]},
     {"file":"TRUE_GAME_SPEED_DE.md","scope":"external","components":["xCara_TrueGameSpeedDE","BugfixesAndQoL","APIShared"]},

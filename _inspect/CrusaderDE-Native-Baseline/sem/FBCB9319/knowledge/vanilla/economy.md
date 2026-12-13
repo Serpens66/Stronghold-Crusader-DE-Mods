@@ -325,6 +325,12 @@ Vanilla instruction boundaries that mods hook or that carry separate meaning (al
 - Gift statistics and speech can occur although resource add/sub did not balance (unchecked Int32). ([ALLY](../ALLY_GOODS_TRANSFERS.md))
 - Earlier claims corrected: the Lord-kill statistic address was mistyped as `0x887EED98` (corrected 2026-10-27); report fields do not follow SE popularity values (corrected 2026-10-17); Hunter state 10 is the shot, not a "sit" state; the building-sleep Chore 43 payload is a building type, not a building ID; cattle readiness is `+0x1A8`, not `+0x158` (2026-11-27); Apple constructor input 1 returns stage 2 (2026-11-26).
 
+## Farm infestation and granary theft (2026-12-13)
+
+- `0xB8D50` scans raw building slots 1..count-1 for nonzero life, owner and type; the farm mutators scan 0..count-1 with the same nonzero-life predicate. This is not a strict alive==2 or pause check. [confirmed static] ([farm events](../FARM_RANDOM_EVENTS.md#shared-farm-predicate-and-scan-vanilla-facts))
+- Wheat `0xC3130` mutates 36 stored plot bytes (signed old >=8 ->101, else0), then writes timer -1200/phase2. Hops `0xC2E30` mutates24 (signed old >=6 ->28, else0), timer -1800/phase2. Apple `0xC2C30` maps8 stored plot tiles through signed OrganismLayer vegetation indices and writes stage4/progress-1200; no farm timer/phase write. Crop updater/reader checks establish delayed periodic growth passes, without a seconds/recovery/yield claim. [confirmed static] ([farm events](../FARM_RANDOM_EVENTS.md#immediate-crop-writes-vanilla-facts))
+- Theft `0xC5F70` requests removal separately for goods10..13 via `0xB7D80`, using signed32 multiply then trunc(total*percentage/100), flag0. No native clamp/prerequisite or returned removed count; low totals can each round to zero. [confirmed static] ([theft](../FARM_RANDOM_EVENTS.md#granary-theft-vanilla-facts))
+
 ## Touched by our mods
 - APIShared: market price broker, ally transfer service, worker yield/receipt/production state hooks, wildlife owner gates, map-tick events: [mods](../mods/economy.md#apishared).
 - ExtraFeatures: Lord loot/kill reward, periodic gold, woodcutter maturity, tree respawn, production percent, popularity targeting, AI market prices: [mods](../mods/economy.md#extrafeatures).
@@ -334,6 +340,7 @@ Vanilla instruction boundaries that mods hook or that carry separate meaning (al
 - External (Script Extender, Fixes, Tweaker): [mods](../mods/economy.md#external-components).
 
 ## Sources
+- [FARM_RANDOM_EVENTS.md](../FARM_RANDOM_EVENTS.md): immediate farm mutations, crop reader limits and per-food granary theft arithmetic; separated RandomEvents integration.
 - [TAX_DONATION_SETTLEMENT.md](../TAX_DONATION_SETTLEMENT.md): exact donation/tax formulas, fairness predicates, weekly/monthly accumulation and booking, preview contract and bounded counter evidence.
 
 - [MANUAL_MARKET_LOTS.md](../MANUAL_MARKET_LOTS.md) records the manual marketplace lot helpers, HUD prices and executed quantity.
