@@ -109,29 +109,29 @@ namespace UiAcceptance
         private sealed class MountedReadiness
         {
             private readonly object feature;
-            private readonly FieldInfo field;
+            private readonly FieldInfo readinessField;
             private readonly Func<bool> original;
 
             internal MountedReadiness(string key)
             {
                 var registry = (IEnumerable)GameSteps.Read(typeof(SimulationAgreement), null, "Features", BindingFlags.Static);
                 feature = registry.Cast<object>().Single(entry => (string)ReadMounted(entry, "Key") == key);
-                field = feature.GetType().GetField("Ready", BindingFlags.Instance | BindingFlags.NonPublic);
-                Runner.Require(field?.FieldType == typeof(Func<bool>) && !(bool)ReadMounted(feature, "Required"),
+                readinessField = feature.GetType().GetField("Ready", BindingFlags.Instance | BindingFlags.NonPublic);
+                Runner.Require(readinessField?.FieldType == typeof(Func<bool>) && !(bool)ReadMounted(feature, "Required"),
                     "the optional readiness feature contract differs: " + key);
                 original = Current;
             }
 
-            private Func<bool> Current => (Func<bool>)field.GetValue(feature);
+            private Func<bool> Current => (Func<bool>)readinessField.GetValue(feature);
             internal bool Ready => Current?.Invoke() == true;
             internal bool Unchanged => ReferenceEquals(Current, original);
 
-            internal void Withhold() => field.SetValue(feature, WithheldRescueReadiness);
+            internal void Withhold() => readinessField.SetValue(feature, WithheldRescueReadiness);
 
             internal void Restore()
             {
                 Runner.Require(ReferenceEquals(Current, WithheldRescueReadiness), "the test readiness override was replaced");
-                field.SetValue(feature, original);
+                readinessField.SetValue(feature, original);
             }
         }
 

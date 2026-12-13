@@ -31,6 +31,7 @@ namespace UiAcceptance
             Runner.Register("Paired.ClientEsc", ClientEsc);
             Runner.Register("Paired.RestartCount", RestartCount);
             Runner.Register("Paired.ExpectMarket", ExpectMarket);
+            RegisterMarketRest4();
             RegisterMoat();
             RegisterConstruction();
             RegisterWallResync();
@@ -122,7 +123,7 @@ namespace UiAcceptance
                 CheckTradingProfile(MainViewModel.Instance.FRONTMultiplayer));
         }
 
-        private static bool CheckTradingProfile(FRONT_Multiplayer lobby)
+        private static bool CheckTradingProfile(FRONT_Multiplayer lobby, bool requireHostCheckpoint = true)
         {
             var session = lobby?.currentLobby;
             if (session == null || !session.id.IsValid() || session.CountHumanPlayers() != 2 || session.CountAIPlayers() != 1)
@@ -153,7 +154,7 @@ namespace UiAcceptance
             {
                 if (lobby.AIVs[aiIndex].encode() != payload) return false;
             }
-            else
+            else if (requireHostCheckpoint)
             {
                 string path = CheckpointPath("host-setup");
                 string[] expected = System.IO.File.ReadAllLines(path);
@@ -181,8 +182,10 @@ namespace UiAcceptance
                 AcceptLog.Count(runOrigin, start) >= repairs && AcceptLog.Count(runOrigin, complete) >= repairs);
             if (step.Arg(1, "") == "partial")
             {
-                var partial = new Regex("MAKE_DESYNC_MARKET_BOUNDARY stage=start .*partialBefore=[1-9][0-9]* .*pass=True");
-                Runner.Require(AcceptLog.Count(runOrigin, partial) > 0, "no repair started with a partially fulfilled five-item market order");
+                var retained = new Regex("MAKE_DESYNC_MARKET_BOUNDARY stage=complete .*" +
+                    "partialBefore=[1-9][0-9]* partialAfter=[1-9][0-9]* retainedFromStart=[1-9][0-9]* .*pass=True");
+                Runner.Require(AcceptLog.Count(runOrigin, retained) > 0,
+                    "no repair retained a partially fulfilled five-item market order through both boundaries");
             }
         }
 

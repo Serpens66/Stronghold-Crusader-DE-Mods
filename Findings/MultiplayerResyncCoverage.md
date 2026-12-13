@@ -37,9 +37,10 @@ Chore-67-Callback sichtbar. [Resync-Vertrag](../APIShared/docs/THIRD_PARTY_GUIDE
   Lageransprüchen, Sequenzen und Belegen fehlt. Die MP-Freigabe für gepoolte
   Produktion hängt davon ab. Stockpile-Sektoren haben weiterhin ihren eigenen
   SP-/Editor-Vertrag.
-- **FastMovementScheduler.** Die Zwei-PC-Abnahme muss die erste Ausführung
-  bereits offener Befehle, den gemeinsamen Suchneustart und den nativen
-  Chore-Nachlauf prüfen.
+- **FastMovementScheduler.** Die erste Ausführung eines offenen Hostbefehls
+  und der Ersatz des konkurrierenden Clientbefehls sind auf zwei PCs
+  nachgewiesen. Der tatsächliche Neustart einer unterbrochenen Suche und
+  der native Chore-Nachlauf stehen als eigene Zwei-PC-Fälle aus.
 - **Marktpreisbasen und AutoTrade.** Der erste Preisleser und die erste
   Handelsentscheidung brauchen einen Laufzeitnachweis. Für die globale
   Freigabe steht der Hostabgleich am Ladeversuch bereit. `6.0` und `7.1`
@@ -108,6 +109,12 @@ die Unterdrückung eines dritten Versuchs. Die ausführbare Gegenprobe der
 Fünf-Byte-Alternative prüft derzeit nur den lokalen nativen Kontrollfluss.
 
 ## Abnahmedaten
+
+Im Paarlauf 220 ersetzte der Client seinen veralteten FastMovement-Befehl
+durch den 240-Byte-Hostrecord. Host und Client protokollierten dieselben
+nativen Akteur- und Gruppenidentitäten, dasselbe Ziel und den Abschluss bei
+Tick 408. Auf Tick 409 wurde der Hostbefehl auf beiden Seiten genau einmal
+nativ ausgeführt. Die Testfixture verwendet eine freie Bewegungsstrecke.
 
 Im Paarlauf vom 13. Dezember 2026 wurden native Einheiten-Teilreparaturen
 auf beiden Peers bei Tick 208 und 608 abgeschlossen. Der Client-Lord hatte

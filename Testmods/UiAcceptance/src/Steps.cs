@@ -25,6 +25,7 @@ namespace UiAcceptance
             BuildPreviewSteps.Register();
             PairedResyncSteps.Register();
             PairedResyncSteps.RegisterRaid();
+            PairedFastMovementSteps.Register();
             AutoSendDeliverySteps.Register();
             RuntimeAiSteps.Register();
             RuntimeAiUiSteps.Register();

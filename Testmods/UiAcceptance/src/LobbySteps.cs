@@ -46,6 +46,7 @@ namespace UiAcceptance
             Runner.Register("Mp.AwaitSaveFile", AwaitSaveFile);
             Runner.Register("Mp.LoadSave", MpLoadSave);
             Runner.Register("Mp.ExpectRealMultiplayer", ExpectRealMultiplayer);
+            Runner.Register("Mp.WaitSaveVisible", WaitSaveVisible);
             Runner.Register("Mp.CheckCompatibilityReports", CheckCompatibilityReports);
             Runner.Register("Mp.Exit", s => GameSteps.Do(() => Director.instance.ExitAppFromMP()));
             Runner.Register("Mp.Follow", Follow);
@@ -669,6 +670,24 @@ namespace UiAcceptance
             var match = System.Text.RegularExpressions.Regex.Match(mode, @"realNetworkGameMembers=(\d+)");
             Runner.Require(mode.Contains("realMultiplayer=True") || mode.Contains("realMultiplayer=true"), "not real multiplayer: " + mode);
             Runner.Require(match.Success && int.Parse(match.Groups[1].Value) >= 2, "fewer than two network game members: " + mode);
+        }
+
+        private static IEnumerable<Wait> WaitSaveVisible(Step step)
+        {
+            int slot = step.Int(0);
+            yield return new Until("multiplayer save with the connection overlay dismissed", () =>
+            {
+                var context = UiAcceptancePlugin.LastContext;
+                var view = MainViewModel.Instance;
+                return context?.IsSave == true && context.Mode.IsRealMultiplayer && view != null &&
+                    !view.Show_MP_LoadingBlack && !view.Show_BlackOut && GameMap.instance?.getRadarTexture() != null;
+            });
+            var loaded = UiAcceptancePlugin.LastContext;
+            int archivedSlot = Volatile.Read(ref UiAcceptancePlugin.AnchorLocalSlot);
+            Runner.Require(Interlocked.Read(ref UiAcceptancePlugin.AnchorSession) == loaded.SessionId && archivedSlot == slot,
+                "expected archived local slot " + slot + ", got " + archivedSlot);
+            Runner.Require(loaded.LocalPlayerId == slot, "expected live local slot " + slot + ", got " + loaded.LocalPlayerId);
+            AcceptLog.Info("MP_SAVE_VISIBLE slot=" + slot + " archivedSlot=" + archivedSlot + " session=" + loaded.SessionId);
         }
     }
 }

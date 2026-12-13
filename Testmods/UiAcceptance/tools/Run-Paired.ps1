@@ -51,6 +51,15 @@ apply, reuse or rebuild the layout). It changes nothing. Combined with -RestoreL
   settings.msgpack in a directory named for its mod GUID. The runner snapshots and restores the host
   APIShared settings as usual. The client's private profile remains untouched.
 
+-HostSaveFixture and -ClientSaveFixture stage separate, read-only source .msv files under the same run-local
+  alias in the peers' Saves folders. Each scenario declares its source SHA-256 and expected native archive
+  tick in saveFixture. The runner verifies the common Vanilla lobby header, the originals and both copies,
+  the actual requester selection and the restored native tick on both peers. Recovery removes only the
+  run's hash-matching copies. The 7.1 host and client scenarios exercise a Coop Trail save without rewriting
+  either player's local archive or supplying the unrelated trading Lord fixture. The client can additionally
+  require the verified and applied host AI record (aiOverlay="required"). In the 6.0 control, each peer
+  declares aiOverlay="absent" to require a successful load with no AI record transfer.
+
 -ArchivedClientSaveList names a text file listing previously verified paired client save archives, one path per line.
   Recovery can remove a cloud-restored copy only when its filename and live hash match an archive on that list.
 
@@ -88,6 +97,8 @@ param(
     [string]$ApiPatcherPackage,
     [string]$HostStartupProfile,
     [ValidateSet('RaidTunnelersGuild','RaidTunnelersNoGuild','RaidFarmControl')][string]$RaidLordFixture,
+    [string]$HostSaveFixture,
+    [string]$ClientSaveFixture,
     [string]$ArchivedClientSaveList,
     [string]$ClientRoot = '\\LENOVO_SERP\Stronghold Crusader Definitive Edition',
     [string]$ClientUserRoot = '\\LENOVO_SERP\Firefly Studios\Stronghold Crusader Definitive Edition',
@@ -104,6 +115,9 @@ $ErrorActionPreference = 'Stop'
 if ($KeepLayout -and $RestoreLayout) { throw '-KeepLayout and -RestoreLayout cannot be combined.' }
 if ($Manual -and $RestoreLayout) { throw '-Manual and -RestoreLayout cannot be combined.' }
 if ($HostStartupProfile -and ($Manual -or $RestoreLayout)) { throw '-HostStartupProfile requires an automated game start.' }
+if (($HostSaveFixture -or $ClientSaveFixture) -and ($Manual -or $RestoreLayout -or -not $HostSaveFixture -or -not $ClientSaveFixture)) {
+    throw 'Both save fixtures are required for an automated paired run.'
+}
 $workspace = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../..'))
 if ($Manual) {
     # Manual sessions always keep the layout for the rest of the series.
@@ -157,7 +171,7 @@ $lordHashes = @{
 }
 $saveEntryName = '_SE_ModData_ExtendedData-LordData.msgpack'
 $testSaveName = 'SerpAcceptance-' + $label + '.msv'
-$excerptRegex = 'ACCEPT run=| STEP |MP_HOST|MP_JOIN|MP_LOAD|MAKE_DESYNC|RESYNC_DATA|MARKET_STALE_NATIVE|MARKET_PENDING|PAIRED_|RAID_(?:CONTRIBUTION|PROFILE|ADMISSION|WORLD|TARGET|RECRUIT|FARM_READY|FARM_HIT)|MP_RESTART_TEST|OBSERVE|Mission (started|ended)|MISSION_ANCHOR|LOBBY_LAUNCH|SAVE_SETTINGS|Lord-data|Lord data|MOD_FAILURE|(?i:desync|out of sync)|\[(Error|Fatal)|\[Message:.*BepInEx.*- Stronghold Crusader Definitive Edition'
+$excerptRegex = 'ACCEPT run=| STEP |MP_HOST|MP_JOIN|MP_LOAD|MP_SAVE_VISIBLE|MAKE_DESYNC|RESYNC_DATA|FAST_MOVEMENT_|MARKET_STALE_NATIVE|MARKET_PENDING|MARKET_REPAIR_EVIDENCE|PAIRED_|RAID_(?:CONTRIBUTION|PROFILE|ADMISSION|WORLD|TARGET|RECRUIT|FARM_READY|FARM_HIT)|MP_RESTART_TEST|OBSERVE|Mission (started|ended)|MISSION_ANCHOR|LOBBY_LAUNCH|SAVE_SETTINGS|SAVE_AI_HOST_RECORD|Lord-data|Lord data|MOD_FAILURE|(?i:desync|out of sync)|\[(Error|Fatal)|\[Message:.*BepInEx.*- Stronghold Crusader Definitive Edition'
 $pollMilliseconds = 800
 $heartbeatSeconds = 60
 
@@ -203,7 +217,7 @@ function New-Side([string]$Name, [string]$Root, [string]$UserRoot) {
         Tail = $null; LastAccept = ''; Summary = $null
         Changed = $false; Exited = $false; Restored = $false; Deferred = $false
         RestoreErrors = New-Object 'System.Collections.Generic.List[string]'
-        SavesRestored = $false; ArchivedSave = $null
+        SavesRestored = $false; ArchivedSave = $null; SaveFixture = $null
         # -Manual: BepInEx.cfg debug-level change and the session monitor.
         BepCfg = Join-Path $bep 'config\BepInEx.cfg'; DebugLog = $null; Monitor = $null
     }
@@ -242,6 +256,79 @@ function Write-ScenarioSnapshot($Scenario, [string]$Path) {
     $destination = [IO.File]::Open($Path, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)
     try { $destination.Write($Scenario.Bytes, 0, $Scenario.Bytes.Length) }
     finally { $destination.Dispose() }
+}
+
+function Read-MultiplayerSaveFixture($Side, [string]$Path) {
+    $metadata = $Side.Scenario.Data.PSObject.Properties['saveFixture']
+    if (-not $metadata -and -not $Path) { return $null }
+    if (-not $metadata -or -not $Path) { throw "$($Side.Name): saveFixture metadata and its input file are both required." }
+    $full = Get-InGameTestPath $Path
+    Assert-InGameTestUnlinked $full
+    foreach ($peer in @($hostSide, $clientSide)) {
+        if ((Test-InGameTestInside $full $peer.Root) -or (Test-InGameTestInside $full $peer.UserRoot)) {
+            throw "$($Side.Name): supply the source fixture from outside both live game and user trees."
+        }
+    }
+    $digest = ([string]$metadata.Value.sha256).ToLowerInvariant()
+    $archiveTick = 0L
+    if ($digest -cnotmatch '^[0-9a-f]{64}$' -or
+        -not [long]::TryParse([string]$metadata.Value.archiveTick, [ref]$archiveTick) -or $archiveTick -lt 0 -or
+        [IO.Path]::GetExtension($full) -ine '.msv' -or (Get-ApiRepositoryHash $full) -cne $digest) {
+        throw "$($Side.Name): fixture must match the declared .msv digest and archive tick expectation."
+    }
+    $overlay = [string]$metadata.Value.aiOverlay
+    if ($overlay -cnotin @('', 'required', 'absent') -or ($overlay -ceq 'required' -and $Side.Name -cne 'client')) {
+        throw "$($Side.Name): aiOverlay must be absent or required (client only) when specified."
+    }
+    # MapFileManager reads the multiplayer wire identity after the preview and briefing sections.
+    $reader = [IO.BinaryReader]::new([IO.File]::OpenRead($full))
+    try {
+        $stream = $reader.BaseStream
+        $version = $reader.ReadInt32()
+        $preview = $reader.ReadInt32()
+        if ($version -ge 0 -or $preview -le 0 -or $preview -gt $stream.Length - 24) { throw 'Invalid MP save preview.' }
+        $stream.Position += $preview
+        $briefing = $reader.ReadInt32()
+        if ($briefing -lt 0 -or $briefing -gt $stream.Length - $stream.Position - 12) { throw 'Invalid MP save briefing.' }
+        $stream.Position += $briefing
+        if ($reader.ReadInt32() -ne 8) { throw 'Expected an eight-byte MP identity section.' }
+        return [pscustomobject]@{
+            Source = $full; Sha256 = $digest; ArchiveTick = $archiveTick; AiOverlay = $overlay; HeaderVersion = $version
+            LobbyTime = $reader.ReadInt32(); LobbyChecksum = $reader.ReadInt32()
+        }
+    } finally { $reader.Dispose() }
+}
+
+function Set-SideSaveFixture($Side) {
+    if (-not $Side.SaveFixture) { return }
+    Assert-InGameTestTree $Side.Saves $Side.SaveTree
+    $target = Join-Path $Side.Saves $testSaveName
+    $archive = Join-Path $run ($Side.Name + '-' + $testSaveName)
+    [IO.File]::Copy($Side.SaveFixture.Source, $archive, $false)
+    if ((Get-ApiRepositoryHash $archive) -cne $Side.SaveFixture.Sha256 -or
+        (Get-ApiRepositoryHash $Side.SaveFixture.Source) -cne $Side.SaveFixture.Sha256) {
+        throw "$($Side.Name): source fixture changed while its evidence copy was made."
+    }
+    $Side.ArchivedSave = $archive
+    $Side.Changed = $true
+    $null = [IO.Directory]::CreateDirectory($Side.Saves)
+    $temp = $target + '.incoming'
+    Assert-InGameTestUnlinked $temp
+    $input = [IO.File]::OpenRead($archive)
+    $ownsTemp = $false
+    try {
+        $out = [IO.File]::Open($temp, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)
+        $ownsTemp = $true
+        try { $input.CopyTo($out) } finally { $out.Dispose() }
+        if ((Get-ApiRepositoryHash $temp) -cne $Side.SaveFixture.Sha256) { throw "$($Side.Name): live fixture staging differs." }
+        [IO.File]::Move($temp, $target)
+        $ownsTemp = $false
+        if ((Get-ApiRepositoryHash $target) -cne $Side.SaveFixture.Sha256) { throw "$($Side.Name): published fixture differs." }
+    } finally {
+        $input.Dispose()
+        if ($ownsTemp) { [IO.File]::Delete($temp) }
+    }
+    Write-ProgressLine "SAVE FIXTURE side=$($Side.Name) alias=$testSaveName sha256=$($Side.SaveFixture.Sha256)"
 }
 
 function Get-SaveEvidenceMode($HostScenario, $ClientScenario, [bool]$ManualRun) {
@@ -490,6 +577,7 @@ function New-PendingRunRecord($Side) {
     foreach ($snapshot in $Side.Snapshots) { $snapshots.Add((ConvertTo-SnapshotRecord $snapshot)) }
     return [ordered]@{
         Run = $label; Evidence = $run; Backup = $backup; Recovery = (Join-Path $run 'recovery.json'); SaveName = $testSaveName
+        SaveFixtureHash = $(if ($Side.SaveFixture) { $Side.SaveFixture.Sha256 } else { $null })
         SavesDone = [bool]$Side.SavesRestored; OriginalSaves = (ConvertTo-TreeRecord $Side.SaveTree)
         Snapshots = $snapshots.ToArray(); TestPaths = $Side.TestPaths.ToArray()
     }
@@ -639,7 +727,7 @@ function Complete-PendingRun($Side) {
         $Side.SaveTree = ConvertFrom-TreeRecord $pending.OriginalSaves
         try {
             if (-not [IO.Directory]::Exists([string]$pending.Evidence)) { throw "evidence folder of run $($pending.Run) is missing: $($pending.Evidence)" }
-            Complete-SideSaves $Side ([string]$pending.SaveName) ([string]$pending.Evidence)
+            Complete-SideSaves $Side ([string]$pending.SaveName) ([string]$pending.Evidence) ([string]$pending.SaveFixtureHash)
         } catch { $errors.Add($_.Exception.Message) }
         finally { $Side.SaveTree = $current; $Side.SavesRestored = $false; $Side.ArchivedSave = $null }
     }
@@ -1038,15 +1126,32 @@ function Write-Recovery([string]$State) {
             OriginalPlugins = ConvertTo-TreeRecord $side.PluginTree
             OriginalPatchers = ConvertTo-TreeRecord $side.PatcherTree
             OriginalSaves = ConvertTo-TreeRecord $side.SaveTree
+            SaveFixtureHash = $(if ($side.SaveFixture) { $side.SaveFixture.Sha256 } else { $null })
         }
     }
     Write-JsonFile (Join-Path $run 'recovery.json') $record
 }
 
-function Complete-SideSaves($Side, [string]$SaveName = $testSaveName, [string]$Evidence = $run) {
+function Complete-SideSaves($Side, [string]$SaveName = $testSaveName, [string]$Evidence = $run,
+    [string]$FixtureHash = $(if ($Side.SaveFixture) { $Side.SaveFixture.Sha256 })) {
     $expected = $Side.SaveTree
     $actual = Get-InGameTestTree $Side.Saves
+    if ($FixtureHash) {
+        if ($SaveName -cnotmatch '^SerpAcceptance-paired-[0-9a-f]+\.msv$' -or $FixtureHash -cnotmatch '^[0-9a-f]{64}$') {
+            throw "$($Side.Name): invalid recovery metadata for the staged save."
+        }
+        foreach ($name in @($SaveName, ($SaveName + '.incoming'))) {
+            if ($expected.Files.ContainsKey($name) -or -not $actual.Files.ContainsKey($name)) { continue }
+            $file = Join-Path $Side.Saves $name
+            if ($actual.Files[$name] -cne $FixtureHash -or (Get-ApiRepositoryHash $file) -cne $FixtureHash) {
+                throw "$($Side.Name): staged save changed (left untouched): $file"
+            }
+            [IO.File]::Delete($file)
+            $actual.Files.Remove($name)
+        }
+    }
     $created = @($actual.Files.Keys | Where-Object { -not $expected.Files.ContainsKey($_) -and [IO.Path]::GetFileName($_) -ieq $SaveName })
+    if ($FixtureHash -and $created.Count) { throw "$($Side.Name): unexpected additional copy of the staged save (left untouched)." }
     if ($created.Count -gt 1) { throw "$($Side.Name): several test saves were created: $($created -join ', ')" }
     foreach ($relative in $created) {
         $source = Join-Path $Side.Saves $relative
@@ -1201,16 +1306,64 @@ function Test-MultiplayerSaveRoundTrip($Side, $Observed, [string]$ExpectedName, 
         if ($Side.Name -ceq 'host' -and $load.Count -eq 2) { $load = @($load[1]) }
     }
     $tick = $null
+    $anchorLine = 0
     if ($load.Count -ne 1 -or $load[0].Line -notmatch '\brealNetworkGameMembers=([2-9]|[1-9]\d+)(?:,|\s|$)') {
         $problems.Add('Expected one restored multiplayer mission with at least two human peers.')
     } else {
         $anchorPattern = '\bMISSION_ANCHOR session=' + [regex]::Escape($load[0].Session) + ' mapTick=(\d+) save=True(?:\s|$)'
         $anchors = @($Side.Tail.Lines | Select-String -Pattern $anchorPattern)
-        if ($anchors.Count -eq 1) { $tick = [long]$anchors[0].Matches[0].Groups[1].Value }
+        if ($anchors.Count -eq 1) {
+            $tick = [long]$anchors[0].Matches[0].Groups[1].Value
+            $anchorLine = $anchors[0].LineNumber
+        }
         else { $problems.Add('Expected one native tick at the restored mission anchor.') }
     }
-    $result = [ordered]@{ Path = $archive; Ok = $problems.Count -eq 0; Problems = $problems.ToArray(); ArchiveTick = $tick }
+    $result = [ordered]@{ Path = $archive; Ok = $problems.Count -eq 0; Problems = $problems.ToArray(); ArchiveTick = $tick; AnchorLine = $anchorLine }
     if ($late) { $result.LateRejection = $late }
+    return $result
+}
+
+function Get-UnexpectedReadyErrors([string[]]$Lines, [string]$Run) {
+    $duringReady = $false
+    $end = '\bACCEPT run=' + [regex]::Escape($Run) + ' step=ready (?:PASS|FAIL) '
+    $transientReason = '(?:Warte auf die Best\u00E4tigung derselben Produktionsregeln durch alle Spieler|' +
+        'Warte auf die Erkennung der aktuellen Spieler|Waiting for all players to confirm the same production rules|' +
+        'Waiting for the current players to be identified)\.'
+    $transient = '^\[Error\s*:\s*APIShared\].*\bLOBBY_LAUNCH_BLOCKED owner=APIShared_Serp, operation=Ready: ' +
+        $transientReason + '; guard=worker-production-agreement; command=Ready$'
+    foreach ($line in $Lines) {
+        if ($line -cmatch '\bSTEP ready Mp\.Ready(?:\s|$)') { $duringReady = $true; continue }
+        if ($duringReady -and $line -cmatch $end) { break }
+        if ($duringReady -and $line -cmatch '^\[(?:Error|Fatal)\s*:' -and $line -cnotmatch $transient) {
+            $line
+        }
+    }
+}
+
+function Test-FixtureAiOverlay([string[]]$Lines, [string]$Expectation, [int]$AnchorLine, [long]$HostRecordBytes) {
+    $verified = @($Lines | Select-String -CaseSensitive -Pattern '\bSAVE_AI_HOST_RECORD_VERIFIED\b')
+    $applied = @($Lines | Select-String -CaseSensitive -Pattern '\bSAVE_AI_HOST_RECORD_APPLIED\b')
+    $result = [ordered]@{
+        Expected = $Expectation; Verified = $verified.Count; Applied = $applied.Count; Attempt = $null; HostRecordBytes = $null; Problem = $null
+    }
+    if ($Expectation -ceq 'absent') {
+        if ($verified.Count -ne 0 -or $applied.Count -ne 0) { $result.Problem = 'Unexpected AI host record verification or application.' }
+        return $result
+    }
+    if ($verified.Count -ne 1 -or $applied.Count -ne 1) {
+        $result.Problem = 'Expected exactly one AI host record verification and application.'
+        return $result
+    }
+    $proof = [regex]::Match($verified[0].Line, '\bSAVE_AI_HOST_RECORD_VERIFIED attempt=(?<token>[0-9a-f]{32}) bytes=(?<bytes>[1-9][0-9]*)$')
+    $use = [regex]::Match($applied[0].Line, '\bSAVE_AI_HOST_RECORD_APPLIED attempt=(?<token>[0-9a-f]{32}) record=APIShared_AiMilitary$')
+    if (-not $proof.Success -or -not $use.Success -or $proof.Groups['token'].Value -cne $use.Groups['token'].Value -or
+        $proof.Groups['bytes'].Value -cne [string]$HostRecordBytes -or
+        $verified[0].LineNumber -ge $applied[0].LineNumber -or $applied[0].LineNumber -ge $AnchorLine) {
+        $result.Problem = 'AI host record size, attempt and application before the native mission anchor did not match.'
+    } else {
+        $result.Attempt = $proof.Groups['token'].Value
+        $result.HostRecordBytes = $HostRecordBytes
+    }
     return $result
 }
 
@@ -1240,6 +1393,22 @@ function Open-AppendedZip([string]$Path) {
         return [IO.Compression.ZipArchive]::new($stream, [IO.Compression.ZipArchiveMode]::Read)
     }
     throw "No mod-data zip found in $Path"
+}
+
+function Read-FixtureAiRecord($Side) {
+    $zip = Open-AppendedZip $Side.SaveFixture.Source
+    try {
+        $entries = @($zip.Entries | Where-Object FullName -IEQ '_SE_ModData_APIShared_AiMilitary.msgpack')
+        if ($entries.Count -ne 1 -or $entries[0].Length -le 0) {
+            throw "$($Side.Name): save fixture must contain one AI military record."
+        }
+        $sha = [Security.Cryptography.SHA256]::Create()
+        $stream = $entries[0].Open()
+        try {
+            $digest = ([BitConverter]::ToString($sha.ComputeHash($stream))).Replace('-', '').ToLowerInvariant()
+            return [pscustomobject]@{ Sha256 = $digest; Bytes = $entries[0].Length }
+        } finally { $stream.Dispose(); $sha.Dispose() }
+    } finally { $zip.Dispose() }
 }
 
 function Test-LordSave([string]$Path) {
@@ -1689,6 +1858,34 @@ function Get-ManualF1([string[]]$HostLines, [string[]]$ClientLines, $HostF, $Cli
     return [ordered]@{ DebugLogging = $DebugLogging; Attempts = $attempts.ToArray(); ClientMpSaveMissions = $clientLoads.Count }
 }
 
+function Test-PairedMarketRepairEvidence([string[]]$HostLines, [string[]]$ClientLines) {
+    $item = '[1-9][0-9]*:[0-9A-F]+:[0-9A-F]+:[1-9][0-9]*:5:4:1:0'
+    $pattern = '\bMARKET_REPAIR_EVIDENCE stage=(?<stage>start|complete) repairOrdinal=(?<ordinal>[1-9][0-9]*) ' +
+        'tick=(?<tick>[0-9]+) partialEvidence=(?<rows>' + $item + '(?:,' + $item + ')*)$'
+    $hostReports = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    foreach ($line in $HostLines) {
+        $match = [regex]::Match($line, $pattern)
+        if (!$match.Success) { continue }
+        foreach ($row in $match.Groups['rows'].Value.Split(',')) {
+            $null = $hostReports.Add("$($match.Groups['ordinal'].Value)/$($match.Groups['stage'].Value)/$($match.Groups['tick'].Value)/$row")
+        }
+    }
+    $sharedStarts = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    foreach ($line in $ClientLines) {
+        $match = [regex]::Match($line, $pattern)
+        if (!$match.Success) { continue }
+        $ordinal = $match.Groups['ordinal'].Value
+        $stage = $match.Groups['stage'].Value
+        $tick = $match.Groups['tick'].Value
+        foreach ($row in $match.Groups['rows'].Value.Split(',')) {
+            if (!$hostReports.Contains("$ordinal/$stage/$tick/$row")) { continue }
+            if ($stage -eq 'start') { $null = $sharedStarts.Add("$ordinal/$row") }
+            elseif ($sharedStarts.Contains("$ordinal/$row")) { return $true }
+        }
+    }
+    return $false
+}
+
 function Compare-PairedObserve($HostF, $ClientF) {
     # Key (tick, label): the label names the mission (save|new-<anchor tick>), the tick the sample. Payload = everything
     # from "label=" on. Keys on one side only (other side paused, in the editor, exited) are not comparable, no failure.
@@ -1957,6 +2154,37 @@ if ($hostRaidDamage.Count -or $clientRaidDamage.Count) {
 }
 $relays = Get-RelayRules
 $saveEvidenceMode = Get-SaveEvidenceMode $hostSide.Scenario $clientSide.Scenario ([bool]$Manual)
+$hostSide.SaveFixture = Read-MultiplayerSaveFixture $hostSide $HostSaveFixture
+$clientSide.SaveFixture = Read-MultiplayerSaveFixture $clientSide $ClientSaveFixture
+$fixtureAi = $null
+if ($hostSide.SaveFixture) {
+    $hostFixture = $hostSide.SaveFixture
+    $clientFixture = $clientSide.SaveFixture
+    if ($hostFixture.Sha256 -ceq $clientFixture.Sha256 -or $hostFixture.HeaderVersion -ne $clientFixture.HeaderVersion -or
+        $hostFixture.LobbyTime -ne $clientFixture.LobbyTime -or $hostFixture.LobbyChecksum -ne $clientFixture.LobbyChecksum -or
+        $hostFixture.ArchiveTick -ne $clientFixture.ArchiveTick) {
+        throw 'Expected distinct peer saves from the same Vanilla lobby save event.'
+    }
+    $load = @($hostSide.Scenario.Data.steps | Where-Object do -CEQ 'Mp.LoadSave')
+    if ($saveEvidenceMode -ne 'none' -or
+        'Mp.Save' -cin ($hostSide.Scenario.Does + $clientSide.Scenario.Does) -or
+        $load.Count -ne 1 -or @($load[0].args).Count -ne 1 -or $load[0].args[0] -cne 'saved-settings') {
+        throw 'A paired fixture scenario must load the run alias once, with saved settings, and must not write new saves.'
+    }
+    # The explicit-name saved-settings overload also accepts SavedOnly archives, such as Coop Trail 7.1.
+    # SaveName is already the run-local alias on both PCs, and the snapshot records the resolved arguments.
+    $load[0].args = @([IO.Path]::GetFileNameWithoutExtension($testSaveName), 'saved-settings')
+    $hostSide.Scenario.Bytes = $utf8.GetBytes((ConvertTo-JsonText $hostSide.Scenario.Data))
+    if ($clientFixture.AiOverlay -or $hostFixture.AiOverlay) {
+        $fixtureAi = [ordered]@{ Host = Read-FixtureAiRecord $hostSide; Client = Read-FixtureAiRecord $clientSide }
+        $sameAi = $fixtureAi.Host.Sha256 -ceq $fixtureAi.Client.Sha256
+        if (($clientFixture.AiOverlay -ceq 'required' -and $sameAi) -or
+            ($clientFixture.AiOverlay -ceq 'absent' -and -not $sameAi)) {
+            throw 'The AI military records in the two originals do not match the client overlay expectation.'
+        }
+    }
+    $saveEvidenceMode = 'fixture'
+}
 $isolatedCoopProgress = $hostSide.Scenario.Does -ccontains 'Coop.ArmContinuation'
 if ($isolatedCoopProgress -ne ($clientSide.Scenario.Does -ccontains 'Coop.ArmContinuation') -or ($Manual -and $isolatedCoopProgress)) {
     throw 'The automated Coop victory fixture must arm on both peers.'
@@ -1993,11 +2221,17 @@ $attackHereWithoutLord = -not $Manual -and $saveEvidenceMode -ceq 'none' -and
     'AttackHere.ArmPairedFixture' -cin $hostSide.Scenario.Does -and
     'Paired.AddTradingAi' -cnotin $hostSide.Scenario.Does -and
     'Lobby.AddCustomAi' -cnotin $hostSide.Scenario.Does
-$lordState = if ($RaidLordFixture -or ($saveEvidenceMode -ne 'round-trip' -and -not $attackHereWithoutLord)) {
+$lordState = if ($RaidLordFixture -or ($saveEvidenceMode -notin @('round-trip','fixture') -and -not $attackHereWithoutLord)) {
     Assert-LordFixture
 }
 
 Write-ProgressLine ("Run label $label. Host scenario $($hostSide.Scenario.Path). Client scenario $($clientSide.Scenario.Path).")
+if ($hostSide.SaveFixture) {
+    Write-ProgressLine "Paired save alias: $testSaveName; lobby save time $($hostFixture.LobbyTime), archive tick $($hostFixture.ArchiveTick)."
+    foreach ($side in @($hostSide, $clientSide)) {
+        Write-ProgressLine "    $($side.Name): $($side.SaveFixture.Source) sha256=$($side.SaveFixture.Sha256)"
+    }
+}
 Write-ProgressLine ("Layout packages: " + ((Get-TopNames $layoutTree | Sort-Object) -join ', '))
 if ($layoutTree.Directories.Contains('APIShared_Serp')) { Write-ProgressLine 'The layout''s APIShared_Serp is ignored; the supplied APIShared pair is deployed instead.' }
 Write-ProgressLine ("Relays: " + $(if ($relays.Count) { ($relays | ForEach-Object { "$($_.From):$($_.Step) $($_.Result) -> $($_.Checkpoint)" }) -join '; ' } else { 'none' }))
@@ -2357,6 +2591,7 @@ try {
             Set-SideScenario $side
         }
         Write-ProgressLine ('Plugin layout and APIShared pair in place on host and client (host ' + $hostSide.LayoutAction + ', client ' + $clientSide.LayoutAction + ').')
+        foreach ($side in @($hostSide, $clientSide)) { Set-SideSaveFixture $side }
         if ($isolatedCoopProgress) {
             foreach ($side in @($hostSide, $clientSide)) {
                 $progress = Join-Path $side.UserRoot 'coop.cfg'
@@ -2635,10 +2870,15 @@ try {
             $unexpectedDesync = @($found.Desync | Where-Object {
                 $_ -notmatch ($marker + 'FIRST_TICK session=[0-9]+ tick=[0-9]+ host=(True|False)$') -and
                 $_ -notmatch '^\[Info\s*:UiAcceptance\]\s+[0-9:.]+ (PLUGIN MakeDesync_Serp present=True version=[0-9.]+|STEP [A-Za-z0-9-]*make-desync ExpectPlugin MakeDesync_Serp [0-9.]+)$' -and
+                $_ -notmatch '^\[Info\s*:UiAcceptance\]\s+[0-9:.]+ SETTINGS_DEFAULTS reset=\[[^\[\]]*\] without=\[[^\[\]]*\]$' -and
                 $_ -notmatch ('^\[Message:UiAcceptance\]\s+[0-9:.]+ ' + $runRegex + '[A-Za-z0-9-]*make-desync PASS ExpectPlugin ms=[0-9]+$')
             })
             $repairSteps = @('MoatRescue.ArmResync', 'AiWallRescue.ArmParkedResync', 'AiWallRescue.ArmEmptyResync')
             $expectedRepairs = @($scenario.Does | Where-Object { $_ -cin $repairSteps }).Count
+            $unitRepairSteps = @($clientSide.Scenario.Data.steps | Where-Object {
+                $_.do -ceq 'Paired.ArmRepair' -and @($_.args).Count -eq 1 -and $_.args[0] -ceq 'units'
+            })
+            $expectedRepairs += $unitRepairSteps.Count
             if ($scenario.Data.series -ceq 'MP-slotless-ladder-repair') {
                 $arm = @($scenario.Data.steps | Where-Object {
                     $_.do -ceq 'InvokeCommand' -and @($_.args).Count -eq 2 -and
@@ -2667,14 +2907,15 @@ try {
                 $started = @($found.Desync | Where-Object { $_ -match ($marker + "RESYNC_STARTED mode=$mode tick=[0-9]+$") })
                 $completed = @($found.Desync | Where-Object { $_ -match ($marker + "RESYNC_COMPLETED mode=$mode tick=[0-9]+ elapsedMs=[0-9]+") })
                 $applied = @($found.Desync | Where-Object { $_ -match ($marker + 'APPLIED session=[0-9]+ mode=vanilla tick=[0-9]+ ') })
+                $armed = @($found.Desync | Where-Object { $_ -match ($marker + 'ARMED session=[0-9]+ mode=vanilla$') })
                 $expectedApplies = if ($name -eq 'client') { $expectedRepairs } else { 0 }
-                if ($started.Count -ne $expectedRepairs -or $completed.Count -ne $expectedRepairs -or $applied.Count -ne $expectedApplies -or
+                if ($started.Count -ne $expectedRepairs -or $completed.Count -ne $expectedRepairs -or
+                    $applied.Count -ne $expectedApplies -or $armed.Count -ne $expectedApplies -or
                     ($name -eq 'client' -and @($completed | Where-Object { $_ -notmatch ' restored=True$' }).Count -gt 0)) {
                     $failures.Add("${name}: expected $expectedRepairs native repair(s) with the deliberate client checksum change restored each time")
                 }
-                $expectedMarkers = $started + $completed + $applied + @($found.Desync | Where-Object {
-                    $_ -match ($marker + 'ARMED session=[0-9]+ mode=vanilla$') -or
-                    $_ -match ($marker + 'MARKET_BOUNDARY stage=(start|complete) pendingUnchanged=True activeBefore=[0-9]+ activeAfter=[0-9]+ partialBefore=[0-9]+ writer=[0-9]+ receipt=[0-9]+ pass=True$')
+                $expectedMarkers = $started + $completed + $applied + $armed + @($found.Desync | Where-Object {
+                    $_ -match ($marker + 'MARKET_BOUNDARY stage=(start|complete) pendingUnchanged=True (?:creditsUnchanged=True )?activeBefore=[0-9]+ activeAfter=[0-9]+ partialBefore=[0-9]+ (?:partialAfter=[0-9]+ retainedFromStart=[0-9]+ partialSlots=[0-9,]* )?writer=[0-9]+ receipt=[0-9]+ pass=True$')
                 })
                 $unexpectedDesync = @($unexpectedDesync | Where-Object { $_ -cnotin $expectedMarkers })
             }
@@ -2682,6 +2923,33 @@ try {
         }
         if ($ladderRepair.Count -gt 0 -and ($ladderRepair.Count -ne 2 -or $ladderRepair.host -cne $ladderRepair.client)) {
             $failures.Add('The two slotless ladder peers did not report the same exact repair and arrival.')
+        }
+        $pairedWitnesses = @{
+            'FastMovement.Expect' = @('FAST_MOVEMENT_FIXTURE_READY', 'FAST_MOVEMENT_REPAIR_PASS')
+            'Paired.MarketRest4Bought' = @('PAIRED_MARKET_REST4', 'PAIRED_MARKET_REST4_PURCHASED')
+        }
+        foreach ($step in $pairedWitnesses.Keys) {
+            if ($hostSide.Scenario.Does -cnotcontains $step -and $clientSide.Scenario.Does -cnotcontains $step) { continue }
+            foreach ($witness in $pairedWitnesses[$step]) {
+                $prefix = "^.*\b$witness "
+                $hostWitness = @($hostSide.Tail.Lines | Where-Object { $_ -cmatch $prefix } | ForEach-Object { $_ -creplace $prefix, '' })
+                $clientWitness = @($clientSide.Tail.Lines | Where-Object { $_ -cmatch $prefix } | ForEach-Object { $_ -creplace $prefix, '' })
+                if ($hostWitness.Count -ne 1 -or $clientWitness.Count -ne 1 -or $hostWitness[0] -cne $clientWitness[0]) {
+                    $failures.Add("Expected one identical $witness on host and client.")
+                }
+            }
+        }
+        $partialMarketRequired = @($hostSide.Scenario.Data.steps + $clientSide.Scenario.Data.steps | Where-Object {
+            $_.do -ceq 'Paired.ExpectMarket' -and @($_.args).Count -gt 1 -and $_.args[1] -ceq 'partial'
+        }).Count -gt 0
+        if ($partialMarketRequired -and -not (Test-PairedMarketRepairEvidence $hostSide.Tail.Lines.ToArray() $clientSide.Tail.Lines.ToArray())) {
+            $failures.Add('Neither repair has matching host/client evidence for the same partially fulfilled recruitment order.')
+        }
+        foreach ($side in @($hostSide, $clientSide)) {
+            $repairFixture = @($side.Scenario.Does | Where-Object { $_ -cin $pairedWitnesses.Keys }).Count -gt 0
+            if ($saveEvidenceMode -ne 'fixture' -and -not $repairFixture) { continue }
+            $errors = @(Get-UnexpectedReadyErrors $side.Tail.Lines.ToArray() $label)
+            if ($errors.Count) { $failures.Add("$($side.Name): unexpected Ready error: $($errors[0])") }
         }
         $raidFarmHit = $null
         if ($hostRaidDamage.Count) {
@@ -2699,13 +2967,38 @@ try {
             $saveCheck = [ordered]@{}
             foreach ($side in @($hostSide, $clientSide)) {
                 try {
-                    $saveCheck[$side.Name] = if ($saveEvidenceMode -in @('round-trip', 'round-trip-late-rejection')) {
+                    $saveCheck[$side.Name] = if ($saveEvidenceMode -in @('round-trip', 'round-trip-late-rejection', 'fixture')) {
                         $lateRejectionRun = if ($saveEvidenceMode -eq 'round-trip-late-rejection') { $label } else { '' }
                         Test-MultiplayerSaveRoundTrip $side $findings[$side.Name].Observed $testSaveName $lateRejectionRun
                     } else { Test-LordSave $side.ArchivedSave }
+                    if ($saveEvidenceMode -eq 'fixture') {
+                        $check = $saveCheck[$side.Name]
+                        $check.Sha256 = $side.SaveFixture.Sha256
+                        if (-not $check.Path -or -not [IO.File]::Exists($check.Path) -or
+                            (Get-ApiRepositoryHash $check.Path) -cne $check.Sha256 -or
+                            (Get-ApiRepositoryHash $side.SaveFixture.Source) -cne $check.Sha256) {
+                            $check.Problems += 'Original or evidence copy differs from the declared fixture hash.'
+                        }
+                        if ($check.ArchiveTick -ne $side.SaveFixture.ArchiveTick) {
+                            $check.Problems += "Expected original native archive tick $($side.SaveFixture.ArchiveTick)."
+                        }
+                        if ($side.SaveFixture.AiOverlay) {
+                            $check.AiOverlay = Test-FixtureAiOverlay $side.Tail.Lines.ToArray() $side.SaveFixture.AiOverlay $check.AnchorLine $fixtureAi.Host.Bytes
+                            $check.AiOverlay.SourceHostSha256 = $fixtureAi.Host.Sha256
+                            $check.AiOverlay.SourceClientSha256 = $fixtureAi.Client.Sha256
+                            if ($check.AiOverlay.Problem) { $check.Problems += $check.AiOverlay.Problem }
+                        }
+                        $check.Ok = $check.Problems.Count -eq 0
+                    }
                 }
                 catch { $saveCheck[$side.Name] = [ordered]@{ Path = $side.ArchivedSave; Ok = $false; Problems = @('save check error: ' + $_.Exception.Message) } }
                 if (-not $saveCheck[$side.Name].Ok) { $failures.Add("$($side.Name) save: " + (@($saveCheck[$side.Name].Problems) -join '; ')) }
+            }
+            if ($saveEvidenceMode -eq 'fixture') {
+                $loadPattern = '\bMP_LOAD fileName=' + [regex]::Escape([IO.Path]::GetFileNameWithoutExtension($testSaveName)) + ' settings=saved requester=true '
+                if (@($hostSide.Tail.Lines | Where-Object { $_ -match $loadPattern }).Count -ne 1) {
+                    $failures.Add('The Host did not positively identify the staged alias in the Vanilla requester.')
+                }
             }
             if ($saveEvidenceMode -in @('round-trip', 'round-trip-late-rejection') -and $saveCheck.host.Ok -and $saveCheck.client.Ok -and
                 $saveCheck.host.ArchiveTick -ne $saveCheck.client.ArchiveTick) {

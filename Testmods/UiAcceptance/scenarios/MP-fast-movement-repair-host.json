@@ -1,0 +1,32 @@
+{
+  "enabled": true,
+  "quitWhenDone": true,
+  "series": "MP-fast-movement-repair",
+  "role": "host",
+  "relay": [
+    {"from":"host","step":"fixture-ready","checkpoint":"host-fast-movement-ready"},
+    {"from":"client","step":"first-dispatch","checkpoint":"client-fast-movement-dispatched"}
+  ],
+  "steps": [
+    {"id":"menu","do":"WaitMainMenu","timeoutMs":180000,"stopOnFail":true},
+    {"id":"pathfinding","do":"ExpectPlugin","args":["Pathfinding_Serp"],"stopOnFail":true},
+    {"id":"make-desync","do":"ExpectPlugin","args":["MakeDesync_Serp","0.2.2"],"stopOnFail":true},
+    {"id":"defaults","do":"ModSettingsDefaults","args":["000shcdese","APIShared_Serp","fixes","UiAcceptance_Serp"],"timeoutMs":30000,"stopOnFail":true},
+    {"id":"enable-mod","do":"SetModSetting","args":["Pathfinding.PathfindingPlugin::processRoot.Settings","EnableMod","true"],"stopOnFail":true},
+    {"id":"pathfinding-core","do":"SetModSetting","args":["Pathfinding.PathfindingPlugin::processRoot.Settings","EnablePathfindingCore","true"],"stopOnFail":true},
+    {"id":"no-moat-search","do":"SetModSetting","args":["Pathfinding.PathfindingPlugin::processRoot.Settings","EnableFriendlyMoatTraversal","false"],"stopOnFail":true},
+    {"id":"host","do":"Mp.Host","args":["DoHostDefault","private"],"timeoutMs":70000,"stopOnFail":true},
+    {"id":"map","do":"Lobby.SelectMap","args":["Back to Back.map"],"stopOnFail":true},
+    {"id":"members","do":"Mp.WaitMembers","args":["2"],"timeoutMs":300000,"stopOnFail":true},
+    {"id":"places","do":"Lobby.StartPositions","args":["0","1"],"stopOnFail":true},
+    {"id":"peace","do":"Lobby.PeaceTime","args":["0"],"stopOnFail":true},
+    {"id":"arm","do":"FastMovement.Arm","args":["240"],"stopOnFail":true},
+    {"id":"ready","do":"Mp.Ready","args":["after-peers"],"timeoutMs":180000,"allowErrors":true,"stopOnFail":true},
+    {"id":"play","do":"Lobby.Play","timeoutMs":240000,"stopOnFail":true},
+    {"id":"real-mp","do":"Mp.ExpectRealMultiplayer","stopOnFail":true},
+    {"id":"fixture-ready","do":"FastMovement.Ready","timeoutMs":60000,"stopOnFail":true},
+    {"id":"first-dispatch","do":"FastMovement.Expect","timeoutMs":90000,"stopOnFail":true},
+    {"id":"client-dispatch","do":"Paired.WaitCheckpoint","args":["client-fast-movement-dispatched"],"timeoutMs":30000,"stopOnFail":true},
+    {"id":"leave","do":"QuitToMenu","timeoutMs":50000,"stopOnFail":true}
+  ]
+}

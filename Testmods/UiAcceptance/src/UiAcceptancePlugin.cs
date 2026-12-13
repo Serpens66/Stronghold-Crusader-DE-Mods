@@ -33,7 +33,7 @@ namespace UiAcceptance
         // Native map tick at NativeLoaded of a session: the save's own tick for a load, so it is the same
         // on every MP peer and anchors relative fixture ticks ("+N"). AnchorTick is written before AnchorSession.
         internal static long AnchorSession;
-        internal static int AnchorTick;
+        internal static int AnchorTick, AnchorLocalSlot;
         private static bool initialized;
 
         private void Awake()
@@ -61,6 +61,8 @@ namespace UiAcceptance
                     AttackHereStopQueue.ConfigureStartup();
                 if (scenario.Steps.Exists(step => step.Do == "MoatRescue.ArmResync"))
                     SHCDESE.API.LowLevel.CrusaderLibrary.Instance.LibraryLoaded += LobbySteps.RegisterMoatResyncAtNativeStartup;
+                if (scenario.Steps.Exists(step => step.Do.StartsWith("Paired.MarketRest4", StringComparison.Ordinal)))
+                    PairedResyncSteps.ConfigureMarketRest4Startup();
                 if (scenario.Steps.Exists(LobbySteps.WantsSiegeTentCandidates))
                     LobbySteps.PrepareSiegeTentCandidates();
                 Harmony = new Harmony(Guid);
@@ -96,6 +98,7 @@ namespace UiAcceptance
                 return;
             }
             Volatile.Write(ref AnchorTick, tick);
+            Volatile.Write(ref AnchorLocalSlot, notification.Context.LocalPlayerId.GetValueOrDefault());
             Interlocked.Exchange(ref AnchorSession, notification.Context.SessionId);
             AcceptLog.Info("MISSION_ANCHOR session=" + notification.Context.SessionId + " mapTick=" + tick + " save=" + notification.Context.IsSave);
         }
