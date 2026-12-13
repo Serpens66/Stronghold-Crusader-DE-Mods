@@ -1,0 +1,344 @@
+{
+  "binaryHash": "FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2",
+  "method": "Parent static canonical PE body/window validation and analytic count of constructor-admissible surface pattern; no native/game execution or map file generated.",
+  "functions": {
+    "0x6cb20": {
+      "selectedBytes": 686,
+      "canonicalContiguousSha256": "34DF310384BACE1E3477791233C657840075B5310F9A509B8F2E2D4AB42F94C9",
+      "exportRawBodySha256": "34DF310384BACE1E3477791233C657840075B5310F9A509B8F2E2D4AB42F94C9"
+    },
+    "0x77cf0": {
+      "selectedBytes": 367,
+      "canonicalContiguousSha256": "0C230484C4ABFBD83CC215B54542078B744DF80B48D5E4B2D53424E299CD0524",
+      "exportRawBodySha256": "0C230484C4ABFBD83CC215B54542078B744DF80B48D5E4B2D53424E299CD0524"
+    },
+    "0xd86f0": {
+      "selectedBytes": 1515,
+      "canonicalContiguousSha256": "C5679CEDF0646ED016A8B12DE3B8FDC517FDFB2B942F9046D26AD73E833EE5B5",
+      "exportRawBodySha256": "C5679CEDF0646ED016A8B12DE3B8FDC517FDFB2B942F9046D26AD73E833EE5B5"
+    },
+    "0xdc3c0": {
+      "selectedBytes": 1340,
+      "canonicalContiguousSha256": "954FCC7EEBA83A0DBA84F1FB26629F008617A4A951BC58334E1331E8137ADC2F",
+      "exportRawBodySha256": "954FCC7EEBA83A0DBA84F1FB26629F008617A4A951BC58334E1331E8137ADC2F"
+    },
+    "0x6f230": {
+      "selectedBytes": 1865,
+      "canonicalContiguousSha256": "E084DA95C5409AB4EBAF47F13A9F2BDEBB35FC52BD89096FDD5F3BE0DB62E506",
+      "exportRawBodySha256": "E084DA95C5409AB4EBAF47F13A9F2BDEBB35FC52BD89096FDD5F3BE0DB62E506"
+    },
+    "0xe49d0": {
+      "selectedBytes": 1208,
+      "canonicalContiguousSha256": "42ED5D6BF3A87D25C42530296F515D57B4684265DFCE29626D413CB1B27D1454",
+      "exportRawBodySha256": "42ED5D6BF3A87D25C42530296F515D57B4684265DFCE29626D413CB1B27D1454"
+    }
+  },
+  "criticalWindows": [
+    {
+      "rva": "0x12068d",
+      "length": 59,
+      "sha256": "FBC986B729A7D9A163FC85CE501E14B6F17B1CB230237EEAB71B837F1616A3EE",
+      "instructions": [
+        {
+          "rva": "0x12068d",
+          "bytes": "4183fc17",
+          "assembly": "cmp r12d, 0x17"
+        },
+        {
+          "rva": "0x120691",
+          "bytes": "0f8417020000",
+          "assembly": "je 0x1208ae"
+        },
+        {
+          "rva": "0x120697",
+          "bytes": "4183fc25",
+          "assembly": "cmp r12d, 0x25"
+        },
+        {
+          "rva": "0x12069b",
+          "bytes": "0f840d020000",
+          "assembly": "je 0x1208ae"
+        },
+        {
+          "rva": "0x1206a1",
+          "bytes": "448b4c245c",
+          "assembly": "mov r9d, dword ptr [rsp + 0x5c]"
+        },
+        {
+          "rva": "0x1206a6",
+          "bytes": "458bc5",
+          "assembly": "mov r8d, r13d"
+        },
+        {
+          "rva": "0x1206a9",
+          "bytes": "8b9424f0000000",
+          "assembly": "mov edx, dword ptr [rsp + 0xf0]"
+        },
+        {
+          "rva": "0x1206b0",
+          "bytes": "894c2430",
+          "assembly": "mov dword ptr [rsp + 0x30], ecx"
+        },
+        {
+          "rva": "0x1206b4",
+          "bytes": "488d0da5cff805",
+          "assembly": "lea rcx, [rip + 0x5f8cfa5]"
+        },
+        {
+          "rva": "0x1206bb",
+          "bytes": "89742428",
+          "assembly": "mov dword ptr [rsp + 0x28], esi"
+        },
+        {
+          "rva": "0x1206bf",
+          "bytes": "89742420",
+          "assembly": "mov dword ptr [rsp + 0x20], esi"
+        },
+        {
+          "rva": "0x1206c3",
+          "bytes": "e8f8bcfbff",
+          "assembly": "call 0xdc3c0"
+        }
+      ]
+    },
+    {
+      "rva": "0x1208ae",
+      "length": 112,
+      "sha256": "8FCD3E6C72C66C71C9A9F1F70967FDA6455A3E0FD10059DC42BDA255EACA9F9E",
+      "instructions": [
+        {
+          "rva": "0x1208ae",
+          "bytes": "0fbf841fee060000",
+          "assembly": "movsx eax, word ptr [rdi + rbx + 0x6ee]"
+        },
+        {
+          "rva": "0x1208b6",
+          "bytes": "458bc5",
+          "assembly": "mov r8d, r13d"
+        },
+        {
+          "rva": "0x1208b9",
+          "bytes": "448b4c245c",
+          "assembly": "mov r9d, dword ptr [rsp + 0x5c]"
+        },
+        {
+          "rva": "0x1208be",
+          "bytes": "8b9424f0000000",
+          "assembly": "mov edx, dword ptr [rsp + 0xf0]"
+        },
+        {
+          "rva": "0x1208c5",
+          "bytes": "894c2430",
+          "assembly": "mov dword ptr [rsp + 0x30], ecx"
+        },
+        {
+          "rva": "0x1208c9",
+          "bytes": "488d0d90cdf805",
+          "assembly": "lea rcx, [rip + 0x5f8cd90]"
+        },
+        {
+          "rva": "0x1208d0",
+          "bytes": "89742428",
+          "assembly": "mov dword ptr [rsp + 0x28], esi"
+        },
+        {
+          "rva": "0x1208d4",
+          "bytes": "89442420",
+          "assembly": "mov dword ptr [rsp + 0x20], eax"
+        },
+        {
+          "rva": "0x1208d8",
+          "bytes": "e8e3bafbff",
+          "assembly": "call 0xdc3c0"
+        },
+        {
+          "rva": "0x1208dd",
+          "bytes": "480fbf841fee060000",
+          "assembly": "movsx rax, word ptr [rdi + rbx + 0x6ee]"
+        },
+        {
+          "rva": "0x1208e6",
+          "bytes": "488d0d13f7edff",
+          "assembly": "lea rcx, [rip - 0x1208ed]"
+        },
+        {
+          "rva": "0x1208ed",
+          "bytes": "83bc81cc4b5708ff",
+          "assembly": "cmp dword ptr [rcx + rax*4 + 0x8574bcc], -1"
+        },
+        {
+          "rva": "0x1208f5",
+          "bytes": "0f84cdfdffff",
+          "assembly": "je 0x1206c8"
+        },
+        {
+          "rva": "0x1208fb",
+          "bytes": "488bac24d0000000",
+          "assembly": "mov rbp, qword ptr [rsp + 0xd0]"
+        },
+        {
+          "rva": "0x120903",
+          "bytes": "458bc7",
+          "assembly": "mov r8d, r15d"
+        },
+        {
+          "rva": "0x120906",
+          "bytes": "8bbc24d8000000",
+          "assembly": "mov edi, dword ptr [rsp + 0xd8]"
+        },
+        {
+          "rva": "0x12090d",
+          "bytes": "488bcd",
+          "assembly": "mov rcx, rbp"
+        },
+        {
+          "rva": "0x120910",
+          "bytes": "8bd7",
+          "assembly": "mov edx, edi"
+        },
+        {
+          "rva": "0x120912",
+          "bytes": "e8c9290000",
+          "assembly": "call 0x1232e0"
+        },
+        {
+          "rva": "0x120917",
+          "bytes": "e9c8fdffff",
+          "assembly": "jmp 0x1206e4"
+        }
+      ]
+    },
+    {
+      "rva": "0xdc7de",
+      "length": 73,
+      "sha256": "8D2C769B190EF6401E64E624E91F4854CA92C09372588EAD575332FCFC056D60",
+      "instructions": [
+        {
+          "rva": "0xdc7de",
+          "bytes": "8b84ab6c5f1500",
+          "assembly": "mov eax, dword ptr [rbx + rbp*4 + 0x155f6c]"
+        },
+        {
+          "rva": "0xdc7e5",
+          "bytes": "41ffc5",
+          "assembly": "inc r13d"
+        },
+        {
+          "rva": "0xdc7e8",
+          "bytes": "418942fc",
+          "assembly": "mov dword ptr [r10 - 4], eax"
+        },
+        {
+          "rva": "0xdc7ec",
+          "bytes": "48ffc6",
+          "assembly": "inc rsi"
+        },
+        {
+          "rva": "0xdc7ef",
+          "bytes": "458902",
+          "assembly": "mov dword ptr [r10], r8d"
+        },
+        {
+          "rva": "0xdc7f2",
+          "bytes": "4983c20c",
+          "assembly": "add r10, 0xc"
+        },
+        {
+          "rva": "0xdc7f6",
+          "bytes": "493bf6",
+          "assembly": "cmp rsi, r14"
+        },
+        {
+          "rva": "0xdc7f9",
+          "bytes": "0f8de5000000",
+          "assembly": "jge 0xdc8e4"
+        },
+        {
+          "rva": "0xdc7ff",
+          "bytes": "4863833c5f1500",
+          "assembly": "movsxd rax, dword ptr [rbx + 0x155f3c]"
+        },
+        {
+          "rva": "0xdc806",
+          "bytes": "c784836c5f1500ffffffff",
+          "assembly": "mov dword ptr [rbx + rax*4 + 0x155f6c], 0xffffffff"
+        },
+        {
+          "rva": "0xdc811",
+          "bytes": "eb07",
+          "assembly": "jmp 0xdc81a"
+        },
+        {
+          "rva": "0xdc813",
+          "bytes": "488d15e637f2ff",
+          "assembly": "lea rdx, [rip - 0xdc81a]"
+        },
+        {
+          "rva": "0xdc81a",
+          "bytes": "49ffc3",
+          "assembly": "inc r11"
+        },
+        {
+          "rva": "0xdc81d",
+          "bytes": "4983c108",
+          "assembly": "add r9, 8"
+        },
+        {
+          "rva": "0xdc821",
+          "bytes": "4983fb04",
+          "assembly": "cmp r11, 4"
+        }
+      ]
+    }
+  ],
+  "analyticPatterns": [
+    {
+      "standParity": 0,
+      "queuedSquareCoordinates": 441,
+      "eligibleStandPositions": 221,
+      "cardinalContactsPerStand": 4,
+      "contactRecordCountBeforeCapacity": 884,
+      "producerCapAtRequested250": 500,
+      "terrainSurfaceSet": [
+        {
+          "flags": "0x0",
+          "height": 8,
+          "building": 0
+        },
+        {
+          "flags": "0x900",
+          "height": 24,
+          "building": 0
+        }
+      ],
+      "requiredDerivedGraph": "All eight local edges admitted for these two surface states under audited D86F0 branches; one ordinary PCL after E49D0. Pattern includes a one-cell contact margin beyond queued square."
+    },
+    {
+      "standParity": 1,
+      "queuedSquareCoordinates": 441,
+      "eligibleStandPositions": 220,
+      "cardinalContactsPerStand": 4,
+      "contactRecordCountBeforeCapacity": 880,
+      "producerCapAtRequested250": 500,
+      "terrainSurfaceSet": [
+        {
+          "flags": "0x0",
+          "height": 8,
+          "building": 0
+        },
+        {
+          "flags": "0x900",
+          "height": 24,
+          "building": 0
+        }
+      ],
+      "requiredDerivedGraph": "All eight local edges admitted for these two surface states under audited D86F0 branches; one ordinary PCL after E49D0. Pattern includes a one-cell contact margin beyond queued square."
+    }
+  ],
+  "limits": [
+    "Constructor-admissible map-state calculation, not executed map construction or reproduced gameplay.",
+    "Normal player UI placement and actual mixed-selection gesture not established by lower-level cell writer admission.",
+    "Producer capacity alone does not establish downstream memory-boundary behavior or a crash.",
+    "No claim that shipped maps contain this pattern."
+  ]
+}

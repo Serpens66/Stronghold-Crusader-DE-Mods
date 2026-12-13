@@ -507,3 +507,11 @@ native ladder in the native world restore of a map, editor map or save into a sl
 `0xDE090`, ladderman `+0x28E` cleared like `0x195110`, foot marker and state 3 kept. Runtime acceptance pending.
 
 Later on 2026-12-13, the editor restore was changed to preserve existing native portals. UiAcceptance run 045 saved and reopened the map with all five native ladder-only routes reachable while Pathfinding was disabled, then converted the same five endpoint pairs when starting a match on the original map. The editor copy was removed after use. Its absence was verified after the run. Evidence: `.work/a/grp-accept-run/045`.
+
+## Identity, restore classes and placement phases closed, 2026-12-13 [Vanilla facts]
+
+The formerly open demolition identity point is the terminal `0xB8310` record clear, not the preceding life-3 mark. Portal handlers can write a building backlink before discovering a snapshot mismatch and do not immediately return; the enclosing refresh later clears the portal. Exact gatehouse cleanup/reuse closure is in [PORTAL_BUILDING_LIFETIME.md](PORTAL_BUILDING_LIFETIME.md).
+
+The broad old handler-stub statement is corrected: class 7 has a real body at `0xD83B0`; class 5's gate-like 3x3 geometry is also closed. Known normal allocator callers supply classes 1/3/4, while archives and whole-record transfer are separate origins. Class-6/7 clearing is an old-version migration, not an unconditional load rule. Ordinary gameplay creators/historical meanings of 5/7 remain unresolved. See [PORTAL_LEGACY_TYPES.md](PORTAL_LEGACY_TYPES.md).
+
+Placement versus refresh has a conditional answer: eligible queued Chores execute before the normal simulation/portal pass, while incoming nonpositive-date records can apply after it; later building cleanup also follows refresh. This replaces the earlier probable-before statement with a bounded phase contract in [PORTAL_PHASE_ORDER.md](PORTAL_PHASE_ORDER.md). No universal frame deadline is inferred. The earlier save descriptor already establishes table serialization; no raw archive or descriptor was changed.

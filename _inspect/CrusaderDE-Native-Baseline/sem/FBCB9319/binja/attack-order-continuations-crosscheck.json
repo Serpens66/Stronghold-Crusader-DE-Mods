@@ -1,0 +1,497 @@
+{
+  "binaryHash": "FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2",
+  "method": "Read-only canonical PE, selected Ghidra pseudocode and field accesses, independent Capstone instruction decoding; no native execution.",
+  "functions": {
+    "0x11A980": {
+      "selectedBytes": 1523,
+      "canonicalContiguousSha256": "2361FF379E322CCDECABFFBEB9CA04ACDD1712FBAB2AE35DAE43BB7A0DE74D8D",
+      "selectedGhidraRawHash": "2361FF379E322CCDECABFFBEB9CA04ACDD1712FBAB2AE35DAE43BB7A0DE74D8D",
+      "contiguousHashEqualsGhidraRawHash": true,
+      "fieldInstructions": [
+        {
+          "rva": "0x11a9b8",
+          "bytes": "480FBF833C060000",
+          "assembly": "movsx rax, word ptr [rbx + 0x63c]"
+        },
+        {
+          "rva": "0x11a9d3",
+          "bytes": "448B8340060000",
+          "assembly": "mov r8d, dword ptr [rbx + 0x640]"
+        },
+        {
+          "rva": "0x11aa0c",
+          "bytes": "3B8330060000",
+          "assembly": "cmp eax, dword ptr [rbx + 0x630]"
+        },
+        {
+          "rva": "0x11aa14",
+          "bytes": "0FB7833A060000",
+          "assembly": "movzx eax, word ptr [rbx + 0x63a]"
+        },
+        {
+          "rva": "0x11aa23",
+          "bytes": "6689833A060000",
+          "assembly": "mov word ptr [rbx + 0x63a], ax"
+        },
+        {
+          "rva": "0x11aa2f",
+          "bytes": "8B8344060000",
+          "assembly": "mov eax, dword ptr [rbx + 0x644]"
+        },
+        {
+          "rva": "0x11aa65",
+          "bytes": "6689BB3C060000",
+          "assembly": "mov word ptr [rbx + 0x63c], di"
+        },
+        {
+          "rva": "0x11af42",
+          "bytes": "428B8421E4CC4C06",
+          "assembly": "mov eax, dword ptr [rcx + r12 + 0x64ccce4]"
+        }
+      ],
+      "selectedInstructions": [
+        {
+          "rva": "0x11a9b8",
+          "bytes": "480FBF833C060000",
+          "assembly": "movsx rax, word ptr [rbx + 0x63c]"
+        },
+        {
+          "rva": "0x11a9c0",
+          "bytes": "4C0FBF7B5A",
+          "assembly": "movsx r15, word ptr [rbx + 0x5a]"
+        },
+        {
+          "rva": "0x11a9c5",
+          "bytes": "44897C2478",
+          "assembly": "mov dword ptr [rsp + 0x78], r15d"
+        },
+        {
+          "rva": "0x11a9ca",
+          "bytes": "6685C0",
+          "assembly": "test ax, ax"
+        },
+        {
+          "rva": "0x11a9cd",
+          "bytes": "0F849E000000",
+          "assembly": "je 0x11aa71"
+        },
+        {
+          "rva": "0x11a9d3",
+          "bytes": "448B8340060000",
+          "assembly": "mov r8d, dword ptr [rbx + 0x640]"
+        },
+        {
+          "rva": "0x11a9da",
+          "bytes": "4C8BC8",
+          "assembly": "mov r9, rax"
+        },
+        {
+          "rva": "0x11a9dd",
+          "bytes": "4869D090040000",
+          "assembly": "imul rdx, rax, 0x490"
+        },
+        {
+          "rva": "0x11a9e4",
+          "bytes": "46398432F08A7E06",
+          "assembly": "cmp dword ptr [rdx + r14 + 0x67e8af0], r8d"
+        },
+        {
+          "rva": "0x11a9ec",
+          "bytes": "7577",
+          "assembly": "jne 0x11aa65"
+        },
+        {
+          "rva": "0x11a9ee",
+          "bytes": "4A0FBF8432468B7E06",
+          "assembly": "movsx rax, word ptr [rdx + r14 + 0x67e8b46]"
+        },
+        {
+          "rva": "0x11a9f7",
+          "bytes": "488D0C40",
+          "assembly": "lea rcx, [rax + rax*2]"
+        },
+        {
+          "rva": "0x11a9fb",
+          "bytes": "420FBF8432448B7E06",
+          "assembly": "movsx eax, word ptr [rdx + r14 + 0x67e8b44]"
+        },
+        {
+          "rva": "0x11aa04",
+          "bytes": "4103848E2CFF0204",
+          "assembly": "add eax, dword ptr [r14 + rcx*4 + 0x402ff2c]"
+        },
+        {
+          "rva": "0x11aa0c",
+          "bytes": "3B8330060000",
+          "assembly": "cmp eax, dword ptr [rbx + 0x630]"
+        },
+        {
+          "rva": "0x11aa12",
+          "bytes": "752F",
+          "assembly": "jne 0x11aa43"
+        },
+        {
+          "rva": "0x11aa14",
+          "bytes": "0FB7833A060000",
+          "assembly": "movzx eax, word ptr [rbx + 0x63a]"
+        },
+        {
+          "rva": "0x11aa1b",
+          "bytes": "6685C0",
+          "assembly": "test ax, ax"
+        },
+        {
+          "rva": "0x11aa1e",
+          "bytes": "740F",
+          "assembly": "je 0x11aa2f"
+        },
+        {
+          "rva": "0x11aa20",
+          "bytes": "66FFC8",
+          "assembly": "dec ax"
+        },
+        {
+          "rva": "0x11aa23",
+          "bytes": "6689833A060000",
+          "assembly": "mov word ptr [rbx + 0x63a], ax"
+        },
+        {
+          "rva": "0x11aa2a",
+          "bytes": "E948020000",
+          "assembly": "jmp 0x11ac77"
+        },
+        {
+          "rva": "0x11aa2f",
+          "bytes": "8B8344060000",
+          "assembly": "mov eax, dword ptr [rbx + 0x644]"
+        },
+        {
+          "rva": "0x11aa35",
+          "bytes": "423984322C8B7E06",
+          "assembly": "cmp dword ptr [rdx + r14 + 0x67e8b2c], eax"
+        },
+        {
+          "rva": "0x11aa3d",
+          "bytes": "0F8434020000",
+          "assembly": "je 0x11ac77"
+        },
+        {
+          "rva": "0x11aa43",
+          "bytes": "C744242801000000",
+          "assembly": "mov dword ptr [rsp + 0x28], 1"
+        },
+        {
+          "rva": "0x11aa4b",
+          "bytes": "8BD5",
+          "assembly": "mov edx, ebp"
+        },
+        {
+          "rva": "0x11aa4d",
+          "bytes": "4489442420",
+          "assembly": "mov dword ptr [rsp + 0x20], r8d"
+        },
+        {
+          "rva": "0x11aa52",
+          "bytes": "488BCE",
+          "assembly": "mov rcx, rsi"
+        },
+        {
+          "rva": "0x11aa55",
+          "bytes": "41B804000000",
+          "assembly": "mov r8d, 4"
+        },
+        {
+          "rva": "0x11aa5b",
+          "bytes": "E8003F0000",
+          "assembly": "call 0x11e960"
+        },
+        {
+          "rva": "0x11aa60",
+          "bytes": "E912020000",
+          "assembly": "jmp 0x11ac77"
+        },
+        {
+          "rva": "0x11aa65",
+          "bytes": "6689BB3C060000",
+          "assembly": "mov word ptr [rbx + 0x63c], di"
+        },
+        {
+          "rva": "0x11aa6c",
+          "bytes": "E906020000",
+          "assembly": "jmp 0x11ac77"
+        },
+        {
+          "rva": "0x11abe8",
+          "bytes": "E8A3F3FFFF",
+          "assembly": "call 0x119f90"
+        },
+        {
+          "rva": "0x11ac99",
+          "bytes": "E832CCFFFF",
+          "assembly": "call 0x1178d0"
+        },
+        {
+          "rva": "0x11ad67",
+          "bytes": "E8642B0000",
+          "assembly": "call 0x11d8d0"
+        },
+        {
+          "rva": "0x11add3",
+          "bytes": "E8883B0000",
+          "assembly": "call 0x11e960"
+        },
+        {
+          "rva": "0x11ae2e",
+          "bytes": "E8ED060000",
+          "assembly": "call 0x11b520"
+        },
+        {
+          "rva": "0x11ae88",
+          "bytes": "E803F1FFFF",
+          "assembly": "call 0x119f90"
+        },
+        {
+          "rva": "0x11af08",
+          "bytes": "E82330FDFF",
+          "assembly": "call 0xedf30"
+        },
+        {
+          "rva": "0x11af51",
+          "bytes": "E80A3A0000",
+          "assembly": "call 0x11e960"
+        },
+        {
+          "rva": "0x11af69",
+          "bytes": "E8F2390000",
+          "assembly": "call 0x11e960"
+        }
+      ]
+    },
+    "0x11E960": {
+      "selectedBytes": 13291,
+      "canonicalContiguousSha256": "E21CBAD0508C1C04BC643E1253EFB1AC89963ABCBE00518D392029949B42AC08",
+      "selectedGhidraRawHash": "8F682F4F350FBC384475C747C1EB17C7181BA64BABF1A8155BFEA411988658A1",
+      "contiguousHashEqualsGhidraRawHash": false,
+      "fieldInstructions": [
+        {
+          "rva": "0x11e9be",
+          "bytes": "664189B40A3C060000",
+          "assembly": "mov word ptr [r10 + rcx + 0x63c], si"
+        },
+        {
+          "rva": "0x11ee5a",
+          "bytes": "4389842740060000",
+          "assembly": "mov dword ptr [r15 + r12 + 0x640], eax"
+        },
+        {
+          "rva": "0x11ee64",
+          "bytes": "664789B4273C060000",
+          "assembly": "mov word ptr [r15 + r12 + 0x63c], r14w"
+        },
+        {
+          "rva": "0x11ee77",
+          "bytes": "4389842744060000",
+          "assembly": "mov dword ptr [r15 + r12 + 0x644], eax"
+        },
+        {
+          "rva": "0x11eeaa",
+          "bytes": "4389842730060000",
+          "assembly": "mov dword ptr [r15 + r12 + 0x630], eax"
+        },
+        {
+          "rva": "0x11f148",
+          "bytes": "66438984273A060000",
+          "assembly": "mov word ptr [r15 + r12 + 0x63a], ax"
+        },
+        {
+          "rva": "0x11f486",
+          "bytes": "664589B42F3C060000",
+          "assembly": "mov word ptr [r15 + rbp + 0x63c], r14w"
+        },
+        {
+          "rva": "0x11f491",
+          "bytes": "4189842F40060000",
+          "assembly": "mov dword ptr [r15 + rbp + 0x640], eax"
+        },
+        {
+          "rva": "0x11f4a0",
+          "bytes": "4189842F44060000",
+          "assembly": "mov dword ptr [r15 + rbp + 0x644], eax"
+        },
+        {
+          "rva": "0x11f4cc",
+          "bytes": "4189842F30060000",
+          "assembly": "mov dword ptr [r15 + rbp + 0x630], eax"
+        },
+        {
+          "rva": "0x11f7a1",
+          "bytes": "664189842F3A060000",
+          "assembly": "mov word ptr [r15 + rbp + 0x63a], ax"
+        },
+        {
+          "rva": "0x11fc2c",
+          "bytes": "664589B42A4C060000",
+          "assembly": "mov word ptr [r10 + rbp + 0x64c], r14w"
+        },
+        {
+          "rva": "0x11fc38",
+          "bytes": "45898C2A50060000",
+          "assembly": "mov dword ptr [r10 + rbp + 0x650], r9d"
+        },
+        {
+          "rva": "0x11fc50",
+          "bytes": "488D2D59CF3A06",
+          "assembly": "lea rbp, [rip + 0x63acf59]"
+        },
+        {
+          "rva": "0x12100f",
+          "bytes": "488D2D9ABB3A06",
+          "assembly": "lea rbp, [rip + 0x63abb9a]"
+        },
+        {
+          "rva": "0x121976",
+          "bytes": "488D2D33B23A06",
+          "assembly": "lea rbp, [rip + 0x63ab233]"
+        },
+        {
+          "rva": "0x121b4f",
+          "bytes": "488D2D5AB03A06",
+          "assembly": "lea rbp, [rip + 0x63ab05a]"
+        }
+      ],
+      "selectedInstructions": [
+        {
+          "rva": "0x11e9be",
+          "bytes": "664189B40A3C060000",
+          "assembly": "mov word ptr [r10 + rcx + 0x63c], si"
+        },
+        {
+          "rva": "0x11ecf8",
+          "bytes": "0FB7842BE6060000",
+          "assembly": "movzx eax, word ptr [rbx + rbp + 0x6e6]"
+        },
+        {
+          "rva": "0x11ed00",
+          "bytes": "6683F82C",
+          "assembly": "cmp ax, 0x2c"
+        },
+        {
+          "rva": "0x11ed04",
+          "bytes": "747C",
+          "assembly": "je 0x11ed82"
+        },
+        {
+          "rva": "0x11ed06",
+          "bytes": "6683F856",
+          "assembly": "cmp ax, 0x56"
+        },
+        {
+          "rva": "0x11ed0a",
+          "bytes": "7476",
+          "assembly": "je 0x11ed82"
+        },
+        {
+          "rva": "0x11ed0c",
+          "bytes": "83BC24F800000001",
+          "assembly": "cmp dword ptr [rsp + 0xf8], 1"
+        },
+        {
+          "rva": "0x11ed14",
+          "bytes": "750B",
+          "assembly": "jne 0x11ed21"
+        },
+        {
+          "rva": "0x11ed16",
+          "bytes": "6683BC2B180900006A",
+          "assembly": "cmp word ptr [rbx + rbp + 0x918], 0x6a"
+        },
+        {
+          "rva": "0x11ed1f",
+          "bytes": "7461",
+          "assembly": "je 0x11ed82"
+        },
+        {
+          "rva": "0x11ed21",
+          "bytes": "8B8C24D8000000",
+          "assembly": "mov ecx, dword ptr [rsp + 0xd8]"
+        },
+        {
+          "rva": "0x11ed28",
+          "bytes": "FFC1",
+          "assembly": "inc ecx"
+        },
+        {
+          "rva": "0x11ee77",
+          "bytes": "4389842744060000",
+          "assembly": "mov dword ptr [r15 + r12 + 0x644], eax"
+        },
+        {
+          "rva": "0x11ee7f",
+          "bytes": "480FBF842B46070000",
+          "assembly": "movsx rax, word ptr [rbx + rbp + 0x746]"
+        },
+        {
+          "rva": "0x11ee88",
+          "bytes": "89B424E0000000",
+          "assembly": "mov dword ptr [rsp + 0xe0], esi"
+        },
+        {
+          "rva": "0x11ee8f",
+          "bytes": "89B424E8000000",
+          "assembly": "mov dword ptr [rsp + 0xe8], esi"
+        },
+        {
+          "rva": "0x11ee96",
+          "bytes": "488D0C40",
+          "assembly": "lea rcx, [rax + rax*2]"
+        },
+        {
+          "rva": "0x11ee9a",
+          "bytes": "0FBF842B44070000",
+          "assembly": "movsx eax, word ptr [rbx + rbp + 0x744]"
+        },
+        {
+          "rva": "0x11eea2",
+          "bytes": "410384882CFF0204",
+          "assembly": "add eax, dword ptr [r8 + rcx*4 + 0x402ff2c]"
+        },
+        {
+          "rva": "0x11eeaa",
+          "bytes": "4389842730060000",
+          "assembly": "mov dword ptr [r15 + r12 + 0x630], eax"
+        },
+        {
+          "rva": "0x11ef6e",
+          "bytes": "83BC24F800000001",
+          "assembly": "cmp dword ptr [rsp + 0xf8], 1"
+        },
+        {
+          "rva": "0x11ef76",
+          "bytes": "750F",
+          "assembly": "jne 0x11ef87"
+        },
+        {
+          "rva": "0x11ef78",
+          "bytes": "6683BC1A180900006A",
+          "assembly": "cmp word ptr [rdx + rbx + 0x918], 0x6a"
+        },
+        {
+          "rva": "0x11ef81",
+          "bytes": "0F8496010000",
+          "assembly": "je 0x11f11d"
+        },
+        {
+          "rva": "0x11ef87",
+          "bytes": "49636FFC",
+          "assembly": "movsxd rbp, dword ptr [r15 - 4]"
+        }
+      ]
+    }
+  },
+  "limits": [
+    "11E960 contains embedded switch data; its exported raw_hash is not asserted to hash the complete contiguous size span. The independently pinned contiguous PE hash is retained separately.",
+    "Tribe +0x630 derives from requested movement-target raw unit +0x744/+0x746, not queued Next +0x738/+0x73A; tribe +0x644 stores raw current packed +0x72C.",
+    "No whole-system target lifecycle or excluded-member persistence guarantee.",
+    "Only the documented field/access and branch slices are instruction evidence; linear decoding of embedded data is not a control-flow proof."
+  ]
+}

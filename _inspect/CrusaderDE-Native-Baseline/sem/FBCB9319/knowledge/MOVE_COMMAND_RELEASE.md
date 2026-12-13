@@ -832,3 +832,7 @@ baseline `BC8B6A39`. Supersedes "priority order not audited" in the 2026-12-11 s
   the ground decision while the selection-box flag `0x34A9D00` (set from `selection_on` at
   `0x87AA6`, cleared at `0x87A2A`) is nonzero; that exit writes no feedback, so the mode-1 default
   `(0x6B, 0, 1, 0)` from `0x8D377` remains. [confirmed, disassembly]
+
+## Missing building radii and mode5 distance-failure tail closed, 2026-12-13 [Vanilla facts]
+
+[BUILDING_CURSOR_RADII_FALLBACK.md](BUILDING_CURSOR_RADII_FALLBACK.md) closes the earlier unaudited radius branches and `8ED3C` label. The measurement point is type-dependent: fixed-radius branches retain offset0 at building Begin; footprint-dependent branches use Begin plus truncated half-grid size. A failed mode5 building-distance check can instead produce ground-attack feedback after a raw-mouse range test, with detail0 rather than building detail1. Accepted release then follows the separately staged Move plus payload command5 path. Out-of-range and the common selected-unit veto can still refuse. The unmarked ordinary object path and failed damageability tests do not automatically take that mode5 fallback. This corrects the former blanket centre/refusal wording without altering the historical evidence above.

@@ -131,3 +131,26 @@ through the group route without this guard. Since 2026-12-13 the guard applies o
 The formerly unidentified `0x51D75F0` layer is a pass-built union of cached unit-owner/footprint bits and active fire-owner bits. Its associated `0x2F7A690` value is the active type-9 fire count, not overall occupancy or a general configuration mode. Exact producers, timing, differing reader predicates and transfer scope are in [PATH_OWNER_GRID.md](PATH_OWNER_GRID.md).
 
 The formerly unaudited `0xE04B0` drains a counted pending tile prefix through `0xDE6A0`, which sets or clears reverse direction bits in eligible neighbours in all eight directions. No zero sentinel or list-byte clear is performed. Full and local flush boundaries and the direct-write closure are in [DIRECTION_FINALIZATION.md](DIRECTION_FINALIZATION.md). These findings supersede the earlier uncertainty without rewriting its historical lines; the particular old unreported gate-side byte change is still not causally attributed.
+
+## Route-mode priority reconciled, 2026-12-13 [Vanilla facts]
+
+Fresh canonical DLL SHA-256 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2` matches CURRENT and the selected dataset. Complete static Binary Ninja evidence: [route/approach capture](../binja/approach-route-modes-evidence.json), function `0xF4930`. Independent PE/Ghidra body hash and complete 195-instruction Capstone decode: [789-byte crosscheck](../binja/route-mode-crosscheck.json). No native/game execution or mod change. This resolves the older summary's conflicting Assassin branch descriptions; the full mode priority matters.
+
+Let `F = DWORD M+0x80`, `B = DWORD M+0x84`, `A = DWORD M+0x88`, and `q = (d+4)^2`, with `d` from the existing max-axis helper. Tested conditions use zero/nonzero; no arbitrary non-Boolean mode values are certified safe.
+
+1. Region admission: equal source/target PCLs admit directly, including equal zero PCLs. Unequal PCLs admit without `0xE2F60` when B or A is nonzero; otherwise the target PCL must be nonzero and the canonical-manager `0xE2F60` query must succeed. F does not bypass this gate.
+2. Direct attempt: when B and A are both zero, try `0xF32B0` for profile 0 or `0xF3060` otherwise, **independently of F** (`0xF49E4/0xF49EC`). A successful direct attempt returns the published direction count immediately, skipping reconstruction and refinement. Calling F a switch that always disables direct attempts is inaccurate.
+3. After a skipped/failed direct attempt, fallback selection is:
+
+| Condition | First search | Fallback on zero |
+|---|---|---|
+| F != 0, any B/A | `0xDA590`, budget 400000 | Return 0; no specialized retry |
+| F == 0, A != 0, equal PCLs | `0xDA590`, budget 10*q | `0xD9C40`, budget 400000 |
+| F == 0, A != 0, unequal PCLs | `0xD9C40`, budget 400000 | Return 0 |
+| F == 0, A == 0 | `0xDAAC0`, budget 2*q | B != 0: `0xDAFD0`; B == 0: `0xDA590`; both budget 400000 |
+
+F is tested first at `0xF4A4F`; its nonzero branch calls `0xDA590` at `0xF4A78`, before the specialized A/B choice. A with equal PCLs reaches the preliminary ground call at `0xF4ACF`; failed ground search or unequal PCLs reaches `0xD9C40` at `0xF4B27`. Thus an Assassin-context request does not necessarily execute an Assassin flood.
+
+A successful fallback search enters reconstruction: A != 0 selects mode 3, otherwise `SETNE` on B plus 1 selects mode 1 or 2 (`0xF4B5A..0xF4B74`). Search algorithm and reconstruction mode are therefore separate decisions: F can select a ground search while A still selects reconstruction mode 3. This is native control flow, not a recommendation to manufacture mixed mode states.
+
+After that reconstruction, only profile 0 with M+0x94 != 0 enters refinement (`0xF4B94/0xF4B9C`): try `0xDB650` at budget 400000, on failure call `0xDA590` at the same budget, then reconstruct in mode 1 in either case. All other profiles return the current output count; profile 1 Assassins have no such second pass. These conditions do not establish that every reconstruction succeeded or that every published route is physically executable. Existing reconstruction/physical-step audits retain those limits.

@@ -1,0 +1,176 @@
+{
+  "capturedAt": "2026-12-13T22:25:17.182347+00:00",
+  "binaryHash": "FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2",
+  "open": {
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"openItem\":{\"handle\":\"item_28\",\"kind\":\"file\",\"displayName\":\"CrusaderDE.dll\",\"path\":\"E:/ProgrammeE/Steam/steamapps/common/Stronghold Crusader Definitive Edition/Stronghold Crusader Definitive Edition_Data/Plugins/x86_64/CrusaderDE.dll\",\"projectPath\":\"\",\"sessionId\":1296344596655424030,\"modified\":false,\"analysisModified\":false,\"saveable\":true,\"databaseBacked\":false,\"validSavePath\":true},\"binaryViews\":[{\"handle\":\"view_55\",\"openItem\":\"item_28\",\"viewType\":\"PE\",\"longName\":\"PE\",\"created\":true,\"active\":true,\"available\":true,\"recommended\":true,\"architecture\":\"x86_64\",\"platform\":\"windows-x86_64\",\"addressSize\":8,\"start\":\"0x180000000\",\"end\":\"0x188903380\",\"entryPoint\":\"0x1801a7478\",\"modified\":false,\"analysisModified\":false},{\"handle\":\"view_56\",\"openItem\":\"item_28\",\"viewType\":\"Raw\",\"longName\":\"Raw\",\"created\":true,\"active\":false,\"available\":true,\"recommended\":false,\"architecture\":\"\",\"platform\":\"\",\"addressSize\":4,\"start\":\"0x0\",\"end\":\"0x34aa00\",\"entryPoint\":\"0x0\",\"modified\":false,\"analysisModified\":false}],\"activeBinaryView\":{\"handle\":\"view_55\",\"openItem\":\"item_28\",\"viewType\":\"PE\",\"longName\":\"PE\",\"created\":true,\"active\":true,\"available\":true,\"recommended\":false,\"architecture\":\"x86_64\",\"platform\":\"windows-x86_64\",\"addressSize\":8,\"start\":\"0x180000000\",\"end\":\"0x188903380\",\"entryPoint\":\"0x1801a7478\",\"modified\":false,\"analysisModified\":false},\"changed\":true,\"mutation\":{\"operation\":\"bn_open_item_open\",\"before\":null,\"after\":{\"handle\":\"item_28\",\"kind\":\"file\",\"displayName\":\"CrusaderDE.dll\",\"path\":\"E:/ProgrammeE/Steam/steamapps/common/Stronghold Crusader Definitive Edition/Stronghold Crusader Definitive Edition_Data/Plugins/x86_64/CrusaderDE.dll\",\"projectPath\":\"\",\"sessionId\":1296344596655424030,\"modified\":false,\"analysisModified\":false,\"saveable\":true,\"databaseBacked\":false,\"validSavePath\":true},\"undoable\":false},\"warnings\":[{\"code\":\"multiple_binary_views\",\"message\":\"Multiple binary views are available; use bn_binary_view_list and bn_binary_view_set_active if needed.\"}]}"
+      }
+    ],
+    "isError": false,
+    "structuredContent": {
+      "openItem": {
+        "handle": "item_28",
+        "kind": "file",
+        "displayName": "CrusaderDE.dll",
+        "path": "E:/ProgrammeE/Steam/steamapps/common/Stronghold Crusader Definitive Edition/Stronghold Crusader Definitive Edition_Data/Plugins/x86_64/CrusaderDE.dll",
+        "projectPath": "",
+        "sessionId": 1296344596655424030,
+        "modified": false,
+        "analysisModified": false,
+        "saveable": true,
+        "databaseBacked": false,
+        "validSavePath": true
+      },
+      "binaryViews": [
+        {
+          "handle": "view_55",
+          "openItem": "item_28",
+          "viewType": "PE",
+          "longName": "PE",
+          "created": true,
+          "active": true,
+          "available": true,
+          "recommended": true,
+          "architecture": "x86_64",
+          "platform": "windows-x86_64",
+          "addressSize": 8,
+          "start": "0x180000000",
+          "end": "0x188903380",
+          "entryPoint": "0x1801a7478",
+          "modified": false,
+          "analysisModified": false
+        },
+        {
+          "handle": "view_56",
+          "openItem": "item_28",
+          "viewType": "Raw",
+          "longName": "Raw",
+          "created": true,
+          "active": false,
+          "available": true,
+          "recommended": false,
+          "architecture": "",
+          "platform": "",
+          "addressSize": 4,
+          "start": "0x0",
+          "end": "0x34aa00",
+          "entryPoint": "0x0",
+          "modified": false,
+          "analysisModified": false
+        }
+      ],
+      "activeBinaryView": {
+        "handle": "view_55",
+        "openItem": "item_28",
+        "viewType": "PE",
+        "longName": "PE",
+        "created": true,
+        "active": true,
+        "available": true,
+        "recommended": false,
+        "architecture": "x86_64",
+        "platform": "windows-x86_64",
+        "addressSize": 8,
+        "start": "0x180000000",
+        "end": "0x188903380",
+        "entryPoint": "0x1801a7478",
+        "modified": false,
+        "analysisModified": false
+      },
+      "changed": true,
+      "mutation": {
+        "operation": "bn_open_item_open",
+        "before": null,
+        "after": {
+          "handle": "item_28",
+          "kind": "file",
+          "displayName": "CrusaderDE.dll",
+          "path": "E:/ProgrammeE/Steam/steamapps/common/Stronghold Crusader Definitive Edition/Stronghold Crusader Definitive Edition_Data/Plugins/x86_64/CrusaderDE.dll",
+          "projectPath": "",
+          "sessionId": 1296344596655424030,
+          "modified": false,
+          "analysisModified": false,
+          "saveable": true,
+          "databaseBacked": false,
+          "validSavePath": true
+        },
+        "undoable": false
+      },
+      "warnings": [
+        {
+          "code": "multiple_binary_views",
+          "message": "Multiple binary views are available; use bn_binary_view_list and bn_binary_view_set_active if needed."
+        }
+      ]
+    }
+  },
+  "functions": {
+    "0x191c90": {
+      "bn_function_info": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"errorCode\":\"function_not_found\",\"errorMessage\":\"No matching function was found\"}"
+          }
+        ],
+        "isError": true,
+        "structuredContent": {
+          "errorCode": "function_not_found",
+          "errorMessage": "No matching function was found"
+        }
+      },
+      "bn_memory_read": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"address\":\"0x180191c90\",\"requestedLength\":\"0x82\",\"bytesRead\":130,\"hex\":\"448b15d9207508ba01000000891522e679004c8bc139117e638bc20f1f4400004c63c84863c24869c890040000664283bc01e40600000275344969c9900400004903c86683b9f80800000075206683b98c0600000074160fbf81ee060000413bc275196683b9e6060000377412ffc28915bfe579008bc2413b107ca433c0c38bc2c3\",\"base64\":\"RIsV2SB1CLoBAAAAiRUi5nkATIvBORF+Y4vCDx9EAABMY8hIY8JIaciQBAAAZkKDvAHkBgAAAnU0\\nSWnJkAQAAEkDyGaDufgIAAAAdSBmg7mMBgAAAHQWD7+B7gYAAEE7wnUZZoO55gYAADd0Ev/CiRW/\\n5XkAi8JBOxB8pDPAw4vCww==\\n\",\"warnings\":[]}"
+          }
+        ],
+        "isError": false,
+        "structuredContent": {
+          "address": "0x180191c90",
+          "requestedLength": "0x82",
+          "bytesRead": 130,
+          "hex": "448b15d9207508ba01000000891522e679004c8bc139117e638bc20f1f4400004c63c84863c24869c890040000664283bc01e40600000275344969c9900400004903c86683b9f80800000075206683b98c0600000074160fbf81ee060000413bc275196683b9e6060000377412ffc28915bfe579008bc2413b107ca433c0c38bc2c3",
+          "base64": "RIsV2SB1CLoBAAAAiRUi5nkATIvBORF+Y4vCDx9EAABMY8hIY8JIaciQBAAAZkKDvAHkBgAAAnU0\nSWnJkAQAAEkDyGaDufgIAAAAdSBmg7mMBgAAAHQWD7+B7gYAAEE7wnUZZoO55gYAADd0Ev/CiRW/\n5XkAi8JBOxB8pDPAw4vCww==\n",
+          "warnings": []
+        }
+      }
+    }
+  },
+  "close": {
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"closed\":true,\"openItem\":null,\"changed\":true,\"mutation\":{\"operation\":\"bn_open_item_close\",\"before\":{\"handle\":\"item_28\",\"kind\":\"file\",\"displayName\":\"CrusaderDE.dll\",\"path\":\"E:/ProgrammeE/Steam/steamapps/common/Stronghold Crusader Definitive Edition/Stronghold Crusader Definitive Edition_Data/Plugins/x86_64/CrusaderDE.dll\",\"projectPath\":\"\",\"sessionId\":1296344596655424030,\"modified\":false,\"analysisModified\":false,\"saveable\":true,\"databaseBacked\":false,\"validSavePath\":true},\"after\":null,\"undoable\":false},\"warnings\":[]}"
+      }
+    ],
+    "isError": false,
+    "structuredContent": {
+      "closed": true,
+      "openItem": null,
+      "changed": true,
+      "mutation": {
+        "operation": "bn_open_item_close",
+        "before": {
+          "handle": "item_28",
+          "kind": "file",
+          "displayName": "CrusaderDE.dll",
+          "path": "E:/ProgrammeE/Steam/steamapps/common/Stronghold Crusader Definitive Edition/Stronghold Crusader Definitive Edition_Data/Plugins/x86_64/CrusaderDE.dll",
+          "projectPath": "",
+          "sessionId": 1296344596655424030,
+          "modified": false,
+          "analysisModified": false,
+          "saveable": true,
+          "databaseBacked": false,
+          "validSavePath": true
+        },
+        "after": null,
+        "undoable": false
+      },
+      "warnings": []
+    }
+  }
+}

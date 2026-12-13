@@ -47,3 +47,19 @@ Pfade in der ersten Spalte führen zu aktuellen Mod-Quellen oder Beschreibungen.
 ## Pathfinding-Erweiterung, 13.12.2026
 
 Zusätzlich kuratiert: [Besitzerbit-Raster und Feuerzähler](sem/FBCB9319/knowledge/PATH_OWNER_GRID.md) sowie [Rückkanten-Nachbearbeitung](sem/FBCB9319/knowledge/DIRECTION_FINALIZATION.md). Die Prüfung folgt den Verbrauchern in Pathfinding und BugfixesAndQoL: Platzierung, direkte Wegsuche, Cache-Invalidierung und lesende Proben. Zwei neue Audits, 21 vollständige kanonische Funktionsspannen und ergänzende Binary-Ninja-Belege; keine Modänderung oder Spielausführung. Die konkreten Zeit-/Aliasgrenzen stehen in den Audits. Der historische einzelne ungemeldete Bytewechsel ist weiterhin nicht kausal zugeordnet.
+
+## Weitere Pathfinding-Verträge, 13.12.2026
+
+Ergänzt: [Angriffslisten und Grenzen](sem/FBCB9319/knowledge/APPROACH_LIST_BOUNDS.md), [Angriffsfortsetzung und Gruppenfelder](sem/FBCB9319/knowledge/ATTACK_ORDER_CONTINUATIONS.md) sowie [Suchmodus-Prioritäten](sem/FBCB9319/knowledge/GROUND_ROUTE_BUILDERS.md#route-mode-priority-reconciled-2026-12-13-vanilla-facts). Die alten offenen Aussagen sind in der aktuellen Pathing-Zusammenfassung eingegrenzt beziehungsweise aufgelöst. Die Listenanalyse trennt bestätigte bedingte Speicherzugriffe von nicht nachgewiesenen normalen 500er-Spielzuständen. Ausschließlich statisch mit Binary Ninja und unabhängigem Byte-Abgleich; keine Modänderung oder Spieltests.
+
+## Weitere Portal- und Auftragsverträge, 13.12.2026
+
+Neu kuratiert: [Gebäude-/Portalidentität beim Abriss](sem/FBCB9319/knowledge/PORTAL_BUILDING_LIFETIME.md), [Portaltypen 5/7 und Wiederherstellung](sem/FBCB9319/knowledge/PORTAL_LEGACY_TYPES.md), [Bau-Chore-/Refresh-Reihenfolge](sem/FBCB9319/knowledge/PORTAL_PHASE_ORDER.md) und [autonome Angriffsaufträge](sem/FBCB9319/knowledge/AUTONOMOUS_ATTACK_ORDERS.md). Die Texte trennen terminales Löschen von Markierung, einfache Rückverweise von Identitätsbelegen und normale Queue-Ausführung von Sofortübertragung. Command 33 ist nicht pauschal KI-exklusiv. Nur Baseline/Evidenz ergänzt; keine Modänderungen oder Spieltests.
+
+## Zielaufnahme, Befehlsformat und KI-Zuordnung, 13.12.2026
+
+Ergänzt: [Fernkampf-Zielaufnahme](sem/FBCB9319/knowledge/RANGED_TARGET_ACQUISITION.md), [Spieler-Auftragsübertragung](sem/FBCB9319/knowledge/PLAYER_ATTACK_COMMAND_TRANSPORT.md) und [KI-Rally-Stackzuordnung](sem/FBCB9319/knowledge/SIM_TICK_SPIKE_PATHING.md#ai-rally-stack-fragments-and-order-cardinality-2026-12-13-vanilla-facts). Der positive Status der Zielaufnahme ist kein Einheitenzielnachweis; bekannte Producer-Domänen sind keine Empfangs-Whitelist. Die Rally-Zuordnung erklärt den nativen Pfad und dessen begrenzte Gruppenaufrufe, nicht die tatsächliche historische Mitglieder-/Suchzahl oder eine bewiesene periodische Lagursache. Ausschließlich Baseline/Evidenz; keine Modänderungen oder Spieltests.
+
+## 2026-12-13: systematische Pathfinding-Restfragen
+
+Die [ausführliche Arbeitsliste](PATHFINDING_WORKLIST.md) führt16 begrenzte Fragen, Status, Abschlusskriterien und verbleibende historische Erkenntnisgrenzen. Neue Vanilla-Belege: [Suchzustand-Lebensdauer](sem/FBCB9319/knowledge/PATH_SEARCH_STATE_LIFETIME.md), [verschachtelte Angriffssuche](sem/FBCB9319/knowledge/APPROACH_NESTED_SEARCH.md), [Auftragsüberlappung](sem/FBCB9319/knowledge/BUILDING_ATTACK_ORDER_OVERLAP.md) und [Zielcache/Seedtransport](sem/FBCB9319/knowledge/TARGET_CACHE_LIFECYCLE.md). Nur statische Analyse; keine neuen Modänderungen, Builds oder Spieltests dieses Auftrags.

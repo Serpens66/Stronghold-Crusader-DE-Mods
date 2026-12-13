@@ -579,3 +579,13 @@ then takes contacts at distance two and one whose heights differ by less than 32
 kept the native leader flood, so a mixed group whose leader cannot reach the Keep sent nobody, also not its Assassins
 (user report 13.12.2026). Tower and gatehouse tiles stay native (`G17` open point). Offline:
 `Pathfinding/tests/AssassinPathfinding.Tests/KeepUnitAttackContactTests.cs`; game: `SP-pathfinding-manual-assassin` (open).
+
+## Approach termination and group continuation clarified, 2026-12-13 [Vanilla facts]
+
+The earlier open full-list question is refined by [APPROACH_LIST_BOUNDS.md](APPROACH_LIST_BOUNDS.md): producer capacity returns omit a fresh sentinel, whereas scorer/compactor walks use a zero tile with no capacity bound. Stale-tail consumption is conditional on retained nonzero data. Ordinary building rings and a unit-target flood whose queue/stamps remain its own do not fill all 500 records under the stated geometric assumptions; an Assassin cache-miss query can reuse shared search scratch, so that flood bound is not universal; ordinary wall full-500 reachability and a normal-game crash remain unproven.
+
+The earlier `a6 == 1` shared-field question is closed in [ATTACK_ORDER_CONTINUATIONS.md](ATTACK_ORDER_CONTINUATIONS.md). `0x11A980` uses one tribe target identity plus current/requested-target tracking, then `0x11E960` reapplies member predicates. Tribe `+0x630` derives from target Unit `+0x744/+0x746`, not Next `+0x738/+0x73A`. The preparation AI106 check reads the target; the distribution check reads the member. Earlier exclusion alone is not a permanent per-member veto. These additions supersede the corresponding historical uncertainties without changing their evidence lines.
+
+## Shared-state open notes reconciled, 2026-12-13 [Vanilla facts]
+
+The earlier open `M+90` invalidator and `67E8380/84` write-before-read questions are resolved in [PATH_SEARCH_STATE_LIFETIME.md](PATH_SEARCH_STATE_LIFETIME.md). Eligible simulation clears the cache flag at `CE19E`; initialization is lazy in the next qualifying `E2CA0` query. Both building-ring loops obtain fresh coordinate outputs, independently of the search scratch that a nested Assassin query can replace. The 89-reader family inventory already exists in GROUND_ROUTE_BUILDERS; it does not promise that inner searches preserve an outer search. The bounded `M+BC` reader search establishes no behavioral consumer, while reset/increment sites are known.

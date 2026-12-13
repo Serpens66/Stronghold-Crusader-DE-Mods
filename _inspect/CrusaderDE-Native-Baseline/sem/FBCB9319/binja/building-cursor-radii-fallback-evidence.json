@@ -1,0 +1,402 @@
+{
+  "capturedAt": "2026-12-13T22:13:49.455823+00:00",
+  "binaryHash": "FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2",
+  "open": {
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"openItem\":{\"handle\":\"item_25\",\"kind\":\"file\",\"displayName\":\"CrusaderDE.dll\",\"path\":\"E:/ProgrammeE/Steam/steamapps/common/Stronghold Crusader Definitive Edition/Stronghold Crusader Definitive Edition_Data/Plugins/x86_64/CrusaderDE.dll\",\"projectPath\":\"\",\"sessionId\":16214759988901709497,\"modified\":false,\"analysisModified\":false,\"saveable\":true,\"databaseBacked\":false,\"validSavePath\":true},\"binaryViews\":[{\"handle\":\"view_49\",\"openItem\":\"item_25\",\"viewType\":\"PE\",\"longName\":\"PE\",\"created\":true,\"active\":true,\"available\":true,\"recommended\":true,\"architecture\":\"x86_64\",\"platform\":\"windows-x86_64\",\"addressSize\":8,\"start\":\"0x180000000\",\"end\":\"0x188903380\",\"entryPoint\":\"0x1801a7478\",\"modified\":false,\"analysisModified\":false},{\"handle\":\"view_50\",\"openItem\":\"item_25\",\"viewType\":\"Raw\",\"longName\":\"Raw\",\"created\":true,\"active\":false,\"available\":true,\"recommended\":false,\"architecture\":\"\",\"platform\":\"\",\"addressSize\":4,\"start\":\"0x0\",\"end\":\"0x34aa00\",\"entryPoint\":\"0x0\",\"modified\":false,\"analysisModified\":false}],\"activeBinaryView\":{\"handle\":\"view_49\",\"openItem\":\"item_25\",\"viewType\":\"PE\",\"longName\":\"PE\",\"created\":true,\"active\":true,\"available\":true,\"recommended\":false,\"architecture\":\"x86_64\",\"platform\":\"windows-x86_64\",\"addressSize\":8,\"start\":\"0x180000000\",\"end\":\"0x188903380\",\"entryPoint\":\"0x1801a7478\",\"modified\":false,\"analysisModified\":false},\"changed\":true,\"mutation\":{\"operation\":\"bn_open_item_open\",\"before\":null,\"after\":{\"handle\":\"item_25\",\"kind\":\"file\",\"displayName\":\"CrusaderDE.dll\",\"path\":\"E:/ProgrammeE/Steam/steamapps/common/Stronghold Crusader Definitive Edition/Stronghold Crusader Definitive Edition_Data/Plugins/x86_64/CrusaderDE.dll\",\"projectPath\":\"\",\"sessionId\":16214759988901709497,\"modified\":false,\"analysisModified\":false,\"saveable\":true,\"databaseBacked\":false,\"validSavePath\":true},\"undoable\":false},\"warnings\":[{\"code\":\"multiple_binary_views\",\"message\":\"Multiple binary views are available; use bn_binary_view_list and bn_binary_view_set_active if needed.\"}]}"
+      }
+    ],
+    "isError": false,
+    "structuredContent": {
+      "openItem": {
+        "handle": "item_25",
+        "kind": "file",
+        "displayName": "CrusaderDE.dll",
+        "path": "E:/ProgrammeE/Steam/steamapps/common/Stronghold Crusader Definitive Edition/Stronghold Crusader Definitive Edition_Data/Plugins/x86_64/CrusaderDE.dll",
+        "projectPath": "",
+        "sessionId": 16214759988901709497,
+        "modified": false,
+        "analysisModified": false,
+        "saveable": true,
+        "databaseBacked": false,
+        "validSavePath": true
+      },
+      "binaryViews": [
+        {
+          "handle": "view_49",
+          "openItem": "item_25",
+          "viewType": "PE",
+          "longName": "PE",
+          "created": true,
+          "active": true,
+          "available": true,
+          "recommended": true,
+          "architecture": "x86_64",
+          "platform": "windows-x86_64",
+          "addressSize": 8,
+          "start": "0x180000000",
+          "end": "0x188903380",
+          "entryPoint": "0x1801a7478",
+          "modified": false,
+          "analysisModified": false
+        },
+        {
+          "handle": "view_50",
+          "openItem": "item_25",
+          "viewType": "Raw",
+          "longName": "Raw",
+          "created": true,
+          "active": false,
+          "available": true,
+          "recommended": false,
+          "architecture": "",
+          "platform": "",
+          "addressSize": 4,
+          "start": "0x0",
+          "end": "0x34aa00",
+          "entryPoint": "0x0",
+          "modified": false,
+          "analysisModified": false
+        }
+      ],
+      "activeBinaryView": {
+        "handle": "view_49",
+        "openItem": "item_25",
+        "viewType": "PE",
+        "longName": "PE",
+        "created": true,
+        "active": true,
+        "available": true,
+        "recommended": false,
+        "architecture": "x86_64",
+        "platform": "windows-x86_64",
+        "addressSize": 8,
+        "start": "0x180000000",
+        "end": "0x188903380",
+        "entryPoint": "0x1801a7478",
+        "modified": false,
+        "analysisModified": false
+      },
+      "changed": true,
+      "mutation": {
+        "operation": "bn_open_item_open",
+        "before": null,
+        "after": {
+          "handle": "item_25",
+          "kind": "file",
+          "displayName": "CrusaderDE.dll",
+          "path": "E:/ProgrammeE/Steam/steamapps/common/Stronghold Crusader Definitive Edition/Stronghold Crusader Definitive Edition_Data/Plugins/x86_64/CrusaderDE.dll",
+          "projectPath": "",
+          "sessionId": 16214759988901709497,
+          "modified": false,
+          "analysisModified": false,
+          "saveable": true,
+          "databaseBacked": false,
+          "validSavePath": true
+        },
+        "undoable": false
+      },
+      "warnings": [
+        {
+          "code": "multiple_binary_views",
+          "message": "Multiple binary views are available; use bn_binary_view_list and bn_binary_view_set_active if needed."
+        }
+      ]
+    }
+  },
+  "ownedItem": "item_25",
+  "ownedView": "view_49",
+  "cursorInfo": {
+    "content": [
+      {
+        "type": "text",
+        "text": "---\ntool: \"bn_function_info\"\nfunction: \"0x18008c5f0\"\narch: \"x86_64\"\nname: \"sub_18008c5f0\"\nplatform: \"windows-x86_64\"\n---\n\n## Function\n\n| Field | Value |\n| --- | --- |\n| Function | 0x18008c5f0 (x86_64) |\n| Name | sub_18008c5f0 |\n| Start | 0x18008c5f0 |\n| Lowest Address | 0x18008c5f0 |\n| Highest Address | 0x18008c5f0 |\n| Architecture | x86_64 |\n| Platform | windows-x86_64 |\n| Definition | int64_t() |\n| Exported | false |\n| Auto Discovered | false |\n| Has User Annotations | false |\n| Needs Update | true |\n| Analysis Skipped | false |\n| Analysis Skip Reason | NoSkipReason |\n| Basic Blocks | 0 |\n| Ranges |  |\n\n## Basic Blocks\n\n| Index | Range | Incoming | Outgoing |\n| --- | --- | --- | --- |\n"
+      }
+    ],
+    "isError": false
+  },
+  "functions": {
+    "0x191c90": {
+      "bn_function_info": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"errorCode\":\"function_not_found\",\"errorMessage\":\"No matching function was found\"}"
+          }
+        ],
+        "isError": true,
+        "structuredContent": {
+          "errorCode": "function_not_found",
+          "errorMessage": "No matching function was found"
+        }
+      },
+      "bn_function_decompile": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"errorCode\":\"function_not_found\",\"errorMessage\":\"No matching function was found\"}"
+          }
+        ],
+        "isError": true,
+        "structuredContent": {
+          "errorCode": "function_not_found",
+          "errorMessage": "No matching function was found"
+        }
+      },
+      "bn_function_disassembly": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"errorCode\":\"function_not_found\",\"errorMessage\":\"No matching function was found\"}"
+          }
+        ],
+        "isError": true,
+        "structuredContent": {
+          "errorCode": "function_not_found",
+          "errorMessage": "No matching function was found"
+        }
+      }
+    }
+  },
+  "raw": {
+    "0x8c612": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"address\":\"0x18008c612\",\"requestedLength\":\"0x56\",\"bytesRead\":86,\"hex\":\"33db450fb6f1891d3a0f0206448bf9ff1529ed17008b0dd7d64103448d6bfe8bf8894424642b05030f0206bdffffffff890dc0d641038bf3895c2444448be3895c24588d4b01895c2454895c2450895c244c895c245c\",\"base64\":\"M9tFD7bxiR06DwIGRIv5/xUp7RcAiw3X1kEDRI1r/ov4iUQkZCsFAw8CBr3/////iQ3A1kEDi/OJ\\nXCRERIvjiVwkWI1LAYlcJFSJXCRQiVwkTIlcJFw=\\n\",\"warnings\":[]}"
+        }
+      ],
+      "isError": false,
+      "structuredContent": {
+        "address": "0x18008c612",
+        "requestedLength": "0x56",
+        "bytesRead": 86,
+        "hex": "33db450fb6f1891d3a0f0206448bf9ff1529ed17008b0dd7d64103448d6bfe8bf8894424642b05030f0206bdffffffff890dc0d641038bf3895c2444448be3895c24588d4b01895c2454895c2450895c244c895c245c",
+        "base64": "M9tFD7bxiR06DwIGRIv5/xUp7RcAiw3X1kEDRI1r/ov4iUQkZCsFAw8CBr3/////iQ3A1kEDi/OJ\nXCRERIvjiVwkWI1LAYlcJFSJXCRQiVwkTIlcJFw=\n",
+        "warnings": []
+      }
+    },
+    "0x8d344": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"address\":\"0x18008d344\",\"requestedLength\":\"0x13\",\"bytesRead\":19,\"hex\":\"c7442448e401000041bf640b0000bbf9150000\",\"base64\":\"x0QkSOQBAABBv2QLAAC7+RUAAA==\\n\",\"warnings\":[]}"
+        }
+      ],
+      "isError": false,
+      "structuredContent": {
+        "address": "0x18008d344",
+        "requestedLength": "0x13",
+        "bytesRead": 19,
+        "hex": "c7442448e401000041bf640b0000bbf9150000",
+        "base64": "x0QkSOQBAABBv2QLAAC7+RUAAA==\n",
+        "warnings": []
+      }
+    },
+    "0x8dc86": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"address\":\"0x18008dc86\",\"requestedLength\":\"0x106\",\"bytesRead\":262,\"hex\":\"83f8050f859c110000418bd24489542458488d0d62a77506418bf2e8baf70f0048633d374198034c63f085ff0f844a0e0000488d2d41a77506488bcde80900100085c0754e4969de90040000488d35d7ee43068bd7488bce448b842b2c070000e89545030085c0752a448b842b2c0700008bd7488bcee87f45030085c00f8433100000488bcde80f8e100085c00f84231000004869f72c030000488d0589ee43066683bc062e010000430f8406100000488bcde8c28e100085c00f85f60f0000488bcde8628b100085c00f85e60f00004963c64c8d0da0a675064869e89004000033d24c8d1d9022f7ff8bda450fbf8429e6060000418d40ea83f83d0f87030200004898410f\",\"base64\":\"g/gFD4WcEQAAQYvSRIlUJFhIjQ1ip3UGQYvy6Lr3DwBIYz03QZgDTGPwhf8PhEoOAABIjS1Bp3UG\\nSIvN6AkAEACFwHVOSWnekAQAAEiNNdfuQwaL10iLzkSLhCssBwAA6JVFAwCFwHUqRIuEKywHAACL\\n10iLzuh/RQMAhcAPhDMQAABIi83oD44QAIXAD4QjEAAASGn3LAMAAEiNBYnuQwZmg7wGLgEAAEMP\\nhAYQAABIi83owo4QAIXAD4X2DwAASIvN6GKLEACFwA+F5g8AAEljxkyNDaCmdQZIaeiQBAAAM9JM\\njR2QIvf/i9pFD7+EKeYGAABBjUDqg/g9D4cDAgAASJhBDw==\\n\",\"warnings\":[]}"
+        }
+      ],
+      "isError": false,
+      "structuredContent": {
+        "address": "0x18008dc86",
+        "requestedLength": "0x106",
+        "bytesRead": 262,
+        "hex": "83f8050f859c110000418bd24489542458488d0d62a77506418bf2e8baf70f0048633d374198034c63f085ff0f844a0e0000488d2d41a77506488bcde80900100085c0754e4969de90040000488d35d7ee43068bd7488bce448b842b2c070000e89545030085c0752a448b842b2c0700008bd7488bcee87f45030085c00f8433100000488bcde80f8e100085c00f84231000004869f72c030000488d0589ee43066683bc062e010000430f8406100000488bcde8c28e100085c00f85f60f0000488bcde8628b100085c00f85e60f00004963c64c8d0da0a675064869e89004000033d24c8d1d9022f7ff8bda450fbf8429e6060000418d40ea83f83d0f87030200004898410f",
+        "base64": "g/gFD4WcEQAAQYvSRIlUJFhIjQ1ip3UGQYvy6Lr3DwBIYz03QZgDTGPwhf8PhEoOAABIjS1Bp3UG\nSIvN6AkAEACFwHVOSWnekAQAAEiNNdfuQwaL10iLzkSLhCssBwAA6JVFAwCFwHUqRIuEKywHAACL\n10iLzuh/RQMAhcAPhDMQAABIi83oD44QAIXAD4QjEAAASGn3LAMAAEiNBYnuQwZmg7wGLgEAAEMP\nhAYQAABIi83owo4QAIXAD4X2DwAASIvN6GKLEACFwA+F5g8AAEljxkyNDaCmdQZIaeiQBAAAM9JM\njR2QIvf/i9pFD7+EKeYGAABBjUDqg/g9D4cDAgAASJhBDw==\n",
+        "warnings": []
+      }
+    },
+    "0x8dde9": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"address\":\"0x18008dde9\",\"requestedLength\":\"0x1a2\",\"bytesRead\":418,\"hex\":\"4c8d15c0ed4306bbe4010000420fbf84162e01000083c0d383f8210f871e0200004898410fb68403c8010900418b8c83c00109004903cbffe1bbffffffff833de2a57506050f845e0100008bfbe9f20100004c8d156eed4306428b841654010000420fbf8c162e010000992bc283c1d3d1f88944244c8d580b0fafdb83f9210f87ba0100004863c9410fb68c0bf4010900418b848bec0109004903c3ffe0488d0522ed43068b840654010000992bc2d1f88944244c8d584b0fafdbe97f010000488d0500ed43068b840654010000992bc2d1f88944244c8d58550fafdbe95d010000488d05deec43068b840654010000992bc2d1f88944244c8d58460fafdbe93b010000488d3dbcec43068b843e54010000992bc2d1f88944244c8d58550fbf843e2e01000083c0d30fafdb83f8210f870a0100004898410fb6840320020900418b8c83180209004903cbffe1bfffffffff8bdfe9eb000000488d3d67ec43068b843e54010000992bc2d1f88944244c8d58360fbf843e2e01000083c0d30fafdb83f8210f87b50000004898410fb684034c020900418b8c83440209004903cbffe1\",\"base64\":\"TI0VwO1DBrvkAQAAQg+/hBYuAQAAg8DTg/ghD4ceAgAASJhBD7aEA8gBCQBBi4yDwAEJAEkDy//h\\nu/////+DPeKldQYFD4ReAQAAi/vp8gEAAEyNFW7tQwZCi4QWVAEAAEIPv4wWLgEAAJkrwoPB09H4\\niUQkTI1YCw+v24P5IQ+HugEAAEhjyUEPtowL9AEJAEGLhIvsAQkASQPD/+BIjQUi7UMGi4QGVAEA\\nAJkrwtH4iUQkTI1YSw+v2+l/AQAASI0FAO1DBouEBlQBAACZK8LR+IlEJEyNWFUPr9vpXQEAAEiN\\nBd7sQwaLhAZUAQAAmSvC0fiJRCRMjVhGD6/b6TsBAABIjT287EMGi4Q+VAEAAJkrwtH4iUQkTI1Y\\nVQ+/hD4uAQAAg8DTD6/bg/ghD4cKAQAASJhBD7aEAyACCQBBi4yDGAIJAEkDy//hv/////+L3+nr\\nAAAASI09Z+xDBouEPlQBAACZK8LR+IlEJEyNWDYPv4Q+LgEAAIPA0w+v24P4IQ+HtQAAAEiYQQ+2\\nhANMAgkAQYuMg0QCCQBJA8v/4Q==\\n\",\"warnings\":[]}"
+        }
+      ],
+      "isError": false,
+      "structuredContent": {
+        "address": "0x18008dde9",
+        "requestedLength": "0x1a2",
+        "bytesRead": 418,
+        "hex": "4c8d15c0ed4306bbe4010000420fbf84162e01000083c0d383f8210f871e0200004898410fb68403c8010900418b8c83c00109004903cbffe1bbffffffff833de2a57506050f845e0100008bfbe9f20100004c8d156eed4306428b841654010000420fbf8c162e010000992bc283c1d3d1f88944244c8d580b0fafdb83f9210f87ba0100004863c9410fb68c0bf4010900418b848bec0109004903c3ffe0488d0522ed43068b840654010000992bc2d1f88944244c8d584b0fafdbe97f010000488d0500ed43068b840654010000992bc2d1f88944244c8d58550fafdbe95d010000488d05deec43068b840654010000992bc2d1f88944244c8d58460fafdbe93b010000488d3dbcec43068b843e54010000992bc2d1f88944244c8d58550fbf843e2e01000083c0d30fafdb83f8210f870a0100004898410fb6840320020900418b8c83180209004903cbffe1bfffffffff8bdfe9eb000000488d3d67ec43068b843e54010000992bc2d1f88944244c8d58360fbf843e2e01000083c0d30fafdb83f8210f87b50000004898410fb684034c020900418b8c83440209004903cbffe1",
+        "base64": "TI0VwO1DBrvkAQAAQg+/hBYuAQAAg8DTg/ghD4ceAgAASJhBD7aEA8gBCQBBi4yDwAEJAEkDy//h\nu/////+DPeKldQYFD4ReAQAAi/vp8gEAAEyNFW7tQwZCi4QWVAEAAEIPv4wWLgEAAJkrwoPB09H4\niUQkTI1YCw+v24P5IQ+HugEAAEhjyUEPtowL9AEJAEGLhIvsAQkASQPD/+BIjQUi7UMGi4QGVAEA\nAJkrwtH4iUQkTI1YSw+v2+l/AQAASI0FAO1DBouEBlQBAACZK8LR+IlEJEyNWFUPr9vpXQEAAEiN\nBd7sQwaLhAZUAQAAmSvC0fiJRCRMjVhGD6/b6TsBAABIjT287EMGi4Q+VAEAAJkrwtH4iUQkTI1Y\nVQ+/hD4uAQAAg8DTD6/bg/ghD4cKAQAASJhBD7aEAyACCQBBi4yDGAIJAEkDy//hv/////+L3+nr\nAAAASI09Z+xDBouEPlQBAACZK8LR+IlEJEyNWDYPv4Q+LgEAAIPA0w+v24P4IQ+HtQAAAEiYQQ+2\nhANMAgkAQYuMg0QCCQBJA8v/4Q==\n",
+        "warnings": []
+      }
+    },
+    "0x8df8b": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"address\":\"0x18008df8b\",\"requestedLength\":\"0x9d\",\"bytesRead\":157,\"hex\":\"4c8d151eec4306833df76b4e08007449833d22f575030074404183f83b743a420fbf84162e01000083c0d383f82177294898410fb6840378020900418b8c83700209004903cbffe1bfffffffffc7442450010000008bdfeb4983fbff743f458bc68bd7498bcabb00e1f505e8c590020085c07522488d0dfaa37506e88587100085c04c8d0deca37506418bdfbfffffffff0f45dfeb0c4c8d0dd8a37506\",\"base64\":\"TI0VHuxDBoM992tOCAB0SYM9IvV1AwB0QEGD+Dt0OkIPv4QWLgEAAIPA04P4IXcpSJhBD7aEA3gC\\nCQBBi4yDcAIJAEkDy//hv//////HRCRQAQAAAIvf60mD+/90P0WLxovXSYvKuwDh9QXoxZACAIXA\\ndSJIjQ36o3UG6IWHEACFwEyNDeyjdQZBi9+//////w9F3+sMTI0N2KN1Bg==\\n\",\"warnings\":[]}"
+        }
+      ],
+      "isError": false,
+      "structuredContent": {
+        "address": "0x18008df8b",
+        "requestedLength": "0x9d",
+        "bytesRead": 157,
+        "hex": "4c8d151eec4306833df76b4e08007449833d22f575030074404183f83b743a420fbf84162e01000083c0d383f82177294898410fb6840378020900418b8c83700209004903cbffe1bfffffffffc7442450010000008bdfeb4983fbff743f458bc68bd7498bcabb00e1f505e8c590020085c07522488d0dfaa37506e88587100085c04c8d0deca37506418bdfbfffffffff0f45dfeb0c4c8d0dd8a37506",
+        "base64": "TI0VHuxDBoM992tOCAB0SYM9IvV1AwB0QEGD+Dt0OkIPv4QWLgEAAIPA04P4IXcpSJhBD7aEA3gC\nCQBBi4yDcAIJAEkDy//hv//////HRCRQAQAAAIvf60mD+/90P0WLxovXSYvKuwDh9QXoxZACAIXA\ndSJIjQ36o3UG6IWHEACFwEyNDeyjdQZBi9+//////w9F3+sMTI0N2KN1Bg==\n",
+        "warnings": []
+      }
+    },
+    "0x8e028": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"address\":\"0x18008e028\",\"requestedLength\":\"0x120\",\"bytesRead\":288,\"hex\":\"bfffffffff488d057ceb43066683bc062e01000044750d498bc9e8293c100085c00f44df803d89427e030074108b05356b4e0883f863740585c00f45df448b44244c488d3d3feb43060fbf943e4c0100004c8d0d80a37506410fbf84291e0700000fbf8c3e4a0100002bd0410fbf84291c0700004103d02bc80fafd2428d04010fafc003d03bd37f7f498bc9e817fc0f0085c0751a480fbf843e2e010000488d0d331ff7ff83bc8110672e00007464833db26a4e08007409803df5417e0300750d41be010000004489742444eb0641be010000004489355df4010641bd02000000c70549f4010609000000c7052bf4010620000000c70525f401066b000000488d35d2a27506eb18837c2458000f85010c0000488d35bea2750641be01000000\",\"base64\":\"v/////9IjQV860MGZoO8Bi4BAABEdQ1Ji8noKTwQAIXAD0TfgD2JQn4DAHQQiwU1a04Ig/hjdAWF\\nwA9F30SLRCRMSI09P+tDBg+/lD5MAQAATI0NgKN1BkEPv4QpHgcAAA+/jD5KAQAAK9BBD7+EKRwH\\nAABBA9AryA+v0kKNBAEPr8AD0DvTf39Ji8noF/wPAIXAdRpID7+EPi4BAABIjQ0zH/f/g7yBEGcu\\nAAB0ZIM9smpOCAB0CYA99UF+AwB1DUG+AQAAAESJdCRE6wZBvgEAAABEiTVd9AEGQb0CAAAAxwVJ\\n9AEGCQAAAMcFK/QBBiAAAADHBSX0AQZrAAAASI010qJ1BusYg3wkWAAPhQEMAABIjTW+onUGQb4B\\nAAAA\\n\",\"warnings\":[]}"
+        }
+      ],
+      "isError": false,
+      "structuredContent": {
+        "address": "0x18008e028",
+        "requestedLength": "0x120",
+        "bytesRead": 288,
+        "hex": "bfffffffff488d057ceb43066683bc062e01000044750d498bc9e8293c100085c00f44df803d89427e030074108b05356b4e0883f863740585c00f45df448b44244c488d3d3feb43060fbf943e4c0100004c8d0d80a37506410fbf84291e0700000fbf8c3e4a0100002bd0410fbf84291c0700004103d02bc80fafd2428d04010fafc003d03bd37f7f498bc9e817fc0f0085c0751a480fbf843e2e010000488d0d331ff7ff83bc8110672e00007464833db26a4e08007409803df5417e0300750d41be010000004489742444eb0641be010000004489355df4010641bd02000000c70549f4010609000000c7052bf4010620000000c70525f401066b000000488d35d2a27506eb18837c2458000f85010c0000488d35bea2750641be01000000",
+        "base64": "v/////9IjQV860MGZoO8Bi4BAABEdQ1Ji8noKTwQAIXAD0TfgD2JQn4DAHQQiwU1a04Ig/hjdAWF\nwA9F30SLRCRMSI09P+tDBg+/lD5MAQAATI0NgKN1BkEPv4QpHgcAAA+/jD5KAQAAK9BBD7+EKRwH\nAABBA9AryA+v0kKNBAEPr8AD0DvTf39Ji8noF/wPAIXAdRpID7+EPi4BAABIjQ0zH/f/g7yBEGcu\nAAB0ZIM9smpOCAB0CYA99UF+AwB1DUG+AQAAAESJdCRE6wZBvgEAAABEiTVd9AEGQb0CAAAAxwVJ\n9AEGCQAAAMcFK/QBBiAAAADHBSX0AQZrAAAASI010qJ1BusYg3wkWAAPhQEMAABIjTW+onUGQb4B\nAAAA\n",
+        "warnings": []
+      }
+    },
+    "0x8ed3c": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"address\":\"0x18008ed3c\",\"requestedLength\":\"0xef\",\"bytesRead\":239,\"hex\":\"4c8d25bd967506488d3d6600fd034963c64c69c090040000430fbf8420e606000083c0ea83f83d7745488d159412f7ff48980fb68402240409008b8c82080409004803caffe141bfe4010000eb2341bf79000000eb1b41bff9150000eb1341bf391c0000eb0b41bf24130000eb034533ff430fbf84201c070000488d35439675068b1569309803bbffffffff8b0d623098032bd0430fbf84201e070000448b7424442bc80fafc90fafd203ca413bcf448bbc24c00000000f8ffcf9ffff4533e448c70555e70106090000004c892572e70106448d6b03c70530e701066b000000c70522e7010620000000e96ceaffff\",\"base64\":\"TI0lvZZ1BkiNPWYA/QNJY8ZMacCQBAAAQw+/hCDmBgAAg8Dqg/g9d0VIjRWUEvf/SJgPtoQCJAQJ\\nAIuMgggECQBIA8r/4UG/5AEAAOsjQb95AAAA6xtBv/kVAADrE0G/ORwAAOsLQb8kEwAA6wNFM/9D\\nD7+EIBwHAABIjTVDlnUGixVpMJgDu/////+LDWIwmAMr0EMPv4QgHgcAAESLdCREK8gPr8kPr9ID\\nykE7z0SLvCTAAAAAD4/8+f//RTPkSMcFVecBBgkAAABMiSVy5wEGRI1rA8cFMOcBBmsAAADHBSLn\\nAQYgAAAA6Wzq//8=\\n\",\"warnings\":[]}"
+        }
+      ],
+      "isError": false,
+      "structuredContent": {
+        "address": "0x18008ed3c",
+        "requestedLength": "0xef",
+        "bytesRead": 239,
+        "hex": "4c8d25bd967506488d3d6600fd034963c64c69c090040000430fbf8420e606000083c0ea83f83d7745488d159412f7ff48980fb68402240409008b8c82080409004803caffe141bfe4010000eb2341bf79000000eb1b41bff9150000eb1341bf391c0000eb0b41bf24130000eb034533ff430fbf84201c070000488d35439675068b1569309803bbffffffff8b0d623098032bd0430fbf84201e070000448b7424442bc80fafc90fafd203ca413bcf448bbc24c00000000f8ffcf9ffff4533e448c70555e70106090000004c892572e70106448d6b03c70530e701066b000000c70522e7010620000000e96ceaffff",
+        "base64": "TI0lvZZ1BkiNPWYA/QNJY8ZMacCQBAAAQw+/hCDmBgAAg8Dqg/g9d0VIjRWUEvf/SJgPtoQCJAQJ\nAIuMgggECQBIA8r/4UG/5AEAAOsjQb95AAAA6xtBv/kVAADrE0G/ORwAAOsLQb8kEwAA6wNFM/9D\nD7+EIBwHAABIjTVDlnUGixVpMJgDu/////+LDWIwmAMr0EMPv4QgHgcAAESLdCREK8gPr8kPr9ID\nykE7z0SLvCTAAAAAD4/8+f//RTPkSMcFVecBBgkAAABMiSVy5wEGRI1rA8cFMOcBBmsAAADHBSLn\nAQYgAAAA6Wzq//8=\n",
+        "warnings": []
+      }
+    },
+    "0x8e7f5": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"address\":\"0x18008e7f5\",\"requestedLength\":\"0x39\",\"bytesRead\":57,\"hex\":\"891d65ed010641bd04000000c7053ded010641000000c7053bed010610000000c7052ded0106ac000000c70533ed010611000000e969f0ffff\",\"base64\":\"iR1l7QEGQb0EAAAAxwU97QEGQQAAAMcFO+0BBhAAAADHBS3tAQasAAAAxwUz7QEGEQAAAOlp8P//\\n\",\"warnings\":[]}"
+        }
+      ],
+      "isError": false,
+      "structuredContent": {
+        "address": "0x18008e7f5",
+        "requestedLength": "0x39",
+        "bytesRead": 57,
+        "hex": "891d65ed010641bd04000000c7053ded010641000000c7053bed010610000000c7052ded0106ac000000c70533ed010611000000e969f0ffff",
+        "base64": "iR1l7QEGQb0EAAAAxwU97QEGQQAAAMcFO+0BBhAAAADHBS3tAQasAAAAxwUz7QEGEQAAAOlp8P//\n",
+        "warnings": []
+      }
+    },
+    "0x8d897": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"address\":\"0x18008d897\",\"requestedLength\":\"0x43\",\"bytesRead\":67,\"hex\":\"488bcee8f143100085c074374585f67532891db2fc0106458d6e04c7058cfc010641000000c7058afc010610000000c7057cfc0106ac000000c70582fc010611000000\",\"base64\":\"SIvO6PFDEACFwHQ3RYX2dTKJHbL8AQZFjW4ExwWM/AEGQQAAAMcFivwBBhAAAADHBXz8AQasAAAA\\nxwWC/AEGEQAAAA==\\n\",\"warnings\":[]}"
+        }
+      ],
+      "isError": false,
+      "structuredContent": {
+        "address": "0x18008d897",
+        "requestedLength": "0x43",
+        "bytesRead": 67,
+        "hex": "488bcee8f143100085c074374585f67532891db2fc0106458d6e04c7058cfc010641000000c7058afc010610000000c7057cfc0106ac000000c70582fc010611000000",
+        "base64": "SIvO6PFDEACFwHQ3RYX2dTKJHbL8AQZFjW4ExwWM/AEGQQAAAMcFivwBBhAAAADHBXz8AQasAAAA\nxwWC/AEGEQAAAA==\n",
+        "warnings": []
+      }
+    },
+    "0x8f75e": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"address\":\"0x18008f75e\",\"requestedLength\":\"0x90\",\"bytesRead\":144,\"hex\":\"4183fd020f85020700008b05f2dd010683f80675088d581de96304000083f801750dc744246024000000e9740200008b05818c7506498bce448b0d93269803448b05882698038b15766fc30744897c242889055b8c750644897c2420e8716610008b05cbdd010641b805000000448b0da6dd0106498bce8b15456fc307894424288b0597dd010689442420e842a41000\",\"base64\":\"QYP9Ag+FAgcAAIsF8t0BBoP4BnUIjVgd6WMEAACD+AF1DcdEJGAkAAAA6XQCAACLBYGMdQZJi85E\\niw2TJpgDRIsFiCaYA4sVdm/DB0SJfCQoiQVbjHUGRIl8JCDocWYQAIsFy90BBkG4BQAAAESLDabd\\nAQZJi86LFUVvwweJRCQoiwWX3QEGiUQkIOhCpBAA\\n\",\"warnings\":[]}"
+        }
+      ],
+      "isError": false,
+      "structuredContent": {
+        "address": "0x18008f75e",
+        "requestedLength": "0x90",
+        "bytesRead": 144,
+        "hex": "4183fd020f85020700008b05f2dd010683f80675088d581de96304000083f801750dc744246024000000e9740200008b05818c7506498bce448b0d93269803448b05882698038b15766fc30744897c242889055b8c750644897c2420e8716610008b05cbdd010641b805000000448b0da6dd0106498bce8b15456fc307894424288b0597dd010689442420e842a41000",
+        "base64": "QYP9Ag+FAgcAAIsF8t0BBoP4BnUIjVgd6WMEAACD+AF1DcdEJGAkAAAA6XQCAACLBYGMdQZJi85E\niw2TJpgDRIsFiCaYA4sVdm/DB0SJfCQoiQVbjHUGRIl8JCDocWYQAIsFy90BBkG4BQAAAESLDabd\nAQZJi86LFUVvwweJRCQoiwWX3QEGiUQkIOhCpBAA\n",
+        "warnings": []
+      }
+    },
+    "0x9012c": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"address\":\"0x18009012c\",\"requestedLength\":\"0x170\",\"bytesRead\":368,\"hex\":\"a0dd080087de0800a9de0800cbde0800edde0800e9dd08003bde080042df080036df08008bdf080000000909090909090909090909090909090102030909090909090909090909090909090909090904090909090909090900090509000906070908090609006690d7dd080028e0080000000000010101010101010101010101010101010101010101010101010000000000669022de080028e0080000000000010101010101010101010101010101010101010101010101010000000000669022de080028e0080000000000010101010101010101010101010101010101010101010101010000000000669036df080028e0080000000000010101010101010101010101010101010101010101010101010000000000669036df080028e00800000000000101010101010101010101010101010101010101010101010100000000006690d3df0800e4df0800000000000101010101010101010101010101010101010101010101010100000000006690\",\"base64\":\"oN0IAIfeCACp3ggAy94IAO3eCADp3QgAO94IAELfCAA23wgAi98IAAAACQkJCQkJCQkJCQkJCQkJ\\nAQIDCQkJCQkJCQkJCQkJCQkJCQkJCQQJCQkJCQkJCQAJBQkACQYHCQgJBgkAZpDX3QgAKOAIAAAA\\nAAABAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAAAAAABmkCLeCAAo4AgAAAAAAAEBAQEBAQEBAQEB\\nAQEBAQEBAQEBAQEBAQEAAAAAAGaQIt4IACjgCAAAAAAAAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB\\nAQAAAAAAZpA23wgAKOAIAAAAAAABAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAAAAAABmkDbfCAAo\\n4AgAAAAAAAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEAAAAAAGaQ098IAOTfCAAAAAAAAQEBAQEB\\nAQEBAQEBAQEBAQEBAQEBAQEBAQAAAAAAZpA=\\n\",\"warnings\":[]}"
+        }
+      ],
+      "isError": false,
+      "structuredContent": {
+        "address": "0x18009012c",
+        "requestedLength": "0x170",
+        "bytesRead": 368,
+        "hex": "a0dd080087de0800a9de0800cbde0800edde0800e9dd08003bde080042df080036df08008bdf080000000909090909090909090909090909090102030909090909090909090909090909090909090904090909090909090900090509000906070908090609006690d7dd080028e0080000000000010101010101010101010101010101010101010101010101010000000000669022de080028e0080000000000010101010101010101010101010101010101010101010101010000000000669022de080028e0080000000000010101010101010101010101010101010101010101010101010000000000669036df080028e0080000000000010101010101010101010101010101010101010101010101010000000000669036df080028e00800000000000101010101010101010101010101010101010101010101010100000000006690d3df0800e4df0800000000000101010101010101010101010101010101010101010101010100000000006690",
+        "base64": "oN0IAIfeCACp3ggAy94IAO3eCADp3QgAO94IAELfCAA23wgAi98IAAAACQkJCQkJCQkJCQkJCQkJ\nAQIDCQkJCQkJCQkJCQkJCQkJCQkJCQQJCQkJCQkJCQAJBQkACQYHCQgJBgkAZpDX3QgAKOAIAAAA\nAAABAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAAAAAABmkCLeCAAo4AgAAAAAAAEBAQEBAQEBAQEB\nAQEBAQEBAQEBAQEBAQEAAAAAAGaQIt4IACjgCAAAAAAAAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB\nAQAAAAAAZpA23wgAKOAIAAAAAAABAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAAAAAABmkDbfCAAo\n4AgAAAAAAAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEAAAAAAGaQ098IAOTfCAAAAAAAAQEBAQEB\nAQEBAQEBAQEBAQEBAQEBAQEBAQAAAAAAZpA=\n",
+        "warnings": []
+      }
+    },
+    "0x90408": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"address\":\"0x180090408\",\"requestedLength\":\"0x68\",\"bytesRead\":104,\"hex\":\"aded080092ed08009aed0800a2ed080082ed08008aed0800aaed080000000606060606060606060606060606060102030606060606060606060606060606060606060602060606060606060600060406000605000606060506006690d8ee0800c0ee0800c5ee0800\",\"base64\":\"re0IAJLtCACa7QgAou0IAILtCACK7QgAqu0IAAAABgYGBgYGBgYGBgYGBgYGAQIDBgYGBgYGBgYG\\nBgYGBgYGBgYGBgIGBgYGBgYGBgAGBAYABgUABgYGBQYAZpDY7ggAwO4IAMXuCAA=\\n\",\"warnings\":[]}"
+        }
+      ],
+      "isError": false,
+      "structuredContent": {
+        "address": "0x180090408",
+        "requestedLength": "0x68",
+        "bytesRead": 104,
+        "hex": "aded080092ed08009aed0800a2ed080082ed08008aed0800aaed080000000606060606060606060606060606060102030606060606060606060606060606060606060602060606060606060600060406000605000606060506006690d8ee0800c0ee0800c5ee0800",
+        "base64": "re0IAJLtCACa7QgAou0IAILtCACK7QgAqu0IAAAABgYGBgYGBgYGBgYGBgYGAQIDBgYGBgYGBgYG\nBgYGBgYGBgYGBgIGBgYGBgYGBgAGBAYABgUABgYGBQYAZpDY7ggAwO4IAMXuCAA=\n",
+        "warnings": []
+      }
+    }
+  },
+  "close": {
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"closed\":true,\"openItem\":null,\"changed\":true,\"mutation\":{\"operation\":\"bn_open_item_close\",\"before\":{\"handle\":\"item_25\",\"kind\":\"file\",\"displayName\":\"CrusaderDE.dll\",\"path\":\"E:/ProgrammeE/Steam/steamapps/common/Stronghold Crusader Definitive Edition/Stronghold Crusader Definitive Edition_Data/Plugins/x86_64/CrusaderDE.dll\",\"projectPath\":\"\",\"sessionId\":16214759988901709497,\"modified\":false,\"analysisModified\":false,\"saveable\":true,\"databaseBacked\":false,\"validSavePath\":true},\"after\":null,\"undoable\":false},\"warnings\":[]}"
+      }
+    ],
+    "isError": false,
+    "structuredContent": {
+      "closed": true,
+      "openItem": null,
+      "changed": true,
+      "mutation": {
+        "operation": "bn_open_item_close",
+        "before": {
+          "handle": "item_25",
+          "kind": "file",
+          "displayName": "CrusaderDE.dll",
+          "path": "E:/ProgrammeE/Steam/steamapps/common/Stronghold Crusader Definitive Edition/Stronghold Crusader Definitive Edition_Data/Plugins/x86_64/CrusaderDE.dll",
+          "projectPath": "",
+          "sessionId": 16214759988901709497,
+          "modified": false,
+          "analysisModified": false,
+          "saveable": true,
+          "databaseBacked": false,
+          "validSavePath": true
+        },
+        "after": null,
+        "undoable": false
+      },
+      "warnings": []
+    }
+  }
+}
