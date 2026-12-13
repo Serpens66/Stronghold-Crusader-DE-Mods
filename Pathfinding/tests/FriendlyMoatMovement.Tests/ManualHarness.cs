@@ -489,6 +489,7 @@ namespace CommandFixture
                 batch.Publish(IntPtr.Zero, IntPtr.Zero);
                 manualAdmission = batch;
                 Check(GetMoveQueueExclusions(args) == null, "planned exclusions are not an execution receipt");
+                Check(!batch.ExcludesFromMarchPace(2, 200), "an unexecuted exclusion does not affect march pace");
                 batch.CommonEntered = true;
                 Check(GetMoveQueueExclusions(args)?.WasRejectedByGate(2, 200) == false,
                     "entering the common group mover alone does not exclude any member");
@@ -499,6 +500,8 @@ namespace CommandFixture
                 Check(GetMoveQueueExclusions(args)?.WasRejectedByGate(2, 200) == true &&
                     !batch.WasRejectedByGate(2, 201) && !batch.WasRejectedByGate(1, 100),
                     "the same Move keeps an executed exclusion through a search revision change");
+                Check(batch.ExcludesFromMarchPace(2, 200) && !batch.ExcludesFromMarchPace(2, 201),
+                    "the gate receipt excludes only the rejected unit from march pace");
                 placementRevision--;
                 Check(GetMoveQueueExclusions(new TribeIssueOrderMoveHereEventArgs { TribeId = 4, TileX = 12, TileY = 13 }) == null,
                     "an equivalent but unrelated Move cannot use the exclusions");
@@ -522,6 +525,12 @@ namespace CommandFixture
                 Check(GetMoveQueueExclusions(args)?.KeepsPreviousOrder(3, 300) == true &&
                     !batch.KeepsPreviousOrder(1, 100) && !batch.KeepsPreviousOrder(3, 301),
                     "a natively skipped member keeps its Shift queue; the ordered member and a reused ID do not");
+                batch.CommonEntered = true;
+                batch.RecordMarchMoveResult(1, 0);
+                Check(batch.ExcludesFromMarchPace(3, 300) && batch.ExcludesFromMarchPace(1, 100) &&
+                    !batch.ExcludesFromMarchPace(1, 101), "only a matching native skip or failed Move affects march pace");
+                batch.RecordMarchMoveResult(1, 1);
+                Check(!batch.ExcludesFromMarchPace(1, 100), "a successful retry restores a member to the march");
             }
             finally
             {

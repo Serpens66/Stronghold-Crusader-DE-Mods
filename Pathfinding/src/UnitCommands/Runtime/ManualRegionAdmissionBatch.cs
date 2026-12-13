@@ -20,6 +20,7 @@ namespace Pathfinding.UnitCommands
             internal bool CanCrossMoat;
             // Native admission (11B520/118E00) skips this member by itself; it keeps its order without a gate receipt.
             internal bool NativeSkip;
+            internal bool MoveFailed;
             internal int DestinationX, DestinationY;
             // G18: DestinationX/Y is this member's final tile; without it the member keeps the clicked tile.
             internal bool HasDestination;
@@ -43,6 +44,7 @@ namespace Pathfinding.UnitCommands
         internal int Tribe, X, Y, Player, Epoch, Tick;
         internal long Revision, MoatRuleVersion;
         internal bool CommonEntered;
+        internal bool HasFailedMove;
         internal object NativeArguments, MoatRoutes;
         // G18: moat/wet-ladder plans re-proven for a member's slot (id -> plan); MoatRoutes keeps the
         // clicked-tile plans, so a member falling back to the clicked tile still finds its route.
@@ -70,7 +72,7 @@ namespace Pathfinding.UnitCommands
         internal void Reset(long generation)
         {
             Count = Reachable = Excluded = Queries = 0;
-            Supported = true; CommonEntered = false; Generation = generation;
+            Supported = true; CommonEntered = HasFailedMove = false; Generation = generation;
             DefaultSlotsPrepared = ExactDestinations = false; MoatRoutes = SlotMoatRoutes = null; AssassinClimbers?.Clear();
             HasMoatMember = HasSpecialMember = HasExcludedMovableMember = HasAcceptedMoatStart = HasNativeSkipMember = false;
             MoatRuleVersion = -1;
@@ -326,6 +328,25 @@ namespace Pathfinding.UnitCommands
             int ordinal = memberOrdinals[id];
             return (uint)ordinal < (uint)Count && Members[ordinal].Id == id && Members[ordinal].GlobalId == globalId &&
                 Members[ordinal].NativeSkip;
+        }
+
+        internal void RecordMarchMoveResult(int id, long result)
+        {
+            if (!CommonEntered || id <= 0 || id > Capacity) return;
+            int ordinal = memberOrdinals[id];
+            if ((uint)ordinal >= (uint)Count || Members[ordinal].Id != id ||
+                Members[ordinal].Decision != ManualRegionAdmission.Reachable) return;
+            Members[ordinal].MoveFailed = result != 1;
+            HasFailedMove |= result != 1;
+        }
+
+        internal bool ExcludesFromMarchPace(int id, uint globalId)
+        {
+            if (KeepsPreviousOrder(id, globalId)) return true;
+            if (!HasFailedMove || id <= 0 || id > Capacity) return false;
+            int ordinal = memberOrdinals[id];
+            return (uint)ordinal < (uint)Count && Members[ordinal].Id == id &&
+                Members[ordinal].GlobalId == globalId && Members[ordinal].MoveFailed;
         }
 
         internal bool TryGetDefaultDestination(int id, uint globalId, out int x, out int y)

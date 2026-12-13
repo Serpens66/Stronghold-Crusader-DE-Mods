@@ -57,6 +57,8 @@ Register: [Pathfinding/UpdateToNewDLL.md](../../../../../../Pathfinding/UpdateTo
 
 ## ExtremePowers
 
+- Current source-only mana consumer audit: [EXTREME_POWER_MANA.md](../EXTREME_POWER_MANA.md#extremepowers-consumer-mod-integration). Direct `ManaRva+player*stride` aliases the SDK field and native regen/spend DWORD. The bulk updater hook scales only exact +1 deltas below 7000; no new game/MP acceptance.
+
 Source: [EXTREME_POWERS_FINDINGS](../../../../../../Findings/EXTREME_POWERS_FINDINGS.md) (version 0.1.0 test phase).
 
 - `ExtremePowers.API.dll` detours selection `0x105510` (cost compensation only during the Vanilla call; `None` replacements are queued as a synchronized API chore), dispatcher `0xCD630` and resource routine `0xCDB20` (scales only the exact +1 regen delta, 0..1000%, per-player remainders, cleared at map unload). Uses group spawn `0x1264D0` and reads group `+0x5C` for the actual count; marks `+0x634` state 2. Restores completion sounds for tuned effects via `0x2940`.
@@ -64,6 +66,10 @@ Source: [EXTREME_POWERS_FINDINGS](../../../../../../Findings/EXTREME_POWERS_FIND
 - Gold demo: writes pending power 5 to `0x60AD574` after Vanilla arrow-volley targeting (earlier bug wrote `0x366A0C4`). Earlier type-2 spawn bug (2 = `CHIMP_TYPE_BURNING_MAN`) fixed.
 - Network: own `R3PacketEventHook<ExtremePowerChore>` (7 fields, format 1), dedup per player/operation; real MP requires participant reports (protocol, DLL hash, backend, packet ID; token compatibility 3); SP/trail/local skirmish skip reports. Unit targeting unsupported.
 - Open: volley count/spread, packet ID stability in real host/client, sender attribution, unit pick entry.
+
+## CheatMod and Spectator Power balances
+
+- CheatMod refills valid active non-AI players to 7000 on eligible APIShared ticks divisible by 40, gated by settings/map/Extreme-Powers-enabled state. This is separate from Vanilla regeneration. Spectator temporarily substitutes selected-actor mana during test selection/execution and restores prior balance in `finally`. Static source observations only; no complete mod review or new runtime/MP acceptance. ([mana consumers](../EXTREME_POWER_MANA.md#cheatmod-and-spectator-consumers-mod-integration))
 
 ## Testmods
 

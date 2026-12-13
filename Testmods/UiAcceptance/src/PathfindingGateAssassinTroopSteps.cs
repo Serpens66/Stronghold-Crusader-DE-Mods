@@ -1574,6 +1574,11 @@ namespace UiAcceptance
         // click arrives as a fast march (run 028), so the click case expects own speeds and the native case the sync.
         private static IEnumerable<Wait> ReqMixedMarch(Step step)
         {
+            if (step.Arg(0, "") == "excluded")
+            {
+                foreach (Wait wait in ReqMarchWithBlockedSwordsman()) yield return wait;
+                yield break;
+            }
             string input = step.Arg(0, "click");
             Runner.Require(input == "click" || input == "native", "usage: [click|native]");
             bool fix = ReqSetting("EnableTroopMovementFix");
@@ -1656,6 +1661,52 @@ namespace UiAcceptance
             ReleaseRegressionActors(actors.ToArray());
         }
 
+        private static IEnumerable<Wait> ReqMarchWithBlockedSwordsman()
+        {
+            var ring = new ReqRing();
+            foreach (Wait wait in ReqBuildRing(ring)) yield return wait;
+            var first = ReqSpawn(owner, (ring.West - 3, ring.Center.Y), eChimps.CHIMP_TYPE_MACEMAN);
+            var second = ReqSpawn(owner, (ring.West - 3, ring.Center.Y + 1), eChimps.CHIMP_TYPE_MACEMAN);
+            var sword = ReqSpawn(owner, ring.Center, eChimps.CHIMP_TYPE_SWORDSMAN);
+            var target = (X: ring.West - 8, Y: ring.Center.Y - 6);
+            var members = new[] { first, second, sword };
+            try
+            {
+                Runner.Require(ReqMarchBaseDelay(sword.Id) > ReqMarchBaseDelay(first.Id),
+                    "the blocked swordsman must be slower than the marchers");
+                foreach (Wait wait in SelectRegressionActors(members.Select(member => member.Id).ToArray())) yield return wait;
+                int tribe;
+                lock (HuntSteps.Engine())
+                {
+                    tribe = RegressionTribe(first.Id);
+                    Runner.Require(members.All(member => RegressionTribe(member.Id) == tribe),
+                        "the march needs both Macemen and the swordsman in one native tribe");
+                    Runner.Require(RegressionRegion(target) == RegressionRegion(PathfindingShiftOrders.Tile(first.Id)),
+                        "both Macemen need a dry route to the destination");
+                    ProbeSteps.IssuePlayerMove(tribe, target.X, target.Y, (int)TribeMoveType.DefaultInSync);
+                    Runner.Require(ReqTribeFastFlag(tribe) == 0, "the native player Move must enter synchronized march mode");
+                    var records = ReqTroopSynchronizations();
+                    object pace = records[tribe];
+                    Runner.Require(pace != null, "the restricted march has no pace receipt");
+                    ushort speed = (ushort)pace.GetType().GetProperty("AppliedMovementSpeed").GetValue(pace);
+                    string cadence = pace.GetType().GetProperty("Cadence").GetValue(pace).ToString();
+                    Runner.Require(speed == ReqMarchBaseDelay(first.Id) && cadence == "Native",
+                        $"homogeneous participating Macemen must use their own speed and cadence: delay={speed} cadence={cadence}");
+                    AcceptLog.Info($"PATHFINDING_TROOPS_EXCLUDED_MARCH tribe={tribe} delay={speed} cadence={cadence} excluded={sword.Id}");
+                }
+                foreach (Wait wait in ReqWaitTicks("both Macemen finish the march", 1400,
+                    () => Chebyshev(PathfindingShiftOrders.Tile(first.Id), target) <= 2 &&
+                        Chebyshev(PathfindingShiftOrders.Tile(second.Id), target) <= 2)) yield return wait;
+                Runner.Require(Chebyshev(PathfindingShiftOrders.Tile(first.Id), target) <= 2 &&
+                    Chebyshev(PathfindingShiftOrders.Tile(second.Id), target) <= 2 &&
+                    PathfindingShiftOrders.Tile(sword.Id) == ring.Center, "the Macemen must arrive and the excluded swordsman must stay inside");
+            }
+            finally { ReleaseRegressionActors(members); }
+        }
+
+        private static unsafe ushort ReqMarchBaseDelay(int unitId) =>
+            UnitAccess.TryGetById(unitId, out GameUnit* unit, out _) && unit != null ? unit->r_CurrentSpeed : (ushort)0;
+
         // GameTribe +0x542 (native tribe +0x56C): Vanilla's fast-march field, read by 0x19B260's speed sync.
         private static unsafe ushort ReqTribeFastFlag(int tribe) =>
             GameTribeManagerAPI.Instance.TryGetTribeById(tribe, out GameTribe* record) && record != null ? record->N00000564_2 : (ushort)0;
@@ -1669,11 +1720,16 @@ namespace UiAcceptance
         // TroopMovementFixRuntime.synchronizationByTribeId: did the fix register this tribe's synchronized march?
         private static bool ReqTroopSynchronized(int tribe)
         {
+            lock (HuntSteps.Engine()) return ReqTroopSynchronizations().Contains(tribe);
+        }
+
+        private static System.Collections.IDictionary ReqTroopSynchronizations()
+        {
             object runtime = GameSteps.Read(GameSteps.FindType("Pathfinding.PathfindingPlugin"), null, "runtime", BindingFlags.Static);
             object troops = GameSteps.Read(runtime.GetType(), runtime, "troopMovementFixRuntime", BindingFlags.Instance);
             var map = GameSteps.Read(troops.GetType(), troops, "synchronizationByTribeId", BindingFlags.Instance) as System.Collections.IDictionary;
             Runner.Require(map != null, "TroopMovementFixRuntime.synchronizationByTribeId is not readable");
-            lock (HuntSteps.Engine()) return map.Contains(tribe);
+            return map;
         }
 
         // TRP-02. args: pure|mixed. A Knight (with a Maceman for mixed) ordered onto a passable tile of the

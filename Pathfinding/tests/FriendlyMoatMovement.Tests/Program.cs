@@ -41,6 +41,8 @@ var admissionNames = new HashSet<string> { "BeginManualGroupAdmission", "IssueQu
     "AddManualAdmissionMember", "ClassifyManualMoatMember", "ClassifySpecialManualMember", "FindManualMoatPlan", "IsAdmittedAssassinClimber", "QueryGroupRegionPreservingState", "QueryPreviewGroupRegion", "CapturePreviewFormationAdmission",
     "FilterFormationMembers", "ApplyDefaultGroupDestination", "PrepareDefaultGroupDestinations", "TryRejectPreparedFormationWithoutSlots", "BindFormationDestinations", "IsRouteBoundMember", "TryAcceptMemberSlot", "CommitSlotMoatRoutes", "CreateTargetSurfaceFilter", "ReadSurfaceClass", "FindMoatPlanFor", "RejectPreparedMove", "manualAdmissionReady", "manualAdmissionPool", "manualAdmission", "manualAdmissionGeneration", "AdmitFormationMembers", "manualPlayerMove", "ManualPlayerMoveFrame" };
 admissionNames.Add("GetMoveQueueExclusions");
+admissionNames.Add("ReconcileMarchPaceAfterMove");
+admissionNames.Add("reconcileMarchPace");
 admissionNames.Add("IsNativePatrolLeg");
 // Option A slot rounds (Vanilla E1D30 spacing) of PrepareDefaultGroupDestinations.
 admissionNames.Add("FormationSlotSearchLimit");

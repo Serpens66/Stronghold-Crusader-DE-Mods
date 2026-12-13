@@ -324,27 +324,37 @@ namespace UiAcceptance
         // hoverUntil (optional): the hover window lasts at least hoverFrames and then until hoverUntil(hoverTick) holds,
         // at most maxHoverFrames frames or maxHoverTicks ticks; click.HoverExtensionMet reports whether it held.
         private static IEnumerable<Wait> PerfHoverAndClick(string label, (int X, int Y) target, Func<bool> hover, int tribe,
-            int hoverFrames, int settleTicks, PerfClick click, Func<int, bool> hoverUntil = null, int maxHoverFrames = 0, int maxHoverTicks = 0)
+            int hoverFrames, int settleTicks, PerfClick click, Func<int, bool> hoverUntil = null, int maxHoverFrames = 0, int maxHoverTicks = 0,
+            int building = 0, uint buildingGlobal = 0)
         {
             int armed = 0;
-            using var orders = TribeR3EventHooks.OnTribeIssueOrderMoveHere.Observable.Subscribe(args =>
+            void RecordOrder(EventHookPhase phase, long result)
             {
-                if (args.TribeId != tribe || Volatile.Read(ref armed) == 0) return;
-                if (args.Phase == EventHookPhase.Pre)
+                if (Volatile.Read(ref armed) == 0) return;
+                if (phase == EventHookPhase.Pre)
                 {
                     if (Interlocked.Increment(ref click.Depth) == 1)
                         Interlocked.CompareExchange(ref click.PreStamp, Stopwatch.GetTimestamp(), 0);
                     return;
                 }
                 long now = Stopwatch.GetTimestamp();
-                Volatile.Write(ref click.LastResult, args.ReturnValue);
+                Volatile.Write(ref click.LastResult, result);
                 Volatile.Write(ref click.LastPost, now);
                 if (Interlocked.Decrement(ref click.Depth) <= 0 && Interlocked.CompareExchange(ref click.OuterPost, now, 0) == 0)
                 {
-                    Volatile.Write(ref click.OuterResult, args.ReturnValue);
+                    Volatile.Write(ref click.OuterResult, result);
                     click.CaptureOuterPost?.Invoke();
                 }
-            });
+            }
+            using var moves = building == 0 ? TribeR3EventHooks.OnTribeIssueOrderMoveHere.Observable.Subscribe(args =>
+            {
+                if (args.TribeId == tribe) RecordOrder(args.Phase, args.ReturnValue);
+            }) : null;
+            using var attacks = building != 0 ? TribeR3EventHooks.OnTribeIssueOrderWithTarget.Observable.Subscribe(args =>
+            {
+                if (args.TribeId == tribe && args.AICommand == TribeAICommand.AttackBuilding && args.TargetValue1 == building &&
+                    unchecked((uint)args.TargetValue2) == buildingGlobal) RecordOrder(args.Phase, args.ReturnValue);
+            }) : null;
             GamePlayerManagerAPI.Instance.SetScreenCenterToTilePosition(new System.Numerics.Vector2(target.X, target.Y));
             lock (HuntSteps.Engine()) InputSteps.HoverMapTile(target.X, target.Y);
             try

@@ -735,6 +735,18 @@ namespace Pathfinding.UnitCommands
             manualAdmission.NativeArguments is TribeIssueOrderMoveHereEventArgs args && !args.SkipOriginalFunction &&
             args.TribeId == tribe && args.TileX == x && args.TileY == y;
 
+        internal Action<TribeIssueOrderMoveHereEventArgs, ManualRegionAdmissionBatch> reconcileMarchPace;
+
+        private void ReconcileMarchPaceAfterMove(TribeIssueOrderMoveHereEventArgs args)
+        {
+            var batch = manualAdmission;
+            if (args.ReturnValue == 1 && batch != null && batch.Tribe == args.TribeId &&
+                batch.X == args.TileX && batch.Y == args.TileY &&
+                batch.Epoch == mapEpoch && batch.Tick == CaptureCurrentGameTick() &&
+                (batch.HasFailedMove || batch.Excluded > 0 && (batch.CommonEntered || batch.HasNativeSkipMember)))
+                reconcileMarchPace?.Invoke(args, batch);
+        }
+
         internal ManualRegionAdmissionBatch GetMoveQueueExclusions(TribeIssueOrderMoveHereEventArgs args)
         {
             // An executed gate rejection remains true after the search decision is invalidated.

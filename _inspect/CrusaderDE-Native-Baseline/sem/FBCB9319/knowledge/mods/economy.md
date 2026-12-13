@@ -46,6 +46,8 @@ State 2026-11-27, native hash FBCB9319. Vanilla facts referenced here are in [va
 
 ## RandomEvents
 
+- MadCows source snapshot 2026-12-13: checks the cattle-farm prerequisite, invokes unit then farm handlers and queues original presentation, with no strength argument. `Applied` is invocation status; selected cows can receive a zero countdown, and farm breeding delay does not freeze all farm phases. [MAD_COW_EVENT.md](../MAD_COW_EVENT.md#randomevents-consumer-mod-integration). No new runtime or MP acceptance.
+
 - Farm events call the native prerequisite and fixed-strength-free crop helpers; theft requires a registered first granary and passes validated 1..100 strength. `Applied` is invocation status, not proof of positive goods removal. Current source-only contract and native immediate effects: [FARM_RANDOM_EVENTS.md](../FARM_RANDOM_EVENTS.md#randomevents-consumer-mod-integration). No new runtime or MP acceptance.
 
 Uses Vanilla `FreeBuild_Event`; Tree Blight goes through `0x107A00`, so the BugfixesAndQoL decay fix covers it without dependency. ([BLIGHT](../TREE_BLIGHT_DECAY.md))

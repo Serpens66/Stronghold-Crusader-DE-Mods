@@ -1737,6 +1737,8 @@ and the stack locals used by the adapter. The paired footprint must
 stay intact through movement, native damage targeting and iterator
 continuation. See [the complete native branch notes](../_inspect/CrusaderDE-Native-Baseline/sem/FBCB9319/knowledge/MOVE_COMMAND_RELEASE.md).
 
+For an ordinary dry start, `0x18E1E0` requires a positive `0xE2610` result for distinct positive path regions before the exact route search. The same test applies to the first dry leg of a native ladder route. Building attack reuses the query by player, region pair and connection mode within the command. Keep the exact proof for positive pairs, Assassin routes, wet starts and calls with policy overrides. Slotless ladder paths still qualify each unit and the exact building approach.
+
 Attack Here uses command mode 5. Its `0x8EC62` wall check rejects a true
 Assassin selection predicate at `0xB7321`. Keep that native predicate in
 mode 5 regardless of any ordinary movement proof for the wall crest.
@@ -1880,6 +1882,12 @@ No code RVA. Data contract, hash-bound with the slotless ladder hooks (no sessio
 `SlotlessLadderBorrowedPortals.cs` uses the existing entry bridge with the real type-1 record in the editor. The reference DLL is the same as for the bridge. `0xF4630(pathManager, portalId, unitId)` first requires the macro-search portal flag (+0xC0), rejects inactive or full records, increments the count and writes one empty slot in the 50 ID/global-ID pairs. The serial is written at unit raw +0x8F0. The ordinary caller `0x196280` already assigned the record ID at raw +0x8EC and `0xDF720` already chose the direction at +0x8F4. The editor avoids modifying the macro-search scratch. At the verified entry position under the simulation monitor, it reserves those same typed fields and calls the existing `0x1988F0` bridge with the real record. The registration rolls back if entry fails. `0xF4760` owns ordinary expiry and `0x19AB10` owns native completion. Recheck these writes, direction, ID/serial checks, the 50 slot layout and expiry before updating the DLL.
 
 The running match's slotless save record uses the existing actor byte values 0 (reserved) and 1 (climbing), and adds 2 (waiting). Waiters are written in admission order. Saves without waiting actors may retain record version 1. The multiplayer admission ID distinguishes the changed simulation contract.
+
+### Synchronized march after partial Move admission (TRP-01, 2026-12-13)
+
+In the FBCB9319 image, the player's Move handler at `0x196100` copies input bit 7 to the tribe's free-unit-speed field at native `+0x56C`. The group mover at `0x11B520` and its common dispatch at `0x118E00` can leave individual orders in place. The movement update at `0x19B260` applies the tribe delay from native `+0x578` on synchronized movement ticks, with the unit's own delay as a lower bound. Greater delay means slower movement.
+
+The existing command Post uses the common dispatch's executed rejection, native skip and individual Move result to determine the participating members. If they share a single unit type, only the tribe delay is corrected and the unit's native movement animation and running bonus apply. This behavior reuses the existing hash-bound movement and command hooks.
 
 ### Mounted stockpile movement: probe endpoint exception (TRP-02, 2026-12-12, `src/TroopMovement/MountedStockpileMovementPatch.cs`)
 

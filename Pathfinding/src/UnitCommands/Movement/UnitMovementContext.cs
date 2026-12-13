@@ -68,6 +68,9 @@ namespace Pathfinding.UnitCommands
             {
                 try
                 {
+                    if (GetCurrentUnitMoveFrame() is { Parent: null } frame && frame.Args.UnitId == args.UnitId &&
+                        activeAttackCommand == null)
+                        manualAdmission?.RecordMarchMoveResult(args.UnitId, args.ReturnValue);
                     ObserveUnitMoveOrder(args);
                     ObserveClimbingMovePublication(args);
                 }

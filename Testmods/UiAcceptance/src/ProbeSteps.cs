@@ -317,6 +317,12 @@ namespace UiAcceptance
         }
 
         // args: tribe, target, flags(hex) — Vanilla's Chore-17 call shape: rcx = unit manager (10AE0/10C7C).
+        internal static void IssuePlayerMove(int tribe, int x, int y, int flags)
+        {
+            Bind();
+            lock (engineLock) playerMove((IntPtr)(long)(image + UnitManagerRva), tribe, x, y, 0, flags);
+        }
+
         private static IEnumerable<Wait> PlayerMove(Step step)
         {
             Bind();

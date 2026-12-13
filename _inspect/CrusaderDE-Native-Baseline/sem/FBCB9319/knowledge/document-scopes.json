@@ -20,6 +20,10 @@
     "untaggedReason": "Their exact bytes are pinned by validators that do not resolve Git history; their scope is recorded only here and in CURRENT.md."
   },
   "documents": [
+    {"file":"DIRECTION_FINALIZATION.md","scope":"vanilla+integration","components":["CrusaderDE.dll","Pathfinding"],"note":"Counted direction-finalization queue, conditional reverse-edge propagation, full/local refresh boundaries and source-only invalidation/probe consumers."},
+    {"file":"PATH_OWNER_GRID.md","scope":"vanilla+integration","components":["CrusaderDE.dll","Pathfinding","BugfixesAndQoL","APIShared"],"note":"Combined unit/fire owner-bit layer, separate fire-count gate, construction timing, reset/transfer paths and differing source-only reader policies."},
+    {"file":"MAD_COW_EVENT.md","scope":"vanilla+integration","components":["CrusaderDE.dll","RandomEvents"],"note":"Mad-cow selection, signed RNG/countdown semantics, cattle-farm breeding delay and bounded readers; current source integration separated, no runtime acceptance."},
+    {"file":"EXTREME_POWER_MANA.md","scope":"vanilla+integration","components":["CrusaderDE.dll","ExtremePowers","CheatMod","Spectator","Script Extender"],"note":"Hash-bound native mana field identity, exact origins and signed regeneration/spending; source-only consumers and source-version provenance separated."},
     {"file":"EU_RECRUITMENT_COSTS.md","scope":"vanilla+integration","components":["CrusaderDE.dll","UnitCosts","UnitLimit","Script Extender"],"note":"European cost defaults, admission versus UI, successful batch prefixes and stable reservation/consumption/load contracts; current mod source integration separated."},
     {"file":"FARM_RANDOM_EVENTS.md","scope":"vanilla+integration","components":["CrusaderDE.dll","RandomEvents"],"note":"Immediate crop event writes, bounded crop readers and granary theft arithmetic; source-only mod integration separated."},
     {"file":"TAX_DONATION_SETTLEMENT.md","scope":"vanilla","components":["CrusaderDE.dll","Assembly-CSharp.dll"],"note":"Static calendar-based tax/donation accumulation, fairness modifiers, booking, previews and bounded tax-base counter provenance."},

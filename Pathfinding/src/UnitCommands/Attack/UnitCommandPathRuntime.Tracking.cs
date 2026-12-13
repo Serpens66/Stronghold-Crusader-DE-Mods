@@ -565,7 +565,8 @@ namespace Pathfinding.UnitCommands
                 new Dictionary<int, HashSet<int>>();
             internal BuildingApproachCandidate[] ManualBuildingAttackApproaches;
             internal PlanScope ManualBuildingAttackPlan;
-            internal int BuildingLadderWorkRemaining = 32768;
+            internal Dictionary<(int Player, int Source, int Target, int Mode), bool> NativeBuildingRegions;
+            internal long NativeBuildingRegionRevision;
             internal bool BuildingLadderSearchRefreshed;
             internal Dictionary<int, ManualUnitAttackRoute> ManualUnitAttackRoutes;
             // GRP-01 decided every member of this AttackUnit order (PrepareUnitAttackByRule).

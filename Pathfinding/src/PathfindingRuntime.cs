@@ -211,6 +211,8 @@ namespace Pathfinding
                     log, settings, context, referenceHashMatches, PathfindingPlugin.PluginGuid);
             }
             commandRuntime = processUnitCommandPathRuntime;
+            if (commandRuntime != null)
+                commandRuntime.reconcileMarchPace = troopMovementFixRuntime.ReconcileMarchPace;
         }
 
         private void InitializeExtendedShiftCommandQueue(CrusaderLibraryLoadContext context, bool referenceHashMatches)

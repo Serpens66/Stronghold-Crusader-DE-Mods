@@ -32,6 +32,7 @@ namespace UiAcceptance
     {
         private static List<(int X, int Y)> massTiles = new List<(int X, int Y)>();
         private static (int X, int Y)[] massReferenceTiles;
+        private static (int X, int Y) massAttackBuilding;
         private static int massRegion;
         private static string massMode = "";
         private static readonly List<(int Id, uint Global)> massLadders = new List<(int Id, uint Global)>();
@@ -52,6 +53,7 @@ namespace UiAcceptance
             Runner.Register("PathfindingManualMass.Ladders", MassLadders);
             Runner.Register("PathfindingManualMass.Tower", MassTower);
             Runner.Register("PathfindingManualMass.Move", MassMove);
+            Runner.Register("PathfindingManualMass.AttackBuilding", MassAttackBuilding);
             Runner.Register("PathfindingManualMass.ClimberMoves", MassClimberMoves);
         }
 
@@ -166,6 +168,7 @@ namespace UiAcceptance
             testMapScanBox = (scan[0], scan[1], scan[2], scan[3]);
             massLadders.Clear();
             massTiles = new List<(int X, int Y)>();
+            massAttackBuilding = default;
             massRegion = 0;
             List<(int X, int Y)> captured;
             List<(int Id, uint Global)> removed, towers;
@@ -635,6 +638,108 @@ namespace UiAcceptance
                 $"got routed=[{MassJoin(orders.RoutedSurfaces)}] final=[{MassJoin(final.Surfaces)}]");
         }
 
+        private static IEnumerable<Wait> MassAttackBuilding(Step step)
+        {
+            var args = PerfArgs(step);
+            Runner.Require(args.TryGetValue("crest", out string crestText) && massLadders.Count > 0 && massMode == "mod",
+                "PathfindingManualMass.AttackBuilding needs the mod group and newly installed ladders to crest=x,y");
+            var crest = MassTile(crestText);
+            int count = PerfInt(args, "count", 750), hoverFrames = PerfInt(args, "hover", 60);
+            int clickTicks = PerfInt(args, "click", 120), observeTicks = PerfInt(args, "observe", 6000);
+            const short fixtureHealth = 20000;
+            List<(int X, int Y)> start;
+            int building, targetRegion;
+            uint buildingGlobal;
+            lock (HuntSteps.Engine())
+            {
+                Runner.Require(APIShared.Pathfinding.PathComponentRefresh.TryRefresh(force: true, out _, out string why), why);
+                targetRegion = RegressionRegion(crest);
+                Runner.Require(MassLadderHops(targetRegion) == 1, $"crest {crest} needs one newly installed ladder transition");
+                if (massAttackBuilding == default)
+                {
+                    var tiles = GameTileManagerAPI.Instance;
+                    massAttackBuilding = GroupSquare(crest, 38).OrderBy(tile => Chebyshev(tile, crest)).FirstOrDefault(site =>
+                    {
+                        if (!IsFreeGround(site.X, site.Y) || RegressionRegion(site) != targetRegion) return false;
+                        int height = tiles.GetTileHeight(tiles.GetTileId(site.X, site.Y));
+                        return GroupSquare(site, 3).All(tile => IsFreeGround(tile.X, tile.Y) &&
+                            RegressionRegion(tile) == targetRegion && tiles.GetTileHeight(tiles.GetTileId(tile.X, tile.Y)) == height &&
+                            tiles.GetTilePropertyFlag(tiles.GetTileId(tile.X, tile.Y)) == TilePropertyFlag.IsLand);
+                    });
+                    Runner.Require(massAttackBuilding != default, $"no clear Hovel site beyond the ladder to crest {crest} in {targetRegion}");
+                    PlaceRegressionBuilding(massAttackBuilding, eMappers.MAPPER_HOVEL);
+                }
+            }
+            yield return new Until("the Hovel has a published hostile building identity", () =>
+            {
+                lock (HuntSteps.Engine()) return RegressionBuildingGlobal(massAttackBuilding) != 0;
+            });
+            lock (HuntSteps.Engine())
+            {
+                Runner.Require(APIShared.Pathfinding.PathComponentRefresh.TryRefresh(force: true, out _, out string why), why);
+                targetRegion = RegressionRegion(crest);
+                building = BuildingIdAtRegressionTile(massAttackBuilding);
+                buildingGlobal = RegressionBuildingGlobal(massAttackBuilding);
+                Runner.Require(buildingGlobal != 0 && MassLadderHops(targetRegion) == 1 &&
+                    GroupSquare(massAttackBuilding, 4).Any(tile => IsFreeGround(tile.X, tile.Y) &&
+                        RegressionRegion(tile) == targetRegion),
+                    $"the hostile Hovel at {massAttackBuilding} needs a free approach in the ladder destination component");
+                var buildings = GameBuildingManagerAPI.Instance;
+                buildings.SetMaxHealth(building, (ushort)fixtureHealth);
+                buildings.SetCurrentHealth(building, fixtureHealth);
+                Runner.Require(ReadRegressionBuildingHealth(building, buildingGlobal) == fixtureHealth, "could not reset the hostile Hovel's health");
+                start = massTiles.Where(tile => IsFreeGround(tile.X, tile.Y) && RegressionRegion(tile) == massRegion).Take(count).ToList();
+                Runner.Require(start.Count == count, $"found {start.Count} of {count} spawn tiles on the other side of the ladder");
+            }
+
+            var actors = PerfSpawn(start, eChimps.CHIMP_TYPE_MACEMAN);
+            int assigned = 0, health = fixtureHealth;
+            var click = new PerfClick
+            {
+                CaptureOuterPost = () => assigned = actors.Count(actor =>
+                    SlotlessLadderState.TryGetApproachGlobal(actor.Id, actor.Global, out _, includeNative: false))
+            };
+            var time = GameTimeManagerAPI.Instance;
+            Action<int> onTick = _ => perfWindow?.Tick();
+            try
+            {
+                foreach (Wait wait in SelectRegressionActors(actors.Select(actor => actor.Id).ToArray())) yield return wait;
+                BeginMassPerf(BuildingAttackPerfMethods);
+                time.OnTick += onTick;
+                foreach (Wait wait in PerfHoverAndClick(step.Id, massAttackBuilding,
+                    () => GamePlayerManagerAPI.Instance.GetHoveredBuildingId() == building, RegressionTribe(actors[0].Id),
+                    hoverFrames, clickTicks, click, building: building, buildingGlobal: buildingGlobal)) yield return wait;
+                UnpatchMassMethods();
+                yield return new Until("the selected group damaged the Hovel after crossing the ladder or the observation window ended", () =>
+                {
+                    lock (HuntSteps.Engine())
+                    {
+                        health = ReadRegressionBuildingHealth(building, buildingGlobal);
+                        return health < fixtureHealth || Volatile.Read(ref UiAcceptancePlugin.Ticks) >= click.ClickTick + observeTicks;
+                    }
+                });
+            }
+            finally
+            {
+                time.OnTick -= onTick;
+                EndGroupPerf();
+                AcceptLog.Info($"PATHFINDING_MANUAL_MASS_BUILDING_ATTACK case={step.Id} building={building}/{buildingGlobal} " +
+                    $"target={massAttackBuilding} region={targetRegion} members={actors.Count} delivered={click.Delivered} result={click.Result} " +
+                    $"assignedAtPost={assigned} health={fixtureHealth}->{health}");
+                foreach (var actor in actors) RemoveRegressionActor(actor.Id, actor.Global);
+            }
+            foreach (Wait wait in PerfRemove(actors)) yield return wait;
+            Runner.Require(click.Delivered && health > 0 && health < fixtureHealth && assigned >= PerfInt(args, "assigned", 1),
+                $"expected a delivered ladder attack, assigned={assigned}/{actors.Count}, Hovel health={fixtureHealth}->{health}");
+        }
+
+        private static readonly string[] BuildingAttackPerfMethods =
+        {
+            "TryResolveManualBuildingAttackApproach", "ProbeNativePathWithLadderSegments", "TryResolveSlotlessBuildingAttack",
+            "IsNativeBuildingRegionPairPossible", "TryFindFastRequiredRouteCore", "ObserveBuildingCandidateConsumer",
+            "ObserveBuildingApproachBuilder"
+        };
+
         private static int MassLadderHops(int targetRegion)
         {
             var ladders = new List<SlotlessLadderState.Ladder>(massLadders.Count);
@@ -821,7 +926,7 @@ namespace UiAcceptance
 
         // PerfMethods plus MassExtraMethods. Without a live Pathfinding command runtime (should not happen with
         // EnableMod=false, but the Vanilla control must not depend on it) only frames and ticks are measured.
-        private static void BeginMassPerf()
+        private static void BeginMassPerf(string[] extraMethods = null)
         {
             try { BeginGroupPerf(); }
             catch (StepFailure failure) when (massMode == "vanilla" && perfPatches == null && perfWindow == null)
@@ -835,7 +940,8 @@ namespace UiAcceptance
             var prefix = AccessTools.Method(typeof(PathfindingHoverSteps), nameof(PerfPrefix));
             var plain = AccessTools.Method(typeof(PathfindingHoverSteps), nameof(PerfPostfix));
             var flag = AccessTools.Method(typeof(PathfindingHoverSteps), nameof(PerfPostfixBool));
-            List<MethodInfo> extras = PerfResolveMethods(MassExtraMethods);
+            extraMethods ??= MassExtraMethods;
+            List<MethodInfo> extras = PerfResolveMethods(extraMethods);
             lock (HuntSteps.Engine())
                 foreach (MethodInfo method in extras)
                 {
@@ -843,7 +949,7 @@ namespace UiAcceptance
                     UiAcceptancePlugin.Harmony.Patch(method, prefix: new HarmonyMethod(prefix), postfix: new HarmonyMethod(postfix));
                     perfPatches.Add((method, prefix, postfix));
                 }
-            AcceptLog.Info($"PATHFINDING_MANUAL_MASS_PERF extra={extras.Count} missing=[{string.Join(",", MassExtraMethods.Where(n => extras.All(m => m.Name != n)))}]");
+            AcceptLog.Info($"PATHFINDING_MANUAL_MASS_PERF extra={extras.Count} missing=[{string.Join(",", extraMethods.Where(n => extras.All(m => m.Name != n)))}]");
         }
 
         // Ends the per-call wrappers (each call allocates its key) but keeps the frame and tick window.

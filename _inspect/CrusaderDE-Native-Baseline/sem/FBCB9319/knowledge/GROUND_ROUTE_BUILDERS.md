@@ -125,3 +125,9 @@ wall tiles. For the Assassin (profile 1) no second pass exists, so both readings
 attack orders kept Vanilla's step-shortest `0xD9C40` route over walls (user report 13.12.2026), while group moves publish
 through the group route without this guard. Since 2026-12-13 the guard applies only to profile 0
 (`Pathfinding/src/UnitCommands/Movement/MovementPathPublication.cs`).
+
+## Producer meaning and direction follow-up closed, 2026-12-13 [Vanilla facts]
+
+The formerly unidentified `0x51D75F0` layer is a pass-built union of cached unit-owner/footprint bits and active fire-owner bits. Its associated `0x2F7A690` value is the active type-9 fire count, not overall occupancy or a general configuration mode. Exact producers, timing, differing reader predicates and transfer scope are in [PATH_OWNER_GRID.md](PATH_OWNER_GRID.md).
+
+The formerly unaudited `0xE04B0` drains a counted pending tile prefix through `0xDE6A0`, which sets or clears reverse direction bits in eligible neighbours in all eight directions. No zero sentinel or list-byte clear is performed. Full and local flush boundaries and the direct-write closure are in [DIRECTION_FINALIZATION.md](DIRECTION_FINALIZATION.md). These findings supersede the earlier uncertainty without rewriting its historical lines; the particular old unreported gate-side byte change is still not causally attributed.

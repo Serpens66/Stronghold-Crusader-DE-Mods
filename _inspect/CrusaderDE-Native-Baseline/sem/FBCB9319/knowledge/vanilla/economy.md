@@ -339,7 +339,12 @@ Vanilla instruction boundaries that mods hook or that carry separate meaning (al
 - Testmods (PopularityTest, TrappedUnitRescueTest): [mods](../mods/economy.md#testmods).
 - External (Script Extender, Fixes, Tweaker): [mods](../mods/economy.md#external-components).
 
+## Mad-cow event [Vanilla facts]
+
+- `0x194C40` selects life-2, death-marker-zero, owner-matched cows regardless of AI state, writes signed RNG remainder modulo 300 to raw `+0xA0C`, and advances RNG once per match. Initial countdown zero bypasses death; `0x158780` transitions to AI 110 only on a nonzero-to-zero decrement. `0xC6090` writes farm raw `+0x30C = 1600`; `0xA3A70` consumes it as a delay on starting fresh breeding in phase zero, without canceling active phases or freezing milking. No guaranteed affected count or elapsed duration. [confirmed, static 2026-12-13] ([MAD_COW_EVENT](../MAD_COW_EVENT.md))
+
 ## Sources
+- [MAD_COW_EVENT.md](../MAD_COW_EVENT.md): cattle-event selection, RNG/countdown semantics and bounded farm-breeding delay; separate RandomEvents consumer.
 - [FARM_RANDOM_EVENTS.md](../FARM_RANDOM_EVENTS.md): immediate farm mutations, crop reader limits and per-food granary theft arithmetic; separated RandomEvents integration.
 - [TAX_DONATION_SETTLEMENT.md](../TAX_DONATION_SETTLEMENT.md): exact donation/tax formulas, fairness predicates, weekly/monthly accumulation and booking, preview contract and bounded counter evidence.
 

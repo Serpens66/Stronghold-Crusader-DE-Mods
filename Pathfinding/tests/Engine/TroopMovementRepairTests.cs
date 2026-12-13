@@ -24,7 +24,7 @@ using System.IO;
 
 public static unsafe class TroopRepairFixture
 {
-    private enum SynchronizedMovementCadence : byte { Walking, Running }
+    private enum SynchronizedMovementCadence : byte { Walking, Running, Native }
     private enum AliveState { None, IsAlive }
     private struct GameTribe { internal uint r_GlobalId; internal ushort r_PlayerIdOwner; internal AliveState r_AliveState; }
     private static class GamePlayerManagerAPI { internal const int MAX_PLAYERS = 8; }
@@ -58,10 +58,12 @@ public static unsafe class TroopRepairFixture
             var client = new Runtime(nativeTribes);
             host.live[1] = new GameTribe { r_GlobalId = 71, r_PlayerIdOwner = 2, r_AliveState = AliveState.IsAlive };
             host.live[2] = new GameTribe { r_GlobalId = 72, r_PlayerIdOwner = 2, r_AliveState = AliveState.IsAlive };
-            host.synchronizationByTribeId.Add(2, new TribeSynchronization(72, 2, SynchronizedMovementCadence.Running, 9, 10, 11));
+            host.synchronizationByTribeId.Add(2, new TribeSynchronization(72, 2, SynchronizedMovementCadence.Native, 0, 10, 11));
             host.synchronizationByTribeId.Add(1, new TribeSynchronization(71, 2, SynchronizedMovementCadence.Running, 5, 6, 7));
             byte[] hostBytes = host.CaptureRepair();
             Check(hostBytes.Length == sizeof(ushort) + 2 * RepairEntryBytes, "canonical record size");
+            Check(client.PrepareRepair(hostBytes)[2].Cadence == SynchronizedMovementCadence.Native,
+                "speed-only synchronization retains its native cadence");
             // Slot 2 was repaired to a different object before validating the host data.
             client.live[2].r_GlobalId = 82;
             client.cadencePatch.Entries[2] = 99;

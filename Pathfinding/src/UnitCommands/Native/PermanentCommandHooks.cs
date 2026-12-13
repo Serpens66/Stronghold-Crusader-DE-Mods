@@ -262,7 +262,12 @@ namespace Pathfinding.UnitCommands
                 finally
                 {
                     while ((manualCommandContexts?.Count ?? 0) > depth) RestoreManualCommandContext();
-                    try { formationRuntime?.OnTribeIssueOrderMoveHere(args); }
+                    try
+                    {
+                        formationRuntime?.OnTribeIssueOrderMoveHere(args);
+                        try { ReconcileMarchPaceAfterMove(args); }
+                        catch (Exception exception) { TryLogDiagnosticFailure("march-pace", exception); }
+                    }
                     finally { if (moveAdmissionParents?.Count > 0) EndManualGroupAdmission(moveAdmissionParents.Pop()); }
                 }
             }

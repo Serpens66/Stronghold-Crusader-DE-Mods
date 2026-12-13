@@ -20,18 +20,20 @@ namespace Pathfinding.UnitCommands
 
             // Route graph (WEG-05): the member's route to an approach of the paired ring over slotless
             // ladders, with dry or wet stages in any order. A route without a ladder was decided by the
-            // earlier stages (TryRouteToManualBuildingAttackApproach). The command's ladder work budget is shared.
+            // earlier stages (TryRouteToManualBuildingAttackApproach). The reverse fields are shared,
+            // but their per-member lookup and first-stage cost must not exhaust the next member's budget.
             var tiles = GameTileManagerAPI.Instance;
             var surface = ResolveMovementSurface(unit);
+            int remaining = GroupCommandRules.MemberMoatRouteBudget;
             foreach (var candidate in command.ManualBuildingAttackApproaches)
             {
-                if (command.BuildingLadderWorkRemaining <= 0) break;
+                if (remaining <= 0) break;
                 if (!IsAllowedBuildingAttackApproach(unit->r_ControllableForPlayerId, surface, candidate.ApproachTileId))
                     continue;
-                command.BuildingLadderWorkRemaining--;
+                remaining--;
                 var target = tiles.GetTileVectorFromId(candidate.ApproachTileId);
                 if (ClassifyMemberRoute(unit, unitId, unit->r_ControllableForPlayerId, target.X, target.Y, cursor: false,
-                        fullField: false, ref command.BuildingLadderWorkRemaining, ref command.BuildingLadderSearchRefreshed,
+                        fullField: false, ref remaining, ref command.BuildingLadderSearchRefreshed,
                         null, out _, out SlotlessLadderApproach leg) != ManualRegionAdmission.Reachable || leg == null)
                     continue;
                 approach = candidate.ApproachTileId;

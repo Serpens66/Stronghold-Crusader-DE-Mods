@@ -228,7 +228,7 @@ Offsets are given as native anchor offset (manager + id*stride) and, where known
 | Globals | `0x3669048` | Native trail type (signed) | | confirmed static | [EXTREME_TROOPS.md](../EXTREME_TROOPS.md) |
 | Globals | `0x87EE2E0` | Free Build Extreme Troops flag | dword | confirmed static | [EXTREME_TROOPS.md](../EXTREME_TROOPS.md) |
 | Globals | `0x37EF950` / `0x37EF954` | Per-player unit quotas | | confirmed static | [EXTREME_TROOPS.md](../EXTREME_TROOPS.md) |
-| Player resources | stride 0x583C | `+0x137DD0` counter incremented in `0xCDB20` (see contradictions), healer counter `0x379E6D0+owner*0x583C`, mana `+0x39D4` (`0x379E7A4`), population `+0x2180`, migration `+0x60/+0x6C/+0x70`, housing `+0x74`, idle peasants `+0x8C`, KeepID `+0x94`, DoorID `+0x1D4`, `+0x2210/+0x2244` gates | | confirmed static | [RECRUIT_TRANSFORMATION.md](../RECRUIT_TRANSFORMATION.md), [PLAGUE_HEIGHT.md](../PLAGUE_HEIGHT.md), [EXTREME_POWERS_FINDINGS](../../../../../../Findings/EXTREME_POWERS_FINDINGS.md) |
+| Player resources | stride 0x583C | mana = manager `+0x137DD0+(playerId-1)*0x583C` = resource view `+0x39D4` (image anchor `0x379E7A4`, see mana audit), healer counter `0x379E6D0+owner*0x583C`, population `+0x2180`, migration `+0x60/+0x6C/+0x70`, housing `+0x74`, idle peasants `+0x8C`, KeepID `+0x94`, DoorID `+0x1D4`, `+0x2210/+0x2244` gates | | confirmed static | [RECRUIT_TRANSFORMATION.md](../RECRUIT_TRANSFORMATION.md), [PLAGUE_HEIGHT.md](../PLAGUE_HEIGHT.md), [EXTREME_POWERS_FINDINGS](../../../../../../Findings/EXTREME_POWERS_FINDINGS.md) |
 | Globals | `0x379AE54`, `0x379AE48`, type table `0x3223D0` | Per-owner unit counters | | confirmed static | [RECRUIT_TRANSFORMATION.md](../RECRUIT_TRANSFORMATION.md) |
 | Globals | `0x379F66C`, `0x3945748`, `0x3971668` | Bedouin healer candidate count (stride 0x583C) / ID lists (short[10000], stride 20000) / global ID lists (int[10000], stride 40000) | | probable (mod contract `ExtraFeatures/src/HealerNativeContract.cs`) | [BEDOUIN_HEALER_TARGETS.md](../BEDOUIN_HEALER_TARGETS.md) |
 | Globals | `0x8574C44` | Lineup (zero = human slot) | | confirmed | [LORD_HOME_TELEPORT.md](../LORD_HOME_TELEPORT.md) |
@@ -391,9 +391,15 @@ Offsets are given as native anchor offset (manager + id*stride) and, where known
 - Hunter prey use of LOS: [HUNTER_PREY_RULES.md](../HUNTER_PREY_RULES.md). Unity asset pipeline for trails: [UNITY_ASSET_PIPELINE.md](../UNITY_ASSET_PIPELINE.md).
 - AI woodcutter orchard components: [AI_WOODCUTTER_BUILD.md](../AI_WOODCUTTER_BUILD.md). Chore transport: [CHORE_SYSTEM.md](../CHORE_SYSTEM.md).
 
+## Extreme Power mana identity (2026-12-13)
+
+- Exact alias for one-based player `p`: manager image `0x366C210 + 0x137DD0 + (p-1)*0x583C` = updater R8 origin `manager+0x134480+(p-1)*stride` plus `0x3950` = resource view `manager+0x1343FC+(p-1)*stride` plus `0x39D4` = image `0x379E7A4+p*stride`. Thus the historical unidentified counter is mana; nominal image `0x379E7A4` is a player-zero formula anchor. [confirmed static] ([address audit](../EXTREME_POWER_MANA.md#one-field-four-address-origins-vanilla-facts))
+- `0xCDB20` visits eight records. Its signed mana<7000 increment is gated by gameType!=1, no peace or mode 0/99, and signed tick%3==2 unless unit bound>3000. No explicit enabled/alive/human gate or clamp of existing over-cap values appears in this block. Cadence is per eligible updater call; adjacent mana+4 is a separate incoming-gold transfer. [confirmed static] ([regeneration](../EXTREME_POWER_MANA.md#regeneration-contract-vanilla-facts))
+- Selection `0x105510` reads the same mana; `0xCD630` checks signed affordability and power 0..7, then common `0xCD814` spends `(power+1)*636` after the effect. Successful spawning is not a condition of the common deduction. [confirmed static] ([spending](../EXTREME_POWER_MANA.md#spending-confirms-gameplay-meaning-vanilla-facts))
+
 ## Open questions and contradictions
 
-- Counter at player `+0x137DD0` in `0xCDB20` (EXTREME_TROOPS: meaning unconfirmed) is almost certainly the Extreme Powers mana regeneration block identified in EXTREME_POWERS_FINDINGS (same block `0xCDD87..0xCDDCB`, limit 7000, tick%3==2). The two documents use different base expressions (`+0x137DD0` vs local `+0x3950` = resources `+0x39D4`); treat as probable until reconciled.
+- Mana field origins reconciled by the 2026-12-13 primary audit above; the historical EXTREME_TROOPS unknown counter is the same DWORD. [confirmed static] ([EXTREME_POWER_MANA.md](../EXTREME_POWER_MANA.md))
 - FIRE_EFFECTS lists the effect manager as slots 1..5999 (static loop ranges); the effective bound is 3000 in Standard (EXTREME_TROOPS). Both are true for their scope.
 - Disease search radius 30 (`0x9F700`, apothecary search) and treatment distance < 7 (`0xA0470`) are different gates, not a contradiction.
 - Open: civilian exclusion in `0x181340`; flag meanings in LOS (`0x400300`, `0x400200`, bit 7, bit 28); two core-to-helper LOS calls whose `r8d` comes from `eax`; unit names for LOS viewer offsets 45/60 (types 74/83); reachability of the sword-sheathe sound 179; `ladder_atkw` reachability; column-10 voice switch globals; meaning of `0x3BC0` shared banks; volley projectile count/spread; unit-target pick entry for Extreme Powers; invalid-component Lord rescue never observed in gameplay.
@@ -407,6 +413,8 @@ Offsets are given as native anchor offset (manager + id*stride) and, where known
 - ExtremePowers API and testmods. See [../mods/units.md#extremepowers](../mods/units.md#extremepowers) and [../mods/units.md#testmods](../mods/units.md#testmods).
 
 ## Sources
+
+- [EXTREME_POWER_MANA.md](../EXTREME_POWER_MANA.md): native mana address reconciliation, signed regeneration gates and spending; versioned source-only consumers.
 
 - [EU_RECRUITMENT_COSTS.md](../EU_RECRUITMENT_COSTS.md): European gold/material tables, admission/UI differences, paid batch prefixes and stable horse lifecycle.
 

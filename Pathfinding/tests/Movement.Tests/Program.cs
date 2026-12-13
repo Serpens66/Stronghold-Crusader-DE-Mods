@@ -718,6 +718,12 @@ namespace Pathfinding.Movement.Tests
                 movementCopy.Entries[0].PreviousMovementSpeed == 30 && movementCopy.Entries[0].AppliedMovementSpeed == 18 &&
                 movementCopy.Entries[1].TribeGlobalId == uint.MaxValue && !movementCopy.Entries[1].Running &&
                 movementCopy.Entries[1].PreviousMovementSpeed == ushort.MaxValue, "troop movement record round-trips every field");
+            movement.Entries[1].NativeCadence = true;
+            movementCopy = MessagePackSerializer.Deserialize<TroopMovementSyncSaveState>(MessagePackSerializer.Serialize(movement));
+            Check(movementCopy.Entries[1].NativeCadence && !movementCopy.Entries[0].NativeCadence && movementCopy.Entries[0].Running &&
+                movementCopy.Entries[1].AppliedMovementSpeed == 1, "speed-only synchronization survives alongside an existing running entry");
+            Check(Rejects<TroopMovementSyncSaveState>(Raw(2, new object[] { new object[] { 5, 1u, true, 0, 1, 1, true } })),
+                "native cadence and forced running cannot be restored for the same tribe");
             Check(Rejects<TroopMovementSyncSaveState>(Raw(1, new object[] { new object[] { 4501, 1u, false, 0, 1, 1 } })), "tribe beyond the cadence table is rejected");
             Check(Rejects<TroopMovementSyncSaveState>(Raw(1, new object[] { new object[] { 5, 1u, false, 3, 1, 1 } })), "walking cadence with a running bonus is rejected");
             Check(Rejects<TroopMovementSyncSaveState>(Raw(1, new object[] { new object[] { 5, 1u, false, 0, 1, 1 }, new object[] { 5, 2u, false, 0, 1, 1 } })),

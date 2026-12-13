@@ -23,7 +23,8 @@ namespace Pathfinding
     internal enum SynchronizedMovementCadence : byte
     {
         Walking,
-        Running
+        Running,
+        Native
     }
 
     /// <summary>
@@ -564,6 +565,8 @@ namespace Pathfinding
                 synchronizationEntries +
                 tribeId * SynchronizationEntrySize;
             entry[SynchronizationActiveOffset] = 0;
+            if (cadence == SynchronizedMovementCadence.Native)
+                return;
             entry[SynchronizationCadenceOffset] =
                 cadence == SynchronizedMovementCadence.Running
                     ? (byte)2

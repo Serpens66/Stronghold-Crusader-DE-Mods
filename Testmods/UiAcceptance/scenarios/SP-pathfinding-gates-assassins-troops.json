@@ -77,6 +77,7 @@
     {"id":"ass03-combat-resume","do":"PathfindingReq.AssassinInterrupt","args":["combat"],"timeoutMs":150000},
     {"id":"trp01-mixed-march","do":"PathfindingReq.MixedMarch","timeoutMs":150000},
     {"id":"trp01-mixed-march-native","do":"PathfindingReq.MixedMarch","args":["native"],"timeoutMs":150000},
+    {"id":"trp01-mixed-march-excluded","do":"PathfindingReq.MixedMarch","args":["excluded"],"timeoutMs":150000},
     {"id":"trp02-knight-stockpile","do":"PathfindingReq.MountedStockpile","args":["pure"],"timeoutMs":120000},
     {"id":"trp02-mixed-stockpile","do":"PathfindingReq.MountedStockpile","args":["mixed"],"timeoutMs":120000},
     {"id":"grb01-dig-mixed","do":"PathfindingReq.MoatWork","args":["dig-mixed"],"timeoutMs":120000},

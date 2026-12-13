@@ -32,7 +32,7 @@ namespace Pathfinding
     [MessagePackFormatter(typeof(TroopMovementSyncSaveStateFormatter))]
     public sealed class TroopMovementSyncSaveState
     {
-        public const int CurrentVersion = 1;
+        public const int CurrentVersion = 2;
 
         [Key(0)] public int Version = CurrentVersion;
         [Key(1)] public TroopMovementSyncSaveEntry[] Entries = Array.Empty<TroopMovementSyncSaveEntry>();
@@ -43,6 +43,7 @@ namespace Pathfinding
         public int TribeId;
         public uint TribeGlobalId;
         public bool Running;
+        public bool NativeCadence;
         public ushort RunningSpeedBonus;
         public ushort PreviousMovementSpeed;
         public ushort AppliedMovementSpeed;
@@ -124,29 +125,35 @@ namespace Pathfinding
         public void Serialize(ref MessagePackWriter writer, TroopMovementSyncSaveState value, MessagePackSerializerOptions options)
         {
             Validate(value);
+            bool usesNativeCadence = Array.Exists(value.Entries, entry => entry.NativeCadence);
             writer.WriteArrayHeader(FieldCount);
-            writer.Write(value.Version);
+            writer.Write(usesNativeCadence ? TroopMovementSyncSaveState.CurrentVersion : 1);
             writer.WriteArrayHeader(value.Entries.Length);
             foreach (TroopMovementSyncSaveEntry entry in value.Entries)
             {
-                writer.WriteArrayHeader(EntryFieldCount);
+                writer.WriteArrayHeader(EntryFieldCount + (usesNativeCadence ? 1 : 0));
                 writer.Write(entry.TribeId);
                 writer.Write(entry.TribeGlobalId);
                 writer.Write(entry.Running);
                 writer.Write(entry.RunningSpeedBonus);
                 writer.Write(entry.PreviousMovementSpeed);
                 writer.Write(entry.AppliedMovementSpeed);
+                if (usesNativeCadence) writer.Write(entry.NativeCadence);
             }
         }
 
         public TroopMovementSyncSaveState Deserialize(ref MessagePackReader reader, MessagePackSerializerOptions options)
         {
-            FeatureSaveCodec.RequireHeader(ref reader, FieldCount, TroopMovementSyncSaveState.CurrentVersion, "Troop movement record");
+            FeatureSaveCodec.Require(reader.ReadArrayHeader() == FieldCount, "Troop movement record has an invalid field count.");
+            int version = reader.ReadInt32();
+            FeatureSaveCodec.Require(version is 1 or TroopMovementSyncSaveState.CurrentVersion, "Troop movement record version is not supported.");
+            bool includesNativeCadence = version == TroopMovementSyncSaveState.CurrentVersion;
             int length = FeatureSaveCodec.ReadLength(ref reader, FeatureSaveLimits.MaximumTribeId, "Troop movement entry array");
             var entries = new TroopMovementSyncSaveEntry[length];
             for (int index = 0; index < length; index++)
             {
-                FeatureSaveCodec.Require(reader.ReadArrayHeader() == EntryFieldCount, "Troop movement entry has an invalid field count.");
+                FeatureSaveCodec.Require(reader.ReadArrayHeader() == EntryFieldCount + (includesNativeCadence ? 1 : 0),
+                    "Troop movement entry has an invalid field count.");
                 entries[index] = new TroopMovementSyncSaveEntry
                 {
                     TribeId = reader.ReadInt32(),
@@ -154,7 +161,8 @@ namespace Pathfinding
                     Running = reader.ReadBoolean(),
                     RunningSpeedBonus = reader.ReadUInt16(),
                     PreviousMovementSpeed = reader.ReadUInt16(),
-                    AppliedMovementSpeed = reader.ReadUInt16()
+                    AppliedMovementSpeed = reader.ReadUInt16(),
+                    NativeCadence = includesNativeCadence && reader.ReadBoolean()
                 };
             }
 
@@ -173,6 +181,7 @@ namespace Pathfinding
             {
                 FeatureSaveCodec.Require(entry.TribeId > 0 && entry.TribeId <= FeatureSaveLimits.MaximumTribeId &&
                     entry.TribeGlobalId != 0 && (entry.Running || entry.RunningSpeedBonus == 0) &&
+                    (!entry.NativeCadence || !entry.Running) &&
                     tribeIds.Add(entry.TribeId),
                     "Troop movement record contains an invalid or duplicate tribe.");
             }

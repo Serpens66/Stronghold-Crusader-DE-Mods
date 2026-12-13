@@ -100,10 +100,16 @@ namespace Pathfinding.UnitCommands
             int startTile = GameTileManagerAPI.Instance.GetTileId(startX, startY);
             if (!IsValidTileId(startTile)) return false;
 
+            // This is the ordinary 18E1E0 gate. Its zero result also rules out the
+            // first dry leg of a segmented native ladder probe.
+            bool canRejectDry = cursorRejectContractReady && originalRegionPairReachability != null &&
+                nativePathManager != IntPtr.Zero && activeLadderAttackProbe == null &&
+                activeDirectCursorMove == null && activeDirectFillCommand == null && activeMoatWorkSelection == null &&
+                CanUseVanillaRegionRejection() && !CanUseAssassinClimb(unit) && !IsCompletedMoatTile(startTile);
             command.ManualBuildingAttackPlan = null;
             if (IsValidBuildingApproachPair(command.TargetValue1, building, nativeApproachTileId, nativeFootprintTileId) &&
                 TryRouteToManualBuildingAttackApproach(command, unit, unitId, startTile,
-                    nativeApproachTileId, nativeFootprintTileId, out assassinMode))
+                    nativeApproachTileId, nativeFootprintTileId, canRejectDry, out assassinMode))
             {
                 approachTileId = nativeApproachTileId;
                 footprintTileId = nativeFootprintTileId;
@@ -118,7 +124,7 @@ namespace Pathfinding.UnitCommands
                 if (candidate.ApproachTileId == nativeApproachTileId && candidate.FootprintTileId == nativeFootprintTileId)
                     continue;
                 if (!TryRouteToManualBuildingAttackApproach(command, unit, unitId, startTile,
-                    candidate.ApproachTileId, candidate.FootprintTileId, out assassinMode))
+                    candidate.ApproachTileId, candidate.FootprintTileId, canRejectDry, out assassinMode))
                     continue;
                 approachTileId = candidate.ApproachTileId;
                 footprintTileId = candidate.FootprintTileId;
@@ -129,7 +135,7 @@ namespace Pathfinding.UnitCommands
         }
 
         private bool TryRouteToManualBuildingAttackApproach(AttackCommandScope command, GameUnit* unit, int unitId,
-            int startTile, int approach, int footprint, out bool assassinMode)
+            int startTile, int approach, int footprint, bool canRejectDry, out bool assassinMode)
         {
             assassinMode = false;
             if (startTile == approach)
@@ -143,7 +149,8 @@ namespace Pathfinding.UnitCommands
                 ((tileFlags[startTile] | tileFlags[approach]) & (CursorSpecialStructureTileFlagMask | CompletedMoatTileFlag)) == 0;
             if (plainGround) return true;
 
-            if (ProbeNativeManualPath(unitId, target.X, target.Y, out bool usedLadder, fromMovementStart: true))
+            if ((!canRejectDry || IsNativeBuildingRegionPairPossible(command, unit, startTile, approach)) &&
+                ProbeNativeManualPath(unitId, target.X, target.Y, out bool usedLadder, fromMovementStart: true))
             {
                 assassinMode = CanUseAssassinClimb(unit) && !usedLadder;
                 return true;
@@ -166,6 +173,27 @@ namespace Pathfinding.UnitCommands
                 command.PublishedBuildingApproaches.Add(approach, footprints = new HashSet<int>());
             footprints.Add(footprint);
             return true;
+        }
+
+        private bool IsNativeBuildingRegionPairPossible(AttackCommandScope command, GameUnit* unit, int start, int approach)
+        {
+            int source = unchecked((short)pathRegionGrid[start]), target = unchecked((short)pathRegionGrid[approach]);
+            if (source <= 0 || target <= 0 || source == target) return true;
+
+            // E2610 reads portal connectivity and access, not occupied ladder slots. Native
+            // movement of earlier members cannot open a path by consuming a slot. Discard the
+            // cache if movement recovery rebuilds the terrain or changes its region labels.
+            var regions = command.NativeBuildingRegions ??= new Dictionary<(int Player, int Source, int Target, int Mode), bool>();
+            if (command.NativeBuildingRegionRevision != placementRevision)
+            {
+                command.NativeBuildingRegionRevision = placementRevision;
+                regions.Clear();
+            }
+            int player = unit->r_ControllableForPlayerId, mode = unchecked((short)unit->r_PathConnectionMode);
+            var key = (player, source, target, mode);
+            if (!regions.TryGetValue(key, out bool possible))
+                regions[key] = possible = QueryGroupRegionPreservingState(player, source, target, mode) != 0;
+            return possible;
         }
 
         internal bool IsAllowedBuildingAttackApproach(int playerId, RouteSurfaceClass surface, int tile)

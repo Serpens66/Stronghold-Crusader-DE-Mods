@@ -1,6 +1,7 @@
 // Feature: Fix synchronized movement speed for mixed troop groups.
 using APIShared.Multiplayer;
 using BepInEx.Logging;
+using Pathfinding.UnitCommands;
 using R3;
 using SHCDESE.API;
 using SHCDESE.EventAPI;
@@ -207,7 +208,7 @@ namespace Pathfinding
         internal void InitializeResync()
         {
             resyncRegistered = MultiplayerResyncData.TryRegister(
-                PathfindingPlugin.PluginGuid, "troop-movement-cadence", 1, RepairRecordBytes,
+                PathfindingPlugin.PluginGuid, "troop-movement-cadence", 2, RepairRecordBytes,
                 CaptureRepair, PrepareRepair, CommitRepair, out string reason);
             if (!resyncRegistered)
                 TroopMovementFixModLog.Warning(log, "Troop movement repair unavailable: " + reason);
@@ -234,7 +235,7 @@ namespace Pathfinding
                     output.Write((ushort)tribeId);
                     output.Write(state.TribeGlobalId);
                     output.Write((byte)state.Owner);
-                    output.Write(state.Cadence == SynchronizedMovementCadence.Running);
+                    output.Write((byte)state.Cadence);
                     output.Write(state.RunningSpeedBonus);
                     output.Write(state.PreviousMovementSpeed);
                     output.Write(state.AppliedMovementSpeed);
@@ -266,13 +267,13 @@ namespace Pathfinding
                     int tribeId = input.ReadUInt16();
                     uint globalId = input.ReadUInt32();
                     ushort owner = input.ReadByte();
-                    int running = input.ReadByte();
+                    var cadence = (SynchronizedMovementCadence)input.ReadByte();
                     if (tribeId <= previousTribeId || tribeId > SynchronizedMovementCadencePatch.MaximumTrackedTribeId ||
-                        globalId == 0 || owner == 0 || owner > GamePlayerManagerAPI.MAX_PLAYERS || running > 1)
+                        globalId == 0 || owner == 0 || owner > GamePlayerManagerAPI.MAX_PLAYERS ||
+                        cadence > SynchronizedMovementCadence.Native)
                         throw new InvalidDataException("Invalid troop movement repair entry.");
                     previousTribeId = tribeId;
-                    var state = new TribeSynchronization(globalId, owner,
-                        running != 0 ? SynchronizedMovementCadence.Running : SynchronizedMovementCadence.Walking,
+                    var state = new TribeSynchronization(globalId, owner, cadence,
                         input.ReadUInt16(), input.ReadUInt16(), input.ReadUInt16());
                     if (MatchesLiveTribe(tribeId, state, out _))
                         states.Add(tribeId, state);
@@ -310,6 +311,7 @@ namespace Pathfinding
                     TribeId = tribeId,
                     TribeGlobalId = synchronization.TribeGlobalId,
                     Running = synchronization.Cadence == SynchronizedMovementCadence.Running,
+                    NativeCadence = synchronization.Cadence == SynchronizedMovementCadence.Native,
                     RunningSpeedBonus = synchronization.RunningSpeedBonus,
                     PreviousMovementSpeed = synchronization.PreviousMovementSpeed,
                     AppliedMovementSpeed = synchronization.AppliedMovementSpeed
@@ -364,7 +366,7 @@ namespace Pathfinding
                 var synchronization = new TribeSynchronization(
                     tribe->r_GlobalId,
                     tribe->r_PlayerIdOwner,
-                    entry.Running
+                    entry.NativeCadence ? SynchronizedMovementCadence.Native : entry.Running
                         ? SynchronizedMovementCadence.Running
                         : SynchronizedMovementCadence.Walking,
                     entry.RunningSpeedBonus,
@@ -665,7 +667,18 @@ namespace Pathfinding
             }
         }
 
-        private bool TryApplyMixedGroupSynchronization(int tribeId)
+        internal void ReconcileMarchPace(TribeIssueOrderMoveHereEventArgs args, ManualRegionAdmissionBatch batch)
+        {
+            if (!IsFeatureEnabled || !args.IsNewOrder || args.MoveType == TribeMoveType.NoChange ||
+                !TryGetTribe(args.TribeId, out GameTribe* tribe) ||
+                *(ushort*)((byte*)tribe + TribeFreeUnitSpeedsOffset) != 0)
+                return;
+
+            RemoveSynchronization(args.TribeId, restoreSpeed: true);
+            TryApplyMixedGroupSynchronization(args.TribeId, batch);
+        }
+
+        private bool TryApplyMixedGroupSynchronization(int tribeId, ManualRegionAdmissionBatch batch = null)
         {
             if (!TryGetTribe(tribeId, out GameTribe* tribe))
             {
@@ -684,6 +697,7 @@ namespace Pathfinding
             ushort slowestMaximumSpeed = 0;
             ushort sharedRunningSpeedBonus = 0;
             int activeUnitCount = 0;
+            bool filtered = false;
             bool supportsSharedCadence = true;
             bool improvedSpearmen =
                 GamePlayerManagerAPI.Instance.IsImprovedSpearman();
@@ -703,6 +717,11 @@ namespace Pathfinding
                 if (unit == null ||
                     !APIShared.UnitAccess.IsReallyAlive(unit))
                 {
+                    continue;
+                }
+                if (batch?.ExcludesFromMarchPace(unitId, unit->r_GlobalId) == true)
+                {
+                    filtered = true;
                     continue;
                 }
 
@@ -746,7 +765,8 @@ namespace Pathfinding
                     supportsSharedCadence = false;
             }
 
-            if (unitTypeMovementInfoByType.Count < 2)
+            bool useNativeCadence = unitTypeMovementInfoByType.Count == 1;
+            if (activeUnitCount == 0 || useNativeCadence && !filtered)
                 return false;
 
             byte* tribeBytes = (byte*)tribe;
@@ -759,10 +779,11 @@ namespace Pathfinding
                 new TribeSynchronization(
                     tribe->r_GlobalId,
                     tribe->r_PlayerIdOwner,
+                    useNativeCadence ? SynchronizedMovementCadence.Native :
                     supportsSharedCadence && sharedRunningSpeedBonus > 0
                         ? SynchronizedMovementCadence.Running
                         : SynchronizedMovementCadence.Walking,
-                    runningSpeedBonus: supportsSharedCadence
+                    runningSpeedBonus: !useNativeCadence && supportsSharedCadence
                         ? sharedRunningSpeedBonus
                         : (ushort)0,
                     previousMovementSpeed: *movementSpeed,
