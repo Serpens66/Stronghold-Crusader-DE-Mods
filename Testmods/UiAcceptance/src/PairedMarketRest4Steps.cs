@@ -75,7 +75,17 @@ namespace UiAcceptance
         private static IEnumerable<Wait> PrepareMarketFixtureDonor(Step step)
         {
             RequireRole(host: true);
-            int donor = UiAcceptancePlugin.Missions.Current.LocalPlayerId.GetValueOrDefault();
+            int donor = 0;
+            int before = System.Threading.Volatile.Read(ref UiAcceptancePlugin.Ticks);
+            yield return new Until("a simulation tick and the donor's native enqueue identity", () =>
+            {
+                lock (Gate())
+                {
+                    donor = UiAcceptancePlugin.Missions.Current?.LocalPlayerId ?? 0;
+                    return System.Threading.Volatile.Read(ref UiAcceptancePlugin.Ticks) > before && donor > 0 &&
+                        PlayerPerspectiveAPI.GetControlledPlayerId() == donor && PlayerPerspectiveAPI.GetRawNativeViewPlayerId() == donor;
+                }
+            });
             Runner.Require(marketBudget?.IsAvailable == true, "authenticated market fixture budget channel unavailable");
             var result = marketBudget.Send(new MarketRest4Budget { Stage = CreateDonorArmoury });
             Runner.Require(result.Submitted, result.Reason);
