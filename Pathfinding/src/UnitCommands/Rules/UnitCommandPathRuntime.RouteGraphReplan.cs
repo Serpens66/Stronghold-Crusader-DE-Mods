@@ -41,23 +41,11 @@ namespace Pathfinding.UnitCommands
             // Native reaches the target alone: same component, or E2610 over gates.
             if (source > 0 && (source == destination || (originalRegionPairReachability != null &&
                 QueryGroupRegionPreservingState(player, source, destination, unchecked((short)unit->r_PathConnectionMode)) != 0)))
-            {
-                // TEMP_SIM_FREEZE_PROBE: remove with SimFreezeProbe.DevDiag.cs.
-                if (landing) Shared.DevDiag.Log(() => $"LANDING_REPLAN unit={args.UnitId} start=({sx},{sy}) pcl={source}->{destination} result=native-reach");
                 return false;
-            }
             int remaining = GroupCommandRules.MemberMoatRouteBudget;
             bool refreshed = false;
-            ManualRegionAdmission classified = ClassifyMemberRoute(unit, args.UnitId, player, args.TileX, args.TileY, cursor: false, fullField: false,
-                ref remaining, ref refreshed, null, out PlanScope moatPlan, out route);
-            // TEMP_SIM_FREEZE_PROBE: remove with SimFreezeProbe.DevDiag.cs.
-            if (landing)
-            {
-                SlotlessLadderApproach seen = route;
-                Shared.DevDiag.Log(() => $"LANDING_REPLAN unit={args.UnitId} start=({sx},{sy}) target=({args.TileX},{args.TileY}) pcl={source}->{destination} " +
-                    $"result={classified} ladder={(seen == null ? "none" : $"entry=({seen.EntryX},{seen.EntryY})")} moatPlan={moatPlan != null} remaining={remaining}");
-            }
-            if (classified != ManualRegionAdmission.Reachable)
+            if (ClassifyMemberRoute(unit, args.UnitId, player, args.TileX, args.TileY, cursor: false, fullField: false,
+                    ref remaining, ref refreshed, null, out PlanScope moatPlan, out route) != ManualRegionAdmission.Reachable)
                 return false;
             if (route != null)
             {

@@ -135,7 +135,12 @@ namespace Pathfinding.UnitCommands
             {
                 throw new OriginalFormationSlotException(ex);
             }
+            BoundLadderAdmittedFloodSlot(manager, x, y);
         }
+
+        // Production hook, not diagnostics: SlotlessLadderGroupMove maps an original result beyond the
+        // ladder-admitted flood's tail to E1D30's own end-of-list output (LadderFloodSlotBound).
+        partial void BoundLadderAdmittedFloodSlot(IntPtr manager, int x, int y);
 
         internal bool IsScopedPureMoveFormationCall(
             IntPtr manager, int x, int y, MoveCommandScope command)

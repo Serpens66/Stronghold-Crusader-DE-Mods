@@ -558,12 +558,6 @@ namespace Pathfinding.Engine
                     // The member pays the length of the stage it would walk now (tile steps).
                     bool portal = false; FastPortalEdge ladder = default;
                     int distance = status == FastRouteStatus.Found ? field.StageLength(start, out portal, out ladder) : -1;
-                    // TEMP_SIM_FREEZE_PROBE: remove with SimFreezeProbe.DevDiag.cs.
-                    if (!cursor && (status != FastRouteStatus.Found || distance < 0 || distance > remaining))
-                    {
-                        FastRouteStatus seenStatus = status; int seenDistance = distance, seenRemaining = remaining;
-                        Shared.DevDiag.Log(() => $"CLASSIFY_ROUTE unit={plan.UnitId} start={start} target={target} status={seenStatus} distance={seenDistance} remaining={seenRemaining} portals={portals} moat={moat}");
-                    }
                     if (status != FastRouteStatus.Found || distance < 0 || distance > remaining)
                         return shortFallback && TryPrepareShortManualMoatRoute(plan, start, target, surface, edgeCache)
                             ? ManualRegionAdmission.Reachable : ManualRegionAdmission.Unknown;
@@ -596,19 +590,11 @@ namespace Pathfinding.Engine
                             }
                             return ManualRegionAdmission.Reachable;
                         }
-                        // TEMP_SIM_FREEZE_PROBE: remove with SimFreezeProbe.DevDiag.cs.
-                        if (summary.MoatEdges == 0 && !cursor)
-                        {
-                            int seenDistance = distance;
-                            Shared.DevDiag.Log(() => $"CLASSIFY_ROUTE unit={plan.UnitId} start={start} target={target} dry-no-ladder distance={seenDistance} portals={portals} moat={moat}");
-                        }
                         if (summary.MoatEdges == 0) return ManualRegionAdmission.Unknown;
                         RecordManualMoatRoute(plan, start, surface, route, summary);
                         return ManualRegionAdmission.Reachable;
                     }
                     stage = default;
-                    // TEMP_SIM_FREEZE_PROBE: remove with SimFreezeProbe.DevDiag.cs.
-                    if (!cursor) { string seenReason = summary.Reason; Shared.DevDiag.Log(() => $"CLASSIFY_ROUTE unit={plan.UnitId} finish-failed reason={seenReason} portal={portal} attempt={attempt}"); }
                     if (attempt != 0 || remaining == 0 ||
                         (summary.Reason != "fast-live-edge-changed" && summary.Reason != "movement-surface-rejected"))
                         return ManualRegionAdmission.Unknown;

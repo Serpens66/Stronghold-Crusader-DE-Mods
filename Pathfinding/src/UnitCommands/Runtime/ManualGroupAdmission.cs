@@ -44,6 +44,12 @@ namespace Pathfinding.UnitCommands
                     throw new InvalidOperationException("The shared native group/region owners are unavailable.");
                 ValidateExactBytes(memory, ManualGroupAdmissionGate.Rva, ManualGroupAdmissionGate.Bytes, "manual group admission before order writes");
                 ValidateExactBytes(memory, ManualGroupAdmissionGate.SkipRva, new byte[] { 0x0F,0xBF,0x4F,0x5C,0x3B,0xD9 }, "manual group admission loop continuation");
+                // PrepareCombatMembersForCommonMove mirrors these bytes: 118E00's member predicates
+                // (0x6A skip at 0x118F28) and 11B520's melee writes (+0x92A, state 0x65).
+                ValidateExactBytes(memory, ManualRegionAdmissionBatch.CommonMovePredicatesRva,
+                    ManualRegionAdmissionBatch.CommonMovePredicateBytes, "118E00 member predicates");
+                ValidateExactBytes(memory, ManualRegionAdmissionBatch.MeleeMemberWritesRva,
+                    ManualRegionAdmissionBatch.MeleeMemberWriteBytes, "11B520 melee member writes");
                 ValidateGameUnitFieldOffset(nameof(GameUnit.r_GlobalId), 0x94);
                 ValidateGameUnitFieldOffset(nameof(GameUnit.r_PathConnectionMode), 0x35C);
                 ValidateGameUnitFieldOffset(nameof(GameUnit.N000000DB), 0x442);

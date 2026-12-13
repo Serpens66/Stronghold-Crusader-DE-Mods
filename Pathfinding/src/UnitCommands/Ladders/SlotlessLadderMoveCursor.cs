@@ -31,9 +31,12 @@ namespace Pathfinding.UnitCommands
                 manualGroundCommandMode?.Read() != GroundMovePreviewEligibility.OrdinaryMoveCommandMode)
                 return null;
             // Without improved manual commands the ladder replaces exactly the native portal query (user decision
-            // 12.12.2026, exact Vanilla): 0xE2610 admits type-1 ladder records only for mode != 0 (0xE26DD), so a
-            // mode-0 query (e.g. the wall ground choice of a mixed group) keeps Vanilla's wall attack cursor.
-            if (!ManualCommandsEnabled && query.Mode == 0)
+            // 12.12.2026, exact Vanilla): on an own wall a mixed group's wall ground choice asks 0xE2610 with mode 0
+            // at 0x8E8EA, which admits no type-1 ladder record (0xE26DD), so Vanilla keeps its wall attack cursor
+            // (run 036: b-dry/b-gate group cases). Only this site: the hostile-wall query at 0x8E86D uses mode 1, and
+            // the later ground decision (0x8F1BF, also mode 0) was not part of that decision (run 036: limiting it
+            // blocked single Macemen from ground targets behind a ladder).
+            if (!ManualCommandsEnabled && query.NativeReturnRva == WallGroundQueryReturn && query.Mode == 0)
                 return null;
 
             var players = GamePlayerManagerAPI.Instance;

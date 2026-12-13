@@ -199,7 +199,7 @@ The local graphics fix draws the missing bank under demolished buildings along m
 An overlapping single demolition and area demolition now give both players the same result. With the multiplayer autosave fix enabled, a paused game waits until play resumes before requesting an autosave.
 
 ### Corrections for Fixes 1.31.1
-The host option **Corrections for the Fixes mod** keeps building entrances, worker assignments and respawning oxen consistent between players. It also corrects the direction used to find AI siege tent sites. The corresponding options in Fixes 1.31.1 must be enabled.
+The host option **Corrections for the Fixes mod** keeps building entrances, worker assignments and respawning oxen consistent between players. It also corrects the direction used to find AI siege tent sites and prevents a needless error log entry when the unit that captured a gatehouse no longer exists. The corresponding options in Fixes 1.31.1 must be enabled.
 
 ## Quality-of-life features
 

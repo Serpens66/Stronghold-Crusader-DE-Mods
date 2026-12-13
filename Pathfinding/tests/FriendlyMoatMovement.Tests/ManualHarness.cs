@@ -174,6 +174,18 @@ namespace CommandFixture
             // class; without it the legacy moat verdicts answer moat-only questions.
             internal Func<int, int, bool, int, (ManualRegionAdmission Result, ManualRouteStage Stage)> Graph;
             internal int GraphQueries;
+            // Ground cursor witness of the moat topology (TryQualifyCapturedGroupCursorRoute): it has no ladder edge;
+            // CursorMoatWitness scripts a moat-only witness of the first selected member.
+            internal bool CursorMoatWitness;
+            internal int CursorTraversalQueries;
+            internal bool TryQualifySelectedGroupCursorRouteTraversal(AttackCursorPairScope template, int[] ids, string token,
+                ref AttackCursorPairScope boundScope, out CursorGroupRouteSummary group)
+            {
+                CursorTraversalQueries++;
+                group = default; group.SelectionSignature = token; group.SelectedUnits = ids.Length;
+                if (CursorMoatWitness) { boundScope = new AttackCursorPairScope { UnitId = ids[0] }; group.AllowFallback = true; }
+                return true;
+            }
             internal ManualRegionAdmission ClassifyManualRoute(PlanScope plan, GameUnit* unit, bool moat, int portals,
                 ref int remaining, ref bool refreshed, bool cursor, bool fullField, out ManualRouteStage stage)
             {

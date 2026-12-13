@@ -941,11 +941,23 @@ namespace UiAcceptance
                 Runner.Require(Volatile.Read(ref UiAcceptancePlugin.Ticks) < start + 4000, "the dead target's slot was not freed within 4000 ticks");
                 lock (HuntSteps.Engine()) return !RegressionActorSlotHeld(id, global) && MatrixSlotFree(id) && UnitIdAtRegressionTile(tile) == 0;
             });
+            // Run 038: another fixture freed a lower slot meanwhile, so the spawn took that one. Lower free slots are
+            // occupied by short-lived fillers (beside the tile) until the spawn takes the freed slot; then removed.
+            var fillers = new List<(int Id, uint Global)>();
             int next = SpawnRegressionActor(enemy, tile, eChimps.CHIMP_TYPE_SWORDSMAN);
             uint nextGlobal = ReadRegressionActorIdentity(next);
+            while (next < id && fillers.Count < 32)
+            {
+                fillers.Add((next, nextGlobal));
+                lock (HuntSteps.Engine()) MoveRegressionActor(next, (tile.X, tile.Y + 2));
+                next = SpawnRegressionActor(enemy, tile, eChimps.CHIMP_TYPE_SWORDSMAN);
+                nextGlobal = ReadRegressionActorIdentity(next);
+            }
+            foreach (var filler in fillers) RemoveRegressionActor(filler.Id, filler.Global);
+            AcceptLog.Info($"PATHFINDING_ATTACK_MATRIX_SLOT_FILLERS count={fillers.Count} slots=[{string.Join(",", fillers.Select(f => f.Id))}]");
             record(next, nextGlobal);
             Runner.Require(next == id && nextGlobal != global,
-                $"precondition: the new unit took slot {next}/{nextGlobal} instead of the freed slot {id} (another lower slot was free)");
+                $"precondition: the new unit took slot {next}/{nextGlobal} instead of the freed slot {id} (fillers={fillers.Count})");
             foreach (Wait wait in HoldRegressionDefender(next, tile)) yield return wait;
             lock (HuntSteps.Engine()) SetGroupDefenderHealth(next, nextGlobal, 100000);
             AcceptLog.Info($"PATHFINDING_ATTACK_MATRIX_SLOT_REUSE slot={id} old={global} new={nextGlobal} tile={tile} unit={DescribeRegressionActor(next)}");

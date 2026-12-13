@@ -128,12 +128,17 @@ namespace Pathfinding.UnitCommands
         // Members outside the target's component count as reached, as the flood across a native ladder reaches
         // them; members inside it keep Vanilla's growing flood. Each member's own 196280 then takes its ladder
         // stage or fails natively (TryApplyRouteGraphReplan), as Vanilla's per-unit portal query would.
-        // Known difference: a member in a component no ladder reaches lets Vanilla grow to the cap and assign
-        // slots through 0x119E30; here 0x119EE0 assigns them from the first flood. Simulation state only.
+        // Neither 0x119EE0 (success) nor 0x119E30 (cap) assigns slots: both only write unit +0x93A, the sort key
+        // of 0x123460 (EE0 the flood distance of the member's tile, E30 the unit's +0x932). Known difference:
+        // for an unstamped member EE0 copies a distance left over from an earlier search, where Vanilla across a
+        // native ladder would have stamped the tile; only the member order of 123460 can differ. Slots come from
+        // 0xE1D30 over this first flood, bounded to its tail (BoundLadderAdmittedFloodSlot). Simulation state only.
+        // Without the bound's audited contract the group is not admitted (Vanilla's rejection).
         private bool TryAdmitLadderFloodMembers(System.IntPtr tribeManager, int tribeId, int stamp)
         {
             TribeIssueOrderMoveHereEventArgs args = currentTribeMove;
             if (args == null || !ReferenceEquals(args, ladderAdmittedMove) || args.TribeId != tribeId || !exactFloodMembership ||
+                !ladderFloodSlotBound ||
                 floodStamps == null || tribeManager != nativeTribeManager || (uint)args.TileX >= MapWidth || (uint)args.TileY >= MapWidth)
                 return false;
             int target = GameTileManagerAPI.Instance.GetTileId(args.TileX, args.TileY);
@@ -143,6 +148,26 @@ namespace Pathfinding.UnitCommands
                 nativeUnitManager, floodStamps, stamp, pathRegionGrid, MapWidth * MapWidth, targetRegion) != 0;
             Shared.DevDiag.Log(() => $"LADDER_GROUP_FLOOD tribe={tribeId} target=({args.TileX},{args.TileY}) region={targetRegion} admitted={admitted}");
             return admitted;
+        }
+
+        // Set at library load when LadderFloodSlotBound.ContractMatches the unmodified image.
+        internal bool ladderFloodSlotBound;
+
+        // E1D30 inside the 11B520 call whose leader query this file answered (LadderFloodSlotBound): with fewer
+        // passing tiles in the target component than members, E1D30 walks past the flood's tail into entries of
+        // earlier searches. Such a result becomes E1D30's own end-of-list output (index 0 = the order target);
+        // 11B520's next call restarts at index 1 as in Vanilla. Every other E1D30 call keeps Vanilla's result.
+        partial void BoundLadderAdmittedFloodSlot(System.IntPtr manager, int x, int y)
+        {
+            TribeIssueOrderMoveHereEventArgs args = currentTribeMove;
+            if (!ladderFloodSlotBound || args == null || !ReferenceEquals(args, ladderAdmittedMove) ||
+                manager != nativePathManager || nativeTribeManager == System.IntPtr.Zero || args.TileX != x || args.TileY != y)
+                return;
+            if (LadderFloodSlotBound.Apply((byte*)manager, (byte*)nativeTribeManager, nativeRowLookup, MapWidth, out bool invalid))
+                Shared.DevDiag.Log(() => $"LADDER_GROUP_SLOT_BOUND tribe={args.TribeId} target=({x},{y})");
+            else if (invalid)
+                Shared.DebugLogHelper.LogErrorLimited(log, "Pathfinding/SlotlessLadderGroupMove/slot-bound-row",
+                    $"Slotless-ladder slot bound: flood entry 0 has no valid row; E1D30's result kept (tribe {args.TribeId}, target {x},{y}).");
         }
 
         // GRP-01: a move the member rule decided (improved manual commands on, supported batch of this very order).

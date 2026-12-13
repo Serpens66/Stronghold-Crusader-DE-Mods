@@ -216,6 +216,57 @@ namespace Pathfinding.UnitCommands
             }
         }
 
+        // Fighting members (GRP-01: as in Vanilla, they get the order, fight to the end, then follow).
+        // Vanilla's ordinary group move 11B520 also orders members in melee (AI state 0x6A): its second
+        // member loop writes the engage pause +0x92A = -4 x +0x9A4 (0x11BF63..0x11BF80), state 0x65 and
+        // the route to +0x744. The contact step 195170 re-engages after the pause and saves 0x65 in +0x91E
+        // (193B80); when the fight ends, 1853F0 -> 1976C0 restores it and replans to +0x744/+0x746.
+        // The forced member dispatch runs 118E00, which skips state 0x6A (0x118F28) and so dropped the
+        // order. For an admitted member that passes every other 118E00 predicate this writes exactly
+        // 11B520's 0x6A-specific bytes, so 118E00 orders it like 11B520. Excluded members, native skips
+        // and members 118E00 skips anyway stay untouched. Simulation context, called right before 118E00:
+        // 196280/117820 read no other unit's AI state (FBCB9319 closure), so the earlier write is exact.
+        internal const int MeleeAiState = 0x6A, MilitaryWalkAiState = 0x65;
+        // Hash-bound contract (FBCB9319), validated at install against the unmodified load image.
+        internal const int CommonMovePredicatesRva = 0x118EE9, MeleeMemberWritesRva = 0x11BF63;
+        internal static readonly byte[] CommonMovePredicateBytes = ParseHex(
+            "664283BC29E406000002 0F85C5000000 664283BC29F808000000 0F85B5000000 " +
+            "664283BC29F608000000 0F85A5000000 4280BC296B0A000000 0F8596000000 " +
+            "664283BC29180900006A 0F8486000000 664283BC299E0A000000 747A 664283BC29EC06000001 746E");
+        internal static readonly byte[] MeleeMemberWriteBytes = ParseHex(
+            "6683FE6A 7520 4969D890040000 420FB78413A4090000 66F7D8 66C1E002 " +
+            "66428984132A090000 33C9 B865000000 664289841318090000");
+
+        private static byte[] ParseHex(string text)
+        {
+            string hex = text.Replace(" ", "");
+            var bytes = new byte[hex.Length / 2];
+            for (int i = 0; i < bytes.Length; i++) bytes[i] = Convert.ToByte(hex.Substring(i * 2, 2), 16);
+            return bytes;
+        }
+
+        internal int PrepareCombatMembersForCommonMove(IntPtr unitManager)
+        {
+            if (unitManager == IntPtr.Zero) return 0;
+            int prepared = 0;
+            for (int i = 0; i < Count; i++)
+            {
+                Member member = Members[i];
+                if (member.Decision != ManualRegionAdmission.Reachable || member.Id <= 0 || member.Id > Capacity) continue;
+                byte* unit = (byte*)unitManager + (long)member.Id * 0x490;
+                // 118E00's predicates 0x118EE9..0x118F4E (raw unit-manager offsets, as the gate reads them).
+                if (*(uint*)(unit + 0x6F0) != member.GlobalId || *(ushort*)(unit + 0x930) != (ushort)Tribe ||
+                    *(short*)(unit + 0x918) != MeleeAiState || *(short*)(unit + 0x6E4) != 2 ||
+                    *(short*)(unit + 0x8F8) != 0 || *(short*)(unit + 0x8F6) != 0 || unit[0xA6B] != 0 ||
+                    *(short*)(unit + 0xA9E) == 0 || *(short*)(unit + 0x6EC) == 1) continue;
+                // 0x11BF70: movzx +0x9A4; neg ax; shl ax,2 (16-bit wrap).
+                *(ushort*)(unit + 0x92A) = unchecked((ushort)(-*(ushort*)(unit + 0x9A4) << 2));
+                *(short*)(unit + 0x918) = MilitaryWalkAiState;
+                prepared++;
+            }
+            return prepared;
+        }
+
         internal void EvaluateExact(Func<int, ManualRegionAdmission> classify)
         {
             if (!Supported || Count == 0) { Supported = false; return; }

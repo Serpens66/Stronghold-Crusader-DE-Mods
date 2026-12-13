@@ -17,10 +17,10 @@ Loading a map takes slightly longer, because the route data is prepared in advan
 
 ## Commands
 
-- **Improved manual unit commands** (on): in a mixed selection, the units that can reach the target follow your move, patrol, attack and moat orders, even if others cannot. Units already standing in a moat can follow them too.
-- **Attack through ladder-accessible walls** (on): click a target behind a wall and troops that can reach it by an existing ladder will attack. Units that cannot reach the target keep their current and queued orders.
+- **Improved manual unit commands** (on): in a mixed selection, the units that can reach the target follow your move, patrol, attack and moat orders, even if others cannot. Units already standing in a moat can follow them too. Units that are fighting take the order as in Vanilla and follow it once their fight is over.
+- **Improved ladders** (always active): ladders do not count toward the game's limit of 199 usable ladders and gates. Single units and groups, including AI groups, use ladders in any order together with moats, also on routes over several ladders in a row, for example up one ladder onto a wall and on over the next. Click a target behind a wall and troops that can reach it by an existing ladder will attack; units that cannot reach it keep their current and queued orders. Mounted units cannot climb ladders. The move cursor also appears for ground targets your troops can only reach over a ladder, with or without improved manual unit commands. Without improved manual unit commands, a mixed group pointed at the top of your own wall shows the attack cursor as in Vanilla.
 - **Unit lineup and target markers** (on): choose lineup, density and where ranged and siege units stand from the troop panel, and drag over open ground to set a line. Your units do not march in formation; they take up their places when they arrive. Long moves show complete target markers.
-- **Extended Shift command queues** (on): queue up to 128 move and attack orders with Shift. All destinations are shown on the map, also across several pages. A new building attack ordered without Shift replaces the queue for melee troops that take the attack, even when improved manual unit commands are off.
+- **Extended Shift command queues** (on): queue up to 128 move and attack orders with Shift. All destinations are shown on the map, also across several pages. A new building attack ordered without Shift replaces the queue for melee troops that take the attack, even when improved manual unit commands are off. Selecting units does not end their queue; a normal order then reaches only the other selected units. Press Stop in the unit panel to end the queues: all selected units form one group and follow your next orders together.
 
 ## Moats
 
@@ -38,12 +38,14 @@ Loading a map takes slightly longer, because the route data is prepared in advan
 - **Assassins can climb gatehouses directly** (on): humans and AI can choose a direct climb onto a gatehouse, using the normal climbing animation.
 - **Resume Assassin movement after combat** (on): Assassins continue their original order after a melee fight they got drawn into, including routes that require climbing.
 
+As in Vanilla, a climbing Assassin keeps his current order when you give him a new move order. Press Stop to cancel the climb; he then follows new orders.
+
 ## Troop movement
 
-- **Troop speed fix** (on): with a normal move order, mixed groups move at the speed of their slowest unit and stay together.
+- **Troop speed fix** (on): with a normal move order, mixed groups move at the speed of their slowest unit and stay together. Groups on a fast march keep their own speeds.
 - **Fix rally point terrain slowdown** (on): units on their way to a rally point are slowed by swamps, fords and climbing as usual.
 - **Recruits run to rally points** (on): newly recruited units of human players run to their rally point at their normal running speed. AI units are unchanged.
-- **Mounted stockpile movement fix** (on): cavalry can be ordered onto stockpile tiles they can already pass.
+- **Mounted stockpile movement fix** (on): knights, camel riders and other mounted units can be ordered onto stockpile tiles they can already pass, alone or as part of a group.
 - **Rally point placement fix** (on): rally point flags can be placed everywhere.
 
 ## Fire

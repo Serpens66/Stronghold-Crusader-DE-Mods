@@ -19,7 +19,9 @@
     {
       "Version": "1.0.260",
       "Changes": [
-        "Let multiplayer matches start when another player does not support map pings. Requires APIShared 0.87.6."
+        "During a multiplayer resync, restore the host's AI market order history and keep credit for goods already delivered. Preserve the game's repaired pending purchase amounts.",
+        "Let multiplayer matches start when another player does not support map pings. Requires APIShared 0.87.6.",
+        "With Fixes mod corrections enabled, prevent a needless Fixes error log entry when the unit that captured a gatehouse no longer exists. Gameplay is unchanged."
       ]
     },
     {

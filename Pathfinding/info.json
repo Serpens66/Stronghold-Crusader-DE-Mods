@@ -23,7 +23,17 @@
       "Version": "0.1.21",
       "Changes": [
         "During a multiplayer resync, restore the host's pending movement orders and open escape, return and hazard waits. Restart interrupted route searches on the repaired map.",
-        "A new attack on a building now clears earlier Shift orders for melee troops that take the attack, even with improved manual commands off."
+        "A new attack on a building now clears earlier Shift orders for melee troops that take the attack, even with improved manual commands off.",
+        "Make improved ladders a permanent part of Pathfinding: ladders no longer use the game's limited passage slots, so the limit of 199 usable ladders and gates no longer applies to them. Units use ladders in any order together with moats. The separate ladder attack setting was removed; attacks through existing ladders are always available.",
+        "Let groups move over ladders, including AI groups and players without improved manual commands. On routes with several ladders in a row, units take the next ladder after the first climb.",
+        "Without improved manual commands, a mixed group pointed at the top of an own wall shows the attack cursor as in Vanilla instead of a move over a ladder.",
+        "Show the move cursor for ground targets that troops can only reach over a ladder (also with moats on the way) when improved manual commands are off.",
+        "When a group is sent over a ladder onto a small area with fewer free places than members, the extra members share the places there instead of walking to a spot near their start.",
+        "Units that are fighting take a new group order as in Vanilla and follow it once their fight is over; before, they could lose the order when some members of the selection were left out.",
+        "Keep mixed groups at the slowest unit's speed only on normal marches. Groups on a fast march use their own speeds.",
+        "Let knights, camel riders and other mounted units move onto passable stockpile tiles with group and destination orders.",
+        "Selecting units no longer ends their extended Shift queue. Stop in the unit panel joins all selected units into one group and ends their queues, so all of them follow the next orders.",
+        "A new move order for a climbing Assassin keeps Vanilla behavior. Stop cancels the climb, and the Assassin then follows new orders."
       ]
     },
     {

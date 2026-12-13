@@ -183,7 +183,9 @@ namespace EngineHarness
         // optional dry-command admission owner inactive. That owner's generated
         // native gate and scoped decisions run in FriendlyMoatMovement.Tests.
         private IntPtr manualAdmissionSlot;
-        private sealed class DryAdmissionBoundary { internal bool CommonEntered; internal IntPtr NativeState; internal int Tribe,X,Y,Player; internal HashSet<int> AssassinClimbers; }
+        private sealed class DryAdmissionBoundary { internal bool CommonEntered; internal IntPtr NativeState; internal int Tribe,X,Y,Player; internal HashSet<int> AssassinClimbers;
+            // Never reached here (RequiresManualMemberDispatch is false); FriendlyMoatMovement.Tests executes it.
+            internal int PrepareCombatMembersForCommonMove(IntPtr unitManager)=>0; }
         private DryAdmissionBoundary manualAdmission;
         private bool RequiresManualMemberDispatch(int tribe,int x,int y)=>false;
         internal bool HasProvedAttackUnitExclusion(TribeIssueOrderWithTargetEventArgs args,int unitId,uint globalId)=>false;
@@ -215,6 +217,17 @@ namespace EngineHarness
         internal struct MoveRuleQuery {}
         private bool TryCreateMoveRuleQuery(int tribe,int player,int x,int y,object batch,out MoveRuleQuery q,out int exception){q=default;exception=0;return false;}
         private bool TryQualifyMoveWitness(AttackCursorPairScope p,int[] ids,string token,ref MoveRuleQuery q,out AttackCursorPairScope b,out CursorGroupRouteSummary s){b=null;s=default;return false;}
+        // No slotless ladder in this harness; the ladder ground witness runs in FriendlyMoatMovement.Tests (LadderTests).
+        private bool TryQualifyLadderGroundWitness(AttackCursorPairScope p,int[] ids,string token,ref AttackCursorPairScope b,ref CursorGroupRouteSummary s)=>false;
+        // Scripted ladder-only witness of selections without the member rule and without a Vanilla digger.
+        private Func<AttackCursorPairScope,bool> ladderGroundOnlyWitness;
+        private int ladderGroundOnlyQueries;
+        private bool TryQualifySelectedLadderGroundRoute(AttackCursorPairScope p,out AttackCursorPairScope b,out CursorGroupRouteSummary s)
+        {
+            ladderGroundOnlyQueries++; b=null; s=default;
+            if(ladderGroundOnlyWitness?.Invoke(p)!=true) return false;
+            b=p; b.LadderGroundOnly=true; b.GroupCursorAuthorized=true; s.AllowFallback=true; return true;
+        }
         private static bool IsStationarySiege(int type)=>type==40||type==41||type==61;
         private bool TryQualifyNativeSelection(AttackCursorPairScope p,int[] ids,string token,out AttackCursorPairScope b,out CursorGroupRouteSummary s) { b=null;s=default;return false; }
 

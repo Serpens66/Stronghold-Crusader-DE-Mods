@@ -570,6 +570,30 @@ namespace EngineHarness
                         "SE positive/nonzero result is unchanged, including full-width value");
                 }
                 Check(ObserveCursorTilePairFallbackSelection(IntPtr.Zero,0,0x8F325,1,-1)==0,"invalid selection does not gain access");
+                // Non-digger ladder climbers (Fixes-Mod Portable Shield) without the member rule: only the slotless
+                // ladder ground witness may lift a Vanilla rejection; without its witness E2CA0 stays native.
+                {
+                    bool savedManualLadder=manualCommandsEnabled;
+                    try
+                    {
+                        manualCommandsEnabled=false; nativeSelectionResult=0; EngineInterface.Selection=new[]{2,0};
+                        ladderGroundOnlyWitness=_=>false; int queries=ladderGroundOnlyQueries;
+                        Check(ObserveCursorTilePairFallbackSelection((IntPtr)nativeUnitManager,0,0x8F325,1,-1)==0 &&
+                            pendingAttackCursorPair==null && ladderGroundOnlyQueries==queries+1,
+                            "a non-digger selection without a ladder route keeps the Vanilla rejection and an unbound E2CA0");
+                        ladderGroundOnlyWitness=_=>true;
+                        Check(ObserveCursorTilePairFallbackSelection((IntPtr)nativeUnitManager,0,0x8F325,1,-1)==1 &&
+                            pendingAttackCursorPair?.LadderGroundOnly==true && pendingAttackCursorPair.HasCompletedGroupWitness,
+                            "a non-digger ladder route offers Move through the ladder ground witness alone");
+                        queries=ladderGroundOnlyQueries;
+                        EngineInterface.Selection=new[]{2,0,1,0};
+                        ObserveCursorTilePairFallbackSelection((IntPtr)nativeUnitManager,0,0x8F325,1,-1);
+                        manualCommandsEnabled=true; EngineInterface.Selection=new[]{2,0};
+                        ObserveCursorTilePairFallbackSelection((IntPtr)nativeUnitManager,0,0x8F325,1,-1);
+                        Check(ladderGroundOnlyQueries==queries,"a digger selection or the member rule keeps its own witness");
+                    }
+                    finally { manualCommandsEnabled=savedManualLadder; ladderGroundOnlyWitness=null; pendingAttackCursorPair=null; EngineInterface.Selection=new[]{2,0}; }
+                }
                 VerifyKeepMoveCursor(cursor, units);
             }
             finally
@@ -874,6 +898,105 @@ namespace EngineHarness
             }
         }
 
+        // LadderFloodSlotBound: E1D30 (FBCB9319, 0xE1D30..0xE1E6E) transcribed from the disassembly, run as 11B520's
+        // first member loop runs it (cursor +1 per call). Run 039: a 3 x 3 target island, spacing 2, seven members and
+        // queue entries of an earlier search behind the tail. Without the bound the sixth member gets a stale tile
+        // (counter-check); with it every call equals Vanilla's clean end of list (stale entries rejected).
+        private void LadderFloodSlotBoundTests()
+        {
+            const int rows = 64, tiles = rows * rows, capacity = 64;
+            byte* path = (byte*)NativeMemory.AllocZeroed((nuint)(LadderFloodSlotBound.RowOffset + capacity * 2));
+            byte* tribes = (byte*)NativeMemory.AllocZeroed(0x20);
+            int* rowLookup = (int*)NativeMemory.AllocZeroed(rows * 3 * 4);
+            short* distance = (short*)NativeMemory.AllocZeroed(tiles * 2), stamps = (short*)NativeMemory.AllocZeroed(tiles * 2);
+            int* queue = (int*)(path + LadderFloodSlotBound.QueueOffset); short* queueRows = (short*)(path + LadderFloodSlotBound.RowOffset);
+            int* cursor = (int*)(tribes + LadderFloodSlotBound.CursorOffset);
+            int* outX = (int*)(tribes + LadderFloodSlotBound.OutputXOffset), outY = (int*)(tribes + LadderFloodSlotBound.OutputYOffset);
+            void Selector(int spacing, int tx, int ty)
+            {
+                int index = *cursor, firstStamp = stamps[queue[0]], chosen = 0;
+                while (true)
+                {
+                    int t = queue[index], y = queueRows[index], x = t - rowLookup[y * 3];
+                    short d = distance[t];
+                    if (d > 0 && (Math.Abs(x - tx) + Math.Abs(y - ty)) % spacing == 0 && d < 4000) { chosen = index; break; }
+                    index++;
+                    if (index > 4000 || stamps[t] != firstStamp) { chosen = 0; break; }
+                }
+                *cursor = chosen; *outY = queueRows[chosen]; *outX = queue[chosen] - rowLookup[queueRows[chosen] * 3];
+            }
+            List<(int, int)> Run(bool bound, int members)
+            {
+                var slots = new List<(int, int)>();
+                *cursor = 0;
+                for (int m = 0; m < members && *cursor < 4000; m++)
+                {
+                    Selector(2, 30, 20);
+                    if (bound) LadderFloodSlotBound.Apply(path, tribes, rowLookup, rows, out _);
+                    (*cursor)++;
+                    slots.Add((*outX, *outY));
+                }
+                return slots;
+            }
+            try
+            {
+                for (int y = 0; y < rows; y++) rowLookup[y * 3] = y * rows;
+                int Tile(int x, int y) => y * rows + x;
+                // Flood from the target (30,20), current stamp 9, BFS order of DA590 over the island.
+                var island = new List<(int x, int y, short d)> { (30, 20, 1), (29, 20, 2), (31, 20, 2), (30, 19, 2), (30, 21, 2),
+                    (29, 19, 3), (31, 19, 3), (29, 21, 3), (31, 21, 3) };
+                for (int i = 0; i < island.Count; i++)
+                {
+                    int t = Tile(island[i].x, island[i].y);
+                    queue[i] = t; queueRows[i] = (short)island[i].y; distance[t] = island[i].d; stamps[t] = 9;
+                }
+                *(int*)(path + LadderFloodSlotBound.TailOffset) = island.Count;
+                // Behind the tail: an earlier search near the members' start (stamp 4, even distance to the target).
+                (int x, int y)[] stale = { (2, 12), (3, 12), (2, 13), (4, 12), (3, 13) };
+                for (int i = 0; i < stale.Length; i++)
+                {
+                    int t = Tile(stale[i].x, stale[i].y);
+                    queue[island.Count + i] = t; queueRows[island.Count + i] = (short)stale[i].y; distance[t] = (short)(5 + i); stamps[t] = 4;
+                }
+                List<(int, int)> unbounded = Run(false, 7), bounded = Run(true, 7);
+                Check(unbounded[5] == (2, 12), $"counter-check: E1D30 alone must accept a stale entry behind the tail (got {unbounded[5]})");
+                // Vanilla's clean end: the entry behind the tail is rejected with an old stamp.
+                for (int i = 0; i < stale.Length; i++) distance[queue[island.Count + i]] = 0;
+                List<(int, int)> clean = Run(false, 7);
+                for (int i = 0; i < stale.Length; i++) distance[queue[island.Count + i]] = (short)(5 + i);
+                Check(bounded.SequenceEqual(clean), "bounded selector must equal E1D30's clean end of list: " +
+                    string.Join(" ", bounded) + " vs " + string.Join(" ", clean));
+                Check(bounded[5] == (30, 20) && bounded[6] == (29, 19) && bounded.Take(5).SequenceEqual(unbounded.Take(5)),
+                    "bound must leave the island slots and give the target, then restart at index 1: " + string.Join(" ", bounded));
+                // Inside the flood, an unflooded tail (0) and an invalid entry-0 row leave E1D30's result unchanged.
+                *cursor = 3; *outX = 7; *outY = 8;
+                Check(!LadderFloodSlotBound.Apply(path, tribes, rowLookup, rows, out bool invalid) && !invalid && *cursor == 3 && *outX == 7 && *outY == 8,
+                    "an index inside the flood is Vanilla's result");
+                *(int*)(path + LadderFloodSlotBound.TailOffset) = 0; *cursor = 12;
+                Check(!LadderFloodSlotBound.Apply(path, tribes, rowLookup, rows, out invalid) && !invalid && *cursor == 12, "a wrapped tail (0) is left alone");
+                *(int*)(path + LadderFloodSlotBound.TailOffset) = island.Count; short savedRow = queueRows[0]; queueRows[0] = rows;
+                Check(!LadderFloodSlotBound.Apply(path, tribes, rowLookup, rows, out invalid) && invalid && *cursor == 12, "an off-map entry 0 is reported, not written");
+                queueRows[0] = savedRow;
+                // The audited bodies match the installed DLL (the runtime gate reads the unmodified image the same way).
+                using (var native = File.OpenRead(@"E:\ProgrammeE\Steam\steamapps\common\Stronghold Crusader Definitive Edition\Stronghold Crusader Definitive Edition_Data\Plugins\x86_64\CrusaderDE.dll"))
+                using (var pe = new System.Reflection.PortableExecutable.PEReader(native))
+                {
+                    byte[] image = new byte[LadderFloodSlotBound.GroupMoveRva + LadderFloodSlotBound.GroupMoveLength];
+                    foreach (var (rva, length) in new[] { (LadderFloodSlotBound.SelectorRva, LadderFloodSlotBound.SelectorLength),
+                        (LadderFloodSlotBound.GroundFloodRva, LadderFloodSlotBound.GroundFloodLength), (LadderFloodSlotBound.MoatFloodRva, LadderFloodSlotBound.MoatFloodLength),
+                        (LadderFloodSlotBound.GroupMoveRva, LadderFloodSlotBound.GroupMoveLength) })
+                        pe.GetSectionData(rva).GetContent(0, length).CopyTo(image, rva);
+                    Check(LadderFloodSlotBound.ContractMatches(image), "LadderFloodSlotBound bodies match the installed CrusaderDE.dll");
+                    image[LadderFloodSlotBound.SelectorRva + 0x10] ^= 1;
+                    Check(!LadderFloodSlotBound.ContractMatches(image), "a changed E1D30 byte fails the contract");
+                }
+            }
+            finally
+            {
+                NativeMemory.Free(path); NativeMemory.Free(tribes); NativeMemory.Free(rowLookup); NativeMemory.Free(distance); NativeMemory.Free(stamps);
+            }
+        }
+
         private void CursorAdapterTests()
         {
             cursorTopologies.Clear(); enemyTiles.Clear();
@@ -903,6 +1026,7 @@ namespace EngineHarness
             Check(weightedMoatRoutePlanner.SearchRuns==pathRuns,"cursor creates no route searches");
             CursorTopologyBuildEquivalence();
             FloodMembershipExactTests();
+            LadderFloodSlotBoundTests();
 
             int nativePairs = 0;
             originalCursorTilePairReachability = (manager,target,start,cache) => { nativePairs++; return 7; };

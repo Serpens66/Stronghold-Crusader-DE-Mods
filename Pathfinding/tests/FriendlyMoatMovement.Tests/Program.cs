@@ -66,7 +66,7 @@ var members=(diagnostic ? new[]{syntax,permanent,traversal,proof,proofDiag,regio
         FieldDeclarationSyntax field=>field.Declaration.Variables.Any(v=>names.Contains(v.Identifier.Text)),
         _=>false}).ToArray();
 var selectionSyntax=CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfinding/src/UnitCommands/Cursor/UnitCommandPathRuntime.Selection.cs")));
-members=members.Concat(selectionSyntax.GetRoot().DescendantNodes().OfType<MethodDeclarationSyntax>().Where(m=>new[]{"TryGetLivingControlledCursorUnit","CanWitnessGroundMove","IsStationarySiege","TryGetOwnCursorUnit","TryBindFriendlyGroundCursor"}.Contains(m.Identifier.Text))).ToArray();
+members=members.Concat(selectionSyntax.GetRoot().DescendantNodes().OfType<MethodDeclarationSyntax>().Where(m=>new[]{"TryGetLivingControlledCursorUnit","CanWitnessGroundMove","IsStationarySiege","TryGetOwnCursorUnit","TryBindFriendlyGroundCursor","TryQualifyCapturedGroupCursorRoute"}.Contains(m.Identifier.Text))).ToArray();
 members = members.Append(unitMovement.GetRoot().DescendantNodes().OfType<MethodDeclarationSyntax>().Single(m=>m.Identifier.Text=="GetNativeMovementStart")).ToArray();
 // Exercise the actual native fallback dispatch before the unrelated addon
 // qualification branches. These original-first prefixes are the command seam.
@@ -136,6 +136,7 @@ MoatModeFlagContract.Validate();
 }
 NativeCommandDetourContract.Validate(root);
 ManualAdmissionMachineTests.Validate();
+CombatMemberAdmissionTests.Validate();
 // Shared render ABI/dormant-gate coverage now executes APIShared VisibleMapRenderBridge.
 CursorPermissionNativeTests.Validate(root);
 MovementLifeGeneratorTests.Validate(root);

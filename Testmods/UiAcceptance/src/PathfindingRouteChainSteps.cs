@@ -535,6 +535,18 @@ namespace UiAcceptance
                     ? $"aiState={unit->r_AIState} mark428={unit->N000000D8} group442={unit->N000000DB}" : "gate=removed";
         }
 
+        // Native melee state: the contact step 195170 writes AI state 0x6A and the opponent into GameUnit.r_AttackingUnitId
+        // (native +0x996); 1853F0 -> 1976C0 ends the fight once the opponent is gone (FBCB9319, MANUAL_GROUP_ADMISSION.md).
+        private const int ManualMeleeAiState = 0x6A;
+
+        // Lock-free like ObserveChainActors: the simulation tick reads its own unit records.
+        private static unsafe (bool Alive, int State, int Attacking, bool Climbing) ReadChainMelee(int id, uint global)
+        {
+            if (!UnitAccess.TryGetById(id, out GameUnit* unit, out _) || unit == null || !UnitAccess.IsReallyAlive(unit) ||
+                unit->r_GlobalId != global) return (false, -1, 0, false);
+            return (true, unit->r_AIState, unit->r_AttackingUnitId, SlotlessLadderState.TryGetClimb(unit, out _));
+        }
+
         // Why TryReadInstalled refused: identity, life, native AI state (installed = 3), position and foot marker.
         private static unsafe string DescribeChainLadderman(int id, uint global)
         {
@@ -593,8 +605,9 @@ namespace UiAcceptance
                 // Run 035: the G15 tie (equal distance to both feet) went to the lower ladderman ID, which depends on
                 // free unit slots, so the owner filter cases were sensitive only by chance. The members therefore start
                 // strictly closer to this ladder's foot than to every other ladder entry on their component. They also
-                // keep 3 tiles from its ladderman: runs 034/035 left every member within 2 tiles of the hostile one
-                // without an order while members 3 tiles away got theirs (open, see the route chain report).
+                // keep 3 tiles from its ladderman: within 2 tiles of a hostile one members enter melee contact (AI state
+                // 106, 0x6A) and fight the protected ladderman endlessly (runs 034-036). The scenario places the third
+                // ladder at west:7 so that the way from these starts to the own ladder stays at least 3 tiles away too.
                 var ladder = ChainLadderState(near);
                 var foot = ladder.FootTile;
                 var others = SlotlessLadderState.Read().Where(other => other.Installed && other.Id != ladder.Id &&
@@ -628,6 +641,26 @@ namespace UiAcceptance
                         Surface = (x, y) => IsStressWall(GameTileManagerAPI.Instance, x, y) && RegressionRegion((x, y)) == region,
                         Arrived = id => IsOnWall(id) && ChainActorRegion(id) == region,
                         Hover = () => CursorMatchesTile(tile) && GamePlayerManagerAPI.Instance.GetHoveredBuildingId() == 0
+                    };
+                }
+                case "ground":
+                {
+                    // Dry control target on the dry start component, west of the dry start area (GroupStartPool "dry":
+                    // x = west-11..west-3), so no ladder, moat or gate lies on the way. First free tile from a fixed anchor.
+                    var dry = (X: west - 4, Y: wallCenter.Y + 1);
+                    int region = RegressionRegion(dry);
+                    var anchor = (X: west - 18, Y: wallCenter.Y + 1);
+                    var tile = GroupSquare(anchor, 3).Where(p => IsFreeGround(p.X, p.Y) && !IsGroupMoatTile(p.X, p.Y) && RegressionRegion(p) == region)
+                        .OrderBy(p => PerfChebyshev(p, anchor)).ThenBy(p => p.Y).ThenBy(p => p.X).DefaultIfEmpty((X: -1, Y: -1)).First();
+                    Runner.Require(region > 0 && tile.X >= 0, $"no free dry ground target near {anchor} on the dry start component {region}");
+                    return new GroupTarget
+                    {
+                        Kind = kind, Tile = tile,
+                        // G18 slots of up to seven members lie within two tiles; four leave room without reaching the starts.
+                        Surface = (x, y) => PerfChebyshev((x, y), tile) <= 4 && !IsGroupMoatTile(x, y) && RegressionRegion((x, y)) == region,
+                        Arrived = id => { var p = ChainActorTile(id); return p.X >= 0 && PerfChebyshev(p, tile) <= 4; },
+                        Hover = () => CursorMatchesTile(tile) && GamePlayerManagerAPI.Instance.GetHoveredBuildingId() == 0 &&
+                            GamePlayerManagerAPI.Instance.GetHoveredUnitId() == 0
                     };
                 }
                 case "inner-island":
@@ -728,20 +761,21 @@ namespace UiAcceptance
                     int x = unit->r_CurrentTilePositionX, y = unit->r_CurrentTilePositionY;
                     int tile = tiles.GetTileId(x, y);
                     bool moat = (tiles.GetTilePropertyFlag(tile) & TilePropertyFlag.IsMoat) != 0;
-                    bool climbing = SlotlessLadderState.TryGetClimb(unit, out var ladder);
-                    SlotlessLadderState.Approach approach = null;
-                    bool approaching = armed && SlotlessLadderState.TryGetApproach(actor.Id, actor.Global, out approach) && approach.LadderGlobal != 0;
+                    // Allocation-free per tick (run 035/037: the GC stall hit this simulation-thread observer).
+                    bool climbing = SlotlessLadderState.TryGetClimbGlobal(unit, out uint climbedGlobal);
+                    uint boundGlobal = 0;
+                    bool approaching = armed && SlotlessLadderState.TryGetApproachGlobal(actor.Id, actor.Global, out boundGlobal) && boundGlobal != 0;
                     lock (actor)
                     {
                         if (armed)
                         {
                             if (moat && !actor.WasMoat) actor.MoatEntries++;
                             if (climbing && !actor.WasClimbing) actor.Climbs++;
-                            if (climbing) actor.Climbed.Add(ladder.GlobalId);
+                            if (climbing) actor.Climbed.Add(climbedGlobal);
                             if (approaching)
                             {
-                                if (actor.FirstBound == 0) actor.FirstBound = approach.LadderGlobal;
-                                actor.Approached.Add(approach.LadderGlobal);
+                                if (actor.FirstBound == 0) actor.FirstBound = boundGlobal;
+                                actor.Approached.Add(boundGlobal);
                             }
                             if (gate != 0 && tiles.GetTileBuildingId(tile) == gate) actor.OnGate = 1;
                             if (target.Surface(x, y)) actor.OnTarget = 1;
@@ -754,13 +788,16 @@ namespace UiAcceptance
             catch (Exception error) { AcceptLog.Warn("PATHFINDING_ROUTECHAIN_OBSERVE_ERROR " + error.Message); }
         }
 
+        // Only the observer fields are read under the actor lock; the engine reads follow outside it, so the
+        // simulation-thread observer never waits for this main-thread formatting.
         private static string DescribeChainActors(IEnumerable<ChainActor> actors) => string.Join("; ", actors.Select(actor =>
         {
+            string own;
             lock (actor)
-                return $"{actor.Id}/{actor.Global} {actor.Type} capable={actor.Capable} start={actor.Start} accepted={actor.Accepted}@{actor.AcceptedTile} " +
+                own = $"{actor.Id}/{actor.Global} {actor.Type} capable={actor.Capable} start={actor.Start} accepted={actor.Accepted}@{actor.AcceptedTile} " +
                     $"marker={actor.Marker} moatEntries={actor.MoatEntries} climbs={actor.Climbs} climbed=[{string.Join("/", actor.Climbed)}] " +
-                    $"bound={actor.FirstBound} approached=[{string.Join("/", actor.Approached)}] gate={actor.OnGate} onTarget={actor.OnTarget} " +
-                    $"now={DescribeRegressionActor(actor.Id)} {DescribeChainMemberGate(actor.Id)}";
+                    $"bound={actor.FirstBound} approached=[{string.Join("/", actor.Approached)}] gate={actor.OnGate} onTarget={actor.OnTarget} ";
+            return own + $"now={DescribeRegressionActor(actor.Id)} {DescribeChainMemberGate(actor.Id)}";
         }));
 
         // G15 rule as ExpectSlotlessLadders (DF720: max axis distance to the entry + 8 x participants including earlier
@@ -832,7 +869,14 @@ namespace UiAcceptance
         //   climbs it), excluded-first, queue (excluded member keeps a two-waypoint Shift queue), native-group (improved
         //   manual commands off: native group handling, only capable members are judged), expect-blocked (blocked cursor,
         //   no order and every member's own order, settled before the click, unchanged), expect-wall-attack (with
-        //   native-group on a wall target: Vanilla's wall attack cursor, hover only, no click), deadline=<ticks, default 12000>.
+        //   native-group on a wall target where the scenario expects Vanilla's wall attack cursor (run 036: b-dry and
+        //   b-gate-ladder-group; crest2 and the gate moat case offer the move): hover only, no click),
+        //   deadline=<ticks, default 12000>, fight[=<hp, default 1>] (GRP-01 fighting member, user rule "as in Vanilla:
+        //   the member gets the order, fights to the end, then follows"): a hostile Maceman of the enemy player stands
+        //   next to the first capable member and is protected until the member is in melee (AI state 0x6A) with it; the
+        //   member must still be in 0x6A when the tribe Move starts (fixture sensitivity), then the foe becomes mortal
+        //   with <hp> hit points. The foe must die and the fighter must receive the order and arrive like every mover.
+        //   Target ground: dry control target on the start component (no ladder; Vanilla's own 11B520 path).
         private static IEnumerable<Wait> ChainMove(Step step)
         {
             RequireChainRing();
@@ -847,7 +891,10 @@ namespace UiAcceptance
             options.TryGetValue("near", out string near);
             options.TryGetValue("require-use", out string requireUse);
             options.TryGetValue("forbid", out string forbid);
+            bool fight = options.TryGetValue("fight", out string fightText);
+            int fightHealth = fight && fightText.Length > 0 ? int.Parse(fightText, CultureInfo.InvariantCulture) : 1;
             string label = $"{step.Id}:{startKind}->{targetKind}";
+            Runner.Require(!fight || !blocked && !wallAttack && !queue && fightHealth > 0, "fight is a plain Move case with a positive foe health");
             Runner.Require(!(blocked && (native || queue || expectLadders)), "expect-blocked is a separate case");
             Runner.Require(!(native && queue), "native group handling has no excluded-member contract");
             // User decision 12.12.2026 ("exactly Vanilla"): without improved manual commands a mixed selection that is not
@@ -882,7 +929,28 @@ namespace UiAcceptance
             var problems = new List<string>();
             int attackOrders = 0, tribeAccepted = 0, lastPosts = 0, lastBeforeClick = 0, clicked = 0;
             bool finished = false;
+            // fight: foe identity, its protection and AI suspension, and the fighter's melee record.
+            var foe = (Id: 0, Global: 0u);
+            IDisposable foeProtection = null;
+            RegressionAiOrderScope foeAi = null;
+            ChainActor fighter = fight ? capable.FirstOrDefault() : null;
+            int fighterStateAtCommand = -1, fighterAttackingAtCommand = 0, foeDeathTick = 0, reengagedTick = 0, fighterClimbTick = 0, commandTick = 0;
+            Runner.Require(!fight || fighter != null, "fight needs a capable member");
             Action<int> observe = _ => ObserveChainActors(actors, target, gateId, Volatile.Read(ref clicked) != 0);
+            // Simulation tick: foe death, the fighter's renewed melee with the foe and its first climb after the command.
+            Action<int> observeFight = _ =>
+            {
+                if (fighter == null || foe.Id == 0 || Volatile.Read(ref commandTick) == 0) return;
+                int now = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                try
+                {
+                    if (foeDeathTick == 0 && !ReadChainMelee(foe.Id, foe.Global).Alive) foeDeathTick = now;
+                    var melee = ReadChainMelee(fighter.Id, fighter.Global);
+                    if (reengagedTick == 0 && melee.State == ManualMeleeAiState && melee.Attacking == foe.Id) reengagedTick = now;
+                    if (fighterClimbTick == 0 && melee.Climbing) fighterClimbTick = now;
+                }
+                catch (Exception error) { AcceptLog.Warn("PATHFINDING_ROUTECHAIN_FIGHT_OBSERVE_ERROR " + error.Message); }
+            };
             var time = GameTimeManagerAPI.Instance;
             try
             {
@@ -912,6 +980,15 @@ namespace UiAcceptance
                 });
                 using var tribeMoves = TribeR3EventHooks.OnTribeIssueOrderMoveHere.Observable.Subscribe(args =>
                 {
+                    // fight: the fighter's melee state as the tested tribe Move starts (before 11B520 writes anything).
+                    if (fighter != null && foe.Id != 0 && args.Phase == EventHookPhase.Pre && args.TribeId == tribe &&
+                        Volatile.Read(ref clicked) != 0 && Volatile.Read(ref commandTick) == 0)
+                    {
+                        var melee = ReadChainMelee(fighter.Id, fighter.Global);
+                        fighterStateAtCommand = melee.State;
+                        fighterAttackingAtCommand = melee.Attacking;
+                        Volatile.Write(ref commandTick, Math.Max(1, Volatile.Read(ref UiAcceptancePlugin.Ticks)));
+                    }
                     if (args.Phase == EventHookPhase.Post && args.TribeId == tribe && args.ReturnValue == 1 && Volatile.Read(ref clicked) != 0)
                         Interlocked.Increment(ref tribeAccepted);
                 });
@@ -979,6 +1056,37 @@ namespace UiAcceptance
                             $"{label}: without the owner filter no member would choose the {forbid} ladder (fixture not sensitive)");
                         Runner.Require(expected.Values.All(global => global != 0), $"{label}: a capable member has no allowed ladder");
                     }
+                if (fight)
+                {
+                    // A free tile next to the fighter on its own component (fixed order); the foe's AI stays suspended so only
+                    // unit-level combat acts, and it is protected until the command so the melee holds until the click.
+                    (int X, int Y) foeTile;
+                    lock (HuntSteps.Engine())
+                    {
+                        var at = ChainActorTile(fighter.Id);
+                        int region = RegressionRegion(at);
+                        foeTile = GroupSquare(at, 1).Where(p => p != at && IsFreeGround(p.X, p.Y) && !IsGroupMoatTile(p.X, p.Y) &&
+                                RegressionRegion(p) == region && UnitIdAtRegressionTile(p) == 0)
+                            .OrderBy(p => p.Y).ThenBy(p => p.X).DefaultIfEmpty((X: -1, Y: -1)).First();
+                        Runner.Require(at.X >= 0 && foeTile.X >= 0, $"{label}: no free tile next to the fighter {fighter.Id} at {at}");
+                    }
+                    foeAi = new RegressionAiOrderScope(enemy);
+                    foe.Id = SpawnRegressionActor(enemy, foeTile, eChimps.CHIMP_TYPE_MACEMAN);
+                    foe.Global = ReadRegressionActorIdentity(foe.Id);
+                    foeProtection = ProtectRegressionActor(foe.Id, foe.Global);
+                    int fightStart = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                    yield return new Until("the fighter is in melee with the foe", () =>
+                    {
+                        var melee = ReadChainMelee(fighter.Id, fighter.Global);
+                        Runner.Require(Volatile.Read(ref UiAcceptancePlugin.Ticks) - fightStart < 1500,
+                            $"{label}: no melee between fighter {fighter.Id} and foe {foe.Id} within 1500 ticks: " +
+                            $"fighter={DescribeRegressionActor(fighter.Id)} {DescribeChainMemberGate(fighter.Id)} foe={DescribeRegressionActor(foe.Id)}");
+                        return melee.State == ManualMeleeAiState && melee.Attacking == foe.Id;
+                    });
+                    time.OnTick += observeFight;
+                    AcceptLog.Info($"PATHFINDING_ROUTECHAIN_FIGHT_SETUP case={label} fighter={DescribeRegressionActor(fighter.Id)} " +
+                        $"{DescribeChainMemberGate(fighter.Id)} foe={DescribeRegressionActor(foe.Id)} foeHealthAfterCommand={fightHealth}");
+                }
                 var preMarkers = actors.ToDictionary(actor => actor.Id, actor => ReadGroupMarker(actor.Id, actor.Global));
                 // Accepted moves after this point belong to the tested command.
                 Interlocked.Exchange(ref clicked, -1);
@@ -1027,6 +1135,18 @@ namespace UiAcceptance
                 {
                     yield return new Until("every capable member received its order or the dispatch window closed", () =>
                         capable.All(actor => Volatile.Read(ref actor.Accepted) != 0) || Volatile.Read(ref UiAcceptancePlugin.Ticks) >= clickTick + 60);
+                    if (fight)
+                    {
+                        // The command has run: the foe becomes mortal with few hit points, so the fight ends for sure.
+                        foeProtection?.Dispose();
+                        foeProtection = null;
+                        lock (HuntSteps.Engine())
+                            SetGroupDefenderHealth(foe.Id, foe.Global, (uint)fightHealth);
+                        if (Volatile.Read(ref commandTick) == 0) problems.Add("fight: no tribe Move started after the click");
+                        else if (fighterStateAtCommand != ManualMeleeAiState || fighterAttackingAtCommand != foe.Id)
+                            problems.Add($"fight fixture not sensitive: fighter {fighter.Id} had AI state {fighterStateAtCommand} and opponent " +
+                                $"{fighterAttackingAtCommand} at the command, expected {ManualMeleeAiState} against {foe.Id}");
+                    }
                     foreach (var actor in actors)
                     {
                         actor.Marker = ReadGroupMarker(actor.Id, actor.Global);
@@ -1054,8 +1174,20 @@ namespace UiAcceptance
                             AcceptLog.Info($"PATHFINDING_ROUTECHAIN_PROGRESS case={label} tick={now - clickTick} " +
                                 $"arrived={movers.Count(actor => target.Arrived(actor.Id))}/{movers.Count} {DescribeChainActors(movers)}");
                         }
-                        return movers.All(actor => target.Arrived(actor.Id)) || now >= clickTick + deadline;
+                        return movers.All(actor => target.Arrived(actor.Id)) && (!fight || Volatile.Read(ref foeDeathTick) != 0) ||
+                            now >= clickTick + deadline;
                     });
+                    if (fight)
+                    {
+                        AcceptLog.Info($"PATHFINDING_ROUTECHAIN_FIGHT case={label} fighter={fighter.Id} foe={foe.Id}/{foe.Global} " +
+                            $"stateAtCommand={fighterStateAtCommand} opponentAtCommand={fighterAttackingAtCommand} commandTick={commandTick - clickTick} " +
+                            $"foeDeath={(foeDeathTick == 0 ? "alive" : (foeDeathTick - clickTick).ToString(CultureInfo.InvariantCulture))} " +
+                            $"reengaged={(reengagedTick == 0 ? "no" : (reengagedTick - clickTick).ToString(CultureInfo.InvariantCulture))} " +
+                            $"firstClimb={(fighterClimbTick == 0 ? "no" : (fighterClimbTick - clickTick).ToString(CultureInfo.InvariantCulture))} " +
+                            $"accepted={fighter.Accepted} arrived={target.Arrived(fighter.Id)}");
+                        if (foeDeathTick == 0) problems.Add($"fight: foe {foe.Id} still alive after {deadline} ticks ({DescribeRegressionActor(foe.Id)})");
+                        if (!movers.Contains(fighter)) problems.Add($"fight: fighter {fighter.Id} is no mover");
+                    }
                     if (!IsKeepMoveFeedback(cursor)) problems.Add($"cursor {cursor} offers no Move/Climb");
                     var missing = capable.Where(actor => actor.Accepted == 0).Select(actor => actor.Id).ToList();
                     if (missing.Count > 0) problems.Add($"capable members without an accepted order to the target surface: [{string.Join(",", missing)}]");
@@ -1115,6 +1247,10 @@ namespace UiAcceptance
             finally
             {
                 time.OnTick -= observe;
+                time.OnTick -= observeFight;
+                foeProtection?.Dispose();
+                foeAi?.Dispose();
+                if (foe.Id != 0) RemoveRegressionActor(foe.Id, foe.Global);
                 // Ladder states after the case, so a ladder lost during a case is attributed to it (run 034: the third
                 // ladder was installed at the selection and gone at the next case).
                 string ladderStates;

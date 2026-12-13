@@ -23,7 +23,6 @@ namespace Pathfinding.GateRouting
 
         partial void DiagCreate()
         {
-            Pathfinding.Diagnostics.SimFreezeProbe.Start(); // TEMP_SIM_FREEZE_PROBE
             if (macemenDiagnostics)
                 macemen = new MacemenCommandDiagnostics(log,
                     () => samePclRouteRuntime?.MacemenDiagnosticSnapshot ?? RouteTilePolicySnapshot.Empty,

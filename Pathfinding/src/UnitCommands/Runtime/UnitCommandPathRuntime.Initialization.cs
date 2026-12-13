@@ -414,6 +414,12 @@ namespace Pathfinding.UnitCommands
             exactFloodMembership = floodResolution.Rva == TribeFloodMembership.MembershipRva && groupUnitResolution.Rva == TribeFloodMembership.GroupUnitRva &&
                 TribeFloodMembership.BodyMatches(memory, TribeFloodMembership.MembershipRva, TribeFloodMembership.MembershipBodyLength, TribeFloodMembership.MembershipBodySha256) &&
                 TribeFloodMembership.BodyMatches(memory, TribeFloodMembership.GroupUnitRva, TribeFloodMembership.GroupUnitBodyLength, TribeFloodMembership.GroupUnitBodySha256);
+            // Slotless-ladder group moves need the audited E1D30/flood contract (LadderFloodSlotBound);
+            // without it their flood admission stays off and 11B520 rejects them as in Vanilla.
+            ladderFloodSlotBound = LadderFloodSlotBound.ContractMatches(memory);
+            if (!ladderFloodSlotBound)
+                Shared.DebugLogHelper.LogErrorLimited(log, "Pathfinding/UnitCommandPathRuntime.Initialization/ladder-flood-slot-bound",
+                    "Slotless-ladder group admission disabled: E1D30/DA590/DAFD0/11B520 differ from the audited FBCB9319 bodies.");
             nativeTribeManager = (IntPtr)(libraryBase + NativeTribeManagerRva);
             nativeSpecialStructureContext =
                 (IntPtr)(libraryBase + NativeSpecialStructureContextRva);
@@ -616,7 +622,7 @@ namespace Pathfinding.UnitCommands
                     $"0x{postCombatRepathResolution.Rva:X}->0x196280, " +
                     $"directCursorMove=0x{cursorMoveStagerResolution.Rva:X}, " +
                     $"selectionCanDigMoat=0x{selectionCanDigResolution.Rva:X}/call=0x{SelectionCanDigMoatCallRva:X}, " +
-                    $"tribeFloodFill=0x{floodResolution.Rva:X}/exact={exactFloodMembership}, moatLookup=0x{moatLookupResolution.Rva:X}; " +
+                    $"tribeFloodFill=0x{floodResolution.Rva:X}/exact={exactFloodMembership}/ladderSlotBound={ladderFloodSlotBound}, moatLookup=0x{moatLookupResolution.Rva:X}; " +
                     $"groupMoatMode=0x{groupMoatResolution.Rva:X}/iterator=0x{groupUnitResolution.Rva:X}/" +
                     $"call=0x{GroupMoatModeCallRva:X}; " +
                     "additionalMoatEntry=provider-only, " +

@@ -419,12 +419,18 @@ namespace Pathfinding.UnitCommands
                 bool ownerRoute;
                 bool dedicatedBuildingReachability =
                     fallbackKind == CursorPairFallbackKind.BuildingApproach;
+                // Without the member rule and without a Vanilla digger only the slotless ladder ground witness
+                // runs (e.g. Portable Shields the Fixes-Mod lets climb ladders): no moat/traversal witness, so the
+                // cursor of such selections stays Vanilla wherever no ladder route exists.
+                bool ladderGroundOnly = !ManualCommandsEnabled && !hasVanillaDiggerSelection;
                 if (vanillaResult == 0 && candidateScope != null &&
-                    (ManualCommandsEnabled || hasVanillaDiggerSelection) &&
+                    (ManualCommandsEnabled || hasVanillaDiggerSelection || ladderGroundOnly) &&
                     !dedicatedBuildingReachability)
                 {
-                    groupRouteEvaluated = TryQualifySelectedGroupCursorRoute(
-                        candidateScope, out AttackCursorPairScope groupScope, out groupRoute);
+                    AttackCursorPairScope groupScope;
+                    groupRouteEvaluated = ladderGroundOnly
+                        ? TryQualifySelectedLadderGroundRoute(candidateScope, out groupScope, out groupRoute)
+                        : TryQualifySelectedGroupCursorRoute(candidateScope, out groupScope, out groupRoute);
                     ownerRoute = groupRouteEvaluated && groupRoute.AllowFallback;
                     if (groupRouteEvaluated) RecordCursorDecision(ownerRoute ? "region-connected" : "no-region-connection", candidateScope);
                     if (ownerRoute)
@@ -446,8 +452,10 @@ namespace Pathfinding.UnitCommands
                     ownerRoute = false;
                 }
                 bool functionalArmed = candidateScope != null && ownerRoute &&
-                    (ManualCommandsEnabled || hasVanillaDiggerSelection);
-                if (candidateScope != null && (ManualCommandsEnabled || hasVanillaDiggerSelection) && !dedicatedBuildingReachability)
+                    (ManualCommandsEnabled || hasVanillaDiggerSelection || ladderGroundOnly);
+                // A ladder-only selection binds E2CA0 only with its witness; otherwise E2CA0 stays native.
+                if (candidateScope != null && (ManualCommandsEnabled || hasVanillaDiggerSelection || (ladderGroundOnly && ownerRoute)) &&
+                    !dedicatedBuildingReachability)
                     pendingAttackCursorPair = candidateScope;
 
                 // A positive Vanilla answer is authoritative. Only a Vanilla rejection may be
@@ -496,7 +504,10 @@ namespace Pathfinding.UnitCommands
                                 Shared.DevDiag.Count("manual.cursor.groupWitnessReused");
                                 return 1;
                             }
-                            if (TryQualifySelectedGroupCursorRoute(scope, out _, out CursorGroupRouteSummary group))
+                            CursorGroupRouteSummary group;
+                            if (scope.LadderGroundOnly
+                                ? TryQualifySelectedLadderGroundRoute(scope, out _, out group)
+                                : TryQualifySelectedGroupCursorRoute(scope, out _, out group))
                             {
                                 RecordCursorDecision(group.AllowFallback ? "region-connected" : "no-region-connection", scope);
                                 return group.AllowFallback ? 1 : 0;
@@ -607,6 +618,8 @@ namespace Pathfinding.UnitCommands
             public bool GroupCursorAuthorized { get; set; }
             public bool FriendlyGroundMove { get; set; }
             public bool OrdinaryGroundMove { get; set; }
+            // Bound by the ladder ground witness alone (no member rule, no Vanilla digger selected).
+            public bool LadderGroundOnly { get; set; }
             public int FriendlyUnitId { get; set; }
             public uint FriendlyUnitGlobalId { get; set; }
             public string GroupSelectionSignature { get; set; }

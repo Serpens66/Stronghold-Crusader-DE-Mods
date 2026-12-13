@@ -832,6 +832,27 @@ protocol7/full-selection identity and topology invalidation on update. See nativ
 knowledge/MANUAL_GROUP_ADMISSION.md and the production/native execution fixtures.
 Real game/editor latency and host/client results remain independent acceptance.
 
+#### Fighting members on the forced 118E00 dispatch (2026-12-13, GRP-05)
+
+Owner: `ManualRegionAdmissionBatch.PrepareCombatMembersForCommonMove`, called from the
+118E00 detour (`ObserveCommonGroupMove`) only when the mod forces the member dispatch.
+Reference SHA-256 FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2.
+No new hook or patch: two read-only byte contracts in `InstallManualGroupAdmission`
+(unmodified load image) and raw unit-manager reads/writes, like the 118F50 gate.
+- 118E00 member predicates, RVA 0x118EE9..0x118F50 (seven compares and their jumps to
+  0x118FBE): +0x6E4 == 2, +0x8F8 == 0, +0x8F6 == 0 (word), byte +0xA6B == 0,
+  +0x918 != 0x6A (0x118F28, the melee skip), +0xA9E != 0, +0x6EC != 1. The offline test
+  decodes 0x118EDD..0x118F50 and requires exactly these seven exits before the gate.
+- 11B520 melee writes, RVA 0x11BF63..0x11BF99: `cmp si,0x6A` / `movzx +0x9A4; neg ax;
+  shl ax,2; mov +0x92A,ax` / `mov +0x918,0x65`. Our write reproduces these bytes for
+  admitted members in 0x6A that pass every other predicate; 118E00 then writes its own
+  order unchanged. Also read: global +0x6F0, tribe +0x930 (GameUnit 2D4).
+Meaning (static audit): +0x92A is a signed engage pause counted up to 0 in 182B00 and
+required to be 0 by the contact step 195170; 195170/193B80 save the state in +0x91E;
+1853F0 -> 1976C0 restores it and replans to +0x744/+0x746 after the fight.
+On a byte mismatch the whole manual admission stays off (fail-closed, same owner as
+the gate); no pattern fallback, the field meanings are bound to this hash.
+
 
 
 ### 2026-10-26: separated-group cursor, gesture proof and ordinary destination slots
@@ -1089,6 +1110,28 @@ No pattern fallback: the replica is bound to the two audited bodies. A different
 `exactFloodMembership` false and the hook calls Vanilla's original as before. On a new DLL repeat the audit of both
 bodies and of `0x11B520`'s retry loop, update the hashes, and run the replica test in the engine harness
 (`tests/Engine`, `FloodMembershipExactTests`) plus a DEVDIAG run (`uc.flood.exactMismatch` must stay absent).
+
+### Slotless-ladder slot bound (2026-12-13, `src/UnitCommands/Native/LadderFloodSlotBound.cs`)
+
+Feature owner: the slotless-ladder group move (`SlotlessLadderGroupMove.cs`, `BoundLadderAdmittedFloodSlot`, called
+from the existing E1D30 detour after the original selector). Reference SHA-256
+`FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`. Only inside the `0x11B520` call whose leader
+query the ladder answered: a selector result at or beyond the flood tail becomes `0xE1D30`'s own end-of-list output
+(audit: `MANUAL_GROUP_ADMISSION.md` "Slot selector 0xE1D30 and the post-flood writers 0x119EE0/0x119E30").
+
+| Entry | Reference RVA | Binding |
+|---|---|---|
+| Slot selector | `0xE1D30` | Body `0x13F` bytes, SHA-256 `A68568DF...4596A2`; end-of-list output `0xE1E30..0xE1E5F` (index 0). |
+| Ground flood | `0xDA590` | Body `0x4BC` bytes (to `0xDAA4C`), SHA-256 `1F1DFB43...8F043E`: stamps before enqueueing, tail `+0x155F44`. |
+| Moat flood | `0xDAFD0` | Body `0x678` bytes (to `0xDB648`), SHA-256 `0944E419...658F3E`: same queue, tail wraps only after all tiles. |
+| Group move | `0x11B520` | Body `0xCF5` bytes, SHA-256 `D101952A...ABCACDB`: cursor reset, `inc [rdi+0x14]` after each selector call (`0x11BB4A`), cap 4000, output to `+0x934/+0x936`. |
+| Data | path manager `0x60AD660`: queue `+0x155F6C` (int tile ids), rows `+0x28F3EC` (short), tail `+0x155F44`; tribe manager `0x7CC6720`: output `+0x0C`/`+0x10`, cursor `+0x14`; row table `0x402FF2C` (int, index row * 3) | Read and written exactly as `0xE1D30` reads and writes them. |
+
+No pattern fallback: the bound is a replica of one selector branch and depends on the four audited bodies; the contract
+is the SHA-256 of each body in the unmodified load image. A mismatch leaves `ladderFloodSlotBound` false, logs an error
+and also keeps the slotless-ladder flood admission (`TryAdmitLadderFloodMembers`) off, so such group moves are rejected
+as in Vanilla. On a new DLL repeat the audit of the four bodies, update the hashes and run `LadderFloodSlotBoundTests`
+in `tests/Engine` (selector transcription, stale-entry counter-check, installed-DLL contract).
 
 
 ### Shared command runtime: address inventory and recovery contract (moved from MoatMove, 2026-10-30)

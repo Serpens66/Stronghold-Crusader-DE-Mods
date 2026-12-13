@@ -35,6 +35,21 @@ namespace Pathfinding.UnitCommands
             return TryQualifyCapturedGroupCursorRoute(template, ids, token, out boundScope, out group);
         }
 
+        // Selection without the member rule and without a Vanilla digger (ObserveCursorTilePairFallbackSelection):
+        // only the slotless ladder ground witness, never the moat/traversal witness. Without active ladders it
+        // returns before capturing the selection, so such cursors stay Vanilla.
+        internal bool TryQualifySelectedLadderGroundRoute(AttackCursorPairScope template,
+            out AttackCursorPairScope boundScope, out CursorGroupRouteSummary group)
+        {
+            boundScope = null; group = default;
+            if (!ExtensionsEnabled || template == null || SlotlessLadderCandidate.Runtime?.HasActiveLadders != true ||
+                !TryCaptureSelectedGroup(template.PlayerId, out int[] ids, out string token)) return false;
+            group.SelectionSignature = token;
+            if (!TryQualifyLadderGroundWitness(template, ids, token, ref boundScope, ref group)) return false;
+            boundScope.LadderGroundOnly = true;
+            return true;
+        }
+
         private bool TryQualifyCapturedGroupCursorRoute(AttackCursorPairScope template, int[] ids, string token,
             out AttackCursorPairScope boundScope, out CursorGroupRouteSummary group)
         {
@@ -61,12 +76,18 @@ namespace Pathfinding.UnitCommands
                     group = climbGroup;
                     return true;
                 }
+                // Without the member rule: a route over a slotless ladder, which the moat topology has no edge for.
+                if (TryQualifyLadderGroundWitness(template, ids, token, ref boundScope, ref group)) return true;
                 return evaluated || group.SelectedUnits > 0;
             }
             if (ManualCommandsEnabled && TryQualifyNativeSelection(template, ids, token, out boundScope, out group) && group.AllowFallback)
                 return true;
-            if (!TraversalEnabled) return group.SelectedUnits > 0;
-            return Traversal.TryQualifySelectedGroupCursorRouteTraversal(template, ids, token, ref boundScope, out group);
+            bool qualified = TraversalEnabled
+                ? Traversal.TryQualifySelectedGroupCursorRouteTraversal(template, ids, token, ref boundScope, out group)
+                : group.SelectedUnits > 0;
+            // Without the member rule: a route over a slotless ladder, which the traversal witness has no edge for.
+            if (!group.AllowFallback && TryQualifyLadderGroundWitness(template, ids, token, ref boundScope, ref group)) return true;
+            return qualified;
         }
 
         internal static AttackCursorPairScope CreateCursorScopeForSnapshot(

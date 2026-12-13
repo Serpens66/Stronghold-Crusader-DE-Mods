@@ -835,14 +835,17 @@ namespace UiAcceptance
                     var band = ClassifyRallyTile(fixture, s.From);
                     if (band != RallyBand.None) samples.Add((band, dx == 0 || dy == 0, s.Dwell));
                 }
-            // orth/diag keep one step kind; null mixes both with diagonal dwells divided by sqrt(2) (step length),
-            // the last resort when a ring crossing changes direction.
+            // orth/diag keep one step kind; null mixes both, the last resort when a ring crossing changes direction.
+            // Dwells are never scaled: 0x182B00's cadence and 0x19B260's terrain delay have no diagonal sqrt(2) factor
+            // (vanilla/pathing.md, GROUND_ROUTE_BUILDERS). Run 036 m1-recruit-a: raw dwells dry 12, ford 20, swamp 36
+            // (ratios 1.667/3.0), but the former division of diagonal dwells by sqrt(2) gave ford 14.14 (all three
+            // ford steps diagonal) over dry 10.44 (five of nine dry steps orthogonal), i.e. 1.355 < 1.5.
             RallyStats Build(bool? orth)
             {
                 double Mean(RallyBand band, out int count)
                 {
                     var values = samples.Where(x => x.Band == band && (orth == null || x.Orth == orth))
-                        .Select(x => x.Orth ? x.Dwell : orth == null ? x.Dwell / Math.Sqrt(2) : x.Dwell).ToList();
+                        .Select(x => (double)x.Dwell).ToList();
                     count = values.Count;
                     return count == 0 ? 0 : values.Average();
                 }

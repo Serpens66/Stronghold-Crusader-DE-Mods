@@ -128,7 +128,14 @@ namespace Pathfinding.UnitCommands
             bool admit = manager == nativeTribeManager && RequiresManualMemberDispatch(tribe, x, y);
             bool changesAssassinMode = admit && manualAdmission.AssassinClimbers?.Count > 0;
             int previousAssassinMode = changesAssassinMode ? *(int*)((byte*)nativePathManager + 0x88) : 0;
-            if (admit) manualAdmission.CommonEntered = true;
+            if (admit)
+            {
+                manualAdmission.CommonEntered = true;
+                // 118E00 runs next without a further veto (see PrepareCombatMembersForCommonMove).
+                // Not inside DevDiag.Count: its [Conditional] call would drop the argument evaluation.
+                int combatMembers = manualAdmission.PrepareCombatMembersForCommonMove((IntPtr)nativeUnitManager);
+                Shared.DevDiag.Count("manual.admission.combatMembers", combatMembers);
+            }
             if (manualAdmissionSlot != IntPtr.Zero)
                 Marshal.WriteIntPtr(manualAdmissionSlot, admit ? manualAdmission.NativeState : IntPtr.Zero);
             long started = (DetailedDiagnosticsEnabled ? Stopwatch.GetTimestamp() : 0L);

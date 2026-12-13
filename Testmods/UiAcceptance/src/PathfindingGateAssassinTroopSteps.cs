@@ -270,7 +270,8 @@ namespace UiAcceptance
                 Ids = ids; Globals = globals; this.building = building; this.arrived = arrived;
                 OnBuilding = new bool[ids.Length]; Climbed = new bool[ids.Length]; Lost = new bool[ids.Length];
                 Arrival = new int[ids.Length]; Last = new (int, int)[ids.Length];
-                Trail = ids.Select(_ => new List<(int X, int Y)>()).ToArray();
+                // Sized for the 400-tile cap so the tick observer never grows a list (no allocation per tick).
+                Trail = ids.Select(_ => new List<(int X, int Y)>(400)).ToArray();
                 seen = new bool[ids.Length];
                 observe = Observe;
                 GameTimeManagerAPI.Instance.OnTick += observe;
@@ -296,15 +297,28 @@ namespace UiAcceptance
 
             internal bool AllArrived(Func<int, bool> which = null)
             {
-                lock (this) return Enumerable.Range(0, Ids.Length).Where(i => which == null || which(i)).All(i => Arrival[i] > 0 && !Lost[i]);
+                lock (this)
+                    for (int i = 0; i < Ids.Length; i++)
+                        if ((which == null || which(i)) && (Arrival[i] == 0 || Lost[i])) return false;
+                return true;
             }
 
+            // Copies under the lock and formats outside it: the simulation tick waits on this lock.
             internal string Describe()
             {
+                var last = new (int X, int Y)[Ids.Length];
+                var flags = new (bool OnBuilding, bool Climbed, bool Lost, int Arrival)[Ids.Length];
+                var trails = new (int X, int Y)[Ids.Length][];
                 lock (this)
-                    return string.Join(" | ", Enumerable.Range(0, Ids.Length).Select(i =>
-                        $"{Ids[i]}/{Globals[i]} last={Last[i]} onBuilding={OnBuilding[i]} climbed={Climbed[i]} arrival={Arrival[i]} " +
-                        $"lost={Lost[i]} trail=[{string.Join(" ", Enumerable.Take(Trail[i], 60))}]"));
+                    for (int i = 0; i < Ids.Length; i++)
+                    {
+                        last[i] = Last[i];
+                        flags[i] = (OnBuilding[i], Climbed[i], Lost[i], Arrival[i]);
+                        trails[i] = Trail[i].GetRange(0, Math.Min(60, Trail[i].Count)).ToArray();
+                    }
+                return string.Join(" | ", Enumerable.Range(0, Ids.Length).Select(i =>
+                    $"{Ids[i]}/{Globals[i]} last={last[i]} onBuilding={flags[i].OnBuilding} climbed={flags[i].Climbed} arrival={flags[i].Arrival} " +
+                    $"lost={flags[i].Lost} trail=[{string.Join(" ", trails[i])}]"));
             }
 
             public void Dispose() => GameTimeManagerAPI.Instance.OnTick -= observe;
@@ -1071,6 +1085,90 @@ namespace UiAcceptance
             ReleaseRegressionActors(all);
         }
 
+        // ASS-03 combat: Assassin-to-guard distance on every simulation tick. Run 037 ass03-combat-resume logged
+        // contact=[none] although the trail (384..392,512) passed the guard tile (390,512); the former frame poll gives
+        // no per-tick guarantee and did not show where the guards stood. The first tick with a guard within range is
+        // latched with all guards in range; every guard's last tile and the closest approach stay for the report.
+        private sealed class ReqContactWatch : IDisposable
+        {
+            private readonly int actorId;
+            private readonly uint actorGlobal;
+            private readonly (int Id, uint Global)[] guards;
+            private readonly (int X, int Y)[] guardAt;
+            private readonly bool[] near;
+            private readonly int range;
+            private readonly Action<int> observe;
+            private int contactTick = -1, contactState, closest = int.MaxValue;
+            private bool taken;
+            private (int X, int Y) contactAt, closestAt;
+
+            internal ReqContactWatch((int Id, uint Global) actor, (int Id, uint Global)[] guards, int range)
+            {
+                actorId = actor.Id;
+                actorGlobal = actor.Global;
+                this.guards = guards;
+                this.range = range;
+                guardAt = new (int X, int Y)[guards.Length];
+                near = new bool[guards.Length];
+                observe = Observe;
+                GameTimeManagerAPI.Instance.OnTick += observe;
+            }
+
+            // Simulation thread; fixed-size arrays only, no allocation.
+            private unsafe void Observe(int tick)
+            {
+                if (!UnitAccess.TryGetById(actorId, out GameUnit* unit, out _) || unit == null || !UnitAccess.IsReallyAlive(unit) ||
+                    unit->r_GlobalId != actorGlobal) return;
+                var at = ((int)unit->r_CurrentTilePositionX, (int)unit->r_CurrentTilePositionY);
+                int state = unit->r_AIState;
+                lock (this)
+                {
+                    bool latched = contactTick >= 0, any = false;
+                    for (int i = 0; i < guards.Length; i++)
+                    {
+                        if (!UnitAccess.TryGetById(guards[i].Id, out GameUnit* guard, out _) || guard == null ||
+                            !UnitAccess.IsReallyAlive(guard) || guard->r_GlobalId != guards[i].Global) continue;
+                        var p = ((int)guard->r_CurrentTilePositionX, (int)guard->r_CurrentTilePositionY);
+                        guardAt[i] = p;
+                        int distance = Chebyshev(p, at);
+                        if (distance < closest) { closest = distance; closestAt = at; }
+                        if (!latched && distance <= range) near[i] = any = true;
+                    }
+                    if (any)
+                    {
+                        contactAt = at;
+                        contactState = state;
+                        contactTick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                    }
+                }
+            }
+
+            // Once: the latched contact with the indices of the guards in range on that tick.
+            internal bool TryTakeContact(out int tick, out (int X, int Y) at, out int state, out int[] nearGuards)
+            {
+                lock (this)
+                {
+                    tick = contactTick; at = contactAt; state = contactState; nearGuards = null;
+                    if (taken || contactTick < 0) return false;
+                    taken = true;
+                    nearGuards = Enumerable.Range(0, guards.Length).Where(i => near[i]).ToArray();
+                    return true;
+                }
+            }
+
+            internal string Describe()
+            {
+                (int X, int Y)[] last;
+                int minimum;
+                (int X, int Y) minimumAt;
+                lock (this) { last = ((int X, int Y)[])guardAt.Clone(); minimum = closest; minimumAt = closestAt; }
+                return $"closest={(minimum == int.MaxValue ? "none" : minimum + "@" + minimumAt)} " +
+                    $"guardsLast=[{string.Join(" ", Enumerable.Range(0, guards.Length).Select(i => $"{guards[i].Id}@{last[i]}"))}]";
+            }
+
+            public void Dispose() => GameTimeManagerAPI.Instance.OnTick -= observe;
+        }
+
         // ASS-03. args: stop|reorder|combat|save.
         // stop: Vanilla's Stop button during the climb ends the climb state (AssassinClimbCancellationRuntime) and
         //       the Assassin stays put outside the ring interior.
@@ -1092,27 +1190,58 @@ namespace UiAcceptance
             // their line; the straight route (384..392,512) passed without melee (guard health 18000->18000) and arrived
             // 563 ticks after the click instead of 683/684/683 with a fight (runs 027/028/034). The holding line now
             // covers the whole west face plus both corners, so any approach from the west passes a guard tile.
+            // Run 037 (fix on): the Assassin walked the straight line y=Center.Y from its spawn (West-7) and climbed the
+            // west wall at (West,Center.Y) from the guard tile (West-1,Center.Y); the line stands on that route. Any
+            // other climb tile (west face or a corner detour) also passes within three tiles of a line guard.
+            var guardSpawns = new List<(int X, int Y)>();
             if (kind == "combat")
                 for (int dy = -ring.Half - 1; dy <= ring.Half + 1; dy++)
-                    guards.Add(ReqSpawn(reqHostile, (ring.West - 1, ring.Center.Y + dy), eChimps.CHIMP_TYPE_ARAB_SLAVE));
+                {
+                    guardSpawns.Add((ring.West - 1, ring.Center.Y + dy));
+                    guards.Add(ReqSpawn(reqHostile, guardSpawns[guardSpawns.Count - 1], eChimps.CHIMP_TYPE_ARAB_SLAVE));
+                }
             yield return new Until("fixture actors alive", () =>
             {
                 lock (HuntSteps.Engine()) return IsRegressionActorAlive(actor.Id, actor.Global) && guards.All(g => IsRegressionActorAlive(g.Id, g.Global));
             });
             int guardTribe = guards.Count > 0 ? ReqTribe(reqHostile, guards.Select(g => g.Id), hold: true) : 0;
+            // Run 038: the guards stood in line at the click and were 40+ tiles away afterwards - Vanilla's AI military
+            // pass (0x29520, role 0) adopted them and sent them home, as with the ASS-01 AI Assassins.
+            lock (HuntSteps.Engine()) foreach (var g in guards) ReqExcludeFromAiMilitary(g.Id, g.Global);
             uint guardHealth = 0;
             lock (HuntSteps.Engine()) foreach (var g in guards) guardHealth += ReadRegressionUnitHealth(g.Id);
             foreach (Wait wait in ReqSetClimb(new[] { actor.Id }, true)) yield return wait;
             bool resume = ReqSetting("EnableAssassinCombatResumeFix");
             (int File, int Image, int Command, int Detail) cursor = default;
-            using (var watch = new ReqWatch(new[] { actor.Id }, new[] { actor.Global }, 0, (i, p) => ring.Inside(p)))
+            if (kind == "combat")
             {
+                // The holding line must stand on its spawn tiles when the order is given (fixture precondition, not chance).
+                string line;
+                lock (HuntSteps.Engine())
+                {
+                    var tiles = guards.Select(g => MatrixUnitTile(g.Id, g.Global)).ToList();
+                    line = string.Join(" ", guards.Select((g, i) => $"{g.Id}@{tiles[i]?.ToString() ?? "dead"}"));
+                    Runner.Require(tiles.Select((tile, i) => tile == guardSpawns[i]).All(onSpawn => onSpawn),
+                        $"test fixture disturbed: the holding line left its spawn tiles x={ring.West - 1} " +
+                        $"y={ring.Center.Y - ring.Half - 1}..{ring.Center.Y + ring.Half + 1} before the order: [{line}]");
+                }
+                AcceptLog.Info($"PATHFINDING_ASSASSIN_GUARDS_READY holdTribe={guardTribe} assassin={actor.Id}/{actor.Global}@{(ring.West - 7, ring.Center.Y)} " +
+                    $"ring={ring.Center}/{ring.Half} line=[{line}]");
+            }
+            using (var watch = new ReqWatch(new[] { actor.Id }, new[] { actor.Global }, 0, (i, p) => ring.Inside(p)))
+            using (var contactWatch = kind == "combat" ? new ReqContactWatch(actor, guards.ToArray(), 3) : null)
+            {
+                // Run 036 ass03-combat-resume: contact=[none] although the straight route (384..392,512) crosses the guard
+                // tile (390,512) - at speed 250 one frame covers many ticks, so the frame poll missed the whole approach
+                // (the climb itself also ends between two frames, see below). Contact is now latched per tick
+                // (ReqContactWatch); normal speed until contact keeps the attack order within a tick or two of it.
+                if (kind == "combat") Director.instance.SetEngineFrameRate(40);
                 foreach (Wait wait in ReqClickMove(new[] { actor.Id }, ring.Center, value => cursor = value)) yield return wait;
                 if (kind == "combat")
                 {
                     // Run 027 ctl-ass03-combat: with the guards only holding, Vanilla picked the free climb tile y=280 next to
                     // them and climbed in without a fight (guard health 18000->18000); hence the attack order. It is given
-                    // only on contact (Assassin within two tiles of a guard) and only to the guards within two tiles, which
+                    // only on contact (Assassin within three tiles of a guard) and only to the guards within three tiles, which
                     // move into a new tribe: the line keeps blocking until then and the Assassin is not swarmed by all nine.
                     // Fix and control use the same fixture; only the resume setting decides what follows the fight.
                     int start = Volatile.Read(ref UiAcceptancePlugin.Ticks), contactTick = -1;
@@ -1124,33 +1253,29 @@ namespace UiAcceptance
                         {
                             int state = ReqUnitState(actor.Id);
                             if (state >= 0) actorStates.Add(state);
-                            var at = MatrixUnitTile(actor.Id, actor.Global);
-                            if (contactTick < 0 && at.HasValue)
+                            // Contact is latched on the simulation tick (ReqContactWatch); the order follows in this frame.
+                            if (contactTick < 0 && contactWatch.TryTakeContact(out int tick, out var at, out int atState, out int[] inRange))
                             {
-                                var near = guards.Where(g =>
-                                {
-                                    var p = MatrixUnitTile(g.Id, g.Global);
-                                    return p.HasValue && Chebyshev(p.Value, at.Value) <= 2;
-                                }).ToList();
-                                if (near.Count > 0)
-                                {
-                                    contactTick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
-                                    int strike = ReqTribe(reqHostile, near.Select(g => g.Id), hold: false);
-                                    Runner.Require(GameTribeManagerAPI.Instance.AttackUnit(strike, actor.Id),
-                                        "the near guards' attack order on the Assassin was refused");
-                                    contact = $"tick={contactTick} afterClick={contactTick - start} assassin={at.Value} state={state} strikeTribe={strike} " +
-                                        $"guards=[{string.Join(" ", near.Select(g => $"{g.Id}@{MatrixUnitTile(g.Id, g.Global)}"))}]";
-                                    AcceptLog.Info($"PATHFINDING_ASSASSIN_GUARDS_ATTACK holdTribe={guardTribe} target={actor.Id}/{actor.Global} {contact}");
-                                }
+                                contactTick = tick;
+                                var near = inRange.Select(i => guards[i]).ToList();
+                                int strike = ReqTribe(reqHostile, near.Select(g => g.Id), hold: false);
+                                Runner.Require(GameTribeManagerAPI.Instance.AttackUnit(strike, actor.Id),
+                                    "the near guards' attack order on the Assassin was refused");
+                                int ordered = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                                contact = $"tick={contactTick} afterClick={contactTick - start} orderTick={ordered} assassin={at} state={atState} " +
+                                    $"strikeTribe={strike} guards=[{string.Join(" ", near.Select(g => $"{g.Id}@{MatrixUnitTile(g.Id, g.Global)}"))}]";
+                                AcceptLog.Info($"PATHFINDING_ASSASSIN_GUARDS_ATTACK holdTribe={guardTribe} target={actor.Id}/{actor.Global} {contact}");
+                                Director.instance.SetEngineFrameRate(250);
                             }
                             if (watch.AllArrived()) return true;
                         }
                         return Volatile.Read(ref UiAcceptancePlugin.Ticks) >= start + 2400;
                     });
+                    Director.instance.SetEngineFrameRate(250);
                     uint after = 0;
                     lock (HuntSteps.Engine()) foreach (var g in guards) after += ReadRegressionUnitHealth(g.Id);
                     string detail = $"resumeFix={resume} guardHealth={guardHealth}->{after} contact=[{contact}] " +
-                        $"assassinStates=[{string.Join(",", actorStates)}] cursor={cursor} watch={watch.Describe()}";
+                        $"assassinStates=[{string.Join(",", actorStates)}] cursor={cursor} guards=[{contactWatch.Describe()}] watch={watch.Describe()}";
                     AcceptLog.Info((resume ? "PATHFINDING_ASSASSIN_RESUME " : "PATHFINDING_ASSASSIN_RESUME_CONTROL ") + detail);
                     Runner.Require(after < guardHealth, "test precondition: the Assassin was not drawn into melee: " + detail);
                     lock (watch)

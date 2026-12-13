@@ -322,6 +322,45 @@ namespace Pathfinding.UnitCommands
             return group.SelectedUnits > 0;
         }
 
+        // Ground cursor without the member rule (improved manual commands off). Its witness is the traversal
+        // probe, which has no ladder edge (portal class 0), so a ground target whose route needs a slotless ladder
+        // stayed blocked (run 038: moat -> ladder -> moat, crest -> ladder -> moat). The click takes exactly such
+        // a route there: the traversal-only admission (ClassifyManualMoatMember), the leader query of the native
+        // group move (SlotlessLadderGroupMove) and each member's replan (TryApplyRouteGraphReplan) all ask
+        // ClassifyMemberRoute (user decision 12.12.2026: the ladder edge replaces the native portal query). This
+        // witness asks the same graph and accepts only a first stage that ends at a ladder; moat-only routes keep
+        // the traversal witness. Ordinary ground moves only: wall targets stay with SlotlessLadderMoveCursor and
+        // its Vanilla exception (0x8E8EF, mode 0). Members of one class (start, type, mode, traits) share a decision.
+        private bool TryQualifyLadderGroundWitness(AttackCursorPairScope template, int[] ids, string token,
+            ref AttackCursorPairScope bound, ref CursorGroupRouteSummary group)
+        {
+            if (ManualCommandsEnabled || template.FallbackKind != CursorPairFallbackKind.DirectTile || !template.OrdinaryGroundMove ||
+                SlotlessLadderCandidate.Runtime?.HasActiveLadders != true ||
+                !TryCreateMoveRuleQuery(-1, template.PlayerId, template.TargetX, template.TargetY, null, out MoveRuleQuery query, out _,
+                    requireManualCommands: false))
+                return false;
+            var classes = new HashSet<(int Start, int Type, int Mode, MoveMemberTraits Traits)>();
+            foreach (int id in ids)
+            {
+                if (!TryGetLivingControlledCursorUnit(id, template.PlayerId, out GameUnit* unit) || !CanClimbSlotlessLadders(unit)) continue;
+                MoveMemberTraits traits = ReadMoveMemberTraits(unit, query, out int start, out _);
+                if (!classes.Add((start, (int)unit->r_UnitChimp, unchecked((short)unit->r_PathConnectionMode), traits)) ||
+                    GroupCommandRules.GateMove(traits) != MemberExclusion.None ||
+                    ClassifyMoveMemberRoute(ref query, id, unit, out _, out SlotlessLadderApproach ladder) != ManualRegionAdmission.Reachable ||
+                    ladder == null)
+                    continue;
+                GetNativeMovementStart(unit, out int x, out int y);
+                bool canDig = CanDigMoat(unit);
+                bound = CreateCursorScopeForSnapshot(template, new SelectedCursorUnitSnapshot(id, x, y, start, canDig));
+                bound.GroupCursorAuthorized = true; bound.GroupSelectionSignature = token;
+                group.AllowFallback = true; group.LegallyReachableUnits++;
+                group.RepresentativeUnitId = id; group.RepresentativeStartX = x; group.RepresentativeStartY = y;
+                group.RepresentativeStartTileId = start; group.RepresentativeCanDig = canDig;
+                return true;
+            }
+            return false;
+        }
+
         // Formation preview: the same rule for every selected member before any slot is drawn.
         private FormationUnit[] FilterPreviewMembersByRule(FormationUnit[] units, ManualRegionAdmissionBatch batch,
             ref MoveRuleQuery query)

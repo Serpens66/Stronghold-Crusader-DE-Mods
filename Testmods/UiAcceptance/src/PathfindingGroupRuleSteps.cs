@@ -298,11 +298,12 @@ namespace UiAcceptance
                     if ((tiles.GetTilePropertyFlag(tiles.GetTileId(x, y)) & TilePropertyFlag.IsMoat) != 0)
                         Interlocked.Exchange(ref actor.OnMoat, 1);
                     if (target != null && target.Surface(x, y)) Interlocked.Exchange(ref actor.OnTarget, 1);
-                    if (actor.BoundLadder == 0 && SlotlessLadderState.TryGetApproach(actor.Id, actor.Global, out var approach))
-                        actor.BoundLadder = approach.LadderGlobal;
-                    if (!SlotlessLadderState.TryGetClimb(unit, out var ladder)) continue;
+                    // Allocation-free readers: this runs every tick for every member (see SlotlessLadderState).
+                    if (actor.BoundLadder == 0 && SlotlessLadderState.TryGetApproachGlobal(actor.Id, actor.Global, out uint bound))
+                        actor.BoundLadder = bound;
+                    if (!SlotlessLadderState.TryGetClimbGlobal(unit, out uint climbed)) continue;
                     Interlocked.Exchange(ref actor.Climbed, 1);
-                    lock (actor.Ladders) actor.Ladders.Add(ladder.GlobalId);
+                    lock (actor.Ladders) actor.Ladders.Add(climbed);
                 }
             }
             catch (Exception error) { AcceptLog.Warn("PATHFINDING_GROUP_OBSERVE_ERROR " + error.Message); }

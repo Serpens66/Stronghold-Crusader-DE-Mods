@@ -262,6 +262,8 @@ namespace CommandFixture
                 Check(ClassifyMemberRoute(units + 1, 1, 1, 30, 10, true, false, ref graphBudget, ref graphRefreshed, null,
                         out _, out SlotlessLadderApproach cursorApproach) == ManualRegionAdmission.Reachable &&
                     cursorApproach.EntryTile == 8010, "the cursor witness takes the click's first stage");
+                LadderGroundCursorTests(units, () => wetStage = new PlanScope(1, 10, 10));
+                wetStage = null;
                 // G15: DF720 ranking with the earlier members of the same command (equal distances).
                 slotless.Ladders.Add(new SlotlessLadderRuntime.Ladder { Id = 3, EntryTile = 8008, ExitTile = 8011, EntryComponent = 4, ExitComponent = 5 });
                 var load = new RouteLadderLoad();
@@ -324,6 +326,70 @@ namespace CommandFixture
                 NativeMemory.Free(nativeProbeGrid);
                 NativeMemory.Free(allocation);
                 NativeMemory.Free(units);
+            }
+        }
+
+        // Run 038 (b-moat-ladder-moat, b-descent): without the improved manual commands the ground cursor asked only
+        // the moat topology, which has no ladder edge, while the click (traversal-only admission, group leader query,
+        // member replan) takes the route graph's first stage to a slotless ladder. The ground cursor must offer what
+        // that click executes, and nothing else: no moat-only widening, no wall target, no change with the member rule.
+        private void LadderGroundCursorTests(GameUnit* units, Action useWetStage)
+        {
+            byte* availability = (byte*)NativeMemory.Alloc(800 * 800);
+            uint* flags = (uint*)NativeMemory.AllocZeroed(800 * 800 * sizeof(uint));
+            var graph = Traversal.Graph;
+            ushort commandable = units[1].N000000DB;
+            try
+            {
+                movementTargetAvailability = availability; tileFlags = flags;
+                new Span<byte>(availability, 800 * 800).Fill(1);
+                pathRegionGrid[8030] = 6;
+                units[1].N000000DB = 1;
+                var ground = new AttackCursorPairScope { TargetX = 30, TargetY = 10 };
+                ManualCommandsEnabled = false;
+                Traversal.CursorMoatWitness = false;
+                int traversalQueries = Traversal.CursorTraversalQueries;
+                // crest -> ladder -> moat -> island: dry first stage to the ladder entry.
+                Check(TryQualifyCapturedGroupCursorRoute(ground, new[] { 1 }, "ladder", out AttackCursorPairScope bound,
+                        out CursorGroupRouteSummary group) && group.AllowFallback && bound.UnitId == 1 && bound.GroupCursorAuthorized &&
+                    bound.GroupSelectionSignature == "ladder" && Traversal.CursorTraversalQueries == traversalQueries + 1,
+                    "without the member rule a ground route over a slotless ladder offers Move after the moat witness found none");
+                // moat -> ladder -> moat: a wet first stage to the ladder entry.
+                useWetStage();
+                Check(TryQualifyCapturedGroupCursorRoute(ground, new[] { 1 }, "ladder", out bound, out group) && group.AllowFallback &&
+                    bound.UnitId == 1, "a wet first stage to the ladder offers Move as well");
+                // The moat witness keeps its own answer; the ladder graph is asked only when it found nothing.
+                Traversal.CursorMoatWitness = true;
+                int graphQueries = Traversal.GraphQueries;
+                Check(TryQualifyCapturedGroupCursorRoute(ground, new[] { 1 }, "moat", out bound, out group) && group.AllowFallback &&
+                    Traversal.GraphQueries == graphQueries, "a moat-only witness is kept and asks no ladder graph");
+                Traversal.CursorMoatWitness = false;
+                // A moat-only route of the graph stays with the moat witness (no widening of moat routes).
+                Traversal.Graph = (x, y, moat, portals) => (ManualRegionAdmission.Reachable, default);
+                Check(TryQualifyCapturedGroupCursorRoute(ground, new[] { 1 }, "moat-only", out bound, out group) && !group.AllowFallback &&
+                    bound == null, "only a first stage that ends at a ladder is witnessed here");
+                Traversal.Graph = graph;
+                // Wall targets and other interactions keep SlotlessLadderMoveCursor and its Vanilla exception.
+                var wall = new AttackCursorPairScope { TargetX = 30, TargetY = 10, OrdinaryGroundMove = false };
+                Check(TryQualifyCapturedGroupCursorRoute(wall, new[] { 1 }, "wall", out bound, out group) && !group.AllowFallback,
+                    "no ladder ground witness outside an ordinary ground move");
+                // Members that cannot be commanded by the native group move give no witness.
+                units[1].N000000DB = 0;
+                Check(TryQualifyCapturedGroupCursorRoute(ground, new[] { 1 }, "gate", out bound, out group) && !group.AllowFallback,
+                    "a member the native group move never admits gives no witness");
+                units[1].N000000DB = 1;
+                // With the member rule the click admission's own witness decides; the ladder ground witness stays out.
+                ManualCommandsEnabled = true;
+                graphQueries = Traversal.GraphQueries;
+                Check(!TryQualifyLadderGroundWitness(ground, new[] { 1 }, "rule", ref bound, ref group) && Traversal.GraphQueries == graphQueries,
+                    "the ladder ground witness is inactive with the improved manual commands");
+            }
+            finally
+            {
+                Traversal.Graph = graph; Traversal.CursorMoatWitness = false; ManualCommandsEnabled = true;
+                pathRegionGrid[8030] = 0; units[1].N000000DB = commandable;
+                movementTargetAvailability = null; tileFlags = null;
+                NativeMemory.Free(flags); NativeMemory.Free(availability);
             }
         }
 
