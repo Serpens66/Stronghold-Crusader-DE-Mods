@@ -20,10 +20,9 @@ namespace UiAcceptance
     // map's own ladders, even the Macemen alone; stairs and the siege tower work. (B) After Stop the green destination
     // markers flash at the previous target for members that Vanilla spreads apart.
     //
-    // The map file stores those ladders as native type-1 portal records (section 1031, records 1..5, laddermen 15/16/17
-    // and 39/40 in AI state 3), not as Pathfinding's slotless ladders; the map's own units belong to map player 2, which
-    // only the editor lets the user command (a skirmish remaps them to an absent player). The cases therefore load the
-    // map itself into the editor and use its pre-placed units, so the world is exactly the user's.
+    // The map's island units belong to map player 2, which only the editor lets the user command. The editor keeps the
+    // authored ladder portals. For the route tests, replace the ladders from the dry shore with one new player ladder
+    // at an authored site. The editor roundtrip scenario separately proves that the original portals are preserved.
     //
     // B: Stop (11E960 case 0x1F) zeroes the route (197950) but keeps the marker tile +0x934/+0x936 (typed
     // r_AttackMoveToTargetTileX/Y); a stacked member then gets a native unstack move (181890 -> F03C0 -> 196280) that
@@ -49,6 +48,7 @@ namespace UiAcceptance
 
         private static void RegisterManualMoatLadderSteps()
         {
+            RegisterEditorLadderSteps();
             Runner.Register("PathfindingManualMoatLadder.LoadEditorMap", ManualLadderLoadEditorMap);
             Runner.Register("PathfindingManualMoatLadder.Fixture", ManualLadderFixture);
             Runner.Register("PathfindingManualMoatLadder.Command", ManualLadderCommand);
@@ -59,9 +59,14 @@ namespace UiAcceptance
         // args: <map file name in the user's LocalLow Maps folder>. Same public sequence as FRONT_EditorSetup's Load.
         private static IEnumerable<Wait> ManualLadderLoadEditorMap(Step step)
         {
-            yield return new Until("main menu", GameSteps.MenuReady);
             string path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "AppData", "LocalLow",
                 "Firefly Studios", "Stronghold Crusader Definitive Edition", "Maps", step.Arg(0));
+            return LoadManualLadderEditorMap(path);
+        }
+
+        private static IEnumerable<Wait> LoadManualLadderEditorMap(string path)
+        {
+            yield return new Until("main menu", GameSteps.MenuReady);
             Runner.Require(File.Exists(path), "editor map missing: " + path);
             var header = MapFileManager.Instance.GetFileInfoFromFileName(path, path, 0, true);
             Runner.Require(header != null && header.isMapEditable(), "Vanilla rejected the editor map header: " + path);
@@ -77,8 +82,7 @@ namespace UiAcceptance
         }
 
         // args: island=x,y dry=x,y dry-group=x,y behind=x,y. Fixes the editor player to the owner of the island group,
-        // records every native ladder record and every slotless ladder, and chooses the native ladder whose foot lies
-        // in the dry component next to the moat and whose crest is a separate component.
+        // replaces the authored ladders between the dry shore and the crest with one player-built slotless ladder.
         private static IEnumerable<Wait> ManualLadderFixture(Step step)
         {
             RequireLocalEditor();
@@ -90,6 +94,7 @@ namespace UiAcceptance
             var behind = TestMapTile(step, "behind");
             int tick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
             yield return new Until("the loaded map publishes its components", () => Volatile.Read(ref UiAcceptancePlugin.Ticks) >= tick + 20);
+            List<SlotlessLadderState.Ladder> authored;
             lock (HuntSteps.Engine())
             {
                 Runner.Require(APIShared.Pathfinding.PathComponentRefresh.TryRefresh(force: true, out _, out string why), why);
@@ -110,24 +115,40 @@ namespace UiAcceptance
                     $"the editor player setter declined {manualLadderPlayer}: active={director.ActivePlayerID}");
                 owner = manualLadderPlayer;
 
-                int nativeLadders = LogNativeLadderRecords();
-                var slotless = SlotlessLadderState.Read(out bool accepting);
-                AcceptLog.Info($"PATHFINDING_MANUAL_LADDER_SLOTLESS accepting={accepting} ladders=[{string.Join("; ", slotless)}]");
-                // WEG-05 (13.12.2026): the map's native ladders (map file records 1..5) are converted to slotless ladders
-                // when the map loads; none of them may remain a native portal record.
-                Runner.Require(nativeLadders == 0, $"{nativeLadders} native ladder records were not converted at the map load");
-                var ladder = slotless.Where(l => !l.Native && l.Installed && l.FootComponent == manualLadderDryRegion &&
-                        l.CrestComponent > 0 && l.CrestComponent != manualLadderDryRegion && l.CrestComponent != manualLadderIslandRegion &&
-                        IsStressWall(GameTileManagerAPI.Instance, l.CrestTile.X, l.CrestTile.Y, WallOwnerAt(l.CrestTile.X, l.CrestTile.Y)))
-                    .OrderBy(l => l.Id).FirstOrDefault();
-                Runner.Require(ladder != null, "no slotless map ladder from the dry ground beside the moat onto a separate wall crest");
-                manualLadderRecord = ladder.Id;
-                manualLadderCrest = ladder.CrestTile;
-                manualLadderCrestRegion = ladder.CrestComponent;
+                authored = ReadManualLadderSites();
+                Runner.Require(authored.Count > 0, "no authored ladder connects the dry shore to a separate wall crest");
+                var target = authored[0];
+                manualLadderCrest = target.CrestTile;
+                manualLadderCrestRegion = target.CrestComponent;
                 manualLadderWallOwner = WallOwnerAt(manualLadderCrest.X, manualLadderCrest.Y);
                 enemy = manualLadderWallOwner;
                 manualLadderBehind = NearestFreeInRegion(behind, manualLadderCrestRegion, 6);
                 Runner.Require(manualLadderBehind != default, $"no free ground of the crest component {manualLadderCrestRegion} near {behind}");
+                foreach (var ladder in authored) RemoveRegressionActor(ladder.Id, ladder.GlobalId);
+            }
+            yield return new Until("Vanilla removed the old ladder portals", () =>
+            {
+                lock (HuntSteps.Engine()) return ReadManualLadderSites().Count == 0 && IsFreeGround(authored[0].FootTile.X, authored[0].FootTile.Y);
+            });
+            manualLadderRecord = SpawnRegressionActor(owner, authored[0].FootTile, eChimps.CHIMP_TYPE_LADDERMAN);
+            int ladderId = manualLadderRecord;
+            yield return new Until("replacement ladderman leaves native initialization", () => IsAlive(ladderId));
+            uint ladderGlobal = ReadRegressionActorIdentity(ladderId);
+            lock (HuntSteps.Engine())
+            {
+                var tribes = GameTribeManagerAPI.Instance;
+                int tribe = EnsureRegressionTribe(owner, ladderId);
+                int crestTile = GameTileManagerAPI.Instance.GetTileId(manualLadderCrest.X, manualLadderCrest.Y);
+                Runner.Require(tribes.AttachLadderToWall(tribe, crestTile), $"the new player ladder could not attach to {manualLadderCrest}");
+            }
+            yield return new Until("replacement slotless ladder connects the shore and crest", () =>
+            {
+                lock (HuntSteps.Engine())
+                    return SlotlessLadderState.TryGet(ladderId, ladderGlobal, out var ladder, out bool accepting) && accepting && !ladder.Native &&
+                        ladder.Connects(manualLadderDryRegion, manualLadderCrestRegion) && ladder.CrestTile == manualLadderCrest;
+            });
+            lock (HuntSteps.Engine())
+            {
                 var players = GamePlayerManagerAPI.Instance;
                 AcceptLog.Info($"PATHFINDING_MANUAL_LADDER_FIXTURE player={manualLadderPlayer} wallOwner={manualLadderWallOwner} " +
                     $"allied={players.IsPlayerAlliedTo(manualLadderPlayer, manualLadderWallOwner)} record={manualLadderRecord} crest={manualLadderCrest} " +
@@ -136,10 +157,25 @@ namespace UiAcceptance
             }
         }
 
-        // Logs every active native connection record and picks the first enabled native ladder from the dry ground
-        // beside the moat onto a separate wall crest (a Span is not allowed in the iterator above).
-        // Logs every active native connection record; returns how many are ladders (a Span is not allowed in the
-        // iterator above).
+        private static List<SlotlessLadderState.Ladder> ReadManualLadderSites()
+        {
+            var sites = new List<SlotlessLadderState.Ladder>();
+            var records = GamePathingManagerAPI.Instance.GetPathConnectionRecords();
+            for (int index = 1; index < records.Length; index++)
+            {
+                ref readonly PathConnectionRecord record = ref records[index];
+                if (record.r_IsActive == 0 || record.r_ConnectionClass != PathConnectionClass.LadderClimb ||
+                    !SlotlessLadderState.TryGet(record.r_UnitId, record.r_SubjectGlobalId, out var ladder) || !ladder.Native || !ladder.Installed ||
+                    ladder.FootComponent != manualLadderDryRegion || ladder.CrestComponent <= 0 ||
+                    ladder.CrestComponent == manualLadderDryRegion || ladder.CrestComponent == manualLadderIslandRegion ||
+                    !IsStressWall(GameTileManagerAPI.Instance, ladder.CrestTile.X, ladder.CrestTile.Y, WallOwnerAt(ladder.CrestTile.X, ladder.CrestTile.Y)))
+                    continue;
+                sites.Add(ladder);
+            }
+            return sites;
+        }
+
+        // Logs every active native connection record; returns how many are ladders.
         private static int LogNativeLadderRecords()
         {
             int ladders = 0;

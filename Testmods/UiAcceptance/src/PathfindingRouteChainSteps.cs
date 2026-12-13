@@ -692,6 +692,17 @@ namespace UiAcceptance
                     ? (unit->r_CurrentTilePositionX, unit->r_CurrentTilePositionY) : (-1, -1);
         }
 
+        // The direct Maceman move aims at dry ground, starting on the dry centre of the outer island.
+        // The ordinary ground slot rule in 0xE1D30 uses every second Manhattan step from the target.
+        private static HashSet<(int X, int Y)> ChainInnerIslandMacemanSlots(GroupTarget target)
+        {
+            const int spacing = 2;
+            lock (HuntSteps.Engine())
+                return new HashSet<(int X, int Y)>(GroupSquare(target.Tile, ChainIslandRadius)
+                    .Where(tile => target.Surface(tile.X, tile.Y) && IsFreeGround(tile.X, tile.Y) &&
+                        (Math.Abs(tile.X - target.Tile.X) + Math.Abs(tile.Y - target.Tile.Y)) % spacing == 0));
+        }
+
         private static int ChainActorRegion(int id)
         {
             var tile = ChainActorTile(id);
@@ -920,6 +931,12 @@ namespace UiAcceptance
                 if (requireUse != null) requireGlobal = ChainLadderIdentity(requireUse).Global;
                 if (forbid != null) forbidGlobal = ChainLadderIdentity(forbid).Global;
             }
+            // Count the dry island slots before the movers can occupy them.
+            var islandSlots = !native && !blocked && !queue && startKind == "moat" && targetKind == "inner-island" &&
+                composition.All(member => !member.Capable || member.Type == eChimps.CHIMP_TYPE_MACEMAN)
+                ? ChainInnerIslandMacemanSlots(target) : null;
+            if (islandSlots != null)
+                Runner.Require(islandSlots.Contains(target.Tile), $"the inner island has no dry anchor slot at {target.Tile}");
             var actors = SpawnChainActors(composition, capablePool, excludedPool, startKind == "crest", options.ContainsKey("excluded-first"), blocked);
             var capable = actors.Where(actor => actor.Capable).ToList();
             var excluded = actors.Where(actor => !actor.Capable).ToList();
@@ -1201,11 +1218,15 @@ namespace UiAcceptance
                         var markerOnly = excluded.Where(actor => actor.Marker != preMarkers[actor.Id] && target.Surface(actor.Marker.X, actor.Marker.Y))
                             .Select(actor => $"{actor.Id}@{actor.Marker}").ToList();
                         if (markerOnly.Count > 0) problems.Add($"excluded members got a destination on the target surface: [{string.Join(",", markerOnly)}]");
-                        // G18: one marker per moving member, all distinct and on the clicked surface class.
+                        // G18 uses every available legal slot before sharing. Only this fixture restricts the
+                        // ordinary Maceman slots to the dry component inside an enclosing moat ring.
+                        int expectedMarkers = Math.Min(movers.Count, islandSlots?.Count ?? movers.Count);
                         int markers = movers.Select(actor => actor.Marker).Distinct().Count();
-                        if (markers != movers.Count) problems.Add($"G18 markers: {markers} distinct for {movers.Count} moving members");
-                        var offSurface = movers.Where(actor => !target.Surface(actor.Marker.X, actor.Marker.Y)).Select(actor => $"{actor.Id}@{actor.Marker}").ToList();
-                        if (offSurface.Count > 0) problems.Add($"G18 markers off the target surface: [{string.Join(",", offSurface)}]");
+                        if (markers != expectedMarkers)
+                            problems.Add($"G18 markers: {markers} distinct for {movers.Count} moving members, expected {expectedMarkers}");
+                        var invalidSlots = movers.Where(actor => islandSlots != null ? !islandSlots.Contains(actor.Marker) :
+                            !target.Surface(actor.Marker.X, actor.Marker.Y)).Select(actor => $"{actor.Id}@{actor.Marker}").ToList();
+                        if (invalidSlots.Count > 0) problems.Add($"G18 markers outside the legal target slots: [{string.Join(",", invalidSlots)}]");
                     }
                     var judged = capable.Where(actor => actor.Type != eChimps.CHIMP_TYPE_ARAB_ASSASIN).ToList();
                     foreach (var actor in judged)

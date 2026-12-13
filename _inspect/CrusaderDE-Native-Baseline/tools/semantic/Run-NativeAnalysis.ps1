@@ -15,8 +15,8 @@ $generation = $preparedData.generation
 $profile = Get-Content -LiteralPath (Join-Path $generation 'profile.json') -Raw | ConvertFrom-Json
 $work = Join-Path $generation 'work'
 [IO.Directory]::CreateDirectory($work) | Out-Null
-$env:JAVA_HOME = Join-Path 'D:\CDesktopLink\Unterlagen\AI Agent Tools\Programme' 'temurin-jdk-21.0.12.1+1\jdk-21.0.12.1+1'
-$ghidra = Join-Path 'D:\CDesktopLink\Unterlagen\AI Agent Tools\Programme' 'ghidra-12.1.3\ghidra_12.1.3_PUBLIC\support\analyzeHeadless.bat'
+$env:JAVA_HOME = Join-Path 'D:\CDesktopLink\Unterlagen\AI Agent Tools\Programme' 'java-current'
+$ghidra = Join-Path 'D:\CDesktopLink\Unterlagen\AI Agent Tools\Programme' 'ghidra-current\support\analyzeHeadless.bat'
 $current = Get-Content -LiteralPath (Join-Path $baselineRoot 'CURRENT.json') -Raw | ConvertFrom-Json
 $semantic = Join-Path $baselineRoot $current.semanticDirectory
 $project = Join-Path $semantic 'ghidra'

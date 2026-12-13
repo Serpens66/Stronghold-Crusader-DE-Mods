@@ -64,7 +64,7 @@
 
     {"id":"g16-deploy-tower","do":"PathfindingGroupRules.DeploySiegeTower","args":["-4"],"timeoutMs":120000,"stopOnFail":true},
     {"id":"g16-moat-tower-single","do":"PathfindingGroupRules.Move","args":["moat","tower-crest","1xMACEMAN"],"timeoutMs":240000},
-    {"id":"g16-moat-tower-group","do":"PathfindingGroupRules.Move","args":["moat","tower-crest","6xMACEMAN|1xKNIGHT"],"timeoutMs":240000},
+    {"id":"g16-moat-tower-group","do":"PathfindingGroupRules.Move","args":["moat","tower-crest","6xMACEMAN|1xKNIGHT","tower-slots"],"timeoutMs":240000},
     {"id":"g16-moat-tower-inside","do":"PathfindingGroupRules.Move","args":["moat","inside","6xMACEMAN|1xKNIGHT"],"timeoutMs":240000},
     {"id":"g16-dry-ladder-with-tower","do":"PathfindingGroupRules.Move","args":["dry","crest","2xMACEMAN|1xKNIGHT"],"timeoutMs":240000},
     {"id":"g16-moat-ladder-with-tower","do":"PathfindingGroupRules.Move","args":["moat","crest","4xMACEMAN|1xKNIGHT"],"timeoutMs":240000},

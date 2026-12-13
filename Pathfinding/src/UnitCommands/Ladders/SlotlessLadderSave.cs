@@ -232,8 +232,8 @@ namespace Pathfinding.UnitCommands
                 return RejectSave(mismatch);
 
             Volatile.Write(ref current, state);
-            // Only with the slotless ladders active (EnableMod), like the placement decision in TryPlace.
-            if (enabled())
+            // An editor round-trip keeps existing native ladder portals in the map.
+            if (enabled() && context.StartKind != MissionStartKind.EditorLoaded)
                 ConvertNativeLadders(state);
             RefreshTransitDemand(state);
             note($"SLOTLESS_RESTORED mission={context.SessionId} ladders={state.Ladders.Count} actors={state.Actors.Count}");

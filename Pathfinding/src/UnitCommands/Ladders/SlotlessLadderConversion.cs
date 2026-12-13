@@ -15,7 +15,7 @@ namespace Pathfinding.UnitCommands
         private const int LaddermanPortalIdOffset = 0x28E;
         private readonly HashSet<int> selectedPortals = new HashSet<int>();
 
-        // WEG-05 (user decision 13.12.2026): runs once in the native world restore of the loaded map, editor map or save,
+        // WEG-05: runs once in the native world restore when starting a match or loading a save,
         // after the slotless state of this mission is published and before any simulation tick or command. Every peer
         // restores the same native state and decides with the same admission (Restore returns earlier without the
         // multiplayer agreement), so the conversion is deterministic. Native ladders appear in map files placed in the

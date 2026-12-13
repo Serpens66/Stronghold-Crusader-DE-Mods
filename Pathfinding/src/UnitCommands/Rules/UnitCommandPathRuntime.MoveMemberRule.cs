@@ -204,6 +204,12 @@ namespace Pathfinding.UnitCommands
             int tick = CaptureCurrentGameTick();
             // Exact negative proof on the unfiltered weighted climb graph; ladders keep the full probe.
             GetNativeMovementStart(unit, out int startX, out int startY);
+            bool hasRegionProofScope = cursorRejectBatch != null && (query.Tribe < 0 || query.Batch != null);
+            int movementStart = hasRegionProofScope && (uint)startX < MapWidth && (uint)startY < MapWidth
+                ? GameTileManagerAPI.Instance.GetTileId(startX, startY) : -1;
+            // Inside this admission pass an observed mandatory E2610 rejection applies to the same region pair.
+            if (movementStart >= 0 && TryGetCursorRejectKey(unit, query.X, query.Y, tick, out var rejected, movementStart) &&
+                cursorRejectBatch.Rejections.ContainsKey(rejected)) return false;
             if (CanUseAssassinClimb(unit) && startX == unit->r_CurrentTilePositionX && startY == unit->r_CurrentTilePositionY &&
                 AssassinCursorRuntime?.RejectUnreachableCursorClimb(unit, query.X, query.Y, tick, placementRevision) == true &&
                 !CanProbeLadderAfterRejectedClimb(unit, query.Tile, ref query.LadderStarts))
@@ -228,7 +234,9 @@ namespace Pathfinding.UnitCommands
                 usedLadder = (cached & 2) != 0;
                 return (cached & 1) != 0;
             }
-            bool reachable = ProbeNativeManualPath(id, query.X, query.Y, out usedLadder, fromMovementStart: true);
+            bool reachable = movementStart >= 0
+                ? ProbeCursorWithRegionReject(id, unit, query.X, query.Y, tick, movementStart, out usedLadder)
+                : ProbeNativeManualPath(id, query.X, query.Y, out usedLadder, fromMovementStart: true);
             moveMemberProbeAnswers[key] = (byte)((reachable ? 1 : 0) | (usedLadder ? 2 : 0));
             return reachable;
         }
@@ -252,6 +260,8 @@ namespace Pathfinding.UnitCommands
         {
             batch.MoatRuleVersion = APIShared.Pathfinding.RouteTileRules.Version;
             query.LadderLoad = new RouteLadderLoad();
+            // This prepass only accumulates proposed routes. Slotless ladder reservations are local to the batch.
+            using var regionReject = BeginCursorRejectBatch(true, count);
             BeginNativeProbeBatch();
             try
             {
@@ -298,6 +308,7 @@ namespace Pathfinding.UnitCommands
             var classes = new HashSet<(int Start, int Type, int Mode, MoveMemberTraits Traits)>();
             // Classes differ by start tile, so many share one (source, mode) region question.
             if (query.Batch == null) { cursorMoveRegions.Clear(); query.CursorRegions = cursorMoveRegions; }
+            using var cursorReject = BeginCursorRejectBatch(true, ids.Length);
             BeginNativeProbeBatch();
             try
             {

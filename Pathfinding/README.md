@@ -22,6 +22,8 @@ Loading a map takes slightly longer, because the route data is prepared in advan
 - **Unit lineup and target markers** (on): choose lineup, density and where ranged and siege units stand from the troop panel, and drag over open ground to set a line. Your units do not march in formation; they take up their places when they arrive. Long moves show complete target markers.
 - **Extended Shift command queues** (on): queue up to 128 move and attack orders with Shift. All destinations are shown on the map, also across several pages. A new building attack ordered without Shift replaces the queue for melee troops that take the attack, even when improved manual unit commands are off. Selecting units does not end their queue; a normal order then reaches only the other selected units. Press Stop in the unit panel to end the queues: all selected units form one group and follow your next orders together.
 
+Large groups sent onto a wall spread across reachable places on the wall, stairs, siege tower deck and ground as in Vanilla. Orders over ladders admit up to 50 troops per ladder with less lag for large groups. Ladders placed by the map maker work with these orders during a match. Opening and saving the map in the editor preserves its native ladders for play without Pathfinding. After Stop, old destination markers stay hidden while stacked units spread out.
+
 ## Moats
 
 - **Improved moat filling** (on): when the first spot is taken, units pick another free spot along the moat instead of standing around.
@@ -37,6 +39,8 @@ Loading a map takes slightly longer, because the route data is prepared in advan
 - **Improved Assassin pathfinding** (on, separately for human players and AI lords): Assassins choose routes by expected travel time, including climbing. Human players get a button to allow or forbid climbing.
 - **Assassins can climb gatehouses directly** (on): humans and AI can choose a direct climb onto a gatehouse, using the normal climbing animation.
 - **Resume Assassin movement after combat** (on): Assassins continue their original order after a melee fight they got drawn into, including routes that require climbing.
+
+Assassins use the same climb costs for move and attack orders. With improved manual unit commands, Assassins in a mixed group can attack a stationary defender on a Keep roof even if the group leader stays below.
 
 As in Vanilla, a climbing Assassin keeps his current order when you give him a new move order. Press Stop to cancel the climb; he then follows new orders.
 

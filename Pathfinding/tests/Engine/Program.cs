@@ -174,7 +174,7 @@ var types = new HashSet<string>(new[] {
 var properties = new HashSet<string>(new[] { "CurrentOptions", "ExtensionsEnabled", "RequiredOnlyMode" });
 var constants = new HashSet<string>(new[] {
     "SlotlessLadderCapacity", "SlotlessLadderParticipantCost", "ladderPortalClassLock", "ladderPortalExclusions", "pendingStagePlan",
-    "ForbiddenGroundCursorResult", "WallTypeGateMask", "WallTypeGateHighestMaskType", "preferredKeepCursorWitness", "priorityFortificationWitness", "BuildingAttackRingTableRvas",
+    "ForbiddenGroundCursorResult", "UnitTargetCursorSelectionRva", "WallTypeGateMask", "WallTypeGateHighestMaskType", "preferredKeepCursorWitness", "priorityFortificationWitness", "BuildingAttackRingTableRvas",
     "NativeBuildingAttackPairFrameOffset", "CommandChoiceFrameSize", "MovingAttackReplacement", "MovingAttackIteratorOffset", "MovingAttackIteratorMarkerOffset", "WallOrderExactFrameOffset", "WetWallPairFrameOffset",
     "AttackDeferredMoveRowOffset",
     "buildingFallbackWorkBuffers", "DetailedDiagnosticsEnabled", "assassinExactPublicationLogged",

@@ -57,6 +57,8 @@ namespace UiAcceptance
                 if (scenario.Steps.Exists(step => step.Do == LordVariantSteps.VerifyStep ||
                     step.Do == LordVariantPerfSteps.MeasureStep))
                     LordVariantSteps.ConfigureStartup(Path.GetDirectoryName(Info.Location));
+                if (scenario.Steps.Exists(step => step.Do == PathfindingHoverSteps.ManualAssassinParkStep))
+                    PathfindingHoverSteps.ConfigureManualAssassinStartup();
                 if (scenario.Steps.Exists(AttackHereSteps.RequiresStopQueue))
                     AttackHereStopQueue.ConfigureStartup();
                 if (scenario.Steps.Exists(step => step.Do == "MoatRescue.ArmResync"))
@@ -105,6 +107,7 @@ namespace UiAcceptance
 
         private static void OnEnd(MissionLifecycleNotification notification)
         {
+            PathfindingHoverSteps.ReleaseManualAssassinLord();
             Interlocked.Exchange(ref EndedSession, notification.Context?.SessionId ?? 0);
             AcceptLog.Info("Mission ended session=" + notification.Context?.SessionId + " reason=" + notification.EndReason);
         }

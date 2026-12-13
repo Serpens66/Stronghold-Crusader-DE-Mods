@@ -1,5 +1,7 @@
 # Performance: FPS, Lags, Startzeit und Effizienz
 
+Allgemeine Richtlinie: [Diagnose und Messungen](<D:/CDesktopLink/Unterlagen/AI Agent Tools/Richtlinien/diagnose-und-messungen.md>). Die SHCDE-Ergänzungen dieser Datei bleiben maßgeblich.
+
 **Lesen, wenn:** FPS-, Lag-, Startzeit- oder Effizienzprobleme untersucht werden, ein Mod gemessen bzw. optimiert wird oder ein neuer nativer Hook, Detour, Tick-/Frame-Callback bzw. eine neue Suche in heißen Pfaden entsteht (z. B. pro Einheit, Kachel, Tick oder Frame). Gilt zusätzlich zur Root-`AGENTS.md`; bei Hooks zusätzlich [native-hooks.md](native-hooks.md).
 
 Konkrete Messwerte und Verlauf stehen in [BFQoLPerformace.md](../BFQoLPerformace.md) (Mods) und [VanillaOptimization.md](../VanillaOptimization.md) (Vanilla/Engine). Diese Datei enthält nur dauerhafte Methoden und Regeln.

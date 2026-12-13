@@ -18,3 +18,7 @@
 - Geänderte Managerverträge einzeln auf Sichtbeginn, Sentinel-/Headerslots, physische Kapazität, Grenzinklusion und ID-/Indexabbildung prüfen; Verträge nicht zwischen Unit, Building, Projectile, Tribe, Pitch oder anderen Managern verallgemeinern.
 - Testtreiber müssen auch negative Windows-Exceptioncodes als Fehler propagieren. Direkt nach verwalteten Testprogrammen ist ein exakter Nichtnullvergleich erforderlich; `if errorlevel 1` genügt dort nicht.
 - Absicherungen gegen bestätigte Extenderfehler mit `SHCDESE-WORKAROUND(<version>-<kurzname>)` und einer eindeutigen Entfernen-Bedingung markieren. Bei jedem Update alle Marker prüfen. Nach einem Upstream-Fix kollidierende Absicherungen sofort entfernen; ein nachweislich gegen alten und korrigierten Vertrag getesteter, verhaltensneutraler Kompatibilitätsadapter darf bis zum nächsten geplanten Modrelease oder bis zur Anhebung der Mindestversion bestehen bleiben und wird dann zusammen mit rein workaroundbezogenen Tests entfernt.
+
+## Lokale gemeinsame Werkzeuge und Richtlinien
+
+Bei Bedarf die allgemeinen Richtlinien, Programmhinweise und bereits vorhandenen Werkzeuge unter [AI Agent Tools](<D:/CDesktopLink/Unterlagen/AI Agent Tools/AGENTS.md>) nutzen. Dieser optionale Hinweis gilt nur bei lokalem Zugriff auf den Ordner; er ist keine Voraussetzung für Cloud-/GitHub-Chats. Die projektspezifischen Vorgaben dieser Datei bleiben bestehen.

@@ -1,6 +1,8 @@
 using APIShared;
+using APIShared.Units;
 using R3;
 using SHCDESE.API;
+using SHCDESE.API.LowLevel;
 using SHCDESE.EventAPI;
 using SHCDESE.Interop;
 using SHCDESE.Interop.Enums;
@@ -25,6 +27,23 @@ namespace UiAcceptance
         private static readonly Dictionary<string, List<ManualAssassinTrace>> manualAssassinRuns =
             new Dictionary<string, List<ManualAssassinTrace>>(StringComparer.Ordinal);
 
+        internal const string ManualAssassinParkStep = "PathfindingManualAssassin.ParkLord";
+        private static UnitRelocationPolicyRegistration parkedLordPolicy;
+        private static int parkedLordId;
+        private static uint parkedLordGlobal;
+        private static string parkedLordPolicyError;
+
+        internal static void ConfigureManualAssassinStartup() => CrusaderLibrary.Instance.LibraryLoaded += RegisterParkedLordPolicy;
+
+        private static void RegisterParkedLordPolicy(CrusaderLibraryLoadContext context)
+        {
+            UnitRelocationService.TryRegisterPolicy(UiAcceptancePlugin.Guid, "manual-assassin-parked-lord", eChimps.CHIMP_TYPE_LORD,
+                request => request.Origin == UnitRelocationOrigin.Native && request.UnitId == parkedLordId &&
+                    request.GlobalId == parkedLordGlobal, out parkedLordPolicy, out parkedLordPolicyError);
+        }
+
+        internal static void ReleaseManualAssassinLord() => parkedLordPolicy?.SetEnabled(false);
+
         private sealed class ManualAssassinTrace
         {
             internal GroupActor Actor;
@@ -36,7 +55,7 @@ namespace UiAcceptance
         {
             Runner.Register("PathfindingManualAssassin.KeepOrder", ManualAssassinKeepOrder);
             Runner.Register("PathfindingManualAssassin.Compare", ManualAssassinCompare);
-            Runner.Register("PathfindingManualAssassin.ParkLord", ManualAssassinParkLord);
+            Runner.Register(ManualAssassinParkStep, ManualAssassinParkLord);
         }
 
         // units=x,y:TYPE+x,y:TYPE|x,y:TYPE ('|' separates members that must take the order from excluded ones)
@@ -84,9 +103,10 @@ namespace UiAcceptance
             }).OrderBy(p => Math.Max(Math.Abs(p.X - center.X), Math.Abs(p.Y - center.Y)))
                 .ThenBy(p => Math.Abs(p.X - center.X) + Math.Abs(p.Y - center.Y)).ThenBy(p => p.Y).ThenBy(p => p.X).ToList();
             Runner.Require(roof.Count > 0, $"the AI Keep {keep} exposes no free elevated tile with a path component");
+            var target = roof[0];
             AcceptLog.Info($"PATHFINDING_MANUAL_ASSASSIN_KEEP keep={keep}/{entry->r_GlobalId} type={entry->r_BuildingType} " +
-                $"footprint=({x0},{y0})+{size} roofTiles={roof.Count} target={roof[0]}/{RegressionRegion(roof[0])}");
-            return (keep, entry->r_GlobalId, roof[0]);
+                $"footprint=({x0},{y0})+{size} roofTiles={roof.Count} target={target}/{RegressionRegion(target)}");
+            return (keep, entry->r_GlobalId, target);
         }
 
         // Free ground next to the AI's Keepdoor in the Keep's component, where the defender starts its walk onto the roof.
@@ -109,29 +129,36 @@ namespace UiAcceptance
                     throw new StepFailure($"the defender {id}/{global} died or changed identity: {DescribeRegressionActor(id)}");
                 var tiles = GameTileManagerAPI.Instance;
                 return (unit->r_CurrentTilePositionX, unit->r_CurrentTilePositionY) == tile && unit->N0000006A > 0 &&
+                    unit->r_PathPlanStateBitFlags == 0 &&
                     tiles.GetTileBuildingId(tiles.GetTileId(tile.X, tile.Y)) == keep;
             }
         }
 
-        // Run 042: the AI Lord walks on his Keep and killed both Assassins at the Keepdoor during the Move. He is parked
-        // on his own ground west of the Keep (away from the Assassins' eastern approach), in Hold stance without
-        // attacking the nearest unit, like RegressionIsolateWallApproach.
+        // The AI can recall its Lord even in Hold stance. Isolate him north of the Keep inside a closed wall
+        // so his orders and melee cannot interfere with the test route or its target.
         private static IEnumerable<Wait> ManualAssassinParkLord(Step step)
         {
             int lord = GamePlayerManagerAPI.Instance.GetLordUnitId(enemy);
             uint global;
-            (int X, int Y) safe;
+            (int X, int Y) safe, roof;
+            const int ringRadius = 2;
+            Runner.Require(parkedLordPolicy != null && UnitRelocationService.IsAvailable,
+                $"the shared Lord parking policy is unavailable: {parkedLordPolicyError}");
             lock (HuntSteps.Engine())
             {
                 Runner.Require(IsTestMapFixture, "PathfindingTestMap.Fixture must run first");
                 global = ReadRegressionActorIdentity(lord);
-                var (keep, _, roof) = FindManualAssassinKeepTarget();
-                int region = RegressionRegion(roof);
-                var anchor = (X: roof.X - 16, Y: roof.Y);
+                int keep;
+                (keep, _, roof) = FindManualAssassinKeepTarget();
+                int keepRegion = RegressionRegion(roof);
+                var tiles = GameTileManagerAPI.Instance;
+                var anchor = (X: roof.X + 4, Y: roof.Y - 16);
                 safe = GroupSquare(roof, 22).Where(p => Math.Max(Math.Abs(p.X - roof.X), Math.Abs(p.Y - roof.Y)) >= 12 &&
-                        p.X <= roof.X && IsFreeGround(p.X, p.Y) && RegressionRegion(p) == region)
+                        p.Y <= roof.Y - 12 && IsFreeGround(p.X, p.Y) && RegressionRegion(p) == keepRegion &&
+                        GroupSquare(p, ringRadius).All(tile =>
+                            IsFreeGround(tile.X, tile.Y) && tiles.GetTilePropertyFlag(tiles.GetTileId(tile.X, tile.Y)) == TilePropertyFlag.Free))
                     .OrderBy(p => Math.Abs(p.X - anchor.X) + Math.Abs(p.Y - anchor.Y)).ThenBy(p => p.Y).ThenBy(p => p.X).FirstOrDefault();
-                Runner.Require(safe != default, $"no free ground of the Keep component {region} west of the Keep {keep} to park the Lord");
+                Runner.Require(safe != default, $"no clear wall-ring site north of Keep {keep} to isolate the Lord");
                 int tribe = EnsureRegressionTribe(enemy, lord);
                 var tribes = GameTribeManagerAPI.Instance;
                 Runner.Require(tribes.SetStance(tribe, TribeStance.Hold) && tribes.SetAttackNearestUnit(tribe, false),
@@ -139,8 +166,22 @@ namespace UiAcceptance
                 MoveRegressionActor(lord, safe);
                 AcceptLog.Info($"PATHFINDING_MANUAL_ASSASSIN_LORD actor={DescribeRegressionActor(lord)} safe={safe}");
             }
-            yield return new Until("the AI Lord reached his parking tile west of the Keep", () =>
+            yield return new Until("the AI Lord reached his parking tile north of the Keep", () =>
                 IsRegressionActorAlive(lord, global) && PathfindingShiftOrders.Tile(lord) == safe);
+            lock (HuntSteps.Engine())
+            {
+                // The native Lord update can teleport him home when the return route fails.
+                parkedLordId = lord;
+                parkedLordGlobal = global;
+                parkedLordPolicy.SetEnabled(true);
+                ReqWalls(enemy, GroupSquare(safe, ringRadius).Where(tile => PerfChebyshev(tile, safe) == ringRadius));
+            }
+            yield return new Until("the closed wall isolated the AI Lord from the Keep", () =>
+            {
+                lock (HuntSteps.Engine())
+                    return IsRegressionActorAlive(lord, global) && PerfChebyshev(PathfindingShiftOrders.Tile(lord), safe) <= 1 &&
+                        RegressionRegion(safe) != RegressionRegion(roof);
+            });
         }
 
         // On the simulation tick: climb transitions (Assassin states 126 ascent, 128 descent) and the first tick on the
@@ -199,6 +240,10 @@ namespace UiAcceptance
                 Runner.Require(IsTestMapFixture, "PathfindingTestMap.Fixture must run first");
                 (keep, _, defenderTile) = FindManualAssassinKeepTarget();
                 int keepRegion = RegressionRegion(defenderTile);
+                int lord = GamePlayerManagerAPI.Instance.GetLordUnitId(enemy);
+                var lordTile = PathfindingShiftOrders.Tile(lord);
+                Runner.Require(PerfChebyshev(lordTile, defenderTile) >= 10 && RegressionRegion(lordTile) != keepRegion,
+                    $"the AI Lord at {lordTile} can interfere with the Keep fixture");
                 foreach (var spec in specs)
                 {
                     Runner.Require(IsFreeGround(spec.Tile.X, spec.Tile.Y), $"start tile {spec.Tile} of {spec.Type} is not free ground");
@@ -216,9 +261,9 @@ namespace UiAcceptance
                 }
                 // Excluded members first walk to their own rally tile; that order must survive the click.
                 var start = specs[0].Tile;
-                rallies = GroupSquare(start, 6).Where(p => IsFreeGround(p.X, p.Y) && RegressionRegion(p) == RegressionRegion(start) &&
-                        !specs.Any(spec => spec.Tile == p) && Math.Max(Math.Abs(p.X - start.X), Math.Abs(p.Y - start.Y)) >= 3)
-                    .OrderBy(p => Math.Abs(p.X - start.X) + Math.Abs(p.Y - start.Y)).ThenBy(p => p.Y).ThenBy(p => p.X).ToList();
+                var rallyAnchor = (X: start.X + 24, Y: start.Y);
+                rallies = GroupSquare(rallyAnchor, 2).Where(p => IsFreeGround(p.X, p.Y) && RegressionRegion(p) == RegressionRegion(start))
+                    .OrderBy(p => Math.Abs(p.X - rallyAnchor.X) + Math.Abs(p.Y - rallyAnchor.Y)).ThenBy(p => p.Y).ThenBy(p => p.X).ToList();
                 Runner.Require(rallies.Count >= specs.Count(spec => !spec.Capable), "not enough free rally tiles for the excluded members");
             }
             // Attack only: a hostile unit on the roof would fight passing Assassins and distort the Move's travel time;
@@ -256,8 +301,10 @@ namespace UiAcceptance
             var traces = capable.Select(actor => new ManualAssassinTrace { Actor = actor }).ToList();
             var cursor = (File: 0, Image: 0, Command: 0, Detail: 0);
             var problems = new List<string>();
+            var dispatchProblems = new List<string>();
             long result = 0;
             int delivered = 0, clickTick = 0;
+            bool capturedAttackPre = false;
             uint health = 0, endHealth = 0;
             bool finished = false;
             Action<int> observe = _ => ObserveManualAssassins(traces, keep, defenderTile, Volatile.Read(ref clickTick));
@@ -267,7 +314,12 @@ namespace UiAcceptance
                 if (defender != 0)
                 {
                     foreach (Wait wait in HoldRegressionDefender(defender, defenderTile)) yield return wait;
-                    lock (HuntSteps.Engine()) SetGroupDefenderHealth(defender, defenderGlobal, 100000);
+                    lock (HuntSteps.Engine())
+                    {
+                        Runner.Require(GameTribeManagerAPI.Instance.SetAttackNearestUnit(RegressionTribe(defender), false),
+                            "could not disable automatic attacks for the roof defender");
+                        SetGroupDefenderHealth(defender, defenderGlobal, 100000);
+                    }
                     health = ReadRegressionUnitHealth(defender);
                 }
                 foreach (Wait wait in SelectRegressionActors(actors.Select(actor => actor.Id).ToArray())) yield return wait;
@@ -286,8 +338,28 @@ namespace UiAcceptance
                 time.OnTick += observe;
                 using (TribeR3EventHooks.OnTribeIssueOrderWithTarget.Observable.Subscribe(args =>
                 {
-                    if (args.Phase != EventHookPhase.Post || args.TribeId != tribe || args.AICommand != TribeAICommand.AttackUnit ||
+                    if (args.TribeId != tribe || args.AICommand != TribeAICommand.AttackUnit ||
                         args.TargetValue1 != defender || args.TargetValue2 != unchecked((int)defenderGlobal)) return;
+                    if (args.Phase == EventHookPhase.Pre)
+                    {
+                        // Compare across the dispatch. Subsequent ticks may advance or replan the original Move.
+                        if (args.a6 == 1 || !IsManualAssassinOnRoof(defender, defenderGlobal, keep, defenderTile))
+                            dispatchProblems.Add($"expected a player AttackUnit on the stationary roof defender at {defenderTile} (a6={args.a6})");
+                        foreach (var actor in excluded)
+                            actor.Before = ReadRegressionOrder(actor.Id, actor.Global);
+                        capturedAttackPre = true;
+                        return;
+                    }
+                    if (args.Phase != EventHookPhase.Post) return;
+                    if (!capturedAttackPre) dispatchProblems.Add("missing AttackUnit Pre snapshot");
+                    else foreach (var actor in excluded)
+                    {
+                        var after = ReadRegressionOrder(actor.Id, actor.Global);
+                        if (actor.Before.Target != actor.Rally || actor.Before.PlanIndex >= actor.Before.PlanLength)
+                            dispatchProblems.Add($"excluded {actor.Id} had no live prior Move to {actor.Rally} during dispatch: {actor.Before}");
+                        else if (after != actor.Before)
+                            dispatchProblems.Add($"excluded {actor.Id} order changed during dispatch: {actor.Before} -> {after}");
+                    }
                     result = args.ReturnValue;
                     Interlocked.Exchange(ref delivered, 1);
                 }))
@@ -325,12 +397,13 @@ namespace UiAcceptance
                         if (!(cursor.File == 0x6B && cursor.Image == 0x20 && cursor.Command == 9 && cursor.Detail > 0))
                             problems.Add($"cursor {cursor} offers no attack on the defender");
                         if (delivered == 0 || result != 1) problems.Add($"AttackUnit delivered={delivered} result={result}");
+                        if (Volatile.Read(ref delivered) != 0) problems.AddRange(dispatchProblems);
                         if (endHealth >= health) problems.Add($"defender health unchanged {health}->{endHealth}");
                     }
                     if (ordered.Count != capable.Count) problems.Add($"members with the {mode} order {ordered.Count}/{capable.Count}");
                     var missing = traces.Where(trace => trace.ArrivalTick < 0).Select(trace => trace.Actor.Id).ToList();
                     if (missing.Count > 0) problems.Add($"members without arrival on the Keep roof: [{string.Join(",", missing)}]");
-                    foreach (var actor in excluded)
+                    if (mode == "move") foreach (var actor in excluded)
                     {
                         var after = ReadRegressionOrder(actor.Id, actor.Global);
                         if (after.Target != actor.Before.Target || after.AIOrder != actor.Before.AIOrder || after.ContextTarget != actor.Before.ContextTarget)
@@ -338,7 +411,6 @@ namespace UiAcceptance
                     }
                     if (record.Length > 0) manualAssassinRuns[record] = traces;
                     finished = true;
-                    Runner.Require(problems.Count == 0, $"{label}: " + string.Join("; ", problems));
                 }
             }
             finally
@@ -355,6 +427,7 @@ namespace UiAcceptance
             {
                 lock (HuntSteps.Engine()) return defender == 0 || RegressionIdentityRemoved(defender, defenderGlobal) && UnitIdAtRegressionTile(defenderTile) == 0;
             });
+            Runner.Require(problems.Count == 0, $"{label}: " + string.Join("; ", problems));
         }
 
         // args: attack=<record> move=<record>. The attack route of each Assassin must not climb more often than its Move

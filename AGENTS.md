@@ -1,14 +1,12 @@
 # Arbeitsanweisungen für SHCDE-Mods
 
-Gilt für alle Coding-Agenten (z. B. ChatGPT Codex, Claude Code). Von diesen Regeln darf nur mit ausdrücklicher Erlaubnis des Nutzers abgewichen werden. Diese Datei enthält, was immer gilt; Spezialthemen stehen in [`AGENTS/`](AGENTS/README.md).
+Gilt für alle Coding-Agenten (z. B. ChatGPT Codex, Claude Code). Allgemeine Arbeitsrichtlinien stehen im [zentralen Einstieg](<D:/CDesktopLink/Unterlagen/AI Agent Tools/AGENTS.md>). Sie erlauben begründete Abweichungen gemäß ihrer Geltungsregel. Diese Datei ergänzt SHCDE-spezifische Vorgaben und ausdrücklich vereinbarte Freigaben; technische Verträge und diese Freigaben bleiben maßgeblich. Spezialthemen stehen in [`AGENTS/`](AGENTS/README.md).
 
 Buildbezogene Abläufe und Prüfungslisten in diesen Anweisungen sind Empfehlungen und Standardverhalten, keine unveränderlichen Buildregeln. Der ausdrückliche Nutzerauftrag bestimmt Quellstand, Branch, SDK, Prüfungsumfang, Buildweg und Installation. Auftragsbezogene Einschränkungen nie als allgemeine Verbote übernehmen. Technische Voraussetzungen und gültige Pfade bleiben erforderlich.
 
 ## Grundregel: Nur sachlich begründete Prüfungen und Einschränkungen
 
-**Gilt für alle Arbeiten aller Chats.** Prüfungen, Kontrollen und Sperren in Code, Skripten, Tests und Arbeitsabläufen nur ergänzen, wenn sie einen konkreten, relevanten Fehler verhindern, einen erforderlichen Vertrag absichern oder eine technische Voraussetzung prüfen. Die einfachste dafür ausreichende Prüfung wählen. Verbindliche Sicherheits- und Berechtigungsgrenzen einhalten.
-
-Jede neue Bedingung, die eine Aktion blockieren kann, am tatsächlichen Auftrag messen. Welchen konkreten Fehler verhindert sie, und welche erlaubten Fälle würde sie ebenfalls blockieren? Auch Fehlerbehebung, Wiederanlauf und bereits vorhandene Zustände berücksichtigen. Unbegründete, redundante oder sachfremde Bedingungen weglassen. Annahmen über den üblichen Ablauf dürfen den vom Nutzer freigegebenen Funktionsumfang nicht verengen.
+Allgemeine Richtlinie: [Auftrag und begründete Entscheidungen](<D:/CDesktopLink/Unterlagen/AI Agent Tools/Richtlinien/allgemeines-arbeiten.md>). Die SHCDE-Ergänzungen dieser Datei bleiben maßgeblich.
 
 **Beispiel Client-Wächter:** Auf ausdrücklichen Stoppbefehl muss der Wächter den eindeutig identifizierten SHCDE-Spielprozess auch dann beenden können, wenn er ihn nicht selbst gestartet hat. Der Startweg spielt dabei keine Rolle. Zielprozess und Autorisierung des Stoppbefehls prüfen, damit keine unbeteiligten Prozesse beendet werden. Die automatische Bereinigung eines Testlaufs bleibt auf dessen eigene Prozesse begrenzt.
 
@@ -61,19 +59,13 @@ Vor jedem Tool- oder Shellaufruf die einschlägigen Punkte prüfen; bereits doku
 
 ## 3. Kommunikation und Entscheidungen
 
-- Bei unklaren Anweisungen nachfragen, bevor eine möglicherweise falsche Richtung eingeschlagen wird.
-- Gibt es bei einem echten Problem mehrere wesentlich unterschiedliche Lösungswege: Fortschritt sichern, Problem konkret beschreiben, Nutzer fragen.
-- Für Fragen kein Zeitlimit; bleibt eine notwendige Antwort aus, sauber ohne Fortschrittsverlust anhalten und erst nach der Antwort weiterarbeiten.
-- Vom Nutzer übergebene Pfade/URLs können durch Markdown verfälscht sein (`\_` statt `_`). Existiert der Literalpfad mit `\_` nicht, die Variante mit `_` prüfen und die korrigierte Interpretation ausdrücklich nennen; nicht ungeprüft korrigieren, wenn beide existieren oder plausibel sind.
-- Ist eine vollständig in Markdown formatierte Antwort verlangt: genau ein äußerer Codeblock ab ` ```markdown ` bis ganz zum Ende, darin keine weiteren dreifachen Backticks (Code mit vier Leerzeichen einrücken).
-- Lange Prozesse: Fortschritt beobachtbar machen (getrennte Logs, Zeitstempel, CPU, Loggröße, Zwischenstände); nicht wegen eines kurzen Shell-Timeouts als hängend behandeln. Prüfe alle ~60 sekunden, ob der Prozess noch läuft, um zu verhindern, dass auf einen hängen gebliebenden Prozess gewartet wird. Dabei jede Meldung mit der vorigen vergleichen: Ändert sich bei einem beteiligten Prozess oder einer Testseite (z. B. Host und Client) über eine Minute lang nichts (gleicher letzter Schritt, keine neue Logzeile), ist das ein Stillstand → sofort die Logs lesen und die Ursache benennen, nicht nur „läuft weiter“ melden. Monitor-Skripte geben dafür eine eigene Stillstandsmeldung je Seite aus.
+Allgemeine Richtlinie: [Kommunikation und Zusammenarbeit](<D:/CDesktopLink/Unterlagen/AI Agent Tools/Richtlinien/allgemeines-arbeiten.md>). Die SHCDE-Ergänzungen dieser Datei bleiben maßgeblich.
+
+Lange Prozesse zusätzlich nach [Fortschritt und Diagnose](<D:/CDesktopLink/Unterlagen/AI Agent Tools/Richtlinien/diagnose-und-messungen.md>) beobachten.
 
 ### Unteragenten und Aufgabenverteilung
 
-- Chats dürfen jederzeit eigenständig und ohne zusätzliche Rückfrage Unteragenten zur Aufgabenverteilung einsetzen, wenn dies die Arbeit voraussichtlich beschleunigt, ohne die Qualität zu mindern. Dies gilt im Rahmen der verfügbaren Werkzeuge und übergeordneten Vorgaben.
-- Geeignete, klar abgegrenzte Teilaufgaben delegieren und unabhängig bearbeitbare Aufgaben parallel ausführen. Umfang und Anzahl der Unteragenten am tatsächlichen Nutzen und Koordinationsaufwand ausrichten.
-- Unteragenten erhalten Ziel, relevanten Kontext, geltende Arbeitsanweisungen, Zuständigkeiten und erwartete Ergebnisse. Gleichzeitige Änderungen so abstimmen, dass keine Arbeit überschrieben wird.
-- Der koordinierende Chat bleibt für Gesamtlösung, Zusammenführung und Qualität verantwortlich. Ergebnisse und Nachweise der Unteragenten prüfen sowie die relevanten Prüfungen des integrierten Stands durchführen; Delegation ersetzt keine vorgeschriebenen Audits oder Qualitätsprüfungen.
+[Gemeinsame Hinweise zur Zusammenarbeit](<D:/CDesktopLink/Unterlagen/AI Agent Tools/Richtlinien/allgemeines-arbeiten.md#zusammenarbeit>) beachten; Ergebnisse und integrierten Stand selbst prüfen.
 
 ## 4. Dateien, Änderungen und Builds
 
@@ -81,11 +73,9 @@ Vor jedem Tool- oder Shellaufruf die einschlägigen Punkte prüfen; bereits doku
 
 - `README.md`-Dateien nur auf ausdrückliche Bitte ändern. Bekommt ein Mod ein neues Feature, fragen, ob es nach Fertigstellung in die README soll.
 - Mod-READMEs richten sich an Spieler. Beschreibe in verständlicher Sprache, welches Problem im Spiel auftritt und was Spieler mit dem Fix oder Feature konkret erleben. Erwähne Einstellungen, Voraussetzungen und Grenzen, wenn sie für Spieler wichtig sind. Technische Details zur Umsetzung gehören in die Entwicklerdokumentation.
-- Bestehende Nutzeränderungen erhalten; keine sachfremden Dateien ändern; Dateien gezielt bearbeiten.
-- **Neue Tests nur bei konkretem Nutzen:** Neue Tests und Prüfscripte nur erstellen, wenn sie eine relevante, bislang nicht ausreichend abgesicherte Fehlerklasse oder einen verbindlichen Vertrag prüfen und ihr Nutzen den zusätzlichen Wartungsaufwand rechtfertigt. Nicht jede Codeänderung benötigt einen neuen Test. Bei einfachen, risikoarmen Aufräumarbeiten wie dem Entfernen erledigter Diagnose genügen in der Regel die vorhandenen relevanten Tests und eine gezielte Kontrolle der Änderung; keine neuen Tests allein zum Nachweis der Entfernung anlegen. Details: [build-release.md](AGENTS/build-release.md#belastbare-tests-und-zustandsnachweise).
-- **Vorhandene Tests aktuell halten:** Bei jeder Codeänderung im selben Arbeitsgang alle Tests suchen, die den geänderten Code prüfen, und soweit betroffen anpassen. Dazu gehören auch Quelltext- und Strukturprüfungen, die Dateien, Member- oder Aufrufnamen per Text suchen (z. B. `File.ReadAllText` in `tests/Program.cs`), sowie Fixtures, `verify.ps1`-Skripte und die Tests im Buildskript. Weiterhin geltende Garantien erhalten; eine Erwartung nie nur ändern, damit sie besteht ([build-release.md](AGENTS/build-release.md#auswahl-der-prüfungen)). Entfällt das geprüfte Verhalten absichtlich, die dadurch überflüssigen Tests und Aufrufe entfernen. Vor dem Abschluss die betroffenen Tests oder den Build des Mods laufen lassen. Ein Test, den die eigene Änderung rot macht, gehört zur eigenen Arbeit, nicht zu „fremden“ Fehlern.
-- Für bereits Git-getrackte Dateien keine zusätzlichen Sicherungskopien anlegen; die versionierte Historie genügt. Noch nicht committete Nutzeränderungen sind dadurch nicht gesichert und müssen weiterhin erhalten bleiben.
-- Dauerhaft benötigte Analysewerkzeuge, einmalige Entwicklungsquellen und relevante nicht erneut erzeugbare Nachweise erhalten. Erneut erzeugbare Buildkopien, Test-Fixtures und große ausgewertete Rohdaten nach Abschluss entfernen; kompakte Ergebnisse und notwendige Fehlerbelege genügen. Die Ablage in `.inspect`, `.tools`, `.native-analysis` oder `.work` ist allein kein dauerhafter Aufbewahrungsgrund.
+- [Zentrale Richtlinie: allgemeines Arbeiten](<D:/CDesktopLink/Unterlagen/AI Agent Tools/Richtlinien/allgemeines-arbeiten.md>).
+- [Zentrale Richtlinie: Reviews und Prüfungen](<D:/CDesktopLink/Unterlagen/AI Agent Tools/Richtlinien/reviews-und-pruefungen.md>).
+- [Zentrale Richtlinie: Dateien und Arbeitsstände](<D:/CDesktopLink/Unterlagen/AI Agent Tools/Richtlinien/dateien-und-arbeitsstaende.md>).
 - Textdateien verwenden CRLF (außer ausdrücklich für Linux); sicheres Konvertierungsverfahren → [build-release.md](AGENTS/build-release.md).
 - Ersetzt neuer Code alten Code oder Dateien, keinen Fallback oder veraltete Version ungefragt parallel behalten; vorher fragen.
 - Empfohlener Buildablauf: relevante Prüfungen gemäß [Prüfauswahl](AGENTS/build-release.md#auswahl-der-prüfungen), danach die passende `build.bat` mit `/nopause` und bei Bedarf erhöhten Rechten. Buildweg, Prüfungsumfang, Quellstand, SDK und Installation richten sich nach dem konkreten Nutzerauftrag; das ist keine allgemeine Einschränkung anderer Buildwege.
@@ -98,8 +88,8 @@ Vor jedem Tool- oder Shellaufruf die einschlägigen Punkte prüfen; bereits doku
 - Ziel: C#-/BepInEx-Mods für **Stronghold Crusader Definitive Edition (SHCDE)** auf Basis des Script Extenders. Neue Mods am Aufbau vorhandener Workspace-Mods orientieren.
 - `info.json` anlegen: echte lokale Client-Mods `NetworkMode=0` (Unterschiede in der Lobby ignorierbar), gameplaybeeinflussende `NetworkMode=1` (muss im MP übereinstimmen); `WorkshopUrl` optional. Plugins ohne `info.json` gelten beim Extender konservativ als gameplaybeeinflussend.
 - Jeder Mod funktioniert allein mit seinen deklarierten harten Abhängigkeiten; andere Workspace-, Diagnose- oder Testmods nie stillschweigend voraussetzen. Die gemeinsame Installation aller Mods bleibt konfliktfrei: optionale Zusammenarbeit per Soft-Dependency mit Standalone-Pfad, nie überlappende native Hooks.
-- Kurze Kommentare für nicht offensichtliche Entscheidungen.
-- Logging immer mit Zeitstempel inkl. Millisekunden.
+- [Zentrale Richtlinie: allgemeines Arbeiten](<D:/CDesktopLink/Unterlagen/AI Agent Tools/Richtlinien/allgemeines-arbeiten.md>).
+- [Zentrale Richtlinie: Diagnose und Messungen](<D:/CDesktopLink/Unterlagen/AI Agent Tools/Richtlinien/diagnose-und-messungen.md>).
 - Neue Features funktionieren standardmäßig auch im Karteneditor, außer der Nutzer schließt ihn aus (Modusregeln → [multiplayer-network.md](AGENTS/multiplayer-network.md)).
 - Modsettings werden nur vor/nach einer Partie geändert, nie während einer laufenden, außer ausdrücklich angefragt.
 - Fachliche Domänenwerte über Extender-Enums/-Konstanten, keine harten Zahlen → [ids-enums.md](AGENTS/ids-enums.md).
@@ -124,13 +114,11 @@ Vor jedem Tool- oder Shellaufruf die einschlägigen Punkte prüfen; bereits doku
 
 ## Verträge, veränderliche Strukturen und Momentaufnahmen
 
-Code, Tests und Dokumentation sollen sich auf ausdrücklich definierte Verträge und überprüfbare Eigenschaften stützen. Veränderliche Implementierungsdetails, Verzeichnisstrukturen, Namen, Versionen und Arbeitszustände dürfen nicht unbegründet als dauerhaft vorausgesetzt werden. Situative Aussagen müssen als Momentaufnahme mit Zeitpunkt, Bezug und Verifikationsweg erkennbar sein; sie dürfen spätere Arbeit nicht durch veraltete Bedingungen blockieren. Exakte Erwartungen sind zulässig, wenn gerade diese Eigenschaft Prüfgegenstand oder Bestandteil eines verbindlichen Vertrags ist. Den Grund dafür ausdrücklich dokumentieren.
-
-Verbindliche Sicherheitsgrenzen, veröffentlichte Identitäten und hashgebundene native Verträge bleiben maßgeblich. Diese Regel erlaubt weder das Abschwächen notwendiger Prüfungen noch das Aktualisieren einer Erwartung allein, damit ein fehlgeschlagener Test besteht. Dauerhafte Arbeitsregeln von datierten Zustandsberichten trennen; historische Nachweise unverändert erhalten.
+Allgemeine Richtlinie: [Versionen, Prüfwerte und veränderliche Zustände](<D:/CDesktopLink/Unterlagen/AI Agent Tools/Richtlinien/dateien-und-arbeitsstaende.md>). Die SHCDE-Ergänzungen dieser Datei bleiben maßgeblich. Für die Native-Baseline gelten weiterhin ihre expliziten Identitäts- und Evidenzverträge.
 
 ## Kurze Pfade und Long-Path-Unterstützung
 
-Pfade möglichst kurz und übersichtlich halten, insbesondere für Build-, Test-, Analyse- und temporäre Arbeitsverzeichnisse. Unnötige Verschachtelung sowie lange Hashes oder GUIDs in Verzeichnisnamen vermeiden; vollständige Identitäten bei Bedarf in Metadaten speichern. Eigener Code und eigene Werkzeuge sollen lange Pfade unterstützen, soweit die verwendete Plattform dies ermöglicht. Kurze Pfade und Long-Path-Unterstützung ergänzen einander. Bei Pfadänderungen alle aktiven Referenzen, Prüfungen und Konfigurationen gemeinsam aktualisieren; historische Nachweise unverändert erhalten.
+Allgemeine Richtlinie: [Pfade und Textdateien](<D:/CDesktopLink/Unterlagen/AI Agent Tools/Richtlinien/dateien-und-arbeitsstaende.md>). Die SHCDE-Ergänzungen dieser Datei bleiben maßgeblich. Die konkrete `.work`-Struktur dieses Workspaces folgt unten.
 
 ### Orientierung in `.work` für neue Chats
 

@@ -60,7 +60,7 @@
 
     {"id":"g16-own-tower","do":"PathfindingTestMap.SiegeTower","args":["wall=380,398","spawn=376,398","crew=375,395|376,395|375,401|376,401"],"timeoutMs":120000,"stopOnFail":true},
     {"id":"g16-moat-tower-single","do":"PathfindingGroupRules.Move","args":["moat","tower-crest","1xMACEMAN"],"timeoutMs":240000},
-    {"id":"g16-moat-tower-group","do":"PathfindingGroupRules.Move","args":["moat","tower-crest","6xMACEMAN|1xKNIGHT"],"timeoutMs":240000},
+    {"id":"g16-moat-tower-group","do":"PathfindingGroupRules.Move","args":["moat","tower-crest","6xMACEMAN|1xKNIGHT","tower-slots"],"timeoutMs":240000},
     {"id":"g16-moat-ladder-with-tower","do":"PathfindingGroupRules.Move","args":["moat","testmap-crest","4xMACEMAN|1xKNIGHT","require-ladder"],"timeoutMs":240000},
     {"id":"g16-moat-inside-with-tower","do":"PathfindingGroupRules.Move","args":["moat","testmap-inside","4xMACEMAN|1xKNIGHT","require-ladder"],"timeoutMs":240000},
     {"id":"g16-unit-attack-with-tower","do":"PathfindingGroupRules.AttackUnit","args":["moat","3xMACEMAN|1xKNIGHT"],"timeoutMs":240000},

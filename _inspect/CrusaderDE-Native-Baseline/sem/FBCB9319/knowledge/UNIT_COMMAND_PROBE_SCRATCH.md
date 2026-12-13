@@ -81,6 +81,14 @@ Dry mixed-group command recovery uses a separate macro-query write closure, not
 a reduced 18E1E0 snapshot. See [MANUAL_GROUP_REGION_RECOVERY.md](MANUAL_GROUP_REGION_RECOVERY.md)
 for the full E2610 machine audit, three-int restoration and command Post ordering.
 
+## 2026-12-13: ordinary probe reuse in manual move admission [mod integration]
+
+A manual move probe sets the native Current coordinates and tile ID to the unit's `196280` start. The region proof uses that start, which can be Next2. The completed-moat bypass at that tile and the Assassin branch still require their own probe. The cursor helpers that prove ground reachability from Current are separate.
+
+For an ordinary probe, Pathfinding can reuse an observed effective zero from the mandatory `E2610` call for the same player, component pair and signed movement mode. The full probe must first return failure and restore scratch. The proof is local to one hover or one simultaneous pre-dispatch member evaluation and is discarded when the placement, diplomacy or tick changes. Slotless ladder capacity and moat routes are still evaluated independently for each member.
+
+In the 750-Maceman ladder case, the two full ladders left the cursor without a usable witness. Runs 045 and 046 used the same map and input. Native segment entry calls in the click window fell from 37,064 to 986. Total time in the cursor's `ProbeMoveMemberNative` calls fell from 4,278.6 ms to 131.0 ms. Both runs admitted 100 climbers with 50 observed peak participants per ladder. Run 046 exercised reuse in the cursor only. Run 047 also reused the proof in pre-dispatch admission. In the same ladder case, native segment entry calls fell to 238, time in `EvaluateMoveMembersByRule` fell from 113.4 ms to 13.1 ms, and click-to-Post fell from 130.3 ms to 31.5 ms. The two ladders still admitted 100 members. Evidence is under `.work/a/grp-accept-run/045`, `046` and `047`.
+
 ## Manual movement through an installed ladder
 
 Vanilla audit for installed hash `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`, 2026-12-07.

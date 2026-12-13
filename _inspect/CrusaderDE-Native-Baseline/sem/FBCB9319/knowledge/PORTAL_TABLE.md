@@ -499,3 +499,5 @@ offline read of a user map (no game start).
 Pathfinding (`SlotlessLadderConversion.cs`, `NativeLadderConversionPlan.cs`) converts every installed, unregistered
 native ladder in the native world restore of a map, editor map or save into a slotless ladder: record zeroed like
 `0xDE090`, ladderman `+0x28E` cleared like `0x195110`, foot marker and state 3 kept. Runtime acceptance pending.
+
+Later on 2026-12-13, the editor restore was changed to preserve existing native portals. UiAcceptance run 045 saved and reopened the map with all five native ladder-only routes reachable while Pathfinding was disabled, then converted the same five endpoint pairs when starting a match on the original map. The editor copy was removed after use. Its absence was verified after the run. Evidence: `.work/a/grp-accept-run/045`.

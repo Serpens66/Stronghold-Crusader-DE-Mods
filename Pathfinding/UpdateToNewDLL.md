@@ -1861,6 +1861,8 @@ The machine contract, offline checks and in-game evidence are in [Testmods/Slotl
 
 #### Native ladder conversion at load (2026-12-13, `SlotlessLadderConversion.cs`)
 
+Conversion runs when starting a match or restoring a save. Editor map restore preserves existing native portals and still restores any existing slotless-ladder save data.
+
 No code RVA. Data contract, hash-bound with the slotless ladder hooks (no session exists without them): portal records through `GamePathingManagerAPI.GetPathConnectionRecords` (0x204 bytes each, zeroed like `0xDE090`) and the ladderman's own record id at typed `GameUnit +0x28E` (raw `+0x8EA`: written by `0xD8510`, cleared by `0x195110`, read by `0x18E760`). Update check: the three functions still use raw `+0x8EA` (stride 0x490), `0xDE090` still zeroes 0x204 bytes, and `0xF4540` still skips state 0. No pattern fallback: the field offset has no independent second anchor in a validated span. Evidence: `_inspect/.../PORTAL_TABLE.md` (2026-12-13).
 
 ### Mounted stockpile movement: probe endpoint exception (TRP-02, 2026-12-12, `src/TroopMovement/MountedStockpileMovementPatch.cs`)

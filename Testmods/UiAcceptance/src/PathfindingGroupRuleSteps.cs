@@ -35,7 +35,7 @@ namespace UiAcceptance
             internal eChimps Type;
             internal bool Capable;
             internal (int X, int Y) Start, Rally, RallyLast;
-            internal int Accepted, OnMoat, Climbed, OnTarget;
+            internal int Accepted, OnMoat, Climbed, OnTarget, OnTowerDeck;
             internal (int X, int Y) AcceptedTile, Marker;
             // Ladderman global IDs of the slotless ladders this member climbed.
             internal readonly HashSet<uint> Ladders = new HashSet<uint>();
@@ -287,7 +287,7 @@ namespace UiAcceptance
         // Runs on the simulation tick. Records moat contact, the bound and climbed slotless ladder identities and
         // target-surface contact. A slotless climber is in the native climb state with portal id 0 and carries the
         // ladder's private serial; the ladder owns no native portal record.
-        private static unsafe void ObserveGroupActors(List<GroupActor> actors, GroupTarget target)
+        private static unsafe void ObserveGroupActors(List<GroupActor> actors, GroupTarget target, int tower = 0)
         {
             try
             {
@@ -297,9 +297,12 @@ namespace UiAcceptance
                     if (!UnitAccess.TryGetById(actor.Id, out GameUnit* unit, out _) || !UnitAccess.IsReallyAlive(unit) ||
                         unit->r_GlobalId != actor.Global) continue;
                     int x = unit->r_CurrentTilePositionX, y = unit->r_CurrentTilePositionY;
-                    if ((tiles.GetTilePropertyFlag(tiles.GetTileId(x, y)) & TilePropertyFlag.IsMoat) != 0)
+                    int tile = tiles.GetTileId(x, y);
+                    if ((tiles.GetTilePropertyFlag(tile) & TilePropertyFlag.IsMoat) != 0)
                         Interlocked.Exchange(ref actor.OnMoat, 1);
                     if (target != null && target.Surface(x, y)) Interlocked.Exchange(ref actor.OnTarget, 1);
+                    if (tower != 0 && unit->N0000006A > 0 && tiles.GetTileBuildingId(tile) == tower)
+                        Interlocked.Exchange(ref actor.OnTowerDeck, 1);
                     // Allocation-free readers: this runs every tick for every member (see SlotlessLadderState).
                     if (actor.BoundLadder == 0 && SlotlessLadderState.TryGetApproachGlobal(actor.Id, actor.Global, out uint bound))
                         actor.BoundLadder = bound;
@@ -309,6 +312,33 @@ namespace UiAcceptance
                 }
             }
             catch (Exception error) { AcceptLog.Warn("PATHFINDING_GROUP_OBSERVE_ERROR " + error.Message); }
+        }
+
+        private static bool IsGroupTowerSlot(GroupTarget target, int tower, int region, int x, int y)
+        {
+            var tiles = GameTileManagerAPI.Instance;
+            if (!tiles.IsTileInsideMapBounds(x, y) || RegressionRegion((x, y)) != region) return false;
+            int tile = tiles.GetTileId(x, y);
+            int building = tiles.GetTileBuildingId(tile);
+            const TilePropertyFlag structures = TilePropertyFlag.IsBuilding | TilePropertyFlag.IsWall |
+                TilePropertyFlag.IsElevated | TilePropertyFlag.GoodsyardRelated;
+            // After arrival, a legal ground slot is occupied by its assigned member.
+            return target.Surface(x, y) || building == tower ||
+                (building == 0 && (tiles.GetTilePropertyFlag(tile) & structures) == 0 && !IsGroupMoatTile(x, y));
+        }
+
+        private static unsafe bool ArrivedAtGroupTowerSlot(GroupActor actor, GroupTarget target, int tower)
+        {
+            lock (HuntSteps.Engine())
+            {
+                if (!UnitAccess.TryGetById(actor.Id, out GameUnit* unit, out _) || !UnitAccess.IsReallyAlive(unit) ||
+                    unit->r_GlobalId != actor.Global || (unit->r_CurrentTilePositionX, unit->r_CurrentTilePositionY) != actor.Marker ||
+                    (unit->r_TargetTilePositionX2, unit->r_TargetTilePositionY2) != actor.Marker ||
+                    unit->r_CurrentPathPlanIndex < unit->r_PathPlanLength) return false;
+                var tiles = GameTileManagerAPI.Instance;
+                return target.Surface(actor.Marker.X, actor.Marker.Y) ||
+                    tiles.GetTileBuildingId(tiles.GetTileId(actor.Marker.X, actor.Marker.Y)) != tower || unit->N0000006A > 0;
+            }
         }
 
         // G15 in the route graph model (Pathfinding WEG-05, ClassifyMemberRoute -> SlotlessLadderRuntime.TrySelectLadder):
@@ -360,7 +390,8 @@ namespace UiAcceptance
             string ladders;
             lock (actor.Ladders) ladders = string.Join("/", actor.Ladders);
             return $"{actor.Id}/{actor.Global} {actor.Type} capable={actor.Capable} start={actor.Start} accepted={actor.Accepted}@{actor.AcceptedTile} " +
-                $"marker={actor.Marker} moat={actor.OnMoat} climbed={actor.Climbed} bound={actor.BoundLadder} ladders=[{ladders}] onTarget={actor.OnTarget} " +
+                $"marker={actor.Marker} moat={actor.OnMoat} climbed={actor.Climbed} bound={actor.BoundLadder} ladders=[{ladders}] " +
+                $"onTarget={actor.OnTarget} onTowerDeck={actor.OnTowerDeck} " +
                 $"now={DescribeRegressionActor(actor.Id)}";
         }));
 
@@ -402,7 +433,7 @@ namespace UiAcceptance
         }
 
         // args: <start moat|dry|keep|roof> <target crest|inside|tower-crest|keep|roof> <composition> [options]
-        // options: formation, queue, excluded-first, require-ladder, record-ladder-spread, match-ladder-spread, deadline=<ticks>
+        // options: formation, queue, excluded-first, require-ladder, record-ladder-spread, match-ladder-spread, tower-slots, deadline=<ticks>
         private static IEnumerable<Wait> GroupMove(Step step)
         {
             string startKind = step.Arg(0), targetKind = step.Arg(1);
@@ -415,10 +446,19 @@ namespace UiAcceptance
             string label = $"{step.Id}:{startKind}->{targetKind}";
             Runner.Require(!(formation && queue), "formation and queue cases are separate");
             GroupTarget target;
+            int tower = 0, targetRegion = 0;
             List<(int X, int Y)> pool;
             lock (HuntSteps.Engine())
             {
                 target = ResolveGroupTarget(targetKind);
+                if (options.Contains("tower-slots"))
+                {
+                    Runner.Require(targetKind == "tower-crest" && IsTestMapBuildingLive(groupTowerBuilding, groupTowerGlobal),
+                        "tower slot validation needs the deployed siege tower fixture");
+                    tower = groupTowerBuilding;
+                    targetRegion = RegressionRegion(target.Tile);
+                    Runner.Require(targetRegion > 0, "the tower crest must have a walkable component");
+                }
                 if (startKind == "roof")
                 {
                     Runner.Require(groupRoofBuilding != 0 && composition.All(member => member.Capable),
@@ -429,6 +469,8 @@ namespace UiAcceptance
                 if (startKind != "keep" && targetKind != "keep" && targetKind != "roof" && startKind != "roof")
                     VerifyGroupLadders();
             }
+            Func<int, int, bool> legalDestination = target.Surface;
+            if (tower != 0) legalDestination = (x, y) => IsGroupTowerSlot(target, tower, targetRegion, x, y);
             var actors = SpawnGroupActors(composition, pool, options.Contains("excluded-first"), startKind == "roof" ? groupRoofBuilding : 0);
             var capable = actors.Where(actor => actor.Capable).ToList();
             var excluded = actors.Where(actor => !actor.Capable).ToList();
@@ -436,7 +478,7 @@ namespace UiAcceptance
             var problems = new List<string>();
             int attackOrders = 0, lastPosts = 0, lastBeforeClick = 0, clicked = 0, spread = 0;
             bool finished = false;
-            Action<int> observe = _ => ObserveGroupActors(actors, target);
+            Action<int> observe = _ => ObserveGroupActors(actors, target, tower);
             var time = GameTimeManagerAPI.Instance;
             try
             {
@@ -517,10 +559,10 @@ namespace UiAcceptance
                     foreach (var actor in actors)
                     {
                         actor.Marker = ReadGroupMarker(actor.Id, actor.Global);
-                        // A member whose native destination moved onto the target surface without an observed
+                        // A member whose native destination moved to a legal slot without an observed
                         // UnitMoveHere Post still received the order; Accepted=2 keeps that visible in the log.
                         lock (actors)
-                            if (actor.Accepted == 0 && actor.Marker != preMarkers[actor.Id] && target.Surface(actor.Marker.X, actor.Marker.Y))
+                            if (actor.Accepted == 0 && actor.Marker != preMarkers[actor.Id] && legalDestination(actor.Marker.X, actor.Marker.Y))
                                 actor.Accepted = 2;
                     }
                     var movers = actors.Where(actor => actor.Accepted != 0).ToList();
@@ -537,8 +579,9 @@ namespace UiAcceptance
                     Func<GroupActor, bool> arrived = startKind == "roof"
                         ? actor => target.Arrived(actor.Id) && PathfindingShiftOrders.Tile(actor.Id) == actor.Marker
                         : (Func<GroupActor, bool>)(actor => target.Arrived(actor.Id));
+                    if (tower != 0) arrived = actor => ArrivedAtGroupTowerSlot(actor, target, tower);
                     int lastLog = clickTick;
-                    yield return new Until("all ordered members physically reached the target surface", () =>
+                    yield return new Until("all ordered members physically reached their destinations", () =>
                     {
                         int now = Volatile.Read(ref UiAcceptancePlugin.Ticks);
                         if (now - lastLog >= 500)
@@ -556,16 +599,25 @@ namespace UiAcceptance
                     var unexpected = excluded.Where(actor => actor.Accepted != 0 || actor.OnTarget != 0).Select(actor => actor.Id).ToList();
                     if (unexpected.Count > 0) problems.Add($"excluded members moved to the target surface: [{string.Join(",", unexpected)}]");
                     if (Volatile.Read(ref attackOrders) != 0) problems.Add($"the Move issued {attackOrders} targeted tribe orders");
-                    // G18: one marker per moving member, all distinct and on the clicked surface class.
+                    // G18 requires one distinct legal marker per moving member.
                     int distinct = movers.Select(actor => actor.Marker).Distinct().Count();
                     if (distinct != movers.Count) problems.Add($"G18 markers: {distinct} distinct for {movers.Count} moving members");
-                    var offSurface = movers.Where(actor => !target.Surface(actor.Marker.X, actor.Marker.Y)).Select(actor => $"{actor.Id}@{actor.Marker}").ToList();
-                    if (offSurface.Count > 0) problems.Add($"G18 markers off the target surface: [{string.Join(",", offSurface)}]");
+                    var invalidSlots = movers.Where(actor => !legalDestination(actor.Marker.X, actor.Marker.Y)).Select(actor => $"{actor.Id}@{actor.Marker}").ToList();
+                    if (invalidSlots.Count > 0) problems.Add($"G18 markers outside the legal destinations: [{string.Join(",", invalidSlots)}]");
                     var late = movers.Where(actor => !arrived(actor)).Select(actor => actor.Id).ToList();
-                    var markerOnly = excluded.Where(actor => actor.Marker != preMarkers[actor.Id] && target.Surface(actor.Marker.X, actor.Marker.Y))
+                    var markerOnly = excluded.Where(actor => actor.Marker != preMarkers[actor.Id] && legalDestination(actor.Marker.X, actor.Marker.Y))
                         .Select(actor => $"{actor.Id}@{actor.Marker}").ToList();
                     if (markerOnly.Count > 0) problems.Add($"excluded members got a destination on the target surface: [{string.Join(",", markerOnly)}]");
                     if (late.Count > 0) problems.Add($"members without physical arrival after {deadline} ticks: [{string.Join(",", late)}]");
+                    if (tower != 0)
+                    {
+                        var crest = movers.Where(actor => target.Surface(actor.Marker.X, actor.Marker.Y)).ToList();
+                        if (crest.Count == 0 || crest.Count == movers.Count)
+                            problems.Add($"expected both crest and spill slots, got {crest.Count}/{movers.Count} markers on the crest");
+                        var bypassedTower = crest.Where(actor => actor.OnTowerDeck == 0).Select(actor => actor.Id).ToList();
+                        if (bypassedTower.Count > 0)
+                            problems.Add($"crest-bound members without observed elevated tower passage: [{string.Join(",", bypassedTower)}]");
+                    }
                     if (startKind == "moat")
                     {
                         var dry = movers.Where(actor => actor.OnMoat == 0).Select(actor => actor.Id).ToList();

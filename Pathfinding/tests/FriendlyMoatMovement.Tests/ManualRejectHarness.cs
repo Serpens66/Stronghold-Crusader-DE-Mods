@@ -257,6 +257,28 @@ namespace CommandFixture
                         Check(calls==6&&scope.Value.Rejections.Count==128,"full proof buffer never grows or fabricates rejection");
                     }finally{EndNativeProbeBatch();}
                 }
+                fixtureTick++; calls=queries=0;
+                pathRegionGrid[8011]=1; pathRegionGrid[8012]=1;
+                units[1].r_NextTilePositionX2=11; units[2].r_NextTilePositionX2=12;
+                using(var scope=BeginCursorRejectBatch(true))
+                {
+                    BeginNativeProbeBatch();
+                    try
+                    {
+                        Check(!ProbeCursorWithRegionReject(1,units+1,20,20,fixtureTick,8011,out _) &&
+                            !ProbeCursorWithRegionReject(2,units+2,20,20,fixtureTick,8012,out _) && calls==1,
+                            "moving members with different Next2 tiles in the same rejected component share one exact probe");
+                        Check(ProbeCursorWithRegionReject(3,units+3,20,20,fixtureTick,8021,out _) && calls==2,
+                            "the Next2 component, rather than the live Current component, partitions proofs");
+                        completedMoatTiles.Add(8012);
+                        Check(ProbeCursorWithRegionReject(2,units+2,20,20,fixtureTick,8012,out _) && calls==3,
+                            "a completed moat at Next2 can bypass the mandatory region lookup");
+                        completedMoatTiles.Remove(8012);
+                    }
+                    finally { EndNativeProbeBatch(); }
+                }
+                units[1].r_NextTilePositionX2=units[2].r_NextTilePositionX2=21;
+                Restored();
                 var nestedScopes=new CursorRejectScope[9];for(int i=0;i<nestedScopes.Length;i++)nestedScopes[i]=BeginCursorRejectBatch(true);
                 Check(nestedScopes[7].Value!=null&&nestedScopes[8].Value==null,"eight eager contexts; exhaustion leaves acceleration unavailable");
                 for(int i=nestedScopes.Length-1;i>=0;i--)nestedScopes[i].Dispose();

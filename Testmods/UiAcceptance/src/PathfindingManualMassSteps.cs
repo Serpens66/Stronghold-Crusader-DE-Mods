@@ -22,10 +22,9 @@ namespace UiAcceptance
     //  - the cost of the click (Pathfinding admission and slot methods, native Pre->Post, tick and frame gaps) and of
     //    a short post window (landing replans, route fields), then tick/frame gaps only.
     // The same steps run with Pathfinding EnableMod=false as the Vanilla control (mode=vanilla).
-    // Measurement only: a step fails when the world cannot be built or the order cannot be issued, never because of
-    // the observed distribution or cost. Observation stays allocation-poor (memory note uiacceptance-gc-freeze): the
-    // tick hook only stamps the tick window, members are sampled every `sample` ticks, and the method wrappers are
-    // removed after the post window.
+    // The mod cases and pure Maceman controls assert destination distribution and actual ladder arrivals. The mixed
+    // Vanilla cases and the timings are comparative. The tick hook only stamps the tick window, members are sampled
+    // every `sample` ticks, and the method wrappers are removed after the post window.
     internal static partial class PathfindingHoverSteps
     {
         private static List<(int X, int Y)> massTiles = new List<(int X, int Y)>();
@@ -249,6 +248,7 @@ namespace UiAcceptance
         }
 
         // Surface classes of a tile: 0 crest (wall), 1 stairs, 2 siege tower deck, 3 other building, 4 ground.
+        // TilePropertyFlag.Stairs includes IsWall, so classify stairs first.
         private static readonly string[] MassSurfaceNames = { "wall", "stairs", "tower", "building", "ground" };
 
         private static unsafe int MassSurface(int x, int y)
@@ -257,8 +257,8 @@ namespace UiAcceptance
             if (!tiles.IsTileInsideMapBounds(x, y)) return 4;
             int tile = tiles.GetTileId(x, y);
             TilePropertyFlag flags = tiles.GetTilePropertyFlag(tile);
-            if ((flags & TilePropertyFlag.IsWall) != 0) return 0;
             if ((flags & TilePropertyFlag.IsStairs) != 0) return 1;
+            if ((flags & TilePropertyFlag.IsWall) != 0) return 0;
             int building = tiles.GetTileBuildingId(tile);
             if (building > 0)
                 return BuildingAccess.TryGetById(building, out GameBuilding* entry, out _) && entry != null &&
@@ -266,14 +266,14 @@ namespace UiAcceptance
             return 4;
         }
 
-        // args: target=x,y|tower kind=stairs|tower|ladder [count=750 hover=60 click=120 post=600 observe=3000 sample=500]
+        // args: target=x,y|auto-stairs|tower kind=stairs|tower|ladder [count=750 hover=60 click=120 post=600 observe=3000 sample=500]
         private static IEnumerable<Wait> MassMove(Step step)
         {
             var args = PerfArgs(step);
             args.TryGetValue("target", out string targetText);
             args.TryGetValue("kind", out string kind);
             Runner.Require(targetText != null && (kind == "stairs" || kind == "tower" || kind == "ladder"),
-                "PathfindingManualMass.Move needs target=x,y|tower and kind=stairs|tower|ladder");
+                "PathfindingManualMass.Move needs target=x,y|auto-stairs|tower and kind=stairs|tower|ladder");
             // knights=<n>: riders that cannot stand on a wall crest, so the member rule excludes them (mixed group,
             // as a player selecting more than the Macemen). With exclusions Pathfinding dispatches every member
             // itself (PrepareDefaultGroupDestinations); without them Vanilla 11B520 assigns the slots.
@@ -304,11 +304,15 @@ namespace UiAcceptance
                     if (!used.Contains((x, y)) && IsFreeGround(x, y) && RegressionRegion((x, y)) == massRegion) riderTiles.Add((x, y));
                 Runner.Require(riderTiles.Count == knights, $"only {riderTiles.Count} of {knights} rider tiles near the Maceman group");
             }
-            Runner.Require(tiles.Count >= Math.Min(count, massTiles.Count) * 9 / 10, $"only {tiles.Count} of the captured Maceman tiles are free");
+            Runner.Require(tiles.Count == count, $"only {tiles.Count} of the requested {count} Maceman tiles are free");
             var actors = PerfSpawn(tiles, eChimps.CHIMP_TYPE_MACEMAN);
             actors.AddRange(PerfSpawn(riderTiles, eChimps.CHIMP_TYPE_KNIGHT));
             tiles.AddRange(riderTiles);
             var members = new MassMember[actors.Count];
+            int macemen = actors.Count - knights;
+            int[] ladderPeak = kind == "ladder" ? new int[massLadders.Count] : Array.Empty<int>();
+            (int Ordered, int Routed, int RoutedInRegion, int Distinct, int RiderOrders, int[] RoutedSurfaces) orders = default;
+            (int InRegion, int Dead, int[] Surfaces) final = default;
             var click = new PerfClick();
             var time = GameTimeManagerAPI.Instance;
             Action<int> onTick = _ => perfWindow?.Tick();
@@ -327,7 +331,11 @@ namespace UiAcceptance
                 foreach (Wait wait in PerfHoverAndClick(label, target, () => CursorMatchesTile(target), tribe, hoverFrames, clickTicks, click)) yield return wait;
                 LogMassCost(label, click);
                 int clickTick = click.ClickTick;
-                lock (HuntSteps.Engine()) LogMassOrders(label, members, target, targetRegion);
+                lock (HuntSteps.Engine())
+                {
+                    orders = LogMassOrders(label, members, macemen, target, targetRegion);
+                    SampleMassLadderLoad(ladderPeak);
+                }
                 int nextSample = clickTick + sampleTicks;
                 bool postClosed = false;
                 yield return new Until("the observation window elapsed", () =>
@@ -343,13 +351,21 @@ namespace UiAcceptance
                     if (now >= nextSample)
                     {
                         nextSample += sampleTicks;
-                        lock (HuntSteps.Engine()) LogMassSample(label, "sample", now - clickTick, members, targetRegion);
+                        lock (HuntSteps.Engine())
+                        {
+                            LogMassSample(label, "sample", now - clickTick, members, targetRegion);
+                            SampleMassLadderLoad(ladderPeak);
+                        }
                     }
                     return now >= clickTick + observeTicks;
                 });
                 if (!postClosed) { LogGroupPerfWindow(label, "post"); LogGroupPerfMethods(label, "post"); }
                 else LogGroupPerfWindow(label, "settle");
-                lock (HuntSteps.Engine()) LogMassSample(label, "final", Volatile.Read(ref UiAcceptancePlugin.Ticks) - clickTick, members, targetRegion);
+                lock (HuntSteps.Engine())
+                {
+                    final = LogMassSample(label, "final", Volatile.Read(ref UiAcceptancePlugin.Ticks) - clickTick, members, targetRegion);
+                    SampleMassLadderLoad(ladderPeak);
+                }
                 finished = true;
             }
             finally
@@ -360,7 +376,43 @@ namespace UiAcceptance
                 foreach (var actor in actors) RemoveRegressionActor(actor.Id, actor.Global);
             }
             foreach (Wait wait in PerfRemove(actors)) yield return wait;
-            Runner.Require(click.Delivered || massMode == "vanilla", $"{label}: the group Move was not delivered (result={click.Result})");
+            if (ladderPeak.Length != 0)
+                AcceptLog.Info($"PATHFINDING_MANUAL_MASS_LADDER_LOAD case={label} sampledPeak=[{string.Join(",", ladderPeak)}]");
+            // Vanilla lets the mixed selection's leader determine admission and can redirect the whole group.
+            if (massMode == "vanilla" && knights != 0) yield break;
+
+            Runner.Require(click.Delivered, $"{label}: the group Move was not delivered (result={click.Result})");
+            Runner.Require(final.Dead == 0, $"{label}: {final.Dead} members died or disappeared in the movement fixture");
+            if (kind == "ladder")
+            {
+                int expected = Math.Min(macemen, ladderPeak.Length * SlotlessLadderState.ParticipantLimit);
+                Runner.Require(ladderPeak.Length != 0 && ladderPeak.All(load => load <= SlotlessLadderState.ParticipantLimit) &&
+                    final.InRegion == expected && final.Surfaces[0] > 0,
+                    $"{label}: expected {expected} arrivals via the installed ladders, got {final.InRegion} " +
+                    $"with {final.Surfaces[0]} on the crest and sampled loads [{string.Join(",", ladderPeak)}]");
+                yield break;
+            }
+
+            int transition = kind == "stairs" ? 1 : 2;
+            Runner.Require(orders.RiderOrders == 0 && orders.Ordered == macemen && orders.Routed == macemen &&
+                orders.RoutedInRegion == macemen && orders.Distinct == macemen,
+                $"{label}: expected one distinct reachable slot per Maceman ({macemen}), got ordered={orders.Ordered} " +
+                $"routed={orders.Routed} inComponent={orders.RoutedInRegion} distinct={orders.Distinct} riderOrders={orders.RiderOrders}");
+            Runner.Require(orders.RoutedSurfaces[0] > 0 && orders.RoutedSurfaces[transition] > 0 && orders.RoutedSurfaces[4] > 0 &&
+                final.Surfaces[0] > 0 && final.Surfaces[4] > knights,
+                $"{label}: expected routes spread over crest, {MassSurfaceNames[transition]} and ground, " +
+                $"got routed=[{MassJoin(orders.RoutedSurfaces)}] final=[{MassJoin(final.Surfaces)}]");
+        }
+
+        private static void SampleMassLadderLoad(int[] peak)
+        {
+            for (int i = 0; i < peak.Length; i++)
+            {
+                var identity = massLadders[i];
+                Runner.Require(SlotlessLadderState.TryGet(identity.Id, identity.Global, out var ladder) && ladder.Installed,
+                    $"mass-test ladder {identity.Id}/{identity.Global} disappeared during the observation");
+                peak[i] = Math.Max(peak[i], ladder.Participants);
+            }
         }
 
         private static unsafe MassMember ReadMassMember(int id, uint global, (int X, int Y) spawn)
@@ -376,33 +428,45 @@ namespace UiAcceptance
 
         // Orders right after the click window: requested target (+0xE8, written by 196280 even when routing fails),
         // destination marker, route present, and the surface and component of each requested target.
-        private static unsafe void LogMassOrders(string label, MassMember[] members, (int X, int Y) target, int targetRegion)
+        private static unsafe (int Ordered, int Routed, int RoutedInRegion, int Distinct, int RiderOrders, int[] RoutedSurfaces)
+            LogMassOrders(string label, MassMember[] members, int macemen, (int X, int Y) target, int targetRegion)
         {
-            int ordered = 0, routed = 0, atClicked = 0, inTargetRegion = 0, dead = 0;
+            int ordered = 0, routed = 0, atClicked = 0, inTargetRegion = 0, routedInRegion = 0, riderOrders = 0, dead = 0;
             var surfaces = new int[MassSurfaceNames.Length];
             var routedSurfaces = new int[MassSurfaceNames.Length];
             var distinct = new HashSet<(int X, int Y)>();
-            foreach (MassMember member in members)
+            for (int i = 0; i < members.Length; i++)
             {
+                MassMember member = members[i];
                 if (!UnitAccess.TryGetById(member.Id, out GameUnit* unit, out _) || unit == null || !UnitAccess.IsReallyAlive(unit) ||
                     unit->r_GlobalId != member.Global) { dead++; continue; }
                 var requested = ((int)unit->r_TargetTilePositionX2, (int)unit->r_TargetTilePositionY2);
                 var marker = ((int)unit->r_AttackMoveToTargetTileX, (int)unit->r_AttackMoveToTargetTileY);
                 if (requested == member.Requested && marker == member.Marker) continue;
                 ordered++;
+                if (i >= macemen) riderOrders++;
                 distinct.Add(requested);
                 if (requested == target) atClicked++;
-                if (RegressionRegion(requested) == targetRegion) inTargetRegion++;
+                bool inRegion = RegressionRegion(requested) == targetRegion;
+                if (inRegion) inTargetRegion++;
                 int surface = MassSurface(requested.Item1, requested.Item2);
                 surfaces[surface]++;
-                if (unit->r_PathPlanLength > 0) { routed++; routedSurfaces[surface]++; }
+                if (unit->r_PathPlanLength > 0)
+                {
+                    routed++;
+                    routedSurfaces[surface]++;
+                    if (inRegion) routedInRegion++;
+                }
             }
             AcceptLog.Info($"PATHFINDING_MANUAL_MASS_ORDERS case={label} mode={massMode} members={members.Length} ordered={ordered} routed={routed} " +
                 $"unchanged={members.Length - ordered - dead} dead={dead} distinctTargets={distinct.Count} atClicked={atClicked} inTargetRegion={inTargetRegion} " +
+                $"routedInTargetRegion={routedInRegion} riderOrders={riderOrders} " +
                 $"requested=[{MassJoin(surfaces)}] routedRequested=[{MassJoin(routedSurfaces)}]");
+            return (ordered, routed, routedInRegion, distinct.Count, riderOrders, routedSurfaces);
         }
 
-        private static unsafe void LogMassSample(string label, string phase, int tick, MassMember[] members, int targetRegion)
+        private static unsafe (int InRegion, int Dead, int[] Surfaces) LogMassSample(
+            string label, string phase, int tick, MassMember[] members, int targetRegion)
         {
             int moved = 0, routed = 0, inTargetRegion = 0, dead = 0;
             var surfaces = new int[MassSurfaceNames.Length];
@@ -418,6 +482,7 @@ namespace UiAcceptance
             }
             AcceptLog.Info($"PATHFINDING_MANUAL_MASS_{phase.ToUpperInvariant()} case={label} mode={massMode} tick={tick} moved={moved} walking={routed} " +
                 $"inTargetRegion={inTargetRegion} dead={dead} position=[{MassJoin(surfaces)}]");
+            return (inTargetRegion, dead, surfaces);
         }
 
         private static string MassJoin(int[] counts) =>
@@ -482,31 +547,68 @@ namespace UiAcceptance
                 }
         }
 
-        // Run 043: the enclosure crest (384,400) is not in the Maceman component without the tower. The stairs case
-        // therefore takes the hostile crest tile next to stairs in the Maceman component that lies nearest to the
-        // Maceman group (Chebyshev distance to the group's bbox centre, then y, x): deterministic for the map.
+        private static readonly (int X, int Y, PackedPathDirection Outbound, PackedPathDirection Inbound)[] MassStairEdges =
+        {
+            (0, -1, PackedPathDirection.North, PackedPathDirection.South),
+            (1, -1, PackedPathDirection.NorthEast, PackedPathDirection.SouthWest),
+            (1, 0, PackedPathDirection.East, PackedPathDirection.West),
+            (1, 1, PackedPathDirection.SouthEast, PackedPathDirection.NorthWest),
+            (0, 1, PackedPathDirection.South, PackedPathDirection.North),
+            (-1, 1, PackedPathDirection.SouthWest, PackedPathDirection.NorthEast),
+            (-1, 0, PackedPathDirection.West, PackedPathDirection.East),
+            (-1, -1, PackedPathDirection.NorthWest, PackedPathDirection.SouthEast)
+        };
+
+        // The enclosure crest from run 043 was disconnected after tower removal. Take the nearest crest in the
+        // fixture scan that has native walk edges through stairs to free ground and back (ties by y, then x).
         private static (int X, int Y) FindMassStairsCrest()
         {
             var tiles = GameTileManagerAPI.Instance;
             int cx = (massTiles.Min(p => p.X) + massTiles.Max(p => p.X)) / 2, cy = (massTiles.Min(p => p.Y) + massTiles.Max(p => p.Y)) / 2;
-            (int X, int Y) best = default;
+            (int X, int Y) best = default, foot = default;
             int bestDistance = int.MaxValue;
-            for (int y = 0; y < 800; y++)
-            for (int x = 0; x < 800; x++)
+            for (int y = testMapScanBox.Y0; y <= testMapScanBox.Y1; y++)
+            for (int x = testMapScanBox.X0; x <= testMapScanBox.X1; x++)
             {
-                if (!tiles.IsTileInsideMapBounds(x, y) || !IsStressWall(tiles, x, y) || RegressionRegion((x, y)) != massRegion) continue;
-                bool stairs = false;
-                for (int dy = -1; dy <= 1 && !stairs; dy++)
-                for (int dx = -1; dx <= 1 && !stairs; dx++)
-                    stairs = tiles.IsTileInsideMapBounds(x + dx, y + dy) &&
-                        (tiles.GetTilePropertyFlag(tiles.GetTileId(x + dx, y + dy)) & TilePropertyFlag.IsStairs) != 0 &&
-                        RegressionRegion((x + dx, y + dy)) == massRegion;
                 int distance = Math.Max(Math.Abs(x - cx), Math.Abs(y - cy));
-                if (stairs && distance < bestDistance) { best = (x, y); bestDistance = distance; }
+                if (distance >= bestDistance || !IsStressWall(tiles, x, y) || RegressionRegion((x, y)) != massRegion ||
+                    !TryFindMassStairFoot(tiles, (x, y), out var candidateFoot)) continue;
+                best = (x, y);
+                foot = candidateFoot;
+                bestDistance = distance;
             }
-            Runner.Require(bestDistance != int.MaxValue, $"no hostile wall crest next to stairs lies in the Maceman component {massRegion}");
-            AcceptLog.Info($"PATHFINDING_MANUAL_MASS_STAIRS crest={best} distance={bestDistance} groupCentre=({cx},{cy}) component={massRegion}");
+            Runner.Require(bestDistance != int.MaxValue, $"no hostile wall crest has a usable stair transition in the Maceman component {massRegion}");
+            AcceptLog.Info($"PATHFINDING_MANUAL_MASS_STAIRS crest={best} foot={foot} distance={bestDistance} groupCentre=({cx},{cy}) component={massRegion}");
             return best;
+        }
+
+        private static bool TryFindMassStairFoot(GameTileManagerAPI tiles, (int X, int Y) crest, out (int X, int Y) foot)
+        {
+            var pathing = GamePathingManagerAPI.Instance;
+            var stairs = new Queue<(int X, int Y)>();
+            var seen = new HashSet<(int X, int Y)> { crest };
+            stairs.Enqueue(crest);
+            while (stairs.Count != 0)
+            {
+                var from = stairs.Dequeue();
+                foreach (var edge in MassStairEdges)
+                {
+                    var to = (X: from.X + edge.X, Y: from.Y + edge.Y);
+                    if (!pathing.HasPathEdge(from.X, from.Y, edge.Outbound) || !tiles.IsTileInsideMapBounds(to.X, to.Y) ||
+                        !pathing.HasPathEdge(to.X, to.Y, edge.Inbound) || RegressionRegion(to) != massRegion) continue;
+                    if ((tiles.GetTilePropertyFlag(tiles.GetTileId(to.X, to.Y)) & TilePropertyFlag.IsStairs) != 0)
+                    {
+                        if (seen.Add(to)) stairs.Enqueue(to);
+                    }
+                    else if (from != crest && IsFreeGround(to.X, to.Y))
+                    {
+                        foot = to;
+                        return true;
+                    }
+                }
+            }
+            foot = default;
+            return false;
         }
 
         private static (int X, int Y) MassTile(string text)

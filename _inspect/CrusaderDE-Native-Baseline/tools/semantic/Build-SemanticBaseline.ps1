@@ -55,8 +55,8 @@ $databaseManifestTool = Join-Path $toolDirectory 'database_manifest.py'
 $extractorProject = Join-Path $toolDirectory 'SemanticExtract\SemanticExtract.csproj'
 $extractor = Join-Path $toolDirectory 'SemanticExtract\bin\Release\net10.0\SemanticExtract.exe'
 $assetStudio = Join-Path 'D:\CDesktopLink\Unterlagen\AI Agent Tools\Programme' 'AssetStudio-2.4.1-net10\AssetStudio.CLI.exe'
-$ghidra = Join-Path 'D:\CDesktopLink\Unterlagen\AI Agent Tools\Programme' 'ghidra-12.1.3\ghidra_12.1.3_PUBLIC\support\analyzeHeadless.bat'
-$jdk = Join-Path 'D:\CDesktopLink\Unterlagen\AI Agent Tools\Programme' 'temurin-jdk-21.0.12.1+1\jdk-21.0.12.1+1'
+$ghidra = Join-Path 'D:\CDesktopLink\Unterlagen\AI Agent Tools\Programme' 'ghidra-current\support\analyzeHeadless.bat'
+$jdk = Join-Path 'D:\CDesktopLink\Unterlagen\AI Agent Tools\Programme' 'java-current'
 
 function Assert-LastExitCode([string]$Operation) {
     if ($LASTEXITCODE -ne 0) { throw "$Operation failed with exit code $LASTEXITCODE." }
