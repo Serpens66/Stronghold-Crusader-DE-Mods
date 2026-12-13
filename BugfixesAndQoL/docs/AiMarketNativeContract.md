@@ -104,11 +104,20 @@ worlds stay inactive. Save schema1 uses the existing stable owner/record IDs;
 restore validates rows against the native world before its first fold and binds
 them to the new session. Capture omits invalid rows without mutating live state.
 
-Common resync Start and Complete callbacks clear this consumer's private ledger
-on both peers. They never change native pending cells or import old client
-credits. Repair suspends source/receipt gates; successful completion rearms
-only admitted, ready gameplay. Missing provenance after reset waits for a new
-native source. No Data-provider transfer for this ledger is introduced.
+The common resync Start callback suspends source and receipt gates and retains the
+private ledger. At the late snapshot boundary the host captures rows that still
+match its native cells, policy and origin. Each peer validates those rows against
+its repaired world and prepares a full replacement. The shared completion gate
+publishes that replacement without changing native pending cells. The Complete
+callback then rearms admitted gameplay. An active but empty ledger retires old
+provenance on all peers. Stock changes while the gates are suspended establish a
+new baseline for still-owned demand and do not credit unobserved deliveries.
+A Gift already selected when Chore54 executes can still arrive with the receipt
+gate suspended. The current stock observer does not distinguish that legal tail
+from a native repair stock change, so the owner retains earlier confirmed credit
+and cannot credit that particular receipt during repair.
+An ended ammunition origin can retain its open cell so the next observed purchase
+decision cancels the obsolete request.
 
 ## Maintained checks and historical evidence
 
@@ -134,12 +143,10 @@ gates. Disabled, unavailable or editor worlds do not collect provenance or alter
 native requests. They save an empty ledger and ignore saved ledger contents.
 
 APIShared provides market decision/recruitment/trade events, mission initialization,
-versioned save records, early native restore, resync boundaries, native-site
-ownership and optional multiplayer capability agreement. No feature-specific API
-or transport is added to APIShared. If one peer cannot run the feature, agreement
-leaves it inactive on all peers. An active runtime fault remains fail-closed.
-The accepted repair boundary still drops private credit on both peers without
-writing native pending cells; no speculative post-repair cap is introduced.
+versioned save records, early native restore, host data transfer at native
+resync, native-site ownership and optional multiplayer capability agreement.
+If one peer cannot run the feature, agreement leaves it inactive on all peers.
+An active runtime fault remains fail-closed.
 
 Old standalone-testmod archives are not migrated. Without a current owner record,
 only newly observed genuine native producers establish correction authority.

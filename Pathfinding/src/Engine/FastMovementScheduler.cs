@@ -21,7 +21,7 @@ namespace Pathfinding.Engine
         private FastPlayerMoveDelegate originalFastPlayerMove;
         private FastChoreDelegate originalFastTargetChore;
         private FastAppendDelegate originalFastAppend;
-        private readonly FastCommandQueue fastCommands = new FastCommandQueue();
+        private FastCommandQueue fastCommands = new FastCommandQueue();
         private readonly List<Delegate> fastCommandDelegates = new List<Delegate>();
         private HookTransaction fastCommandHooks;
         private IDisposable fastLoadSubscription, anchorMoveSubscription, anchorUnitMoveSubscription;
@@ -424,7 +424,7 @@ namespace Pathfinding.Engine
 
         private void ProcessFastCommands(int tick)
         {
-            if (!fastSchedulerInitialized || fastDispatching || fastSaveLoading || tick == fastLastTick) return;
+            if (!fastSchedulerInitialized || fastDispatching || fastSaveLoading || movementRepairing || tick == fastLastTick) return;
             if (!TribeCommandDispatchBoundary.IsAvailable)
             {
                 // A later IL rebuild lost the acceptance boundary. Stop automatic
@@ -854,6 +854,7 @@ namespace Pathfinding.Engine
 
         private void ResetFastCommandMap()
         {
+            movementRepairing = false;
             fastCommands.Clear(); fastLastTick = null; fastRoundRobin = 0;
             fireRules?.Reset(); plagueRules?.Reset();
             ruleProbe?.ClearAll(); ruleProbeElapsed = 0; moatCostProbeElapsed = 0; moatCostProbeActive = false;

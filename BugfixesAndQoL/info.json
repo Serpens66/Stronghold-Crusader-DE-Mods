@@ -19,6 +19,7 @@
     {
       "Version": "1.0.260",
       "Changes": [
+        "During a multiplayer resync, restore the host's AI market order history and keep credit for goods already delivered. Preserve the game's repaired pending purchase amounts.",
         "Let multiplayer matches start when another player does not support map pings. Requires APIShared 0.87.6."
       ]
     },

@@ -784,6 +784,59 @@ namespace EngineHarness
                     Until = due + 400, NextProbe = due, Policy = fireAbortPolicy, Tribe = 3, Order = order };
                 replanSettled[9] = new ReplanSettled { Global = 9009, TargetX = 141, TargetY = 10 };
                 int sequence = tribeOrderSequence;
+                // Exercise the runtime decoder with a queued waypoint and two open
+                // cases. Differing clients must remain untouched until Commit.
+                var members = new[] { new FastUnitIdentity(9, 9009) };
+                fastCommands.Enqueue(1, 3, 3003, 159, 10, 0, 1, now, members);
+                fastRoundRobin = 2;
+                fastLastTick = now;
+                var foreignPolicy = new APIShared.Pathfinding.RouteReplanPolicy(4, 123, 17, 720);
+                replanWaits[9].Policy = foreignPolicy;
+                movementRepairRegistered = true;
+                BeginMovementRepair();
+                // Vanilla can execute an already selected command after Chore54.
+                // Its newer order supersedes the older queued move before late capture.
+                fastCommands.Enqueue(1, 3, 3003, 160, 10, 0, 1, now, members);
+                fastCommands.AppendWaypoint(1, 3, 3003, 162, 10, 0, 0, now, members);
+                byte[] repair = CaptureMovementRepair();
+                fastCommands.Clear();
+                ResetReplanWatch();
+                int beforeMoves = tribes.Moves.Count, beforeDeletes = tribes.Deleted.Count;
+                MovementRepairState replacement = PrepareMovementRepair(repair);
+                Check(fastCommands.Commands.Count == 0 && replanSolos.Count == 0 && replanWaits.Count == 0 &&
+                    tribes.Moves.Count == beforeMoves && tribes.Deleted.Count == beforeDeletes && walker->r_TribeId == soloTribe.Own,
+                    "movement Prepare published cases or changed native groups");
+                second->r_GlobalId++;
+                bool refused = false;
+                try { PrepareMovementRepair(repair); }
+                catch (System.IO.InvalidDataException) { refused = true; }
+                second->r_GlobalId--;
+                Check(refused && fastCommands.Commands.Count == 0, "a reused unit slot was accepted or partially published");
+                table[3].r_GlobalId++;
+                refused = false;
+                try { PrepareMovementRepair(repair); }
+                catch (System.IO.InvalidDataException) { refused = true; }
+                table[3].r_GlobalId--;
+                Check(refused && replanWaits.Count == 0, "a reused native tribe was accepted or partially published");
+                CommitMovementRepair(replacement);
+                Check(fastCommands.Commands.Count == 2 && fastCommands.Commands[0].X == 160 &&
+                    fastCommands.HasPredecessor(members, fastCommands.Commands[1].Sequence) &&
+                    fastRoundRobin == 2 && fastLastTick == now && replanSolos[7].Tribe.Own == soloTribe.Own &&
+                    !ReferenceEquals(replanWaits[9].Policy, fireAbortPolicy) &&
+                    replanWaits[9].Policy.MaximumDetourPercent == foreignPolicy.MaximumDetourPercent &&
+                    replanWaits[9].NextProbe == due && tribeOrderSequence == sequence &&
+                    tribes.Moves.Count == beforeMoves && tribes.Deleted.Count == beforeDeletes && walker->r_TribeId == soloTribe.Own,
+                    "movement Commit lost the command dependency, wait policy, clock or solo tribe");
+                CompleteMovementRepair();
+                BeginMovementRepair();
+                Check(((ReadOnlySpan<byte>)CaptureMovementRepair()).SequenceEqual(repair),
+                    "a second repair captured different movement state without an intervening tick");
+                CompleteMovementRepair();
+                movementRepairRegistered = false;
+                fastCommands.Clear();
+                fastLastTick = null;
+                fastRoundRobin = 0;
+                replanWaits[9].Policy = fireAbortPolicy;
                 record = Save();
                 ObserveGroupOrder();
                 Load(record);
@@ -1883,6 +1936,9 @@ namespace EngineHarness
                 Check(preRepairTask != 0 && anchorLiveTasks.Contains(preRepairTask), "repair fixture has no pre-repair task");
                 var queued = fastCommands.Enqueue(1, 3, 300, 150, 10, 0, 1, ticks,
                     new[] { new FastUnitIdentity(7, 9007) });
+                var preRepairField = GetFastRouting(false).Pool.Acquire(new FastFieldKey(1, start, true));
+                Check(preRepairField != null, "repair fixture has no pinned Fast field");
+                queued.SearchState = new FastPendingSearch { Ground = preRepairField };
                 nativeMovementMasks[blocked] = 0;
                 try
                 {
@@ -1892,6 +1948,8 @@ namespace EngineHarness
                         "repair kept a cached route or search task from the old map");
                     Check(fastCommands.Commands.Count == 1 && ReferenceEquals(fastCommands.Commands[0], queued),
                         "repair invalidation dropped an outstanding Fast command");
+                    Check(queued.SearchState == null && preRepairField.Entry == null,
+                        "repair kept a pending Fast command's lease on the old pool");
                     RequestAnchorMask(1);
                     anchorBuildAll = true;
                     AnchorTick(++ticks);
@@ -1901,6 +1959,7 @@ namespace EngineHarness
                 finally
                 {
                     nativeMovementMasks[blocked] = 0x44;
+                    ReleaseFastPendingSearch(queued);
                     fastCommands.Clear();
                 }
             }

@@ -89,3 +89,45 @@ that loop is absent from the completion closure above. APIShared's
 `SimulationTickRegistry` also suppresses duplicate or older native map ticks in
 the same session. These consumer wiring facts are separate from the Vanilla
 queue evidence and do not establish multiplayer acceptance of a particular mod.
+
+## Candidate hold boundaries for mod-only repair, 2026-12-13 [Vanilla facts]
+
+Static inspection on the same native SHA-256. In `DLL_RunTick` (`0x86680`),
+the branch evaluates the network barrier `0x1BCF0` before using
+`mpFrameSkip` to skip `0x24E80` and the due command list `0x1F7E0`.
+The function still calls `0xCDE60` with that flag and pumps the incoming
+queue through `0x23620`. Its `0x23F10` receive path can execute a command
+with zero scheduled time immediately. The normal barrier has a forced-run
+timeout. A flag that skips the due list alone therefore provides no
+guarantee that all gameplay mutations and barrier state are frozen.
+
+`DLL_RunTick` also calls the outgoing heartbeat producer `0x1CD20`. In the
+managed export with hash prefix `BC8B6A39`, `Platform_Multiplayer` updates
+`lastTimePacketRecieved` on native opcode 0 and checks it against its
+connection timeout outside the native resync/save interval. Holding the
+whole engine run prevents map-tick execution through that entry and also
+prevents it from producing these native heartbeat records. A separate
+managed message exchange does not satisfy that heartbeat condition.
+
+The separate `paused` argument bypasses the `0x1BCF0`, `0x24E80`,
+`0x1F7E0`, `0xCDE60` and `0x23620` calls in the guarded RunTick block,
+while execution still reaches `0x1CD20`. `DLL_ReceiveChore` (`0x86480`)
+normally appends the incoming record via `0x23E70` without executing it.
+That FIFO has an overflow branch. The RunTick input and autosave checks
+(`0x8C5F0` and `0x1F6E0`) precede the pause test. The autosave check can
+queue Chore 39 from elapsed wall time. `Director.SetPausedState(true)`
+also declines the ordinary multiplayer request in managed Vanilla.
+These observations make `paused` different from `mpFrameSkip`; they do
+not establish a safe autonomous common hold or a bound on delayed input.
+
+## Native price and AutoTrade coverage, 2026-12-13 [Vanilla facts]
+
+The checksum vector builder `0x22020` hashes 18 blocks of `0x73B7` bytes
+starting at RVA `0x37ED314`. Selector 0 includes the full native market
+table at RVA `0x37ED9C8`, offset `0x6B4`. Selector `0x14` hashes `0x465`
+bytes at RVA `0x3899BC5`, covering the per-good AutoTrade arrays. The
+comparator at `0x251F0` can queue Chore 61 for a mismatching selector and
+the Chore handler at `0x15C60` transfers the corresponding range. The
+adjacent per-player AutoTrade pause bytes are outside that range and are
+zeroed by the native repair lifecycle. The global setup permission at
+RVA `0x87ECAC0` is separate from those arrays and price cells.

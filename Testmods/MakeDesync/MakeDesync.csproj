@@ -13,6 +13,7 @@
     <OutputPath>BepInEx/plugins/MakeDesync_Serp/</OutputPath>
     <GameDir Condition="'$(GameDir)' == ''">E:/ProgrammeE/Steam/steamapps/common/Stronghold Crusader Definitive Edition</GameDir>
     <ExtenderDir Condition="'$(ExtenderDir)' == ''">$(GameDir)/BepInEx/plugins/000shcdese</ExtenderDir>
+    <ApiSharedDir Condition="'$(ApiSharedDir)' == ''">$(GameDir)/BepInEx/plugins/APIShared_Serp</ApiSharedDir>
   </PropertyGroup>
   <ItemGroup>
     <Reference Include="System;System.Core" />
@@ -20,7 +21,8 @@
     <Reference Include="Assembly-CSharp;UnityEngine;UnityEngine.CoreModule;UnityEngine.InputLegacyModule">
       <HintPath>$(GameDir)/Stronghold Crusader Definitive Edition_Data/Managed/%(Identity).dll</HintPath><Private>false</Private>
     </Reference>
-    <Reference Include="APIShared;SHCDESE;System.Memory;R3">
+    <Reference Include="APIShared"><HintPath>$(ApiSharedDir)/APIShared.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="SHCDESE;System.Memory;R3">
       <HintPath>$(ExtenderDir)/%(Identity).dll</HintPath><Private>false</Private>
     </Reference>
     <Compile Include="src/*.cs" />

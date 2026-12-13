@@ -22,6 +22,7 @@
     {
       "Version": "0.1.21",
       "Changes": [
+        "During a multiplayer resync, restore the host's pending movement orders and open escape, return and hazard waits. Restart interrupted route searches on the repaired map.",
         "A new attack on a building now clears earlier Shift orders for melee troops that take the attack, even with improved manual commands off."
       ]
     },

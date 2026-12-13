@@ -18,6 +18,24 @@ namespace BugfixesAndQoL.AI.Market
     {
         internal const int MaximumRows = 184, MaximumBytes = 32768;
         private const int Magic = 0x31444D41, RowBytes = 92;
+        internal const int MaximumEncodedBytes = 8 + MaximumRows * RowBytes;
+        internal delegate bool TryRebindRow<T>(MarketDemandSaveRow row, out T request);
+
+        // Rows already passed the codec's identity, order and uniqueness checks. Rebind
+        // every row before returning a candidate which the owner can publish as one unit.
+        internal static bool TryPrepare<T>(MarketDemandSaveRow[] rows, int goods, int capacity,
+            TryRebindRow<T> rebind, out T[] replacement)
+        {
+            var candidate = new T[capacity];
+            foreach (var row in rows)
+                if (!rebind(row, out candidate[row.Player * goods + row.Good]))
+                {
+                    replacement = null;
+                    return false;
+                }
+            replacement = candidate;
+            return true;
+        }
         internal static byte[] Encode(MarketDemandSaveRow[] rows)
         {
             Validate(rows);

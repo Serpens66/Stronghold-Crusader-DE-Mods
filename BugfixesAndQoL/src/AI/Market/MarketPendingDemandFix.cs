@@ -19,7 +19,7 @@ namespace BugfixesAndQoL.AI.Market
         private const int Players = GamePlayerManagerAPI.MAX_PLAYERS, Goods = (int)eGoods.Count;
         private const int PlayerStride = 0x583C, PendingRootRva = 0x379D840, TotalGoodsRootRva = 0x379B2A0, AicRootRva = 0x404C950;
         private static readonly object gate = new object();
-        private static readonly Request[] requests = new Request[(Players + 1) * Goods];
+        private static Request[] requests = new Request[(Players + 1) * Goods];
         private static readonly int[] decisionDepth = new int[Players + 1];
         private static MarketDemandWriterHooks.WriterHook[] hooks;
         private static MarketDemandWriterHooks.Observer observerRoot;

@@ -1,9 +1,8 @@
 # Gemeinsame Resync-Abnahme auf zwei Rechnern
 
-Stand: 23.11.2026. Dies ist ein auszuführender Abnahmeablauf, kein bestandener
-Multiplayertest. Der dokumentierte Client-Logpfad war auch außerhalb der Sandbox
-nicht erreichbar. Ein vorhandener Hostprozess, ein lokaler Komponentenlauf oder
-zwei simulierte Peers ersetzen die folgenden Versuche nicht.
+Stand: 12.12.2026. Dies ist ein auszuführender Abnahmeablauf. Ein vorhandener
+Hostprozess, ein lokaler Komponentenlauf oder zwei simulierte Peers ersetzen die
+folgenden Versuche nicht.
 
 ## Vorbereitung
 
@@ -51,26 +50,28 @@ Kachel-/Gebäude-/Spielerreparatur.
 
 ## Markt- und Abschlussgrenzen
 
-Die bestehende MakeDesync-Ausgabe prüft Lord und einen Vorkommenseintrag. Für die
-folgenden Aussagen ist vor der Zwei-Rechner-Abnahme eine **externe** Testbeobachtung
-zu ergänzen, beispielsweise im vorhandenen AIMarketAcceptance-Testmod. Keine
-zusätzlichen Testszenarien in APIShared oder dem Handelsfix einbauen.
+Die externe MakeDesync-Sonde kopiert die nativen Kaufzellen und privaten
+Gutschriften unmittelbar vor und nach den Markt-Callbacks bei `Started` und
+`Completed`. Die Beobachter laufen beiderseits der Marktregistrierung mit
+Ordnung −100 unter dem Engine-Monitor und führen keine Käufe oder Schreibzugriffe aus.
 
-- Vor und nach dem Markt-Reset bei `Started` sowie vor und nach dem Markt-Reset bei
-  `Completed` die nativen Kaufzellen und privaten Zuordnungen unter dem Engine-Monitor
-  kopieren. Beobachter vor/nach der Marktregistrierung mit Ordnung−100 registrieren;
-  zur zusätzlichen Deposit-Prüfung muss der späte Beobachter auch deren Ordnung0
-  überschreiten. Die Testbeobachter selbst schreiben weder Kaufzellen noch Ledger.
-- Innerhalb **jeder einzelnen Callbackgrenze** müssen die nativen Kaufzellen
-  unverändert bleiben. Nicht den Clientbestand vor der gesamten Reparatur mit dem
-  danach vergleichen: Vanilla darf während der Reparatur Host-Spielerrecords übernehmen.
-- Nach beiden Markt-Resets müssen alle privaten Auftragszuordnungen leer sein. Während
-  der Reparatur bleiben die Marktwriter gesperrt; erst nach erfolgreichem Abschluss
-  sind die technisch verfügbaren, gemeinsam zugelassenen Gates wieder aktiv.
-  Ein Rest4 darf durch den Reset selbst weder auf5 steigen noch auf0 fallen.
-- Nach `Completed` ist die frühere Liefergutschrift absichtlich verworfen. Neue
-  bestätigte native Quellen dürfen anschließend eine neue Zuordnung öffnen. Diesen
-  akzeptierten Neustart nicht als Erhalt der alten Gutschrift bewerten.
+- Je Callbackgrenze müssen beide Logs `pendingUnchanged=True` und
+  `creditsUnchanged=True` ausweisen. Vanilla darf zwischen den beiden Grenzen
+  Spielerrecords vom Host übernehmen. Erst danach wird der vorbereitete Hostbestand
+  vor dem frühen `Completed`-Beobachter veröffentlicht.
+- Bei `Started` sind die Writer anschließend gesperrt. Bei `Completed` werden die
+  zugelassenen Writer wieder aktiv. Rest 4 darf durch die Callbacks weder auf 5
+  steigen noch auf 0 fallen.
+- In der vorbereiteten Partie muss `stage=start` auf beiden Peers mindestens eine
+  passende Teilgutschrift zeigen. Für denselben Reparaturversuch muss `stage=complete`
+  auf beiden Peers `pass=True`, positive `partialBefore`, `partialAfter` und
+  `retainedFromStart` liefern. Die erwarteten `partialSlots` müssen denselben
+  Spieler und dieselbe Ware bezeichnen, berechnet als `Spieler * Goods + Ware`.
+  Der Probe-Eintrag setzt das ursprüngliche Paket 5, nativen Rest 4,
+  Liefergutschrift 1 und Bestand 0 voraus.
+- Nach Freigabe den tatsächlichen Kauf der verbleibenden vier Waren getrennt
+  beobachten. Ein später neu eröffneter Auftrag zählt nicht als Nachweis des
+  fortgesetzten Fünferauftrags.
 - Am frühen Abschlussbeobachter muss die Deposit-Historie bereits übernommen und
   gegen die reparierte Karte gefiltert sein. Der späte Beobachter bestätigt die
   wieder aktivierten Deposit-Writer. Host und Client protokollieren SHA-256 ihrer

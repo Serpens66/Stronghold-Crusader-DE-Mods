@@ -120,7 +120,8 @@ namespace Pathfinding.Engine
         {
             if (!tribe.Split) return;
             var tribes = GameTribeManagerAPI.Instance;
-            if (TryGetSoldier(id, global, out GameUnit* unit) && unit->r_TribeId == tribe.Own)
+            if (TryGetSoldier(id, global, out GameUnit* unit) && unit->r_TribeId == tribe.Own &&
+                TryGetLiveTribe(tribe.Own, tribe.OwnGlobal, unit->r_ControllableForPlayerId, out _))
             {
                 int player = unit->r_ControllableForPlayerId;
                 if (tribe.Original > 0 && TryGetLiveTribe(tribe.Original, tribe.OriginalGlobal, player, out _))

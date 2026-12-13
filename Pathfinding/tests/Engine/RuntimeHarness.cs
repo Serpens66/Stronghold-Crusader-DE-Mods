@@ -110,6 +110,7 @@ namespace EngineHarness
     }
     internal unsafe class GamePlayerManagerAPI
     {
+        public const int MAX_PLAYERS = 8;
         public static GamePlayerManagerAPI Instance = new GamePlayerManagerAPI();
         public GameCursorManager* Cursor;
         public CursorPointer GetCursorManager() => new CursorPointer { Pointer=Cursor };
@@ -286,7 +287,11 @@ namespace EngineHarness
         private int nativeGroundEpoch, nativeGroundTick, nativeGroundPlayer;
         private bool nativeGroundProbeBusy;
         private long nativeGroundQueries, nativeGroundCacheHits;
-        private readonly FastCommandQueue fastCommands = new FastCommandQueue();
+        private FastCommandQueue fastCommands = new FastCommandQueue();
+        private int fastRoundRobin;
+        private int? fastLastTick;
+        private bool fastLoadReady;
+        private byte[] fastLoadedCommands;
         private long fastQueuedCommands, fastExecutedCommands, fastCommandRetries;
         private bool deferredFastMoveAuthorized;
         private int cachedReachabilityExpandedNodes, cachedTraversedRegionCount, cachedReachabilityMapHits;

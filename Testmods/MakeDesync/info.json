@@ -12,5 +12,13 @@
   ],
   "Manifest": 1,
   "NetworkMode": 1,
-  "SupportedGameVersions": ["2.8.0.2"]
+  "SupportedGameVersions": ["2.8.0.2"],
+  "SerpChangelog": [
+    {
+      "Version": "0.2.2",
+      "Changes": [
+        "Log the origin and delivery credit of partly fulfilled AI market orders before and after multiplayer repair."
+      ]
+    }
+  ]
 }

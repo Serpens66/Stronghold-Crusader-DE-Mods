@@ -103,7 +103,7 @@ string[] runtimeSourceNames =
     "AssassinSelectionAdapters.cs", "FortificationMovePriority.cs", "WallMovePriority.cs", "HudBuildingAttackCursor.cs", "ManualBuildingAttackDispatch.cs", "ManualBuildingAttackApproach.cs",
     "ManualUnitAttackDispatch.cs", "ManualUnitAttackApproach.cs", "ManualWallAttackDispatch.cs", "ManualWallAttackApproach.cs", "UnitCommandPathRuntime.AttackMemberRule.cs", "SlotlessLadderBuildingAttack.cs", "NativeGroundAttackAdmission.cs", "ManualCommandOwner.cs",
     "CursorConnectivity.cs", "CursorRegionGraph.cs", "DirectMoatCommandScopes.cs", "ForbiddenMoveTargets.cs",
-    "AnchorRouting.cs", "MovementSurfaces.cs", "RouteReplanWatch.cs", "FireEscape.cs", "SoldierTribeMoves.cs", "MovementCaseSave.cs", "AnchorEdgeMemo.cs", "PlagueDamageModel.cs", "GroundFailureProofs.cs", "MoatFailureProofs.cs", "FastIntegration.cs", "DigWorkFallback.cs", "IFastRouteField.cs", "FastRouteField.cs", "FastPortalEdges.cs", "BuildingCursorSearch.cs", "FastCommandQueue.cs", "FastRoutePool.cs", "FastTraversalCache.cs",
+    "AnchorRouting.cs", "MovementSurfaces.cs", "RouteReplanWatch.cs", "FireEscape.cs", "SoldierTribeMoves.cs", "MovementCaseSave.cs", "MovementCaseResync.cs", "AnchorEdgeMemo.cs", "PlagueDamageModel.cs", "GroundFailureProofs.cs", "MoatFailureProofs.cs", "FastIntegration.cs", "DigWorkFallback.cs", "IFastRouteField.cs", "FastRouteField.cs", "FastPortalEdges.cs", "BuildingCursorSearch.cs", "FastCommandQueue.cs", "FastRoutePool.cs", "FastTraversalCache.cs",
     "FastMoatRouting.cs", "FastMovementScheduler.cs", "FastGroupDistribution.cs", "FillWeightedRoutes.cs",
     "FriendlyMoatMovementRuntime.cs",
     "MoatPlacement.cs", "MoatPlacementSearch.cs",
@@ -137,7 +137,7 @@ var methods = new HashSet<string>(new[] {
     "EmitLeaveCommandChoiceFrame", "EmitManualBuildingAttackChoice", "EmitManualBuildingAttackMode", "EmitManualBuildingAttackNextMember",
     "EmitAttackDeferredMoveSave", "EmitAttackDeferredMoveRestore",
     "EmitHudBuildingAttackCursor", "ClassifyHudBuildingAttackMember", "IsHudRangedFortification",
-    "LogDetailedInfo",
+    "LogDetailedInfo", "ReleaseFastPendingSearch",
     "FindRouteStagePlan", "GetLadderPortalExclusions", "SlotlessLadderEdgeCost", "IsCurrentSlotlessBuildingAttack",
     "EnsureMoveCommandGroupSummary", "TryGetLivingControlledCursorUnit",
     
@@ -168,7 +168,7 @@ var types = new HashSet<string>(new[] {
     "BuildingApproachCandidate", "BuildingConsumerFallbackResult", "BuildingConsumerPerformanceScope", "AttackApproachState",
     "AttackApproachKind", "LadderAttackProbeScope", "LadderRegionTransition", "LadderBuildingCandidateRestoreResult",
     "QualifiedMovementRoute", "RouteDecisionKey", "RequiredRouteMetrics", "RequiredRouteCache",
-    "PendingDigMoatTarget", "ManualUnitAttackRoute",
+    "PendingDigMoatTarget", "ManualUnitAttackRoute", "FastPendingSearch",
     "DirectCursorMoveScope", "BuildingCursorTarget", "BuildingHoverTileSource", "AttackCursorPairScope", "CursorPairFallbackKind", "CursorGroupRouteSummary", "SelectedCursorUnitSnapshot", "UnitMoveFrame", "PlanScope", "RouteProbeSummary", "TargetedRouteDecision", "MoatWorkSelectionScope", "MoatWorkApproach", "PendingFillMoatApproach"
 });
 var properties = new HashSet<string>(new[] { "CurrentOptions", "ExtensionsEnabled", "RequiredOnlyMode" });
@@ -326,6 +326,7 @@ var compilation = CSharpCompilation.Create("Assembly-CSharp", new[] {
     CSharpSyntaxTree.ParseText(RuntimeSource("FireEscape.cs")),
     CSharpSyntaxTree.ParseText(RuntimeSource("SoldierTribeMoves.cs")),
     CSharpSyntaxTree.ParseText(RuntimeSource("MovementCaseSave.cs")),
+    CSharpSyntaxTree.ParseText(RuntimeSource("MovementCaseResync.cs")),
     CSharpSyntaxTree.ParseText(RuntimeSource("AnchorEdgeMemo.cs")),
     CSharpSyntaxTree.ParseText(RuntimeSource("MovementSurfaces.cs")),
     CSharpSyntaxTree.ParseText(RuntimeSource("PlagueDamageModel.cs")),

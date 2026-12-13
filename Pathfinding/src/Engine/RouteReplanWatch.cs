@@ -54,13 +54,13 @@ namespace Pathfinding.Engine
             internal uint Global; internal int Sequence, X, Y; internal short Patrol; internal bool NewOrder, Move, Plain, Queued;
             internal TribeMoveType MoveType;
         }
-        private readonly Dictionary<int, TribeOrder> tribeOrders = new Dictionary<int, TribeOrder>();
+        private Dictionary<int, TribeOrder> tribeOrders = new Dictionary<int, TribeOrder>();
         private int tribeOrderSequence;
         // Tribe of the ordinary (or queued) player move (196100) in progress, 0 outside of it.
         private int playerMoveTribe, playerQueuedTribe;
         // Members resumed alone to their slot in a tribe of their own; they rejoin their group on arrival.
         private sealed class ReplanSolo { internal uint Global; internal int MoveX, MoveY; internal SoldierTribe Tribe; }
-        private readonly SortedDictionary<int, ReplanSolo> replanSolos = new SortedDictionary<int, ReplanSolo>();
+        private SortedDictionary<int, ReplanSolo> replanSolos = new SortedDictionary<int, ReplanSolo>();
         private readonly List<int> replanSoloDone = new List<int>();
         // Why a resume was held: newer order, group gone or member left, not the two-point order any
         // more, Vanilla refused (command or split), member not walking, queued order.
@@ -68,10 +68,10 @@ namespace Pathfinding.Engine
         private readonly long[] replanHeldReasons = new long[6];
         private long replanSoloResumed, replanSoloRejoined, replanMoveResumed;
         // Ordered by unit id: waits resume in the same order on every peer.
-        private readonly SortedDictionary<int, ReplanWait> replanWaits = new SortedDictionary<int, ReplanWait>();
+        private SortedDictionary<int, ReplanWait> replanWaits = new SortedDictionary<int, ReplanWait>();
         // Units left alone until their move target changes (route kept, wait resumed or ended).
         private struct ReplanSettled { internal uint Global; internal int TargetX, TargetY; }
-        private readonly Dictionary<int, ReplanSettled> replanSettled = new Dictionary<int, ReplanSettled>();
+        private Dictionary<int, ReplanSettled> replanSettled = new Dictionary<int, ReplanSettled>();
         // One group command (ReplanGroupKey) shares a wait decision of the same rule version.
         private struct ReplanGroupWait { internal long Version, SurfaceRevision; internal int Tick; }
         private readonly Dictionary<long, ReplanGroupWait> replanGroupWaits = new Dictionary<long, ReplanGroupWait>();
