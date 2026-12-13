@@ -108,7 +108,16 @@ noch keine Rekrutierung beobachtet. `0x40597` war direkt vor dem Kauf im
 zugehörigen privaten Tracker gespeichert. Der Lauf endete vor dem Resync.
 Die Testwelt hält das rekrutierungsfähige Budget bis zum Reparaturabschluss
 jetzt auf beiden Peers begrenzt und berücksichtigt dabei auch vorgemerktes
-Gold. Die Testbegrenzung endet vor dem beobachteten tatsächlichen Vierer-Kauf.
+Gold. Die Testbegrenzung endet mit der Freigabe des Vierer-Kaufs.
+
+In Lauf 226 wurde der geschenkte Speer verbraucht. Auf beiden PCs protokollierte
+die Sonde auf Tick 6616 am Anfang und am Ende derselben echten Reparatur
+denselben Auftragsdatensatz `94:40597:40D62:33:5:4:1:0`. Der Client hatte seinen
+Teilnachweis nach 63 Sekunden erreicht und löste die Einheitenreparatur aus.
+Der Host-Schritt war nach 60 Sekunden abgelaufen. Dadurch fehlte die Freigabe
+für den tatsächlichen Kauf der vier offenen Speere. Der Paarlauf verlangt
+nun den Teilnachweis des Hosts und des Clients vor der Reparatur und lässt
+beiden dafür dasselbe Zeitfenster.
 
 Pro Versuch beide BepInEx-Logs und die zugehörigen nativen Reparaturaufnahmen sichern.
 Mindestens `MAKE_DESYNC_READY`, `MAKE_DESYNC_ARMED`, `MAKE_DESYNC_APPLIED`,

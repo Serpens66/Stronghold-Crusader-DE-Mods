@@ -14,6 +14,7 @@
     {"id":"real-mp","do":"Mp.ExpectRealMultiplayer","stopOnFail":true},
     {"id":"hold-budget","do":"Paired.MarketRest4Budget","args":["1"],"timeoutMs":120000,"stopOnFail":true},
     {"id":"partial","do":"Paired.MarketRest4Partial","timeoutMs":150000,"stopOnFail":true},
+    {"id":"host-partial","do":"Paired.WaitCheckpoint","args":["host-rest4-partial"],"timeoutMs":30000,"stopOnFail":true},
     {"id":"units-first","do":"Paired.ArmRepair","args":["units"],"timeoutMs":100000,"stopOnFail":true},
     {"id":"repair","do":"Paired.ExpectMarket","args":["1","partial"],"timeoutMs":20000,"stopOnFail":true},
     {"id":"fund-four","do":"Paired.MarketRest4Budget","args":["2"],"timeoutMs":20000,"stopOnFail":true},

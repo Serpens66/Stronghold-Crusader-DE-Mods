@@ -4,6 +4,9 @@
   "quitDelayMs": 6000,
   "series": "paired-market-rest4-host",
   "role": "host",
+  "relay": [
+    {"from":"host","step":"partial","checkpoint":"host-rest4-partial"}
+  ],
   "steps": [
     {"id":"menu","do":"WaitMainMenu","timeoutMs":180000,"allowErrors":true,"stopOnFail":true},
     {"id":"begin","do":"Paired.Begin"},
@@ -20,7 +23,7 @@
     {"id":"donor","do":"Paired.MarketRest4Donor","timeoutMs":20000,"stopOnFail":true},
     {"id":"hold-budget","do":"Paired.MarketRest4Budget","args":["1"],"timeoutMs":90000,"stopOnFail":true},
     {"id":"gift","do":"Paired.MarketRest4Gift","timeoutMs":90000,"stopOnFail":true},
-    {"id":"partial","do":"Paired.MarketRest4Partial","timeoutMs":60000,"stopOnFail":true},
+    {"id":"partial","do":"Paired.MarketRest4Partial","timeoutMs":150000,"stopOnFail":true},
     {"id":"repair","do":"Paired.ExpectMarket","args":["1","partial"],"timeoutMs":100000,"stopOnFail":true},
     {"id":"fund-four","do":"Paired.MarketRest4Budget","args":["2"],"timeoutMs":20000,"stopOnFail":true},
     {"id":"bought-four","do":"Paired.MarketRest4Bought","timeoutMs":60000,"stopOnFail":true}
