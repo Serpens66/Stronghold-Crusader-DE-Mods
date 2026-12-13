@@ -119,6 +119,16 @@ für den tatsächlichen Kauf der vier offenen Speere. Der Paarlauf verlangt
 nun den Teilnachweis des Hosts und des Clients vor der Reparatur und lässt
 beiden dafür dasselbe Zeitfenster.
 
+Lauf 227 bestand die vollständige Abnahme des Vierer-Restkaufs. Beide Peers
+bestätigten Einheit 160, dieselbe Quelle und den Stand `5/4/1/0` vor dem
+Start. Auf Tick 6416 blieb der Datensatz `94:40597:40D62:33:5:4:1:0`
+an beiden Reparaturgrenzen gleich. Beide Peers beendeten diese native
+Reparatur mit 20 übereinstimmenden Provider-Records und 0 übertragenen
+Bytes. Nach gemeinsamer Budgetfreigabe bestätigten beide Peers auf Tick
+10754 denselben nativen Kauf von vier Speeren, mit vier verbuchten Waren
+und dem passenden Goldabzug. Dieser Lauf belegt die Fortsetzung eines
+übereinstimmenden Marktauftrags über die native Reparatur hinweg.
+
 Pro Versuch beide BepInEx-Logs und die zugehörigen nativen Reparaturaufnahmen sichern.
 Mindestens `MAKE_DESYNC_READY`, `MAKE_DESYNC_ARMED`, `MAKE_DESYNC_APPLIED`,
 `MAKE_DESYNC_RESYNC_STARTED`, `MAKE_DESYNC_RESYNC_COMPLETED` und
