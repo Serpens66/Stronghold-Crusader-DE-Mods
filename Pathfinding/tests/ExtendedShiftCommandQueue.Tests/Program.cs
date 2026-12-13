@@ -33,11 +33,77 @@ internal static class Program
         CheckNativeReference();
         CheckPatrolOrderTransfer();
         CheckStopSelectionGathering();
+        CheckStopMarkerSuppression();
+        CheckNativeLadderConversionPlan();
         Console.WriteLine($"Extended Shift command queue static tests passed: {checks} checks.");
     }
 
     // q4 split-merge: a plain selection keeps the queues (the queue isolates its members out of the Chore-16
     // selection tribe); the HUD Stop to the selection tribe gathers the owner's selected queue members back.
+    // B (13.12.2026, display only): after Stop, Vanilla's 0x1222A0 draws a member's marker at the previous target while
+    // the native unstack route of the member runs. Each condition is checked with its counter case.
+    private static void CheckStopMarkerSuppression()
+    {
+        StopMarkerMember Member(int tile = 1, bool hidden = false, int markerX = 50, int markerY = 60, int countdown = 0,
+            int cursor = 0, int length = 2, int order = 3, int routeX = 40, int routeY = 41, bool stopped = true,
+            int stopX = 50, int stopY = 60) =>
+            new StopMarkerMember(tile, hidden, markerX, markerY, countdown, cursor, length, order, routeX, routeY, stopped, stopX, stopY);
+
+        var stale = Member();
+        Check(StopMarkerSuppressionModel.VanillaDraws(stale) && StopMarkerSuppressionModel.IsStale(stale),
+            "stopped member walking an unstack route draws its marker at the previous target");
+        Check(!StopMarkerSuppressionModel.IsStale(Member(stopped: false)), "without Stop the marker stays (ordinary move)");
+        Check(!StopMarkerSuppressionModel.IsStale(Member(countdown: 5)), "a running countdown keeps Vanilla's click feedback");
+        Check(!StopMarkerSuppressionModel.IsStale(Member(routeX: 50, routeY: 60)), "route toward the marker itself is a real move");
+        Check(!StopMarkerSuppressionModel.IsStale(Member(markerX: 51)), "a newer command rewrote the marker");
+        Check(!StopMarkerSuppressionModel.IsStale(Member(cursor: 2)), "finished one-step unstack: Vanilla draws nothing (run 043)");
+        Check(!StopMarkerSuppressionModel.VanillaDraws(Member(order: 4)) && !StopMarkerSuppressionModel.VanillaDraws(Member(order: 5)) &&
+            !StopMarkerSuppressionModel.VanillaDraws(Member(order: 0x10)), "orders 4, 5 and 0x10 draw no route marker");
+        Check(!StopMarkerSuppressionModel.VanillaDraws(Member(hidden: true)), "renderer member gate");
+        Check(StopMarkerSuppressionModel.VanillaDraws(Member(countdown: 1, cursor: 2)), "countdown alone draws");
+
+        var tiles = new HashSet<int>();
+        StopMarkerSuppressionModel.CollectSuppressedTiles(new List<StopMarkerMember> { Member(tile: 7), Member(tile: 8) }, tiles);
+        Check(tiles.SetEquals(new[] { 7, 8 }), "every stale tile is suppressed");
+        StopMarkerSuppressionModel.CollectSuppressedTiles(new List<StopMarkerMember>
+        {
+            Member(tile: 7), Member(tile: 7, stopped: false, routeX: 50, routeY: 60)
+        }, tiles);
+        Check(tiles.Count == 0, "a tile another member legitimately draws stays visible (0x417A0 merges by tile)");
+        StopMarkerSuppressionModel.CollectSuppressedTiles(new List<StopMarkerMember>
+        {
+            Member(tile: 7), Member(tile: 7, stopped: false, cursor: 2, length: 2)
+        }, tiles);
+        Check(tiles.SetEquals(new[] { 7 }), "a member that does not draw does not keep the tile");
+    }
+
+    // WEG-05 (13.12.2026): installed native map ladders become slotless at the load; busy or stale records stay native.
+    private static void CheckNativeLadderConversionPlan()
+    {
+        var record = new Pathfinding.UnitCommands.NativeLadderRecordView(2, true, true, 0, 15, 0);
+        var ladderman = new Pathfinding.UnitCommands.NativeLaddermanView(true, true, 2);
+        Pathfinding.UnitCommands.NativeLadderConversionDecision Decide(Pathfinding.UnitCommands.NativeLadderRecordView r,
+            Pathfinding.UnitCommands.NativeLaddermanView l, bool selected = false, bool slotless = false) =>
+            Pathfinding.UnitCommands.NativeLadderConversionPlan.Decide(r, l, selected, slotless);
+        Check(Decide(record, ladderman) == Pathfinding.UnitCommands.NativeLadderConversionDecision.Convert, "installed free map ladder converts");
+        Check(Decide(new Pathfinding.UnitCommands.NativeLadderRecordView(2, true, false, 9, 0, 0), ladderman) ==
+            Pathfinding.UnitCommands.NativeLadderConversionDecision.NotLadder, "gatehouse records stay");
+        Check(Decide(new Pathfinding.UnitCommands.NativeLadderRecordView(2, false, true, 0, 15, 0), ladderman) ==
+            Pathfinding.UnitCommands.NativeLadderConversionDecision.NotLadder, "inactive records are skipped");
+        Check(Decide(record, new Pathfinding.UnitCommands.NativeLaddermanView(false, true, 2)) ==
+            Pathfinding.UnitCommands.NativeLadderConversionDecision.StaleSubject, "stale subject stays for the native handler");
+        Check(Decide(record, new Pathfinding.UnitCommands.NativeLaddermanView(true, false, 2)) ==
+            Pathfinding.UnitCommands.NativeLadderConversionDecision.NotInstalled, "ladder not installed stays");
+        Check(Decide(record, new Pathfinding.UnitCommands.NativeLaddermanView(true, true, 3)) ==
+            Pathfinding.UnitCommands.NativeLadderConversionDecision.PortalMismatch, "ladderman bound to another record stays");
+        Check(Decide(new Pathfinding.UnitCommands.NativeLadderRecordView(2, true, true, 0, 15, 1), ladderman) ==
+            Pathfinding.UnitCommands.NativeLadderConversionDecision.Registered, "registered climber keeps the native record");
+        Check(Decide(record, ladderman, selected: true) ==
+            Pathfinding.UnitCommands.NativeLadderConversionDecision.Selected, "approaching unit keeps the native record");
+        Check(Decide(record, ladderman, slotless: true) ==
+            Pathfinding.UnitCommands.NativeLadderConversionDecision.AlreadySlotless, "no double registration");
+    }
+
     private static void CheckStopSelectionGathering()
     {
         var queued = new HashSet<QueueUnitIdentity> { new QueueUnitIdentity(62, 1158), new QueueUnitIdentity(63, 1159) };

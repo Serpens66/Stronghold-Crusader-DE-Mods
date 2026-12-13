@@ -150,7 +150,11 @@ namespace Pathfinding
             this.log = log ?? throw new ArgumentNullException(nameof(log));
             this.settings = settings ?? throw new ArgumentNullException(nameof(settings));
             largeMoveTargets = new LargeMoveTargetMarkerRuntime(log, settings);
-            overlayRenderer = new ExtendedShiftOverlayRenderer(log, largeMoveTargets);
+            overlayRenderer = new ExtendedShiftOverlayRenderer(log, largeMoveTargets)
+            {
+                // Display only, independent of the queue setting: every Pathfinding user sees Stop markers filtered.
+                StopMarkers = new StopMarkerSuppression(() => settings.EnableMod)
+            };
 
         }
 
@@ -293,6 +297,10 @@ namespace Pathfinding
             TribeCommandDispatchBoundary.BindQueue(OnFinalAcceptedTarget);
             sharedCommands.queueMoveEvent = OnMoveOrder;
             sharedCommands.queueDefersMove = DefersMoveOrder;
+            subscriptions.Add(TribeR3EventHooks.OnTribeIssueOrderWithTarget.Observable
+                .Subscribe(overlayRenderer.StopMarkers.OnTargetOrder));
+            subscriptions.Add(TribeR3EventHooks.OnTribeIssueOrderMoveHere.Observable
+                .Subscribe(overlayRenderer.StopMarkers.OnMoveOrder));
             subscriptions.Add(TribeR3EventHooks.OnTribeAssignUnit.Observable
                 .Subscribe(OnTribeAssignUnit));
             subscriptions.Add(TribeR3EventHooks.OnTribeCreate.Observable

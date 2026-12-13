@@ -559,3 +559,15 @@ Source: `query.ps1 instructions 0x11E960` (paged export, 2443 instructions), sta
 
 The user decided on 12.12.2026 to keep this Vanilla behaviour (`Pathfinding\Anforderungen.md`, attack rule
 paragraph): restoring would need adapters at every exit plus a per-member record of loop-1 orders.
+
+## 2026-12-13: Keep targets of the unit attack member rule [mod integration]
+
+Rechecked against `query.ps1 function 0xDBC60` on the installed hash. The flood visits all eight neighbours without
+direction bits; the pass distances are the Chebyshev distances of the queued tile from the target coordinate, not
+flood depths; heights add `0xC07C0` only on tiles with flag `0x10000000`. Pathfinding now gives a stationary unit on a
+Keep roof the member rule (`ANG-02`/`GRP-01`): `CaptureKeepUnitAttackPositions` floods from the target over tiles of the
+target's component, applies the Keep rule (types `0x29..0x2C` leave the Keep only into a Keepdoor `0x49`) and depth ten,
+then takes contacts at distance two and one whose heights differ by less than 32. Before, a target on any building tile
+kept the native leader flood, so a mixed group whose leader cannot reach the Keep sent nobody, also not its Assassins
+(user report 13.12.2026). Tower and gatehouse tiles stay native (`G17` open point). Offline:
+`Pathfinding/tests/AssassinPathfinding.Tests/KeepUnitAttackContactTests.cs`; game: `SP-pathfinding-manual-assassin` (open).

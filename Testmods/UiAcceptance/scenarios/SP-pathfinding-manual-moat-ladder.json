@@ -1,0 +1,39 @@
+{
+  "enabled": true,
+  "series": "SP-pathfinding-manual-moat-ladder",
+  "role": "sp",
+  "quitWhenDone": true,
+  "comment": "User report 13.12.2026 on test_pathfinding.map. A: the pre-placed group on the moat island (own moat ring) had the forbidden cursor on and behind the wall with the map's own ladders, also with Macemen only, because the map stores them as native type-1 portal records (section 1031). Since WEG-05 (13.12.2026) Pathfinding converts them to slotless ladders at the load; expectation: no native ladder record remains, the island cases offer Move/Climb, Macemen cross the own moat, climb and arrive. B: after Stop, Vanilla draws a stopped member's marker at the previous target during a multi-step native unstack; blockers force that leg and Pathfinding's local display filter must hide every such marker. The map's units belong to map player 2, which only the editor lets the user command; the map is loaded into the editor unchanged. dry-macemen is the control from the dry ground.",
+  "steps": [
+    {"id":"menu","do":"WaitMainMenu","timeoutMs":60000,"allowErrors":true,"stopOnFail":true},
+    {"id":"pathfinding-present","do":"ExpectPlugin","args":["Pathfinding_Serp","present"],"stopOnFail":true},
+    {"id":"apishared-present","do":"ExpectPlugin","args":["APIShared_Serp","present"],"stopOnFail":true},
+    {"id":"defaults","do":"ModSettingsDefaults","args":["UiAcceptance_Serp"],"stopOnFail":true},
+    {"id":"no-random-events","do":"RandomEvents","args":["off"],"stopOnFail":true},
+    {"id":"pathfinding-enable","do":"SetModSetting","args":["Pathfinding.PathfindingPlugin::processRoot.Settings","EnableMod","true"],"stopOnFail":true},
+    {"id":"manual-commands","do":"SetModSetting","args":["Pathfinding.PathfindingPlugin::processRoot.Settings","EnableImprovedManualUnitCommands","true"],"stopOnFail":true},
+    {"id":"moat-crossing","do":"SetModSetting","args":["Pathfinding.PathfindingPlugin::processRoot.Settings","EnableFriendlyMoatTraversal","true"],"stopOnFail":true},
+    {"id":"assassin-pathfinding","do":"SetModSetting","args":["Pathfinding.PathfindingPlugin::processRoot.Settings","EnableImprovedAssassinPathfinding","true"],"stopOnFail":true},
+    {"id":"pathfinding-core","do":"SetModSetting","args":["Pathfinding.PathfindingPlugin::processRoot.Settings","EnablePathfindingCore","true"],"stopOnFail":true},
+    {"id":"gate-pathfinding","do":"SetModSetting","args":["Pathfinding.PathfindingPlugin::processRoot.Settings","EnableEnemyGatePathfindingFix","true"],"stopOnFail":true},
+    {"id":"formations-enabled","do":"SetModSetting","args":["Pathfinding.PathfindingPlugin::processRoot.Settings","EnableMoveFormationEnhancements","true"],"stopOnFail":true},
+    {"id":"editor-map","do":"PathfindingManualMoatLadder.LoadEditorMap","args":["test_pathfinding.map"],"timeoutMs":90000,"stopOnFail":true},
+    {"id":"speed","do":"Speed","args":["250"],"stopOnFail":true},
+    {"id":"ticks","do":"WaitTicks","args":["100"],"timeoutMs":15000,"stopOnFail":true},
+    {"id":"group-reset","do":"PathfindingGroupRules.ResetFixture","stopOnFail":true},
+    {"id":"fixture","do":"PathfindingManualMoatLadder.Fixture","args":["island=396,401","dry=385,400","dry-group=385,385","behind=368,399"],"timeoutMs":30000,"stopOnFail":true},
+
+    {"id":"a-hover-mixed-crest","do":"PathfindingManualMoatLadder.Command","args":["group=island-mixed","target=crest"],"timeoutMs":30000},
+    {"id":"a-hover-mixed-behind","do":"PathfindingManualMoatLadder.Command","args":["group=island-mixed","target=behind"],"timeoutMs":30000},
+    {"id":"a-hover-macemen-crest","do":"PathfindingManualMoatLadder.Command","args":["group=island-macemen","target=crest"],"timeoutMs":30000},
+    {"id":"a-hover-macemen-behind","do":"PathfindingManualMoatLadder.Command","args":["group=island-macemen","target=behind"],"timeoutMs":30000},
+    {"id":"a-control-dry-macemen-crest","do":"PathfindingManualMoatLadder.Command","args":["group=dry-macemen","target=crest","click"],"timeoutMs":240000},
+    {"id":"a-mixed-behind-click","do":"PathfindingManualMoatLadder.Command","args":["group=island-mixed","target=behind","click"],"timeoutMs":240000},
+
+    {"id":"b-stop-markers","do":"PathfindingManualMoatLadder.StopMarkers","args":["start=392,366","target=392,384","count=12","observe=400"],"timeoutMs":120000},
+
+    {"id":"editor-player-restore","do":"PathfindingManualMoatLadder.Restore","timeoutMs":10000},
+    {"id":"back","do":"QuitToMenu","timeoutMs":30000,"stopOnFail":true},
+    {"id":"restore-random-events","do":"RandomEvents","args":["on"]}
+  ]
+}

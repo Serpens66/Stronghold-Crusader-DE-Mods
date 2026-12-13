@@ -206,6 +206,35 @@ namespace CommandFixture
                 Check(!manualAdmission.DefaultSlotsPrepared&&!explicitOrder.SkipOriginalFunction,"Explicit formation never receives a second default plan");
                 formationRuntime=null;EndManualGroupAdmission(scarcityParent);
 
+                // Option A (user decision 13.12.2026): default slots follow 11B520/E1D30. A structure target
+                // (logic bit 8) uses spacing 1 and spreads from the crest over the whole target component instead of
+                // reusing the crest tiles; a ground target uses spacing 2 (even Manhattan distance to the anchor).
+                for(int y=1;y<80;y++)for(int x=1;x<80;x++)tiles.PathEdgeMaskGrid[y*800+x]=255;
+                Setup(40,4);var crestMove=new TribeIssueOrderMoveHereEventArgs();scarcityParent=BeginManualGroupAdmission(crestMove);
+                // Flags after admission: this test isolates the slot step (the structure admission has its own tests).
+                for(int dy=-1;dy<=1;dy++)for(int dx=-1;dx<=1;dx++)tileFlags[(20+dy)*800+20+dx]=0x100; // 3x3 crest
+                var crestBatch=manualAdmission;PrepareDefaultGroupDestinations(crestMove);
+                var crestTargets=crestBatch.Members.Take(crestBatch.Count).Where(m=>m.Decision==ManualRegionAdmission.Reachable)
+                    .Select(m=>(m.DestinationX,m.DestinationY)).ToList();
+                Check(crestBatch.DefaultSlotsPrepared&&crestTargets.Count==36&&crestTargets.Distinct().Count()==36,
+                    "Structure target: every admitted member gets its own slot in the target component (no crest reuse)");
+                Check(crestTargets.Take(9).All(p=>Math.Abs(p.Item1-20)<=1&&Math.Abs(p.Item2-20)<=1)&&
+                    crestTargets.Skip(9).All(p=>Math.Abs(p.Item1-20)>1||Math.Abs(p.Item2-20)>1),
+                    "Structure target: the crest is filled first in BFS order, the rest goes to the ground behind");
+                Check(crestTargets.Any(p=>(Math.Abs(p.Item1-20)+Math.Abs(p.Item2-20))%2==1),"Structure target uses Vanilla spacing 1");
+                // Counter-check: the former surface-class filter yields only the nine crest tiles, which 36 members reused.
+                Check(FormationRuntime.CaptureGroundSlots(20,20,36,1,false,movementTargetAvailability,CreateTargetSurfaceFilter(20,20)).Length<=9,
+                    "Counter-check: the surface-class filter confines the slots to the crest");
+                EndManualGroupAdmission(scarcityParent);
+                for(int dy=-1;dy<=1;dy++)for(int dx=-1;dx<=1;dx++)tileFlags[(20+dy)*800+20+dx]=0;
+                Setup(40,4);var groundMove=new TribeIssueOrderMoveHereEventArgs();scarcityParent=BeginManualGroupAdmission(groundMove);
+                var groundBatch=manualAdmission;PrepareDefaultGroupDestinations(groundMove);
+                var groundTargets=groundBatch.Members.Take(groundBatch.Count).Where(m=>m.Decision==ManualRegionAdmission.Reachable)
+                    .Select(m=>(m.DestinationX,m.DestinationY)).ToList();
+                Check(groundTargets.Count==36&&groundTargets.Distinct().Count()==36&&
+                    groundTargets.All(p=>(Math.Abs(p.Item1-20)+Math.Abs(p.Item2-20))%2==0),"Ground target uses Vanilla spacing 2");
+                EndManualGroupAdmission(scarcityParent);
+
                 Setup(2, 2);
                 tileFlags[16020] = 0x10000000;
                 keepMoveSurfaces.Add(16020);

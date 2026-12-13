@@ -114,6 +114,17 @@ unsafe partial class UnitCommandPathRuntime {
  UnitAccess.Unit->r_CurrentTilePositionX=7;
  r.builder=()=> {Assert(AssassinRouteHandoff.TryResolve(r.nativePathManager,1,2,1,1,out _,out _),"moving unit binds native next tile instead of current tile");return 1;};
  r.BuildPathWithCompletedMoatRouteVariant(r.nativePathManager,2,0);
+ // Profile 1 (the Assassin's 0x322540 entry): F4930 runs no +0x94 second pass, so neither an earlier route's
+ // +0x94 during the search nor the native route's count after the builder rejects the weighted route (attack orders).
+ *(int*)(m+0x94)=1;path[0]=0;
+ r.builder=()=> {path[0]=0;*(int*)(m+PathManagerOutputLengthOffset)=1;
+ Assert(AssassinRouteHandoff.TryResolve(r.nativePathManager,1,2,1,1,out _,out _),"profile 1 resolves despite an earlier +0x94");
+ Assert(AssassinRouteHandoff.Stage(r.nativePathManager,1,2,1,1,2,exact,3,()=>true),"profile 1 stages");return 1;};
+ Assert(r.BuildPathWithCompletedMoatRouteVariant(r.nativePathManager,2,1)==3&&path[0]==2&&path[1]==6,"profile 1 publishes over a nonzero +0x94");
+ path[0]=0;
+ r.builder=()=> {Assert(!AssassinRouteHandoff.TryResolve(r.nativePathManager,1,2,1,1,out _,out _),"profile 0 keeps the +0x94 exclusion");return 1;};
+ Assert(r.BuildPathWithCompletedMoatRouteVariant(r.nativePathManager,2,0)==1&&path[0]==0,"profile 0 keeps the native output");
+ *(int*)(m+0x94)=0;
  // Group routes (TryPublishAssassinGroupRoute): a staged group route is published without Vanilla's builder, also while
  // +0x94 still holds an earlier reconstruction's value; a group route rejected at publication leaves a fresh frame
  // and the unchanged builder path; without a staged route the builder runs as before.

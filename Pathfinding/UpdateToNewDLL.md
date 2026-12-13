@@ -1859,6 +1859,10 @@ A changed image must re-audit, besides the RVAs above: `0x18E760`'s loop registe
 
 The machine contract, offline checks and in-game evidence are in [Testmods/SlotlessLadder/UpdateToNewDLL.md](../Testmods/SlotlessLadder/UpdateToNewDLL.md) and [AUDIT.md](../Testmods/SlotlessLadder/AUDIT.md). The hooks are published once in Pathfinding's LibraryLoaded handler (StartupPatchWindow), never during a match.
 
+#### Native ladder conversion at load (2026-12-13, `SlotlessLadderConversion.cs`)
+
+No code RVA. Data contract, hash-bound with the slotless ladder hooks (no session exists without them): portal records through `GamePathingManagerAPI.GetPathConnectionRecords` (0x204 bytes each, zeroed like `0xDE090`) and the ladderman's own record id at typed `GameUnit +0x28E` (raw `+0x8EA`: written by `0xD8510`, cleared by `0x195110`, read by `0x18E760`). Update check: the three functions still use raw `+0x8EA` (stride 0x490), `0xDE090` still zeroes 0x204 bytes, and `0xF4540` still skips state 0. No pattern fallback: the field offset has no independent second anchor in a validated span. Evidence: `_inspect/.../PORTAL_TABLE.md` (2026-12-13).
+
 ### Mounted stockpile movement: probe endpoint exception (TRP-02, 2026-12-12, `src/TroopMovement/MountedStockpileMovementPatch.cs`)
 
 Reference hash `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`. Hash-bound

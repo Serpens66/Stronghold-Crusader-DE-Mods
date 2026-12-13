@@ -37,8 +37,8 @@ Copy-Item -LiteralPath (Join-Path $workspace 'shcde-script-extender\LICENSE.txt'
 foreach ($name in @('native-field-ghidra.json', 'native-field-catalog.json')) {
     Copy-Item -LiteralPath (Join-Path $semantic ('knowledge\' + $name)) -Destination $data
 }
-$env:JAVA_HOME = Join-Path $workspace '.tools\temurin-jdk-21.0.12.1+1\jdk-21.0.12.1+1'
-$headless = Join-Path $workspace '.tools\ghidra-12.1.3\ghidra_12.1.3_PUBLIC\support\analyzeHeadless.bat'
+$env:JAVA_HOME = Join-Path 'D:\CDesktopLink\Unterlagen\AI Agent Tools\Programme' 'temurin-jdk-21.0.12.1+1\jdk-21.0.12.1+1'
+$headless = Join-Path 'D:\CDesktopLink\Unterlagen\AI Agent Tools\Programme' 'ghidra-12.1.3\ghidra_12.1.3_PUBLIC\support\analyzeHeadless.bat'
 $report = Join-Path $RunDirectory 'package-export.json'
 if (Test-Path -LiteralPath $report) { throw 'Run directory already contains a package export.' }
 & $headless (Join-Path $semantic 'ghidra') 'CrusaderDE-Semantic' -process 'CrusaderDE.dll' -readOnly -noanalysis -scriptPath $scripts -postScript TransferAnnotations.java export $data $report -log (Join-Path $RunDirectory 'package-export.log') *> (Join-Path $RunDirectory 'package-export-console.log')

@@ -469,3 +469,33 @@ the executable section. Native unit offsets are typed + `0x65C`.
   for its zero test. Afterwards the target flood, slot assignment and per-member `0x196280` run.
 - With `+0xC0 == 0` `0xDF720` returns 200 at `0xDF75D` without writes (see above). A native
   ladder thus admits the group through phase 2 and DF720's type-1 loop for the leader.
+
+## Native ladder records in map files and their release (2026-12-13)
+
+Installed native SHA-256 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`; static audit plus an
+offline read of a user map (no game start).
+
+- A map saved by the editor stores installed ladders as type-1 records in the portal table section 1031 with the
+  laddermen in AI state 3 (section 3015). `test_pathfinding.map` (2026-12-11): records 1..5, class LadderClimb, enabled,
+  owner 2, laddermen 15/16/17/39/40, regions A = foot, B = crest. [confirmed, offline map read]
+- `0x1950B0` (placement) ORs the foot marker `0x800000` into the foot tile, allocates the record through `0xD8510` and
+  sets the ladderman byte raw `+0xA51` = 1. `0xD8510` writes state 1, type, serial, subject identity, the owner
+  snapshot (record `+0x1E4` = unit raw `+0x6EE` at allocation) and the record id into the ladderman, raw `+0x8EA`
+  (typed `GameUnit +0x28E`). [confirmed, pseudocode export]
+- `0x195110` (ladder removal) clears raw `+0x8EA`, removes the foot marker, refreshes the pathfinding pot and clears
+  `+0xA51`. `0xDE090` frees a record by zeroing its whole 0x204-byte entry; `0xF4540` skips entries with state 0 and
+  lowers `[0]` in its next pass. [confirmed, pseudocode export]
+- The only reader of raw `+0x8EA` besides these writers is the spearman ladder search `0x18E760`, which passes it to
+  `0xE2C60`. [confirmed in the pseudocode export; disassembly-only accesses not enumerated]
+- The skirmish slot remap `0xCFE00` calls `0x198FB0`, `0xC6810`, `0x123E60`, `0x77CA0/0x77C20/0x77C60` and `0xA1C90`;
+  none of them touches the path manager `0x60AD660`, so ladder records keep the map player's owner after the remap
+  while the laddermen change owner. [confirmed, pseudocode export]
+- A unit registered on a record holds it in `+0x8EC` (typed `+0x290`, `r_SelectedConnectionRecordId`) and is counted in
+  the record; `0x19AB10` compares the live serial before progressing, so freeing a record under a registered climber
+  would retire it mid-route. [confirmed, see the climb continuation section]
+
+### [mod integration] Pathfinding conversion at load
+
+Pathfinding (`SlotlessLadderConversion.cs`, `NativeLadderConversionPlan.cs`) converts every installed, unregistered
+native ladder in the native world restore of a map, editor map or save into a slotless ladder: record zeroed like
+`0xDE090`, ladderman `+0x28E` cleared like `0x195110`, foot marker and state 3 kept. Runtime acceptance pending.

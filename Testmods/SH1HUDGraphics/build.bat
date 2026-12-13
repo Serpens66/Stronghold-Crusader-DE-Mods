@@ -7,7 +7,7 @@ for %%A in (%*) do (
     if /I not "%%~A"=="/nopause" if /I not "%%~A"=="/noinstall" goto :invalid_argument
 )
 rem This asset-only driver always builds working sources without installing.
-rem BC7 conversion uses official texconv in ..\.tools\texconv, or SHCDE_TEXCONV.
+rem BC7 conversion uses official texconv in the central AI Agent Tools folder, or SHCDE_TEXCONV.
 rem texconv and Python/Pillow are build tools; they are never shipped in the mod.
 set "HUD_PYTHON=%SHCDE_PYTHON%"
 if not defined HUD_PYTHON set "HUD_PYTHON=D:\CDesktopLink\Portable\Python\WinPy64\python\python.exe"

@@ -29,7 +29,7 @@ namespace CommandFixture
         internal int r_AIState;
     }
     internal enum TribeMoveType { DefaultInSync, Fast }
-    internal unsafe struct GameTribe { internal int r_PlayerIdOwner, r_LeaderUnitId, r_UnitsInGroup;
+    internal unsafe struct GameTribe { internal int r_PlayerIdOwner, r_LeaderUnitId, r_UnitsInGroup; internal ushort N000007C5_2;
         // Patrol order fields in production order: ten contiguous (X, Y) points, then index and count.
         internal SHCDESE.Interop.Enums.TribePatrolMode r_PatrolMode; internal ushort r_PatrolPoint1TileX, r_PatrolPoint1TileY;
         internal fixed ushort PatrolPointTail[18]; internal ushort r_PatrolCurrentTargetIndex, r_CurrentPatrolPoints; }

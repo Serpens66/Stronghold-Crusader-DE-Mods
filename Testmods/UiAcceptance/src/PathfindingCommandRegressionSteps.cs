@@ -48,6 +48,7 @@ namespace UiAcceptance
             RegisterGateAssassinTroopSteps();
             RegisterEditorGroupSteps();
             RegisterRallyRecruitSteps();
+            RegisterManualMoatLadderSteps();
         }
 
         private static IEnumerable<Wait> RegressionClosedWall(Step step)
@@ -1473,7 +1474,7 @@ namespace UiAcceptance
                             var player = GamePlayerManagerAPI.Instance;
                             AcceptLog.Info($"PATHFINDING_REGRESSION_HOVER_MISS target={target} expectedUnit={unitId} " +
                                 $"tileUnit={UnitIdAtRegressionTile(target)} rawUnit={player.GetHoveredUnitId()} " +
-                                $"building={player.GetHoveredBuildingId()} feedback={ReadCursorFeedback()}");
+                                $"building={player.GetHoveredBuildingId()} feedback={ReadCursorFeedback()} pick={InputSteps.LastPick}");
                         }
                         Runner.Require(elapsed < 120, "native target under the cursor did not match the fixture after 120 simulation ticks");
                         return false;

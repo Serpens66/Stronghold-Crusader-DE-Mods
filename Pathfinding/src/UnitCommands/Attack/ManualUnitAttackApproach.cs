@@ -66,9 +66,13 @@ namespace Pathfinding.UnitCommands
                 bool hasLeader = TryReadManualAttackLeader(command, tribe, out leaderId, out leaderRegion);
                 if (moving && (!hasLeader || !TryReadMovingAttackPrediction(command, leaderId, target, out targetTile))) return;
             }
-            if (!IsValidTileId(targetTile) || nativeBuildingLayer[targetTile] != 0 || pathRegionGrid[targetTile] <= 0 ||
-                IsCompletedMoatTile(targetTile)) return;
-            bool wallTarget = (tileFlags[targetTile] & (uint)TilePropertyFlag.IsWall) != 0;
+            if (!IsValidTileId(targetTile) || pathRegionGrid[targetTile] <= 0 || IsCompletedMoatTile(targetTile)) return;
+            // A target on a Keep roof takes the member rule for a stationary target (ANG-02/GRP-01; DBC60's Keep
+            // rule and roof heights in CaptureKeepUnitAttackPositions). Moving targets and every other building
+            // tile (tower, gatehouse: G17 open point) keep the native order.
+            bool keepTarget = nativeBuildingLayer[targetTile] != 0;
+            if (keepTarget && (moving || args.a6 == 1 || !IsKeepUnitAttackTarget(targetTile))) return;
+            bool wallTarget = !keepTarget && (tileFlags[targetTile] & (uint)TilePropertyFlag.IsWall) != 0;
             if (!(wallTarget ? IsFortificationRoofDestination(targetTile) : IsWalkableBuildingApproachEndpoint(targetTile)) ||
                 !TryCaptureOrderedActiveGroupUnits(nativeTribeManager, args.TribeId, out int[] units)) return;
             if (!moving && args.a6 != 1)
@@ -541,6 +545,8 @@ namespace Pathfinding.UnitCommands
         private int CaptureManualUnitAttackPositions(int targetTile, int targetRegion, bool wallTarget, Span<int> candidates,
             bool preferAdjacent, out int adjacentCount)
         {
+            if (nativeBuildingLayer[targetTile] != 0)
+                return CaptureKeepUnitAttackPositions(targetTile, targetRegion, candidates, preferAdjacent, out adjacentCount);
             var tiles = GameTileManagerAPI.Instance;
             var target = tiles.GetTileVectorFromId(targetTile);
             int count = 0;
@@ -568,6 +574,86 @@ namespace Pathfinding.UnitCommands
             }
             return count;
         }
+
+        // DBC60 Keep rule (FBCB9319, 0xDBC60): a target on a Keep of type 0x29..0x2C floods into neighbours of
+        // the same Keep building or a Keepdoor (type 0x49) only; KEEP_ONE (0x28) has no such rule.
+        private const int FirstFloodRestrictedKeepType = 0x29, LastFloodRestrictedKeepType = 0x2C, KeepDoorBuildingType = 0x49;
+        // DBC60 floods at most ten steps from the target (`if (10 < distance) break`).
+        private const int UnitAttackFloodDepth = 10;
+
+        // A stationary unit on a living Keep's roof surface (the member rule's only building-tile target).
+        private bool IsKeepUnitAttackTarget(int tile) =>
+            nativeBuildingLayer[tile] != 0 && weightedMoatRoutePlanner != null && IsKeepMoveSurface(tile);
+
+        // DBC60 for a target on a Keep roof, per member at region level like CaptureManualUnitAttackPositions:
+        // the 8-neighbour flood (no direction bits) from the target admits tiles of the target's component
+        // (the member's own route decides the rest), obeys the Keep rule and stops at depth ten. Contacts are
+        // flood tiles at Chebyshev distance two, then one, whose heights differ by less than 32; a tile with flag
+        // 0x10000000 adds C07C0's roof height of its building type (same switch as DAFD0's height rule).
+        private int CaptureKeepUnitAttackPositions(int targetTile, int targetRegion, Span<int> candidates,
+            bool preferAdjacent, out int adjacentCount)
+        {
+            const int span = 2 * UnitAttackFloodDepth + 1;
+            var tiles = GameTileManagerAPI.Instance;
+            var target = tiles.GetTileVectorFromId(targetTile);
+            int keep = nativeBuildingLayer[targetTile];
+            ushort keepType = weightedMoatRoutePlanner.GetNativeBuildingType(targetTile);
+            bool keepRule = keepType >= FirstFloodRestrictedKeepType && keepType <= LastFloodRestrictedKeepType;
+            Span<byte> depth = stackalloc byte[span * span];
+            Span<int> queue = stackalloc int[span * span];
+            depth.Fill(byte.MaxValue);
+            int head = 0, tail = 0, origin = UnitAttackFloodDepth * span + UnitAttackFloodDepth;
+            depth[origin] = 0;
+            queue[tail++] = origin;
+            while (head < tail)
+            {
+                int cell = queue[head++];
+                if (depth[cell] >= UnitAttackFloodDepth) continue;
+                int cx = target.X + cell % span - UnitAttackFloodDepth, cy = target.Y + cell / span - UnitAttackFloodDepth;
+                int current = tiles.GetTileId(cx, cy);
+                for (int dy = -1; dy <= 1; dy++)
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    if (dx == 0 && dy == 0) continue;
+                    int wx = cell % span + dx, wy = cell / span + dy;
+                    if ((uint)wx >= span || (uint)wy >= span || depth[wy * span + wx] != byte.MaxValue) continue;
+                    int x = cx + dx, y = cy + dy;
+                    if ((uint)x >= MapWidth || (uint)y >= MapWidth) continue;
+                    int next = tiles.GetTileId(x, y);
+                    if (!IsValidTileId(next) || pathRegionGrid[next] != targetRegion) continue;
+                    if (keepRule && nativeBuildingLayer[current] == keep && nativeBuildingLayer[next] != keep &&
+                        (nativeBuildingLayer[next] == 0 || weightedMoatRoutePlanner.GetNativeBuildingType(next) != KeepDoorBuildingType))
+                        continue;
+                    depth[wy * span + wx] = (byte)(depth[cell] + 1);
+                    queue[tail++] = wy * span + wx;
+                }
+            }
+            int targetHeight = GetUnitAttackFloodHeight(targetTile);
+            int count = 0;
+            adjacentCount = 0;
+            for (int ring = 1; ring <= UnitAttackContactRadius; ring++)
+            {
+                int distance = preferAdjacent ? ring : UnitAttackContactRadius + 1 - ring;
+                int firstContact = count;
+                for (int dy = -distance; dy <= distance; dy++)
+                for (int dx = -distance; dx <= distance; dx++)
+                {
+                    if (Math.Max(Math.Abs(dx), Math.Abs(dy)) != distance ||
+                        depth[(UnitAttackFloodDepth + dy) * span + UnitAttackFloodDepth + dx] == byte.MaxValue) continue;
+                    int approach = tiles.GetTileId(target.X + dx, target.Y + dy);
+                    if (IsCompletedMoatTile(approach) ||
+                        Math.Abs(targetHeight - GetUnitAttackFloodHeight(approach)) >= UnitAttackContactHeightLimit ||
+                        !IsWalkableBuildingApproachEndpoint(approach)) continue;
+                    candidates[count++] = approach;
+                }
+                if (distance == 1) adjacentCount = count - firstContact;
+            }
+            return count;
+        }
+
+        private int GetUnitAttackFloodHeight(int tile) => nativeHeightLayer[tile] +
+            ((tileFlags[tile] & WeightedMoatRoutePlanner.DynamicStructureHeightTileFlag) != 0
+                ? weightedMoatRoutePlanner.GetNativeStructureHeight(tile) : 0);
 
         private ManualUnitAttackRoute ResolveManualUnitAttackPosition(int unitId, GameUnit* unit, int start, int targetRegion,
             ReadOnlySpan<int> candidates, Dictionary<(int Player, int Source, int Mode), bool> ordinaryRegions, bool moatPossible, bool wallTarget,

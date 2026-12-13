@@ -130,16 +130,17 @@ namespace Pathfinding.UnitCommands
         // A moving target is the named exception MovingUnitTarget and keeps the former witness.
         // Open point (G17): a target on a tower or gatehouse tile (building layer) keeps the former
         // witness and click; DBC60's elevated contacts add a building-type height offset that
-        // CaptureManualUnitAttackPositions does not model yet.
+        // CaptureManualUnitAttackPositions models only for a Keep roof (CaptureKeepUnitAttackPositions).
         private UnitAttackCursorRule CreateUnitAttackCursorRule(AttackCursorPairScope template)
         {
             if (template.FallbackKind != CursorPairFallbackKind.UnitApproach || template.TargetUnitId <= 0 ||
                 !APIShared.UnitAccess.TryGetById(template.TargetUnitId, out GameUnit* target, out _) || target == null ||
                 target->r_GlobalId != template.TargetUnitGlobalId || target->r_PathPlanStateBitFlags == 2) return null;
             int tile = template.TargetTileId;
-            if (!IsValidTileId(tile) || nativeBuildingLayer[tile] != 0 || pathRegionGrid[tile] <= 0 ||
-                IsCompletedMoatTile(tile)) return null;
-            bool wallTarget = (tileFlags[tile] & (uint)TilePropertyFlag.IsWall) != 0;
+            if (!IsValidTileId(tile) || pathRegionGrid[tile] <= 0 || IsCompletedMoatTile(tile)) return null;
+            bool keepTarget = nativeBuildingLayer[tile] != 0;
+            if (keepTarget && !IsKeepUnitAttackTarget(tile)) return null;
+            bool wallTarget = !keepTarget && (tileFlags[tile] & (uint)TilePropertyFlag.IsWall) != 0;
             // Same target predicate as PrepareManualUnitAttack: where the click keeps the native leader
             // flood, the cursor keeps the former witness instead of promising a member-rule contact.
             if (!(wallTarget ? IsFortificationRoofDestination(tile) : IsWalkableBuildingApproachEndpoint(tile))) return null;

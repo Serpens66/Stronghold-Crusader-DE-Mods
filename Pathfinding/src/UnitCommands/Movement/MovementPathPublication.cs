@@ -32,7 +32,7 @@ namespace Pathfinding.UnitCommands
             int result = 0;
             bool completed = false;
             AssassinRouteOutputFrame assassinRoute;
-            try { assassinRoute = BeginAssassinRoutePublication(pathManager); }
+            try { assassinRoute = BeginAssassinRoutePublication(pathManager, movementProfile); }
             catch (Exception ex)
             {
                 TryLogDiagnosticFailure("assassin-route-capture", ex);
@@ -41,7 +41,7 @@ namespace Pathfinding.UnitCommands
             try
             {
                 // Assassin group moves: a published group route replaces Vanilla's builder for this member.
-                if (TryPublishAssassinGroupRoute(pathManager, ref assassinRoute, out int grouped)) result = grouped;
+                if (TryPublishAssassinGroupRoute(pathManager, movementProfile, ref assassinRoute, out int grouped)) result = grouped;
                 else
                 {
                     result = BuildPathWithCompletedMoatRouteVariantWithMoat(
@@ -81,7 +81,7 @@ namespace Pathfinding.UnitCommands
         // F4930 replacement for a member of an Assassin group move: publishes the staged group route without
         // Vanilla's builder. Without a published route the frame is replaced by a fresh one (dropping anything
         // staged) and the caller runs the unchanged per-unit path.
-        private bool TryPublishAssassinGroupRoute(IntPtr pathManager, ref AssassinRouteOutputFrame frame, out int published)
+        private bool TryPublishAssassinGroupRoute(IntPtr pathManager, int movementProfile, ref AssassinRouteOutputFrame frame, out int published)
         {
             published = 0;
             Func<IntPtr, bool> stager = AssassinGroupRouteStager;
@@ -100,7 +100,7 @@ namespace Pathfinding.UnitCommands
             if (published > 0) return true;
             if (!staged) return false;
             frame.Leave();
-            try { frame = BeginAssassinRoutePublication(pathManager); }
+            try { frame = BeginAssassinRoutePublication(pathManager, movementProfile); }
             catch (Exception ex)
             {
                 TryLogDiagnosticFailure("assassin-route-capture", ex);
@@ -109,7 +109,7 @@ namespace Pathfinding.UnitCommands
             return false;
         }
 
-        private AssassinRouteOutputFrame BeginAssassinRoutePublication(IntPtr pathManager)
+        private AssassinRouteOutputFrame BeginAssassinRoutePublication(IntPtr pathManager, int movementProfile)
         {
             // Even an unqualified nested builder must shadow the outer handoff.
             if (nativeManualProbe || pathManager != nativePathManager || nativeUnitManager == null)
@@ -235,7 +235,11 @@ namespace Pathfinding.UnitCommands
 
                 // F4930 can replace the Assassin reconstruction with a later normal route when +94 != 0.
                 // Keep this exclusion: publishing the staged route would overwrite that native output.
-                if (!assassinBuilderSkipped && *(int*)(m + 0x94) != 0)
+                // F4930 runs that second pass only for profile 0 (Large; `param_3 == 0` at 0xF4930's
+                // DB650 branch); 196280 passes the unit type's 0x322540 profile, 1 for the Assassin.
+                // For any other profile +94 cannot change the native output, and before E1640 it
+                // still holds an earlier route's count, so it must not reject the weighted route.
+                if (!assassinBuilderSkipped && movementProfile == 0 && *(int*)(m + 0x94) != 0)
 #if SERP_DEVDIAG
             return TemporaryAssassinPublicationRejected("output-mode94");
 #else

@@ -376,6 +376,14 @@ namespace Pathfinding.UnitCommands
                     // Walls are not reliably represented as living GameBuilding records.
                     // The cursor's dedicated wall field is the authoritative raw signal.
                     wallTarget |= rawHoveringOverWall != 0;
+                    // At the unit-target cursor (0x8D6F9..0x8D75A, adapter 0x8D724) Vanilla's sprite hit-test chose
+                    // the hovered unit; a hostile unit on a hostile building tile (Keep roof) is a unit target there,
+                    // not a B70C0 building approach (run 044: the mixed group's cursor rejected the attack).
+                    if (hostileUnitTarget && callSiteRva == UnitTargetCursorSelectionRva)
+                    {
+                        hostileBuildingTarget = false;
+                        buildingTarget = default;
+                    }
                     if (hostileBuildingTarget)
                         fallbackKind = CursorPairFallbackKind.BuildingApproach;
                     else if (hostileUnitTarget)

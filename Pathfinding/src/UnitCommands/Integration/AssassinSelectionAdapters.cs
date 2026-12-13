@@ -27,9 +27,12 @@ namespace Pathfinding.UnitCommands
             new HookHandle<X64InlineHook>(), new HookHandle<X64InlineHook>()
         };
 
+        // The 0x196870 call inside Vanilla's unit-target cursor branch (0x8D6F9..0x8D75A).
+        internal const int UnitTargetCursorSelectionRva = 0x8D724;
+
         internal static readonly int[] SelectionCallRvas =
         {
-            0x8D724, 0x8E2B8, 0x8E550, 0x8F325, 0xB7161, 0xB7321
+            UnitTargetCursorSelectionRva, 0x8E2B8, 0x8E550, 0x8F325, 0xB7161, 0xB7321
         };
 
         internal static readonly string[] SelectionCallBytes =

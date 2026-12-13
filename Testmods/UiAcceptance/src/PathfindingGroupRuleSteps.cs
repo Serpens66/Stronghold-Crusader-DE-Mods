@@ -66,6 +66,8 @@ namespace UiAcceptance
             Runner.Register("PathfindingGroupRules.SurveyMap", GroupSurveyMap);
             RegisterGroupPerfSteps();
             RegisterTestMapSteps();
+            RegisterManualMassSteps();
+            RegisterManualAssassinSteps();
         }
 
         // Statics survive QuitToMenu; every match that uses these steps starts with this reset.

@@ -187,6 +187,9 @@ namespace Pathfinding.UnitCommands
             return reachable;
         }
 
+        // Local UI only (cursor witness start point); never read by the simulation.
+        private int preferredMoveCursorWitness;
+
         // Reused by every cursor witness call; cleared at its start, never read by the simulation.
         private readonly Dictionary<(int Source, int Mode), bool> cursorMoveRegions = new Dictionary<(int Source, int Mode), bool>();
 
@@ -286,7 +289,12 @@ namespace Pathfinding.UnitCommands
         {
             bound = null; group = default; group.SelectionSignature = token;
             bool keepMove = template.BuildingId > 0;
-            int first = keepMove ? Math.Max(0, Array.IndexOf(ids, preferredKeepCursorWitness)) : 0;
+            // Start at the previous witness (Keep moves: preferredKeepCursorWitness). The cursor needs one accepted
+            // member; the order only picks which one. Run 043 (750 Macemen, full slotless ladders): starting at
+            // index 0 re-probed about 300 excluded members per frame (ProbeMoveMemberNative 71,917 calls, 4.5 s in
+            // the click window). The live rule still decides each frame; a moved, dead or deselected witness
+            // cannot authorize the target, and without an accepted member every member is still asked.
+            int first = Math.Max(0, Array.IndexOf(ids, keepMove ? preferredKeepCursorWitness : preferredMoveCursorWitness));
             var classes = new HashSet<(int Start, int Type, int Mode, MoveMemberTraits Traits)>();
             // Classes differ by start tile, so many share one (source, mode) region question.
             if (query.Batch == null) { cursorMoveRegions.Clear(); query.CursorRegions = cursorMoveRegions; }
@@ -314,7 +322,7 @@ namespace Pathfinding.UnitCommands
                     group.AllowFallback = true; group.LegallyReachableUnits = 1;
                     group.RepresentativeUnitId = id; group.RepresentativeStartX = x; group.RepresentativeStartY = y;
                     group.RepresentativeStartTileId = decision.StartTile; group.RepresentativeCanDig = canDig;
-                    if (keepMove) preferredKeepCursorWitness = id;
+                    if (keepMove) preferredKeepCursorWitness = id; else preferredMoveCursorWitness = id;
                     return true;
                 }
             }

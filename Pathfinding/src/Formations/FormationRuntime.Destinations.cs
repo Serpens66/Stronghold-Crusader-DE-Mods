@@ -64,11 +64,13 @@ namespace Pathfinding.UnitCommands
             out FormationDirectionIndicator directionIndicator)
         {
             directionIndicator = FormationDirectionIndicator.Hidden;
-            // G18/FOR-01: preview and execution derive the same filter from the anchor alone, so a
-            // structure target keeps every slot on the clicked surface class. The Assassin ground rule
-            // (no wall/elevated slot, E0970) would then reject every slot including the admitted target.
-            Func<int, bool> surface = commandRuntime.CreateTargetSurfaceFilter(anchorX, anchorY);
-            bool assassinOnly = surface == null && IsAssassinOnly(units);
+            // G18/FOR-01, option A (13.12.2026): slots of a structure target follow the target component like
+            // Vanilla (crest, stairs or deck, ground behind). Only an all-Assassin selection keeps the clicked
+            // surface class: its Assassin ground rule (no wall/elevated slot, E0970) would otherwise reject every
+            // slot including the admitted target. Preview and execution derive this from anchor and selection.
+            bool assassinGroup = IsAssassinOnly(units);
+            Func<int, bool> surface = assassinGroup ? commandRuntime.CreateTargetSurfaceFilter(anchorX, anchorY) : null;
+            bool assassinOnly = surface == null && assassinGroup;
             List<FormationPoint> slots;
             NativeDestination[] snapped;
             if (kind == FormationKind.Vanilla)

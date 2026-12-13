@@ -102,3 +102,26 @@ switch at `0x185B6C` has only the eight movement deltas; codes 2, 3 and 1 give
 switch does not validate an out-of-range route code for earlier table reads.
 `0x180230` commits the selected neighbour for occupancy. `0x18BE50` and
 `0x18BC00` update view offsets and supply no extra physical direction.
+
+## 2026-12-13: per-type profile and the `+0x94` second pass [Vanilla facts]
+
+Installed DLL SHA-256 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2` (rechecked). Sources: `query.ps1 function 0xF4930`
+(complete pseudocode), `query.ps1 instructions 0x196280` and the file bytes of the `.data` table.
+
+- `0x196280` loads `[0x322540 + type*4]` at `0x1962BC`, stores it at `[rsp+0x80]` (`0x1962C3`) and passes it as `R8D`
+  (`0x196671`) to `0xF4930` at `0x196679`. The `0x11F08A` caller of case 4 (AttackUnit) passes five arguments; the
+  profile is never a caller argument. [confirmed, disassembly]
+- `0xF4930` runs its `0xDB650`/`0xDA590` second pass and the mode-1 `0xE1640` only when `param_3 == 0` and `+0x94 != 0`
+  after the first `0xE1640`. With any other profile, `+0x94` does not change the output. [confirmed, pseudocode]
+- Initial table values in the file: profile 1 (Default) for every type except types 28, 29, 39, 40, 41, 58, 59, 60, 74,
+  77, 78, 83 and 89 (profile 0, Large). The Assassin (type 73) has profile 1. The table is writable `.data`; the
+  Script Extender's type profile APIs can change it at runtime. [confirmed, file bytes]
+
+### Weighted Assassin publication [mod integration]
+
+Pathfinding's single-unit publication guard rejected a staged weighted route whenever `+0x94 != 0`. Only `0xE1110`/`0xE1640`
+write `+0x94`, so during `0xD9C40` it still holds an earlier route's count, and after the builder it counts the native route's
+wall tiles. For the Assassin (profile 1) no second pass exists, so both readings were false rejections: per-unit routes of
+attack orders kept Vanilla's step-shortest `0xD9C40` route over walls (user report 13.12.2026), while group moves publish
+through the group route without this guard. Since 2026-12-13 the guard applies only to profile 0
+(`Pathfinding/src/UnitCommands/Movement/MovementPathPublication.cs`).

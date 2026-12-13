@@ -329,6 +329,19 @@ internal static class Program
               FormationModel.IsNativeVanillaSlotCandidate(
                 0, 0, 1, 0x10000100, 1, assassinOnly: false),
             "Assassin-only Vanilla slots apply the native logic-mask filter");
+        // E1D30 spacing of 11B520 (0x11BEC6..0x11BF1B): tribe +0x5F8 first, then target bit 8/28 or the moat
+        // branch, then the native type mask 0x4000380001 over type - 0x27, otherwise 2.
+        Check(FormationModel.VanillaSlotSpacing(true, 0x100, true, 0x27) == 3, "tribe word +0x5F8 selects spacing 3 first");
+        Check(FormationModel.VanillaSlotSpacing(false, 0x100, false, 0x27) == 1 &&
+              FormationModel.VanillaSlotSpacing(false, 0x10000000, false, 0x27) == 1 &&
+              FormationModel.VanillaSlotSpacing(false, 0, true, 0x27) == 1, "structure target or moat branch selects spacing 1");
+        Check(FormationModel.VanillaSlotSpacing(false, 0x200, false, 0) == 2, "other structure bits keep spacing 2");
+        foreach (int type in new[] { 0x27, 0x3A, 0x3B, 0x3C, 0x4D })
+            Check(FormationModel.VanillaSlotSpacing(false, 0, false, type) == 4, $"native wide type {type} selects spacing 4");
+        foreach (int type in new[] { -1, 0, 0x26, 0x28, 0x36, 0x39, 0x3D, 0x4C, 0x4E, 0x80 })
+            Check(FormationModel.VanillaSlotSpacing(false, 0, false, type) == 2, $"type {type} keeps spacing 2");
+        Check(FormationModel.PassesVanillaSlotSpacing(1, -2, 3) && !FormationModel.PassesVanillaSlotSpacing(1, 0, 2),
+            "spacing uses the Manhattan distance to the target");
     }
 
     private static void TestPlanHash()

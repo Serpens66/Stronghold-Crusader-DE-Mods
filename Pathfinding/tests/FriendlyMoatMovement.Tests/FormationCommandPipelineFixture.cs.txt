@@ -214,12 +214,16 @@ namespace Pathfinding.UnitCommands {
       APIShared.UnitAccess.Units[0].PackedPath==789,"single survivor movement/dead unit preservation");
     }
     // G18: a formation from dry ground onto a one-tile-wide enemy wall crest reached over a ladder.
+    // Option A (13.12.2026): slots follow the target component, not a surface filter; the crest strip is
+    // its own component here (nothing behind it), so every slot stays on the crest.
     // Every mover keeps its own crest slot and its marker, although native reports the ladder
     // waypoint as the current leg; the rider (no wall surface) is excluded and keeps its order.
     f.ordered=Enumerable.Range(1,5).Select(id=>new FormationUnit(id,(uint)id,22,FormationRole.Front)).ToArray();
     APIShared.UnitAccess.Count=5;
     var crestSelection=f.ordered.Select(u=>new SelectionIdentity(u.UnitId,u.GlobalId,u.UnitType,1,1)).ToArray();
-    f.commandRuntime.Surface=tile=>tile%800==405&&tile/800>=396&&tile/800<=404;f.ladderLeg=(401,400);
+    var crestGrid=GameTileManagerAPI.Instance.TileManager.PathConnectionGrid;
+    for(int cy=396;cy<=404;cy++)crestGrid[cy*800+405]=2;
+    f.commandRuntime.Surface=null;f.ladderLeg=(401,400);
     foreach(FormationKind kind in Enum.GetValues<FormationKind>()) {
      for(int i=0;i<5;i++)APIShared.UnitAccess.Units[i]=new GameUnit{Alive=true,r_TribeId=415,r_GlobalId=(uint)(i+1),State=9};
      f.commandRuntime.Blocked=1;
@@ -234,6 +238,7 @@ namespace Pathfinding.UnitCommands {
       $"crest terminal acceptance kind={kind}: {f.lastEvidence.Describe()}");
      Check(APIShared.UnitAccess.Units[0].State==9,"excluded rider received the crest order");
     }
+    for(int cy=396;cy<=404;cy++)crestGrid[cy*800+405]=1;
     f.commandRuntime.Surface=null;f.ladderLeg=null;
     // Distant requested slots must not turn a partial placement into a map flood.
     var far=new[]{new FormationPoint(300,300,0,0)};GameTileManagerAPI.Instance.Reads=0;

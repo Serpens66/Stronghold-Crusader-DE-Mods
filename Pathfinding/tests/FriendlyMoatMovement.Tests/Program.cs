@@ -42,6 +42,8 @@ var admissionNames = new HashSet<string> { "BeginManualGroupAdmission", "IssueQu
     "FilterFormationMembers", "ApplyDefaultGroupDestination", "PrepareDefaultGroupDestinations", "TryRejectPreparedFormationWithoutSlots", "BindFormationDestinations", "IsRouteBoundMember", "TryAcceptMemberSlot", "CommitSlotMoatRoutes", "CreateTargetSurfaceFilter", "ReadSurfaceClass", "FindMoatPlanFor", "RejectPreparedMove", "manualAdmissionReady", "manualAdmissionPool", "manualAdmission", "manualAdmissionGeneration", "AdmitFormationMembers", "manualPlayerMove", "ManualPlayerMoveFrame" };
 admissionNames.Add("GetMoveQueueExclusions");
 admissionNames.Add("IsNativePatrolLeg");
+// Option A slot rounds (Vanilla E1D30 spacing) of PrepareDefaultGroupDestinations.
+admissionNames.Add("FormationSlotSearchLimit"); names.Add("SlotRound");
 admissionNames.Add("ladderLoad"); admissionNames.Add("ladderLoadGeneration");
 names.Add("moveAdmissionParents");
 names.Add("queueDefersMove");
@@ -97,7 +99,7 @@ var slotMembers=destinationSyntax.GetRoot().DescendantNodes().OfType<ClassDeclar
     StructDeclarationSyntax type=>slotNames.Contains(type.Identifier.Text),
     FieldDeclarationSyntax field=>field.Declaration.Variables.Any(v=>slotNames.Contains(v.Identifier.Text)),_=>false});
 var modelSyntax=CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfinding/src/Formations/FormationModel.cs")));
-var slotModel=modelSyntax.GetRoot().DescendantNodes().OfType<MethodDeclarationSyntax>().Where(m=>new[]{"NormalizeDensity","IsNativeVanillaSlotCandidate"}.Contains(m.Identifier.Text));
+var slotModel=modelSyntax.GetRoot().DescendantNodes().OfType<MethodDeclarationSyntax>().Where(m=>new[]{"NormalizeDensity","IsNativeVanillaSlotCandidate","VanillaSlotSpacing","PassesVanillaSlotSpacing"}.Contains(m.Identifier.Text));
 trees.Add(CSharpSyntaxTree.ParseText("using System;using System.Collections.Generic;using Pathfinding.UnitCommands;namespace Pathfinding.UnitCommands {internal enum FormationRole { Neutral }} namespace CommandFixture {internal static class FormationModel {"+string.Join("\n",slotModel.Select(m=>m.ToFullString()))+"} internal unsafe sealed partial class FormationRuntime {private const int MapWidth=800,MaximumVanillaSelectorCandidates=4001,MaximumUnitCount=10000;"+string.Join("\n",slotMembers.Select(m=>m.ToFullString()))+"}}",options));
 trees.Add(CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfinding/src/UnitCommands/Cursor/CursorRegionRejectPool.cs")), options));
 trees.Add(CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfinding/src/UnitCommands/Cursor/CursorGroundRejectProof.cs")), options));

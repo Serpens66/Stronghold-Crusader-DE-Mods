@@ -80,3 +80,29 @@ category, image and field offsets rechecked against `0x1222A0`.
   and arms no countdown. [probable, audit only; countdown writer confirmed in
   GATEHOUSE_TARGET_MARKER_HEIGHT.md, first `+0x934` store of `0x118E00` in
   MANUAL_GROUP_ADMISSION.md]
+
+## 2026-12-13: marker after Stop and the native unstack
+
+Installed native SHA-256 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`; static audit, runtime
+observation in UiAcceptance runs 042/043 (editor, `test_pathfinding.map`).
+
+- Stop (`0x11E960` case `0x1F`) per member in state 2 without death marker, `+0xA6B == 0` and `+0x8F6 != 1`: writes
+  `+0xA1D = 3`, order `+0x9F4 = 3`, `+0xA08 = 0`, calls `0x197950` (zeroes cursor/length `+0x752/+0x754`, `+0x92A`,
+  `+0x8EC`) and `0x198ED0`, clears `+0xA00` and `+0x99E`, and turns state `0x7C` into 0. It writes neither the marker
+  tile `+0x934/+0x936` nor the countdown `+0x6D4`. [confirmed, pseudocode export]
+- The order value 3 is also written by `0x11B520` and `0x118E00`; it does not identify a Stop. [confirmed]
+- `0x181890` (idle unstack): if the tile's registered unit (`0x4C559B0[tile]`) is another unit, it finds a free tile
+  (`0xF03C0`, or `0xF0710` on structures) and calls `0x196280`, then sets state `0x65`. It writes only the route fields,
+  not `+0x934`. [confirmed, pseudocode export]
+- `0x1222A0` draws the persistent marker at `+0x934/+0x936` while the countdown runs, or while cursor < length and the
+  order is not 4, 5 or 0x10 (rechecked). A one-step unstack route has cursor = length by the next input phase
+  (`0x1855A0` advances the cursor before the physical step), so it draws nothing (runs 042/043: three stacked members,
+  no drawn marker). A longer unstack leg draws the marker at the previous target. [confirmed static; runtime
+  for the one-step case]
+
+### [mod integration] Pathfinding display filter
+
+Pathfinding (`CommandQueue/StopMarkerSuppression.cs`, model `StopMarkerSuppressionModel.cs`) records the members of an
+accepted Stop with their marker tile and, locally in the overlay pass, suppresses Vanilla's marker on a tile when every
+member drawing there is such a stopped member with countdown 0, unchanged marker and a route target other than the
+marker. No simulation state is written. Runtime acceptance pending.

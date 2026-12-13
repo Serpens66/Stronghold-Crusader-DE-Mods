@@ -232,6 +232,9 @@ namespace Pathfinding.UnitCommands
                 return RejectSave(mismatch);
 
             Volatile.Write(ref current, state);
+            // Only with the slotless ladders active (EnableMod), like the placement decision in TryPlace.
+            if (enabled())
+                ConvertNativeLadders(state);
             RefreshTransitDemand(state);
             note($"SLOTLESS_RESTORED mission={context.SessionId} ladders={state.Ladders.Count} actors={state.Actors.Count}");
             return true;

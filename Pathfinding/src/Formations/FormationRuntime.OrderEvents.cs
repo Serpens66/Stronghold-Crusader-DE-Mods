@@ -61,8 +61,8 @@ namespace Pathfinding.UnitCommands
                         return;
                     }
                     // G18/FOR-01: exact commands (structure target, moat/ladder routes, climbers) keep the
-                    // formation the preview showed. Slots come from the target's own PCL (and surface class
-                    // for a structure target, CreateTargetSurfaceFilter); BindFormationDestinations re-proves
+                    // formation the preview showed. Slots come from the target's own PCL (surface class only for
+                    // an all-Assassin selection, CreateTargetSurfaceFilter); BindFormationDestinations re-proves
                     // route-bound members for their slot. The former drop to one clicked tile is gone.
                     FormationUnit[] selected = units;
                     units = UnitCommandPathAPI.Runtime?.AdmitFormationMembers(units, packet.TribeId, packet.TargetX, packet.TargetY) ?? units;

@@ -164,6 +164,10 @@ namespace UiAcceptance
         private static int[] passPicked;
         private static int passDepth;
         private static bool passGroundDepth;
+        // Click depth of a hovered unit on a building tile (e.g. a Keep roof); null when not derived this pass.
+        private static int? passBuildingDepth;
+        // Outcome of the last synthetic unit pick (diagnostics for hover misses).
+        internal static string LastPick => tracePick;
 
         // Per-click diagnostics, only for clicks made while a map hover is armed: one line per engine pass.
         private const int ClickTraceTailPasses = 2, ClickTraceCapacity = 64;
@@ -372,7 +376,8 @@ namespace UiAcceptance
 
         private static int ClickDepthForTick(MainControls controls)
         {
-            int value = mapHoverUnitPicked && passGroundDepth ? ExposedGroundClickDepth : controls.mouseTileClickDepth;
+            int value = !mapHoverUnitPicked ? controls.mouseTileClickDepth : passGroundDepth ? ExposedGroundClickDepth :
+                passBuildingDepth ?? controls.mouseTileClickDepth;
             if (tracingPass) traceClickDepth = value;
             return value;
         }
@@ -414,6 +419,7 @@ namespace UiAcceptance
             mapHoverUnitPicked = false;
             passPicked = null;
             passGroundDepth = false;
+            passBuildingDepth = null;
             tracingPass = clickTrace != null && (clickX >= 0 || clickTraceTail-- > 0);
             traceSelection = null;
             tracePick = "tile-hover";
@@ -441,7 +447,7 @@ namespace UiAcceptance
             }
             if (picked == null || picked.Length == 0 || picked[0] != mapHoverUnit)
             {
-                if (tracingPass) tracePick = $"foreign-first list={Ids(picked)} depth={depth}";
+                tracePick = $"foreign-first list={Ids(picked)} depth={depth}";
                 return;
             }
             tracePick = "unit-dead";
@@ -466,6 +472,21 @@ namespace UiAcceptance
                     previousMapBuildingDepth ??= MainControls.instance.mouseTileClickDepth;
                     MainControls.instance.mouseTileClickDepth = ExposedGroundClickDepth;
                     passGroundDepth = true;
+                }
+                else
+                {
+                    // A unit on a building (Keep roof): the real cursor at the unit's body centre would report the
+                    // building sprite's depth there (MainControls.computeMouseMapPosition, default branch). Derive that
+                    // depth for the same screen point instead of the real OS cursor's depth elsewhere (run 043: the
+                    // unit on the AI Keep roof lost the native pick to the Keep).
+                    Vector3 mapVector = Vector3.zero;
+                    Vector3Int tileVector = default;
+                    int clickDepth = -32767;
+                    GameMap.instance.CalcMapTileFromMousePos(new Vector3(screen.x, screen.y, 0f), ref mapVector, ref tileVector, ref clickDepth);
+                    previousMapBuildingDepth ??= MainControls.instance.mouseTileClickDepth;
+                    MainControls.instance.mouseTileClickDepth = clickDepth;
+                    passBuildingDepth = clickDepth;
+                    if (tracingPass) tracePick += $" buildingDepth={clickDepth}";
                 }
             }
         }

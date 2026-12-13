@@ -31,8 +31,8 @@ def file_hash(path):
 
 
 def tool_info():
-    executable = Path(os.environ.get("SHCDE_TEXCONV", ROOT.parent / ".tools/texconv/texconv.exe")).resolve()
-    require(executable.is_file(), "texconv missing: place official texconv.exe in .tools/texconv or set SHCDE_TEXCONV")
+    executable = Path(os.environ.get("SHCDE_TEXCONV", r"D:\CDesktopLink\Unterlagen\AI Agent Tools\Programme\texconv\texconv.exe")).resolve()
+    require(executable.is_file(), "texconv missing: check the central AI Agent Tools catalog or set SHCDE_TEXCONV")
     result = subprocess.run([str(executable), "--version"], capture_output=True, text=True, check=True,
                             creationflags=subprocess.CREATE_NO_WINDOW)
     record = {"executable": str(executable), "version": result.stdout.strip(), "sha256": file_hash(executable), "options": list(OPTIONS)}

@@ -484,6 +484,21 @@ namespace Pathfinding.UnitCommands
             (Math.Abs(relativeX) + Math.Abs(relativeY)) % NormalizeDensity(density) == 0 &&
             (!assassinOnly || (logicFlags & 0x10000100) == 0);
 
+        // Spacing of Vanilla's slot selector E1D30 in 11B520's first member loop (FBCB9319, 0x11BEC6..0x11BF1B,
+        // bytes pinned by ManualGroupAdmission install; target bit from 0x11B865..0x11B87E): tribe raw +0x5F8
+        // nonzero -> 3; target logic flags bit 8 or 28 (wall/structure) or the moat branch -> 1; member type
+        // 0x27 + bit of 0x4000380001 -> 4; otherwise 2. Native type numbers: machine contract of that hash.
+        internal static int VanillaSlotSpacing(bool tribeWide, uint targetFlags, bool moatBranch, int memberType)
+        {
+            if (tribeWide) return 3;
+            if ((targetFlags & 0x10000100u) != 0 || moatBranch) return 1;
+            int bit = memberType - 0x27;
+            return (uint)bit <= 0x26 && ((0x4000380001UL >> bit) & 1) != 0 ? 4 : 2;
+        }
+
+        internal static bool PassesVanillaSlotSpacing(int relativeX, int relativeY, int spacing) =>
+            (Math.Abs(relativeX) + Math.Abs(relativeY)) % spacing == 0;
+
         internal static int QuantizeDirection(int deltaX, int deltaY, int fallbackSector = 0)
         {
             if (deltaX == 0 && deltaY == 0)

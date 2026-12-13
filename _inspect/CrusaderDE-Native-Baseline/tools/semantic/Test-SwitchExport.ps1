@@ -11,8 +11,8 @@ $fixture = ($created | Out-String) | ConvertFrom-Json
 if ((Get-SteamPackFileSha256 $fixture.path) -ne $fixture.binaryHash) { throw 'Fixture hash mismatch.' }
 $project = Join-Path $fixture.directory 'project'
 [IO.Directory]::CreateDirectory($project) | Out-Null
-$env:JAVA_HOME = Join-Path $workspace '.tools/temurin-jdk-21.0.12.1+1/jdk-21.0.12.1+1'
-$headless = Join-Path $workspace '.tools/ghidra-12.1.3/ghidra_12.1.3_PUBLIC/support/analyzeHeadless.bat'
+$env:JAVA_HOME = Join-Path 'D:\CDesktopLink\Unterlagen\AI Agent Tools\Programme' 'temurin-jdk-21.0.12.1+1/jdk-21.0.12.1+1'
+$headless = Join-Path 'D:\CDesktopLink\Unterlagen\AI Agent Tools\Programme' 'ghidra-12.1.3/ghidra_12.1.3_PUBLIC/support/analyzeHeadless.bat'
 $arguments = @($project, 'SwitchFixture')
 if (Test-Path -LiteralPath (Join-Path $project 'SwitchFixture.gpr')) { $arguments += '-process', 'switch.exe', '-noanalysis' }
 else { $arguments += '-import', $fixture.path }
