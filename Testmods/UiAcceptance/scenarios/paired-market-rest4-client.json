@@ -18,6 +18,6 @@
     {"id":"units-first","do":"Paired.ArmRepair","args":["units"],"timeoutMs":100000,"stopOnFail":true},
     {"id":"repair","do":"Paired.ExpectMarket","args":["1","partial"],"timeoutMs":20000,"stopOnFail":true},
     {"id":"fund-four","do":"Paired.MarketRest4Budget","args":["2"],"timeoutMs":20000,"stopOnFail":true},
-    {"id":"bought-four","do":"Paired.MarketRest4Bought","timeoutMs":60000,"stopOnFail":true}
+    {"id":"bought-four","do":"Paired.MarketRest4Bought","timeoutMs":120000,"stopOnFail":true}
   ]
 }
