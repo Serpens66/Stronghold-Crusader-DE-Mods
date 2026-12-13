@@ -23,11 +23,13 @@ namespace UiAcceptance
         private const eGoods MarketFixtureGood = eGoods.STORED_SPEARS;
         private const eChimps MarketFixtureUnit = eChimps.CHIMP_TYPE_SPEARMAN;
         private const int CreateDonorArmoury = 3;
+        private const int SourceRvaMask = (1 << 30) - 1;
         private static StableAuthenticatedChoreChannel<MarketRest4Budget> marketBudget;
         private static FieldInfo marketRequests;
         private static IDisposable marketTransitionSubscription;
         private static long marketSession, marketDonorSetupSession;
         private static int marketBuyer, marketDonor, marketStage, marketGiftAmount, marketRecruit, marketBuyTick;
+        private static int marketRecruitmentBudget;
         private static string marketFailure;
         private static MarketRow marketPartial;
 
@@ -51,6 +53,8 @@ namespace UiAcceptance
                 Runner.Require(AllyTransferEvents.TryRegister(UiAcceptancePlugin.Guid, "market-rest4-gift", null, ObserveMarketFixtureGift, out string reason), reason);
                 Runner.Require(AiMarketEvents.TryRegister(UiAcceptancePlugin.Guid, "market-rest4-purchase", BeginMarketFixtureTrade,
                     EndMarketFixtureTrade, out var trade, out reason, 100, error => marketFailure = error.Message), reason);
+                Runner.Require(SimulationTickEvents.TryRegister(UiAcceptancePlugin.Guid, "market-rest4-budget",
+                    ObserveMarketFixtureTick, out reason), reason);
                 trade.SetEnabled(true);
                 marketTransitionSubscription = UnitR3EventHooks.OnUnitTransition.Observable.Subscribe(ObserveMarketFixtureRecruit);
             };
@@ -169,7 +173,9 @@ namespace UiAcceptance
                     if (players.GetGoodAmount(sender, MarketFixtureGood) == 0)
                         Runner.Require(players.TryAddGood(sender, MarketFixtureGood, 1), "physical donor spear could not be staged");
                     Runner.Require(players.SetPlayerGold(buyer, recruitCost), "the checked low recruit-only budget could not be set");
+                    LimitMarketRecruitmentBudget(players, buyer, recruitCost);
                     marketSession = session;
+                    marketRecruitmentBudget = recruitCost;
                     marketBuyer = buyer; marketDonor = sender;
                     marketGiftAmount = marketRecruit = marketBuyTick = 0;
                     marketPartial = default;
@@ -186,6 +192,28 @@ namespace UiAcceptance
                 marketStage = stage;
             }
             catch (Exception error) { marketFailure = error.Message; }
+        }
+
+        private static void ObserveMarketFixtureTick(int tick)
+        {
+            if (marketStage != 1 || marketFailure != null || UiAcceptancePlugin.Missions.Current?.SessionId != marketSession) return;
+            try
+            {
+                Runner.Require(System.Threading.Monitor.IsEntered(Gate()), "fixture budget tick lacks the engine monitor");
+                LimitMarketRecruitmentBudget(GamePlayerManagerAPI.Instance, marketBuyer, marketRecruitmentBudget);
+            }
+            catch (Exception error) { marketFailure = error.Message; }
+        }
+
+        private static unsafe void LimitMarketRecruitmentBudget(GamePlayerManagerAPI players, int buyer, int maximumGold)
+        {
+            // A one-time SetPlayerGold leaves the native incoming balance and later income intact.
+            Runner.Require(players.TryGetPlayerResourcesById(buyer, out GamePlayerResources* resources) && resources != null,
+                "the fixture buyer's gold state is unavailable");
+            int incoming = unchecked((int)resources->r_incomingGold);
+            if (incoming > 0) players.SubtractIncomingGood(buyer, eGoods.STORED_GOLD, incoming);
+            if (players.GetPlayerGold(buyer) > maximumGold)
+                Runner.Require(players.SetPlayerGold(buyer, maximumGold), "could not retain the fixture recruitment budget");
         }
 
         private static IEnumerable<Wait> SendMarketFixtureGift(Step step)
@@ -259,8 +287,14 @@ namespace UiAcceptance
             if (marketStage == 0 || marketBuyTick != 0 || context.PlayerId != marketBuyer || context.GoodIndex != (int)MarketFixtureGood) return 0;
             if (marketStage == 1 && marketGiftAmount == 1 && context.Operation == AiMarketOperation.Sell) return -1;
             if (context.Operation != AiMarketOperation.Buy) return 0;
-            if (marketStage != 2 || context.SignedAmount != 4 || !ReadMarketFixtureRow(marketBuyer).MatchesPartial(marketPartial)) return -2;
-            return (long)GamePlayerManagerAPI.Instance.GetPlayerGold(marketBuyer) + 1;
+            int goldBefore = GamePlayerManagerAPI.Instance.GetPlayerGold(marketBuyer);
+            if (marketStage != 2 || context.SignedAmount != 4 || !ReadMarketFixtureRow(marketBuyer).MatchesPartial(marketPartial))
+            {
+                int source = (int)MarketField(ReadMarketFixtureRequest(marketBuyer), "SourceRva");
+                // Preserve both pre-call values in the observer token, separate from -1 (sale).
+                return long.MinValue | ((long)(source & SourceRvaMask) << 32) | unchecked((uint)goldBefore);
+            }
+            return (long)goldBefore + 1;
         }
 
         private static void EndMarketFixtureTrade(AiMarketContext context, long token, bool completed, int result)
@@ -268,7 +302,16 @@ namespace UiAcceptance
             if (!completed || token == 0) return;
             if (token == -1 && GamePlayerManagerAPI.Instance.GetGoodAmount(marketBuyer, MarketFixtureGood) == 0 && marketRecruit == 0)
                 marketFailure = "a native sale consumed the gift before recruitment";
-            if (token == -2 && result != 0) marketFailure = "the native market bought spears outside the confirmed four-unit continuation";
+            if (token < -1 && result != 0)
+            {
+                var players = GamePlayerManagerAPI.Instance;
+                int source = unchecked((int)(token >> 32)) & SourceRvaMask;
+                marketFailure = $"the native market bought spears outside the confirmed four-unit continuation " +
+                    $"(stage={marketStage}, quantity={context.SignedAmount}, goldBefore={unchecked((int)token)}, " +
+                    $"goldAfter={players.GetPlayerGold(marketBuyer)}, " +
+                    $"stock={players.GetGoodAmount(marketBuyer, MarketFixtureGood)}, trackedSourceAtBuy=0x{source:X}, " +
+                    $"gift={marketGiftAmount}, recruit={marketRecruit})";
+            }
             if (token > 0 && result != 0)
             {
                 var players = GamePlayerManagerAPI.Instance;
@@ -313,8 +356,7 @@ namespace UiAcceptance
             if (player <= 0 || !GamePlayerManagerAPI.Instance.TryGetPlayerResourcesById(player, out GamePlayerResources* resources) || resources == null)
                 return default;
             int good = (int)MarketFixtureGood;
-            var rows = (Array)marketRequests.GetValue(null);
-            object request = rows.GetValue(player * (int)eGoods.Count + good);
+            object request = ReadMarketFixtureRequest(player);
             object target = MarketField(request, "Target");
             int source = (int)MarketField(request, "SourceRva");
             if (source != 0x403A7 && source != 0x40597 && source != 0x40D3C && source != 0x40D62) return default;
@@ -326,6 +368,9 @@ namespace UiAcceptance
             return new MarketRow(source, (int)MarketField(request, "PolicySourceRva"), (int)MarketField(target, "AicId"),
                 pending, (int)MarketField(target, "Credited"), GamePlayerManagerAPI.Instance.GetGoodAmount(player, MarketFixtureGood));
         }
+
+        private static object ReadMarketFixtureRequest(int player) =>
+            ((Array)marketRequests.GetValue(null)).GetValue(player * (int)eGoods.Count + (int)MarketFixtureGood);
 
         private static object MarketField(object target, string name) =>
             target.GetType().GetField(name, BindingFlags.NonPublic | BindingFlags.Instance).GetValue(target);

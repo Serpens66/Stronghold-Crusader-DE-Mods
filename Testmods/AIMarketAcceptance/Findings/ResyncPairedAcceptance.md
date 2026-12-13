@@ -92,6 +92,24 @@ erfüllt keinen der nativen oder Zwei-Rechner-Abnahmepunkte dieses Dokuments.
 
 ## Nachweise und Ergebnisentscheidung
 
+Paarlauf 224 vom 13. Dezember 2026 erreichte auf beiden PCs das gleiche
+KI-Profil, die aktive Mission und das synchronisierte Startbudget.
+Der Host bestätigte die Test-Waffenkammer und löste den nativen
+Verbündeten-Transfer über einen Speer aus. Anschließend beobachteten beide Seiten
+einen erfolgreichen nativen Speerkauf vor Freigabe des Vierer-Restkaufs.
+Der Test endete beim Nachweis des Teilauftrags vor der angeforderten
+Reparatur. Kaufmenge, Gold, physischer Speerbestand und die zugeordnete
+Auftragsquelle waren in diesem Lauf noch nicht im Fehlerpfad erfasst.
+Die Testbeobachtung gibt diese Werte beim nächsten vorzeitigen Kauf aus.
+Lauf 225 protokollierte anschließend auf beiden PCs denselben nativen Kauf.
+Die KI hatte bereits 1979 Gold. Der Kauf von vier Speeren für 80 Gold erhöhte
+den Bestand auf fünf. Ein Speer war als Geschenk verbucht. Die Fixture hatte
+noch keine Rekrutierung beobachtet. `0x40597` war direkt vor dem Kauf im
+zugehörigen privaten Tracker gespeichert. Der Lauf endete vor dem Resync.
+Die Testwelt hält das rekrutierungsfähige Budget bis zum Reparaturabschluss
+jetzt auf beiden Peers begrenzt und berücksichtigt dabei auch vorgemerktes
+Gold. Die Testbegrenzung endet vor dem beobachteten tatsächlichen Vierer-Kauf.
+
 Pro Versuch beide BepInEx-Logs und die zugehörigen nativen Reparaturaufnahmen sichern.
 Mindestens `MAKE_DESYNC_READY`, `MAKE_DESYNC_ARMED`, `MAKE_DESYNC_APPLIED`,
 `MAKE_DESYNC_RESYNC_STARTED`, `MAKE_DESYNC_RESYNC_COMPLETED` und
