@@ -45,7 +45,9 @@ namespace UiAcceptance
                 "BugfixesAndQoL is missing");
             var settings = mod.Instance.GetType().GetProperty("Settings")?.GetValue(mod.Instance);
             Runner.Require(settings != null, "BugfixesAndQoL settings are unavailable");
-            foreach (string name in new[] { "EnableMod", "EnableMoatTerrainRestoration", "EnableSingleBuildingPause" })
+            var enabled = new List<string> { "EnableMod", "EnableMoatTerrainRestoration", "EnableSingleBuildingPause" };
+            if (step.Arg(0, "") == "market") enabled.Add("EnableAiMarketOverbuyFix");
+            foreach (string name in enabled)
             {
                 var property = settings.GetType().GetProperty(name);
                 Runner.Require(property?.PropertyType == typeof(bool) && property.CanWrite, "setting contract differs: " + name);

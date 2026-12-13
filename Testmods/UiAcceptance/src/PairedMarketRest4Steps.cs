@@ -42,7 +42,8 @@ namespace UiAcceptance
                 marketBudget = network.RegisterStableAuthenticatedChore("market-rest4-budget", 1, ApplyMarketBudget,
                     new AuthenticatedChoreChannelOptions<MarketRest4Budget>
                     {
-                        MaximumPayloadBytes = 32,
+                        // Stable Chores count the encoded owner and route together with the stage byte.
+                        MaximumPayloadBytes = 64,
                         IsEnabled = () => UiAcceptancePlugin.Missions?.Current?.Mode.IsRealMultiplayer == true,
                         ValidatePayload = value => value != null && (value.Stage == 1 || value.Stage == 2 || value.Stage == CreateDonorArmoury),
                         ValidateReceive = value => IsMarketFixtureDonor(value.SenderPlayerId, MarketFixtureBuyer())

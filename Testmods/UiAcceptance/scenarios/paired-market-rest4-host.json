@@ -7,7 +7,7 @@
   "steps": [
     {"id":"menu","do":"WaitMainMenu","timeoutMs":180000,"allowErrors":true,"stopOnFail":true},
     {"id":"begin","do":"Paired.Begin"},
-    {"id":"settings","do":"Paired.HostSettings","stopOnFail":true},
+    {"id":"settings","do":"Paired.HostSettings","args":["market"],"stopOnFail":true},
     {"id":"lobby","do":"Mp.Host","args":["DoHostDefault","private"],"timeoutMs":70000,"stopOnFail":true},
     {"id":"map","do":"Lobby.SelectMap","args":["TheJordanValley.map"],"stopOnFail":true},
     {"id":"client","do":"Mp.WaitMembers","args":["2"],"timeoutMs":900000,"stopOnFail":true},
