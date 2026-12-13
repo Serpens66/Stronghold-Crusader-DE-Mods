@@ -41,7 +41,7 @@ namespace Pathfinding.UnitCommands
                 !NativeWorldRestoreEvents.TryRegister(PathfindingPlugin.PluginGuid, SaveIdentifier, Restore, out reason))
                 return false;
             var registration = new VersionedSaveDataRegistration(PathfindingPlugin.PluginGuid, SaveIdentifier,
-                1, 1, new[] { StateEntry }, Capture, _ => { })
+                2, 1, new[] { StateEntry }, Capture, _ => { })
             {
                 Scope = VersionedSaveScope.SaveGamesAndMaps,
                 Prepared = PrepareLoad,
@@ -55,9 +55,12 @@ namespace Pathfinding.UnitCommands
         // APIShared's required atomic writer holds the engine monitor across capture and native save.
         private bool Capture(VersionedSaveWriter writer)
         {
-            byte[] bytes = CaptureState(Volatile.Read(ref current));
+            Session session = Volatile.Read(ref current);
+            byte[] bytes = CaptureState(session);
             if (bytes == null)
                 return false;
+            if (session?.Waiting.Count is null or 0) writer.UseVersion(1, 1);
+            else writer.UseVersion(2, 2);
             writer.Write(StateEntry, bytes);
             return true;
         }
@@ -69,14 +72,16 @@ namespace Pathfinding.UnitCommands
             if (session != null && !session.Ended)
             {
                 foreach (var ladder in session.Ladders.Values.OrderBy(ladder => ladder.Id))
-                    if (SlotlessLadderGeometry.TryReadInstalled(ladder.Id, ladder.GlobalId, out _))
+                    if (ladder.NativePortalId == 0 && SlotlessLadderGeometry.TryReadInstalled(ladder.Id, ladder.GlobalId, out _))
                         ladders.Add(ladder);
-                foreach (var pair in session.Actors.OrderBy(pair => pair.Key))
+                foreach (var pair in session.Actors.OrderBy(pair => pair.Key).Where(pair => pair.Value.Reserved)
+                    .Concat(session.Waiting.Select(id => new KeyValuePair<int, SlotlessLadderApproach>(id, session.Actors[id]))))
                 {
                     if (!UnitAccess.TryGetById(pair.Key, out GameUnit* actor, out _) ||
                         actor->r_GlobalId != pair.Value.ActorGlobalId || !UnitAccess.IsReallyAlive(actor))
                         continue;
                     var route = pair.Value;
+                    if (route.Ladder.NativePortalId != 0) continue;
                     if (route.Climbing)
                     {
                         if (!IsNativePrivateClimb(actor))
@@ -114,7 +119,7 @@ namespace Pathfinding.UnitCommands
                     output.Write(move.EntryY);
                     output.Write(actor.TargetX);
                     output.Write(actor.TargetY);
-                    output.Write((byte)(move.Climbing ? 1 : 0));
+                    output.Write((byte)(move.Climbing ? 1 : move.Reserved ? 0 : 2));
                 }
                 return stream.ToArray();
             }
@@ -176,13 +181,24 @@ namespace Pathfinding.UnitCommands
                         TargetX = input.ReadInt32(), TargetY = input.ReadInt32()
                     };
                     byte climbing = input.ReadByte();
-                    if (id <= 0 || id >= UnitCapacity || route.ActorGlobalId == 0 || climbing > 1 ||
+                    if (id <= 0 || id >= UnitCapacity || route.ActorGlobalId == 0 || climbing > 2 ||
                         route.EntryTile < 0 || route.ExitTile < 0 || route.EntryTile == route.ExitTile ||
                         session.Actors.ContainsKey(id))
                         throw new InvalidDataException("invalid ladder actor");
-                    route.Climbing = climbing != 0;
+                    route.Climbing = climbing == 1;
                     session.Actors.Add(id, route);
-                    route.Ladder.Participants++;
+                    route.Reserved = climbing != 2;
+                    if (route.Reserved)
+                    {
+                        if (++route.Ladder.Participants > NativeReservationLimit)
+                            throw new InvalidDataException("too many retained ladder reservations");
+                    }
+                    else
+                    {
+                        route.WaitingNode = session.Waiting.AddLast(id);
+                        route.Ladder.WaitingParticipants++;
+                        session.CapacityChanged = true;
+                    }
                 }
                 return session;
             }
@@ -233,8 +249,11 @@ namespace Pathfinding.UnitCommands
 
             Volatile.Write(ref current, state);
             // An editor round-trip keeps existing native ladder portals in the map.
-            if (enabled() && context.StartKind != MissionStartKind.EditorLoaded)
-                ConvertNativeLadders(state);
+            if (enabled())
+            {
+                if (context.StartKind == MissionStartKind.EditorLoaded) BorrowNativeLadders(state);
+                else ConvertNativeLadders(state);
+            }
             RefreshTransitDemand(state);
             note($"SLOTLESS_RESTORED mission={context.SessionId} ladders={state.Ladders.Count} actors={state.Actors.Count}");
             return true;
@@ -257,6 +276,7 @@ namespace Pathfinding.UnitCommands
                     actor->r_GlobalId != route.ActorGlobalId || !UnitAccess.IsReallyAlive(actor) ||
                     !MatchesSavedMovement(actor, route))
                     return $"ladder actor {pair.Key}/{route.ActorGlobalId} does not match the restored movement";
+                route.HasFinalMoveMarker = HasFinalMoveMarker(actor, route);
             }
             return null;
         }
@@ -273,13 +293,12 @@ namespace Pathfinding.UnitCommands
 
         private static bool MatchesSavedMovement(GameUnit* actor, SlotlessLadderApproach route)
         {
-            if (actor->r_SelectedConnectionRecordId != 0)
-                return false;
             bool climbing = actor->r_InterestingTodo1 == (ushort)PathConnectionClass.LadderClimb;
             return route.Climbing
-                ? climbing && actor->r_SelectedConnectionRecordGlobalId == route.Ladder.Serial &&
+                ? climbing && actor->r_SelectedConnectionRecordId == 0 &&
+                  actor->r_SelectedConnectionRecordGlobalId == route.Ladder.Serial &&
                   actor->r_TargetTilePositionX2 == route.TargetX && actor->r_TargetTilePositionY2 == route.TargetY
-                : !climbing && HasApproachTarget(actor, route);
+                : !climbing && (HasApproachTarget(actor, route) || HasFinalMoveMarker(actor, route));
         }
 
         private static bool SameSaveFile(string archive, string mission) =>

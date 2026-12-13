@@ -2,7 +2,7 @@ using System;
 
 namespace Pathfinding.UnitCommands
 {
-    // Slot selector bound for the slotless-ladder group move (SlotlessLadderGroupMove, user decision 13.12.2026).
+    // Slot selector bound for native group moves, including the slotless-ladder admission path.
     // 0xE1D30 (FBCB9319, MANUAL_GROUP_ADMISSION.md "Slot selector 0xE1D30") walks the flood queue from the cursor
     // tribeManager+0x14 and accepts the first entry with distance > 0, < 4000 and Manhattan distance divisible by
     // the spacing; it never compares the cursor with the queue tail pathManager+0x155F44. Only a rejected entry
@@ -35,6 +35,13 @@ namespace Pathfinding.UnitCommands
             TribeFloodMembership.BodyMatches(memory, GroundFloodRva, GroundFloodLength, GroundFloodSha256) &&
             TribeFloodMembership.BodyMatches(memory, MoatFloodRva, MoatFloodLength, MoatFloodSha256) &&
             TribeFloodMembership.BodyMatches(memory, GroupMoveRva, GroupMoveLength, GroupMoveSha256);
+
+        internal static bool MatchesAnchor(byte* pathManager, int* rowLookup, int rows, int x, int y)
+        {
+            int row = *(short*)(pathManager + RowOffset);
+            return (uint)row < (uint)rows && row == y &&
+                *(int*)(pathManager + QueueOffset) - rowLookup[row * 3] == x;
+        }
 
         // After the original E1D30: rewrites a result beyond the flood tail to E1D30's end-of-list output.
         // Returns true when it rewrote; false leaves the original output unchanged (invalid: entry 0 has no

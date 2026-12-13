@@ -73,6 +73,7 @@
     {"id":"ass01-pure-ai","do":"PathfindingReq.AssassinGroup","args":["pure","allowed","ai","2"],"timeoutMs":150000},
     {"id":"ass03-stop","do":"PathfindingReq.AssassinInterrupt","args":["stop"],"timeoutMs":120000},
     {"id":"ass03-reorder","do":"PathfindingReq.AssassinInterrupt","args":["reorder"],"timeoutMs":120000},
+    {"id":"ass03-reorder-descend","do":"PathfindingReq.AssassinInterrupt","args":["reorder-descend"],"timeoutMs":120000},
     {"id":"ass03-combat-resume","do":"PathfindingReq.AssassinInterrupt","args":["combat"],"timeoutMs":150000},
     {"id":"trp01-mixed-march","do":"PathfindingReq.MixedMarch","timeoutMs":150000},
     {"id":"trp01-mixed-march-native","do":"PathfindingReq.MixedMarch","args":["native"],"timeoutMs":150000},

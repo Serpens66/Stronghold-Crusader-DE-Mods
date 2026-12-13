@@ -32,6 +32,17 @@ namespace APIShared {unsafe static class UnitAccess {
  public static bool IsReallyAlive(in GameUnit unit)=>!unit.Defeated;
 }}
 namespace Shared {static class DebugLogHelper {public static void LogDebug(object log,string message){}public static void LogErrorLimited(object log,string key,string message){throw new Exception(message);}public static void LogWarningLimited(object log,string key,string message){throw new Exception(message);}}}
+namespace Pathfinding.UnitCommands {
+    static class UnitCommandPathAPI {
+        internal static readonly ClimbingOrders Runtime = new();
+        internal sealed class ClimbingOrders {
+            internal int StopCalls;
+            internal void CancelClimbingMoves(TribeIssueOrderWithTargetEventArgs args) {
+                if (args.AICommand==TribeAICommand.UnitStop) StopCalls++;
+            }
+        }
+    }
+}
 namespace Pathfinding {
  sealed class PathfindingViewModel {public bool EnableMod=true,EnableImprovedAssassinPathfinding=true;}
  static class TribeCommandDispatchBoundary {
@@ -64,9 +75,11 @@ namespace Pathfinding {
     unit=default;unit.r_UnitChimp=eChimps.CHIMP_TYPE_ARAB_ASSASIN;unit.r_GlobalId=100;unit.r_AIState=state;unit.r_MovementSubstep=17;unit.r_AnimationTimer=18;unit.r_CurrentSpriteAnimationFrame=19;unit.N00000061=20;byte* raw=(byte*)&unit;raw[0x40f]=1;*(ushort*)(raw+0x414)=33;*(ushort*)(raw+0x416)=44;
     byte[] before=new byte[0x500];Marshal.Copy((IntPtr)raw,before,0,before.Length);
     engine.fastCommands.Enqueue(1,1,9,3,4,0,1,7,new[]{Selected,Other});engine.fastUnitDistributions[Selected]=new();engine.fastUnitDistributions[Other]=new();int sequence=engine.sequence;
+    int climbs=UnitCommandPathAPI.Runtime.StopCalls;
     var args=new TribeIssueOrderWithTargetEventArgs{SkipOriginalFunction=true};TribeCommandDispatchBoundary.Fire(args);
     byte[] after=new byte[0x500];Marshal.Copy((IntPtr)raw,after,0,after.Length);Check(System.Linq.Enumerable.SequenceEqual(before,after),"final veto keeps every unit byte in climbing state "+state);
     Check(engine.sequence==sequence&&engine.fastCommands.HasPending(Selected)&&engine.fastUnitDistributions.Count==2,"final veto retains real Fast commands, distributions and order sequence");
+    Check(UnitCommandPathAPI.Runtime.StopCalls==climbs,"final veto keeps a pending climb reorder");
     TribeCommandDispatchBoundary.BindQueue(command=>command.SkipOriginalFunction=true);
     args.SkipOriginalFunction=false;TribeCommandDispatchBoundary.Fire(args);
     Marshal.Copy((IntPtr)raw,after,0,after.Length);
@@ -75,6 +88,7 @@ namespace Pathfinding {
      "a synchronized queue veto keeps the current climb and Fast order");
     TribeCommandDispatchBoundary.BindQueue(null);
     args.SkipOriginalFunction=false;TribeCommandDispatchBoundary.Fire(args);
+    Check(UnitCommandPathAPI.Runtime.StopCalls==climbs+1,"accepted Stop clears the pending climb reorder");
     Check(unit.r_AIState==101&&unit.r_MovementSubstep==8&&unit.r_AnimationTimer==0&&unit.r_CurrentSpriteAnimationFrame==0&&unit.N00000061==0&&raw[0x40f]==0&&*(ushort*)(raw+0x414)==0&&*(ushort*)(raw+0x416)==0x20,"late unveto executes actual climb transition");
     Check(engine.sequence==sequence+1&&!engine.fastCommands.HasPending(Selected)&&engine.fastCommands.HasPending(Other)&&!engine.fastUnitDistributions.ContainsKey(Selected)&&engine.fastUnitDistributions.ContainsKey(Other),"accepted target supersedes only selected Fast members");
    }

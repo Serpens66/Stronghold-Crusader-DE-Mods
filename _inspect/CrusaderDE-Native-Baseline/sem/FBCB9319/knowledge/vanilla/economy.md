@@ -12,6 +12,7 @@ The economy runs inside the simulation tick `DLL_RunTick 0x86680 -> 0xCDE60 -> 0
 
 | RVA | Name/role | Notes | Confidence | Evidence |
 |---|---|---|---|---|
+| 0xCB9A0 / 0xCBCD0 / 0xCCBB0 | Donation / tax formulas and calendar booking | Weekly accumulation; monthly separate /10; fairness predicates and gold floor; previews 0xCD560/0xCD600 differ from actual accumulated history | confirmed-static | [TAX](../TAX_DONATION_SETTLEMENT.md) |
 | 0x86680 | `DLL_RunTick` | clears gift-message index, runs tick, exports via `0x19D960` | confirmed, disassembly | [ALLY](../ALLY_GOODS_TRANSFERS.md) |
 | 0xCDE60 | game update | increments map tick `0x3665F58` (advancing branch only) then calls `0xD1AD0`; later `0xC60F0`, AIV `0x57330`, unit passes `0x182B00`/`0x187B30` | confirmed | [GOLD](../PERIODIC_GOLD.md), HUNT |
 | 0xD1AD0 | resource/time scheduler | calls `0xBCEB0` recount, `0xCD850` productivity, `0xCB090` popularity, chicken `0xD29E0` at step `0xB4`, `0xCEF00`; SE context callback at `0xD1D4F` | confirmed | [POPP](../POPULARITY_PARAMETERS.md), HUNT |
@@ -161,6 +162,7 @@ Worker handlers (table `0x321CB0`; building handlers table `0x2DEAE0`): Woodcutt
 - Farm-plot cleanup `0xB8ED0` scans all 36 stored plot entries under flag `0x04000000`; `0xB8E00` finds preparation areas under flag 4; demolition `0xC43A0 -> 0xB8310 -> 0x61FC0` can remove distant buildings sharing the group key; apple removal uses preparation size 11 vs creator size 10. [confirmed, static] (TRAP)
 
 ### Gold and incoming goods
+- Calendar taxes/donations are accumulated on the 200-step weekly calendar pulse and booked after four weeks. Keep and KeepDoor must both exist. Donation uses positive current gold and total population; tax uses `max(population - counter at +0x2304,0)` and the selected fairness branch. Rate None adds nothing but preserves earlier contributions. Monthly division by ten precedes income credit, donation subtraction and the zero gold floor; last normalized amounts need not equal a measured net debit. Current-rate HUD previews do not reconstruct mixed-rate accumulator history. [confirmed-static, current hash; no runtime acceptance] ([TAX](../TAX_DONATION_SETTLEMENT.md))
 - Pending incoming gold is delivered by building updates `0xA4FE0`, `0xA50E0`, `0xA5200`: at `0xA506B`/`0xA5183`/`0xA52A3` zero/negative pending is skipped; positive moves 100 if >1000, 10 if >100, else 1, from pending to current gold, then display words and dirty flag. Skipped in native modes 1 and 6 and under global update guards. Gradual, not an immediate or fixed-delay credit. [confirmed, disassembly] ([GOLD](../PERIODIC_GOLD.md))
 - The map tick `0x3665F58` (Int32) is incremented by `0xCDE60` only in its advancing branch (`mpFrameSkip == 0`), right before `0xD1AD0`; managed `Director.getSimTickCount()` is a different local counter reset in `startSimThread`. [confirmed, static] ([GOLD](../PERIODIC_GOLD.md))
 
@@ -332,6 +334,7 @@ Vanilla instruction boundaries that mods hook or that carry separate meaning (al
 - External (Script Extender, Fixes, Tweaker): [mods](../mods/economy.md#external-components).
 
 ## Sources
+- [TAX_DONATION_SETTLEMENT.md](../TAX_DONATION_SETTLEMENT.md): exact donation/tax formulas, fairness predicates, weekly/monthly accumulation and booking, preview contract and bounded counter evidence.
 
 - [MANUAL_MARKET_LOTS.md](../MANUAL_MARKET_LOTS.md) records the manual marketplace lot helpers, HUD prices and executed quantity.
 - [ALLY_GOODS_TRANSFERS.md](../ALLY_GOODS_TRANSFERS.md): gift/request execution, capacity, gift messages and chat gate; APIShared adapter.

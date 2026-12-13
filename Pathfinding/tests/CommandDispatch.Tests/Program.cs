@@ -30,6 +30,9 @@ namespace Pathfinding.UnitCommands {
  static class UnitCommandPathAPI { internal static UnitCommandPathRuntime Runtime; }
  sealed class UnitCommandPathRuntime {
   internal int MoveCaptures, MoveCompletions, TargetCaptures, TargetCompletions;
+  internal int ClimbingMoveCommits, ClimbingMoveStops;
+  internal long CommitClimbingMoves(long result) { ClimbingMoveCommits++; return result; }
+  internal void CancelClimbingMoves(TribeIssueOrderWithTargetEventArgs args) { ClimbingMoveStops++; }
   internal int CaptureMoveDispatch() => ++MoveCaptures;
   internal int CaptureTargetDispatch() => ++TargetCaptures;
   internal void CompleteMoveDispatch(int checkpoint) { MoveCompletions=checkpoint; }
@@ -86,7 +89,7 @@ internal static class Program {
   var commands=new Pathfinding.UnitCommands.UnitCommandPathRuntime();
   Pathfinding.UnitCommands.UnitCommandPathAPI.Runtime=commands;
   lateUnveto=true;Check(held(default,4,(TribeAICommand)3,8,9,10)==91,"late unveto keeps return");Check(native==1&&actions==1&&pre==2&&post==1&&owner.Leaves==2,"late unveto runs final actions and native exactly once");
-  Check(commands.TargetCaptures==1&&commands.TargetCompletions==1,"runtime published after wrapper installation receives a normal completion");
+  Check(commands.TargetCaptures==1&&commands.TargetCompletions==1&&commands.ClimbingMoveStops==1,"runtime published after wrapper installation receives a normal completion");
   throwNative=true;try{held(default,4,(TribeAICommand)3,8,9,10);throw new Exception("expected failure missing");}catch(InvalidOperationException){}Check(owner.Enters==3&&owner.Leaves==3&&!Pathfinding.TribeCommandDispatchBoundary.IsDispatching,"exception without Post still exits wrapper");
   Check(commands.TargetCaptures==2&&commands.TargetCompletions==2,"runtime receives target completion after native throws without Post");
   if(mono){

@@ -20,6 +20,8 @@ namespace Pathfinding.UnitCommands
         {
             if (args.Phase == EventHookPhase.Pre)
             {
+                try { RedirectClimbingLanding(args); }
+                catch (Exception exception) { TryLogDiagnosticFailure("climbing-landing", exception); }
                 ApplyDefaultGroupDestination(args);
                 formationRuntime?.OnUnitMoveHere(args);
                 SlotlessLadderApproach route = null;
@@ -64,7 +66,11 @@ namespace Pathfinding.UnitCommands
             }
             else
             {
-                try { ObserveUnitMoveOrder(args); }
+                try
+                {
+                    ObserveUnitMoveOrder(args);
+                    ObserveClimbingMovePublication(args);
+                }
                 finally { formationRuntime?.OnUnitMoveHere(args); }
             }
         }
@@ -252,7 +258,8 @@ namespace Pathfinding.UnitCommands
             if (nativeManualProbe) return vanillaResult;
             UnitMoveFrame moveFrame = GetCurrentUnitMoveFrame();
             if (vanillaResult == 0 && moveFrame != null && unitManager == (IntPtr)nativeUnitManager &&
-                IsAdmittedAssassinClimber(unitId, moveFrame.Args.TileX, moveFrame.Args.TileY))
+                (IsAdmittedAssassinClimber(unitId, moveFrame.Args.TileX, moveFrame.Args.TileY) ||
+                 CanPublishAssassinClimbMove(unitId, moveFrame.Args)))
                 *(int*)((byte*)nativePathManager + 0x88) = 1;
             SynchronizePlacement(moveFrame);
             if (!TraversalEnabled) return vanillaResult;

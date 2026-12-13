@@ -158,3 +158,39 @@ binding. It assigns columns 2 and 3 to `MeritGold` and `MeritTroops` for the
 same ranked lords, with no team check. Comparing the numerical score of
 living lords is therefore possible through their order, while the exact
 score is absent from this panel.
+
+## 2026-12-13: tick scheduling, input snapshot and render buffer ownership
+
+Confirmed statically against the installed native/managed pair identified above.
+The existing [command-release audit](MOVE_COMMAND_RELEASE.md#managed-input-handoff)
+covers the native-facing edge state machine and the native decision path.
+
+- `Director.Awake` starts a `System.Threading.Timer` and the separate
+  `Stronghold1Engine` thread. `MyFixedUpdate` enqueues one request when running
+  and unpaused, then applies any pending timer-period change and calls
+  `UpdateMultiplayer(false)`. `forceEarlyEngine` separately enqueues a
+  request if running and the queue is empty. `runSimTickTest` sets `InEngine`
+  before decrementing `FramesToProcess`, calls `EngineInterface.run`, and
+  clears `InEngine` after tick bookkeeping. Low-speed compensation can flag a
+  queued run to skip simulation advancement. The timer increment and worker
+  decrement use ordinary field operations. Evidence: `Director.cs:145-186,
+  242-281, 389-448`.
+- `EditorDirector.Update` publishes cursor coordinates, tile, Noesis hover
+  state, selection data and modifiers. It checks `ignoreNextMouseDown` before
+  submitting a press. Calling the public setter alone publishes the edge
+  state machine only. `preDLLCallActions` reads that edge with the other
+  published fields, then sends them to `DLL_TroopSelection` (0x879A0).
+  `EngineInterface.run` reserves a slot before the input handoff and
+  `DLL_RunTick` (0x86680). It returns 0 before either operation if no slot is
+  free. Evidence: `EditorDirector.cs:199-274, 430-515, 942-993`,
+  `EngineInterface.cs:6762-6801`, [native input and presentation](HUD_PRESENTATION.md).
+- `MemoryBuffers.getNextBufferToRender` claims the oldest ready slot by
+  setting `processed=true, locked=true, gotData=false`. `Director.Update`
+  calls `processTestMap` and `SendChores` before `returnBuffer`, with no
+  finally around those calls. An exception on either path can strand the
+  claimed slot until reset; six stranded slots exclude every slot from
+  `getFreeBuffer`. The transient producer reservation also sets `locked`
+  before setting `beingFilled`. `processed` can still be true at that
+  intermediate point when the slot was reused. Evidence: `Director.cs:470-502`,
+  `MemoryBuffers.cs:71-133`. This is a static failure path; incident
+  frequency depends on the throwing operation.

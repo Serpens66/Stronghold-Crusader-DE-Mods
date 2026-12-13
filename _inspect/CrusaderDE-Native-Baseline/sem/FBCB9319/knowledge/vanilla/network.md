@@ -30,11 +30,11 @@ Machine-readable Chore data (link, not copied): [chore-opcodes.jsonl](../chore-o
 | 0x86680 | `DLL_RunTick` export | Unwind range `[0x86680,0x86F72)`. Order: input `0x8C5F0`, due Chores `0x1F7E0`, then `0xCDE60`; late `0x1CD20`. Historical `0x858F0`. | confirmed, export | CHORE, PCC |
 | 0x23990 | Queue local Chore | Source = native view `+0x36FA50`; stores it at slot `+4` and in command ID. Entry derived from unique interior pattern at `0x239AE` minus `0x1E` (prologue may be hooked by a startup hook). Historical `0x23960`. | identity confirmed, semantics probable | CHORE, PCC |
 | 0x23800 | Build normal inner Chore | Historical `0x237D0`. | probable | CHORE |
-| 0x23E70 | Append received outer record | ~1 MB FIFO; overflow drops a record. Historical `0x23E40`. | probable | CHORE |
-| 0x23C30 | Pop incoming record | Returns the buffered peer ID with the packet. Historical `0x23C00`. | probable | CHORE, PCC |
+| 0x23E70 | Append received outer record | Linear receive batch; ordinary nonnegative contract admits `write+length <= 999990`, then adds `length+5`; refusal writes nothing and its logger is a stub. Historical `0x23E40`. | confirmed-static | [transport audit](../CHORE_TRANSPORT_BUFFERS.md) |
+| 0x23C30 | Pop incoming record | Borrowed payload pointer; signed-byte sender, stored length overwrites output, read cursor advances `length+5`; no compaction or capacity-input enforcement. Historical `0x23C00`. | confirmed-static | [transport audit](../CHORE_TRANSPORT_BUFFERS.md), PCC |
 | 0x23620 | Parse/dispatch incoming payload | Routes heartbeat types 0/1 to `0x27DE0`. Historical `0x235F0`. | probable | CHORE, PCC |
 | 0x23F10 | Schedule received normal command | Stores independently supplied source at slot `+4`. Historical `0x23EE0`. | probable | CHORE, PCC |
-| 0x19D3C0 | Write outgoing outer record | Appends length, destination, bytes to native-to-managed buffer. Historical `0x19C370`. | probable | CHORE, PCC |
+| 0x19D3C0 | Write outgoing outer record | Appends length/destination/payload and replaces trailing Int32 -1 sentinel; cursor starts 4, local body has no capacity test. Historical `0x19C370`. | confirmed-static | [transport audit](../CHORE_TRANSPORT_BUFFERS.md), PCC |
 | 0x1F5F0 | Copy/serialize one Chore field | Direction per mode; fifth arg 0 = pack, 1 = unpack; advances cursor. Historical `0x1F5C0`. | probable | CHORE, DESYNC |
 | 0x1F7E0 | Execute due pending Chores | Loads slot source via `0x1F9A0`, stores to issuer `+0x36FA4C`, calls handler mode 0. Historical `0x1F7B0`. | probable | CHORE, PCC |
 | 0x1F9A0 | Source identity helper | Bytes `8B C2 C3` (`mov eax,edx; ret`): no remapping. | confirmed, disassembly | PCC |
@@ -169,6 +169,8 @@ Machine-readable Chore data (link, not copied): [chore-opcodes.jsonl](../chore-o
 | ChoreManager (module RVA 0x8574320) | +0x8A8 | Declared local MP ID | int | confirmed, static | PCC |
 | ChoreManager | +0x8AC + slot*4 | Registered-human progress slot (-1 = unregistered) | int | confirmed, static | PCC |
 | ChoreManager | +0x9A0 | Host flag (local ID == 1) | byte/int | confirmed, static | PCC |
+| ChoreManager | +0x27B804 / +0x36FA44 / +0x36FA48 | Receive storage / write count / read cursor; storage-to-write-count distance 1000000 bytes | byte region / signed Int32 / signed Int32 | confirmed-static | [transport audit](../CHORE_TRANSPORT_BUFFERS.md) |
+| Globals | 0x9A4450 / 0xA98690 | Outgoing storage / signed cursor including trailing four-byte -1 sentinel; reset cursor 4 | byte region / signed Int32 | confirmed-static | [transport audit](../CHORE_TRANSPORT_BUFFERS.md) |
 | ChoreManager | +0xDA8 | Early-return condition in `0x24E80` | | confirmed, static | PCC |
 | ChoreManager | +0xEE4 (RVA 0x8575204) | Connection pause (heartbeat writes only when < 1; lag byte 0x7F when paused) | int | confirmed, static | PCC |
 | ChoreManager | +0x84CC8 | Current slot index | int | probable | CHORE |
@@ -249,8 +251,11 @@ Machine-readable Chore data (link, not copied): [chore-opcodes.jsonl](../chore-o
 
 ### Wire formats and handler ABI
 - Outer record: int32 payload length, 1 byte target (outgoing, 0 = broadcast) or sender (incoming), payload; record = length + 5; negative length terminates the outgoing buffer. [confirmed, static] ([CHORE](../CHORE_SYSTEM.md#wire-formats))
+- Receive batching is linear, with read reset at `0x23620` entry and write reset after the network-mode drain; modes 0/99 skip the drain. `+0x84CC0`'s nominal 180000 seed is overwritten by the popped length, not enforced as a receive capacity. `DLL_ReceiveChore(-1, data, -1)` instead queries/clears manager `+0xDAC/+0xE04`; its data pointer is unused. [confirmed-static, current hash] ([transport audit](../CHORE_TRANSPORT_BUFFERS.md))
+- `DLL_RunTick` copies the outgoing bytes, including their negative sentinel, into the current managed `MPChores` array before resetting native storage. Each of six managed buffers currently has a 1000000-byte array. `Director` later sends that frame's copy before returning its buffer; `SendChores` stops at a negative length and has a separate 10000-iteration guard. No live transport/overflow test was run. [confirmed-static on the named native/managed hashes] ([transport audit](../CHORE_TRANSPORT_BUFFERS.md#outgoing-framing-and-snapshot-lifetime))
 - Inner normal Chore: opcode byte, 3-byte little-endian unsigned tick (zero-extended; wrap after 16,777,216 ticks ~ 116.5 h at 40 tps, untested), int32 command ID, payload. [confirmed, static] (CHORE)
 - Opcodes 0, 1, 125, 126, 127 take special timing/sync/compression/ping paths; normal handler dispatch is valid only through 120; table bytes for 121..124 are not handler pointers. [confirmed, static] (CHORE)
+- Opcode 125 receive framing is `7D`, original opcode/tick (four bytes), then a length-prefixed RLE block decoding to command ID and payload. The block header is total encoded bytes including its four-byte header; each control encodes an exact count up to 127, high bit selecting repeated-byte versus literal data. This is not standard PackBits. Decoder `0x4F90` accepts at most 180000 decoded bytes; encoder `0x5040` bounds encoded output separately. Packet completeness and storage remain caller preconditions; active outbound compression and malformed-input handling are unresolved. [confirmed, static; no runtime validation] ([codec audit](../CHORE_RLE_CODEC.md))
 - Handlers take no arguments; they read implicit ChoreManager state. Mode 0 executes, mode 1 serializes staged values, mode 2 publishes the expected receive size. Fixed payload sizes are the safe contract; a variable size needs extra receive-dispatch handling. [confirmed-runtime on old hash] ([CHORE](../CHORE_SYSTEM.md#pending-slots-and-handler-abi))
 - Pending execution, local pack, local immediate execution, remote measure and remote immediate execution all use this no-argument ABI. The local immediate dispatch has an incoming branch to `0x23B98`; predecessor block `0x23B85..0x23B98` ends there, so a 14-byte patch at `0x23B94` would span a branch target. [confirmed, disassembly] (DESYNC)
 - The manager phase seen inside a field-helper call does not identify the originating dispatch (Chore 56 changes phase 1 -> 0 while packing). [confirmed, static] (DESYNC)
@@ -391,6 +396,9 @@ Machine-readable Chore data (link, not copied): [chore-opcodes.jsonl](../chore-o
 
 ## Sources
 
+- [CHORE_TRANSPORT_BUFFERS.md](../CHORE_TRANSPORT_BUFFERS.md): current-hash receive admission/cursors, silent refusal, DLL receive sentinel, outgoing framing and copy-before-reset managed handoff; bounded static audit only.
+- [CHORE_RLE_CODEC.md](../CHORE_RLE_CODEC.md): current-hash Binary Ninja/instruction audit of opcode 125 receive framing, exact-count RLE packets, encoder capacity, decoder bounds and unresolved outbound reachability.
+
 - [CHORE_SYSTEM.md](../CHORE_SYSTEM.md): Chore network path, wire formats, slots, scheduling/barrier, function map (historical/current), opcode cautions, two-peer runtime results (old hash), gaps.
 - [DESYNC_CAPTURE.md](../DESYNC_CAPTURE.md): unit checksum inputs, Chore-56 wire record, forced-run logger stub, dispatch boundaries; DesyncTest note (mod).
 - [GAMEACTION_OBSERVER_CLASSES.md](../GAMEACTION_OBSERVER_CLASSES.md): `DLL_GameAction` classes under a foreign view; Spectator command policy (mod).
@@ -401,7 +409,9 @@ Machine-readable Chore data (link, not copied): [chore-opcodes.jsonl](../chore-o
 - [Findings/QueueTest.md](../../../../../../Findings/QueueTest.md): secondary source outside the baseline; Chore 17/36/71 handler contracts, staging globals, tribe waypoint fields, overlay renderer (feature now in Pathfinding).
 - Structured: [chore-opcodes.jsonl](../chore-opcodes.jsonl), [chore-contracts.jsonl](../chore-contracts.jsonl), [chore-observations.jsonl](../chore-observations.jsonl), [chore-evidence.jsonl](../chore-evidence.jsonl), [function-claims.jsonl](../function-claims.jsonl).
 
-### Opcode table (compact; authoritative data in chore-opcodes.jsonl)
+### Opcode table (compact; published structured snapshot in chore-opcodes.jsonl)
+
+Later linked audits qualify or update this published snapshot. For opcode 125 on current hash `FBCB9319`, the [2026-12-13 codec audit](../CHORE_RLE_CODEC.md) supersedes the older snapshot's `probable` receive-format status with confirmed-static evidence; outbound compression remains unresolved. The immutable machine-analysis generation and its structured inputs are preserved.
 
 | Op | Meaning | Status | Handler (FBCB9319) |
 |---|---|---|---|
@@ -440,7 +450,7 @@ Machine-readable Chore data (link, not copied): [chore-opcodes.jsonl](../chore-o
 | 113 | AllyCommand (18 bytes) | probable | 0x1A6F0 |
 | 119 | ActivateTacticalPower (8 bytes) | confirmed-static | 0x1ABF0 |
 | 120 | SyncManifest / SyncEvent | confirmed-runtime | 0x1AE10 |
-| 125 | Compressed wrapper | probable | - |
+| 125 | Compressed wrapper (count-based RLE; receive path) | confirmed-static | [0x23620 / 0x4F90](../CHORE_RLE_CODEC.md#incoming-opcode-125-reconstruction) |
 | 126, 127 | Ping timing | probable | - |
 
 Historical groups 46, 49, 54-67, 80-84, 87-101, 114-116 remain candidates (CHORE).

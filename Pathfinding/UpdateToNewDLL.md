@@ -1022,6 +1022,14 @@ on both directions of this edge, with real-wall and ordinary-connection controls
 On a native/SDK update, re-audit the flag semantics and the existing search,
 reconstruction and physical transition chain; a matching C ABI alone is insufficient.
 
+#### Replacement Move during a climb (2026-12-13)
+
+The existing synchronized player wrapper and Extender group publisher stage an ordinary Move. The accepted-target boundary clears pending replacements on Stop. The native `11B520` and `118E00` movement loops skip active climbers, which leaves their packed route and transition state intact. No additional native span is patched.
+
+For a ladder, `1988F0` writes the exit coordinates into Next2 X/Y without updating the packed Next2 tile ID. Match those coordinates to the reserved exit, then check the packed Current ID after `187110` has committed the landing. The existing `19AB10` completion then calls `196280` at `19B156`. Before redirecting its UnitMoveHere event, match the old destination, landing height, cleared climb flag and still-present record ID and serial. The slotless executor sees the replacement as the same landing replan. If an ordinary ground cursor rejects a selected climber's current approach, the existing `8F325` witness checks the verified landing against the requested tile. Native selection and target vetoes still apply. The synchronized click separately checks the actor's reservation.
+
+For an Assassin, `16CD70` completes the climb around `180A80` and returns to ordinary movement. During a descent the lower tile is committed before the animation ends. By the first ordinary tick the next walk step can already have started. Check the original landing coordinates and height, then use the same validated start tile as `196280`. The deferred Assassin Move enables the same scoped path-manager climb mode at +0x88 as the normal admitted group Move. Both paths qualify the new destination at capture and before publication. Save/load carries the actor identity and existing order alongside the replacement. The existing cancellation was audited with the native Stop dispatcher and is used only through that dispatcher.
+
 #### Managed command acceptance and Assassin scope lifetime (2026-11-14)
 
 `TribeCommandDispatchBoundary` permanently wraps the two public static Script
@@ -1111,13 +1119,15 @@ No pattern fallback: the replica is bound to the two audited bodies. A different
 bodies and of `0x11B520`'s retry loop, update the hashes, and run the replica test in the engine harness
 (`tests/Engine`, `FloodMembershipExactTests`) plus a DEVDIAG run (`uc.flood.exactMismatch` must stay absent).
 
-### Slotless-ladder slot bound (2026-12-13, `src/UnitCommands/Native/LadderFloodSlotBound.cs`)
+### Current group flood slot bound (2026-12-13, `src/UnitCommands/Native/LadderFloodSlotBound.cs`)
 
-Feature owner: the slotless-ladder group move (`SlotlessLadderGroupMove.cs`, `BoundLadderAdmittedFloodSlot`, called
+Feature owner: the group-move selector (`SlotlessLadderGroupMove.cs`, `BoundCurrentGroupFloodSlot`, called
 from the existing E1D30 detour after the original selector). Reference SHA-256
-`FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`. Only inside the `0x11B520` call whose leader
-query the ladder answered: a selector result at or beyond the flood tail becomes `0xE1D30`'s own end-of-list output
-(audit: `MANUAL_GROUP_ADMISSION.md` "Slot selector 0xE1D30 and the post-flood writers 0x119EE0/0x119E30").
+`FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`. For an active Pathfinding move with a
+matching `0x11B520` frame and the current flood seed at the order target, a selector result at or beyond
+the flood tail becomes `0xE1D30`'s own end-of-list output (audit: `MANUAL_GROUP_ADMISSION.md` "Slot selector
+0xE1D30 and the post-flood writers 0x119EE0/0x119E30"). The member-dispatch replica uses the same ordinary
+`DA590` neighbor order, one selector cursor for all spacings, and the 3,999-entry assignable queue prefix.
 
 | Entry | Reference RVA | Binding |
 |---|---|---|
@@ -1837,7 +1847,7 @@ so the split stays hash-bound like the enclosing runtime.
 
 ### Slotless ladders (integrated 12.12.2026, `src/UnitCommands/Ladders`)
 
-Owner: `SlotlessLadderCandidate`, `NativeLadderHooks`, `NativeLadderBridge`; reference hash `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`, hash-bound without pattern fallback (bridge stubs replicate stack frames and live registers of the audited bodies; no second evidence exists for a changed image). Failure: Error `SLOTLESS_LADDERS_INACTIVE` with a timestamp, only this feature stays Vanilla (native ladder portals), the multiplayer admission `slotless-ladder-v2` then reports not ready.
+Owner: `SlotlessLadderCandidate`, `NativeLadderHooks`, `NativeLadderBridge`; reference hash `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`, hash-bound without pattern fallback (bridge stubs replicate stack frames and live registers of the audited bodies; no second evidence exists for a changed image). Failure: Error `SLOTLESS_LADDERS_INACTIVE` with a timestamp, only this feature stays Vanilla (native ladder portals), the multiplayer admission `slotless-ladder-v3` then reports not ready.
 
 | RVA | Use |
 |---|---|
@@ -1864,6 +1874,12 @@ The machine contract, offline checks and in-game evidence are in [Testmods/Slotl
 Conversion runs when starting a match or restoring a save. Editor map restore preserves existing native portals and still restores any existing slotless-ladder save data.
 
 No code RVA. Data contract, hash-bound with the slotless ladder hooks (no session exists without them): portal records through `GamePathingManagerAPI.GetPathConnectionRecords` (0x204 bytes each, zeroed like `0xDE090`) and the ladderman's own record id at typed `GameUnit +0x28E` (raw `+0x8EA`: written by `0xD8510`, cleared by `0x195110`, read by `0x18E760`). Update check: the three functions still use raw `+0x8EA` (stride 0x490), `0xDE090` still zeroes 0x204 bytes, and `0xF4540` still skips state 0. No pattern fallback: the field offset has no independent second anchor in a validated span. Evidence: `_inspect/.../PORTAL_TABLE.md` (2026-12-13).
+
+#### Editor portal reservation and capacity
+
+`SlotlessLadderBorrowedPortals.cs` uses the existing entry bridge with the real type-1 record in the editor. The reference DLL is the same as for the bridge. `0xF4630(pathManager, portalId, unitId)` first requires the macro-search portal flag (+0xC0), rejects inactive or full records, increments the count and writes one empty slot in the 50 ID/global-ID pairs. The serial is written at unit raw +0x8F0. The ordinary caller `0x196280` already assigned the record ID at raw +0x8EC and `0xDF720` already chose the direction at +0x8F4. The editor avoids modifying the macro-search scratch. At the verified entry position under the simulation monitor, it reserves those same typed fields and calls the existing `0x1988F0` bridge with the real record. The registration rolls back if entry fails. `0xF4760` owns ordinary expiry and `0x19AB10` owns native completion. Recheck these writes, direction, ID/serial checks, the 50 slot layout and expiry before updating the DLL.
+
+The running match's slotless save record uses the existing actor byte values 0 (reserved) and 1 (climbing), and adds 2 (waiting). Waiters are written in admission order. Saves without waiting actors may retain record version 1. The multiplayer admission ID distinguishes the changed simulation contract.
 
 ### Mounted stockpile movement: probe endpoint exception (TRP-02, 2026-12-12, `src/TroopMovement/MountedStockpileMovementPatch.cs`)
 

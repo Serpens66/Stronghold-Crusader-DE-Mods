@@ -1,0 +1,1145 @@
+{
+  "capturedAt": "2026-12-13T19:32:49.6235529Z",
+  "managedPath": "E:\\ProgrammeE\\Steam\\steamapps\\common\\Stronghold Crusader Definitive Edition\\Stronghold Crusader Definitive Edition_Data\\Managed\\Assembly-CSharp.dll",
+  "managedSha256": "BC8B6A395F01D48557DB413600C8DD8D1FDFD3ABDF97BFBBB68A3C56B04FD789",
+  "metadataMethod": "System.Reflection.Metadata PEReader / GetMetadataReader, TypeDefinition.GetLayout and FieldDefinition.GetOffset, without loading or executing Assembly-CSharp.dll",
+  "sizingMethod": "Explicit offsets with no ClassLayout size override; primitive widths from field signatures; evF is 4 bytes, fixed Int32[33] buffer is 132 bytes. Sizes are metadata-derived, not values observed from executing Marshal.SizeOf on the game assembly.",
+  "types": [
+    {
+      "name": "evF",
+      "attributes": "NestedPublic, ExplicitLayout, Sealed, BeforeFieldInit",
+      "explicitClassSize": 0,
+      "packingSize": 0,
+      "inferredMarshaledSize": 4,
+      "fields": [
+        {
+          "name": "value",
+          "offset": 0,
+          "signatureHex": "0606"
+        },
+        {
+          "name": "type",
+          "offset": 2,
+          "signatureHex": "0605"
+        },
+        {
+          "name": "onoff",
+          "offset": 3,
+          "signatureHex": "0605"
+        }
+      ]
+    },
+    {
+      "name": "tl_eventF",
+      "attributes": "NestedPublic, ExplicitLayout, Sealed, BeforeFieldInit",
+      "explicitClassSize": 0,
+      "packingSize": 0,
+      "inferredMarshaledSize": 188,
+      "fields": [
+        {
+          "name": "month",
+          "offset": 0,
+          "signatureHex": "0608"
+        },
+        {
+          "name": "year",
+          "offset": 4,
+          "signatureHex": "0608"
+        },
+        {
+          "name": "tl_type",
+          "offset": 8,
+          "signatureHex": "0608"
+        },
+        {
+          "name": "done",
+          "offset": 12,
+          "signatureHex": "0606"
+        },
+        {
+          "name": "pre_done",
+          "offset": 14,
+          "signatureHex": "0606"
+        },
+        {
+          "name": "action_data",
+          "offset": 16,
+          "signatureHex": "0608"
+        },
+        {
+          "name": "action",
+          "offset": 20,
+          "signatureHex": "0608"
+        },
+        {
+          "name": "and_or",
+          "offset": 24,
+          "signatureHex": "0606"
+        },
+        {
+          "name": "repeat",
+          "offset": 26,
+          "signatureHex": "0605"
+        },
+        {
+          "name": "repeat_count",
+          "offset": 27,
+          "signatureHex": "0605"
+        },
+        {
+          "name": "event_value1",
+          "offset": 28,
+          "signatureHex": "061182E0"
+        },
+        {
+          "name": "event_value2",
+          "offset": 32,
+          "signatureHex": "061182E0"
+        },
+        {
+          "name": "event_value3",
+          "offset": 36,
+          "signatureHex": "061182E0"
+        },
+        {
+          "name": "event_value4",
+          "offset": 40,
+          "signatureHex": "061182E0"
+        },
+        {
+          "name": "event_value5",
+          "offset": 44,
+          "signatureHex": "061182E0"
+        },
+        {
+          "name": "event_value6",
+          "offset": 48,
+          "signatureHex": "061182E0"
+        },
+        {
+          "name": "event_value7",
+          "offset": 52,
+          "signatureHex": "061182E0"
+        },
+        {
+          "name": "event_value8",
+          "offset": 56,
+          "signatureHex": "061182E0"
+        },
+        {
+          "name": "event_value9",
+          "offset": 60,
+          "signatureHex": "061182E0"
+        },
+        {
+          "name": "event_value10",
+          "offset": 64,
+          "signatureHex": "061182E0"
+        },
+        {
+          "name": "event_value11",
+          "offset": 68,
+          "signatureHex": "061182E0"
+        },
+        {
+          "name": "event_value12",
+          "offset": 72,
+          "signatureHex": "061182E0"
+        },
+        {
+          "name": "event_value13",
+          "offset": 76,
+          "signatureHex": "061182E0"
+        },
+        {
+          "name": "event_value14",
+          "offset": 80,
+          "signatureHex": "061182E0"
+        },
+        {
+          "name": "event_value15",
+          "offset": 84,
+          "signatureHex": "061182E0"
+        },
+        {
+          "name": "event_value16",
+          "offset": 88,
+          "signatureHex": "061182E0"
+        },
+        {
+          "name": "event_value17",
+          "offset": 92,
+          "signatureHex": "061182E0"
+        },
+        {
+          "name": "event_value18",
+          "offset": 96,
+          "signatureHex": "061182E0"
+        },
+        {
+          "name": "event_value19",
+          "offset": 100,
+          "signatureHex": "061182E0"
+        },
+        {
+          "name": "event_value20",
+          "offset": 104,
+          "signatureHex": "061182E0"
+        },
+        {
+          "name": "event_value21",
+          "offset": 108,
+          "signatureHex": "061182E0"
+        },
+        {
+          "name": "event_value22",
+          "offset": 112,
+          "signatureHex": "061182E0"
+        },
+        {
+          "name": "event_value23",
+          "offset": 116,
+          "signatureHex": "061182E0"
+        },
+        {
+          "name": "event_value24",
+          "offset": 120,
+          "signatureHex": "061182E0"
+        },
+        {
+          "name": "event_value25",
+          "offset": 124,
+          "signatureHex": "061182E0"
+        },
+        {
+          "name": "event_value26",
+          "offset": 128,
+          "signatureHex": "061182E0"
+        },
+        {
+          "name": "event_value27",
+          "offset": 132,
+          "signatureHex": "061182E0"
+        },
+        {
+          "name": "event_value28",
+          "offset": 136,
+          "signatureHex": "061182E0"
+        },
+        {
+          "name": "event_value29",
+          "offset": 140,
+          "signatureHex": "061182E0"
+        },
+        {
+          "name": "event_value30",
+          "offset": 144,
+          "signatureHex": "061182E0"
+        },
+        {
+          "name": "event_value31",
+          "offset": 148,
+          "signatureHex": "061182E0"
+        },
+        {
+          "name": "event_value32",
+          "offset": 152,
+          "signatureHex": "061182E0"
+        },
+        {
+          "name": "event_value33",
+          "offset": 156,
+          "signatureHex": "061182E0"
+        },
+        {
+          "name": "event_value34",
+          "offset": 160,
+          "signatureHex": "061182E0"
+        },
+        {
+          "name": "event_value35",
+          "offset": 164,
+          "signatureHex": "061182E0"
+        },
+        {
+          "name": "event_value36",
+          "offset": 168,
+          "signatureHex": "061182E0"
+        },
+        {
+          "name": "event_value37",
+          "offset": 172,
+          "signatureHex": "061182E0"
+        },
+        {
+          "name": "event_value38",
+          "offset": 176,
+          "signatureHex": "061182E0"
+        },
+        {
+          "name": "event_value39",
+          "offset": 180,
+          "signatureHex": "061182E0"
+        },
+        {
+          "name": "event_value40",
+          "offset": 184,
+          "signatureHex": "061182E0"
+        }
+      ]
+    },
+    {
+      "name": "tl_messageF",
+      "attributes": "NestedPublic, ExplicitLayout, Sealed, BeforeFieldInit",
+      "explicitClassSize": 0,
+      "packingSize": 0,
+      "inferredMarshaledSize": 24,
+      "fields": [
+        {
+          "name": "month",
+          "offset": 0,
+          "signatureHex": "0608"
+        },
+        {
+          "name": "year",
+          "offset": 4,
+          "signatureHex": "0608"
+        },
+        {
+          "name": "tl_type",
+          "offset": 8,
+          "signatureHex": "0608"
+        },
+        {
+          "name": "done",
+          "offset": 12,
+          "signatureHex": "0606"
+        },
+        {
+          "name": "pre_done",
+          "offset": 14,
+          "signatureHex": "0606"
+        },
+        {
+          "name": "message_id",
+          "offset": 16,
+          "signatureHex": "0608"
+        },
+        {
+          "name": "action",
+          "offset": 20,
+          "signatureHex": "0608"
+        }
+      ]
+    },
+    {
+      "name": "tl_invasionF",
+      "attributes": "NestedPublic, ExplicitLayout, Sealed, BeforeFieldInit",
+      "explicitClassSize": 0,
+      "packingSize": 0,
+      "inferredMarshaledSize": 172,
+      "fields": [
+        {
+          "name": "month",
+          "offset": 0,
+          "signatureHex": "0608"
+        },
+        {
+          "name": "year",
+          "offset": 4,
+          "signatureHex": "0608"
+        },
+        {
+          "name": "tl_type",
+          "offset": 8,
+          "signatureHex": "0608"
+        },
+        {
+          "name": "done",
+          "offset": 12,
+          "signatureHex": "0606"
+        },
+        {
+          "name": "pre_done",
+          "offset": 14,
+          "signatureHex": "0606"
+        },
+        {
+          "name": "total",
+          "offset": 16,
+          "signatureHex": "0608"
+        },
+        {
+          "name": "_size",
+          "offset": 20,
+          "signatureHex": "06118BE4"
+        },
+        {
+          "name": "invasion_point",
+          "offset": 152,
+          "signatureHex": "0608"
+        },
+        {
+          "name": "start_year",
+          "offset": 156,
+          "signatureHex": "0608"
+        },
+        {
+          "name": "repeat",
+          "offset": 160,
+          "signatureHex": "0608"
+        },
+        {
+          "name": "from",
+          "offset": 164,
+          "signatureHex": "0608"
+        },
+        {
+          "name": "markerID",
+          "offset": 168,
+          "signatureHex": "0608"
+        }
+      ]
+    }
+  ],
+  "managedCallers": [
+    {
+      "method": "EngineInterface.GetScenarioEvent",
+      "allocatedType": "tl_eventF",
+      "native": "DLL_GetScenarioEvent",
+      "nativeRva": "0x84330"
+    },
+    {
+      "method": "EngineInterface.GetScenarioMessage",
+      "allocatedType": "tl_messageF",
+      "native": "DLL_GetScenarioEvent",
+      "nativeRva": "0x84330"
+    },
+    {
+      "method": "EngineInterface.GetScenarioInvasion",
+      "allocatedType": "tl_invasionF",
+      "native": "DLL_GetScenarioInvasion",
+      "nativeRva": "0x843E0"
+    },
+    {
+      "method": "EngineInterface.ApplyScenarioEvent",
+      "serializedType": "tl_eventF",
+      "native": "DLL_ApplyScenarioEvent",
+      "nativeRva": "0x81060"
+    },
+    {
+      "method": "EngineInterface.ApplyScenarioInvasion",
+      "serializedType": "tl_invasionF",
+      "native": "DLL_ApplyScenarioInvasion",
+      "nativeRva": "0x81140"
+    }
+  ],
+  "limitations": [
+    "Static data and machine contracts only; no native/game execution or runtime heap observation.",
+    "No claim that an out-of-array access necessarily causes a crash or is exploitable.",
+    "Create wrappers are not all enclosed in threadLock; the getter/apply/delete/date wrappers shown do use threadLock."
+  ],
+  "nativeSha256": "FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2",
+  "nativeFunctionSpans": [
+    {
+      "rva": "0x81370",
+      "bytes": 822,
+      "sha256": "48631016F116DF27B3FEEB0A30B93DD2DA383D0B3BF575CCA6C849ED39C7A2B4"
+    },
+    {
+      "rva": "0x84330",
+      "bytes": 168,
+      "sha256": "25E29BA2692D6729C9EAAECFF620B9570C26A729D9823D3CCFCD90AC6B33ECA6"
+    },
+    {
+      "rva": "0x81060",
+      "bytes": 210,
+      "sha256": "52AC2FE6CA3A639D9C5011771D3C69EB5E2A8AD32525C445620A9A7B5980C5E7"
+    },
+    {
+      "rva": "0x817a0",
+      "bytes": 34,
+      "sha256": "4C9C8D70D847CB973CD506B983E8790D3CD7C08898B8B0272F0A33D0312DC5A4"
+    },
+    {
+      "rva": "0x87c10",
+      "bytes": 33,
+      "sha256": "4F161EC6DE22C34D5F3BFF605AF56346FECCA75B4CE208AF9DF7D760EFDC3BEC"
+    },
+    {
+      "rva": "0x84490",
+      "bytes": 15,
+      "sha256": "815341A35550AD0BD7924B09BC74ABB82F0BAF784397D40181DACA2995D81A21"
+    },
+    {
+      "rva": "0x103c10",
+      "bytes": 204,
+      "sha256": "CB160EDA7EECCAB6B531C6534FF13990ACA05EB3DE5889EF440754B77199F5A1"
+    },
+    {
+      "rva": "0x103ce0",
+      "bytes": 933,
+      "sha256": "BA7A811058D2B47CA64B92BA4A1590092B407FB3E84B850BE5A5FB1C8B2EBD7F"
+    },
+    {
+      "rva": "0xff1b0",
+      "bytes": 2326,
+      "sha256": "CFFAC32AD62493A819E47637067D5E3A9539BD06CCB427752D51E2B90E9B967D"
+    },
+    {
+      "rva": "0x80fc0",
+      "bytes": 136,
+      "sha256": "5EC53FBD8E0C0E7493EDC62634059079AEDF9AD0B82A6605FF2CDD52729E1605"
+    },
+    {
+      "rva": "0x81140",
+      "bytes": 201,
+      "sha256": "7C2CB9F32BF0A84DB283A55501BA5E3EF92152411BB4E363256807CB7F24CE8B"
+    },
+    {
+      "rva": "0x843e0",
+      "bytes": 162,
+      "sha256": "8FBB1F85BEF72F4DD18184656E687CE045CD6473312669215A5D14702B94527E"
+    },
+    {
+      "rva": "0xfcda0",
+      "bytes": 1000,
+      "sha256": "974CF125B05B4BCB02099BCDE121364B8B473B7F419CC9CCD8CE36710C2C8C18"
+    }
+  ],
+  "nativeTransferInstructions": [
+    {
+      "rva": "0x84330",
+      "direction": "write to caller buffer",
+      "extent": 228,
+      "accesses": [
+        {
+          "instructionRva": "0x8435b",
+          "bytes": "0f1102",
+          "mnemonic": "movups",
+          "operands": "xmmword ptr [rdx], xmm0",
+          "rawDisplacement": 0,
+          "baseAdjustment": 0,
+          "bufferOffset": 0,
+          "width": 16,
+          "access": 1
+        },
+        {
+          "instructionRva": "0x84362",
+          "bytes": "0f114a10",
+          "mnemonic": "movups",
+          "operands": "xmmword ptr [rdx + 0x10], xmm1",
+          "rawDisplacement": 16,
+          "baseAdjustment": 0,
+          "bufferOffset": 16,
+          "width": 16,
+          "access": 1
+        },
+        {
+          "instructionRva": "0x8436a",
+          "bytes": "0f114220",
+          "mnemonic": "movups",
+          "operands": "xmmword ptr [rdx + 0x20], xmm0",
+          "rawDisplacement": 32,
+          "baseAdjustment": 0,
+          "bufferOffset": 32,
+          "width": 16,
+          "access": 1
+        },
+        {
+          "instructionRva": "0x84372",
+          "bytes": "0f114a30",
+          "mnemonic": "movups",
+          "operands": "xmmword ptr [rdx + 0x30], xmm1",
+          "rawDisplacement": 48,
+          "baseAdjustment": 0,
+          "bufferOffset": 48,
+          "width": 16,
+          "access": 1
+        },
+        {
+          "instructionRva": "0x8437a",
+          "bytes": "0f114240",
+          "mnemonic": "movups",
+          "operands": "xmmword ptr [rdx + 0x40], xmm0",
+          "rawDisplacement": 64,
+          "baseAdjustment": 0,
+          "bufferOffset": 64,
+          "width": 16,
+          "access": 1
+        },
+        {
+          "instructionRva": "0x84382",
+          "bytes": "0f114a50",
+          "mnemonic": "movups",
+          "operands": "xmmword ptr [rdx + 0x50], xmm1",
+          "rawDisplacement": 80,
+          "baseAdjustment": 0,
+          "bufferOffset": 80,
+          "width": 16,
+          "access": 1
+        },
+        {
+          "instructionRva": "0x8438a",
+          "bytes": "0f114260",
+          "mnemonic": "movups",
+          "operands": "xmmword ptr [rdx + 0x60], xmm0",
+          "rawDisplacement": 96,
+          "baseAdjustment": 0,
+          "bufferOffset": 96,
+          "width": 16,
+          "access": 1
+        },
+        {
+          "instructionRva": "0x8439a",
+          "bytes": "0f1142f0",
+          "mnemonic": "movups",
+          "operands": "xmmword ptr [rdx - 0x10], xmm0",
+          "rawDisplacement": -16,
+          "baseAdjustment": 128,
+          "bufferOffset": 112,
+          "width": 16,
+          "access": 1
+        },
+        {
+          "instructionRva": "0x843a1",
+          "bytes": "0f110a",
+          "mnemonic": "movups",
+          "operands": "xmmword ptr [rdx], xmm1",
+          "rawDisplacement": 0,
+          "baseAdjustment": 128,
+          "bufferOffset": 128,
+          "width": 16,
+          "access": 1
+        },
+        {
+          "instructionRva": "0x843a8",
+          "bytes": "0f114210",
+          "mnemonic": "movups",
+          "operands": "xmmword ptr [rdx + 0x10], xmm0",
+          "rawDisplacement": 16,
+          "baseAdjustment": 128,
+          "bufferOffset": 144,
+          "width": 16,
+          "access": 1
+        },
+        {
+          "instructionRva": "0x843b0",
+          "bytes": "0f114a20",
+          "mnemonic": "movups",
+          "operands": "xmmword ptr [rdx + 0x20], xmm1",
+          "rawDisplacement": 32,
+          "baseAdjustment": 128,
+          "bufferOffset": 160,
+          "width": 16,
+          "access": 1
+        },
+        {
+          "instructionRva": "0x843b8",
+          "bytes": "0f114230",
+          "mnemonic": "movups",
+          "operands": "xmmword ptr [rdx + 0x30], xmm0",
+          "rawDisplacement": 48,
+          "baseAdjustment": 128,
+          "bufferOffset": 176,
+          "width": 16,
+          "access": 1
+        },
+        {
+          "instructionRva": "0x843c0",
+          "bytes": "0f114a40",
+          "mnemonic": "movups",
+          "operands": "xmmword ptr [rdx + 0x40], xmm1",
+          "rawDisplacement": 64,
+          "baseAdjustment": 128,
+          "bufferOffset": 192,
+          "width": 16,
+          "access": 1
+        },
+        {
+          "instructionRva": "0x843c8",
+          "bytes": "0f114250",
+          "mnemonic": "movups",
+          "operands": "xmmword ptr [rdx + 0x50], xmm0",
+          "rawDisplacement": 80,
+          "baseAdjustment": 128,
+          "bufferOffset": 208,
+          "width": 16,
+          "access": 1
+        },
+        {
+          "instructionRva": "0x843cf",
+          "bytes": "894260",
+          "mnemonic": "mov",
+          "operands": "dword ptr [rdx + 0x60], eax",
+          "rawDisplacement": 96,
+          "baseAdjustment": 128,
+          "bufferOffset": 224,
+          "width": 4,
+          "access": 2
+        }
+      ]
+    },
+    {
+      "rva": "0x81060",
+      "direction": "read from caller buffer",
+      "extent": 228,
+      "accesses": [
+        {
+          "instructionRva": "0x81078",
+          "bytes": "0f1002",
+          "mnemonic": "movups",
+          "operands": "xmm0, xmmword ptr [rdx]",
+          "rawDisplacement": 0,
+          "baseAdjustment": 0,
+          "bufferOffset": 0,
+          "width": 16,
+          "access": 1
+        },
+        {
+          "instructionRva": "0x8109d",
+          "bytes": "0f104a10",
+          "mnemonic": "movups",
+          "operands": "xmm1, xmmword ptr [rdx + 0x10]",
+          "rawDisplacement": 16,
+          "baseAdjustment": 0,
+          "bufferOffset": 16,
+          "width": 16,
+          "access": 1
+        },
+        {
+          "instructionRva": "0x810a6",
+          "bytes": "0f104220",
+          "mnemonic": "movups",
+          "operands": "xmm0, xmmword ptr [rdx + 0x20]",
+          "rawDisplacement": 32,
+          "baseAdjustment": 0,
+          "bufferOffset": 32,
+          "width": 16,
+          "access": 1
+        },
+        {
+          "instructionRva": "0x810af",
+          "bytes": "0f104a30",
+          "mnemonic": "movups",
+          "operands": "xmm1, xmmword ptr [rdx + 0x30]",
+          "rawDisplacement": 48,
+          "baseAdjustment": 0,
+          "bufferOffset": 48,
+          "width": 16,
+          "access": 1
+        },
+        {
+          "instructionRva": "0x810b8",
+          "bytes": "0f104240",
+          "mnemonic": "movups",
+          "operands": "xmm0, xmmword ptr [rdx + 0x40]",
+          "rawDisplacement": 64,
+          "baseAdjustment": 0,
+          "bufferOffset": 64,
+          "width": 16,
+          "access": 1
+        },
+        {
+          "instructionRva": "0x810c1",
+          "bytes": "0f104a50",
+          "mnemonic": "movups",
+          "operands": "xmm1, xmmword ptr [rdx + 0x50]",
+          "rawDisplacement": 80,
+          "baseAdjustment": 0,
+          "bufferOffset": 80,
+          "width": 16,
+          "access": 1
+        },
+        {
+          "instructionRva": "0x810ca",
+          "bytes": "0f104260",
+          "mnemonic": "movups",
+          "operands": "xmm0, xmmword ptr [rdx + 0x60]",
+          "rawDisplacement": 96,
+          "baseAdjustment": 0,
+          "bufferOffset": 96,
+          "width": 16,
+          "access": 1
+        },
+        {
+          "instructionRva": "0x810d7",
+          "bytes": "0f104270",
+          "mnemonic": "movups",
+          "operands": "xmm0, xmmword ptr [rdx + 0x70]",
+          "rawDisplacement": 112,
+          "baseAdjustment": 0,
+          "bufferOffset": 112,
+          "width": 16,
+          "access": 1
+        },
+        {
+          "instructionRva": "0x810e4",
+          "bytes": "0f100a",
+          "mnemonic": "movups",
+          "operands": "xmm1, xmmword ptr [rdx]",
+          "rawDisplacement": 0,
+          "baseAdjustment": 128,
+          "bufferOffset": 128,
+          "width": 16,
+          "access": 1
+        },
+        {
+          "instructionRva": "0x810eb",
+          "bytes": "0f104210",
+          "mnemonic": "movups",
+          "operands": "xmm0, xmmword ptr [rdx + 0x10]",
+          "rawDisplacement": 16,
+          "baseAdjustment": 128,
+          "bufferOffset": 144,
+          "width": 16,
+          "access": 1
+        },
+        {
+          "instructionRva": "0x810f4",
+          "bytes": "0f104a20",
+          "mnemonic": "movups",
+          "operands": "xmm1, xmmword ptr [rdx + 0x20]",
+          "rawDisplacement": 32,
+          "baseAdjustment": 128,
+          "bufferOffset": 160,
+          "width": 16,
+          "access": 1
+        },
+        {
+          "instructionRva": "0x810fd",
+          "bytes": "0f104230",
+          "mnemonic": "movups",
+          "operands": "xmm0, xmmword ptr [rdx + 0x30]",
+          "rawDisplacement": 48,
+          "baseAdjustment": 128,
+          "bufferOffset": 176,
+          "width": 16,
+          "access": 1
+        },
+        {
+          "instructionRva": "0x81106",
+          "bytes": "0f104a40",
+          "mnemonic": "movups",
+          "operands": "xmm1, xmmword ptr [rdx + 0x40]",
+          "rawDisplacement": 64,
+          "baseAdjustment": 128,
+          "bufferOffset": 192,
+          "width": 16,
+          "access": 1
+        },
+        {
+          "instructionRva": "0x8110f",
+          "bytes": "0f104250",
+          "mnemonic": "movups",
+          "operands": "xmm0, xmmword ptr [rdx + 0x50]",
+          "rawDisplacement": 80,
+          "baseAdjustment": 128,
+          "bufferOffset": 208,
+          "width": 16,
+          "access": 1
+        },
+        {
+          "instructionRva": "0x81118",
+          "bytes": "8b4260",
+          "mnemonic": "mov",
+          "operands": "eax, dword ptr [rdx + 0x60]",
+          "rawDisplacement": 96,
+          "baseAdjustment": 128,
+          "bufferOffset": 224,
+          "width": 4,
+          "access": 1
+        }
+      ]
+    },
+    {
+      "rva": "0x843e0",
+      "direction": "write to caller buffer",
+      "extent": 180,
+      "accesses": [
+        {
+          "instructionRva": "0x8440b",
+          "bytes": "0f1102",
+          "mnemonic": "movups",
+          "operands": "xmmword ptr [rdx], xmm0",
+          "rawDisplacement": 0,
+          "baseAdjustment": 0,
+          "bufferOffset": 0,
+          "width": 16,
+          "access": 1
+        },
+        {
+          "instructionRva": "0x84412",
+          "bytes": "0f114a10",
+          "mnemonic": "movups",
+          "operands": "xmmword ptr [rdx + 0x10], xmm1",
+          "rawDisplacement": 16,
+          "baseAdjustment": 0,
+          "bufferOffset": 16,
+          "width": 16,
+          "access": 1
+        },
+        {
+          "instructionRva": "0x8441a",
+          "bytes": "0f114220",
+          "mnemonic": "movups",
+          "operands": "xmmword ptr [rdx + 0x20], xmm0",
+          "rawDisplacement": 32,
+          "baseAdjustment": 0,
+          "bufferOffset": 32,
+          "width": 16,
+          "access": 1
+        },
+        {
+          "instructionRva": "0x84422",
+          "bytes": "0f114a30",
+          "mnemonic": "movups",
+          "operands": "xmmword ptr [rdx + 0x30], xmm1",
+          "rawDisplacement": 48,
+          "baseAdjustment": 0,
+          "bufferOffset": 48,
+          "width": 16,
+          "access": 1
+        },
+        {
+          "instructionRva": "0x8442a",
+          "bytes": "0f114240",
+          "mnemonic": "movups",
+          "operands": "xmmword ptr [rdx + 0x40], xmm0",
+          "rawDisplacement": 64,
+          "baseAdjustment": 0,
+          "bufferOffset": 64,
+          "width": 16,
+          "access": 1
+        },
+        {
+          "instructionRva": "0x84432",
+          "bytes": "0f114a50",
+          "mnemonic": "movups",
+          "operands": "xmmword ptr [rdx + 0x50], xmm1",
+          "rawDisplacement": 80,
+          "baseAdjustment": 0,
+          "bufferOffset": 80,
+          "width": 16,
+          "access": 1
+        },
+        {
+          "instructionRva": "0x8443a",
+          "bytes": "0f114260",
+          "mnemonic": "movups",
+          "operands": "xmmword ptr [rdx + 0x60], xmm0",
+          "rawDisplacement": 96,
+          "baseAdjustment": 0,
+          "bufferOffset": 96,
+          "width": 16,
+          "access": 1
+        },
+        {
+          "instructionRva": "0x84442",
+          "bytes": "0f114270",
+          "mnemonic": "movups",
+          "operands": "xmmword ptr [rdx + 0x70], xmm0",
+          "rawDisplacement": 112,
+          "baseAdjustment": 0,
+          "bufferOffset": 112,
+          "width": 16,
+          "access": 1
+        },
+        {
+          "instructionRva": "0x8444d",
+          "bytes": "0f118a80000000",
+          "mnemonic": "movups",
+          "operands": "xmmword ptr [rdx + 0x80], xmm1",
+          "rawDisplacement": 128,
+          "baseAdjustment": 0,
+          "bufferOffset": 128,
+          "width": 16,
+          "access": 1
+        },
+        {
+          "instructionRva": "0x8445b",
+          "bytes": "0f118290000000",
+          "mnemonic": "movups",
+          "operands": "xmmword ptr [rdx + 0x90], xmm0",
+          "rawDisplacement": 144,
+          "baseAdjustment": 0,
+          "bufferOffset": 144,
+          "width": 16,
+          "access": 1
+        },
+        {
+          "instructionRva": "0x84469",
+          "bytes": "0f118aa0000000",
+          "mnemonic": "movups",
+          "operands": "xmmword ptr [rdx + 0xa0], xmm1",
+          "rawDisplacement": 160,
+          "baseAdjustment": 0,
+          "bufferOffset": 160,
+          "width": 16,
+          "access": 1
+        },
+        {
+          "instructionRva": "0x84476",
+          "bytes": "8982b0000000",
+          "mnemonic": "mov",
+          "operands": "dword ptr [rdx + 0xb0], eax",
+          "rawDisplacement": 176,
+          "baseAdjustment": 0,
+          "bufferOffset": 176,
+          "width": 4,
+          "access": 2
+        }
+      ]
+    },
+    {
+      "rva": "0x81140",
+      "direction": "read from caller buffer",
+      "extent": 180,
+      "accesses": [
+        {
+          "instructionRva": "0x81158",
+          "bytes": "0f1002",
+          "mnemonic": "movups",
+          "operands": "xmm0, xmmword ptr [rdx]",
+          "rawDisplacement": 0,
+          "baseAdjustment": 0,
+          "bufferOffset": 0,
+          "width": 16,
+          "access": 1
+        },
+        {
+          "instructionRva": "0x8117d",
+          "bytes": "0f104a10",
+          "mnemonic": "movups",
+          "operands": "xmm1, xmmword ptr [rdx + 0x10]",
+          "rawDisplacement": 16,
+          "baseAdjustment": 0,
+          "bufferOffset": 16,
+          "width": 16,
+          "access": 1
+        },
+        {
+          "instructionRva": "0x81186",
+          "bytes": "0f104220",
+          "mnemonic": "movups",
+          "operands": "xmm0, xmmword ptr [rdx + 0x20]",
+          "rawDisplacement": 32,
+          "baseAdjustment": 0,
+          "bufferOffset": 32,
+          "width": 16,
+          "access": 1
+        },
+        {
+          "instructionRva": "0x8118f",
+          "bytes": "0f104a30",
+          "mnemonic": "movups",
+          "operands": "xmm1, xmmword ptr [rdx + 0x30]",
+          "rawDisplacement": 48,
+          "baseAdjustment": 0,
+          "bufferOffset": 48,
+          "width": 16,
+          "access": 1
+        },
+        {
+          "instructionRva": "0x81198",
+          "bytes": "0f104240",
+          "mnemonic": "movups",
+          "operands": "xmm0, xmmword ptr [rdx + 0x40]",
+          "rawDisplacement": 64,
+          "baseAdjustment": 0,
+          "bufferOffset": 64,
+          "width": 16,
+          "access": 1
+        },
+        {
+          "instructionRva": "0x811a1",
+          "bytes": "0f104a50",
+          "mnemonic": "movups",
+          "operands": "xmm1, xmmword ptr [rdx + 0x50]",
+          "rawDisplacement": 80,
+          "baseAdjustment": 0,
+          "bufferOffset": 80,
+          "width": 16,
+          "access": 1
+        },
+        {
+          "instructionRva": "0x811aa",
+          "bytes": "0f104260",
+          "mnemonic": "movups",
+          "operands": "xmm0, xmmword ptr [rdx + 0x60]",
+          "rawDisplacement": 96,
+          "baseAdjustment": 0,
+          "bufferOffset": 96,
+          "width": 16,
+          "access": 1
+        },
+        {
+          "instructionRva": "0x811b3",
+          "bytes": "0f104270",
+          "mnemonic": "movups",
+          "operands": "xmm0, xmmword ptr [rdx + 0x70]",
+          "rawDisplacement": 112,
+          "baseAdjustment": 0,
+          "bufferOffset": 112,
+          "width": 16,
+          "access": 1
+        },
+        {
+          "instructionRva": "0x811bc",
+          "bytes": "0f108a80000000",
+          "mnemonic": "movups",
+          "operands": "xmm1, xmmword ptr [rdx + 0x80]",
+          "rawDisplacement": 128,
+          "baseAdjustment": 0,
+          "bufferOffset": 128,
+          "width": 16,
+          "access": 1
+        },
+        {
+          "instructionRva": "0x811cb",
+          "bytes": "0f108290000000",
+          "mnemonic": "movups",
+          "operands": "xmm0, xmmword ptr [rdx + 0x90]",
+          "rawDisplacement": 144,
+          "baseAdjustment": 0,
+          "bufferOffset": 144,
+          "width": 16,
+          "access": 1
+        },
+        {
+          "instructionRva": "0x811da",
+          "bytes": "0f108aa0000000",
+          "mnemonic": "movups",
+          "operands": "xmm1, xmmword ptr [rdx + 0xa0]",
+          "rawDisplacement": 160,
+          "baseAdjustment": 0,
+          "bufferOffset": 160,
+          "width": 16,
+          "access": 1
+        },
+        {
+          "instructionRva": "0x811e9",
+          "bytes": "8b82b0000000",
+          "mnemonic": "mov",
+          "operands": "eax, dword ptr [rdx + 0xb0]",
+          "rawDisplacement": 176,
+          "baseAdjustment": 0,
+          "bufferOffset": 176,
+          "width": 4,
+          "access": 1
+        }
+      ]
+    }
+  ],
+  "tools": {
+    "capstone": "5.0.7",
+    "pefile": "2023.2.7"
+  },
+  "fixedBufferMetadata": {
+    "declaringType": "tl_invasionF",
+    "name": "<_size>e__FixedBuffer",
+    "classSize": 132,
+    "packingSize": 0
+  },
+  "transferNormalization": "Tracks immediate ADD/SUB to RDX; SUB RDX,-0x80 advances the original pointer by128. Buffer offsets include this adjustment."
+}

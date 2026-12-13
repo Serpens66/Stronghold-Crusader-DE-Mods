@@ -111,6 +111,8 @@ namespace Pathfinding.UnitCommands
         {
             internal readonly int Epoch, ObserverDepth, EventDepth, AdmissionDepth, ContextDepth;
             internal readonly object PlayerMoveArguments;
+            private readonly ClimbingMoveBatch parentClimbingMoves;
+            internal void RestoreClimbingMoves() => stagedClimbingMoves = parentClimbingMoves;
             internal readonly SHCDESE.EventAPI.Tribes.TribeIssueOrderMoveHereEventArgs ParentQueueMove;
 
             internal MoveDispatchCheckpoint(UnitCommandPathRuntime runtime)
@@ -121,6 +123,8 @@ namespace Pathfinding.UnitCommands
                 AdmissionDepth = moveAdmissionParents?.Count ?? 0;
                 ContextDepth = manualCommandContexts?.Count ?? 0;
                 PlayerMoveArguments = manualPlayerMove.GroupArguments;
+                parentClimbingMoves = stagedClimbingMoves;
+                stagedClimbingMoves = null;
                 ParentQueueMove = pendingQueueMove;
                 pendingQueueMove = null;
             }
@@ -161,6 +165,7 @@ namespace Pathfinding.UnitCommands
         {
             if (checkpoint.Epoch != mapEpoch) return;
             pendingQueueMove = checkpoint.ParentQueueMove;
+            checkpoint.RestoreClimbingMoves();
             // Normal Post already closed this call. A later Pre veto or an exception can
             // leave frames behind. Unwind only this call's frames without simulating Post.
             if ((moveAdmissionParents?.Count ?? 0) > checkpoint.AdmissionDepth &&
@@ -206,6 +211,7 @@ namespace Pathfinding.UnitCommands
                     // The Extender emits no Post for a skipped Pre; no scope stack was entered.
                     return;
                 }
+                bool alreadyVetoed = args.SkipOriginalFunction;
                 ManualRegionAdmissionBatch admissionParent = BeginManualGroupAdmission(args);
                 if (moveAdmissionParents == null) moveAdmissionParents = new Stack<ManualRegionAdmissionBatch>();
                 moveAdmissionParents.Push(admissionParent);
@@ -217,6 +223,8 @@ namespace Pathfinding.UnitCommands
                 {
                     formationRuntime?.OnTribeIssueOrderMoveHere(args);
                     PrepareDefaultGroupDestinations(args);
+                    try { StageClimbingMoves(args, alreadyVetoed); }
+                    catch (Exception exception) { TryLogDiagnosticFailure("climbing-move-stage", exception); }
                     if (args.SkipOriginalFunction)
                     {
                         moveEventObservers.Pop(); moveEventDepths.Pop();

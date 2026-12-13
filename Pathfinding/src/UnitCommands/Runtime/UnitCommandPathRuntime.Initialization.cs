@@ -638,6 +638,7 @@ namespace Pathfinding.UnitCommands
                 TryInstallMoatWorkTargetSelection(memory, libraryBase);
                 InstallConnectivityAndRecovery(memory, libraryBase);
                 InstallManualGroupAdmission(memory, libraryBase);
+                ApiShared.ForMod(PathfindingPlugin.PluginGuid).WhenReady(_ => RegisterClimbingMoveSave());
                 TryInstallFortificationMovePriority(memory, libraryBase);
                 TryInstallWallMovePriority(memory, libraryBase);
                 TryInstallManualBuildingAttackDispatch(memory, libraryBase);

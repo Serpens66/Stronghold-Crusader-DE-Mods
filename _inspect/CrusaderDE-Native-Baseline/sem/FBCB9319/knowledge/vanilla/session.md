@@ -20,6 +20,8 @@ The multiplayer loading screen uses Vanilla's `CancelConnecting` action before t
 
 | RVA | Name/role | Notes | Confidence | Evidence |
 |---|---|---|---|---|
+| 0x81370 / 0x84330 / 0x81060 | Scenario action create / get / apply | Zero-based 228-byte records; normal create ceiling 199; signed ID guards on get/apply; native copies exceed the named managed arrays | confirmed-static | [SCENARIO_ACTION_EDITOR](../SCENARIO_ACTION_EDITOR.md) |
+| 0x817A0 / 0x103C10 / 0x103CE0 / 0x87C10 | Scenario delete / compact / sort / date write | Delete/date require valid indices; sort signed year/month/type and companion records; direct date update does not sort | confirmed-static | [SCENARIO_ACTION_EDITOR](../SCENARIO_ACTION_EDITOR.md) |
 | 0x84AC0 | `DLL_LoadMapToPlay` | Dispatches campaign/mission/skirmish/trail/tutorial; can normalize negative inner results to errorCode=1; passes save byte to 0x94350 | confirmed export | [MISSION_LIFECYCLE](../MISSION_LIFECYCLE.md) |
 | 0x87C40 | Campaign initializer | Errors -11/-21; Extender OnStartMap target | candidate name, pattern-confirmed target | [MISSION_LIFECYCLE](../MISSION_LIFECYCLE.md) |
 | 0x8AE80 | Ordinary (non-skirmish) mission initializer | Reader failure returns 1 (not success) | candidate | [MISSION_LIFECYCLE](../MISSION_LIFECYCLE.md) |
@@ -104,6 +106,7 @@ The multiplayer loading screen uses Vanilla's `CancelConnecting` action before t
 
 | Record/manager | Offset | Meaning | Type/sign/unit | Confidence | Evidence |
 |---|---|---|---|---|---|
+| Scenario manager 0x32C7730 | +0x660 / +0x664, stride 0xE4 | Signed entry count / zero-based scenario-action records; month/year/type at record +0/+4/+8 | Int32 / mixed record | confirmed-static | [SCENARIO_ACTION_EDITOR](../SCENARIO_ACTION_EDITOR.md) |
 | Global | 0x3665F58 | Current simulation tick | int, ticks | confirmed-static | [VANILLA_PEACE_TIME](../VANILLA_PEACE_TIME.md) |
 | Global | 0x38722DC | Peace time active flag (36 audited references) | int | confirmed-static | [VANILLA_PEACE_TIME](../VANILLA_PEACE_TIME.md) |
 | Global | 0x38722E0 / 0x38722E8 | Peace time end tick / start tick | int, ticks | confirmed-static | [VANILLA_PEACE_TIME](../VANILLA_PEACE_TIME.md) |
@@ -280,6 +283,11 @@ The multiplayer loading screen uses Vanilla's `CancelConnecting` action before t
 - 0xE49D0: force!=0 sets dirty=1 and resets countdown; force=0 can skip on countdown or dirty=0; a completed flood increments +0x74, clears dirty, republishes UInt16 PCL grid and component counts. Hence unmarked water/moat edits stay stale until something else sets dirty (e.g. wall placement). [confirmed, static + fixture] ([EDITOR_REGION_REFRESH](../EDITOR_REGION_REFRESH.md))
 - `EditorDirector.preDLLCallActions(ref int, ref int)` runs once inside `EngineInterface.run`'s threadLock before `DLL_RunTick`, also while paused. `EditorDirector.Update` reads physical mouse; held painting and release placement happen in its preparation; the native Chore can complete later. `KeyManager.Update` filters Noesis capture before Extender key events. [confirmed, static] ([EDITOR_REGION_REFRESH](../EDITOR_REGION_REFRESH.md))
 
+### Scenario-action editor records and interop
+
+- Creation types 1/2/3 are invasion/message/event; ordinary initialized count 198 can become 199, but count 199 refuses another creation. Records use zero-based positional indices and stride 228; deletion compacts and apply sorts by signed year, month and type, so an index is not a stable identity. Direct date writes do not sort; the observed UI caller applies a common date shift to all entries. [confirmed-static on FBCB9319] ([SCENARIO_ACTION_EDITOR](../SCENARIO_ACTION_EDITOR.md))
+- Current native/managed transfer contracts disagree: event and message getters write 228 bytes into arrays sized 188 and 24; invasion getter writes 180 into 172; event/invasion apply read 228/180 from arrays sized 188/172. Actual installed metadata and copy instructions establish these valid-index bounds mismatches; no runtime crash or exploit was tested or asserted. Overview uses a separate array-based schema. [confirmed-static on native FBCB9319 and managed BC8B6A39; no fix] ([audit and counterchecks](../SCENARIO_ACTION_EDITOR.md#confirmed-static-interop-size-mismatch))
+
 ### Related Vanilla facts from external-component reviews
 
 - Bad Things 0x41280 (via AIV path 0x51790/0x52270) gates mappers 176/177/301..311 on popularity 5000 (displayed 50, scale x100) and attempt count 100. [static] ([FIXES_COMPATIBILITY](../FIXES_COMPATIBILITY.md))
@@ -324,6 +332,7 @@ The multiplayer loading screen uses Vanilla's `CancelConnecting` action before t
 
 ## Sources
 
+- [SCENARIO_ACTION_EDITOR](../SCENARIO_ACTION_EDITOR.md): editor action creation/copy/delete/sort/date/overview and native versus managed fixed-buffer contract mismatch.
 - [MISSION_LIFECYCLE](../MISSION_LIFECYCLE.md): initializer routing, return codes, managed roots, PlayState readiness, sync start countdown, MP-save remap timing; plus APIShared lifecycle contract.
 - [EDITOR_MAP_LIFECYCLE](../EDITOR_MAP_LIFECYCLE.md): editor preinit/load exports and managed editor session; historical APIShared editor contract.
 - [EDITOR_REGION_REFRESH](../EDITOR_REGION_REFRESH.md): editor terrain writers, path dirty flag, 0xE49D0 rebuild; BugfixesAndQoL refresh.

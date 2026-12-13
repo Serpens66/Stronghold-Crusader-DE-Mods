@@ -222,17 +222,24 @@ namespace CommandFixture
                     crestTargets.Skip(9).All(p=>Math.Abs(p.Item1-20)>1||Math.Abs(p.Item2-20)>1),
                     "Structure target: the crest is filled first in BFS order, the rest goes to the ground behind");
                 Check(crestTargets.Any(p=>(Math.Abs(p.Item1-20)+Math.Abs(p.Item2-20))%2==1),"Structure target uses Vanilla spacing 1");
+                Check(crestTargets.Take(9).SequenceEqual(new[] { (20,20),(19,20),(21,20),(20,19),
+                    (19,19),(21,19),(20,21),(19,21),(21,21) }),
+                    "ordinary structure slots follow the audited native flood enqueue order");
                 // Counter-check: the former surface-class filter yields only the nine crest tiles, which 36 members reused.
                 Check(FormationRuntime.CaptureGroundSlots(20,20,36,1,false,movementTargetAvailability,CreateTargetSurfaceFilter(20,20)).Length<=9,
                     "Counter-check: the surface-class filter confines the slots to the crest");
                 EndManualGroupAdmission(scarcityParent);
                 for(int dy=-1;dy<=1;dy++)for(int dx=-1;dx<=1;dx++)tileFlags[(20+dy)*800+20+dx]=0;
                 Setup(40,4);var groundMove=new TribeIssueOrderMoveHereEventArgs();scarcityParent=BeginManualGroupAdmission(groundMove);
+                forbiddenSlots.Add((19,19));
                 var groundBatch=manualAdmission;PrepareDefaultGroupDestinations(groundMove);
+                forbiddenSlots.Clear();
                 var groundTargets=groundBatch.Members.Take(groundBatch.Count).Where(m=>m.Decision==ManualRegionAdmission.Reachable)
                     .Select(m=>(m.DestinationX,m.DestinationY)).ToList();
                 Check(groundTargets.Count==36&&groundTargets.Distinct().Count()==36&&
                     groundTargets.All(p=>(Math.Abs(p.Item1-20)+Math.Abs(p.Item2-20))%2==0),"Ground target uses Vanilla spacing 2");
+                Check(groundTargets[1]==(21,19) && !groundTargets.Contains((19,19)),
+                    "the first forbidden spacing-2 slot is skipped in native order");
                 EndManualGroupAdmission(scarcityParent);
 
                 Setup(2, 2);

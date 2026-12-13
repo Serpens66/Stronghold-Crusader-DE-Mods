@@ -533,7 +533,6 @@ namespace Pathfinding.UnitCommands
                 // per member (TryAcceptMemberSlot). Exception: an all-Assassin group keeps the clicked surface class,
                 // because Vanilla uses its own selectors there (E0970/E0AC0, not audited for this change).
                 var spacing = new int[batch.Count];
-                int widest = 1;
                 bool allAssassins = true;
                 GameTribeManagerAPI.Instance.TryGetTribeById(batch.Tribe, out GameTribe* tribe);
                 bool tribeWide = tribe != null && tribe->N000007C5_2 != 0; // raw +0x5F8 (offset checked at install)
@@ -546,51 +545,43 @@ namespace Pathfinding.UnitCommands
                         ? (int)unit->r_UnitChimp : -1;
                     allAssassins &= type == (int)eChimps.CHIMP_TYPE_ARAB_ASSASIN;
                     spacing[i] = FormationModel.VanillaSlotSpacing(tribeWide, targetFlags, batch.HasAcceptedMoatStart, type);
-                    widest = Math.Max(widest, spacing[i]);
                 }
                 Func<int, bool> surfaceFilter = allAssassins ? CreateTargetSurfaceFilter(batch.X, batch.Y) : null;
-                // Every tile of the BFS (spacing 1); a spacing-s member draws only from tiles passing s. About 1/s
-                // of the tiles pass, so twice that many keeps one slot per member (bounded like before).
+                // The native caller abandons an assignment at cursor 3999. Read only the current
+                // flood's selectable prefix, before applying each member's spacing and route rules.
                 FormationRuntime.NativeDestination[] slots = FormationRuntime.CaptureGroundSlots(
-                    batch.X, batch.Y, Math.Min(batch.Reachable * widest * 2, FormationSlotSearchLimit), 1, false,
-                    movementTargetAvailability, surfaceFilter);
+                    batch.X, batch.Y, batch.Reachable == 1 ? 1 : FormationSlotSearchLimit, 1, false,
+                    movementTargetAvailability, surfaceFilter, FormationSlotSearchLimit);
                 if (slots.Length == 0) { if (!keepClickedTile) RejectPreparedMove(args); return; }
                 // Moat and ladder members extend their admitted route by a dry suffix: one search for all slots.
                 Dictionary<int, byte[]> suffixes = batch.MoatRoutes is Dictionary<int, PlanScope> moat && moat.Count != 0
                     ? FormationRuntime.TraceGroundSlotSuffixes(batch.X, batch.Y, Array.ConvertAll(slots, slot => slot.TileId), surfaceFilter)
                     : null;
                 int climbProofs = GroupCommandRules.MemberSlotClimbProofs;
-                // Each slot serves one member while free slots of its spacing remain; only a shortage starts a new
-                // round. One round per spacing value present, all sharing the taken marks.
-                var taken = new bool[slots.Length];
-                var rounds = new SlotRound[5];
+                // E1D30 uses one cursor for the group, including when spacing changes. A slot
+                // search reaching the end returns the anchor and resumes after it for the next unit.
+                int next = 0;
                 for (int i = 0; i < batch.Count; i++)
                 {
                     ManualRegionAdmissionBatch.Member member = batch.Members[i];
                     if (member.Decision != ManualRegionAdmission.Reachable) continue;
-                    SlotRound round = rounds[spacing[i]] ??= SlotRound.Create(slots, taken, batch.X, batch.Y, spacing[i]);
                     int x = batch.X, y = batch.Y;
-                    int length = round.Indices.Length;
-                    if (length != 0)
+                    while (next < slots.Length)
                     {
-                        if (round.Free == 0) SlotRound.Restart(rounds, taken);
-                        // A route-bound member pays a route audit or native probe per try: one try. Others only
-                        // need an allowed surface; a few further free slots are cheap (bounded, never a scan).
-                        int tries = IsRouteBoundMember(batch, member.Id) ? 1 : Math.Min(length, 8);
-                        for (int scan = 0, tried = 0; scan < length && tried < tries; scan++)
+                        FormationRuntime.NativeDestination slot = slots[next++];
+                        if (!FormationModel.PassesVanillaSlotSpacing(slot.X - batch.X, slot.Y - batch.Y, spacing[i]))
+                            continue;
+                        if (TryAcceptMemberSlot(batch, member.Id, slot.X, slot.Y, suffixes, ref climbProofs, out PlanScope plan))
                         {
-                            int index = round.Indices[(round.Next + scan) % length];
-                            if (taken[index]) continue;
-                            tried++;
-                            FormationRuntime.NativeDestination slot = slots[index];
-                            if (!TryAcceptMemberSlot(batch, member.Id, slot.X, slot.Y, suffixes, ref climbProofs, out PlanScope plan)) continue;
                             x = slot.X; y = slot.Y;
-                            SlotRound.Take(rounds, taken, index, slot.X - batch.X, slot.Y - batch.Y);
                             if (plan != null) rebound.Add(new KeyValuePair<int, PlanScope>(member.Id, plan));
                             break;
                         }
-                        while (round.Free > 0 && taken[round.Indices[round.Next]]) round.Next = (round.Next + 1) % length;
+                        // A route audit can traverse the member's whole stored route. A failed
+                        // audit keeps the already proven anchor and does not retry it for every slot.
+                        if (IsRouteBoundMember(batch, member.Id)) break;
                     }
+                    if (next >= slots.Length && x == batch.X && y == batch.Y) next = 1;
                     member.DestinationX = x; member.DestinationY = y; member.HasDestination = true;
                     batch.Members[i] = member;
                 }
@@ -621,47 +612,7 @@ namespace Pathfinding.UnitCommands
             0x8D,0x54,0x24,0x04,0x48,0x0F,0xA3,0xC8,0x0F,0x82,0x22,0xFC,0xFF,0xFF,0xBA,0x02,0x00,0x00,0x00,0xE9,0x18,0xFC,
             0xFF,0xFF };
 
-        // Upper bound of the shared slot search (CaptureGroundSlots inspects at most this many tiles plus one).
-        private const int FormationSlotSearchLimit = 10000;
-
-        // The BFS slots one spacing value may use, in Vanilla queue order. Next is the first index that may still
-        // be free (Vanilla's E1D30 cursor); Free counts untaken entries of this round.
-        private sealed class SlotRound
-        {
-            internal int Spacing, Next, Free;
-            internal int[] Indices;
-
-            // Created when the first member of this spacing asks; slots other rounds took already are not free.
-            internal static SlotRound Create(FormationRuntime.NativeDestination[] slots, bool[] taken, int anchorX, int anchorY, int spacing)
-            {
-                var indices = new List<int>(slots.Length / spacing + 1);
-                int free = 0;
-                for (int i = 0; i < slots.Length; i++)
-                    if (FormationModel.PassesVanillaSlotSpacing(slots[i].X - anchorX, slots[i].Y - anchorY, spacing))
-                    {
-                        indices.Add(i);
-                        if (!taken[i]) free++;
-                    }
-                var round = new SlotRound { Spacing = spacing, Indices = indices.ToArray(), Free = free };
-                while (round.Free > 0 && taken[round.Indices[round.Next]]) round.Next++;
-                return round;
-            }
-
-            internal static void Take(SlotRound[] rounds, bool[] taken, int index, int relativeX, int relativeY)
-            {
-                taken[index] = true;
-                foreach (SlotRound round in rounds)
-                    if (round != null && FormationModel.PassesVanillaSlotSpacing(relativeX, relativeY, round.Spacing)) round.Free--;
-            }
-
-            // Only a shortage of the asking member's spacing starts a new round for every spacing.
-            internal static void Restart(SlotRound[] rounds, bool[] taken)
-            {
-                Array.Clear(taken, 0, taken.Length);
-                foreach (SlotRound round in rounds)
-                    if (round != null) { round.Free = round.Indices.Length; round.Next = 0; }
-            }
-        }
+        private const int FormationSlotSearchLimit = 3999;
 
         // Admitted only to the clicked tile: a friendly moat route or Assassin climbing (slotless ladder routes are retargeted separately).
         private static bool IsRouteBoundMember(ManualRegionAdmissionBatch batch, int id) =>
@@ -685,7 +636,8 @@ namespace Pathfinding.UnitCommands
             if (!APIShared.UnitAccess.TryGetById(id, out GameUnit* unit, out _) || unit == null ||
                 !APIShared.UnitAccess.IsReallyAlive(unit) || (uint)x >= MapWidth || (uint)y >= MapWidth) return false;
             int tile = GameTileManagerAPI.Instance.GetTileId(x, y);
-            if (!IsValidTileId(tile) || !MovementSurfacePolicy.Allows(ResolveMovementSurface(unit), ReadMovementSurfaceTile(tile)))
+            if (!IsValidTileId(tile) || IsForbiddenMoveDestination(batch.Player, x, y) ||
+                !MovementSurfacePolicy.Allows(ResolveMovementSurface(unit), ReadMovementSurfaceTile(tile)))
                 return false;
             // A slotless ladder member keeps its first stage; after the climb the landing replan routes to the
             // stored target, so the approach is retargeted to the slot of the click's component at dispatch.

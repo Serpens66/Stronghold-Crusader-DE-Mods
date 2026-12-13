@@ -1,0 +1,95 @@
+{
+  "analysisStatus": {
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"analysis\":{\"state\":\"AnalyzeState\",\"stateValue\":5,\"progress\":{\"state\":\"AnalyzeState\",\"stateValue\":5,\"count\":4073,\"total\":6261},\"info\":{\"state\":\"AnalyzeState\",\"stateValue\":5,\"analysisTime\":51466,\"active\":[{\"function\":\"0x1800abb90\",\"arch\":\"x86_64\",\"name\":\"sub_1800abb90\",\"analysisTime\":158,\"updateCount\":1,\"submitCount\":1}]}},\"warnings\":[]}"
+      }
+    ],
+    "isError": false,
+    "structuredContent": {
+      "analysis": {
+        "state": "AnalyzeState",
+        "stateValue": 5,
+        "progress": {
+          "state": "AnalyzeState",
+          "stateValue": 5,
+          "count": 4073,
+          "total": 6261
+        },
+        "info": {
+          "state": "AnalyzeState",
+          "stateValue": 5,
+          "analysisTime": 51466,
+          "active": [
+            {
+              "function": "0x1800abb90",
+              "arch": "x86_64",
+              "name": "sub_1800abb90",
+              "analysisTime": 158,
+              "updateCount": 1,
+              "submitCount": 1
+            }
+          ]
+        }
+      },
+      "warnings": []
+    }
+  },
+  "retried": {
+    "0x4d70:bn_function_info": {
+      "content": [
+        {
+          "type": "text",
+          "text": "---\ntool: \"bn_function_info\"\nfunction: \"0x180004d70\"\narch: \"x86_64\"\nname: \"sub_180004d70\"\nplatform: \"windows-x86_64\"\n---\n\n## Function\n\n| Field | Value |\n| --- | --- |\n| Function | 0x180004d70 (x86_64) |\n| Name | sub_180004d70 |\n| Start | 0x180004d70 |\n| Lowest Address | 0x180004d70 |\n| Highest Address | 0x180004dbe |\n| Architecture | x86_64 |\n| Platform | windows-x86_64 |\n| Definition | uint64_t(char* arg1, int32_t arg2) |\n| Exported | false |\n| Auto Discovered | true |\n| Has User Annotations | false |\n| Needs Update | false |\n| Analysis Skipped | false |\n| Analysis Skip Reason | NoSkipReason |\n| Basic Blocks | 9 |\n| Ranges | 0x180004d70-0x180004dbf (79 bytes) |\n\n## Basic Blocks\n\n| Index | Range | Incoming | Outgoing |\n| --- | --- | --- | --- |\n| 0 | 0x180004d70-0x180004d78 (8 bytes) | 0 | 2 |\n| 1 | 0x180004d7b-0x180004d91 (22 bytes) | 1 | 2 |\n| 2 | 0x180004d78-0x180004d7b (3 bytes) | 1 | 0 |\n| 3 | 0x180004dbb-0x180004dbf (4 bytes) | 4 | 0 |\n| 4 | 0x180004d91-0x180004d94 (3 bytes) | 1 | 1 |\n| 5 | 0x180004d9a-0x180004d9f (5 bytes) | 1 | 2 |\n| 6 | 0x180004da8-0x180004dbb (19 bytes) | 2 | 2 |\n| 7 | 0x180004d9f-0x180004da8 (9 bytes) | 1 | 2 |\n| 8 | 0x180004d94-0x180004d9a (6 bytes) | 2 | 2 |\n"
+        }
+      ],
+      "isError": false
+    },
+    "0x5040:bn_function_decompile": {
+      "content": [
+        {
+          "type": "text",
+          "text": "---\ntool: \"bn_function_decompile\"\nfunction: \"0x180005040\"\narch: \"x86_64\"\nname: \"sub_180005040\"\nplatform: \"windows-x86_64\"\nlanguage: \"Pseudo C\"\noffset: 0\nlimit: 1000\ncount: 65\ntotal: 65\nnextOffset: null\ntruncated: false\nneedsUpdate: false\n---\n\n````bn-pseudoc\n  uint64_t sub_180005040(char* arg1, int32_t arg2, int32_t* arg3, int32_t arg4)\n\n{\n    int32_t i = arg2;\n    char* rdi = arg1;\n    int32_t rsi = 4;\n\n    if (arg2 > 0)\n    {\n        char* rbx_1 = 4;\n\n        do\n        {\n            if (!sub_180004f50(rdi, i))\n            {\n                int32_t j_2 = sub_180004d70(rdi, i);\n\n                if (j_2 + rsi >= arg4)\n                    return 0xffffffff;\n\n                *(rbx_1 + arg3) = j_2;\n                rsi += 1;\n                rbx_1 = &rbx_1[1];\n\n                if (j_2 > 0)\n                {\n                    uint64_t j_1 = j_2;\n                    rsi += j_2;\n                    uint64_t j;\n\n                    do\n                    {\n                        char rax_3 = *rdi;\n                        rdi = &rdi[1];\n                        *(rbx_1 + arg3) = rax_3;\n                        rbx_1 = &rbx_1[1];\n                        j = j_1;\n                        j_1 -= 1;\n                    } while (j != 1);\n                }\n\n                i -= j_2;\n            }\n            else\n            {\n                rsi += 2;\n\n                if (rsi > arg4)\n                    return 0xffffffff;\n\n                int32_t rax_2 = sub_180004dc0(rdi, i);\n                *(rbx_1 + arg3) = rax_2 | 0x80;\n                *(rbx_1 + arg3 + 1) = *rdi;\n                rbx_1 = &rbx_1[2];\n                rdi = &rdi[rax_2];\n                i -= rax_2;\n            }\n        } while (i > 0);\n    }\n\n    *arg3 = rsi;\n    return rsi;\n}\n````\n"
+        }
+      ],
+      "isError": false
+    }
+  },
+  "unrecognizedThunkBytes": {
+    "0x9dd0": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"address\":\"0x180009dd0\",\"requestedLength\":\"0x14\",\"bytesRead\":20,\"hex\":\"458bd1488bca418bd241b920bf0200e95cb2ffff\",\"base64\":\"RYvRSIvKQYvSQbkgvwIA6Vyy//8=\\n\",\"warnings\":[]}"
+        }
+      ],
+      "isError": false,
+      "structuredContent": {
+        "address": "0x180009dd0",
+        "requestedLength": "0x14",
+        "bytesRead": 20,
+        "hex": "458bd1488bca418bd241b920bf0200e95cb2ffff",
+        "base64": "RYvRSIvKQYvSQbkgvwIA6Vyy//8=\n",
+        "warnings": []
+      }
+    },
+    "0x1eeb0": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"address\":\"0x18001eeb0\",\"requestedLength\":\"0x1b\",\"bytesRead\":27,\"hex\":\"498bc1488d0d96ad48034d8bd0448bca4c8bc0498bd2e905affeff\",\"base64\":\"SYvBSI0Nlq1IA02L0ESLykyLwEmL0ukFr/7/\\n\",\"warnings\":[]}"
+        }
+      ],
+      "isError": false,
+      "structuredContent": {
+        "address": "0x18001eeb0",
+        "requestedLength": "0x1b",
+        "bytesRead": 27,
+        "hex": "498bc1488d0d96ad48034d8bd0448bca4c8bc0498bd2e905affeff",
+        "base64": "SYvBSI0Nlq1IA02L0ESLykyLwEmL0ukFr/7/\n",
+        "warnings": []
+      }
+    }
+  }
+}

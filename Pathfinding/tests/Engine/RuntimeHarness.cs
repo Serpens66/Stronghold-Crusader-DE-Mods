@@ -240,6 +240,7 @@ namespace EngineHarness
         private PlanScope activePlan, pendingPlan;
         private PlanScope FindManualMoatPlan(int id, int x, int y) => null;
         private bool IsAdmittedAssassinClimber(int id, int x, int y) => false;
+        private bool CanPublishAssassinClimbMove(int id, UnitMoveHereEventArgs args) => false;
         internal void DispatchPlayerMove(IntPtr manager, int tribe, int x, int y, int patrol, int flags) { }
         private UnitMoveFrame unitMoveFrame;
         private MoveCommandScope activeMoveCommand;
@@ -1542,6 +1543,7 @@ namespace EngineHarness {
     // Ladder records of the route graph (FastMoatRouting.ResolveLadderPortals). Empty unless a test installs ladders.
     internal sealed class SlotlessLadderRuntime
     {
+        internal bool HasBorrowedPortals { get; set; }
         internal readonly struct InstalledLadder
         {
             internal InstalledLadder(int id, int participants, int owner, int foot, int crest, int footX, int footY, int crestX, int crestY,

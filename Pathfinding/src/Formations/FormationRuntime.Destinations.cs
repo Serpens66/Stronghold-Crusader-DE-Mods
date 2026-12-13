@@ -171,7 +171,8 @@ namespace Pathfinding.UnitCommands
         // surface (G18): optional native-tile filter; the search neither enters nor assigns a tile it
         // rejects. The anchor is the proven target and is never filtered.
         internal static NativeDestination[] CaptureGroundSlots(int anchorX, int anchorY, int requiredCount,
-            int density, bool assassinOnly, byte* movementTargetAvailability, Func<int, bool> surface = null)
+            int density, bool assassinOnly, byte* movementTargetAvailability, Func<int, bool> surface = null,
+            int inspectionLimit = int.MaxValue)
         {
             GameTileManagerView tileManager = GameTileManagerAPI.Instance.TileManager ??
                 throw new InvalidOperationException("Native tile manager is unavailable.");
@@ -207,7 +208,8 @@ namespace Pathfinding.UnitCommands
                 queue.Enqueue(new VanillaSearchNode(anchorTile, anchorX, anchorY, 1));
                 int inspected = 0;
                 while (queue.Count != 0 &&
-                       inspected < Math.Max(MaximumVanillaSelectorCandidates, Math.Min(requiredCount, MaximumUnitCount) + 1) &&
+                       inspected < Math.Min(inspectionLimit, Math.Max(MaximumVanillaSelectorCandidates,
+                           Math.Min(requiredCount, MaximumUnitCount) + 1)) &&
                        result.Count < requiredCount)
                 {
                     VanillaSearchNode current = queue.Dequeue();

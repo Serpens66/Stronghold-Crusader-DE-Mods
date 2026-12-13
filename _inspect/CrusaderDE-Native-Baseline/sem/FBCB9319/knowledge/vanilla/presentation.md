@@ -7,7 +7,7 @@ Managed facts refer to the real `Assembly-CSharp.dll` SHA-256 `BC8B6A39...` (ful
 ## Overview
 
 - Native code does not draw. Every tick `DLL_RunTick` (0x86680) runs input/command decision, the visible-map renderer and the minimap pass, and fills caller-owned output buffers; the managed side turns them into Unity sprites, tilemaps and Noesis HUD state.
-- Order inside `DLL_RunTick`: command decision 0x8C5F0 (call at 0x86920) -> visible renderer 0x41D60 (call at 0x86A68; it ends with draw-list reset 0x41D10) -> dialogue 0x41C0, native sound handling -> minimap pass 0xF5A40 (call at 0x86B9B, also when paused) -> PlayState/selection export 0x19D960. The simulation body 0xCDE60 is gated by pause; presentation passes are not.
+- Order inside `DLL_RunTick`: display generation opener 0x1A3EE0 (0x8688A) -> command decision 0x8C5F0 (0x86920) and pause-gated world simulation 0xCDE60 -> visible renderer 0x41D60 (0x86A68, tail resets the draw list via 0x41D10) -> dialogue 0x41C0 and sound -> previous-list removal 0x19D430 (0x86AB2) -> PlayState/selection export 0x19D960 -> minimap 0xF5A40 (0x86B9B, also when paused).
 - Output records are 21 signed shorts (42 bytes). `GameMap.processTestMap` consumes them in order (sprites/"pixies", unit "chimps", building animations, tile packets, speech, video, text); `GameData.setGameState` and `FatControler.NoesisGUIUpdateChecksInGame` then update the HUD.
 - Managed path: `EngineInterface.run` (simulation thread `Stronghold1Engine`, holds private static `EngineInterface.threadLock` for the whole tick) -> `preDLLCallActions` -> `DLL_RunTick` -> `CopyPlayStateStruct` -> `MemoryBuffers` (ring of 6) -> `Director.Update` (main thread, up to 3 buffers per frame) -> `processTestMap` -> `setGameState` -> GUI checks.
 - Input: `DLL_TroopSelection` (0x879A0) stores mouse state; 0x8B7E0 and the cursor resolver 0x79B90 classify the cursor target; dispatcher 0x8C5F0 turns a release edge into a command (ground move via stager 0x195E30 and Chore 17).
@@ -235,6 +235,8 @@ Managed facts refer to the real `Assembly-CSharp.dll` SHA-256 `BC8B6A39...` (ful
 - Walks 800 rows with rotation variants from 0x60AD40C; two ARGB pixels per tile; draws the camera frame 0xFFFFFFFF with thickness by radar width (+0x44: < 0x100, < 0x1F0, else). 27 stores: 26 to `radarMap`, 1 at 0xF64B7 to the radar+0x70 tile-index table; none to retData or globals. Prologue `mov [rsp+0x10],rbx` + `push rbp` ends at 0xF5A46 (6 bytes). [confirmed, disassembly] ([RADAR_PASS_F5A40.md](../RADAR_PASS_F5A40.md))
 - Presentation only: nothing the simulation reads; skipping changes no sim/MP state. Output changes every tick, so exact reuse is impossible. Managed: pool of 6 MemBuffers; `processTestMap` stores each `radarMap` in `lastRadarMap`; `ApplyRadarMap` uploads only the last once per frame. A skipped pass leaves up to 6-tick-old content in that buffer. Measured self share 42.1 % of sim-thread samples. [confirmed, static + runtime] ([RADAR_PASS_F5A40.md](../RADAR_PASS_F5A40.md))
 
+- The managed pending radar image aliases a pooled array. `Director.Update` returns the slot before `ApplyRadarMap` uploads the bytes; the simulation worker can reuse it during that interval. Moving the upload later extends the window. [confirmed, static] ([RADAR_PASS_F5A40.md](../RADAR_PASS_F5A40.md#2026-12-13-managed-lifetime-of-the-selected-radar-pixels))
+
 ### Minimap notifications (speech, video, text)
 - 0xFEE50 emits text (cmd 20), then speech (cmd 18, channel 1), then video (cmd 21 with loop and wait-for-speech). `processTestMap` handles them in order; `updateOST` applies text before the next GUI check. [static] ([NOTIFICATION_LAST_FRAME.md](../NOTIFICATION_LAST_FRAME.md))
 - `MyAudioManager.PlaySpeech` accepts/rejects; accepted -> private 5-arg `LoadClip`, `speechMode1` 1 loading -> 2 playing -> 0 via `MonitorLoadedSounds` (not while deliberately paused). `isSpeechPlaying(1)` = mode != 0 (includes loading and pause). [confirmed, static] ([NOTIFICATION_LAST_FRAME.md](../NOTIFICATION_LAST_FRAME.md))
@@ -265,6 +267,8 @@ Managed facts refer to the real `Assembly-CSharp.dll` SHA-256 `BC8B6A39...` (ful
 - MP checksum hashes projectiles from slot 25 (first input pointer loaded at 0x22D9A, type check 0x22DD0, mask at 0x22EA9 only for type 0x0E, hash at 0x22EBE); Flag3 (type 0x0B) micro-coordinates are hashed, so view-dependent flag spawn positions (e.g. (3127,3072) vs (3127,3079)) produce different checksums. Static path only, no reproduced incident. [confirmed, static] ([KEEP_FLAG_ROTATION.md](../KEEP_FLAG_ROTATION.md))
 
 ### Game speed (managed)
+
+- A managed timer queues work for `Stronghold1Engine`; the callback also applies pending period changes and pumps multiplayer. `forceEarlyEngine` can enqueue independently. The simulation worker claims a picture-buffer slot before reading input and running the native tick. On the main thread, an exception during `processTestMap` or `SendChores` can strand the already claimed slot because `returnBuffer` follows without `finally`. Six stranded slots prevent further input/tick processing through `EngineInterface.run` until reset. [confirmed, static] ([ENGINE_PRESENTATION_BRIDGE.md](../ENGINE_PRESENTATION_BRIDGE.md#2026-12-13-tick-scheduling-input-snapshot-and-render-buffer-ownership))
 - `Director.IncreaseFrameRate`/`DecreaseFrameRate` cap normal play at 90 and spectator mode at 300. Increase steps by 5 up to about 95, then by 25; decrease works only above 10, in steps of 5 below 125, else 25. `SetEngineFrameRate` does not clamp but resets out-of-range values to 40. Singleplayer persists only speeds <= 90 in `ConfigSettings.Settings_GameSpeed`. `FRONT_Multiplayer.SkirmishAIAddClick(98)` lists custom Lords in `CustomisationFileManager` order (unsorted). [confirmed, static; Assembly-CSharp 7C60F0E8 of 2026-08-10, re-check member bodies on the current assembly] ([TruelyMostWanted-2.8.1-Analyse.md](../../../../../../Findings/TruelyMostWanted-2.8.1-Analyse.md))
 
 ## Cross-topic links
@@ -289,6 +293,11 @@ Managed facts refer to the real `Assembly-CSharp.dll` SHA-256 `BC8B6A39...` (ful
 - Testmods and Spectator: [mods/presentation.md](../mods/presentation.md#testmods-and-other-consumers).
 
 ## Sources
+
+- [XCARA_RESPONSIVE_INPUT.md](../XCARA_RESPONSIVE_INPUT.md) records the external review that prompted the Vanilla buffer and timer checks linked above.
+
+- [TICK_PRESENTATION_PIPELINE.md](../TICK_PRESENTATION_PIPELINE.md) records the verified timer/queue/buffer path, display-generation call bytes, 42-byte record handover and the bounded transient list reset. The queue is consumed before buffer acquisition, so an exhausted pool loses the request and a local run count need not be a native tick count. The visible pass and the removal pass share a generation stamp.
+- [TRUE_GAME_SPEED_DE.md](../TRUE_GAME_SPEED_DE.md) is the external integration review. See the [mod topic](../mods/presentation.md#xcara-true-game-speed-040).
 - [AUTOMATION_PAUSE_ZOOM.md](../AUTOMATION_PAUSE_ZOOM.md): native pause global, readers, updater gates, managed pause/zoom APIs; BFQoL pause requests.
 - [CASTLE_VISUAL_OBSERVATION.md](../CASTLE_VISUAL_OBSERVATION.md): mod-scope (CastlePlanner); Vanilla facts on construction dispatch, sprite variation, tile packet pipeline.
 - [ENGINE_PRESENTATION_BRIDGE.md](../ENGINE_PRESENTATION_BRIDGE.md): merit/score export and formula, achievement/save lock ordering, run bridge, MP score export; BFQoL bridge.

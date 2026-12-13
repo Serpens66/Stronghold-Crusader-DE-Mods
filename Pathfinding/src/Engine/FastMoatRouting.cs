@@ -86,8 +86,8 @@ namespace Pathfinding.Engine
         // directed edge foot -> crest and crest -> foot, read from SlotlessLadderRuntime's live records
         // and filtered exactly like its approach: ladder owner allied to the player, both endpoint
         // components positive and different, landing tile allowed for the surface class and not a
-        // forbidden route tile, fewer than 50 participants. The unit class (LadderClimb) selects the
-        // portal class of the field key; ladders a command already filled are excluded by class.
+        // forbidden route tile. Congestion chooses the approach and admission time, not whether the edge
+        // exists. Stable field costs let one reverse field serve the groups waiting for the same crossing.
         private FastPortalEdges ResolveLadderPortals(FastRoutingState state, FastFieldKey key)
         {
             SlotlessLadderRuntime ladders = SlotlessLadderCandidate.Runtime;
@@ -102,12 +102,11 @@ namespace Pathfinding.Engine
             ulong raw = 14695981039346656037UL;
             foreach (SlotlessLadderRuntime.InstalledLadder ladder in installed)
             {
-                if (ladder.Participants >= UnitCommandPathRuntime.SlotlessLadderCapacity ||
-                    (excluded != null && Array.IndexOf(excluded, ladder.Id) >= 0) ||
+                if ((excluded != null && Array.IndexOf(excluded, ladder.Id) >= 0) ||
                     ladder.FootComponent <= 0 || ladder.CrestComponent <= 0 || ladder.FootComponent == ladder.CrestComponent ||
                     !players.IsPlayerIdValid(key.Player) || !players.IsPlayerIdValid(ladder.Owner) ||
                     !players.IsPlayerAlliedTo(key.Player, ladder.Owner)) continue;
-                int cost = UnitCommandPathRuntime.SlotlessLadderEdgeCost(ladder.Participants);
+                int cost = UnitCommandPathRuntime.SlotlessLadderEdgeCost(0);
                 int foot = ladder.FootY * MapWidth + ladder.FootX, crest = ladder.CrestY * MapWidth + ladder.CrestX;
                 if (CanLandOnLadderEnd(key, ladder.Crest, ladder.CrestX, ladder.CrestY))
                     edges.Add(new FastPortalEdge(foot, crest, cost, ladder.Id));

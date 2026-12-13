@@ -1,4 +1,5 @@
 using APIShared;
+using APIShared.Pathfinding;
 using CrusaderDE;
 using HarmonyLib;
 using R3;
@@ -32,8 +33,10 @@ namespace UiAcceptance
             internal int Id, Ladder;
             internal uint Global, LadderGlobal;
             internal (int X, int Y) Position, Target;
+            internal (int X, int Y)? Replacement;
             internal int Height;
             internal bool SlotlessModel;
+            internal List<GroupActor> Group;
         }
 
         private sealed class SimSample
@@ -84,6 +87,7 @@ namespace UiAcceptance
             Runner.Register("PathfindingSettings.ExpectEffective", SettingsExpectEffective);
             Runner.Register("PathfindingSettings.ExpectLadderModel", SettingsExpectLadderModel);
             Runner.Register("PathfindingSettings.LadderMove", SettingsLadderMove);
+            Runner.Register("PathfindingSettings.LadderReorder", SettingsLadderReorder);
             Runner.Register("PathfindingSettings.ModOffAttack", SettingsModOffAttack);
             Runner.Register("PathfindingSettings.ClimbSave", SettingsClimbSave);
             Runner.Register("PathfindingSettings.ClimbReload", SettingsClimbReload);
@@ -444,42 +448,157 @@ namespace UiAcceptance
             });
         }
 
+        // A new Move during the active slotless transition is applied when the native climb
+        // lands. A subsequent Stop clears the pending replacement before that landing.
+        private static IEnumerable<Wait> SettingsLadderReorder(Step step)
+        {
+            bool stop = step.Arg(0) == "stop";
+            bool forbid = step.Arg(0) == "forbid-before-landing";
+            GroupTarget first;
+            (int X, int Y) second;
+            List<(int X, int Y)> pool;
+            lock (HuntSteps.Engine())
+            {
+                first = ResolveGroupTarget("inside");
+                int region = RegressionRegion(first.Tile);
+                second = GroupInteriorTiles().FirstOrDefault(tile =>
+                    Chebyshev(tile, first.Tile) >= 3 && RegressionRegion(tile) == region);
+                Runner.Require(second != default, "the test needs two distinct ground Moves behind the ladder");
+                pool = GroupStartPool("dry");
+                VerifyGroupLadders();
+            }
+            var actor = SpawnGroupActors(new List<(eChimps, bool)> { (eChimps.CHIMP_TYPE_MACEMAN, true) }, pool, false)[0];
+            RouteTileRuleSet rules = null;
+            var time = GameTimeManagerAPI.Instance;
+            Action<int> forbidTarget = null;
+            try
+            {
+                foreach (Wait wait in SelectRegressionActors(new[] { actor.Id })) yield return wait;
+                foreach (Wait wait in RegressionClick(first.Tile, first.Hover, _ => { })) yield return wait;
+                int start = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                yield return new Until("the Maceman is climbing the slotless ladder", () =>
+                {
+                    lock (HuntSteps.Engine())
+                    {
+                        Runner.Require(Volatile.Read(ref UiAcceptancePlugin.Ticks) < start + 3000, "the Maceman never started climbing");
+                        return ReadLadderClimb(actor.Id, actor.Global, out bool native, out _) && !native;
+                    }
+                });
+                foreach (Wait wait in IssueClimbingLadderMove(actor, second)) yield return wait;
+                if (forbid)
+                {
+                    int forbidden = 0;
+                    forbidTarget = tick =>
+                    {
+                        time.OnTick -= forbidTarget;
+                        bool active = ReadLadderClimb(actor.Id, actor.Global, out _, out _) &&
+                            RouteTileRules.TryRegister(UiAcceptancePlugin.Guid, "climber-forbidden-landing", out rules, out _) &&
+                            rules.Set(second.X, second.Y, RouteTileEffect.Forbidden, players: 1u << owner);
+                        Volatile.Write(ref forbidden, active ? 1 : -1);
+                    };
+                    time.OnTick += forbidTarget;
+                    yield return new Until("the new target becomes forbidden during the climb", () => Volatile.Read(ref forbidden) != 0);
+                    Runner.Require(Volatile.Read(ref forbidden) == 1, "the forbidden target rule missed the active climb");
+                }
+                if (stop) MainViewModel.Instance.ButtonUnitStopCommand.Execute(null);
+                Director.instance.SetEngineFrameRate(250);
+                var expected = stop || forbid ? first.Tile : second;
+                start = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                bool arrived = false;
+                yield return new Until("the climber completes the expected order", () =>
+                {
+                    lock (HuntSteps.Engine())
+                    {
+                        var order = ReadRegressionOrder(actor.Id, actor.Global);
+                        arrived = PathfindingShiftOrders.Tile(actor.Id) == expected &&
+                            order.Target == expected && !ReadLadderClimb(actor.Id, actor.Global, out _, out _);
+                        return arrived || Volatile.Read(ref UiAcceptancePlugin.Ticks) >= start + 3000;
+                    }
+                });
+                AcceptLog.Info($"PATHFINDING_LADDER_REORDER stop={stop} forbidden={forbid} expected={expected} arrived={arrived} actor={DescribeRegressionActor(actor.Id)}");
+                Runner.Require(arrived, "the climber finished without the expected target: " + DescribeRegressionActor(actor.Id));
+            }
+            finally
+            {
+                if (forbidTarget != null) time.OnTick -= forbidTarget;
+                if (rules != null)
+                {
+                    Action<int> clearRule = null;
+                    clearRule = _ => { rules.ClearAll(); time.OnTick -= clearRule; };
+                    time.OnTick += clearRule;
+                }
+                Director.instance.SetEngineFrameRate(20);
+                RemoveRegressionActor(actor.Id, actor.Global);
+            }
+            foreach (Wait wait in RemoveGroupActors(new List<GroupActor> { actor })) yield return wait;
+        }
+
+        private static IEnumerable<Wait> IssueClimbingLadderMove(GroupActor actor, (int X, int Y) target)
+        {
+            int tribe;
+            lock (HuntSteps.Engine()) tribe = RegressionTribe(actor.Id);
+            bool issuedDuringClimb = false;
+            using (TribeR3EventHooks.OnTribeIssueOrderMoveHere.Observable.Subscribe(args =>
+            {
+                if (args.Phase == EventHookPhase.Pre && args.TribeId == tribe && args.IsNewOrder &&
+                    (args.TileX, args.TileY) == target && ReadLadderClimb(actor.Id, actor.Global, out _, out _))
+                    Volatile.Write(ref issuedDuringClimb, true);
+            }))
+            {
+                foreach (Wait wait in RegressionClick(target,
+                    () => CursorMatchesTile(target) && GamePlayerManagerAPI.Instance.GetHoveredBuildingId() == 0 &&
+                        GamePlayerManagerAPI.Instance.GetHoveredUnitId() == 0, _ => { }))
+                    yield return wait;
+            }
+            Runner.Require(Volatile.Read(ref issuedDuringClimb),
+                "fixture timing: the replacement Move was not dispatched during the climb");
+        }
+
         private static unsafe int ReadUnitHeight(int id) =>
             UnitAccess.TryGetById(id, out GameUnit* unit, out _) && unit != null ? unit->r_HeightElevation : -1;
 
-        // args: <dry>. One Maceman is clicked onto the crest; the game is paused while it climbs and saved through the
-        // normal writer into the run's SerpAcceptance-<RunId>.sav. Run at a low speed (Speed 10) so the climb lasts frames.
+        // Save while a Maceman climbs. A larger group covers the waiting queue, and the optional replacement
+        // covers a newly accepted Move that still awaits landing at the time of capture.
         private static IEnumerable<Wait> SettingsClimbSave(Step step)
         {
             Runner.Require(keptClimb == null, "an earlier climb save was not verified");
             GroupTarget target;
+            (int X, int Y)? replacement = null;
             List<(int X, int Y)> pool;
             lock (HuntSteps.Engine())
             {
                 target = ResolveGroupTarget("crest");
+                if (step.Arg(2, "") == "replacement") replacement = ResolveGroupTarget("inside").Tile;
                 pool = GroupStartPool(step.Arg(0, "dry"));
                 VerifyGroupLadders();
             }
-            var actors = SpawnGroupActors(new List<(eChimps, bool)> { (eChimps.CHIMP_TYPE_MACEMAN, true) }, pool, false);
-            var actor = actors[0];
+            int count = step.Int(1, 1);
+            var actors = SpawnGroupActors(Enumerable.Repeat((eChimps.CHIMP_TYPE_MACEMAN, true), count).ToList(), pool, false);
+            GroupActor actor = null;
             bool kept = false;
             try
             {
-                foreach (Wait wait in SelectRegressionActors(new[] { actor.Id })) yield return wait;
+                foreach (Wait wait in SelectRegressionActors(actors.Select(member => member.Id).ToArray())) yield return wait;
                 foreach (Wait wait in RegressionClick(target.Tile, target.Hover, _ => { })) yield return wait;
                 int clickTick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
                 yield return new Until("the Maceman is on the ladder", () =>
                 {
                     lock (HuntSteps.Engine())
                     {
-                        Runner.Require(!IsOnWall(actor.Id), "test timing: the climb finished before a frame saw it (lower the speed)");
-                        Runner.Require(Volatile.Read(ref UiAcceptancePlugin.Ticks) < clickTick + 3000, "the Maceman never climbed");
-                        return ReadLadderClimb(actor.Id, actor.Global, out _, out _);
+                        Runner.Require(Volatile.Read(ref UiAcceptancePlugin.Ticks) < clickTick + 3000, "no Maceman started climbing");
+                        actor = actors.FirstOrDefault(member => ReadLadderClimb(member.Id, member.Global, out _, out _));
+                        return actor != null;
                     }
                 });
+                if (replacement is { } newTarget)
+                {
+                    Director.instance.SetEngineFrameRate(10);
+                    foreach (Wait wait in SelectRegressionActors(new[] { actor.Id })) yield return wait;
+                    foreach (Wait wait in IssueClimbingLadderMove(actor, newTarget)) yield return wait;
+                }
                 EngineInterface.GameAction(Enums.GameActionCommand.Game_Paused, 1, 1);
                 yield return new Until("the game is paused during the climb", () => GamePlayerManagerAPI.Instance.IsLocalPaused());
-                var climb = new KeptClimb { Id = actor.Id, Global = actor.Global };
+                var climb = new KeptClimb { Id = actor.Id, Global = actor.Global, Group = actors, Replacement = replacement };
                 lock (HuntSteps.Engine())
                 {
                     Runner.Require(ReadLadderClimb(actor.Id, actor.Global, out bool native, out uint ladder),
@@ -490,6 +609,13 @@ namespace UiAcceptance
                     climb.Position = PathfindingShiftOrders.Tile(actor.Id);
                     climb.Height = ReadUnitHeight(actor.Id);
                     climb.Target = ReadRegressionOrder(actor.Id, actor.Global).Target;
+                    if (count > SlotlessLadderState.ParticipantLimit)
+                    {
+                        Runner.Require(!native && SlotlessLadderState.TryGet(climb.Ladder, climb.LadderGlobal, out var savedLadder) &&
+                            savedLadder.Participants == SlotlessLadderState.ParticipantLimit &&
+                            actors.All(member => SlotlessLadderState.TryGetApproachGlobal(member.Id, member.Global, out _)),
+                            "the save fixture needs both reserved and waiting actors on the same ladder");
+                    }
                 }
                 string path = PatrolSavePath();
                 Runner.Require(!File.Exists(path), "the run's fixture save already exists");
@@ -506,11 +632,12 @@ namespace UiAcceptance
                 keptClimb = climb;
                 kept = true;
                 AcceptLog.Info($"PATHFINDING_SETTINGS_CLIMB_SAVED path={path} actor={actor.Id}/{actor.Global} pos={climb.Position} height={climb.Height} " +
-                    $"target={climb.Target} slotless={climb.SlotlessModel} ladder={climb.Ladder}/{climb.LadderGlobal}");
+                    $"target={climb.Target} replacement={climb.Replacement} slotless={climb.SlotlessModel} ladder={climb.Ladder}/{climb.LadderGlobal}");
             }
             finally
             {
-                if (!kept) ReleaseRegressionActors((actor.Id, actor.Global));
+                if (!kept)
+                    foreach (var member in actors) RemoveRegressionActor(member.Id, member.Global);
             }
         }
 
@@ -534,24 +661,54 @@ namespace UiAcceptance
                     Runner.Require(IsRegressionActorAlive(climb.Id, climb.Global), $"climber {climb.Id}/{climb.Global} missing after the reload: {DescribeRegressionActor(climb.Id)}");
                     Runner.Require(SlotlessLadderState.TryGet(climb.Ladder, climb.LadderGlobal, out var ladder, out bool accepting) && ladder.Installed && accepting,
                         "the fixture ladder is not installed and accepting after the reload: " + SlotlessLadderState.Describe(climb.Ladder, climb.LadderGlobal));
+                    if (climb.Group.Count > SlotlessLadderState.ParticipantLimit)
+                    {
+                        int restored = climb.Group.Count(member =>
+                            SlotlessLadderState.TryGetApproachGlobal(member.Id, member.Global, out _));
+                        Runner.Require(restored == climb.Group.Count,
+                            $"save/load restored {restored} of {climb.Group.Count} active or queued ladder routes");
+                    }
                     if (ladder.Native == climb.SlotlessModel) problems.Add($"ladder model changed by the reload (slotless before={climb.SlotlessModel})");
                     AcceptLog.Info($"PATHFINDING_SETTINGS_CLIMB_RELOADED actor={DescribeRegressionActor(climb.Id)} ladder=[{ladder}] " +
                         $"climbing={ReadLadderClimb(climb.Id, climb.Global, out _, out _)} height={ReadUnitHeight(climb.Id)}");
                 }
                 int start = Volatile.Read(ref UiAcceptancePlugin.Ticks);
-                yield return new Until("the reloaded climber completes its climb onto the wall", () =>
-                    IsOnWall(climb.Id) && !ReadLadderClimb(climb.Id, climb.Global, out _, out _) ||
-                    Volatile.Read(ref UiAcceptancePlugin.Ticks) >= start + 3000);
-                if (!IsOnWall(climb.Id)) problems.Add($"the climber did not reach the wall after the reload: {DescribeRegressionActor(climb.Id)}");
+                bool reached = false;
+                yield return new Until("the reloaded climber completes its landing order", () =>
+                {
+                    lock (HuntSteps.Engine())
+                        reached = !ReadLadderClimb(climb.Id, climb.Global, out _, out _) &&
+                            (climb.Replacement is { } newTarget ?
+                                ReadRegressionOrder(climb.Id, climb.Global).Position == newTarget && ReadGroupMarker(climb.Id, climb.Global) == newTarget :
+                                IsOnWall(climb.Id));
+                    return reached || Volatile.Read(ref UiAcceptancePlugin.Ticks) >= start + 3000;
+                });
+                if (!reached) problems.Add($"the restored climber did not complete its landing order: {DescribeRegressionActor(climb.Id)}");
+                if (climb.Group.Count > SlotlessLadderState.ParticipantLimit)
+                {
+                    int targetRegion = RegressionRegion(climb.Target);
+                    start = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                    yield return new Until("the restored ladder queue drained to the saved destination component", () =>
+                    {
+                        lock (HuntSteps.Engine())
+                            return climb.Group.All(member => IsRegressionActorAlive(member.Id, member.Global) &&
+                                RegressionRegion(PathfindingShiftOrders.Tile(member.Id)) == targetRegion) ||
+                                Volatile.Read(ref UiAcceptancePlugin.Ticks) >= start + 3500;
+                    });
+                    lock (HuntSteps.Engine())
+                        if (climb.Group.Any(member => !IsRegressionActorAlive(member.Id, member.Global) ||
+                            RegressionRegion(PathfindingShiftOrders.Tile(member.Id)) != targetRegion))
+                            problems.Add("one or more restored ladder orders did not reach the saved destination component");
+                }
                 Runner.Require(problems.Count == 0, string.Join("; ", problems));
             }
             finally
             {
                 AcceptLog.Info($"PATHFINDING_SETTINGS_CLIMB_RESULT pass={problems.Count == 0} problems=[{string.Join("; ", problems)}] actor={DescribeRegressionActor(climb.Id)}");
-                ReleaseRegressionActors((climb.Id, climb.Global));
+                foreach (var member in climb.Group) RemoveRegressionActor(member.Id, member.Global);
                 keptClimb = null;
             }
-            yield return new Until("the climber retired", () => { lock (HuntSteps.Engine()) return RegressionIdentityRemoved(climb.Id, climb.Global); });
+            foreach (Wait wait in RemoveGroupActors(climb.Group)) yield return wait;
         }
 
         // Deterministic destination near the own Keep: first free 3x3 ground in a fixed search order, same component.

@@ -97,20 +97,23 @@ namespace CommandFixture
     // ladders by id with their endpoint components and live participants, DF720 ranking as in production.
     internal sealed class SlotlessLadderRuntime
     {
+        internal bool HasBorrowedPortals { get; set; }
         internal sealed class Ladder { internal int Id, EntryTile, ExitTile, EntryComponent, ExitComponent, Participants; }
         internal readonly List<Ladder> Ladders = new();
         internal bool HasActiveLadders => Ladders.Count != 0;
         internal Func<int, int, int> Distance = (unit, tile) => 0;
         internal bool TrySelectLadder(int unitId, int source, int target, Func<int, int> pending, out int ladderId, out int entryTile)
         {
-            ladderId = entryTile = 0; int best = 1000;
+            ladderId = entryTile = 0; int best = int.MaxValue;
+            bool bestFull = true;
             foreach (Ladder ladder in Ladders)
             {
                 int load = ladder.Participants + (pending?.Invoke(ladder.Id) ?? 0);
-                if (load >= 50 || ladder.EntryComponent != source || ladder.ExitComponent != target) continue;
+                if (ladder.EntryComponent != source || ladder.ExitComponent != target) continue;
                 int score = Distance(unitId, ladder.EntryTile) + 8 * load;
-                if (score > best || score == best && ladderId != 0 && ladder.Id >= ladderId) continue;
-                best = score; ladderId = ladder.Id; entryTile = ladder.EntryTile;
+                bool full = load >= 50;
+                if (ladderId != 0 && (full != bestFull ? full : score > best || score == best && ladder.Id >= ladderId)) continue;
+                best = score; bestFull = full; ladderId = ladder.Id; entryTile = ladder.EntryTile;
             }
             return ladderId != 0;
         }
@@ -135,6 +138,11 @@ namespace CommandFixture
     }
     public unsafe partial class UnitCommandPathRuntime
     {
+        private sealed class ClimbingMoveBatch {}
+        [System.ThreadStatic] private static ClimbingMoveBatch stagedClimbingMoves;
+        private bool TryQualifyClimbingMoveCursor(AttackCursorPairScope template, int[] ids, string token, ref MoveRuleQuery query,
+            ref AttackCursorPairScope bound, ref CursorGroupRouteSummary group) => false;
+        private void StageClimbingMoves(TribeIssueOrderMoveHereEventArgs args, bool vetoed) {}
         private FormationRuntime formationRuntime;
         // Only the native AI siege assault (SlotlessLadderAiSiege) is admitted for AI tribes; none here.
         private static bool IsAiLadderAssaultMove(TribeIssueOrderMoveHereEventArgs args, GameTribe* tribe) => false;
@@ -287,6 +295,8 @@ namespace CommandFixture
         private static bool IsValidTileId(int tile)=>(uint)tile<800*800;
         private readonly HashSet<int> completedMoatTiles = new();
         private bool IsCompletedMoatTile(int tile) => completedMoatTiles.Contains(tile);
+        private readonly HashSet<(int X, int Y)> forbiddenSlots = new HashSet<(int, int)>();
+        private bool IsForbiddenMoveDestination(int player, int x, int y) => forbiddenSlots.Contains((x, y));
         private static bool CanDigMoat(GameUnit* unit) => unit->Digger;
         // G13 attack-contact witness: production returns no rule without a living stationary target
         // unit. This fixture models no hostile target units, so every template yields none.

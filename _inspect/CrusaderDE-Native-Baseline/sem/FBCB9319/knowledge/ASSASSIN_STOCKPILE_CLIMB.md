@@ -86,3 +86,17 @@ static from the semantic pseudocode, confirmed by run 034 of the UiAcceptance st
   replan to +0x744 runs only with a portal (+0x8EC != 0). A new target can
   therefore not be injected by writing +0x744; it would need a new route publication
   or a deferred order after the climb.
+
+
+## Deferred Move publication (2026-12-13)
+
+Run 058 of `ass03-reorder` observed state 101 at the committed upper tile with
+the replacement target already published. Its following descent reached the
+lower tile during state 129, substep 8. At the first observed state 101 it still
+occupied the lower tile at the expected base height, but native movement had
+already started the next adjacent step (substep 0, packed Next2 matched its
+coordinates). Callers publishing a new ordinary Move at that boundary must
+validate the committed lower tile, then use the actual `196280` Current/Next2
+start rule for the new route. `196280` still needs the ordinary Assassin search
+mode at path manager +0x88 to cross a wall without a portal. The same run's
+ascent replacement survived a native save and reload.

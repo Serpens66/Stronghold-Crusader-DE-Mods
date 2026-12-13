@@ -132,7 +132,7 @@ namespace Pathfinding.UnitCommands
         // of 0x123460 (EE0 the flood distance of the member's tile, E30 the unit's +0x932). Known difference:
         // for an unstamped member EE0 copies a distance left over from an earlier search, where Vanilla across a
         // native ladder would have stamped the tile; only the member order of 123460 can differ. Slots come from
-        // 0xE1D30 over this first flood, bounded to its tail (BoundLadderAdmittedFloodSlot). Simulation state only.
+        // 0xE1D30 over this first flood, bounded to its tail (BoundCurrentGroupFloodSlot). Simulation state only.
         // Without the bound's audited contract the group is not admitted (Vanilla's rejection).
         private bool TryAdmitLadderFloodMembers(System.IntPtr tribeManager, int tribeId, int stamp)
         {
@@ -153,21 +153,18 @@ namespace Pathfinding.UnitCommands
         // Set at library load when LadderFloodSlotBound.ContractMatches the unmodified image.
         internal bool ladderFloodSlotBound;
 
-        // E1D30 inside the 11B520 call whose leader query this file answered (LadderFloodSlotBound): with fewer
-        // passing tiles in the target component than members, E1D30 walks past the flood's tail into entries of
-        // earlier searches. Such a result becomes E1D30's own end-of-list output (index 0 = the order target);
-        // 11B520's next call restarts at index 1 as in Vanilla. Every other E1D30 call keeps Vanilla's result.
-        partial void BoundLadderAdmittedFloodSlot(System.IntPtr manager, int x, int y)
+        // E1D30 serves 11B520 only. The command frame and the live queue's anchor qualify the
+        // current flood. The original selector picks the slot; only a stale result is replaced.
+        partial void BoundCurrentGroupFloodSlot(System.IntPtr manager, int x, int y)
         {
             TribeIssueOrderMoveHereEventArgs args = currentTribeMove;
-            if (!ladderFloodSlotBound || args == null || !ReferenceEquals(args, ladderAdmittedMove) ||
-                manager != nativePathManager || nativeTribeManager == System.IntPtr.Zero || args.TileX != x || args.TileY != y)
+            if (!ladderFloodSlotBound || disposed || !settings.EnableMod || nativeManualProbe || args == null ||
+                manager != nativePathManager || nativeTribeManager == System.IntPtr.Zero || nativeRowLookup == null ||
+                args.TileX != x || args.TileY != y ||
+                !LadderFloodSlotBound.MatchesAnchor((byte*)manager, nativeRowLookup, MapWidth, x, y))
                 return;
-            if (LadderFloodSlotBound.Apply((byte*)manager, (byte*)nativeTribeManager, nativeRowLookup, MapWidth, out bool invalid))
-                Shared.DevDiag.Log(() => $"LADDER_GROUP_SLOT_BOUND tribe={args.TribeId} target=({x},{y})");
-            else if (invalid)
-                Shared.DebugLogHelper.LogErrorLimited(log, "Pathfinding/SlotlessLadderGroupMove/slot-bound-row",
-                    $"Slotless-ladder slot bound: flood entry 0 has no valid row; E1D30's result kept (tribe {args.TribeId}, target {x},{y}).");
+            if (LadderFloodSlotBound.Apply((byte*)manager, (byte*)nativeTribeManager, nativeRowLookup, MapWidth, out _))
+                Shared.DevDiag.Log(() => $"GROUP_FLOOD_SLOT_BOUND tribe={args.TribeId} target=({x},{y})");
         }
 
         // GRP-01: a move the member rule decided (improved manual commands on, supported batch of this very order).

@@ -951,6 +951,10 @@ namespace EngineHarness
                     queue[i] = t; queueRows[i] = (short)island[i].y; distance[t] = island[i].d; stamps[t] = 9;
                 }
                 *(int*)(path + LadderFloodSlotBound.TailOffset) = island.Count;
+                Check(LadderFloodSlotBound.MatchesAnchor(path, rowLookup, rows, 30, 20) &&
+                    !LadderFloodSlotBound.MatchesAnchor(path, rowLookup, rows, 31, 20) &&
+                    !LadderFloodSlotBound.MatchesAnchor(path, rowLookup, rows, 30, 21),
+                    "only the live flood whose seed is this move's target may be bounded");
                 // Behind the tail: an earlier search near the members' start (stamp 4, even distance to the target).
                 (int x, int y)[] stale = { (2, 12), (3, 12), (2, 13), (4, 12), (3, 13) };
                 for (int i = 0; i < stale.Length; i++)

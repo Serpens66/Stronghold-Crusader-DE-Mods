@@ -35,8 +35,7 @@ namespace UiAcceptance
         {
             internal int Id;
             internal uint Global;
-            internal (int X, int Y) Center;
-            internal int Half;
+            internal (int X, int Y) Destination;
             internal int StateAtSave;
             internal string Path;
         }
@@ -1172,16 +1171,17 @@ namespace UiAcceptance
         // ASS-03. args: stop|reorder|combat|save.
         // stop: Vanilla's Stop button during the climb ends the climb state (AssassinClimbCancellationRuntime) and
         //       the Assassin stays put outside the ring interior.
-        // reorder: (1) a new move during the climb is accepted but the climbing Assassin keeps its old order and
-        //       arrives inside (known Vanilla limit, user decision 12.12.2026); (2) HUD Stop during the climb, then
-        //       the new move: the new target is reached and the old interior target never.
+        // reorder: a move issued during the climb takes effect upon a safe landing. The Assassin reaches the
+        //       new target while the old interior target remains unvisited. HUD Stop and a new order are
+        //       verified separately.
         // combat: hostile slaves block the climb spot; after the fight the original order continues
         //       (EnableAssassinCombatResumeFix; without it the outcome is logged as a control).
-        // save: saves the world during the climb; PathfindingReq.AssassinVerifyReloaded continues after the reload.
+        // save: saves the world after replacing the move during the climb and verifies that the replacement survives a reload.
         private static IEnumerable<Wait> ReqAssassinInterrupt(Step step)
         {
             string kind = step.Arg(0);
-            Runner.Require(new[] { "stop", "reorder", "combat", "save" }.Contains(kind), "usage: stop|reorder|combat|save");
+            Runner.Require(new[] { "stop", "reorder", "reorder-descend", "combat", "save" }.Contains(kind),
+                "usage: stop|reorder|reorder-descend|combat|save");
             var ring = new ReqRing();
             foreach (Wait wait in ReqBuildRing(ring)) yield return wait;
             var actor = ReqSpawn(owner, (ring.West - 7, ring.Center.Y), eChimps.CHIMP_TYPE_ARAB_ASSASIN);
@@ -1310,14 +1310,54 @@ namespace UiAcceptance
                     Runner.Require(state < ReqClimbHook || state > ReqClimbLast, "the Assassin is still climbing after Stop: " + detail);
                     Runner.Require(!inside && Chebyshev(settled, end) <= 1, "the stopped Assassin continued its order: " + detail);
                 }
+                else if (kind == "reorder-descend")
+                {
+                    var first = (ring.West - 8, ring.Center.Y + 2);
+                    var last = (ring.West - 6, ring.Center.Y - 5);
+                    foreach (Wait wait in RegressionClick(first, () => true, value => cursor = value)) yield return wait;
+                    int searchUntil = Volatile.Read(ref UiAcceptancePlugin.Ticks) + 600;
+                    yield return new Until("Assassin starts to descend on its replacement route", () =>
+                    {
+                        if (ReqAssassinDescending(actor.Id)) return true;
+                        Runner.Require(Volatile.Read(ref UiAcceptancePlugin.Ticks) < searchUntil,
+                            "Assassin never started the descent: " + ReqClimbingMoveState(actor.Id));
+                        return false;
+                    });
+                    var orderStates = new List<int>();
+                    int tribe;
+                    lock (HuntSteps.Engine()) tribe = RegressionTribe(actor.Id);
+                    using (TribeR3EventHooks.OnTribeIssueOrderMoveHere.Observable.Subscribe(args =>
+                    {
+                        if (args.TribeId == tribe && args.Phase == EventHookPhase.Pre &&
+                            args.IsNewOrder && (args.TileX, args.TileY) == last)
+                        {
+                            lock (orderStates) orderStates.Add(ReqUnitState(actor.Id));
+                        }
+                    }))
+                    using (var firstWatch = new ReqWatch(new[] { actor.Id }, new[] { actor.Global }, 0, (i, p) => Chebyshev(p, first) <= 1))
+                    using (var lastWatch = new ReqWatch(new[] { actor.Id }, new[] { actor.Global }, 0, (i, p) => Chebyshev(p, last) <= 1))
+                    {
+                        foreach (Wait wait in RegressionClick(last, () => true, value => cursor = value)) yield return wait;
+                        Director.instance.SetEngineFrameRate(250);
+                        foreach (Wait wait in ReqWaitTicks("Assassin applies the Move given during descent", 1200, () => lastWatch.AllArrived()))
+                            yield return wait;
+                        lock (firstWatch) lock (lastWatch) lock (orderStates)
+                        {
+                            string detail = $"first={firstWatch.Describe()} last={lastWatch.Describe()} " +
+                                $"states=[{string.Join(",", orderStates)}] cursor={cursor}";
+                            AcceptLog.Info("PATHFINDING_ASSASSIN_REORDER_DESCENT " + detail);
+                            Runner.Require(orderStates.Any(state => state == ReqClimbLast - 1 || state == ReqClimbLast),
+                                "the replacement was not dispatched during descent: " + detail);
+                            Runner.Require(firstWatch.Arrival[0] == 0 && lastWatch.Arrival[0] > 0,
+                                "the descending Assassin did not apply the replacement: " + detail);
+                        }
+                    }
+                }
                 else if (kind == "reorder")
                 {
                     var away = (ring.West - 10, ring.Center.Y + 2);
-                    // ASS-03, user decision 12.12.2026: a new move during the climb stays Vanilla. 16CD70 sets +0xA6B in
-                    // climb states 126..129 and 11B520 admits only members with +0xA6B == 0, so the order is accepted
-                    // (wrapper result 1) but the climbing Assassin keeps its old target; 180A80 does not replan after the
-                    // climb (ASSASSIN_STOCKPILE_CLIMB.md, "Order during a climb (2026-12-12)"; run 034). Phase 1 records
-                    // this limit; phase 2 (ReqReorderAfterStop) checks the intended path: HUD Stop, then the new order.
+                    // Vanilla skips the unit while its climb flag is set. The normal player Move must produce
+                    // a new route after landing without requiring a second click or a HUD Stop.
                     var orders = new List<string>();
                     var targets = new List<string>();
                     int tribe;
@@ -1325,7 +1365,7 @@ namespace UiAcceptance
                     lock (HuntSteps.Engine()) { tribe = RegressionTribe(actor.Id); roster = CaptureRegressionRoster(out _); }
                     Action<int> trackTarget = _ =>
                     {
-                        string t = ReqUnitTargetText(actor.Id);
+                        string t = ReqClimbingMoveState(actor.Id);
                         lock (targets) if ((targets.Count == 0 || targets[targets.Count - 1] != t) && targets.Count < 40) targets.Add(t);
                     };
                     GameTimeManagerAPI.Instance.OnTick += trackTarget;
@@ -1335,14 +1375,15 @@ namespace UiAcceptance
                         {
                             if (args.TribeId == tribe)
                                 lock (orders) if (orders.Count < 20) orders.Add($"{args.Phase}:({args.TileX},{args.TileY}) new={args.IsNewOrder} " +
-                                    $"type={args.MoveType} skip={args.SkipOriginalFunction} result={args.ReturnValue} state={ReqUnitState(actor.Id)}");
+                                    $"type={args.MoveType} patrol={args.IsPatrolPath} skip={args.SkipOriginalFunction} result={args.ReturnValue} " +
+                                    ReqClimbingMoveState(actor.Id));
                         }))
                         using (var second = new ReqWatch(new[] { actor.Id }, new[] { actor.Global }, 0, (i, p) => Chebyshev(p, away) <= 1))
                         {
                             int stateAtClick = ReqUnitState(actor.Id);
                             foreach (Wait wait in RegressionClick(away, () => true, value => cursor = value)) yield return wait;
                             Director.instance.SetEngineFrameRate(250);
-                            foreach (Wait wait in ReqWaitTicks("old order completes after the climb", 1200, () => watch.AllArrived())) yield return wait;
+                            foreach (Wait wait in ReqWaitTicks("new order completes after the climb", 1800, () => second.AllArrived())) yield return wait;
                             string detail;
                             bool accepted;
                             lock (orders) lock (targets)
@@ -1351,13 +1392,13 @@ namespace UiAcceptance
                                 detail = $"cursor={cursor} stateAtClick={stateAtClick} tribe={tribe} roster={roster} " +
                                     $"orders=[{string.Join(" | ", orders)}] targets=[{string.Join(" | ", targets)}] new={second.Describe()} old={watch.Describe()}";
                             }
-                            AcceptLog.Info("PATHFINDING_ASSASSIN_REORDER_VANILLA_LIMIT " + detail);
+                            AcceptLog.Info("PATHFINDING_ASSASSIN_REORDER_LANDING " + detail);
                             Runner.Require(stateAtClick >= ReqClimbHook && stateAtClick <= ReqClimbLast,
                                 "test precondition: the second click did not happen during the climb: " + detail);
                             Runner.Require(accepted, "the move during the climb was not accepted by the native order: " + detail);
                             lock (second) lock (watch)
-                                Runner.Require(watch.Arrival[0] > 0 && second.Arrival[0] == 0,
-                                    "the known Vanilla limit changed (the climbing Assassin did not keep its old order): " + detail);
+                                Runner.Require(watch.Arrival[0] == 0 && second.Arrival[0] > 0,
+                                    "the climbing Assassin did not take the replacement order after landing: " + detail);
                         }
                     }
                     finally { GameTimeManagerAPI.Instance.OnTick -= trackTarget; }
@@ -1365,7 +1406,9 @@ namespace UiAcceptance
                 }
                 else
                 {
-                    foreach (Wait wait in ReqSaveDuringClimb(actor, ring)) yield return wait;
+                    var replacement = (ring.West - 10, ring.Center.Y + 2);
+                    foreach (Wait wait in RegressionClick(replacement, () => true, value => cursor = value)) yield return wait;
+                    foreach (Wait wait in ReqSaveDuringClimb(actor, replacement)) yield return wait;
                     yield break; // The actor stays for the reload check.
                 }
             }
@@ -1441,6 +1484,19 @@ namespace UiAcceptance
             ReleaseRegressionActors(actor);
         }
 
+        private static bool ReqAssassinDescending(int id)
+        {
+            int state = ReqUnitState(id);
+            return state == ReqClimbLast - 1 || state == ReqClimbLast;
+        }
+
+        private static unsafe string ReqClimbingMoveState(int id) =>
+            UnitAccess.TryGetById(id, out GameUnit* unit, out _) && unit != null
+                ? $"state={unit->r_AIState} at=({unit->r_CurrentTilePositionX},{unit->r_CurrentTilePositionY}) " +
+                    $"next=({unit->r_NextTilePositionX2},{unit->r_NextTilePositionY2}) height={unit->r_HeightElevation} " +
+                    $"step={unit->r_MovementSubstep} target=({unit->r_TargetTilePositionX2},{unit->r_TargetTilePositionY2})"
+                : "missing";
+
         private static unsafe string ReqUnitTargetText(int id) =>
             UnitAccess.TryGetById(id, out GameUnit* unit, out _) && unit != null
                 ? $"t{Volatile.Read(ref UiAcceptancePlugin.Ticks)} state={unit->r_AIState} at=({unit->r_CurrentTilePositionX},{unit->r_CurrentTilePositionY}) " +
@@ -1458,7 +1514,7 @@ namespace UiAcceptance
                 return UnitAccess.TryGetById(id, out GameUnit* unit, out _) && unit != null ? unit->r_AIState : -1;
         }
 
-        private static IEnumerable<Wait> ReqSaveDuringClimb((int Id, uint Global) actor, ReqRing ring)
+        private static IEnumerable<Wait> ReqSaveDuringClimb((int Id, uint Global) actor, (int X, int Y) replacement)
         {
             string path = PatrolSavePath();
             Runner.Require(!System.IO.File.Exists(path), "the fixture save already exists");
@@ -1475,8 +1531,8 @@ namespace UiAcceptance
             yield return new Until("climb save written", () => System.IO.File.Exists(path) && new System.IO.FileInfo(path).Length > 0);
             EngineInterface.GameAction(Enums.GameActionCommand.Game_Paused, 0, 0);
             Director.instance.SetEngineFrameRate(250);
-            reqSavedClimb = new ReqSavedClimb { Id = actor.Id, Global = actor.Global, Center = ring.Center, Half = ring.Half, StateAtSave = state, Path = path };
-            AcceptLog.Info($"PATHFINDING_ASSASSIN_SAVED path={path} actor={actor.Id}/{actor.Global} state={state} ring={ring.Center}");
+            reqSavedClimb = new ReqSavedClimb { Id = actor.Id, Global = actor.Global, Destination = replacement, StateAtSave = state, Path = path };
+            AcceptLog.Info($"PATHFINDING_ASSASSIN_SAVED path={path} actor={actor.Id}/{actor.Global} state={state} replacement={replacement}");
         }
 
         // Loads the run-owned save written during the climb (new mission session).
@@ -1489,18 +1545,19 @@ namespace UiAcceptance
             Runner.Require(Interlocked.Read(ref UiAcceptancePlugin.StartedSession) != before, "the reload did not start a new mission session");
         }
 
-        // After PathfindingReq.AssassinInterrupt save and a reload: same Assassin, climb completes, arrives inside.
+        // A pending Move survives the reload and reaches the replacement target after landing.
         private static IEnumerable<Wait> ReqAssassinVerifyReloaded(Step step)
         {
             var saved = reqSavedClimb ?? throw new StepFailure("no saved climb (PathfindingReq.AssassinInterrupt save)");
             lock (HuntSteps.Engine())
                 Runner.Require(IsRegressionActorAlive(saved.Id, saved.Global), $"the saved Assassin {saved.Id}/{saved.Global} is missing after the reload");
-            var ring = new ReqRing { Center = saved.Center, Half = saved.Half };
-            using (var watch = new ReqWatch(new[] { saved.Id }, new[] { saved.Global }, 0, (i, p) => ring.Inside(p)))
+            using (var watch = new ReqWatch(new[] { saved.Id }, new[] { saved.Global }, 0,
+                (i, p) => Chebyshev(p, saved.Destination) <= 1))
             {
-                foreach (Wait wait in ReqWaitTicks("reloaded climb completes", 1200, () => watch.AllArrived())) yield return wait;
-                AcceptLog.Info($"PATHFINDING_ASSASSIN_RELOADED stateAtSave={saved.StateAtSave} watch={watch.Describe()}");
-                lock (watch) Runner.Require(watch.Arrival[0] > 0, "the reloaded Assassin did not finish its climb into the ring: " + watch.Describe());
+                foreach (Wait wait in ReqWaitTicks("reloaded climb takes the saved replacement", 1800, () => watch.AllArrived())) yield return wait;
+                AcceptLog.Info($"PATHFINDING_ASSASSIN_RELOADED stateAtSave={saved.StateAtSave} replacement={saved.Destination} watch={watch.Describe()}");
+                lock (watch) Runner.Require(watch.Arrival[0] > 0,
+                    "the reloaded Assassin did not follow its saved replacement after landing: " + watch.Describe());
             }
             ReleaseRegressionActors((saved.Id, saved.Global));
             reqSavedClimb = null;

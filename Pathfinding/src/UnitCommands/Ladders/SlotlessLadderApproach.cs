@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+
 namespace Pathfinding.UnitCommands
 {
     // Plain data of the slotless ladder; free of game types so the admission batch and its offline
@@ -6,13 +8,15 @@ namespace Pathfinding.UnitCommands
     {
         internal readonly int Id;
         internal readonly uint GlobalId, Serial;
-        internal volatile int Participants;
+        internal volatile int Participants, WaitingParticipants;
+        internal readonly int NativePortalId;
 
-        internal SlotlessLadderRecord(int id, uint globalId, uint serial)
+        internal SlotlessLadderRecord(int id, uint globalId, uint serial, int nativePortalId = 0)
         {
             Id = id;
             GlobalId = globalId;
             Serial = serial;
+            NativePortalId = nativePortalId;
         }
     }
 
@@ -22,7 +26,8 @@ namespace Pathfinding.UnitCommands
         internal uint ActorGlobalId;
         internal int EntryTile, ExitTile;
         internal int EntryX, EntryY, TargetX, TargetY;
-        internal bool AwaitingImmediate, Climbing;
+        internal bool AwaitingImmediate, Climbing, Reserved, HasFinalMoveMarker;
+        internal LinkedListNode<int> WaitingNode;
         // The route graph's wet first stage to EntryX/EntryY (a Pathfinding PlanScope with its published
         // moat route), or null when the member walks to the entry on the normal movement path.
         // Typed as object so this file stays free of runtime types.

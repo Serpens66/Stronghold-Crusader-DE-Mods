@@ -284,6 +284,9 @@ entry X/Y, `+0x24` entry tile, `+0x28/+0x2C` exit X/Y, `+0x30` exit tile,
   `+0x712 -= 0x28` (`0x198A8B`). Both save AI state to `+0x9CE` and set AI
   `0x68`. Gate types 3..7 with a matching serial run `0x187110`,
   `0x196280(+0x744,+0x746,0)` at `0x198AEE` and `0x196810`.
+  The ladder branch writes Next X/Y at `+0x738/+0x73A` in either direction.
+  The packed Next tile at `+0x73C` can still describe the entry. `0x187110`
+  computes the committed packed Current tile from Next X/Y at landing.
 - `0x182B00` calls `0x19AB10` at `0x1841D6` instead of the movement step while
   `+0x8F6 != 0`. `0x19AB10` advances `+0x9BC` every 96 updates and moves the
   height by 15 (minus 15 when `+0x9B6 == 1`). Progress becomes 5 once the height
@@ -339,6 +342,9 @@ entry X/Y, `+0x24` entry tile, `+0x28/+0x2C` exit X/Y, `+0x30` exit tile,
   targets the final tile through the gates with `+0x8EC = 200`. At the route
   end `0x1988F0` returns 0 for 200, and `0x1855A0` re-issues
   `0x196280(+0x744)`, which clears `+0x8EC` with a zero-length result.
+  The gate-only sentinel may still be present at the final tile with path flags
+  zero and substep 8. A private ladder scheduled at that tile must keep its
+  reservation through the same-tile replan that clears the sentinel.
 - `+0xC0 == 1`: ladder loop as above; otherwise the gate loop over slots
   1..199 (fixed bound) accepts state 1, enabled, permission, C > 0 and A or B
   equal to the next component. It does not compare the source. The endpoint

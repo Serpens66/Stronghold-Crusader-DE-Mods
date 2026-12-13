@@ -311,6 +311,7 @@ namespace UiAcceptance
             internal long ClickStamp, PreStamp, OuterPost, OuterResult, LastPost, LastResult;
             internal int HoverTick, ClickTick, Depth, HoverFramesSampled;
             internal bool HoverExtensionMet = true;
+            internal Action CaptureOuterPost;
             internal Dictionary<string, PerfStat> Hover, Click;
             internal (double FrameMax, double TickMax, double FrameP95) HoverWindow, ClickWindow;
             // The outermost Post closes the clicked order; nested same-tribe orders post earlier. Without a
@@ -341,6 +342,7 @@ namespace UiAcceptance
                 if (Interlocked.Decrement(ref click.Depth) <= 0 && Interlocked.CompareExchange(ref click.OuterPost, now, 0) == 0)
                 {
                     Volatile.Write(ref click.OuterResult, args.ReturnValue);
+                    click.CaptureOuterPost?.Invoke();
                 }
             });
             GamePlayerManagerAPI.Instance.SetScreenCenterToTilePosition(new System.Numerics.Vector2(target.X, target.Y));

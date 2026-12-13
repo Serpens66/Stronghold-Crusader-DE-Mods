@@ -61,6 +61,8 @@ namespace Pathfinding.UnitCommands {
         private ManualRegionAdmissionBatch BeginManualGroupAdmission(TribeIssueOrderMoveHereEventArgs args)=>null;
         private void EndManualGroupAdmission(ManualRegionAdmissionBatch parent){}
         private void PrepareDefaultGroupDestinations(TribeIssueOrderMoveHereEventArgs args){}
+        private void StageClimbingMoves(TribeIssueOrderMoveHereEventArgs args,bool vetoed){}
+        private void TryLogDiagnosticFailure(string site,Exception error)=>throw new Exception(site,error);
         private void ObserveTribeMoveOrder(TribeIssueOrderMoveHereEventArgs args){observedCommands++;}
         private void RestoreManualCommandContext(){manualCommandContexts.RemoveAt(manualCommandContexts.Count-1);}
         private void ReportNativeDetourBarrier(string label,Exception error){runtime.Errors++;}

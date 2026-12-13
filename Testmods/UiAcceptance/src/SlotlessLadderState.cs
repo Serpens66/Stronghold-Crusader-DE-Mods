@@ -300,6 +300,23 @@ namespace UiAcceptance
 
         internal static bool IsInstalled(int id, uint global) => TryGet(id, global, out Ladder ladder) && ladder.Installed;
 
+        // The editor can reserve an approach privately while its climb uses the native portal table.
+        // Sample both counters without constructing a Ladder or reading its geometry on every tick.
+        internal static unsafe int CountReservations(int id, uint global, int portal)
+        {
+            Accessors access = Bound();
+            object session = Session(access, out _);
+            object ladder = session == null ? null : access.FindLadder(session, id);
+            int count = ladder != null && access.RecordGlobal(ladder) == global ? access.RecordParticipants(ladder) : 0;
+            if (portal > 0)
+            {
+                var records = GamePathingManagerAPI.Instance.GetPathConnectionRecords();
+                if ((uint)portal < (uint)records.Length && records[portal].r_UnitId == id && records[portal].r_SubjectGlobalId == global)
+                    count += records[portal].r_RegisteredUnitCount;
+            }
+            return count;
+        }
+
         private static unsafe bool TryGetNative(int id, uint global, out Ladder ladder)
         {
             ladder = null;

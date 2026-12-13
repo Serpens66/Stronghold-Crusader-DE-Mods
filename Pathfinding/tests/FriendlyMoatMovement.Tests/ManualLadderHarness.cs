@@ -275,15 +275,15 @@ namespace CommandFixture
                     chosen.Add(approach.Ladder.Id);
                 }
                 Check(string.Join(",", chosen) == "2,3,2", "members spread like DF720: distance + 8 x load, ties to the lower id: " + string.Join(",", chosen));
-                // Capacity 50 including the command's pending members; a full pair routes around (here: no route).
+                // Capacity 50 limits active reservations, never the reachability of a full pair.
                 slotless.Ladders.RemoveAt(1);
                 slotless.Ladders[0].Participants = 49;
                 load = new RouteLadderLoad();
                 Check(ClassifyMemberRoute(units + 1, 1, 1, 30, 10, false, false, ref graphBudget, ref graphRefreshed, load,
                     out _, out _) == ManualRegionAdmission.Reachable, "the last free participant slot is usable");
                 Check(ClassifyMemberRoute(units + 1, 1, 1, 30, 10, false, false, ref graphBudget, ref graphRefreshed, load,
-                    out _, out approach) == ManualRegionAdmission.Excluded && approach == null && load.Full.Contains(2),
-                    "a ladder filled by this command is excluded from the next member's graph");
+                    out _, out approach) == ManualRegionAdmission.Reachable && approach?.Ladder.Id == 2 && !load.Full.Contains(2),
+                    "a member keeps the route when a ladder filled by the command must wait for capacity");
                 // Building attack cursor (Serie 14 g17-building / g14): with every ladder slotless there is no
                 // enabled native ladder; that native-portal precondition must not close the route graph stage.
                 fixtureTick++;

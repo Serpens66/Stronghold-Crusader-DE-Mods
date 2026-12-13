@@ -43,7 +43,7 @@ var admissionNames = new HashSet<string> { "BeginManualGroupAdmission", "IssueQu
 admissionNames.Add("GetMoveQueueExclusions");
 admissionNames.Add("IsNativePatrolLeg");
 // Option A slot rounds (Vanilla E1D30 spacing) of PrepareDefaultGroupDestinations.
-admissionNames.Add("FormationSlotSearchLimit"); names.Add("SlotRound");
+admissionNames.Add("FormationSlotSearchLimit");
 admissionNames.Add("ladderLoad"); admissionNames.Add("ladderLoadGeneration");
 names.Add("moveAdmissionParents");
 names.Add("queueDefersMove");

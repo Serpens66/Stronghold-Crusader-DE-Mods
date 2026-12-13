@@ -124,6 +124,8 @@ namespace Pathfinding
             catch (Exception error) { Report("queue", error); }
             if (args.SkipOriginalFunction) return;
             // Preserve the former logical order, but run after ALL mutable Pre handlers.
+            try { UnitCommandPathAPI.Runtime?.CancelClimbingMoves(args); }
+            catch (Exception error) { Report("climbing-move-cancel", error); }
             try { cancelClimb?.Invoke(args); }
             catch (Exception error) { Report("climb", error); }
             try { cancelMovement?.Invoke(args); }
@@ -138,7 +140,12 @@ namespace Pathfinding
             var commands = UnitCommandPathAPI.Runtime;
             var checkpoint = commands?.CaptureMoveDispatch() ?? default;
             depth++;
-            try { return moveOriginal(manager, tribe, x, y, patrol, newOrder, mode); }
+            try
+            {
+                long result = moveOriginal(manager, tribe, x, y, patrol, newOrder, mode);
+                try { return commands?.CommitClimbingMoves(result) ?? result; }
+                catch (Exception error) { Report("climbing-move", error); return result; }
+            }
             finally
             {
                 try { commands?.CompleteMoveDispatch(checkpoint); }

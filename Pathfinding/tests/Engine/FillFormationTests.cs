@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 
@@ -124,6 +126,17 @@ namespace EngineHarness
                     Check(activeMoveCommand.UnitMovePositive==count && activeMoveCommand.UnitMoveWithoutBuilder==0,
                         "every native formation member completes its actual Unit/region/builder chain");
                 }
+                available=28;tick++;activeMoveCommand=new MoveCommandScope{TribeId=1,TargetX=60,TargetY=10};
+                *(int*)(tribes+0x14)=0;
+                var validSequence=new List<int>();
+                for(int member=0;member<5;member++)
+                {
+                    ChooseOwnerSafeFormationSlot(nativePathManager,1,60,10);
+                    validSequence.Add(*(int*)(tribes+0x0C));
+                    *(int*)(tribes+0x14)+=1;
+                }
+                Check(validSequence.SequenceEqual(new[]{60,61,62,60,61}),
+                    "after a shortage the selector restarts the legal sequence and never returns a skipped hostile slot");
                 available=26;tick++;activeMoveCommand=new MoveCommandScope{TribeId=1,TargetX=60,TargetY=10};
                 *(int*)(tribes+0x14)=1;calls=0;
                 ChooseOwnerSafeFormationSlot(nativePathManager,1,60,10);

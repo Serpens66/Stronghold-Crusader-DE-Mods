@@ -118,12 +118,15 @@ namespace Pathfinding.UnitCommands
             MoveRouteStages stages = GroupCommandRules.PlanMove(result.Traits, query.StructureTarget);
             if ((stages & MoveRouteStages.SameRegion) != 0 && result.Traits.Has(MoveMemberTraits.SameRegion))
                 return Accept(ref result, MoveRouteStages.SameRegion);
+            bool preferBorrowedLadder = result.Source != query.TargetRegion &&
+                result.Traits.Has(MoveMemberTraits.LadderClimber) && !result.Traits.Has(MoveMemberTraits.Climber) &&
+                SlotlessLadderCandidate.Runtime?.HasBorrowedPortals == true;
             if ((stages & MoveRouteStages.RegionQuery) != 0 && result.Source > 0 &&
-                QueryMoveMemberRegion(ref query, result.Source, unchecked((short)unit->r_PathConnectionMode)))
+                QueryMoveMemberRegion(ref query, result.Source, preferBorrowedLadder ? 0 : unchecked((short)unit->r_PathConnectionMode)))
                 return Accept(ref result, MoveRouteStages.RegionQuery);
 
             bool probed = false;
-            if ((stages & MoveRouteStages.NativeProbe) != 0)
+            if (!preferBorrowedLadder && (stages & MoveRouteStages.NativeProbe) != 0)
             {
                 probed = true;
                 if (ProbeMoveMemberNative(ref query, id, unit, out bool usedLadder))
@@ -144,7 +147,8 @@ namespace Pathfinding.UnitCommands
                 }
             }
             // A bounded moat search that cannot decide this member falls back to its exact native path.
-            if (moat == ManualRegionAdmission.Unknown && !probed && ProbeMoveMemberNative(ref query, id, unit, out bool ladder))
+            if (!probed && (moat == ManualRegionAdmission.Unknown ||
+                (preferBorrowedLadder && (stages & MoveRouteStages.NativeProbe) != 0)) && ProbeMoveMemberNative(ref query, id, unit, out bool ladder))
             {
                 result.Climbs = !ladder && result.Traits.Has(MoveMemberTraits.Climber);
                 return Accept(ref result, MoveRouteStages.NativeProbe);
@@ -338,7 +342,8 @@ namespace Pathfinding.UnitCommands
                 }
             }
             finally { EndNativeProbeBatch(); }
-            return group.SelectedUnits > 0;
+            return TryQualifyClimbingMoveCursor(template, ids, token, ref query, ref bound, ref group) ||
+                group.SelectedUnits > 0;
         }
 
         // Ground cursor without the member rule (improved manual commands off). Its witness is the traversal
@@ -377,7 +382,7 @@ namespace Pathfinding.UnitCommands
                 group.RepresentativeStartTileId = start; group.RepresentativeCanDig = canDig;
                 return true;
             }
-            return false;
+            return TryQualifyClimbingMoveCursor(template, ids, token, ref query, ref bound, ref group);
         }
 
         // Formation preview: the same rule for every selected member before any slot is drawn.

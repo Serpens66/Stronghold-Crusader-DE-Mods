@@ -8,6 +8,8 @@ using SHCDESE.API;
 using SHCDESE.EventAPI;
 using APIShared.Units;
 using SHCDESE.EventAPI.Units;
+using SHCDESE.EventAPI.Tribes;
+using APIShared.Simulation;
 using SHCDESE.Interop;
 using SHCDESE.Interop.Enums;
 
@@ -17,10 +19,13 @@ namespace Pathfinding.UnitCommands
     {
         // F4630's participant bound, kept by the private records as well (at most 50 per ladder).
         private const int NativeReservationLimit = UnitCommandPathRuntime.SlotlessLadderCapacity;
+        // DF720's gate-only result has no row or reservation. 1855A0 finishes it by replanning to the same tile.
+        private const ushort GateRouteWithoutPortal = 200;
         private readonly Action<string> note;
         private NativeLadderHooks hooks;
         private IDisposable unitMoveSubscription;
         private IDisposable deleteSubscription;
+        private IDisposable stopSubscription;
         private Session current;
         private readonly Func<bool> enabled;
         private readonly Func<bool> commandHooksReady;
@@ -32,6 +37,9 @@ namespace Pathfinding.UnitCommands
             // The input dispatcher also reads ladders without taking the simulation monitor.
             internal readonly ConcurrentDictionary<int, SlotlessLadderRecord> Ladders = new ConcurrentDictionary<int, SlotlessLadderRecord>();
             internal readonly Dictionary<int, SlotlessLadderApproach> Actors = new Dictionary<int, SlotlessLadderApproach>();
+            internal readonly LinkedList<int> Waiting = new LinkedList<int>();
+            internal bool CapacityChanged, TeamOrLadderChanged;
+            internal bool HasBorrowedPortals;
             internal uint NextSerial;
             internal volatile bool AcceptingOrders = true;
             internal volatile bool Ended;
@@ -75,11 +83,13 @@ namespace Pathfinding.UnitCommands
                 reason = diagnostic.Reason;
                 return false;
             }
-            if (!RegisterSaves(out reason))
+            if (!SimulationTickEvents.TryRegister(PathfindingPlugin.PluginGuid, "ladder-waiting-moves", AdvanceWaitingMoves, out reason) ||
+                !RegisterSaves(out reason))
                 return false;
             RegisterMultiplayerRepair();
             unitMoveSubscription = UnitR3EventHooks.OnUnitMoveHere.Observable.Subscribe(OnUnitMove);
             deleteSubscription = UnitR3EventHooks.OnUnitDelete.Observable.Subscribe(OnUnitDeleted);
+            stopSubscription = TribeR3EventHooks.OnTribeIssueOrderWithTarget.Observable.Subscribe(OnStopWaitingMoves);
             reason = null;
             return true;
         }
@@ -140,7 +150,10 @@ namespace Pathfinding.UnitCommands
             int unitId = (int)args.UnitId;
             bool live = UnitAccess.TryGetById(unitId, out GameUnit* unit, out _) && UnitAccess.IsReallyAlive(unit);
             if (session.Ladders.TryGetValue(unitId, out var ladder) && (!live || unit->r_GlobalId != ladder.GlobalId))
+            {
                 session.Ladders.TryRemove(unitId, out _);
+                session.TeamOrLadderChanged = true;
+            }
             if (session.Actors.TryGetValue(unitId, out var actor) && (!live || unit->r_GlobalId != actor.ActorGlobalId))
                 Release(session, unitId, actor);
         }
@@ -155,7 +168,8 @@ namespace Pathfinding.UnitCommands
                 return;
             if (!HasApproachTarget(actor, route))
             {
-                Release(session, args.UnitId, route);
+                if (!HasMatchingFinalMoveMarker(actor, route))
+                    Release(session, args.UnitId, route);
                 return;
             }
 
@@ -181,6 +195,8 @@ namespace Pathfinding.UnitCommands
             placeWithoutPortal(unitId);
             return true;
         }
+
+        internal bool HasBorrowedPortals => Volatile.Read(ref current)?.HasBorrowedPortals == true;
 
         internal bool HasActiveLadders
         {
@@ -240,7 +256,7 @@ namespace Pathfinding.UnitCommands
             var session = Volatile.Read(ref current);
             if (session == null || !session.AcceptingOrders || session.Ladders.IsEmpty) return;
             foreach (var entry in session.Ladders)
-                if (SlotlessLadderGeometry.TryReadInstalled(entry.Value.Id, entry.Value.GlobalId, out var geometry))
+                if (IsLiveLadderRecord(entry.Value) && SlotlessLadderGeometry.TryReadInstalled(entry.Value.Id, entry.Value.GlobalId, out var geometry))
                     output.Add(new InstalledLadder(entry.Value, geometry));
         }
 
@@ -256,7 +272,7 @@ namespace Pathfinding.UnitCommands
             var session = Volatile.Read(ref current);
             if (session == null || !session.AcceptingOrders ||
                 !GameTileManagerAPI.Instance.IsTileInsideMapBounds(targetX, targetY) ||
-                !session.Ladders.TryGetValue(ladderId, out var ladder) || ladder.Participants >= NativeReservationLimit ||
+                !session.Ladders.TryGetValue(ladderId, out var ladder) || !IsLiveLadderRecord(ladder) ||
                 !SlotlessLadderGeometry.TryReadInstalled(ladder.Id, ladder.GlobalId, out var geometry) ||
                 (entryTile != geometry.Foot && entryTile != geometry.Crest) ||
                 !UnitAccess.TryGetById(unitId, out GameUnit* actor, out _) || !UnitAccess.IsReallyAlive(actor))
@@ -341,10 +357,20 @@ namespace Pathfinding.UnitCommands
             if (session.Actors.TryGetValue(unitId, out var previous))
                 Release(session, unitId, previous);
             route.AwaitingImmediate = true;
+            route.HasFinalMoveMarker = HasFinalMoveMarker(actor, route);
             session.Actors[unitId] = route;
-            route.Ladder.Participants++;
+            if (route.Ladder.WaitingParticipants == 0 && ReadParticipants(route.Ladder) < NativeReservationLimit)
+            {
+                route.Reserved = true;
+                route.Ladder.Participants++;
+            }
+            else
+            {
+                route.WaitingNode = session.Waiting.AddLast(unitId);
+                route.Ladder.WaitingParticipants++;
+            }
             RefreshTransitDemand(session);
-            note($"SLOTLESS_APPROACH actor={unitId}/{route.ActorGlobalId} ladder={route.Ladder.Id}/{route.Ladder.GlobalId} " +
+            Shared.DevDiag.Log(() => $"SLOTLESS_APPROACH actor={unitId}/{route.ActorGlobalId} ladder={route.Ladder.Id}/{route.Ladder.GlobalId} " +
                  $"entry={route.EntryX},{route.EntryY} target={route.TargetX},{route.TargetY}");
         }
 
@@ -384,15 +410,14 @@ namespace Pathfinding.UnitCommands
             Func<int, int> pending = null)
         {
             leg = default;
-            const int NativeSelectionCeiling = 1000;
             const int NativeParticipantCost = 8;
-            int bestScore = NativeSelectionCeiling;
+            int bestScore = int.MaxValue;
+            bool bestFull = true;
             foreach (var entryPair in session.Ladders)
             {
                 var ladder = entryPair.Value;
-                int participants = ladder.Participants + (pending?.Invoke(ladder.Id) ?? 0);
-                if (participants >= NativeReservationLimit ||
-                    !SlotlessLadderGeometry.TryReadInstalled(ladder.Id, ladder.GlobalId, out var geometry) ||
+                int participants = ReadParticipants(ladder) + ladder.WaitingParticipants + (pending?.Invoke(ladder.Id) ?? 0);
+                if (!IsLiveLadderRecord(ladder) || !SlotlessLadderGeometry.TryReadInstalled(ladder.Id, ladder.GlobalId, out var geometry) ||
                     !geometry.TryGetLeg(actor->r_ControllableForPlayerId, actor->r_UnitChimp,
                         source, target, out int entry, out int exit))
                     continue;
@@ -400,19 +425,23 @@ namespace Pathfinding.UnitCommands
                 (int x, int y) = geometry.GetEntryCoordinates(entry);
                 int score = Math.Max(Math.Abs(actor->r_CurrentTilePositionX - x),
                     Math.Abs(actor->r_CurrentTilePositionY - y)) + NativeParticipantCost * participants;
-                if (score > bestScore || (score == bestScore && (leg.Ladder == null || ladder.Id >= leg.Ladder.Id)))
+                bool full = participants >= NativeReservationLimit;
+                if (leg.Ladder != null && (full != bestFull ? full :
+                    score > bestScore || (score == bestScore && ladder.Id >= leg.Ladder.Id)))
                     continue;
                 bestScore = score;
+                bestFull = full;
                 leg = (ladder, entry, exit, x, y);
             }
             return leg.Ladder != null;
         }
 
-        internal bool IsClimbing(int unitId, GameUnit* actor)
+        internal bool IsClimbing(int unitId, GameUnit* actor, int exitTile = -1)
         {
             var session = Volatile.Read(ref current);
             return session != null && !session.Ended && session.Actors.TryGetValue(unitId, out var approach) &&
-                approach.Climbing && actor->r_GlobalId == approach.ActorGlobalId &&
+                approach.Climbing && (exitTile < 0 || (approach.Reserved && approach.ExitTile == exitTile)) &&
+                actor->r_GlobalId == approach.ActorGlobalId &&
                 actor->r_InterestingTodo1 == (ushort)PathConnectionClass.LadderClimb &&
                 actor->r_SelectedConnectionRecordId == 0 &&
                 actor->r_SelectedConnectionRecordGlobalId == approach.Ladder.Serial;
@@ -441,15 +470,25 @@ namespace Pathfinding.UnitCommands
         {
             var session = Volatile.Read(ref current);
             if (session == null || session.Ended || !session.Actors.TryGetValue(unitId, out var approach) ||
-                approach.Climbing)
+                approach.Climbing || !approach.Reserved)
                 return false;
 
             if (!UnitAccess.TryGetById(unitId, out GameUnit* actor, out _) ||
-                actor->r_GlobalId != approach.ActorGlobalId || !UnitAccess.IsReallyAlive(actor) ||
-                actor->r_SelectedConnectionRecordId != 0 || actor->r_CurrentPositionTileId != approach.EntryTile ||
-                !HasApproachTarget(actor, approach) || !TryReadLadder(session, approach, out var geometry))
+                actor->r_GlobalId != approach.ActorGlobalId || !UnitAccess.IsReallyAlive(actor))
             {
                 Release(session, unitId, approach);
+                return false;
+            }
+
+            // The native route can finish on a neighbouring tile after separating stacked units.
+            // A gate route may also still be completing. Keep the final order for the tick-bound retry.
+            if (actor->r_SelectedConnectionRecordId != 0 || actor->r_CurrentPositionTileId != approach.EntryTile)
+                return false;
+
+            if (!HasApproachTarget(actor, approach) || !TryReadLadder(session, approach, out var geometry))
+            {
+                if (!HasMatchingFinalMoveMarker(actor, approach)) Release(session, unitId, approach);
+                else session.TeamOrLadderChanged = true;
                 return false;
             }
 
@@ -460,9 +499,12 @@ namespace Pathfinding.UnitCommands
             if (!geometry.TryGetLeg(actor->r_ControllableForPlayerId, actor->r_UnitChimp, source, destination,
                     out int entry, out int exit) || entry != approach.EntryTile || exit != approach.ExitTile)
             {
-                Release(session, unitId, approach);
+                session.TeamOrLadderChanged = true;
                 return false;
             }
+
+            if (approach.Ladder.NativePortalId != 0)
+                return TryEnterBorrowedPortal(session, manager, unitId, actor, approach, geometry, enter);
 
             var record = geometry.CreateClimbRecord(approach.Ladder.Id, approach.Ladder.GlobalId, approach.Ladder.Serial);
             uint previousSerial = actor->r_SelectedConnectionRecordGlobalId;
@@ -536,6 +578,13 @@ namespace Pathfinding.UnitCommands
 
         // The completion stub enters managed code only while a private actor may exist (native demand byte).
         private void RefreshTransitDemand(Session session) => hooks?.SetTransitDemand(session != null && session.Actors.Count != 0);
+        private static bool HasFinalMoveMarker(GameUnit* actor, SlotlessLadderApproach approach) =>
+            actor->r_AttackMoveToTargetTileX == approach.TargetX && actor->r_AttackMoveToTargetTileY == approach.TargetY;
+        private static bool HasMatchingFinalMoveMarker(GameUnit* actor, SlotlessLadderApproach approach) =>
+            approach.HasFinalMoveMarker && HasFinalMoveMarker(actor, approach);
+        private static bool StillFollowsApproach(GameUnit* actor, SlotlessLadderApproach approach) =>
+            HasApproachTarget(actor, approach) || HasMatchingFinalMoveMarker(actor, approach);
+
         private static bool HasApproachTarget(GameUnit* actor, SlotlessLadderApproach approach) =>
             actor->r_TargetTilePositionX2 == approach.EntryX && actor->r_TargetTilePositionY2 == approach.EntryY;
 
@@ -543,7 +592,7 @@ namespace Pathfinding.UnitCommands
         {
             geometry = default;
             return session.Ladders.TryGetValue(approach.Ladder.Id, out var registered) &&
-                ReferenceEquals(registered, approach.Ladder) &&
+                ReferenceEquals(registered, approach.Ladder) && IsLiveLadderRecord(registered) &&
                 SlotlessLadderGeometry.TryReadInstalled(registered.Id, registered.GlobalId, out geometry);
         }
 
@@ -558,7 +607,16 @@ namespace Pathfinding.UnitCommands
             if (!session.Actors.TryGetValue(actorId, out var registered) || !ReferenceEquals(registered, approach))
                 return;
             session.Actors.Remove(actorId);
-            approach.Ladder.Participants--;
+            if (approach.Reserved)
+            {
+                approach.Ladder.Participants--;
+                session.CapacityChanged = true;
+            }
+            else
+            {
+                session.Waiting.Remove(approach.WaitingNode);
+                approach.Ladder.WaitingParticipants--;
+            }
             if (session.Actors.Count == 0) RefreshTransitDemand(session);
         }
     }

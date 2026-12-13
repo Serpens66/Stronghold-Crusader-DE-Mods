@@ -62,3 +62,20 @@ Evidence:
 - Uncertain:
   - the exact meaning of `radar+0x48` (mode value read at entry) and of the frame-thickness thresholds;
   - per-map cost scaling (measured only on the maps above).
+
+## 2026-12-13: managed lifetime of the selected radar pixels
+
+Confirmed statically on the same installed native/managed hashes. The
+`lastRadarMap` assigned by `GameMap.processTestMap` is the same byte array
+as `MemBuffer.radarMap`. `Director.Update` returns the slot before the
+call to `ApplyRadarMap`. The latter copies pixels into the texture with
+`SetPixelData`, calls `Apply` and `TestRadarMap`, then clears the reference.
+The simulation worker selects the first free slot and can reuse its radar
+array as soon as the slot is returned. The reference itself conveys no
+ownership. Deferring the upload to the next frame extends that reuse window;
+the pending reference can then point to another tick's completed or in-flight
+pixels. The same ownership gap exists for the shorter Vanilla interval.
+Evidence: `GameMap.cs:912, 1609-1617`, `Director.cs:481-511`,
+`MemoryBuffers.cs:63-66, 83-111`, `EngineInterface.cs:6762-6798`, and the
+native pixel writes above. A fixed GPU/Present delay cannot be derived from
+this managed call path.

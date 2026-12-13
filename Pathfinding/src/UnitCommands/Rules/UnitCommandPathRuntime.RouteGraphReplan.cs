@@ -40,7 +40,8 @@ namespace Pathfinding.UnitCommands
             int destination = unchecked((short)pathRegionGrid[target]);
             // Native reaches the target alone: same component, or E2610 over gates.
             if (source > 0 && (source == destination || (originalRegionPairReachability != null &&
-                QueryGroupRegionPreservingState(player, source, destination, unchecked((short)unit->r_PathConnectionMode)) != 0)))
+                QueryGroupRegionPreservingState(player, source, destination,
+                    ladders.HasBorrowedPortals ? 0 : unchecked((short)unit->r_PathConnectionMode)) != 0)))
                 return false;
             int remaining = GroupCommandRules.MemberMoatRouteBudget;
             bool refreshed = false;

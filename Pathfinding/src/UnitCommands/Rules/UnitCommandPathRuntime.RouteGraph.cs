@@ -158,7 +158,8 @@ namespace Pathfinding.UnitCommands
             if (source <= 0 || destination <= 0) return false;
             if (source == destination) return true;
             return originalRegionPairReachability != null && nativePathManager != IntPtr.Zero &&
-                QueryGroupRegionPreservingState(player, source, destination, unchecked((short)unit->r_PathConnectionMode)) != 0;
+                QueryGroupRegionPreservingState(player, source, destination,
+                    SlotlessLadderCandidate.Runtime?.HasBorrowedPortals == true ? 0 : unchecked((short)unit->r_PathConnectionMode)) != 0;
         }
     }
 }
