@@ -1,0 +1,115 @@
+{
+  "enabled": true,
+  "quitWhenDone": true,
+  "series": "MP-mod-drift",
+  "role": "host",
+  "relay": [
+    {
+      "from": "client",
+      "step": "verify",
+      "checkpoint": "drift-checked"
+    }
+  ],
+  "steps": [
+    {
+      "id": "menu",
+      "do": "WaitMainMenu",
+      "timeoutMs": 180000,
+      "stopOnFail": true
+    },
+    {
+      "id": "host",
+      "do": "Mp.Host",
+      "args": [
+        "DoHostDefault",
+        "private"
+      ],
+      "timeoutMs": 70000,
+      "stopOnFail": true
+    },
+    {
+      "id": "map",
+      "do": "Lobby.SelectMap",
+      "args": [
+        "Back to Back.map"
+      ],
+      "stopOnFail": true
+    },
+    {
+      "id": "members",
+      "do": "Mp.WaitMembers",
+      "args": [
+        "2"
+      ],
+      "timeoutMs": 300000,
+      "stopOnFail": true
+    },
+    {
+      "id": "places",
+      "do": "Lobby.StartPositions",
+      "args": [
+        "0",
+        "1"
+      ],
+      "stopOnFail": true
+    },
+    {
+      "id": "peace",
+      "do": "Lobby.PeaceTime",
+      "args": [
+        "0"
+      ],
+      "stopOnFail": true
+    },
+    {
+      "id": "speed",
+      "do": "Lobby.GameSpeed",
+      "args": [
+        "80"
+      ],
+      "stopOnFail": true
+    },
+    {
+      "id": "ready",
+      "do": "Mp.Ready",
+      "args": [
+        "after-peers"
+      ],
+      "timeoutMs": 180000,
+      "allowErrors": true,
+      "stopOnFail": true
+    },
+    {
+      "id": "play",
+      "do": "Lobby.Play",
+      "timeoutMs": 240000,
+      "stopOnFail": true
+    },
+    {
+      "id": "real-mp",
+      "do": "Mp.ExpectRealMultiplayer",
+      "stopOnFail": true
+    },
+    {
+      "id": "verify",
+      "do": "Paired.ModDrift",
+      "timeoutMs": 260000,
+      "stopOnFail": true
+    },
+    {
+      "id": "await-client",
+      "do": "Paired.WaitCheckpoint",
+      "args": [
+        "drift-checked"
+      ],
+      "timeoutMs": 60000,
+      "stopOnFail": true
+    },
+    {
+      "id": "leave",
+      "do": "QuitToMenu",
+      "timeoutMs": 50000,
+      "stopOnFail": true
+    }
+  ]
+}

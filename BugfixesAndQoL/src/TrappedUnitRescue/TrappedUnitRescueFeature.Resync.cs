@@ -25,10 +25,16 @@ namespace BugfixesAndQoL.TrappedUnitRescue
                 RescueResyncCodec.MaximumBytes,CaptureResyncState,PrepareResyncState,CommitResyncState,out reason,
                 started: SuspendForResync, completed: ResumeAfterResync, order: 100, freeze: FreezeForResync, captureAtStart: true);
         }
+        // GroundEnabled intentionally returns false inside the repair fence.
+        // Use the admitted mission decision here. Mounted correction is independent.
+        private bool RepairsGround => Volatile.Read(ref current)?.Mode.IsRealMultiplayer == true &&
+            Volatile.Read(ref agreedGround) && Volatile.Read(ref multiplayerConfigured);
+
         private void FreezeForResync()
         {
             frozenResync=null;resyncCommitted=false;
-            if(Volatile.Read(ref current)?.Mode.IsRealMultiplayer!=true || !Ready)return;
+            if (!RepairsGround) return;
+            if (!Ready) throw new InvalidOperationException("Agreed rescue state is unavailable.");
             if(!generalObserver.CanFreezeResync || !workers.TryCaptureResync(out var owned) || !idleEscapes.TryCaptureResync(out var idle) ||
                 !generalObserver.TryCapturePending(out var pending) || !generalObserver.TryCaptureGeometry(out var geometry) ||
                 !RescueResyncCodec.TryEncode(owned,idle,pending,geometry,out frozenResync))
@@ -43,7 +49,8 @@ namespace BugfixesAndQoL.TrappedUnitRescue
         private byte[] CaptureResyncState()=>frozenResync??Array.Empty<byte>();
         private PreparedResync PrepareResyncState(ReadOnlyMemory<byte> bytes)
         {
-            if(bytes.Length==0)return null;
+            if (!RepairsGround && bytes.IsEmpty) return null;
+            if (!RepairsGround || bytes.IsEmpty) throw new InvalidDataException("Rescue repair participation differs.");
             if(!Ready || !RescueResyncCodec.TryDecode(bytes.ToArray(),out var decoded) ||
                 !workers.TryPrepareResync(decoded.Workers,out var owned) ||
                 !IdleEscapeOwner.TryPrepareResync(decoded.Idle,idleEscapeWorld,out var idle) ||
@@ -60,23 +67,21 @@ namespace BugfixesAndQoL.TrappedUnitRescue
                 workers.CommitResync(state.Workers);generalObserver.CommitResync(state.Observer);
                 idleEscapes=state.Idle;runtime.Workers=workers.Supervisor;runtime.IdleEscapes=idleEscapes;
             }
-            else if(Ready)
-            {
-                workers.EndSession();generalObserver.ClearPending();idleEscapes.Clear();
-            }
+
             frozenResync=null;resyncCommitted=true;
         }
         private void ResumeAfterResync()
         {
             var mission=Volatile.Read(ref current);
             if(mission?.Mode.IsRealMultiplayer!=true)return;
-            if(!Ready)
+            if(!RepairsGround)
             {
+                resyncCommitted=false;
                 MountedScannerEarlyProvider.RecheckPublishedContracts();
                 if(ValidateAgreedContracts(mission))RefreshMountedCorrection(mission);
                 return;
             }
-            if(!resyncCommitted || !WorldMutationEvents.TryGetCurrentWorld(out long session,out long generation) ||
+            if(!Ready || !resyncCommitted || !WorldMutationEvents.TryGetCurrentWorld(out long session,out long generation) ||
                 session!=mission.SessionId || !SimulationTickEvents.TryGetCurrentTick(out int tick))
                 throw new InvalidOperationException("Rescue repair did not publish the current world and state.");
             workers.RebindResyncWorld(session,generation,tick);

@@ -31,16 +31,17 @@ namespace Pathfinding.UnitCommands
         private void KeepDryRallyUnstackOnGround(PlacementUnit scope, IntPtr manager, int x, int y)
         {
             // F03C0 has returned its native output triple. Only intercept an actual
-            // recovery from the dry foot component to the crest of a slotless ladder.
+            // recovery from the dry foot component to the crest of a managed or borrowed ladder.
             int* output = (int*)((byte*)manager + 0x44);
             int proposed = output[2];
             if (!IsValidTileId(proposed) || (tileFlags[proposed] & (uint)TilePropertyFlag.IsWall) == 0 ||
-                SlotlessLadderCandidate.Runtime?.HasSlotlessAscent(scope.Player, scope.DryRegion,
+                SlotlessLadderCandidate.Runtime?.HasRallyAscent(scope.Player, scope.DryRegion,
                     unchecked((short)pathRegionGrid[proposed])) != true) return;
 
             output[0] = output[1] = output[2] = 0;
             if (movementTargetAvailability[y * MapWidth + x] == 0) return;
             const int inspectionBudget = 24;
+            Traversal.RefreshPlacementGateAccess(scope.Player);
             var candidates = FormationRuntime.CaptureGroundSlots(x, y, inspectionBudget, 1, false,
                 movementTargetAvailability, IsLadderRallyGround, inspectionBudget,
                 (from, to, direction) => Traversal.IsDryRallyEdge(scope.Player, from, to, direction));

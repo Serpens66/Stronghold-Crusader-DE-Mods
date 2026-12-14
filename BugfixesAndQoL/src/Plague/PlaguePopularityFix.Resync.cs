@@ -30,8 +30,9 @@ namespace BugfixesAndQoL
         private void RegisterResync()
         {
             resyncReady = MultiplayerResync.TryRegister<ResyncPopulation>(BugfixesAndQoLPlugin.PluginGuid, ResyncId, 1,
-                    ResyncMaximumBytes, CaptureResync, PrepareResync, CommitResync, out string reason,
-                BeginResync, CompleteResync);
+                ResyncMaximumBytes, CaptureResync, PrepareResync, CommitResync, out string reason,
+                BeginResync, CompleteResync,
+                checkpoint: CaptureResync, automatic: true);
             if (!resyncReady)
                 Shared.DebugLogHelper.LogError(log, "Plague popularity multiplayer data registration failed: " + reason);
         }

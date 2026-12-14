@@ -176,7 +176,8 @@ namespace Pathfinding
         {
             resyncRegistered = MultiplayerResync.TryRegister(
                 PathfindingPlugin.PluginGuid, "assassin-climb-state", 1, RepairRecordBytes,
-                CaptureRepair, PrepareRepair, CommitRepair, out string reason);
+                CaptureRepair, PrepareRepair, CommitRepair, out string reason,
+                checkpoint: CaptureRepair, automatic: true);
             if (!resyncRegistered)
                 LogError("Assassin climb-state repair unavailable: " + reason);
         }

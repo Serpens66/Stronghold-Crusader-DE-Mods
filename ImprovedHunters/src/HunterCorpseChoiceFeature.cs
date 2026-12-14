@@ -100,6 +100,16 @@ namespace ImprovedHunters
             }
         }
 
+        private unsafe void RebuildFreeCorpses(SimpleNativeArray<GameUnit> units)
+        {
+            freeCorpses.Clear();
+            for (int index = 0; index < units.Length; index++)
+            {
+                if (IsFreeUsableCorpse(units.GetValuePointer(index)))
+                    freeCorpses.Add(index + 1);
+            }
+        }
+
         private unsafe void UpdateCorpseChoices(SimpleNativeArray<GameUnit> units, List<IntPtr> hunters, long timestamp)
         {
             if (!IsCorpseChoiceEnabled)
@@ -114,13 +124,7 @@ namespace ImprovedHunters
                 return;
             }
 
-            freeCorpses.Clear();
-            for (int index = 0; index < units.Length; index++)
-            {
-                if (IsFreeUsableCorpse(units.GetValuePointer(index)))
-                    freeCorpses.Add(index + 1);
-            }
-
+            RebuildFreeCorpses(units);
             corpsesChosenThisScan.Clear();
             long scan = timestamp / NativeScanIntervalMapTicks;
             bool ranked = UsesCorpseEfficiency;
@@ -227,6 +231,7 @@ namespace ImprovedHunters
                 }
 
                 GameUnit* hunter = units.GetValuePointer(hunterUnitId - 1);
+                ObserveHunterIdentity(hunterUnitId, hunter->r_GlobalId);
                 if (liveTargetId != 0)
                 {
                     if (!RankedCorpseBeatsSearchResult(units, hunter, hunterUnitId, liveTargetId))

@@ -1797,7 +1797,7 @@ namespace ImprovedHunters
             }
         }
 
-        private struct HunterTargetSnapshot
+        internal struct HunterTargetSnapshot
         {
             public readonly ushort UnitId;
             public readonly uint GlobalId;
@@ -1809,7 +1809,7 @@ namespace ImprovedHunters
             }
         }
 
-        private struct HunterPreyCooldownKey : IEquatable<HunterPreyCooldownKey>
+        internal struct HunterPreyCooldownKey : IEquatable<HunterPreyCooldownKey>
         {
             internal readonly int hunterUnitId;
             internal readonly uint preyGlobalId;

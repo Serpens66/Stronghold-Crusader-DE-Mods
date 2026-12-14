@@ -124,7 +124,7 @@ namespace BugfixesAndQoL.MoatTerrain
                     () => engineRunDepth++, EndEngineRun, out reason) &&
                     MultiplayerResync.TryRegister<ushort[]>(BugfixesAndQoLPlugin.PluginGuid, "moat-terrain", 1,
                         TerrainState.RecordBytes, history.CaptureRepair, PrepareRepair, history.CommitRepair, out reason,
-                BeginRepair, CompleteRepair);
+                        BeginRepair, CompleteRepair);
                 if (!resyncReady) Error("Multiplayer data registration failed: " + reason, null);
                 Info($"MOAT_TERRAIN_READY: {hooks.Count} private native sites and shared paint/clear observer; save schema 1; resync={resyncReady}; awaiting mission.");
             }

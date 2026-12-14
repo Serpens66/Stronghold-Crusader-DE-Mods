@@ -3,7 +3,7 @@
   "series": "SP-pathfinding-mass-authored-ladders",
   "role": "sp",
   "quitWhenDone": true,
-  "comment": "Run the same 750 authored Maceman start tiles against the near wall and the interior behind the double wall of test_pathfinding.map. Create native portals on a temporary map copy. In the editor those portals must stay native. In skirmish the same ladders must already be converted; the unused map slot's laddermen are allied to the local player for the fixture. The crest and interior require exactly one and two ladder transitions respectively. The converted crest case splits troops into distinct crest and foot-side destinations. All 750 must still reach the interior and every ladder stays within 50 combined reservations. The same crest command is measured twice per mode.",
+  "comment": "Run the same 750 authored Maceman start tiles against the near wall and the interior behind the double wall of test_pathfinding.map. Create native portals on a temporary map copy. In the editor those portals must stay native. In skirmish the same ladders must already be converted; the unused map slot's laddermen are allied to the local player for the fixture. The crest and interior require exactly one and two ladder transitions respectively. Both crest cases split troops into distinct crest and foot-side destinations. All 750 must still reach the interior and every ladder stays within 50 combined reservations. The same crest command is measured twice per mode.",
   "steps": [
     {"id":"menu","do":"WaitMainMenu","timeoutMs":60000,"allowErrors":true,"stopOnFail":true},
     {"id":"pathfinding-present","do":"ExpectPlugin","args":["Pathfinding_Serp","present"],"stopOnFail":true},
@@ -29,8 +29,8 @@
     {"id":"reset-editor","do":"PathfindingGroupRules.ResetFixture","stopOnFail":true},
     {"id":"fixture-editor","do":"PathfindingManualMass.Fixture","args":["mode=mod","scan=332,336,409,431","authored=true","player=2"],"timeoutMs":60000,"stopOnFail":true},
     {"id":"editor-native-climber-moves","do":"PathfindingManualMass.ClimberMoves","timeoutMs":180000},
-    {"id":"editor-crest","do":"PathfindingManualMass.Move","args":["kind=ladder","target=373,400","count=750","observe=10000"],"timeoutMs":420000},
-    {"id":"editor-crest-repeat","do":"PathfindingManualMass.Move","args":["kind=ladder","target=373,400","count=750","post=2500","observe=10000"],"timeoutMs":420000},
+    {"id":"editor-crest","do":"PathfindingManualMass.Move","args":["kind=ladder","target=373,400","count=750","observe=10000","footOverflow=1"],"timeoutMs":420000},
+    {"id":"editor-crest-repeat","do":"PathfindingManualMass.Move","args":["kind=ladder","target=373,400","count=750","post=2500","observe=10000","footOverflow=1"],"timeoutMs":420000},
     {"id":"editor-double-wall","do":"PathfindingManualMass.Move","args":["kind=inside","target=347,383","count=750","observe=18000"],"timeoutMs":460000},
     {"id":"back-editor","do":"QuitToMenu","timeoutMs":30000,"stopOnFail":true},
 

@@ -19,8 +19,9 @@ namespace BugfixesAndQoL
         private void RegisterRepair()
         {
             resyncReady = MultiplayerResync.TryRegister<ReservationLedger>(BugfixesAndQoLPlugin.PluginGuid,
-                    ResyncId, 1, 1 + RepairUnitSlots * RepairRowBytes, CaptureRepair, PrepareRepair, CommitRepair, out string reason,
-                BeginRepair, CompleteRepair);
+                ResyncId, 1, 1 + RepairUnitSlots * RepairRowBytes, CaptureRepair, PrepareRepair, CommitRepair, out string reason,
+                BeginRepair, CompleteRepair,
+                checkpoint: CaptureRepair, automatic: true);
             if (!resyncReady)
                 Shared.DebugLogHelper.LogError(log, "Waterboy multiplayer data registration failed: " + reason);
         }

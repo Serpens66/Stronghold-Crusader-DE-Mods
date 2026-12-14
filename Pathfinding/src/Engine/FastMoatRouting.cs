@@ -150,6 +150,10 @@ namespace Pathfinding.Engine
             LiveEdge(player, from, to, direction, ground,
                 runtime.cursorTopologies.TryGetValue(player, out CursorTopology topology) ? topology.BlockedBuildings : null, out wet, out structure);
 
+        // Synchronized placement can run before any fast field or local cursor
+        // has read the live gates. Refresh portal access once per placement search.
+        internal override void RefreshPlacementGateAccess(int player) => EnsureCursorTopology(player, false);
+
         internal override bool IsDryRallyEdge(int player, int from, int to, int direction) =>
             GameTileManagerAPI.Instance.IsTileInsideMapBounds(to % MapWidth, to / MapWidth) &&
             FastLiveEdge(player, from, to, direction, true, out bool wet, out _) && !wet;
@@ -680,7 +684,8 @@ namespace Pathfinding.Engine
                 if (!runtime.IsCompletedMoatTile(sourceTile) && !runtime.IsCompletedMoatTile(targetTile))
                 {
                     Span<ushort> components = tiles.TileManager.PathConnectionGrid;
-                    if (unchecked((short)components[sourceTile]) > 0 && components[sourceTile] == components[targetTile])
+                    if ((uint)sourceTile < (uint)components.Length && (uint)targetTile < (uint)components.Length &&
+                        unchecked((short)components[sourceTile]) > 0 && components[sourceTile] == components[targetTile])
                         return true;
                 }
             }

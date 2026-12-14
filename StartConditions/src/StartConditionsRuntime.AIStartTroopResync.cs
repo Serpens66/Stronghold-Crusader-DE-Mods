@@ -28,7 +28,8 @@ namespace StartConditions
                 MultiplayerResync.TryRegister<ProtectedTroopRepairState>(
                     StartConditionsPlugin.PluginGuid, AIStartTroopResyncRecord, 1, MaximumRepairBytes,
                     CaptureAIStartTroopRepair, PrepareAIStartTroopRepair, CommitAIStartTroopRepair, out reason,
-                BeginAIStartTroopRepair, CompleteAIStartTroopRepair);
+                    BeginAIStartTroopRepair, CompleteAIStartTroopRepair,
+                    checkpoint: CaptureTroopCheckpoint, automatic: true);
             if (!aiStartTroopResyncReady)
                 LogError("AI start troop isolation multiplayer repair is unavailable:", reason);
         }
@@ -43,8 +44,12 @@ namespace StartConditions
 
         private byte[] CaptureAIStartTroopRepair()
         {
-            if (!aiStartTroopRepairing)
-                return Array.Empty<byte>();
+            return aiStartTroopRepairing ? CaptureTroopCheckpoint() : Array.Empty<byte>();
+        }
+
+        private byte[] CaptureTroopCheckpoint()
+        {
+            if (!aiStartTroopMapActive || !aiStartTroopRealMultiplayer) return Array.Empty<byte>();
             var data = new byte[RepairHeaderBytes + protectedAIStartTroopsByUnitId.Count * RepairRowBytes];
             BinaryPrimitives.WriteInt32LittleEndian(data, nextAIStartTroopValidationTick);
             data[sizeof(int)] = aiStartTroopValidationRequired ? (byte)1 : (byte)0;

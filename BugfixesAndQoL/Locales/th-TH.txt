@@ -185,6 +185,7 @@ BugfixesAndQoL.EnableResyncHostKick=Show disconnected player and host kick durin
 BugfixesAndQoL.EnableResyncHostKickHelp=During a stalled multiplayer resynchronization, shows the host the human player with the oldest overdue heartbeat and offers a confirmed authoritative kick. No player is shown while all heartbeats remain current. This is a host setting.
 BugfixesAndQoL.ResyncProblemPlayer=Connection issue: {PlayerName}
 BugfixesAndQoL.ResyncKickConfirmationTitle=Kick player?
+BugfixesAndQoL.ResyncKickAcceptRisk=ฉันยอมรับความเสี่ยงที่เกมจะจบลง
 BugfixesAndQoL.ResyncKickAbortWarning=การนำ {PlayerName} ออกระหว่างการซิงค์อาจทำให้เกมจบลงสำหรับทุกคน ยังคงต้องการนำออกหรือไม่
 BugfixesAndQoL.ResyncKickConfirmationMessage=Are you sure you want to remove {PlayerName} from the current match?
 BugfixesAndQoL.EnableSurrenderAndStatistics=Enable surrender

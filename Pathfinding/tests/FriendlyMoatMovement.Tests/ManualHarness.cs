@@ -183,6 +183,7 @@ namespace CommandFixture
         private sealed class MaintenanceProvider
         {
             internal Func<int, int, int, int, bool> RallyEdge;
+            internal void RefreshPlacementGateAccess(int player) { }
             internal bool IsDryRallyEdge(int player, int from, int to, int direction) => RallyEdge?.Invoke(player, from, to, direction) ?? true;
             internal int Invalidations, TileInvalidations, DirectionInvalidations, Resets;
             internal void InvalidateFastMoatData()=>Invalidations++;

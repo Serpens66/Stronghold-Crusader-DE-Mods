@@ -17,7 +17,7 @@ using RedBird.Core.Memory;
 
 namespace Pathfinding
 {
-    internal sealed unsafe class TroopMovementFixRuntime
+    internal sealed unsafe partial class TroopMovementFixRuntime
     {
         private const int ExpectedMaximumTrackedUnits = 10000;
 
@@ -208,7 +208,7 @@ namespace Pathfinding
         internal void InitializeResync()
         {
             resyncRegistered = MultiplayerResync.TryRegister(
-                PathfindingPlugin.PluginGuid, "troop-movement-cadence", 4, RepairRecordBytes,
+                PathfindingPlugin.PluginGuid, "troop-movement-cadence", 5, RepairRecordBytes,
                 CaptureRepair, PrepareRepair, CommitRepair, out string reason);
             if (!resyncRegistered)
                 TroopMovementFixModLog.Warning(log, "Troop movement repair unavailable: " + reason);
@@ -499,6 +499,7 @@ namespace Pathfinding
                     Shared.MissionEvents.Ended
                         .Subscribe(OnUnloadMap));
 
+                InstallMarchSelectionHook();
                 spearmanMovementPatch = newSpearmanMovementPatch;
                 spearmanMovementPatch.SetEnabled(true);
                 troopSubscriptions.AddRange(newSubscriptions);
@@ -612,7 +613,10 @@ namespace Pathfinding
                 }
             }
 
-            if (!TribeCommandDispatchBoundary.IsMovingTribe(previousTribeId))
+            bool keepPartialPace = regroupingSelection &&
+                synchronizationByTribeId.TryGetValue(previousTribeId, out var previousPace) &&
+                previousPace.Members != null;
+            if (!keepPartialPace && !TribeCommandDispatchBoundary.IsMovingTribe(previousTribeId))
                 RemoveSynchronization(previousTribeId, restoreSpeed: true);
             if (args.TribeId != previousTribeId &&
                 !TribeCommandDispatchBoundary.IsMovingTribe(args.TribeId))

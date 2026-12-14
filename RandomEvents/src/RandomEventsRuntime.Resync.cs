@@ -24,7 +24,8 @@ namespace RandomEvents
                 RandomEventsCooldownCodec.FullIndividualLength) + MaximumRepairUnits * (rowHeader + sizeof(ulong));
             resyncRegistered = MultiplayerResync.TryRegister<PreparedEventsRepair>(RandomEventsPlugin.PluginGuid,
                 "event-continuation", 1, maximum, CaptureEventContinuation, PrepareEventContinuation,
-                CommitEventContinuation, out string reason);
+                CommitEventContinuation, out string reason,
+                checkpoint: CaptureEventContinuation, automatic: true);
             if (!resyncRegistered) LogError("Random Events repair registration failed: " + reason);
         }
 

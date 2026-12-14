@@ -245,6 +245,7 @@ namespace CommandFixture
 
                 // This ladder links a three-slot crest to a separate ground component. The
                 // native crest flood cannot find ground without the explicit foot-side plan.
+                foreach (bool borrowed in new[] { false, true })
                 foreach (int groundCase in new[] {0, 1, 2})
                 {
                     bool groundAvailable = groundCase == 0;
@@ -254,8 +255,8 @@ namespace CommandFixture
                     var parent = BeginManualGroupAdmission(move);
                     var batch = manualAdmission;
                     const int crest = 20 * 800 + 20, foot = 21 * 800 + 20;
-                    var ladder = new SlotlessLadderRecord(900, 1, 1);
-                    var secondLadder = new SlotlessLadderRecord(901, 1, 2);
+                    var ladder = new SlotlessLadderRecord(900, 1, 1, borrowed ? 1 : 0);
+                    var secondLadder = new SlotlessLadderRecord(901, 1, 2, borrowed ? 2 : 0);
                     SlotlessLadderCandidate.Runtime = new SlotlessLadderRuntime();
                     SlotlessLadderCandidate.Runtime.Ladders.Add(new SlotlessLadderRuntime.Ladder
                     {
@@ -316,7 +317,7 @@ namespace CommandFixture
                             remaining.All(m => m.LadderFootDestination && (m.DestinationX, m.DestinationY) != (20,25) &&
                                 pathRegionGrid[m.DestinationY * 800 + m.DestinationX] == 7 &&
                                 !batch.TryGetSlotlessRoute(m.Id, m.GlobalId, out _)),
-                            "overflow gets distinct reachable foot slots on the dry side");
+                            $"overflow gets distinct reachable foot slots on the dry side (borrowed={borrowed})");
                         Check(remaining.Any(m => Math.Max(Math.Abs(m.DestinationX - 20), Math.Abs(m.DestinationY - 21)) <= 1),
                             "a legal ground slot next to the ladder mouth is no longer skipped");
                         batch.CommonEntered = true;
@@ -338,7 +339,7 @@ namespace CommandFixture
                     else
                         Check(remaining.All(m => !m.LadderFootDestination && m.DestinationY == 20 &&
                             batch.TryGetSlotlessRoute(m.Id, m.GlobalId, out _)),
-                            "without any proved foot-side slot the existing crest placement remains available");
+                            $"without any proved foot-side slot the existing crest placement remains available (borrowed={borrowed})");
                     Check(probes == 0, "wall overflow does not probe separate full paths per member");
                     forbiddenSlots.Clear();
                     manualPlayerMove = default;

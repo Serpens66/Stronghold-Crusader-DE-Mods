@@ -69,6 +69,8 @@ namespace UiAcceptance
                     LobbySteps.PrepareSiegeTentCandidates();
                 Harmony = new Harmony(Guid);
                 Steps.RegisterAll();
+                if (scenario.Steps.Exists(step => step.Do == "Paired.ModDrift"))
+                    ModDriftProbe.Install(scenario.Role == "client", scenario.Series == "MP-mixed-repair");
                 var api = ApiShared.ForMod(Guid);
                 if (!api.TryGetMissionLifecycle(out Missions, out var diagnostic) ||
                     !Missions.TryRegisterObserver("acceptance", OnStart, OnEnd, OnInitialization, out diagnostic))

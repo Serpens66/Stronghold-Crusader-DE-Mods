@@ -116,8 +116,10 @@ namespace UiAcceptance
         {
             int count = step.Int(0, 750);
             bool waterClick = step.Arg(1, "island") == "moat";
+            bool occupiedIsland = step.Arg(2, "") == "occupied-island";
             var destination = (X: island.X + (waterClick ? BrushSpacing : 0), Y: island.Y);
             var actors = new List<(int Id, uint Global)>();
+            var islandGuards = new List<(int Id, uint Global)>();
             (int Id, uint Global) anchorGuard = default;
             var tiles = GameTileManagerAPI.Instance;
             try
@@ -138,9 +140,31 @@ namespace UiAcceptance
                         actors.Add((id, UnitGlobalId(id)));
                     }
                     Runner.Require(actors.Count == count, $"the exterior has only {actors.Count} valid starts for {count} units");
+                    if (occupiedIsland)
+                    {
+                        for (int dy = -InnerHalfHeight; dy <= InnerHalfHeight; dy++)
+                        for (int dx = -InnerHalfWidth; dx <= InnerHalfWidth; dx++)
+                        {
+                            if (dx == 0 && Math.Abs(dy) <= 1) continue;
+                            int guard = Spawn(island.X + dx, island.Y + dy, eChimps.CHIMP_TYPE_SWORDSMAN);
+                            islandGuards.Add((guard, UnitGlobalId(guard)));
+                        }
+                    }
                 }
                 int[] selected = actors.Select(actor => actor.Id).ToArray();
                 foreach (Wait wait in SelectUnits(selected)) yield return wait;
+                var starts = selected.Select(id => Snapshot(id).Tile).ToArray();
+                if (occupiedIsland)
+                {
+                    lock (HuntSteps.Engine())
+                    {
+                        Runner.Require(islandGuards.All(guard =>
+                        {
+                            var current = Snapshot(guard.Id).Tile;
+                            return tiles.GetTileUnitId(tiles.GetTileId(current.X, current.Y)) == guard.Id;
+                        }), "the stationary swordsmen must occupy their island tiles before the Move");
+                    }
+                }
                 if (waterClick)
                 {
                     lock (HuntSteps.Engine())
@@ -190,7 +214,8 @@ namespace UiAcceptance
                     $"initialGoals={initialGoals} hoverReadyMs={hover.Elapsed.TotalMilliseconds:F3} commandPrePostMs={commandMs:F3}");
                 int islandCapacity = (2 * InnerHalfWidth + 1) * (2 * InnerHalfHeight + 1);
                 Runner.Require(initialGoals == count && unique == count && dry > 0 &&
-                    (count > islandCapacity || waterClick ? wet > 0 : wet == 0),
+                    (count > islandCapacity || waterClick || occupiedIsland ? wet > 0 : wet == 0) &&
+                    (!occupiedIsland || dry == 3),
                     "group did not use distinct legal island and overflow slots");
                 var arrivalTimer = System.Diagnostics.Stopwatch.StartNew();
                 long nextSample = 5000;
@@ -209,12 +234,15 @@ namespace UiAcceptance
                         {
                             var state = Snapshot(selected[i]);
                             var current = state.Tile;
-                            if (Math.Max(Math.Abs(current.X - assigned[i].X), Math.Abs(current.Y - assigned[i].Y)) > 3)
+                            int distance = Math.Max(Math.Abs(current.X - assigned[i].X), Math.Abs(current.Y - assigned[i].Y));
+                            if (distance > 3)
                             {
                                 // The native collision resolver can settle a unit at a different
                                 // spot inside the same group footprint (BEF-03).
-                                if (!state.HasLivePath && state.Requested == assigned[i] && current == state.Goal &&
-                                    targetArea.Contains(current))
+                                bool settled = !state.HasLivePath && state.Requested == assigned[i] &&
+                                    current == state.Goal && current != starts[i];
+                                if (settled && (targetArea.Contains(current) ||
+                                    distance == 4 && SameDryArrivalComponent(current, assigned[i])))
                                     settledElsewhere++;
                                 else
                                 {
@@ -242,6 +270,14 @@ namespace UiAcceptance
                         return true;
                     }
                 });
+
+                bool SameDryArrivalComponent((int X, int Y) current, (int X, int Y) assignedTile)
+                {
+                    if (InWater(current) || InWater(assignedTile)) return false;
+                    var components = GamePathingManagerAPI.Instance.GetPathComponentGrid();
+                    ushort currentComponent = components[tiles.GetTileId(current.X, current.Y)];
+                    return currentComponent != 0 && currentComponent == components[tiles.GetTileId(assignedTile.X, assignedTile.Y)];
+                }
             }
             finally
             {
@@ -249,6 +285,7 @@ namespace UiAcceptance
                 {
                     InputSteps.ClearMapHover();
                     foreach (var actor in actors) DeleteActor(actor.Id, actor.Global);
+                    foreach (var guard in islandGuards) DeleteActor(guard.Id, guard.Global);
                     DeleteActor(anchorGuard.Id, anchorGuard.Global);
                 }
             }

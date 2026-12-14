@@ -73,7 +73,8 @@ namespace ExtraFeatures
                 MultiplayerResync.TryRegister<TreeRespawnState>(
                     ExtraFeaturesPlugin.PluginGuid, ResyncRecord, 1, TreeRespawnState.MaximumEncodedBytes,
                     CaptureResync, PrepareResync, CommitResync, out reason,
-                BeginRepair, CompleteRepair);
+                    BeginRepair, CompleteRepair,
+                    checkpoint: CaptureTreeCheckpoint, automatic: true);
             if (!resyncReady)
                 Shared.DebugLogHelper.LogError(log, "Tree Respawn multiplayer repair is unavailable: " + reason);
 
@@ -177,7 +178,9 @@ namespace ExtraFeatures
 
         private void CompleteRepair() => repairing = deletionSuspended = false;
 
-        private byte[] CaptureResync() => repairing && captured != null ? captured.Encode() : Array.Empty<byte>();
+        private byte[] CaptureResync() => repairing ? CaptureTreeCheckpoint() : Array.Empty<byte>();
+
+        private byte[] CaptureTreeCheckpoint() => captured?.Encode() ?? Array.Empty<byte>();
 
         private TreeRespawnState PrepareResync(ReadOnlyMemory<byte> bytes)
         {

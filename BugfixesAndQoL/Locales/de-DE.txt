@@ -163,6 +163,7 @@ BugfixesAndQoL.EnableResyncHostKick=Getrennten Spieler und Host-Kick beim Resync
 BugfixesAndQoL.EnableResyncHostKickHelp=Zeigt dem Host während einer festgefahrenen Mehrspieler-Neusynchronisierung den menschlichen Spieler mit dem am längsten überfälligen Heartbeat und bietet einen bestätigten, autoritativen Kick an. Solange alle Heartbeats aktuell sind, wird kein Spieler angezeigt. Dies ist eine Host-Einstellung.
 BugfixesAndQoL.ResyncProblemPlayer=Verbindungsproblem: {PlayerName}
 BugfixesAndQoL.ResyncKickConfirmationTitle=Spieler entfernen?
+BugfixesAndQoL.ResyncKickAcceptRisk=Ich akzeptiere das Risiko eines Partieabbruchs.
 BugfixesAndQoL.ResyncKickAbortWarning=Achtung! Wenn du {PlayerName} während der Synchronisierung entfernst, kann die Partie für alle Spieler abbrechen. Trotzdem entfernen?
 BugfixesAndQoL.ResyncKickConfirmationMessage=Möchtest du {PlayerName} wirklich aus der laufenden Partie entfernen?
 BugfixesAndQoL.DisplayTitle=Anzeige

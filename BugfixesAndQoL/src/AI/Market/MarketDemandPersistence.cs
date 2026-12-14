@@ -88,8 +88,9 @@ namespace BugfixesAndQoL.AI.Market
             try
             {
                 resyncRegistered = MultiplayerResync.TryRegister<Request[]>(Owner, RepairRecord, 1, MarketDemandSaveCodec.MaximumEncodedBytes,
-                        CaptureRepairLedger, PrepareRepairLedger, CommitRepairLedger, out string reason,
-                SuspendForRepair, ResumeAfterRepair, order: -100);
+                    CaptureRepairLedger, PrepareRepairLedger, CommitRepairLedger, out string reason,
+                    SuspendForRepair, ResumeAfterRepair, order: -100,
+                    checkpoint: CaptureLedgerCheckpoint, automatic: true);
                 if (!resyncRegistered) Shared.DebugLogHelper.LogError(log, "AI_MARKET_MP_UNAVAILABLE: " + reason);
             }
             catch (Exception failure) { Shared.DebugLogHelper.LogError(log, "AI_MARKET_MP_UNAVAILABLE: " + failure); }
@@ -189,6 +190,12 @@ namespace BugfixesAndQoL.AI.Market
                 writer.Write("ledger", MarketDemandSaveCodec.Encode(rows));
                 return true;
             }
+        }
+
+        private static byte[] CaptureLedgerCheckpoint()
+        {
+            lock (gate)
+                return AdmittedForCurrentWorld ? MarketDemandSaveCodec.Encode(SnapshotLedger(repair: true)) : Array.Empty<byte>();
         }
 
         private static byte[] CaptureRepairLedger()

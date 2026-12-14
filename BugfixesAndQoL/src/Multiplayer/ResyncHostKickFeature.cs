@@ -27,6 +27,7 @@ namespace BugfixesAndQoL
         private string targetPlayerName = string.Empty;
         private bool targetFromResync;
         private long promptSequence;
+        private ulong targetSteamId;
 
         internal ResyncHostKickFeature(ManualLogSource log, BugfixesAndQoLViewModel settings)
         {
@@ -159,13 +160,23 @@ namespace BugfixesAndQoL
                 long revision = APIShared.Multiplayer.MultiplayerResync.Revision;
                 bool warn = RequiresRepairWarning;
                 ulong steamId = unchecked((ulong)member.steamID);
-                HUD_ConfirmationPopup.ShowConfirmationMessage(
-                    SerpLocalization.Get("BugfixesAndQoL.ResyncKickConfirmationTitle"),
-                    () => ConfirmKick(sequence, playerId, playerName, steamId, revision, warn),
-                    () => CancelKick(sequence, playerId, playerName),
-                    SerpLocalization.Get(
-                        warn ? "BugfixesAndQoL.ResyncKickAbortWarning" : "BugfixesAndQoL.ResyncKickConfirmationMessage",
-                        "PlayerName", playerName));
+                string title = SerpLocalization.Get("BugfixesAndQoL.ResyncKickConfirmationTitle");
+                string message = SerpLocalization.Get(warn ? "BugfixesAndQoL.ResyncKickAbortWarning" :
+                    "BugfixesAndQoL.ResyncKickConfirmationMessage", "PlayerName", playerName);
+                bool accepted = false;
+                void Cancel() => CancelKick(sequence, playerId, playerName);
+                void Confirm()
+                {
+                    if (warn && !accepted) { Cancel(); return; }
+                    ConfirmKick(sequence, playerId, playerName, steamId, revision, warn);
+                }
+                // Vanilla maps its default confirmation to Yes. Require a separate,
+                // initially unchecked acknowledgement while the roster is frozen.
+                if (warn)
+                    HUD_ConfirmationPopup.ShowConfirmationMessageCheck(title, Confirm, Cancel, message,
+                        SerpLocalization.Get("BugfixesAndQoL.ResyncKickAcceptRisk"), false, value => accepted = value);
+                else
+                    HUD_ConfirmationPopup.ShowConfirmationMessage(title, Confirm, Cancel, message);
                 if (Shared.DebugLogHelper.DiagnosticsEnabled)
                     Shared.DebugLogHelper.LogDebugLimited(log, "BugfixesAndQoL/ResyncHostKickFeature/ConnectionIssueButtonHook.displayed-resync-host-kick", $"Displayed resync host-kick confirmation: playerId={playerId}, playerName={playerName}.");
             }
@@ -175,7 +186,8 @@ namespace BugfixesAndQoL
             }
         }
 
-        private bool RequiresRepairWarning => targetFromResync || APIShared.Multiplayer.MultiplayerResyncEvents.IsInProgress;
+        private bool RequiresRepairWarning => targetFromResync || Platform_Multiplayer.Instance?.resyncing == true ||
+            APIShared.Multiplayer.MultiplayerResyncEvents.IsInProgress;
 
         private void ConfirmKick(long sequence, int playerId, string playerName, ulong steamId, long revision, bool warned)
         {
@@ -185,8 +197,8 @@ namespace BugfixesAndQoL
             try
             {
                 if (!TryResolveValidatedTarget(DateTime.UtcNow, out Platform_Multiplayer.MPGameMember member) ||
-                    unchecked((ulong)member.steamID) != steamId || warned != RequiresRepairWarning ||
-                    revision != APIShared.Multiplayer.MultiplayerResync.Revision)
+                    !ResyncHostKickPolicy.MatchesPrompt(steamId, unchecked((ulong)member.steamID), revision,
+                        APIShared.Multiplayer.MultiplayerResync.Revision, warned, RequiresRepairWarning))
                 {
                     Shared.DebugLogHelper.LogWarningLimited(log, "BugfixesAndQoL/ResyncHostKickFeature/ConfirmKick.cancelled-confirmed-host-kick", $"Cancelled confirmed host kick because the target recovered or became invalid: playerId={playerId}, playerName={playerName}.");
                     ClearTarget(clearViewModel: true);
@@ -210,11 +222,10 @@ namespace BugfixesAndQoL
 
         private void CancelKick(long sequence, int playerId, string playerName)
         {
-            if (sequence == promptSequence)
-                {
-                    if (Shared.DebugLogHelper.DiagnosticsEnabled)
-                        Shared.DebugLogHelper.LogDebugLimited(log, "BugfixesAndQoL/ResyncHostKickFeature/CancelKick", $"Cancelled resync host kick: playerId={playerId}, playerName={playerName}.");
-                }
+            if (sequence != promptSequence) return;
+            promptSequence++;
+            if (Shared.DebugLogHelper.DiagnosticsEnabled)
+                Shared.DebugLogHelper.LogDebugLimited(log, "BugfixesAndQoL/ResyncHostKickFeature/CancelKick", $"Cancelled resync host kick: playerId={playerId}, playerName={playerName}.");
         }
 
         private bool TryResolveValidatedTarget(DateTime now, out Platform_Multiplayer.MPGameMember member)
@@ -230,7 +241,7 @@ namespace BugfixesAndQoL
             }
 
             member = multiplayer.getPlayer(targetPlayerId);
-            return IsValidHumanTarget(member) &&
+            return IsValidHumanTarget(member) && unchecked((ulong)member.steamID) == targetSteamId &&
                    member.lastTimePacketRecieved != DateTime.MaxValue &&
                    member.lastTimePacketRecieved < now - ResyncHostKickPolicy.HeartbeatTimeout;
         }
@@ -273,6 +284,9 @@ namespace BugfixesAndQoL
 
         private void SetTarget(Platform_Multiplayer.MPGameMember member, bool fromResync)
         {
+            if (targetPlayerId != member.playerID || targetSteamId != unchecked((ulong)member.steamID))
+                promptSequence++;
+            targetSteamId = unchecked((ulong)member.steamID);
             targetPlayerId = member.playerID;
             targetPlayerName = member.playerName ?? string.Empty;
             targetFromResync = fromResync;
@@ -280,6 +294,7 @@ namespace BugfixesAndQoL
 
         private void ClearTarget(bool clearViewModel)
         {
+            targetSteamId = 0;
             targetPlayerId = -1;
             targetPlayerName = string.Empty;
             targetFromResync = false;

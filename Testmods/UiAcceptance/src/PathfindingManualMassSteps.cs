@@ -559,7 +559,7 @@ namespace UiAcceptance
                             MassMember member = members[i];
                             assignedAtPost[i] = ReadMassMember(member.Id, member.Global, member.Spawn);
                             if (ladderAtPost != null)
-                                ladderAtPost[i] = SlotlessLadderState.TryGetApproachGlobal(member.Id, member.Global, out _, includeNative: false);
+                                ladderAtPost[i] = SlotlessLadderState.TryGetApproachGlobal(member.Id, member.Global, out _);
                         }
                         SampleMassLadderLoad(ladderPortals, ladderPeak);
                     };
@@ -666,8 +666,12 @@ namespace UiAcceptance
                     $"{label}: expected {expected} arrivals via the installed ladders, got {crestArrivals} " +
                     $"with {final.Surfaces[0]} on the crest and sampled loads [{string.Join(",", ladderPeak)}]");
                 if (expectFootOverflow)
-                    Runner.Require(reachedFoot == footDestinations.Length,
-                        $"{label}: {reachedFoot} of {footDestinations.Length} units reached their own ladder-foot rally area");
+                {
+                    int extraCrestArrivals = members.Count(member => member.Arrived && !crestMembers.Contains(member.Id));
+                    Runner.Require(reachedFoot == footDestinations.Length && extraCrestArrivals == 0,
+                        $"{label}: {reachedFoot} of {footDestinations.Length} units reached their own ladder-foot rally area, " +
+                        $"{extraCrestArrivals} units without a crest destination were seen on top");
+                }
                 else if (waitForAll)
                 {
                     Runner.Require(assignedAtPost != null, $"{label}: the destination assignment was not captured at dispatch");

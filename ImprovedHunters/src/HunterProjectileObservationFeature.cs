@@ -98,7 +98,7 @@ namespace ImprovedHunters
                 if (pair.Value.UnitId != targetUnitId ||
                     pair.Value.GlobalId != targetGlobalId ||
                     !APIShared.UnitAccess.TryGetById(unitApi, pair.Key, out GameUnit* hunter, out _) ||
-                    hunter == null ||
+                    hunter == null || !hunterOwners.TryGetValue(pair.Key, out uint owner) || owner != hunter->r_GlobalId ||
                     hunter->r_UnitChimp != eChimps.CHIMP_TYPE_HUNTER)
                 {
                     continue;

@@ -235,14 +235,14 @@ namespace Pathfinding.UnitCommands
             return false;
         }
 
-        internal bool HasSlotlessAscent(int player, int foot, int crest)
+        internal bool HasRallyAscent(int player, int foot, int crest)
         {
             var session = Volatile.Read(ref current);
             if (session?.AcceptingOrders != true) return false;
             foreach (var entry in session.Ladders)
             {
                 var ladder = entry.Value;
-                if (ladder.NativePortalId == 0 &&
+                if (IsLiveLadderRecord(ladder) &&
                     SlotlessLadderGeometry.TryReadInstalled(ladder.Id, ladder.GlobalId, out var geometry) &&
                     geometry.FootComponent == foot && geometry.CrestComponent == crest &&
                     geometry.ConnectsForPlayer(player, foot, crest))

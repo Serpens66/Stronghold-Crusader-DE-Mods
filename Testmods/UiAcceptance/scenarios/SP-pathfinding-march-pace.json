@@ -32,6 +32,8 @@
     {"id":"b-ticks","do":"WaitTicks","args":["100"],"timeoutMs":15000,"stopOnFail":true},
     {"id":"b-world","do":"PathfindingReq.World","stopOnFail":true},
     {"id":"watch","do":"PathfindingReq.MixedMarch","args":["monitor"],"timeoutMs":150000},
+    {"id":"mixed-click-and-reselection","do":"PathfindingReq.MixedMarch","args":["mixed-click"],"timeoutMs":150000},
+    {"id":"mixed-synchronized-and-reselection","do":"PathfindingReq.MixedMarch","args":["mixed-sync"],"timeoutMs":150000},
     {"id":"back","do":"QuitToMenu","timeoutMs":30000}
   ]
 }

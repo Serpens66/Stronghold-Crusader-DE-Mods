@@ -26,8 +26,8 @@ namespace ExtraFeatures
         private void RegisterGateResync()
         {
             gateResyncReady = MultiplayerResync.TryRegister<GateRepairState>(ExtraFeaturesPlugin.PluginGuid, GateResyncRecord,
-                    1, MaximumGateRecords * GateRecordBytes, CaptureGateResync, PrepareGateResync,
-                    CommitGateResync, out string reason,
+                1, MaximumGateRecords * GateRecordBytes, CaptureGateResync, PrepareGateResync,
+                CommitGateResync, out string reason,
                 BeginGateRepair, CompleteGateRepair);
             if (!gateResyncReady)
                 LogError("Manual gate multiplayer repair is unavailable: " + reason);

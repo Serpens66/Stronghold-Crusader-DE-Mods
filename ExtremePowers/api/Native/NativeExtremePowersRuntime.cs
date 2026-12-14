@@ -333,7 +333,8 @@ namespace ExtremePowers.API
             int count = regenerationAccumulators.Length - 1;
             regenerationRepairReady = APIShared.Multiplayer.MultiplayerResync.TryRegister<byte[]>(
                 "ExtremePowers_Serp", "mana-regeneration", 1, count, CaptureRegeneration,
-                bytes => PrepareRegeneration(bytes.Span, count), CommitRegeneration, out string reason, captureAtStart: true);
+                bytes => PrepareRegeneration(bytes.Span, count), CommitRegeneration, out string reason, captureAtStart: true,
+                checkpoint: CaptureRegeneration, automatic: true);
             if (!regenerationRepairReady)
                 Shared.DebugLogHelper.LogError(log, "Fractional mana regeneration unavailable in multiplayer: " + reason);
         }

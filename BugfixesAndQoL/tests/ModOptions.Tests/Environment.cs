@@ -190,16 +190,15 @@ namespace BugfixesAndQoL
 namespace APIShared { public enum MissionInitializationPhase { BeforeLoad, BeforeNativeStart } }
 namespace APIShared.Multiplayer
 {
-    public static class MultiplayerResyncEvents
-    {
-        public static bool TryRegister(string ownerGuid, string registrationId, Action started, Action completed,
-            out string reason, int order = 0) { reason = null; return true; }
-    }
-    public static class MultiplayerResyncData
+    public static class MultiplayerResync
     {
         public static bool TryRegister<TPrepared>(string ownerGuid, string recordId, int schemaVersion, int maximumBytes,
-            Func<byte[]> capture, Func<ReadOnlyMemory<byte>, TPrepared> prepare, Action<TPrepared> commit, out string reason)
-        { reason = null; return true; }
+            Func<byte[]> capture, Func<ReadOnlyMemory<byte>, TPrepared> prepare, Action<TPrepared> commit, out string reason,
+            Action started, Action completed, Func<byte[]> checkpoint, bool automatic)
+        {
+            reason = null;
+            return started != null && completed != null && checkpoint != null && automatic;
+        }
     }
 }
 namespace APIShared.GameModes { public static class GameModeHelper { public static Shared.Mode Capture() => new Shared.Mode(); } }

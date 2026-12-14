@@ -19,8 +19,16 @@ namespace Pathfinding.UnitCommands
             var dry = batch.MoatTarget ? Array.Empty<FormationRuntime.NativeDestination>() :
                 FormationRuntime.CaptureGroundSlots(batch.X, batch.Y, batch.Reachable, 1, false,
                     movementTargetAvailability, inspectionLimit: FormationSlotSearchLimit);
-            if (!batch.MoatTarget && dry.Length >= batch.Reachable) return false;
+            if (dry.Length >= batch.Reachable)
+            {
+                if (!Array.Exists(dry, slot => IsOccupiedByOtherLivingUnit(slot.TileId, 0))) return false;
+                // Occupied tiles can be crossed. Inspect beyond the first candidate
+                // prefix so the next unoccupied island tile can still be assigned.
+                dry = FormationRuntime.CaptureGroundSlots(batch.X, batch.Y, FormationSlotSearchLimit, 1, false,
+                    movementTargetAvailability, inspectionLimit: FormationSlotSearchLimit);
+            }
 
+            Traversal.RefreshPlacementGateAccess(batch.Player);
             int anchor = batch.Y * MapWidth + batch.X;
             // A single directed local flood serves the whole command. Keep the existing dry prefix
             // in Vanilla order, followed by water and then the other bank. For a water click use
@@ -64,22 +72,23 @@ namespace Pathfinding.UnitCommands
             var routes = batch.MoatRoutes as Dictionary<int, PlanScope>;
             var dryUsed = new bool[dry.Length];
             int firstDry = 0, firstFree = 0, unusedClimbProofs = 0;
+            if (dry.Length != 0)
+            {
+                // Reserve dry slots for members that have no water alternative before
+                // assigning the remaining slots in native order.
+                for (int i = 0; i < batch.Count && firstDry < dry.Length; i++)
+                {
+                    ref var member = ref batch.Members[i];
+                    if (member.Decision == ManualRegionAdmission.Reachable && !member.CanCrossMoat)
+                        TryAssignDry(ref member);
+                }
+            }
             for (int i = 0; i < batch.Count; i++)
             {
                 ref var member = ref batch.Members[i];
-                if (member.Decision != ManualRegionAdmission.Reachable) continue;
-                for (int j = firstDry; j < dry.Length; j++)
-                {
-                    if (dryUsed[j]) continue;
-                    var slot = dry[j];
-                    if (IsOccupiedByOtherLivingUnit(slot.TileId, member.Id) ||
-                        !TryAcceptMemberSlot(batch, member.Id, slot.X, slot.Y, drySuffixes, ref unusedClimbProofs, out var plan)) continue;
-                    Assign(ref member, slot.X, slot.Y, plan);
-                    dryUsed[j] = true;
-                    while (firstDry < dry.Length && dryUsed[firstDry]) firstDry++;
-                    break;
-                }
-                if (member.HasDestination || !member.CanCrossMoat ||
+                if (member.Decision != ManualRegionAdmission.Reachable || !member.CanCrossMoat) continue;
+                TryAssignDry(ref member);
+                if (member.HasDestination ||
                     !APIShared.UnitAccess.TryGetById(member.Id, out GameUnit* unit, out _) || unit == null) continue;
                 for (int j = firstFree; j < water.Count; j++)
                 {
@@ -110,6 +119,21 @@ namespace Pathfinding.UnitCommands
             batch.MoatSlotsPrepared = batch.DefaultSlotsPrepared = true;
             CommitSlotMoatRoutes(batch, rebound);
             return true;
+
+            void TryAssignDry(ref ManualRegionAdmissionBatch.Member member)
+            {
+                for (int j = firstDry; j < dry.Length; j++)
+                {
+                    if (dryUsed[j]) continue;
+                    var slot = dry[j];
+                    if (IsOccupiedByOtherLivingUnit(slot.TileId, member.Id) ||
+                        !TryAcceptMemberSlot(batch, member.Id, slot.X, slot.Y, drySuffixes, ref unusedClimbProofs, out var plan)) continue;
+                    Assign(ref member, slot.X, slot.Y, plan);
+                    dryUsed[j] = true;
+                    while (firstDry < dry.Length && dryUsed[firstDry]) firstDry++;
+                    return;
+                }
+            }
 
             void Assign(ref ManualRegionAdmissionBatch.Member member, int x, int y, PlanScope plan)
             {

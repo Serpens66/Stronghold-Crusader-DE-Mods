@@ -94,8 +94,9 @@ namespace BugfixesAndQoL.AutoSend
                 throw new InvalidOperationException(reason);
             int maximum = AutoSendSaveCodec.Encode(state).Length;
             resyncRulesReady = MultiplayerResync.TryRegister<RepairedRules>(BugfixesAndQoLPlugin.PluginGuid, "auto-send-rules", 1, maximum,
-                    CaptureRulesForRepair, PrepareRulesForRepair, CommitRulesForRepair, out reason,
-                BeginRepair, EndRepair);
+                CaptureRulesForRepair, PrepareRulesForRepair, CommitRulesForRepair, out reason,
+                BeginRepair, EndRepair,
+                checkpoint: CaptureRulesForRepair, automatic: true);
             if (!resyncRulesReady) Report("Automatic gifts unavailable in multiplayer: " + reason);
         }
 

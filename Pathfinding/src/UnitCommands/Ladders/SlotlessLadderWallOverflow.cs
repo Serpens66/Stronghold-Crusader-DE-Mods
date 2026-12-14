@@ -76,8 +76,9 @@ namespace Pathfinding.UnitCommands
         {
             if (!batch.TryGetSlotlessRoute(member.Id, member.GlobalId, out var route) || route.Stage != null) return false;
             if (!route.AuditedDryEntry) route = route.AuditedRallyApproach;
-            if (route == null ||
-                route.Ladder.NativePortalId != 0 || !IsValidTileId(route.ExitTile) ||
+            // A borrowed portal has the same audited dry approach. Foot orders
+            // never enter the ladder, so the record can stay native in the editor.
+            if (route == null || !IsValidTileId(route.ExitTile) ||
                 unchecked((short)pathRegionGrid[route.ExitTile]) != overflow.TargetComponent)
                 return false;
 
@@ -105,6 +106,7 @@ namespace Pathfinding.UnitCommands
                 return null;
 
             var result = new LadderFootSlots();
+            Traversal.RefreshPlacementGateAccess(player);
             var candidates = FormationRuntime.CaptureGroundSlots(route.EntryX, route.EntryY, FormationSlotSearchLimit, 1, false,
                 movementTargetAvailability, IsLadderRallyGround,
                 FormationSlotSearchLimit, (from, to, direction) => Traversal.IsDryRallyEdge(player, from, to, direction));

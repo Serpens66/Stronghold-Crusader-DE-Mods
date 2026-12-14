@@ -47,7 +47,7 @@ namespace Pathfinding.Engine
         private void RegisterMovementRepair()
         {
             movementRepairRegistered = MultiplayerResync.TryRegister<MovementRepairState>(EngineHost.PluginGuid, MovementRepairRecord,
-                    1, MaximumMovementRepairBytes, CaptureMovementRepair, PrepareMovementRepair, CommitMovementRepair, out string reason,
+                1, MaximumMovementRepairBytes, CaptureMovementRepair, PrepareMovementRepair, CommitMovementRepair, out string reason,
                 BeginMovementRepair, CompleteMovementRepair);
             if (!movementRepairRegistered)
                 Shared.DebugLogHelper.LogError(log, "Pathfinding movement state repair is unavailable: " + reason);

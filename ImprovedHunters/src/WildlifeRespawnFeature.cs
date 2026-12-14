@@ -77,10 +77,11 @@ namespace ImprovedHunters
             if (!VersionedSaveData.TryRegister(registration, out _, out string reason))
                 throw new InvalidOperationException(reason);
             origins.ResyncReady = MultiplayerResync.TryRegister<PreparedOrigins>(
-                    ImprovedHuntersPlugin.PluginGuid, ResyncRecord, 1, 1 + WildlifeOriginTable.MaximumEncodedBytes,
-                    CaptureResync, PrepareResync, CommitResync, out reason,
+                ImprovedHuntersPlugin.PluginGuid, ResyncRecord, 1, 1 + WildlifeOriginTable.MaximumEncodedBytes,
+                CaptureResync, PrepareResync, CommitResync, out reason,
                 () => origins.Repairing = origins.ResyncReady && realMultiplayer,
-                () => origins.Repairing = false, captureAtStart: true);
+                () => origins.Repairing = false, captureAtStart: true,
+                checkpoint: CaptureOriginCheckpoint, automatic: true);
             if (!origins.ResyncReady)
                 Shared.DebugLogHelper.LogError(log, "Improved Hunters wildlife multiplayer repair is unavailable: " + reason);
 
@@ -399,8 +400,12 @@ namespace ImprovedHunters
 
         private byte[] CaptureResync()
         {
-            if (!origins.Repairing)
-                return Array.Empty<byte>();
+            return origins.Repairing ? CaptureOriginCheckpoint() : Array.Empty<byte>();
+        }
+
+        private byte[] CaptureOriginCheckpoint()
+        {
+            if (!realMultiplayer) return Array.Empty<byte>();
             lock (origins.SyncRoot)
             {
                 byte[] encoded = origins.Encode();

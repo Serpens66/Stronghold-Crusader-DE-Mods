@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using SHCDESE.Interop;
 using SHCDESE.Interop.Enums;
 
 namespace ImprovedHunters
@@ -13,7 +14,7 @@ namespace ImprovedHunters
         private Dictionary<int, uint> hunterOwners = new Dictionary<int, uint>();
         private HunterRepair pendingHunterRepair;
 
-        private sealed class HunterRepair
+        internal sealed class HunterRepair
         {
             internal readonly Dictionary<int, uint> Owners = new Dictionary<int, uint>();
             internal readonly Dictionary<int, long> Better = new Dictionary<int, long>();
@@ -77,7 +78,8 @@ namespace ImprovedHunters
                     if (hunterCorpseChoicePatch != null && hunterCorpseChoicePatch.TryGetChoice(id, out int prey, out uint global) &&
                         MatchesUnit(prey, global)) Row(5, id, owner, prey, global, 0);
                 }
-                long now = HunterSimulationTime.Now;
+                long now = APIShared.Simulation.SimulationTickEvents.TryGetCurrentTick(out int currentTick)
+                    ? currentTick : long.MinValue;
                 foreach (var pair in abortedTargetCooldowns.Where(p => p.Value > now)
                     .OrderBy(p => p.Key.hunterUnitId).ThenBy(p => p.Key.preyGlobalId))
                 {
@@ -92,6 +94,14 @@ namespace ImprovedHunters
         private const int HunterRowBytes = 1 + 4 * sizeof(int) + sizeof(long);
         private HunterRepair PrepareHunterRepair(ReadOnlyMemory<byte> data)
         {
+            if (!data.IsEmpty && !targetSelectionModeAllowed && !pathfindingModeAllowed)
+                throw new InvalidDataException("Hunter gameplay modes disagree.");
+            return DecodeHunterRepair(data, MatchesUnit, hunterCorpseChoicePatch?.IsAvailable == true);
+        }
+
+        internal static HunterRepair DecodeHunterRepair(ReadOnlyMemory<byte> data,
+            Func<int, uint, bool, bool> matches, bool choicesAvailable)
+        {
             if (data.Length > HunterRepairMaximum || data.Length % HunterRowBytes != 0) throw new InvalidDataException();
             var state = new HunterRepair();
             using (var reader = new BinaryReader(new MemoryStream(data.ToArray())))
@@ -105,11 +115,12 @@ namespace ImprovedHunters
                     long until = reader.ReadInt64();
                     if (kind == 0)
                     {
-                        if (id != 0 || owner != 0 || prey != 0 || global == 0) throw new InvalidDataException();
+                        if (id != 0 || owner != 0 || prey != 0 || global == 0 ||
+                            until < 0 && until != ExpiredShortLivedCorpsePreserve) throw new InvalidDataException();
                         state.Preserve.Add(global, until);
                         continue;
                     }
-                    if (!MatchesUnit(id, owner, true)) throw new InvalidDataException("Hunter identity changed.");
+                    if (id <= 0 || owner == 0 || !matches(id, owner, true)) throw new InvalidDataException("Hunter identity changed.");
                     state.Owners[id] = owner;
                     if (kind == 1 || kind == 2)
                     {
@@ -124,7 +135,7 @@ namespace ImprovedHunters
                     else
                     {
                         if (kind < 3 || kind > 5 || until != 0 || prey <= 0 || prey > ushort.MaxValue ||
-                            !MatchesUnit(prey, global) || (kind == 5 && hunterCorpseChoicePatch == null))
+                            global == 0 || !matches(prey, global, false) || (kind == 5 && !choicesAvailable))
                             throw new InvalidDataException("Invalid repaired hunter target.");
                         var table = kind == 3 ? state.Targets : kind == 4 ? state.Hit : state.Choices;
                         table.Add(id, new HunterTargetSnapshot((ushort)prey, global));
@@ -135,7 +146,7 @@ namespace ImprovedHunters
 
         private void CommitHunterRepair(HunterRepair state) => pendingHunterRepair = state;
 
-        private void ResumeHunterDecisions()
+        private unsafe void ResumeHunterDecisions()
         {
             var state = pendingHunterRepair ?? throw new InvalidOperationException("Hunter repair did not commit.");
             pendingHunterRepair = null;
@@ -152,6 +163,12 @@ namespace ImprovedHunters
             activeHunterTargets = state.Targets;
             hunterHitCorpses = state.Hit;
             abortedTargetCooldowns = state.Cooldowns;
+            if (IsCorpseChoiceEnabled)
+            {
+                var units = SHCDESE.API.GameUnitManagerAPI.Instance.GetUnitArray();
+                if (units._array == null) throw new InvalidDataException("Repaired unit table unavailable.");
+                RebuildFreeCorpses(units);
+            }
             foreach (var choice in state.Choices)
                 hunterCorpseChoicePatch.Set(choice.Key, choice.Value.UnitId, choice.Value.GlobalId);
         }

@@ -16,7 +16,8 @@ namespace ExtraFeatures
         private bool defenseResyncAttempted, defenseResyncReady, defenseRepairing;
 
         private bool DefenseHistoryAvailable => !defenseRepairing;
-        private bool DefenseRepairActive => defenseRepairing && mapActive && realMultiplayer && nativeInitialized &&
+        private bool DefenseRepairActive => defenseRepairing && HasDefenseHistory;
+        private bool HasDefenseHistory => mapActive && realMultiplayer && nativeInitialized &&
             Shared.GameplayModActivationGate.IsEnabled(settings.EnableMod) &&
             (settings.AITowerGateRebuildDelaySeconds > 0 || TryGetConfiguredAIRadii(out _, out _));
 
@@ -25,8 +26,9 @@ namespace ExtraFeatures
             if (defenseResyncAttempted) return;
             defenseResyncAttempted = true;
             defenseResyncReady = MultiplayerResync.TryRegister<DefenseRepairState>(ExtraFeaturesPlugin.PluginGuid, DefenseResyncRecord,
-                    1, MaximumDefenseRepairBytes, CaptureDefenseRepair, PrepareDefenseRepair, CommitDefenseRepair, out string reason,
-                BeginDefenseResync, CompleteDefenseResync);
+                1, MaximumDefenseRepairBytes, CaptureDefenseRepair, PrepareDefenseRepair, CommitDefenseRepair, out string reason,
+                BeginDefenseResync, CompleteDefenseResync,
+                checkpoint: CaptureDefenseCheckpoint, automatic: true);
             if (!defenseResyncReady)
                 Shared.DebugLogHelper.LogErrorLimited(log, "ExtraFeatures/AI-defense-repair/resync",
                     "AI defense rebuild multiplayer repair is unavailable: " + reason);
@@ -49,7 +51,12 @@ namespace ExtraFeatures
 
         private byte[] CaptureDefenseRepair()
         {
-            if (!DefenseRepairActive) return Array.Empty<byte>();
+            return defenseRepairing ? CaptureDefenseCheckpoint() : Array.Empty<byte>();
+        }
+
+        private byte[] CaptureDefenseCheckpoint()
+        {
+            if (!HasDefenseHistory) return Array.Empty<byte>();
             if ((long)(observedDefenseTargets.Count + damageWatchQueue.Count) * (TargetBytes + sizeof(byte)) >
                 MaximumDefenseRepairBytes)
                 throw new InvalidDataException("AI defense history exceeds its repair record capacity.");

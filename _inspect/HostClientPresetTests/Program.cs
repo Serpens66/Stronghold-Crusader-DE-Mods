@@ -200,6 +200,12 @@ internal static class Program
                 ExtremePowersPresetTests.Run();
                 return 0;
             }
+            if (args != null && args.Length == 1 && args[0] == "resync-kick")
+            {
+                TestResyncHostKickPolicy();
+                Console.WriteLine("PASS: resync kick selection and stale confirmation rejection.");
+                return 0;
+            }
             if (args != null && args.Length == 1 && args[0] == "preset-storage")
             {
                 TestLobbySettingsRouting();
@@ -1471,6 +1477,11 @@ internal static class Program
 
     private static void TestResyncHostKickPolicy()
     {
+        Check(ResyncHostKickPolicy.MatchesPrompt(1011, 1011, 3, 3, true, true) &&
+            !ResyncHostKickPolicy.MatchesPrompt(1011, 1011, 3, 3, false, true) &&
+            !ResyncHostKickPolicy.MatchesPrompt(1011, 1011, 3, 4, true, true) &&
+            !ResyncHostKickPolicy.MatchesPrompt(1011, 1012, 3, 3, true, true),
+            "Only the same repair, warning and Steam player can consume the kick prompt");
         DateTime now = new DateTime(2026, 8, 21, 12, 0, 0, DateTimeKind.Utc);
         var candidates = new[]
         {

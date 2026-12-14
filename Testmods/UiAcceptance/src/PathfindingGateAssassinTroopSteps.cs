@@ -1574,9 +1574,12 @@ namespace UiAcceptance
         // click arrives as a fast march (run 028), so the click case expects own speeds and the native case the sync.
         private static IEnumerable<Wait> ReqMixedMarch(Step step)
         {
-            if (step.Arg(0, "") is "excluded" or "monitor")
+            if (step.Arg(0, "") is "excluded" or "monitor" or "mixed-click" or "mixed-sync")
             {
-                foreach (Wait wait in ReqMarchWithBlockedSwordsman(step.Arg(0) == "monitor")) yield return wait;
+                bool click = step.Arg(0) == "mixed-click";
+                bool reselect = click || step.Arg(0) == "mixed-sync";
+                foreach (Wait wait in ReqMarchWithBlockedSwordsman(step.Arg(0) == "monitor" || reselect, click, reselect))
+                    yield return wait;
                 yield break;
             }
             string input = step.Arg(0, "click");
@@ -1663,12 +1666,13 @@ namespace UiAcceptance
 
         private static RouteTileRuleSet reqMarchVetoRules;
 
-        private static IEnumerable<Wait> ReqMarchWithBlockedSwordsman(bool monitor)
+        private static IEnumerable<Wait> ReqMarchWithBlockedSwordsman(bool monitor, bool click, bool reselect)
         {
             var ring = new ReqRing();
             foreach (Wait wait in ReqBuildRing(ring)) yield return wait;
             var first = ReqSpawn(owner, (ring.West - 3, ring.Center.Y), eChimps.CHIMP_TYPE_MACEMAN);
-            var second = ReqSpawn(owner, (ring.West - 3, ring.Center.Y + 1), eChimps.CHIMP_TYPE_MACEMAN);
+            var second = ReqSpawn(owner, (ring.West - 3, ring.Center.Y + 1),
+                reselect ? eChimps.CHIMP_TYPE_ARAB_ASSASIN : eChimps.CHIMP_TYPE_MACEMAN);
             var sword = ReqSpawn(owner, ring.Center, eChimps.CHIMP_TYPE_SWORDSMAN);
             var target = monitor ? ReqLongMarchTarget((ring.West - 3, ring.Center.Y)) : (X: ring.West - 8, Y: ring.Center.Y - 6);
             var members = new[] { first, second, sword };
@@ -1678,6 +1682,9 @@ namespace UiAcceptance
                     "the blocked swordsman must be slower than the marchers");
                 foreach (Wait wait in SelectRegressionActors(members.Select(member => member.Id).ToArray())) yield return wait;
                 int tribe;
+                ushort firstBase = ReqMarchBaseDelay(first.Id), secondBase = ReqMarchBaseDelay(second.Id);
+                ushort swordBase = ReqMarchBaseDelay(sword.Id);
+                Runner.Require(swordBase > Math.Max(firstBase, secondBase), "the swordsman must be slower than both marchers");
                 lock (HuntSteps.Engine())
                 {
                     tribe = RegressionTribe(first.Id);
@@ -1685,19 +1692,39 @@ namespace UiAcceptance
                         "the march needs both Macemen and the swordsman in one native tribe");
                     Runner.Require(RegressionRegion(target) == RegressionRegion(PathfindingShiftOrders.Tile(first.Id)),
                         "both Macemen need a dry route to the destination");
-                    ProbeSteps.IssuePlayerMove(tribe, target.X, target.Y, (int)TribeMoveType.DefaultInSync);
-                    Runner.Require(ReqTribeFastFlag(tribe) == 0, "the native player Move must enter synchronized march mode");
-                    var records = ReqTroopSynchronizations();
-                    object pace = records[tribe];
-                    Runner.Require(pace != null, "the restricted march has no pace receipt");
-                    RequireMarchRecipients(pace, first.Id, second.Id);
-                    AcceptLog.Info($"PATHFINDING_TROOPS_EXCLUDED_MARCH tribe={tribe} excluded={sword.Id}");
+                    if (!click)
+                    {
+                        ProbeSteps.IssuePlayerMove(tribe, target.X, target.Y, (int)TribeMoveType.DefaultInSync);
+                        Runner.Require(ReqTribeFastFlag(tribe) == 0, "the native player Move must enter synchronized march mode");
+                        RequireMarchRecipients(ReqTroopSynchronizations()[tribe], first.Id, second.Id);
+                        AcceptLog.Info($"PATHFINDING_TROOPS_EXCLUDED_MARCH tribe={tribe} excluded={sword.Id}");
+                    }
+                }
+                bool freeSpeed = false;
+                if (click)
+                {
+                    int accepted = 0;
+                    using var orders = TribeR3EventHooks.OnTribeIssueOrderMoveHere.Observable.Subscribe(args =>
+                    {
+                        if (args.Phase == EventHookPhase.Post && (args.TileX, args.TileY) == target && args.ReturnValue == 1)
+                            accepted = args.TribeId;
+                    });
+                    foreach (Wait wait in RegressionClick(target, () => true, _ => { })) yield return wait;
+                    lock (HuntSteps.Engine())
+                    {
+                        Runner.Require(accepted > 0 && accepted == RegressionTribe(first.Id) && accepted == RegressionTribe(second.Id),
+                            "the real map click did not move both marchers in the same tribe");
+                        tribe = accepted;
+                        freeSpeed = ReqTribeFastFlag(tribe) != 0;
+                        AcceptLog.Info($"PATHFINDING_TROOPS_CLICK_MARCH tribe={tribe} freeSpeed={freeSpeed} blockedDelay={swordBase}");
+                    }
                 }
                 if (monitor)
                 {
                     var samples = new List<(ushort First, ushort Second)>();
                     int previousTick = 0;
-                    foreach (int tick in new[] { 0, 40, 100, 160 })
+                    int firstDistanceBeforeReselection = 0, secondDistanceBeforeReselection = 0;
+                    foreach (int tick in reselect ? new[] { 0, 40, 100, 160, 220, 280 } : new[] { 0, 40, 100, 160 })
                     {
                         if (tick != 0)
                             foreach (Wait wait in ReqWaitTicks("march pace checkpoint", tick - previousTick)) yield return wait;
@@ -1705,7 +1732,21 @@ namespace UiAcceptance
                         {
                             var sample = ReqLogMarchPace("selected", tick, first.Id, second.Id, sword.Id);
                             if (tick != 0) samples.Add(sample);
-                            if (tick == 40)
+                            if (reselect)
+                            {
+                                Runner.Require(PathfindingShiftOrders.Tile(sword.Id) == ring.Center,
+                                    "the blocked swordsman changed tile during the march");
+                                if (tick == 160)
+                                {
+                                    firstDistanceBeforeReselection = Chebyshev(PathfindingShiftOrders.Tile(first.Id), target);
+                                    secondDistanceBeforeReselection = Chebyshev(PathfindingShiftOrders.Tile(second.Id), target);
+                                }
+                                if (tick == 280)
+                                    Runner.Require(Chebyshev(PathfindingShiftOrders.Tile(first.Id), target) < firstDistanceBeforeReselection &&
+                                        Chebyshev(PathfindingShiftOrders.Tile(second.Id), target) < secondDistanceBeforeReselection,
+                                        "both units must make visible progress after reselection");
+                            }
+                            if (!reselect && tick == 40)
                             {
                                 if (reqMarchVetoRules == null)
                                     Runner.Require(RouteTileRules.TryRegister("UiAcceptance_Serp", "march-veto", out reqMarchVetoRules, out _),
@@ -1722,11 +1763,29 @@ namespace UiAcceptance
                                 }
                                 finally { reqMarchVetoRules.Clear(rejected.X, rejected.Y); }
                             }
-                            if (tick == 100)
+                            if (!reselect && tick == 100)
                             {
                                 var inside = (X: ring.Center.X + 1, Y: ring.Center.Y);
                                 ProbeSteps.IssuePlayerMove(tribe, inside.X, inside.Y, (int)TribeMoveType.DefaultInSync);
                                 RequireMarchRecipients(ReqTroopSynchronizations()[tribe], first.Id, second.Id, sword.Id);
+                            }
+                        }
+                        if (reselect && tick == 160)
+                        {
+                            int previousTribe = tribe;
+                            foreach (Wait wait in SelectRegressionActors(members.Select(member => member.Id).ToArray())) yield return wait;
+                            yield return new Until("native selection chore assigns a fresh tribe", () =>
+                            {
+                                lock (HuntSteps.Engine())
+                                    return (tribe = RegressionTribe(first.Id)) > 0 && tribe != previousTribe &&
+                                        RegressionTribe(second.Id) == tribe && RegressionTribe(sword.Id) == tribe;
+                            });
+                            lock (HuntSteps.Engine())
+                            {
+                                Runner.Require((ReqTribeFastFlag(tribe) != 0) == freeSpeed,
+                                    "reselecting the moving group changed its native march mode");
+                                if (!click)
+                                    RequireMarchRecipients(ReqTroopSynchronizations()[tribe], first.Id, second.Id);
                             }
                         }
                         previousTick = tick;
@@ -1736,19 +1795,20 @@ namespace UiAcceptance
                     int lord = GamePlayerManagerAPI.Instance.GetLordUnitId(owner);
                     foreach (Wait wait in SelectRegressionActors(new[] { lord })) yield return wait;
                     foreach (Wait wait in ReqWaitTicks("selection change settles during the march", 40)) yield return wait;
-                    lock (HuntSteps.Engine()) samples.Add(ReqLogMarchPace("changed", 200, first.Id, second.Id, sword.Id));
-                    ushort firstBase = ReqMarchBaseDelay(first.Id), secondBase = ReqMarchBaseDelay(second.Id);
-                    Runner.Require(samples.All(sample => sample.First == firstBase && sample.Second == secondBase),
-                        $"effective march delay exceeded the Macemen's base delays {firstBase}/{secondBase}: [{string.Join(",", samples)}]");
+                    lock (HuntSteps.Engine()) samples.Add(ReqLogMarchPace("changed", previousTick + 40, first.Id, second.Id, sword.Id));
+                    ushort firstExpected = freeSpeed ? firstBase : Math.Max(firstBase, secondBase);
+                    ushort secondExpected = freeSpeed ? secondBase : firstExpected;
+                    Runner.Require(samples.All(sample => sample.First == firstExpected && sample.Second == secondExpected),
+                        $"effective march delay must be {firstExpected}/{secondExpected}: [{string.Join(",", samples)}]");
                 }
-                foreach (Wait wait in ReqWaitTicks("both Macemen finish the march", 2200,
+                foreach (Wait wait in ReqWaitTicks("both moving units finish the march", 2200,
                     () => Chebyshev(PathfindingShiftOrders.Tile(first.Id), target) <= 2 &&
                         Chebyshev(PathfindingShiftOrders.Tile(second.Id), target) <= 2)) yield return wait;
                 Runner.Require(Chebyshev(PathfindingShiftOrders.Tile(first.Id), target) <= 2 &&
                     Chebyshev(PathfindingShiftOrders.Tile(second.Id), target) <= 2 &&
-                    (monitor ? PathfindingShiftOrders.Tile(sword.Id) == (ring.Center.X + 1, ring.Center.Y) :
+                    (monitor && !reselect ? PathfindingShiftOrders.Tile(sword.Id) == (ring.Center.X + 1, ring.Center.Y) :
                         PathfindingShiftOrders.Tile(sword.Id) == ring.Center),
-                    "the Macemen must finish their original march and the swordsman must obey only the legal inside Move");
+                    "the moving units must finish their original march and the swordsman must obey only a legal Move");
             }
             finally { ReleaseRegressionActors(members); }
         }
