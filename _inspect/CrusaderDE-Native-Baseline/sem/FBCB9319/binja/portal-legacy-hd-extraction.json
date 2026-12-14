@@ -1,0 +1,40 @@
+{
+  "program": "Stronghold Crusader.exe",
+  "imageBase": "00400000",
+  "originalSha256": "3bb0a8c1e72331b3a30a5aa93ed94beca0081b476b04c1960e26d5b45387ac5a",
+  "format": "Portable Executable (PE)",
+  "fileBytes": [
+    {
+      "filename": "Stronghold Crusader.exe",
+      "bytes": 8376320
+    }
+  ],
+  "allocatorReferences": [
+    {
+      "from": "0050753f",
+      "kind": "UNCONDITIONAL_CALL",
+      "function": "placeGatehouseSmall"
+    },
+    {
+      "from": "0050767f",
+      "kind": "UNCONDITIONAL_CALL",
+      "function": "placeGatehouseLarge"
+    },
+    {
+      "from": "0053074c",
+      "kind": "UNCONDITIONAL_CALL",
+      "function": "updateLogicAndClimbData"
+    }
+  ],
+  "archivePath": "D:\\CDesktopLink\\Unterlagen\\Mods\\Stronghold Crusader DE\\HD sources\\Stronghold Crusader HD reversed\\Stronghold Crusader.exe.gzf",
+  "archiveSha256": "9069E32DD2B6FEFFEE39E0B12EA9CF17CE68B7CF93AA8B4C7291969298D4E2A0",
+  "exportedBytesSha256": "3BB0A8C1E72331B3A30A5AA93ED94BECA0081B476B04C1960E26D5B45387AC5A",
+  "originalFileBytesHashMatchesProgramIdentity": true,
+  "ghidraVersion": "12.2",
+  "noAnalysis": true,
+  "sourceArchiveModified": false,
+  "method": "Imported existing packed Ghidra program into isolated temporary project with -noanalysis, exported existing OriginalFileBytes and allocator references, not decompiled/reanalysed the program. Original archive is input only.",
+  "reproduction": "Use central Ghidra-Headless.cmd with -import <original.gzf> -noanalysis -scriptPath <binja> -postScript ExtractHDFacts.java <metadata.json> <temporary-hd.exe>; close Binary Ninja item before deleting temporary bytes/project.",
+  "temporaryExtractedExeRemoved": true,
+  "temporaryProjectRemoved": true
+}

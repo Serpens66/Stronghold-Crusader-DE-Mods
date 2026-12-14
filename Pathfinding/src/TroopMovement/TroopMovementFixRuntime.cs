@@ -26,16 +26,16 @@ namespace Pathfinding
         private const int TribeFreeUnitSpeedsOffset = 0x542;
         private const int TribeMovementSpeedOffset = 0x54E;
         private const string SaveDataIdentifier = "BugfixesAndQoL-TroopMovementSync";
-        private const int RepairEntryBytes = sizeof(ushort) + sizeof(uint) + 2 * sizeof(byte) + 3 * sizeof(ushort);
-        private const int RepairRecordBytes = sizeof(ushort) + SynchronizedMovementCadencePatch.MaximumTrackedTribeId * RepairEntryBytes;
+        private const int RepairEntryBytes = sizeof(ushort) + sizeof(uint) + 2 * sizeof(byte) + 4 * sizeof(ushort);
+        private const int RepairMemberBytes = 3 * sizeof(ushort) + sizeof(uint) + sizeof(byte);
+        private const int RepairRecordBytes = sizeof(ushort) + SynchronizedMovementCadencePatch.MaximumTrackedTribeId * RepairEntryBytes +
+            FeatureSaveLimits.MaximumEntries * RepairMemberBytes;
 
         private readonly ManualLogSource log;
         private readonly PathfindingViewModel settings;
         private Dictionary<int, TribeSynchronization>
             synchronizationByTribeId =
                 new Dictionary<int, TribeSynchronization>();
-        private readonly HashSet<int> activeMoveOrderTribeIds =
-            new HashSet<int>();
         private readonly Dictionary<int, PendingTribeSource>
             pendingTribeSourcesByTargetId =
                 new Dictionary<int, PendingTribeSource>();
@@ -208,7 +208,7 @@ namespace Pathfinding
         internal void InitializeResync()
         {
             resyncRegistered = MultiplayerResyncData.TryRegister(
-                PathfindingPlugin.PluginGuid, "troop-movement-cadence", 2, RepairRecordBytes,
+                PathfindingPlugin.PluginGuid, "troop-movement-cadence", 4, RepairRecordBytes,
                 CaptureRepair, PrepareRepair, CommitRepair, out string reason);
             if (!resyncRegistered)
                 TroopMovementFixModLog.Warning(log, "Troop movement repair unavailable: " + reason);
@@ -239,6 +239,19 @@ namespace Pathfinding
                     output.Write(state.RunningSpeedBonus);
                     output.Write(state.PreviousMovementSpeed);
                     output.Write(state.AppliedMovementSpeed);
+                    var members = CaptureLivePaceMembers(tribeId, state.Members);
+                    output.Write((ushort)(members?.Length ?? 0));
+                    if (members != null)
+                    {
+                        foreach (var member in members)
+                        {
+                            output.Write(member.UnitId);
+                            output.Write(member.GlobalId);
+                            output.Write(member.Delay);
+                            output.Write(member.Cadence);
+                            output.Write(member.Bonus);
+                        }
+                    }
                     count++;
                 }
                 stream.Position = 0;
@@ -259,11 +272,14 @@ namespace Pathfinding
             using (var input = new BinaryReader(stream))
             {
                 int count = input.ReadUInt16();
-                if (record.Length != sizeof(ushort) + count * RepairEntryBytes)
+                if (record.Length < sizeof(ushort) + count * RepairEntryBytes)
                     throw new InvalidDataException("Unexpected troop movement entry count.");
                 int previousTribeId = 0;
+                var unitIds = new HashSet<int>();
                 for (int index = 0; index < count; index++)
                 {
+                    if (stream.Length - stream.Position < RepairEntryBytes)
+                        throw new InvalidDataException("Truncated troop movement entry.");
                     int tribeId = input.ReadUInt16();
                     uint globalId = input.ReadUInt32();
                     ushort owner = input.ReadByte();
@@ -273,11 +289,29 @@ namespace Pathfinding
                         cadence > SynchronizedMovementCadence.Native)
                         throw new InvalidDataException("Invalid troop movement repair entry.");
                     previousTribeId = tribeId;
-                    var state = new TribeSynchronization(globalId, owner, cadence,
-                        input.ReadUInt16(), input.ReadUInt16(), input.ReadUInt16());
+                    ushort bonus = input.ReadUInt16(), previous = input.ReadUInt16(), applied = input.ReadUInt16();
+                    int membersCount = input.ReadUInt16();
+                    if (membersCount > FeatureSaveLimits.MaximumEntries - unitIds.Count ||
+                        stream.Length - stream.Position < membersCount * RepairMemberBytes ||
+                        (membersCount != 0 && cadence != SynchronizedMovementCadence.Native) ||
+                        (cadence != SynchronizedMovementCadence.Running && bonus != 0))
+                        throw new InvalidDataException("Invalid troop movement cohort.");
+                    var members = membersCount == 0 ? null : new TroopMarchPaceMember[membersCount];
+                    int previousUnitId = 0;
+                    for (int memberIndex = 0; memberIndex < membersCount; memberIndex++)
+                    {
+                        var member = new TroopMarchPaceMember(input.ReadUInt16(), input.ReadUInt32(),
+                            input.ReadUInt16(), input.ReadByte(), input.ReadUInt16());
+                        if (!member.IsValid || member.UnitId <= previousUnitId || !unitIds.Add(member.UnitId))
+                            throw new InvalidDataException("Invalid troop movement member.");
+                        members[memberIndex] = member;
+                        previousUnitId = member.UnitId;
+                    }
+                    var state = new TribeSynchronization(globalId, owner, cadence, bonus, previous, applied, members);
                     if (MatchesLiveTribe(tribeId, state, out _))
                         states.Add(tribeId, state);
                 }
+                if (stream.Position != stream.Length) throw new InvalidDataException("Unexpected troop movement data.");
             }
             return states;
         }
@@ -287,7 +321,7 @@ namespace Pathfinding
             cadencePatch?.ClearAllSynchronization();
             synchronizationByTribeId = states;
             foreach (KeyValuePair<int, TribeSynchronization> entry in states)
-                cadencePatch.SetSynchronization(entry.Key, entry.Value.Cadence, entry.Value.RunningSpeedBonus);
+                PublishSynchronization(entry.Key, entry.Value);
         }
 
         private static bool MatchesLiveTribe(int tribeId, TribeSynchronization state, out GameTribe* tribe) =>
@@ -312,6 +346,7 @@ namespace Pathfinding
                     TribeGlobalId = synchronization.TribeGlobalId,
                     Running = synchronization.Cadence == SynchronizedMovementCadence.Running,
                     NativeCadence = synchronization.Cadence == SynchronizedMovementCadence.Native,
+                    Members = CaptureLivePaceMembers(tribeId, synchronization.Members),
                     RunningSpeedBonus = synchronization.RunningSpeedBonus,
                     PreviousMovementSpeed = synchronization.PreviousMovementSpeed,
                     AppliedMovementSpeed = synchronization.AppliedMovementSpeed
@@ -371,12 +406,10 @@ namespace Pathfinding
                         : SynchronizedMovementCadence.Walking,
                     entry.RunningSpeedBonus,
                     entry.PreviousMovementSpeed,
-                    entry.AppliedMovementSpeed);
+                    entry.AppliedMovementSpeed,
+                    CaptureLivePaceMembers(entry.TribeId, entry.Members));
                 synchronizationByTribeId[entry.TribeId] = synchronization;
-                cadencePatch.SetSynchronization(
-                    entry.TribeId,
-                    synchronization.Cadence,
-                    synchronization.RunningSpeedBonus);
+                PublishSynchronization(entry.TribeId, synchronization);
                 restored++;
             }
 
@@ -456,9 +489,12 @@ namespace Pathfinding
                 newSubscriptions.Add(
                     TribeR3EventHooks.OnTribeIssueOrderMoveHere.Observable
                         .Subscribe(OnTribeIssueOrderMoveHere));
-                newSubscriptions.Add(
-                    TribeR3EventHooks.OnTribeIssueOrderWithTarget.Observable
-                        .Subscribe(OnTribeIssueOrderWithTarget));
+                TribeCommandDispatchBoundary.BindMarchPace(OnAcceptedTarget);
+                newSubscriptions.Add(TribeR3EventHooks.OnTribeIssueOrderWithTarget.Observable.Subscribe(args =>
+                {
+                    if (!TribeCommandDispatchBoundary.IsAvailable && args.Phase == EventHookPhase.Post)
+                        OnAcceptedTarget(args);
+                }));
                 newSubscriptions.Add(
                     Shared.MissionEvents.Ended
                         .Subscribe(OnUnloadMap));
@@ -515,39 +551,11 @@ namespace Pathfinding
             DisableCadencePatch();
         }
 
-        private void OnTribeIssueOrderMoveHere(
-            TribeIssueOrderMoveHereEventArgs args)
+        private void OnTribeIssueOrderMoveHere(TribeIssueOrderMoveHereEventArgs args)
         {
-            if (!IsFeatureEnabled ||
-                !args.IsNewOrder ||
-                args.MoveType == TribeMoveType.NoChange)
-            {
-                return;
-            }
-
-            if (args.Phase == EventHookPhase.Post)
-            {
-                activeMoveOrderTribeIds.Remove(args.TribeId);
-                if (args.ReturnValue != 1)
-                    RemoveSynchronization(args.TribeId, restoreSpeed: true);
-                return;
-            }
-
-            if (args.Phase != EventHookPhase.Pre)
-                return;
-
-            activeMoveOrderTribeIds.Add(args.TribeId);
-            RemoveSynchronization(args.TribeId, restoreSpeed: true);
-
-            // Vanilla's march mode is the tribe's freeUnitSpeeds field (+0x56C), which the player move wrapper
-            // 0x196100 sets from input bit 7 before 11B520 and 0x19B260 reads for the speed sync. 11B520 tests its
-            // move-type argument only for != 0; an ordinary click arrives as -255 (low byte 0x01, run 027), so the
-            // enum value does not tell a synchronized from a fast march.
-            if (!TryGetTribe(args.TribeId, out GameTribe* tribe) ||
-                *(ushort*)((byte*)tribe + TribeFreeUnitSpeedsOffset) != 0)
-                return;
-
-            TryApplyMixedGroupSynchronization(args.TribeId);
+            if (args.Phase == EventHookPhase.Post && args.ReturnValue == 1 &&
+                UnitCommandPathAPI.Runtime?.DispatchesMarchPace != true)
+                ReconcileMarchPace(args, null);
         }
 
         private void OnUnloadMap(APIShared.MissionLifecycleNotification args)
@@ -555,10 +563,10 @@ namespace Pathfinding
             ClearSynchronization();
         }
 
-        private void OnTribeIssueOrderWithTarget(
+        private void OnAcceptedTarget(
             TribeIssueOrderWithTargetEventArgs args)
         {
-            if (IsFeatureEnabled && args.Phase == EventHookPhase.Pre)
+            if (IsFeatureEnabled)
                 RemoveSynchronization(args.TribeId, restoreSpeed: true);
         }
 
@@ -604,10 +612,10 @@ namespace Pathfinding
                 }
             }
 
-            if (!activeMoveOrderTribeIds.Contains(previousTribeId))
+            if (!TribeCommandDispatchBoundary.IsMovingTribe(previousTribeId))
                 RemoveSynchronization(previousTribeId, restoreSpeed: true);
             if (args.TribeId != previousTribeId &&
-                !activeMoveOrderTribeIds.Contains(args.TribeId))
+                !TribeCommandDispatchBoundary.IsMovingTribe(args.TribeId))
             {
                 RemoveSynchronization(args.TribeId, restoreSpeed: true);
             }
@@ -670,15 +678,19 @@ namespace Pathfinding
         internal void ReconcileMarchPace(TribeIssueOrderMoveHereEventArgs args, ManualRegionAdmissionBatch batch)
         {
             if (!IsFeatureEnabled || !args.IsNewOrder || args.MoveType == TribeMoveType.NoChange ||
-                !TryGetTribe(args.TribeId, out GameTribe* tribe) ||
-                *(ushort*)((byte*)tribe + TribeFreeUnitSpeedsOffset) != 0)
+                !TryGetTribe(args.TribeId, out GameTribe* tribe))
                 return;
 
+            synchronizationByTribeId.TryGetValue(args.TribeId, out TribeSynchronization previous);
             RemoveSynchronization(args.TribeId, restoreSpeed: true);
-            TryApplyMixedGroupSynchronization(args.TribeId, batch);
+            // The input wrapper writes the native mode. The event's MoveType does not encode it.
+            bool freeUnitSpeeds = *(ushort*)((byte*)tribe + TribeFreeUnitSpeedsOffset) != 0;
+            if (batch == null ? !freeUnitSpeeds : cadencePatch.HasFlatMarchPace)
+                TryApplyMixedGroupSynchronization(args.TribeId, batch, previous, freeUnitSpeeds);
         }
 
-        private bool TryApplyMixedGroupSynchronization(int tribeId, ManualRegionAdmissionBatch batch = null)
+        private bool TryApplyMixedGroupSynchronization(int tribeId, ManualRegionAdmissionBatch batch,
+            TribeSynchronization previous, bool freeUnitSpeeds)
         {
             if (!TryGetTribe(tribeId, out GameTribe* tribe))
             {
@@ -697,7 +709,10 @@ namespace Pathfinding
             ushort slowestMaximumSpeed = 0;
             ushort sharedRunningSpeedBonus = 0;
             int activeUnitCount = 0;
-            bool filtered = false;
+            var admitted = batch == null ? null : new List<TroopMarchPaceMember>();
+            var retained = batch == null ? null : new List<TroopMarchPaceMember>();
+            var previousMembers = previous.TribeGlobalId == tribe->r_GlobalId && previous.Members != null
+                ? Array.ConvertAll(previous.Members, member => (int)member.UnitId) : null;
             bool supportsSharedCadence = true;
             bool improvedSpearmen =
                 GamePlayerManagerAPI.Instance.IsImprovedSpearman();
@@ -721,10 +736,17 @@ namespace Pathfinding
                 }
                 if (batch?.ExcludesFromMarchPace(unitId, unit->r_GlobalId) == true)
                 {
-                    filtered = true;
+                    int oldIndex = previousMembers == null ? -1 : Array.BinarySearch(previousMembers, unitId);
+                    if (oldIndex >= 0 && previous.Members[oldIndex].GlobalId == unit->r_GlobalId)
+                        retained.Add(previous.Members[oldIndex]);
+                    else if (previous.Cadence != SynchronizedMovementCadence.Native && previous.Members == null &&
+                        previous.TribeGlobalId == tribe->r_GlobalId)
+                        retained.Add(new TroopMarchPaceMember((ushort)unitId, unit->r_GlobalId,
+                            previous.AppliedMovementSpeed, (byte)previous.Cadence, previous.RunningSpeedBonus));
                     continue;
                 }
 
+                admitted?.Add(new TroopMarchPaceMember((ushort)unitId, unit->r_GlobalId, 0, 0, 0));
                 bool isFirstActiveUnit = activeUnitCount == 0;
                 activeUnitCount++;
                 eChimps unitType = unit->r_UnitChimp;
@@ -766,38 +788,55 @@ namespace Pathfinding
             }
 
             bool useNativeCadence = unitTypeMovementInfoByType.Count == 1;
-            if (activeUnitCount == 0 || useNativeCadence && !filtered)
+            if (batch == null && (activeUnitCount == 0 || useNativeCadence))
                 return false;
 
-            byte* tribeBytes = (byte*)tribe;
-            ushort* freeUnitSpeeds =
-                (ushort*)(tribeBytes + TribeFreeUnitSpeedsOffset);
-            ushort* movementSpeed =
-                (ushort*)(tribeBytes + TribeMovementSpeedOffset);
+            ushort* movementSpeed = (ushort*)((byte*)tribe + TribeMovementSpeedOffset);
+            var cadence = useNativeCadence ? SynchronizedMovementCadence.Native :
+                supportsSharedCadence && sharedRunningSpeedBonus > 0
+                    ? SynchronizedMovementCadence.Running : SynchronizedMovementCadence.Walking;
+            ushort bonus = !useNativeCadence && supportsSharedCadence ? sharedRunningSpeedBonus : (ushort)0;
+            if (admitted != null && !freeUnitSpeeds)
+                foreach (var member in admitted)
+                    retained.Add(new TroopMarchPaceMember(member.UnitId, member.GlobalId, slowestMaximumSpeed, (byte)cadence, bonus));
+            if (retained?.Count == 0) return false;
+            retained?.Sort((left, right) => left.UnitId.CompareTo(right.UnitId));
 
-            TribeSynchronization synchronization =
-                new TribeSynchronization(
-                    tribe->r_GlobalId,
-                    tribe->r_PlayerIdOwner,
-                    useNativeCadence ? SynchronizedMovementCadence.Native :
-                    supportsSharedCadence && sharedRunningSpeedBonus > 0
-                        ? SynchronizedMovementCadence.Running
-                        : SynchronizedMovementCadence.Walking,
-                    runningSpeedBonus: !useNativeCadence && supportsSharedCadence
-                        ? sharedRunningSpeedBonus
-                        : (ushort)0,
-                    previousMovementSpeed: *movementSpeed,
-                    appliedMovementSpeed: slowestMaximumSpeed);
+            var synchronization = new TribeSynchronization(tribe->r_GlobalId, tribe->r_PlayerIdOwner,
+                retained == null ? cadence : SynchronizedMovementCadence.Native,
+                retained == null ? bonus : (ushort)0, *movementSpeed,
+                retained == null ? slowestMaximumSpeed : *movementSpeed, retained?.ToArray());
 
-            *freeUnitSpeeds = 0;
-            *movementSpeed = slowestMaximumSpeed;
+            // The native tribe delay belongs to the whole tribe. A partial Move only owns its receipts.
+            if (retained == null) *movementSpeed = slowestMaximumSpeed;
             synchronizationByTribeId[tribeId] = synchronization;
-            cadencePatch.SetSynchronization(
-                tribeId,
-                synchronization.Cadence,
-                synchronization.RunningSpeedBonus);
+            PublishSynchronization(tribeId, synchronization);
 
             return true;
+        }
+
+        private void PublishSynchronization(int tribeId, TribeSynchronization synchronization)
+        {
+            cadencePatch.SetSynchronization(tribeId, synchronization.Cadence, synchronization.RunningSpeedBonus);
+            if (synchronization.Members != null && cadencePatch.HasFlatMarchPace)
+                foreach (var member in synchronization.Members)
+                    if (MatchesLivePaceMember(tribeId, member))
+                        cadencePatch.SetUnitPace(synchronization.TribeGlobalId, member);
+        }
+
+        private TroopMarchPaceMember[] CaptureLivePaceMembers(int tribeId, TroopMarchPaceMember[] members)
+        {
+            if (members == null) return null;
+            var live = Array.FindAll(members, member => MatchesLivePaceMember(tribeId, member));
+            return live.Length == 0 ? null : live;
+        }
+
+        private bool MatchesLivePaceMember(int tribeId, TroopMarchPaceMember member)
+        {
+            if (member.UnitId == 0 || member.UnitId > unitArrayLength) return false;
+            GameUnit* unit = unitArray + member.UnitId - 1;
+            return unit->r_GlobalId == member.GlobalId && unit->r_TribeId == tribeId &&
+                APIShared.UnitAccess.IsReallyAlive(unit);
         }
 
         private bool TryGetCadence(
@@ -835,6 +874,9 @@ namespace Pathfinding
 
             synchronizationByTribeId.Remove(tribeId);
             cadencePatch?.ClearSynchronization(tribeId);
+            if (synchronization.Members != null)
+                foreach (var member in synchronization.Members)
+                    cadencePatch?.ClearUnitPace(member.UnitId, synchronization.TribeGlobalId);
             if (!restoreSpeed ||
                 !MatchesLiveTribe(tribeId, synchronization, out GameTribe* tribe))
             {
@@ -851,7 +893,6 @@ namespace Pathfinding
         {
             cadencePatch?.ClearAllSynchronization();
             synchronizationByTribeId.Clear();
-            activeMoveOrderTribeIds.Clear();
             pendingTribeSourcesByTargetId.Clear();
             unitIds.Clear();
             unitTypeMovementInfoByType.Clear();
@@ -913,7 +954,8 @@ namespace Pathfinding
                 SynchronizedMovementCadence cadence,
                 ushort runningSpeedBonus,
                 ushort previousMovementSpeed,
-                ushort appliedMovementSpeed)
+                ushort appliedMovementSpeed,
+                TroopMarchPaceMember[] members)
             {
                 TribeGlobalId = tribeGlobalId;
                 Owner = owner;
@@ -921,6 +963,7 @@ namespace Pathfinding
                 RunningSpeedBonus = runningSpeedBonus;
                 PreviousMovementSpeed = previousMovementSpeed;
                 AppliedMovementSpeed = appliedMovementSpeed;
+                Members = members;
             }
 
             public uint TribeGlobalId { get; }
@@ -929,6 +972,7 @@ namespace Pathfinding
             public ushort RunningSpeedBonus { get; }
             public ushort PreviousMovementSpeed { get; }
             public ushort AppliedMovementSpeed { get; }
+            public TroopMarchPaceMember[] Members { get; }
         }
     }
 }

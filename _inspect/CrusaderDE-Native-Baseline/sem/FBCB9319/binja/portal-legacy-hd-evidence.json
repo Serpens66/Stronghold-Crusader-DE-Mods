@@ -1,0 +1,1082 @@
+{
+  "capturedAt": "2026-12-13T22:44:49.111399+00:00",
+  "binaryHash": "3BB0A8C1E72331B3A30A5AA93ED94BECA0081B476B04C1960E26D5B45387AC5A",
+  "addressNotation": "HD x86 absolute VA; image base0x00400000. Do not mix with DE RVAs.",
+  "extraction": "Existing Ghidra GZF OriginalFileBytes, SHA matches archived Program executable SHA256. No executable launched.",
+  "open": {
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"openItem\":{\"handle\":\"item_34\",\"kind\":\"file\",\"displayName\":\"hd-original.exe\",\"path\":\"D:/CDesktopLink/Unterlagen/Mods/Stronghold Crusader DE/Meine Mods/_inspect/portal-legacy-hd-export/hd-original.exe\",\"projectPath\":\"\",\"sessionId\":17332265862666729210,\"modified\":false,\"analysisModified\":false,\"saveable\":true,\"databaseBacked\":false,\"validSavePath\":true},\"binaryViews\":[{\"handle\":\"view_67\",\"openItem\":\"item_34\",\"viewType\":\"PE\",\"longName\":\"PE\",\"created\":true,\"active\":true,\"available\":true,\"recommended\":true,\"architecture\":\"x86\",\"platform\":\"windows-x86\",\"addressSize\":4,\"start\":\"0x400000\",\"end\":\"0x24912f8\",\"entryPoint\":\"0x584026\",\"modified\":false,\"analysisModified\":false},{\"handle\":\"view_68\",\"openItem\":\"item_34\",\"viewType\":\"Raw\",\"longName\":\"Raw\",\"created\":true,\"active\":false,\"available\":true,\"recommended\":false,\"architecture\":\"\",\"platform\":\"\",\"addressSize\":4,\"start\":\"0x0\",\"end\":\"0x7fd000\",\"entryPoint\":\"0x0\",\"modified\":false,\"analysisModified\":false}],\"activeBinaryView\":{\"handle\":\"view_67\",\"openItem\":\"item_34\",\"viewType\":\"PE\",\"longName\":\"PE\",\"created\":true,\"active\":true,\"available\":true,\"recommended\":false,\"architecture\":\"x86\",\"platform\":\"windows-x86\",\"addressSize\":4,\"start\":\"0x400000\",\"end\":\"0x24912f8\",\"entryPoint\":\"0x584026\",\"modified\":false,\"analysisModified\":false},\"changed\":true,\"mutation\":{\"operation\":\"bn_open_item_open\",\"before\":null,\"after\":{\"handle\":\"item_34\",\"kind\":\"file\",\"displayName\":\"hd-original.exe\",\"path\":\"D:/CDesktopLink/Unterlagen/Mods/Stronghold Crusader DE/Meine Mods/_inspect/portal-legacy-hd-export/hd-original.exe\",\"projectPath\":\"\",\"sessionId\":17332265862666729210,\"modified\":false,\"analysisModified\":false,\"saveable\":true,\"databaseBacked\":false,\"validSavePath\":true},\"undoable\":false},\"warnings\":[{\"code\":\"multiple_binary_views\",\"message\":\"Multiple binary views are available; use bn_binary_view_list and bn_binary_view_set_active if needed.\"}]}"
+      }
+    ],
+    "isError": false,
+    "structuredContent": {
+      "openItem": {
+        "handle": "item_34",
+        "kind": "file",
+        "displayName": "hd-original.exe",
+        "path": "D:/CDesktopLink/Unterlagen/Mods/Stronghold Crusader DE/Meine Mods/_inspect/portal-legacy-hd-export/hd-original.exe",
+        "projectPath": "",
+        "sessionId": 17332265862666729210,
+        "modified": false,
+        "analysisModified": false,
+        "saveable": true,
+        "databaseBacked": false,
+        "validSavePath": true
+      },
+      "binaryViews": [
+        {
+          "handle": "view_67",
+          "openItem": "item_34",
+          "viewType": "PE",
+          "longName": "PE",
+          "created": true,
+          "active": true,
+          "available": true,
+          "recommended": true,
+          "architecture": "x86",
+          "platform": "windows-x86",
+          "addressSize": 4,
+          "start": "0x400000",
+          "end": "0x24912f8",
+          "entryPoint": "0x584026",
+          "modified": false,
+          "analysisModified": false
+        },
+        {
+          "handle": "view_68",
+          "openItem": "item_34",
+          "viewType": "Raw",
+          "longName": "Raw",
+          "created": true,
+          "active": false,
+          "available": true,
+          "recommended": false,
+          "architecture": "",
+          "platform": "",
+          "addressSize": 4,
+          "start": "0x0",
+          "end": "0x7fd000",
+          "entryPoint": "0x0",
+          "modified": false,
+          "analysisModified": false
+        }
+      ],
+      "activeBinaryView": {
+        "handle": "view_67",
+        "openItem": "item_34",
+        "viewType": "PE",
+        "longName": "PE",
+        "created": true,
+        "active": true,
+        "available": true,
+        "recommended": false,
+        "architecture": "x86",
+        "platform": "windows-x86",
+        "addressSize": 4,
+        "start": "0x400000",
+        "end": "0x24912f8",
+        "entryPoint": "0x584026",
+        "modified": false,
+        "analysisModified": false
+      },
+      "changed": true,
+      "mutation": {
+        "operation": "bn_open_item_open",
+        "before": null,
+        "after": {
+          "handle": "item_34",
+          "kind": "file",
+          "displayName": "hd-original.exe",
+          "path": "D:/CDesktopLink/Unterlagen/Mods/Stronghold Crusader DE/Meine Mods/_inspect/portal-legacy-hd-export/hd-original.exe",
+          "projectPath": "",
+          "sessionId": 17332265862666729210,
+          "modified": false,
+          "analysisModified": false,
+          "saveable": true,
+          "databaseBacked": false,
+          "validSavePath": true
+        },
+        "undoable": false
+      },
+      "warnings": [
+        {
+          "code": "multiple_binary_views",
+          "message": "Multiple binary views are available; use bn_binary_view_list and bn_binary_view_set_active if needed."
+        }
+      ]
+    }
+  },
+  "ownedItem": "item_34",
+  "ownedView": "view_67",
+  "functions": {
+    "0x4a9510": {
+      "bn_function_info": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"errorCode\":\"function_not_found\",\"errorMessage\":\"No matching function was found\"}"
+          }
+        ],
+        "isError": true,
+        "structuredContent": {
+          "errorCode": "function_not_found",
+          "errorMessage": "No matching function was found"
+        }
+      },
+      "bn_function_decompile": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"errorCode\":\"function_not_found\",\"errorMessage\":\"No matching function was found\"}"
+          }
+        ],
+        "isError": true,
+        "structuredContent": {
+          "errorCode": "function_not_found",
+          "errorMessage": "No matching function was found"
+        }
+      },
+      "bn_function_disassembly": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"errorCode\":\"function_not_found\",\"errorMessage\":\"No matching function was found\"}"
+          }
+        ],
+        "isError": true,
+        "structuredContent": {
+          "errorCode": "function_not_found",
+          "errorMessage": "No matching function was found"
+        }
+      }
+    },
+    "0x4a9680": {
+      "bn_function_info": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"errorCode\":\"function_not_found\",\"errorMessage\":\"No matching function was found\"}"
+          }
+        ],
+        "isError": true,
+        "structuredContent": {
+          "errorCode": "function_not_found",
+          "errorMessage": "No matching function was found"
+        }
+      },
+      "bn_function_decompile": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"errorCode\":\"function_not_found\",\"errorMessage\":\"No matching function was found\"}"
+          }
+        ],
+        "isError": true,
+        "structuredContent": {
+          "errorCode": "function_not_found",
+          "errorMessage": "No matching function was found"
+        }
+      },
+      "bn_function_disassembly": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"errorCode\":\"function_not_found\",\"errorMessage\":\"No matching function was found\"}"
+          }
+        ],
+        "isError": true,
+        "structuredContent": {
+          "errorCode": "function_not_found",
+          "errorMessage": "No matching function was found"
+        }
+      }
+    },
+    "0x507420": {
+      "bn_function_info": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"errorCode\":\"function_not_found\",\"errorMessage\":\"No matching function was found\"}"
+          }
+        ],
+        "isError": true,
+        "structuredContent": {
+          "errorCode": "function_not_found",
+          "errorMessage": "No matching function was found"
+        }
+      },
+      "bn_function_decompile": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"errorCode\":\"function_not_found\",\"errorMessage\":\"No matching function was found\"}"
+          }
+        ],
+        "isError": true,
+        "structuredContent": {
+          "errorCode": "function_not_found",
+          "errorMessage": "No matching function was found"
+        }
+      },
+      "bn_function_disassembly": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"errorCode\":\"function_not_found\",\"errorMessage\":\"No matching function was found\"}"
+          }
+        ],
+        "isError": true,
+        "structuredContent": {
+          "errorCode": "function_not_found",
+          "errorMessage": "No matching function was found"
+        }
+      }
+    },
+    "0x507560": {
+      "bn_function_info": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"errorCode\":\"function_not_found\",\"errorMessage\":\"No matching function was found\"}"
+          }
+        ],
+        "isError": true,
+        "structuredContent": {
+          "errorCode": "function_not_found",
+          "errorMessage": "No matching function was found"
+        }
+      },
+      "bn_function_decompile": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"errorCode\":\"function_not_found\",\"errorMessage\":\"No matching function was found\"}"
+          }
+        ],
+        "isError": true,
+        "structuredContent": {
+          "errorCode": "function_not_found",
+          "errorMessage": "No matching function was found"
+        }
+      },
+      "bn_function_disassembly": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"errorCode\":\"function_not_found\",\"errorMessage\":\"No matching function was found\"}"
+          }
+        ],
+        "isError": true,
+        "structuredContent": {
+          "errorCode": "function_not_found",
+          "errorMessage": "No matching function was found"
+        }
+      }
+    },
+    "0x530720": {
+      "bn_function_info": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"errorCode\":\"function_not_found\",\"errorMessage\":\"No matching function was found\"}"
+          }
+        ],
+        "isError": true,
+        "structuredContent": {
+          "errorCode": "function_not_found",
+          "errorMessage": "No matching function was found"
+        }
+      },
+      "bn_function_decompile": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"errorCode\":\"function_not_found\",\"errorMessage\":\"No matching function was found\"}"
+          }
+        ],
+        "isError": true,
+        "structuredContent": {
+          "errorCode": "function_not_found",
+          "errorMessage": "No matching function was found"
+        }
+      },
+      "bn_function_disassembly": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"errorCode\":\"function_not_found\",\"errorMessage\":\"No matching function was found\"}"
+          }
+        ],
+        "isError": true,
+        "structuredContent": {
+          "errorCode": "function_not_found",
+          "errorMessage": "No matching function was found"
+        }
+      }
+    },
+    "0x4a50e0": {
+      "bn_function_info": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"errorCode\":\"function_not_found\",\"errorMessage\":\"No matching function was found\"}"
+          }
+        ],
+        "isError": true,
+        "structuredContent": {
+          "errorCode": "function_not_found",
+          "errorMessage": "No matching function was found"
+        }
+      },
+      "bn_function_decompile": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"errorCode\":\"function_not_found\",\"errorMessage\":\"No matching function was found\"}"
+          }
+        ],
+        "isError": true,
+        "structuredContent": {
+          "errorCode": "function_not_found",
+          "errorMessage": "No matching function was found"
+        }
+      },
+      "bn_function_disassembly": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"errorCode\":\"function_not_found\",\"errorMessage\":\"No matching function was found\"}"
+          }
+        ],
+        "isError": true,
+        "structuredContent": {
+          "errorCode": "function_not_found",
+          "errorMessage": "No matching function was found"
+        }
+      }
+    },
+    "0x4a5230": {
+      "bn_function_info": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"errorCode\":\"function_not_found\",\"errorMessage\":\"No matching function was found\"}"
+          }
+        ],
+        "isError": true,
+        "structuredContent": {
+          "errorCode": "function_not_found",
+          "errorMessage": "No matching function was found"
+        }
+      },
+      "bn_function_decompile": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"errorCode\":\"function_not_found\",\"errorMessage\":\"No matching function was found\"}"
+          }
+        ],
+        "isError": true,
+        "structuredContent": {
+          "errorCode": "function_not_found",
+          "errorMessage": "No matching function was found"
+        }
+      },
+      "bn_function_disassembly": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"errorCode\":\"function_not_found\",\"errorMessage\":\"No matching function was found\"}"
+          }
+        ],
+        "isError": true,
+        "structuredContent": {
+          "errorCode": "function_not_found",
+          "errorMessage": "No matching function was found"
+        }
+      }
+    }
+  },
+  "raw": {
+    "0xb3907c": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"address\":\"0xb3907c\",\"requestedLength\":\"0x24\",\"bytesRead\":36,\"hex\":\"109f4600604d4a00109f4600404e4a00904f4a00e0504a00109f460030524a00109f4600\",\"base64\":\"EJ9GAGBNSgAQn0YAQE5KAJBPSgDgUEoAEJ9GADBSSgAQn0YA\\n\",\"warnings\":[]}"
+        }
+      ],
+      "isError": false,
+      "structuredContent": {
+        "address": "0xb3907c",
+        "requestedLength": "0x24",
+        "bytesRead": 36,
+        "hex": "109f4600604d4a00109f4600404e4a00904f4a00e0504a00109f460030524a00109f4600",
+        "base64": "EJ9GAGBNSgAQn0YAQE5KAJBPSgDgUEoAEJ9GADBSSgAQn0YA\n",
+        "warnings": []
+      }
+    },
+    "0x4a50e0": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"address\":\"0x4a50e0\",\"requestedLength\":\"0x148\",\"bytesRead\":328,\"hex\":\"8b153842df008bc269c0040200008b8858c92b0169c92c0300006689910688f9008b9060c92b013b910c86f900740ac7804cc92b01000000000fbf910a86f900899030cb2b0133d280b9d687f90002560f95c2899064c92b018b901ccb2b0183fa0275250fbf912286f9008d720389b068c92b010fbfb12486f90083c60189b06cc92b0183c2ffeb2985d275310fbf912286f9000fbfb12486f9005783c2018d7e03899068c92b0189b86cc92b0183c6ff5f899074c92b0189b078c92b018b906cc92b018d14528b149500733302039068c92b015e899070c92b018b9078c92b018d14528b149500733302039074c92b0189907cc92b018b9070c92b010fbf1455d870df01899080c92b018b907cc92b010fbf1455d870df01899084c92b010fbf912486f9000fbf892286f9008d14528b14950c73330203d10fbf0c55da70df01898834cb2b01c3\",\"base64\":\"ixU4Qt8Ai8JpwAQCAACLiFjJKwFpySwDAABmiZEGiPkAi5BgySsBO5EMhvkAdArHgEzJKwEAAAAA\\nD7+RCob5AImQMMsrATPSgLnWh/kAAlYPlcKJkGTJKwGLkBzLKwGD+gJ1JQ+/kSKG+QCNcgOJsGjJ\\nKwEPv7EkhvkAg8YBibBsySsBg8L/6ymF0nUxD7+RIob5AA+/sSSG+QBXg8IBjX4DiZBoySsBibhs\\nySsBg8b/X4mQdMkrAYmweMkrAYuQbMkrAY0UUosUlQBzMwIDkGjJKwFeiZBwySsBi5B4ySsBjRRS\\nixSVAHMzAgOQdMkrAYmQfMkrAYuQcMkrAQ+/FFXYcN8BiZCAySsBi5B8ySsBD78UVdhw3wGJkITJ\\nKwEPv5EkhvkAD7+JIob5AI0UUosUlQxzMwID0Q+/DFXacN8BiYg0yysBww==\\n\",\"warnings\":[]}"
+        }
+      ],
+      "isError": false,
+      "structuredContent": {
+        "address": "0x4a50e0",
+        "requestedLength": "0x148",
+        "bytesRead": 328,
+        "hex": "8b153842df008bc269c0040200008b8858c92b0169c92c0300006689910688f9008b9060c92b013b910c86f900740ac7804cc92b01000000000fbf910a86f900899030cb2b0133d280b9d687f90002560f95c2899064c92b018b901ccb2b0183fa0275250fbf912286f9008d720389b068c92b010fbfb12486f90083c60189b06cc92b0183c2ffeb2985d275310fbf912286f9000fbfb12486f9005783c2018d7e03899068c92b0189b86cc92b0183c6ff5f899074c92b0189b078c92b018b906cc92b018d14528b149500733302039068c92b015e899070c92b018b9078c92b018d14528b149500733302039074c92b0189907cc92b018b9070c92b010fbf1455d870df01899080c92b018b907cc92b010fbf1455d870df01899084c92b010fbf912486f9000fbf892286f9008d14528b14950c73330203d10fbf0c55da70df01898834cb2b01c3",
+        "base64": "ixU4Qt8Ai8JpwAQCAACLiFjJKwFpySwDAABmiZEGiPkAi5BgySsBO5EMhvkAdArHgEzJKwEAAAAA\nD7+RCob5AImQMMsrATPSgLnWh/kAAlYPlcKJkGTJKwGLkBzLKwGD+gJ1JQ+/kSKG+QCNcgOJsGjJ\nKwEPv7EkhvkAg8YBibBsySsBg8L/6ymF0nUxD7+RIob5AA+/sSSG+QBXg8IBjX4DiZBoySsBibhs\nySsBg8b/X4mQdMkrAYmweMkrAYuQbMkrAY0UUosUlQBzMwIDkGjJKwFeiZBwySsBi5B4ySsBjRRS\nixSVAHMzAgOQdMkrAYmQfMkrAYuQcMkrAQ+/FFXYcN8BiZCAySsBi5B8ySsBD78UVdhw3wGJkITJ\nKwEPv5EkhvkAD7+JIob5AI0UUosUlQxzMwID0Q+/DFXacN8BiYg0yysBww==\n",
+        "warnings": []
+      }
+    },
+    "0x4a5230": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"address\":\"0x4a5230\",\"requestedLength\":\"0x9d\",\"bytesRead\":157,\"hex\":\"a13842df0069c0040200008b8858c92b018b9060c92b0169c92c0300003b910c86f900740ac7804cc92b0100000000c78064c92b01010000008b8868c92b01898874c92b018b886cc92b0183c1fe898878c92b018d14498b0c9500733302038874c92b0189887cc92b018b9070c92b010fbf0c55d870df01898880c92b018b907cc92b010fbf0c55d870df01898884c92b01c78034cb2b01ffffffffc3\",\"base64\":\"oThC3wBpwAQCAACLiFjJKwGLkGDJKwFpySwDAAA7kQyG+QB0CseATMkrAQAAAADHgGTJKwEBAAAA\\ni4hoySsBiYh0ySsBi4hsySsBg8H+iYh4ySsBjRRJiwyVAHMzAgOIdMkrAYmIfMkrAYuQcMkrAQ+/\\nDFXYcN8BiYiAySsBi5B8ySsBD78MVdhw3wGJiITJKwHHgDTLKwH/////ww==\\n\",\"warnings\":[]}"
+        }
+      ],
+      "isError": false,
+      "structuredContent": {
+        "address": "0x4a5230",
+        "requestedLength": "0x9d",
+        "bytesRead": 157,
+        "hex": "a13842df0069c0040200008b8858c92b018b9060c92b0169c92c0300003b910c86f900740ac7804cc92b0100000000c78064c92b01010000008b8868c92b01898874c92b018b886cc92b0183c1fe898878c92b018d14498b0c9500733302038874c92b0189887cc92b018b9070c92b010fbf0c55d870df01898880c92b018b907cc92b010fbf0c55d870df01898884c92b01c78034cb2b01ffffffffc3",
+        "base64": "oThC3wBpwAQCAACLiFjJKwGLkGDJKwFpySwDAAA7kQyG+QB0CseATMkrAQAAAADHgGTJKwEBAAAA\ni4hoySsBiYh0ySsBi4hsySsBg8H+iYh4ySsBjRRJiwyVAHMzAgOIdMkrAYmIfMkrAYuQcMkrAQ+/\nDFXYcN8BiYiAySsBi5B8ySsBD78MVdhw3wGJiITJKwHHgDTLKwH/////ww==\n",
+        "warnings": []
+      }
+    },
+    "0x4a9510": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"address\":\"0x4a9510\",\"requestedLength\":\"0x170\",\"bytesRead\":368,\"hex\":\"ba01000000568bf28d81881200008bff833800741503f2050402000081fec80000007cec33c05ec214008bc669c00402000003c153578b7c241089908410000089b888100000c7809c100000000000008b1dd47dfe0189988c1000000115d47dfe018b54241485d28b5c2418899090100000899894100000747f8bca69c92c03000083ff068b910c86f9008990981000000fbf910a86f9008990681200000fbf912286f9008990a01000000fbf912486f9008990a41000008b892886f9008988a810000075128b54241c5f8990541200005b8bc65ec2140083ff05740a83ff0474e483ff0375728b4c241c5f8988541200005b8bc65ec2140085db74568bcb69c9900400008b91e48538018990981000000fbf91e28538018990681200000fbf91108638018990a01000000fbf91128638018990a41000008b91208638015f8990a81000005b6689b1de8738018bc65ec2140056e817b5ffff5f5b8bc65ec21400cccccccccccccccccccccccccccccc\",\"base64\":\"ugEAAABWi/KNgYgSAACL/4M4AHQVA/IFBAIAAIH+yAAAAHzsM8BewhQAi8ZpwAQCAAADwVNXi3wk\\nEImQhBAAAIm4iBAAAMeAnBAAAAAAAACLHdR9/gGJmIwQAAABFdR9/gGLVCQUhdKLXCQYiZCQEAAA\\niZiUEAAAdH+LymnJLAMAAIP/BouRDIb5AImQmBAAAA+/kQqG+QCJkGgSAAAPv5EihvkAiZCgEAAA\\nD7+RJIb5AImQpBAAAIuJKIb5AImIqBAAAHUSi1QkHF+JkFQSAABbi8ZewhQAg/8FdAqD/wR05IP/\\nA3Vyi0wkHF+JiFQSAABbi8ZewhQAhdt0VovLacmQBAAAi5HkhTgBiZCYEAAAD7+R4oU4AYmQaBIA\\nAA+/kRCGOAGJkKAQAAAPv5EShjgBiZCkEAAAi5EghjgBX4mQqBAAAFtmibHehzgBi8ZewhQAVugX\\ntf//X1uLxl7CFADMzMzMzMzMzMzMzMzMzMw=\\n\",\"warnings\":[]}"
+        }
+      ],
+      "isError": false,
+      "structuredContent": {
+        "address": "0x4a9510",
+        "requestedLength": "0x170",
+        "bytesRead": 368,
+        "hex": "ba01000000568bf28d81881200008bff833800741503f2050402000081fec80000007cec33c05ec214008bc669c00402000003c153578b7c241089908410000089b888100000c7809c100000000000008b1dd47dfe0189988c1000000115d47dfe018b54241485d28b5c2418899090100000899894100000747f8bca69c92c03000083ff068b910c86f9008990981000000fbf910a86f9008990681200000fbf912286f9008990a01000000fbf912486f9008990a41000008b892886f9008988a810000075128b54241c5f8990541200005b8bc65ec2140083ff05740a83ff0474e483ff0375728b4c241c5f8988541200005b8bc65ec2140085db74568bcb69c9900400008b91e48538018990981000000fbf91e28538018990681200000fbf91108638018990a01000000fbf91128638018990a41000008b91208638015f8990a81000005b6689b1de8738018bc65ec2140056e817b5ffff5f5b8bc65ec21400cccccccccccccccccccccccccccccc",
+        "base64": "ugEAAABWi/KNgYgSAACL/4M4AHQVA/IFBAIAAIH+yAAAAHzsM8BewhQAi8ZpwAQCAAADwVNXi3wk\nEImQhBAAAIm4iBAAAMeAnBAAAAAAAACLHdR9/gGJmIwQAAABFdR9/gGLVCQUhdKLXCQYiZCQEAAA\niZiUEAAAdH+LymnJLAMAAIP/BouRDIb5AImQmBAAAA+/kQqG+QCJkGgSAAAPv5EihvkAiZCgEAAA\nD7+RJIb5AImQpBAAAIuJKIb5AImIqBAAAHUSi1QkHF+JkFQSAABbi8ZewhQAg/8FdAqD/wR05IP/\nA3Vyi0wkHF+JiFQSAABbi8ZewhQAhdt0VovLacmQBAAAi5HkhTgBiZCYEAAAD7+R4oU4AYmQaBIA\nAA+/kRCGOAGJkKAQAAAPv5EShjgBiZCkEAAAi5EghjgBX4mQqBAAAFtmibHehzgBi8ZewhQAVugX\ntf//X1uLxl7CFADMzMzMzMzMzMzMzMzMzMw=\n",
+        "warnings": []
+      }
+    },
+    "0x4a9680": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"address\":\"0x4a9680\",\"requestedLength\":\"0xd5\",\"bytesRead\":213,\"hex\":\"568bf1b801000000c786d800000000000000c786dc00000000000000c70600000000a33842df00eb078da424000000008bc869c90402000083bc318410000000747e83c00189068b153842df0069d2040200008b8432881000008b0c857c90b300ffd18b153842df00528bcee8bfb4ffffa13842df008bc869c90402000083bc318410000000750a508bcee870b4ffffeb298386d800000001a13842df008bd069d2040200008b8c32c01000003b8edc0000007e0b898edc000000a13842df0083c0013dc8000000a33842df000f8c5dffffff5ec3\",\"base64\":\"VovxuAEAAADHhtgAAAAAAAAAx4bcAAAAAAAAAMcGAAAAAKM4Qt8A6weNpCQAAAAAi8hpyQQCAACD\\nvDGEEAAAAHR+g8ABiQaLFThC3wBp0gQCAACLhDKIEAAAiwyFfJCzAP/RixU4Qt8AUovO6L+0//+h\\nOELfAIvIackEAgAAg7wxhBAAAAB1ClCLzuhwtP//6ymDhtgAAAABoThC3wCL0GnSBAIAAIuMMsAQ\\nAAA7jtwAAAB+C4mO3AAAAKE4Qt8Ag8ABPcgAAACjOELfAA+MXf///17D\\n\",\"warnings\":[]}"
+        }
+      ],
+      "isError": false,
+      "structuredContent": {
+        "address": "0x4a9680",
+        "requestedLength": "0xd5",
+        "bytesRead": 213,
+        "hex": "568bf1b801000000c786d800000000000000c786dc00000000000000c70600000000a33842df00eb078da424000000008bc869c90402000083bc318410000000747e83c00189068b153842df0069d2040200008b8432881000008b0c857c90b300ffd18b153842df00528bcee8bfb4ffffa13842df008bc869c90402000083bc318410000000750a508bcee870b4ffffeb298386d800000001a13842df008bd069d2040200008b8c32c01000003b8edc0000007e0b898edc000000a13842df0083c0013dc8000000a33842df000f8c5dffffff5ec3",
+        "base64": "VovxuAEAAADHhtgAAAAAAAAAx4bcAAAAAAAAAMcGAAAAAKM4Qt8A6weNpCQAAAAAi8hpyQQCAACD\nvDGEEAAAAHR+g8ABiQaLFThC3wBp0gQCAACLhDKIEAAAiwyFfJCzAP/RixU4Qt8AUovO6L+0//+h\nOELfAIvIackEAgAAg7wxhBAAAAB1ClCLzuhwtP//6ymDhtgAAAABoThC3wCL0GnSBAIAAIuMMsAQ\nAAA7jtwAAAB+C4mO3AAAAKE4Qt8Ag8ABPcgAAACjOELfAA+MXf///17D\n",
+        "warnings": []
+      }
+    },
+    "0x507420": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"address\":\"0x507420\",\"requestedLength\":\"0x140\",\"bytesRead\":320,\"hex\":\"51a1d47dfe018b542418538b5c240c5556578bf18b4c242c518b4c243453528b54242c8944241c0fbf442430508b44242c51525053b92085f90033ffe8bf98f1ff8b5424108be88a4424308bcd69c92c030000045a89ae884855008991dc87f9008844243080eb018b44242850578bcee8eb23ffff8b8690495500034424208d0c408b048d007333020344241c03868c49550083ff247d118bd569d2cb00000003d7890495fc86f9000fb64c2430888c0630fa2900818c8660511600000100008a9406506e2c008a4c242480e2f80ad3889406506e2c0066838c46801c3000206689ac46b029200083c701888c06d09d2200c68406807b1c00023bbe844955000f8c62ffffff837c242c506a00b9c8b82b0175046a02eb026a006a00556a04e8cc1ffaff558bcee8743bffff55e87ef5ffff5f5e5d5b59c21c00cccccccccccc\",\"base64\":\"UaHUff4Bi1QkGFOLXCQMVVZXi/GLTCQsUYtMJDRTUotUJCyJRCQcD79EJDBQi0QkLFFSUFO5IIX5\\nADP/6L+Y8f+LVCQQi+iKRCQwi81pySwDAAAEWomuiEhVAImR3If5AIhEJDCA6wGLRCQoUFeLzujr\\nI///i4aQSVUAA0QkII0MQIsEjQBzMwIDRCQcA4aMSVUAg/8kfRGL1WnSywAAAAPXiQSV/Ib5AA+2\\nTCQwiIwGMPopAIGMhmBRFgAAAQAAipQGUG4sAIpMJCSA4vgK04iUBlBuLABmg4xGgBwwACBmiaxG\\nsCkgAIPHAYiMBtCdIgDGhAaAexwAAju+hElVAA+MYv///4N8JCxQagC5yLgrAXUEagLrAmoAagBV\\nagTozB/6/1WLzuh0O///Veh+9f//X15dW1nCHADMzMzMzMw=\\n\",\"warnings\":[]}"
+        }
+      ],
+      "isError": false,
+      "structuredContent": {
+        "address": "0x507420",
+        "requestedLength": "0x140",
+        "bytesRead": 320,
+        "hex": "51a1d47dfe018b542418538b5c240c5556578bf18b4c242c518b4c243453528b54242c8944241c0fbf442430508b44242c51525053b92085f90033ffe8bf98f1ff8b5424108be88a4424308bcd69c92c030000045a89ae884855008991dc87f9008844243080eb018b44242850578bcee8eb23ffff8b8690495500034424208d0c408b048d007333020344241c03868c49550083ff247d118bd569d2cb00000003d7890495fc86f9000fb64c2430888c0630fa2900818c8660511600000100008a9406506e2c008a4c242480e2f80ad3889406506e2c0066838c46801c3000206689ac46b029200083c701888c06d09d2200c68406807b1c00023bbe844955000f8c62ffffff837c242c506a00b9c8b82b0175046a02eb026a006a00556a04e8cc1ffaff558bcee8743bffff55e87ef5ffff5f5e5d5b59c21c00cccccccccccc",
+        "base64": "UaHUff4Bi1QkGFOLXCQMVVZXi/GLTCQsUYtMJDRTUotUJCyJRCQcD79EJDBQi0QkLFFSUFO5IIX5\nADP/6L+Y8f+LVCQQi+iKRCQwi81pySwDAAAEWomuiEhVAImR3If5AIhEJDCA6wGLRCQoUFeLzujr\nI///i4aQSVUAA0QkII0MQIsEjQBzMwIDRCQcA4aMSVUAg/8kfRGL1WnSywAAAAPXiQSV/Ib5AA+2\nTCQwiIwGMPopAIGMhmBRFgAAAQAAipQGUG4sAIpMJCSA4vgK04iUBlBuLABmg4xGgBwwACBmiaxG\nsCkgAIPHAYiMBtCdIgDGhAaAexwAAju+hElVAA+MYv///4N8JCxQagC5yLgrAXUEagLrAmoAagBV\nagTozB/6/1WLzuh0O///Veh+9f//X15dW1nCHADMzMzMzMw=\n",
+        "warnings": []
+      }
+    },
+    "0x507560": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"address\":\"0x507560\",\"requestedLength\":\"0x140\",\"bytesRead\":320,\"hex\":\"51a1d47dfe018b542418538b5c240c5556578bf18b4c242c518b4c243453528b54242c8944241c0fbf442430508b44242c51525053b92085f90033ffe87f97f1ff8b5424108be88a4424308bcd69c92c030000045a89ae884855008991dc87f9008844243080eb018b44242850578bcee8ab22ffff8b8690495500034424208d0c408b048d007333020344241c03868c49550083ff247d118bd569d2cb00000003d7890495fc86f9000fb64c2430888c0630fa2900818c8660511600000100008a9406506e2c008a4c242480e2f80ad3889406506e2c0066838c46801c3000206689ac46b029200083c701888c06d09d2200c68406807b1c00023bbe844955000f8c62ffffff837c242c506a00b9c8b82b0175046a02eb026a006a00556a03e88c1efaff558bcee8343affff55e83ef4ffff5f5e5d5b59c21c00cccccccccccc\",\"base64\":\"UaHUff4Bi1QkGFOLXCQMVVZXi/GLTCQsUYtMJDRTUotUJCyJRCQcD79EJDBQi0QkLFFSUFO5IIX5\\nADP/6H+X8f+LVCQQi+iKRCQwi81pySwDAAAEWomuiEhVAImR3If5AIhEJDCA6wGLRCQoUFeLzuir\\nIv//i4aQSVUAA0QkII0MQIsEjQBzMwIDRCQcA4aMSVUAg/8kfRGL1WnSywAAAAPXiQSV/Ib5AA+2\\nTCQwiIwGMPopAIGMhmBRFgAAAQAAipQGUG4sAIpMJCSA4vgK04iUBlBuLABmg4xGgBwwACBmiaxG\\nsCkgAIPHAYiMBtCdIgDGhAaAexwAAju+hElVAA+MYv///4N8JCxQagC5yLgrAXUEagLrAmoAagBV\\nagPojB76/1WLzug0Ov//Veg+9P//X15dW1nCHADMzMzMzMw=\\n\",\"warnings\":[]}"
+        }
+      ],
+      "isError": false,
+      "structuredContent": {
+        "address": "0x507560",
+        "requestedLength": "0x140",
+        "bytesRead": 320,
+        "hex": "51a1d47dfe018b542418538b5c240c5556578bf18b4c242c518b4c243453528b54242c8944241c0fbf442430508b44242c51525053b92085f90033ffe87f97f1ff8b5424108be88a4424308bcd69c92c030000045a89ae884855008991dc87f9008844243080eb018b44242850578bcee8ab22ffff8b8690495500034424208d0c408b048d007333020344241c03868c49550083ff247d118bd569d2cb00000003d7890495fc86f9000fb64c2430888c0630fa2900818c8660511600000100008a9406506e2c008a4c242480e2f80ad3889406506e2c0066838c46801c3000206689ac46b029200083c701888c06d09d2200c68406807b1c00023bbe844955000f8c62ffffff837c242c506a00b9c8b82b0175046a02eb026a006a00556a03e88c1efaff558bcee8343affff55e83ef4ffff5f5e5d5b59c21c00cccccccccccc",
+        "base64": "UaHUff4Bi1QkGFOLXCQMVVZXi/GLTCQsUYtMJDRTUotUJCyJRCQcD79EJDBQi0QkLFFSUFO5IIX5\nADP/6H+X8f+LVCQQi+iKRCQwi81pySwDAAAEWomuiEhVAImR3If5AIhEJDCA6wGLRCQoUFeLzuir\nIv//i4aQSVUAA0QkII0MQIsEjQBzMwIDRCQcA4aMSVUAg/8kfRGL1WnSywAAAAPXiQSV/Ib5AA+2\nTCQwiIwGMPopAIGMhmBRFgAAAQAAipQGUG4sAIpMJCSA4vgK04iUBlBuLABmg4xGgBwwACBmiaxG\nsCkgAIPHAYiMBtCdIgDGhAaAexwAAju+hElVAA+MYv///4N8JCxQagC5yLgrAXUEagLrAmoAagBV\nagPojB76/1WLzug0Ov//Veg+9P//X15dW1nCHADMzMzMzMw=\n",
+        "warnings": []
+      }
+    },
+    "0x530720": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"address\":\"0x530720\",\"requestedLength\":\"0x3c\",\"bytesRead\":60,\"hex\":\"8b4c2404568bf169f6900400008b8620863801810c856883bf01000080006a006a00516a006a01b9c8b82b01e8bf8df7ffc68645893801015ec3cccc\",\"base64\":\"i0wkBFaL8Wn2kAQAAIuGIIY4AYEMhWiDvwEAAIAAagBqAFFqAGoBuci4KwHov433/8aGRYk4AQFe\\nw8zM\\n\",\"warnings\":[]}"
+        }
+      ],
+      "isError": false,
+      "structuredContent": {
+        "address": "0x530720",
+        "requestedLength": "0x3c",
+        "bytesRead": 60,
+        "hex": "8b4c2404568bf169f6900400008b8620863801810c856883bf01000080006a006a00516a006a01b9c8b82b01e8bf8df7ffc68645893801015ec3cccc",
+        "base64": "i0wkBFaL8Wn2kAQAAIuGIIY4AYEMhWiDvwEAAIAAagBqAFFqAGoBuci4KwHov433/8aGRYk4AQFe\nw8zM\n",
+        "warnings": []
+      }
+    }
+  },
+  "close": {
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"closed\":true,\"openItem\":null,\"changed\":true,\"mutation\":{\"operation\":\"bn_open_item_close\",\"before\":{\"handle\":\"item_34\",\"kind\":\"file\",\"displayName\":\"hd-original.exe\",\"path\":\"D:/CDesktopLink/Unterlagen/Mods/Stronghold Crusader DE/Meine Mods/_inspect/portal-legacy-hd-export/hd-original.exe\",\"projectPath\":\"\",\"sessionId\":17332265862666729210,\"modified\":false,\"analysisModified\":false,\"saveable\":true,\"databaseBacked\":false,\"validSavePath\":true},\"after\":null,\"undoable\":false},\"warnings\":[]}"
+      }
+    ],
+    "isError": false,
+    "structuredContent": {
+      "closed": true,
+      "openItem": null,
+      "changed": true,
+      "mutation": {
+        "operation": "bn_open_item_close",
+        "before": {
+          "handle": "item_34",
+          "kind": "file",
+          "displayName": "hd-original.exe",
+          "path": "D:/CDesktopLink/Unterlagen/Mods/Stronghold Crusader DE/Meine Mods/_inspect/portal-legacy-hd-export/hd-original.exe",
+          "projectPath": "",
+          "sessionId": 17332265862666729210,
+          "modified": false,
+          "analysisModified": false,
+          "saveable": true,
+          "databaseBacked": false,
+          "validSavePath": true
+        },
+        "after": null,
+        "undoable": false
+      },
+      "warnings": []
+    }
+  },
+  "analysisSupplement": {
+    "open": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"openItem\":{\"handle\":\"item_35\",\"kind\":\"file\",\"displayName\":\"hd-original.exe\",\"path\":\"D:/CDesktopLink/Unterlagen/Mods/Stronghold Crusader DE/Meine Mods/_inspect/portal-legacy-hd-export/hd-original.exe\",\"projectPath\":\"\",\"sessionId\":15681639288254531114,\"modified\":false,\"analysisModified\":false,\"saveable\":true,\"databaseBacked\":false,\"validSavePath\":true},\"binaryViews\":[{\"handle\":\"view_69\",\"openItem\":\"item_35\",\"viewType\":\"PE\",\"longName\":\"PE\",\"created\":true,\"active\":true,\"available\":true,\"recommended\":true,\"architecture\":\"x86\",\"platform\":\"windows-x86\",\"addressSize\":4,\"start\":\"0x400000\",\"end\":\"0x24912f8\",\"entryPoint\":\"0x584026\",\"modified\":false,\"analysisModified\":false},{\"handle\":\"view_70\",\"openItem\":\"item_35\",\"viewType\":\"Raw\",\"longName\":\"Raw\",\"created\":true,\"active\":false,\"available\":true,\"recommended\":false,\"architecture\":\"\",\"platform\":\"\",\"addressSize\":4,\"start\":\"0x0\",\"end\":\"0x7fd000\",\"entryPoint\":\"0x0\",\"modified\":false,\"analysisModified\":false}],\"activeBinaryView\":{\"handle\":\"view_69\",\"openItem\":\"item_35\",\"viewType\":\"PE\",\"longName\":\"PE\",\"created\":true,\"active\":true,\"available\":true,\"recommended\":false,\"architecture\":\"x86\",\"platform\":\"windows-x86\",\"addressSize\":4,\"start\":\"0x400000\",\"end\":\"0x24912f8\",\"entryPoint\":\"0x584026\",\"modified\":false,\"analysisModified\":false},\"changed\":true,\"mutation\":{\"operation\":\"bn_open_item_open\",\"before\":null,\"after\":{\"handle\":\"item_35\",\"kind\":\"file\",\"displayName\":\"hd-original.exe\",\"path\":\"D:/CDesktopLink/Unterlagen/Mods/Stronghold Crusader DE/Meine Mods/_inspect/portal-legacy-hd-export/hd-original.exe\",\"projectPath\":\"\",\"sessionId\":15681639288254531114,\"modified\":false,\"analysisModified\":false,\"saveable\":true,\"databaseBacked\":false,\"validSavePath\":true},\"undoable\":false},\"warnings\":[{\"code\":\"multiple_binary_views\",\"message\":\"Multiple binary views are available; use bn_binary_view_list and bn_binary_view_set_active if needed.\"}]}"
+        }
+      ],
+      "isError": false,
+      "structuredContent": {
+        "openItem": {
+          "handle": "item_35",
+          "kind": "file",
+          "displayName": "hd-original.exe",
+          "path": "D:/CDesktopLink/Unterlagen/Mods/Stronghold Crusader DE/Meine Mods/_inspect/portal-legacy-hd-export/hd-original.exe",
+          "projectPath": "",
+          "sessionId": 15681639288254531114,
+          "modified": false,
+          "analysisModified": false,
+          "saveable": true,
+          "databaseBacked": false,
+          "validSavePath": true
+        },
+        "binaryViews": [
+          {
+            "handle": "view_69",
+            "openItem": "item_35",
+            "viewType": "PE",
+            "longName": "PE",
+            "created": true,
+            "active": true,
+            "available": true,
+            "recommended": true,
+            "architecture": "x86",
+            "platform": "windows-x86",
+            "addressSize": 4,
+            "start": "0x400000",
+            "end": "0x24912f8",
+            "entryPoint": "0x584026",
+            "modified": false,
+            "analysisModified": false
+          },
+          {
+            "handle": "view_70",
+            "openItem": "item_35",
+            "viewType": "Raw",
+            "longName": "Raw",
+            "created": true,
+            "active": false,
+            "available": true,
+            "recommended": false,
+            "architecture": "",
+            "platform": "",
+            "addressSize": 4,
+            "start": "0x0",
+            "end": "0x7fd000",
+            "entryPoint": "0x0",
+            "modified": false,
+            "analysisModified": false
+          }
+        ],
+        "activeBinaryView": {
+          "handle": "view_69",
+          "openItem": "item_35",
+          "viewType": "PE",
+          "longName": "PE",
+          "created": true,
+          "active": true,
+          "available": true,
+          "recommended": false,
+          "architecture": "x86",
+          "platform": "windows-x86",
+          "addressSize": 4,
+          "start": "0x400000",
+          "end": "0x24912f8",
+          "entryPoint": "0x584026",
+          "modified": false,
+          "analysisModified": false
+        },
+        "changed": true,
+        "mutation": {
+          "operation": "bn_open_item_open",
+          "before": null,
+          "after": {
+            "handle": "item_35",
+            "kind": "file",
+            "displayName": "hd-original.exe",
+            "path": "D:/CDesktopLink/Unterlagen/Mods/Stronghold Crusader DE/Meine Mods/_inspect/portal-legacy-hd-export/hd-original.exe",
+            "projectPath": "",
+            "sessionId": 15681639288254531114,
+            "modified": false,
+            "analysisModified": false,
+            "saveable": true,
+            "databaseBacked": false,
+            "validSavePath": true
+          },
+          "undoable": false
+        },
+        "warnings": [
+          {
+            "code": "multiple_binary_views",
+            "message": "Multiple binary views are available; use bn_binary_view_list and bn_binary_view_set_active if needed."
+          }
+        ]
+      }
+    },
+    "readiness": [
+      {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"errorCode\":\"function_not_found\",\"errorMessage\":\"No matching function was found\"}"
+          }
+        ],
+        "isError": true,
+        "structuredContent": {
+          "errorCode": "function_not_found",
+          "errorMessage": "No matching function was found"
+        }
+      },
+      {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"errorCode\":\"function_not_found\",\"errorMessage\":\"No matching function was found\"}"
+          }
+        ],
+        "isError": true,
+        "structuredContent": {
+          "errorCode": "function_not_found",
+          "errorMessage": "No matching function was found"
+        }
+      },
+      {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"errorCode\":\"function_not_found\",\"errorMessage\":\"No matching function was found\"}"
+          }
+        ],
+        "isError": true,
+        "structuredContent": {
+          "errorCode": "function_not_found",
+          "errorMessage": "No matching function was found"
+        }
+      },
+      {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"errorCode\":\"function_not_found\",\"errorMessage\":\"No matching function was found\"}"
+          }
+        ],
+        "isError": true,
+        "structuredContent": {
+          "errorCode": "function_not_found",
+          "errorMessage": "No matching function was found"
+        }
+      },
+      {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"errorCode\":\"function_not_found\",\"errorMessage\":\"No matching function was found\"}"
+          }
+        ],
+        "isError": true,
+        "structuredContent": {
+          "errorCode": "function_not_found",
+          "errorMessage": "No matching function was found"
+        }
+      },
+      {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"errorCode\":\"function_not_found\",\"errorMessage\":\"No matching function was found\"}"
+          }
+        ],
+        "isError": true,
+        "structuredContent": {
+          "errorCode": "function_not_found",
+          "errorMessage": "No matching function was found"
+        }
+      }
+    ],
+    "functions": {
+      "0x4a9510": {
+        "bn_function_info": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"errorCode\":\"function_not_found\",\"errorMessage\":\"No matching function was found\"}"
+            }
+          ],
+          "isError": true,
+          "structuredContent": {
+            "errorCode": "function_not_found",
+            "errorMessage": "No matching function was found"
+          }
+        },
+        "bn_function_decompile": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"errorCode\":\"function_not_found\",\"errorMessage\":\"No matching function was found\"}"
+            }
+          ],
+          "isError": true,
+          "structuredContent": {
+            "errorCode": "function_not_found",
+            "errorMessage": "No matching function was found"
+          }
+        },
+        "bn_function_disassembly": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"errorCode\":\"function_not_found\",\"errorMessage\":\"No matching function was found\"}"
+            }
+          ],
+          "isError": true,
+          "structuredContent": {
+            "errorCode": "function_not_found",
+            "errorMessage": "No matching function was found"
+          }
+        }
+      },
+      "0x4a9680": {
+        "bn_function_info": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"errorCode\":\"function_not_found\",\"errorMessage\":\"No matching function was found\"}"
+            }
+          ],
+          "isError": true,
+          "structuredContent": {
+            "errorCode": "function_not_found",
+            "errorMessage": "No matching function was found"
+          }
+        },
+        "bn_function_decompile": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"errorCode\":\"function_not_found\",\"errorMessage\":\"No matching function was found\"}"
+            }
+          ],
+          "isError": true,
+          "structuredContent": {
+            "errorCode": "function_not_found",
+            "errorMessage": "No matching function was found"
+          }
+        },
+        "bn_function_disassembly": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"errorCode\":\"function_not_found\",\"errorMessage\":\"No matching function was found\"}"
+            }
+          ],
+          "isError": true,
+          "structuredContent": {
+            "errorCode": "function_not_found",
+            "errorMessage": "No matching function was found"
+          }
+        }
+      },
+      "0x507420": {
+        "bn_function_info": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"errorCode\":\"function_not_found\",\"errorMessage\":\"No matching function was found\"}"
+            }
+          ],
+          "isError": true,
+          "structuredContent": {
+            "errorCode": "function_not_found",
+            "errorMessage": "No matching function was found"
+          }
+        },
+        "bn_function_decompile": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"errorCode\":\"function_not_found\",\"errorMessage\":\"No matching function was found\"}"
+            }
+          ],
+          "isError": true,
+          "structuredContent": {
+            "errorCode": "function_not_found",
+            "errorMessage": "No matching function was found"
+          }
+        },
+        "bn_function_disassembly": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"errorCode\":\"function_not_found\",\"errorMessage\":\"No matching function was found\"}"
+            }
+          ],
+          "isError": true,
+          "structuredContent": {
+            "errorCode": "function_not_found",
+            "errorMessage": "No matching function was found"
+          }
+        }
+      },
+      "0x507560": {
+        "bn_function_info": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"errorCode\":\"function_not_found\",\"errorMessage\":\"No matching function was found\"}"
+            }
+          ],
+          "isError": true,
+          "structuredContent": {
+            "errorCode": "function_not_found",
+            "errorMessage": "No matching function was found"
+          }
+        },
+        "bn_function_decompile": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"errorCode\":\"function_not_found\",\"errorMessage\":\"No matching function was found\"}"
+            }
+          ],
+          "isError": true,
+          "structuredContent": {
+            "errorCode": "function_not_found",
+            "errorMessage": "No matching function was found"
+          }
+        },
+        "bn_function_disassembly": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"errorCode\":\"function_not_found\",\"errorMessage\":\"No matching function was found\"}"
+            }
+          ],
+          "isError": true,
+          "structuredContent": {
+            "errorCode": "function_not_found",
+            "errorMessage": "No matching function was found"
+          }
+        }
+      },
+      "0x530720": {
+        "bn_function_info": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"errorCode\":\"function_not_found\",\"errorMessage\":\"No matching function was found\"}"
+            }
+          ],
+          "isError": true,
+          "structuredContent": {
+            "errorCode": "function_not_found",
+            "errorMessage": "No matching function was found"
+          }
+        },
+        "bn_function_decompile": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"errorCode\":\"function_not_found\",\"errorMessage\":\"No matching function was found\"}"
+            }
+          ],
+          "isError": true,
+          "structuredContent": {
+            "errorCode": "function_not_found",
+            "errorMessage": "No matching function was found"
+          }
+        },
+        "bn_function_disassembly": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"errorCode\":\"function_not_found\",\"errorMessage\":\"No matching function was found\"}"
+            }
+          ],
+          "isError": true,
+          "structuredContent": {
+            "errorCode": "function_not_found",
+            "errorMessage": "No matching function was found"
+          }
+        }
+      },
+      "0x4a50e0": {
+        "bn_function_info": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"errorCode\":\"function_not_found\",\"errorMessage\":\"No matching function was found\"}"
+            }
+          ],
+          "isError": true,
+          "structuredContent": {
+            "errorCode": "function_not_found",
+            "errorMessage": "No matching function was found"
+          }
+        },
+        "bn_function_decompile": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"errorCode\":\"function_not_found\",\"errorMessage\":\"No matching function was found\"}"
+            }
+          ],
+          "isError": true,
+          "structuredContent": {
+            "errorCode": "function_not_found",
+            "errorMessage": "No matching function was found"
+          }
+        },
+        "bn_function_disassembly": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"errorCode\":\"function_not_found\",\"errorMessage\":\"No matching function was found\"}"
+            }
+          ],
+          "isError": true,
+          "structuredContent": {
+            "errorCode": "function_not_found",
+            "errorMessage": "No matching function was found"
+          }
+        }
+      },
+      "0x4a5230": {
+        "bn_function_info": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"errorCode\":\"function_not_found\",\"errorMessage\":\"No matching function was found\"}"
+            }
+          ],
+          "isError": true,
+          "structuredContent": {
+            "errorCode": "function_not_found",
+            "errorMessage": "No matching function was found"
+          }
+        },
+        "bn_function_decompile": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"errorCode\":\"function_not_found\",\"errorMessage\":\"No matching function was found\"}"
+            }
+          ],
+          "isError": true,
+          "structuredContent": {
+            "errorCode": "function_not_found",
+            "errorMessage": "No matching function was found"
+          }
+        },
+        "bn_function_disassembly": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"errorCode\":\"function_not_found\",\"errorMessage\":\"No matching function was found\"}"
+            }
+          ],
+          "isError": true,
+          "structuredContent": {
+            "errorCode": "function_not_found",
+            "errorMessage": "No matching function was found"
+          }
+        }
+      }
+    },
+    "close": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"closed\":true,\"openItem\":null,\"changed\":true,\"mutation\":{\"operation\":\"bn_open_item_close\",\"before\":{\"handle\":\"item_35\",\"kind\":\"file\",\"displayName\":\"hd-original.exe\",\"path\":\"D:/CDesktopLink/Unterlagen/Mods/Stronghold Crusader DE/Meine Mods/_inspect/portal-legacy-hd-export/hd-original.exe\",\"projectPath\":\"\",\"sessionId\":15681639288254531114,\"modified\":false,\"analysisModified\":false,\"saveable\":true,\"databaseBacked\":false,\"validSavePath\":true},\"after\":null,\"undoable\":false},\"warnings\":[]}"
+        }
+      ],
+      "isError": false,
+      "structuredContent": {
+        "closed": true,
+        "openItem": null,
+        "changed": true,
+        "mutation": {
+          "operation": "bn_open_item_close",
+          "before": {
+            "handle": "item_35",
+            "kind": "file",
+            "displayName": "hd-original.exe",
+            "path": "D:/CDesktopLink/Unterlagen/Mods/Stronghold Crusader DE/Meine Mods/_inspect/portal-legacy-hd-export/hd-original.exe",
+            "projectPath": "",
+            "sessionId": 15681639288254531114,
+            "modified": false,
+            "analysisModified": false,
+            "saveable": true,
+            "databaseBacked": false,
+            "validSavePath": true
+          },
+          "after": null,
+          "undoable": false
+        },
+        "warnings": []
+      }
+    }
+  }
+}

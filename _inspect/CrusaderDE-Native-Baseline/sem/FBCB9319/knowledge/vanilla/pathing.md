@@ -55,6 +55,7 @@ Native hash FBCB9319 (full hash in [CURRENT.json](../../../../CURRENT.json)). Su
 | 0x199CD0 | failed-build structure-exit handling | Not a path-buffer memset; can assign AI110 (see Behavior) | confirmed, static | [MTA](../MOAT_TRAVERSAL_ALL_UNITS.md), [TUR](../TRAPPED_UNIT_RESCUE_AUDIT.md) |
 | 0x19B1B0 | coordinate normalizer | Derives current XY from packed current; on mismatch rewrites current/next and calls `0x18BE50` | confirmed, static | [MGA](../MANUAL_GROUP_ADMISSION.md) |
 | 0x19B260 | terrain delay | Height vs unit height `+0x712`; swamp/moat `0x20000000/0x40000000` (delays 3/4/6), ford `0x00200000` (2); moat phase `+0x6C8` | confirmed, static | [RTS](../RALLY_TERRAIN_SLOWDOWN.md), [MTA](../MOAT_TRAVERSAL_ALL_UNITS.md) |
+| 0x117520 → 0x11A700 | Group movement delay refresh | Every 32 active simulation ticks for a live tribe, staggered by tribe ID; max member base delay into raw tribe `+0x578`, independent of active selection and Move participation. Flat movement consumes it before terrain delay at `0x19B260`. | confirmed, disassembly | [GRB](../GROUND_ROUTE_BUILDERS.md#tribe-pace-refresh-and-movement-consumer-2026-12-13-vanilla-facts) |
 | 0x198620 / 0x198B60 | route postprocessors | `0x198620(unit,1/2)` shortens length and both endpoint pairs (or defers via `+0x8E8` when `+0x8EC`!=0); `0x198B60` truncates at the first IsStairs `0x800` transition (Grunt only) | confirmed, static | [TUR](../TRAPPED_UNIT_RESCUE_AUDIT.md), [EGB](../ENEMY_GATE_BUILDING_CONTEXT.md) |
 | 0x197050 / 0xE4FC0 | wander publisher / random path | Own publisher: clears special modes, calls `0xE4FC0` (seeds `0xDAAC0` without target; budgets 80/200/500/1000/2000), zeroes moat word `+0x9C8` | confirmed, static | [MTA](../MOAT_TRAVERSAL_ALL_UNITS.md) |
 | 0x196840 | completed-moat probe | Bit 30 at current packed tile `+0x72C`; no type/player test; sets global moat mode `0x60AD6E4`; called from `0x196342` (16 bytes `498BCF410FBFC489442470E8EE040000`) | confirmed, disassembly | [MTA](../MOAT_TRAVERSAL_ALL_UNITS.md), [TUR](../TRAPPED_UNIT_RESCUE_AUDIT.md) |
@@ -431,6 +432,16 @@ Opcode36 carries a16-bit tribe slot, not its originating GlobalId. The receiver/
 ## Representative cursor radii and building-failure fallback (2026-12-13)
 
 Building cursor radii and measurement points are type-dependent: fixed54/22 thresholds use Begin, while the audited footprint-dependent branches use Begin+trunc(gridSize/2) and add that half-size to their type radius. Gate/tower overrides remain separate. A mode5 building-distance failure can reach a second raw-mouse-distance check and publish ground-attack feedback (command9/detail0), whose accepted release stages Move then payload command5. Out-of-range and a common special-selection veto can still refuse. Cursor feedback is neither all-member/projectile range nor an executed attack. [confirmed static] ([exact radii and fallback](../BUILDING_CURSOR_RADII_FALLBACK.md))
+
+## Historical recovery and deferred runtime questions (2026-12-13)
+
+The retained `ai-lag-se-1` raw log now supports event-specific cost attribution and phase separation:24 unique slow simulation-run records across the full file,21 logged between unpause/end markers. The1751.9ms event is78.8% Assassin-search self samples, whereas the71.0% member-lookup interval is305.8ms. Samples do not recover exact group/member/search counts. Current-image unwind metadata resolves DA5EF/ DAB1D to DA590/ DAAC0; the old log itself has no native DLL digest. [historical instrumented observation; explicit provenance limits] ([recovered evidence](../SIM_TICK_SPIKE_PATHING.md#retained-run-evidence-re-evaluated-2026-12-13-vanilla-facts))
+
+The old direction watcher source and the Spearman test provenance were also recovered. They do not provide the missing actual writer/first-AI110 transition. Those historical causes remain unresolved rather than being labelled fully analyzed away. A [separate future ingame list](../../../../PATHFINDING_INGAME_TESTS.md) records the remaining observations and current mod acceptance questions; offline data/source analysis comes first and no new game tests were run.
+
+## Portal history/corpus follow-up (2026-12-13)
+
+The available older DE image and archived HD program also have real class5/7 handlers; the three known HD creator calls supply4/3/1. A corrected offline parser decoded848 distinct local section1031 tables with no active5/7 records and no unresolved parser error in that accepted set;6031 header-skipped files remain outside that negative finding. These evidence bounds do not establish an unused/legacy-only classification or an original semantic name. No synthetic portal or game test was created. [hash-separated static comparison and offline corpus observation] ([history and corpus](../PORTAL_LEGACY_TYPES.md#historical-images-and-local-archive-census-2026-12-13-vanilla-facts))
 
 ## Sources
 

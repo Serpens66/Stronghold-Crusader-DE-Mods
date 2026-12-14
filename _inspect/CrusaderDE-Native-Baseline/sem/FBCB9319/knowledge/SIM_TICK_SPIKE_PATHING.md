@@ -258,3 +258,22 @@ The native group mover then applies its own target/member admission and route-pu
 Existing scheduling evidence remains authoritative: `0x57330` enters `0x2AE40` when the native mode is nonzero; the per-player AIC/liveness/pause gates and rotating `+0x2D07C` phase select the siege-controller pass. The previously observed roughly 200-tick per-player cadence in the siege audit is a dated observation, not a new unconditional timing result here. No seconds, periodic burst frequency or exact cost follows from these static gates.
 
 The historical samples identify where execution spent time, but this follow-up does not recover the save's exact accepted tribe/member population, number of group or route calls, each search's consumed budget, or why that wave was entered at that time. In particular it does not prove that the earlier repeated slow ticks came from repeated execution of this one state-entry helper. Those quantities and causal links remain runtime questions; no performance fix or new hook follows from the static mapping alone.
+
+## Retained run evidence re-evaluated, 2026-12-13 [Vanilla facts]
+
+The earlier blanket historical uncertainty needs narrowing. The retired archive actually retains the source log `.work/a/moat-retired/001/local/runs/ai-lag-se-1_LogOutput.log`. Its byte identity is recorded precisely in [historical-pathing-recovery.json](../binja/historical-pathing-recovery.json); the file has1878866 bytes and SHA256 `07516126500971CCBE61779E77097EABFD0211A4F28B9112A0C47105DBEE30CA`, matching the original retention manifest. The [offline reproduction script](../binja/historical_pathing_recovery.py) reads this log and historical observer source without starting the game.
+
+Deduplicating only `name=sim:EngineInterface.run`, `thread=sim`, `self` events yields24 recorded slow-run events across the whole file, not24 wholly demonstrated measurement-phase ticks. There are21 such event records between the unpause marker at line2848 and the run-end marker at4512, two before and one after. This is classification by logged marker order, not proof that every associated sample interval is wholly phase-contained. Loading, settling, pause and run are distinct phases. Overlapping frame-gap, tick-gap and GetMeritData sample windows must not be added as independent slow simulation executions.
+
+| Event / self line | Recorded interval | Relevant native self samples |
+|---|---:|---|
+|32 /3298|1751.9ms,1732 samples|D9C40:1365(78.8%); DA5EF:310(17.9%);119F90:16(0.9%)|
+|77 /3851|305.8ms,293 samples|119F90:208(71.0%); DA5EF:54(18.4%);D9C40:13(4.4%)|
+|114 /4337|1423.4ms,1408 samples|D9C40:1120(79.5%);DA5EF:230(16.3%);119F90:20(1.4%)|
+|126 /4444|965.3ms,963 samples|DA5EF:482(50.1%);DAB1D:443(46.0%);119F90:13(1.3%)|
+
+These retained observations distinguish Assassin-search-dominated, member-lookup-dominated and ground-search-dominated intervals. In particular the1.75s interval is not the71%-member-lookup interval. Exact percentages are reported sample fractions, not exact CPU durations or per-member counts. Current-image PE unwind records independently map fragment labelDA5EF toDA590 andDAB1D toDAAC0;D9C40 and119F90 are their own function starts. The evidence records the complete chains against freshly verified CURRENT hash FBCB9319. The original log does not independently record that DLL digest, so this mapping must not fabricate a stronger historical binary identity than the retained provenance supplies.
+
+The run-start/end native counter lines2847/4510 show reconstruction failures0→2 and PCL rebuilds9→80 across the whole run. Those totals cannot be attributed to one particular slow event. They also do not count Assassin expansions or accepted group members. Exact tribe identities, per-search node/budget consumption and why each new order was issued are still absent from these event records. Thus actual historical hot work is partly recoverable; a precise complete order/population explanation for every burst is not. Current release costs need a new controlled measurement rather than extrapolating these old instrumented runs.
+
+The remaining runtime questions are explicitly queued as PF-T03 in [the future test list](../../../PATHFINDING_INGAME_TESTS.md). No new measurement, game execution or mod change occurred during this offline re-evaluation.

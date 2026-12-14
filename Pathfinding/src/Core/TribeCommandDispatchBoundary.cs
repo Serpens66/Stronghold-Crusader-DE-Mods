@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using System.Threading;
@@ -28,9 +29,11 @@ namespace Pathfinding
         private static BulkTribeDetours.c_game_tribe_issueorder_withtarget_delegate targetOriginal;
         private static ManualLogSource log;
         private static Action<TribeIssueOrderWithTargetEventArgs> reconcileQueue, cancelClimb, cancelMovement;
+        private static Action<TribeIssueOrderWithTargetEventArgs> cancelMarchPace;
         private static AssassinPathfindingRuntime assassin;
         private static int ready, failed;
         [ThreadStatic] private static int depth;
+        [ThreadStatic] private static Stack<int> moveTribes;
 
         internal static bool IsAvailable => Volatile.Read(ref ready) != 0 &&
             Volatile.Read(ref failed) == 0 && acceptedHook != null && acceptedHook.IsApplied;
@@ -40,6 +43,8 @@ namespace Pathfinding
         internal static void BindClimb(Action<TribeIssueOrderWithTargetEventArgs> callback) => cancelClimb = callback;
         internal static void BindMovement(Action<TribeIssueOrderWithTargetEventArgs> callback) => cancelMovement = callback;
         internal static void BindQueue(Action<TribeIssueOrderWithTargetEventArgs> callback) => reconcileQueue = callback;
+        internal static void BindMarchPace(Action<TribeIssueOrderWithTargetEventArgs> callback) => cancelMarchPace = callback;
+        internal static bool IsMovingTribe(int tribe) => tribe > 0 && moveTribes?.Contains(tribe) == true;
 
         internal static void Initialize(ManualLogSource logger)
         {
@@ -130,6 +135,8 @@ namespace Pathfinding
             catch (Exception error) { Report("climb", error); }
             try { cancelMovement?.Invoke(args); }
             catch (Exception error) { Report("movement", error); }
+            try { cancelMarchPace?.Invoke(args); }
+            catch (Exception error) { Report("march-pace", error); }
         }
 
         private static long Move(NativePointer<GameTribeManager> manager, int tribe, int x, int y, short patrol, int newOrder, TribeMoveType mode)
@@ -139,6 +146,8 @@ namespace Pathfinding
             object parent = owner?.EnterCommandDispatch(out epoch);
             var commands = UnitCommandPathAPI.Runtime;
             var checkpoint = commands?.CaptureMoveDispatch() ?? default;
+            if (moveTribes == null) moveTribes = new Stack<int>();
+            moveTribes.Push(tribe);
             depth++;
             try
             {
@@ -149,7 +158,7 @@ namespace Pathfinding
             finally
             {
                 try { commands?.CompleteMoveDispatch(checkpoint); }
-                finally { depth--; owner?.LeaveCommandDispatch(parent, epoch); }
+                finally { moveTribes.Pop(); depth--; owner?.LeaveCommandDispatch(parent, epoch); }
             }
         }
 

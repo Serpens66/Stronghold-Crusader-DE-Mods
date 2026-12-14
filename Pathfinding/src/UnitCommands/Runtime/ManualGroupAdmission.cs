@@ -561,11 +561,20 @@ namespace Pathfinding.UnitCommands
                 // E1D30 uses one cursor for the group, including when spacing changes. A slot
                 // search reaching the end returns the anchor and resumes after it for the next unit.
                 int next = 0;
+                bool upperSlotsExhausted = false;
+                var wallOverflow = BeginLadderWallOverflow(args, batch, anchorTile);
                 for (int i = 0; i < batch.Count; i++)
                 {
                     ManualRegionAdmissionBatch.Member member = batch.Members[i];
                     if (member.Decision != ManualRegionAdmission.Reachable) continue;
+                    if (upperSlotsExhausted && TryStageLadderWallOverflow(wallOverflow, batch, ref member))
+                    {
+                        batch.Members[i] = member;
+                        if (next >= slots.Length) next = 1;
+                        continue;
+                    }
                     int x = batch.X, y = batch.Y;
+                    bool assigned = false;
                     while (next < slots.Length)
                     {
                         FormationRuntime.NativeDestination slot = slots[next++];
@@ -574,12 +583,23 @@ namespace Pathfinding.UnitCommands
                         if (TryAcceptMemberSlot(batch, member.Id, slot.X, slot.Y, suffixes, ref climbProofs, out PlanScope plan))
                         {
                             x = slot.X; y = slot.Y;
+                            assigned = true;
                             if (plan != null) rebound.Add(new KeyValuePair<int, PlanScope>(member.Id, plan));
                             break;
                         }
                         // A route audit can traverse the member's whole stored route. A failed
                         // audit keeps the already proven anchor and does not retry it for every slot.
                         if (IsRouteBoundMember(batch, member.Id)) break;
+                    }
+                    if (!upperSlotsExhausted && wallOverflow != null && next >= slots.Length)
+                    {
+                        upperSlotsExhausted = true;
+                        if (!assigned && TryStageLadderWallOverflow(wallOverflow, batch, ref member))
+                        {
+                            batch.Members[i] = member;
+                            next = 1;
+                            continue;
+                        }
                     }
                     if (next >= slots.Length && x == batch.X && y == batch.Y) next = 1;
                     member.DestinationX = x; member.DestinationY = y; member.HasDestination = true;
@@ -591,7 +611,8 @@ namespace Pathfinding.UnitCommands
             }
             catch (Exception exception)
             {
-                for (int i = 0; i < batch.Count; i++) batch.Members[i].HasDestination = false;
+                for (int i = 0; i < batch.Count; i++)
+                    batch.Members[i].HasDestination = batch.Members[i].LadderFootDestination = false;
                 if (!keepClickedTile) RejectPreparedMove(args); // Still before queues or native member mutations.
                 TryLogDiagnosticFailure("manual-default-slots", exception);
             }
@@ -736,15 +757,17 @@ namespace Pathfinding.UnitCommands
             args.TribeId == tribe && args.TileX == x && args.TileY == y;
 
         internal Action<TribeIssueOrderMoveHereEventArgs, ManualRegionAdmissionBatch> reconcileMarchPace;
+        internal bool DispatchesMarchPace => tribeMoveSubscription != null && reconcileMarchPace != null;
 
         private void ReconcileMarchPaceAfterMove(TribeIssueOrderMoveHereEventArgs args)
         {
             var batch = manualAdmission;
-            if (args.ReturnValue == 1 && batch != null && batch.Tribe == args.TribeId &&
+            if (args.ReturnValue != 1) return;
+            bool filtered = batch != null && batch.Tribe == args.TribeId &&
                 batch.X == args.TileX && batch.Y == args.TileY &&
                 batch.Epoch == mapEpoch && batch.Tick == CaptureCurrentGameTick() &&
-                (batch.HasFailedMove || batch.Excluded > 0 && (batch.CommonEntered || batch.HasNativeSkipMember)))
-                reconcileMarchPace?.Invoke(args, batch);
+                (batch.HasFailedMove || batch.Excluded > 0 && (batch.CommonEntered || batch.HasNativeSkipMember));
+            reconcileMarchPace?.Invoke(args, filtered ? batch : null);
         }
 
         internal ManualRegionAdmissionBatch GetMoveQueueExclusions(TribeIssueOrderMoveHereEventArgs args)

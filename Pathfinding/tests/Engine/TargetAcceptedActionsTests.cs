@@ -46,7 +46,7 @@ namespace Pathfinding.UnitCommands {
 namespace Pathfinding {
  sealed class PathfindingViewModel {public bool EnableMod=true,EnableImprovedAssassinPathfinding=true;}
  static class TribeCommandDispatchBoundary {
-  internal static bool IsAvailable=true;static Action<TribeIssueOrderWithTargetEventArgs> cancelClimb,cancelMovement,reconcileQueue;
+  internal static bool IsAvailable=true;static Action<TribeIssueOrderWithTargetEventArgs> cancelClimb,cancelMovement,reconcileQueue,cancelMarchPace;
   internal static void BindClimb(Action<TribeIssueOrderWithTargetEventArgs> callback)=>cancelClimb=callback;
   internal static void BindMovement(Action<TribeIssueOrderWithTargetEventArgs> callback)=>cancelMovement=callback;
   internal static void BindQueue(Action<TribeIssueOrderWithTargetEventArgs> callback)=>reconcileQueue=callback;

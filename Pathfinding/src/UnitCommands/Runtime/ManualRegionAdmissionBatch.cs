@@ -24,6 +24,7 @@ namespace Pathfinding.UnitCommands
             internal int DestinationX, DestinationY;
             // G18: DestinationX/Y is this member's final tile; without it the member keeps the clicked tile.
             internal bool HasDestination;
+            internal bool LadderFootDestination;
             // GRP-01 exclusion reason of a rule-decided member (AddDecided); None otherwise.
             internal MemberExclusion Reason;
         }
@@ -297,6 +298,7 @@ namespace Pathfinding.UnitCommands
             if ((uint)ordinal >= (uint)Count) return false;
             Member member = Members[ordinal];
             return member.Id == id && member.GlobalId == globalId && member.Decision == ManualRegionAdmission.Reachable &&
+                !(member.HasDestination && member.LadderFootDestination) &&
                 slotlessRoutes.TryGetValue(id, out route);
         }
 

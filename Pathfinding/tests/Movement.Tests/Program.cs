@@ -307,10 +307,10 @@ namespace Pathfinding.Movement.Tests
                       "RemoveSynchronization(args.TribeId, restoreSpeed: true)") &&
                     !assignHandler.Contains("restoreSpeed: false") &&
                     assignHandler.IndexOf(
-                      "activeMoveOrderTribeIds.Contains(previousTribeId)",
+                      "TribeCommandDispatchBoundary.IsMovingTribe(previousTribeId)",
                       StringComparison.Ordinal) >= 0 &&
                     assignHandler.IndexOf(
-                      "activeMoveOrderTribeIds.Contains(args.TribeId)",
+                      "TribeCommandDispatchBoundary.IsMovingTribe(args.TribeId)",
                       StringComparison.Ordinal) >= 0 &&
                     troopMovement.Contains("OnTribeCreate.Observable") &&
                     assignHandler.Contains("pendingTribeSourcesByTargetId.TryGetValue(") &&
@@ -719,9 +719,17 @@ namespace Pathfinding.Movement.Tests
                 movementCopy.Entries[1].TribeGlobalId == uint.MaxValue && !movementCopy.Entries[1].Running &&
                 movementCopy.Entries[1].PreviousMovementSpeed == ushort.MaxValue, "troop movement record round-trips every field");
             movement.Entries[1].NativeCadence = true;
+            movement.Entries[1].Members = new[] { new TroopMarchPaceMember(44, 71, 1, 2, 0), new TroopMarchPaceMember(45, 99, 4, 1, 1) };
             movementCopy = MessagePackSerializer.Deserialize<TroopMovementSyncSaveState>(MessagePackSerializer.Serialize(movement));
             Check(movementCopy.Entries[1].NativeCadence && !movementCopy.Entries[0].NativeCadence && movementCopy.Entries[0].Running &&
-                movementCopy.Entries[1].AppliedMovementSpeed == 1, "speed-only synchronization survives alongside an existing running entry");
+                movementCopy.Entries[0].Members == null && movementCopy.Entries[1].Members[0].UnitId == 44 &&
+                movementCopy.Entries[1].Members[1].GlobalId == 99 && movementCopy.Entries[1].Members[1].Delay == 4 &&
+                movementCopy.Entries[1].Members[1].Cadence == 1 && movementCopy.Entries[1].Members[1].Bonus == 1,
+                "v4 restores only the verified march recipients with their individual delay and cadence");
+            var legacy = MessagePackSerializer.Deserialize<TroopMovementSyncSaveState>(
+                Raw(3, new object[] { new object[] { 5, 1u, true, 3, 10, 4, false, true } }));
+            Check(legacy.Entries[0].NativeCadence && legacy.Entries[0].Members == null && !legacy.Entries[0].Running,
+                "legacy partial synchronization has no evidence of member identity and publishes no cap");
             Check(Rejects<TroopMovementSyncSaveState>(Raw(2, new object[] { new object[] { 5, 1u, true, 0, 1, 1, true } })),
                 "native cadence and forced running cannot be restored for the same tribe");
             Check(Rejects<TroopMovementSyncSaveState>(Raw(1, new object[] { new object[] { 4501, 1u, false, 0, 1, 1 } })), "tribe beyond the cadence table is rejected");

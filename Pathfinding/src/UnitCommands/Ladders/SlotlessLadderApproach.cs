@@ -32,6 +32,8 @@ namespace Pathfinding.UnitCommands
         // moat route), or null when the member walks to the entry on the normal movement path.
         // Typed as object so this file stays free of runtime types.
         internal object Stage;
+        internal bool AuditedDryEntry;
+        internal SlotlessLadderApproach AuditedRallyApproach;
 
         // The same admitted ladder leg toward another final tile of the target's component (G18 slot).
         // Only TargetX/Y change; the landing replan routes from the exit to whichever tile is stored.
@@ -39,7 +41,8 @@ namespace Pathfinding.UnitCommands
             : new SlotlessLadderApproach
             {
                 Ladder = Ladder, ActorGlobalId = ActorGlobalId, EntryTile = EntryTile, ExitTile = ExitTile,
-                EntryX = EntryX, EntryY = EntryY, TargetX = x, TargetY = y, Stage = Stage
+                EntryX = EntryX, EntryY = EntryY, TargetX = x, TargetY = y, Stage = Stage,
+                AuditedDryEntry = AuditedDryEntry, AuditedRallyApproach = AuditedRallyApproach
             };
     }
 }

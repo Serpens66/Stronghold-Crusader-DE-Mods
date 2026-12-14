@@ -13,9 +13,9 @@ internal static class MovementLifeGeneratorTests
         var syntax = CSharpSyntaxTree.ParseText(File.ReadAllText(path)).GetRoot();
         var type = syntax.DescendantNodes().OfType<ClassDeclarationSyntax>()
             .Single(c => c.Identifier.Text == "SynchronizedMovementCadencePatch");
-        var methods = new HashSet<string> { "GeneratePreTerrainSpeedFastPath", "GenerateCadenceFastPath",
+        var methods = new HashSet<string> { "GeneratePreTerrainSpeedFastPath", "EmitUnitPaceEntry", "GenerateCadenceFastPath",
             "EmitProfileAddress", "EmitStateMappings", "EmitRallyRunningMappings", "EmitTerrainRestore", "EmitTerrainEligibility" };
-        var fields = new HashSet<string> { "rallyEntries", "synchronizationEntries", "nativeProfiles",
+        var fields = new HashSet<string> { "rallyEntries", "synchronizationEntries", "unitPaceEntries", "nativeProfiles",
             "rallyEnabledFlag", "synchronizationEnabledFlag", "currentUnitIdAddress", "improvedSpearmanFlagAddress",
             "terrainSnapshots", "terrainEnabledFlag" };
         var members = type.Members.Where(m => m is MethodDeclarationSyntax method && methods.Contains(method.Identifier.Text) ||

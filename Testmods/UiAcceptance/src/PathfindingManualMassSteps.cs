@@ -450,6 +450,9 @@ namespace UiAcceptance
                 "PathfindingManualMass.Move needs target=x,y|auto-stairs|tower|own-keep and kind=stairs|tower|keep|ladder|inside");
             bool usesLadders = kind == "ladder" || kind == "inside";
             bool waitForAll = usesLadders && massMode == "mod";
+            bool expectFootOverflow = PerfInt(args, "footOverflow", 0) != 0;
+            Runner.Require(!expectFootOverflow || kind == "ladder" && massMode == "mod",
+                "Ladder-foot overflow is tested by a mod Move onto the crest.");
             args.TryGetValue("parity", out string parity);
             // knights=<n>: riders that cannot stand on a wall crest, so the member rule excludes them (mixed group,
             // as a player selecting more than the Macemen). With exclusions Pathfinding dispatches every member
@@ -501,6 +504,10 @@ namespace UiAcceptance
             int[] ladderPeak = new int[ladderCount];
             int[] ladderPortals = new int[ladderCount];
             MassMember[] assignedAtPost = null;
+            MassMember[] footDestinations = null;
+            HashSet<int> crestMembers = null;
+            bool[] ladderAtPost = expectFootOverflow ? new bool[macemen] : null;
+            int reachedFoot = 0, expectedCrest = macemen;
             (int Ordered, int Routed, int RoutedInRegion, int Distinct, int RiderOrders, int[] RoutedSurfaces) orders = default;
             (int InRegion, int Dead, int[] Surfaces) final = default;
             var click = new PerfClick();
@@ -549,6 +556,8 @@ namespace UiAcceptance
                         {
                             MassMember member = members[i];
                             assignedAtPost[i] = ReadMassMember(member.Id, member.Global, member.Spawn);
+                            if (ladderAtPost != null)
+                                ladderAtPost[i] = SlotlessLadderState.TryGetApproachGlobal(member.Id, member.Global, out _, includeNative: false);
                         }
                         SampleMassLadderLoad(ladderPortals, ladderPeak);
                     };
@@ -563,6 +572,23 @@ namespace UiAcceptance
                 lock (HuntSteps.Engine())
                 {
                     orders = LogMassOrders(label, members, macemen, target, targetRegion);
+                    if (expectFootOverflow)
+                    {
+                        Runner.Require(assignedAtPost != null, $"{label}: the destination assignment was not captured at dispatch");
+                        var crest = assignedAtPost.Where(member => MassDestinationInRegion(member.Marker, targetRegion)).ToArray();
+                        footDestinations = assignedAtPost.Where(member => MassDestinationInRegion(member.Marker, massRegion) &&
+                            MassSurface(member.Marker.X, member.Marker.Y) == 4).ToArray();
+                        expectedCrest = crest.Length;
+                        crestMembers = new HashSet<int>(crest.Select(member => member.Id));
+                        var queued = new HashSet<int>(assignedAtPost.Where((member, index) => ladderAtPost[index]).Select(member => member.Id));
+                        AcceptLog.Info($"PATHFINDING_MANUAL_MASS_FOOT case={label} crest={expectedCrest} " +
+                            $"ground={footDestinations.Length} queued={queued.Count}");
+                        Runner.Require(expectedCrest > 0 && footDestinations.Length > 0 &&
+                            expectedCrest + footDestinations.Length == macemen &&
+                            assignedAtPost.Select(member => member.Marker).Distinct().Count() == macemen &&
+                            queued.Count == expectedCrest && crest.All(member => queued.Contains(member.Id)),
+                            $"{label}: expected unique legal crest/ground markers and ladder approaches only for crest targets");
+                    }
                 }
                 int nextSample = clickTick + sampleTicks;
                 bool postClosed = false;
@@ -582,15 +608,33 @@ namespace UiAcceptance
                         lock (HuntSteps.Engine())
                         {
                             final = LogMassSample(label, "sample", now - clickTick, members, targetRegion);
+                            if (expectFootOverflow) reachedFoot = CountMassRallyArrivals(footDestinations, massRegion);
                         }
                     }
-                    return now >= clickTick + observeTicks || waitForAll && final.InRegion + final.Dead >= macemen;
+                    return now >= clickTick + observeTicks || waitForAll &&
+                        final.InRegion + final.Dead >= expectedCrest && (!expectFootOverflow || reachedFoot == footDestinations.Length);
                 });
                 if (!postClosed) { LogGroupPerfWindow(label, "post"); LogGroupPerfMethods(label, "post"); }
                 else LogGroupPerfWindow(label, "settle");
                 lock (HuntSteps.Engine())
                 {
                     final = LogMassSample(label, "final", Volatile.Read(ref UiAcceptancePlugin.Ticks) - clickTick, members, targetRegion);
+                    if (expectFootOverflow)
+                    {
+                        reachedFoot = CountMassRallyArrivals(footDestinations, massRegion);
+                        var misses = footDestinations
+                            .Select(member => (Member: member, Position: PathfindingShiftOrders.Tile(member.Id)))
+                            .Where(entry => Chebyshev(entry.Position, entry.Member.Marker) > 2 ||
+                                !MassDestinationInRegion(entry.Position, massRegion))
+                            .Select(entry =>
+                            {
+                                var live = ReadMassMember(entry.Member.Id, entry.Member.Global, entry.Member.Spawn);
+                                return $"{live.Id} wanted={entry.Member.Marker} at={entry.Position} region={RegressionRegion(entry.Position)} " +
+                                    $"current={live.Marker} target={live.Requested}";
+                            });
+                        AcceptLog.Info($"PATHFINDING_MANUAL_MASS_FOOT_FINAL case={label} arrived={reachedFoot}/{footDestinations.Length} " +
+                            $"outside=[{string.Join(" | ", misses)}]");
+                    }
                 }
                 finished = true;
             }
@@ -611,12 +655,18 @@ namespace UiAcceptance
             Runner.Require(final.Dead == 0, $"{label}: {final.Dead} members died or disappeared in the movement fixture");
             if (usesLadders)
             {
-                int expected = waitForAll ? macemen : Math.Min(macemen, ladderPeak.Length * SlotlessLadderState.ParticipantLimit);
+                int expected = waitForAll ? expectedCrest : Math.Min(macemen, ladderPeak.Length * SlotlessLadderState.ParticipantLimit);
+                int crestArrivals = expectFootOverflow
+                    ? members.Count(member => member.Arrived && crestMembers.Contains(member.Id))
+                    : final.InRegion;
                 Runner.Require(ladderPeak.Length != 0 && ladderPeak.All(load => load <= SlotlessLadderState.ParticipantLimit) &&
-                    final.InRegion == expected && (kind == "inside" || final.Surfaces[0] > 0),
-                    $"{label}: expected {expected} arrivals via the installed ladders, got {final.InRegion} " +
+                    crestArrivals == expected && (kind == "inside" || final.Surfaces[0] > 0),
+                    $"{label}: expected {expected} arrivals via the installed ladders, got {crestArrivals} " +
                     $"with {final.Surfaces[0]} on the crest and sampled loads [{string.Join(",", ladderPeak)}]");
-                if (waitForAll)
+                if (expectFootOverflow)
+                    Runner.Require(reachedFoot == footDestinations.Length,
+                        $"{label}: {reachedFoot} of {footDestinations.Length} units reached their own ladder-foot rally area");
+                else if (waitForAll)
                 {
                     Runner.Require(assignedAtPost != null, $"{label}: the destination assignment was not captured at dispatch");
                     int wrong;
@@ -636,6 +686,19 @@ namespace UiAcceptance
                 (kind == "keep" ? final.Surfaces[3] > 0 : orders.RoutedSurfaces[0] > 0 && final.Surfaces[0] > 0),
                 $"{label}: expected routes spread over crest, {MassSurfaceNames[transition]} and ground, " +
                 $"got routed=[{MassJoin(orders.RoutedSurfaces)}] final=[{MassJoin(final.Surfaces)}]");
+        }
+
+        private static unsafe int CountMassRallyArrivals(MassMember[] assignments, int region)
+        {
+            int reached = 0;
+            foreach (var member in assignments)
+            {
+                if (!UnitAccess.TryGetById(member.Id, out GameUnit* unit, out _) ||
+                    !UnitAccess.IsReallyAlive(unit) || unit->r_GlobalId != member.Global) continue;
+                var position = ((int)unit->r_CurrentTilePositionX, (int)unit->r_CurrentTilePositionY);
+                if (Chebyshev(position, member.Marker) <= 2 && MassDestinationInRegion(position, region)) reached++;
+            }
+            return reached;
         }
 
         private static IEnumerable<Wait> MassAttackBuilding(Step step)

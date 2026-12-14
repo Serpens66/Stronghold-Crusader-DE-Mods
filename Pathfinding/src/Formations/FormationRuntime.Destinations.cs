@@ -172,7 +172,7 @@ namespace Pathfinding.UnitCommands
         // rejects. The anchor is the proven target and is never filtered.
         internal static NativeDestination[] CaptureGroundSlots(int anchorX, int anchorY, int requiredCount,
             int density, bool assassinOnly, byte* movementTargetAvailability, Func<int, bool> surface = null,
-            int inspectionLimit = int.MaxValue)
+            int inspectionLimit = int.MaxValue, Func<int, int, int, bool> edge = null)
         {
             GameTileManagerView tileManager = GameTileManagerAPI.Instance.TileManager ??
                 throw new InvalidOperationException("Native tile manager is unavailable.");
@@ -232,21 +232,21 @@ namespace Pathfinding.UnitCommands
 
                     byte mask = edges[current.TileId];
                     TryEnqueueVanillaCandidate(current.X - 1, current.Y, 0x40, mask,
-                        current.PathDistance + 1, component, edges, components, visited, queue, surface);
+                        current.PathDistance + 1, component, edges, components, visited, queue, surface, edge, current, 6);
                     TryEnqueueVanillaCandidate(current.X + 1, current.Y, 0x04, mask,
-                        current.PathDistance + 1, component, edges, components, visited, queue, surface);
+                        current.PathDistance + 1, component, edges, components, visited, queue, surface, edge, current, 2);
                     TryEnqueueVanillaCandidate(current.X, current.Y - 1, 0x01, mask,
-                        current.PathDistance + 1, component, edges, components, visited, queue, surface);
+                        current.PathDistance + 1, component, edges, components, visited, queue, surface, edge, current, 0);
                     TryEnqueueVanillaCandidate(current.X - 1, current.Y - 1, 0x80, mask,
-                        current.PathDistance + 2, component, edges, components, visited, queue, surface);
+                        current.PathDistance + 2, component, edges, components, visited, queue, surface, edge, current, 7);
                     TryEnqueueVanillaCandidate(current.X + 1, current.Y - 1, 0x02, mask,
-                        current.PathDistance + 2, component, edges, components, visited, queue, surface);
+                        current.PathDistance + 2, component, edges, components, visited, queue, surface, edge, current, 1);
                     TryEnqueueVanillaCandidate(current.X, current.Y + 1, 0x10, mask,
-                        current.PathDistance + 1, component, edges, components, visited, queue, surface);
+                        current.PathDistance + 1, component, edges, components, visited, queue, surface, edge, current, 4);
                     TryEnqueueVanillaCandidate(current.X - 1, current.Y + 1, 0x20, mask,
-                        current.PathDistance + 2, component, edges, components, visited, queue, surface);
+                        current.PathDistance + 2, component, edges, components, visited, queue, surface, edge, current, 5);
                     TryEnqueueVanillaCandidate(current.X + 1, current.Y + 1, 0x08, mask,
-                        current.PathDistance + 2, component, edges, components, visited, queue, surface);
+                        current.PathDistance + 2, component, edges, components, visited, queue, surface, edge, current, 3);
                 }
                 Shared.DevDiag.Count("manual.slots.inspected", inspected);
                 Shared.DevDiag.Count("manual.slots.available", result.Count);
@@ -346,7 +346,10 @@ namespace Pathfinding.UnitCommands
             Span<ushort> components,
             bool[] visited,
             Queue<VanillaSearchNode> queue,
-            Func<int, bool> surface)
+            Func<int, bool> surface,
+            Func<int, int, int, bool> edge,
+            VanillaSearchNode source,
+            int direction)
         {
             if ((sourceMask & requiredMask) == 0 ||
                 (uint)x >= MapWidth || (uint)y >= MapWidth)
@@ -355,7 +358,8 @@ namespace Pathfinding.UnitCommands
             if (!APIShared.IndexBounds.IsValidIndex(tileId, visited.Length) || visited[tileId] ||
                 !APIShared.IndexBounds.IsValidIndex(tileId, edges.Length) || components[tileId] != component)
                 return;
-            visited[tileId] = true; // Also for a filtered tile: the filter depends on the tile only.
+            if (edge != null && !edge(source.Y * MapWidth + source.X, y * MapWidth + x, direction)) return;
+            visited[tileId] = true; // A tile filter applies to every incoming edge.
             if (surface != null && !surface(tileId)) return;
             queue.Enqueue(new VanillaSearchNode(tileId, x, y, pathDistance));
         }

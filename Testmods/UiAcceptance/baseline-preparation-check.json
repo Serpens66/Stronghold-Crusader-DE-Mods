@@ -1,0 +1,28 @@
+{
+  "ObservedDate": "2026-12-14",
+  "Scope": "Pathfinding ingame test preparation only",
+  "GameStarted": false,
+  "Installed": false,
+  "RuntimeBuild": "PASS - UiAcceptance/build.ps1 -NoInstall with existing workspace APIShared package",
+  "PublicGameReferencesChecked": 374,
+  "CatalogCases": 17,
+  "ScenarioFilesParsedByRuntimeParser": 14,
+  "ParserAndPreparationNegativeControls": 6,
+  "MovingTargetEvidenceBoundaryCases": 10,
+  "RuntimeVerdict": "NOT_RUN",
+  "BuildWarnings": [
+    "Mono.Cecil reference version conflict from existing dependencies",
+    "DebugLogHelper.PersistentHashDirectory unassigned"
+  ],
+  "Sources": [
+    "src/PathfindingSpearmanTraceSteps.cs",
+    "src/PathfindingBaselineMovingTargetSteps.cs",
+    "src/PathfindingBaselineMovingTargetProof.cs",
+    "src/PathfindingAttackTargetRegressionSteps.cs",
+    "scenarios/SP-pathfinding-spearman-provenance.json",
+    "scenarios/SP-pathfinding-baseline-building-orders.json",
+    "scenarios/SP-pathfinding-baseline-moving-target.json",
+    "pathfinding-baseline-tests.json"
+  ],
+  "Note": "Installed APIShared lacks StableHorseAccess used by existing HorseLinkSteps; workspace package selected without installation. Fifteen questions partially prepared, two conditional; missing instrumentation listed in catalog."
+}

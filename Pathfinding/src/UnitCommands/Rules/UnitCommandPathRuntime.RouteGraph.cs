@@ -123,6 +123,11 @@ namespace Pathfinding.UnitCommands
                 // (same component, or E2610 over gates with the member's own route mode).
                 if (stagePlan == null && !CanWalkDryToLadderEntry(unit, player, chosenEntry)) return ManualRegionAdmission.Unknown;
                 approach.Stage = stagePlan;
+                approach.AuditedDryEntry = stagePlan == null && chosen == stage.LadderId && chosenEntry == entry;
+                if (!cursor && !approach.AuditedDryEntry && stage.StagePlan == null &&
+                    manualPlayerMove.GroupArguments != null && IsLadderWallOverflowTarget(tiles.GetTileId(x, y)) &&
+                    runtime.TryCreateApproach(id, stage.LadderId, entry, x, y, false, out var audited))
+                    approach.AuditedRallyApproach = audited;
                 load?.Add(chosen);
                 ladder = approach;
                 return result;

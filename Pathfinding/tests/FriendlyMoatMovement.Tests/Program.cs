@@ -37,6 +37,7 @@ var wallAttack=CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pa
 var memberRule=CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfinding/src/UnitCommands/Rules/UnitCommandPathRuntime.MoveMemberRule.cs")), options);
 // WEG-05 route graph rule (first stage, ladder load, DF720 choice): every member belongs to the seam as well.
 var routeGraph=CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfinding/src/UnitCommands/Rules/UnitCommandPathRuntime.RouteGraph.cs")), options);
+var ladderFoot=CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfinding/src/UnitCommands/Ladders/SlotlessLadderWallOverflow.cs")), options);
 var admissionNames = new HashSet<string> { "BeginManualGroupAdmission", "IssueQueuedMove", "QueuedMoveDispatch", "queuedMoveDispatch", "ConsumeQueuedMoveDispatch", "EndManualGroupAdmission", "RequiresManualMemberDispatch", "QueryManualGroupRegion",
     "AddManualAdmissionMember", "ClassifyManualMoatMember", "ClassifySpecialManualMember", "FindManualMoatPlan", "IsAdmittedAssassinClimber", "QueryGroupRegionPreservingState", "QueryPreviewGroupRegion", "CapturePreviewFormationAdmission",
     "FilterFormationMembers", "ApplyDefaultGroupDestination", "PrepareDefaultGroupDestinations", "TryRejectPreparedFormationWithoutSlots", "BindFormationDestinations", "IsRouteBoundMember", "TryAcceptMemberSlot", "CommitSlotMoatRoutes", "CreateTargetSurfaceFilter", "ReadSurfaceClass", "FindMoatPlanFor", "RejectPreparedMove", "manualAdmissionReady", "manualAdmissionPool", "manualAdmission", "manualAdmissionGeneration", "AdmitFormationMembers", "manualPlayerMove", "ManualPlayerMoveFrame" };
@@ -72,6 +73,8 @@ var members=(diagnostic ? new[]{syntax,permanent,traversal,proof,proofDiag,regio
 var selectionSyntax=CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfinding/src/UnitCommands/Cursor/UnitCommandPathRuntime.Selection.cs")));
 members=members.Concat(selectionSyntax.GetRoot().DescendantNodes().OfType<MethodDeclarationSyntax>().Where(m=>new[]{"TryGetLivingControlledCursorUnit","CanWitnessGroundMove","IsStationarySiege","TryGetOwnCursorUnit","TryBindFriendlyGroundCursor","TryQualifyCapturedGroupCursorRoute"}.Contains(m.Identifier.Text))).ToArray();
 members = members.Append(unitMovement.GetRoot().DescendantNodes().OfType<MethodDeclarationSyntax>().Single(m=>m.Identifier.Text=="GetNativeMovementStart")).ToArray();
+members = members.Concat(ladderFoot.GetRoot().DescendantNodes().OfType<ClassDeclarationSyntax>()
+    .Single(c=>c.Identifier.Text=="UnitCommandPathRuntime").Members).ToArray();
 // Exercise the actual native fallback dispatch before the unrelated addon
 // qualification branches. These original-first prefixes are the command seam.
 var runtimeSyntax=CSharpSyntaxTree.ParseText(FeatureSourceModel.Read(root, "UnitCommandPathRuntime"));

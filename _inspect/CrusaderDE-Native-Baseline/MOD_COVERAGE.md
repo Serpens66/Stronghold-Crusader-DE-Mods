@@ -63,3 +63,11 @@ Ergänzt: [Fernkampf-Zielaufnahme](sem/FBCB9319/knowledge/RANGED_TARGET_ACQUISIT
 ## 2026-12-13: systematische Pathfinding-Restfragen
 
 Die [ausführliche Arbeitsliste](PATHFINDING_WORKLIST.md) führt16 begrenzte Fragen, Status, Abschlusskriterien und verbleibende historische Erkenntnisgrenzen. Neue Vanilla-Belege: [Suchzustand-Lebensdauer](sem/FBCB9319/knowledge/PATH_SEARCH_STATE_LIFETIME.md), [verschachtelte Angriffssuche](sem/FBCB9319/knowledge/APPROACH_NESTED_SEARCH.md), [Auftragsüberlappung](sem/FBCB9319/knowledge/BUILDING_ATTACK_ORDER_OVERLAP.md) und [Zielcache/Seedtransport](sem/FBCB9319/knowledge/TARGET_CACHE_LIFECYCLE.md). Nur statische Analyse; keine neuen Modänderungen, Builds oder Spieltests dieses Auftrags.
+
+Der statische Durchgang der 16 Punkte ist abgeschlossen; Status und Erkenntnisgrenzen stehen im Arbeitsindex. Weitere Belege: [verzögerte Gruppenidentität](sem/FBCB9319/knowledge/TRIBE_ORDER_IDENTITY.md), [Cursor-Radien/Fallback](sem/FBCB9319/knowledge/BUILDING_CURSOR_RADII_FALLBACK.md) und die [native Mauer-Kontaktgeometrie](sem/FBCB9319/knowledge/APPROACH_NESTED_SEARCH.md#p02-follow-up-constructor-admissible-low-stair-contact-geometry-2026-12-13). Historische Ursachen und tatsächliche UI-/Spielauswirkungen werden dadurch nicht rückwirkend bewiesen.
+
+## Follow-up: offline recovery and future runtime coverage
+
+The [deferred test list](PATHFINDING_INGAME_TESTS.md) records17 concrete remaining runtime/acceptance questions and the offline work to perform first. Existing archived logs and historical Git observers were re-evaluated; P13/P15 remain historically unresolved where the needed first-event trace is missing, while P16 now has event-specific retained-log cost attribution. All work in this follow-up remains offline/static; no game, test runner or new mod code was started.
+
+Portal follow-up now also compares the older DE image and an existing HD annotated program, and decodes848 unique local portal tables with no active5/7 records in that set. Unknown historical semantic names remain explicit. Temporary program/project exports are removed; the retained extractor, parser, hash inventory and independent review make the offline work reproducible. Later gameplay questions remain in the17-entry test list; no test was started.

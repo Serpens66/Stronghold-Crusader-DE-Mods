@@ -1,0 +1,1279 @@
+{
+  "reviewDate": "2026-12-13",
+  "method": "Read-only existing log, retention-manifest digest, historical Git observer source and previously hash-verified Binary Ninja/Ghidra mapping. No game/native function executed.",
+  "runSource": {
+    "path": ".work\\a\\moat-retired\\001\\local\\runs\\ai-lag-se-1_LogOutput.log",
+    "sha256": "07516126500971CCBE61779E77097EABFD0211A4F28B9112A0C47105DBEE30CA",
+    "bytes": 1878866,
+    "retentionSourceHead": "340846a58c6e1a91e4397915e9f52e94596b5e63",
+    "runStartLine": 2848,
+    "runEndLine": 4512,
+    "logContainsNativeDllDigest": false
+  },
+  "uniqueSimulationRunEvents": 24,
+  "eventsLoggedBetweenRunMarkers": 21,
+  "events": [
+    {
+      "event": 22,
+      "line": 2805,
+      "durationMs": 241.7,
+      "samples": 242,
+      "betweenLoggedRunMarkers": false,
+      "nativeSelf": [
+        {
+          "label": "0xDAB1D",
+          "samples": 200,
+          "reportedPercent": 82.6
+        },
+        {
+          "label": "0x119F90",
+          "samples": 12,
+          "reportedPercent": 5.0
+        },
+        {
+          "label": "0xDA5EF",
+          "samples": 11,
+          "reportedPercent": 4.5
+        },
+        {
+          "label": "0xF5A40",
+          "samples": 6,
+          "reportedPercent": 2.5
+        },
+        {
+          "label": "0x18C160",
+          "samples": 4,
+          "reportedPercent": 1.7
+        },
+        {
+          "label": "0x195170",
+          "samples": 2,
+          "reportedPercent": 0.8
+        }
+      ],
+      "observerWindow": "[Message:Perf Probe] [19:55:02.251] DEVDIAG: spikeSample event=22 name=sim:EngineInterface.run thread=sim durationMs=241.7 samples=242 retainedStartClipped=False sampleSpanMs=241.2 maxSampleGapMs=1.6 startStamp=198684351 endStamp=201101392 osThread=44968"
+    },
+    {
+      "event": 25,
+      "line": 2824,
+      "durationMs": 254.6,
+      "samples": 254,
+      "betweenLoggedRunMarkers": false,
+      "nativeSelf": [
+        {
+          "label": "0xDA5EF",
+          "samples": 228,
+          "reportedPercent": 89.8
+        },
+        {
+          "label": "0x119F90",
+          "samples": 6,
+          "reportedPercent": 2.4
+        },
+        {
+          "label": "0xF5A40",
+          "samples": 6,
+          "reportedPercent": 2.4
+        },
+        {
+          "label": "0x18C160",
+          "samples": 5,
+          "reportedPercent": 2.0
+        },
+        {
+          "label": "0xE16D7",
+          "samples": 2,
+          "reportedPercent": 0.8
+        },
+        {
+          "label": "0x41D60",
+          "samples": 2,
+          "reportedPercent": 0.8
+        },
+        {
+          "label": "0xE4EAE",
+          "samples": 1,
+          "reportedPercent": 0.4
+        }
+      ],
+      "observerWindow": "[Message:Perf Probe] [19:55:02.504] DEVDIAG: spikeSample event=25 name=sim:EngineInterface.run thread=sim durationMs=254.6 samples=254 retainedStartClipped=False sampleSpanMs=253.3 maxSampleGapMs=1.5 startStamp=201108926 endStamp=203654578 osThread=44968"
+    },
+    {
+      "event": 32,
+      "line": 3298,
+      "durationMs": 1751.9,
+      "samples": 1732,
+      "betweenLoggedRunMarkers": true,
+      "nativeSelf": [
+        {
+          "label": "0xD9C40",
+          "samples": 1365,
+          "reportedPercent": 78.8
+        },
+        {
+          "label": "0xDA5EF",
+          "samples": 310,
+          "reportedPercent": 17.9
+        },
+        {
+          "label": "0x119F90",
+          "samples": 16,
+          "reportedPercent": 0.9
+        },
+        {
+          "label": "~0x107180",
+          "samples": 8,
+          "reportedPercent": 0.5
+        },
+        {
+          "label": "0xE16D7",
+          "samples": 6,
+          "reportedPercent": 0.3
+        },
+        {
+          "label": "0x18C160",
+          "samples": 5,
+          "reportedPercent": 0.3
+        },
+        {
+          "label": "0xF5A40",
+          "samples": 5,
+          "reportedPercent": 0.3
+        },
+        {
+          "label": "~0x10716F",
+          "samples": 4,
+          "reportedPercent": 0.2
+        }
+      ],
+      "observerWindow": "[Message:Perf Probe] [19:55:52.250] DEVDIAG: spikeSample event=32 name=sim:EngineInterface.run thread=sim durationMs=1751.9 samples=1732 retainedStartClipped=False sampleSpanMs=1751.6 maxSampleGapMs=7.6 startStamp=683416306 endStamp=700935348 osThread=44968"
+    },
+    {
+      "event": 38,
+      "line": 3329,
+      "durationMs": 859.0,
+      "samples": 859,
+      "betweenLoggedRunMarkers": true,
+      "nativeSelf": [
+        {
+          "label": "0xDA5EF",
+          "samples": 419,
+          "reportedPercent": 48.8
+        },
+        {
+          "label": "0x119F90",
+          "samples": 403,
+          "reportedPercent": 46.9
+        },
+        {
+          "label": "0xD9C40",
+          "samples": 10,
+          "reportedPercent": 1.2
+        },
+        {
+          "label": "0x117820",
+          "samples": 6,
+          "reportedPercent": 0.7
+        },
+        {
+          "label": "0xF5A40",
+          "samples": 5,
+          "reportedPercent": 0.6
+        },
+        {
+          "label": "0x18C160",
+          "samples": 4,
+          "reportedPercent": 0.5
+        },
+        {
+          "label": "0xE16D7",
+          "samples": 3,
+          "reportedPercent": 0.3
+        },
+        {
+          "label": "0x182B00",
+          "samples": 3,
+          "reportedPercent": 0.3
+        }
+      ],
+      "observerWindow": "[Message:Perf Probe] [19:55:53.180] DEVDIAG: spikeSample event=38 name=sim:EngineInterface.run thread=sim durationMs=859.0 samples=859 retainedStartClipped=False sampleSpanMs=858.1 maxSampleGapMs=1.7 startStamp=700936251 endStamp=709526742 osThread=44968"
+    },
+    {
+      "event": 45,
+      "line": 3438,
+      "durationMs": 252.2,
+      "samples": 251,
+      "betweenLoggedRunMarkers": true,
+      "nativeSelf": [
+        {
+          "label": "0xDAB1D",
+          "samples": 170,
+          "reportedPercent": 67.7
+        },
+        {
+          "label": "0xDA5EF",
+          "samples": 50,
+          "reportedPercent": 19.9
+        },
+        {
+          "label": "0x119F90",
+          "samples": 14,
+          "reportedPercent": 5.6
+        },
+        {
+          "label": "0xF5A40",
+          "samples": 6,
+          "reportedPercent": 2.4
+        },
+        {
+          "label": "0x182B00",
+          "samples": 3,
+          "reportedPercent": 1.2
+        },
+        {
+          "label": "0x18C160",
+          "samples": 3,
+          "reportedPercent": 1.2
+        },
+        {
+          "label": "0x108915",
+          "samples": 1,
+          "reportedPercent": 0.4
+        }
+      ],
+      "observerWindow": "[Message:Perf Probe] [19:56:01.608] DEVDIAG: spikeSample event=45 name=sim:EngineInterface.run thread=sim durationMs=252.2 samples=251 retainedStartClipped=False sampleSpanMs=250.7 maxSampleGapMs=1.5 startStamp=791511804 endStamp=794033978 osThread=44968"
+    },
+    {
+      "event": 52,
+      "line": 3504,
+      "durationMs": 864.0,
+      "samples": 853,
+      "betweenLoggedRunMarkers": true,
+      "nativeSelf": [
+        {
+          "label": "0xDAB1D",
+          "samples": 670,
+          "reportedPercent": 78.5
+        },
+        {
+          "label": "0xDA5EF",
+          "samples": 145,
+          "reportedPercent": 17.0
+        },
+        {
+          "label": "0x119F90",
+          "samples": 17,
+          "reportedPercent": 2.0
+        },
+        {
+          "label": "0xF5A40",
+          "samples": 6,
+          "reportedPercent": 0.7
+        },
+        {
+          "label": "0x18C160",
+          "samples": 3,
+          "reportedPercent": 0.4
+        },
+        {
+          "label": "0x182B00",
+          "samples": 2,
+          "reportedPercent": 0.2
+        },
+        {
+          "label": "0x195170",
+          "samples": 2,
+          "reportedPercent": 0.2
+        }
+      ],
+      "observerWindow": "[Message:Perf Probe] [19:56:05.574] DEVDIAG: spikeSample event=52 name=sim:EngineInterface.run thread=sim durationMs=864.0 samples=853 retainedStartClipped=False sampleSpanMs=862.7 maxSampleGapMs=8.3 startStamp=825051099 endStamp=833691591 osThread=44968"
+    },
+    {
+      "event": 56,
+      "line": 3586,
+      "durationMs": 688.0,
+      "samples": 674,
+      "betweenLoggedRunMarkers": true,
+      "nativeSelf": [
+        {
+          "label": "0xDAB1D",
+          "samples": 507,
+          "reportedPercent": 75.2
+        },
+        {
+          "label": "0xDA5EF",
+          "samples": 134,
+          "reportedPercent": 19.9
+        },
+        {
+          "label": "0x119F90",
+          "samples": 10,
+          "reportedPercent": 1.5
+        },
+        {
+          "label": "0xF5A40",
+          "samples": 7,
+          "reportedPercent": 1.0
+        },
+        {
+          "label": "0x182B00",
+          "samples": 3,
+          "reportedPercent": 0.4
+        },
+        {
+          "label": "0x18C160",
+          "samples": 3,
+          "reportedPercent": 0.4
+        },
+        {
+          "label": "0xC6273",
+          "samples": 1,
+          "reportedPercent": 0.1
+        }
+      ],
+      "observerWindow": "[Message:Perf Probe] [19:56:10.021] DEVDIAG: spikeSample event=56 name=sim:EngineInterface.run thread=sim durationMs=688.0 samples=674 retainedStartClipped=False sampleSpanMs=687.0 maxSampleGapMs=10.8 startStamp=871877521 endStamp=878757233 osThread=44968"
+    },
+    {
+      "event": 63,
+      "line": 3640,
+      "durationMs": 445.4,
+      "samples": 444,
+      "betweenLoggedRunMarkers": true,
+      "nativeSelf": [
+        {
+          "label": "0xDAB1D",
+          "samples": 279,
+          "reportedPercent": 62.8
+        },
+        {
+          "label": "0xDA5EF",
+          "samples": 127,
+          "reportedPercent": 28.6
+        },
+        {
+          "label": "0x119F90",
+          "samples": 16,
+          "reportedPercent": 3.6
+        },
+        {
+          "label": "0xF5A40",
+          "samples": 6,
+          "reportedPercent": 1.4
+        },
+        {
+          "label": "0xE16D7",
+          "samples": 4,
+          "reportedPercent": 0.9
+        },
+        {
+          "label": "0x18C160",
+          "samples": 4,
+          "reportedPercent": 0.9
+        },
+        {
+          "label": "0x182B00",
+          "samples": 3,
+          "reportedPercent": 0.7
+        },
+        {
+          "label": "0x41D60",
+          "samples": 2,
+          "reportedPercent": 0.5
+        }
+      ],
+      "observerWindow": "[Message:Perf Probe] [19:56:13.598] DEVDIAG: spikeSample event=63 name=sim:EngineInterface.run thread=sim durationMs=445.4 samples=444 retainedStartClipped=False sampleSpanMs=444.3 maxSampleGapMs=1.7 startStamp=909481854 endStamp=913935969 osThread=44968"
+    },
+    {
+      "event": 70,
+      "line": 3817,
+      "durationMs": 555.9,
+      "samples": 551,
+      "betweenLoggedRunMarkers": true,
+      "nativeSelf": [
+        {
+          "label": "0xD9C40",
+          "samples": 442,
+          "reportedPercent": 80.2
+        },
+        {
+          "label": "0xDA5EF",
+          "samples": 76,
+          "reportedPercent": 13.8
+        },
+        {
+          "label": "0x119F90",
+          "samples": 7,
+          "reportedPercent": 1.3
+        },
+        {
+          "label": "0xF5A40",
+          "samples": 5,
+          "reportedPercent": 0.9
+        },
+        {
+          "label": "0x18C160",
+          "samples": 4,
+          "reportedPercent": 0.7
+        },
+        {
+          "label": "~0x107180",
+          "samples": 3,
+          "reportedPercent": 0.5
+        },
+        {
+          "label": "0xE16D7",
+          "samples": 3,
+          "reportedPercent": 0.5
+        }
+      ],
+      "observerWindow": "[Message:Perf Probe] [19:56:27.875] DEVDIAG: spikeSample event=70 name=sim:EngineInterface.run thread=sim durationMs=555.9 samples=551 retainedStartClipped=False sampleSpanMs=554.0 maxSampleGapMs=2.1 startStamp=1051777258 endStamp=1057336049 osThread=44968"
+    },
+    {
+      "event": 77,
+      "line": 3851,
+      "durationMs": 305.8,
+      "samples": 293,
+      "betweenLoggedRunMarkers": true,
+      "nativeSelf": [
+        {
+          "label": "0x119F90",
+          "samples": 208,
+          "reportedPercent": 71.0
+        },
+        {
+          "label": "0xDA5EF",
+          "samples": 54,
+          "reportedPercent": 18.4
+        },
+        {
+          "label": "0xD9C40",
+          "samples": 13,
+          "reportedPercent": 4.4
+        },
+        {
+          "label": "0xF5A40",
+          "samples": 5,
+          "reportedPercent": 1.7
+        },
+        {
+          "label": "0x18C160",
+          "samples": 4,
+          "reportedPercent": 1.4
+        },
+        {
+          "label": "0xE16D7",
+          "samples": 2,
+          "reportedPercent": 0.7
+        },
+        {
+          "label": "0x182B00",
+          "samples": 2,
+          "reportedPercent": 0.7
+        },
+        {
+          "label": "0xDCFEC",
+          "samples": 1,
+          "reportedPercent": 0.3
+        }
+      ],
+      "observerWindow": "[Message:Perf Probe] [19:56:28.179] DEVDIAG: spikeSample event=77 name=sim:EngineInterface.run thread=sim durationMs=305.8 samples=293 retainedStartClipped=False sampleSpanMs=304.5 maxSampleGapMs=9.6 startStamp=1057337330 endStamp=1060395217 osThread=44968"
+    },
+    {
+      "event": 79,
+      "line": 3883,
+      "durationMs": 304.7,
+      "samples": 304,
+      "betweenLoggedRunMarkers": true,
+      "nativeSelf": [
+        {
+          "label": "0xD9C40",
+          "samples": 263,
+          "reportedPercent": 86.5
+        },
+        {
+          "label": "0x119F90",
+          "samples": 10,
+          "reportedPercent": 3.3
+        },
+        {
+          "label": "0xDA5EF",
+          "samples": 8,
+          "reportedPercent": 2.6
+        },
+        {
+          "label": "0xF5A40",
+          "samples": 6,
+          "reportedPercent": 2.0
+        },
+        {
+          "label": "0x18C160",
+          "samples": 4,
+          "reportedPercent": 1.3
+        },
+        {
+          "label": "~0x107180",
+          "samples": 3,
+          "reportedPercent": 1.0
+        },
+        {
+          "label": "0xDAB1D",
+          "samples": 2,
+          "reportedPercent": 0.7
+        },
+        {
+          "label": "0x41D60",
+          "samples": 2,
+          "reportedPercent": 0.7
+        }
+      ],
+      "observerWindow": "[Message:Perf Probe] [19:56:31.280] DEVDIAG: spikeSample event=79 name=sim:EngineInterface.run thread=sim durationMs=304.7 samples=304 retainedStartClipped=False sampleSpanMs=304.2 maxSampleGapMs=1.8 startStamp=1087740951 endStamp=1090787651 osThread=44968"
+    },
+    {
+      "event": 82,
+      "line": 3930,
+      "durationMs": 265.8,
+      "samples": 255,
+      "betweenLoggedRunMarkers": true,
+      "nativeSelf": [
+        {
+          "label": "0xD9C40",
+          "samples": 195,
+          "reportedPercent": 76.5
+        },
+        {
+          "label": "0xDA5EF",
+          "samples": 30,
+          "reportedPercent": 11.8
+        },
+        {
+          "label": "0x119F90",
+          "samples": 8,
+          "reportedPercent": 3.1
+        },
+        {
+          "label": "0xF5A40",
+          "samples": 6,
+          "reportedPercent": 2.4
+        },
+        {
+          "label": "0x18C160",
+          "samples": 4,
+          "reportedPercent": 1.6
+        },
+        {
+          "label": "~0x107180",
+          "samples": 2,
+          "reportedPercent": 0.8
+        },
+        {
+          "label": "0xE16D7",
+          "samples": 2,
+          "reportedPercent": 0.8
+        }
+      ],
+      "observerWindow": "[Message:Perf Probe] [19:56:34.218] DEVDIAG: spikeSample event=82 name=sim:EngineInterface.run thread=sim durationMs=265.8 samples=255 retainedStartClipped=False sampleSpanMs=264.6 maxSampleGapMs=7.0 startStamp=1118141870 endStamp=1120799671 osThread=44968"
+    },
+    {
+      "event": 85,
+      "line": 3971,
+      "durationMs": 350.4,
+      "samples": 344,
+      "betweenLoggedRunMarkers": true,
+      "nativeSelf": [
+        {
+          "label": "0xD9C40",
+          "samples": 282,
+          "reportedPercent": 82.0
+        },
+        {
+          "label": "0xDA5EF",
+          "samples": 28,
+          "reportedPercent": 8.1
+        },
+        {
+          "label": "0x119F90",
+          "samples": 9,
+          "reportedPercent": 2.6
+        },
+        {
+          "label": "0xF5A40",
+          "samples": 6,
+          "reportedPercent": 1.7
+        },
+        {
+          "label": "0x18C160",
+          "samples": 5,
+          "reportedPercent": 1.5
+        },
+        {
+          "label": "0xE16D7",
+          "samples": 3,
+          "reportedPercent": 0.9
+        },
+        {
+          "label": "~0x107180",
+          "samples": 2,
+          "reportedPercent": 0.6
+        },
+        {
+          "label": "0x182B00",
+          "samples": 2,
+          "reportedPercent": 0.6
+        }
+      ],
+      "observerWindow": "[Message:Perf Probe] [19:56:37.391] DEVDIAG: spikeSample event=85 name=sim:EngineInterface.run thread=sim durationMs=350.4 samples=344 retainedStartClipped=False sampleSpanMs=349.8 maxSampleGapMs=3.9 startStamp=1148336292 endStamp=1151840493 osThread=44968"
+    },
+    {
+      "event": 88,
+      "line": 4019,
+      "durationMs": 273.3,
+      "samples": 272,
+      "betweenLoggedRunMarkers": true,
+      "nativeSelf": [
+        {
+          "label": "0xD9C40",
+          "samples": 223,
+          "reportedPercent": 82.0
+        },
+        {
+          "label": "0xDA5EF",
+          "samples": 22,
+          "reportedPercent": 8.1
+        },
+        {
+          "label": "0xF5A40",
+          "samples": 5,
+          "reportedPercent": 1.8
+        },
+        {
+          "label": "0x119F90",
+          "samples": 4,
+          "reportedPercent": 1.5
+        },
+        {
+          "label": "0x18C160",
+          "samples": 4,
+          "reportedPercent": 1.5
+        },
+        {
+          "label": "0x182B00",
+          "samples": 3,
+          "reportedPercent": 1.1
+        },
+        {
+          "label": "~0x107180",
+          "samples": 2,
+          "reportedPercent": 0.7
+        },
+        {
+          "label": "0x18E9A0",
+          "samples": 2,
+          "reportedPercent": 0.7
+        }
+      ],
+      "observerWindow": "[Message:Perf Probe] [19:56:40.452] DEVDIAG: spikeSample event=88 name=sim:EngineInterface.run thread=sim durationMs=273.3 samples=272 retainedStartClipped=False sampleSpanMs=272.2 maxSampleGapMs=1.7 startStamp=1180386984 endStamp=1183120298 osThread=44968"
+    },
+    {
+      "event": 91,
+      "line": 4079,
+      "durationMs": 1060.9,
+      "samples": 1041,
+      "betweenLoggedRunMarkers": true,
+      "nativeSelf": [
+        {
+          "label": "0x119F90",
+          "samples": 481,
+          "reportedPercent": 46.2
+        },
+        {
+          "label": "0xDA5EF",
+          "samples": 319,
+          "reportedPercent": 30.6
+        },
+        {
+          "label": "0xD9C40",
+          "samples": 204,
+          "reportedPercent": 19.6
+        },
+        {
+          "label": "0x117820",
+          "samples": 10,
+          "reportedPercent": 1.0
+        },
+        {
+          "label": "0xF5A40",
+          "samples": 5,
+          "reportedPercent": 0.5
+        },
+        {
+          "label": "0xE16D7",
+          "samples": 4,
+          "reportedPercent": 0.4
+        },
+        {
+          "label": "0x18C160",
+          "samples": 4,
+          "reportedPercent": 0.4
+        },
+        {
+          "label": "~0x107180",
+          "samples": 3,
+          "reportedPercent": 0.3
+        }
+      ],
+      "observerWindow": "[Message:Perf Probe] [19:56:44.301] DEVDIAG: spikeSample event=91 name=sim:EngineInterface.run thread=sim durationMs=1060.9 samples=1041 retainedStartClipped=False sampleSpanMs=1060.0 maxSampleGapMs=8.0 startStamp=1210943912 endStamp=1221552796 osThread=44968"
+    },
+    {
+      "event": 99,
+      "line": 4162,
+      "durationMs": 978.0,
+      "samples": 963,
+      "betweenLoggedRunMarkers": true,
+      "nativeSelf": [
+        {
+          "label": "0x119F90",
+          "samples": 467,
+          "reportedPercent": 48.5
+        },
+        {
+          "label": "0xDA5EF",
+          "samples": 315,
+          "reportedPercent": 32.7
+        },
+        {
+          "label": "0xD9C40",
+          "samples": 151,
+          "reportedPercent": 15.7
+        },
+        {
+          "label": "0x117820",
+          "samples": 7,
+          "reportedPercent": 0.7
+        },
+        {
+          "label": "0xF5A40",
+          "samples": 5,
+          "reportedPercent": 0.5
+        },
+        {
+          "label": "0xE16D7",
+          "samples": 4,
+          "reportedPercent": 0.4
+        },
+        {
+          "label": "0x182B00",
+          "samples": 3,
+          "reportedPercent": 0.3
+        },
+        {
+          "label": "0x18C160",
+          "samples": 3,
+          "reportedPercent": 0.3
+        }
+      ],
+      "observerWindow": "[Message:Perf Probe] [19:56:47.987] DEVDIAG: spikeSample event=99 name=sim:EngineInterface.run thread=sim durationMs=978.0 samples=963 retainedStartClipped=False sampleSpanMs=977.8 maxSampleGapMs=6.5 startStamp=1248594298 endStamp=1258374406 osThread=44968"
+    },
+    {
+      "event": 107,
+      "line": 4223,
+      "durationMs": 103.7,
+      "samples": 101,
+      "betweenLoggedRunMarkers": true,
+      "nativeSelf": [
+        {
+          "label": "0xD9C40",
+          "samples": 72,
+          "reportedPercent": 71.3
+        },
+        {
+          "label": "0xDA5EF",
+          "samples": 11,
+          "reportedPercent": 10.9
+        },
+        {
+          "label": "0xF5A40",
+          "samples": 5,
+          "reportedPercent": 5.0
+        },
+        {
+          "label": "0x18C160",
+          "samples": 4,
+          "reportedPercent": 4.0
+        },
+        {
+          "label": "0x119F90",
+          "samples": 2,
+          "reportedPercent": 2.0
+        },
+        {
+          "label": "0xE16D7",
+          "samples": 1,
+          "reportedPercent": 1.0
+        },
+        {
+          "label": "0x182B00",
+          "samples": 1,
+          "reportedPercent": 1.0
+        },
+        {
+          "label": "0x184FE2",
+          "samples": 1,
+          "reportedPercent": 1.0
+        }
+      ],
+      "observerWindow": "[Message:Perf Probe] [19:56:50.847] DEVDIAG: spikeSample event=107 name=sim:EngineInterface.run thread=sim durationMs=103.7 samples=101 retainedStartClipped=False sampleSpanMs=102.1 maxSampleGapMs=2.0 startStamp=1285392853 endStamp=1286429515 osThread=44968"
+    },
+    {
+      "event": 108,
+      "line": 4264,
+      "durationMs": 804.3,
+      "samples": 801,
+      "betweenLoggedRunMarkers": true,
+      "nativeSelf": [
+        {
+          "label": "0xD9C40",
+          "samples": 580,
+          "reportedPercent": 72.4
+        },
+        {
+          "label": "0xDA5EF",
+          "samples": 175,
+          "reportedPercent": 21.8
+        },
+        {
+          "label": "0x119F90",
+          "samples": 15,
+          "reportedPercent": 1.9
+        },
+        {
+          "label": "~0x107180",
+          "samples": 6,
+          "reportedPercent": 0.7
+        },
+        {
+          "label": "0xE16D7",
+          "samples": 5,
+          "reportedPercent": 0.6
+        },
+        {
+          "label": "0xF5A40",
+          "samples": 5,
+          "reportedPercent": 0.6
+        },
+        {
+          "label": "~0x10716F",
+          "samples": 3,
+          "reportedPercent": 0.4
+        },
+        {
+          "label": "0x18C160",
+          "samples": 3,
+          "reportedPercent": 0.4
+        }
+      ],
+      "observerWindow": "[Message:Perf Probe] [19:56:54.209] DEVDIAG: spikeSample event=108 name=sim:EngineInterface.run thread=sim durationMs=804.3 samples=801 retainedStartClipped=False sampleSpanMs=803.4 maxSampleGapMs=2.3 startStamp=1312620019 endStamp=1320662952 osThread=44968"
+    },
+    {
+      "event": 111,
+      "line": 4281,
+      "durationMs": 148.7,
+      "samples": 148,
+      "betweenLoggedRunMarkers": true,
+      "nativeSelf": [
+        {
+          "label": "0xD9C40",
+          "samples": 91,
+          "reportedPercent": 61.5
+        },
+        {
+          "label": "0xDA5EF",
+          "samples": 37,
+          "reportedPercent": 25.0
+        },
+        {
+          "label": "0xF5A40",
+          "samples": 6,
+          "reportedPercent": 4.1
+        },
+        {
+          "label": "0x182B00",
+          "samples": 3,
+          "reportedPercent": 2.0
+        },
+        {
+          "label": "0x18C160",
+          "samples": 3,
+          "reportedPercent": 2.0
+        },
+        {
+          "label": "0x119F90",
+          "samples": 2,
+          "reportedPercent": 1.4
+        },
+        {
+          "label": "0x41D60",
+          "samples": 2,
+          "reportedPercent": 1.4
+        }
+      ],
+      "observerWindow": "[Message:Perf Probe] [19:56:54.353] DEVDIAG: spikeSample event=111 name=sim:EngineInterface.run thread=sim durationMs=148.7 samples=148 retainedStartClipped=False sampleSpanMs=147.8 maxSampleGapMs=2.1 startStamp=1320663830 endStamp=1322150340 osThread=44968"
+    },
+    {
+      "event": 114,
+      "line": 4337,
+      "durationMs": 1423.4,
+      "samples": 1408,
+      "betweenLoggedRunMarkers": true,
+      "nativeSelf": [
+        {
+          "label": "0xD9C40",
+          "samples": 1120,
+          "reportedPercent": 79.5
+        },
+        {
+          "label": "0xDA5EF",
+          "samples": 230,
+          "reportedPercent": 16.3
+        },
+        {
+          "label": "0x119F90",
+          "samples": 20,
+          "reportedPercent": 1.4
+        },
+        {
+          "label": "0xF5A40",
+          "samples": 6,
+          "reportedPercent": 0.4
+        },
+        {
+          "label": "~0x107180",
+          "samples": 5,
+          "reportedPercent": 0.4
+        },
+        {
+          "label": "0xE16D7",
+          "samples": 5,
+          "reportedPercent": 0.4
+        },
+        {
+          "label": "0xDAB1D",
+          "samples": 3,
+          "reportedPercent": 0.2
+        },
+        {
+          "label": "0x18C160",
+          "samples": 3,
+          "reportedPercent": 0.2
+        }
+      ],
+      "observerWindow": "[Message:Perf Probe] [19:56:58.586] DEVDIAG: spikeSample event=114 name=sim:EngineInterface.run thread=sim durationMs=1423.4 samples=1408 retainedStartClipped=False sampleSpanMs=1422.7 maxSampleGapMs=8.9 startStamp=1350076211 endStamp=1364309932 osThread=44968"
+    },
+    {
+      "event": 117,
+      "line": 4362,
+      "durationMs": 130.9,
+      "samples": 131,
+      "betweenLoggedRunMarkers": true,
+      "nativeSelf": [
+        {
+          "label": "0xD9C40",
+          "samples": 76,
+          "reportedPercent": 58.0
+        },
+        {
+          "label": "0xDA5EF",
+          "samples": 32,
+          "reportedPercent": 24.4
+        },
+        {
+          "label": "0xF5A40",
+          "samples": 6,
+          "reportedPercent": 4.6
+        },
+        {
+          "label": "0x18C160",
+          "samples": 4,
+          "reportedPercent": 3.1
+        },
+        {
+          "label": "0x41D60",
+          "samples": 3,
+          "reportedPercent": 2.3
+        },
+        {
+          "label": "0x119F90",
+          "samples": 2,
+          "reportedPercent": 1.5
+        },
+        {
+          "label": "~0x107180",
+          "samples": 2,
+          "reportedPercent": 1.5
+        },
+        {
+          "label": "0x182B00",
+          "samples": 2,
+          "reportedPercent": 1.5
+        }
+      ],
+      "observerWindow": "[Message:Perf Probe] [19:56:58.769] DEVDIAG: spikeSample event=117 name=sim:EngineInterface.run thread=sim durationMs=130.9 samples=131 retainedStartClipped=False sampleSpanMs=130.1 maxSampleGapMs=1.6 startStamp=1364311023 endStamp=1365620112 osThread=44968"
+    },
+    {
+      "event": 126,
+      "line": 4444,
+      "durationMs": 965.3,
+      "samples": 963,
+      "betweenLoggedRunMarkers": true,
+      "nativeSelf": [
+        {
+          "label": "0xDA5EF",
+          "samples": 482,
+          "reportedPercent": 50.1
+        },
+        {
+          "label": "0xDAB1D",
+          "samples": 443,
+          "reportedPercent": 46.0
+        },
+        {
+          "label": "0x119F90",
+          "samples": 13,
+          "reportedPercent": 1.3
+        },
+        {
+          "label": "0xF5A40",
+          "samples": 6,
+          "reportedPercent": 0.6
+        },
+        {
+          "label": "0xE16D7",
+          "samples": 3,
+          "reportedPercent": 0.3
+        },
+        {
+          "label": "0x18C160",
+          "samples": 2,
+          "reportedPercent": 0.2
+        },
+        {
+          "label": "0x41D60",
+          "samples": 2,
+          "reportedPercent": 0.2
+        }
+      ],
+      "observerWindow": "[Message:Perf Probe] [19:57:03.162] DEVDIAG: spikeSample event=126 name=sim:EngineInterface.run thread=sim durationMs=965.3 samples=963 retainedStartClipped=False sampleSpanMs=964.5 maxSampleGapMs=1.8 startStamp=1399910826 endStamp=1409563587 osThread=44968"
+    },
+    {
+      "event": 133,
+      "line": 4495,
+      "durationMs": 806.2,
+      "samples": 796,
+      "betweenLoggedRunMarkers": true,
+      "nativeSelf": [
+        {
+          "label": "0xD9C40",
+          "samples": 627,
+          "reportedPercent": 78.8
+        },
+        {
+          "label": "0xDA5EF",
+          "samples": 121,
+          "reportedPercent": 15.2
+        },
+        {
+          "label": "0x119F90",
+          "samples": 16,
+          "reportedPercent": 2.0
+        },
+        {
+          "label": "~0x107180",
+          "samples": 7,
+          "reportedPercent": 0.9
+        },
+        {
+          "label": "0xF5A40",
+          "samples": 6,
+          "reportedPercent": 0.8
+        },
+        {
+          "label": "0x18C160",
+          "samples": 5,
+          "reportedPercent": 0.6
+        },
+        {
+          "label": "0xE16D7",
+          "samples": 2,
+          "reportedPercent": 0.3
+        }
+      ],
+      "observerWindow": "[Message:Perf Probe] [19:57:03.906] DEVDIAG: spikeSample event=133 name=sim:EngineInterface.run thread=sim durationMs=806.2 samples=796 retainedStartClipped=False sampleSpanMs=805.9 maxSampleGapMs=8.0 startStamp=1409564649 endStamp=1417626900 osThread=44968"
+    },
+    {
+      "event": 140,
+      "line": 4538,
+      "durationMs": 124.3,
+      "samples": 113,
+      "betweenLoggedRunMarkers": false,
+      "nativeSelf": [
+        {
+          "label": "0xD9C40",
+          "samples": 58,
+          "reportedPercent": 51.3
+        },
+        {
+          "label": "0xDA5EF",
+          "samples": 33,
+          "reportedPercent": 29.2
+        },
+        {
+          "label": "0xF5A40",
+          "samples": 6,
+          "reportedPercent": 5.3
+        },
+        {
+          "label": "0x18C160",
+          "samples": 3,
+          "reportedPercent": 2.7
+        },
+        {
+          "label": "0xE16D7",
+          "samples": 2,
+          "reportedPercent": 1.8
+        },
+        {
+          "label": "0x182B00",
+          "samples": 2,
+          "reportedPercent": 1.8
+        },
+        {
+          "label": "0x119F90",
+          "samples": 1,
+          "reportedPercent": 0.9
+        }
+      ],
+      "observerWindow": "[Message:Perf Probe] [19:57:04.026] DEVDIAG: spikeSample event=140 name=sim:EngineInterface.run thread=sim durationMs=124.3 samples=113 retainedStartClipped=False sampleSpanMs=122.8 maxSampleGapMs=8.6 startStamp=1417627964 endStamp=1418870762 osThread=44968"
+    }
+  ],
+  "currentReferenceImageHash": "FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2",
+  "currentImageNativeLabelMapping": [
+    {
+      "sampleLabel": "0xd9c40",
+      "currentImageUnwindChain": [
+        {
+          "begin": "0xd9c40",
+          "end": "0xda01e",
+          "unwind": "0x2317cc",
+          "flags": 0
+        }
+      ],
+      "owningBegin": "0xd9c40"
+    },
+    {
+      "sampleLabel": "0x119f90",
+      "currentImageUnwindChain": [
+        {
+          "begin": "0x119f90",
+          "end": "0x11a01c",
+          "unwind": "0x235190",
+          "flags": 0
+        }
+      ],
+      "owningBegin": "0x119f90"
+    },
+    {
+      "sampleLabel": "0xda5ef",
+      "currentImageUnwindChain": [
+        {
+          "begin": "0xda5ef",
+          "end": "0xdaa30",
+          "unwind": "0x231738",
+          "flags": 4
+        },
+        {
+          "begin": "0xda590",
+          "end": "0xda5ef",
+          "unwind": "0x231724",
+          "flags": 0
+        }
+      ],
+      "owningBegin": "0xda590"
+    },
+    {
+      "sampleLabel": "0xdab1d",
+      "currentImageUnwindChain": [
+        {
+          "begin": "0xdab1d",
+          "end": "0xdafb1",
+          "unwind": "0x2316e4",
+          "flags": 4
+        },
+        {
+          "begin": "0xdaac0",
+          "end": "0xdab1d",
+          "unwind": "0x2316d0",
+          "flags": 0
+        }
+      ],
+      "owningBegin": "0xdaac0"
+    }
+  ],
+  "phaseCounterLines": [
+    {
+      "line": 2847,
+      "text": "[Message:Perf Probe] [19:55:03.848] AUTOMATION run=ai-lag-se-1 nativecounters phase=run-start reconstructFailures=0 pclRebuilds=9"
+    },
+    {
+      "line": 4509,
+      "text": "[Message:Perf Probe] [19:57:03.915] AUTOMATION run=ai-lag-se-1 tickstats phase=run ticks=7380 ticksPerS=61.5 maxGapMs=2588.1 gapsOver50=27 gapsOver100=21"
+    },
+    {
+      "line": 4510,
+      "text": "[Message:Perf Probe] [19:57:03.915] AUTOMATION run=ai-lag-se-1 nativecounters phase=run-end reconstructFailures=2 pclRebuilds=80"
+    }
+  ],
+  "historicalDirectionObserver": {
+    "gitSpec": "af1c76ef4:Testmods/MoatMove/src/AnchorRouting.cs",
+    "blob": "d1a6bfb8cd1c3e77f61abf0c138bed732c0949d8",
+    "bodySha256": "2C5D88759E2918C2AEA63EDAA1B5958B42A1E41969E46C0DE7C927304D4984A7",
+    "anchors": [
+      {
+        "line": 534,
+        "text": "private const int AnchorWatchNodesPerTick = 40000;"
+      },
+      {
+        "line": 537,
+        "text": "private void WatchNativeDirections()"
+      },
+      {
+        "line": 557,
+        "text": "byte current = masks[tile];"
+      },
+      {
+        "line": 559,
+        "text": "anchorWatchBytes[node] = current; anchorWatchChanges++;"
+      },
+      {
+        "line": 1011,
+        "text": "$\"foundAfterUnreachable={anchorVanillaFoundAfterUnreachable}) sameTickTasks={anchorSameTickTasks} sameTickTaskMs={AnchorMs(anchorSameTickTaskTicks)} diggerGroundRoutes={anchorDiggerGroundRoutes} nativeByteChanges={anchorWatchChanges} \" +"
+      }
+    ],
+    "records": [
+      "Compared tile byte versus cached byte in fixed chunks",
+      "Aggregate change count",
+      "Topology mark"
+    ],
+    "notRecordedByThisObserver": [
+      "Actual native store instruction address",
+      "Writer call stack",
+      "Exact store timestamp",
+      "Intervening byte changes between visits"
+    ]
+  },
+  "limits": [
+    "Run-log native labels are sampling observations, not exact call/node counts.",
+    "The log does not independently pin its original DLL digest; current-image static mapping must not invent that provenance.",
+    "Between logged markers is a log-order classification, not a proof every sample interval is wholly within the run phase.",
+    "The retired observer source does not prove which native instruction caused the prior pf-iter-10 transition.",
+    "Different historical saves, plugin sets and runs are not merged into one causal event."
+  ]
+}

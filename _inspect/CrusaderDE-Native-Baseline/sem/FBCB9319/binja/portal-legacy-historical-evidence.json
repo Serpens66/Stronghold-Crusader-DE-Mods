@@ -1,0 +1,425 @@
+{
+  "capturedAt": "2026-12-13T22:36:32.675001+00:00",
+  "historicalBinaryHash": "17F8DD4A92FF6125BD6A3A70ABC80C727682E489696C218D146A7EA6D2F88BF4",
+  "referenceCurrentHash": "FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2",
+  "open": {
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"openItem\":{\"handle\":\"item_33\",\"kind\":\"file\",\"displayName\":\"CrusaderDE.dll\",\"path\":\"D:/CDesktopLink/Unterlagen/Mods/Stronghold Crusader DE/Meine Mods/x86_64/CrusaderDE.dll\",\"projectPath\":\"\",\"sessionId\":260372536342055711,\"modified\":false,\"analysisModified\":false,\"saveable\":true,\"databaseBacked\":false,\"validSavePath\":true},\"binaryViews\":[{\"handle\":\"view_65\",\"openItem\":\"item_33\",\"viewType\":\"PE\",\"longName\":\"PE\",\"created\":true,\"active\":true,\"available\":true,\"recommended\":true,\"architecture\":\"x86_64\",\"platform\":\"windows-x86_64\",\"addressSize\":8,\"start\":\"0x180000000\",\"end\":\"0x188900380\",\"entryPoint\":\"0x1801a6428\",\"modified\":false,\"analysisModified\":false},{\"handle\":\"view_66\",\"openItem\":\"item_33\",\"viewType\":\"Raw\",\"longName\":\"Raw\",\"created\":true,\"active\":false,\"available\":true,\"recommended\":false,\"architecture\":\"\",\"platform\":\"\",\"addressSize\":4,\"start\":\"0x0\",\"end\":\"0x349800\",\"entryPoint\":\"0x0\",\"modified\":false,\"analysisModified\":false}],\"activeBinaryView\":{\"handle\":\"view_65\",\"openItem\":\"item_33\",\"viewType\":\"PE\",\"longName\":\"PE\",\"created\":true,\"active\":true,\"available\":true,\"recommended\":false,\"architecture\":\"x86_64\",\"platform\":\"windows-x86_64\",\"addressSize\":8,\"start\":\"0x180000000\",\"end\":\"0x188900380\",\"entryPoint\":\"0x1801a6428\",\"modified\":false,\"analysisModified\":false},\"changed\":true,\"mutation\":{\"operation\":\"bn_open_item_open\",\"before\":null,\"after\":{\"handle\":\"item_33\",\"kind\":\"file\",\"displayName\":\"CrusaderDE.dll\",\"path\":\"D:/CDesktopLink/Unterlagen/Mods/Stronghold Crusader DE/Meine Mods/x86_64/CrusaderDE.dll\",\"projectPath\":\"\",\"sessionId\":260372536342055711,\"modified\":false,\"analysisModified\":false,\"saveable\":true,\"databaseBacked\":false,\"validSavePath\":true},\"undoable\":false},\"warnings\":[{\"code\":\"multiple_binary_views\",\"message\":\"Multiple binary views are available; use bn_binary_view_list and bn_binary_view_set_active if needed.\"}]}"
+      }
+    ],
+    "isError": false,
+    "structuredContent": {
+      "openItem": {
+        "handle": "item_33",
+        "kind": "file",
+        "displayName": "CrusaderDE.dll",
+        "path": "D:/CDesktopLink/Unterlagen/Mods/Stronghold Crusader DE/Meine Mods/x86_64/CrusaderDE.dll",
+        "projectPath": "",
+        "sessionId": 260372536342055711,
+        "modified": false,
+        "analysisModified": false,
+        "saveable": true,
+        "databaseBacked": false,
+        "validSavePath": true
+      },
+      "binaryViews": [
+        {
+          "handle": "view_65",
+          "openItem": "item_33",
+          "viewType": "PE",
+          "longName": "PE",
+          "created": true,
+          "active": true,
+          "available": true,
+          "recommended": true,
+          "architecture": "x86_64",
+          "platform": "windows-x86_64",
+          "addressSize": 8,
+          "start": "0x180000000",
+          "end": "0x188900380",
+          "entryPoint": "0x1801a6428",
+          "modified": false,
+          "analysisModified": false
+        },
+        {
+          "handle": "view_66",
+          "openItem": "item_33",
+          "viewType": "Raw",
+          "longName": "Raw",
+          "created": true,
+          "active": false,
+          "available": true,
+          "recommended": false,
+          "architecture": "",
+          "platform": "",
+          "addressSize": 4,
+          "start": "0x0",
+          "end": "0x349800",
+          "entryPoint": "0x0",
+          "modified": false,
+          "analysisModified": false
+        }
+      ],
+      "activeBinaryView": {
+        "handle": "view_65",
+        "openItem": "item_33",
+        "viewType": "PE",
+        "longName": "PE",
+        "created": true,
+        "active": true,
+        "available": true,
+        "recommended": false,
+        "architecture": "x86_64",
+        "platform": "windows-x86_64",
+        "addressSize": 8,
+        "start": "0x180000000",
+        "end": "0x188900380",
+        "entryPoint": "0x1801a6428",
+        "modified": false,
+        "analysisModified": false
+      },
+      "changed": true,
+      "mutation": {
+        "operation": "bn_open_item_open",
+        "before": null,
+        "after": {
+          "handle": "item_33",
+          "kind": "file",
+          "displayName": "CrusaderDE.dll",
+          "path": "D:/CDesktopLink/Unterlagen/Mods/Stronghold Crusader DE/Meine Mods/x86_64/CrusaderDE.dll",
+          "projectPath": "",
+          "sessionId": 260372536342055711,
+          "modified": false,
+          "analysisModified": false,
+          "saveable": true,
+          "databaseBacked": false,
+          "validSavePath": true
+        },
+        "undoable": false
+      },
+      "warnings": [
+        {
+          "code": "multiple_binary_views",
+          "message": "Multiple binary views are available; use bn_binary_view_list and bn_binary_view_set_active if needed."
+        }
+      ]
+    }
+  },
+  "ownedItem": "item_33",
+  "ownedView": "view_65",
+  "functions": {
+    "0xd7720": {
+      "bn_function_info": {
+        "content": [
+          {
+            "type": "text",
+            "text": "---\ntool: \"bn_function_info\"\nfunction: \"0x1800d7720\"\narch: \"x86_64\"\nname: \"sub_1800d7720\"\nplatform: \"windows-x86_64\"\n---\n\n## Function\n\n| Field | Value |\n| --- | --- |\n| Function | 0x1800d7720 (x86_64) |\n| Name | sub_1800d7720 |\n| Start | 0x1800d7720 |\n| Lowest Address | 0x1800d7720 |\n| Highest Address | 0x1800d7720 |\n| Architecture | x86_64 |\n| Platform | windows-x86_64 |\n| Definition | int64_t() |\n| Exported | false |\n| Auto Discovered | false |\n| Has User Annotations | false |\n| Needs Update | true |\n| Analysis Skipped | false |\n| Analysis Skip Reason | NoSkipReason |\n| Basic Blocks | 0 |\n| Ranges |  |\n\n## Basic Blocks\n\n| Index | Range | Incoming | Outgoing |\n| --- | --- | --- | --- |\n"
+          }
+        ],
+        "isError": false
+      },
+      "bn_function_decompile": {
+        "content": [
+          {
+            "type": "text",
+            "text": "---\ntool: \"bn_function_decompile\"\nfunction: \"0x1800d7720\"\narch: \"x86_64\"\nname: \"sub_1800d7720\"\nplatform: \"windows-x86_64\"\nlanguage: \"Pseudo C\"\noffset: 0\nlimit: 1000\ncount: 60\ntotal: 60\nnextOffset: null\ntruncated: false\nneedsUpdate: false\n---\n\n````bn-pseudoc\n  uint64_t sub_1800d7720(int64_t arg1, int32_t arg2, int32_t arg3, int32_t arg4, int32_t arg5)\n\n{\n    int32_t rbx = 1;\n    int64_t r10_1;\n\n    while (true)\n    {\n        r10_1 = rbx * 0x204;\n\n        if (!*(r10_1 + arg1 + 0x1084))\n            break;\n\n        rbx += 1;\n\n        if (rbx >= 0xc8)\n            return 0;\n    }\n\n    *(r10_1 + arg1 + 0x1084) = 1;\n    *(r10_1 + arg1 + 0x1088) = arg2;\n    *(r10_1 + arg1 + 0x109c) = 0;\n    *(r10_1 + arg1 + 0x108c) = data_183663f14;\n    data_183663f14 += 1;\n    *(r10_1 + arg1 + 0x1090) = arg3;\n    *(r10_1 + arg1 + 0x1094) = arg4;\n\n    if (!arg3)\n    {\n        if (arg4)\n        {\n            int64_t rcx_1 = arg4 * 0x490;\n            *(r10_1 + arg1 + 0x1098) = *(rcx_1 + 0x1867e5ae0);\n            *(r10_1 + arg1 + 0x1268) = *(rcx_1 + 0x1867e5ade);\n            *(r10_1 + arg1 + 0x10a0) = *(rcx_1 + 0x1867e5b0c);\n            *(r10_1 + arg1 + 0x10a4) = *(rcx_1 + 0x1867e5b0e);\n            *(r10_1 + arg1 + 0x10a8) = *(rcx_1 + 0x1867e5b1c);\n            *(rcx_1 + 0x1867e5cda) = rbx;\n            return rbx;\n        }\n\n        sub_1800dd250(arg1, rbx);\n    }\n    else\n    {\n        int64_t rcx = arg3 * 0x32c;\n        *(r10_1 + arg1 + 0x1098) = *(rcx + 0x1864c9cd4);\n        *(r10_1 + arg1 + 0x1268) = *(rcx + 0x1864c9cd2);\n        *(r10_1 + arg1 + 0x10a0) = *(rcx + 0x1864c9cea);\n        *(r10_1 + arg1 + 0x10a4) = *(rcx + 0x1864c9cec);\n        *(r10_1 + arg1 + 0x10a8) = *(rcx + 0x1864c9cf0);\n\n        if (arg2 == 6 || arg2 == 5 || arg2 == 4 || arg2 == 3)\n            *(r10_1 + arg1 + 0x1254) = arg5;\n    }\n\n    return rbx;\n}\n````\n"
+          }
+        ],
+        "isError": false
+      },
+      "bn_function_disassembly": {
+        "content": [
+          {
+            "type": "text",
+            "text": "---\ntool: \"bn_function_disassembly\"\nfunction: \"0x1800d7720\"\narch: \"x86_64\"\nname: \"sub_1800d7720\"\nplatform: \"windows-x86_64\"\noffset: 0\nlimit: 1000\ncount: 96\ntotal: 96\nnextOffset: null\ntruncated: false\n---\n\n````asm\n  uint64_t sub_1800d7720(int64_t arg1, int32_t arg2, int32_t arg3, int32_t arg4, int32_t arg5)\n\n0x1800d7720  push    rbx {__saved_rbx}\n0x1800d7722  sub     rsp, 0x20\n0x1800d7726  mov     r11, rcx\n0x1800d7729  mov     ebx, 0x1\n0x1800d772e  nop\n\n0x1800d7730  movsxd  rax, ebx\n0x1800d7733  imul    r10, rax, 0x204\n0x1800d773a  cmp     dword [r10+rcx+0x1084], 0x0\n0x1800d7743  je      0x1800d7757\n\n0x1800d7745  inc     ebx\n0x1800d7747  cmp     ebx, 0xc8\n0x1800d774d  jl      0x1800d7730\n\n0x1800d774f  xor     eax, eax  {0x0}\n0x1800d7751  add     rsp, 0x20\n0x1800d7755  pop     rbx {__saved_rbx}\n0x1800d7756  retn     {__return_addr}\n\n0x1800d7757  mov     dword [r10+rcx+0x1084], 0x1\n0x1800d7763  mov     dword [r10+rcx+0x1088], edx\n0x1800d776b  mov     dword [r10+rcx+0x109c], 0x0\n0x1800d7777  mov     eax, dword [rel data_183663f14]\n0x1800d777d  mov     dword [r10+rcx+0x108c], eax\n0x1800d7785  inc     dword [rel data_183663f14]\n0x1800d778b  mov     dword [r10+rcx+0x1090], r8d\n0x1800d7793  mov     dword [r10+rcx+0x1094], r9d\n0x1800d779b  test    r8d, r8d\n0x1800d779e  je      0x1800d7834\n\n0x1800d77a4  movsxd  rax, r8d\n0x1800d77a7  lea     r8, [rel __dos_header]\n0x1800d77ae  imul    rcx, rax, 0x32c\n0x1800d77b5  mov     eax, dword [rcx+r8+0x64c9cd4]\n0x1800d77bd  mov     dword [r10+r11+0x1098], eax\n0x1800d77c5  movsx   eax, word [rcx+r8+0x64c9cd2]\n0x1800d77ce  mov     dword [r10+r11+0x1268], eax\n0x1800d77d6  movsx   eax, word [rcx+r8+0x64c9cea]\n0x1800d77df  mov     dword [r10+r11+0x10a0], eax\n0x1800d77e7  movsx   eax, word [rcx+r8+0x64c9cec]\n0x1800d77f0  mov     dword [r10+r11+0x10a4], eax\n0x1800d77f8  mov     eax, dword [rcx+r8+0x64c9cf0]\n0x1800d7800  mov     dword [r10+r11+0x10a8], eax\n0x1800d7808  cmp     edx, 0x6\n0x1800d780b  je      0x1800d7820\n\n0x1800d780d  cmp     edx, 0x5\n0x1800d7810  je      0x1800d7820\n\n0x1800d7812  cmp     edx, 0x4\n0x1800d7815  je      0x1800d7820\n\n0x1800d7817  cmp     edx, 0x3\n0x1800d781a  jne     0x1800d78b5\n\n0x1800d7820  mov     eax, dword [rsp+0x50 {arg5}]\n0x1800d7824  mov     dword [r10+r11+0x1254], eax\n0x1800d782c  mov     eax, ebx\n0x1800d782e  add     rsp, 0x20\n0x1800d7832  pop     rbx {__saved_rbx}\n0x1800d7833  retn     {__return_addr}\n\n0x1800d7834  test    r9d, r9d\n0x1800d7837  je      0x1800d78ae\n\n0x1800d7839  lea     r8, [rel __dos_header]\n0x1800d7840  movsxd  rax, r9d\n0x1800d7843  imul    rcx, rax, 0x490\n0x1800d784a  mov     eax, dword [rcx+r8+0x67e5ae0]\n0x1800d7852  mov     dword [r10+r11+0x1098], eax\n0x1800d785a  movsx   eax, word [rcx+r8+0x67e5ade]\n0x1800d7863  mov     dword [r10+r11+0x1268], eax\n0x1800d786b  movsx   eax, word [rcx+r8+0x67e5b0c]\n0x1800d7874  mov     dword [r10+r11+0x10a0], eax\n0x1800d787c  movsx   eax, word [rcx+r8+0x67e5b0e]\n0x1800d7885  mov     dword [r10+r11+0x10a4], eax\n0x1800d788d  mov     eax, dword [rcx+r8+0x67e5b1c]\n0x1800d7895  mov     dword [r10+r11+0x10a8], eax\n0x1800d789d  mov     eax, ebx\n0x1800d789f  mov     word [rcx+r8+0x67e5cda], bx\n0x1800d78a8  add     rsp, 0x20\n0x1800d78ac  pop     rbx {__saved_rbx}\n0x1800d78ad  retn     {__return_addr}\n\n0x1800d78ae  mov     edx, ebx\n0x1800d78b0  call    sub_1800dd250\n\n0x1800d78b5  mov     eax, ebx\n0x1800d78b7  add     rsp, 0x20\n0x1800d78bb  pop     rbx {__saved_rbx}\n0x1800d78bc  retn     {__return_addr}\n````\n"
+          }
+        ],
+        "isError": false
+      }
+    },
+    "0xf36b0": {
+      "bn_function_info": {
+        "content": [
+          {
+            "type": "text",
+            "text": "---\ntool: \"bn_function_info\"\nfunction: \"0x1800f36b0\"\narch: \"x86_64\"\nname: \"sub_1800f36b0\"\nplatform: \"windows-x86_64\"\n---\n\n## Function\n\n| Field | Value |\n| --- | --- |\n| Function | 0x1800f36b0 (x86_64) |\n| Name | sub_1800f36b0 |\n| Start | 0x1800f36b0 |\n| Lowest Address | 0x1800f36b0 |\n| Highest Address | 0x1800f36b0 |\n| Architecture | x86_64 |\n| Platform | windows-x86_64 |\n| Definition | int64_t() |\n| Exported | false |\n| Auto Discovered | false |\n| Has User Annotations | false |\n| Needs Update | true |\n| Analysis Skipped | false |\n| Analysis Skip Reason | NoSkipReason |\n| Basic Blocks | 0 |\n| Ranges |  |\n\n## Basic Blocks\n\n| Index | Range | Incoming | Outgoing |\n| --- | --- | --- | --- |\n"
+          }
+        ],
+        "isError": false
+      },
+      "bn_function_decompile": {
+        "content": [
+          {
+            "type": "text",
+            "text": "---\ntool: \"bn_function_decompile\"\nfunction: \"0x1800f36b0\"\narch: \"x86_64\"\nname: \"sub_1800f36b0\"\nplatform: \"windows-x86_64\"\nlanguage: \"Pseudo C\"\noffset: 0\nlimit: 1000\ncount: 46\ntotal: 46\nnextOffset: null\ntruncated: false\nneedsUpdate: false\n---\n\n````bn-pseudoc\n  uint64_t sub_1800f36b0(int32_t* arg1)\n\n{\n    *(arg1 + 0xd8) = 0;\n    *arg1 = 0;\n    uint64_t result = 1;\n    data_180903b74 = 1;\n    int32_t r8 = 1;\n\n    do\n    {\n        if (arg1[r8 * 0x81 + 0x421])\n        {\n            *arg1 = r8 + 1;\n            (*(&data_180310570 + (arg1[data_180903b74 * 0x81 + 0x422] << 3)))(\n                data_180903b74 * 0x204, r8 * 0x204);\n            sub_1800f38d0(arg1, data_180903b74);\n\n            if (arg1[data_180903b74 * 0x81 + 0x421])\n            {\n                arg1[0x36] += 1;\n                result = data_180903b74;\n                int32_t rcx_5 = arg1[result * 0x81 + 0x430];\n\n                if (rcx_5 > arg1[0x37])\n                {\n                    arg1[0x37] = rcx_5;\n                    result = data_180903b74;\n                }\n            }\n            else\n            {\n                sub_1800dd250(arg1);\n                result = data_180903b74;\n            }\n        }\n\n        result = result + 1;\n        data_180903b74 = result;\n        r8 = result;\n    } while (result < 0xc8);\n\n    return result;\n}\n````\n"
+          }
+        ],
+        "isError": false
+      },
+      "bn_function_disassembly": {
+        "content": [
+          {
+            "type": "text",
+            "text": "---\ntool: \"bn_function_disassembly\"\nfunction: \"0x1800f36b0\"\narch: \"x86_64\"\nname: \"sub_1800f36b0\"\nplatform: \"windows-x86_64\"\noffset: 0\nlimit: 1000\ncount: 61\ntotal: 61\nnextOffset: null\ntruncated: false\n---\n\n````asm\n  uint64_t sub_1800f36b0(int32_t* arg1)\n\n0x1800f36b0  mov     qword [rsp+0x8 {__saved_rbx}], rbx\n0x1800f36b5  push    rdi {__saved_rdi}\n0x1800f36b6  sub     rsp, 0x20\n0x1800f36ba  xor     eax, eax  {0x0}\n0x1800f36bc  lea     rdi, [rel data_180310570]\n0x1800f36c3  mov     qword [rcx+0xd8], rax  {0x0}\n0x1800f36ca  mov     rbx, rcx\n0x1800f36cd  mov     dword [rcx], eax  {0x0}\n0x1800f36cf  mov     eax, 0x1\n0x1800f36d4  mov     dword [rel data_180903b74], eax  {0x1}\n0x1800f36da  mov     r8d, eax  {0x1}\n0x1800f36dd  nop     dword [rax]\n\n0x1800f36e0  movsxd  rcx, r8d\n0x1800f36e3  imul    rdx, rcx, 0x204\n0x1800f36ea  cmp     dword [rdx+rbx+0x1084], 0x0\n0x1800f36f2  je      0x1800f3772\n\n0x1800f36f4  lea     eax, [r8+0x1]\n0x1800f36f8  mov     dword [rbx], eax\n0x1800f36fa  movsxd  rax, dword [rel data_180903b74]\n0x1800f3701  imul    rcx, rax, 0x204\n0x1800f3708  movsxd  rax, dword [rcx+rbx+0x1088]\n0x1800f3710  call    qword [rdi+rax*8]\n0x1800f3713  mov     edx, dword [rel data_180903b74]\n0x1800f3719  mov     rcx, rbx\n0x1800f371c  call    sub_1800f38d0\n0x1800f3721  movsxd  rdx, dword [rel data_180903b74]\n0x1800f3728  imul    rcx, rdx, 0x204\n0x1800f372f  cmp     dword [rcx+rbx+0x1084], 0x0\n0x1800f3737  jne     0x1800f3743\n\n0x1800f3739  mov     rcx, rbx\n0x1800f373c  call    sub_1800dd250\n0x1800f3741  jmp     0x1800f376c\n\n0x1800f3743  inc     dword [rbx+0xd8]\n0x1800f3749  movsxd  rax, dword [rel data_180903b74]\n0x1800f3750  imul    rdx, rax, 0x204\n0x1800f3757  mov     ecx, dword [rdx+rbx+0x10c0]\n0x1800f375e  cmp     ecx, dword [rbx+0xdc]\n0x1800f3764  jle     0x1800f3772\n\n0x1800f3766  mov     dword [rbx+0xdc], ecx\n\n0x1800f376c  mov     eax, dword [rel data_180903b74]\n\n0x1800f3772  inc     eax\n0x1800f3774  mov     dword [rel data_180903b74], eax\n0x1800f377a  mov     r8d, eax\n0x1800f377d  cmp     eax, 0xc8\n0x1800f3782  jl      0x1800f36e0\n\n0x1800f3788  mov     rbx, qword [rsp+0x30 {__saved_rbx}]\n0x1800f378d  add     rsp, 0x20\n0x1800f3791  pop     rdi {__saved_rdi}\n0x1800f3792  retn     {__return_addr}\n````\n"
+          }
+        ],
+        "isError": false
+      }
+    },
+    "0xe24a0": {
+      "bn_function_info": {
+        "content": [
+          {
+            "type": "text",
+            "text": "---\ntool: \"bn_function_info\"\nfunction: \"0x1800e24a0\"\narch: \"x86_64\"\nname: \"sub_1800e24a0\"\nplatform: \"windows-x86_64\"\n---\n\n## Function\n\n| Field | Value |\n| --- | --- |\n| Function | 0x1800e24a0 (x86_64) |\n| Name | sub_1800e24a0 |\n| Start | 0x1800e24a0 |\n| Lowest Address | 0x1800e24a0 |\n| Highest Address | 0x1800e24a0 |\n| Architecture | x86_64 |\n| Platform | windows-x86_64 |\n| Definition | int64_t() |\n| Exported | false |\n| Auto Discovered | false |\n| Has User Annotations | false |\n| Needs Update | true |\n| Analysis Skipped | false |\n| Analysis Skip Reason | NoSkipReason |\n| Basic Blocks | 0 |\n| Ranges |  |\n\n## Basic Blocks\n\n| Index | Range | Incoming | Outgoing |\n| --- | --- | --- | --- |\n"
+          }
+        ],
+        "isError": false
+      },
+      "bn_function_decompile": {
+        "content": [
+          {
+            "type": "text",
+            "text": "---\ntool: \"bn_function_decompile\"\nfunction: \"0x1800e24a0\"\narch: \"x86_64\"\nname: \"sub_1800e24a0\"\nplatform: \"windows-x86_64\"\nlanguage: \"Pseudo C\"\noffset: 0\nlimit: 1000\ncount: 27\ntotal: 27\nnextOffset: null\ntruncated: false\nneedsUpdate: false\n---\n\n````bn-pseudoc\n  void sub_1800e24a0(void* arg1)\n\n{\n    int32_t* rdi = arg1 + 0x128c;\n\n    for (int32_t i = 1; i < 0xc8; )\n    {\n        if (rdi[-1])\n        {\n            int32_t rax = *rdi;\n\n            if (rax == 6)\n            {\n                sub_1800dd250(arg1, i);\n                rax = *rdi;\n            }\n\n            if (rax == 7)\n                sub_1800dd250(arg1, i);\n        }\n\n        i += 1;\n        rdi = &rdi[0x81];\n    }\n}\n````\n"
+          }
+        ],
+        "isError": false
+      },
+      "bn_function_disassembly": {
+        "content": [
+          {
+            "type": "text",
+            "text": "---\ntool: \"bn_function_disassembly\"\nfunction: \"0x1800e24a0\"\narch: \"x86_64\"\nname: \"sub_1800e24a0\"\nplatform: \"windows-x86_64\"\noffset: 0\nlimit: 1000\ncount: 42\ntotal: 42\nnextOffset: null\ntruncated: false\n---\n\n````asm\n  void sub_1800e24a0(void* arg1)\n\n0x1800e24a0  mov     qword [rsp+0x8 {__saved_rbx}], rbx\n0x1800e24a5  mov     qword [rsp+0x10 {__saved_rsi}], rsi\n0x1800e24aa  push    rdi {__saved_rdi}\n0x1800e24ab  sub     rsp, 0x20\n0x1800e24af  mov     rsi, rcx\n0x1800e24b2  lea     rdi, [rcx+0x128c]\n0x1800e24b9  mov     ebx, 0x1\n0x1800e24be  nop\n\n0x1800e24c0  cmp     dword [rdi-0x4], 0x0\n0x1800e24c4  je      0x1800e24e8\n\n0x1800e24c6  mov     eax, dword [rdi]\n0x1800e24c8  cmp     eax, 0x6\n0x1800e24cb  jne     0x1800e24d9\n\n0x1800e24cd  mov     edx, ebx\n0x1800e24cf  mov     rcx, rsi\n0x1800e24d2  call    sub_1800dd250\n0x1800e24d7  mov     eax, dword [rdi]\n\n0x1800e24d9  cmp     eax, 0x7\n0x1800e24dc  jne     0x1800e24e8\n\n0x1800e24de  mov     edx, ebx\n0x1800e24e0  mov     rcx, rsi\n0x1800e24e3  call    sub_1800dd250\n\n0x1800e24e8  inc     ebx\n0x1800e24ea  add     rdi, 0x204\n0x1800e24f1  cmp     ebx, 0xc8\n0x1800e24f7  jl      0x1800e24c0\n\n0x1800e24f9  mov     rbx, qword [rsp+0x30 {__saved_rbx}]\n0x1800e24fe  mov     rsi, qword [rsp+0x38 {__saved_rsi}]\n0x1800e2503  add     rsp, 0x20\n0x1800e2507  pop     rdi {__saved_rdi}\n0x1800e2508  retn     {__return_addr}\n````\n"
+          }
+        ],
+        "isError": false
+      }
+    },
+    "0x732f0": {
+      "bn_function_info": {
+        "content": [
+          {
+            "type": "text",
+            "text": "---\ntool: \"bn_function_info\"\nfunction: \"0x1800732f0\"\narch: \"x86_64\"\nname: \"sub_1800732f0\"\nplatform: \"windows-x86_64\"\n---\n\n## Function\n\n| Field | Value |\n| --- | --- |\n| Function | 0x1800732f0 (x86_64) |\n| Name | sub_1800732f0 |\n| Start | 0x1800732f0 |\n| Lowest Address | 0x1800732f0 |\n| Highest Address | 0x1800732f0 |\n| Architecture | x86_64 |\n| Platform | windows-x86_64 |\n| Definition | int64_t() |\n| Exported | false |\n| Auto Discovered | false |\n| Has User Annotations | false |\n| Needs Update | true |\n| Analysis Skipped | false |\n| Analysis Skip Reason | NoSkipReason |\n| Basic Blocks | 0 |\n| Ranges |  |\n\n## Basic Blocks\n\n| Index | Range | Incoming | Outgoing |\n| --- | --- | --- | --- |\n"
+          }
+        ],
+        "isError": false
+      },
+      "bn_function_decompile": {
+        "content": [
+          {
+            "type": "text",
+            "text": "---\ntool: \"bn_function_decompile\"\nfunction: \"0x1800732f0\"\narch: \"x86_64\"\nname: \"sub_1800732f0\"\nplatform: \"windows-x86_64\"\nlanguage: \"Pseudo C\"\noffset: 0\nlimit: 1000\ncount: 51\ntotal: 51\nnextOffset: null\ntruncated: false\nneedsUpdate: false\n---\n\n````bn-pseudoc\n  int64_t sub_1800732f0(void* arg1, int32_t arg2, int32_t arg3, int32_t arg4, int16_t arg5, int32_t arg6, int32_t arg7, int32_t arg8)\n\n{\n    int32_t r13 = arg5;\n    int32_t rdi = data_183663f14;\n    int32_t i = 0;\n    int32_t var_48 = arg7;\n    int32_t var_50 = arg2;\n    int32_t var_58 = arg6;\n    int32_t var_60 = r13;\n    int32_t var_68 = arg8;\n    int64_t rbp = sub_1800b39f0(&data_1864c9ba0);\n    *(arg1 + 0x204e648) = rbp;\n    *(rbp * 0x32c + 0x1864c9ea4) = rdi;\n    int64_t rdi_1 = 0;\n\n    do\n    {\n        sub_180068ac0(arg1, i, arg6);\n        int32_t rdx_3 =\n            *(&data_18402debc + (*(arg1 + 0x204e764) + arg4) * 0xc) + *(arg1 + 0x204e760) + arg3;\n\n        if (i < 0x24)\n            *(((rbp * 0xcb + rdi_1) << 2) + 0x1864c9dc4) = rdx_3;\n\n        int64_t rax_6 = rdx_3;\n        i += 1;\n        rdi_1 += 1;\n        *(rax_6 + arg1 + 0xd7e5a0) = arg8 + 0x5a;\n        *(arg1 + (rax_6 << 2) + 0x898400) |= 0x100;\n        *(rax_6 + arg1 + 0xe1afe0) &= 0xf8;\n        *(rax_6 + arg1 + 0xe1afe0) |= arg2 - 1;\n        *(arg1 + (rax_6 << 1) + 0xf05f40) |= 0x20;\n        *(arg1 + (rax_6 << 1) + 0xb0bca0) = rbp;\n        *(rax_6 + arg1 + 0xba86e0) = r13;\n        *(rax_6 + arg1 + 0xa20d40) = 2;\n    } while (i < *(arg1 + 0x204e758));\n\n    int32_t var_60_1 = 0;\n    int32_t rax_7 = 2;\n\n    if (arg7 != 0x50)\n        rax_7 = 0;\n\n    sub_1800d7720(&data_1860ab5f0, 4, rbp, 0, rax_7);\n    sub_18006c040(arg1, rbp);\n    /* tailcall */\n    return sub_180071850(arg1, rbp, 0);\n}\n````\n"
+          }
+        ],
+        "isError": false
+      },
+      "bn_function_disassembly": {
+        "content": [
+          {
+            "type": "text",
+            "text": "---\ntool: \"bn_function_disassembly\"\nfunction: \"0x1800732f0\"\narch: \"x86_64\"\nname: \"sub_1800732f0\"\nplatform: \"windows-x86_64\"\noffset: 0\nlimit: 1000\ncount: 103\ntotal: 103\nnextOffset: null\ntruncated: false\n---\n\n````asm\n  int64_t sub_1800732f0(void* arg1, int32_t arg2, int32_t arg3, int32_t arg4, int16_t arg5, int32_t arg6, int32_t arg7, int32_t arg8)\n\n0x1800732f0  mov     qword [rsp+0x8 {__saved_rbx}], rbx\n0x1800732f5  mov     dword [rsp+0x20 {arg_20}], r9d\n0x1800732fa  mov     dword [rsp+0x18 {arg_18}], r8d\n0x1800732ff  push    rbp {__saved_rbp}\n0x180073300  push    rsi {__saved_rsi}\n0x180073301  push    rdi {__saved_rdi}\n0x180073302  push    r12 {__saved_r12}\n0x180073304  push    r13 {__saved_r13}\n0x180073306  push    r14 {__saved_r14}\n0x180073308  push    r15 {__saved_r15}\n0x18007330a  sub     rsp, 0x50\n0x18007330e  movsx   r13d, word [rsp+0xb0 {arg5}]\n0x180073317  mov     rbx, rcx\n0x18007331a  mov     ecx, dword [rsp+0xc0 {arg7}]\n0x180073321  xor     eax, eax\n0x180073323  mov     r15d, dword [rsp+0xc8 {arg8}]\n0x18007332b  mov     r14d, edx\n0x18007332e  mov     edi, dword [rel data_183663f14]\n0x180073334  mov     esi, eax  {0x0}\n0x180073336  mov     dword [rsp+0x40 {var_48}], ecx\n0x18007333a  mov     ecx, dword [rsp+0xb8 {arg6}]\n0x180073341  mov     dword [rsp+0x38 {var_50}], edx\n0x180073345  mov     dword [rsp+0x30 {var_58}], ecx\n0x180073349  lea     rcx, [rel data_1864c9ba0]\n0x180073350  mov     dword [rsp+0x28 {var_60}], r13d\n0x180073355  mov     dword [rsp+0x20 {var_68}], r15d\n0x18007335a  call    sub_1800b39f0\n0x18007335f  movsxd  rbp, eax\n0x180073362  add     r15b, 0x5a\n0x180073366  imul    rcx, rbp, 0x32c\n0x18007336d  lea     rax, [rel data_1864c9ba0]\n0x180073374  mov     dword [rbx+0x204e648], ebp\n0x18007337a  mov     r12, rbp\n0x18007337d  mov     dword [rcx+rax+0x304], edi\n0x180073384  xor     edi, edi  {0x0}\n0x180073386  dec     r14b\n0x180073389  nop     dword [rax]\n\n0x180073390  mov     r8d, dword [rsp+0xb8 {arg6}]\n0x180073398  mov     edx, esi\n0x18007339a  mov     rcx, rbx\n0x18007339d  call    sub_180068ac0\n0x1800733a2  mov     eax, dword [rbx+0x204e764]\n0x1800733a8  add     eax, dword [rsp+0xa8 {arg_20}]\n0x1800733af  cdqe\n0x1800733b1  lea     rcx, [rax+rax*2]\n0x1800733b5  lea     rax, [rel data_18402debc]\n0x1800733bc  mov     edx, dword [rax+rcx*4]\n0x1800733bf  add     edx, dword [rbx+0x204e760]\n0x1800733c5  add     edx, dword [rsp+0xa0 {arg_18}]\n0x1800733cc  cmp     esi, 0x24\n0x1800733cf  jge     0x1800733e9\n\n0x1800733d1  imul    rax, r12, 0xcb\n0x1800733d8  lea     rcx, [rel data_1864c9ba0]\n0x1800733df  add     rax, rdi\n0x1800733e2  mov     dword [rcx+rax*4+0x224], edx\n\n0x1800733e9  movsxd  rax, edx\n0x1800733ec  inc     esi\n0x1800733ee  inc     rdi\n0x1800733f1  mov     byte [rax+rbx+0xd7e5a0], r15b\n0x1800733f9  or      dword [rbx+rax*4+0x898400], 0x100\n0x180073404  and     byte [rax+rbx+0xe1afe0], 0xf8\n0x18007340c  or      byte [rax+rbx+0xe1afe0], r14b\n0x180073414  or      word [rbx+rax*2+0xf05f40], 0x20\n0x18007341d  mov     word [rbx+rax*2+0xb0bca0], bp\n0x180073425  mov     byte [rax+rbx+0xba86e0], r13b\n0x18007342d  mov     byte [rax+rbx+0xa20d40], 0x2\n0x180073435  cmp     esi, dword [rbx+0x204e758]\n0x18007343b  jl      0x180073390\n\n0x180073441  cmp     dword [rsp+0xc0 {arg7}], 0x50\n0x180073449  mov     ecx, 0x0\n0x18007344e  mov     dword [rsp+0x28 {var_60_1}], ecx  {0x0}\n0x180073452  mov     eax, 0x2\n0x180073457  cmovne  eax, ecx  {0x0}\n0x18007345a  mov     r8d, ebp\n0x18007345d  xor     r9d, r9d  {0x0}\n0x180073460  mov     dword [rsp+0x20 {var_68_1}], eax\n0x180073464  lea     edx, [rcx+0x4]\n0x180073467  lea     rcx, [rel data_1860ab5f0]\n0x18007346e  call    sub_1800d7720\n0x180073473  mov     edx, ebp\n0x180073475  mov     rcx, rbx\n0x180073478  call    sub_18006c040\n0x18007347d  xor     r8d, r8d  {0x0}\n0x180073480  mov     edx, ebp\n0x180073482  mov     rcx, rbx\n0x180073485  mov     rbx, qword [rsp+0x90 {__saved_rbx}]\n0x18007348d  add     rsp, 0x50\n0x180073491  pop     r15 {__saved_r15}\n0x180073493  pop     r14 {__saved_r14}\n0x180073495  pop     r13 {__saved_r13}\n0x180073497  pop     r12 {__saved_r12}\n0x180073499  pop     rdi {__saved_rdi}\n0x18007349a  pop     rsi {__saved_rsi}\n0x18007349b  pop     rbp {__saved_rbp}\n0x18007349c  jmp     sub_180071850\n````\n"
+          }
+        ],
+        "isError": false
+      }
+    },
+    "0x734b0": {
+      "bn_function_info": {
+        "content": [
+          {
+            "type": "text",
+            "text": "---\ntool: \"bn_function_info\"\nfunction: \"0x1800734b0\"\narch: \"x86_64\"\nname: \"sub_1800734b0\"\nplatform: \"windows-x86_64\"\n---\n\n## Function\n\n| Field | Value |\n| --- | --- |\n| Function | 0x1800734b0 (x86_64) |\n| Name | sub_1800734b0 |\n| Start | 0x1800734b0 |\n| Lowest Address | 0x1800734b0 |\n| Highest Address | 0x1800734b0 |\n| Architecture | x86_64 |\n| Platform | windows-x86_64 |\n| Definition | int64_t() |\n| Exported | false |\n| Auto Discovered | false |\n| Has User Annotations | false |\n| Needs Update | true |\n| Analysis Skipped | false |\n| Analysis Skip Reason | NoSkipReason |\n| Basic Blocks | 0 |\n| Ranges |  |\n\n## Basic Blocks\n\n| Index | Range | Incoming | Outgoing |\n| --- | --- | --- | --- |\n"
+          }
+        ],
+        "isError": false
+      },
+      "bn_function_decompile": {
+        "content": [
+          {
+            "type": "text",
+            "text": "---\ntool: \"bn_function_decompile\"\nfunction: \"0x1800734b0\"\narch: \"x86_64\"\nname: \"sub_1800734b0\"\nplatform: \"windows-x86_64\"\nlanguage: \"Pseudo C\"\noffset: 0\nlimit: 1000\ncount: 51\ntotal: 51\nnextOffset: null\ntruncated: false\nneedsUpdate: false\n---\n\n````bn-pseudoc\n  int64_t sub_1800734b0(void* arg1, int32_t arg2, int32_t arg3, int32_t arg4, int16_t arg5, int32_t arg6, int32_t arg7, int32_t arg8)\n\n{\n    int32_t r13 = arg5;\n    int32_t rdi = data_183663f14;\n    int32_t i = 0;\n    int32_t var_48 = arg7;\n    int32_t var_50 = arg2;\n    int32_t var_58 = arg6;\n    int32_t var_60 = r13;\n    int32_t var_68 = arg8;\n    int64_t rbp = sub_1800b39f0(&data_1864c9ba0);\n    *(arg1 + 0x204e648) = rbp;\n    *(rbp * 0x32c + 0x1864c9ea4) = rdi;\n    int64_t rdi_1 = 0;\n\n    do\n    {\n        sub_180068ac0(arg1, i, arg6);\n        int32_t rdx_3 =\n            *(&data_18402debc + (*(arg1 + 0x204e764) + arg4) * 0xc) + *(arg1 + 0x204e760) + arg3;\n\n        if (i < 0x24)\n            *(((rbp * 0xcb + rdi_1) << 2) + 0x1864c9dc4) = rdx_3;\n\n        int64_t rax_6 = rdx_3;\n        i += 1;\n        rdi_1 += 1;\n        *(rax_6 + arg1 + 0xd7e5a0) = arg8 + 0x5a;\n        *(arg1 + (rax_6 << 2) + 0x898400) |= 0x100;\n        *(rax_6 + arg1 + 0xe1afe0) &= 0xf8;\n        *(rax_6 + arg1 + 0xe1afe0) |= arg2 - 1;\n        *(arg1 + (rax_6 << 1) + 0xf05f40) |= 0x20;\n        *(arg1 + (rax_6 << 1) + 0xb0bca0) = rbp;\n        *(rax_6 + arg1 + 0xba86e0) = r13;\n        *(rax_6 + arg1 + 0xa20d40) = 2;\n    } while (i < *(arg1 + 0x204e758));\n\n    int32_t var_60_1 = 0;\n    int32_t rax_7 = 2;\n\n    if (arg7 != 0x50)\n        rax_7 = 0;\n\n    sub_1800d7720(&data_1860ab5f0, 3, rbp, 0, rax_7);\n    sub_18006c040(arg1, rbp);\n    /* tailcall */\n    return sub_180071850(arg1, rbp, 0);\n}\n````\n"
+          }
+        ],
+        "isError": false
+      },
+      "bn_function_disassembly": {
+        "content": [
+          {
+            "type": "text",
+            "text": "---\ntool: \"bn_function_disassembly\"\nfunction: \"0x1800734b0\"\narch: \"x86_64\"\nname: \"sub_1800734b0\"\nplatform: \"windows-x86_64\"\noffset: 0\nlimit: 1000\ncount: 103\ntotal: 103\nnextOffset: null\ntruncated: false\n---\n\n````asm\n  int64_t sub_1800734b0(void* arg1, int32_t arg2, int32_t arg3, int32_t arg4, int16_t arg5, int32_t arg6, int32_t arg7, int32_t arg8)\n\n0x1800734b0  mov     qword [rsp+0x8 {__saved_rbx}], rbx\n0x1800734b5  mov     dword [rsp+0x20 {arg_20}], r9d\n0x1800734ba  mov     dword [rsp+0x18 {arg_18}], r8d\n0x1800734bf  push    rbp {__saved_rbp}\n0x1800734c0  push    rsi {__saved_rsi}\n0x1800734c1  push    rdi {__saved_rdi}\n0x1800734c2  push    r12 {__saved_r12}\n0x1800734c4  push    r13 {__saved_r13}\n0x1800734c6  push    r14 {__saved_r14}\n0x1800734c8  push    r15 {__saved_r15}\n0x1800734ca  sub     rsp, 0x50\n0x1800734ce  movsx   r13d, word [rsp+0xb0 {arg5}]\n0x1800734d7  mov     rbx, rcx\n0x1800734da  mov     ecx, dword [rsp+0xc0 {arg7}]\n0x1800734e1  xor     eax, eax\n0x1800734e3  mov     r15d, dword [rsp+0xc8 {arg8}]\n0x1800734eb  mov     r14d, edx\n0x1800734ee  mov     edi, dword [rel data_183663f14]\n0x1800734f4  mov     esi, eax  {0x0}\n0x1800734f6  mov     dword [rsp+0x40 {var_48}], ecx\n0x1800734fa  mov     ecx, dword [rsp+0xb8 {arg6}]\n0x180073501  mov     dword [rsp+0x38 {var_50}], edx\n0x180073505  mov     dword [rsp+0x30 {var_58}], ecx\n0x180073509  lea     rcx, [rel data_1864c9ba0]\n0x180073510  mov     dword [rsp+0x28 {var_60}], r13d\n0x180073515  mov     dword [rsp+0x20 {var_68}], r15d\n0x18007351a  call    sub_1800b39f0\n0x18007351f  movsxd  rbp, eax\n0x180073522  add     r15b, 0x5a\n0x180073526  imul    rcx, rbp, 0x32c\n0x18007352d  lea     rax, [rel data_1864c9ba0]\n0x180073534  mov     dword [rbx+0x204e648], ebp\n0x18007353a  mov     r12, rbp\n0x18007353d  mov     dword [rcx+rax+0x304], edi\n0x180073544  xor     edi, edi  {0x0}\n0x180073546  dec     r14b\n0x180073549  nop     dword [rax]\n\n0x180073550  mov     r8d, dword [rsp+0xb8 {arg6}]\n0x180073558  mov     edx, esi\n0x18007355a  mov     rcx, rbx\n0x18007355d  call    sub_180068ac0\n0x180073562  mov     eax, dword [rbx+0x204e764]\n0x180073568  add     eax, dword [rsp+0xa8 {arg_20}]\n0x18007356f  cdqe\n0x180073571  lea     rcx, [rax+rax*2]\n0x180073575  lea     rax, [rel data_18402debc]\n0x18007357c  mov     edx, dword [rax+rcx*4]\n0x18007357f  add     edx, dword [rbx+0x204e760]\n0x180073585  add     edx, dword [rsp+0xa0 {arg_18}]\n0x18007358c  cmp     esi, 0x24\n0x18007358f  jge     0x1800735a9\n\n0x180073591  imul    rax, r12, 0xcb\n0x180073598  lea     rcx, [rel data_1864c9ba0]\n0x18007359f  add     rax, rdi\n0x1800735a2  mov     dword [rcx+rax*4+0x224], edx\n\n0x1800735a9  movsxd  rax, edx\n0x1800735ac  inc     esi\n0x1800735ae  inc     rdi\n0x1800735b1  mov     byte [rax+rbx+0xd7e5a0], r15b\n0x1800735b9  or      dword [rbx+rax*4+0x898400], 0x100\n0x1800735c4  and     byte [rax+rbx+0xe1afe0], 0xf8\n0x1800735cc  or      byte [rax+rbx+0xe1afe0], r14b\n0x1800735d4  or      word [rbx+rax*2+0xf05f40], 0x20\n0x1800735dd  mov     word [rbx+rax*2+0xb0bca0], bp\n0x1800735e5  mov     byte [rax+rbx+0xba86e0], r13b\n0x1800735ed  mov     byte [rax+rbx+0xa20d40], 0x2\n0x1800735f5  cmp     esi, dword [rbx+0x204e758]\n0x1800735fb  jl      0x180073550\n\n0x180073601  cmp     dword [rsp+0xc0 {arg7}], 0x50\n0x180073609  mov     ecx, 0x0\n0x18007360e  mov     dword [rsp+0x28 {var_60_1}], ecx  {0x0}\n0x180073612  mov     eax, 0x2\n0x180073617  cmovne  eax, ecx  {0x0}\n0x18007361a  mov     r8d, ebp\n0x18007361d  xor     r9d, r9d  {0x0}\n0x180073620  mov     dword [rsp+0x20 {var_68_1}], eax\n0x180073624  lea     edx, [rcx+0x3]\n0x180073627  lea     rcx, [rel data_1860ab5f0]\n0x18007362e  call    sub_1800d7720\n0x180073633  mov     edx, ebp\n0x180073635  mov     rcx, rbx\n0x180073638  call    sub_18006c040\n0x18007363d  xor     r8d, r8d  {0x0}\n0x180073640  mov     edx, ebp\n0x180073642  mov     rcx, rbx\n0x180073645  mov     rbx, qword [rsp+0x90 {__saved_rbx}]\n0x18007364d  add     rsp, 0x50\n0x180073651  pop     r15 {__saved_r15}\n0x180073653  pop     r14 {__saved_r14}\n0x180073655  pop     r13 {__saved_r13}\n0x180073657  pop     r12 {__saved_r12}\n0x180073659  pop     rdi {__saved_rdi}\n0x18007365a  pop     rsi {__saved_rsi}\n0x18007365b  pop     rbp {__saved_rbp}\n0x18007365c  jmp     sub_180071850\n````\n"
+          }
+        ],
+        "isError": false
+      }
+    },
+    "0x194070": {
+      "bn_function_info": {
+        "content": [
+          {
+            "type": "text",
+            "text": "---\ntool: \"bn_function_info\"\nfunction: \"0x180194070\"\narch: \"x86_64\"\nname: \"sub_180194070\"\nplatform: \"windows-x86_64\"\n---\n\n## Function\n\n| Field | Value |\n| --- | --- |\n| Function | 0x180194070 (x86_64) |\n| Name | sub_180194070 |\n| Start | 0x180194070 |\n| Lowest Address | 0x180194070 |\n| Highest Address | 0x180194070 |\n| Architecture | x86_64 |\n| Platform | windows-x86_64 |\n| Definition | int64_t() |\n| Exported | false |\n| Auto Discovered | false |\n| Has User Annotations | false |\n| Needs Update | true |\n| Analysis Skipped | false |\n| Analysis Skip Reason | NoSkipReason |\n| Basic Blocks | 0 |\n| Ranges |  |\n\n## Basic Blocks\n\n| Index | Range | Incoming | Outgoing |\n| --- | --- | --- | --- |\n"
+          }
+        ],
+        "isError": false
+      },
+      "bn_function_decompile": {
+        "content": [
+          {
+            "type": "text",
+            "text": "---\ntool: \"bn_function_decompile\"\nfunction: \"0x180194070\"\narch: \"x86_64\"\nname: \"sub_180194070\"\nplatform: \"windows-x86_64\"\nlanguage: \"Pseudo C\"\noffset: 0\nlimit: 1000\ncount: 13\ntotal: 13\nnextOffset: null\ntruncated: false\nneedsUpdate: false\n---\n\n````bn-pseudoc\n  uint64_t sub_180194070(int32_t arg1)\n\n{\n    int64_t rbx = arg1 * 0x490;\n    int64_t rax_1 = *(rbx + 0x1867e5b1c);\n    *((rax_1 << 2) + 0x1848f5140) |= 0x800000;\n    int32_t var_10 = 0;\n    uint64_t result = sub_1800d7720(&data_1860ab5f0, 1, 0, arg1, 0);\n    *(rbx + 0x1867e5e41) = 1;\n    return result;\n}\n````\n"
+          }
+        ],
+        "isError": false
+      },
+      "bn_function_disassembly": {
+        "content": [
+          {
+            "type": "text",
+            "text": "---\ntool: \"bn_function_disassembly\"\nfunction: \"0x180194070\"\narch: \"x86_64\"\nname: \"sub_180194070\"\nplatform: \"windows-x86_64\"\noffset: 0\nlimit: 1000\ncount: 25\ntotal: 25\nnextOffset: null\ntruncated: false\n---\n\n````asm\n  uint64_t sub_180194070(int32_t arg1)\n\n0x180194070  mov     qword [rsp+0x8 {__saved_rbx}], rbx\n0x180194075  push    rdi {__saved_rdi}\n0x180194076  sub     rsp, 0x30\n0x18019407a  movsxd  rax, ecx\n0x18019407d  lea     rdi, [rel __dos_header]\n0x180194084  imul    rbx, rax, 0x490\n0x18019408b  mov     r9d, ecx\n0x18019408e  xor     r8d, r8d  {0x0}\n0x180194091  lea     rcx, [rel data_1860ab5f0]\n0x180194098  movsxd  rax, dword [rbx+rdi+0x67e5b1c]\n0x1801940a0  or      dword [rdi+rax*4+0x48f5140], 0x800000\n0x1801940ab  xor     eax, eax  {0x0}\n0x1801940ad  mov     dword [rsp+0x28 {var_10}], eax  {0x0}\n0x1801940b1  mov     dword [rsp+0x20 {var_18}], eax  {0x0}\n0x1801940b5  lea     edx, [rax+0x1]\n0x1801940b8  call    sub_1800d7720\n0x1801940bd  mov     byte [rbx+rdi+0x67e5e41], 0x1\n0x1801940c5  mov     rbx, qword [rsp+0x40 {__saved_rbx}]\n0x1801940ca  add     rsp, 0x30\n0x1801940ce  pop     rdi {__saved_rdi}\n0x1801940cf  retn     {__return_addr}\n````\n"
+          }
+        ],
+        "isError": false
+      }
+    }
+  },
+  "raw": {
+    "0x310570": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"address\":\"0x180310570\",\"requestedLength\":\"0x48\",\"bytesRead\":72,\"hex\":\"506f0d8001000000606f0d800100000090700d8001000000a0700d800100000050720d800100000000740d8001000000b0750d8001000000c0750d800100000090760d8001000000\",\"base64\":\"UG8NgAEAAABgbw2AAQAAAJBwDYABAAAAoHANgAEAAABQcg2AAQAAAAB0DYABAAAAsHUNgAEAAADA\\ndQ2AAQAAAJB2DYABAAAA\\n\",\"warnings\":[]}"
+        }
+      ],
+      "isError": false,
+      "structuredContent": {
+        "address": "0x180310570",
+        "requestedLength": "0x48",
+        "bytesRead": 72,
+        "hex": "506f0d8001000000606f0d800100000090700d8001000000a0700d800100000050720d800100000000740d8001000000b0750d8001000000c0750d800100000090760d8001000000",
+        "base64": "UG8NgAEAAABgbw2AAQAAAJBwDYABAAAAoHANgAEAAABQcg2AAQAAAAB0DYABAAAAsHUNgAEAAADA\ndQ2AAQAAAJB2DYABAAAA\n",
+        "warnings": []
+      }
+    },
+    "0xd7400": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"address\":\"0x1800d7400\",\"requestedLength\":\"0x1a3\",\"bytesRead\":419,\"hex\":\"48630d6dc782004c8d15f28bf2ff4c69c1040200004b63841080c60a064c69c82c030000438b8411d49c4c066643898c11ce9e4c0633c94339841088c60a06740843898c1074c60a064380bc119e9e4c0602430fbf8411d29c4c060f95c14389841058c80a0643898c108cc60a06438b841044c80a0683f802753c430fbf9411ea9c4c06430fbf8c11ec9c4c06ffc18d42034389841090c60a068d42ff43898c1094c60a06438984109cc60a0643898c10a0c60a06eb3e85c0753a430fbf8c11ec9c4c06430fbf9411ea9c4c06ffc24389941090c60a068d41034389841094c60a068d41ff438994109cc60a0643898410a0c60a064b63841094c60a06488d0c40418b848abcde02044303841090c60a064389841098c60a064b638410a0c60a06488d0c40418b848abcde0204430384109cc60a0643898410a4c60a064b63841098c60a06410fbf8c4220a60e0543898c10a8c60a064b638410a4c60a06410fbf8c4220a60e054b0fbf8411ec9c4c0643898c10acc60a06488d0c40430fbf8411ea9c4c06418b8c8ac8de020403c14898410fbf8c4222a60e0543898c105cc80a06c3\",\"base64\":\"SGMNbceCAEyNFfKL8v9MacEEAgAAS2OEEIDGCgZMacgsAwAAQ4uEEdScTAZmQ4mMEc6eTAYzyUM5\\nhBCIxgoGdAhDiYwQdMYKBkOAvBGenkwGAkMPv4QR0pxMBg+VwUOJhBBYyAoGQ4mMEIzGCgZDi4QQ\\nRMgKBoP4AnU8Qw+/lBHqnEwGQw+/jBHsnEwG/8GNQgNDiYQQkMYKBo1C/0OJjBCUxgoGQ4mEEJzG\\nCgZDiYwQoMYKBus+hcB1OkMPv4wR7JxMBkMPv5QR6pxMBv/CQ4mUEJDGCgaNQQNDiYQQlMYKBo1B\\n/0OJlBCcxgoGQ4mEEKDGCgZLY4QQlMYKBkiNDEBBi4SKvN4CBEMDhBCQxgoGQ4mEEJjGCgZLY4QQ\\noMYKBkiNDEBBi4SKvN4CBEMDhBCcxgoGQ4mEEKTGCgZLY4QQmMYKBkEPv4xCIKYOBUOJjBCoxgoG\\nS2OEEKTGCgZBD7+MQiCmDgVLD7+EEeycTAZDiYwQrMYKBkiNDEBDD7+EEeqcTAZBi4yKyN4CBAPB\\nSJhBD7+MQiKmDgVDiYwQXMgKBsM=\\n\",\"warnings\":[]}"
+        }
+      ],
+      "isError": false,
+      "structuredContent": {
+        "address": "0x1800d7400",
+        "requestedLength": "0x1a3",
+        "bytesRead": 419,
+        "hex": "48630d6dc782004c8d15f28bf2ff4c69c1040200004b63841080c60a064c69c82c030000438b8411d49c4c066643898c11ce9e4c0633c94339841088c60a06740843898c1074c60a064380bc119e9e4c0602430fbf8411d29c4c060f95c14389841058c80a0643898c108cc60a06438b841044c80a0683f802753c430fbf9411ea9c4c06430fbf8c11ec9c4c06ffc18d42034389841090c60a068d42ff43898c1094c60a06438984109cc60a0643898c10a0c60a06eb3e85c0753a430fbf8c11ec9c4c06430fbf9411ea9c4c06ffc24389941090c60a068d41034389841094c60a068d41ff438994109cc60a0643898410a0c60a064b63841094c60a06488d0c40418b848abcde02044303841090c60a064389841098c60a064b638410a0c60a06488d0c40418b848abcde0204430384109cc60a0643898410a4c60a064b63841098c60a06410fbf8c4220a60e0543898c10a8c60a064b638410a4c60a06410fbf8c4220a60e054b0fbf8411ec9c4c0643898c10acc60a06488d0c40430fbf8411ea9c4c06418b8c8ac8de020403c14898410fbf8c4222a60e0543898c105cc80a06c3",
+        "base64": "SGMNbceCAEyNFfKL8v9MacEEAgAAS2OEEIDGCgZMacgsAwAAQ4uEEdScTAZmQ4mMEc6eTAYzyUM5\nhBCIxgoGdAhDiYwQdMYKBkOAvBGenkwGAkMPv4QR0pxMBg+VwUOJhBBYyAoGQ4mMEIzGCgZDi4QQ\nRMgKBoP4AnU8Qw+/lBHqnEwGQw+/jBHsnEwG/8GNQgNDiYQQkMYKBo1C/0OJjBCUxgoGQ4mEEJzG\nCgZDiYwQoMYKBus+hcB1OkMPv4wR7JxMBkMPv5QR6pxMBv/CQ4mUEJDGCgaNQQNDiYQQlMYKBo1B\n/0OJlBCcxgoGQ4mEEKDGCgZLY4QQlMYKBkiNDEBBi4SKvN4CBEMDhBCQxgoGQ4mEEJjGCgZLY4QQ\noMYKBkiNDEBBi4SKvN4CBEMDhBCcxgoGQ4mEEKTGCgZLY4QQmMYKBkEPv4xCIKYOBUOJjBCoxgoG\nS2OEEKTGCgZBD7+MQiCmDgVLD7+EEeycTAZDiYwQrMYKBkiNDEBDD7+EEeqcTAZBi4yKyN4CBAPB\nSJhBD7+MQiKmDgVDiYwQXMgKBsM=\n",
+        "warnings": []
+      }
+    },
+    "0xd75c0": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"address\":\"0x1800d75c0\",\"requestedLength\":\"0xcc\",\"bytesRead\":204,\"hex\":\"486305adc582004c8d05328af2ff4869d0040200004a63840280c60a064869c82c030000428b8401d49c4c064239840288c60a06740c42c7840274c60a060000000042c784028cc60a0601000000428b840290c60a06428984029cc60a064a638c0294c60a068d41fe42898402a0c60a06488d0c49418b8488a4de0204420384029cc60a0642898402a4c60a064a63840298c60a06410fbf8c4020a60e0542898c02a8c60a064a638402a4c60a06410fbf8c4020a60e0542898c02acc60a0642c784025cc80a06ffffffffc3\",\"base64\":\"SGMFrcWCAEyNBTKK8v9IadAEAgAASmOEAoDGCgZIacgsAwAAQouEAdScTAZCOYQCiMYKBnQMQseE\\nAnTGCgYAAAAAQseEAozGCgYBAAAAQouEApDGCgZCiYQCnMYKBkpjjAKUxgoGjUH+QomEAqDGCgZI\\njQxJQYuEiKTeAgRCA4QCnMYKBkKJhAKkxgoGSmOEApjGCgZBD7+MQCCmDgVCiYwCqMYKBkpjhAKk\\nxgoGQQ+/jEAgpg4FQomMAqzGCgZCx4QCXMgKBv/////D\\n\",\"warnings\":[]}"
+        }
+      ],
+      "isError": false,
+      "structuredContent": {
+        "address": "0x1800d75c0",
+        "requestedLength": "0xcc",
+        "bytesRead": 204,
+        "hex": "486305adc582004c8d05328af2ff4869d0040200004a63840280c60a064869c82c030000428b8401d49c4c064239840288c60a06740c42c7840274c60a060000000042c784028cc60a0601000000428b840290c60a06428984029cc60a064a638c0294c60a068d41fe42898402a0c60a06488d0c49418b8488a4de0204420384029cc60a0642898402a4c60a064a63840298c60a06410fbf8c4020a60e0542898c02a8c60a064a638402a4c60a06410fbf8c4020a60e0542898c02acc60a0642c784025cc80a06ffffffffc3",
+        "base64": "SGMFrcWCAEyNBTKK8v9IadAEAgAASmOEAoDGCgZIacgsAwAAQouEAdScTAZCOYQCiMYKBnQMQseE\nAnTGCgYAAAAAQseEAozGCgYBAAAAQouEApDGCgZCiYQCnMYKBkpjjAKUxgoGjUH+QomEAqDGCgZI\njQxJQYuEiKTeAgRCA4QCnMYKBkKJhAKkxgoGSmOEApjGCgZBD7+MQCCmDgVCiYwCqMYKBkpjhAKk\nxgoGQQ+/jEAgpg4FQomMAqzGCgZCx4QCXMgKBv/////D\n",
+        "warnings": []
+      }
+    },
+    "0x732f0": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"address\":\"0x1800732f0\",\"requestedLength\":\"0x1b1\",\"bytesRead\":433,\"hex\":\"48895c240844894c2420448944241855565741544155415641574883ec50440fbfac24b0000000488bd98b8c24c000000033c0448bbc24c8000000448bf28b3de00b5f038bf0894c24408b8c24b800000089542438894c2430488d0d5068450644896c242844897c2420e8910604004863e84180c75a4869cd2c030000488d052c68450689ab48e604024c8be589bc010403000033ff41fece0f1f8000000000448b8424b80000008bd6488bcbe81e57ffff8b8364e70402038424a80000004898488d0c40488d0500abfb038b1488039360e70402039424a000000083fe247d184969c4cb000000488d0dc16745064803c7899481240200004863c2ffc648ffc74488bc18a0e5d700818c83008489000001000080a418e0afe100f84408b418e0afe10066838c43405ff000206689ac43a0bcb0004488ac18e086ba00c68418400da200023bb358e704020f8c4fffffff83bc24c000000050b900000000894c2428b8020000000f45c1448bc54533c9894424208d5104488d0d82810306e8ad4206008bd5488bcbe8c38bffff4533c08bd5488bcb488b9c24900000004883c450415f415e415d415c5f5e5de9afe3ffff\",\"base64\":\"SIlcJAhEiUwkIESJRCQYVVZXQVRBVUFWQVdIg+xQRA+/rCSwAAAASIvZi4wkwAAAADPARIu8JMgA\\nAABEi/KLPeALXwOL8IlMJECLjCS4AAAAiVQkOIlMJDBIjQ1QaEUGRIlsJChEiXwkIOiRBgQASGPo\\nQYDHWkhpzSwDAABIjQUsaEUGiatI5gQCTIvlibwBBAMAADP/Qf7ODx+AAAAAAESLhCS4AAAAi9ZI\\ni8voHlf//4uDZOcEAgOEJKgAAABImEiNDEBIjQUAq/sDixSIA5Ng5wQCA5QkoAAAAIP+JH0YSWnE\\nywAAAEiNDcFnRQZIA8eJlIEkAgAASGPC/8ZI/8dEiLwYoOXXAIGMgwCEiQAAAQAAgKQY4K/hAPhE\\nCLQY4K/hAGaDjENAX/AAIGaJrEOgvLAARIisGOCGugDGhBhADaIAAjuzWOcEAg+MT////4O8JMAA\\nAABQuQAAAACJTCQouAIAAAAPRcFEi8VFM8mJRCQgjVEESI0NgoEDBuitQgYAi9VIi8vow4v//0Uz\\nwIvVSIvLSIucJJAAAABIg8RQQV9BXkFdQVxfXl3pr+P//w==\\n\",\"warnings\":[]}"
+        }
+      ],
+      "isError": false,
+      "structuredContent": {
+        "address": "0x1800732f0",
+        "requestedLength": "0x1b1",
+        "bytesRead": 433,
+        "hex": "48895c240844894c2420448944241855565741544155415641574883ec50440fbfac24b0000000488bd98b8c24c000000033c0448bbc24c8000000448bf28b3de00b5f038bf0894c24408b8c24b800000089542438894c2430488d0d5068450644896c242844897c2420e8910604004863e84180c75a4869cd2c030000488d052c68450689ab48e604024c8be589bc010403000033ff41fece0f1f8000000000448b8424b80000008bd6488bcbe81e57ffff8b8364e70402038424a80000004898488d0c40488d0500abfb038b1488039360e70402039424a000000083fe247d184969c4cb000000488d0dc16745064803c7899481240200004863c2ffc648ffc74488bc18a0e5d700818c83008489000001000080a418e0afe100f84408b418e0afe10066838c43405ff000206689ac43a0bcb0004488ac18e086ba00c68418400da200023bb358e704020f8c4fffffff83bc24c000000050b900000000894c2428b8020000000f45c1448bc54533c9894424208d5104488d0d82810306e8ad4206008bd5488bcbe8c38bffff4533c08bd5488bcb488b9c24900000004883c450415f415e415d415c5f5e5de9afe3ffff",
+        "base64": "SIlcJAhEiUwkIESJRCQYVVZXQVRBVUFWQVdIg+xQRA+/rCSwAAAASIvZi4wkwAAAADPARIu8JMgA\nAABEi/KLPeALXwOL8IlMJECLjCS4AAAAiVQkOIlMJDBIjQ1QaEUGRIlsJChEiXwkIOiRBgQASGPo\nQYDHWkhpzSwDAABIjQUsaEUGiatI5gQCTIvlibwBBAMAADP/Qf7ODx+AAAAAAESLhCS4AAAAi9ZI\ni8voHlf//4uDZOcEAgOEJKgAAABImEiNDEBIjQUAq/sDixSIA5Ng5wQCA5QkoAAAAIP+JH0YSWnE\nywAAAEiNDcFnRQZIA8eJlIEkAgAASGPC/8ZI/8dEiLwYoOXXAIGMgwCEiQAAAQAAgKQY4K/hAPhE\nCLQY4K/hAGaDjENAX/AAIGaJrEOgvLAARIisGOCGugDGhBhADaIAAjuzWOcEAg+MT////4O8JMAA\nAABQuQAAAACJTCQouAIAAAAPRcFEi8VFM8mJRCQgjVEESI0NgoEDBuitQgYAi9VIi8vow4v//0Uz\nwIvVSIvLSIucJJAAAABIg8RQQV9BXkFdQVxfXl3pr+P//w==\n",
+        "warnings": []
+      }
+    },
+    "0x734b0": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"address\":\"0x1800734b0\",\"requestedLength\":\"0x1b1\",\"bytesRead\":433,\"hex\":\"48895c240844894c2420448944241855565741544155415641574883ec50440fbfac24b0000000488bd98b8c24c000000033c0448bbc24c8000000448bf28b3d200a5f038bf0894c24408b8c24b800000089542438894c2430488d0d9066450644896c242844897c2420e8d10404004863e84180c75a4869cd2c030000488d056c66450689ab48e604024c8be589bc010403000033ff41fece0f1f8000000000448b8424b80000008bd6488bcbe85e55ffff8b8364e70402038424a80000004898488d0c40488d0540a9fb038b1488039360e70402039424a000000083fe247d184969c4cb000000488d0d016645064803c7899481240200004863c2ffc648ffc74488bc18a0e5d700818c83008489000001000080a418e0afe100f84408b418e0afe10066838c43405ff000206689ac43a0bcb0004488ac18e086ba00c68418400da200023bb358e704020f8c4fffffff83bc24c000000050b900000000894c2428b8020000000f45c1448bc54533c9894424208d5103488d0dc27f0306e8ed4006008bd5488bcbe8038affff4533c08bd5488bcb488b9c24900000004883c450415f415e415d415c5f5e5de9efe1ffff\",\"base64\":\"SIlcJAhEiUwkIESJRCQYVVZXQVRBVUFWQVdIg+xQRA+/rCSwAAAASIvZi4wkwAAAADPARIu8JMgA\\nAABEi/KLPSAKXwOL8IlMJECLjCS4AAAAiVQkOIlMJDBIjQ2QZkUGRIlsJChEiXwkIOjRBAQASGPo\\nQYDHWkhpzSwDAABIjQVsZkUGiatI5gQCTIvlibwBBAMAADP/Qf7ODx+AAAAAAESLhCS4AAAAi9ZI\\ni8voXlX//4uDZOcEAgOEJKgAAABImEiNDEBIjQVAqfsDixSIA5Ng5wQCA5QkoAAAAIP+JH0YSWnE\\nywAAAEiNDQFmRQZIA8eJlIEkAgAASGPC/8ZI/8dEiLwYoOXXAIGMgwCEiQAAAQAAgKQY4K/hAPhE\\nCLQY4K/hAGaDjENAX/AAIGaJrEOgvLAARIisGOCGugDGhBhADaIAAjuzWOcEAg+MT////4O8JMAA\\nAABQuQAAAACJTCQouAIAAAAPRcFEi8VFM8mJRCQgjVEDSI0Nwn8DBujtQAYAi9VIi8voA4r//0Uz\\nwIvVSIvLSIucJJAAAABIg8RQQV9BXkFdQVxfXl3p7+H//w==\\n\",\"warnings\":[]}"
+        }
+      ],
+      "isError": false,
+      "structuredContent": {
+        "address": "0x1800734b0",
+        "requestedLength": "0x1b1",
+        "bytesRead": 433,
+        "hex": "48895c240844894c2420448944241855565741544155415641574883ec50440fbfac24b0000000488bd98b8c24c000000033c0448bbc24c8000000448bf28b3d200a5f038bf0894c24408b8c24b800000089542438894c2430488d0d9066450644896c242844897c2420e8d10404004863e84180c75a4869cd2c030000488d056c66450689ab48e604024c8be589bc010403000033ff41fece0f1f8000000000448b8424b80000008bd6488bcbe85e55ffff8b8364e70402038424a80000004898488d0c40488d0540a9fb038b1488039360e70402039424a000000083fe247d184969c4cb000000488d0d016645064803c7899481240200004863c2ffc648ffc74488bc18a0e5d700818c83008489000001000080a418e0afe100f84408b418e0afe10066838c43405ff000206689ac43a0bcb0004488ac18e086ba00c68418400da200023bb358e704020f8c4fffffff83bc24c000000050b900000000894c2428b8020000000f45c1448bc54533c9894424208d5103488d0dc27f0306e8ed4006008bd5488bcbe8038affff4533c08bd5488bcb488b9c24900000004883c450415f415e415d415c5f5e5de9efe1ffff",
+        "base64": "SIlcJAhEiUwkIESJRCQYVVZXQVRBVUFWQVdIg+xQRA+/rCSwAAAASIvZi4wkwAAAADPARIu8JMgA\nAABEi/KLPSAKXwOL8IlMJECLjCS4AAAAiVQkOIlMJDBIjQ2QZkUGRIlsJChEiXwkIOjRBAQASGPo\nQYDHWkhpzSwDAABIjQVsZkUGiatI5gQCTIvlibwBBAMAADP/Qf7ODx+AAAAAAESLhCS4AAAAi9ZI\ni8voXlX//4uDZOcEAgOEJKgAAABImEiNDEBIjQVAqfsDixSIA5Ng5wQCA5QkoAAAAIP+JH0YSWnE\nywAAAEiNDQFmRQZIA8eJlIEkAgAASGPC/8ZI/8dEiLwYoOXXAIGMgwCEiQAAAQAAgKQY4K/hAPhE\nCLQY4K/hAGaDjENAX/AAIGaJrEOgvLAARIisGOCGugDGhBhADaIAAjuzWOcEAg+MT////4O8JMAA\nAABQuQAAAACJTCQouAIAAAAPRcFEi8VFM8mJRCQgjVEDSI0Nwn8DBujtQAYAi9VIi8voA4r//0Uz\nwIvVSIvLSIucJJAAAABIg8RQQV9BXkFdQVxfXl3p7+H//w==\n",
+        "warnings": []
+      }
+    },
+    "0x194070": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"address\":\"0x180194070\",\"requestedLength\":\"0x60\",\"bytesRead\":96,\"hex\":\"48895c2408574883ec304863c1488d3d7cbfe6ff4869d890040000448bc94533c0488d0d5875f1054863843b1c5b7e06818c8740518f040000800033c089442428894424208d5001e86336f4ffc6843b415e7e0601488b5c24404883c4305fc3\",\"base64\":\"SIlcJAhXSIPsMEhjwUiNPXy/5v9IadiQBAAARIvJRTPASI0NWHXxBUhjhDscW34GgYyHQFGPBAAA\\ngAAzwIlEJCiJRCQgjVAB6GM29P/GhDtBXn4GAUiLXCRASIPEMF/D\\n\",\"warnings\":[]}"
+        }
+      ],
+      "isError": false,
+      "structuredContent": {
+        "address": "0x180194070",
+        "requestedLength": "0x60",
+        "bytesRead": 96,
+        "hex": "48895c2408574883ec304863c1488d3d7cbfe6ff4869d890040000448bc94533c0488d0d5875f1054863843b1c5b7e06818c8740518f040000800033c089442428894424208d5001e86336f4ffc6843b415e7e0601488b5c24404883c4305fc3",
+        "base64": "SIlcJAhXSIPsMEhjwUiNPXy/5v9IadiQBAAARIvJRTPASI0NWHXxBUhjhDscW34GgYyHQFGPBAAA\ngAAzwIlEJCiJRCQgjVAB6GM29P/GhDtBXn4GAUiLXCRASIPEMF/D\n",
+        "warnings": []
+      }
+    }
+  },
+  "close": {
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"closed\":true,\"openItem\":null,\"changed\":true,\"mutation\":{\"operation\":\"bn_open_item_close\",\"before\":{\"handle\":\"item_33\",\"kind\":\"file\",\"displayName\":\"CrusaderDE.dll\",\"path\":\"D:/CDesktopLink/Unterlagen/Mods/Stronghold Crusader DE/Meine Mods/x86_64/CrusaderDE.dll\",\"projectPath\":\"\",\"sessionId\":260372536342055711,\"modified\":false,\"analysisModified\":false,\"saveable\":true,\"databaseBacked\":false,\"validSavePath\":true},\"after\":null,\"undoable\":false},\"warnings\":[]}"
+      }
+    ],
+    "isError": false,
+    "structuredContent": {
+      "closed": true,
+      "openItem": null,
+      "changed": true,
+      "mutation": {
+        "operation": "bn_open_item_close",
+        "before": {
+          "handle": "item_33",
+          "kind": "file",
+          "displayName": "CrusaderDE.dll",
+          "path": "D:/CDesktopLink/Unterlagen/Mods/Stronghold Crusader DE/Meine Mods/x86_64/CrusaderDE.dll",
+          "projectPath": "",
+          "sessionId": 260372536342055711,
+          "modified": false,
+          "analysisModified": false,
+          "saveable": true,
+          "databaseBacked": false,
+          "validSavePath": true
+        },
+        "after": null,
+        "undoable": false
+      },
+      "warnings": []
+    }
+  }
+}

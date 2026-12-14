@@ -3,11 +3,12 @@ using System.Linq;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using Pathfinding.UnitCommands;
+using SHCDESE.Interop.Enums;
 
 namespace APIShared.Internal {internal static class GroundMovePreviewEligibility {internal const int OrdinaryMoveCommandMode=1;}}
 namespace APIShared.GameModes { internal static class GameModeHelper { internal static bool Editor; internal static bool IsMapEditor()=>Editor; } }
 namespace SHCDESE.Interop { internal enum eChimps { CHIMP_TYPE_ARAB_ASSASIN = 73, CHIMP_TYPE_TREBUCHET=40,CHIMP_TYPE_MANGONEL=41,CHIMP_TYPE_BALLISTA=61 } }
-namespace SHCDESE.Interop.Enums { internal enum TilePropertyFlag : uint { IsWall = 0x100 } internal enum TribePatrolMode : short { None = 0, PatrolOnce = -1, PatrolInfinite = 1 } }
+namespace SHCDESE.Interop.Enums { internal enum TilePropertyFlag : uint { IsWall = 0x100, IsBuilding = 0x400, IsStairs = 0x800, Unknown23 = 1 << 23 } internal enum TribePatrolMode : short { None = 0, PatrolOnce = -1, PatrolInfinite = 1 } }
 namespace CommandFixture
 {
     internal struct FormationUnit { internal int UnitId; internal uint GlobalId; }
@@ -241,6 +242,118 @@ namespace CommandFixture
                 Check(groundTargets[1]==(21,19) && !groundTargets.Contains((19,19)),
                     "the first forbidden spacing-2 slot is skipped in native order");
                 EndManualGroupAdmission(scarcityParent);
+
+                // This ladder links a three-slot crest to a separate ground component. The
+                // native crest flood cannot find ground without the explicit foot-side plan.
+                foreach (int groundCase in new[] {0, 1, 2})
+                {
+                    bool groundAvailable = groundCase == 0;
+                    Setup(8,0);
+                    tileFlags[20 * 800 + 20] = 0;
+                    var move = new TribeIssueOrderMoveHereEventArgs {IsNewOrder = true};
+                    var parent = BeginManualGroupAdmission(move);
+                    var batch = manualAdmission;
+                    const int crest = 20 * 800 + 20, foot = 21 * 800 + 20;
+                    var ladder = new SlotlessLadderRecord(900, 1, 1);
+                    var secondLadder = new SlotlessLadderRecord(901, 1, 2);
+                    SlotlessLadderCandidate.Runtime = new SlotlessLadderRuntime();
+                    SlotlessLadderCandidate.Runtime.Ladders.Add(new SlotlessLadderRuntime.Ladder
+                    {
+                        Id = ladder.Id, EntryTile = foot, ExitTile = crest, EntryComponent = 7, ExitComponent = 42
+                    });
+                    SlotlessLadderCandidate.Runtime.Ladders.Add(new SlotlessLadderRuntime.Ladder
+                    {
+                        Id = secondLadder.Id, EntryTile = foot + 1, ExitTile = crest + 1, EntryComponent = 7, ExitComponent = 42
+                    });
+                    manualPlayerMove.GroupArguments = move;
+                    for (int id = 1; id <= 8; id++)
+                    {
+                        int lane = id % 2;
+                        batch.SetSlotlessRoute(id, new SlotlessLadderApproach
+                        {
+                            Ladder = lane == 0 ? ladder : secondLadder, EntryTile = foot + lane, ExitTile = crest + lane,
+                            EntryX = 20 + lane, EntryY = 21, AuditedDryEntry = true
+                        });
+                    }
+                    for (int x = 19; x <= 21; x++)
+                    {
+                        int tile = 20 * 800 + x;
+                        tiles.PathEdgeMaskGrid[tile] = 0x44;
+                        tiles.PathConnectionGrid[tile] = pathRegionGrid[tile] = 42;
+                        tileFlags[tile] = (uint)TilePropertyFlag.IsWall;
+                    }
+                    tiles.PathConnectionGrid[crest - 2] = tiles.PathConnectionGrid[crest + 2] = 0;
+                    for (int y = 21; y <= 27; y++)
+                    for (int x = 18; x <= 22; x++)
+                    {
+                        int tile = y * 800 + x;
+                        tiles.PathEdgeMaskGrid[tile] = byte.MaxValue;
+                        tiles.PathConnectionGrid[tile] = pathRegionGrid[tile] = 7;
+                    }
+                    tiles.PathEdgeMaskGrid[foot] = tiles.PathEdgeMaskGrid[foot + 1] =
+                        groundAvailable ? byte.MaxValue : groundCase == 1 ? (byte)0 : (byte)0x10;
+                    tileFlags[foot] = tileFlags[foot + 1] = (uint)TilePropertyFlag.Unknown23;
+                    pathRegionGrid[26 * 800 + 17] = 42; // A nearby part of the upper component outside the ground flood.
+                    forbiddenSlots.Add((20,25));
+                    if (groundCase == 2)
+                    {
+                        forbiddenSlots.Add((20,22));
+                        forbiddenSlots.Add((21,22));
+                    }
+                    Traversal.RallyEdge = (_, _, to, _) => !forbiddenSlots.Contains((to % 800, to / 800));
+
+                    PrepareDefaultGroupDestinations(move);
+                    var upper = batch.Members.Take(3).ToArray();
+                    var remaining = batch.Members.Skip(3).Take(5).ToArray();
+                    Check(batch.DefaultSlotsPrepared && upper.Select(m => (m.DestinationX, m.DestinationY)).Distinct().Count() == 3 &&
+                        upper.All(m => m.DestinationY == 20 && !m.LadderFootDestination),
+                        $"crest slots are filled first without repetition: ground={groundAvailable} supported={batch.Supported} prepared={batch.DefaultSlotsPrepared} " +
+                        $"upper=[{string.Join(",", upper.Select(m => (m.DestinationX,m.DestinationY,m.LadderFootDestination)))}] " +
+                        $"diagnostics=[{string.Join(",", diagnosticFailures)}]");
+                    if (groundAvailable)
+                    {
+                        Check(remaining.Select(m => (m.DestinationX, m.DestinationY)).Distinct().Count() == 5 &&
+                            remaining.All(m => m.LadderFootDestination && (m.DestinationX, m.DestinationY) != (20,25) &&
+                                Math.Max(Math.Abs(m.DestinationX - 20), Math.Abs(m.DestinationY - 21)) > 3 &&
+                                Math.Max(Math.Abs(m.DestinationX - 21), Math.Abs(m.DestinationY - 21)) > 3 &&
+                                Math.Max(Math.Abs(m.DestinationX - 17), Math.Abs(m.DestinationY - 26)) > 2 &&
+                                pathRegionGrid[m.DestinationY * 800 + m.DestinationX] == 7 &&
+                                !batch.TryGetSlotlessRoute(m.Id, m.GlobalId, out _)),
+                            "overflow gets distinct dry foot slots, clear of both ladder mouths and the upper component");
+                        batch.CommonEntered = true;
+                        Marshal.WriteIntPtr(manualAdmissionSlot, batch.NativeState);
+                        foreach (var member in remaining)
+                        {
+                            var step = new UnitMoveHereEventArgs {UnitId = member.Id, TileX = 20, TileY = 20};
+                            ApplyDefaultGroupDestination(step);
+                            Check((step.TileX, step.TileY) == (member.DestinationX, member.DestinationY) &&
+                                units[member.Id].r_AttackMoveToTargetTileX == step.TileX &&
+                                units[member.Id].r_AttackMoveToTargetTileY == step.TileY,
+                                "the issued ordinary ground move uses the same slot as the final marker");
+                        }
+                        Marshal.WriteIntPtr(manualAdmissionSlot, IntPtr.Zero);
+                        batch.Members[3].HasDestination = false;
+                        Check(batch.TryGetSlotlessRoute(remaining[0].Id, remaining[0].GlobalId, out _),
+                            "rolling back a foot destination exposes the admitted ladder route again");
+                    }
+                    else
+                        Check(remaining.All(m => !m.LadderFootDestination && m.DestinationY == 20 &&
+                            batch.TryGetSlotlessRoute(m.Id, m.GlobalId, out _)),
+                            "without any proved foot-side slot the existing crest placement remains available");
+                    Check(probes == 0, "wall overflow does not probe separate full paths per member");
+                    forbiddenSlots.Clear();
+                    manualPlayerMove = default;
+                    SlotlessLadderCandidate.Runtime = null;
+                    EndManualGroupAdmission(parent);
+                }
+                for (int y = 20; y <= 24; y++)
+                for (int x = 18; x <= 22; x++)
+                {
+                    int tile = y * 800 + x;
+                    tiles.PathEdgeMaskGrid[tile] = byte.MaxValue;
+                    tiles.PathConnectionGrid[tile] = 42;
+                    tileFlags[tile] = 0;
+                }
 
                 Setup(2, 2);
                 tileFlags[16020] = 0x10000000;

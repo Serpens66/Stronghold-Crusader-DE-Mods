@@ -104,3 +104,26 @@ modes together. The test reports an initialization or integrity failure if its
 contract differs. It checks for zero queued stops on toggle, one on the Stop
 button, and later execution for the same tribe. The injected-stop step must
 reject the extra Stop in the toggle's queue-count assertion.
+
+## Spearman provenance control (2026-12-14)
+
+`PathfindingSpearmanTraceSteps` is read-only apart from ordinary fixture creation,
+movement and identity-checked cleanup. It installs no native hook. Reference hash:
+`FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`.
+The existing `RequireCursorLayout` hash gate runs before native structure reads.
+The native manager record begins `0x65C` bytes before the public `GameUnit`
+view; the signed retry short at native `+0xABE` is the high short of the exposed
+`N000000DF` UInt32 at typed `+0x460` (`0x65C+0x460+2=0xABE`).
+The fixture checks the typed offset with `Marshal.OffsetOf` and reads, never writes,
+the high short. Re-audit the field width, sign, prefix and offset together against
+`UNIT_LOAD_PLACEMENT_CONTRACTS.md` and the installed Extender layout on an update.
+There is no unknown-hash fallback for this structure-field interpretation;
+the scenario fails before capture when the hash/layout contract differs.
+
+All other snapshot members use the selected Extender's typed APIs. Slot and
+GlobalId are checked before event attribution. `OnUnitAIStateChange(Pre)` is a
+proposal from instrumented cloned type logic, not proof of a committed store or
+an exhaustive generic-writer trace; no event argument provides the native caller.
+The capture starts after Create returns, before the next simulation tick. It does
+not observe every write inside the allocation/creation call. The editor control
+cannot retrospectively identify the historical Run013 first writer.

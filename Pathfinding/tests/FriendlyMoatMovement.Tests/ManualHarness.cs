@@ -59,6 +59,7 @@ namespace CommandFixture
         internal int[] TileUnitIdGrid=new int[640000];
         internal int GetTileUnitId(int tile)=>TileUnitIdGrid[tile];
         internal int GetTileId(int x,int y)=>y*800+x;
+        internal bool IsTileInsideMapBounds(int x, int y) => (uint)x < 800 && (uint)y < 800;
         internal (int X, int Y) GetTileVectorFromId(int tile) => (tile % 800, tile / 800);
         internal unsafe ushort* MapColumnLookupTable;
     }
@@ -130,6 +131,26 @@ namespace CommandFixture
         { route = admitted?.WithTarget(x, y); return route != null; }
     }
     internal static class SlotlessLadderCandidate { internal static SlotlessLadderRuntime Runtime { get; set; } }
+    internal struct SlotlessLadderGeometry
+    {
+        internal int Foot, Crest, FootComponent;
+
+        internal static bool TryReadInstalled(int id, uint globalId, out SlotlessLadderGeometry geometry)
+        {
+            geometry = default;
+            if (globalId != 1 || SlotlessLadderCandidate.Runtime == null) return false;
+            foreach (var ladder in SlotlessLadderCandidate.Runtime.Ladders)
+            {
+                if (ladder.Id != id) continue;
+                geometry = new SlotlessLadderGeometry
+                {
+                    Foot = ladder.EntryTile, Crest = ladder.ExitTile, FootComponent = ladder.EntryComponent
+                };
+                return true;
+            }
+            return false;
+        }
+    }
     internal struct ManualRouteStage
     {
         internal bool Ladder;
@@ -161,6 +182,8 @@ namespace CommandFixture
         private MaintenanceProvider Traversal;
         private sealed class MaintenanceProvider
         {
+            internal Func<int, int, int, int, bool> RallyEdge;
+            internal bool IsDryRallyEdge(int player, int from, int to, int direction) => RallyEdge?.Invoke(player, from, to, direction) ?? true;
             internal int Invalidations, TileInvalidations, DirectionInvalidations, Resets;
             internal void InvalidateFastMoatData()=>Invalidations++;
             internal void InvalidateFastMoatTile(int tile)=>TileInvalidations++;

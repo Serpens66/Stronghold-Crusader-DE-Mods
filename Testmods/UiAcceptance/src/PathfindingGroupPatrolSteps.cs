@@ -547,6 +547,7 @@ namespace UiAcceptance
                     queueMoves = UnitR3EventHooks.OnUnitMoveHere.Observable.Subscribe(args =>
                     {
                         if (args.Phase != EventHookPhase.Post || args.ReturnValue != 1) return;
+                        if (!queued.IsShiftQueueMove) return;
                         if (args.UnitId == rider.Id && NearQueueWaypoint((args.TileX, args.TileY), rider.RallyLast))
                         {
                             Interlocked.Increment(ref lastPosts);

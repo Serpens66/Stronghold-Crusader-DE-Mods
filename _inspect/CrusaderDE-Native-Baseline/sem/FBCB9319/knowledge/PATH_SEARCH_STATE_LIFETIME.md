@@ -1,6 +1,6 @@
 # Shared path-search state: pair cache, counters and ring outputs [Scope: Vanilla]
 
-Static audit, 2026-12-13. Installed canonical `CrusaderDE.dll` SHA-256 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2` freshly matches [CURRENT.json](../../../../CURRENT.json) and the selected semantic dataset. Addresses are RVAs, preferred image base `0x180000000`. **Confirmed static** for the listed branches, stores and complete bounded bodies. No native execution, gameplay acceptance or mod changes.
+Static audit, 2026-12-13. Installed canonical `CrusaderDE.dll` SHA-256 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2` freshly matches [CURRENT.json](../../../CURRENT.json) and the selected semantic dataset. Addresses are RVAs, preferred image base `0x180000000`. **Confirmed static** for the listed branches, stores and complete bounded bodies. No native execution, gameplay acceptance or mod changes.
 
 ## Evidence and bounds
 

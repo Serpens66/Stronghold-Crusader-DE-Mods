@@ -195,3 +195,59 @@ Pathfinding's direction watcher observes coordinate aliases separately with a
 byte-read/shadow-update/callback behavior; it does not license bulk pre-reads,
 deduplication or cadence changes. Managed parity and Mono timing are separate
 mod-specific evidence, not new Vanilla guarantees.
+
+## 2026-12-13: P15 historical evidence recovery [mod integration]
+
+This is a read-only provenance recheck of the 2026-11-12 test observation, not a
+new Vanilla behavior claim or a new game run. No mod, fixture, map or installed
+package was changed. The following surviving records were actually inspected:
+
+| Record | Exact relevant location / result |
+|---|---|
+| `.work/t/pf-game/013.run.json` | Lines 5-7 identify `moat-open-1000-death-a1:open-1000`, original output directory and creation time. The original `013` directory, including `4130d72bce1b/LogOutput.log`, is absent in the current workspace. |
+| `.work/a/pf-opt/001/moat-open-1000-death-a1.json` | Lines 2-9 identify scenario, UTC start, output, layout and requested baseline1187 Pathfinding package hash `4EF074B9A76AAA3E2442678E4169AF8176EDCE4AC0EF300E5A7A3AC4CB4A3408`. This is runner/package metadata, not recovered proof of the loaded assembly or an AI transition. |
+| `.work/a/pf-opt/001/moat-open-1000-death-a1-runner.log` | Lines 2-6 establish full run ID `4130d72bce1b414a8c7ff77e8a5e4921`, PID 39316, start and FAIL; line 15 reports settings/journal restoration. No unit state or failing native caller is printed. |
+| `.work/a/pf-opt/001/native-dissolve-audit.md` | Line 17 preserves the id2261/global5014 full-health deletion observation; lines 21-35 compare entry candidates; line 43 explicitly reports absent first-entry state/history. The exact identity occurs here, not in a recovered original run trace. |
+| `.work/a/pf-opt/001/results.md` | Lines 61 and 98 retain the unresolved cause. Separate three-unit/six-unit aggregate observations do not supply this unit's earlier state. |
+| `.work/a/pf-startup/001/assessment.md` and `fix-result.md` | Trace and fix the separate BFQoL building-ID-zero startup lookup. `fix-result.md` lines 27 onward refer to run036, not this run013 deletion. No id2261/5014 state is supplied. |
+
+The available pf-opt/pf-startup text logs and reports were searched for exact
+unit/global identifiers, run ID and deletion markers. The surviving three
+`pf-deep-*`/`pf-route-detail` performance traces concern other runs. A targeted
+search of the installed game's archived BepInEx logs also found no matching
+run ID or `delete-pre id=2261`/`expectedGlobal=5014` record. No archive or
+alternative run013 copy was identified in the inspected pf-game/pf-opt paths.
+This is a bounded availability result, not a claim that no copy exists elsewhere.
+
+Git recovers the first committed fixture in `b15e5d541` (1132, 2026-11-12):
+`Testmods/PathfindingLoadTest/src/Fixture.Death.cs`, blob
+`4309fe6db862050533ff9b743b265d22a5441b7f`, and `Fixture.cs`, blob
+`2f20cb5b9d52b4f08953a5c901411a9b7fd3e18c`. The death observer stores creation
+GlobalId/HP/maxHP/life state and a bounded deletion-Pre snapshot: owner, type,
+life, killed marker, HP, AI/resumeAI, death ticker, tribe, position and target.
+It does **not** capture the first transition to AI110, stack, PCL, terrain flags,
+retry `+0xABE`, creation tick or selectable/control-field history. Therefore
+recovering that observer source does not recover the missing causal transition.
+The original run013 fixture binary/configuration was not recovered here, so the
+later committed fixture must not silently be treated as its byte-identical input.
+
+The recovered fixture's `Free`/region checks inspect bounds, walkability,
+occupancy, wall/building bits and height, but do not record a per-unit PCL/retry
+history. Its ordinary move uses `0x196100`; it contains no explicit Dissolve
+request. Those source facts are narrower than proof that every original unit
+had a valid PCL throughout the missing run, or that no other command producer
+acted. Likewise a six-sample 600-tick observation loop does not establish a
+unit's creation age at AI110 entry: initialization/selection waits and elapsed
+simulation ticks before the loop have to be known separately.
+
+**Result:** the existing native exclusions remain useful: the audited quota
+family rejects new admission rather than deleting existing spearmen, and the
+reported deletion state does not establish HP depletion, zero-coordinate state
+or an explicit disband command. No newly recovered first-entry value selects
+one remaining branch. PCL-zero/age/retry cleanup, earlier initialization or
+movement cleanup under its additional predicates, and command/group cleanup
+remain conditional alternatives; none is promoted to the historical cause.
+The terminal AI110-to-life3 mechanism is explained above. The unresolved part
+is **which earlier writer assigned AI110 to this identity**, rather than why a
+full-health unit can subsequently be cleared. No product fix follows from the
+surviving record, and no new test is run as part of this recovery.

@@ -12,7 +12,7 @@ if (-not $ApiSharedDir) { $ApiSharedDir = Join-Path $GameDir 'BepInEx/plugins/AP
 Write-Host ('[{0:HH:mm:ss.fff}] UiAcceptance build: current working sources, APIShared reference {1}.' -f [DateTime]::Now, $ApiSharedDir)
 & (Join-Path $workspace 'Shared/Tools/Validation/Test-SharedBoundaries.ps1') -ModDirectory 'Testmods/UiAcceptance' -ConsumerOnly
 & (Join-Path $workspace 'Shared/Tools/Validation/Test-DependencyMetadata.ps1') -ProjectFiles (Join-Path $PSScriptRoot 'UiAcceptance.csproj')
-foreach ($file in Get-ChildItem -LiteralPath $PSScriptRoot -Recurse -File | Where-Object { $_.Extension -in '.cs','.csproj','.ps1','.bat','.json','.md' -and $_.FullName -notmatch '[\\/](obj|BepInEx)[\\/]' }) {
+foreach ($file in Get-ChildItem -LiteralPath $PSScriptRoot -Recurse -File | Where-Object { $_.Extension -in '.cs','.csproj','.ps1','.bat','.json','.md' -and $_.FullName -notmatch '[\\/](bin|obj|BepInEx)[\\/]' }) {
     $text = [IO.File]::ReadAllText($file.FullName)
     if ($text -match '(?<!\r)\n' -or $text -match '\r(?!\n)') { throw "Non-CRLF file: $($file.FullName)" }
 }

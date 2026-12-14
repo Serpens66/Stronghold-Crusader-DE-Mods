@@ -150,6 +150,10 @@ namespace Pathfinding.Engine
             LiveEdge(player, from, to, direction, ground,
                 runtime.cursorTopologies.TryGetValue(player, out CursorTopology topology) ? topology.BlockedBuildings : null, out wet, out structure);
 
+        internal override bool IsDryRallyEdge(int player, int from, int to, int direction) =>
+            GameTileManagerAPI.Instance.IsTileInsideMapBounds(to % MapWidth, to / MapWidth) &&
+            FastLiveEdge(player, from, to, direction, true, out bool wet, out _) && !wet;
+
         // WeightedMoatRoutePlanner.TryGetTraversalEdge treats GroundOnly and FriendlyOnly alike unless
         // an endpoint is a completed moat (moat entry/owner/ground-only rules) or, for a diagonal, a
         // corner tile is one (FriendlyOnly corner-owner rule). Same planner moat predicate and tile ids.

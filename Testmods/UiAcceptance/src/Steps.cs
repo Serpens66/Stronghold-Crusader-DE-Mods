@@ -32,6 +32,8 @@ namespace UiAcceptance
             RelaySteps.Register();
             AttackHereSteps.Register();
             PathfindingHoverSteps.Register();
+            PathfindingHoverSteps.RegisterSpearmanProvenanceSteps();
+            PathfindingHoverSteps.RegisterBaselineMovingTargetSteps();
             PathfindingIslandSteps.Register();
             HuntSteps.Register();
             ArcherStartSteps.Register();

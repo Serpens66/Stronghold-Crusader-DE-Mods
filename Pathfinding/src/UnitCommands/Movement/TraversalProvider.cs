@@ -18,6 +18,7 @@ namespace Pathfinding.UnitCommands
 
     internal abstract unsafe class UnitCommandTraversalProvider
     {
+        internal virtual bool IsDryRallyEdge(int player, int from, int to, int direction) => false;
         // Friendly-moat movement (Pathfinding). Pathfinding owns the native hooks and calls these
         // only while TraversalEnabled; without the provider every hook keeps the Vanilla result.
         internal abstract void AttackApproachFloodTraversal(

@@ -22,15 +22,15 @@ The offset is stack local `+0x4C`, initialized0 at `0x8C660`. Only the listed fo
 
 | Representative type | Radius-producing block | Squared threshold | Measurement offset |
 |---:|---|---|---|
-|72|`0x8DDE9`|484 =22Â²|0|
-|76,81|`0x8DE3B`|(h+11)Â²|h|
-|39|`0x8DE87`|(h+75)Â²|h|
-|40|`0x8DEA9`|(h+85)Â²|h|
-|41|`0x8DECB`|(h+70)Â²|h|
-|61|`0x8DEED`|(h+85)Â²|h|
-|77|`0x8DF42`|(h+54)Â²|h|
+|72|`0x8DDE9`|484 =22²|0|
+|76,81|`0x8DE3B`|(h+11)²|h|
+|39|`0x8DE87`|(h+75)²|h|
+|40|`0x8DEA9`|(h+85)²|h|
+|41|`0x8DECB`|(h+70)²|h|
+|61|`0x8DEED`|(h+85)²|h|
+|77|`0x8DF42`|(h+54)²|h|
 
-The already documented default ranged threshold in R15D is2916=54Â² (`0x8D34C`); those default branches do not write offset and retain0. All products/comparisons are native32-bit arithmetic; these formulas describe ordinary valid map/building sizes, not arbitrary corrupt values or overflow safety.
+The already documented default ranged threshold in R15D is2916=54² (`0x8D34C`); those default branches do not write offset and retain0. All products/comparisons are native32-bit arithmetic; these formulas describe ordinary valid map/building sizes, not arbitrary corrupt values or overflow safety.
 
 The threshold is not the whole admission rule. At `0x8E0AD` signed D>threshold branches to the failure path; equality continues. The pitch-ditch special check and peace/native-mode conditions can replace the threshold with -1 before this comparison. Passing distance still reaches the special-selection helper/damageability checks. No projectile range or eventual firing range is inferred from this cursor calculation.
 
@@ -56,15 +56,15 @@ At `0x8ED3C` the representative's type selects byte table `0x90424` / DWORD targ
 
 | Types in this bounded table | Fallback squared threshold |
 |---|---|
-|22,23,70,74,77,83|Retained R15D=2916=54Â² on the inspected building path|
-|72|484=22Â²|
-|76,81|121=11Â²|
-|39|5625=75Â²|
-|40,61|7225=85Â²|
-|41|4900=70Â²|
+|22,23,70,74,77,83|Retained R15D=2916=54² on the inspected building path|
+|72|484=22²|
+|76,81|121=11²|
+|39|5625=75²|
+|40,61|7225=85²|
+|41|4900=70²|
 |Other default table cases / outside switch range|0 (passes this comparison only at zero squared distance)|
 
-The default54Â² value originates at `0x8D34C` and is not changed on the inspected building leg before fallback. The branch saves/restores the surrounding R15 input value after comparing. It does not mutate a building record or request a new route to establish this distance.
+The default54² value originates at `0x8D34C` and is not changed on the inspected building leg before fallback. The branch saves/restores the surrounding R15 input value after comparing. It does not mutate a building record or request a new route to establish this distance.
 
 ## In-range fallback is ground-attack feedback
 

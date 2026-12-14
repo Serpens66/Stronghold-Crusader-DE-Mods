@@ -34,6 +34,15 @@ namespace UiAcceptance
         private PropertyInfo nativeMoveSource;
         private bool traceNativeMoves;
 
+        internal bool IsShiftQueueMove
+        {
+            get
+            {
+                Runner.Require(nativeMoveSource?.PropertyType == typeof(string), "waypoint origin is unavailable");
+                return (string)nativeMoveSource.GetValue(null) == "shift-queue";
+            }
+        }
+
         internal PathfindingShiftOrders(int[] units, params (int X, int Y)[] destinations)
         {
             this.units = units;
@@ -57,6 +66,8 @@ namespace UiAcceptance
                 InitialTiles = units.Select(Tile).ToArray();
                 queueRuntime = GameSteps.ResolveStatic("Pathfinding.PathfindingRuntime::processExtendedShiftCommandQueueRuntime");
                 Runner.Require(queueRuntime != null, "the native Shift queue is not active");
+                nativeMoveSource = queueRuntime.GetType().Assembly.GetType("Pathfinding.UnitCommands.FormationMoveSupport")
+                    ?.GetProperty("Source", BindingFlags.Static | BindingFlags.NonPublic);
                 cohorts = AccessTools.Field(queueRuntime.GetType(), "cohorts")?.GetValue(queueRuntime) as IDictionary;
                 Runner.Require(cohorts != null && cohorts.Count == 0, "waypoint fixture requires an empty queue");
                 tribe = ReadTribe(units[0]);
@@ -68,9 +79,6 @@ namespace UiAcceptance
                 internalDispatch = AccessTools.Field(queueRuntime.GetType(), "internalDispatch");
                 Runner.Require(internalDispatch?.FieldType == typeof(bool), "waypoint origin marker is unavailable");
                 this.traceNativeMoves = traceNativeMoves;
-                if (traceNativeMoves)
-                    nativeMoveSource = queueRuntime.GetType().Assembly.GetType("Pathfinding.UnitCommands.FormationMoveSupport")
-                        ?.GetProperty("Source", BindingFlags.Static | BindingFlags.NonPublic);
                 submitted = true;
                 try
                 {

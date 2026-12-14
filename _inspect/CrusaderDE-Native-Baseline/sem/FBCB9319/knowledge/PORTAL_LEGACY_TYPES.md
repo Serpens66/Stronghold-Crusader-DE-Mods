@@ -85,3 +85,45 @@ The other table-base xref at `0x22020` is a checksum reader: it iterates200 reco
 Resolved: class7 has a real handler; class5 and7 have concrete refresh contracts; the allocator's extra data xref is unwind metadata; class6/7 cleanup is version-gated, not universal; archive/whole-record transfer origins differ from ordinary allocation.
 
 Remaining: current ordinary gameplay origin of class5/7, their original historical building meanings, actual frequency in shipped/current saves, and any unmodelled computed alias writer. The evidence supports **no ordinary creator found among the three confirmed current allocator callers**, rather than a legacy-only or unreachable classification.
+
+## Historical images and local archive census, 2026-12-13 [Vanilla facts]
+
+This follow-up distinguishes three actual images; HD addresses in this section are **absolute VAs**, while DE addresses are **RVAs**. No RVA is carried across hashes by arithmetic alone. [Historical/HD crosscheck](../binja/portal-legacy-history-crosscheck.json) pins the native code, tables, arguments and source files.
+
+| Image | SHA-256 | Table / class5 / class7 |
+|---|---|---|
+| Current DE | `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2` | RVAs `0x3125D0` / `0xD81F0` / `0xD83B0` |
+| Available older DE | `17F8DD4A92FF6125BD6A3A70ABC80C727682E489696C218D146A7EA6D2F88BF4` | RVAs `0x310570` / `0xD7400` (419B) / `0xD75C0` (204B) |
+| Available HD archived program, x86 base `0x00400000` | `3BB0A8C1E72331B3A30A5AA93ED94BECA0081B476B04C1960E26D5B45387AC5A` | VAs `0x00B3907C` / `0x004A50E0` (328B) / `0x004A5230` (157B) |
+
+Both earlier images already contain real handlers for 5 and 7. Thus these are not newly introduced current-DE stubs. The older DE updater RVA `0xF36B0` dispatches through its own table; its allocator is `0xD7720`, and migration `0xE24A0` already removes active classes6/7. Its three known allocator callsites are `0x7346E` (creator `0x732F0`, class4), `0x7362E` (creator `0x734B0`, class3), and `0x1940B8` (creator `0x194070`, class1). The old Ghidra export/call inventory and [old-DE Binary Ninja evidence](../binja/portal-legacy-historical-evidence.json) are version-bound separately from the current image.
+
+### HD archive export and concrete creator arguments
+
+The existing local `Stronghold Crusader.exe.gzf` contains an annotated Ghidra Program, not just documentation. It was imported into a new temporary project using `-noanalysis`; its retained OriginalFileBytes were exported only to a temporary workspace EXE. The exported 8376320 bytes hash exactly to the Program's recorded executable SHA-256 above. The original archive was only read. [Export metadata](../binja/portal-legacy-hd-extraction.json) and the small reproducible [ExtractHDFacts.java](../binja/ExtractHDFacts.java) preserve this provenance. The temporary EXE/project were removed after evidence collection; the EXE was never run.
+
+The annotated HD program's existing references to allocator VA `0x004A9510` have three code callers. Their actual x86 stack arguments, independently present in Binary Ninja raw reads and canonical Capstone decoding, are:
+
+| Archived creator name / HD VA | Actual CALL VA | Type argument |
+|---|---|---:|
+| `placeGatehouseSmall` / `0x00507420` | `0x0050753F` | `PUSH 4` |
+| `placeGatehouseLarge` / `0x00507560` | `0x0050767F` | `PUSH 3` |
+| `updateLogicAndClimbData` / `0x00530720` | `0x0053074C` | `PUSH 1` |
+
+The creator names are attributed Ghidra annotations; the constants and calls are instruction facts. This also prevents using the catalog's informal allocator parameter comment ("small has 3, large 4") as an authoritative class naming: its actual call arguments show the opposite pairing for the two named constructors.
+
+[HD Binary Ninja evidence](../binja/portal-legacy-hd-evidence.json) contains eight successful raw reads (table, handlers, allocator/updater and creator contexts), all byte-identical to the hash-identified exported PE. **Its seven function-info/decompile/disassembly requests remained `function_not_found`, including a short readiness retry. No successful HD Binary Ninja decompilation is claimed.** HD branch/caller claims here use those actual raw bytes, canonical decoding and the pre-existing Ghidra references, not a fictional recovered function object.
+
+The HD annotations name the two handlers only `UpdateLadderManState05` and `UpdateLadderManState07`. Local HD struct documentation names the shared 516-byte shape `ClimbData[200]`; sourcehold's section1031 parser independently expects 103200 bytes. None supplies a semantic building name for classes5/7. HD building enum entries47/48 (Main wood/Postern gate), UCP's same building-name list and its responsive-gate patches do not connect either portal class to a creator; geometry or these unrelated names alone are insufficient evidence. No class5/7 creator was found in the known allocator-call inventories of HD, older DE or current DE; computed aliases/external writers remain outside that bounded absence claim.
+
+### Reproducible local map/save census
+
+[inspect_portal_legacy_maps.py](../binja/inspect_portal_legacy_maps.py) performs only directory inspection and targeted section1031 decompression, never a game call or input-file rewrite. Its [hash-bound corpus manifest](../binja/portal-legacy-map-corpus.json) records every accepted content hash/path alias and source parser/schema identities. The roots are user DE Maps/Saves, shipped DE StreamingAssets/Maps, local HD-source/UCP maps, and workspace `.map/.sav/.msv` files.
+
+At this scan: 7324 paths considered; 6031 skipped by the initial header filter because their header was not a recognized/supported container form; 848 distinct plausible container contents after hash deduplication (445 additional aliases); 848 section1031 tables decoded; **zero unresolved parse errors in those decoded containers**; and **zero active class5/7 records in those 848 decoded sections**. The 6031 header-skipped files were not section-decoded, so this audit does not declare them universally non-map files or include them in its negative record finding. Across those distinct snapshots, active record counts were class1:6, class3:141, class4:838; these are per-snapshot record counts, not a deduplicated live-world entity census. The known `test_pathfinding.map` content hash `DA4DE68F9C19EE3577A19C3F29217362CD46F8183A06329FA67BAAB0ECECC6FB` positively contains its five class1 records, corroborating the intended record layout.
+
+The earlier preliminary limitations were resolved offline rather than silently ignored: the older Python parser nests preamble advancement under nonzero preceding blocks, assumes only100/150-slot directories, and treats the third directory DWORD as a fixed magic. The existing unified KSY instead defines six independent length-prefixed preamble blocks, optional restart data,100/150/200 slots, and a format-version DWORD. The project-local census implements that documented read contract and reuses only the existing PKWARE decoder. The original parser/schema files were not edited. The initially excluded 579 paths therefore are not an outstanding format boundary in the completed census; its final manifest has zero errors.
+
+### Remaining genuine boundary
+
+The available earlier native images and local corpus establish persistence of real class5/7 handlers, but neither a supported ordinary creator, a semantic historical name, nor a real active class5/7 map/save instance. Extending that conclusion requires another concrete original source/binary or a real record not present in this inspected corpus; manufacturing such a record would test a constructed state rather than discover historical meaning. No ingame test is warranted solely to replace the missing historical evidence. A later real occurrence can justify the separately conditional portal restore/traversal test; no game was launched here.

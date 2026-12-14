@@ -118,7 +118,8 @@ namespace UiAcceptance
             return RegressionAttackTargetChangingRegion(kind == "attack", ReadLocalEngineTick, paired: false);
         }
 
-        private static IEnumerable<Wait> RegressionAttackTargetChangingRegion(bool attack, Func<int> tickSource, bool paired)
+        private static IEnumerable<Wait> RegressionAttackTargetChangingRegion(bool attack, Func<int> tickSource, bool paired,
+            bool preserveDefender = false)
         {
             string kind = attack ? "attack" : "control";
             var wall = targetLadderWall;
@@ -155,6 +156,9 @@ namespace UiAcceptance
                 using var protectLadder = ProtectRegressionActor(regressionLadderId, regressionLadderGlobalId);
                 using var protectDefender = ProtectRegressionActor(defender.Id, defender.Global, allowedMelee: attacker.Id);
                 yield return new Until("ladder defender is live", () => IsRegressionActorAlive(defender.Id, defender.Global));
+                using var baselineLifetime = preserveDefender ? PreserveBaselineMovingTarget(defender.Id, defender.Global) : null;
+                using var baselineAttackerProtection = preserveDefender && attack
+                    ? ProtectRegressionActor(attacker.Id, attacker.Global) : null;
                 if (attack && paired)
                     yield return new Until("both paired attacking units are initialized", () =>
                         IsRegressionActorAlive(attacker.Id, attacker.Global) && IsRegressionActorAlive(companion.Id, companion.Global));
@@ -166,7 +170,7 @@ namespace UiAcceptance
                     lock (HuntSteps.Engine())
                         tribe = paired ? AssignTargetLadderFixtureTribe(owner, attacker.Id, companion.Id) : RegressionTribe(attacker.Id);
                 bool entered = false, landed = false, lost = false, dispatched = false, onLadderAtDispatch = false, contact = false;
-                bool initialAssignment = false, followUpAssignment = false;
+                bool initialAssignment = false, followUpAssignment = false, assignmentAtContact = false;
                 int landedTick = 0, reissuesBeforeLanding = 0, reissuesAfterLanding = 0, acceptedReissuesAfterLanding = 0;
                 long? initialResult = null, firstReissueAfterLanding = null;
                 uint healthBeforeContact = 0;
@@ -256,7 +260,11 @@ namespace UiAcceptance
                         {
                             contact = target.IdentityPresent && target.Health < healthBeforeContact;
                             if (contact)
+                            {
+                                assignmentAtContact = HasExactUnitAttackTarget(attacker, defender);
+                                baselineLifetime?.RecordContact();
                                 AcceptLog.Info($"PATHFINDING_TARGET_LADDER_CONTACT {label} hp={healthBeforeContact}->{target.Health}");
+                            }
                             healthBeforeContact = 0;
                         }
                     }
@@ -314,12 +322,27 @@ namespace UiAcceptance
                             lock (HuntSteps.Engine())
                             {
                                 if (!contact) ObserveTransition();
-                                return (lost && !contact) || (contact && followUpAssignment) ||
+                                return (lost && !contact) || (!preserveDefender && contact && followUpAssignment) ||
                                     tickSource() >= landedTick + followUpObservationTicks;
                             }
                         });
                         Runner.Require(contact && (initialAssignment || followUpAssignment),
                             $"the wall attacker needs both an exact AttackUnit assignment and damage to the same defender on the crest: {label}");
+                        if (preserveDefender)
+                        {
+                            lock (HuntSteps.Engine())
+                            {
+                                bool proof = BaselineMovingTargetProof.IsComplete(entered, landed, lost, initialResult == 1,
+                                    contact, assignmentAtContact, followUpAssignment,
+                                    IsRegressionActorAlive(defender.Id, defender.Global),
+                                    tickSource() >= landedTick + followUpObservationTicks);
+                                Runner.Require(proof, "the preserved target needs live post-transition contact/assignment and the full observation window: " + label);
+                                AcceptLog.Info($"PATHFINDING_BASELINE_TARGET_CONTINUATION {label} assignedAtContact={assignmentAtContact} " +
+                                    $"acceptedFollowUp={followUpAssignment} observationTicks={tickSource() - landedTick} " +
+                                    $"blockedAfterContact={baselineLifetime.BlockedAfterContact} " +
+                                    $"continuation={(followUpAssignment ? "tribe-redispatch" : "existing-unit-order")}");
+                            }
+                        }
                     }
                     if (paired)
                         AcceptLog.Info($"OBSERVE run={AcceptLog.RunId} session={UiAcceptancePlugin.Missions.Current.SessionId} " +
