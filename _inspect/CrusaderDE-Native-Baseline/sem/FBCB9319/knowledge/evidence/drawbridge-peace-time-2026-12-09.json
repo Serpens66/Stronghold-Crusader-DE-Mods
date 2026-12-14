@@ -1,0 +1,51 @@
+{
+  "Date": "2026-12-09",
+  "Run": "3d8509552fd2494c8a8e6f3b34abf741",
+  "Scenario": "skirmish-peace-gate-capture-protected",
+  "Result": "Pass: real native gate capture during Peace Time, followed by both actual deck crossings and arrivals with the same actor under selected-actor protection.",
+  "ObserverCommit": "e77ece7da",
+  "ObserverSha256": "7CDEFE0D8CAD4E9783C78E8293DB15A59487C73F973CC87FA78CFD6499ED7326",
+  "ProtectionCommit": "1efde474b",
+  "ProtectionSha256": "7D24BE4AC2DF22A4F127161C0F5033C0C9BC9EC496288409B4322B53D4E61CA3",
+  "Map": "4spielerkarte.map",
+  "Template": "3-No Rush (122-138pop).aivjson",
+  "Scope": "The round trip is an acceptance result for the new scenario with the selected actor protected only after capture. It does not assert an unprotected return or a result on the original Orange save.",
+  "Log": ".work/a/drawbridge-next/035/3d8509552fd2/LogOutput.log",
+  "LogSha256": "A3E12817D7FA4901E68FA6A4C66017BACE4625E16971DFD4C983F25767BFF4A0",
+  "Trace": [
+    {
+      "Line": 2578,
+      "Message": "native Peace Time active side=(378, 285)/14 land=(407, 280)/11"
+    },
+    {
+      "Line": 2579,
+      "Message": "native capture gate=114/1357 capturer=1 actor=43/1432 at=(385, 288) bridge=119/1363 tick=229"
+    },
+    {
+      "Line": 2581,
+      "Message": "single-actor protection armed after capture actor=43/1432 session=1"
+    },
+    {
+      "Line": 2583,
+      "Message": "deck actor=43/1432 at=(381, 288) tick=300 target=(378, 285)"
+    },
+    {
+      "Line": 2584,
+      "Message": "arrival actor=43/1432 target=(378, 285) last=(378, 285) deckTick=300 arrivalTick=336"
+    },
+    {
+      "Line": 2586,
+      "Message": "deck actor=43/1432 at=(379, 286) tick=352 target=(407, 280)"
+    },
+    {
+      "Line": 2590,
+      "Message": "arrival actor=43/1432 target=(407, 280) last=(407, 280) deckTick=352 arrivalTick=700"
+    },
+    {
+      "Line": 2592,
+      "Message": "result=PASS step=capture-and-cross-during-peace-time"
+    }
+  ],
+  "Restore": ".work/a/drawbridge-peace-host/004/restore.json",
+  "BackgroundDesktop": ".work/a/drawbridge-next/035/3d8509552fd2/desktop.json"
+}

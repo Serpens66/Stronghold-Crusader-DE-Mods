@@ -1494,3 +1494,42 @@ live volume0.44/0.37MB/min already satisfies the unchanged-background target.
 Next: see _inspect/BridgePlanningTests/MELEE_CAPTURE_20261012.md. The gate-front behavior fix is still disabled; the next run records the repaired sequence, not a behavior test.
 
 Installation completed after game closure (2026-10-13 00:04:44): the prescribed elevated build.bat retry passed all preflight/regression gates, compiled with zero errors and installed successfully (exit 0). Local and installed DLL SHA256 match: 9FDAE7A173304E414D80E31E602AF9F5227D5A19CDFF8472CE0E56DEEA5467CE. Installed info.json also matches; version remains 0.1.0. Transcript: _inspect/BridgePlanningTests/melee-final-build-retry.log. The earlier game-running abort is superseded. The behavior fix remains disabled.
+
+## Supplemental drawbridge routing acceptance, December 2026
+
+Paired run 191 used Pathfinding 31d136dc7 and APIShared d65b5551 on
+`Drawbridge-Regular-Portals.map` with one occupied native portal slot.
+Both peers reported native misses and supplemental routes in both
+directions for the north and south landings. The same unit crossed the
+north deck on both peers, with deck contact at tick 383 and arrival at
+tick 395. The other directions were queried. Both peers quit with zero
+mod failures or desyncs and the test runner verified restoration.
+
+In local skirmish run 035, the normal 60-minute Peace Time timer was
+active throughout the test. Spearman 43/1432 captured gate 114/1357 at
+tick 229. Protection was applied to that actor after capture. He crossed
+deck 119/1363 on both legs and reached (378,285) and (407,280) at ticks
+336 and 700. The result covers the protected skirmish scenario.
+[Run 035 evidence](evidence/drawbridge-peace-time-2026-12-09.json)
+
+Host run dbstress-7144db23 loaded the same `test_stresstest5.sav` in both
+arms with 20 of 199 native slots occupied. The three fixed queries
+returned 0,0,0 with the setting OFF and 2,2,2 with it ON. The runner
+passed eleven steps and verified the host restore. Those measurements
+cover the qualifying queries with ordinary portal occupancy.
+
+Saturated multiplayer run 178 reached 199 live records. In the host
+dump, the native region query overwrote its stack cookie and caller
+return slot with region data. 195 records shared their two primary
+endpoints within each record. The damaged frame leaves the exact
+upstream caller unresolved. Single-player run 015 completed an owner's
+round trip with 199 occupied slots, so occupancy alone cannot establish
+a safe admission threshold. The supplemental graph runs after the
+original query. Direct native callers also exist outside the managed
+reachability broker. Saturated multiplayer validation remains open,
+and supplemental routing is disabled by default.
+
+On 14 December the integrated Pathfinding 0.1.22 and APIShared 0.88.2
+passed the editor comparison on the original `test_pathfinding.map`.
+All three Player 1 knights reached their assigned tiles after one
+click in each of the two deck tests and the west-side land test.
