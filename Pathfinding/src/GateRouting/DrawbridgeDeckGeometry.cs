@@ -52,6 +52,19 @@ namespace Pathfinding.GateRouting
         }
     }
 
+    internal readonly struct BridgeGroundCrossing
+    {
+        internal BridgeGroundCrossing(int from, int to)
+        {
+            From = from;
+            To = to;
+        }
+
+        internal int From { get; }
+        internal int To { get; }
+        internal BridgeGroundCrossing Reverse() => new BridgeGroundCrossing(To, From);
+    }
+
     internal static class DeckClosureCore
     {
         private static readonly int[] SideOffsets = { 0, 1, -1 };
@@ -156,6 +169,66 @@ namespace Pathfinding.GateRouting
                 }
             }
             return reachedDeck;
+        }
+
+        // The ordinary flood temporarily closes even a gate without a native portal.
+        // Each live aperture can expose one distinct crossing after the gate reopens.
+        internal static bool TryGetApertureCrossing(IDeckGrid grid, int outside, int inside,
+            Func<int, int> component, out BridgeGroundCrossing crossing)
+        {
+            crossing = default;
+            if (!grid.TryGetCoordinates(outside, out int x, out int y) ||
+                !grid.TryGetCoordinates(inside, out int ix, out int iy)) return false;
+            int direction = DirectionBits.FromDelta(ix - x, iy - y);
+            if (direction < 0 || (grid.GetDirections(outside) & DirectionBits.Bit[direction]) == 0 ||
+                (grid.GetDirections(inside) & DirectionBits.Bit[DirectionBits.Opposite(direction)]) == 0) return false;
+            int first = component(outside), second = component(inside);
+            if (first <= 0 || second <= 0 || first == second) return false;
+            crossing = new BridgeGroundCrossing(outside, inside);
+            return true;
+        }
+
+        // Keep the witness tile pair for every traversable cut edge, including the
+        // abutment edge within the footprint. A land or support region need not be
+        // unique on a rim, so stop only at the physical size of the bridge.
+        internal static int CollectGroundCrossings(IDeckGrid grid, int outside,
+            Func<int, bool> onBridge, Func<int, bool> isDeck, Func<int, bool> otherConnection,
+            Func<int, int> component, Span<int> footprint, Span<BridgeGroundCrossing> crossings)
+        {
+            int count = 1, crossingCount = 0;
+            footprint[0] = outside;
+            for (int index = 0; index < count; index++)
+            {
+                int tile = footprint[index];
+                int region = component(tile);
+                if (region <= 0 || !grid.TryGetCoordinates(tile, out int x, out int y)) return 0;
+                bool deck = isDeck(tile);
+                byte edges = grid.GetDirections(tile);
+                for (int d = 0; d < DirectionBits.Bit.Length; d++)
+                {
+                    if ((edges & DirectionBits.Bit[d]) == 0 ||
+                        !grid.TryGetTile(x + DirectionBits.Dx[d], y + DirectionBits.Dy[d], out int next) ||
+                        (grid.GetDirections(next) & DirectionBits.Bit[DirectionBits.Opposite(d)]) == 0) continue;
+                    int nextRegion = component(next);
+                    if (nextRegion <= 0) continue;
+                    bool onFootprint = onBridge(next);
+                    if (onFootprint)
+                    {
+                        if (footprint.Slice(0, count).IndexOf(next) < 0)
+                        {
+                            if (count == footprint.Length) return 0;
+                            footprint[count++] = next;
+                        }
+                        if (tile >= next) continue;
+                    }
+                    else if (otherConnection(next)) continue;
+
+                    if (region == nextRegion || (!deck && !isDeck(next))) continue;
+                    if (crossingCount == crossings.Length) return 0;
+                    crossings[crossingCount++] = new BridgeGroundCrossing(tile, next);
+                }
+            }
+            return crossingCount;
         }
 
         internal static bool TryFitPortalRegions(ReadOnlySpan<int> first, ReadOnlySpan<int> second, int corridor,

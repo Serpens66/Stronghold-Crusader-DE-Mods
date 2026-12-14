@@ -112,7 +112,7 @@ The pitch branch of `0x77E60` accepts `PlannedMoat`. It rejects `IsMoat` via
 `0x7B060` with the installed pitch structure's zero permission entry. At
 `0x6D8DF`, `0x6D580` tests the two moat bits. The branch calls `0x61ED0` at
 `0x6D902` and clears both bits at `0x6D907` before the normal pitch writer
-`0x59380` sets `PitchTrap`. This removes a live dig task even though the pitch
+`0x59380` sets `PitchTrap`. This requests removal of the dig task even though the pitch
 admission permitted the tile. The continuation at `0x6D912` writes the display
 grid, separate from the moat task-index grid.
 
@@ -290,3 +290,18 @@ table at 0x336B20 omits the pillar layer. Load initialization at
 0x8C9E clears it before graphics are derived. The test did not
 require any gameplay mods to create the state or reproduce the
 missing side on reload.
+
+## Brush removal and task lookup [Vanilla facts]
+
+Static instruction audit on 2026-12-14 for the SHA-256 above. The plan-cancel
+branch (`0x70571`) and completed brush removal (`0x70624`) call `0x61ED0`.
+That wrapper adds the native row offset to X and jumps directly to `0x61E70`
+with the resulting packed tile ID. The callee interprets the argument as a
+task slot, rejects values above 63999, and tests the slot's owner byte. For
+an occupied slot it clears the lookup at the record's tile (`0x61EAC`),
+zeroes the 16-byte record and decrements the active count (`0x61EC0`).
+Unless the packed ID happens to equal the task slot, this call can leave the
+removed tile's task in place or clear a different slot. Brush removal still
+clears the tile's moat flags. On subsequent placement `0x59210` reads the
+lookup via `0x69560` (`0x59272`) and returns a nonzero index without checking
+the referenced record when the overwrite-owner byte is zero.

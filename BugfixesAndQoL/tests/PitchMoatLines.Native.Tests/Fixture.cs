@@ -5,6 +5,7 @@ using System.Runtime.InteropServices;
 using System.Runtime.Loader;
 using Iced.Intel;
 using Microsoft.Extensions.Logging.Abstractions;
+using RedBird.X64.Extensions;
 using RedBird.X64.Hooks;
 using static Iced.Intel.AssemblerRegisters;
 
@@ -16,6 +17,7 @@ static class Fixture
     private const long R10 = 0x4234567842345678, R11 = 0x5234567852345678, Flags = 0xAD7;
     [DllImport("kernel32.dll")] private static extern IntPtr VirtualAlloc(IntPtr address, UIntPtr size, uint allocation, uint protection);
     [UnmanagedFunctionPointer(CallingConvention.Winapi)] private delegate void RunStub();
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)] private delegate int EditorRemovalProbe(IntPtr tiles, int x, int y);
 
     private static long Alloc(int size, bool executable = false)
     {
@@ -133,6 +135,7 @@ static class Fixture
         Write16(tiles, 0xB0BCA0 + Tile * 2, 0);
         if (Admit(0x10000400)) throw new Exception("Planned batch accepted blocked geometry.");
         Console.WriteLine("PASS planned moat height delegates to live terminal rules while retaining geometry guards.");
+        VerifyRemovedMoatTasks(type, cell);
         var actorAllowed = type.GetMethod("IsBatchActorAllowed", BindingFlags.NonPublic | BindingFlags.Instance)!;
         var captureActor = type.GetMethod("TryGetBatchActor", BindingFlags.NonPublic | BindingFlags.Instance)!;
         bool ActorAllowed(int sender, int actor, bool editor) =>
@@ -163,6 +166,77 @@ static class Fixture
         }
         Console.WriteLine("PASS native captured editor actor and planning/completed mode policies.");
     }
+
+    private static void VerifyRemovedMoatTasks(Type type, object cell)
+    {
+        const int index = 9;
+        var classify = type.GetMethod("GetObsoleteMoatTaskIndex", BindingFlags.NonPublic | BindingFlags.Static)!;
+        Type taskType = classify.GetParameters()[1].ParameterType.GetElementType()!;
+        object task = Activator.CreateInstance(taskType)!;
+        void Set(string field, object value) => taskType.GetField(field)!.SetValue(task, value);
+        int Classify() => (int)classify.Invoke(null, [index, task, Tile, cell])!;
+
+        Set("r_TileId", Tile);
+        Set("r_TileX", (short)X);
+        Set("r_TileY", (short)Y);
+        var workType = taskType.GetField("r_WorkType")!.FieldType;
+        Set("r_WorkType", Enum.Parse(workType, "FillDugMoat"));
+        if (Classify() != 0) throw new Exception("A free moat slot must leave only a stale lookup.");
+        Set("r_OwnerPlayerId", (byte)Actor);
+        if (Classify() != index) throw new Exception("A removed editor moat must allow retirement of its orphaned task.");
+        Set("r_WorkType", Enum.Parse(workType, "DigPlannedMoat"));
+        if (Classify() != index) throw new Exception("A canceled moat plan must allow retirement of its orphaned task.");
+        Set("r_TileX", (short)(X + 1));
+        if (Classify() >= 0) throw new Exception("A task with conflicting coordinates must block placement.");
+        Set("r_TileId", Tile + 1);
+        if (Classify() != 0) throw new Exception("A recycled slot must be preserved for its new tile.");
+        Console.WriteLine("PASS removed completed/planned moat task, free or recycled slot, and conflicting task coordinates.");
+    }
+
+    private static void VerifyEditorRemovalHook(Assembly assembly, long tiles)
+    {
+        const int lookup = 0x1EA23F0 + Tile * 2, index = 9;
+        long code = Alloc(0x1000, true), gate = Alloc(0x1000);
+        var terminal = new Assembler(64);
+        terminal.mov(eax, edx);
+        terminal.ret();
+        Write(terminal, code + 0x300);
+
+        // Same entry as 61ED0, with its RIP-relative reference aimed at a private row table.
+        byte[] wrapper = Convert.FromHexString("4963C04C8D0440488D05F2010000428B048003D08BC2C3");
+        Marshal.Copy(wrapper, 0, (IntPtr)code, wrapper.Length);
+        Write32(code, 0x200 + Y * 12, Tile - X);
+        var type = assembly.GetType("BugfixesAndQoL.EditorRegions.EditorMoatTaskRemoval", true)!;
+        var emit = type.GetMethod("Emit", BindingFlags.NonPublic | BindingFlags.Static)!;
+        using var hook = new X64InlineHook((ulong)code, 18, NullLogger.Instance, "editor moat fixture");
+        if (hook.DisplacedByteCount != 18) throw new Exception("Editor removal fixture displacement.");
+        hook.Generate((a, original, _) =>
+        {
+            a.AddInstructions(original);
+            emit.Invoke(null, [a, (ulong)gate, (ulong)(code + 0x300)]);
+        });
+        hook.Enable();
+
+        var remove = Marshal.GetDelegateForFunctionPointer<EditorRemovalProbe>((IntPtr)code);
+        Write16(tiles, lookup, index);
+        Write32(tiles, Task, Tile);
+        Write8(tiles, Task + 0xC, Actor);
+        if (remove((IntPtr)tiles, X, Y) != Tile)
+            throw new Exception("Dormant editor correction altered the original tail argument.");
+        Write8(gate, 0, 1);
+        if (remove((IntPtr)tiles, X, Y) != index)
+            throw new Exception("Editor removal must pass the task slot to the native remover.");
+        Write32(tiles, Task, Tile + 1);
+        remove((IntPtr)tiles, X, Y);
+        if (Marshal.ReadInt16((IntPtr)tiles, lookup) != 0 || Read32(tiles, Task) != Tile + 1)
+            throw new Exception("Editor removal must clear a stale lookup and preserve another tile's task.");
+        Write16(tiles, lookup, 65535);
+        remove((IntPtr)tiles, X, Y);
+        if (Marshal.ReadInt16((IntPtr)tiles, lookup) != 0)
+            throw new Exception("Editor removal must discard an index outside the task table.");
+        Console.WriteLine("PASS editor removal hook: dormant tail, actual slot, recycled and out-of-range lookup.");
+    }
+
     public static void Main(string[] args)
     {
         if (args.Length == 1 && args[0] == "--network") { NetworkContractTests.Run(); return; }
@@ -336,6 +410,7 @@ static class Fixture
         if ((bool)pendingMethod.Invoke(runtime, [receipt])!) throw new Exception("recycled queue receipt");
         Console.WriteLine("PASS live, terminal and recycled native queue receipt identity.");
         VerifyMoatCalls(type, runtime, module, tile, cell);
+        VerifyEditorRemovalHook(type.Assembly, tile);
         GC.KeepAlive(hook);
     }
 }

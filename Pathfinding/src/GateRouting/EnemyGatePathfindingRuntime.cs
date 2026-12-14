@@ -470,6 +470,28 @@ namespace Pathfinding.GateRouting
             DiagUnitMove(args);
         }
 
+        internal ReadOnlySpan<int> SlotlessBridgeGateIds => gateAccess.SlotlessBridgeGateIds;
+
+        internal bool TryGetGroundPortalPlayers(int gate, uint global, int owner, int capturer,
+            out ushort allowed, bool requireRouteMask)
+        {
+            allowed = 0;
+            NativeGateAccessSnapshot access = gateAccess;
+            if (access.RulesVersion != APIShared.GateAccessRules.Version ||
+                !access.MatchesGateIdentity(gate, global) || gate >= access.RecordsByBuildingId.Length)
+                return false;
+            NativeGateAccessRecord record = access.RecordsByBuildingId[gate];
+            if (!record.Valid || record.OwnerPlayerId != owner || record.CapturedByPlayerId != capturer ||
+                record.OwnerRelatedPlayers != GateTopologySnapshotProvider.BuildRelatedPlayerMask(owner) ||
+                record.CapturerRelatedPlayers != GateTopologySnapshotProvider.BuildRelatedPlayerMask(capturer))
+                return false;
+            if (requireRouteMask && topologyProvider?.HasCurrentSlotlessMask(gate, global, owner, capturer,
+                    record.UnrelatedPlayers) != true) return false;
+            // Native player zero is the unrestricted region query.
+            allowed = (ushort)(~record.UnrelatedPlayers & 0x1FF);
+            return true;
+        }
+
         private void UpdateGateAccess(NativeGateAccessSnapshot updated)
         {
             NativeGateAccessSnapshot next = updated ?? NativeGateAccessSnapshot.Empty;

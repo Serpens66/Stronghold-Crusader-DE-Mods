@@ -163,6 +163,16 @@ namespace Pathfinding.GateRouting
                 candidate.InitializeNative(context,true);runtime=candidate;
             }catch(Exception ex){Shared.DebugLogHelper.LogError(log,"Gate routing initialization failed; unrelated mainmod features remain active: "+ex);}
         }
+        internal static ReadOnlySpan<int> SlotlessBridgeGateIds =>
+            IsActive ? runtime.SlotlessBridgeGateIds : ReadOnlySpan<int>.Empty;
+
+        internal static bool TryGetGroundPortalPlayers(int gate, uint global, int owner, int capturer,
+            out ushort allowed, bool requireRouteMask = false)
+        {
+            allowed = 0;
+            return IsActive && runtime.TryGetGroundPortalPlayers(gate, global, owner, capturer, out allowed, requireRouteMask);
+        }
+
         internal static bool IsBlocked(int player,int gate,uint global,int owner,int capturer,bool defaultBlocked)
         {
             bool allowed=!ownRule||!defaultBlocked;

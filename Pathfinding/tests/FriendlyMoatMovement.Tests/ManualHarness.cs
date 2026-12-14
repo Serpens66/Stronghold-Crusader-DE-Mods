@@ -813,5 +813,45 @@ namespace APIShared.Pathfinding
         internal static bool HasRegisteredForeignUnrestrictedTransform(string ownerGuid) => ForeignUnrestrictedTransformRegistered;
     }
 
+    internal static class GroundPortals
+    {
+        internal static bool Connected;
+        internal static Func<int, int, int, int, bool> Mixed;
+        internal static bool HasActiveDryLadderRoutes => Mixed != null;
+        internal static bool TryGetDryLadderRoute(int player, int first, int second, int actor, out int next)
+        {
+            next = Mixed?.Invoke(player, first, second, actor) == true ? second : 0;
+            return next != 0;
+        }
+        internal static bool TryGetNextComponent(int player, int first, int second, out int next)
+        {
+            next = Connected && player == 1 && first == 1 && second == 2 ? second : 0;
+            return next != 0;
+        }
+    }
+
+    internal readonly record struct GroundPortalLadderSelection(int Slot, uint RecordSerial, uint SubjectGlobal,
+        bool Forward, int EntryTile, int ExitTile, int EntryComponent, int ExitComponent);
+
+    internal static class GroundPortalMixedLadders
+    {
+        internal static Func<int, int, int, GroundPortalLadderSelection?> Selection;
+        internal static GroundPortalLadderProbe BeginProbe(int actor, int source, int destination) =>
+            Selection?.Invoke(actor, source, destination) is GroundPortalLadderSelection selected ?
+                new GroundPortalLadderProbe(selected) : null;
+    }
+
+    internal sealed class GroundPortalLadderProbe : IDisposable
+    {
+        private readonly GroundPortalLadderSelection selection;
+        internal GroundPortalLadderProbe(GroundPortalLadderSelection selection) => this.selection = selection;
+        internal bool TryGetSelection(out GroundPortalLadderSelection selected)
+        {
+            selected = selection;
+            return true;
+        }
+        public void Dispose() { }
+    }
+
     internal static class RouteTileRules { internal static long Version; internal static bool HasRules; }
 }

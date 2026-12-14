@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using APIShared.Pathfinding;
 using SHCDESE.API;
 using SHCDESE.Interop;
 using SHCDESE.Interop.Enums;
@@ -26,6 +27,7 @@ namespace Pathfinding.UnitCommands
         private struct NativeLadderProbe
         {
             internal int Player, Source, Destination, Mode, Next;
+            internal GroundPortalLadderSelection? SelectedLadder;
         }
 
         private void ObserveNativeLadderProbeRegion(IntPtr manager, int player, int source, int destination, int mode, int result)
@@ -60,7 +62,7 @@ namespace Pathfinding.UnitCommands
 
             if (RunLadderProbeSegment(manager, unit, unitId, x, y, mode, start, destination, out NativeLadderProbe probe))
                 return !assassinClimb;
-            if (probe.Next <= 0) return false;
+            if (probe.Next <= 0 && !probe.SelectedLadder.HasValue) return false;
 
             // 18E1E0 asks the dry builder for the final tile. 196280 instead builds
             // to DF720's chosen endpoint and continues after crossing the portal.
@@ -73,8 +75,16 @@ namespace Pathfinding.UnitCommands
             bool crossedLadder = false;
             while (true)
             {
-                bool ladder = TryReadProbedLadder(manager, records, bound, player, probe, out int index,
-                    out int entryX, out int entryY, out int exitX, out int exitY, out int exitTile);
+                int index, entryX, entryY, exitX, exitY, exitTile;
+                bool ladder;
+                if (probe.SelectedLadder is GroundPortalLadderSelection selected)
+                {
+                    if (!TryReadSelectedLadder(records, bound, player, selected, out index,
+                        out entryX, out entryY, out exitX, out exitY, out exitTile)) return false;
+                    ladder = true;
+                }
+                else ladder = TryReadProbedLadder(manager, records, bound, player, probe, out index,
+                    out entryX, out entryY, out exitX, out exitY, out exitTile);
                 if (!ladder)
                 {
                     if (!TryReadProbedGate(manager, records, (eChimps)unit->r_UnitChimp, probe,
@@ -117,7 +127,16 @@ namespace Pathfinding.UnitCommands
             *(int*)(manager + 0xC0) = 0;
             nativeLadderProbe = new NativeLadderProbe { Player = unit->r_ControllableForPlayerId,
                 Source = pathRegionGrid[start], Destination = pathRegionGrid[destination], Mode = mode };
-            try { return RunNativeProbeSegment(manager, unitId, x, y, false); }
+            try
+            {
+                using var mixed = mode == (int)PathConnectionQueryMode.IncludeAll && GroundPortals.HasActiveDryLadderRoutes
+                    ? GroundPortalMixedLadders.BeginProbe(unitId, nativeLadderProbe.Source, nativeLadderProbe.Destination)
+                    : null;
+                bool reachable = RunNativeProbeSegment(manager, unitId, x, y, false);
+                if (mixed != null && mixed.TryGetSelection(out GroundPortalLadderSelection selected))
+                    nativeLadderProbe.SelectedLadder = selected;
+                return reachable;
+            }
             finally { probe = nativeLadderProbe; nativeLadderProbe = default; }
         }
 
@@ -223,7 +242,8 @@ namespace Pathfinding.UnitCommands
                 if (HasEnabledLadder(records, bound) &&
                     pathing.CanUnitTypeUsePathConnectionClass((eChimps)unit->r_UnitChimp, PathConnectionClass.LadderClimb) &&
                     (!CanUseVanillaRegionRejection() ||
-                     QueryGroupRegionPreservingState(unit->r_ControllableForPlayerId, source, target, mode, out _) > 0) &&
+                     QueryGroupRegionPreservingState(unit->r_ControllableForPlayerId, source, target, mode, out _) > 0 ||
+                     HasMixedDryLadderRoute(unitId, unit, start, candidate)) &&
                     ProbeNativeCursorPath(unitId, endpoint.X, endpoint.Y, fromMovementStart: fromMovementStart)) return true;
             }
 
@@ -261,7 +281,44 @@ namespace Pathfinding.UnitCommands
                 tiles.GetTileId(entryX, entryY) == entryTile);
         }
 
-        private bool CanProbeLadderAfterRejectedClimb(GameUnit* unit, int destination,
+        private bool HasMixedDryLadderCursorRoute(int unitId, GameUnit* unit, int x, int y, bool fromMovementStart)
+        {
+            if (!GroundPortals.HasActiveDryLadderRoutes ||
+                unchecked((short)unit->r_PathConnectionMode) != (int)PathConnectionQueryMode.IncludeAll ||
+                (uint)x >= MapWidth || (uint)y >= MapWidth) return false;
+            int start = unchecked((int)unit->r_CurrentPositionTileId);
+            var tiles = GameTileManagerAPI.Instance;
+            if (fromMovementStart)
+            {
+                GetNativeMovementStart(unit, out int sx, out int sy);
+                if ((uint)sx >= MapWidth || (uint)sy >= MapWidth) return false;
+                start = tiles.GetTileId(sx, sy);
+            }
+            return HasMixedDryLadderRoute(unitId, unit, start, tiles.GetTileId(x, y));
+        }
+
+        private bool HasMixedDryLadderRoute(int unitId, GameUnit* unit, int start, int destination)
+        {
+            if (!GroundPortals.HasActiveDryLadderRoutes ||
+                unchecked((short)unit->r_PathConnectionMode) != (int)PathConnectionQueryMode.IncludeAll ||
+                !IsValidTileId(start) || !IsValidTileId(destination) || IsCompletedMoatTile(start)) return false;
+            int source = pathRegionGrid[start], target = pathRegionGrid[destination];
+            return source > 0 && target > 0 && source != target &&
+                GroundPortals.TryGetDryLadderRoute(unit->r_ControllableForPlayerId, source, target, unitId, out _);
+        }
+
+        private bool ProbeMixedDryLadderMember(ManualRegionAdmissionBatch.Member member, int target, int x, int y)
+        {
+            if (member.Mode != (int)PathConnectionQueryMode.IncludeAll ||
+                !APIShared.UnitAccess.TryGetById(member.Id, out GameUnit* unit, out _) ||
+                unit->r_GlobalId != member.GlobalId || !APIShared.UnitAccess.IsReallyAlive(unit))
+                return false;
+            return GroundPortals.TryGetDryLadderRoute(unit->r_ControllableForPlayerId, member.Source,
+                pathRegionGrid[target], member.Id, out _) &&
+                ProbeNativeManualPath(member.Id, x, y, out bool usedLadder, fromMovementStart: true) && usedLadder;
+        }
+
+        private bool CanProbeLadderAfterRejectedClimb(int unitId, GameUnit* unit, int destination,
             ref Dictionary<(int Source, int Mode), bool> ladderStarts)
         {
             int mode = unchecked((short)unit->r_PathConnectionMode);
@@ -271,7 +328,8 @@ namespace Pathfinding.UnitCommands
             int source = pathRegionGrid[start], target = pathRegionGrid[destination];
             if (source <= 0 || target <= 0 || source == target) return false;
             var key = (source, mode);
-            if (ladderStarts?.TryGetValue(key, out bool cached) == true) return cached;
+            if (ladderStarts?.TryGetValue(key, out bool cached) == true)
+                return cached || HasMixedDryLadderRoute(unitId, unit, start, destination);
 
             int player = unit->r_ControllableForPlayerId;
             bool possible = false;
@@ -289,7 +347,28 @@ namespace Pathfinding.UnitCommands
                 break;
             }
             (ladderStarts ??= new Dictionary<(int Source, int Mode), bool>())[key] = possible;
-            return possible;
+            return possible || HasMixedDryLadderRoute(unitId, unit, start, destination);
+        }
+
+        private bool TryReadSelectedLadder(Span<PathConnectionRecord> records, int bound,
+            int player, GroundPortalLadderSelection selected, out int index, out int entryX, out int entryY,
+            out int exitX, out int exitY, out int exitTile)
+        {
+            index = selected.Slot;
+            entryX = entryY = exitX = exitY = exitTile = 0;
+            if (index <= 0 || index >= bound) return false;
+            ref readonly PathConnectionRecord record = ref records[index];
+            if (!IsEnabledLadder(record) || record.r_RecordGlobalId != selected.RecordSerial ||
+                record.r_SubjectGlobalId != selected.SubjectGlobal) return false;
+            bool forward = selected.Forward;
+            if ((forward ? record.r_PathComponentA : record.r_PathComponentB) != selected.EntryComponent ||
+                (forward ? record.r_PathComponentB : record.r_PathComponentA) != selected.ExitComponent ||
+                (forward ? record.r_EntryTileId : record.r_ExitTileId) != selected.EntryTile ||
+                (forward ? record.r_ExitTileId : record.r_EntryTileId) != selected.ExitTile) return false;
+            // The chosen ladder can be beyond a ground portal. Prove the dry prefix to
+            // this real approach, then resume at its far tile in the probe snapshot.
+            return TryReadLiveLadder(record, forward, player, selected.EntryComponent, selected.ExitComponent,
+                true, out entryX, out entryY, out exitX, out exitY, out exitTile);
         }
 
         private bool TryReadProbedLadder(byte* manager, Span<PathConnectionRecord> records, int bound,

@@ -1,5 +1,7 @@
 // Feature: lowered drawbridges in front of gatehouses count as raised for the route planning of
 // every player the gate does not admit (setting EnableEnemyDrawbridgeClosure).
+using APIShared;
+using APIShared.Pathfinding;
 using BepInEx.Logging;
 using R3;
 using RedBird.Abstractions.Hooks;
@@ -46,9 +48,10 @@ namespace Pathfinding.GateRouting
         private const int OffAlive = 0x12C, OffType = 0x12E, OffX = 0x14A, OffY = 0x14C, OffSize = 0x154;
         private const int OffOwner = 0x132, OffVariation = 0x15E, OffOccupied = 0x224, OffGateState = 0x2FE, OffPortalId = 0x32E;
         private const short ApertureAxisVariation = 0x50;
+        private const byte ClosedGateState = 2;
         // Portal record offsets relative to entry base +0x2024.
         private const int PState = 0, PClass = 4, PBuilding = 0xC, PEntryTile = 0x24, PExitTile = 0x30, PCompA = 0x34, PCompB = 0x38;
-        private const int PEnabled = 0x18, PCompC = 0x1E8;
+        private const int PSubjectGlobal = 0x14, PEnabled = 0x18, PCompC = 0x1E8;
         // Drawbridge footprint: 25 mapper cells (5x5), one 25-int mapper per orientation/2.
         internal const int FootprintCells = 25;
         private const int MapperStride = FootprintCells * sizeof(int);
@@ -74,9 +77,30 @@ namespace Pathfinding.GateRouting
         private static string unavailable;
         private static IDisposable started, ended;
         private static volatile bool wanted;
+        private static volatile bool groundPortalsWanted;
 
         /// <summary>Hooks installed and the setting active: the region closure runs.</summary>
         internal static bool IsActive => wanted && instance != null && instance.installed;
+
+        internal static bool GroundPortalsActive => groundPortalsWanted && instance?.groundPortals != null;
+
+        internal readonly struct SlotlessBridgeGate
+        {
+            internal SlotlessBridgeGate(int entry, int entryInside, int exit, int exitInside, bool hasLoweredDeck)
+            {
+                Entry = entry;
+                EntryInside = entryInside;
+                Exit = exit;
+                ExitInside = exitInside;
+                HasLoweredDeck = hasLoweredDeck;
+            }
+
+            internal int Entry { get; }
+            internal int EntryInside { get; }
+            internal int Exit { get; }
+            internal int ExitInside { get; }
+            internal bool HasLoweredDeck { get; }
+        }
 
         private readonly List<IHook> permanent = new List<IHook>();
         private const string DrawbridgeFeature = "Drawbridge deck closure";
@@ -102,6 +126,11 @@ namespace Pathfinding.GateRouting
         private bool cutActive;
         private int cutThread;
         private volatile bool installed;
+        private IMissionLifecycleCapability groundPortalMissions;
+        private GroundPortalRegistration groundPortals;
+        private GroundPortalTransition[] groundTransitions = Array.Empty<GroundPortalTransition>();
+        private int groundTransitionCount;
+        private bool groundPortalRegistrationAttempted;
 
         // Counters are written on the simulation thread and only read for the map-end summary.
         private long windows, cutWindows, bridgesCut, edgesRemoved, linksAdded, refreshes, portalWrites, failures;
@@ -130,7 +159,11 @@ namespace Pathfinding.GateRouting
             if (settings != null) return;
             log = logger; settings = options; library = context; compatible = fixedLayoutValidated;
             settings.SettingChanged += _ => Apply();
-            ended = Shared.MissionEvents.Ended.Subscribe(_ => instance?.LogSummary());
+            ended = Shared.MissionEvents.Ended.Subscribe(_ =>
+            {
+                instance?.groundPortals?.Clear();
+                instance?.LogSummary();
+            });
             started = Shared.GameplaySessionLifecycle.SubscribeStarted(log, _ => instance?.BeginSession());
             Install();
             Apply();
@@ -168,6 +201,24 @@ namespace Pathfinding.GateRouting
                 unavailableReported = true;
                 Shared.DebugLogHelper.LogError(log, "PATHFINDING_DRAWBRIDGE_CLOSURE_INACTIVE: " + unavailable);
             }
+            groundPortalsWanted = wanted && settings.EnableDrawbridgeGroundPortals;
+            if (groundPortalsWanted) instance?.RegisterGroundPortals();
+            else instance?.groundPortals?.Clear();
+        }
+
+        private void RegisterGroundPortals()
+        {
+            if (groundPortalRegistrationAttempted) return;
+            groundPortalRegistrationAttempted = true;
+            if (!ApiShared.ForMod(PathfindingPlugin.PluginGuid).TryGetMissionLifecycle(out groundPortalMissions, out var diagnostic))
+            {
+                Shared.DebugLogHelper.LogError(log, "Drawbridge ground portal mission lifecycle unavailable: " + diagnostic?.Reason);
+                return;
+            }
+
+            if (!GroundPortals.TryRegister(PathfindingPlugin.PluginGuid, "drawbridge-rim",
+                    out groundPortals, out string reason))
+                Shared.DebugLogHelper.LogError(log, "Drawbridge ground portal registration failed: " + reason);
         }
 
         private void Install(CrusaderLibraryLoadContext context)
@@ -396,8 +447,24 @@ namespace Pathfinding.GateRouting
             if (!wanted || !installed || (byte*)manager != pathManager) return;
             long started = System.Diagnostics.Stopwatch.GetTimestamp();
             try { PatchPortals(); }
-            catch (Exception error) { failures++; Shared.DebugLogHelper.LogErrorLimited(log, "drawbridge-portal-patch", "Drawbridge portal patch failed: " + error); }
-            Measure(started, ref patchTicks, ref patchMaxTicks);
+            catch (Exception error)
+            {
+                failures++;
+                groundPortals?.Clear();
+                Shared.DebugLogHelper.LogErrorLimited(log, "drawbridge-portal-patch", "Drawbridge portal patch failed: " + error);
+                return;
+            }
+            finally { Measure(started, ref patchTicks, ref patchMaxTicks); }
+
+            if (groundPortalsWanted && groundPortals != null)
+            {
+                try { PublishGroundPortals(); }
+                catch (Exception error)
+                {
+                    groundPortals.Clear();
+                    Shared.DebugLogHelper.LogErrorLimited(log, "drawbridge-ground-portals", "Drawbridge ground portals unavailable: " + error);
+                }
+            }
         }
 
         private void PatchPortals()
@@ -420,6 +487,105 @@ namespace Pathfinding.GateRouting
                 PatchEndpoint(id, portal, record, gate, PEntryTile, PCompA);
                 PatchEndpoint(id, portal, record, gate, PExitTile, PCompB);
             }
+        }
+
+        private void PublishGroundPortals()
+        {
+            groundTransitionCount = 0;
+            // The HUD can retire the mission while a locked native tick is still finishing.
+            var mission = groundPortalMissions.Current;
+            if (mission == null || !GateRoutingFeature.IsActive)
+            {
+                groundPortals.Clear();
+                return;
+            }
+
+            int top = Math.Min(*(int*)pathManager, PortalLimit);
+            int buildingCount = *(int*)(buildings + BuildingCountOffset);
+            for (int id = 1; id < top; id++)
+            {
+                byte* portal = pathManager + PortalBase + (long)id * PortalStride;
+                if (*(int*)(portal + PState) != 1 || *(int*)(portal + PEnabled) == 0) continue;
+                int cls = *(int*)(portal + PClass);
+                if (cls != (int)PathConnectionClass.GatehouseBig && cls != (int)PathConnectionClass.GatehouseSmall) continue;
+                int gateId = *(int*)(portal + PBuilding);
+                if (gateId <= 0 || gateId >= buildingCount) continue;
+                int first = *(int*)(portal + PEntryTile), second = *(int*)(portal + PExitTile);
+                if (!HasBuildingAtEndpoint(first, buildingCount) && !HasBuildingAtEndpoint(second, buildingCount)) continue;
+                byte* record = buildings + (long)gateId * BuildingStride;
+                if (!APIShared.BuildingAccess.TryGetById(gateId, out GameBuilding* gate, out _) ||
+                    gate == null || gate->r_GlobalId == 0 || gate->r_AliveState != AliveState.IsAlive ||
+                    !IsGateType((ushort)gate->r_BuildingType) || !HasOwnPortal(gateId, record)) continue;
+                ushort allowed = 0;
+                CollectGroundPortalSide(record, first, gateId, gate, ref allowed);
+                if (second != first) CollectGroundPortalSide(record, second, gateId, gate, ref allowed);
+            }
+
+            foreach (int gateId in GateRoutingFeature.SlotlessBridgeGateIds)
+                CollectSlotlessGate(gateId);
+
+            if (groundTransitionCount == 0 || !ReferenceEquals(groundPortalMissions.Current, mission))
+            {
+                groundPortals.Clear();
+                return;
+            }
+
+            if (!groundPortals.TryPublish(groundTransitions.AsSpan(0, groundTransitionCount),
+                    allowDryLadderRoutes: true, out string reason))
+            {
+                groundPortals.Clear();
+                if (ReferenceEquals(groundPortalMissions.Current, mission))
+                    Shared.DebugLogHelper.LogErrorLimited(log, "drawbridge-ground-portals", "Drawbridge ground portals unavailable: " + reason);
+            }
+        }
+
+        private void CollectGroundPortalSide(byte* record, int outside, int gateId, GameBuilding* gate, ref ushort allowed)
+        {
+            if (!TryGetCoupledEndpoint(record, outside, out int inside, out _) ||
+                !HasOpenAperture(outside, inside)) return;
+            Span<int> footprint = stackalloc int[FootprintCells];
+            Span<BridgeGroundCrossing> crossings = stackalloc BridgeGroundCrossing[FootprintCells * 8];
+            int count = DeckClosureCore.CollectGroundCrossings(this, outside, isOnBridge, isDeck,
+                otherConnection, componentOf, footprint, crossings);
+            if (count == 0) return;
+
+            // Both directions use the same gate access policy. A corridor PCL can
+            // also contain the deck, so unrelated players cannot receive a macro exit.
+            if (allowed == 0 &&
+                !GateRoutingFeature.TryGetGroundPortalPlayers(gateId, gate->r_GlobalId,
+                    gate->r_PlayerIdOwner, gate->r_CapturedByPlayerId, out allowed)) return;
+            for (int i = 0; i < count; i++)
+                AddCrossing(crossings[i], allowed, gateId, gate->r_GlobalId, outside, inside);
+        }
+
+        private void CollectSlotlessGate(int gateId)
+        {
+            if (!APIShared.BuildingAccess.TryGetById(gateId, out GameBuilding* gate, out _) ||
+                gate == null || !TryGetSlotlessBridgeGate(gateId, gate->r_GlobalId, out SlotlessBridgeGate geometry) ||
+                !geometry.HasLoweredDeck || gate->r_GateState == ClosedGateState ||
+                !GateRoutingFeature.TryGetGroundPortalPlayers(gateId, gate->r_GlobalId, gate->r_PlayerIdOwner,
+                    gate->r_CapturedByPlayerId, out ushort allowed, requireRouteMask: true)) return;
+            AddSlotlessAperture(geometry.Entry, geometry.EntryInside, gateId, gate->r_GlobalId, allowed);
+            AddSlotlessAperture(geometry.Exit, geometry.ExitInside, gateId, gate->r_GlobalId, allowed);
+        }
+
+        private void AddSlotlessAperture(int outside, int inside, int gate, uint global, ushort allowed)
+        {
+            if (DeckClosureCore.TryGetApertureCrossing(this, outside, inside, componentOf, out BridgeGroundCrossing crossing))
+                AddCrossing(crossing, allowed, gate, global, outside, inside);
+        }
+
+        private void AddCrossing(BridgeGroundCrossing crossing, ushort allowed, int gate, uint global,
+            int outside, int inside)
+        {
+            if (groundTransitions.Length - groundTransitionCount < 2)
+                Array.Resize(ref groundTransitions, Math.Max(groundTransitions.Length * 2, groundTransitionCount + 2));
+            AddDirection(crossing);
+            AddDirection(crossing.Reverse());
+
+            void AddDirection(BridgeGroundCrossing direction) =>
+                groundTransitions[groundTransitionCount++] = new GroundPortalTransition(direction.From, direction.To,
+                    allowed, gate, global, outside, inside);
         }
 
         private bool HasBuildingAtEndpoint(int tile, int buildingCount)
@@ -555,6 +721,81 @@ namespace Pathfinding.GateRouting
                 (cls == (int)PathConnectionClass.GatehouseBig || cls == (int)PathConnectionClass.GatehouseSmall);
         }
 
+        internal static bool TryGetSlotlessBridgeGate(int gateId, uint globalId, out SlotlessBridgeGate geometry)
+        {
+            geometry = default;
+            return GroundPortalsActive && instance.ReadSlotlessBridgeGate(gateId, globalId, out geometry);
+        }
+
+        private bool ReadSlotlessBridgeGate(int gateId, uint globalId, out SlotlessBridgeGate geometry)
+        {
+            geometry = default;
+            int count = *(int*)(buildings + BuildingCountOffset);
+            if (gateId <= 0 || gateId >= count || globalId == 0) return false;
+            byte* gate = buildings + (long)gateId * BuildingStride;
+            if (*(short*)(gate + OffAlive) != (short)AliveState.IsAlive ||
+                !IsGateType(*(ushort*)(gate + OffType)) || *(short*)(gate + OffPortalId) != 0) return false;
+            int size = *(int*)(gate + OffSize);
+            if ((size != 5 && size != 7) ||
+                !TryAperture(gate, 0, out int entry, out int entryInside) || structures[entryInside] != gateId ||
+                !TryAperture(gate, 1, out int exit, out int exitInside) || structures[exitInside] != gateId) return false;
+
+            int owner = *(short*)(gate + OffOwner);
+            bool entryBridge = TryReadAttachedBridge(entry, entryInside, owner, count, out bool entryLowered);
+            bool exitBridge = TryReadAttachedBridge(exit, exitInside, owner, count, out bool exitLowered);
+            if ((!entryBridge && !exitBridge) || (entryBridge && exitBridge && structures[entry] == structures[exit])) return false;
+
+            // Newly allocated records can exist before their handler writes the building's slot ID.
+            for (int slot = 1; slot < PortalLimit; slot++)
+            {
+                byte* portal = pathManager + PortalBase + (long)slot * PortalStride;
+                if (*(int*)(portal + PState) != 0 && *(int*)(portal + PBuilding) == gateId &&
+                    *(uint*)(portal + PSubjectGlobal) == globalId) return false;
+            }
+
+            geometry = new SlotlessBridgeGate(entry, entryInside, exit, exitInside, entryLowered || exitLowered);
+            return true;
+        }
+
+        private bool TryReadAttachedBridge(int tile, int inside, int gateOwner, int buildingCount, out bool lowered)
+        {
+            lowered = false;
+            int id = structures[tile];
+            if (id <= 0 || id >= buildingCount) return false;
+            byte* bridge = buildings + (long)id * BuildingStride;
+            if (*(short*)(bridge + OffAlive) != (short)AliveState.IsAlive ||
+                *(ushort*)(bridge + OffType) != NativeDrawbridgeType || *(short*)(bridge + OffOwner) != gateOwner) return false;
+            int* mapper = MapperFor(*(short*)(bridge + OffVariation));
+            if (mapper == null) return false;
+
+            uint* occupied = (uint*)(bridge + OffOccupied);
+            Span<int> deck = stackalloc int[FootprintCells];
+            int deckCount = 0;
+            bool ownsEndpoint = false, hasRaisedCell = false;
+            for (int cell = 0; cell < FootprintCells; cell++)
+            {
+                uint occupiedTile = occupied[cell];
+                ownsEndpoint |= occupiedTile == (uint)tile;
+                if (mapper[cell] == 0 || occupiedTile >= TileCount || moatTasks[occupiedTile] == 0 ||
+                    structures[occupiedTile] != id) continue;
+                deck[deckCount++] = (int)occupiedTile;
+                hasRaisedCell |= (*(uint*)(tileFlags + (long)occupiedTile * 4) & RaisedDeckFlag) != 0;
+            }
+
+            // Match the same bridge alignment as the existing cut without changing its scratch.
+            if (!ownsEndpoint || deckCount == 0 || !TryGetCoordinates(tile, out int x, out int y) ||
+                !TryGetCoordinates(inside, out int ix, out int iy)) return false;
+            int dx = x - ix, dy = y - iy;
+            for (int step = 0; step < 5; step++, x += dx, y += dy)
+            {
+                if (!TryGetTile(x, y, out int current) || structures[current] != id) return false;
+                if (deck.Slice(0, deckCount).IndexOf(current) < 0) continue;
+                lowered = !hasRaisedCell;
+                return true;
+            }
+            return false;
+        }
+
         // The two edges 0xD8CE0 opens/closes: outside tile and the gate tile behind it.
         private bool TryAperture(byte* record, int side, out int outside, out int inside)
         {
@@ -658,6 +899,7 @@ namespace Pathfinding.GateRouting
 
         private void BeginSession()
         {
+            groundPortals?.Clear();
             windowsSinceStart = 0; refreshesSinceStart = 0; failuresAtSessionStart = failures;
             lock (detailLock) { loggedCuts.Clear(); loggedPatches.Clear(); }
         }

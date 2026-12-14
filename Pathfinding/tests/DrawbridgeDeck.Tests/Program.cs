@@ -22,8 +22,83 @@ namespace Pathfinding.DrawbridgeDeck.Tests
             AbutmentRowJoinsDeckAndGate();
             LandingRegionsFollowPhysicalEdges();
             PortalKeepsEveryRepresentableRegion();
+            GroundCrossingsKeepWitnessesBeyondPortalCapacity();
+            SlotlessAperturesConnectAcrossNativeFlood();
             Console.WriteLine(failures == 0 ? "Drawbridge deck closure tests passed: " + checks + " checks." : "Drawbridge deck closure tests FAILED: " + failures + " of " + checks);
             return failures == 0 ? 0 : 1;
+        }
+
+        private static void GroundCrossingsKeepWitnessesBeyondPortalCapacity()
+        {
+            var grid = new Grid();
+            int support = grid.T(10, 11), deck = grid.T(10, 10), deckSide = grid.T(10, 9);
+            int west = grid.T(9, 10), east = grid.T(11, 10), north = grid.T(10, 8);
+            int otherDeck = grid.T(9, 9), oneWay = grid.T(11, 9), noRegion = grid.T(9, 8);
+            var footprint = new HashSet<int> { support, deck, deckSide };
+            var regions = new Dictionary<int, int>
+            {
+                [support] = 8, [deck] = 9, [deckSide] = 9,
+                [west] = 10, [east] = 11, [north] = 12, [otherDeck] = 13, [oneWay] = 14
+            };
+            void Open(int a, int b, bool reciprocal = true)
+            {
+                grid.TryGetCoordinates(a, out int x, out int y);
+                grid.TryGetCoordinates(b, out int bx, out int by);
+                int direction = DirectionBits.FromDelta(bx - x, by - y);
+                grid.Directions[a] |= DirectionBits.Bit[direction];
+                if (reciprocal) grid.Directions[b] |= DirectionBits.Bit[DirectionBits.Opposite(direction)];
+            }
+            Open(support, deck);
+            Open(deck, deckSide);
+            Open(deck, west);
+            Open(deck, east);
+            Open(deckSide, north);
+            Open(deckSide, otherDeck);
+            Open(deckSide, oneWay, false);
+            Open(deckSide, noRegion);
+            Span<int> queue = stackalloc int[25];
+            Span<BridgeGroundCrossing> crossings = stackalloc BridgeGroundCrossing[25 * 8];
+            int count = DeckClosureCore.CollectGroundCrossings(grid, support, footprint.Contains,
+                tile => tile == deck || tile == deckSide, tile => tile == otherDeck,
+                tile => regions.TryGetValue(tile, out int region) ? region : 0, queue, crossings);
+            var actual = new HashSet<(int, int)>();
+            for (int i = 0; i < count; i++)
+            {
+                BridgeGroundCrossing edge = crossings[i];
+                actual.Add((Math.Min(edge.From, edge.To), Math.Max(edge.From, edge.To)));
+            }
+            Check(count == 4 && actual.SetEquals(new[] { (deck, support), (west, deck), (deck, east), (north, deckSide) }),
+                "retains reciprocal rim and support witnesses for five regions, omitting a foreign deck, a one-way edge and region zero");
+        }
+
+        private static void SlotlessAperturesConnectAcrossNativeFlood()
+        {
+            var grid = new Grid();
+            int first = grid.T(7, 10), firstFloor = grid.T(8, 10);
+            int second = grid.T(10, 10), secondFloor = grid.T(9, 10);
+            grid.Build((x, y) => y == 10 && x >= 7 && x <= 10);
+            byte[] open = (byte[])grid.Directions.Clone();
+            Cut(grid, first, firstFloor);
+            Cut(grid, second, secondFloor);
+            int[] regions = grid.Components();
+            Check(regions[first] != regions[second] && regions[firstFloor] == regions[secondFloor],
+                "closing the real apertures during the ordinary flood separates both land regions from the corridor");
+            Check(!DeckClosureCore.TryGetApertureCrossing(grid, first, firstFloor, tile => regions[tile], out _),
+                "a closed aperture does not provide a supplemental route");
+            Array.Copy(open, grid.Directions, open.Length);
+            Check(DeckClosureCore.TryGetApertureCrossing(grid, first, firstFloor, tile => regions[tile], out var firstEdge) &&
+                firstEdge.From == first && firstEdge.To == firstFloor &&
+                firstEdge.Reverse().From == firstFloor && firstEdge.Reverse().To == first,
+                "entry aperture provides both actual tile orders");
+            Check(DeckClosureCore.TryGetApertureCrossing(grid, second, secondFloor, tile => regions[tile], out var secondEdge) &&
+                secondEdge.From == second && secondEdge.To == secondFloor &&
+                secondEdge.Reverse().From == secondFloor && secondEdge.Reverse().To == second,
+                "exit aperture provides both actual tile orders");
+            Check(!DeckClosureCore.TryGetApertureCrossing(grid, firstFloor, secondFloor, tile => regions[tile], out _),
+                "an edge already in one native region needs no supplemental portal");
+            grid.Directions[secondFloor] &= unchecked((byte)~DirectionBits.Bit[2]);
+            Check(!DeckClosureCore.TryGetApertureCrossing(grid, second, secondFloor, tile => regions[tile], out _),
+                "a blocked reciprocal edge removes the slotless crossing");
         }
 
         private static void Check(bool condition, string name)

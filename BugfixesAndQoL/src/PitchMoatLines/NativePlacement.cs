@@ -28,6 +28,7 @@ namespace BugfixesAndQoL.PitchMoatLines
         private const int PitchChargePhaseRva = 0x379D04C, PlayerStride = 0x583C;
         private const int PitchSlotLimitOffset = 0x204C6C4;
         private const int FindPitchSlotRva = 0x695C0;
+        private const int RemoveMoatTaskRva = 0x61E70;
         private const int KeepPathLimitRva = 0x37EF8F8;
         private const int PlacementStateOffset = 0x204E6FC, ValidationScratchEnd = 0x204E78C;
         private const int PlacementReasonRva = 0x60AD4B4, DistanceScratchRva = 0x34A9F5C;
@@ -59,8 +60,11 @@ namespace BugfixesAndQoL.PitchMoatLines
             int width, uint operation, int variant, byte auxiliary);
         [UnmanagedFunctionPointer(CallingConvention.Winapi)]
         private delegate void MoatPathRefresh(IntPtr pathContext, int radius, int x, int y);
+        [UnmanagedFunctionPointer(CallingConvention.Winapi)]
+        private delegate void RemoveMoatTask(IntPtr tiles, int taskIndex);
         private readonly MoatPlacement placeMoat;
         private readonly MoatPathRefresh refreshMoatPath;
+        private readonly RemoveMoatTask removeMoatTask;
 
         private readonly IntPtr module;
         private readonly IntPtr tileManager;
@@ -91,6 +95,9 @@ namespace BugfixesAndQoL.PitchMoatLines
             hasPitchStock = Bind<PitchStockValidator>(context, 0xCC420, "48895C242044894424188954241048894C240855");
             placeMoat = Bind<MoatPlacement>(context, 0x6FE90, "48895C240844894C24204489442418895424105556574154");
             refreshMoatPath = Bind<MoatPathRefresh>(context, 0xE3B90, "40535556574883EC284963F88BEA4963F1488BD9");
+            const string removeMoatTaskEntry = "81FAFFF900007753534883EC20488BD9";
+            RequireOriginal(context, RemoveMoatTaskRva, removeMoatTaskEntry, true);
+            removeMoatTask = Bind<RemoveMoatTask>(context, RemoveMoatTaskRva, removeMoatTaskEntry);
             RequireOriginal(context, 0x1C0A0, "3BCA0F4FD18BC2C3", false);
             RequireOriginal(context, 0x111D0, "48895C24084889742410574883EC40", false);
             RequireOriginal(context, 0x6D580, "89542410535556574155415641574883EC70448B", false);
@@ -235,13 +242,34 @@ namespace BugfixesAndQoL.PitchMoatLines
                 return Marshal.ReadInt32(tileManager, PlacementStateOffset) == 0 ? LineTileState.Buildable : LineTileState.Blocked;
             }
             if ((flags & (TilePropertyFlag.IsMoat | TilePropertyFlag.PlannedMoat)) != 0) return LineTileState.Existing;
-            if (tiles.GetMoatWorkTaskIndexLayer()[tileId] != 0) return LineTileState.Blocked;
+            if (GetObsoleteMoatTask(tiles, tileId, tile) < 0) return LineTileState.Blocked;
             int keepLimit = Read(KeepPathLimitRva);
             if (keepLimit < 0 || keepLimit > GameTileManagerAPI.MAX_WIDTH ||
                 blocksKeepPath(Address(PathContextRva), tile.X, tile.Y, keepLimit + 5) != 0) return LineTileState.Blocked;
             bool valid = CompleteMoat ? IsCompletedMoatTileAllowed(tileId, flags) :
                 validateMoat(tileManager, tile.X, tile.Y, (int)eMappers.MAPPER_MOAT, BrushWidth) != 0;
             return valid ? LineTileState.Buildable : LineTileState.Blocked;
+        }
+
+        // Call only after checking both moat flags. Vanilla brush removal can
+        // leave this lookup pointing at the removed task or a recycled slot.
+        private static int GetObsoleteMoatTask(GameTileManagerAPI tiles, int tileId, LineTile tile)
+        {
+            int index = tiles.GetMoatWorkTaskIndexLayer()[tileId];
+            if (index == 0) return 0;
+            var tasks = tiles.GetMoatWorkTasks();
+            return index < tasks.Length ? GetObsoleteMoatTaskIndex(index, tasks[index], tileId, tile) : 0;
+        }
+
+        private static int GetObsoleteMoatTaskIndex(int index, in MoatWorkTask task, int tileId, LineTile tile)
+        {
+            if (task.r_OwnerPlayerId == 0 || task.r_TileId != tileId)
+                return 0; // Clear only the lookup. The slot is free or belongs to another tile.
+            if (task.r_TileX != tile.X || task.r_TileY != tile.Y ||
+                task.r_OwnerPlayerId > GamePlayerManagerAPI.MAX_PLAYERS ||
+                (task.r_WorkType != MoatWorkType.DigPlannedMoat && task.r_WorkType != MoatWorkType.FillDugMoat))
+                return -1;
+            return index;
         }
 
         private bool IsCompletedMoatTileAllowed(int tileId, TilePropertyFlag flags)
@@ -384,8 +412,10 @@ namespace BugfixesAndQoL.PitchMoatLines
             if (!TryTileId(tile, out int tileId)) return LineReceipt.Skipped;
             var tiles = GameTileManagerAPI.Instance;
             TilePropertyFlag flags = tiles.GetTilePropertyFlag(tileId);
-            if ((flags & (TilePropertyFlag.IsMoat | TilePropertyFlag.PlannedMoat)) != 0 ||
-                tiles.GetMoatWorkTaskIndexLayer()[tileId] != 0)
+            if ((flags & (TilePropertyFlag.IsMoat | TilePropertyFlag.PlannedMoat)) != 0)
+                return LineReceipt.Skipped;
+            int obsoleteTask = GetObsoleteMoatTask(tiles, tileId, tile);
+            if (obsoleteTask < 0)
                 return LineReceipt.Skipped;
             if (countMoatSlots(tileManager) < MoatReserve) return LineReceipt.Rejected;
             int keepLimit = Read(KeepPathLimitRva);
@@ -394,6 +424,16 @@ namespace BugfixesAndQoL.PitchMoatLines
             if (blocksKeepPath(Address(PathContextRva), tile.X, tile.Y, keepLimit + 5) != 0 ||
                 !IsBatchMoatTileAllowed(tileId, flags, completed))
                 return LineReceipt.Skipped;
+            // The allocator reuses any nonzero lookup without validating the record.
+            // Retire a proven orphan by slot so the native active count stays correct.
+            ref ushort taskIndex = ref tiles.GetMoatWorkTaskIndexLayer()[tileId];
+            if (obsoleteTask > 0)
+            {
+                removeMoatTask(tileManager, obsoleteTask);
+                if (taskIndex != 0) return LineReceipt.Rejected;
+            }
+            else
+                taskIndex = 0;
             ApplyMoat(tile, tileId, player, completed);
             TilePropertyFlag expected = completed ? TilePropertyFlag.IsMoat : TilePropertyFlag.PlannedMoat;
             if ((tiles.GetTilePropertyFlag(tileId) & expected) == 0)

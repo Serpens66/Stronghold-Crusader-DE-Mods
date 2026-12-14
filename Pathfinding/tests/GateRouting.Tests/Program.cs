@@ -810,10 +810,12 @@ namespace Pathfinding.GateRouting
             foreach (string policyField in new[]
             {
                 "GateId", "GateGlobal", "BridgeId", "BridgeGlobal",
-                "UnrelatedByPlayer", "tile.TileId", "tile.Footprint"
+                "CollectBlockedPlayers", "tile.TileId", "tile.Footprint"
             })
                 Assert(body.IndexOf(policyField, StringComparison.Ordinal) >= 0,
                     "route policy fingerprint includes " + policyField);
+            Assert(ExtractMethodBody(source, "CollectBlockedPlayers").Contains("UnrelatedByPlayer"),
+                "route policy fingerprint and slotless coverage share the effective player mask");
         }
 
         private static void DiagnosticLifecycleAndSamplesAreBounded()

@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
+using APIShared.Pathfinding;
+using Pathfinding.UnitCommands;
 using SHCDESE.Interop;
 using SHCDESE.Interop.Enums;
 using Pathfinding.UnitCommands;
@@ -196,11 +198,11 @@ namespace CommandFixture
                 int macroChecks = 0;
                 originalRegionPairReachability = (_, _, _, target, _) => { macroChecks++; return target == 5 ? 5 : 0; };
                 Dictionary<(int Source, int Mode), bool> ladderStarts = null;
-                Check(CanProbeLadderAfterRejectedClimb(units + 1, 8012, ref ladderStarts) &&
-                    CanProbeLadderAfterRejectedClimb(units + 1, 8012, ref ladderStarts) && macroChecks == 1,
+                Check(CanProbeLadderAfterRejectedClimb(1, units + 1, 8012, ref ladderStarts) &&
+                    CanProbeLadderAfterRejectedClimb(1, units + 1, 8012, ref ladderStarts) && macroChecks == 1,
                     "climb-only rejection preserves the live ladder witness with one macro check per source profile");
                 ladderStarts = null;
-                Check(!CanProbeLadderAfterRejectedClimb(units + 1, 8017, ref ladderStarts) && macroChecks == 2,
+                Check(!CanProbeLadderAfterRejectedClimb(1, units + 1, 8017, ref ladderStarts) && macroChecks == 2,
                     "irrelevant ladder does not enable full probes for an unrelated target");
 
                 int callsBefore = crossComponentCalls;
@@ -229,6 +231,82 @@ namespace CommandFixture
                 gate.r_GlobalId--;
                 records[1].r_RegisteredUnitCount = 50;
                 Check(!ProbeNativeManualPath(1, 17, 10), "a full gate portal cannot qualify the ladder");
+
+                // Turn the first cross-PCL leg into a supplemental ground arc. Native
+                // DF720's simulated coordinates cannot be used to guess the later ladder.
+                records[1] = default;
+                records[2].r_RecordGlobalId = 24;
+                var nativePlan = originalCentralMovementPlan;
+                bool bridgePassable = true;
+                bool suffixPassable = true;
+                originalCentralMovementPlan = (ptr, id, x, y) =>
+                {
+                    if (units[id].r_CurrentPositionTileId is 8008 or 8009 && x == 15 && y == 10)
+                    {
+                        legs.Add("bridge dry prefix to 15/5");
+                        return bridgePassable ? 1 : 0;
+                    }
+                    if (units[id].r_CurrentPositionTileId == 8016 && x == 17 && y == 10 && !suffixPassable) return 0;
+                    return nativePlan(ptr, id, x, y);
+                };
+                originalRegionPairReachability = (_, _, _, _, _) => 0;
+                GroundPortals.Mixed = (player, source, target, actor) =>
+                    player == 1 && source == 4 && target == 6 && actor == 1;
+                GroundPortalMixedLadders.Selection = (actor, source, target) =>
+                    actor == 1 && source == 4 && target == 6
+                        ? new GroundPortalLadderSelection(2, 24, 103, true, 8015, 8016, 5, 6)
+                        : null;
+                ladderStarts = null;
+                units[2].r_PathConnectionMode = (ushort)PathConnectionQueryMode.IncludeAll;
+                units[2].r_CurrentPositionTileId = 8008;
+                units[2].r_ControllableForPlayerId = 1;
+                Check(!CanProbeLadderAfterRejectedClimb(2, units + 2, 8017, ref ladderStarts) &&
+                    CanProbeLadderAfterRejectedClimb(1, units + 1, 8017, ref ladderStarts),
+                    "a region-only cursor rejection cannot suppress the next actor's mixed ladder");
+                legs.Clear();
+                Check(ProbeNativeManualPath(1, 17, 10, out usedLadder) && usedLadder &&
+                    legs.Contains("bridge dry prefix to 15/5") && legs.Contains("16/6 to 17/6"),
+                    "mixed proof walks the bridge to the selected ladder, then approaches the exact destination");
+                fixtureTick++;
+                Check(TryProbeBuildingCursorLadder(1, units + 1, 8008, 8017),
+                    "the building prefilter allows a supplemental route to the exact probe");
+                bridgePassable = false;
+                Check(!TryProbeBuildingCursorLadder(1, units + 1, 8008, 8017),
+                    "a supplemental macro route cannot substitute for its blocked dry prefix or reuse a positive answer");
+                bridgePassable = true;
+                suffixPassable = false;
+                Check(!ProbeNativeManualPath(1, 17, 10), "the selected mixed ladder does not bypass a blocked suffix");
+                suffixPassable = true;
+                units[1].r_PathConnectionMode = (ushort)PathConnectionQueryMode.LadderClimbOnly;
+                Check(!ProbeNativeManualPath(1, 17, 10), "bridge-plus-ladder witness cannot broaden the native ladder-only mode");
+                units[1].r_PathConnectionMode = (ushort)PathConnectionQueryMode.IncludeAll;
+                records[2].r_RecordGlobalId++;
+                Check(!ProbeNativeManualPath(1, 17, 10), "stale selected witness cannot authorize a reused ladder record");
+                records[2].r_RecordGlobalId--;
+                records[2].r_RegisteredUnitCount = 50;
+                Check(!ProbeNativeManualPath(1, 17, 10), "the selected mixed ladder still requires a vacant participant slot");
+                records[2].r_RegisteredUnitCount = 0;
+                var mixedBatch = new ManualRegionAdmissionBatch();
+                try
+                {
+                    mixedBatch.Reset(1);
+                    mixedBatch.Add(2, 102, 4, (int)PathConnectionQueryMode.IncludeAll, true, true);
+                    mixedBatch.Add(1, 101, 4, (int)PathConnectionQueryMode.IncludeAll, true, true);
+                    mixedBatch.Evaluate(1, 6, (_, _, _, _) => 0,
+                        checkDryLadder: member => ProbeMixedDryLadderMember(member, 8017, 17, 10));
+                    Check(mixedBatch.Queries == 1 && mixedBatch.Reachable == 1 && mixedBatch.Excluded == 1 &&
+                        mixedBatch.Members[0].Decision == ManualRegionAdmission.Excluded &&
+                        mixedBatch.Members[1].Decision == ManualRegionAdmission.Reachable,
+                        "one shared native rejection retains actor-specific mixed admission");
+                }
+                finally { Marshal.FreeHGlobal(mixedBatch.NativeState); }
+                GroundPortals.Mixed = null;
+                GroundPortalMixedLadders.Selection = null;
+                Check(new ReadOnlySpan<byte>(units + 1, sizeof(GameUnit)).SequenceEqual(actorBefore) &&
+                    *(int*)(manager + 0x18) == 0 && *(int*)(manager + 0x1C) == 0 && *(int*)(manager + 0xC0) == 0 &&
+                    records[2].r_RegisteredUnitCount == 0,
+                    "mixed ladder proof restores the complete actor and scratch without reserving a participant");
+                originalCentralMovementPlan = nativePlan;
 
                 // WEG-05 route graph rule (ClassifyMemberRoute): the field names the first stage; this rule
                 // binds the ladder by DF720's ranking with the command's load and never stores chain state.
@@ -318,6 +396,8 @@ namespace CommandFixture
             }
             finally
             {
+                GroundPortals.Mixed = null;
+                GroundPortalMixedLadders.Selection = null;
                 Array.Clear(records);
                 APIShared.BuildingAccess.Gate = null;
                 APIShared.UnitAccess.UnitCapacity = previousCapacity;

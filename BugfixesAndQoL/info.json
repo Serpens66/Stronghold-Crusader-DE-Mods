@@ -3,7 +3,7 @@
   "Author": "Serpens66",
   "Name": "Bugfixes and QoL",
   "Description": "Bug fixes and quality-of-life improvements for Stronghold Crusader Definitive Edition.",
-  "Version": "1.0.261",
+  "Version": "1.0.262",
   "Website": "https://github.com/Serpens66/Stronghold-Crusader-DE-Mods/tree/main",
   "MinimumScriptExtenderVersion": "2.14.4",
   "MaximumScriptExtenderVersion": "",
@@ -16,6 +16,13 @@
   "Manifest": 1,
   "NetworkMode": 1,
   "SerpChangelog": [
+    {
+      "Version": "1.0.262",
+      "Changes": [
+        "Hold Ctrl to place a single moat tile or draw a moat line on ground where a moat was removed or a plan was canceled.",
+        "The editor pathfinding refresh option now also clears moat work tasks when you remove a moat with the normal editor tool."
+      ]
+    },
     {
       "Version": "1.0.261",
       "Changes": [

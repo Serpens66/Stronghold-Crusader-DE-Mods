@@ -71,7 +71,8 @@ namespace Pathfinding.Settings.Tests
                     { "EscapeFire", "FireOptionsEnabled" }, { "EscapePlague", "PlagueOptionsEnabled" },
                     { "EscapePlagueRaised", "PlagueRaisedOptionsEnabled" },
                     { "FireWaitIndefinitely", "FireOptionsEnabled" }, { "PlagueWaitIndefinitely", "PlagueOptionsEnabled" },
-                    { "EnableEnemyDrawbridgeClosure", "DrawbridgeClosureOptionEnabled" }
+                    { "EnableEnemyDrawbridgeClosure", "DrawbridgeClosureOptionEnabled" },
+                    { "EnableDrawbridgeGroundPortals", "DrawbridgeGroundPortalsOptionEnabled" }
                 };
                 foreach (var pair in dependentControls)
                 {
@@ -130,19 +131,29 @@ namespace Pathfinding.Settings.Tests
                     check(Read("DrawbridgeClosureOptionEnabled") == gateFix && EffectiveEnabled(Control("EnableEnemyDrawbridgeClosure")) == gateFix,
                         "drawbridge option follows the gate fix " + gateFix);
                     check(Read("EnableEnemyDrawbridgeClosure"), "a disabled gate fix preserves the stored drawbridge value");
+                    foreach (bool closure in new[] { true, false })
+                    {
+                        Set("EnableEnemyDrawbridgeClosure", closure);
+                        check(Read("DrawbridgeGroundPortalsOptionEnabled") == (gateFix && closure) &&
+                            EffectiveEnabled(Control("EnableDrawbridgeGroundPortals")) == (gateFix && closure),
+                            "drawbridge ground portals follow both parent options");
+                    }
+                    Set("EnableEnemyDrawbridgeClosure", true);
                 }
                 Set("EnableEnemyGatePathfindingFix", true);
                 Set("EnableMod", false);
                 check(!(bool)Captured("EnablePathfindingCore"), "release capture respects disabled mod");
                 Set("EnableMod", true);
-                foreach (string parent in new[] { "EnablePathfindingCore", "AvoidFire", "AvoidPlague", "EscapePlague", "EnableEnemyGatePathfindingFix" })
+                foreach (string parent in new[] { "EnablePathfindingCore", "AvoidFire", "AvoidPlague", "EscapePlague",
+                    "EnableEnemyGatePathfindingFix", "EnableEnemyDrawbridgeClosure" })
                 {
                     var changes = (List<string>)type.GetField("Changes").GetValue(model); changes.Clear();
                     type.GetMethod("Changed").Invoke(model, new object[] { parent });
                     string[] expected = parent == "EnablePathfindingCore" ? new[] { "CoreOptionsEnabled", "FireOptionsEnabled", "PlagueOptionsEnabled", "PlagueRaisedOptionsEnabled", "DetourSettingsEnabled" }
                         : parent == "AvoidFire" ? new[] { "FireOptionsEnabled", "DetourSettingsEnabled" }
                         : parent == "AvoidPlague" ? new[] { "PlagueOptionsEnabled", "PlagueRaisedOptionsEnabled", "DetourSettingsEnabled" }
-                        : parent == "EnableEnemyGatePathfindingFix" ? new[] { "DrawbridgeClosureOptionEnabled" }
+                        : parent == "EnableEnemyGatePathfindingFix" ? new[] { "DrawbridgeClosureOptionEnabled", "DrawbridgeGroundPortalsOptionEnabled" }
+                        : parent == "EnableEnemyDrawbridgeClosure" ? new[] { "DrawbridgeGroundPortalsOptionEnabled" }
                         : new[] { "PlagueRaisedOptionsEnabled" };
                     check(changes.OrderBy(n => n).SequenceEqual(expected.OrderBy(n => n)), "dependent binding notifications: " + parent);
                 }

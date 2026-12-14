@@ -255,6 +255,9 @@ namespace Pathfinding.UnitCommands
                     int id = getGroupUnitId(nativeTribeManager, args.TribeId, ordinal);
                     AddManualAdmissionMember(batch, id, tile, exactEligible, traversalOnly, structureTarget, ref climbers, ref needsExactRoute);
                 }
+                Func<ManualRegionAdmissionBatch.Member, bool> checkDryLadder = exactEligible && !batch.HasSpecialMember &&
+                    APIShared.Pathfinding.GroundPortals.HasActiveDryLadderRoutes
+                    ? member => ProbeMixedDryLadderMember(member, tile, batch.X, batch.Y) : null;
                 if (exactEligible && !batch.HasSpecialMember && climbers < batch.Count &&
                     (structureTarget || needsExactRoute))
                 {
@@ -273,11 +276,12 @@ namespace Pathfinding.UnitCommands
                     int remaining = 32768;
                     bool refreshed = false;
                     batch.Evaluate(batch.Player, unchecked((short)pathRegionGrid[tile]), manualRegionQuery,
-                        id => ClassifyManualMoatMember(batch, id, ref remaining, ref refreshed));
+                        id => ClassifyManualMoatMember(batch, id, ref remaining, ref refreshed), checkDryLadder);
                     if (!ManualCommandsEnabled && !batch.HasQualifiedMoatRoutes) batch.Supported = false;
                 }
                 else if (batch.HasMoatMember || !ManualCommandsEnabled) batch.Supported = false;
-                else batch.Evaluate(batch.Player, unchecked((short)pathRegionGrid[tile]), manualRegionQuery);
+                else batch.Evaluate(batch.Player, unchecked((short)pathRegionGrid[tile]), manualRegionQuery,
+                    checkDryLadder: checkDryLadder);
                 if (batch.Supported) batch.Publish(manualThreadToken(), (IntPtr)nativeUnitManager);
                 if (batch.RejectAll)
                 {
@@ -828,13 +832,22 @@ namespace Pathfinding.UnitCommands
         {
             byte* manager = (byte*)nativePathManager;
             int fallback = *(int*)(manager + 0x98), state = *(int*)(manager + 0xC0), counter = *(int*)(manager + 0xC4);
+            int next;
             try
             {
-                int next = originalRegionPairReachability(nativePathManager, player, source, target, mode);
+                next = originalRegionPairReachability(nativePathManager, player, source, target, mode);
                 usesPortals = *(int*)(manager + 0xC0) == 1;
-                return next;
             }
             finally { *(int*)(manager + 0x98) = fallback; *(int*)(manager + 0xC0) = state; *(int*)(manager + 0xC4) = counter; }
+
+            if (next == 0 &&
+                (mode == (int)PathConnectionQueryMode.ExcludeLadderClimb || mode == (int)PathConnectionQueryMode.IncludeAll) &&
+                APIShared.Pathfinding.GroundPortals.TryGetNextComponent(player, source, target, out int groundNext))
+            {
+                usesPortals = false;
+                return groundNext;
+            }
+            return next;
         }
 
         internal FormationUnit[] AdmitFormationMembers(FormationUnit[] units, int tribe, int x, int y)

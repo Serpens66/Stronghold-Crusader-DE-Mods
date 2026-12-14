@@ -1,0 +1,161 @@
+{
+  "series": "SP-drawbridge-user-map-final",
+  "steps": [
+    {
+      "do": "WaitMainMenu",
+      "timeoutMs": 60000,
+      "allowErrors": true,
+      "id": "menu",
+      "stopOnFail": true
+    },
+    {
+      "do": "SetModSetting",
+      "timeoutMs": 10000,
+      "id": "enable-prerequisite-0",
+      "stopOnFail": true,
+      "args": [
+        "Pathfinding.PathfindingPlugin::processRoot.Settings",
+        "EnableMod",
+        "true"
+      ]
+    },
+    {
+      "do": "SetModSetting",
+      "timeoutMs": 10000,
+      "id": "enable-prerequisite-1",
+      "stopOnFail": true,
+      "args": [
+        "Pathfinding.PathfindingPlugin::processRoot.Settings",
+        "EnableEnemyGatePathfindingFix",
+        "true"
+      ]
+    },
+    {
+      "do": "SetModSetting",
+      "timeoutMs": 10000,
+      "id": "enable-prerequisite-2",
+      "stopOnFail": true,
+      "args": [
+        "Pathfinding.PathfindingPlugin::processRoot.Settings",
+        "EnableEnemyDrawbridgeClosure",
+        "true"
+      ]
+    },
+    {
+      "do": "SetModSetting",
+      "timeoutMs": 10000,
+      "id": "enable-ground",
+      "stopOnFail": true,
+      "args": [
+        "Pathfinding.PathfindingPlugin::processRoot.Settings",
+        "EnableDrawbridgeGroundPortals",
+        "true"
+      ]
+    },
+    {
+      "do": "PathfindingManualMoatLadder.LoadEditorMap",
+      "timeoutMs": 90000,
+      "id": "map-west",
+      "stopOnFail": true,
+      "args": [
+        "test_pathfinding.map"
+      ]
+    },
+    {
+      "do": "WaitTicks",
+      "timeoutMs": 20000,
+      "id": "ticks-west",
+      "stopOnFail": true,
+      "args": [
+        "25"
+      ]
+    },
+    {
+      "do": "PathfindingTestMap.ProbeBridge",
+      "timeoutMs": 45000,
+      "id": "probe-west",
+      "args": [
+        "446",
+        "404",
+        "arrival"
+      ]
+    },
+    {
+      "do": "QuitToMenu",
+      "timeoutMs": 30000,
+      "id": "back-west",
+      "stopOnFail": true
+    },
+    {
+      "do": "PathfindingManualMoatLadder.LoadEditorMap",
+      "timeoutMs": 90000,
+      "id": "map-east",
+      "stopOnFail": true,
+      "args": [
+        "test_pathfinding.map"
+      ]
+    },
+    {
+      "do": "WaitTicks",
+      "timeoutMs": 20000,
+      "id": "ticks-east",
+      "stopOnFail": true,
+      "args": [
+        "25"
+      ]
+    },
+    {
+      "do": "PathfindingTestMap.ProbeBridge",
+      "timeoutMs": 45000,
+      "id": "probe-east",
+      "args": [
+        "456",
+        "405",
+        "arrival"
+      ]
+    },
+    {
+      "do": "QuitToMenu",
+      "timeoutMs": 30000,
+      "id": "back-east",
+      "stopOnFail": true
+    },
+    {
+      "do": "PathfindingManualMoatLadder.LoadEditorMap",
+      "timeoutMs": 90000,
+      "id": "map-island",
+      "stopOnFail": true,
+      "args": [
+        "test_pathfinding.map"
+      ]
+    },
+    {
+      "do": "WaitTicks",
+      "timeoutMs": 20000,
+      "id": "ticks-island",
+      "stopOnFail": true,
+      "args": [
+        "25"
+      ]
+    },
+    {
+      "do": "PathfindingTestMap.ProbeBridge",
+      "timeoutMs": 45000,
+      "id": "probe-island",
+      "args": [
+        "445",
+        "401",
+        "arrival"
+      ]
+    },
+    {
+      "do": "QuitToMenu",
+      "timeoutMs": 30000,
+      "id": "back-island",
+      "stopOnFail": true
+    }
+  ],
+  "enabled": true,
+  "quitWhenDone": true,
+  "role": "sp"
+}

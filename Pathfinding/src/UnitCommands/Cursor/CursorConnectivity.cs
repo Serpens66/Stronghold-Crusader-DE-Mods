@@ -117,7 +117,8 @@ namespace Pathfinding.UnitCommands
                 : ProbeCursorConnectivity(scope.PlayerId, routeStart, candidate, out summary))
                 result = summary.ReachedWithoutMoat ||
                     (TraversalEnabled && CanDigMoat(unit) && summary.ReachedWithMoat) ? 1 : 0;
-            if (result == 0 && (TraversalEnabled || CanClimbSlotlessLadders(unit)) &&
+            if (result == 0 && (TraversalEnabled || CanClimbSlotlessLadders(unit) ||
+                HasMixedDryLadderRoute(scope.UnitId, unit, routeStart, candidate)) &&
                 TryProbeBuildingCursorLadder(scope.UnitId, unit, routeStart, candidate, melee))
                 result = 1;
             if (result == 0 && melee && TryOfferSlotlessBuildingAttackCursor(scope, unit, routeStart, candidate))

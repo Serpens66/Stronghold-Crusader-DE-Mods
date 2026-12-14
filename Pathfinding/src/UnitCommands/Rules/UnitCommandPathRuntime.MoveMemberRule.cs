@@ -211,12 +211,15 @@ namespace Pathfinding.UnitCommands
             bool hasRegionProofScope = cursorRejectBatch != null && (query.Tribe < 0 || query.Batch != null);
             int movementStart = hasRegionProofScope && (uint)startX < MapWidth && (uint)startY < MapWidth
                 ? GameTileManagerAPI.Instance.GetTileId(startX, startY) : -1;
+            // A mixed dry route is actor-specific. A shared native pair rejection has no answer for it.
+            if (HasMixedDryLadderCursorRoute(id, unit, query.X, query.Y, fromMovementStart: true) &&
+                ProbeNativeManualPath(id, query.X, query.Y, out usedLadder, fromMovementStart: true)) return true;
             // Inside this admission pass an observed mandatory E2610 rejection applies to the same region pair.
             if (movementStart >= 0 && TryGetCursorRejectKey(unit, query.X, query.Y, tick, out var rejected, movementStart) &&
                 cursorRejectBatch.Rejections.ContainsKey(rejected)) return false;
             if (CanUseAssassinClimb(unit) && startX == unit->r_CurrentTilePositionX && startY == unit->r_CurrentTilePositionY &&
                 AssassinCursorRuntime?.RejectUnreachableCursorClimb(unit, query.X, query.Y, tick, placementRevision) == true &&
-                !CanProbeLadderAfterRejectedClimb(unit, query.Tile, ref query.LadderStarts))
+                !CanProbeLadderAfterRejectedClimb(id, unit, query.Tile, ref query.LadderStarts))
                 return false;
             if (moveMemberProbeTick != tick || moveMemberProbeAnswers.Count >= 4096)
             {

@@ -30,7 +30,7 @@ namespace Pathfinding
             {
                 EnableMod = true; EnablePathfindingCore = true; AnchorSingleMoves = true; EnableFriendlyMoatTraversal = false;
                 EnableImprovedManualUnitCommands = true; EnableImprovedMoatFilling = true;
-                EnableEnemyGatePathfindingFix = true; EnableEnemyDrawbridgeClosure = true; RequireReachableEnemyForAutomaticGateClosing = true;
+                EnableEnemyGatePathfindingFix = true; EnableEnemyDrawbridgeClosure = true; EnableDrawbridgeGroundPortals = false; RequireReachableEnemyForAutomaticGateClosing = true;
                 EnableImprovedAssassinPathfinding = true; EnableImprovedAssassinPathfindingAI = true;
                 EnableAssassinGatehouseClimbFix = true; EnableAssassinCombatResumeFix = true;
                 EnableMoveFormationEnhancements = true; EnableExtendedShiftCommandQueue = true;
@@ -66,6 +66,7 @@ namespace Pathfinding
         private bool enablePathfindingCore = true, anchorSingleMoves = true, enableFriendlyMoatTraversal;
         private bool enableImprovedManualUnitCommands = true, enableImprovedMoatFilling = true;
         private bool enableEnemyGatePathfindingFix = true, enableEnemyDrawbridgeClosure = true, requireReachableEnemyForAutomaticGateClosing = true;
+        private bool enableDrawbridgeGroundPortals;
         private bool enableImprovedAssassinPathfinding = true, enableImprovedAssassinPathfindingAI = true;
         private bool enableAssassinGatehouseClimbFix = true, enableAssassinCombatResumeFix = true;
         private bool enableMoveFormationEnhancements = true, enableExtendedShiftCommandQueue = true;
@@ -87,6 +88,7 @@ namespace Pathfinding
         [SyncHostOnly] public bool EnableEnemyGatePathfindingFix { get => enableEnemyGatePathfindingFix; set => Set(ref enableEnemyGatePathfindingFix, value, nameof(EnableEnemyGatePathfindingFix)); }
         // Child of EnableEnemyGatePathfindingFix: the deck entry mask lives in the gate route policy.
         [SyncHostOnly] public bool EnableEnemyDrawbridgeClosure { get => enableEnemyDrawbridgeClosure; set => Set(ref enableEnemyDrawbridgeClosure, value, nameof(EnableEnemyDrawbridgeClosure)); }
+        [SyncHostOnly] public bool EnableDrawbridgeGroundPortals { get => enableDrawbridgeGroundPortals; set => Set(ref enableDrawbridgeGroundPortals, value, nameof(EnableDrawbridgeGroundPortals)); }
         [SyncHostOnly] public bool RequireReachableEnemyForAutomaticGateClosing { get => requireReachableEnemyForAutomaticGateClosing; set => Set(ref requireReachableEnemyForAutomaticGateClosing, value, nameof(RequireReachableEnemyForAutomaticGateClosing)); }
         [SyncHostOnly] public bool EnableImprovedAssassinPathfinding { get => enableImprovedAssassinPathfinding; set => Set(ref enableImprovedAssassinPathfinding, value, nameof(EnableImprovedAssassinPathfinding)); }
         [SyncHostOnly] public bool EnableImprovedAssassinPathfindingAI { get => enableImprovedAssassinPathfindingAI; set => Set(ref enableImprovedAssassinPathfindingAI, value, nameof(EnableImprovedAssassinPathfindingAI)); }

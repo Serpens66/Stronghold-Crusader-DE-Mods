@@ -207,6 +207,10 @@ namespace Pathfinding.UnitCommands
             if (!CanUseVanillaRegionRejection()) return fromMovementStart
                 ? ProbeNativeManualPath(id, x, y, out _, fromMovementStart: true)
                 : ProbeCursorWithRegionReject(id, unit, x, y, tick);
+            // Supplemental paths carry live ground and actor-specific ladder evidence.
+            // Neither the region rejection batch nor the legacy ladder cache owns it.
+            if (HasMixedDryLadderCursorRoute(id, unit, x, y, fromMovementStart) &&
+                ProbeNativeManualPath(id, x, y, out _, fromMovementStart: fromMovementStart)) return true;
             if (nativeCursorAnswerTick != tick || nativeCursorAnswers.Count >= 4096)
             {
                 nativeCursorAnswers.Clear(); nativeCursorAnswerTick = tick;
@@ -305,12 +309,21 @@ namespace Pathfinding.UnitCommands
             BuildingCursorDecision decision = binding.Decision;
             bool reuse = decision != null && decision.Tick >= 0 && decision.Tick == CaptureCurrentGameTick() &&
                 decision.Epoch == mapEpoch && decision.PlacementRevision == placementRevision;
-            if (reuse && decision.RejectedRegions?.Contains(key) == true) return true;
+            bool originalRejected = reuse && decision.RejectedRegions?.Contains(key) == true;
 
             try
             {
-                if (QueryGroupRegionPreservingState(binding.PlayerId, source, destination, mode) != 0)
+                if (!originalRejected &&
+                    QueryGroupRegionPreservingState(binding.PlayerId, source, destination, mode) != 0)
                     return false;
+
+                // Admission to the full native tile probe still requires its
+                // exact movement profile and live gate restrictions.
+                if ((mode == (int)PathConnectionQueryMode.ExcludeLadderClimb || mode == (int)PathConnectionQueryMode.IncludeAll) &&
+                    APIShared.Pathfinding.GroundPortals.TryGetNextComponent(binding.PlayerId, source, destination, out _))
+                    return false;
+                if (HasMixedDryLadderRoute(binding.UnitId, unit, start, target)) return false;
+                if (originalRejected) return true;
                 if (reuse)
                     (decision.RejectedRegions ??= new HashSet<(int, int, int, int)>()).Add(key);
                 Shared.DevDiag.Count("manual.cursor.buildingRegionReject");
@@ -368,7 +381,7 @@ namespace Pathfinding.UnitCommands
                     {
                         if (ids.Length > 1 && CanUseAssassinClimb(unit) && AssassinCursorRuntime?.RejectUnreachableCursorClimb(
                             unit, template.TargetX, template.TargetY, tick, placementRevision) == true &&
-                            !CanProbeLadderAfterRejectedClimb(unit, template.TargetTileId, ref ladderStarts)) continue;
+                            !CanProbeLadderAfterRejectedClimb(id, unit, template.TargetTileId, ref ladderStarts)) continue;
                         reachable = ProbeNativeCursorPath(id, template.TargetX, template.TargetY,
                             directMove && (canDig || CanClimbSlotlessLadders(unit)), ref portalSearch);
                     }

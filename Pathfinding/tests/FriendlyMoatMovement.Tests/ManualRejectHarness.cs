@@ -5,6 +5,7 @@ using Pathfinding;
 using Pathfinding.UnitCommands;
 using APIShared;
 using APIShared.Pathfinding;
+using SHCDESE.Interop.Enums;
 
 namespace CommandFixture
 {
@@ -98,6 +99,12 @@ namespace CommandFixture
                 var otherMember = new BuildingCursorConnectivityScope { UnitId = 2, PlayerId = 1, Decision = decision };
                 Check(RejectOrdinaryBuildingCursorPair(otherMember, 8010, 16021) && queries == 1,
                     "perimeter tiles in one region share the rejection");
+                APIShared.Pathfinding.GroundPortals.Connected = true;
+                Check(!RejectOrdinaryBuildingCursorPair(building, 8010, 16020) && queries == 1,
+                    "an admitted ground portal requires a full probe even with a cached native rejection");
+                APIShared.Pathfinding.GroundPortals.Connected = false;
+                Check(RejectOrdinaryBuildingCursorPair(building, 8010, 16020) && queries == 1,
+                    "when an added ground portal disappears the cached native rejection applies again");
                 PclReachabilityBroker.ForeignUnrestrictedTransformRegistered = true;
                 Check(!RejectOrdinaryBuildingCursorPair(building, 8010, 16020) && queries == 1,
                     "a foreign transform requires a full building probe even with a cached Vanilla rejection");
@@ -124,11 +131,55 @@ namespace CommandFixture
             }
             finally
             {
+                APIShared.Pathfinding.GroundPortals.Connected = false;
                 PclReachabilityBroker.ForeignUnrestrictedTransformRegistered = false;
                 activeLadderAttackProbe = null;
                 manualAdmissionReady = false;
                 NativeMemory.Free(tileFlags);
                 tileFlags = null;
+            }
+        }
+
+        private void TestGroundPortalGroupAdmission()
+        {
+            var original = originalRegionPairReachability;
+            byte* manager = (byte*)nativePathManager;
+            int nativeNext = 0;
+            originalRegionPairReachability = (_, _, _, _, _) =>
+            {
+                Check(*(int*)(manager + 0x98) == 0 && *(int*)(manager + 0xC0) == 0 && *(int*)(manager + 0xC4) == 0,
+                    "manual admission begins with unchanged native scratch");
+                *(int*)(manager + 0x98) = 17;
+                *(int*)(manager + 0xC0) = 1;
+                *(int*)(manager + 0xC4) = 19;
+                return nativeNext;
+            };
+
+            try
+            {
+                GroundPortals.Connected = true;
+                Check(QueryManualGroupRegion(1, 1, 2, (int)PathConnectionQueryMode.ExcludeLadderClimb) == 2,
+                    "manual troop admission accepts the supplemental ground route");
+                Check(QueryPreviewGroupRegion(1, 1, 2, (int)PathConnectionQueryMode.IncludeAll) == 2,
+                    "formation preview uses the same supplemental ground route");
+                Check(QueryGroupRegionPreservingState(1, 1, 2, (int)PathConnectionQueryMode.IncludeAll, out bool usesPortals) == 2 && !usesPortals,
+                    "supplemental ground reachability does not enter the ladder handoff");
+                Check(QueryGroupRegionPreservingState(1, 1, 2, (int)PathConnectionQueryMode.LadderClimbOnly, out usesPortals) == 0 && usesPortals,
+                    "ladder-only rejection retains its original result and portal phase");
+                nativeNext = 3;
+                Check(QueryGroupRegionPreservingState(1, 1, 2, (int)PathConnectionQueryMode.IncludeAll, out usesPortals) == 3 && usesPortals,
+                    "a native success keeps its next region and portal phase");
+                nativeNext = 0;
+                GroundPortals.Connected = false;
+                Check(QueryGroupRegionPreservingState(1, 1, 2, (int)PathConnectionQueryMode.ExcludeLadderClimb, out usesPortals) == 0 && usesPortals,
+                    "without supplemental proof the original failure and phase remain");
+                Check(*(int*)(manager + 0x98) == 0 && *(int*)(manager + 0xC0) == 0 && *(int*)(manager + 0xC4) == 0,
+                    "supplemental admission restores all native scratch words");
+            }
+            finally
+            {
+                GroundPortals.Connected = false;
+                originalRegionPairReachability = original;
             }
         }
 
@@ -341,6 +392,7 @@ namespace CommandFixture
                     PclReachabilityBroker.ForeignUnrestrictedTransformRegistered = false;
                 }
                 TestBuildingRejection(units);
+                TestGroundPortalGroupAdmission();
                 Console.WriteLine("PASS cursor region rejection: "+(assertions-beforeAssertions)+" production-path assertions; 100/200/550 native probes reduced to one per rejected key.");
             }
             finally { NativeMemory.Free(units);NativeMemory.Free(allocation);NativeMemory.Free(nativeProbeGrid);NativeMemory.Free(nativeProbeRectangle);APIShared.UnitAccess.Units=null;APIShared.UnitAccess.UnitCapacity=3; }

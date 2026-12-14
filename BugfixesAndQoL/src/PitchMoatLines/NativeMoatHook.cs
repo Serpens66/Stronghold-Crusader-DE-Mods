@@ -59,6 +59,7 @@ namespace BugfixesAndQoL.PitchMoatLines
                 new NativeSiteSpan(0xCC420, 1, NativeSiteMode.CallOnly),
                 new NativeSiteSpan(0x6D580, 1, NativeSiteMode.CallOnly),
                 new NativeSiteSpan(0x6FE90, 1, NativeSiteMode.CallOnly),
+                new NativeSiteSpan(RemoveMoatTaskRva, 1, NativeSiteMode.CallOnly),
                 new NativeSiteSpan(0xE3B90, 1, NativeSiteMode.CallOnly),
                 new NativeSiteSpan(FindPitchSlotRva, 1, NativeSiteMode.CallOnly),
                 new NativeSiteSpan(0x107160, 1, NativeSiteMode.CallOnly)

@@ -98,7 +98,8 @@ namespace Pathfinding.GateRouting
         internal NativeGateAccessSnapshot(
             NativeGateAccessRecord[] recordsByBuildingId,
             ulong rawFingerprint,
-            uint[] gateGlobalsByBuildingId = null, long diagnosticEpoch = 0, long diagnosticGeneration = 0, long? rulesVersion = null)
+            uint[] gateGlobalsByBuildingId = null, long diagnosticEpoch = 0, long diagnosticGeneration = 0,
+            long? rulesVersion = null, int[] slotlessBridgeGateIds = null)
         {
             RulesVersion = rulesVersion ?? APIShared.GateAccessRules.Version;
             DiagnosticEpoch = diagnosticEpoch;
@@ -106,6 +107,7 @@ namespace Pathfinding.GateRouting
             RecordsByBuildingId = recordsByBuildingId ?? Array.Empty<NativeGateAccessRecord>();
             RawFingerprint = rawFingerprint;
             GateGlobalsByBuildingId = gateGlobalsByBuildingId ?? Array.Empty<uint>();
+            SlotlessBridgeGateIds = slotlessBridgeGateIds ?? Array.Empty<int>();
             int tracked = 0;
             int captured = 0;
             int blockedPairs = 0;
@@ -143,7 +145,9 @@ namespace Pathfinding.GateRouting
         internal long DiagnosticEpoch { get; }
         internal long DiagnosticGeneration { get; }
         internal NativeGateAccessSnapshot WithDiagnosticPublication(long epoch, long generation) =>
-            new NativeGateAccessSnapshot(RecordsByBuildingId, RawFingerprint, GateGlobalsByBuildingId, epoch, generation, RulesVersion);
+            new NativeGateAccessSnapshot(RecordsByBuildingId, RawFingerprint, GateGlobalsByBuildingId, epoch, generation,
+                RulesVersion, SlotlessBridgeGateIds);
+        internal int[] SlotlessBridgeGateIds { get; }
         internal ulong RawFingerprint { get; }
         internal uint[] GateGlobalsByBuildingId { get; }
         internal ulong TopologyFingerprint { get; }
@@ -157,8 +161,12 @@ namespace Pathfinding.GateRouting
 
         internal bool PolicyEquals(NativeGateAccessSnapshot other)
         {
-            if (other == null || TrackedRecords != other.TrackedRecords)
+            if (other == null || TrackedRecords != other.TrackedRecords ||
+                !SlotlessBridgeGateIds.AsSpan().SequenceEqual(other.SlotlessBridgeGateIds))
                 return false;
+            foreach (int gate in SlotlessBridgeGateIds)
+                if (GateGlobalsByBuildingId[gate] != other.GateGlobalsByBuildingId[gate])
+                    return false;
             int length = Math.Max(RecordsByBuildingId.Length, other.RecordsByBuildingId.Length);
             for (int buildingId = 1; buildingId < length; buildingId++)
             {

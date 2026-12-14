@@ -1490,6 +1490,73 @@ fallback: several data tables below have no independent second anchor.
   - for the in-game acceptance restore the former testmod (see above), adapt its read-only inspector
     to the new layout and run its `bridge-<save>` scenarios (saves `test_gates_bridge*.sav`).
 
+#### Optional ground portals at lowered drawbridges (2026-12-09)
+
+`EnableDrawbridgeGroundPortals` is a host setting, defaults to off, and requires
+the enemy gate and drawbridge-closure settings. `DrawbridgeDeckClosure` keeps
+the existing `C4BF0` cut and restoration journal and the existing `F4540`
+A/B/C projection. After the native portal refresh and that projection, it
+collects extra ground transitions for an open gate with a valid native entry
+and live coupled lowered deck. The collector walks the bridge footprint using
+reciprocal direction bits and retains an actual adjacent tile pair for each
+cross-PCL deck or deck-to-support edge. It uses both portal sides and publishes each reciprocal witness in both
+directions. A transition
+carries the live gate ID and global ID, the reciprocal aperture pair, and the
+player mask from the current immutable gate access snapshot. Identity, owner,
+capturer, live alliance masks and the gate-rule revision must agree. APIShared
+`GroundPortals` binds the resulting transitions to the current world and
+component generation. An unavailable or stale provider leaves the legacy
+routing in effect.
+
+For bridges with a native gate record, the legacy cut can put the deck and
+corridor in the same component. Both directions therefore use the same gate
+permission. A neighboring different gate or bridge is omitted from the rim
+collector, and unrelated players receive no new egress through an aliased
+corridor component.
+
+When a live gatehouse has no native record, the same provider recognizes an
+aligned, same-owner bridge from the two native aperture coordinates and the
+bridge footprint. A zero building slot is accepted only when there is no
+active record of the same identity in slots 1–199, including records that
+have been allocated but have yet to write the slot back to the building.
+The ordinary flood already closes the actual gate apertures through
+`D8CE0`. Each reciprocal aperture between distinct positive components
+supplies its own two directed transitions when the gate reopens. The opposite
+aperture can be used without its own bridge. This requires a lowered deck, the
+existing owner/capture/alliance access snapshot, and the matching gate and deck
+direction masks. The tile masks block unrelated players' deck ingress even when
+a native PCL includes an alternate connection around the gate. The former native
+coarse connectivity inside that PCL is still intact. Closed gates, raised
+bridges, standalone bridges, and gates without a verifiable aperture pair
+receive no new connections. The provider requests dry ladder composition from
+APIShared. The existing flood and PCL allocation limit are untouched.
+
+The guarded building-attack cursor precheck still tries its original
+`E2610` ground result and can cache its ordinary rejections. An augmented
+ground route may lift only that early rejection in the two modes that permit
+ground. The exact native probe for the bound unit still makes the cursor
+decision using its movement profile and live gate restrictions. A cached
+native rejection applies again when the supplemental proof no longer exists.
+
+The read-only Orange baseline on 2026-12-09 used the original provider only.
+Archer 925/661 started in component 67 and gates 247 and 49 were open in
+native slots 5 and 6. The two observations had the following region numbers.
+
+| Legacy drawbridge closure | Observation | Target PCLs | Native A/B/C in slots 5 and 6 |
+| --- | --- | --- | --- |
+| On | [756b526072dc](../.work/a/orange-baseline/001/756b526072dc/LogOutput.log) | 92 and 94 | 1/67/67 |
+| Off | [720fc571bc73](../.work/a/orange-baseline/001/720fc571bc73/LogOutput.log) | 70 and 70 | 1/70/67 |
+
+In both runs the observed physical connections stayed the same through 500
+ticks and the seven recorded moat jobs stayed at progress zero. The observation
+issued no digging order. A later matched run issued the jobs and observed
+[7/7 completed with the first provider](../.work/a/orange-baseline/001/101f905fa450/LogOutput.log)
+at 1,700 ticks and [0/7 with legacy routing](../.work/a/orange-baseline/001/95ad683bf3cc/LogOutput.log)
+at 2,400 ticks. Those runs preceded the reverse witness and no-slot changes.
+For a new native hash re-audit the
+artificial cut and portal refresh above, the live direction and aperture
+witnesses, the gate-access publication and the early cursor rejection path.
+
 ### Building attack cursor with friendly-moat traversal
 
 Reference SHA-256 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`.
@@ -1534,6 +1601,16 @@ uses the native live-table order, actor class permission, building identity,
 and the 50-slot limit to match that result. A fresh dry probe must reach the
 far endpoint before evaluating the remaining route from that endpoint in
 scratch memory. Each portal slot is visited at most once per proof.
+
+For a dry IncludeAll probe, APIShared can capture the real ladder chosen by
+DF720 even when its approach belongs to a later region reached through an
+additional drawbridge connection. Pathfinding checks the live slot, serial,
+subject, direction, components and endpoints, then runs the dry builder to the
+actual approach and proves the remaining route from the ladder exit in the
+existing scratch snapshot. Group and cursor region rejections can request this
+exact proof for the individual actor. They never cache its result as a shared
+region answer. Ladder-only and wet-prefix admission keep their existing rules.
+
 
 A verified additional moat route can end at an installed ladder. `E7C40`
 already runs inside the moat branch of `196280`. For the exact command and

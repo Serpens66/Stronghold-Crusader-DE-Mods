@@ -183,6 +183,7 @@ namespace EngineHarness
         // optional dry-command admission owner inactive. That owner's generated
         // native gate and scoped decisions run in FriendlyMoatMovement.Tests.
         private IntPtr manualAdmissionSlot;
+        private bool HasMixedDryLadderRoute(int unitId, GameUnit* unit, int start, int destination) => false;
         private sealed class DryAdmissionBoundary { internal bool CommonEntered; internal IntPtr NativeState; internal int Tribe,X,Y,Player; internal HashSet<int> AssassinClimbers;
             // Never reached here (RequiresManualMemberDispatch is false); FriendlyMoatMovement.Tests executes it.
             internal int PrepareCombatMembersForCommonMove(IntPtr unitManager)=>0; }

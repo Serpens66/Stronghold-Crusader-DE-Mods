@@ -131,7 +131,8 @@ namespace Pathfinding.UnitCommands
             return answer == ManualRegionAdmission.Reachable;
         }
 
-        internal void Evaluate(int player, int target, Func<int, int, int, int, int> query, Func<int, ManualRegionAdmission> checkMoat = null)
+        internal void Evaluate(int player, int target, Func<int, int, int, int, int> query,
+            Func<int, ManualRegionAdmission> checkMoat = null, Func<Member, bool> checkDryLadder = null)
         {
             if (!Supported || Count == 0 || target <= 0) { Supported = false; return; }
             for (int i = 0; i < Count; i++)
@@ -151,6 +152,10 @@ namespace Pathfinding.UnitCommands
                                 ? ManualRegionAdmission.Reachable : ManualRegionAdmission.Excluded;
                             answers.Add(key, member.Decision);
                         }
+                        // A supplemental ladder choice carries this actor's rank, profile and physical legs.
+                        // Retain the original region rejection in the shared answer cache.
+                        if (member.Decision == ManualRegionAdmission.Excluded && checkDryLadder?.Invoke(member) == true)
+                            member.Decision = ManualRegionAdmission.Reachable;
                         if (member.Decision == ManualRegionAdmission.Excluded && member.CanCrossMoat)
                         {
                             member.Decision = checkMoat?.Invoke(member.Id) ?? ManualRegionAdmission.Unknown;

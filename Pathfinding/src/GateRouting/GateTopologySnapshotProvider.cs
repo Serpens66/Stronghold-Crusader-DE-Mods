@@ -125,6 +125,13 @@ namespace Pathfinding.GateRouting
             this.deferredErrors = deferredErrors;
         }
 
+        internal bool HasCurrentSlotlessMask(int gate, uint global, int owner, int capturer, ushort blockedPlayers)
+        {
+            RouteTilePolicySnapshot current = snapshot.RoutePolicy;
+            return current.RulesVersion == APIShared.GateAccessRules.Version &&
+                current.HasSlotlessCoverage(gate, global, owner, capturer, blockedPlayers);
+        }
+
         internal void SetRoutePolicyConsumer(Action<RouteTilePolicySnapshot> consumer)
         {
             routePolicyConsumer = consumer;
@@ -434,6 +441,8 @@ namespace Pathfinding.GateRouting
                     ref nextAccessAt, now + AccessSafetyIntervalTicks, due) != due) return;
             RefreshGateAccess();
         }
+
+        private readonly List<int> slotlessBridgeScratch = new List<int>();
 
         private void RefreshGateAccess()
         {
@@ -765,12 +774,17 @@ namespace Pathfinding.GateRouting
                 }
                 bool[] unrelatedByPlayer = BuildUnrelatedPlayers(
                     gate.r_PlayerIdOwner, gate.r_CapturedByPlayerId, gateId, gate.r_GlobalId);
+                bool slotless = DrawbridgeDeckClosure.TryGetSlotlessBridgeGate(gateId, gate.r_GlobalId, out var apertures);
+                var entryPosition = slotless ? tileApi.GetTileVectorFromId(apertures.Entry) : default;
+                var exitPosition = slotless ? tileApi.GetTileVectorFromId(apertures.Exit) : default;
                 var fallbackInfo = new GateBridgeInfo(
                     gateId, gate.r_GlobalId, gate.r_PlayerIdOwner,
                     gate.r_CapturedByPlayerId, false, (int)gate.r_AliveState,
-                    -1, -1, -1, -1, -1, -1, -1, -1, 0,
+                    -1, -1, slotless ? apertures.Entry : -1, slotless ? apertures.Exit : -1,
+                    slotless ? entryPosition.X : -1, slotless ? entryPosition.Y : -1,
+                    slotless ? exitPosition.X : -1, slotless ? exitPosition.Y : -1, 0,
                     0, 0, 0, 0, CollectRelevantPcls(gateTiles),
-                    gateTiles, unrelatedByPlayer, 0, "building-footprint-fallback");
+                    gateTiles, unrelatedByPlayer, 0, slotless ? SlotlessBridgeLink : "building-footprint-fallback");
                 gateInfosById.Add(gateId, fallbackInfo);
                 combinations.Add(fallbackInfo);
                 rejections.AcceptedGatehouses++;
@@ -896,8 +910,9 @@ namespace Pathfinding.GateRouting
                 fingerprint, combinationArray, detail?.ToString(), rejections, routePolicy);
         }
 
-        private static ulong ComputeGateAccessFingerprint(out int recordCapacity)
+        private ulong ComputeGateAccessFingerprint(out int recordCapacity)
         {
+            slotlessBridgeScratch.Clear();
             GameBuildingManagerAPI buildings = GameBuildingManagerAPI.Instance;
             recordCapacity = buildings.GetBuildingsAsSpan().Length + 1;
             var entries = GamePathingManagerAPI.Instance.GetPathConnectionArray();
@@ -914,24 +929,36 @@ namespace Pathfinding.GateRouting
                     if (APIShared.BuildingAccess.TryGetById(buildings, entry->r_BuildingId, out GameBuilding* gate, out _) &&
                         gate != null)
                     {
-                        fingerprint = (fingerprint ^ gate->r_GlobalId) * 1099511628211UL;
-                        fingerprint = (fingerprint ^ (uint)gate->r_PlayerIdOwner) * 1099511628211UL;
-                        fingerprint = (fingerprint ^ (uint)gate->r_CapturedByPlayerId) * 1099511628211UL;
-                        fingerprint = (fingerprint ^ (uint)gate->r_AliveState) * 1099511628211UL;
-                        fingerprint = (fingerprint ^ BuildRelatedPlayerMask(
-                            gate->r_PlayerIdOwner)) * 1099511628211UL;
-                        fingerprint = (fingerprint ^ BuildRelatedPlayerMask(
-                            gate->r_CapturedByPlayerId)) * 1099511628211UL;
-                        fingerprint = (fingerprint ^ BuildUnrelatedPlayerMask(
-                            gate->r_PlayerIdOwner, gate->r_CapturedByPlayerId)) * 1099511628211UL;
+                        fingerprint = MixAccessIdentity(fingerprint, in *gate);
                     }
                 }
+            }
+            if (!DrawbridgeDeckClosure.GroundPortalsActive) return fingerprint;
+            Span<GameBuilding> span = buildings.GetBuildingsAsSpan();
+            for (int index = 0; index < span.Length; index++)
+            {
+                ref GameBuilding gate = ref span[index];
+                int gateId = index + 1;
+                if (!IsGatehouseBuildingType(gate.r_BuildingType) ||
+                    !DrawbridgeDeckClosure.TryGetSlotlessBridgeGate(gateId, gate.r_GlobalId, out _)) continue;
+                slotlessBridgeScratch.Add(gateId);
+                fingerprint = MixAccessIdentity(MixSignature(fingerprint, (uint)gateId), in gate);
             }
             return fingerprint;
         }
 
-        private static NativeGateAccessSnapshot BuildGateAccessSnapshot(
-            ulong fingerprint, int recordCapacity)
+        private static ulong MixAccessIdentity(ulong fingerprint, in GameBuilding gate)
+        {
+            fingerprint = MixSignature(fingerprint, gate.r_GlobalId);
+            fingerprint = MixSignature(fingerprint, (uint)gate.r_PlayerIdOwner);
+            fingerprint = MixSignature(fingerprint, (uint)gate.r_CapturedByPlayerId);
+            fingerprint = MixSignature(fingerprint, (uint)gate.r_AliveState);
+            fingerprint = MixSignature(fingerprint, BuildRelatedPlayerMask(gate.r_PlayerIdOwner));
+            fingerprint = MixSignature(fingerprint, BuildRelatedPlayerMask(gate.r_CapturedByPlayerId));
+            return MixSignature(fingerprint, BuildUnrelatedPlayerMask(gate.r_PlayerIdOwner, gate.r_CapturedByPlayerId));
+        }
+
+        private NativeGateAccessSnapshot BuildGateAccessSnapshot(ulong fingerprint, int recordCapacity)
         {
             if (recordCapacity <= 1)
                 return new NativeGateAccessSnapshot(Array.Empty<NativeGateAccessRecord>(), fingerprint,
@@ -958,15 +985,21 @@ namespace Pathfinding.GateRouting
                     !IsGatehouseBuildingType(gate->r_BuildingType) ||
                     gate->r_GlobalId == 0 || gate->r_GlobalId != entry->r_SubjectGlobalId)
                     continue;
-                ushort effective = BuildEffectiveMask(entry->r_BuildingId,gate->r_GlobalId,gate->r_PlayerIdOwner,gate->r_CapturedByPlayerId);
-                ushort baseline = BuildUnrelatedPlayerMask(gate->r_PlayerIdOwner,gate->r_CapturedByPlayerId);
-                records[entry->r_BuildingId] = new NativeGateAccessRecord(
-                    true, gate->r_PlayerIdOwner, gate->r_CapturedByPlayerId,
-                    BuildRelatedPlayerMask(gate->r_PlayerIdOwner),
-                    BuildRelatedPlayerMask(gate->r_CapturedByPlayerId),
-                    effective, unchecked((ushort)(baseline ^ effective)));
+                records[entry->r_BuildingId] = MakeGateAccessRecord(entry->r_BuildingId, in *gate);
             }
-            return new NativeGateAccessSnapshot(records, fingerprint, gateGlobals);
+            foreach (int gate in slotlessBridgeScratch)
+                records[gate] = MakeGateAccessRecord(gate, in buildingSpan[gate - 1]);
+            return new NativeGateAccessSnapshot(records, fingerprint, gateGlobals,
+                slotlessBridgeGateIds: slotlessBridgeScratch.ToArray());
+        }
+
+        private static NativeGateAccessRecord MakeGateAccessRecord(int gateId, in GameBuilding gate)
+        {
+            ushort effective = BuildEffectiveMask(gateId, gate.r_GlobalId, gate.r_PlayerIdOwner, gate.r_CapturedByPlayerId);
+            ushort baseline = BuildUnrelatedPlayerMask(gate.r_PlayerIdOwner, gate.r_CapturedByPlayerId);
+            return new NativeGateAccessRecord(true, gate.r_PlayerIdOwner, gate.r_CapturedByPlayerId,
+                BuildRelatedPlayerMask(gate.r_PlayerIdOwner), BuildRelatedPlayerMask(gate.r_CapturedByPlayerId),
+                effective, unchecked((ushort)(baseline ^ effective)));
         }
 
         private static ulong MixSignature(ulong hash, uint value)
@@ -1015,6 +1048,8 @@ namespace Pathfinding.GateRouting
         private static ulong ComputeTopologySignature(ulong accessFingerprint)
         {
             ulong signature = MixSignature(accessFingerprint, DeckClosureActive ? DeckClosureMarker : 0u);
+            if (DrawbridgeDeckClosure.GroundPortalsActive)
+                signature = MixSignature(signature, SlotlessBridgeMarker);
             GameTileManagerAPI tiles = GameTileManagerAPI.Instance;
             Span<GameBuilding> buildings = GameBuildingManagerAPI.Instance.GetBuildingsAsSpan();
             for (int index = 0; index < buildings.Length; index++)
@@ -1104,12 +1139,15 @@ namespace Pathfinding.GateRouting
             }
             var gateIdentities = new Dictionary<int, RouteTilePolicySnapshot.GateIdentity>();
             foreach (var pair in gatesById)
-                gateIdentities.Add(pair.Key, new RouteTilePolicySnapshot.GateIdentity(pair.Value.GateGlobal, pair.Value.Owner, pair.Value.CapturedBy));
+                gateIdentities.Add(pair.Key, new RouteTilePolicySnapshot.GateIdentity(pair.Value.GateGlobal,
+                    pair.Value.Owner, pair.Value.CapturedBy,
+                    pair.Value.LinkMethod == SlotlessBridgeLink ? CollectBlockedPlayers(pair.Value) : (ushort)0));
             var axisDiagnostics = detailedDiagnostics ? new StringBuilder() : null;
             int maskedDirectedEdges = 0;
             int ambiguousPassages = 0;
             var missingRequiredMasks = new List<int>();
             var maskedGates = new HashSet<int>();
+            HashSet<int> coveredSlotlessGates = null;
             for (int infoIndex = 0; infoIndex < combinations.Length; infoIndex++)
             {
                 GateBridgeInfo info = combinations[infoIndex];
@@ -1118,6 +1156,7 @@ namespace Pathfinding.GateRouting
                 if (!isGate)
                     continue;
                 bool required = Array.Exists(info.UnrelatedByPlayer, value => value);
+                bool slotless = info.LinkMethod == SlotlessBridgeLink;
                 gatesById.TryGetValue(info.GateId, out GateBridgeInfo gateInfo);
                 bridgesByGateId.TryGetValue(info.GateId, out GateBridgeInfo linkedBridge);
                 if (TryResolvePassageAxis(info, gateInfo, linkedBridge,
@@ -1127,6 +1166,7 @@ namespace Pathfinding.GateRouting
                         ClearGatehouseOuterDirections(tiles, info, horizontalPassage, null, diagnosticGateEdges, info.GateId,
                             out _, out _, out _, out _, out _, out _);
                     int entityEdges = 0;
+                    bool slotlessCoverage = slotless;
                     int firstFrom = -1, firstTo = -1, firstDirection = -1;
                     int secondFrom = -1, secondTo = -1, secondDirection = -1;
                     for (int player = 1; player <= 8; player++)
@@ -1146,13 +1186,13 @@ namespace Pathfinding.GateRouting
                             (edgeOwners[player] = new GateEdgeOwnership());
                         int sampleFrom, sampleTo, sampleDirection;
                         int sampleFrom2, sampleTo2, sampleDirection2;
-                        int changedEdges;
-                            changedEdges = ClearGatehouseOuterDirections(
+                        int changedEdges = ClearGatehouseOuterDirections(
                                 tiles, info, horizontalPassage, masks, ownership, info.GateId,
                                 out sampleFrom, out sampleTo, out sampleDirection,
                                 out sampleFrom2, out sampleTo2, out sampleDirection2);
                         int deckEdges = deckClosure ? ClearDrawbridgeDeckEntries(tiles, info, masks, ownership) : 0;
                         maskedDeckEdges += deckEdges;
+                        if (slotless && (changedEdges == 0 || deckEdges == 0)) slotlessCoverage = false;
                         if (changedEdges == 0 && deckEdges == 0 && created)
                             directionMasks[player] = null;
                         else if (changedEdges > 0)
@@ -1169,6 +1209,8 @@ namespace Pathfinding.GateRouting
                             }
                         }
                     }
+                    if (slotlessCoverage)
+                        (coveredSlotlessGates ??= new HashSet<int>()).Add(info.GateId);
                     if (entityEdges == 0)
                     {
                         if (required) { ambiguousPassages++; missingRequiredMasks.Add(info.GateId); }
@@ -1199,7 +1241,7 @@ namespace Pathfinding.GateRouting
                 axisDiagnostics.Append(" deckEntryEdges=").Append(maskedDeckEdges);
             return new RouteTilePolicySnapshot(
                 directionMasks, fingerprint, maskedDirectedEdges, ambiguousPassages,
-                axisDiagnostics == null || axisDiagnostics.Length == 0 ? "none" : axisDiagnostics.ToString(), edgeOwners, gateIdentities, diagnosticGateEdges, missingRequiredMasks.ToArray(), maskedGates);
+                axisDiagnostics == null || axisDiagnostics.Length == 0 ? "none" : axisDiagnostics.ToString(), edgeOwners, gateIdentities, diagnosticGateEdges, missingRequiredMasks.ToArray(), maskedGates, coveredSlotlessGates);
         }
 
         private static bool TryResolvePassageAxis(
@@ -1286,6 +1328,8 @@ namespace Pathfinding.GateRouting
         // DrawbridgeDeckClosure (same setting): without it a masked deck inside an accepted
         // region would cause failing searches, so the mask follows its IsActive state.
         private const uint DeckClosureMarker = 0xB41D6E5u;
+        private const uint SlotlessBridgeMarker = 0xB41D6E6u;
+        private const string SlotlessBridgeLink = "slotless-bridge-apertures";
         private static bool DeckClosureActive => DrawbridgeDeckClosure.IsActive;
 
         // Deck = mapper cell with a moat task index, exactly the cells Vanilla blocks when
@@ -1581,7 +1625,7 @@ namespace Pathfinding.GateRouting
             return mask;
         }
 
-        private static ushort BuildRelatedPlayerMask(int subject)
+        internal static ushort BuildRelatedPlayerMask(int subject)
         {
             if (!IsValidPlayer(subject))
                 return 0;
@@ -1762,11 +1806,7 @@ namespace Pathfinding.GateRouting
                 hash = (hash ^ (uint)info.EntryY) * 1099511628211UL;
                 hash = (hash ^ (uint)info.ExitX) * 1099511628211UL;
                 hash = (hash ^ (uint)info.ExitY) * 1099511628211UL;
-                ushort blockedMask = 0;
-                for (int player = 1; player < info.UnrelatedByPlayer.Length && player <= 8; player++)
-                    if (info.UnrelatedByPlayer[player])
-                        blockedMask |= unchecked((ushort)(1 << player));
-                hash = (hash ^ blockedMask) * 1099511628211UL;
+                hash = (hash ^ CollectBlockedPlayers(info)) * 1099511628211UL;
                 foreach (TileDiagnostic tile in info.Tiles)
                 {
                     if (tile.Footprint)
@@ -1776,6 +1816,14 @@ namespace Pathfinding.GateRouting
                 }
                 return hash;
             }
+        }
+
+        private static ushort CollectBlockedPlayers(GateBridgeInfo info)
+        {
+            ushort blocked = 0;
+            for (int player = 1; player < info.UnrelatedByPlayer.Length && player <= 8; player++)
+                if (info.UnrelatedByPlayer[player]) blocked |= (ushort)(1 << player);
+            return blocked;
         }
 
         private static string FormatAccessChanges(
