@@ -22,7 +22,6 @@ namespace UiAcceptance
         private static void RegisterTestMapSteps()
         {
             Runner.Register("PathfindingTestMap.Survey", TestMapSurvey);
-            RegisterBridgeFileProbe();
             Runner.Register("PathfindingTestMap.Fixture", TestMapFixture);
             Runner.Register("PathfindingTestMap.Ladder", TestMapLadder);
             Runner.Register("PathfindingTestMap.SiegeTower", TestMapSiegeTower);
