@@ -111,9 +111,9 @@ namespace BugfixesAndQoL.Crenels
         {
             if (installed) return;
             // The resync provider list stays the same when the option is off; inactive peers send a header.
-            resyncReady = MultiplayerResyncEvents.TryRegister(Owner, Feature, BeginRepair, CompleteRepair, out string reason) &&
-                MultiplayerResyncData.TryRegister<SortedDictionary<int, CrenelCell>>(Owner, Feature, 1,
-                    CrenelRepairRecord.MaximumBytes, CaptureRepair, PrepareRepair, replacement => repairedOrigins = replacement, out reason);
+            resyncReady = MultiplayerResync.TryRegister<SortedDictionary<int, CrenelCell>>(Owner, Feature, 1,
+                    CrenelRepairRecord.MaximumBytes, CaptureRepair, PrepareRepair, replacement => repairedOrigins = replacement, out string reason,
+                BeginRepair, CompleteRepair);
             if (!resyncReady) DebugLogHelper.LogError(log, "Crenel checkerboard multiplayer resync registration failed: " + reason);
             // 0x5C2D0, its callers and the 0x65EF0 write are audited for this native hash only.
             if (!currentNative) throw new InvalidOperationException("The installed CrusaderDE.dll differs from the audited version.");

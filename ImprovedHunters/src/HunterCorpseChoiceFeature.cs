@@ -18,7 +18,7 @@ namespace ImprovedHunters
         private const ushort HunterWalksToCorpseState = 0xB;
 
         private readonly List<int> freeCorpses = new List<int>();
-        private readonly Dictionary<int, int> hunterHitCorpses = new Dictionary<int, int>();
+        private Dictionary<int, HunterTargetSnapshot> hunterHitCorpses = new Dictionary<int, HunterTargetSnapshot>();
         private readonly HashSet<int> corpsesChosenThisScan = new HashSet<int>();
         private HunterCorpseChoicePatch hunterCorpseChoicePatch;
         private bool rankedCorpseChoiceFailureLogged;
@@ -81,7 +81,12 @@ namespace ImprovedHunters
                 int killedUnitId = (int)args.AttackedUnitId;
                 if (!UsesCorpseEfficiency)
                 {
-                    hunterHitCorpses[projectile->r_SourceUnitId] = killedUnitId;
+                    if (killedUnitId <= ushort.MaxValue && APIShared.UnitAccess.TryGetById(killedUnitId, out GameUnit* killed, out _) &&
+                        killed->r_GlobalId != 0 && shooter->r_GlobalId != 0)
+                    {
+                        ObserveHunterIdentity(projectile->r_SourceUnitId, shooter->r_GlobalId);
+                        hunterHitCorpses[projectile->r_SourceUnitId] = new HunterTargetSnapshot((ushort)killedUnitId, killed->r_GlobalId);
+                    }
                 }
                 else if (APIShared.UnitAccess.TryGetById(killedUnitId, out GameUnit* prey, out _) &&
                     settings.IsKnownAnimal(prey->r_UnitChimp) && !freeCorpses.Contains(killedUnitId))
@@ -128,10 +133,12 @@ namespace ImprovedHunters
                 int hunterUnitId = checked((int)(hunter - units._array) + 1);
                 KeepCorpseForWalkingHunter(units, hunter);
                 ForgetChoiceNoLongerFree(units, hunterUnitId);
-                if (!ranked && hunterHitCorpses.TryGetValue(hunterUnitId, out int hitCorpse))
+                if (!ranked && hunterHitCorpses.TryGetValue(hunterUnitId, out HunterTargetSnapshot hitCorpse))
                 {
                     // Stays his until it is taken or no longer free, ahead of the normal ranking.
-                    if (TryOfferCorpse(units, hunter, hunterUnitId, hitCorpse, timestamp))
+                    if (hitCorpse.UnitId > 0 && hitCorpse.UnitId <= units.Length &&
+                        units.GetValuePointer(hitCorpse.UnitId - 1)->r_GlobalId == hitCorpse.GlobalId &&
+                        TryOfferCorpse(units, hunter, hunterUnitId, hitCorpse.UnitId, timestamp))
                     {
                         // A Hunter on his way drops that prey now; Vanilla then searches, which takes the corpse.
                         if (*(ushort*)((byte*)hunter + 0x2BC) == 1 && *(uint*)((byte*)hunter + 0x39C) != 0)

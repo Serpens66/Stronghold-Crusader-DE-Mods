@@ -62,21 +62,21 @@ namespace ImprovedHunters
         private readonly List<IDisposable> subscriptions = new List<IDisposable>();
         // Process-lived late foreign-patch check; never part of the toggled subscriptions above.
         private static IDisposable nativePatchRecheckSubscription;
-        private readonly Dictionary<int, long> nextBetterPreyChecks = new Dictionary<int, long>();
-        private readonly Dictionary<int, long> nextIdleHunterRequeryTimestamps = new Dictionary<int, long>();
+        private Dictionary<int, long> nextBetterPreyChecks = new Dictionary<int, long>();
+        private Dictionary<int, long> nextIdleHunterRequeryTimestamps = new Dictionary<int, long>();
         private readonly List<PreySnapshot> preyCache = new List<PreySnapshot>();
         // Reused by the scan, which only runs in the simulation tick callback.
         private readonly List<IntPtr> scanHunters = new List<IntPtr>();
         private readonly List<IntPtr> scanEligiblePrey = new List<IntPtr>();
         private readonly Dictionary<int, CachedBestTarget> bestTargetCache = new Dictionary<int, CachedBestTarget>();
-        private readonly Dictionary<int, HunterTargetSnapshot> activeHunterTargets = new Dictionary<int, HunterTargetSnapshot>();
-        private readonly Dictionary<HunterPreyCooldownKey, long> abortedTargetCooldowns = new Dictionary<HunterPreyCooldownKey, long>();
+        private Dictionary<int, HunterTargetSnapshot> activeHunterTargets = new Dictionary<int, HunterTargetSnapshot>();
+        private Dictionary<HunterPreyCooldownKey, long> abortedTargetCooldowns = new Dictionary<HunterPreyCooldownKey, long>();
         private readonly Dictionary<int, long> lastHunterQueryTimestamps = new Dictionary<int, long>();
         private readonly Dictionary<int, long> hunterMeatPickupTimestamps = new Dictionary<int, long>();
 
         // Keeps short-lived corpses visible long enough for hunters to reach them.
         // The value is either the preserve-until map tick or ExpiredShortLivedCorpsePreserve.
-        private readonly Dictionary<uint, long> shortLivedCorpsePreserveUntil = new Dictionary<uint, long>();
+        private Dictionary<uint, long> shortLivedCorpsePreserveUntil = new Dictionary<uint, long>();
 
         private ScanRegion hookRegion;
         private APIShared.Health.HealthModifierHandle camelHealthPolicy;
@@ -220,12 +220,17 @@ namespace ImprovedHunters
                 throw new InvalidOperationException(reason);
 
             simulationTickRegistered = true;
+            hunterRepairReady = APIShared.Multiplayer.MultiplayerResync.TryRegister<HunterRepair>(
+                ImprovedHuntersPlugin.PluginGuid, "hunter-decisions", 1, HunterRepairMaximum,
+                CaptureHunterRepair, PrepareHunterRepair, CommitHunterRepair, out reason,
+                completed: ResumeHunterDecisions, checkpoint: CaptureHunterRepair, automatic: true);
+            if (!hunterRepairReady) Shared.DebugLogHelper.LogError(log, "Hunter multiplayer repair unavailable: " + reason);
         }
 
         // Fixed map-tick boundaries keep the scan on the same ticks on all peers, also after a save load.
         private void OnSimulationTick(int mapTick)
         {
-            if (!applied ||
+            if (APIShared.Multiplayer.MultiplayerResyncEvents.IsInProgress || !applied ||
                 !Shared.GameplayModActivationGate.IsEnabled(settings.EnableMod))
             {
                 return;
@@ -277,6 +282,7 @@ namespace ImprovedHunters
 
                     if (unit->r_UnitChimp == eChimps.CHIMP_TYPE_HUNTER)
                     {
+                        ObserveHunterIdentity(unitId, unit->r_GlobalId);
                         hunters.Add((IntPtr)unit);
                         continue;
                     }
@@ -693,13 +699,8 @@ namespace ImprovedHunters
             return eligibility.KnownAnimal;
         }
 
-        private void OnMapStarted(bool fromSave)
+        private void ResetHunterSearches()
         {
-            chickenSpawnPolicy.Reset(fromSave);
-            nextBetterPreyChecks.Clear();
-            nextIdleHunterRequeryTimestamps.Clear();
-            shortLivedCorpsePreserveUntil.Clear();
-            ClearTargetSelectionCaches();
             hunterNativeVisibilityProbe?.ResetForMap();
             hunterActiveTargetVisibilitySnapshot?.ResetForMap();
             hunterFiringPositionSearch?.ResetForMap();
@@ -709,13 +710,25 @@ namespace ImprovedHunters
             hunterTargetSearchFallback?.ResetForMap();
             hunterRemainingPathSpeedRecovery?.ResetForMap();
             hunterVanillaPathContinuation?.ResetForMap();
+        }
+
+        private void OnMapStarted(bool fromSave)
+        {
+            hunterOwners.Clear();
+            chickenSpawnPolicy.Reset(fromSave);
+            nextBetterPreyChecks.Clear();
+            nextIdleHunterRequeryTimestamps.Clear();
+            shortLivedCorpsePreserveUntil.Clear();
+            ClearTargetSelectionCaches();
+            pendingHunterRepair = null;
+            ResetHunterSearches();
             APIShared.GameModes.GameModeSnapshot gameMode = Shared.GameplayModActivationGate.Snapshot;
             // Without the tick callback nothing would maintain the state these features read.
-            targetSelectionModeAllowed = simulationTickRegistered && Shared.GameplayFeatureModePolicy.IsAllowed(
+            targetSelectionModeAllowed = simulationTickRegistered && (hunterRepairReady || !gameMode.IsRealMultiplayer) && Shared.GameplayFeatureModePolicy.IsAllowed(
                 ImprovedHuntersPlugin.PluginGuid,
                 Shared.GameplayFeatureId.ImprovedHunterTargetSelection,
                 gameMode);
-            pathfindingModeAllowed = simulationTickRegistered && Shared.GameplayFeatureModePolicy.IsAllowed(
+            pathfindingModeAllowed = simulationTickRegistered && (hunterRepairReady || !gameMode.IsRealMultiplayer) && Shared.GameplayFeatureModePolicy.IsAllowed(
                 ImprovedHuntersPlugin.PluginGuid,
                 Shared.GameplayFeatureId.ImprovedHunterPathfinding,
                 gameMode);
@@ -1798,8 +1811,8 @@ namespace ImprovedHunters
 
         private struct HunterPreyCooldownKey : IEquatable<HunterPreyCooldownKey>
         {
-            private readonly int hunterUnitId;
-            private readonly uint preyGlobalId;
+            internal readonly int hunterUnitId;
+            internal readonly uint preyGlobalId;
 
             public HunterPreyCooldownKey(int hunterUnitId, uint preyGlobalId)
             {

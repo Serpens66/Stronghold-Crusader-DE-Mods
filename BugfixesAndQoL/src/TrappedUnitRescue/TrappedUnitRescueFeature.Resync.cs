@@ -21,12 +21,9 @@ namespace BugfixesAndQoL.TrappedUnitRescue
         {
             // Freeze before APIShared suspends WorldMutation reads (order0), then
             // resume after it publishes the repaired local generation (order0).
-            bool freeze=MultiplayerResyncEvents.TryRegister(ownerGuid,"rescue-freeze",FreezeForResync,()=>{},out reason,order:-100);
-            if(!freeze)return false;
-            bool resume=MultiplayerResyncEvents.TryRegister(ownerGuid,"rescue-resume",SuspendForResync,ResumeAfterResync,out reason,order:100);
-            if(!resume)return false;
-            return MultiplayerResyncData.TryRegisterEarlyCapture<PreparedResync>(ownerGuid,"trapped-unit-rescue-state",1,
-                RescueResyncCodec.MaximumBytes,CaptureResyncState,PrepareResyncState,CommitResyncState,out reason);
+            return MultiplayerResync.TryRegister<PreparedResync>(ownerGuid,"trapped-unit-rescue-state",1,
+                RescueResyncCodec.MaximumBytes,CaptureResyncState,PrepareResyncState,CommitResyncState,out reason,
+                started: SuspendForResync, completed: ResumeAfterResync, order: 100, freeze: FreezeForResync, captureAtStart: true);
         }
         private void FreezeForResync()
         {

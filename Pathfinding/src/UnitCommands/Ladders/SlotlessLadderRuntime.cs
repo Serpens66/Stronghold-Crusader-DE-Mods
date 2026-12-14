@@ -235,6 +235,22 @@ namespace Pathfinding.UnitCommands
             return false;
         }
 
+        internal bool HasSlotlessAscent(int player, int foot, int crest)
+        {
+            var session = Volatile.Read(ref current);
+            if (session?.AcceptingOrders != true) return false;
+            foreach (var entry in session.Ladders)
+            {
+                var ladder = entry.Value;
+                if (ladder.NativePortalId == 0 &&
+                    SlotlessLadderGeometry.TryReadInstalled(ladder.Id, ladder.GlobalId, out var geometry) &&
+                    geometry.FootComponent == foot && geometry.CrestComponent == crest &&
+                    geometry.ConnectsForPlayer(player, foot, crest))
+                    return true;
+            }
+            return false;
+        }
+
         // One installed ladder as the route graph reads it (edge kind Ladder). Field nodes are built
         // from the coordinates; components only filter (both positive and different).
         internal readonly struct InstalledLadder

@@ -124,7 +124,7 @@ namespace UnitLimit
                 activeSiegeTentCache.OnActiveSiegeTentChanged -= OnActiveSiegeTentChanged;
                 RollbackUnpublishedFeature("active-siege-tent cache", activeSiegeTentCache);
             }
-            resyncRegistered = MultiplayerResyncEvents.TryRegister(
+            resyncRegistered = MultiplayerResync.TryRegisterRebuild(
                 UnitLimitPlugin.PluginGuid, "limit-caches", () => { }, RebuildRepairedCaches, out string resyncReason);
             if (!resyncRegistered)
                 Shared.DebugLogHelper.LogError(log, "UnitLimit multiplayer repair support unavailable: " + resyncReason);

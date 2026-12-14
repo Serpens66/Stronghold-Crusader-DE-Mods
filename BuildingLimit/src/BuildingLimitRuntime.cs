@@ -78,7 +78,7 @@ namespace BuildingLimit
                 return;
             }
             towerSiegeCacheAvailable = TryInitializeFeature("tower-siege unit cache", towerSiegeUnitCache.SubscribeHooks);
-            resyncRegistered = MultiplayerResyncEvents.TryRegister(
+            resyncRegistered = MultiplayerResync.TryRegisterRebuild(
                 BuildingLimitPlugin.PluginGuid, "limit-caches", () => { }, RebuildRepairedCaches, out string resyncReason);
             if (!resyncRegistered)
                 Shared.DebugLogHelper.LogError(log, "BuildingLimit multiplayer repair support unavailable: " + resyncReason);

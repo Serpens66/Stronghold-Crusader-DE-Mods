@@ -24,10 +24,9 @@ namespace ExtraFeatures
         {
             if (defenseResyncAttempted) return;
             defenseResyncAttempted = true;
-            defenseResyncReady = MultiplayerResyncEvents.TryRegister(ExtraFeaturesPlugin.PluginGuid,
-                DefenseResyncRecord, BeginDefenseResync, CompleteDefenseResync, out string reason) &&
-                MultiplayerResyncData.TryRegister<DefenseRepairState>(ExtraFeaturesPlugin.PluginGuid, DefenseResyncRecord,
-                    1, MaximumDefenseRepairBytes, CaptureDefenseRepair, PrepareDefenseRepair, CommitDefenseRepair, out reason);
+            defenseResyncReady = MultiplayerResync.TryRegister<DefenseRepairState>(ExtraFeaturesPlugin.PluginGuid, DefenseResyncRecord,
+                    1, MaximumDefenseRepairBytes, CaptureDefenseRepair, PrepareDefenseRepair, CommitDefenseRepair, out string reason,
+                BeginDefenseResync, CompleteDefenseResync);
             if (!defenseResyncReady)
                 Shared.DebugLogHelper.LogErrorLimited(log, "ExtraFeatures/AI-defense-repair/resync",
                     "AI defense rebuild multiplayer repair is unavailable: " + reason);

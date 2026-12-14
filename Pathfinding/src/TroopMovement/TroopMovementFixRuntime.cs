@@ -207,7 +207,7 @@ namespace Pathfinding
 
         internal void InitializeResync()
         {
-            resyncRegistered = MultiplayerResyncData.TryRegister(
+            resyncRegistered = MultiplayerResync.TryRegister(
                 PathfindingPlugin.PluginGuid, "troop-movement-cadence", 4, RepairRecordBytes,
                 CaptureRepair, PrepareRepair, CommitRepair, out string reason);
             if (!resyncRegistered)

@@ -25,11 +25,10 @@ namespace StartConditions
         {
             aiStartTroopResyncReady = EngineRunEvents.TryRegister(StartConditionsPlugin.PluginGuid,
                 AIStartTroopResyncRecord, () => { }, SuspendAIStartTroopHooksDuringRepair, out string reason) &&
-                MultiplayerResyncEvents.TryRegister(StartConditionsPlugin.PluginGuid, AIStartTroopResyncRecord,
-                    BeginAIStartTroopRepair, CompleteAIStartTroopRepair, out reason) &&
-                MultiplayerResyncData.TryRegister<ProtectedTroopRepairState>(
+                MultiplayerResync.TryRegister<ProtectedTroopRepairState>(
                     StartConditionsPlugin.PluginGuid, AIStartTroopResyncRecord, 1, MaximumRepairBytes,
-                    CaptureAIStartTroopRepair, PrepareAIStartTroopRepair, CommitAIStartTroopRepair, out reason);
+                    CaptureAIStartTroopRepair, PrepareAIStartTroopRepair, CommitAIStartTroopRepair, out reason,
+                BeginAIStartTroopRepair, CompleteAIStartTroopRepair);
             if (!aiStartTroopResyncReady)
                 LogError("AI start troop isolation multiplayer repair is unavailable:", reason);
         }

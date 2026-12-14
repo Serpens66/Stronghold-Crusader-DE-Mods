@@ -51,7 +51,7 @@ namespace Pathfinding.UnitCommands
         internal sealed class PlacementUnit
         {
             public int Id, Player, X, Y, Epoch, Tick;
-            public int AppliedX, AppliedY;
+            public int AppliedX, AppliedY, DryRegion;
             public int Cell = -1;
             public uint Global;
             public ushort OldX, OldY;
@@ -378,13 +378,18 @@ namespace Pathfinding.UnitCommands
                     }
                     if (TraversalEnabled)
                         unstackUnit = Traversal.CreateFriendlyMoatUnstackUnitTraversal(manager, id);
+                    if (unstackUnit == null && ManualCommandsEnabled && Traversal != null)
+                        unstackUnit = CreateDryRallyUnstackUnit(manager, id);
                 }
                 catch (Exception ex) { unstackUnit = null; TryLogDiagnosticFailure("unstack-context", ex); }
                 if (unstackUnit != null) unstackCalls++;
                 long result = originalUnstack(manager, id);
                 if (unstackUnit != null && result != 0) unstackMoves++;
-                else if (unstackUnit?.Search != null)
-                { unstackUnit.Search.Release(id, unstackUnit.Cell); idleReservedCells.Remove(unstackUnit.Cell); }
+                else if (unstackUnit?.Cell >= 0)
+                {
+                    unstackUnit.Search?.Release(id, unstackUnit.Cell);
+                    idleReservedCells.Remove(unstackUnit.Cell);
+                }
                 return result;
             }
             finally { unstackUnit = previous; }
@@ -396,6 +401,14 @@ namespace Pathfinding.UnitCommands
             if (scope == null || scope.FreeSearchConsumed || manager != nativePathManager || ignoredUnit != -1 ||
                 x != scope.X || y != scope.Y || !PlacementIdentity(scope, out GameUnit* unit))
             { originalFreePlace(manager, ignoredUnit, x, y); return; }
+            if (scope.DryRegion > 0)
+            {
+                scope.FreeSearchConsumed = true;
+                originalFreePlace(manager, ignoredUnit, x, y);
+                try { KeepDryRallyUnstackOnGround(scope, manager, x, y); }
+                catch (Exception ex) { TryLogDiagnosticFailure("dry-rally-unstack", ex); }
+                return;
+            }
             // An unstack scope exists only with the friendly-moat provider (Pathfinding).
             Traversal.FindUnstackPlaceTraversal(scope, manager, x, y);
         }

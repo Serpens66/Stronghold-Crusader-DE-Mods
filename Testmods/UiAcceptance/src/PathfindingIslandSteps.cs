@@ -1,7 +1,6 @@
 using APIShared;
 using APIShared.Pathfinding;
 using CrusaderDE;
-using HarmonyLib;
 using R3;
 using SHCDESE.API;
 using SHCDESE.EventAPI;
@@ -27,33 +26,6 @@ namespace UiAcceptance
         private static bool friendlyMoat;
         private static (int X, int Y) island, target, priorTarget;
         private static int digger, blocked, outside;
-        private static bool traceGroupCursor;
-        private static readonly HashSet<string> cursorTrace = new HashSet<string>();
-
-        private static void TraceCursorAdapter(long vanillaResult, int callSiteRva, int nativeGroundPermission,
-            int nativeRepresentative, long __result)
-        {
-            if (!traceGroupCursor) return;
-            string value = $"site={callSiteRva:X} raw={vanillaResult} permission={nativeGroundPermission} " +
-                $"representative={nativeRepresentative} result={__result}";
-            if (cursorTrace.Add(value)) AcceptLog.Info("PATHFINDING_ISLAND_CURSOR_TRACE " + value);
-        }
-
-        private static void TraceCursorTilePair(int targetTileId, int selectedUnitTileId, int __result)
-        {
-            if (!traceGroupCursor) return;
-            string value = $"pair target={targetTileId} source={selectedUnitTileId} result={__result}";
-            if (cursorTrace.Add(value)) AcceptLog.Info("PATHFINDING_ISLAND_CURSOR_TRACE " + value);
-        }
-
-        private static void TraceCursorRule(bool __result, object[] __args)
-        {
-            if (!traceGroupCursor) return;
-            var group = __args[5];
-            string value = $"rule witness={__args[4] != null} returned={__result} selected=" +
-                AccessTools.Field(group.GetType(), "SelectedUnits").GetValue(group);
-            if (cursorTrace.Add(value)) AcceptLog.Info("PATHFINDING_ISLAND_CURSOR_TRACE " + value);
-        }
 
         internal static void Register()
         {
@@ -146,6 +118,7 @@ namespace UiAcceptance
             bool waterClick = step.Arg(1, "island") == "moat";
             var destination = (X: island.X + (waterClick ? BrushSpacing : 0), Y: island.Y);
             var actors = new List<(int Id, uint Global)>();
+            (int Id, uint Global) anchorGuard = default;
             var tiles = GameTileManagerAPI.Instance;
             try
             {
@@ -168,6 +141,24 @@ namespace UiAcceptance
                 }
                 int[] selected = actors.Select(actor => actor.Id).ToArray();
                 foreach (Wait wait in SelectUnits(selected)) yield return wait;
+                if (waterClick)
+                {
+                    lock (HuntSteps.Engine())
+                    {
+                        int tile = tiles.GetTileId(destination.X, destination.Y);
+                        int occupant = tiles.GetTileUnitId(tile);
+                        if (UnitGlobalId(occupant) == 0 || Snapshot(occupant).Tile != destination)
+                        {
+                            int guard = Spawn(destination.X, destination.Y, eChimps.CHIMP_TYPE_MACEMAN);
+                            anchorGuard = (guard, UnitGlobalId(guard));
+                        }
+                    }
+                    yield return new Until("a friendly unit occupies the clicked moat", () =>
+                    {
+                        int occupant = tiles.GetTileUnitId(tiles.GetTileId(destination.X, destination.Y));
+                        return UnitGlobalId(occupant) != 0 && Snapshot(occupant).Tile == destination;
+                    });
+                }
                 (int X, int Y)[] assigned = null;
                 int initialGoals = 0;
                 long commandStart = 0;
@@ -186,20 +177,7 @@ namespace UiAcceptance
                     }
                 });
                 var hover = System.Diagnostics.Stopwatch.StartNew();
-                if (waterClick && count > 100 && step.Arg(2, "") == "diagnose")
-                {
-                    var type = GameSteps.FindType("Pathfinding.UnitCommands.UnitCommandPathRuntime");
-                    foreach (var tap in new[] {
-                        ("ObserveCursorTilePairFallbackSelection", nameof(TraceCursorAdapter)),
-                        ("AllowAttackCursorTilePairThroughCompletedMoat", nameof(TraceCursorTilePair)),
-                        ("TryQualifyMoveWitness", nameof(TraceCursorRule)) })
-                        UiAcceptancePlugin.Harmony.Patch(AccessTools.Method(type, tap.Item1),
-                            postfix: new HarmonyMethod(typeof(PathfindingIslandSteps), tap.Item2));
-                    cursorTrace.Clear();
-                    traceGroupCursor = true;
-                }
-                try { foreach (Wait wait in HoverForMove(destination, true)) yield return wait; }
-                finally { traceGroupCursor = false; }
+                foreach (Wait wait in HoverForMove(destination, true)) yield return wait;
                 hover.Stop();
                 foreach (Wait wait in InputSteps.ClickTile(destination.X, destination.Y, !ConfigSettings.Settings_SH1RTSControls)) yield return wait;
                 int issued = Volatile.Read(ref UiAcceptancePlugin.Ticks);
@@ -211,11 +189,16 @@ namespace UiAcceptance
                 AcceptLog.Info($"PATHFINDING_ISLAND_SLOTS target={destination} actors={count} island={dry} moat={wet} unique={unique} " +
                     $"initialGoals={initialGoals} hoverReadyMs={hover.Elapsed.TotalMilliseconds:F3} commandPrePostMs={commandMs:F3}");
                 int islandCapacity = (2 * InnerHalfWidth + 1) * (2 * InnerHalfHeight + 1);
-                Runner.Require(unique == count && dry > 0 && (count > islandCapacity || waterClick ? wet > 0 : wet == 0),
+                Runner.Require(initialGoals == count && unique == count && dry > 0 &&
+                    (count > islandCapacity || waterClick ? wet > 0 : wet == 0),
                     "group did not use distinct legal island and overflow slots");
                 var arrivalTimer = System.Diagnostics.Stopwatch.StartNew();
                 long nextSample = 5000;
-                var targetArea = assigned.ToHashSet();
+                var targetArea = new HashSet<(int X, int Y)>();
+                foreach (var slot in assigned)
+                    for (int dy = -3; dy <= 3; dy++)
+                    for (int dx = -3; dx <= 3; dx++)
+                        targetArea.Add((slot.X + dx, slot.Y + dy));
                 yield return new Until("the group arrives near its assigned places on land and in the moat", () =>
                 {
                     lock (HuntSteps.Engine())
@@ -230,7 +213,8 @@ namespace UiAcceptance
                             {
                                 // The native collision resolver can settle a unit at a different
                                 // spot inside the same group footprint (BEF-03).
-                                if (!state.HasLivePath && targetArea.Contains(state.Goal) && current == state.Goal)
+                                if (!state.HasLivePath && state.Requested == assigned[i] && current == state.Goal &&
+                                    targetArea.Contains(current))
                                     settledElsewhere++;
                                 else
                                 {
@@ -265,6 +249,7 @@ namespace UiAcceptance
                 {
                     InputSteps.ClearMapHover();
                     foreach (var actor in actors) DeleteActor(actor.Id, actor.Global);
+                    DeleteActor(anchorGuard.Id, anchorGuard.Global);
                 }
             }
             yield return new Until("the island group is removed", () => actors.All(actor => UnitGlobalId(actor.Id) != actor.Global));

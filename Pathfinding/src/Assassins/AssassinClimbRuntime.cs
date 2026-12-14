@@ -174,7 +174,7 @@ namespace Pathfinding
 
         internal void InitializeResync()
         {
-            resyncRegistered = MultiplayerResyncData.TryRegister(
+            resyncRegistered = MultiplayerResync.TryRegister(
                 PathfindingPlugin.PluginGuid, "assassin-climb-state", 1, RepairRecordBytes,
                 CaptureRepair, PrepareRepair, CommitRepair, out string reason);
             if (!resyncRegistered)

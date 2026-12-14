@@ -71,7 +71,7 @@ namespace Pathfinding
             TryPersistent("Assassin climb cancellation event", assassinClimbCancellationRuntime.Initialize);
             TryPersistent("repair cache rebuild", () =>
             {
-                repairBoundariesReady = MultiplayerResyncEvents.TryRegister(PathfindingPlugin.PluginGuid, "route-caches",
+                repairBoundariesReady = MultiplayerResync.TryRegisterRebuild(PathfindingPlugin.PluginGuid, "route-caches",
                     () => { }, CompleteResync, out string reason);
                 if (!repairBoundariesReady)
                     throw new InvalidOperationException(reason);

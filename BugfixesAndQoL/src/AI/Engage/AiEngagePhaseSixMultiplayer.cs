@@ -36,13 +36,10 @@ namespace BugfixesAndQoL
         private void InitializeMultiplayer()
         {
             const string owner = BugfixesAndQoLPlugin.PluginGuid;
-            bool recordReady = MultiplayerResyncData.TryRegister(owner, TargetRecord, 1, MaximumRecord + sizeof(int),
-                CaptureRepairTargets, PrepareRepairTargets, CommitRepairTargets, out string recordReason);
+            bool recordReady = MultiplayerResync.TryRegister(owner, TargetRecord, 1, MaximumRecord + sizeof(int),
+                CaptureRepairTargets, PrepareRepairTargets, CommitRepairTargets, out string recordReason, ResetForRepair, ResetAfterRepair);
             if (!recordReady) DebugLogHelper.LogError(log, "AI Engage resync record: " + recordReason);
-            bool eventsReady = MultiplayerResyncEvents.TryRegister(owner, "engage-buildings-v1",
-                ResetForRepair, ResetAfterRepair, out string eventReason);
-            if (!eventsReady) DebugLogHelper.LogError(log, "AI Engage repair lifecycle: " + eventReason);
-            resyncReady = recordReady && eventsReady;
+            resyncReady = recordReady;
 
             try
             {

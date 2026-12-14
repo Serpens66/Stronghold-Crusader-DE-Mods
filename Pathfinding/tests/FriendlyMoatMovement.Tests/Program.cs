@@ -71,7 +71,7 @@ var members=(diagnostic ? new[]{syntax,permanent,traversal,proof,proofDiag,regio
         FieldDeclarationSyntax field=>field.Declaration.Variables.Any(v=>names.Contains(v.Identifier.Text)),
         _=>false}).ToArray();
 var selectionSyntax=CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfinding/src/UnitCommands/Cursor/UnitCommandPathRuntime.Selection.cs")));
-members=members.Concat(selectionSyntax.GetRoot().DescendantNodes().OfType<MethodDeclarationSyntax>().Where(m=>new[]{"TryGetLivingControlledCursorUnit","CanWitnessGroundMove","IsStationarySiege","TryGetOwnCursorUnit","TryBindFriendlyGroundCursor","TryQualifyCapturedGroupCursorRoute"}.Contains(m.Identifier.Text))).ToArray();
+members=members.Concat(selectionSyntax.GetRoot().DescendantNodes().OfType<MethodDeclarationSyntax>().Where(m=>new[]{"TryGetLivingControlledCursorUnit","CanWitnessGroundMove","IsStationarySiege","TryGetFriendlyCursorUnit","IsFriendlyMoatGroundCursorTarget","IsAlliedGroundOccupant","TryBindFriendlyGroundCursor","TryQualifyCapturedGroupCursorRoute"}.Contains(m.Identifier.Text))).ToArray();
 members = members.Append(unitMovement.GetRoot().DescendantNodes().OfType<MethodDeclarationSyntax>().Single(m=>m.Identifier.Text=="GetNativeMovementStart")).ToArray();
 members = members.Concat(ladderFoot.GetRoot().DescendantNodes().OfType<ClassDeclarationSyntax>()
     .Single(c=>c.Identifier.Text=="UnitCommandPathRuntime").Members).ToArray();

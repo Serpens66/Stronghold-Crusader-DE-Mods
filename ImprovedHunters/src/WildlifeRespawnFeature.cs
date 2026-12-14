@@ -76,12 +76,11 @@ namespace ImprovedHunters
             };
             if (!VersionedSaveData.TryRegister(registration, out _, out string reason))
                 throw new InvalidOperationException(reason);
-            origins.ResyncReady = MultiplayerResyncEvents.TryRegister(ImprovedHuntersPlugin.PluginGuid, ResyncRecord,
-                () => origins.Repairing = origins.ResyncReady && realMultiplayer,
-                () => origins.Repairing = false, out reason) &&
-                MultiplayerResyncData.TryRegisterEarlyCapture<PreparedOrigins>(
+            origins.ResyncReady = MultiplayerResync.TryRegister<PreparedOrigins>(
                     ImprovedHuntersPlugin.PluginGuid, ResyncRecord, 1, 1 + WildlifeOriginTable.MaximumEncodedBytes,
-                    CaptureResync, PrepareResync, CommitResync, out reason);
+                    CaptureResync, PrepareResync, CommitResync, out reason,
+                () => origins.Repairing = origins.ResyncReady && realMultiplayer,
+                () => origins.Repairing = false, captureAtStart: true);
             if (!origins.ResyncReady)
                 Shared.DebugLogHelper.LogError(log, "Improved Hunters wildlife multiplayer repair is unavailable: " + reason);
 

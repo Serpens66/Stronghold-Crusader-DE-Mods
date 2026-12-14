@@ -436,6 +436,19 @@ namespace CommandFixture
                 }
                 units[2].r_ControllableForPlayerId=2;
                 Check(!TryBindFriendlyGroundCursor(1,2,16020,0x8F325,1,1,false,out _,out _),"Foreign hover cannot use friendly fallback");
+                completedMoatTiles.Add(16020); TraversalEnabled=true;
+                Check(TryBindFriendlyGroundCursor(1,2,16020,0x8F325,1,1,false,out int allied,out _)&&allied==2,
+                    "An ally occupying a friendly moat still allows the ordinary move witness");
+                Check(!TryBindFriendlyGroundCursor(1,2,16020,0x8F325,0,1,false,out _,out _)&&
+                    !TryBindFriendlyGroundCursor(1,2,16020,0x8F325,1,1,true,out _,out _),
+                    "The occupied moat keeps native permission and interaction vetoes");
+                units[2].r_ControllableForPlayerId=3;
+                Check(!TryBindFriendlyGroundCursor(1,2,16020,0x8F325,1,1,false,out _,out _),
+                    "An enemy unit occupying a friendly moat does not qualify as friendly ground");
+                units[2].r_ControllableForPlayerId=2; TraversalEnabled=false;
+                Check(!TryBindFriendlyGroundCursor(1,2,16020,0x8F325,1,1,false,out _,out _),
+                    "An occupied moat without friendly traversal keeps native handling");
+                completedMoatTiles.Clear();
                 foreach(int type in new[]{40,41,61}) {
                     units[6].r_UnitChimp=type;
                     Check(QualifyMoveWitness(cursor,new[]{6},"s",out _,out summary)&&!summary.AllowFallback,"Native stationary siege types cannot witness a Move");

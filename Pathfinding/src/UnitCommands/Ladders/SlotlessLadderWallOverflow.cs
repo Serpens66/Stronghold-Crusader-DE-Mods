@@ -105,15 +105,19 @@ namespace Pathfinding.UnitCommands
                 return null;
 
             var result = new LadderFootSlots();
-            const uint occupied = CursorSpecialStructureTileFlagMask |
-                (uint)(TilePropertyFlag.IsStairs | TilePropertyFlag.IsBuilding | TilePropertyFlag.Unknown23);
-            bool AvailableGround(int tile) => (tileFlags[tile] & occupied) == 0 && !IsCompletedMoatTile(tile);
             var candidates = FormationRuntime.CaptureGroundSlots(route.EntryX, route.EntryY, FormationSlotSearchLimit, 1, false,
-                movementTargetAvailability, AvailableGround,
+                movementTargetAvailability, IsLadderRallyGround,
                 FormationSlotSearchLimit, (from, to, direction) => Traversal.IsDryRallyEdge(player, from, to, direction));
             foreach (var candidate in candidates)
-                if (AvailableGround(candidate.TileId)) result.Tiles.Add(candidate); // The flood exempts its seed from the filter.
+                if (IsLadderRallyGround(candidate.TileId)) result.Tiles.Add(candidate); // The flood exempts its seed from the filter.
             return result;
+        }
+
+        private bool IsLadderRallyGround(int tile)
+        {
+            const uint occupied = CursorSpecialStructureTileFlagMask |
+                (uint)(TilePropertyFlag.IsStairs | TilePropertyFlag.IsBuilding | TilePropertyFlag.Unknown23);
+            return IsValidTileId(tile) && (tileFlags[tile] & occupied) == 0 && !IsCompletedMoatTile(tile);
         }
     }
 }

@@ -23,7 +23,7 @@ namespace Pathfinding.UnitCommands
                 note("SLOTLESS_MP_SAVE_UNAVAILABLE: " + saveReason);
 
             // Register on inactive peers as well so the repair schema remains consistent.
-            repairRegistered = MultiplayerResyncData.TryRegister(PathfindingPlugin.PluginGuid,
+            repairRegistered = MultiplayerResync.TryRegister(PathfindingPlugin.PluginGuid,
                 SlotlessLadderCandidate.MultiplayerId, 1, MaximumStateBytes,
                 CaptureRepair, PrepareRepair, state => Volatile.Write(ref current, state), out string reason);
             if (!repairRegistered)

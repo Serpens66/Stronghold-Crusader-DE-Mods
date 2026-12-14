@@ -22,7 +22,7 @@ namespace RandomEvents
             int rowHeader = sizeof(int) * 9 + playerCount * sizeof(int);
             int maximum = 13 + sizeof(int) * (RandomEventsCooldownCodec.EventCount +
                 RandomEventsCooldownCodec.FullIndividualLength) + MaximumRepairUnits * (rowHeader + sizeof(ulong));
-            resyncRegistered = MultiplayerResyncData.TryRegister<PreparedEventsRepair>(RandomEventsPlugin.PluginGuid,
+            resyncRegistered = MultiplayerResync.TryRegister<PreparedEventsRepair>(RandomEventsPlugin.PluginGuid,
                 "event-continuation", 1, maximum, CaptureEventContinuation, PrepareEventContinuation,
                 CommitEventContinuation, out string reason);
             if (!resyncRegistered) LogError("Random Events repair registration failed: " + reason);

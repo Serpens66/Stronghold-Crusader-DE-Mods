@@ -33,10 +33,9 @@ namespace BugfixesAndQoL
         {
             if (resyncRegistrationAttempted) return;
             resyncRegistrationAttempted = true;
-            resyncReady = MultiplayerResyncEvents.TryRegister(BugfixesAndQoLPlugin.PluginGuid, ResyncId,
-                BeginResync, CompleteResync, out string reason) &&
-                MultiplayerResyncData.TryRegister<ResyncOverride[]>(BugfixesAndQoLPlugin.PluginGuid, ResyncId, 1,
-                    ResyncBuildingSlots * ResyncRowBytes, CaptureResync, PrepareResync, CommitResync, out reason);
+            resyncReady = MultiplayerResync.TryRegister<ResyncOverride[]>(BugfixesAndQoLPlugin.PluginGuid, ResyncId, 1,
+                    ResyncBuildingSlots * ResyncRowBytes, CaptureResync, PrepareResync, CommitResync, out string reason,
+                BeginResync, CompleteResync);
             if (!resyncReady) LogError("Single-building pause multiplayer data registration failed: " + reason);
         }
 

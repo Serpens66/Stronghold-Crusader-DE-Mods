@@ -86,7 +86,7 @@ namespace BugfixesAndQoL
                 if (!MeleeAttackPointEvents.TryRegister(BugfixesAndQoLPlugin.PluginGuid, "ai-raid-retarget",
                     WantsAttackPointObservation, OnAttackPointObserved, out string searchReason))
                     throw new InvalidOperationException("Shared melee attack observation unavailable: " + searchReason);
-                repairRegistered = MultiplayerResyncEvents.TryRegister(BugfixesAndQoLPlugin.PluginGuid, "ai-raid-retarget-v2",
+                repairRegistered = MultiplayerResync.TryRegisterRebuild(BugfixesAndQoLPlugin.PluginGuid, "ai-raid-retarget-v2",
                     SuspendForRepair, ResumeAfterRepair, out string repairReason);
                 if (!repairRegistered) Warn("AI_RAID_MP_INACTIVE: " + repairReason);
                 CompleteInitialization(pendingSession);

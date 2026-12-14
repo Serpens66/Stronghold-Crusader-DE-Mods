@@ -156,12 +156,15 @@ namespace BugfixesAndQoL
                 int playerId = member.playerID;
                 string playerName = member.playerName ?? targetPlayerName;
                 long sequence = ++promptSequence;
+                long revision = APIShared.Multiplayer.MultiplayerResync.Revision;
+                bool warn = RequiresRepairWarning;
+                ulong steamId = unchecked((ulong)member.steamID);
                 HUD_ConfirmationPopup.ShowConfirmationMessage(
                     SerpLocalization.Get("BugfixesAndQoL.ResyncKickConfirmationTitle"),
-                    () => ConfirmKick(sequence, playerId, playerName),
+                    () => ConfirmKick(sequence, playerId, playerName, steamId, revision, warn),
                     () => CancelKick(sequence, playerId, playerName),
                     SerpLocalization.Get(
-                        "BugfixesAndQoL.ResyncKickConfirmationMessage",
+                        warn ? "BugfixesAndQoL.ResyncKickAbortWarning" : "BugfixesAndQoL.ResyncKickConfirmationMessage",
                         "PlayerName", playerName));
                 if (Shared.DebugLogHelper.DiagnosticsEnabled)
                     Shared.DebugLogHelper.LogDebugLimited(log, "BugfixesAndQoL/ResyncHostKickFeature/ConnectionIssueButtonHook.displayed-resync-host-kick", $"Displayed resync host-kick confirmation: playerId={playerId}, playerName={playerName}.");
@@ -172,14 +175,18 @@ namespace BugfixesAndQoL
             }
         }
 
-        private void ConfirmKick(long sequence, int playerId, string playerName)
+        private bool RequiresRepairWarning => targetFromResync || APIShared.Multiplayer.MultiplayerResyncEvents.IsInProgress;
+
+        private void ConfirmKick(long sequence, int playerId, string playerName, ulong steamId, long revision, bool warned)
         {
             if (sequence != promptSequence || playerId != targetPlayerId)
                 return;
 
             try
             {
-                if (!TryResolveValidatedTarget(DateTime.UtcNow, out Platform_Multiplayer.MPGameMember member))
+                if (!TryResolveValidatedTarget(DateTime.UtcNow, out Platform_Multiplayer.MPGameMember member) ||
+                    unchecked((ulong)member.steamID) != steamId || warned != RequiresRepairWarning ||
+                    revision != APIShared.Multiplayer.MultiplayerResync.Revision)
                 {
                     Shared.DebugLogHelper.LogWarningLimited(log, "BugfixesAndQoL/ResyncHostKickFeature/ConfirmKick.cancelled-confirmed-host-kick", $"Cancelled confirmed host kick because the target recovered or became invalid: playerId={playerId}, playerName={playerName}.");
                     ClearTarget(clearViewModel: true);

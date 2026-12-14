@@ -129,7 +129,9 @@ namespace Pathfinding.UnitCommands
                 (!APIShared.UnitAccess.TryGetById(scope.FriendlyUnitId, out GameUnit* friendly, out _) ||
                  friendly == null || !APIShared.UnitAccess.IsReallyAlive(friendly) ||
                  friendly->r_GlobalId != scope.FriendlyUnitGlobalId ||
-                 friendly->r_ControllableForPlayerId != scope.PlayerId)) return false;
+                 (friendly->r_ControllableForPlayerId != scope.PlayerId &&
+                  (!IsFriendlyMoatGroundCursorTarget(scope.PlayerId, scope.TargetTileId) ||
+                   !IsAlliedGroundOccupant(scope.PlayerId, friendly->r_ControllableForPlayerId))))) return false;
             if (scope.FallbackKind == CursorPairFallbackKind.UnitApproach)
             {
                 return (scope.CursorPairTargetTileId == targetTileId ||
@@ -163,13 +165,23 @@ namespace Pathfinding.UnitCommands
             type == (int)eChimps.CHIMP_TYPE_TREBUCHET || type == (int)eChimps.CHIMP_TYPE_MANGONEL ||
             type == (int)eChimps.CHIMP_TYPE_BALLISTA;
 
-        private bool TryGetOwnCursorUnit(int player, uint rawId, int targetTile, out int id, out uint globalId)
+        private bool IsFriendlyMoatGroundCursorTarget(int player, int tile) =>
+            ManualCommandsEnabled && TraversalEnabled && IsValidTileId(tile) && IsCompletedMoatTile(tile) &&
+            ResolveCompletedMoatRelationship(player, tile) == CompletedMoatRelationship.Friendly;
+
+        private static bool IsAlliedGroundOccupant(int player, int owner) =>
+            GamePlayerManagerAPI.Instance.IsPlayerIdValid(owner) && GamePlayerManagerAPI.Instance.IsPlayerAlliedTo(player, owner);
+
+        private bool TryGetFriendlyCursorUnit(int player, uint rawId, int targetTile, bool allowAllied,
+            out int id, out uint globalId)
         {
             id = rawId > 0 && rawId <= ManualRegionAdmissionBatch.Capacity ? (int)rawId :
                 GameTileManagerAPI.Instance.GetTileUnitId(targetTile);
             globalId = 0;
             if (id <= 0 || !APIShared.UnitAccess.TryGetById(id, out GameUnit* unit, out _) || unit == null ||
-                !APIShared.UnitAccess.IsReallyAlive(unit) || unit->r_ControllableForPlayerId != player) return false;
+                !APIShared.UnitAccess.IsReallyAlive(unit) ||
+                (unit->r_ControllableForPlayerId != player &&
+                 (!allowAllied || !IsAlliedGroundOccupant(player, unit->r_ControllableForPlayerId)))) return false;
             globalId = unit->r_GlobalId;
             return globalId != 0;
         }
@@ -178,11 +190,16 @@ namespace Pathfinding.UnitCommands
             int nativePermission, int commandMode, bool otherInteraction, out int id, out uint globalId)
         {
             id = 0; globalId = 0;
-            bool accepted = callSite == 0x8F325 && nativePermission != 0 &&
+            bool accepted = false;
+            if (callSite == 0x8F325 && nativePermission != 0 &&
                 commandMode == APIShared.Internal.GroundMovePreviewEligibility.OrdinaryMoveCommandMode && !otherInteraction &&
-                IsValidTileId(targetTile) && !IsCompletedMoatTile(targetTile) &&
-                (tileFlags[targetTile] & CursorSpecialStructureTileFlagMask) == 0 &&
-                TryGetOwnCursorUnit(player, rawId, targetTile, out id, out globalId);
+                IsValidTileId(targetTile) && (tileFlags[targetTile] & CursorSpecialStructureTileFlagMask) == 0)
+            {
+                bool wet = IsCompletedMoatTile(targetTile);
+                bool friendlyMoat = wet && IsFriendlyMoatGroundCursorTarget(player, targetTile);
+                accepted = (!wet || friendlyMoat) &&
+                    TryGetFriendlyCursorUnit(player, rawId, targetTile, friendlyMoat, out id, out globalId);
+            }
             Shared.DevDiag.Count(accepted ? "manual.cursor.friendlyCandidate" : "manual.cursor.friendlyRejected");
             return accepted;
         }

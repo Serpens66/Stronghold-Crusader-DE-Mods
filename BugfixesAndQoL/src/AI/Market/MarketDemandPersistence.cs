@@ -87,9 +87,9 @@ namespace BugfixesAndQoL.AI.Market
             catch (Exception failure) { RegistrationFailure("restore participant", failure); }
             try
             {
-                resyncRegistered = MultiplayerResyncEvents.TryRegister(Owner, "market-ledger", SuspendForRepair, ResumeAfterRepair, out string reason, -100) &&
-                    MultiplayerResyncData.TryRegister<Request[]>(Owner, RepairRecord, 1, MarketDemandSaveCodec.MaximumEncodedBytes,
-                        CaptureRepairLedger, PrepareRepairLedger, CommitRepairLedger, out reason);
+                resyncRegistered = MultiplayerResync.TryRegister<Request[]>(Owner, RepairRecord, 1, MarketDemandSaveCodec.MaximumEncodedBytes,
+                        CaptureRepairLedger, PrepareRepairLedger, CommitRepairLedger, out string reason,
+                SuspendForRepair, ResumeAfterRepair, order: -100);
                 if (!resyncRegistered) Shared.DebugLogHelper.LogError(log, "AI_MARKET_MP_UNAVAILABLE: " + reason);
             }
             catch (Exception failure) { Shared.DebugLogHelper.LogError(log, "AI_MARKET_MP_UNAVAILABLE: " + failure); }

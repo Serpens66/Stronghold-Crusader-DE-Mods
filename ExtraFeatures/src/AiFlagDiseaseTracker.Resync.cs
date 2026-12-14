@@ -26,11 +26,10 @@ namespace ExtraFeatures
         {
             projectileResyncReady = EngineRunEvents.TryRegister(ExtraFeaturesPlugin.PluginGuid,
                 ProjectileResyncRecord, () => { }, SuspendProjectileTrackingDuringRepair, out string reason) &&
-                MultiplayerResyncEvents.TryRegister(ExtraFeaturesPlugin.PluginGuid,
-                    ProjectileResyncRecord, BeginProjectileRepair, CompleteProjectileRepair, out reason) &&
-                MultiplayerResyncData.TryRegister<PlagueFlagDiseaseRegistry>(ExtraFeaturesPlugin.PluginGuid,
+                MultiplayerResync.TryRegister<PlagueFlagDiseaseRegistry>(ExtraFeaturesPlugin.PluginGuid,
                     ProjectileResyncRecord, 1, MaximumProjectileResyncBytes, CaptureProjectileResync,
-                    PrepareProjectileResync, CommitProjectileResync, out reason);
+                    PrepareProjectileResync, CommitProjectileResync, out reason,
+                BeginProjectileRepair, CompleteProjectileRepair);
             if (!projectileResyncReady)
                 Shared.DebugLogHelper.LogError(log, "Vanilla-duration Disease multiplayer repair is unavailable: " + reason);
         }

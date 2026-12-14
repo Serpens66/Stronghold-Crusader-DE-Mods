@@ -193,6 +193,9 @@ namespace EngineHarness
         private bool CanRestoreManualAdmission(IntPtr state)=>state==IntPtr.Zero;
         // Route graph ladder capability (WEG-05): this cursor/connectivity fixture installs no slotless ladder.
         private bool CanClimbSlotlessLadders(GameUnit* unit) => false;
+        // This fixture has no slotless climb geometry. The authored-ladder acceptance exercises dry rally recovery.
+        private PlacementUnit CreateDryRallyUnstackUnit(IntPtr manager, int id) => null;
+        private void KeepDryRallyUnstackOnGround(PlacementUnit scope, IntPtr manager, int x, int y) { }
         private void InvalidateManualGroupAdmission(){}
         private bool TryQualifyNativeMoatStart(PlanScope p,out RouteProbeSummary s) { s=default; return false; }
         private Func<int,int,int,bool> nativeManualPathProbe;

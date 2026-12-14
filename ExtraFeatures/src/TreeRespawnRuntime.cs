@@ -70,11 +70,10 @@ namespace ExtraFeatures
                 throw new InvalidOperationException(reason);
             resyncReady = EngineRunEvents.TryRegister(ExtraFeaturesPlugin.PluginGuid, ResyncRecord, () => { },
                 SuspendDeletionDuringRepair, out reason) &&
-                MultiplayerResyncEvents.TryRegister(ExtraFeaturesPlugin.PluginGuid, ResyncRecord,
-                BeginRepair, CompleteRepair, out reason) &&
-                MultiplayerResyncData.TryRegister<TreeRespawnState>(
+                MultiplayerResync.TryRegister<TreeRespawnState>(
                     ExtraFeaturesPlugin.PluginGuid, ResyncRecord, 1, TreeRespawnState.MaximumEncodedBytes,
-                    CaptureResync, PrepareResync, CommitResync, out reason);
+                    CaptureResync, PrepareResync, CommitResync, out reason,
+                BeginRepair, CompleteRepair);
             if (!resyncReady)
                 Shared.DebugLogHelper.LogError(log, "Tree Respawn multiplayer repair is unavailable: " + reason);
 
