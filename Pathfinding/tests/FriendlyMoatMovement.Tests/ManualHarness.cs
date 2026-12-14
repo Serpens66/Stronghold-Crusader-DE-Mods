@@ -318,6 +318,12 @@ namespace CommandFixture
         private static bool IsValidTileId(int tile)=>(uint)tile<800*800;
         private readonly HashSet<int> completedMoatTiles = new();
         private bool IsCompletedMoatTile(int tile) => completedMoatTiles.Contains(tile);
+        private enum CompletedMoatRelationship { None, Friendly }
+        private CompletedMoatRelationship ResolveCompletedMoatRelationship(int player, int tile) =>
+            IsCompletedMoatTile(tile) ? CompletedMoatRelationship.Friendly : CompletedMoatRelationship.None;
+        // The extracted command seam exercises admission and the existing native-slot allocator.
+        // Live wet slot planning is covered by the island cohort acceptance scenario.
+        private bool TryPrepareFriendlyMoatGroupSlots(ManualRegionAdmissionBatch batch) => false;
         private readonly HashSet<(int X, int Y)> forbiddenSlots = new HashSet<(int, int)>();
         private bool IsForbiddenMoveDestination(int player, int x, int y) => forbiddenSlots.Contains((x, y));
         private static bool CanDigMoat(GameUnit* unit) => unit->Digger;

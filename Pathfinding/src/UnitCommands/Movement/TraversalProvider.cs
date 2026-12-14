@@ -19,6 +19,7 @@ namespace Pathfinding.UnitCommands
     internal abstract unsafe class UnitCommandTraversalProvider
     {
         internal virtual bool IsDryRallyEdge(int player, int from, int to, int direction) => false;
+        internal virtual bool IsGroupMoatSlotEdge(int player, int from, int to, int direction) => false;
         // Friendly-moat movement (Pathfinding). Pathfinding owns the native hooks and calls these
         // only while TraversalEnabled; without the provider every hook keeps the Vanilla result.
         internal abstract void AttackApproachFloodTraversal(
@@ -72,6 +73,9 @@ namespace Pathfinding.UnitCommands
         // G18: the admitted moat route to the clicked tile plus a dry suffix to the member's slot, audited live.
         internal virtual bool TryExtendManualMoatRoute(PlanScope admitted, GameUnit* unit, int x, int y, byte[] suffix,
             out PlanScope plan)
+        { plan = null; return false; }
+        internal virtual bool TryPrepareGroupMoatSlot(GameUnit* unit, int id, int player,
+            int anchorX, int anchorY, int x, int y, PlanScope admitted, byte[] suffix, out PlanScope plan)
         { plan = null; return false; }
         internal abstract bool TryFindRequiredFriendlyRouteTraversal(
             PlanScope plan,

@@ -1,6 +1,7 @@
 using APIShared;
 using APIShared.Pathfinding;
 using CrusaderDE;
+using HarmonyLib;
 using R3;
 using SHCDESE.API;
 using SHCDESE.EventAPI;
@@ -26,11 +27,40 @@ namespace UiAcceptance
         private static bool friendlyMoat;
         private static (int X, int Y) island, target, priorTarget;
         private static int digger, blocked, outside;
+        private static bool traceGroupCursor;
+        private static readonly HashSet<string> cursorTrace = new HashSet<string>();
+
+        private static void TraceCursorAdapter(long vanillaResult, int callSiteRva, int nativeGroundPermission,
+            int nativeRepresentative, long __result)
+        {
+            if (!traceGroupCursor) return;
+            string value = $"site={callSiteRva:X} raw={vanillaResult} permission={nativeGroundPermission} " +
+                $"representative={nativeRepresentative} result={__result}";
+            if (cursorTrace.Add(value)) AcceptLog.Info("PATHFINDING_ISLAND_CURSOR_TRACE " + value);
+        }
+
+        private static void TraceCursorTilePair(int targetTileId, int selectedUnitTileId, int __result)
+        {
+            if (!traceGroupCursor) return;
+            string value = $"pair target={targetTileId} source={selectedUnitTileId} result={__result}";
+            if (cursorTrace.Add(value)) AcceptLog.Info("PATHFINDING_ISLAND_CURSOR_TRACE " + value);
+        }
+
+        private static void TraceCursorRule(bool __result, object[] __args)
+        {
+            if (!traceGroupCursor) return;
+            var group = __args[5];
+            string value = $"rule witness={__args[4] != null} returned={__result} selected=" +
+                AccessTools.Field(group.GetType(), "SelectedUnits").GetValue(group);
+            if (cursorTrace.Add(value)) AcceptLog.Info("PATHFINDING_ISLAND_CURSOR_TRACE " + value);
+        }
 
         internal static void Register()
         {
             Runner.Register("PathfindingIsland.PrepareCohorts", PrepareCohorts);
             Runner.Register("PathfindingIsland.CrossCohort", CrossCohort);
+            Runner.Register("PathfindingIsland.ClickMoatMixed", ClickMoatMixed);
+            Runner.Register("PathfindingIsland.CheckGroupSlots", CheckGroupSlots);
             Runner.Register("PathfindingIsland.Move", Move);
             Runner.Register("PathfindingIsland.RepeatedCrossing", RepeatedCrossing);
             Runner.Register("PathfindingIsland.ShiftCrossing", ShiftCrossing);
@@ -39,6 +69,65 @@ namespace UiAcceptance
 
         private static IEnumerable<Wait> PrepareCohorts(Step step) =>
             PrepareRing(true, step.Arg(0, "own"), step.Arg(1, "manual") != "traversal-only");
+
+        private static IEnumerable<Wait> ClickMoatMixed(Step step)
+        {
+            int y = island.Y + step.Int(0, 0);
+            var destination = (X: island.X + BrushSpacing, Y: y);
+            bool swordFirst = step.Arg(1, "mace") == "sword";
+            int mace, sword;
+            uint maceGlobal, swordGlobal;
+            lock (HuntSteps.Engine())
+            {
+                var tiles = GameTileManagerAPI.Instance;
+                Runner.Require(friendlyMoat && tiles.GetTilePropertyFlag(tiles.GetTileId(destination.X, destination.Y))
+                    .HasFlag(TilePropertyFlag.IsMoat), "mixed direct move needs a friendly moat target");
+                if (swordFirst)
+                {
+                    sword = Spawn(island.X + 8, y + 1, eChimps.CHIMP_TYPE_SWORDSMAN);
+                    mace = Spawn(island.X + 7, y, eChimps.CHIMP_TYPE_MACEMAN);
+                }
+                else
+                {
+                    mace = Spawn(island.X + 7, y, eChimps.CHIMP_TYPE_MACEMAN);
+                    sword = Spawn(island.X + 8, y + 1, eChimps.CHIMP_TYPE_SWORDSMAN);
+                }
+                maceGlobal = UnitGlobalId(mace); swordGlobal = UnitGlobalId(sword);
+            }
+            try
+            {
+                foreach (Wait wait in SelectUnits(swordFirst ? new[] { sword, mace } : new[] { mace, sword })) yield return wait;
+                var oldSword = Snapshot(sword);
+                var trace = new MoveTrace(destination, new[] { mace, sword });
+                using var groups = TribeR3EventHooks.OnTribeIssueOrderMoveHere.Observable.Subscribe(trace.Group);
+                using var units = UnitR3EventHooks.OnUnitMoveHere.Observable.Subscribe(trace.Unit);
+                try
+                {
+                    foreach (Wait wait in ClickWhenReady(destination)) yield return wait;
+                    yield return new Until("the mace reaches the clicked moat while the swordsman keeps its order", () =>
+                    {
+                        lock (HuntSteps.Engine())
+                        {
+                            Runner.Require(Snapshot(sword).Equals(oldSword), "the moat click changed the excluded swordsman's order");
+                            return trace.Accepted && Snapshot(mace).Tile == destination;
+                        }
+                    });
+                    Runner.Require(trace.LeaderId == (swordFirst ? sword : mace),
+                        $"the fixture did not exercise the requested native leader: actual={trace.LeaderId} mace={mace} sword={sword}");
+                }
+                finally { trace.Log(); }
+            }
+            finally
+            {
+                lock (HuntSteps.Engine())
+                {
+                    InputSteps.ClearMapHover();
+                    DeleteActor(mace, maceGlobal);
+                    DeleteActor(sword, swordGlobal);
+                }
+            }
+            yield return new Until("the moat click actors are removed", () => UnitGlobalId(mace) != maceGlobal && UnitGlobalId(sword) != swordGlobal);
+        }
 
         private static IEnumerable<Wait> PrepareRing(bool moats, string ownership = "own", bool manualCommands = true)
         {
@@ -49,6 +138,136 @@ namespace UiAcceptance
             yield return new Until("queued moat brush operations executed", () =>
                 Volatile.Read(ref UiAcceptancePlugin.Ticks) >= placedAt + 20);
             CheckRing();
+        }
+
+        private static IEnumerable<Wait> CheckGroupSlots(Step step)
+        {
+            int count = step.Int(0, 750);
+            bool waterClick = step.Arg(1, "island") == "moat";
+            var destination = (X: island.X + (waterClick ? BrushSpacing : 0), Y: island.Y);
+            var actors = new List<(int Id, uint Global)>();
+            var tiles = GameTileManagerAPI.Instance;
+            try
+            {
+                lock (HuntSteps.Engine())
+                {
+                    var regions = GamePathingManagerAPI.Instance.GetPathComponentGrid();
+                    ushort shore = regions[tiles.GetTileId(island.X + 7, island.Y)];
+                    for (int dx = 7; dx <= 52 && actors.Count < count; dx++)
+                    for (int dy = -28; dy <= 28 && actors.Count < count; dy++)
+                    {
+                        int x = island.X + dx, y = island.Y + dy;
+                        if (!tiles.IsTileInsideMapBounds(x, y)) continue;
+                        int tile = tiles.GetTileId(x, y);
+                        if (regions[tile] != shore || tiles.GetTilePropertyFlag(tile) != TilePropertyFlag.IsLand ||
+                            !tiles.IsTileWalkableAndUnoccupied(tile)) continue;
+                        int id = Spawn(x, y, eChimps.CHIMP_TYPE_MACEMAN);
+                        actors.Add((id, UnitGlobalId(id)));
+                    }
+                    Runner.Require(actors.Count == count, $"the exterior has only {actors.Count} valid starts for {count} units");
+                }
+                int[] selected = actors.Select(actor => actor.Id).ToArray();
+                foreach (Wait wait in SelectUnits(selected)) yield return wait;
+                (int X, int Y)[] assigned = null;
+                int initialGoals = 0;
+                long commandStart = 0;
+                double commandMs = -1;
+                using var orders = TribeR3EventHooks.OnTribeIssueOrderMoveHere.Observable.Subscribe(args =>
+                {
+                    if (!args.IsNewOrder || (args.TileX, args.TileY) != destination) return;
+                    if (args.Phase == EventHookPhase.Pre) commandStart = System.Diagnostics.Stopwatch.GetTimestamp();
+                    if (args.Phase == EventHookPhase.Post && args.ReturnValue > 0 && assigned == null)
+                    {
+                        if (commandStart != 0)
+                            commandMs = (System.Diagnostics.Stopwatch.GetTimestamp() - commandStart) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+                        var ordersAtDispatch = selected.Select(Snapshot).ToArray();
+                        initialGoals = ordersAtDispatch.Count(order => order.Goal == order.Requested);
+                        assigned = ordersAtDispatch.Select(order => order.Requested).ToArray();
+                    }
+                });
+                var hover = System.Diagnostics.Stopwatch.StartNew();
+                if (waterClick && count > 100 && step.Arg(2, "") == "diagnose")
+                {
+                    var type = GameSteps.FindType("Pathfinding.UnitCommands.UnitCommandPathRuntime");
+                    foreach (var tap in new[] {
+                        ("ObserveCursorTilePairFallbackSelection", nameof(TraceCursorAdapter)),
+                        ("AllowAttackCursorTilePairThroughCompletedMoat", nameof(TraceCursorTilePair)),
+                        ("TryQualifyMoveWitness", nameof(TraceCursorRule)) })
+                        UiAcceptancePlugin.Harmony.Patch(AccessTools.Method(type, tap.Item1),
+                            postfix: new HarmonyMethod(typeof(PathfindingIslandSteps), tap.Item2));
+                    cursorTrace.Clear();
+                    traceGroupCursor = true;
+                }
+                try { foreach (Wait wait in HoverForMove(destination, true)) yield return wait; }
+                finally { traceGroupCursor = false; }
+                hover.Stop();
+                foreach (Wait wait in InputSteps.ClickTile(destination.X, destination.Y, !ConfigSettings.Settings_SH1RTSControls)) yield return wait;
+                int issued = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                yield return new Until("the island command assigned group slots", () => assigned != null || Volatile.Read(ref UiAcceptancePlugin.Ticks) > issued + 120);
+                Runner.Require(assigned != null, "the group Move was not accepted");
+                bool InWater((int X, int Y) tile) => (tiles.GetTilePropertyFlag(tiles.GetTileId(tile.X, tile.Y)) & TilePropertyFlag.IsMoat) != 0;
+                bool OnIsland((int X, int Y) tile) => Math.Abs(tile.X - island.X) <= InnerHalfWidth && Math.Abs(tile.Y - island.Y) <= InnerHalfHeight;
+                int wet = assigned.Count(InWater), dry = assigned.Count(OnIsland), unique = assigned.Distinct().Count();
+                AcceptLog.Info($"PATHFINDING_ISLAND_SLOTS target={destination} actors={count} island={dry} moat={wet} unique={unique} " +
+                    $"initialGoals={initialGoals} hoverReadyMs={hover.Elapsed.TotalMilliseconds:F3} commandPrePostMs={commandMs:F3}");
+                int islandCapacity = (2 * InnerHalfWidth + 1) * (2 * InnerHalfHeight + 1);
+                Runner.Require(unique == count && dry > 0 && (count > islandCapacity || waterClick ? wet > 0 : wet == 0),
+                    "group did not use distinct legal island and overflow slots");
+                var arrivalTimer = System.Diagnostics.Stopwatch.StartNew();
+                long nextSample = 5000;
+                var targetArea = assigned.ToHashSet();
+                yield return new Until("the group arrives near its assigned places on land and in the moat", () =>
+                {
+                    lock (HuntSteps.Engine())
+                    {
+                        int arrived = 0, settledElsewhere = 0, onIsland = 0, onMoat = 0;
+                        string firstMissing = null;
+                        for (int i = 0; i < selected.Length; i++)
+                        {
+                            var state = Snapshot(selected[i]);
+                            var current = state.Tile;
+                            if (Math.Max(Math.Abs(current.X - assigned[i].X), Math.Abs(current.Y - assigned[i].Y)) > 3)
+                            {
+                                // The native collision resolver can settle a unit at a different
+                                // spot inside the same group footprint (BEF-03).
+                                if (!state.HasLivePath && targetArea.Contains(state.Goal) && current == state.Goal)
+                                    settledElsewhere++;
+                                else
+                                {
+                                    if (firstMissing == null && arrivalTimer.ElapsedMilliseconds >= nextSample)
+                                        firstMissing = $"{selected[i]}:{state} assigned={assigned[i]}";
+                                    continue;
+                                }
+                            }
+                            arrived++;
+                            if (OnIsland(current) && OnIsland(assigned[i])) onIsland++;
+                            if (InWater(current) && InWater(assigned[i])) onMoat++;
+                        }
+                        if (arrived != count || onIsland == 0 || (wet > 0 && onMoat == 0))
+                        {
+                            if (arrivalTimer.ElapsedMilliseconds >= nextSample)
+                            {
+                                nextSample += 15000;
+                                AcceptLog.Info($"PATHFINDING_ISLAND_PROGRESS target={destination} arrived={arrived}/{count} " +
+                                    $"island={onIsland} moat={onMoat} settledElsewhere={settledElsewhere} firstMissing={firstMissing}");
+                            }
+                            return false;
+                        }
+                        AcceptLog.Info($"PATHFINDING_ISLAND_ARRIVAL target={destination} arrived={arrived} island={onIsland} " +
+                            $"moat={onMoat} settledElsewhere={settledElsewhere}");
+                        return true;
+                    }
+                });
+            }
+            finally
+            {
+                lock (HuntSteps.Engine())
+                {
+                    InputSteps.ClearMapHover();
+                    foreach (var actor in actors) DeleteActor(actor.Id, actor.Global);
+                }
+            }
+            yield return new Until("the island group is removed", () => actors.All(actor => UnitGlobalId(actor.Id) != actor.Global));
         }
 
         private static IEnumerable<Wait> CrossCohort(Step step)
@@ -460,6 +679,7 @@ namespace UiAcceptance
             private readonly List<string> observed = new List<string>();
             private int matchingDispatches, completedDispatch, acceptedDispatch;
             internal int MatchingGroups;
+            internal int LeaderId;
             internal bool Delivered => Volatile.Read(ref matchingDispatches) > 0;
             internal bool HasOutcome => Volatile.Read(ref completedDispatch) > 0;
             internal bool Accepted => Volatile.Read(ref acceptedDispatch) > 0;
@@ -477,12 +697,17 @@ namespace UiAcceptance
                 if (args.Phase == EventHookPhase.Post)
                 {
                     Interlocked.Increment(ref MatchingGroups);
+                    LeaderId = ReadLeader(args.TribeId);
                     if (args.ReturnValue > 0) Interlocked.Increment(ref acceptedDispatch);
                     Interlocked.Increment(ref completedDispatch);
                 }
                 else if (args.SkipOriginalFunction) Interlocked.Increment(ref completedDispatch);
                 Record($"group {args.Phase} tribe={args.TribeId} tile={args.TileX},{args.TileY} kind={args.MoveType} result={args.ReturnValue} skip={args.SkipOriginalFunction}");
             }
+
+            private static unsafe int ReadLeader(int tribeId) =>
+                GameTribeManagerAPI.Instance.TryGetTribeById(tribeId, out GameTribe* tribe) && tribe != null
+                    ? tribe->r_LeaderUnitId : 0;
 
             internal void Unit(UnitMoveHereEventArgs args)
             {

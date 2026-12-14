@@ -154,6 +154,9 @@ namespace Pathfinding.Engine
             GameTileManagerAPI.Instance.IsTileInsideMapBounds(to % MapWidth, to / MapWidth) &&
             FastLiveEdge(player, from, to, direction, true, out bool wet, out _) && !wet;
 
+        internal override bool IsGroupMoatSlotEdge(int player, int from, int to, int direction) =>
+            FastLiveEdge(player, from, to, direction, false, out _, out _);
+
         // WeightedMoatRoutePlanner.TryGetTraversalEdge treats GroundOnly and FriendlyOnly alike unless
         // an endpoint is a completed moat (moat entry/owner/ground-only rules) or, for a diagonal, a
         // corner tile is one (FriendlyOnly corner-owner rule). Same planner moat predicate and tile ids.
@@ -656,6 +659,71 @@ namespace Pathfinding.Engine
             plan = new PlanScope(admitted.UnitId, x, y) {
                 PlayerId = admitted.PlayerId, UnitGlobalId = admitted.UnitGlobalId, IdentityBound = true };
             RecordManualMoatRoute(plan, start, prefix.SurfaceClass, route, summary);
+            return true;
+        }
+
+        internal override bool TryPrepareGroupMoatSlot(GameUnit* unit, int id, int player,
+            int anchorX, int anchorY, int x, int y, PlanScope admitted, byte[] suffix, out PlanScope plan)
+        {
+            plan = null;
+            GetNativeMovementStart(unit, out int sx, out int sy);
+            if ((uint)sx >= MapWidth || (uint)sy >= MapWidth) return false;
+            int start = sy * MapWidth + sx, target = y * MapWidth + x;
+            RouteSurfaceClass surface = runtime.ResolveMovementSurface(unit);
+            // An exterior slot in the member's own dry component can use the normal
+            // ground mover. Joining the route through the clicked island would send
+            // the member over the moat twice to reach its original bank.
+            if (surface == RouteSurfaceClass.Any && !APIShared.Pathfinding.RouteTileRules.HasRules)
+            {
+                var tiles = GameTileManagerAPI.Instance;
+                int sourceTile = tiles.GetTileId(sx, sy), targetTile = tiles.GetTileId(x, y);
+                if (!runtime.IsCompletedMoatTile(sourceTile) && !runtime.IsCompletedMoatTile(targetTile))
+                {
+                    Span<ushort> components = tiles.TileManager.PathConnectionGrid;
+                    if (unchecked((short)components[sourceTile]) > 0 && components[sourceTile] == components[targetTile])
+                        return true;
+                }
+            }
+            QualifiedMovementRoute existing = admitted == null ? null : runtime.GetReusableQualifiedRoute(admitted, unit);
+            WeightedMoatEncodedRoute prefix = default;
+            if (existing != null)
+                prefix = existing.Route;
+            else if ((sx != anchorX || sy != anchorY) &&
+                !TryFastEncoded(player, sx, sy, anchorX, anchorY, false, out _, out prefix, id, groundOnly: true))
+                return false;
+
+            // A route approaching the island may already cross the assigned water tile. Cut the
+            // route there, or at the first intersection with the shared anchor-to-slot suffix.
+            var suffixCells = new Dictionary<int, int>(suffix.Length + 1);
+            int cell = anchorY * MapWidth + anchorX;
+            suffixCells.Add(cell, 0);
+            for (int i = 0; i < suffix.Length; i++)
+            {
+                cell += WeightedMoatRoutePlanner.DirectionX[suffix[i]] + MapWidth * WeightedMoatRoutePlanner.DirectionY[suffix[i]];
+                suffixCells.Add(cell, i + 1);
+            }
+            int taken = 0;
+            cell = start;
+            while (!suffixCells.TryGetValue(cell, out _) && taken < prefix.DirectionCount)
+            {
+                int direction = (prefix.Bytes[taken >> 1] >> ((taken & 1) * 4)) & 15;
+                cell += WeightedMoatRoutePlanner.DirectionX[direction] + MapWidth * WeightedMoatRoutePlanner.DirectionY[direction];
+                taken++;
+            }
+            if (!suffixCells.TryGetValue(cell, out int tail)) return false;
+            int count = taken + suffix.Length - tail;
+            if (count > WeightedMoatRoutePlanner.MaximumRouteEdges) return false;
+            var packed = new byte[(count + 1) / 2];
+            for (int i = 0; i < taken; i++)
+                packed[i >> 1] |= (byte)(prefix.Bytes[i >> 1] & (15 << ((i & 1) * 4)));
+            for (int i = tail, write = taken; i < suffix.Length; i++, write++)
+                packed[write >> 1] |= (byte)(suffix[i] << ((write & 1) * 4));
+            if (!TryFinishFastEncoded(player, start, target, packed, count, false, 0,
+                out WeightedMoatRouteSummary summary, out WeightedMoatEncodedRoute route, surface: surface, markStale: false)) return false;
+            if (summary.MoatEdges == 0) return true; // Exact dry proof; the common mover can build it natively.
+            plan = new PlanScope(id, x, y) {
+                PlayerId = player, UnitGlobalId = unit->r_GlobalId, IdentityBound = true, ExactRouteEndpoints = true };
+            RecordManualMoatRoute(plan, start, surface, route, summary);
             return true;
         }
 

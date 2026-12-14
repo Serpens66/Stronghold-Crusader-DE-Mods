@@ -8,15 +8,11 @@ namespace Pathfinding.UnitCommands
 {
     internal sealed unsafe partial class UnitCommandPathRuntime
     {
-        private const int CrestRallyClearance = 2;
-        private const int LadderMouthClearance = 3;
-
         private sealed class LadderWallOverflow
         {
             internal readonly int TargetComponent;
             internal readonly Dictionary<int, LadderFootSlots> ByEntry = new Dictionary<int, LadderFootSlots>();
             internal readonly HashSet<int> Assigned = new HashSet<int>();
-            internal readonly HashSet<int> LadderEntryClearance = new HashSet<int>();
 
             internal LadderWallOverflow(int targetComponent) => TargetComponent = targetComponent;
         }
@@ -25,18 +21,14 @@ namespace Pathfinding.UnitCommands
         {
             internal readonly List<FormationRuntime.NativeDestination> Tiles = new List<FormationRuntime.NativeDestination>();
             private readonly List<FormationRuntime.NativeDestination> reusable = new List<FormationRuntime.NativeDestination>();
-            private readonly Func<FormationRuntime.NativeDestination, bool> clearOfCrest;
             private int next;
             private int repeat;
-
-            internal LadderFootSlots(Func<FormationRuntime.NativeDestination, bool> clearOfCrest) => this.clearOfCrest = clearOfCrest;
 
             internal bool TryAssign(HashSet<int> assigned, out FormationRuntime.NativeDestination slot)
             {
                 while (next < Tiles.Count)
                 {
                     slot = Tiles[next++];
-                    if (!clearOfCrest(slot)) continue;
                     reusable.Add(slot);
                     if (assigned.Add(slot.TileId)) return true;
                 }
@@ -64,8 +56,6 @@ namespace Pathfinding.UnitCommands
             if (APIShared.Pathfinding.RouteTileRules.HasRules) return null;
 
             var overflow = new LadderWallOverflow(unchecked((short)pathRegionGrid[targetTile]));
-            var entries = new HashSet<(int Ladder, int Tile)>();
-            var tiles = GameTileManagerAPI.Instance;
             for (int i = 0; i < batch.Count; i++)
             {
                 var member = batch.Members[i];
@@ -73,24 +63,8 @@ namespace Pathfinding.UnitCommands
                 // cursor, but says nothing about whether the skipped slots were used up.
                 if (member.Decision == ManualRegionAdmission.Reachable && IsRouteBoundMember(batch, member.Id))
                     return null;
-                if (!batch.TryGetSlotlessRoute(member.Id, member.GlobalId, out var route)) continue;
-                ReserveEntry(route);
-                if (route.AuditedRallyApproach != null) ReserveEntry(route.AuditedRallyApproach);
             }
             return overflow;
-
-            void ReserveEntry(SlotlessLadderApproach route)
-            {
-                if (!entries.Add((route.Ladder.Id, route.EntryTile)) ||
-                    !SlotlessLadderGeometry.TryReadInstalled(route.Ladder.Id, route.Ladder.GlobalId, out var geometry) ||
-                    route.EntryTile != geometry.Foot) return;
-                // Keep final rally slots clear of the crowd approaching either foot.
-                // The rally flood may still cross these tiles.
-                for (int y = route.EntryY - LadderMouthClearance; y <= route.EntryY + LadderMouthClearance; y++)
-                for (int x = route.EntryX - LadderMouthClearance; x <= route.EntryX + LadderMouthClearance; x++)
-                    if (tiles.IsTileInsideMapBounds(x, y))
-                        overflow.LadderEntryClearance.Add(tiles.GetTileId(x, y));
-            }
         }
 
         private bool IsLadderWallOverflowTarget(int tile) => IsValidTileId(tile) &&
@@ -109,7 +83,7 @@ namespace Pathfinding.UnitCommands
 
             if (!overflow.ByEntry.TryGetValue(route.EntryTile, out LadderFootSlots slots))
             {
-                slots = CaptureLadderFootSlots(route, batch.Player, overflow);
+                slots = CaptureLadderFootSlots(route, batch.Player);
                 overflow.ByEntry.Add(route.EntryTile, slots);
             }
 
@@ -123,42 +97,23 @@ namespace Pathfinding.UnitCommands
             return true;
         }
 
-        private LadderFootSlots CaptureLadderFootSlots(SlotlessLadderApproach route, int player, LadderWallOverflow overflow)
+        private LadderFootSlots CaptureLadderFootSlots(SlotlessLadderApproach route, int player)
         {
             if (Traversal == null || !SlotlessLadderGeometry.TryReadInstalled(route.Ladder.Id, route.Ladder.GlobalId, out var geometry) ||
                 route.EntryTile != geometry.Foot || route.ExitTile != geometry.Crest || geometry.FootComponent <= 0 ||
                 movementTargetAvailability[route.EntryY * MapWidth + route.EntryX] == 0)
                 return null;
 
-            var result = new LadderFootSlots(slot => IsClearOfCrest(slot.X, slot.Y, overflow.TargetComponent));
+            var result = new LadderFootSlots();
             const uint occupied = CursorSpecialStructureTileFlagMask |
                 (uint)(TilePropertyFlag.IsStairs | TilePropertyFlag.IsBuilding | TilePropertyFlag.Unknown23);
+            bool AvailableGround(int tile) => (tileFlags[tile] & occupied) == 0 && !IsCompletedMoatTile(tile);
             var candidates = FormationRuntime.CaptureGroundSlots(route.EntryX, route.EntryY, FormationSlotSearchLimit, 1, false,
-                movementTargetAvailability, tile => (tileFlags[tile] & occupied) == 0 && !IsCompletedMoatTile(tile),
+                movementTargetAvailability, AvailableGround,
                 FormationSlotSearchLimit, (from, to, direction) => Traversal.IsDryRallyEdge(player, from, to, direction));
-            foreach (var slot in candidates)
-            {
-                if (!overflow.LadderEntryClearance.Contains(slot.TileId))
-                    result.Tiles.Add(slot);
-            }
+            foreach (var candidate in candidates)
+                if (AvailableGround(candidate.TileId)) result.Tiles.Add(candidate); // The flood exempts its seed from the filter.
             return result;
-        }
-
-        private bool IsClearOfCrest(int slotX, int slotY, int crestComponent)
-        {
-            // In a dense approach the engine can retarget a unit within two tiles of its
-            // ground slot. Where that neighborhood includes the upper component, it can
-            // end up on the wall even while its final Move marker remains on the ground.
-            var tiles = GameTileManagerAPI.Instance;
-            for (int y = slotY - CrestRallyClearance; y <= slotY + CrestRallyClearance; y++)
-            for (int x = slotX - CrestRallyClearance; x <= slotX + CrestRallyClearance; x++)
-            {
-                if (!tiles.IsTileInsideMapBounds(x, y)) continue;
-                int tile = tiles.GetTileId(x, y);
-                if (IsValidTileId(tile) && unchecked((short)pathRegionGrid[tile]) == crestComponent)
-                    return false;
-            }
-            return true;
         }
     }
 }

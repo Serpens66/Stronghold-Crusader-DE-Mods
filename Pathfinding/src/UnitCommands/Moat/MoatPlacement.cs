@@ -145,7 +145,7 @@ namespace Pathfinding.UnitCommands
                 {
                     // Clear even for irrelevant nested calls: never borrow a parent's slots.
                     placementBatch = null;
-                    if (manager == nativeTribeManager && activeMoveCommand != null &&
+                    if (!(admit && manualAdmission.MoatSlotsPrepared) && manager == nativeTribeManager && activeMoveCommand != null &&
                         (TraversalEnabled || (ManualCommandsEnabled && activeMoveCommand.NativeCommonFallback)) &&
                         activeMoveCommand.TribeId == tribe && activeAttackCommand == null && activeMoatWorkSelection == null &&
                         (uint)x < MapWidth && (uint)y < MapWidth &&

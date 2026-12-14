@@ -31,7 +31,7 @@ namespace Pathfinding.UnitCommands
 
         internal readonly Member[] Members = new Member[Capacity];
         private readonly int[] memberOrdinals = new int[Capacity + 1];
-        internal bool DefaultSlotsPrepared, ExactDestinations;
+        internal bool DefaultSlotsPrepared, ExactDestinations, MoatTarget, MoatSlotsPrepared;
         private readonly Dictionary<ulong, ManualRegionAdmission> answers =
             new Dictionary<ulong, ManualRegionAdmission>();
         // Retained with the permanent hook owner; never freed while a stub can read it.
@@ -61,7 +61,7 @@ namespace Pathfinding.UnitCommands
         // 11.12.2026: kept). Unforced, 11B520 decides by the leader's E7C40 region, and the leader may be
         // the skipped member; forced, the gate keeps the per-member result and G18 slots spread it.
         internal bool RequiresMemberDispatch => Supported && Reachable != 0 &&
-            (HasQualifiedMoatRoutes || AssassinClimbers?.Count > 0 || HasAcceptedMoatStart || HasSlotlessRoutes ||
+            (MoatTarget || MoatSlotsPrepared || HasQualifiedMoatRoutes || AssassinClimbers?.Count > 0 || HasAcceptedMoatStart || HasSlotlessRoutes ||
              (Excluded != 0 && (!HasMoatMember || HasExcludedMovableMember || ExactDestinations)));
         internal bool RejectAll => Supported && Count != 0 && Excluded == Count;
 
@@ -74,7 +74,8 @@ namespace Pathfinding.UnitCommands
         {
             Count = Reachable = Excluded = Queries = 0;
             Supported = true; CommonEntered = HasFailedMove = false; Generation = generation;
-            DefaultSlotsPrepared = ExactDestinations = false; MoatRoutes = SlotMoatRoutes = null; AssassinClimbers?.Clear();
+            DefaultSlotsPrepared = ExactDestinations = MoatTarget = MoatSlotsPrepared = false;
+            MoatRoutes = SlotMoatRoutes = null; AssassinClimbers?.Clear();
             HasMoatMember = HasSpecialMember = HasExcludedMovableMember = HasAcceptedMoatStart = HasNativeSkipMember = false;
             MoatRuleVersion = -1;
             answers.Clear();

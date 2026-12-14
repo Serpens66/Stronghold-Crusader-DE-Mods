@@ -19,7 +19,7 @@ namespace Pathfinding.UnitCommands
         internal struct MoveRuleQuery
         {
             internal int Tribe, Player, X, Y, Tile, TargetRegion;
-            internal bool StructureTarget;
+            internal bool StructureTarget, MoatTarget;
             // Execution keeps region answers here; previews pass a private batch or null.
             internal ManualRegionAdmissionBatch Batch;
             // Cursor witness (Batch null): E2610 answers of this one synchronous call, keyed like the batch.
@@ -56,16 +56,21 @@ namespace Pathfinding.UnitCommands
             query = default;
             exception = NamedGroupException.None;
             if (requireManualCommands && !ManualCommandsEnabled) { exception = NamedGroupException.ManualCommandsDisabled; return false; }
-            if ((uint)x >= MapWidth || (uint)y >= MapWidth || (x == 0 && y == 0) ||
-                movementTargetAvailability[y * MapWidth + x] == 0)
+            if ((uint)x >= MapWidth || (uint)y >= MapWidth || (x == 0 && y == 0))
             { exception = NamedGroupException.InvalidTarget; return false; }
             int tile = GameTileManagerAPI.Instance.GetTileId(x, y);
-            if (!IsValidTileId(tile) || (tileFlags[tile] & 0x30u) != 0 || unchecked((short)pathRegionGrid[tile]) <= 0)
+            if (!IsValidTileId(tile)) { exception = NamedGroupException.InvalidTarget; return false; }
+            bool moat = IsCompletedMoatTile(tile);
+            if (moat && (!TraversalEnabled || !ManualCommandsEnabled ||
+                ResolveCompletedMoatRelationship(player, tile) != CompletedMoatRelationship.Friendly))
+            { exception = NamedGroupException.MoatTileTarget; return false; }
+            if (!moat && (movementTargetAvailability[y * MapWidth + x] == 0 ||
+                (tileFlags[tile] & 0x30u) != 0 || unchecked((short)pathRegionGrid[tile]) <= 0))
             { exception = NamedGroupException.InvalidTarget; return false; }
-            if (IsCompletedMoatTile(tile)) { exception = NamedGroupException.MoatTileTarget; return false; }
             query = new MoveRuleQuery {
                 Tribe = tribe, Player = player, X = x, Y = y, Tile = tile,
                 TargetRegion = unchecked((short)pathRegionGrid[tile]),
+                MoatTarget = moat,
                 StructureTarget = (tileFlags[tile] & CursorSpecialStructureTileFlagMask) != 0,
                 Batch = batch };
             return true;
@@ -114,6 +119,22 @@ namespace Pathfinding.UnitCommands
             result.Traits = ReadMoveMemberTraits(unit, query, out result.StartTile, out result.Source);
             result.Reason = GroupCommandRules.GateMove(result.Traits);
             if (result.Reason != MemberExclusion.None) return result;
+
+            if (query.MoatTarget)
+            {
+                if (result.Traits.Has(MoveMemberTraits.CanCrossMoat) && !IsForbiddenMoveDestination(query.Player, query.X, query.Y))
+                {
+                    if (result.StartTile == query.Tile) return Accept(ref result, MoveRouteStages.GraphRoute);
+                    if (ClassifyMoveMemberRoute(ref query, id, unit, out PlanScope wetPlan, out SlotlessLadderApproach wetApproach) == ManualRegionAdmission.Reachable)
+                    {
+                        result.MoatPlan = wetPlan;
+                        result.SlotlessRoute = wetApproach;
+                        return Accept(ref result, MoveRouteStages.GraphRoute);
+                    }
+                }
+                result.Reason = MemberExclusion.Unreachable;
+                return result;
+            }
 
             MoveRouteStages stages = GroupCommandRules.PlanMove(result.Traits, query.StructureTarget);
             if ((stages & MoveRouteStages.SameRegion) != 0 && result.Traits.Has(MoveMemberTraits.SameRegion))

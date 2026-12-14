@@ -165,7 +165,6 @@ namespace Pathfinding.UnitCommands
                 activeAttackCommand != null || activeDirectFillCommand != null || activeMoatWorkSelection != null ||
                 activePlan != null || pendingPlan != null || GetCurrentUnitMoveFrame() != null ||
                 (uint)args.TileX >= MapWidth || (uint)args.TileY >= MapWidth || (args.TileX == 0 && args.TileY == 0) ||
-                movementTargetAvailability[args.TileY * MapWidth + args.TileX] == 0 ||
                 !GameTribeManagerAPI.Instance.TryGetTribeById(args.TribeId, out GameTribe* tribe) || tribe == null ||
                 !GamePlayerManagerAPI.Instance.IsPlayerIdValid(tribe->r_PlayerIdOwner)) return parent;
             // AI orders stay NamedGroupException.NonPlayerCommand, except the native AI assault move whose
@@ -178,12 +177,16 @@ namespace Pathfinding.UnitCommands
                 leader == null || !APIShared.UnitAccess.IsReallyAlive(leader) || leader->r_TribeId != args.TribeId ||
                 leader->r_ControllableForPlayerId != tribe->r_PlayerIdOwner) return parent;
             int tile = GameTileManagerAPI.Instance.GetTileId(args.TileX, args.TileY);
-            if (!IsValidTileId(tile) || IsCompletedMoatTile(tile) || (tileFlags[tile] & 0x30) != 0 ||
-                unchecked((short)pathRegionGrid[tile]) <= 0) return parent;
+            if (!IsValidTileId(tile)) return parent;
+            bool moatTarget = IsCompletedMoatTile(tile);
+            if (moatTarget ? !ManualCommandsEnabled || !TraversalEnabled || aiLadderMove ||
+                    ResolveCompletedMoatRelationship(tribe->r_PlayerIdOwner, tile) != CompletedMoatRelationship.Friendly
+                : movementTargetAvailability[args.TileY * MapWidth + args.TileX] == 0 || (tileFlags[tile] & 0x30) != 0 ||
+                    unchecked((short)pathRegionGrid[tile]) <= 0) return parent;
             ManualRegionAdmissionBatch batch = manualAdmissionPool.Count != 0 ? manualAdmissionPool.Pop() : new ManualRegionAdmissionBatch();
             batch.Reset(checked(++manualAdmissionGeneration));
             batch.Parent = parent; batch.Tribe = args.TribeId; batch.X = args.TileX; batch.Y = args.TileY;
-            batch.NativeArguments = args;
+            batch.NativeArguments = args; batch.MoatTarget = moatTarget;
             batch.Player = tribe->r_PlayerIdOwner; batch.Epoch = mapEpoch; batch.Tick = CaptureCurrentGameTick(); batch.Revision = placementRevision;
             manualAdmission = batch;
             long measured = 0;
@@ -244,7 +247,7 @@ namespace Pathfinding.UnitCommands
                 // Named exceptions (GroupCommandRules.NamedGroupException): ManualCommandsDisabled keeps the
                 // traversal-only admission below; NonPlayerCommand keeps the former region filter.
                 // The AI assault move takes only the member rule above; every other path keeps it native.
-                if (aiLadderMove) { batch.Supported = false; return parent; }
+                if (aiLadderMove || moatTarget) { batch.Supported = false; return parent; }
                 bool traversalOnly = admittedCommand && TraversalEnabled && !ManualCommandsEnabled;
                 bool structureTarget = (tileFlags[tile] & (uint)TilePropertyFlag.IsWall) != 0 ||
                     IsKeepMoveSurface(tile) || IsFortificationRoofDestination(tile);
@@ -519,17 +522,19 @@ namespace Pathfinding.UnitCommands
         private void PrepareDefaultGroupDestinations(TribeIssueOrderMoveHereEventArgs args)
         {
             ManualRegionAdmissionBatch batch = manualAdmission;
-            if (args.SkipOriginalFunction || batch?.RequiresMemberDispatch != true ||
+            if (args.SkipOriginalFunction || batch?.Supported != true || batch.Reachable == 0 ||
                 batch.Tribe != args.TribeId || batch.X != args.TileX || batch.Y != args.TileY ||
                 formationRuntime?.HasPreparedFormation(args) == true) return;
+            if (!batch.RequiresMemberDispatch && (!ManualCommandsEnabled || !TraversalEnabled || !batch.HasMoatMember || batch.Reachable < 2)) return;
             // Exact and all-wet groups used to keep the clicked tile; without slots they still do.
             // Groups with ordinary members keep their rejection before mutations.
-            bool keepClickedTile = batch.ExactDestinations ||
+            bool keepClickedTile = batch.ExactDestinations || batch.MoatTarget ||
                 (batch.MoatRoutes is Dictionary<int, PlanScope> wet && wet.Count == batch.Reachable);
             var rebound = new List<KeyValuePair<int, PlanScope>>();
             BeginNativeProbeBatch();
             try
             {
+                if (TryPrepareFriendlyMoatGroupSlots(batch) || !batch.RequiresMemberDispatch || batch.MoatTarget) return;
                 // Option A (user decision 13.12.2026, "wie Vanilla"): the slots of 11B520/E1D30. One BFS of the
                 // target component over the native edge bytes from the clicked tile, in Vanilla's queue order
                 // (crest, then stairs or tower deck, then the ground behind), each member with Vanilla's spacing

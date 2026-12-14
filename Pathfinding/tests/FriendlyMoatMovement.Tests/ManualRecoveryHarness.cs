@@ -314,12 +314,11 @@ namespace CommandFixture
                     {
                         Check(remaining.Select(m => (m.DestinationX, m.DestinationY)).Distinct().Count() == 5 &&
                             remaining.All(m => m.LadderFootDestination && (m.DestinationX, m.DestinationY) != (20,25) &&
-                                Math.Max(Math.Abs(m.DestinationX - 20), Math.Abs(m.DestinationY - 21)) > 3 &&
-                                Math.Max(Math.Abs(m.DestinationX - 21), Math.Abs(m.DestinationY - 21)) > 3 &&
-                                Math.Max(Math.Abs(m.DestinationX - 17), Math.Abs(m.DestinationY - 26)) > 2 &&
                                 pathRegionGrid[m.DestinationY * 800 + m.DestinationX] == 7 &&
                                 !batch.TryGetSlotlessRoute(m.Id, m.GlobalId, out _)),
-                            "overflow gets distinct dry foot slots, clear of both ladder mouths and the upper component");
+                            "overflow gets distinct reachable foot slots on the dry side");
+                        Check(remaining.Any(m => Math.Max(Math.Abs(m.DestinationX - 20), Math.Abs(m.DestinationY - 21)) <= 1),
+                            "a legal ground slot next to the ladder mouth is no longer skipped");
                         batch.CommonEntered = true;
                         Marshal.WriteIntPtr(manualAdmissionSlot, batch.NativeState);
                         foreach (var member in remaining)
