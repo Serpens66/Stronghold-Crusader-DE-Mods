@@ -1571,3 +1571,17 @@ default stated in the historical saturation section above. The tested
 0.1.23/0.88.3 package pair was installed on the local host after restoration.
 Acceptance and installation evidence: `.work/a/drawbridge-saturation/001/fix-verification.json`
 in the workspace, with the original paired logs under `.work/a/paired/241`.
+
+## Central startup troubleshooting control, 14 December 2026
+
+APIShared 0.88.4 adds a default-enabled local startup preference for the
+region-search capacity correction below the existing Workshop Mod Options.
+Turning it off skips both installers before any capacity hook publication;
+consumer activation cannot override it. The emitter and search behavior are
+unchanged. BugfixesAndQoL 1.0.263 lists the general Vanilla fix; it and
+Pathfinding 0.1.24 require APIShared 0.88.4. Both consumers remain independent.
+Three local acceptance starts verified protected, original and protected native
+bytes, real checkbox persistence and immutable running state. Consumers were
+explicitly reactivated in every arm. The German page was visually verified and
+test preferences restored. Evidence: `.work/a/native-fix-settings/001/verification.json`
+in the workspace. The earlier multiplayer algorithm acceptance remains unchanged.
