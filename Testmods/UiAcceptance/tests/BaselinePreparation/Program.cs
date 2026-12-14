@@ -36,6 +36,10 @@ internal static class Program
                     foreach (var action in scenario.GetProperty("requiredActions").EnumerateArray())
                         if (!parsed.Steps.Any(step => step.Do == action.GetString()))
                             throw new InvalidDataException(relative + " is missing required action " + action);
+                    if (scenario.TryGetProperty("requiredSteps", out var requiredSteps))
+                        foreach (var idValue in requiredSteps.EnumerateArray())
+                            if (!parsed.Steps.Any(step => step.Id == idValue.GetString()))
+                                throw new InvalidDataException(relative + " is missing required step " + idValue);
                     checkedFiles.Add(relative);
                 }
                 foreach (var source in item.GetProperty("supportingFiles").EnumerateArray())

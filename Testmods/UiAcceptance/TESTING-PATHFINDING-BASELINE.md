@@ -1,5 +1,7 @@
 # Vorbereitete Pathfinding-Baseline-Tests
 
+Die ausgeführten Läufe und ihre Belege stehen in den [Ingame-Ergebnissen](RESULTS-PATHFINDING-BASELINE.md).
+
 Stand: 14.12.2026. Nur Quellcode, Offline-Pruefungen und Build ohne Installation;
 kein Spieltest gestartet. Produktionsmods wurden fuer diese Vorbereitung nicht geaendert.
 
@@ -24,6 +26,21 @@ autonome KI/Rekrutierung erforderlich. Der Editor allein ersetzt diesen Nachweis
 nicht. [Details zur Zielschutz- und Fortsetzungsprobe](TESTING-BASELINE-MOVING-TARGET.md).
 
 ## Wiederverwendung und offene Instrumentierung
+
+Zwei weitere Szenarien sind vorbereitet. `SP-pathfinding-baseline-ladder-defense.json`
+prüft zuerst den ungestörten Angriff über dieselbe slotlose Leiter. Danach
+beobachtet der Test gebundenes Klettern, Umstoßen und den Fall des Kletterers
+pro Simulationstick und vor dessen Löschung. Die Auftragsannahme und die
+Global-IDs gehören zum Nachweis. Das Szenario nutzt das vorhandene Gefecht mit
+passivem Gegner für die reguläre Speerträger-Verteidigung.
+
+`SP-pathfinding-baseline-candidate-snapshot.json` verfolgt einen lebenden
+gegnerischen Testakteur durch Aufnahme und Entfernung aus der nativen Liste.
+Der Test liest nur den gezählten Präfix und protokolliert Besitzer, Phase,
+Anzahl, Slot und Global-ID. Beobachtete veraltete Mitgliedschaft erscheint
+gesondert im Log. Der Zielauswähler und Wechsel von Besitzer, Team oder
+Reittier bleiben offen. Der Katalog nennt auch die vorhandenen konkreten
+Kampfgruppen-, Tor- und Assassin-Schritte.
 
 Bestehende Leitern-/Routenketten-, Queue-/Patrouillen-, Oberflaechen-/Arbeiter-,
 Persistenz- und Host/Client-Szenarien werden weiterverwendet; schon bestandene

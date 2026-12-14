@@ -37,6 +37,7 @@ namespace UiAcceptance
             Runner.Register("PathfindingRegression.HudGroundAttack", RegressionHudGroundAttack);
             Runner.Register("PathfindingRegression.BuildingBeyondMoat", RegressionBuildingBeyondMoat);
             RegisterAttackTargetRegressions();
+            Runner.Register("PathfindingBaseline.CandidateSnapshot", CandidateSnapshot);
             RegisterMovingAttackPerformance();
             RegisterCombinedLadderRegressions();
             RegisterGroupRuleSteps();
@@ -816,13 +817,18 @@ namespace UiAcceptance
             var start = (X: west - 4, Y: wallCenter.Y + 2);
             Runner.Require(RegressionLadderConnects(wall, RegressionRegion(start), RegressionRegion(target)),
                 "the far wall target must be on the crest reached by the attached ladder");
-            if (!expectLadderPush)
+            if (step.Arg(2, "") == "slotless")
+            {
+                lock (HuntSteps.Engine())
+                    Runner.Require(SlotlessLadderState.TryGet(regressionLadderId, regressionLadderGlobalId, out var slotless) &&
+                        slotless.Installed, "the defense scenario requires the exact installed slotless ladder");
+            }
+            lock (HuntSteps.Engine())
             {
                 var pushers = new List<int>();
-                lock (HuntSteps.Engine())
-                    GameUnitManagerAPI.Instance.GetAllUnits(pushers, AliveState.IsAlive, eChimps.CHIMP_TYPE_SPEARMAN,
-                        PlayerRelationship.Enemy, owner);
-                Runner.Require(pushers.Count == 0, "the uncontested-ladder attack fixture must have no hostile Spearmen");
+                GameUnitManagerAPI.Instance.GetAllUnits(pushers, AliveState.IsAlive, eChimps.CHIMP_TYPE_SPEARMAN,
+                    PlayerRelationship.Enemy, owner);
+                Runner.Require(pushers.Count == 0, "the ladder fixture must start without unrelated hostile Spearmen");
             }
             int defender = SpawnRegressionActor(enemy, target,
                 expectLadderPush ? eChimps.CHIMP_TYPE_SPEARMAN : eChimps.CHIMP_TYPE_SWORDSMAN, onWall: true);
@@ -833,6 +839,8 @@ namespace UiAcceptance
                 foreach (Wait wait in HoldRegressionDefender(defender, target)) yield return wait;
                 foreach (Wait wait in SelectRegressionActors(new[] { maceman })) yield return wait;
                 uint hitPoints = ReadRegressionUnitHealth(defender);
+                using var pushTrace = expectLadderPush ?
+                    new LadderDefenseObservation(maceman, macemanGlobal, defender, defenderGlobal, hitPoints) : null;
                 using (UnitR3EventHooks.OnUnitKilledByMelee.Observable.Subscribe(args =>
                 {
                     if (args.Phase == EventHookPhase.Pre && args.AttackedUnitId == maceman)
@@ -847,19 +855,25 @@ namespace UiAcceptance
                 using (UnitR3EventHooks.OnUnitDelete.Observable.Subscribe(args =>
                 {
                     if (args.Phase == EventHookPhase.Pre && args.UnitId == (uint)maceman)
+                    {
+                        pushTrace?.Sample("delete-pre");
                         AcceptLog.Info($"PATHFINDING_REGRESSION_LADDER_ATTACK_DELETE target={maceman}/{macemanGlobal} actor={DescribeRegressionActor(maceman)}");
+                    }
                 }))
                 {
-                    bool marked = false, boundClimb = false, ladderFell = false;
+                    bool marked = false;
                     string previousLadderState = null;
                     foreach (Wait wait in RegressionAttack(target, TribeAICommand.AttackUnit, defender, defenderGlobal, maceman,
                         () => GamePlayerManagerAPI.Instance.GetHoveredUnitId() == defender,
                         () =>
                         {
                             string ladderState = ReadRegressionLadderAttackState(maceman, macemanGlobal,
-                                out bool climbing, out bool ladderFalling, out bool actorFalling);
-                            boundClimb |= climbing;
-                            ladderFell |= ladderFalling;
+                                out _, out _, out _);
+                            if (pushTrace != null)
+                            {
+                                pushTrace.Sample("render");
+                                return pushTrace.Complete;
+                            }
                             if (ladderState != previousLadderState)
                             {
                                 previousLadderState = ladderState;
@@ -870,7 +884,7 @@ namespace UiAcceptance
                                 if (!marked)
                                     AcceptLog.Info($"PATHFINDING_REGRESSION_LADDER_ATTACK_MARKED actor={DescribeRegressionActor(maceman)}");
                                 marked = true;
-                                return expectLadderPush && boundClimb && ladderFell && actorFalling && ReadRegressionUnitHealth(defender) == hitPoints;
+                                return false;
                             }
                             return IsOnWall(maceman) && PathfindingShiftOrders.Tile(maceman).X >= wallCenter.X &&
                                 !expectLadderPush && ReadRegressionUnitHealth(defender) < hitPoints;
@@ -888,6 +902,69 @@ namespace UiAcceptance
                     return RegressionIdentityRemoved(maceman, macemanGlobal) && RegressionIdentityRemoved(defender, defenderGlobal) &&
                         UnitIdAtRegressionTile(start) == 0 && UnitIdAtRegressionTile(target) == 0;
             });
+        }
+
+        private sealed class LadderDefenseObservation : IDisposable
+        {
+            private readonly int climber, defender;
+            private readonly uint climberGlobal, defenderGlobal, defenderHealth;
+            private readonly long session;
+            private readonly Action<int> tick;
+            private bool bound, pushed, fallen;
+            private string error;
+
+            internal LadderDefenseObservation(int climber, uint climberGlobal, int defender, uint defenderGlobal, uint defenderHealth)
+            {
+                this.climber = climber;
+                this.climberGlobal = climberGlobal;
+                this.defender = defender;
+                this.defenderGlobal = defenderGlobal;
+                this.defenderHealth = defenderHealth;
+                session = UiAcceptancePlugin.Missions.Current.SessionId;
+                tick = _ => Sample("tick");
+                GameTimeManagerAPI.Instance.OnTick += tick;
+            }
+
+            internal void Sample(string phase)
+            {
+                lock (HuntSteps.Engine())
+                {
+                    if (fallen || error != null || UiAcceptancePlugin.Missions.Current?.SessionId != session) return;
+                    try
+                    {
+                        var state = ReadRegressionLadderAttackState(climber, climberGlobal,
+                            out bool climbing, out bool ladderFalling, out bool actorFalling);
+                        bool previouslyBound = bound;
+                        bool previouslyPushed = pushed;
+                        if (climbing) bound = true;
+                        if (bound && ladderFalling) pushed = true;
+                        if (pushed && actorFalling && IsRegressionActorAlive(defender, defenderGlobal) &&
+                            ReadRegressionUnitHealth(defender) == defenderHealth) fallen = true;
+                        if (bound != previouslyBound || pushed != previouslyPushed || fallen)
+                            AcceptLog.Info($"PATHFINDING_LADDER_DEFENSE phase={phase} tick={GameTimeManagerAPI.Instance.GetElapsedMapTicks()} " +
+                                $"climber={climber}/{climberGlobal} defender={defender}/{defenderGlobal} " +
+                                $"bound={bound} pushed={pushed} fallen={fallen} {state}");
+                    }
+                    catch (Exception failure) { error = failure.Message; }
+                }
+            }
+
+            internal bool Complete
+            {
+                get
+                {
+                    lock (HuntSteps.Engine())
+                    {
+                        Runner.Require(error == null, "ladder defense observation failed: " + error);
+                        return fallen;
+                    }
+                }
+            }
+
+            public void Dispose()
+            {
+                lock (HuntSteps.Engine()) GameTimeManagerAPI.Instance.OnTick -= tick;
+            }
         }
 
         private static unsafe bool RegressionIdentityRemoved(int id, uint global) =>

@@ -127,3 +127,21 @@ an exhaustive generic-writer trace; no event argument provides the native caller
 The capture starts after Create returns, before the next simulation tick. It does
 not observe every write inside the allocation/creation call. The editor control
 cannot retrospectively identify the historical Run013 first writer.
+
+## Hostile candidate snapshot (PF-T08)
+
+The local skirmish probe uses the same reference hash and checks it before any
+native reads. [TARGET_CACHE_LIFECYCLE](../../_inspect/CrusaderDE-Native-Baseline/sem/FBCB9319/knowledge/TARGET_CACHE_LIFECYCLE.md)
+documents the counted producer at `181340` and scheduler at `D1AD0`.
+The probe reads the scheduler DWORD at `3A0FA28`, signed active count at
+`379CE58 + player * 583C` (hex stride), signed ID words at
+`38C19E8 + player * 20000` and matching GlobalId DWORDs at
+`38ED908 + player * 40000` (decimal strides). Reads take place under the
+engine monitor. Binary search is limited to the ascending counted prefix.
+Bounds are 0–199 for phase, 0–9999 for count and 1–8 for this fixture's players.
+A new DLL requires revalidating all four addresses, strides, widths, ordering,
+and scheduler semantics. The scenario rejects an unknown hash.
+
+The logged phase is a sampled phase. A positive stale sample proves old
+membership; absence of a stale sample does not exclude an interval between
+ticks. The result concerns the producer and does not instrument the selector.

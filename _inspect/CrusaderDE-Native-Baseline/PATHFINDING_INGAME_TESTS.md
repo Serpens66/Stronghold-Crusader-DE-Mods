@@ -1,5 +1,7 @@
 # Pathfinding: vorgemerkte Ingame-Tests
 
+Die ausgeführten Tests stehen im [Ingame-Ergebnisprotokoll](../../Testmods/UiAcceptance/RESULTS-PATHFINDING-BASELINE.md). Die Fragen unten beschreiben den vorgesehenen Nachweis und seine Grenzen.
+
 Stand: 14.12.2026. **Planung und teilweise Codevorbereitung; kein Test dieses Dokuments wurde in diesem Auftrag gestartet.** Der Nutzer bevorzugt Offline-Auswertung und erlaubt Spieltests erst später. Die [Analyse-Arbeitsliste](PATHFINDING_WORKLIST.md) und die verlinkten Audits enthalten den bereits belegten Stand. Diese Datei ist kein Vanilla-Nachweis und keine Behauptung, dass alle genannten Mods fehlerhaft sind.
 
 Die Liste sammelt die Laufzeitfragen dieses Baseline-Auftrags und einschlägige noch offene Pathfinding-Abnahmen. Historische Abnahmen können inzwischen überholt sein: vor einem späteren Lauf aktuellen Quell-/Paketstand, [Anforderungen](../../Pathfinding/Anforderungen.md), vorhandene Szenarien und Belege abgleichen. Bereits bewiesene statische Verträge nicht erneut durch einen Spieltest beweisen wollen. Historische Ursachen und neue Reproduktionen getrennt halten: ein neuer Lauf kann einen Mechanismus zeigen, aber einen nicht aufgezeichneten alten Ablauf nicht rückwirkend identifizieren.
