@@ -102,7 +102,7 @@ Die Managed-IL-Anker werden vor Aktivierung geprüft.
 
 - **Problem:** 60 % der Draw Calls entstehen, weil benachbarte Einheiten aus verschiedenen der 13 TeamColour-Sheets stammen. Jedes Sheet hat seine Teamfarben-Maske im Material, also ein eigenes Material.
 - **Lösung:**
-  - Einmal direkt nach dem Laden der Sprites (Hauptmenü, ~1.5–1.7 s) werden die 13 Sheets und ihre Masken per GPU-Kopie auf 4 Texturseiten à 16384² gelegt.
+  - Einmal direkt nach dem Laden der Sprites im Hauptmenü werden die 13 Sheets und ihre Masken per GPU-Kopie auf vier passend zugeschnittene Direct3D-11-Texturseiten gelegt. Die Speicherprüfung verwendet den freien Windows-Commit, den verfügbaren RAM und das aktuelle DXGI-Budget des Spieladapters.
   - Je Seite gibt es 7 Materialien (Cutoff-Stufen).
   - Alle Sprites werden mit gleichem Rechteck, Pivot und **Original-Polygon** neu erzeugt (`SpriteDataAccessExtensions`; `Sprite.OverrideGeometry` wird zur Laufzeit abgelehnt).
   - Sprites und Materialien werden in `spriteLoader` und an vorhandenen Renderern immer gemeinsam ersetzt.
@@ -112,9 +112,9 @@ Die Managed-IL-Anker werden vor Aktivierung geprüft.
   - Im Spielbild gibt es vorher/nachher im selben Lauf keine sichtbaren Abweichungen.
   - Die Zeichenreihenfolge ist durch die `sortingOrder`-Blöcke je Kartenzeile festgelegt (siehe Anhang); Gebäude und Einheiten können nicht gleichrangig sein, V7 ändert ihre Reihenfolge nicht.
 - **Wirkung:** Draw Calls ~1 805 → ~840, FPS pausiert 145 → 178–180, laufend ~139 → ~172 (+23–25 %).
-- **Kosten:** ~1,66 GB zusätzlicher Texturspeicher (2 447 → 4 111 MB). Die Original-Sheets müssen geladen bleiben (siehe Verworfen).
+- **Kosten:** Im Starttest vom 14.12.2026 belegten die vier Seiten 1.280 MiB zusätzlich (2.440 → 3.720 MiB). Das vierte Sheet passt jetzt auf 8192². Der frühere Aufbau mit vier Seiten à 16384² belegte 1.664 MiB zusätzlich. Die Original-Sheets bleiben für die Tilemaps geladen (siehe Verworfen).
 - **Asset-Mods:** getestet mit einem Sprite-Override (Extender-Beispielmod): Die betroffene GM-Datei wird übersprungen, das Bild bleibt korrekt, +21 % FPS. Atlas-Overrides laufen über dieselbe Überspring-Logik, sind aber nicht im Spiel getestet.
-- **Robustheit:** Fehlt die Unterstützung (z. B. maximale Texturgröße < 16384), bricht V7 mit `v7 FAIL` im Log ab und Vanilla bleibt unverändert.
+- **Robustheit:** Bei fehlender Unterstützung, zu wenig Speicherreserve oder einem Fehler vor der Veröffentlichung verwendet das Spiel seine Originalsprites. Der Logeintrag `SPRITE_SHEET_MERGE_BUDGET` enthält die gemessenen Budgets und den geschätzten Restbedarf.
 
 ## Getestet und verworfen
 

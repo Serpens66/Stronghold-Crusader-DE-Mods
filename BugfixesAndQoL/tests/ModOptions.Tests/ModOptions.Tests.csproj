@@ -31,6 +31,7 @@
     <Compile Include="..\..\src\Hud\TimerCountdownFeature.cs" />
     <Compile Include="..\..\src\Hud\TimerCountdownPolicy.cs" />
     <Compile Include="..\..\src\VanillaPerformance\SpriteSheetMergeMode.cs" />
+    <Compile Include="..\..\src\VanillaPerformance\SpriteSheetMemoryBudget.cs" />
     <Compile Include="..\..\src\VanillaPerformance\RadarThrottlePolicy.cs" />
     <Compile Include="RadarThrottleTests.cs" />
     <Compile Include="..\..\src\Lobby\LongMapFileNames.cs" />

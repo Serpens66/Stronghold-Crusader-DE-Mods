@@ -3,7 +3,7 @@
   "Author": "Serpens66",
   "Name": "Bugfixes and QoL",
   "Description": "Bug fixes and quality-of-life improvements for Stronghold Crusader Definitive Edition.",
-  "Version": "1.0.260",
+  "Version": "1.0.261",
   "Website": "https://github.com/Serpens66/Stronghold-Crusader-DE-Mods/tree/main",
   "MinimumScriptExtenderVersion": "2.14.4",
   "MaximumScriptExtenderVersion": "",
@@ -16,6 +16,13 @@
   "Manifest": 1,
   "NetworkMode": 1,
   "SerpChangelog": [
+    {
+      "Version": "1.0.261",
+      "Changes": [
+        "Prevent the sprite-sheet merge from running when too little system or graphics memory is available. The game starts with its original textures in that case, even if the option is set to On.",
+        "Use smaller texture pages where possible and build them directly on the graphics card to reduce the merge's memory use. The merge needs APIShared 0.88.1 or later."
+      ]
+    },
     {
       "Version": "1.0.260",
       "Changes": [
