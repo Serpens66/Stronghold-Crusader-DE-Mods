@@ -164,8 +164,9 @@ namespace UiAcceptance
             for (int index = 1; index < records.Length; index++)
             {
                 ref readonly PathConnectionRecord record = ref records[index];
-                if (record.r_IsActive == 0 || record.r_ConnectionClass != PathConnectionClass.LadderClimb ||
-                    !SlotlessLadderState.TryGet(record.r_UnitId, record.r_SubjectGlobalId, out var ladder) || !ladder.Native || !ladder.Installed ||
+                // Borrowed editor ladders can also have a Pathfinding approach entry. The live portal establishes their native model.
+                if (record.r_IsActive == 0 || record.r_IsEnabledOrOpen == 0 || record.r_ConnectionClass != PathConnectionClass.LadderClimb ||
+                    !SlotlessLadderState.TryGet(record.r_UnitId, record.r_SubjectGlobalId, out var ladder) || !ladder.Installed ||
                     ladder.FootComponent != manualLadderDryRegion || ladder.CrestComponent <= 0 ||
                     ladder.CrestComponent == manualLadderDryRegion || ladder.CrestComponent == manualLadderIslandRegion ||
                     !IsStressWall(GameTileManagerAPI.Instance, ladder.CrestTile.X, ladder.CrestTile.Y, WallOwnerAt(ladder.CrestTile.X, ladder.CrestTile.Y)))

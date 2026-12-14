@@ -418,6 +418,7 @@ namespace UiAcceptance
             internal int Id;
             internal uint Global;
             internal (int X, int Y) Spawn, Requested, Marker;
+            internal (int X, int Y)? NativeRallyRecovery;
         }
 
         // Surface classes of a tile: 0 crest (wall), 1 stairs, 2 siege tower deck, 3 other building, 4 ground.
@@ -534,6 +535,7 @@ namespace UiAcceptance
             {
                 perfWindow?.Tick();
                 if (ladderCount != 0) SampleMassLadderLoad(ladderPortals, ladderPeak);
+                if (footDestinations != null) ObserveMassRallyRecovery(footDestinations, massRegion);
             };
             bool finished = false;
             try
@@ -624,15 +626,15 @@ namespace UiAcceptance
                         reachedFoot = CountMassRallyArrivals(footDestinations, massRegion);
                         var misses = footDestinations
                             .Select(member => (Member: member, Position: PathfindingShiftOrders.Tile(member.Id)))
-                            .Where(entry => Chebyshev(entry.Position, entry.Member.Marker) > 2 ||
-                                !MassDestinationInRegion(entry.Position, massRegion))
+                            .Where(entry => !ReachedMassRallySlot(entry.Member, entry.Position, massRegion))
                             .Select(entry =>
                             {
                                 var live = ReadMassMember(entry.Member.Id, entry.Member.Global, entry.Member.Spawn);
-                                return $"{live.Id} wanted={entry.Member.Marker} at={entry.Position} region={RegressionRegion(entry.Position)} " +
-                                    $"current={live.Marker} target={live.Requested}";
+                                return $"{live.Id} wanted={entry.Member.Marker} issued={entry.Member.Requested} at={entry.Position} region={RegressionRegion(entry.Position)} " +
+                                    $"current={live.Marker} target={live.Requested} recovery={entry.Member.NativeRallyRecovery}";
                             });
                         AcceptLog.Info($"PATHFINDING_MANUAL_MASS_FOOT_FINAL case={label} arrived={reachedFoot}/{footDestinations.Length} " +
+                            $"nativeRecovery={footDestinations.Count(member => member.NativeRallyRecovery.HasValue)} " +
                             $"outside=[{string.Join(" | ", misses)}]");
                     }
                 }
@@ -678,15 +680,40 @@ namespace UiAcceptance
 
             if (parity != null) CompareMassSlots(label, parity, target, targetRegion, assignedAtPost, members);
             int transition = kind == "stairs" ? 1 : kind == "tower" ? 2 : 3;
+            // Exact per-member Vanilla parity covers legal reused slots as well as distinct slots.
             Runner.Require(orders.RiderOrders == 0 && orders.Ordered == macemen && orders.Routed == macemen &&
-                orders.RoutedInRegion == macemen && orders.Distinct == macemen,
-                $"{label}: expected one distinct reachable slot per Maceman ({macemen}), got ordered={orders.Ordered} " +
+                orders.RoutedInRegion == macemen && (parity != null || orders.Distinct == macemen),
+                $"{label}: expected {macemen} reachable {(parity == null ? "distinct " : "")}assignments, got ordered={orders.Ordered} " +
                 $"routed={orders.Routed} inComponent={orders.RoutedInRegion} distinct={orders.Distinct} riderOrders={orders.RiderOrders}");
             Runner.Require(orders.RoutedSurfaces[transition] > 0 && orders.RoutedSurfaces[4] > 0 && final.Surfaces[4] > knights &&
                 (kind == "keep" ? final.Surfaces[3] > 0 : orders.RoutedSurfaces[0] > 0 && final.Surfaces[0] > 0),
                 $"{label}: expected routes spread over crest, {MassSurfaceNames[transition]} and ground, " +
                 $"got routed=[{MassJoin(orders.RoutedSurfaces)}] final=[{MassJoin(final.Surfaces)}]");
         }
+
+        private static unsafe void ObserveMassRallyRecovery(MassMember[] assignments, int region)
+        {
+            // Native idle unstack (LINEUP_MARKERS.md) sets AI state 0x65 and changes only the route target.
+            // Accept the resulting nearby dry slot only when we saw the change at the assigned rally area.
+            const int NativeIdleRecovery = 0x65;
+            for (int i = 0; i < assignments.Length; i++)
+            {
+                ref MassMember member = ref assignments[i];
+                if (!UnitAccess.TryGetById(member.Id, out GameUnit* unit, out _) || unit == null || unit->r_GlobalId != member.Global ||
+                    unit->r_AIState != NativeIdleRecovery ||
+                    (unit->r_AttackMoveToTargetTileX, unit->r_AttackMoveToTargetTileY) != member.Marker) continue;
+                var position = ((int)unit->r_CurrentTilePositionX, (int)unit->r_CurrentTilePositionY);
+                var target = ((int)unit->r_TargetTilePositionX2, (int)unit->r_TargetTilePositionY2);
+                if (Chebyshev(position, member.Marker) <= 2 && Chebyshev(target, member.Marker) <= 3 &&
+                    MassDestinationInRegion(position, region) && MassDestinationInRegion(target, region) && MassSurface(target.Item1, target.Item2) == 4)
+                    member.NativeRallyRecovery = target;
+            }
+        }
+
+        private static bool ReachedMassRallySlot(MassMember member, (int X, int Y) position, int region) =>
+            (Chebyshev(position, member.Marker) <= 2 || member.NativeRallyRecovery is { } recovery &&
+                Chebyshev(position, member.Marker) == 3 && Chebyshev(position, recovery) <= 1) &&
+            MassDestinationInRegion(position, region) && MassSurface(position.X, position.Y) == 4;
 
         private static unsafe int CountMassRallyArrivals(MassMember[] assignments, int region)
         {
@@ -696,7 +723,7 @@ namespace UiAcceptance
                 if (!UnitAccess.TryGetById(member.Id, out GameUnit* unit, out _) ||
                     !UnitAccess.IsReallyAlive(unit) || unit->r_GlobalId != member.Global) continue;
                 var position = ((int)unit->r_CurrentTilePositionX, (int)unit->r_CurrentTilePositionY);
-                if (Chebyshev(position, member.Marker) <= 2 && MassDestinationInRegion(position, region)) reached++;
+                if (ReachedMassRallySlot(member, position, region)) reached++;
             }
             return reached;
         }

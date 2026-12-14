@@ -50,6 +50,9 @@ namespace UiAcceptance
             // Everything an order decides (destination, marker, command, route length), without the walk phase.
             internal string Outcome => $"target={Target} marker={Marker} order={Order} planLength={PlanLength}";
 
+            internal bool SameState(SimSample other) => Position == other.Position && Target == other.Target &&
+                Marker == other.Marker && Order == other.Order && PlanIndex == other.PlanIndex && PlanLength == other.PlanLength;
+
             public override string ToString() =>
                 $"+{Offset} pos={Position} target={Target} marker={Marker} order={Order} plan={PlanIndex}/{PlanLength}";
         }
@@ -60,6 +63,7 @@ namespace UiAcceptance
             internal List<eChimps> Types = new List<eChimps>();
             // One sample per simulation tick after the accepted order (offset 1..end), per member.
             internal List<SimSample>[] Samples;
+            internal SimSample[] Dispatched;
             // Mission ticks (sim tick counter of the frame provider) at spawn and at the accepted order.
             internal int SpawnMissionTick = -1, OrderMissionTick = -1;
 
@@ -70,6 +74,20 @@ namespace UiAcceptance
                 foreach (var sample in Samples[member])
                     if (tiles.Count == 0 || tiles[tiles.Count - 1] != sample.Position) tiles.Add(sample.Position);
                 return string.Join(" ", tiles);
+            }
+
+            internal bool TrajectoryMatches(SimRun other, int shift)
+            {
+                for (int member = 0; member < Samples.Length; member++)
+                {
+                    var left = Samples[member];
+                    var right = other.Samples[member];
+                    if (Math.Abs(left.Count - right.Count) > Math.Abs(shift)) return false;
+                    int start = Math.Max(0, -shift), end = Math.Min(left.Count, right.Count - shift);
+                    for (int sample = start; sample < end; sample++)
+                        if (!left[sample].SameState(right[sample + shift])) return false;
+                }
+                return true;
             }
         }
 
@@ -750,9 +768,9 @@ namespace UiAcceptance
         // unit's walk phase on the same route may differ by a tick (one Maceman showed plan 12/23 vs 11/23 on the same tile
         // at +150, with identical targets, routes and arrival). The setting only replaces 11B520's admission member check
         // at the order, so the hard comparison covers what an order decides: per member target, marker, command, route
-        // length, the walked tile sequence and the arrival state. The per-tick trajectory must also match whenever both
-        // matches spawned and ordered at the same mission ticks; otherwise its first divergence is logged as not comparable.
-        // The scenario's control match (setting on vs on) measures this phase noise without any setting difference.
+        // length, the walked tile sequence and the arrival state. Even at equal displayed mission ticks, the OnTick
+        // sampler can begin one tick earlier in one match: the on/on control demonstrated the same shift for every
+        // member. At equal mission ticks compare every state in the overlap with at most one common tick of alignment.
         private static IEnumerable<Wait> SettingsSimSnapshot(Step step)
         {
             string label = step.Arg(0), compare = step.Arg(1, "");
@@ -770,7 +788,8 @@ namespace UiAcceptance
                 target = FindSimTarget(pool[0], RegressionRegion(pool[0]));
             }
             var actors = SpawnGroupActors(composition, pool, false);
-            var run = new SimRun { Label = label, Samples = actors.Select(_ => new List<SimSample>()).ToArray(), Types = actors.Select(actor => actor.Type).ToList() };
+            var run = new SimRun { Label = label, Samples = actors.Select(_ => new List<SimSample>()).ToArray(),
+                Dispatched = new SimSample[actors.Count], Types = actors.Select(actor => actor.Type).ToList() };
             run.World = $"owner={owner} starts=[{string.Join(" ", actors.Select(actor => actor.Start))}] target={target}";
             run.SpawnMissionTick = GameTimeManagerAPI.Instance.GetFrameProvider().CurrentGameTick;
             int orderTick = -1, tribe = 0, sampled = 0;
@@ -801,6 +820,8 @@ namespace UiAcceptance
                     if (args.Phase == EventHookPhase.Post && args.TribeId == tribe && args.IsNewOrder && args.ReturnValue == 1 && Volatile.Read(ref orderTick) < 0)
                     {
                         run.OrderMissionTick = GameTimeManagerAPI.Instance.GetFrameProvider().CurrentGameTick;
+                        for (int i = 0; i < actors.Count; i++)
+                            run.Dispatched[i] = ReadSimSample(actors[i].Id, actors[i].Global, 0);
                         Volatile.Write(ref orderTick, Volatile.Read(ref UiAcceptancePlugin.Ticks));
                     }
                 }))
@@ -834,15 +855,29 @@ namespace UiAcceptance
                     Runner.Require(other.World == run.World && other.Types.SequenceEqual(run.Types),
                         $"test world differs between {compare} and {label}: [{other.World}] vs [{run.World}]");
                     bool aligned = other.SpawnMissionTick == run.SpawnMissionTick && other.OrderMissionTick == run.OrderMissionTick;
+                    int? shift = null;
+                    if (aligned)
+                    {
+                        foreach (int candidate in new[] { 0, -1, 1 })
+                        {
+                            if (!run.TrajectoryMatches(other, candidate)) continue;
+                            shift = candidate;
+                            break;
+                        }
+                    }
+                    AcceptLog.Info($"PATHFINDING_SETTINGS_SIM_ALIGNMENT label={label} compare={compare} aligned={aligned} shift={shift}");
                     for (int i = 0; i < actors.Count; i++)
                     {
+                        if (run.Dispatched[i].Outcome != other.Dispatched[i].Outcome)
+                            problems.Add($"member {i} {run.Types[i]} dispatch {compare}=[{other.Dispatched[i]}] {label}=[{run.Dispatched[i]}]");
                         SimSample mine = run.Samples[i][run.Samples[i].Count - 1], theirs = other.Samples[i][other.Samples[i].Count - 1];
                         if (mine.Outcome != theirs.Outcome || mine.Position != theirs.Position)
                             problems.Add($"member {i} {run.Types[i]} order outcome {compare}=[{theirs}] {label}=[{mine}]");
                         if (other.Route(i) != run.Route(i))
                             problems.Add($"member {i} {run.Types[i]} route {compare}=[{other.Route(i)}] {label}=[{run.Route(i)}]");
+                        if (shift.HasValue) continue;
                         int common = Math.Min(other.Samples[i].Count, run.Samples[i].Count), first = 0;
-                        while (first < common && other.Samples[i][first].ToString() == run.Samples[i][first].ToString()) first++;
+                        while (first < common && other.Samples[i][first].SameState(run.Samples[i][first])) first++;
                         if (first == common && other.Samples[i].Count == run.Samples[i].Count) continue;
                         string divergence = first < common
                             ? $"{compare}=[{other.Samples[i][first]}] {label}=[{run.Samples[i][first]}]"

@@ -3,7 +3,7 @@
   "series": "SP-pathfinding-mass-authored-ladders",
   "role": "sp",
   "quitWhenDone": true,
-  "comment": "Run the same 750 authored Maceman start tiles against the near wall and the interior behind the double wall of test_pathfinding.map. In the editor the authored portals must stay native. In skirmish the same ladders must already be converted; the unused map slot's laddermen are allied to the local player for the fixture. The crest and interior require exactly one and two ladder transitions respectively. The converted crest case splits troops into distinct crest and foot-side destinations. All 750 must still reach the interior and every ladder stays within 50 combined reservations. The same crest command is measured twice per mode.",
+  "comment": "Run the same 750 authored Maceman start tiles against the near wall and the interior behind the double wall of test_pathfinding.map. Create native portals on a temporary map copy. In the editor those portals must stay native. In skirmish the same ladders must already be converted; the unused map slot's laddermen are allied to the local player for the fixture. The crest and interior require exactly one and two ladder transitions respectively. The converted crest case splits troops into distinct crest and foot-side destinations. All 750 must still reach the interior and every ladder stays within 50 combined reservations. The same crest command is measured twice per mode.",
   "steps": [
     {"id":"menu","do":"WaitMainMenu","timeoutMs":60000,"allowErrors":true,"stopOnFail":true},
     {"id":"pathfinding-present","do":"ExpectPlugin","args":["Pathfinding_Serp","present"],"stopOnFail":true},
@@ -16,7 +16,14 @@
     {"id":"moat-crossing-off","do":"SetModSetting","args":["Pathfinding.PathfindingPlugin::processRoot.Settings","EnableFriendlyMoatTraversal","false"],"stopOnFail":true},
     {"id":"formations-enabled","do":"SetModSetting","args":["Pathfinding.PathfindingPlugin::processRoot.Settings","EnableMoveFormationEnhancements","true"],"stopOnFail":true},
 
-    {"id":"editor-map","do":"PathfindingManualMoatLadder.LoadEditorMap","args":["test_pathfinding.map"],"timeoutMs":90000,"stopOnFail":true},
+    {"id":"disable-authoring","do":"SetModSetting","args":["Pathfinding.PathfindingPlugin::processRoot.Settings","EnableMod","false"],"stopOnFail":true},
+    {"id":"authoring-map","do":"PathfindingManualMoatLadder.LoadEditorMap","args":["test_pathfinding.map"],"timeoutMs":90000,"stopOnFail":true},
+    {"id":"authoring-ticks","do":"WaitTicks","args":["30"],"timeoutMs":15000,"stopOnFail":true},
+    {"id":"create-native-ladders","do":"PathfindingEditorLadders.Author","args":["2","373,409>373,408","372,410>372,409","365,396>364,396"],"timeoutMs":45000,"stopOnFail":true},
+    {"id":"save-native-map","do":"PathfindingEditorLadders.Save","args":["playable-seed"],"timeoutMs":30000,"stopOnFail":true},
+    {"id":"back-from-authoring","do":"QuitToMenu","timeoutMs":30000,"stopOnFail":true},
+    {"id":"reenable-after-authoring","do":"SetModSetting","args":["Pathfinding.PathfindingPlugin::processRoot.Settings","EnableMod","true"],"stopOnFail":true},
+    {"id":"editor-map","do":"PathfindingEditorLadders.OpenNativeFixture","timeoutMs":90000,"stopOnFail":true},
     {"id":"speed-editor","do":"Speed","args":["250"],"stopOnFail":true},
     {"id":"ticks-editor","do":"WaitTicks","args":["100"],"timeoutMs":15000,"stopOnFail":true},
     {"id":"reset-editor","do":"PathfindingGroupRules.ResetFixture","stopOnFail":true},
@@ -28,7 +35,7 @@
     {"id":"back-editor","do":"QuitToMenu","timeoutMs":30000,"stopOnFail":true},
 
     {"id":"lobby","do":"Skirmish.Open","timeoutMs":15000,"stopOnFail":true},
-    {"id":"map","do":"Lobby.SelectMap","args":["test_pathfinding.map"],"timeoutMs":15000,"stopOnFail":true},
+    {"id":"map","do":"Lobby.SelectMap","args":["UiAcceptance-Pathfinding-NativeLadders.map"],"timeoutMs":15000,"stopOnFail":true},
     {"id":"opponent","do":"Lobby.AddCustomAi","args":["DoNothing"],"timeoutMs":15000,"stopOnFail":true},
     {"id":"human-place2-ai-place0","do":"Lobby.StartPositions","args":["2","0"],"timeoutMs":15000,"stopOnFail":true},
     {"id":"peace","do":"Lobby.PeaceTime","args":["0"],"timeoutMs":15000,"stopOnFail":true},
@@ -44,6 +51,7 @@
     {"id":"skirmish-crest-repeat","do":"PathfindingManualMass.Move","args":["kind=ladder","target=373,400","count=750","post=2500","observe=10000","footOverflow=1"],"timeoutMs":420000},
     {"id":"skirmish-double-wall","do":"PathfindingManualMass.Move","args":["kind=inside","target=347,383","count=750","observe=18000"],"timeoutMs":460000},
     {"id":"back-skirmish","do":"QuitToMenu","timeoutMs":30000,"stopOnFail":true},
+    {"id":"delete-native-map","do":"PathfindingEditorLadders.DeleteNativeFixture","stopOnFail":true},
     {"id":"restore-random-events","do":"RandomEvents","args":["on"]}
   ]
 }
