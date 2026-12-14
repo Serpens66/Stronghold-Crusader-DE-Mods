@@ -30,7 +30,7 @@ namespace Pathfinding
             {
                 EnableMod = true; EnablePathfindingCore = true; AnchorSingleMoves = true; EnableFriendlyMoatTraversal = false;
                 EnableImprovedManualUnitCommands = true; EnableImprovedMoatFilling = true;
-                EnableEnemyGatePathfindingFix = true; EnableEnemyDrawbridgeClosure = true; EnableDrawbridgeGroundPortals = false; RequireReachableEnemyForAutomaticGateClosing = true;
+                EnableEnemyGatePathfindingFix = true; EnableEnemyDrawbridgeClosure = true; EnableDrawbridgeGroundPortals = true; RequireReachableEnemyForAutomaticGateClosing = true;
                 EnableImprovedAssassinPathfinding = true; EnableImprovedAssassinPathfindingAI = true;
                 EnableAssassinGatehouseClimbFix = true; EnableAssassinCombatResumeFix = true;
                 EnableMoveFormationEnhancements = true; EnableExtendedShiftCommandQueue = true;
@@ -66,7 +66,7 @@ namespace Pathfinding
         private bool enablePathfindingCore = true, anchorSingleMoves = true, enableFriendlyMoatTraversal;
         private bool enableImprovedManualUnitCommands = true, enableImprovedMoatFilling = true;
         private bool enableEnemyGatePathfindingFix = true, enableEnemyDrawbridgeClosure = true, requireReachableEnemyForAutomaticGateClosing = true;
-        private bool enableDrawbridgeGroundPortals;
+        private bool enableDrawbridgeGroundPortals = true;
         private bool enableImprovedAssassinPathfinding = true, enableImprovedAssassinPathfindingAI = true;
         private bool enableAssassinGatehouseClimbFix = true, enableAssassinCombatResumeFix = true;
         private bool enableMoveFormationEnhancements = true, enableExtendedShiftCommandQueue = true;

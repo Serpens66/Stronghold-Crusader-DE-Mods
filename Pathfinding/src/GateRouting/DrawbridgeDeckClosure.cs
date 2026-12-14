@@ -565,14 +565,24 @@ namespace Pathfinding.GateRouting
                 !geometry.HasLoweredDeck || gate->r_GateState == ClosedGateState ||
                 !GateRoutingFeature.TryGetGroundPortalPlayers(gateId, gate->r_GlobalId, gate->r_PlayerIdOwner,
                     gate->r_CapturedByPlayerId, out ushort allowed, requireRouteMask: true)) return;
-            AddSlotlessAperture(geometry.Entry, geometry.EntryInside, gateId, gate->r_GlobalId, allowed);
-            AddSlotlessAperture(geometry.Exit, geometry.ExitInside, gateId, gate->r_GlobalId, allowed);
+            AddSlotlessAperture(geometry.Entry, geometry.EntryInside, gateId, gate->r_GlobalId, gate->r_PlayerIdOwner, allowed);
+            AddSlotlessAperture(geometry.Exit, geometry.ExitInside, gateId, gate->r_GlobalId, gate->r_PlayerIdOwner, allowed);
         }
 
-        private void AddSlotlessAperture(int outside, int inside, int gate, uint global, ushort allowed)
+        private void AddSlotlessAperture(int outside, int inside, int gate, uint global, int owner, ushort allowed)
         {
             if (DeckClosureCore.TryGetApertureCrossing(this, outside, inside, componentOf, out BridgeGroundCrossing crossing))
                 AddCrossing(crossing, allowed, gate, global, outside, inside);
+            // Without a native record the aperture and deck belong to different regions.
+            // Publish the same physical rim witnesses as the native-record branch, using
+            // this gate's already checked access mask and the confirmed lowered deck.
+            if (!TryLoweredBridge(outside, owner, out _)) return;
+            Span<int> footprint = stackalloc int[FootprintCells];
+            Span<BridgeGroundCrossing> crossings = stackalloc BridgeGroundCrossing[FootprintCells * 8];
+            int count = DeckClosureCore.CollectGroundCrossings(this, outside, isOnBridge, isDeck,
+                otherConnection, componentOf, footprint, crossings);
+            for (int i = 0; i < count; i++)
+                AddCrossing(crossings[i], allowed, gate, global, outside, inside);
         }
 
         private void AddCrossing(BridgeGroundCrossing crossing, ushort allowed, int gate, uint global,

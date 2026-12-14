@@ -1533,3 +1533,41 @@ On 14 December the integrated Pathfinding 0.1.22 and APIShared 0.88.2
 passed the editor comparison on the original `test_pathfinding.map`.
 All three Player 1 knights reached their assigned tiles after one
 click in each of the two deck tests and the west-side land test.
+
+## Saturated native search correction, 14 December 2026
+
+The integrated 0.1.22/0.88.2 query reproduction in paired run 238 returned
+zero for 13->16, then aborted inside the original E2610 reverse query
+16->13. Allocation was still exactly 199 live records; the rebuilt gate
+had portal ID zero. [The completed FIFO audit](PORTAL_TABLE.md#region-search-fifo-capacity-confirmed-2026-12-14)
+identifies the independent 200-int search buffer and retained second-phase
+tail as the overwrite mechanism. Limiting record allocation to 199 does
+not bound those writes. E2F60 has the corresponding single-phase risk.
+
+APIShared 0.88.3 repairs both searches after their original record
+admission. It uses a 400-int per-call FIFO and resets it between phases;
+small queries replay the original instructions. Native filters, search
+order, result fields, counters and the original register/cookie exits
+are retained. Pathfinding 0.1.23 requires this API version. The isolated
+full-function regression executed 46,006 native/model comparisons.
+Paired live runs 239 and 240 each completed 192 formerly crashing main
+queries per peer at 199 slots, then failed the separate supplemental
+route qualification. The fixture inspected the replacement only twelve
+ticks after a direct native rebuild, which can precede the forty-tick
+policy safety refresh; run 241 waits for the actual guarded publication with a fixed
+three-second deadline instead of assuming elapsed ticks imply readiness.
+These intermediate failures are retained in the acceptance evidence.
+
+Run 241 completed the saturated multiplayer acceptance on both peers.
+Each repeated 192 formerly crashing native queries, then issued the normal
+move with exactly 199 occupied records and replacement gate portal ID zero.
+Both reported order tick 324, deck contact 679, arrival 703 and table hash
+033EFB6264E1FA7B. The runner compared the observations exactly, found no
+mod failures or desyncs, and verified restoration on both computers.
+Guarded publication was ready before the order; the earlier twelve-tick
+qualification failures are superseded by this observed-state precondition.
+The 0.1.23 default enables supplemental routing, replacing the disabled
+default stated in the historical saturation section above. The tested
+0.1.23/0.88.3 package pair was installed on the local host after restoration.
+Acceptance and installation evidence: `.work/a/drawbridge-saturation/001/fix-verification.json`
+in the workspace, with the original paired logs under `.work/a/paired/241`.

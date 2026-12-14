@@ -515,3 +515,32 @@ The formerly open demolition identity point is the terminal `0xB8310` record cle
 The broad old handler-stub statement is corrected: class 7 has a real body at `0xD83B0`; class 5's gate-like 3x3 geometry is also closed. Known normal allocator callers supply classes 1/3/4, while archives and whole-record transfer are separate origins. Class-6/7 clearing is an old-version migration, not an unconditional load rule. Ordinary gameplay creators/historical meanings of 5/7 remain unresolved. See [PORTAL_LEGACY_TYPES.md](PORTAL_LEGACY_TYPES.md).
 
 Placement versus refresh has a conditional answer: eligible queued Chores execute before the normal simulation/portal pass, while incoming nonpositive-date records can apply after it; later building cleanup also follows refresh. This replaces the earlier probable-before statement with a bounded phase contract in [PORTAL_PHASE_ORDER.md](PORTAL_PHASE_ORDER.md). No universal frame deadline is inferred. The earlier save descriptor already establishes table serialization; no raw archive or descriptor was changed.
+
+## Region-search FIFO capacity (confirmed, 2026-12-14)
+
+For the same audited native hash, both E2610 and E2F60 reserve 200 FIFO
+integers followed by 400 integers storing admitted record IDs and visited
+flags. E2610 uses RSP+10 for the FIFO and RBP+230 (equal to RSP+330)
+for the pairs. E2F60 uses RSP for the FIFO and RSP+320 for the pairs.
+Each visited connection can append two endpoint values. Values are queued
+in record order without deduplicating equal regions.
+
+E2610 first excludes ladders, then searches all admitted connections if
+the ordinary phase fails. It resets the visited flags but retains the
+queue tail between phases. Consequently at most four writes per admitted
+record can occur across both phases. E2F60 has one phase and at most
+two writes per admitted record. The original 199-ID allocation bound
+does not bound either FIFO to 200 values.
+
+The 14-byte boundary at E2741 follows main-query admission and precedes
+all main FIFO writes. The analogous ground boundary at E3066 follows
+admission and the restoration of R13/R14. Main return E2B74 restores the
+saved registers then checks the original cookie. Ground return E3276
+does likewise. This describes the native frame and control flow.
+
+Copied full-function execution of the installed image compared the
+ordinary native result, counter and state fields to an independent FIFO
+model. A production repair was then checked on all slot counts through
+199, including repeated endpoints. The copied security-check callee was
+stubbed in this isolated test. Game crash reproduction and the repair's
+live validation belong to the separate mod acceptance evidence.

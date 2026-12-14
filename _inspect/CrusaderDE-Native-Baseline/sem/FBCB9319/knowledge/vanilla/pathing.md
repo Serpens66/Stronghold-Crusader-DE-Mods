@@ -506,3 +506,5 @@ The available older DE image and archived HD program also have real class5/7 han
 - [UNIT_COMMAND_PROBE_SCRATCH.md](../UNIT_COMMAND_PROBE_SCRATCH.md) (UCP): `0x18E1E0` scratch closure and mandatory region rejection.
 - [UNIT_LOAD_PLACEMENT_CONTRACTS.md](../UNIT_LOAD_PLACEMENT_CONTRACTS.md) (ULP): allocation, AI110 paths, packed IDs, direction producers (wall cost/range parts belong to fortifications).
 - Secondary: [MoatUnitBehaviorReverseEngineering.md](../../../../../../Findings/MoatUnitBehaviorReverseEngineering.md) (MUB): older mod contract; used only for the moat-digger type list and hook site names.
+
+- Main region query E2610 and ground query E2F60 each have a 200-int FIFO before the admitted-record array. A connection can queue two endpoint values. Main phase two retains the previous tail, allowing four writes per admitted record across both phases. The 199 portal-ID bound therefore does not prevent FIFO overflow. [confirmed, disassembly and isolated native parity] ([PT](../PORTAL_TABLE.md#region-search-fifo-capacity-confirmed-2026-12-14))
