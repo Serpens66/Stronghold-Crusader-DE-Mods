@@ -55,6 +55,8 @@ namespace PathfindingSurfaceTest
             Execute(run, () => {
                 Require(scenario == "natural-route-corridor" && !run.CurrentMission.Mode.IsRealMultiplayer,
                     "Disposable combat cleanup requires this explicit offline save fixture");
+                if (owner != NaturalOwner)
+                    PublishCorridorTruce(run.CurrentMission, owner);
                 Require(SimulationTickEvents.TryGetCurrentTick(out combatCleanupLastTick), "Combat cleanup native tick unavailable");
                 combatCleanupEnabled = true;
                 initialCombatDeletes.Clear();

@@ -43,6 +43,7 @@
     {"id":"g2-assassins-crest","do":"PathfindingGroupRules.Move","args":["dry","crest","3xARAB_ASSASIN"],"timeoutMs":240000},
     {"id":"g2-assassins-slot-diagnosis","do":"PathfindingGroupEdges.AssassinSlotDiagnosis","args":["3"],"timeoutMs":180000},
     {"id":"g2-assassins-attack-unit","do":"PathfindingGroupEdges.AttackUnit","args":["dry","3xARAB_ASSASIN"],"timeoutMs":240000},
+    {"id":"g2-assassins-attack-after-pick-miss","do":"PathfindingGroupEdges.AttackUnit","args":["dry","3xARAB_ASSASIN","pick-miss"],"timeoutMs":240000},
     {"id":"ang02-mixed-assassin-attack-unit","do":"PathfindingGroupEdges.AttackUnit","args":["dry","1xARAB_ASSASIN+2xMACEMAN|1xKNIGHT","excluded-first"],"timeoutMs":240000},
 
     {"id":"g3-marked-member-excluded","do":"PathfindingGroupEdges.Move","args":["dry","crest","4xMACEMAN|1xMACEMAN","mark","require-ladder"],"timeoutMs":240000},

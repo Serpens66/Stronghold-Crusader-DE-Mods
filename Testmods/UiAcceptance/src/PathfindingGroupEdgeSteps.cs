@@ -813,7 +813,7 @@ namespace UiAcceptance
                 }))
                 {
                     foreach (Wait wait in RegressionClick(defenderTile, () => GamePlayerManagerAPI.Instance.GetHoveredUnitId() == defender,
-                        actual => cursor = actual, defender)) yield return wait;
+                        actual => cursor = actual, defender, missUnitPickAfterPress: options.Contains("pick-miss"))) yield return wait;
                     int clickTick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
                     yield return new Until("native AttackUnit posted for the defender", () =>
                         Volatile.Read(ref delivered) != 0 || Volatile.Read(ref UiAcceptancePlugin.Ticks) >= clickTick + 60);

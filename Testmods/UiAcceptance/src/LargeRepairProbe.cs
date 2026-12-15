@@ -86,6 +86,7 @@ namespace UiAcceptance
 
         private static IEnumerable<Wait> Verify(Step step)
         {
+            long logStart = AcceptLog.Position;
             var view = MainViewModel.Instance;
             yield return new Until("live mod progress", () => failure != null || done ||
                 (MultiplayerResyncEvents.IsInProgress && view.Show_HUD_MPResync &&
@@ -93,6 +94,12 @@ namespace UiAcceptance
             Runner.Require(failure == null && !done, failure ?? "progress missing");
             AcceptLog.Info($"LARGE_PROGRESS info={view.MP_ResyncInfo} commits={commits}");
             Runner.Require(commits == (leave ? 0 : 9), "premature commit");
+            // The client can see its requested total before the first host
+            // window. Leave only after both sides have transferred payload.
+            if (client && leave)
+                yield return new Until("at least two MiB received", () =>
+                    view.MP_ResyncInfo?.StartsWith("Mods ", StringComparison.Ordinal) == true &&
+                    !view.MP_ResyncInfo.Contains(" 0 /") && !view.MP_ResyncInfo.Contains(" 1 /"));
             if (client || !leave)
             {
                 view.HUDmain.InGameOptions(null, null);
@@ -112,7 +119,17 @@ namespace UiAcceptance
             {
                 yield return new Until("mission closed after client quit", () =>
                     Interlocked.Read(ref UiAcceptancePlugin.EndedSession) > 0 &&
-                    UiAcceptancePlugin.Missions.Current == null);
+                    UiAcceptancePlugin.Missions.Current == null && FatControler.currentScene == Enums.SceneIDS.FrontEnd);
+                if (!client)
+                {
+                    var errors = AcceptLog.Errors(logStart);
+                    const string reason = "The native host or repair roster changed.";
+                    Runner.Require(errors.Count == 2 && errors.TrueForAll(e => e.StartsWith("APIShared: ", StringComparison.Ordinal) &&
+                        e.EndsWith(reason, StringComparison.Ordinal)) &&
+                        errors.Exists(e => e.Contains("SIMULATION_FAULT_ORIGIN") && e.Contains("reasonCode=roster-changed")) &&
+                        errors.Exists(e => e.Contains("WORKER_PRODUCTION_WORLD_BLOCKED: Multiplayer resync data:")),
+                        "expected exactly the roster fault and terminal world block");
+                }
                 Runner.Require(commits == 0 && finished == 0 && starts == 1, "aborted repair published");
                 AcceptLog.Info($"LARGE_EXIT commits={commits} repairs={finished} scene={FatControler.currentScene}");
                 yield break;

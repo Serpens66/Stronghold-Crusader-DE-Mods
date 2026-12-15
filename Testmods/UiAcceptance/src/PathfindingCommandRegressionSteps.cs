@@ -1512,7 +1512,8 @@ namespace UiAcceptance
 
         private static IEnumerable<Wait> RegressionClick((int X, int Y) target, Func<bool> hoverMatches,
             Action<(int File, int Image, int Command, int Detail)> recordCursor, int unitId = 0, bool shift = false,
-            Func<(int File, int Image, int Command, int Detail), bool> hoverOnly = null, bool? overTopHalf = null)
+            Func<(int File, int Image, int Command, int Detail), bool> hoverOnly = null, bool? overTopHalf = null,
+            bool missUnitPickAfterPress = false)
         {
             GamePlayerManagerAPI.Instance.SetScreenCenterToTilePosition(new System.Numerics.Vector2(target.X, target.Y));
             lock (HuntSteps.Engine())
@@ -1562,7 +1563,8 @@ namespace UiAcceptance
                 AcceptLog.Info($"PATHFINDING_REGRESSION_CURSOR target={target} feedback={cursor}" + (overTopHalf.HasValue ? $" overTopHalf={overTopHalf}" : ""));
                 // hoverOnly: the caller only needs the settled cursor for this feedback (no click).
                 if (hoverOnly?.Invoke(cursor) == true) yield break;
-                foreach (Wait wait in InputSteps.ClickTile(target.X, target.Y, !ConfigSettings.Settings_SH1RTSControls, shift)) yield return wait;
+                foreach (Wait wait in InputSteps.ClickTile(target.X, target.Y, !ConfigSettings.Settings_SH1RTSControls, shift,
+                    missUnitPickAfterPress)) yield return wait;
             }
             finally { lock (HuntSteps.Engine()) InputSteps.ClearMapHover(); }
         }

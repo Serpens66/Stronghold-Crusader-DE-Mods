@@ -235,7 +235,7 @@ namespace Pathfinding.UnitCommands
             return false;
         }
 
-        internal bool HasRallyAscent(int player, int foot, int crest)
+        internal bool HasRallyAscent(int player, int foot)
         {
             var session = Volatile.Read(ref current);
             if (session?.AcceptingOrders != true) return false;
@@ -244,8 +244,8 @@ namespace Pathfinding.UnitCommands
                 var ladder = entry.Value;
                 if (IsLiveLadderRecord(ladder) &&
                     SlotlessLadderGeometry.TryReadInstalled(ladder.Id, ladder.GlobalId, out var geometry) &&
-                    geometry.FootComponent == foot && geometry.CrestComponent == crest &&
-                    geometry.ConnectsForPlayer(player, foot, crest))
+                    geometry.FootComponent == foot &&
+                    geometry.ConnectsForPlayer(player, foot, geometry.CrestComponent))
                     return true;
             }
             return false;

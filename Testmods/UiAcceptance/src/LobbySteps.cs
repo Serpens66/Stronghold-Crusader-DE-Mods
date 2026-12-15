@@ -204,11 +204,21 @@ namespace UiAcceptance
             slider.Value = value;
             // Vanilla's own handler reads the slider itself; calling it again after the bound event is idempotent.
             Lobby.MP_Settings_GameSpeed_Slider_ValueChanged(null, null);
+            bool disableAutosave = step.Arg(1, "") == "no-autosave";
+            if (disableAutosave)
+            {
+                // A long repair can cross the wall-clock autosave interval while ticks are frozen.
+                var draft = GameSteps.Read(typeof(FRONT_Multiplayer), Lobby, "MPTEMPsetupData", BindingFlags.Instance)
+                    as EngineInterface.MultiplayerSetupData;
+                Runner.Require(draft != null, "missing lobby settings draft");
+                draft.autosave = 0;
+            }
             yield return new Delay(250);
             Lobby.ButtonClicked("ApplySettings");
             yield return new Delay(250);
             var setup = GameSteps.Read(typeof(FRONT_Multiplayer), Lobby, "MPsetupData", BindingFlags.Instance) as EngineInterface.MultiplayerSetupData;
             Runner.Require(setup != null, "no lobby setup data");
+            Runner.Require(!disableAutosave || setup.autosave == 0, "test lobby still has autosave enabled");
             AcceptLog.Info("LOBBY_GAMESPEED requested=" + speed + " applied=" + setup.starting_gamespeed + " slider=" + slider.Value);
             Runner.Require(setup.starting_gamespeed == speed, "Vanilla applied starting speed " + setup.starting_gamespeed + ", expected " + speed);
         }

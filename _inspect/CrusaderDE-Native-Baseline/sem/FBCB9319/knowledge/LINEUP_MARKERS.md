@@ -106,3 +106,6 @@ Pathfinding (`CommandQueue/StopMarkerSuppression.cs`, model `StopMarkerSuppressi
 accepted Stop with their marker tile and, locally in the overlay pass, suppresses Vanilla's marker on a tile when every
 member drawing there is such a stopped member with countdown 0, unchanged marker and a route target other than the
 marker. No simulation state is written. Runtime acceptance pending.
+## 2026-12-15: free-place recovery boundary
+
+The installed `FBCB9319…31E2` build, semantic query `function 0x181890` and `function 0xF03C0`, confirms that the ground recovery call is gated by the tile's occupant word (`0x4C559B0[tile] != unitId`), including zero. The executing-unit global (`0x9302C4`) is read after a successful `0x196280` for its state write. `0xF03C0` floods tiles with the same building-layer word (`0x4B6AA50`), subject to its placement flags, and returns X, Y and tile ID at path manager `+0x44`, `+0x48` and `+0x4C`. It does not compare the path component. Bare ground across a wall can satisfy the placement check even though reaching it requires a portal. `0x181890` only passes a nonzero returned tile to `0x196280` and leaves the order marker intact. This is separate from the `0xF0710` recovery branch for a unit already on a wall.

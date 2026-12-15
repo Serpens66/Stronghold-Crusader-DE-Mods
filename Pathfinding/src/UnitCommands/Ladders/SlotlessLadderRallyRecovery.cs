@@ -9,7 +9,7 @@ namespace Pathfinding.UnitCommands
     {
         private PlacementUnit CreateDryRallyUnstackUnit(IntPtr manager, int id)
         {
-            if (manager != (IntPtr)nativeUnitManager || nativeExecutingUnitId == null || *nativeExecutingUnitId != id ||
+            if (manager != (IntPtr)nativeUnitManager ||
                 SlotlessLadderCandidate.Runtime?.HasActiveLadders != true ||
                 !APIShared.UnitAccess.TryGetById(id, out GameUnit* unit, out _) ||
                 !APIShared.UnitAccess.IsReallyAlive(unit)) return null;
@@ -19,7 +19,7 @@ namespace Pathfinding.UnitCommands
             int orderX = unit->r_AttackMoveToTargetTileX, orderY = unit->r_AttackMoveToTargetTileY;
             if ((uint)x >= MapWidth || (uint)y >= MapWidth || current != tiles.GetTileId(x, y) ||
                 (uint)orderX >= MapWidth || (uint)orderY >= MapWidth || !IsLadderRallyGround(current) ||
-                !IsOccupiedByOtherLivingUnit(current, id) || !CanClimbSlotlessLadders(unit)) return null;
+                tiles.GetTileUnitId(current) == id || !CanClimbSlotlessLadders(unit)) return null;
             int requested = tiles.GetTileId(orderX, orderY);
             int component = unchecked((short)pathRegionGrid[current]);
             if (component <= 0 || !IsLadderRallyGround(requested) || pathRegionGrid[requested] != pathRegionGrid[current])
@@ -30,20 +30,20 @@ namespace Pathfinding.UnitCommands
 
         private void KeepDryRallyUnstackOnGround(PlacementUnit scope, IntPtr manager, int x, int y)
         {
-            // F03C0 has returned its native output triple. Only intercept an actual
-            // recovery from the dry foot component to the crest of a managed or borrowed ladder.
+            // The matching F03C0 call already proves native collision recovery. Its flood checks
+            // building membership, so it can also propose unoccupied ground beyond a ladder.
             int* output = (int*)((byte*)manager + 0x44);
             int proposed = output[2];
-            if (!IsValidTileId(proposed) || (tileFlags[proposed] & (uint)TilePropertyFlag.IsWall) == 0 ||
-                SlotlessLadderCandidate.Runtime?.HasRallyAscent(scope.Player, scope.DryRegion,
-                    unchecked((short)pathRegionGrid[proposed])) != true) return;
+            if (proposed == 0 || !IsValidTileId(proposed) ||
+                (IsLadderRallyGround(proposed) && pathRegionGrid[proposed] == scope.DryRegion) ||
+                SlotlessLadderCandidate.Runtime?.HasRallyAscent(scope.Player, scope.DryRegion) != true) return;
 
             output[0] = output[1] = output[2] = 0;
             if (movementTargetAvailability[y * MapWidth + x] == 0) return;
             const int inspectionBudget = 24;
             Traversal.RefreshPlacementGateAccess(scope.Player);
             var candidates = FormationRuntime.CaptureGroundSlots(x, y, inspectionBudget, 1, false,
-                movementTargetAvailability, IsLadderRallyGround, inspectionBudget,
+                movementTargetAvailability, tile => IsLadderRallyGround(tile) && pathRegionGrid[tile] == scope.DryRegion, inspectionBudget,
                 (from, to, direction) => Traversal.IsDryRallyEdge(scope.Player, from, to, direction));
             int current = y * MapWidth + x;
             foreach (var candidate in candidates)

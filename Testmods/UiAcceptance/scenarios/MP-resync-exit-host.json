@@ -58,7 +58,8 @@
       "id": "speed",
       "do": "Lobby.GameSpeed",
       "args": [
-        "80"
+        "80",
+        "no-autosave"
       ],
       "stopOnFail": true
     },
@@ -86,6 +87,7 @@
     {
       "id": "verify",
       "do": "Paired.LargeRepair",
+      "allowErrors": true,
       "timeoutMs": 1200000,
       "stopOnFail": true
     }

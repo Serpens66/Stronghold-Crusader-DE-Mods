@@ -63,7 +63,7 @@ namespace UiAcceptance
             internal List<eChimps> Types = new List<eChimps>();
             // One sample per simulation tick after the accepted order (offset 1..end), per member.
             internal List<SimSample>[] Samples;
-            internal SimSample[] Dispatched;
+            internal SimSample[] Dispatched, Arrivals;
             // Mission ticks (sim tick counter of the frame provider) at spawn and at the accepted order.
             internal int SpawnMissionTick = -1, OrderMissionTick = -1;
 
@@ -72,7 +72,10 @@ namespace UiAcceptance
             {
                 var tiles = new List<(int X, int Y)>();
                 foreach (var sample in Samples[member])
+                {
                     if (tiles.Count == 0 || tiles[tiles.Count - 1] != sample.Position) tiles.Add(sample.Position);
+                    if (ReferenceEquals(sample, Arrivals[member])) break;
+                }
                 return string.Join(" ", tiles);
             }
 
@@ -768,7 +771,9 @@ namespace UiAcceptance
         // unit's walk phase on the same route may differ by a tick (one Maceman showed plan 12/23 vs 11/23 on the same tile
         // at +150, with identical targets, routes and arrival). The setting only replaces 11B520's admission member check
         // at the order, so the hard comparison covers what an order decides: per member target, marker, command, route
-        // length, the walked tile sequence and the arrival state. Even at equal displayed mission ticks, the OnTick
+        // length and the walk until first arrival at the dispatched target. Later native unstacking can choose
+        // different tiles in these independently timed worlds. At equal mission ticks it remains part of the full
+        // comparison. Even at equal displayed mission ticks, the OnTick
         // sampler can begin one tick earlier in one match: the on/on control demonstrated the same shift for every
         // member. At equal mission ticks compare every state in the overlap with at most one common tick of alignment.
         private static IEnumerable<Wait> SettingsSimSnapshot(Step step)
@@ -789,7 +794,8 @@ namespace UiAcceptance
             }
             var actors = SpawnGroupActors(composition, pool, false);
             var run = new SimRun { Label = label, Samples = actors.Select(_ => new List<SimSample>()).ToArray(),
-                Dispatched = new SimSample[actors.Count], Types = actors.Select(actor => actor.Type).ToList() };
+                Dispatched = new SimSample[actors.Count], Arrivals = new SimSample[actors.Count],
+                Types = actors.Select(actor => actor.Type).ToList() };
             run.World = $"owner={owner} starts=[{string.Join(" ", actors.Select(actor => actor.Start))}] target={target}";
             run.SpawnMissionTick = GameTimeManagerAPI.Instance.GetFrameProvider().CurrentGameTick;
             int orderTick = -1, tribe = 0, sampled = 0;
@@ -805,7 +811,10 @@ namespace UiAcceptance
                 {
                     SimSample next = ReadSimSample(actors[i].Id, actors[i].Global, offset);
                     run.Samples[i].Add(next);
-                    arrived &= next.Arrived;
+                    if (run.Arrivals[i] == null && next.Arrived && next.Target == run.Dispatched[i].Target &&
+                        next.Marker == run.Dispatched[i].Marker && next.Order == run.Dispatched[i].Order)
+                        run.Arrivals[i] = next;
+                    arrived &= run.Arrivals[i] != null;
                 }
                 if ((arrived && offset >= SimMinimumTicks) || offset >= SimMaximumTicks) Volatile.Write(ref sampled, 1);
             };
@@ -843,11 +852,11 @@ namespace UiAcceptance
                 for (int i = 0; i < actors.Count; i++)
                 {
                     var samples = run.Samples[i];
-                    var arrival = samples.FirstOrDefault(s => s.Arrived);
+                    var arrival = run.Arrivals[i];
                     AcceptLog.Info($"PATHFINDING_SETTINGS_SIM label={label} member={i} {actors[i].Type} arrivedAt={arrival?.Offset ?? -1} " +
                         $"samples=[{string.Join("; ", samples.Where(s => SimSampleOffsets.Contains(s.Offset)).Concat(new[] { samples[samples.Count - 1] }))}] route=[{run.Route(i)}]");
-                    if (!samples[samples.Count - 1].Arrived)
-                        problems.Add($"member {i} {run.Types[i]} did not arrive within {SimMaximumTicks} ticks: [{samples[samples.Count - 1]}]");
+                    if (arrival == null)
+                        problems.Add($"member {i} {run.Types[i]} did not arrive at the dispatched target within {SimMaximumTicks} ticks: [{samples[samples.Count - 1]}]");
                 }
                 if (compare.Length > 0)
                 {
@@ -870,9 +879,9 @@ namespace UiAcceptance
                     {
                         if (run.Dispatched[i].Outcome != other.Dispatched[i].Outcome)
                             problems.Add($"member {i} {run.Types[i]} dispatch {compare}=[{other.Dispatched[i]}] {label}=[{run.Dispatched[i]}]");
-                        SimSample mine = run.Samples[i][run.Samples[i].Count - 1], theirs = other.Samples[i][other.Samples[i].Count - 1];
-                        if (mine.Outcome != theirs.Outcome || mine.Position != theirs.Position)
-                            problems.Add($"member {i} {run.Types[i]} order outcome {compare}=[{theirs}] {label}=[{mine}]");
+                        SimSample mine = run.Arrivals[i], theirs = other.Arrivals[i];
+                        if (mine == null || theirs == null || mine.Outcome != theirs.Outcome || mine.Position != theirs.Position)
+                            problems.Add($"member {i} {run.Types[i]} arrival {compare}=[{theirs}] {label}=[{mine}]");
                         if (other.Route(i) != run.Route(i))
                             problems.Add($"member {i} {run.Types[i]} route {compare}=[{other.Route(i)}] {label}=[{run.Route(i)}]");
                         if (shift.HasValue) continue;

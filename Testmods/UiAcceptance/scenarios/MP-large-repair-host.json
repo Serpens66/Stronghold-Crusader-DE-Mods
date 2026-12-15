@@ -65,7 +65,8 @@
       "id": "speed",
       "do": "Lobby.GameSpeed",
       "args": [
-        "80"
+        "80",
+        "no-autosave"
       ],
       "stopOnFail": true
     },

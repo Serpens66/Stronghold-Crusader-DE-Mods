@@ -138,14 +138,14 @@ namespace UiAcceptance
         // clears it for that pass, as a real click on the map would; otherwise the result depends on where the user's
         // cursor happens to be, and on a hidden desktop it always counts as over the UI.
         private static int clickX = -1, clickY = -1, clickState;
-        private static bool rightClick, shiftClick;
+        private static bool rightClick, shiftClick, interruptUnitPick;
         private static (int X, int Y, int Mapper, int Owner)? buildingHover;
         private static bool synchronizeBuildingCursor;
         private static readonly FieldInfo MouseTileMapVector = AccessTools.Field(typeof(MainControls), "mouseTileMapVector");
         private static readonly FieldInfo MouseOffWorld = AccessTools.Field(typeof(MainControls), "offWorld");
         private static (int X, int Y)? mapHover;
         private static int mapHoverUnit;
-        private static bool mapHoverUnitPicked;
+        private static bool mapHoverUnitPicked, previousPassPickedHoverUnit;
         private static bool? mapHoverTopHalf;
         private static readonly FieldInfo MapTroopVisuals = AccessTools.Field(typeof(GameMap), "chimps");
         private static int? previousMapBuildingDepth;
@@ -186,6 +186,7 @@ namespace UiAcceptance
             EnsureMapInput();
             mapHover = (x, y);
             mapHoverUnit = 0;
+            previousPassPickedHoverUnit = false;
             mapHoverTopHalf = overTopHalf;
         }
 
@@ -209,7 +210,8 @@ namespace UiAcceptance
         internal static int BuildingHoverStatus { get; private set; }
         private static IEnumerable<Wait> MapClick(Step step) => ClickTile(step.Int(0), step.Int(1));
 
-        internal static IEnumerable<Wait> ClickTile(int x, int y, bool rightButton = false, bool shift = false)
+        internal static IEnumerable<Wait> ClickTile(int x, int y, bool rightButton = false, bool shift = false,
+            bool missUnitPickAfterPress = false)
         {
             EnsureMapInput();
             EditorDirector director;
@@ -221,6 +223,7 @@ namespace UiAcceptance
                 previousShift = director != null && director.shiftPressed;
                 clickX = x; clickY = y; rightClick = rightButton; shiftClick = shift;
                 clickState = 1;
+                interruptUnitPick = missUnitPickAfterPress;
                 if (mapHover.HasValue)
                 {
                     cycle = ++clickCycle;
@@ -235,6 +238,7 @@ namespace UiAcceptance
                 // At high speed the engine can read down and up between rendered frames.
                 yield return new Until("engine read the button-down", () => clickState != 1);
                 yield return new Until("engine read the button-up", () => clickState == 0);
+                Runner.Require(!interruptUnitPick, "the requested unit pick interruption did not occur");
                 released = true;
             }
             finally
@@ -246,6 +250,7 @@ namespace UiAcceptance
                     clickX = clickY = -1;
                     clickState = 0;
                     shiftClick = false;
+                    interruptUnitPick = false;
                     if (shift && director != null) director.shiftPressed = previousShift;
                 }
                 if (!released) FlushClickTrace(cycle, "aborted");
@@ -416,6 +421,7 @@ namespace UiAcceptance
 
         private static unsafe void PickMapHoverUnit(EditorDirector __instance, ref int[] ___underCursorChimpList)
         {
+            previousPassPickedHoverUnit = mapHoverUnitPicked && passPicked?.Length > 0;
             mapHoverUnitPicked = false;
             passPicked = null;
             passGroundDepth = false;
@@ -424,6 +430,15 @@ namespace UiAcceptance
             traceSelection = null;
             tracePick = "tile-hover";
             if (mapHoverUnit == 0) return;
+            if (interruptUnitPick && clickState == 3)
+            {
+                interruptUnitPick = false;
+                mapHoverUnitPicked = true;
+                passPicked = Array.Empty<int>();
+                passDepth = short.MinValue + 1;
+                tracePick = "test-pick-interruption";
+                return;
+            }
             var camera = UnityEngine.Camera.main;
             tracePick = "unit-not-drawn";
             if (GameMap.instance == null || camera == null ||
@@ -529,7 +544,11 @@ namespace UiAcceptance
 
         private static void AfterMouseState(ref int __result, ref bool rightDown, ref bool rightUp)
         {
-            if (clickX < 0 || clickState == 0 || (mapHoverUnit != 0 && !mapHoverUnitPicked))
+            // After a picker miss, give the native input pipeline one complete pass over the
+            // recovered unit before injecting button-up.
+            if (clickX < 0 || clickState == 0 ||
+                (mapHoverUnit != 0 && (!mapHoverUnitPicked || passPicked?.Length == 0 ||
+                    (clickState == 3 && !previousPassPickedHoverUnit))))
             {
                 if (mapHover.HasValue)
                 {

@@ -415,7 +415,7 @@ namespace UiAcceptance
         private struct MassMember
         {
             internal bool Arrived;
-            internal bool RallyCrossingLogged;
+            internal bool RallyCrossingLogged, RallyClimbed;
             internal int Id;
             internal uint Global;
             internal (int X, int Y) Spawn, Requested, Marker;
@@ -509,7 +509,8 @@ namespace UiAcceptance
             MassMember[] footDestinations = null;
             HashSet<int> crestMembers = null;
             bool[] ladderAtPost = expectFootOverflow ? new bool[macemen] : null;
-            int reachedFoot = 0, expectedCrest = macemen;
+            int reachedFoot = 0, expectedCrest = macemen, rallySettledAt = -1;
+            (int MinX, int MinY, int MaxX, int MaxY) rallyArea = default;
             (int Ordered, int Routed, int RoutedInRegion, int Distinct, int RiderOrders, int[] RoutedSurfaces) orders = default;
             (int InRegion, int Dead, int[] Surfaces) final = default;
             var click = new PerfClick();
@@ -536,7 +537,7 @@ namespace UiAcceptance
             {
                 perfWindow?.Tick();
                 if (ladderCount != 0) SampleMassLadderLoad(ladderPortals, ladderPeak);
-                if (footDestinations != null) ObserveMassRallyRecovery(label, footDestinations, massRegion, targetRegion);
+                if (footDestinations != null) ObserveMassRallyRecovery(label, footDestinations, massRegion, targetRegion, rallyArea);
             };
             bool finished = false;
             try
@@ -582,6 +583,12 @@ namespace UiAcceptance
                         footDestinations = assignedAtPost.Where(member => MassDestinationInRegion(member.Marker, massRegion) &&
                             MassSurface(member.Marker.X, member.Marker.Y) == 4).ToArray();
                         expectedCrest = crest.Length;
+                        const int rallyMargin = 3;
+                        if (footDestinations.Length != 0)
+                            rallyArea = (footDestinations.Min(member => member.Marker.X) - rallyMargin,
+                                footDestinations.Min(member => member.Marker.Y) - rallyMargin,
+                                footDestinations.Max(member => member.Marker.X) + rallyMargin,
+                                footDestinations.Max(member => member.Marker.Y) + rallyMargin);
                         crestMembers = new HashSet<int>(crest.Select(member => member.Id));
                         var queued = new HashSet<int>(assignedAtPost.Where((member, index) => ladderAtPost[index]).Select(member => member.Id));
                         AcceptLog.Info($"PATHFINDING_MANUAL_MASS_FOOT case={label} crest={expectedCrest} " +
@@ -614,8 +621,12 @@ namespace UiAcceptance
                             if (expectFootOverflow) reachedFoot = CountMassRallyArrivals(footDestinations, massRegion);
                         }
                     }
-                    return now >= clickTick + observeTicks || waitForAll &&
-                        final.InRegion + final.Dead >= expectedCrest && (!expectFootOverflow || reachedFoot == footDestinations.Length);
+                    if (now >= clickTick + observeTicks) return true;
+                    if (!waitForAll || final.InRegion + final.Dead < expectedCrest) return false;
+                    if (!expectFootOverflow) return true;
+                    if (reachedFoot != footDestinations.Length) { rallySettledAt = -1; return false; }
+                    if (rallySettledAt < 0) rallySettledAt = now;
+                    return now - rallySettledAt >= sampleTicks;
                 });
                 if (!postClosed) { LogGroupPerfWindow(label, "post"); LogGroupPerfMethods(label, "post"); }
                 else LogGroupPerfWindow(label, "settle");
@@ -632,7 +643,7 @@ namespace UiAcceptance
                             {
                                 var live = ReadMassMember(entry.Member.Id, entry.Member.Global, entry.Member.Spawn);
                                 return $"{live.Id} wanted={entry.Member.Marker} issued={entry.Member.Requested} at={entry.Position} region={RegressionRegion(entry.Position)} " +
-                                    $"current={live.Marker} target={live.Requested} recovery={entry.Member.NativeRallyRecovery}";
+                                    $"surface={MassSurface(entry.Position.X, entry.Position.Y)} current={live.Marker} target={live.Requested} recovery={entry.Member.NativeRallyRecovery}";
                             });
                         AcceptLog.Info($"PATHFINDING_MANUAL_MASS_FOOT_FINAL case={label} arrived={reachedFoot}/{footDestinations.Length} " +
                             $"nativeRecovery={footDestinations.Count(member => member.NativeRallyRecovery.HasValue)} " +
@@ -669,9 +680,10 @@ namespace UiAcceptance
                 if (expectFootOverflow)
                 {
                     int extraCrestArrivals = members.Count(member => member.Arrived && !crestMembers.Contains(member.Id));
-                    Runner.Require(reachedFoot == footDestinations.Length && extraCrestArrivals == 0,
+                    int rallyClimbs = footDestinations.Count(member => member.RallyClimbed);
+                    Runner.Require(reachedFoot == footDestinations.Length && extraCrestArrivals == 0 && rallyClimbs == 0,
                         $"{label}: {reachedFoot} of {footDestinations.Length} units reached their own ladder-foot rally area, " +
-                        $"{extraCrestArrivals} units without a crest destination entered the upper target component");
+                        $"{extraCrestArrivals} entered the upper target component, {rallyClimbs} used a ladder despite a ground destination");
                 }
                 else if (waitForAll)
                 {
@@ -696,10 +708,12 @@ namespace UiAcceptance
                 $"got routed=[{MassJoin(orders.RoutedSurfaces)}] final=[{MassJoin(final.Surfaces)}]");
         }
 
-        private static unsafe void ObserveMassRallyRecovery(string label, MassMember[] assignments, int region, int targetRegion)
+        private static unsafe void ObserveMassRallyRecovery(string label, MassMember[] assignments, int region, int targetRegion,
+            (int MinX, int MinY, int MaxX, int MaxY) area)
         {
             // Native idle unstack (LINEUP_MARKERS.md) sets AI state 0x65 and changes only the route target.
-            // Accept the resulting nearby dry slot only when we saw the change at the assigned rally area.
+            // Vanilla may then unstack the same unit again. Follow that chain only from its own
+            // marker or a witnessed recovery tile, and only inside the allotted dry rally area.
             const int NativeIdleRecovery = 0x65;
             for (int i = 0; i < assignments.Length; i++)
             {
@@ -708,9 +722,8 @@ namespace UiAcceptance
                     continue;
                 var position = ((int)unit->r_CurrentTilePositionX, (int)unit->r_CurrentTilePositionY);
                 var target = ((int)unit->r_TargetTilePositionX2, (int)unit->r_TargetTilePositionY2);
-                if (!member.RallyCrossingLogged &&
-                    (unit->r_InterestingTodo1 == (ushort)PathConnectionClass.LadderClimb ||
-                     MassDestinationInRegion(position, targetRegion)))
+                member.RallyClimbed |= unit->r_InterestingTodo1 == (ushort)PathConnectionClass.LadderClimb;
+                if (!member.RallyCrossingLogged && (member.RallyClimbed || MassDestinationInRegion(position, targetRegion)))
                 {
                     member.RallyCrossingLogged = true;
                     AcceptLog.Info($"PATHFINDING_MANUAL_MASS_RALLY_CROSSING case={label} unit={member.Id}/{member.Global} " +
@@ -719,15 +732,18 @@ namespace UiAcceptance
                 }
                 if (unit->r_AIState != NativeIdleRecovery ||
                     (unit->r_AttackMoveToTargetTileX, unit->r_AttackMoveToTargetTileY) != member.Marker) continue;
-                if (Chebyshev(position, member.Marker) <= 2 && Chebyshev(target, member.Marker) <= 3 &&
-                    MassDestinationInRegion(position, region) && MassDestinationInRegion(target, region) && MassSurface(target.Item1, target.Item2) == 4)
+                bool nearProvenRally = Chebyshev(position, member.Marker) <= 2 ||
+                    (member.NativeRallyRecovery is { } previous && Chebyshev(position, previous) <= 1);
+                if (nearProvenRally && target.Item1 >= area.MinX && target.Item1 <= area.MaxX &&
+                    target.Item2 >= area.MinY && target.Item2 <= area.MaxY && MassDestinationInRegion(position, region) &&
+                    MassDestinationInRegion(target, region) && MassSurface(target.Item1, target.Item2) == 4)
                     member.NativeRallyRecovery = target;
             }
         }
 
         private static bool ReachedMassRallySlot(MassMember member, (int X, int Y) position, int region) =>
             (Chebyshev(position, member.Marker) <= 2 || member.NativeRallyRecovery is { } recovery &&
-                Chebyshev(position, member.Marker) == 3 && Chebyshev(position, recovery) <= 1) &&
+                Chebyshev(position, recovery) <= 1) &&
             MassDestinationInRegion(position, region) && MassSurface(position.X, position.Y) == 4;
 
         private static unsafe int CountMassRallyArrivals(MassMember[] assignments, int region)

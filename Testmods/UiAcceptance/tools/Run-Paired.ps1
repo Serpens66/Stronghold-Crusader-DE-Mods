@@ -2856,6 +2856,16 @@ try {
                         'StableSaveFault.ExpectRejected' = '^\[Error\s*:\s*APIShared\].*MOD_FAILURE mod=APIShared; feature=APIShared\.MissionLifecycleService\.Report; cause=[0-9A-F]+; detail=Mission lifecycle callback failed: System\.InvalidOperationException: Local simulation capability readiness changed after the multiplayer agreement\.$'
                     }
                 }
+                # The exit probe checks the two terminal errors, zero commits and return to the frontend.
+                if ($name -eq 'host' -and $scenario.Data.series -ceq 'MP-resync-exit' -and
+                    $scenario.Does -ccontains 'Paired.LargeRepair' -and $unexpectedModFailures.Count -eq 2) {
+                    $suffix = 'Multiplayer resync data: repair=1 phase=host-completion record=unknown peerSlot=unknown; The native host or repair roster changed\.$'
+                    $origin = '^\[Error\s*:\s*APIShared\].*detail=SIMULATION_FAULT_ORIGIN .* feature=multiplayer-resync-data reasonCode=roster-changed detail='
+                    $block = '^\[Error\s*:\s*APIShared\].*detail=WORKER_PRODUCTION_WORLD_BLOCKED: '
+                    if ($unexpectedModFailures[0] -match ($origin + $suffix) -and $unexpectedModFailures[1] -match ($block + $suffix)) {
+                        $unexpectedModFailures = @()
+                    }
+                }
                 foreach ($probe in $expectedFailures.Keys) {
                     if ($scenario.Does -ccontains $probe) {
                         $pattern = $expectedFailures[$probe]

@@ -26,7 +26,7 @@ namespace PathfindingHazardTest
         // column and walk to TargetOffset tiles right of it; the barrier spans BarrierHalf rows each way, so
         // every way around is far beyond the leased 50 % / 10 tiles detour rule. Box: the verified area.
         private const int StartOffset = 14, TargetOffset = 8, BarrierHalf = 21, BoxLeft = 18, BoxRight = 12, BoxHalf = 25;
-        private const int MaximumCaseTicks = 12000, PlagueCloudSpacing = 3;
+        private const int MaximumCaseTicks = 12000, PlagueCloudSpacing = 3, FireAiControlOffset = 18;
         private static readonly int[] Dx = { 0, 1, 1, 1, 0, -1, -1, -1 }, Dy = { -1, -1, 0, 1, 1, 1, 0, -1 };
         private readonly string map;
         private readonly HazardCase[] cases;
@@ -50,6 +50,8 @@ namespace PathfindingHazardTest
             internal uint Global, TribeGlobal;
             internal eChimps Type;
             internal bool Ai, Control, Borrowed, SawCase, SawSafe, SawReturning, Exposed, Waited, PastDeadline, Arrived;
+            internal bool WaitEnded;
+            internal (int X, int Y, int NextX, int NextY)? EscapeStep;
         }
 
         internal Fixture(string map, HazardCase[] cases, int waitSeconds, Action<string> log)
@@ -88,7 +90,14 @@ namespace PathfindingHazardTest
             // (matrix run b4953049 on 22.11.2026).
             if (BepInEx.Bootstrap.Chainloader.PluginInfos.TryGetValue("ExtraFeatures_Serp", out var extraFeatures))
                 SetSetting(extraFeatures.Instance.GetType().GetProperty("Settings").GetValue(extraFeatures.Instance), "PlagueDurationMultiplier", 1.0);
-            foreach (var wait in run.StartSkirmish(map, new[] { AILords.SK_RAT }, peaceTimeMinutes: 60)) yield return wait;
+            var opponent = new SkirmishAiSlot(AILords.SK_RAT) { Placement = new SkirmishSlotPlacement(1, 2) };
+            var lobby = new SkirmishStartOptions(map, new[] { opponent })
+            {
+                Human = new SkirmishSlotPlacement(0, 1),
+                PeaceTimeMinutes = 60,
+                AutosaveMinutes = 0
+            };
+            foreach (var wait in run.StartSkirmish(lobby)) yield return wait;
         }
 
         private IEnumerable<AutomationWait> Prepare(AutomationRun run)
@@ -228,8 +237,9 @@ namespace PathfindingHazardTest
             {
                 case CaseKind.Escape:
                     actors.Add(Spawn(owner, eChimps.CHIMP_TYPE_SPEARMAN, cx, cy, cx, cy, false));
-                    // AI soldiers keep Vanilla's control: one stands in the same fire and must get no stop or escape.
-                    if (!item.Plague) actors.Add(Spawn(aiOwner, eChimps.CHIMP_TYPE_SPEARMAN, cx + 1, cy, cx + 1, cy, true));
+                    // Expose an AI soldier to equivalent fire outside melee acquisition range of the human soldier.
+                    if (!item.Plague) actors.Add(Spawn(aiOwner, eChimps.CHIMP_TYPE_SPEARMAN,
+                        cx, cy + FireAiControlOffset, cx, cy + FireAiControlOffset, true));
                     break;
                 case CaseKind.ImmuneCrossing:
                     if (lord == null)
@@ -345,8 +355,14 @@ namespace PathfindingHazardTest
                 for (int i = 0; i < 8; i++) if (SpawnCloud(actor.OriginX, actor.OriginY)) made++;
             }
             else
-                for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) if (SpawnFire(actor.OriginX + dx, actor.OriginY + dy)) made++;
-            Require(made > 0, "No hazard record spawned.");
+                foreach (Actor subject in actors)
+                {
+                    if (subject.Exposed || bridge.Hazard(false, subject.OriginX, subject.OriginY)) continue;
+                    for (int dy = -1; dy <= 1; dy++)
+                        for (int dx = -1; dx <= 1; dx++)
+                            if (SpawnFire(subject.OriginX + dx, subject.OriginY + dy)) made++;
+                }
+            Require(made > 0 || ActorEndangered(), "No hazard record spawned.");
             Emit("hazard at actor spawned=" + made + " tick=" + lastTick);
         }
 
@@ -464,7 +480,8 @@ namespace PathfindingHazardTest
             {
                 Require(missions?.Current?.SessionId == session, "Test mission was replaced.");
                 Require(bridge != null && bridge.OwnsLease, "Mission options were replaced; the test lease is no longer current.");
-                Require(unchecked(tick - caseStart) <= MaximumCaseTicks, "Native observation deadline reached without the required transitions.");
+                if (unchecked(tick - caseStart) > MaximumCaseTicks)
+                    throw new InvalidOperationException("Observation deadline without the required transitions: " + DescribeHazardActor(actors[0]));
                 switch (current.Kind)
                 {
                     case CaseKind.Escape: ObserveEscape(tick); break;
@@ -483,7 +500,17 @@ namespace PathfindingHazardTest
             foreach (Actor ai in actors.Where(a => a.Ai)) ObserveAi(ai);
             if (entry != null)
             {
-                if (!actor.SawCase) Emit("escape-start tick=" + tick + " tribe=" + unit->r_TribeId);
+                if (!actor.SawCase) Emit("escape-start tick=" + tick + " " + DescribeHazardActor(actor));
+                var step = ((int)unit->r_CurrentTilePositionX, (int)unit->r_CurrentTilePositionY,
+                    (int)unit->r_NextTilePositionX2, (int)unit->r_NextTilePositionY2);
+                if (actor.EscapeStep != step || (tick & 15) == 0)
+                {
+                    actor.EscapeStep = step;
+                    Emit($"escape-step tick={tick} position={step} health={unit->r_CurrentHealth} " +
+                        $"ai={unit->r_AIState} route={unit->r_PathPlanStateBitFlags}:{unit->r_CurrentPathPlanIndex}/{unit->r_PathPlanLength} " +
+                        $"hazardCurrent={bridge.Hazard(current.Plague, step.Item1, step.Item2)} " +
+                        $"hazardNext={bridge.Hazard(current.Plague, step.Item3, step.Item4)}");
+                }
                 actor.SawCase = true;
                 actor.SawSafe |= Bridge.Value<bool>(entry, "Safe");
                 actor.SawReturning |= Bridge.Value<bool>(entry, "Returning");
@@ -550,12 +577,31 @@ namespace PathfindingHazardTest
                     "Unlimited wait did not persist beyond the finite deadline while the hazard remained.");
                 actor.PastDeadline = true; Emit("unlimited wait survived the finite deadline tick=" + tick);
             }
-            if (entry != null || Walking(unit)) return;
+            if (entry != null) return;
+            if (!actor.WaitEnded)
+            {
+                actor.WaitEnded = true;
+                Emit("unlimited-wait-ended tick=" + tick + " " + DescribeHazardActor(actor));
+            }
+            if (Walking(unit)) return;
             if (unit->r_CurrentTilePositionX != actor.TargetX || unit->r_CurrentTilePositionY != actor.TargetY) return;
             // A resumed non-plain move walks in a tribe of its own and rejoins on arrival (ProcessReplanSolos).
             if (unit->r_TribeId != actor.Tribe || bridge.Case("replanSolos", actor.Id) != null) return;
             RequireOriginalGroup(actor, unit);
             Finish(tick, "unlimited-safe-resume-arrival");
+        }
+
+        private string DescribeHazardActor(Actor actor)
+        {
+            GameUnit* unit = ActorUnit(actor);
+            object provider = Provider();
+            return $"at=({unit->r_CurrentTilePositionX},{unit->r_CurrentTilePositionY}) " +
+                $"next=({unit->r_NextTilePositionX2},{unit->r_NextTilePositionY2}) " +
+                $"target=({unit->r_TargetTilePositionX2},{unit->r_TargetTilePositionY2}) expected=({actor.TargetX},{actor.TargetY}) " +
+                $"route={unit->r_CurrentPathPlanIndex}/{unit->r_PathPlanLength} tribe={unit->r_TribeId}/{actor.Tribe} " +
+                $"nativeHazards={NativeHazards()} ruleTiles={Field<int>(provider, "replanTileCount")} " +
+                $"waiting={bridge.Case("replanWaits", actor.Id) != null} isolated={bridge.Case("replanSolos", actor.Id) != null} " +
+                $"held={string.Join(",", Field<long[]>(provider, "replanHeldReasons"))} probes={string.Join(",", Field<long[]>(provider, "replanProbeOutcomes"))}";
         }
 
         private void ObserveImmune(int tick)
