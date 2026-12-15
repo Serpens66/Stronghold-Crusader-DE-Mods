@@ -895,7 +895,10 @@ namespace UiAcceptance
                 // Run 027 ass01-mixed: the whole north row y=419 of the ring at (307,422) was refused (7/24 cells, stone
                 // 76->68) while the other rows stood - the row nearest the local castle. Same Vanilla enemy-proximity
                 // validation as for the hostile moat (ReqMoatWork); the ring site keeps that clearance for player 3.
-                ring.Center = ReqSite(half + 9, c => ReqForeignNear(c, reqHostile, ReqMoatUnitClearance, ReqMoatStructureClearance + half));
+                // Each corner can be farther from the center than a side. Leave the unit
+                // clearance around the entire ring before attempting any wall placement.
+                int unitClearance = ReqMoatUnitClearance + (int)Math.Ceiling(half * Math.Sqrt(2));
+                ring.Center = ReqSite(half + 9, c => ReqForeignNear(c, reqHostile, unitClearance, ReqMoatStructureClearance + half));
                 var cells = new List<(int X, int Y)>();
                 for (int d = -half; d <= half; d++)
                 {

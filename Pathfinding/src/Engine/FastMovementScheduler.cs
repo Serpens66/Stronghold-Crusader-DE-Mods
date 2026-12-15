@@ -5,7 +5,6 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using R3;
-using RedBird.X64.Hooks.Transaction;
 using SHCDESE.API;
 using SHCDESE.EventAPI;
 using SHCDESE.EventAPI.Tribes;
@@ -22,8 +21,6 @@ namespace Pathfinding.Engine
         private FastChoreDelegate originalFastTargetChore;
         private FastAppendDelegate originalFastAppend;
         private FastCommandQueue fastCommands = new FastCommandQueue();
-        private readonly List<Delegate> fastCommandDelegates = new List<Delegate>();
-        private HookTransaction fastCommandHooks;
         private IDisposable fastLoadSubscription, anchorMoveSubscription, anchorUnitMoveSubscription;
         private bool fastSchedulerInitialized, fastDispatching, fastLoadReady, fastSaveLoading;
         private int fastPlayerActionDepth, fastRoundRobin;
@@ -41,21 +38,12 @@ namespace Pathfinding.Engine
             public void Dispose() { Ground?.Dispose(); Friendly?.Dispose(); Ground = Friendly = null; }
         }
 
-        private void InstallFastCommandRuntime(ReadOnlySpan<byte> memory, ulong libraryBase)
+        private void InstallFastCommandRuntime(ulong libraryBase)
         {
-            // 196100 is a real 89-byte function, not the E8 call at 10CAE.
-            // Entry span: sub rsp,48; movsxd rax,edx; lea r11,[TribeManager] (14 bytes).
-            // Original six Win64 arguments retain their signed int bits on replay.
-            ValidateExactBytes(memory, 0x196100, new byte[] {
-                0x48,0x83,0xEC,0x48,0x48,0x63,0xC2,0x4C,0x8D,0x1D,0x12,0x06,0xB3,0x07 }, "Fast player move entry");
-            originalFastPlayerMove = Marshal.GetDelegateForFunctionPointer<FastPlayerMoveDelegate>((IntPtr)(libraryBase + 0x196100));
-            // APIShared already validated and owns the waypoint entry.
-            originalFastAppend = runtime.ContinueQueueAppend;
-            HookTransaction pending = null;
             bool registered = false;
             try
             {
-                var originals = runtime.InstallTraversalCommandHooks(memory, libraryBase,
+                var originals = runtime.InstallTraversalCommandHooks(
                     CaptureFastPlayerMove, ObserveFastTargetChore, AppendAfterFastPendingMove);
                 originalFastPlayerMove = originals.Move;
                 originalFastTargetChore = originals.Target;
@@ -88,7 +76,6 @@ namespace Pathfinding.Engine
                     simulationTickRegistered = true;
                 }
                 RegisterMovementCaseSave();
-                fastCommandHooks = pending;
                 fastSchedulerInitialized = true;
             }
             catch

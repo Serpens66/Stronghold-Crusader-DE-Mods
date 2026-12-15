@@ -1,6 +1,7 @@
 // Feature: Lifecycle orchestration of the Pathfinding features. The relative installation order
 // follows the source mods (BugfixesAndQoL runtime, then the movement engine provider).
 using APIShared.Multiplayer;
+using APIShared.Units;
 using BepInEx.Logging;
 using Pathfinding.Engine;
 using RedBird.Core.Memory;
@@ -27,14 +28,15 @@ namespace Pathfinding
         private static ExtendedShiftCommandQueueRuntime processExtendedShiftCommandQueueRuntime;
         private UnitCommandPathRuntime commandRuntime;
         private static UnitCommandPathRuntime processUnitCommandPathRuntime;
-        private AssemblyPointPlacementPatch assemblyPointPlacementPatch;
+        private RallyPlacementRegistration assemblyPointPlacementPatch;
         private MountedStockpileMovementPatch mountedStockpileMovementPatch;
         private FastRecruitMovementBridge fastRecruitMovementBridge;
         private IDisposable mapStartSubscription, mapUnloadSubscription;
         private IntPtr libraryHandle;
         private ScanRegion nativeRegion;
         private bool nativeLibraryAvailable, fixedLayoutHashValidated, repairBoundariesReady;
-        private bool assemblyPointPlacementPatchUnavailable, mountedStockpileMovementPatchUnavailable, fastRecruitInitializationAttempted;
+        private string assemblyPointPlacementUnavailableReason;
+        private bool mountedStockpileMovementPatchUnavailable, fastRecruitInitializationAttempted;
         private ulong LibraryBase => unchecked((ulong)libraryHandle.ToInt64());
         internal static bool HasMission { get; private set; }
         internal bool IsShiftQueueReady => repairBoundariesReady && processExtendedShiftCommandQueueRuntime?.IsMultiplayerReady == true;
@@ -164,7 +166,7 @@ namespace Pathfinding
             RunIsolated("FeatureInitialize", "Extended Shift command queue",
                 () => InitializeExtendedShiftCommandQueue(context, isFixedLayoutHashValidated),
                 "The Extended Shift command queue could not be initialized", installationTarget: "command dispatch");
-            TryInitialize("assembly-point placement fix", ApplyAssemblyPointPlacementPatchSetting);
+            TryInitialize("assembly-point placement fix", InitializeAssemblyPointPlacement);
             TryInitialize("mounted-stockpile movement fix", ApplyMountedStockpileMovementPatchSetting);
         }
 
@@ -244,14 +246,24 @@ namespace Pathfinding
             else bridge.Dispose();
         }
 
+        private void InitializeAssemblyPointPlacement()
+        {
+            if (!RallyPointPlacement.TryRegister(PathfindingPlugin.PluginGuid, "rally-flag-placement",
+                    out assemblyPointPlacementPatch, out string reason))
+                assemblyPointPlacementUnavailableReason = reason;
+            ApplyAssemblyPointPlacementPatchSetting();
+        }
+
         private void ApplyAssemblyPointPlacementPatchSetting()
         {
             if (!nativeLibraryAvailable) return;
             bool wanted = settings.EnableMod && settings.EnableAssemblyPointPlacementFix;
-            if (assemblyPointPlacementPatch != null) { assemblyPointPlacementPatch.SetEnabled(wanted); return; }
-            if (!wanted || assemblyPointPlacementPatchUnavailable) return;
-            try { assemblyPointPlacementPatch = new AssemblyPointPlacementPatch(log, nativeRegion, nativeRegion.Span, LibraryBase, fixedLayoutHashValidated); }
-            catch (Exception ex) { assemblyPointPlacementPatchUnavailable = true; Shared.DebugLogHelper.LogError(log, "PATHFINDING_ASSEMBLY_POINT_INACTIVE: " + ex); }
+            assemblyPointPlacementPatch?.SetEnabled(wanted);
+            if (wanted && assemblyPointPlacementUnavailableReason != null)
+            {
+                Shared.DebugLogHelper.LogError(log, "PATHFINDING_ASSEMBLY_POINT_INACTIVE: " + assemblyPointPlacementUnavailableReason);
+                assemblyPointPlacementUnavailableReason = null;
+            }
         }
 
         private void ApplyMountedStockpileMovementPatchSetting()

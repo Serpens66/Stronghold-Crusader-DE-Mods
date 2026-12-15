@@ -13,8 +13,7 @@ namespace Pathfinding.UnitCommands
     {
         [UnmanagedFunctionPointer(CallingConvention.Winapi)]
         internal delegate int PathReconstructionDelegate(IntPtr pathManager);
-        internal PathReconstructionDelegate originalPathReconstruction, rootedPathReconstruction;
-        internal RedBirdDetour<PathReconstructionDelegate> pathReconstructionDetour;
+        internal PathReconstructionDelegate originalPathReconstruction;
         internal readonly Dictionary<long, bool> nativeGroundDecisions = new Dictionary<long, bool>();
         internal object nativeGroundOwner;
         internal int nativeGroundEpoch, nativeGroundTick, nativeGroundPlayer;

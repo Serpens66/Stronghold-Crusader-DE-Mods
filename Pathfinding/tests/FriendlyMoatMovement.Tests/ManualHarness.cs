@@ -131,18 +131,18 @@ namespace CommandFixture
         { route = admitted?.WithTarget(x, y); return route != null; }
     }
     internal static class SlotlessLadderCandidate { internal static SlotlessLadderRuntime Runtime { get; set; } }
-    internal struct SlotlessLadderGeometry
+    internal struct LadderGeometry
     {
         internal int Foot, Crest, FootComponent;
 
-        internal static bool TryReadInstalled(int id, uint globalId, out SlotlessLadderGeometry geometry)
+        internal static bool TryReadInstalled(int id, uint globalId, out LadderGeometry geometry)
         {
             geometry = default;
             if (globalId != 1 || SlotlessLadderCandidate.Runtime == null) return false;
             foreach (var ladder in SlotlessLadderCandidate.Runtime.Ladders)
             {
                 if (ladder.Id != id) continue;
-                geometry = new SlotlessLadderGeometry
+                geometry = new LadderGeometry
                 {
                     Foot = ladder.EntryTile, Crest = ladder.ExitTile, FootComponent = ladder.EntryComponent
                 };

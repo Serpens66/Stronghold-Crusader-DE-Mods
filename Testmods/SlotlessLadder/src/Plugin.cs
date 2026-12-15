@@ -28,6 +28,7 @@ namespace SlotlessLadder
         private const string VanillaSave = "ladder-vanilla-save";
         private const string PathfindingLoadVanilla = "ladder-pathfinding-load-vanilla";
         private const string PathfindingAttackUnit = "ladder-pathfinding-attack-unit";
+        private const string PathfindingWaypointAttack = "ladder-pathfinding-waypoint-attack";
         private const string PathfindingAttackMoving = "ladder-pathfinding-attack-moving";
         private const string PathfindingAttackMovingGroup = "ladder-pathfinding-attack-moving-group";
         private const string PathfindingEditor = "ladder-pathfinding-editor";
@@ -59,7 +60,7 @@ namespace SlotlessLadder
                 (lines[1] != VanillaControl && lines[1] != SlotlessAcceptance && lines[1] != CompareBoth &&
                  lines[1] != PathfindingMixed && lines[1] != PathfindingSave && lines[1] != PathfindingSaveApproach &&
                  lines[1] != VanillaSave && lines[1] != PathfindingLoadVanilla && lines[1] != PathfindingAttackUnit &&
-                 lines[1] != PathfindingAttackBuilding && lines[1] != PathfindingAttackBuildingNative &&
+                 lines[1] != PathfindingWaypointAttack && lines[1] != PathfindingAttackBuilding && lines[1] != PathfindingAttackBuildingNative &&
                  lines[1] != PathfindingAttackMoving && lines[1] != PathfindingAttackMovingGroup &&
                  lines[1] != VanillaAttackMoving && lines[1] != PathfindingEditor && lines[1] != PathfindingEditorSave &&
                  lines[1] != PathfindingEditorPlay && lines[1] != VanillaAiSiege && lines[1] != PathfindingAiSiege &&
@@ -77,6 +78,9 @@ namespace SlotlessLadder
                     Volatile.Write(ref nativeContext, context);
                 };
             }
+
+            if (scenario == PathfindingWaypointAttack)
+                CrusaderLibrary.Instance.LibraryLoaded += context => Volatile.Write(ref nativeContext, context);
 
             var api = ApiShared.ForMod(Guid);
             api.WhenReady(_ =>
@@ -112,6 +116,9 @@ namespace SlotlessLadder
                 steps = PreparePathfindingSteps(LadderAcceptanceFixture.CreateVanillaLoadSteps(Report));
             else if (scenario == PathfindingAttackUnit)
                 steps = PreparePathfindingSteps(LadderAcceptanceFixture.CreateAttackUnitSteps(Report));
+            else if (scenario == PathfindingWaypointAttack)
+                steps = PreparePathfindingSteps(LadderAcceptanceFixture.CreateWaypointAttackSteps(Report,
+                    Volatile.Read(ref nativeContext)?.ModuleHandle ?? IntPtr.Zero));
             else if (scenario == PathfindingAttackMoving)
                 steps = PreparePathfindingSteps(LadderAcceptanceFixture.CreateMovingAttackSteps(Report, expectSlotless: true));
             else if (scenario == PathfindingAttackMovingGroup)

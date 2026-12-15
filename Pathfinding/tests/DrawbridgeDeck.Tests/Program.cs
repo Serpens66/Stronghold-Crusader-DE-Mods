@@ -1,7 +1,7 @@
+using APIShared.Pathfinding;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Pathfinding.GateRouting;
 
 namespace Pathfinding.DrawbridgeDeck.Tests
 {
@@ -44,9 +44,9 @@ namespace Pathfinding.DrawbridgeDeck.Tests
             {
                 grid.TryGetCoordinates(a, out int x, out int y);
                 grid.TryGetCoordinates(b, out int bx, out int by);
-                int direction = DirectionBits.FromDelta(bx - x, by - y);
-                grid.Directions[a] |= DirectionBits.Bit[direction];
-                if (reciprocal) grid.Directions[b] |= DirectionBits.Bit[DirectionBits.Opposite(direction)];
+                int direction = PathTileDirections.FromDelta(bx - x, by - y);
+                grid.Directions[a] |= PathTileDirections.Bit[direction];
+                if (reciprocal) grid.Directions[b] |= PathTileDirections.Bit[PathTileDirections.Opposite(direction)];
             }
             Open(support, deck);
             Open(deck, deckSide);
@@ -58,7 +58,7 @@ namespace Pathfinding.DrawbridgeDeck.Tests
             Open(deckSide, noRegion);
             Span<int> queue = stackalloc int[25];
             Span<BridgeGroundCrossing> crossings = stackalloc BridgeGroundCrossing[25 * 8];
-            int count = DeckClosureCore.CollectGroundCrossings(grid, support, footprint.Contains,
+            int count = DrawbridgeTopology.CollectGroundCrossings(grid, support, footprint.Contains,
                 tile => tile == deck || tile == deckSide, tile => tile == otherDeck,
                 tile => regions.TryGetValue(tile, out int region) ? region : 0, queue, crossings);
             var actual = new HashSet<(int, int)>();
@@ -83,21 +83,21 @@ namespace Pathfinding.DrawbridgeDeck.Tests
             int[] regions = grid.Components();
             Check(regions[first] != regions[second] && regions[firstFloor] == regions[secondFloor],
                 "closing the real apertures during the ordinary flood separates both land regions from the corridor");
-            Check(!DeckClosureCore.TryGetApertureCrossing(grid, first, firstFloor, tile => regions[tile], out _),
+            Check(!DrawbridgeTopology.TryGetApertureCrossing(grid, first, firstFloor, tile => regions[tile], out _),
                 "a closed aperture does not provide a supplemental route");
             Array.Copy(open, grid.Directions, open.Length);
-            Check(DeckClosureCore.TryGetApertureCrossing(grid, first, firstFloor, tile => regions[tile], out var firstEdge) &&
+            Check(DrawbridgeTopology.TryGetApertureCrossing(grid, first, firstFloor, tile => regions[tile], out var firstEdge) &&
                 firstEdge.From == first && firstEdge.To == firstFloor &&
                 firstEdge.Reverse().From == firstFloor && firstEdge.Reverse().To == first,
                 "entry aperture provides both actual tile orders");
-            Check(DeckClosureCore.TryGetApertureCrossing(grid, second, secondFloor, tile => regions[tile], out var secondEdge) &&
+            Check(DrawbridgeTopology.TryGetApertureCrossing(grid, second, secondFloor, tile => regions[tile], out var secondEdge) &&
                 secondEdge.From == second && secondEdge.To == secondFloor &&
                 secondEdge.Reverse().From == secondFloor && secondEdge.Reverse().To == second,
                 "exit aperture provides both actual tile orders");
-            Check(!DeckClosureCore.TryGetApertureCrossing(grid, firstFloor, secondFloor, tile => regions[tile], out _),
+            Check(!DrawbridgeTopology.TryGetApertureCrossing(grid, firstFloor, secondFloor, tile => regions[tile], out _),
                 "an edge already in one native region needs no supplemental portal");
-            grid.Directions[secondFloor] &= unchecked((byte)~DirectionBits.Bit[2]);
-            Check(!DeckClosureCore.TryGetApertureCrossing(grid, second, secondFloor, tile => regions[tile], out _),
+            grid.Directions[secondFloor] &= unchecked((byte)~PathTileDirections.Bit[2]);
+            Check(!DrawbridgeTopology.TryGetApertureCrossing(grid, second, secondFloor, tile => regions[tile], out _),
                 "a blocked reciprocal edge removes the slotless crossing");
         }
 
@@ -111,7 +111,7 @@ namespace Pathfinding.DrawbridgeDeck.Tests
         // 5x3 deck). Gate corridor tile at (10,13), a closed gate with walls beside it.
         // Interior (rows 14+) is additionally reachable laterally from deck row 12 via (8,12)
         // and (12,12), reproducing the sideways crossing.
-        private sealed class Grid : IDeckGrid
+        private sealed class Grid : IPathDirectionGrid
         {
             internal const int W = 20, H = 20;
             internal readonly byte[] Directions = new byte[W * H];
@@ -132,11 +132,11 @@ namespace Pathfinding.DrawbridgeDeck.Tests
                         for (int d = 0; d < 8; d++)
                         {
                             TryGetCoordinates(t, out int x, out int y);
-                            int dx = DirectionBits.Dx[d], dy = DirectionBits.Dy[d];
+                            int dx = PathTileDirections.Dx[d], dy = PathTileDirections.Dy[d];
                             if (!TryGetTile(x + dx, y + dy, out int n) || !Walkable[n]) continue;
                             // Diagonals need both orthogonal corners walkable.
                             if (dx != 0 && dy != 0 && (!TryGetTile(x + dx, y, out int c1) || !Walkable[c1] || !TryGetTile(x, y + dy, out int c2) || !Walkable[c2])) continue;
-                            bits |= DirectionBits.Bit[d];
+                            bits |= PathTileDirections.Bit[d];
                         }
                     Directions[t] = bits;
                 }
@@ -155,7 +155,7 @@ namespace Pathfinding.DrawbridgeDeck.Tests
                     {
                         int t = queue.Dequeue(); TryGetCoordinates(t, out int x, out int y);
                         for (int d = 0; d < 8; d++)
-                            if ((Directions[t] & DirectionBits.Bit[d]) != 0 && TryGetTile(x + DirectionBits.Dx[d], y + DirectionBits.Dy[d], out int n) && label[n] == 0)
+                            if ((Directions[t] & PathTileDirections.Bit[d]) != 0 && TryGetTile(x + PathTileDirections.Dx[d], y + PathTileDirections.Dy[d], out int n) && label[n] == 0)
                             { label[n] = next; queue.Enqueue(n); }
                     }
                     next++;
@@ -187,9 +187,9 @@ namespace Pathfinding.DrawbridgeDeck.Tests
         private static void Cut(Grid g, int a, int b)
         {
             g.TryGetCoordinates(a, out int ax, out int ay); g.TryGetCoordinates(b, out int bx, out int by);
-            int d = DirectionBits.FromDelta(bx - ax, by - ay);
-            g.Directions[a] = (byte)(g.Directions[a] & ~DirectionBits.Bit[d]);
-            g.Directions[b] = (byte)(g.Directions[b] & ~DirectionBits.Bit[DirectionBits.Opposite(d)]);
+            int d = PathTileDirections.FromDelta(bx - ax, by - ay);
+            g.Directions[a] = (byte)(g.Directions[a] & ~PathTileDirections.Bit[d]);
+            g.Directions[b] = (byte)(g.Directions[b] & ~PathTileDirections.Bit[PathTileDirections.Opposite(d)]);
         }
 
         private static void CutSeparatesDeckAndRestoresExactly()
@@ -201,24 +201,24 @@ namespace Pathfinding.DrawbridgeDeck.Tests
             int outside = g.T(10, 2), inside = g.T(10, 18), lateral = g.T(8, 13);
             Check(before[outside] == before[inside], "lateral deck crossing connects outside and inside before the cut");
 
-            var journal = new DirectionJournal(Grid.W * Grid.H);
-            int removed = DeckClosureCore.CutDeck(g, deck, deckSet.Contains, journal);
+            var journal = new PathDirectionJournal(Grid.W * Grid.H);
+            int removed = DrawbridgeTopology.CutDeck(g, deck, deckSet.Contains, journal);
             Check(removed > 0, "cut removes edges");
             for (int i = 0; i < g.Directions.Length; i++)
             {
                 if (deckSet.Contains(i)) continue;
                 g.TryGetCoordinates(i, out int x, out int y);
                 for (int d = 0; d < 8; d++)
-                    if (g.TryGetTile(x + DirectionBits.Dx[d], y + DirectionBits.Dy[d], out int n) && deckSet.Contains(n))
-                        Check((g.Directions[i] & DirectionBits.Bit[d]) == 0, "no edge into the deck from " + x + "/" + y);
+                    if (g.TryGetTile(x + PathTileDirections.Dx[d], y + PathTileDirections.Dy[d], out int n) && deckSet.Contains(n))
+                        Check((g.Directions[i] & PathTileDirections.Bit[d]) == 0, "no edge into the deck from " + x + "/" + y);
             }
             foreach (int cell in deck)
             {
                 g.TryGetCoordinates(cell, out int x, out int y);
                 for (int d = 0; d < 8; d++)
-                    if (g.TryGetTile(x + DirectionBits.Dx[d], y + DirectionBits.Dy[d], out int n))
-                        Check(deckSet.Contains(n) ? (g.Directions[cell] & DirectionBits.Bit[d]) == (original[cell] & DirectionBits.Bit[d])
-                                                  : (g.Directions[cell] & DirectionBits.Bit[d]) == 0, "deck edge rule at " + x + "/" + y + " dir " + d);
+                    if (g.TryGetTile(x + PathTileDirections.Dx[d], y + PathTileDirections.Dy[d], out int n))
+                        Check(deckSet.Contains(n) ? (g.Directions[cell] & PathTileDirections.Bit[d]) == (original[cell] & PathTileDirections.Bit[d])
+                                                  : (g.Directions[cell] & PathTileDirections.Bit[d]) == 0, "deck edge rule at " + x + "/" + y + " dir " + d);
             }
             var after = g.Components();
             Check(after[outside] != after[inside], "cut separates outside from inside");
@@ -235,15 +235,15 @@ namespace Pathfinding.DrawbridgeDeck.Tests
             var g = Layout(out var deck, out int front, out int gate);
             var deckSet = new HashSet<int>(deck);
             byte[] original = (byte[])g.Directions.Clone();
-            var journal = new DirectionJournal(Grid.W * Grid.H);
-            DeckClosureCore.CutDeck(g, deck, deckSet.Contains, journal);
-            int added = DeckClosureCore.Link(g, front, gate, true, true, journal);
+            var journal = new PathDirectionJournal(Grid.W * Grid.H);
+            DrawbridgeTopology.CutDeck(g, deck, deckSet.Contains, journal);
+            int added = DrawbridgeTopology.Link(g, front, gate, true, true, journal);
             Check(added == 2, "both aperture directions linked");
-            Check((g.Directions[front] & DirectionBits.Bit[4]) != 0 && (g.Directions[gate] & DirectionBits.Bit[0]) != 0, "link uses the front->gate (south) and gate->front (north) bits");
+            Check((g.Directions[front] & PathTileDirections.Bit[4]) != 0 && (g.Directions[gate] & PathTileDirections.Bit[0]) != 0, "link uses the front->gate (south) and gate->front (north) bits");
             var c = g.Components();
             Check(c[front] == c[gate], "deck joins the gate corridor component");
             Check(c[front] != c[g.T(10, 2)], "deck stays separated from the outside");
-            Check(DeckClosureCore.Link(g, front, gate, false, false, journal) == 0, "closed aperture adds nothing");
+            Check(DrawbridgeTopology.Link(g, front, gate, false, false, journal) == 0, "closed aperture adds nothing");
             journal.Restore(g);
             Check(g.Directions.SequenceEqual(original), "link is restored exactly");
         }
@@ -252,7 +252,7 @@ namespace Pathfinding.DrawbridgeDeck.Tests
         {
             var g = new Grid();
             g.Directions[5] = 0xAA;
-            var journal = new DirectionJournal(Grid.W * Grid.H);
+            var journal = new PathDirectionJournal(Grid.W * Grid.H);
             journal.Write(g, 5, 0x0F); journal.Write(g, 5, 0x00); journal.Write(g, 5, 0xFF);
             Check(journal.Count == 1, "one tile recorded once");
             journal.Restore(g);
@@ -284,22 +284,22 @@ namespace Pathfinding.DrawbridgeDeck.Tests
             Func<int, bool> onBridge = t => { g.TryGetCoordinates(t, out int x, out int y); return x >= 8 && x <= 12 && y >= 8 && y <= 12; };
             byte[] original = (byte[])g.Directions.Clone();
 
-            Check(DeckClosureCore.FindNearDeck(g, front, gate, deckSet.Contains, onBridge, out int abutment, out int near), "near deck found across the abutment row");
+            Check(DrawbridgeTopology.FindNearDeck(g, front, gate, deckSet.Contains, onBridge, out int abutment, out int near), "near deck found across the abutment row");
             Check(abutment == front && near == g.T(10, 11), "abutment is the front tile, near deck the next axis tile");
-            Check(!DeckClosureCore.FindNearDeck(g, g.T(10, 2), gate, deckSet.Contains, onBridge, out _, out _), "no deck from an unrelated tile");
+            Check(!DrawbridgeTopology.FindNearDeck(g, g.T(10, 2), gate, deckSet.Contains, onBridge, out _, out _), "no deck from an unrelated tile");
             g.TryGetCoordinates(near, out int nx, out int ny);
-            int d = DirectionBits.FromDelta(0, 1);
-            bool nearToAb = (g.Directions[near] & DirectionBits.Bit[d]) != 0, abToNear = (g.Directions[abutment] & DirectionBits.Bit[DirectionBits.Opposite(d)]) != 0;
+            int d = PathTileDirections.FromDelta(0, 1);
+            bool nearToAb = (g.Directions[near] & PathTileDirections.Bit[d]) != 0, abToNear = (g.Directions[abutment] & PathTileDirections.Bit[PathTileDirections.Opposite(d)]) != 0;
 
-            var journal = new DirectionJournal(Grid.W * Grid.H);
-            DeckClosureCore.CutDeck(g, deck, deckSet.Contains, journal);
-            DeckClosureCore.Link(g, front, gate, true, true, journal);
-            DeckClosureCore.Link(g, near, abutment, nearToAb, abToNear, journal);
+            var journal = new PathDirectionJournal(Grid.W * Grid.H);
+            DrawbridgeTopology.CutDeck(g, deck, deckSet.Contains, journal);
+            DrawbridgeTopology.Link(g, front, gate, true, true, journal);
+            DrawbridgeTopology.Link(g, near, abutment, nearToAb, abToNear, journal);
             var c = g.Components();
             Check(c[near] == c[front] && c[front] == c[gate], "deck, abutment and gate corridor form one region");
             Check(c[g.T(10, 7)] != c[near], "far landing is separated from the deck");
             Check(c[g.T(6, 12)] == c[front], "berm beside the abutment stays with the abutment");
-            Check(DeckClosureCore.FindLanding(g, front, gate, onBridge, t => c[t]) == c[g.T(10, 7)], "landing lies beyond the whole footprint");
+            Check(DrawbridgeTopology.FindLanding(g, front, gate, onBridge, t => c[t]) == c[g.T(10, 7)], "landing lies beyond the whole footprint");
             journal.Restore(g);
             Check(g.Directions.SequenceEqual(original), "abutment layout restored exactly");
         }
@@ -310,12 +310,12 @@ namespace Pathfinding.DrawbridgeDeck.Tests
             var deckSet = new HashSet<int>(deck);
             var comps = new int[Grid.W * Grid.H];
             comps[g.T(10, 7)] = 42;
-            Check(DeckClosureCore.FindLanding(g, front, gate, deckSet.Contains, t => comps[t]) == 42, "landing is the centre tile beyond the far deck end");
+            Check(DrawbridgeTopology.FindLanding(g, front, gate, deckSet.Contains, t => comps[t]) == 42, "landing is the centre tile beyond the far deck end");
             comps[g.T(10, 7)] = 0; comps[g.T(11, 7)] = 43;
-            Check(DeckClosureCore.FindLanding(g, front, gate, deckSet.Contains, t => comps[t]) == 43, "side landing used when the centre is not walkable");
+            Check(DrawbridgeTopology.FindLanding(g, front, gate, deckSet.Contains, t => comps[t]) == 43, "side landing used when the centre is not walkable");
             comps[g.T(11, 7)] = 0;
-            Check(DeckClosureCore.FindLanding(g, front, gate, deckSet.Contains, t => comps[t]) == 0, "no walkable landing keeps the endpoint");
-            Check(DeckClosureCore.FindLanding(g, front, g.T(11, 13), deckSet.Contains, t => comps[t]) == 0, "diagonal gate offset is rejected");
+            Check(DrawbridgeTopology.FindLanding(g, front, gate, deckSet.Contains, t => comps[t]) == 0, "no walkable landing keeps the endpoint");
+            Check(DrawbridgeTopology.FindLanding(g, front, g.T(11, 13), deckSet.Contains, t => comps[t]) == 0, "diagonal gate offset is rejected");
         }
 
         private static void LandingRegionsFollowPhysicalEdges()
@@ -333,22 +333,22 @@ namespace Pathfinding.DrawbridgeDeck.Tests
             components[support] = 20;
             components[blocked] = 22;
             components[isolatedExit] = 23;
-            var journal = new DirectionJournal(Grid.W * Grid.H);
+            var journal = new PathDirectionJournal(Grid.W * Grid.H);
             foreach (var edge in new[] { (front, gate), (front, deck), (deck, farDeck), (farDeck, side),
                 (deck, sameRegion), (farDeck, support), (isolated, isolatedExit) })
-                DeckClosureCore.Link(g, edge.Item1, edge.Item2, true, true, journal);
-            DeckClosureCore.Link(g, farDeck, blocked, true, false, journal);
+                DrawbridgeTopology.Link(g, edge.Item1, edge.Item2, true, true, journal);
+            DrawbridgeTopology.Link(g, farDeck, blocked, true, false, journal);
 
             var footprint = new int[25];
             var regions = new int[2];
             var other = new HashSet<int> { gate };
-            bool Collect() => DeckClosureCore.CollectLandingRegions(g, front, gate, 11, bridge.Contains,
+            bool Collect() => DrawbridgeTopology.CollectLandingRegions(g, front, gate, 11, bridge.Contains,
                 deckSet.Contains, other.Contains, tile => components[tile], footprint, regions);
             Check(Collect() && regions.SequenceEqual(new[] { 14, 20 }), "finds side and support regions, excluding duplicate, one-way and disconnected exits");
             other.Add(side);
             Check(!Collect(), "a path through a different bridge or gate is ambiguous");
             other.Remove(side);
-            DeckClosureCore.Link(g, farDeck, blocked, true, true, journal);
+            DrawbridgeTopology.Link(g, farDeck, blocked, true, true, journal);
             Check(!Collect(), "a third land region exceeds capacity on one side");
             Cut(g, front, deck);
             Check(!Collect(), "an isolated near abutment cannot publish deck regions");
@@ -356,16 +356,20 @@ namespace Pathfinding.DrawbridgeDeck.Tests
 
         private static void PortalKeepsEveryRepresentableRegion()
         {
-            Check(DeckClosureCore.TryFitPortalRegions(new[] { 11, 0 }, new[] { 14, 20 }, 11, out int a, out int b, out int c) &&
+            Check(DrawbridgeTopology.TryFitPortalRegions(new[] { 11, 0 }, new[] { 14, 20 }, 11, out int a, out int b, out int c) &&
                 (a, b, c) == (11, 14, 20), "AIV case uses duplicate corridor field for the second landing");
-            Check(DeckClosureCore.TryFitPortalRegions(new[] { 12, 0 }, new[] { 14, 0 }, 11, out a, out b, out c) &&
+            Check(DrawbridgeTopology.TryFitPortalRegions(new[] { 12, 0 }, new[] { 14, 0 }, 11, out a, out b, out c) &&
                 (a, b, c) == (12, 14, 11), "two distinct landings preserve the corridor in C");
-            Check(DeckClosureCore.TryFitPortalRegions(new[] { 14, 20 }, new[] { 14, 20 }, 11, out a, out b, out c) &&
+            Check(DrawbridgeTopology.TryFitPortalRegions(new[] { 14, 20 }, new[] { 14, 20 }, 11, out a, out b, out c) &&
                 (a, b, c) == (14, 20, 11), "two bridges can cover their shared landings in A and B");
-            Check(!DeckClosureCore.TryFitPortalRegions(new[] { 12, 0 }, new[] { 14, 20 }, 11, out _, out _, out _),
+            Check(!DrawbridgeTopology.TryFitPortalRegions(new[] { 12, 0 }, new[] { 14, 20 }, 11, out _, out _, out _),
                 "a fourth region cannot displace the corridor or an existing side");
-            Check(!DeckClosureCore.TryFitPortalRegions(new[] { 0, 0 }, new[] { 14, 20 }, 11, out _, out _, out _),
+            Check(!DrawbridgeTopology.TryFitPortalRegions(new[] { 0, 0 }, new[] { 14, 20 }, 11, out _, out _, out _),
                 "an absent aperture cannot take the corridor's place");
+            Check(DrawbridgeTopology.TryFitPortalRegions(new[] { 12 }, new[] { 14 }, 11, out a, out b, out c) &&
+                (a, b, c) == (12, 14, 11), "single landing spans do not require padding");
+            Check(!DrawbridgeTopology.TryFitPortalRegions(Array.Empty<int>(), new[] { 14 }, 11, out _, out _, out _),
+                "an empty landing span cannot supply an aperture");
         }
     }
 }

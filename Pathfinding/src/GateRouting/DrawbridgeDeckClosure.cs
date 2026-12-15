@@ -2,10 +2,9 @@
 // every player the gate does not admit (setting EnableEnemyDrawbridgeClosure).
 using APIShared;
 using APIShared.Pathfinding;
+using APIShared.Units;
 using BepInEx.Logging;
 using R3;
-using RedBird.Abstractions.Hooks;
-using RedBird.Backends.NativeX64;
 using SHCDESE.API;
 using SHCDESE.API.LowLevel;
 using SHCDESE.Interop;
@@ -19,7 +18,7 @@ namespace Pathfinding.GateRouting
 {
     // Makes a lowered drawbridge that is coupled to a gatehouse behave like a raised one in
     // Vanilla's own region topology, while the gate's portal record keeps it usable for everyone
-    // the gate admits. Two permanent native detours, rooted by the static instance:
+    // the gate admits. It registers at two shared APIShared entries:
     //  * 0xC4BF0 (temporarily close/open/restore all gates). Inside every "close all" window
     //    (component rebuild 0xE49D0, AI siege field 0xD95E0, AI tactical 0x113BC0/E00/F60)
     //    the deck is cut from its surroundings and linked to the gate corridor. The window is
@@ -31,12 +30,12 @@ namespace Pathfinding.GateRouting
     // inside one region (second way into the castle) are covered by the per-player deck entry
     // mask in GateTopologySnapshotProvider, which follows IsActive.
     // Vanilla facts: _inspect/.../knowledge/DRAWBRIDGE_REGION_CLOSURE.md; contracts: UpdateToNewDLL.md.
-    internal sealed unsafe class DrawbridgeDeckClosure : IDeckGrid
+    internal sealed unsafe class DrawbridgeDeckClosure : IPathDirectionGrid
     {
         // FBCB9319 hash-bound native layout (no second anchor for the data tables yet).
         private const string NativeHash = "FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2";
-        private const int RvaGateClosure = 0xC4BF0, RvaPortalRefresh = 0xF4540, RvaAperture = 0xD8CE0;
-        private const string GateClosurePrefix = "48896C24184889742420", PortalRefreshPrefix = "48895C240857", AperturePrefix = "48895C240848896C2418";
+        private const int RvaAperture = 0xD8CE0;
+        private const string AperturePrefix = "48895C240848896C2418";
         private const int RvaBuildings = 0x64CCBB0, BuildingStride = 0x32C, BuildingCountOffset = 0x50;
         private const int RvaPathManager = 0x60AD660, PortalBase = 0x2024, PortalStride = 0x204, PortalLimit = 200;
         private const int RvaDirections = 0x51890D0, RvaComponents = 0x50EC690, RvaTileFlags = 0x48F71B0;
@@ -59,16 +58,11 @@ namespace Pathfinding.GateRouting
         // symbols STRUCT_GATE_MAIN..STRUCT_GATE_WOOD and STRUCT_DRAWBRIDGE at installation.
         private const int NativeFirstGateType = 0x2D, NativeGateTypeCount = 3, NativeDrawbridgeType = 0x31;
 
-        [UnmanagedFunctionPointer(CallingConvention.Winapi)] private delegate void GateClosureDelegate(IntPtr buildings, int mode);
-        [UnmanagedFunctionPointer(CallingConvention.Winapi)] private delegate void PortalRefreshDelegate(IntPtr pathManager);
         [UnmanagedFunctionPointer(CallingConvention.Winapi)] private delegate void ApertureDelegate(IntPtr pathManager, int buildingId);
 
         // Process root: the plugin component is destroyed by the SHCDE startup cleanup; the
         // hooks, delegates and this instance stay alive until process end (never unpatched).
         private static DrawbridgeDeckClosure instance;
-        // Roots an installation candidate before its first Enable(): a failure after one hook
-        // was published must never leave a live detour whose delegate can be collected.
-        private static DrawbridgeDeckClosure candidateRoot;
         private static PathfindingViewModel settings;
         private static ManualLogSource log;
         private static CrusaderLibraryLoadContext library;
@@ -102,18 +96,13 @@ namespace Pathfinding.GateRouting
             internal bool HasLoweredDeck { get; }
         }
 
-        private readonly List<IHook> permanent = new List<IHook>();
-        private const string DrawbridgeFeature = "Drawbridge deck closure";
-        private readonly List<Delegate> rooted = new List<Delegate>();
-        private NativeDetour<GateClosureDelegate> closureHook;
-        private NativeDetour<PortalRefreshDelegate> refreshHook;
         private ApertureDelegate aperture;
         private byte* module, buildings, pathManager, directions, tileFlags, deckMapper;
         private ushort* components, moatTasks;
         private short* structures;
         private GameTileManagerAPI tiles;
 
-        private readonly DirectionJournal journal = new DirectionJournal(TileCount);
+        private readonly PathDirectionJournal journal = new PathDirectionJournal(TileCount);
         private readonly int[] deckStamp = new int[TileCount];
         private int deckGeneration = 1;
         private readonly List<int> deckCells = new List<int>(32);
@@ -174,7 +163,7 @@ namespace Pathfinding.GateRouting
         // Hooks are installed once during the initial library load (HookInstallPhase: no thread
         // suspension), also with the setting off, so a later settings change never patches code,
         // in particular not during a game (RedBird's first suspending patch can deadlock). Both
-        // callbacks are inert while the setting is off; it only changes the logical state.
+        // callbacks stop starting new edits while preserving rollback of any open window.
         private static void Install()
         {
             if (instance != null || installAttempted) return;
@@ -184,7 +173,6 @@ namespace Pathfinding.GateRouting
             else
             {
                 var candidate = new DrawbridgeDeckClosure();
-                candidateRoot = candidate;
                 try { candidate.Install(library); instance = candidate; }
                 catch (Exception error) { unavailable = error.ToString(); }
             }
@@ -195,7 +183,7 @@ namespace Pathfinding.GateRouting
             wanted = SettingWanted();
             // The hooks are installed with the setting off too; an unavailable closure is an Error only while it is
             // wanted (as the other Pathfinding features), once per process. Foreign patches are still reported by
-            // NativePatchGuard on their own.
+            // the shared native owners on their own.
             if (wanted && unavailable != null && !unavailableReported)
             {
                 unavailableReported = true;
@@ -230,16 +218,12 @@ namespace Pathfinding.GateRouting
                 throw new InvalidOperationException("Extender gate/drawbridge enum values differ from the audited native contract.");
             module = (byte*)context.ModuleHandle;
             long length = context.Memory.Length;
-            foreach (int rva in new[] { RvaGateClosure, RvaPortalRefresh, RvaAperture, RvaBuildings, RvaPathManager, RvaDirections,
+            foreach (int rva in new[] { RvaAperture, RvaBuildings, RvaPathManager, RvaDirections,
                 RvaComponents, RvaTileFlags, RvaStructures, RvaMoatTasks, RvaDeckMapper, RvaRowTable })
                 if (rva <= 0 || rva >= length) throw new InvalidOperationException("Native address outside module: 0x" + rva.ToString("X"));
             // Entry bytes are checked against the unmodified load image; the live check below
             // detects another hook owner on the same entry (fail-closed).
-            RequirePrefix(context.Memory, RvaGateClosure, GateClosurePrefix);
-            RequirePrefix(context.Memory, RvaPortalRefresh, PortalRefreshPrefix);
             RequirePrefix(context.Memory, RvaAperture, AperturePrefix);
-            RequireLivePrefix(RvaGateClosure, GateClosurePrefix);
-            RequireLivePrefix(RvaPortalRefresh, PortalRefreshPrefix);
             RequireLivePrefix(RvaAperture, AperturePrefix);
             buildings = module + RvaBuildings; pathManager = module + RvaPathManager;
             directions = module + RvaDirections; tileFlags = module + RvaTileFlags; deckMapper = module + RvaDeckMapper;
@@ -252,28 +236,18 @@ namespace Pathfinding.GateRouting
                 if (tiles.GetTileId(0, y) != *(int*)(module + RvaRowTable + 12L * y))
                     throw new InvalidOperationException("Extender tile ids differ from the native row table at y=" + y + ".");
             aperture = Marshal.GetDelegateForFunctionPointer<ApertureDelegate>((IntPtr)(module + RvaAperture));
-            rooted.Add(aperture);
 
-            GateClosureDelegate closure = OnGateClosure;
-            PortalRefreshDelegate refresh = OnPortalRefresh;
-            rooted.Add(closure); rooted.Add(refresh);
-            // Default options with the audited scheme; HookInstallPhase drops the thread suspension
-            // inside the initial library-load window, the only place this runs.
-            var backend = HookInstallPhase.Backend(new NativeDetourBackend(NativeDetourBackend.Instance.Options with
-            {
-                AllowedSchemes = DetourScheme.Indirect, FollowCalls = false, FollowJumps = false, Chaining = HookChainingPolicy.Refuse
-            })) as NativeDetourBackend ?? throw new InvalidOperationException("NativeX64 backend unavailable.");
-            closureHook = Prepare(backend, RvaGateClosure, GateClosurePrefix.Length / 2, closure, "gate-closure");
-            refreshHook = Prepare(backend, RvaPortalRefresh, PortalRefreshPrefix.Length / 2, refresh, "portal-refresh");
-            // Both spans are compared with the load snapshot before the first write (foreign patch -> Error, Vanilla).
-            foreach (IHook hook in permanent) Shared.NativePatchGuard.RequireUnpatched(hook, DrawbridgeFeature);
-            // Published hooks are permanent; settings only change the logical state.
-            foreach (IHook hook in permanent) hook.Enable();
-            Validate(closureHook, RvaGateClosure, GateClosurePrefix.Length / 2, true);
-            Validate(refreshHook, RvaPortalRefresh, PortalRefreshPrefix.Length / 2, true);
-            foreach (IHook hook in permanent) Shared.NativePatchGuard.Watch(hook, DrawbridgeFeature);
+            const string id = "drawbridge-deck-closure";
+            if (!NativeGateTopology.GateTransition.TryRegister(PathfindingPlugin.PluginGuid, id,
+                    (request, next) => { OnGateClosure(request, next); return default; }, out var closure, out string reason) ||
+                !NativeGateTopology.PortalRefresh.TryRegister(PathfindingPlugin.PluginGuid, id,
+                    (request, next) => { OnPortalRefresh(request, next); return default; }, out var refresh, out reason))
+                throw new InvalidOperationException(reason);
+
+            closure.SetEnabled(true);
+            refresh.SetEnabled(true);
             installed = true;
-            Shared.DebugLogHelper.LogInfo(log, "Drawbridge deck closure hooks installed: gateClosure=0xC4BF0, portalRefresh=0xF4540, scheme=Indirect, method=reference-rva, nativeSha256=" + NativeHash);
+            Shared.DebugLogHelper.LogInfo(log, "Drawbridge deck closure hooks installed: gateClosure=APIShared, portalRefresh=APIShared, nativeSha256=" + NativeHash);
         }
 
         private static void RequirePrefix(ReadOnlySpan<byte> image, int rva, string hex)
@@ -290,45 +264,19 @@ namespace Pathfinding.GateRouting
                     throw new InvalidOperationException("Native entry 0x" + rva.ToString("X") + " is already patched (another hook owner).");
         }
 
-        private NativeDetour<T> Prepare<T>(NativeDetourBackend backend, int rva, int displaced, T callback, string name) where T : Delegate
-        {
-            var request = new DetourRequest<T> { Name = "Pathfinding drawbridge " + name, TargetAddress = (ulong)(module + rva), Callback = callback };
-            var hook = backend.CreateDetour(in request) as NativeDetour<T>;
-            if (hook == null) throw new InvalidOperationException("NativeX64 backend unavailable for " + name);
-            try { Validate(hook, rva, displaced, false); }
-            catch { ((IDisposable)hook).Dispose(); throw; } // only an unpublished candidate is released
-            permanent.Add(hook);
-            return hook;
-        }
-
-        private void Validate<T>(NativeDetour<T> hook, int rva, int displaced, bool published) where T : Delegate
-        {
-            ulong address = (ulong)(module + rva);
-            if (hook.Scheme != DetourScheme.Indirect || hook.TargetAddress != address || hook.DisplacedByteCount != displaced ||
-                hook.IsInstalled != published || hook.TrampolineAddress == IntPtr.Zero || hook.PointerSlot == IntPtr.Zero ||
-                hook.HookEntryPointAddress == IntPtr.Zero)
-                throw new InvalidOperationException("NativeX64 detour contract changed at 0x" + rva.ToString("X") + ": scheme=" + hook.Scheme +
-                    ",displaced=" + hook.DisplacedByteCount + "/" + displaced + ",installed=" + hook.IsInstalled);
-            if (!published) return;
-            byte* target = module + rva;
-            if (target[0] != 0xFF || target[1] != 0x25 || (IntPtr)(target + 6 + *(int*)(target + 2)) != hook.PointerSlot ||
-                *(long*)hook.PointerSlot != hook.HookEntryPointAddress.ToInt64())
-                throw new InvalidOperationException("NativeX64 Indirect patch differs at 0x" + rva.ToString("X"));
-        }
-
         // ---- 0xC4BF0 -------------------------------------------------------------------------
 
-        private void OnGateClosure(IntPtr manager, int mode)
+        private void OnGateClosure(GateSearchRequest request, NativeCallRegistration<GateSearchRequest, NativeCommandResult> next)
         {
             // Any further gate transition first ends our window, so Vanilla always reopens the
             // gates on the unmodified grid (mode 0 is the only audited successor of mode 1).
             // Runs regardless of the setting: a window opened before a change is still closed.
             if (cutActive) RestoreCut();
-            closureHook.Original(manager, mode);
+            next.Continue(request);
             windows++;
             // Runtime confirmation only while the closure is wanted: the hooks also run with the setting off.
             if (windowsSinceStart == 0 && wanted) { windowsSinceStart = 1; Shared.DebugLogHelper.LogInfo(log, "Drawbridge deck closure: first gate-closure window after map start (runtime confirmed)."); }
-            if (mode != 1 || !wanted || !installed || (byte*)manager != buildings) return; // inert unless fully published
+            if (request.Transition != GateSearchTransition.Close || !wanted || !installed || !request.IsWorldManager) return; // inert unless fully published
             long started = System.Diagnostics.Stopwatch.GetTimestamp();
             try { ApplyCut(); }
             catch (Exception error)
@@ -358,15 +306,15 @@ namespace Pathfinding.GateRouting
                 if (*(short*)(record + OffAlive) == 0 || !IsGateType(*(ushort*)(record + OffType)) || !HasOwnPortal(gate, record)) continue;
                 for (int side = 0; side < 2; side++)
                     if (TryAperture(record, side, out int outside, out int inside) && TryLoweredBridge(outside, *(short*)(record + OffOwner), out int bridge) &&
-                        DeckClosureCore.FindNearDeck(this, outside, inside, isDeck, isOnBridge, out int abutment, out int nearDeck))
+                        DrawbridgeTopology.FindNearDeck(this, outside, inside, isDeck, isOnBridge, out int abutment, out int nearDeck))
                     {
                         var c = new Candidate { Gate = gate, Outside = outside, Inside = inside, Bridge = bridge, Abutment = abutment, NearDeck = nearDeck };
                         // The abutment row stays joined to the deck: remember its original edges before any cut.
                         if (abutment >= 0 && TryGetCoordinates(nearDeck, out int nx, out int ny) && TryGetCoordinates(abutment, out int ax, out int ay))
                         {
-                            int d = DirectionBits.FromDelta(ax - nx, ay - ny);
-                            c.NearToAbutment = d >= 0 && (directions[nearDeck] & DirectionBits.Bit[d]) != 0;
-                            c.AbutmentToNear = d >= 0 && (directions[abutment] & DirectionBits.Bit[DirectionBits.Opposite(d)]) != 0;
+                            int d = PathTileDirections.FromDelta(ax - nx, ay - ny);
+                            c.NearToAbutment = d >= 0 && (directions[nearDeck] & PathTileDirections.Bit[d]) != 0;
+                            c.AbutmentToNear = d >= 0 && (directions[abutment] & PathTileDirections.Bit[PathTileDirections.Opposite(d)]) != 0;
                         }
                         candidates.Add(c);
                     }
@@ -388,9 +336,9 @@ namespace Pathfinding.GateRouting
                 Candidate c = candidates[i];
                 LoadDeck(c.Bridge);
                 int removed = 0;
-                if (!cutBridges.Contains(c.Bridge)) { cutBridges.Add(c.Bridge); bridgesCut++; removed = DeckClosureCore.CutDeck(this, deckCells, isDeck, journal); edgesRemoved += removed; }
-                int linked = DeckClosureCore.Link(this, c.Outside, c.Inside, open[i * 2], open[i * 2 + 1], journal);
-                if (c.Abutment >= 0) linked += DeckClosureCore.Link(this, c.NearDeck, c.Abutment, c.NearToAbutment, c.AbutmentToNear, journal);
+                if (!cutBridges.Contains(c.Bridge)) { cutBridges.Add(c.Bridge); bridgesCut++; removed = DrawbridgeTopology.CutDeck(this, deckCells, isDeck, journal); edgesRemoved += removed; }
+                int linked = DrawbridgeTopology.Link(this, c.Outside, c.Inside, open[i * 2], open[i * 2 + 1], journal);
+                if (c.Abutment >= 0) linked += DrawbridgeTopology.Link(this, c.NearDeck, c.Abutment, c.NearToAbutment, c.AbutmentToNear, journal);
                 linksAdded += linked;
                 if (Shared.DebugLogHelper.DiagnosticsEnabled) LogCut(c, removed, linked, open[i * 2], open[i * 2 + 1]);
             }
@@ -431,20 +379,20 @@ namespace Pathfinding.GateRouting
         private void EvaluateOpenEdge(Candidate c, bool[] open, int index)
         {
             if (!TryGetCoordinates(c.Outside, out int ox, out int oy) || !TryGetCoordinates(c.Inside, out int ix, out int iy)) return;
-            int d = DirectionBits.FromDelta(ix - ox, iy - oy);
+            int d = PathTileDirections.FromDelta(ix - ox, iy - oy);
             if (d < 0) return;
-            open[index * 2] = (directions[c.Outside] & DirectionBits.Bit[d]) != 0;
-            open[index * 2 + 1] = (directions[c.Inside] & DirectionBits.Bit[DirectionBits.Opposite(d)]) != 0;
+            open[index * 2] = (directions[c.Outside] & PathTileDirections.Bit[d]) != 0;
+            open[index * 2 + 1] = (directions[c.Inside] & PathTileDirections.Bit[PathTileDirections.Opposite(d)]) != 0;
         }
 
         // ---- 0xF4540 -------------------------------------------------------------------------
 
-        private void OnPortalRefresh(IntPtr manager)
+        private void OnPortalRefresh(PortalRefreshRequest request, NativeCallRegistration<PortalRefreshRequest, NativeCommandResult> next)
         {
-            refreshHook.Original(manager);
+            next.Continue(request);
             refreshes++;
             if (refreshesSinceStart == 0 && wanted) { refreshesSinceStart = 1; Shared.DebugLogHelper.LogInfo(log, "Drawbridge deck closure: first portal refresh after map start (runtime confirmed)."); }
-            if (!wanted || !installed || (byte*)manager != pathManager) return;
+            if (!wanted || !installed || !request.IsWorldManager) return;
             long started = System.Diagnostics.Stopwatch.GetTimestamp();
             try { PatchPortals(); }
             catch (Exception error)
@@ -545,7 +493,7 @@ namespace Pathfinding.GateRouting
                 !HasOpenAperture(outside, inside)) return;
             Span<int> footprint = stackalloc int[FootprintCells];
             Span<BridgeGroundCrossing> crossings = stackalloc BridgeGroundCrossing[FootprintCells * 8];
-            int count = DeckClosureCore.CollectGroundCrossings(this, outside, isOnBridge, isDeck,
+            int count = DrawbridgeTopology.CollectGroundCrossings(this, outside, isOnBridge, isDeck,
                 otherConnection, componentOf, footprint, crossings);
             if (count == 0) return;
 
@@ -571,7 +519,7 @@ namespace Pathfinding.GateRouting
 
         private void AddSlotlessAperture(int outside, int inside, int gate, uint global, int owner, ushort allowed)
         {
-            if (DeckClosureCore.TryGetApertureCrossing(this, outside, inside, componentOf, out BridgeGroundCrossing crossing))
+            if (DrawbridgeTopology.TryGetApertureCrossing(this, outside, inside, componentOf, out BridgeGroundCrossing crossing))
                 AddCrossing(crossing, allowed, gate, global, outside, inside);
             // Without a native record the aperture and deck belong to different regions.
             // Publish the same physical rim witnesses as the native-record branch, using
@@ -579,7 +527,7 @@ namespace Pathfinding.GateRouting
             if (!TryLoweredBridge(outside, owner, out _)) return;
             Span<int> footprint = stackalloc int[FootprintCells];
             Span<BridgeGroundCrossing> crossings = stackalloc BridgeGroundCrossing[FootprintCells * 8];
-            int count = DeckClosureCore.CollectGroundCrossings(this, outside, isOnBridge, isDeck,
+            int count = DrawbridgeTopology.CollectGroundCrossings(this, outside, isOnBridge, isDeck,
                 otherConnection, componentOf, footprint, crossings);
             for (int i = 0; i < count; i++)
                 AddCrossing(crossings[i], allowed, gate, global, outside, inside);
@@ -615,7 +563,7 @@ namespace Pathfinding.GateRouting
             if (!TryCollectPortalSide(portal, record, PEntryTile, PCompA, corridor, footprint, first, out int firstBridge) ||
                 !TryCollectPortalSide(portal, record, PExitTile, PCompB, corridor, footprint, second, out int secondBridge) ||
                 (firstBridge == 0 && secondBridge == 0) || (firstBridge != 0 && firstBridge == secondBridge) ||
-                !DeckClosureCore.TryFitPortalRegions(first, second, corridor, out int a, out int b, out int c))
+                !DrawbridgeTopology.TryFitPortalRegions(first, second, corridor, out int a, out int b, out int c))
                 return false;
 
             int oldA = WritePortalComponent(portal, PCompA, a);
@@ -641,10 +589,10 @@ namespace Pathfinding.GateRouting
                 return original <= 0 || original == corridor || (inside >= 0 && HasOpenAperture(outside, inside));
             }
             if (original != corridor || !HasOpenAperture(outside, inside) ||
-                !DeckClosureCore.CollectLandingRegions(this, outside, inside, corridor, isOnBridge, isDeck, otherConnection, componentOf,
+                !DrawbridgeTopology.CollectLandingRegions(this, outside, inside, corridor, isOnBridge, isDeck, otherConnection, componentOf,
                     footprint, regions)) return false;
 
-            if (regions[1] != 0 && regions[1] == DeckClosureCore.FindLanding(this, outside, inside, isOnBridge, componentOf))
+            if (regions[1] != 0 && regions[1] == DrawbridgeTopology.FindLanding(this, outside, inside, isOnBridge, componentOf))
             {
                 int preferred = regions[1];
                 regions[1] = regions[0];
@@ -658,9 +606,9 @@ namespace Pathfinding.GateRouting
         {
             if (!TryGetCoordinates(outside, out int ox, out int oy) ||
                 !TryGetCoordinates(inside, out int ix, out int iy)) return false;
-            int direction = DirectionBits.FromDelta(ix - ox, iy - oy);
-            return direction >= 0 && (directions[outside] & DirectionBits.Bit[direction]) != 0 &&
-                (directions[inside] & DirectionBits.Bit[DirectionBits.Opposite(direction)]) != 0;
+            int direction = PathTileDirections.FromDelta(ix - ox, iy - oy);
+            return direction >= 0 && (directions[outside] & PathTileDirections.Bit[direction]) != 0 &&
+                (directions[inside] & PathTileDirections.Bit[PathTileDirections.Opposite(direction)]) != 0;
         }
 
         private bool TryGetCoupledEndpoint(byte* record, int outside, out int inside, out int bridge)
@@ -682,7 +630,7 @@ namespace Pathfinding.GateRouting
         {
             int outside = *(int*)(portal + tileOffset);
             if (!TryGetCoupledEndpoint(record, outside, out int inside, out int bridge)) return;
-            int landing = DeckClosureCore.FindLanding(this, outside, inside, isOnBridge, componentOf);
+            int landing = DrawbridgeTopology.FindLanding(this, outside, inside, isOnBridge, componentOf);
             if (landing <= 0) return;
             int old = WritePortalComponent(portal, componentOffset, landing);
             if (old != landing && Shared.DebugLogHelper.DiagnosticsEnabled)
@@ -877,7 +825,7 @@ namespace Pathfinding.GateRouting
 
         private bool IsDeckCell(int tile) => (uint)tile < TileCount && deckStamp[tile] == deckGeneration;
 
-        // ---- IDeckGrid -----------------------------------------------------------------------
+        // ---- IPathDirectionGrid -----------------------------------------------------------------------
 
         public byte GetDirections(int tile) => directions[tile];
         public void SetDirections(int tile, byte value) => directions[tile] = value;

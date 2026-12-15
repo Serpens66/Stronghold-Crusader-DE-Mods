@@ -74,25 +74,20 @@ namespace Pathfinding.UnitCommands
                 manualThreadToken = manualThreadTokenCode.GetDelegate<ThreadTokenDelegate>();
                 manualRegionQuery = QueryManualGroupRegion;
                 for (int i = 0; i < 4; i++) manualAdmissionPool.Push(new ManualRegionAdmissionBatch());
+                PrepareSharedPlayerMove();
                 candidate = CreateOwnedHookTransaction();
                 candidate.AddInline(manualAdmissionGate, HookTarget.FromAddress(libraryBase + ManualGroupAdmissionGate.Rva),
                     (asm, original, resume) => {
                         ManualGroupAdmissionGate.Emit(asm, manualAdmissionSlot, libraryBase + ManualGroupAdmissionGate.SkipRva);
                         asm.AddInstructions(original);
                     }, hookSize: 14);
-                // 196100 writes tribe+56C before 11B520; a rejected order must restore it with or
-                // without a traversal provider, so the admission gate and this wrapper publish together.
-                RedBirdDetour<FastPlayerMoveDelegate> playerMoveHook = nativePlayerMove == null
-                    ? InstallConnectivityObserver(candidate, memory, libraryBase, PlayerMoveRva, PlayerMoveEntryBytes,
-                        (FastPlayerMoveDelegate)DispatchPlayerMove)
-                    : null;
                 CommitResult result = CommitPermanentHooks(candidate, "Manual group admission");
-                if (playerMoveHook != null) nativePlayerMove = CountPlayerMove(playerMoveHook.Original);
                 ValidatePublishedCommandHooks(candidate);
                 if (!result.IsCompleteSuccess || !manualAdmissionGate.Success || !manualAdmissionGate.IsInstalled ||
-                    manualAdmissionGate.Hook.DisplacedByteCount != 14 || playerMoveHook?.Committed == false)
+                    manualAdmissionGate.Hook.DisplacedByteCount != 14 || !sharedPlayerMove.IsIntact)
                     throw new InvalidOperationException("The manual group admission hook contract changed.");
                 manualAdmissionReady = true;
+                sharedPlayerMove.SetEnabled(true);
                 Shared.DebugLogHelper.LogInfo(log, "Manual group admission installed: reference-rva=0x118F50 span=14 resume=0x118F5E reject=0x118FBE; " +
                     "player-move wrapper reference-rva=0x196100 restores tribe+0x56C on rejection; native-only member gate.");
             }

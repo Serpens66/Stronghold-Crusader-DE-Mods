@@ -56,7 +56,9 @@ namespace ExtraFeatures
             OnPropertyChanged(nameof(FoodVarietyPopModifierThreeTypesHumanEditable));
             OnPropertyChanged(nameof(FoodVarietyPopModifierThreeTypesAIEditable));
             OnPropertyChanged(nameof(FoodVarietyPopModifierFourTypesHumanEditable));
+            OnPropertyChanged(nameof(ExtraFoodVarietyPerTypeHumanEditable));
             OnPropertyChanged(nameof(FoodVarietyPopModifierFourTypesAIEditable));
+            OnPropertyChanged(nameof(ExtraFoodVarietyPerTypeAIEditable));
             OnPropertyChanged(nameof(OverpopulationPopModifierTierOneHumanEditable));
             OnPropertyChanged(nameof(OverpopulationPopModifierTierOneAIEditable));
             OnPropertyChanged(nameof(OverpopulationPopModifierTierTwoHumanEditable));
@@ -498,6 +500,46 @@ namespace ExtraFeatures
             get => FoodVarietyPopModifierThreeTypesAI.ToString(CultureInfo.InvariantCulture);
             set { if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsed)) FoodVarietyPopModifierThreeTypesAI = parsed; OnPropertyChanged(nameof(FoodVarietyPopModifierThreeTypesAIValueText)); }
         }
+        private double extraFoodVarietyPerTypeHuman = 1;
+        [SyncHostOnly]
+        public double ExtraFoodVarietyPerTypeHuman
+        {
+            get => extraFoodVarietyPerTypeHuman;
+            set
+            {
+                if (double.IsNaN(value) || double.IsInfinity(value)) return;
+                if (ChangePopularity(ref extraFoodVarietyPerTypeHuman, Math.Max(0, Math.Min(6, RoundToStep(value, 0.5)))))
+                    OnPropertyChanged(nameof(ExtraFoodVarietyPerTypeHumanValueText));
+            }
+        }
+        public bool ExtraFoodVarietyPerTypeHumanEditable =>
+            PopularityRuntime.SupportsExtraFoodVariety && CanConfigurePopularity && EnableMod && VarietyHumanEnabled;
+        public string ExtraFoodVarietyPerTypeHumanValueText
+        {
+            get => ExtraFoodVarietyPerTypeHuman.ToString("0.#", CultureInfo.CurrentCulture);
+            set => SetDoubleValueText(value, parsed => ExtraFoodVarietyPerTypeHuman = parsed, nameof(ExtraFoodVarietyPerTypeHumanValueText));
+        }
+
+        private double extraFoodVarietyPerTypeAI = 1;
+        [SyncHostOnly]
+        public double ExtraFoodVarietyPerTypeAI
+        {
+            get => extraFoodVarietyPerTypeAI;
+            set
+            {
+                if (double.IsNaN(value) || double.IsInfinity(value)) return;
+                if (ChangePopularity(ref extraFoodVarietyPerTypeAI, Math.Max(0, Math.Min(6, RoundToStep(value, 0.5)))))
+                    OnPropertyChanged(nameof(ExtraFoodVarietyPerTypeAIValueText));
+            }
+        }
+        public bool ExtraFoodVarietyPerTypeAIEditable =>
+            PopularityRuntime.SupportsExtraFoodVariety && CanConfigurePopularity && EnableMod && VarietyAIEnabled;
+        public string ExtraFoodVarietyPerTypeAIValueText
+        {
+            get => ExtraFoodVarietyPerTypeAI.ToString("0.#", CultureInfo.CurrentCulture);
+            set => SetDoubleValueText(value, parsed => ExtraFoodVarietyPerTypeAI = parsed, nameof(ExtraFoodVarietyPerTypeAIValueText));
+        }
+
         private int foodVarietyPopModifierFourTypesHuman = 3;
         [SyncHostOnly]
         public int FoodVarietyPopModifierFourTypesHuman
@@ -1609,6 +1651,11 @@ namespace ExtraFeatures
         public string FoodVarietyPopModifierThreeTypesHumanHelp => SerpLocalization.Get("ExtraFeatures.Popularity.FoodVarietyPopModifierThreeTypes.Human.Help");
         public string FoodVarietyPopModifierThreeTypesAITitle => SerpLocalization.Get("ExtraFeatures.Popularity.FoodVarietyPopModifierThreeTypes.AI.Title");
         public string FoodVarietyPopModifierThreeTypesAIHelp => SerpLocalization.Get("ExtraFeatures.Popularity.FoodVarietyPopModifierThreeTypes.AI.Help");
+        public string ExtraFoodVarietyPerTypeTitle => SerpLocalization.Get("ExtraFeatures.Popularity.ExtraFoodVarietyPerType");
+        public string ExtraFoodVarietyPerTypeHumanTitle => SerpLocalization.Get("ExtraFeatures.Popularity.ExtraFoodVarietyPerType.Human.Title");
+        public string ExtraFoodVarietyPerTypeHumanHelp => SerpLocalization.Get("ExtraFeatures.Popularity.ExtraFoodVarietyPerType.Human.Help");
+        public string ExtraFoodVarietyPerTypeAITitle => SerpLocalization.Get("ExtraFeatures.Popularity.ExtraFoodVarietyPerType.AI.Title");
+        public string ExtraFoodVarietyPerTypeAIHelp => SerpLocalization.Get("ExtraFeatures.Popularity.ExtraFoodVarietyPerType.AI.Help");
         public string FoodVarietyPopModifierFourTypesTitle => SerpLocalization.Get("ExtraFeatures.Popularity.FoodVarietyPopModifierFourTypes");
         public string FoodVarietyPopModifierFourTypesHumanTitle => SerpLocalization.Get("ExtraFeatures.Popularity.FoodVarietyPopModifierFourTypes.Human.Title");
         public string FoodVarietyPopModifierFourTypesHumanHelp => SerpLocalization.Get("ExtraFeatures.Popularity.FoodVarietyPopModifierFourTypes.Human.Help");
@@ -1962,6 +2009,8 @@ namespace ExtraFeatures
             FoodVarietyPopModifierThreeTypesAI = 2;
             FoodVarietyPopModifierFourTypesHuman = 3;
             FoodVarietyPopModifierFourTypesAI = 3;
+            ExtraFoodVarietyPerTypeHuman = 1;
+            ExtraFoodVarietyPerTypeAI = 1;
             OverpopulationPopModifierTierOneHuman = -2;
             OverpopulationPopModifierTierOneAI = -2;
             OverpopulationPopModifierTierTwoHuman = -4;

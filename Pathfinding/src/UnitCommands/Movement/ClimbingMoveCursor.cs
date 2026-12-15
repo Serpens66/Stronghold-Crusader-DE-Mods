@@ -1,3 +1,4 @@
+using APIShared.Pathfinding;
 using System.Collections.Generic;
 using System.Threading;
 using SHCDESE.API;
@@ -62,7 +63,7 @@ namespace Pathfinding.UnitCommands
             if (session?.AcceptingOrders != true) return false;
             foreach (var ladder in session.Ladders.Values)
                 if (ladder.NativePortalId == 0 && ladder.Serial == serial &&
-                    SlotlessLadderGeometry.TryReadInstalled(ladder.Id, ladder.GlobalId, out var geometry))
+                    LadderGeometry.TryReadInstalled(ladder.Id, ladder.GlobalId, out var geometry))
                     return exitTile == geometry.Foot || exitTile == geometry.Crest;
             return false;
         }

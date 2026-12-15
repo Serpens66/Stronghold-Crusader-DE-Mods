@@ -78,9 +78,9 @@ namespace Pathfinding.GateRouting
             if(initialized)return;initialized=true;
             if(!compatible) {Shared.DebugLogHelper.LogError(log,"Gate routing inactive: unsupported native layout");return;}
             var owner=UnitCommands.UnitCommandPathAPI.Runtime;
-            if(owner==null||owner.disposed||owner.pathBuilderDetour?.Committed!=true||
+            if(owner==null||owner.disposed||!owner.SharedRouteCommandHooksReady||
                 owner.attackApproachFloodBuilderDetour?.Committed!=true||owner.buildingApproachBuilderDetour?.Committed!=true||
-                owner.buildingCandidateConsumerDetour?.Committed!=true||owner.cursorMoveStagerDetour?.Committed!=true||
+                owner.buildingCandidateConsumerDetour?.Committed!=true||
                 !owner.SharedRegionPairReachabilityReady)
             {Shared.DebugLogHelper.LogError(log,"Gate routing inactive: required existing search-hook owner is incomplete");return;}
             context=library;

@@ -7,6 +7,6 @@
     <ImplicitUsings>disable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../../src/GateRouting/DrawbridgeDeckGeometry.cs" Link="DrawbridgeDeckGeometry.cs" />
+    <Compile Include="../../../APIShared/src/Pathfinding/GateRoutes/DrawbridgeTopology.cs" Link="DrawbridgeTopology.cs" />
   </ItemGroup>
 </Project>

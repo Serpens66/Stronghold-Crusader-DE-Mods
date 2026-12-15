@@ -1,3 +1,4 @@
+using APIShared.Pathfinding;
 using System;
 using System.Collections.Generic;
 using SHCDESE.API;
@@ -100,7 +101,7 @@ namespace Pathfinding.UnitCommands
 
         private LadderFootSlots CaptureLadderFootSlots(SlotlessLadderApproach route, int player)
         {
-            if (Traversal == null || !SlotlessLadderGeometry.TryReadInstalled(route.Ladder.Id, route.Ladder.GlobalId, out var geometry) ||
+            if (Traversal == null || !LadderGeometry.TryReadInstalled(route.Ladder.Id, route.Ladder.GlobalId, out var geometry) ||
                 route.EntryTile != geometry.Foot || route.ExitTile != geometry.Crest || geometry.FootComponent <= 0 ||
                 movementTargetAvailability[route.EntryY * MapWidth + route.EntryX] == 0)
                 return null;

@@ -67,6 +67,7 @@ internal static partial class Program
             .Select(m => ActiveDiagnosticFixtureCode(m)));
         string fixture = File.ReadAllText(Path.Combine(root, "Pathfinding/tests/AssassinPathfinding.Tests/Fixtures/ProductionFixture.cs.txt"))
             .Replace("RUNTIME_MEMBERS", body).Replace("PUBLICATION_MEMBERS", publishing).Replace("API_BOUNDARY", boundary);
+        fixture = "using APIShared.Pathfinding;\n" + fixture;
         if (before) fixture = fixture.Replace("out var cached,out _", "out var cached");
         // Historical comparison snapshots retain their instance scope layout and do
         // not implement the newer publisher lifetime boundary.
@@ -168,7 +169,7 @@ internal static partial class Program
             int end = fixture.IndexOf("// SPLIT_SETTINGS_END", StringComparison.Ordinal);
             if (begin >= 0 && end > begin) fixture = fixture.Remove(begin, end - begin);
         }
-        string[] files = { "APIShared/src/Pathfinding/Assassin/AssassinRouteHandoff.cs", "APIShared/src/Pathfinding/Assassin/AssassinGateTransitionPolicy.cs", "APIShared/src/Pathfinding/GateRoutes/TemporaryGateRouteAcceptanceBridge.cs",
+        string[] files = { "APIShared/src/Pathfinding/Routes/NativeRouteOutput.cs", "APIShared/src/Pathfinding/Assassin/AssassinRouteHandoff.cs", "APIShared/src/Pathfinding/Assassin/AssassinGateTransitionPolicy.cs", "APIShared/src/Pathfinding/GateRoutes/TemporaryGateRouteAcceptanceBridge.cs",
             "APIShared/src/Pathfinding/GateRoutes/EnemyGatePathPolicyBridge.cs", "Pathfinding/src/Assassins/AssassinGateRoutePolicy.cs",
             "Pathfinding/src/Assassins/AssassinPathfindingRuntime.CacheKeys.cs", "Pathfinding/src/Assassins/AssassinAStarPolicy.cs",
             "Pathfinding/src/Assassins/AssassinClimbCostPolicy.cs", "Pathfinding/src/Assassins/AssassinClimbTransitionPolicy.cs",

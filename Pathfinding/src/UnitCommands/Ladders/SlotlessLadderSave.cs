@@ -1,3 +1,4 @@
+using APIShared.Pathfinding;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -72,7 +73,7 @@ namespace Pathfinding.UnitCommands
             if (session != null && !session.Ended)
             {
                 foreach (var ladder in session.Ladders.Values.OrderBy(ladder => ladder.Id))
-                    if (ladder.NativePortalId == 0 && SlotlessLadderGeometry.TryReadInstalled(ladder.Id, ladder.GlobalId, out _))
+                    if (ladder.NativePortalId == 0 && LadderGeometry.TryReadInstalled(ladder.Id, ladder.GlobalId, out _))
                         ladders.Add(ladder);
                 foreach (var pair in session.Actors.OrderBy(pair => pair.Key).Where(pair => pair.Value.Reserved)
                     .Concat(session.Waiting.Select(id => new KeyValuePair<int, SlotlessLadderApproach>(id, session.Actors[id]))))
@@ -263,7 +264,7 @@ namespace Pathfinding.UnitCommands
         {
             var tiles = GameTileManagerAPI.Instance;
             foreach (var ladder in state.Ladders.Values)
-                if (!SlotlessLadderGeometry.TryReadInstalled(ladder.Id, ladder.GlobalId, out _))
+                if (!LadderGeometry.TryReadInstalled(ladder.Id, ladder.GlobalId, out _))
                     return $"installed ladder {ladder.Id}/{ladder.GlobalId} was not restored by the game";
             foreach (var pair in state.Actors)
             {

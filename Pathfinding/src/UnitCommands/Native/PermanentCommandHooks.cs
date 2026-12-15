@@ -1,4 +1,6 @@
 using System;
+using APIShared;
+using APIShared.Units;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using RedBird.Abstractions.Hooks.Transaction;
@@ -40,9 +42,9 @@ namespace Pathfinding.UnitCommands
             internal FastAppendDelegate Append;
         }
         private TraversalCommandHooks traversalCommandHooks;
-        // Player move wrapper (Chore 17 consumer 10AE0): writes tribe+56C, then calls 11B520.
-        private const int PlayerMoveRva = 0x196100;
-        private const string PlayerMoveEntryBytes = "48 83 EC 48 48 63 C2 4C 8D 1D 12 06 B3 07";
+        private NativeCallRegistration<NativeGroupMove, NativeCommandResult> sharedPlayerMove;
+        private NativeCallRegistration<NativeWaypoint, NativeCommandResult> sharedAppend;
+        private NativeCallRegistration<NativeTargetOrderChore, NativeCommandResult> sharedTarget;
 
         internal FastAppendDelegate queueAppendProvider;
         internal FastChoreDelegate queueTargetProvider;
@@ -360,66 +362,62 @@ namespace Pathfinding.UnitCommands
             if (queueTargetProvider != null) queueTargetProvider();
             else nativeTarget();
         }
-        internal Func<bool> InstallQueueCommandHooks(ReadOnlySpan<byte> memory, ulong libraryBase,
-            FastAppendDelegate append, FastChoreDelegate target)
+        internal Func<bool> InstallQueueCommandHooks(FastAppendDelegate append, FastChoreDelegate target)
         {
             if (nativeAppend != null) throw new InvalidOperationException("Queue command hooks already installed.");
-            HookTransaction candidate = CreateOwnedHookTransaction();
-            try
-            {
-                var targetHook = InstallConnectivityObserver(candidate, memory, libraryBase, 0x12BF0,
-                    "40 53 48 83 EC 30 8B 05 F0 63 5E 08 C7 05 EE 63 5E 08 0F 00 00 00", (FastChoreDelegate)DispatchTarget);
-                var appendHook = InstallConnectivityObserver(candidate, memory, libraryBase, 0x11C3A0,
-                    "4C 63 5C 24 28 4C 63 D2 49 69 C2 88 06 00 00 49 69 D2 A2 01 00 00", (FastAppendDelegate)DispatchAppend);
-                CommitResult result = CommitPermanentHooks(candidate, "Command queue hooks");
-                nativeTarget = CountTarget(targetHook.Original);
-                nativeAppend = CountAppend(appendHook.Original);
-                ValidatePublishedCommandHooks(candidate);
-                if (!result.IsCompleteSuccess || !targetHook.Committed || !appendHook.Committed)
-                    throw new InvalidOperationException("Shared queue hooks failed their publication contract.");
-                queueAppendProvider = append;
-                queueTargetProvider = target;
-                return Shared.NativePatchGuard.CaptureIntegrity(result.Installed, "Command queue hooks");
-            }
-            catch { RollbackUnpublishedTransaction(candidate); throw; }
+            const string id = "command-queue";
+            if (!NativePlayerCommands.ExecuteTargetChore.TryRegister(PathfindingPlugin.PluginGuid, id,
+                    (_, registration) => { DispatchTarget(); return default; }, out sharedTarget, out string reason) ||
+                !NativePlayerCommands.AppendWaypoint.TryRegister(PathfindingPlugin.PluginGuid, id,
+                    (value, registration) => {
+                        DispatchAppend(value.Manager, value.TribeId, value.X, value.Y, value.Index, value.Mode);
+                        return default;
+                    }, out sharedAppend, out reason))
+                throw new InvalidOperationException(reason);
+
+            nativeTarget = CountTarget(() => ResumeNative(sharedTarget, default));
+            nativeAppend = CountAppend((manager, tribe, x, y, index, mode) =>
+                ResumeNative(sharedAppend, new NativeWaypoint(manager, tribe, x, y, index, mode)));
+            queueAppendProvider = append;
+            queueTargetProvider = target;
+            sharedTarget.SetEnabled(true);
+            sharedAppend.SetEnabled(true);
+            return () => sharedTarget.IsIntact && sharedAppend.IsIntact;
         }
+
+        private void PrepareSharedPlayerMove()
+        {
+            if (sharedPlayerMove != null) return;
+            if (!NativePlayerCommands.ExecuteMove.TryRegister(PathfindingPlugin.PluginGuid, "player-move",
+                    (value, registration) => {
+                        DispatchPlayerMove(value.Manager, value.TribeId, value.X, value.Y, value.Context, value.Flags);
+                        return default;
+                    }, out sharedPlayerMove, out string reason))
+                throw new InvalidOperationException(reason);
+            nativePlayerMove = CountPlayerMove((manager, tribe, x, y, context, flags) =>
+                ResumeNative(sharedPlayerMove, new NativeGroupMove(manager, tribe, x, y, context, flags)));
+        }
+
+        // Calls inside a native interception compose with other mods. Scheduled commands and
+        // scratch probes intentionally replay the native original as separate operations.
+        private static TResult ResumeNative<TRequest, TResult>(NativeCallRegistration<TRequest, TResult> registration,
+            TRequest request) => registration.IsInvoking ? registration.Continue(request) : registration.ReplayOriginal(request);
+
         internal void ContinueQueueTarget() => nativeTarget();
 
-        internal TraversalCommandHooks InstallTraversalCommandHooks(ReadOnlySpan<byte> memory, ulong libraryBase,
+        internal TraversalCommandHooks InstallTraversalCommandHooks(
             FastPlayerMoveDelegate move, FastChoreDelegate target, FastAppendDelegate append)
         {
             if (traversalCommandHooks != null) throw new InvalidOperationException("Traversal command hooks already registered with Pathfinding.");
             if (nativeAppend == null || nativeTarget == null) throw new InvalidOperationException("Main queue hook infrastructure unavailable.");
-            // Manual group admission normally owns the published 196100 wrapper already; the
-            // provider then only becomes its logical target.
-            if (nativePlayerMove != null)
-            {
-                traversalCommandHooks = new TraversalCommandHooks {
-                    Move = nativePlayerMove, Target = ContinueTraversalTarget, Append = nativeAppend };
-                traversalMoveProvider = move;
-                traversalTargetProvider = target;
-                traversalAppendProvider = append;
-                return traversalCommandHooks;
-            }
-            HookTransaction candidate = CreateOwnedHookTransaction();
-            try
-            {
-                var moveHook = InstallConnectivityObserver(candidate, memory, libraryBase, PlayerMoveRva,
-                    PlayerMoveEntryBytes, (FastPlayerMoveDelegate)DispatchPlayerMove);
-                CommitResult result = CommitPermanentHooks(candidate, "Traversal command hook");
-                nativePlayerMove = CountPlayerMove(moveHook.Original);
-                var originals = new TraversalCommandHooks {
-                    Move = nativePlayerMove, Target = ContinueTraversalTarget, Append = nativeAppend };
-                traversalCommandHooks = originals;
-                ValidatePublishedCommandHooks(candidate);
-                if (!result.IsCompleteSuccess || !moveHook.Committed)
-                    throw new InvalidOperationException("Traversal command hook failed its publication contract.");
-                traversalMoveProvider = move;
-                traversalTargetProvider = target;
-                traversalAppendProvider = append;
-                return originals;
-            }
-            catch { RollbackUnpublishedTransaction(candidate); throw; }
+            PrepareSharedPlayerMove();
+            traversalCommandHooks = new TraversalCommandHooks {
+                Move = nativePlayerMove, Target = ContinueTraversalTarget, Append = nativeAppend };
+            traversalMoveProvider = move;
+            traversalTargetProvider = target;
+            traversalAppendProvider = append;
+            sharedPlayerMove.SetEnabled(true);
+            return traversalCommandHooks;
         }
     }
 }

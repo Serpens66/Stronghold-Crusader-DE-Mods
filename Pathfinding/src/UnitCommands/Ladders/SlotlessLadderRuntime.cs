@@ -1,3 +1,4 @@
+using APIShared.Pathfinding;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -187,7 +188,7 @@ namespace Pathfinding.UnitCommands
             var session = Volatile.Read(ref current);
             if (session == null || !session.AcceptingOrders ||
                 !UnitAccess.TryGetById(unitId, out GameUnit* unit, out _) ||
-                !SlotlessLadderGeometry.TryReadPlacement(unitId, unit->r_GlobalId, out _))
+                !LadderGeometry.TryReadPlacement(unitId, unit->r_GlobalId, out _))
                 return false;
 
             var ladder = new SlotlessLadderRecord(unitId, unit->r_GlobalId, ++session.NextSerial);
@@ -216,7 +217,7 @@ namespace Pathfinding.UnitCommands
         {
             var session = Volatile.Read(ref current);
             return session != null && !session.Ended && session.Ladders.TryGetValue(laddermanId, out var ladder) &&
-                SlotlessLadderGeometry.TryReadPortalRecord(ladder.Id, ladder.GlobalId, out var geometry) &&
+                LadderGeometry.TryReadPortalRecord(ladder.Id, ladder.GlobalId, out var geometry) &&
                 (geometry.FootComponent == component || geometry.CrestComponent == component);
         }
 
@@ -228,7 +229,7 @@ namespace Pathfinding.UnitCommands
             foreach (var entry in session.Ladders)
             {
                 var ladder = entry.Value;
-                if (SlotlessLadderGeometry.TryReadInstalled(ladder.Id, ladder.GlobalId, out var geometry) &&
+                if (LadderGeometry.TryReadInstalled(ladder.Id, ladder.GlobalId, out var geometry) &&
                     geometry.ConnectsForPlayer(player, source, destination))
                     return true;
             }
@@ -243,7 +244,7 @@ namespace Pathfinding.UnitCommands
             {
                 var ladder = entry.Value;
                 if (IsLiveLadderRecord(ladder) &&
-                    SlotlessLadderGeometry.TryReadInstalled(ladder.Id, ladder.GlobalId, out var geometry) &&
+                    LadderGeometry.TryReadInstalled(ladder.Id, ladder.GlobalId, out var geometry) &&
                     geometry.FootComponent == foot &&
                     geometry.ConnectsForPlayer(player, foot, geometry.CrestComponent))
                     return true;
@@ -255,7 +256,7 @@ namespace Pathfinding.UnitCommands
         // from the coordinates; components only filter (both positive and different).
         internal readonly struct InstalledLadder
         {
-            internal InstalledLadder(SlotlessLadderRecord record, in SlotlessLadderGeometry geometry)
+            internal InstalledLadder(SlotlessLadderRecord record, in LadderGeometry geometry)
             {
                 Id = record.Id; Participants = record.Participants; Owner = geometry.Owner;
                 Foot = geometry.Foot; Crest = geometry.Crest;
@@ -272,7 +273,7 @@ namespace Pathfinding.UnitCommands
             var session = Volatile.Read(ref current);
             if (session == null || !session.AcceptingOrders || session.Ladders.IsEmpty) return;
             foreach (var entry in session.Ladders)
-                if (IsLiveLadderRecord(entry.Value) && SlotlessLadderGeometry.TryReadInstalled(entry.Value.Id, entry.Value.GlobalId, out var geometry))
+                if (IsLiveLadderRecord(entry.Value) && LadderGeometry.TryReadInstalled(entry.Value.Id, entry.Value.GlobalId, out var geometry))
                     output.Add(new InstalledLadder(entry.Value, geometry));
         }
 
@@ -289,7 +290,7 @@ namespace Pathfinding.UnitCommands
             if (session == null || !session.AcceptingOrders ||
                 !GameTileManagerAPI.Instance.IsTileInsideMapBounds(targetX, targetY) ||
                 !session.Ladders.TryGetValue(ladderId, out var ladder) || !IsLiveLadderRecord(ladder) ||
-                !SlotlessLadderGeometry.TryReadInstalled(ladder.Id, ladder.GlobalId, out var geometry) ||
+                !LadderGeometry.TryReadInstalled(ladder.Id, ladder.GlobalId, out var geometry) ||
                 (entryTile != geometry.Foot && entryTile != geometry.Crest) ||
                 !UnitAccess.TryGetById(unitId, out GameUnit* actor, out _) || !UnitAccess.IsReallyAlive(actor))
                 return false;
@@ -433,7 +434,7 @@ namespace Pathfinding.UnitCommands
             {
                 var ladder = entryPair.Value;
                 int participants = ReadParticipants(ladder) + ladder.WaitingParticipants + (pending?.Invoke(ladder.Id) ?? 0);
-                if (!IsLiveLadderRecord(ladder) || !SlotlessLadderGeometry.TryReadInstalled(ladder.Id, ladder.GlobalId, out var geometry) ||
+                if (!IsLiveLadderRecord(ladder) || !LadderGeometry.TryReadInstalled(ladder.Id, ladder.GlobalId, out var geometry) ||
                     !geometry.TryGetLeg(actor->r_ControllableForPlayerId, actor->r_UnitChimp,
                         source, target, out int entry, out int exit))
                     continue;
@@ -604,12 +605,12 @@ namespace Pathfinding.UnitCommands
         private static bool HasApproachTarget(GameUnit* actor, SlotlessLadderApproach approach) =>
             actor->r_TargetTilePositionX2 == approach.EntryX && actor->r_TargetTilePositionY2 == approach.EntryY;
 
-        private static bool TryReadLadder(Session session, SlotlessLadderApproach approach, out SlotlessLadderGeometry geometry)
+        private static bool TryReadLadder(Session session, SlotlessLadderApproach approach, out LadderGeometry geometry)
         {
             geometry = default;
             return session.Ladders.TryGetValue(approach.Ladder.Id, out var registered) &&
                 ReferenceEquals(registered, approach.Ladder) && IsLiveLadderRecord(registered) &&
-                SlotlessLadderGeometry.TryReadInstalled(registered.Id, registered.GlobalId, out geometry);
+                LadderGeometry.TryReadInstalled(registered.Id, registered.GlobalId, out geometry);
         }
 
         private static int ReadComponent(GamePathingManagerAPI pathing, int tile)

@@ -46,6 +46,14 @@ namespace APIShared
     }
 }
 
+namespace APIShared.Pathfinding
+{
+    internal static class UnitPathTraits
+    {
+        internal static bool CanTypeUseConnection(eChimps type, PathConnectionClass connectionClass) => true;
+    }
+}
+
 namespace CommandFixture
 {
     internal sealed class GamePathingManagerAPI
@@ -53,7 +61,6 @@ namespace CommandFixture
         internal static readonly GamePathingManagerAPI Instance = new();
         internal readonly PathConnectionRecord[] Records = new PathConnectionRecord[4];
         internal Span<PathConnectionRecord> GetPathConnectionRecords() => Records;
-        internal bool CanUnitTypeUsePathConnectionClass(eChimps type, PathConnectionClass connectionClass) => true;
     }
 
     public unsafe partial class UnitCommandPathRuntime

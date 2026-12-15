@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
+using System.Runtime.InteropServices;
 using APIShared;
 using APIShared.Automation;
 using R3;
@@ -18,6 +20,69 @@ namespace SlotlessLadder
         // The native AttackUnit predictor at 0x118310 reads the target's active packed route only in state 2.
         private const int ActivePackedRoute = 2;
         private bool movingAttackTarget;
+        private IntPtr waypointModule;
+
+        internal static IEnumerable<AutomationStep> CreateWaypointAttackSteps(Action<string> note, IntPtr module) =>
+            new LadderAcceptanceFixture(expectSlotless: true, note) { waypointModule = module }.AttackUnitSteps(true);
+
+        [UnmanagedFunctionPointer(CallingConvention.Winapi)]
+        private delegate void AppendWaypoint(IntPtr manager, int tribe, ushort x, ushort y, int index, short mode);
+
+        private IEnumerable<AutomationWait> VerifyWaypointWrite(AutomationRun run)
+        {
+            Require(waypointModule != IntPtr.Zero, "missing native module for the waypoint fixture");
+            VerifySharedNativeHooks();
+            note(run.InSimulation(run.CurrentMission, VerifyWaypointWriteInSimulation));
+            yield break;
+        }
+
+        private void VerifySharedNativeHooks()
+        {
+            // The control run uses the installed APIShared from before the migration.
+            if (Type.GetType("APIShared.Units.NativePlayerCommands, APIShared") == null) return;
+            var api = Type.GetType("Pathfinding.UnitCommands.UnitCommandPathAPI, Pathfinding", throwOnError: true);
+            var runtime = api.GetProperty("Runtime", BindingFlags.Static | BindingFlags.NonPublic)?.GetValue(null);
+            Require(runtime != null, "Pathfinding's native command runtime is unavailable");
+            foreach (string field in new[] { "sharedCursorMove", "sharedPlayerMove", "sharedTarget",
+                "sharedAppend", "sharedPathBuilder", "sharedPathReconstruction" })
+            {
+                object registration = runtime.GetType().GetField(field, BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(runtime);
+                Require(registration != null &&
+                    Equals(registration.GetType().GetProperty("IsIntact")?.GetValue(registration), true) &&
+                    Equals(registration.GetType().GetField("Enabled", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(registration), true),
+                    "Pathfinding's shared native registration is inactive: " + field);
+            }
+            note("SHARED_NATIVE_ENTRIES active=6 intact=6");
+        }
+
+        private unsafe string VerifyWaypointWriteInSimulation()
+        {
+            int group = AssignTribe(knight);
+            if (!Tribes.TryGetTribeById(group, out GameTribe* tribe) || tribe == null)
+                throw new InvalidOperationException("could not read the waypoint fixture group");
+            ushort x = (ushort)(wallX - 6), y = (ushort)(wallY + 2);
+            Require(Region(Tile(x, y)) == groundRegion && tribe->r_CurrentPatrolPoints == 0,
+                "waypoint fixture needs empty state and a dry target on the approach");
+            // Audited 11C3A0 entry, called with the same six arguments as Chore 71.
+            var append = Marshal.GetDelegateForFunctionPointer<AppendWaypoint>(waypointModule + 0x11C3A0);
+            ushort savedX = tribe->r_PatrolPoint1TileX, savedY = tribe->r_PatrolPoint1TileY;
+            var savedMode = tribe->r_PatrolMode;
+            try
+            {
+                append((IntPtr)Tribes.GetTribeManager().Pointer, group, x, y, 0, (short)TribePatrolMode.PatrolInfinite);
+                Require(tribe->r_PatrolMode == TribePatrolMode.PatrolInfinite && tribe->r_CurrentPatrolPoints == 1 &&
+                    tribe->r_PatrolPoint1TileX == x && tribe->r_PatrolPoint1TileY == y,
+                    "the native waypoint did not write the expected mode, count and coordinates");
+                return $"WAYPOINT_WRITE point={x},{y} count={tribe->r_CurrentPatrolPoints} mode={tribe->r_PatrolMode}";
+            }
+            finally
+            {
+                tribe->r_PatrolPoint1TileX = savedX;
+                tribe->r_PatrolPoint1TileY = savedY;
+                tribe->r_CurrentPatrolPoints = 0;
+                tribe->r_PatrolMode = savedMode;
+            }
+        }
 
         internal static IEnumerable<AutomationStep> CreateAttackUnitSteps(Action<string> note) =>
             new LadderAcceptanceFixture(expectSlotless: true, note).AttackUnitSteps();
@@ -29,10 +94,13 @@ namespace SlotlessLadder
             new LadderAcceptanceFixture(expectSlotless: true, note, testClimbingGroup: true)
             { movingAttackTarget = true }.AttackUnitSteps();
 
-        private IEnumerable<AutomationStep> AttackUnitSteps()
+        private IEnumerable<AutomationStep> AttackUnitSteps(bool verifyWaypoint = false)
         {
             yield return new AutomationStep("AttackUnit fixed skirmish", TimeSpan.FromSeconds(120), Start);
             yield return new AutomationStep("AttackUnit wall and portal baseline", TimeSpan.FromSeconds(45), Prepare, true);
+            if (verifyWaypoint)
+                yield return new AutomationStep("native waypoint writes the exact point, count and mode",
+                    TimeSpan.FromSeconds(15), VerifyWaypointWrite, true);
             yield return new AutomationStep("AttackUnit installs the ladder", TimeSpan.FromSeconds(65), Install, true);
             yield return new AutomationStep("one enemy-unit click causes climbing and melee contact",
                 TimeSpan.FromSeconds(95), AttackEnemyOnWall, true);

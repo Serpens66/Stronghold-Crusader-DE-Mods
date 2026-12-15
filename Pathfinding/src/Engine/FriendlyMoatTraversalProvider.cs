@@ -31,7 +31,7 @@ namespace Pathfinding.Engine
             try
             {
                 enabled = true;
-                InstallFastCommandRuntime(context.Memory, unchecked((ulong)context.ModuleHandle.ToInt64()));
+                InstallFastCommandRuntime(unchecked((ulong)context.ModuleHandle.ToInt64()));
                 InitializeAnchor();
                 InstallGroundFailureProofs(context.Memory, unchecked((ulong)context.ModuleHandle.ToInt64()));
                 InstallMoatFailureProofs(context.Memory, unchecked((ulong)context.ModuleHandle.ToInt64()));

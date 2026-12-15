@@ -103,7 +103,8 @@ namespace UiAcceptance
                 Type runtimeType = RequiredType(assembly, "Pathfinding.UnitCommands.SlotlessLadderRuntime");
                 Type recordType = RequiredType(assembly, "Pathfinding.UnitCommands.SlotlessLadderRecord");
                 Type routeType = RequiredType(assembly, "Pathfinding.UnitCommands.SlotlessLadderApproach");
-                Type geometryType = RequiredType(assembly, "Pathfinding.UnitCommands.SlotlessLadderGeometry");
+                Type geometryType = typeof(APIShared.IApiShared).Assembly.GetType("APIShared.Pathfinding.LadderGeometry")
+                    ?? RequiredType(assembly, "Pathfinding.UnitCommands.SlotlessLadderGeometry");
                 Type sessionType = RequiredField(runtimeType, "current").FieldType;
                 bound = new Accessors
                 {

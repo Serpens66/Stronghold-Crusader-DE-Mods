@@ -10,49 +10,14 @@ namespace Pathfinding.UnitCommands
 
     internal static class MovementSurfacePolicy
     {
-        internal const byte Valid = 0x80, LargeAllowed = 1, RestrictedAllowed = 2;
-        // Native machine masks shared by F32B0/DB650 and DCD60 (FBCB9319).
-        private const uint WallOrElevated = 0x10000100u, Goodsyard = 2u;
-
-        internal static byte EncodeTile(uint flags, int buildingId, bool whitelisted, bool valid = true)
-        {
-            if (!valid) return 0;
-            bool ground = (flags & WallOrElevated) == 0;
-            bool large = ground || (flags & Goodsyard) != 0 || whitelisted;
-            // DCD60's goodsyard exception requires both bits and no linked building.
-            bool restricted = ground || ((flags & 0x102u) == 0x102u && buildingId == 0) || whitelisted;
-            return (byte)(Valid | (large ? LargeAllowed : 0) | (restricted ? RestrictedAllowed : 0));
-        }
+        internal static byte EncodeTile(uint flags, int buildingId, bool whitelisted, bool valid = true) =>
+            APIShared.Pathfinding.MovementSurfaceRules.EncodeTile(flags, buildingId, whitelisted, valid);
 
         internal static bool Allows(RouteSurfaceClass surface, byte metadata) =>
-            surface == RouteSurfaceClass.Any ||
-            ((metadata & Valid) != 0 &&
-             (surface == RouteSurfaceClass.LargeSearch ? (metadata & LargeAllowed) != 0 :
-              surface == RouteSurfaceClass.RestrictedMovement && (metadata & RestrictedAllowed) != 0));
+            APIShared.Pathfinding.MovementSurfaceRules.Allows((APIShared.Pathfinding.MovementSurfaceClass)surface, metadata);
 
-        internal static RouteSurfaceClass Resolve(int unitType, int profile, bool bypass)
-        {
-            if (!bypass)
-            {
-                // DCD60's complete switch. Profile and the independent SE override are live.
-                switch (unitType)
-                {
-                    case (int)eChimps.CHIMP_TYPE_KNIGHT:
-                    case (int)eChimps.CHIMP_TYPE_LADDERMAN:
-                    case (int)eChimps.CHIMP_TYPE_CATAPULT:
-                    case (int)eChimps.CHIMP_TYPE_TREBUCHET:
-                    case (int)eChimps.CHIMP_TYPE_SIEGE_TOWER:
-                    case (int)eChimps.CHIMP_TYPE_BATTERING_RAM:
-                    case (int)eChimps.CHIMP_TYPE_PORTABLE_SHIELD:
-                    case (int)eChimps.CHIMP_TYPE_ARAB_HORSEMAN:
-                    case (int)eChimps.CHIMP_TYPE_ARAB_BALLISTA:
-                    case (int)eChimps.CHIMP_TYPE_BEDOUIN_CAMEL_LANCER:
-                    case (int)eChimps.CHIMP_TYPE_BEDOUIN_HEAVY_CAMEL:
-                        return RouteSurfaceClass.RestrictedMovement;
-                }
-            }
-            return profile == (int)PathfindingProfile.Large ? RouteSurfaceClass.LargeSearch : RouteSurfaceClass.Any;
-        }
+        internal static RouteSurfaceClass Resolve(int unitType, int profile, bool bypass) =>
+            (RouteSurfaceClass)APIShared.Pathfinding.MovementSurfaceRules.Resolve(unitType, profile, bypass);
     }
 
     internal sealed unsafe partial class UnitCommandPathRuntime

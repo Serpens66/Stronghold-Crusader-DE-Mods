@@ -240,7 +240,7 @@ namespace Pathfinding.UnitCommands
                 Span<PathConnectionRecord> records = pathing.GetPathConnectionRecords();
                 int bound = Math.Min(*(int*)nativePathManager, records.Length);
                 if (HasEnabledLadder(records, bound) &&
-                    pathing.CanUnitTypeUsePathConnectionClass((eChimps)unit->r_UnitChimp, PathConnectionClass.LadderClimb) &&
+                    UnitPathTraits.CanTypeUseConnection((eChimps)unit->r_UnitChimp, PathConnectionClass.LadderClimb) &&
                     (!CanUseVanillaRegionRejection() ||
                      QueryGroupRegionPreservingState(unit->r_ControllableForPlayerId, source, target, mode, out _) > 0 ||
                      HasMixedDryLadderRoute(unitId, unit, start, candidate)) &&
@@ -413,7 +413,6 @@ namespace Pathfinding.UnitCommands
             exitTile = GameTileManagerAPI.Instance.GetTileId(exitX, exitY);
             if (!IsValidTileId(exitTile) || pathRegionGrid[exitTile] != probe.Next) return false;
 
-            var pathing = GamePathingManagerAPI.Instance;
             for (int i = 1; i < records.Length; i++)
             {
                 ref readonly PathConnectionRecord record = ref records[i];
@@ -421,7 +420,7 @@ namespace Pathfinding.UnitCommands
                     (record.r_PathComponentA != probe.Next && record.r_PathComponentB != probe.Next)) continue;
                 if (record.r_ConnectionClass < PathConnectionClass.LadderClimb ||
                     record.r_ConnectionClass > PathConnectionClass.Connection6) return false;
-                if (!pathing.CanUnitTypeUsePathConnectionClass(unitType, record.r_ConnectionClass)) continue;
+                if (!UnitPathTraits.CanTypeUseConnection(unitType, record.r_ConnectionClass)) continue;
 
                 // DF720 takes the first eligible A/B match and prefers A within that
                 // record. A different eligible portal cannot prove this continuation.

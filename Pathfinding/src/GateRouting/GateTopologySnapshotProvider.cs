@@ -1,3 +1,4 @@
+using APIShared.Pathfinding;
 using APIShared.GateRouting.Native;
 using BepInEx.Logging;
 using SHCDESE.API;
@@ -1335,8 +1336,8 @@ namespace Pathfinding.GateRouting
         // Deck = mapper cell with a moat task index, exactly the cells Vanilla blocks when
         // raising (0x645C0). The mapper pointer comes from the installed, hash-bound closure.
         private const int DrawbridgeFootprintCells = DrawbridgeDeckClosure.FootprintCells;
-        private static readonly int[] DeckDx = DirectionBits.Dx;
-        private static readonly int[] DeckDy = DirectionBits.Dy;
+        private static ReadOnlySpan<int> DeckDx => PathTileDirections.Dx;
+        private static ReadOnlySpan<int> DeckDy => PathTileDirections.Dy;
 
         // Deck cells of the live drawbridge of the gate owner whose footprint holds the endpoint.
         private static int CollectGateDeck(GameTileManagerAPI tiles, int endpointTile, int gateOwner, Span<int> deck)

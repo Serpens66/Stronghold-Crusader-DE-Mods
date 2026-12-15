@@ -1,5 +1,6 @@
 using BepInEx.Logging;
 using APIShared;
+using APIShared.Pathfinding;
 using R3;
 using SHCDESE.API;
 using SHCDESE.EventAPI;
@@ -265,10 +266,7 @@ namespace Pathfinding.UnitCommands
             return AssassinPathAPI.BeginRouteOutput(pathManager, sx, sy, tx, ty, player, valid, (bytes, count) =>
             {
                 // No callback or fallible conversion occurs between the final proof and these data writes.
-                byte* destination = (byte*)expectedPath;
-                for (int i = 0; i < NativeUnitPathBufferStride; i++)
-                    destination[i] = i < bytes.Length ? bytes[i] : (byte)0;
-                *(int*)((byte*)pathManager.ToPointer() + PathManagerOutputLengthOffset) = count;
+                NativeRouteOutput.WriteVerified(pathManager, expectedPath, bytes, count, NativeUnitPathBufferStride);
                 if (!assassinExactPublicationLogged)
                 {
                     assassinExactPublicationLogged = true;

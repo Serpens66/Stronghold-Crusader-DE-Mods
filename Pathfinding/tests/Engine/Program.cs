@@ -271,6 +271,10 @@ var comparisonPlannerClass = CSharpSyntaxTree.ParseText(GitSource("BugfixesAndQo
     .Replace("MoatSearchKernel", "ComparisonMoatSearchKernel");
 var comparisonPlannerTree = CSharpSyntaxTree.ParseText("using APIShared; using System; using System.Diagnostics; namespace EngineHarness {" + comparisonPlannerClass + "}");
 var compilation = CSharpCompilation.Create("Assembly-CSharp", new[] {
+    CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root, "APIShared/src/Pathfinding/Reachability/MovementSurfaceRules.cs"))
+        .Replace("using SHCDESE.Interop;", "using eChimps = EngineHarness.eChimps;")
+        .Replace("using SHCDESE.Interop.Enums;", "using PathfindingProfile = EngineHarness.PathfindingProfile;")),
+    CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root, "APIShared/src/Pathfinding/Routes/NativeRouteOutput.cs"))),
     CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root, "APIShared/src/Pathfinding/Routes/RouteSearchContracts.cs"))),
     CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root, "APIShared/src/Pathfinding/Routes/RouteSearchEvents.cs"))),
     CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root, "APIShared/src/Core/Events/OrderedRegistrations.cs"))),

@@ -358,7 +358,6 @@ namespace Pathfinding.UnitCommands
         internal CentralMovementPlanDelegate originalCentralMovementPlan;
         internal CentralMovementPlanDelegate rootedCentralMovementPlan;
         internal PathBuilderDelegate originalPathBuilder;
-        internal PathBuilderDelegate rootedPathBuilder;
         internal UnitStandingOnCompletedMoatDelegate originalUnitStandingOnCompletedMoat;
         internal UnitStandingOnCompletedMoatDelegate rootedUnitStandingOnCompletedMoat;
         internal RegionReachabilityDelegate originalRegionReachability;
@@ -391,10 +390,8 @@ namespace Pathfinding.UnitCommands
         internal CombatFinishResumeDelegate originalCombatFinishResume;
         internal CombatFinishResumeDelegate rootedCombatFinishResume;
         internal CursorMoveStagerDelegate originalCursorMoveStager;
-        internal CursorMoveStagerDelegate rootedCursorMoveStager;
 
         internal RedBirdDetour<CentralMovementPlanDelegate> centralMovementPlanDetour;
-        internal RedBirdDetour<PathBuilderDelegate> pathBuilderDetour;
         internal RedBirdDetour<UnitStandingOnCompletedMoatDelegate> unitStandingOnCompletedMoatDetour;
         internal RedBirdDetour<RegionReachabilityDelegate> regionReachabilityDetour;
         internal RedBirdDetour<TribeFloodFillMembershipDelegate> tribeFloodFillMembershipDetour;
@@ -411,7 +408,6 @@ namespace Pathfinding.UnitCommands
         private bool SharedRegionPairObservationReady => regionPairFinalObserver != null;
         internal RedBirdDetour<BuildingCursorReachabilityDelegate> buildingCursorReachabilityDetour;
         internal RedBirdDetour<CombatFinishResumeDelegate> combatFinishResumeDetour;
-        internal RedBirdDetour<CursorMoveStagerDelegate> cursorMoveStagerDetour;
         internal readonly ScanRegion nativeRegion;
         internal HookTransaction mainHookTransaction;
         internal HookTransaction buildingCursorHookTransaction;

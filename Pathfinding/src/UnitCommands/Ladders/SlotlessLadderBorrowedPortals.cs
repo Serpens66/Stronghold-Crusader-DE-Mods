@@ -1,3 +1,4 @@
+using APIShared.Pathfinding;
 using System;
 using SHCDESE.API;
 using SHCDESE.Interop;
@@ -15,7 +16,7 @@ namespace Pathfinding.UnitCommands
                 ref PathConnectionRecord record = ref records[id];
                 if (record.r_IsActive == 0 || record.r_ConnectionClass != PathConnectionClass.LadderClimb ||
                     record.r_IsEnabledOrOpen == 0 || record.r_RecordGlobalId == 0 ||
-                    !SlotlessLadderGeometry.TryReadInstalled(record.r_UnitId, record.r_SubjectGlobalId, out var geometry) ||
+                    !LadderGeometry.TryReadInstalled(record.r_UnitId, record.r_SubjectGlobalId, out var geometry) ||
                     !MatchesBorrowedGeometry(ref record, geometry))
                     continue;
                 // The native portal and ladderman stay entirely native, including in an editor save.
@@ -25,7 +26,7 @@ namespace Pathfinding.UnitCommands
             }
         }
 
-        private static bool MatchesBorrowedGeometry(ref PathConnectionRecord record, SlotlessLadderGeometry geometry) =>
+        private static bool MatchesBorrowedGeometry(ref PathConnectionRecord record, LadderGeometry geometry) =>
             (record.r_EntryTilePositionX, record.r_EntryTilePositionY) == geometry.FootPosition &&
             (record.r_ExitTilePositionX, record.r_ExitTilePositionY) == geometry.CrestPosition;
 
@@ -50,7 +51,7 @@ namespace Pathfinding.UnitCommands
         }
 
         private bool TryEnterBorrowedPortal(Session session, IntPtr manager, int id, GameUnit* actor,
-            SlotlessLadderApproach route, SlotlessLadderGeometry geometry, NativeLadderHooks.EnterDelegate enter)
+            SlotlessLadderApproach route, LadderGeometry geometry, NativeLadderHooks.EnterDelegate enter)
         {
             var records = GamePathingManagerAPI.Instance.GetPathConnectionRecords();
             ushort portal = checked((ushort)route.Ladder.NativePortalId);

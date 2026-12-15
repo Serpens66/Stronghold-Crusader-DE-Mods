@@ -396,6 +396,11 @@ effective movement delay before the type handler and restores it at the
 common cadence hook. Full audit and hook contracts:
 `../_inspect/CrusaderDE-Native-Baseline/sem/FBCB9319/knowledge/RALLY_TERRAIN_SLOWDOWN.md`.
 
+APIShared owns the seven rally placement patch spans. Pathfinding registers a
+request during LibraryLoaded and toggles demand through
+`EnableAssemblyPointPlacementFix`. Re-audit placement separately from unit
+recruitment and rally movement, then test with the placement setting on and off.
+
 For a native update, re-audit the entire recruitment/rally/type-handler/
 dispatcher/movement/arrival/terrain chain for all 26 supported types.
 Validate hash-bound unit layout, dispatch pattern at RVA 0x18410C,
@@ -1419,10 +1424,10 @@ Setting `EnableEnemyDrawbridgeClosure` (host, child of `EnableEnemyGatePathfindi
 drawbridges in front of gatehouses count as raised for the route planning of every player the
 gate does not admit. Two parts that are only consistent together (`DrawbridgeDeckClosure.IsActive`):
 
-1. **Region closure** (`DrawbridgeDeckClosure`): two permanent NativeX64 detours, scheme Indirect,
-   installed when the setting is first wanted (initial library load without thread suspension,
-   otherwise on a later settings change with suspension), never unpatched; the setting only
-   switches the logical state.
+1. **Region closure** (`DrawbridgeDeckClosure`) registers with APIShared's
+   `NativeGateTopology` during LibraryLoaded. Pathfinding checks its setting
+   when opening a new search window. APIShared's `DrawbridgeTopology` and
+   `PathDirectionJournal` handle geometry and exact direction-byte restoration.
    - `0xC4BF0` temporarily close (1) / open (2) / restore (0) all gates, `void(buildingManager, mode)`.
      After every mode-1 call lowered decks in front of a gatehouse portal are cut from all
      non-deck neighbours; the gate aperture edge (Vanilla's own open value from `0xD8CE0`) and
@@ -1926,7 +1931,7 @@ so the split stays hash-bound like the enclosing runtime.
 
 ### Slotless ladders (integrated 12.12.2026, `src/UnitCommands/Ladders`)
 
-Owner: `SlotlessLadderCandidate`, `NativeLadderHooks`, `NativeLadderBridge`; reference hash `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`, hash-bound without pattern fallback (bridge stubs replicate stack frames and live registers of the audited bodies; no second evidence exists for a changed image). Failure: Error `SLOTLESS_LADDERS_INACTIVE` with a timestamp, only this feature stays Vanilla (native ladder portals), the multiplayer admission `slotless-ladder-v5` then reports not ready.
+Owner: `SlotlessLadderCandidate`, `NativeLadderHooks`, `NativeLadderBridge`; APIShared owns the stock ladder placement and climb-tick entries and exposes the checked `LadderGeometry` reader; reference hash `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`, hash-bound without pattern fallback (bridge stubs replicate stack frames and live registers of the audited bodies; no second evidence exists for a changed image). Failure: Error `SLOTLESS_LADDERS_INACTIVE` with a timestamp, only this feature stays Vanilla (native ladder portals), the multiplayer admission `slotless-ladder-v5` then reports not ready.
 
 | RVA | Use |
 |---|---|

@@ -1,3 +1,6 @@
+using APIShared.Pathfinding;
+using APIShared;
+using APIShared.Units;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -22,8 +25,6 @@ namespace Pathfinding.UnitCommands
     internal sealed unsafe partial class NativeLadderHooks
     {
         private const string Feature = "slotless-ladder";
-        private const int PlacementRva = 0x1950B0;
-        private const int TickRva = 0x19AB10;
         private const int ArrivalRva = 0x185691;
         private const int ArrivalVanilla = 0x1856AE;
         private const int ArrivalStarted = 0x1856B8;
@@ -34,8 +35,6 @@ namespace Pathfinding.UnitCommands
         private static readonly byte[] CompletionSpan =
             { 0x66, 0x83, 0xBC, 0x0A, 0xEC, 0x08, 0x00, 0x00, 0x00, 0x74, 0x24,
               0x0F, 0xB7, 0x84, 0x0A, 0x1C, 0x07, 0x00, 0x00 };
-        private static readonly byte[] PlacementSpan = { 0x48, 0x89, 0x5C, 0x24, 0x08, 0x57 };
-        private static readonly byte[] TickSpan = { 0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x6C, 0x24, 0x10 };
         private static readonly byte[] ArrivalSpan =
             { 0x66, 0x41, 0x83, 0xBC, 0x3C, 0xEC, 0x08, 0x00, 0x00, 0x00, 0x75, 0x11, 0x33, 0xF6 };
 
@@ -44,8 +43,6 @@ namespace Pathfinding.UnitCommands
 
         private static readonly NativeSiteSpan[] Sites =
         {
-            new NativeSiteSpan(PlacementRva, PlacementSpan.Length, NativeSiteMode.Exclusive),
-            new NativeSiteSpan(TickRva, TickSpan.Length, NativeSiteMode.Exclusive),
             new NativeSiteSpan(ArrivalRva, ArrivalSpan.Length, NativeSiteMode.Exclusive),
             new NativeSiteSpan(CompletionRva, CompletionSpan.Length, NativeSiteMode.Exclusive),
             new NativeSiteSpan(AiKeepAccessRva, AiKeepAccessSpan.Length, NativeSiteMode.Exclusive),
@@ -82,27 +79,20 @@ namespace Pathfinding.UnitCommands
         internal delegate void TickDelegate(IntPtr manager, int unitId, ref PathConnectionRecord record);
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         private delegate void PlacementDelegate(int unitId);
-        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-        private delegate void NativeTickDelegate(IntPtr manager, int unitId);
-
         private static NativeLadderHooks processHooks;
         private readonly SlotlessLadderRuntime runtime;
         private readonly ManualLogSource log;
         private readonly CrusaderLibraryLoadContext context;
         private readonly ulong module;
-        private readonly PlacementDelegate placementCallback;
-        private readonly NativeTickDelegate tickCallback;
         private readonly Action<int> placeWithoutPortal;
         private readonly TickDelegate tickWithoutPortal;
         private readonly ContextHookDelegate arrivalCallback;
         private readonly ContextHookDelegate completionCallback;
         private readonly List<IntPtr> code = new List<IntPtr>(3);
-        private NativeDetour<PlacementDelegate> placementHook;
-        private NativeDetour<NativeTickDelegate> tickHook;
         private X64InlineHook arrivalHook;
         private X64InlineHook completionHook;
-        private PlacementDelegate stockPlacement;
-        private NativeTickDelegate stockTick;
+        private NativeCallRegistration<int, NativeCommandResult> placement;
+        private NativeCallRegistration<LadderClimbTick, NativeCommandResult> climbTick;
         private PlacementDelegate placementBridge;
         private EnterDelegate enterBridge;
         private TickDelegate tickBridge;
@@ -124,8 +114,6 @@ namespace Pathfinding.UnitCommands
             aiKeepAccessCallback = CheckAiKeepAccess;
             aiAssaultCallback = DispatchAiAssault;
             module = unchecked((ulong)context.ModuleHandle.ToInt64());
-            placementCallback = Place;
-            tickCallback = Tick;
             placeWithoutPortal = PlaceWithoutPortal;
             tickWithoutPortal = TickWithoutPortal;
             arrivalCallback = cpu =>
@@ -201,7 +189,7 @@ namespace Pathfinding.UnitCommands
             }
         }
 
-        internal bool IsPublished => ready && publishedIntegrity();
+        internal bool IsPublished => ready && placement.IsIntact && climbTick.IsIntact && publishedIntegrity();
 
         internal bool Recheck()
         {
@@ -209,7 +197,7 @@ namespace Pathfinding.UnitCommands
             try
             {
                 NativePatchGuard.Recheck();
-                if (!publishedIntegrity())
+                if (!IsPublished)
                     throw new InvalidOperationException("The live hook bytes changed after publication.");
                 VerifyObservedSites();
                 return true;
@@ -237,8 +225,6 @@ namespace Pathfinding.UnitCommands
 
         private void ValidateSites()
         {
-            CheckOwnedSpan(PlacementRva, PlacementSpan, "placement");
-            CheckOwnedSpan(TickRva, TickSpan, "climb tick");
             CheckOwnedSpan(ArrivalRva, ArrivalSpan, "arrival");
             CheckOwnedSpan(CompletionRva, CompletionSpan, "building attack completion");
             CheckOwnedSpan(AiKeepAccessRva, AiKeepAccessSpan, "AI siege keep access");
@@ -268,12 +254,12 @@ namespace Pathfinding.UnitCommands
             enterBridge = CreateBridge<EnterDelegate>(NativeLadderBridge.BuildEnter(image));
             tickBridge = CreateBridge<TickDelegate>(NativeLadderBridge.BuildTick(image));
 
-            placementHook = AuditedEntryDetour.Prepare(context.Memory, module, PlacementRva,
-                PlacementSpan, placementCallback, Feature + " placement");
-            stockPlacement = placementHook.Original;
-            tickHook = AuditedEntryDetour.Prepare(context.Memory, module, TickRva,
-                TickSpan, tickCallback, Feature + " climb tick");
-            stockTick = tickHook.Original;
+            if (!NativeLadderLifecycle.Placement.TryRegister(PathfindingPlugin.PluginGuid, Feature,
+                    (id, next) => { Place(id, next); return default; }, out placement, out string reason) ||
+                !NativeLadderLifecycle.ClimbTick.TryRegister(PathfindingPlugin.PluginGuid, Feature,
+                    (request, next) => { Tick(request, next); return default; }, out climbTick, out reason))
+                throw new InvalidOperationException(reason);
+
             var options = new ContextHookOptions
             {
                 HookSize = ArrivalSpan.Length,
@@ -390,8 +376,6 @@ namespace Pathfinding.UnitCommands
         private void Publish()
         {
             ValidateSites();
-            AuditedEntryDetour.Publish(placementHook, placementCallback, Feature + " placement");
-            AuditedEntryDetour.Publish(tickHook, tickCallback, Feature + " climb tick");
             NativePatchGuard.RequireUnpatched(arrivalHook, Feature);
             arrivalHook.Enable();
             var patch = new byte[ArrivalSpan.Length];
@@ -413,17 +397,19 @@ namespace Pathfinding.UnitCommands
             AuditedEntryDetour.Publish(aiAssaultHook, aiAssaultCallback, Feature + " AI siege assault");
             PublishDefenseHook();
             publishedIntegrity = NativePatchGuard.CaptureIntegrity(
-                new IHook[] { placementHook, tickHook, arrivalHook, completionHook, aiKeepAccessHook, aiAssaultHook, defenseHook }, Feature);
+                new IHook[] { arrivalHook, completionHook, aiKeepAccessHook, aiAssaultHook, defenseHook }, Feature);
+            placement.SetEnabled(true);
+            climbTick.SetEnabled(true);
             ready = true;
             DebugLogHelper.LogInfo(log, $"LADDER_NATIVE_READY method=reference-rva " +
-                $"placement=0x{PlacementRva:X}/Indirect/{PlacementSpan.Length} " +
+                "placement=APIShared " +
                 $"arrival=0x{ArrivalRva:X}/Inline/{ArrivalSpan.Length} " +
-                $"climb=0x{TickRva:X}/Indirect/{TickSpan.Length} " +
+                "climb=APIShared " +
                 $"completion=0x{CompletionRva:X}/Inline/{CompletionSpan.Length} " +
                 $"defence=0x{DefenseRva:X}/Inline/{DefenseSpan.Length}");
         }
 
-        private void Place(int unitId)
+        private void Place(int unitId, NativeCallRegistration<int, NativeCommandResult> next)
         {
             bool outerCall = placedOnCurrentCall;
             placedOnCurrentCall = false;
@@ -434,7 +420,7 @@ namespace Pathfinding.UnitCommands
                     try { if (runtime.TryPlace(unitId, placeWithoutPortal)) return; }
                     catch (Exception ex) { LogRuntimeFault("placement", ex); }
                 }
-                if (!placedOnCurrentCall) stockPlacement(unitId);
+                if (!placedOnCurrentCall) next.Continue(unitId);
             }
             finally { placedOnCurrentCall = outerCall; }
         }
@@ -445,8 +431,10 @@ namespace Pathfinding.UnitCommands
             placementBridge(unitId);
         }
 
-        private void Tick(IntPtr manager, int unitId)
+        private void Tick(LadderClimbTick request, NativeCallRegistration<LadderClimbTick, NativeCommandResult> next)
         {
+            IntPtr manager = request.Manager;
+            int unitId = request.UnitId;
             bool outerCall = tickedOnCurrentCall;
             tickedOnCurrentCall = false;
             try
@@ -456,7 +444,7 @@ namespace Pathfinding.UnitCommands
                     try { if (runtime.TryTick(manager, unitId, tickWithoutPortal)) return; }
                     catch (Exception ex) { LogRuntimeFault("climb", ex); }
                 }
-                if (!tickedOnCurrentCall) stockTick(manager, unitId);
+                if (!tickedOnCurrentCall) next.Continue(request);
             }
             finally { tickedOnCurrentCall = outerCall; }
         }
@@ -493,8 +481,6 @@ namespace Pathfinding.UnitCommands
             aiKeepAccessHook?.Dispose();
             completionHook?.Dispose();
             arrivalHook?.Dispose();
-            tickHook?.Dispose();
-            placementHook?.Dispose();
             foreach (IntPtr memory in code) VirtualFree(memory, UIntPtr.Zero, 0x8000);
         }
 

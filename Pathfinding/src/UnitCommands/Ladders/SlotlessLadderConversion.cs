@@ -1,3 +1,4 @@
+using APIShared.Pathfinding;
 using System;
 using System.Collections.Generic;
 using APIShared;
@@ -49,7 +50,7 @@ namespace Pathfinding.UnitCommands
                     UnitAccess.IsReallyAlive(ladderman) && ladderman->r_GlobalId == record.r_SubjectGlobalId;
                 var unitView = subject
                     ? new NativeLaddermanView(true,
-                        SlotlessLadderGeometry.TryReadInstalled(view.UnitId, record.r_SubjectGlobalId, out _),
+                        LadderGeometry.TryReadInstalled(view.UnitId, record.r_SubjectGlobalId, out _),
                         *(ushort*)((byte*)ladderman + LaddermanPortalIdOffset))
                     : default;
                 var decision = NativeLadderConversionPlan.Decide(view, unitView, selectedPortals.Contains(index),

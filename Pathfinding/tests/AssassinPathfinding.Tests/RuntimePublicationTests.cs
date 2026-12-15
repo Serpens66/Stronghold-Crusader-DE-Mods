@@ -28,6 +28,7 @@ using System.Diagnostics;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using APIShared;
+using APIShared.Pathfinding;
 namespace Shared { static class DebugLogHelper { public static bool DiagnosticsEnabled => true;  internal static void LogDebugLimited(object log, string site, params object[] parts) { LogDebug(log, System.String.Concat(parts)); } internal static void LogDebug(object log,string text) {} } }
 namespace Pathfinding.UnitCommands {
 enum eChimps { CHIMP_TYPE_ARAB_ASSASIN=73 }
@@ -218,6 +219,7 @@ unsafe partial class UnitCommandPathRuntime {
         var sources = new[] { CSharpSyntaxTree.ParseText(fixture, developmentOptions), CSharpSyntaxTree.ParseText(
             File.ReadAllText(Path.Combine(root, "APIShared/src/Pathfinding/Assassin/AssassinRouteHandoff.cs"))),
             CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root, "APIShared/src/Pathfinding/Assassin/AssassinGateTransitionPolicy.cs"))),
+            CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root, "APIShared/src/Pathfinding/Routes/NativeRouteOutput.cs"))),
             CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root, "APIShared/src/Pathfinding/GateRoutes/TemporaryGateRouteAcceptanceBridge.cs"))) };
         var refs = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")).Split(Path.PathSeparator)
             .Select(p => MetadataReference.CreateFromFile(p));

@@ -36,7 +36,7 @@ namespace Pathfinding.UnitCommands
         }
         // Alive ladderman whose global id equals the record's subject.
         internal readonly bool SubjectMatches;
-        // State 3 with foot marker and crest wall (SlotlessLadderGeometry.TryReadInstalled).
+        // State 3 with foot marker and crest wall (LadderGeometry.TryReadInstalled).
         internal readonly bool Installed;
         internal readonly int PortalId;
     }

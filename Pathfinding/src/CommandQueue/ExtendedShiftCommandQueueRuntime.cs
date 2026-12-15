@@ -50,7 +50,6 @@ namespace Pathfinding
         private int dispatchingAttackTribe;
         private bool dispatchingAttackExcluded;
         private enum QueuedDispatchResult { UnconfirmedOrAccepted, Refused, Excluded }
-        private const int ReferenceWaypointAppendRva = 0x11C3A0;
         private const int ReferenceTribeOverlayRenderRva = 0x1222A0;
         private const int ReferenceDrawSubmissionRva = 0x417A0;
         private const int GameTribeSize = 0x688;
@@ -74,13 +73,6 @@ namespace Pathfinding
             "40 53 48 83 EC 30 8B 05 F0 63 5E 08 C7 05 EE 63 5E 08 0F 00 00 00 83 F8 01 " +
             "0F 85 A3 00 00 00 33 DB 44 8D 40 01 44 8B C8 89 5C 24 20 48 8D 15 09 E7 6A 08 " +
             "48 8D 0D F6 16 56 08 E8 C1 C9 00 00";
-
-        // Complete 71-byte body of FUN_18011C3A0 for FBCB...31E2. Unlike a loose prologue
-        // signature this also proves all writes and the exact RET boundary used by the detour.
-        private const string WaypointAppendPattern =
-            "4C 63 5C 24 28 4C 63 D2 49 69 C2 88 06 00 00 49 69 D2 A2 01 00 00 " +
-            "49 03 D3 66 41 FF C3 66 44 89 84 91 B4 05 00 00 66 44 89 8C 91 B6 05 00 00 " +
-            "48 03 C8 0F B7 44 24 30 66 44 89 99 DE 05 00 00 66 89 81 82 05 00 00 C3";
 
         private const string TribeOverlayRenderPattern =
             "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 41 54 41 55 41 56 41 57 " +
@@ -240,19 +232,6 @@ namespace Pathfinding
                     $"0x{actualMovementModeOffset:X}.");
             }
 
-            Shared.NativeResolution resolution = Shared.NativePatternResolver.ResolveUnique(
-                memory,
-                WaypointAppendPattern,
-                ReferenceWaypointAppendRva,
-                referenceHashMatches,
-                name: "Vanilla movement-waypoint append helper",
-                log: null);
-            if (resolution.Rva != ReferenceWaypointAppendRva)
-            {
-                throw new InvalidOperationException(
-                    $"Waypoint helper resolved at unexpected RVA 0x{resolution.Rva:X}.");
-            }
-
             Shared.NativeResolution overlayRenderResolution = Shared.NativePatternResolver.ResolveUnique(
                 memory,
                 TribeOverlayRenderPattern,
@@ -274,8 +253,7 @@ namespace Pathfinding
                 CreateTransactionOptions());
             originalSharedAppend = sharedCommands.ContinueQueueAppend;
             originalSharedTarget = sharedCommands.ContinueQueueTarget;
-            queueCommandHooksIntact = sharedCommands.InstallQueueCommandHooks(memory, libraryBase,
-                AppendMovementWaypoint, HandleTargetOrderChore);
+            queueCommandHooksIntact = sharedCommands.InstallQueueCommandHooks(AppendMovementWaypoint, HandleTargetOrderChore);
             nativeTransaction.AddDetour(
                 overlayRenderer.TribeOverlayRenderHook,
                 HookTarget.FromAddress(libraryBase + ReferenceTribeOverlayRenderRva),
@@ -324,7 +302,7 @@ namespace Pathfinding
             if (Shared.DebugLogHelper.DiagnosticsEnabled)
                 Shared.DebugLogHelper.LogDebug(
                     log,
-                    $"INITIALIZED: waypointRva=0x{resolution.Rva:X}, functionSize=71, " +
+                    "INITIALIZED: shared waypoint append, " +
                     $"overlayRenderRva=0x{overlayRenderResolution.Rva:X}, " +
                     "tribeUnassign=SHCDESE-2.3.0-wrapper, " +
                     $"drawFilterInstalled={overlayRenderer.DrawFilterInstalled}, " +
