@@ -1696,7 +1696,11 @@ namespace UiAcceptance
                     {
                         ProbeSteps.IssuePlayerMove(tribe, target.X, target.Y, (int)TribeMoveType.DefaultInSync);
                         Runner.Require(ReqTribeFastFlag(tribe) == 0, "the native player Move must enter synchronized march mode");
-                        RequireMarchRecipients(ReqTroopSynchronizations()[tribe], first.Id, second.Id);
+                        if (reselect)
+                            RequireMarchRecipients(ReqTroopSynchronizations()[tribe], Math.Max(firstBase, secondBase),
+                                0, first.Id, second.Id);
+                        else
+                            RequireNativeMarchRecipients(ReqTroopSynchronizations()[tribe], first.Id, second.Id);
                         AcceptLog.Info($"PATHFINDING_TROOPS_EXCLUDED_MARCH tribe={tribe} excluded={sword.Id}");
                     }
                 }
@@ -1767,7 +1771,7 @@ namespace UiAcceptance
                             {
                                 var inside = (X: ring.Center.X + 1, Y: ring.Center.Y);
                                 ProbeSteps.IssuePlayerMove(tribe, inside.X, inside.Y, (int)TribeMoveType.DefaultInSync);
-                                RequireMarchRecipients(ReqTroopSynchronizations()[tribe], first.Id, second.Id, sword.Id);
+                                RequireNativeMarchRecipients(ReqTroopSynchronizations()[tribe], first.Id, second.Id, sword.Id);
                             }
                         }
                         if (reselect && tick == 160)
@@ -1785,7 +1789,8 @@ namespace UiAcceptance
                                 Runner.Require((ReqTribeFastFlag(tribe) != 0) == freeSpeed,
                                     "reselecting the moving group changed its native march mode");
                                 if (!click)
-                                    RequireMarchRecipients(ReqTroopSynchronizations()[tribe], first.Id, second.Id);
+                                    RequireMarchRecipients(ReqTroopSynchronizations()[tribe], Math.Max(firstBase, secondBase),
+                                        0, first.Id, second.Id);
                             }
                         }
                         previousTick = tick;
@@ -1813,7 +1818,10 @@ namespace UiAcceptance
             finally { ReleaseRegressionActors(members); }
         }
 
-        private static void RequireMarchRecipients(object pace, params int[] recipients)
+        private static void RequireNativeMarchRecipients(object pace, params int[] recipients) =>
+            RequireMarchRecipients(pace, null, 2, recipients);
+
+        private static void RequireMarchRecipients(object pace, ushort? expectedDelay, byte expectedCadence, params int[] recipients)
         {
             Runner.Require(pace != null, "the restricted march has no pace record");
             var members = (Array)pace.GetType().GetProperty("Members").GetValue(pace);
@@ -1824,7 +1832,7 @@ namespace UiAcceptance
                 int id = (ushort)type.GetField("UnitId").GetValue(member);
                 ushort delay = (ushort)type.GetField("Delay").GetValue(member);
                 byte cadence = (byte)type.GetField("Cadence").GetValue(member);
-                Runner.Require(recipients.Contains(id) && delay == ReqMarchBaseDelay(id) && cadence == 2,
+                Runner.Require(recipients.Contains(id) && delay == (expectedDelay ?? ReqMarchBaseDelay(id)) && cadence == expectedCadence,
                     $"march receipt for unit {id} has a different delay or cadence: {delay}/{cadence}");
             }
         }

@@ -69,6 +69,8 @@ namespace UiAcceptance
                     LobbySteps.PrepareSiegeTentCandidates();
                 Harmony = new Harmony(Guid);
                 Steps.RegisterAll();
+                if (scenario.Steps.Exists(step => step.Do == "Paired.LargeRepair"))
+                    LargeRepairProbe.Install(scenario.Role == "client", scenario.Series == "MP-resync-exit");
                 if (scenario.Steps.Exists(step => step.Do == "Paired.ModDrift"))
                     ModDriftProbe.Install(scenario.Role == "client", scenario.Series == "MP-mixed-repair");
                 var api = ApiShared.ForMod(Guid);

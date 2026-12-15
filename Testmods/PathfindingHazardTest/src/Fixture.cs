@@ -72,11 +72,11 @@ namespace PathfindingHazardTest
         {
             var plugin = BepInEx.Bootstrap.Chainloader.PluginInfos["Pathfinding_Serp"].Instance;
             object settings = plugin.GetType().GetProperty("Settings").GetValue(plugin);
-            // Fixed values: the runner starts with the user's personal settings. The hazard options stay off here;
-            // only the private option lease of each case enables them.
+            // Exercise saved preferences that request both features. Bridge must see the
+            // ordinary mission snapshot disabled before it opens a private test lease.
             SetSetting(settings, "EnableMod", true); SetSetting(settings, "EnablePathfindingCore", true);
             SetSetting(settings, "AnchorSingleMoves", true); SetSetting(settings, "EnableFriendlyMoatTraversal", false);
-            SetSetting(settings, "AvoidFire", false); SetSetting(settings, "AvoidPlague", false);
+            SetSetting(settings, "AvoidFire", true); SetSetting(settings, "AvoidPlague", true);
             SetSetting(settings, "EnableMoveFormationEnhancements", false);
             // Quiet test world: random events (fires, wolves ...) would disturb the hazard fixtures. The runner
             // restores the settings files after the run.

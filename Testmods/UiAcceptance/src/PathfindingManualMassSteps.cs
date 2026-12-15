@@ -415,6 +415,7 @@ namespace UiAcceptance
         private struct MassMember
         {
             internal bool Arrived;
+            internal bool RallyCrossingLogged;
             internal int Id;
             internal uint Global;
             internal (int X, int Y) Spawn, Requested, Marker;
@@ -535,7 +536,7 @@ namespace UiAcceptance
             {
                 perfWindow?.Tick();
                 if (ladderCount != 0) SampleMassLadderLoad(ladderPortals, ladderPeak);
-                if (footDestinations != null) ObserveMassRallyRecovery(footDestinations, massRegion);
+                if (footDestinations != null) ObserveMassRallyRecovery(label, footDestinations, massRegion, targetRegion);
             };
             bool finished = false;
             try
@@ -670,7 +671,7 @@ namespace UiAcceptance
                     int extraCrestArrivals = members.Count(member => member.Arrived && !crestMembers.Contains(member.Id));
                     Runner.Require(reachedFoot == footDestinations.Length && extraCrestArrivals == 0,
                         $"{label}: {reachedFoot} of {footDestinations.Length} units reached their own ladder-foot rally area, " +
-                        $"{extraCrestArrivals} units without a crest destination were seen on top");
+                        $"{extraCrestArrivals} units without a crest destination entered the upper target component");
                 }
                 else if (waitForAll)
                 {
@@ -695,7 +696,7 @@ namespace UiAcceptance
                 $"got routed=[{MassJoin(orders.RoutedSurfaces)}] final=[{MassJoin(final.Surfaces)}]");
         }
 
-        private static unsafe void ObserveMassRallyRecovery(MassMember[] assignments, int region)
+        private static unsafe void ObserveMassRallyRecovery(string label, MassMember[] assignments, int region, int targetRegion)
         {
             // Native idle unstack (LINEUP_MARKERS.md) sets AI state 0x65 and changes only the route target.
             // Accept the resulting nearby dry slot only when we saw the change at the assigned rally area.
@@ -703,11 +704,21 @@ namespace UiAcceptance
             for (int i = 0; i < assignments.Length; i++)
             {
                 ref MassMember member = ref assignments[i];
-                if (!UnitAccess.TryGetById(member.Id, out GameUnit* unit, out _) || unit == null || unit->r_GlobalId != member.Global ||
-                    unit->r_AIState != NativeIdleRecovery ||
-                    (unit->r_AttackMoveToTargetTileX, unit->r_AttackMoveToTargetTileY) != member.Marker) continue;
+                if (!UnitAccess.TryGetById(member.Id, out GameUnit* unit, out _) || unit == null || unit->r_GlobalId != member.Global)
+                    continue;
                 var position = ((int)unit->r_CurrentTilePositionX, (int)unit->r_CurrentTilePositionY);
                 var target = ((int)unit->r_TargetTilePositionX2, (int)unit->r_TargetTilePositionY2);
+                if (!member.RallyCrossingLogged &&
+                    (unit->r_InterestingTodo1 == (ushort)PathConnectionClass.LadderClimb ||
+                     MassDestinationInRegion(position, targetRegion)))
+                {
+                    member.RallyCrossingLogged = true;
+                    AcceptLog.Info($"PATHFINDING_MANUAL_MASS_RALLY_CROSSING case={label} unit={member.Id}/{member.Global} " +
+                        $"position={position} surface={MassSurface(position.Item1, position.Item2)} marker={member.Marker} " +
+                        $"target={target} ai={unit->r_AIState} portal={unit->r_SelectedConnectionRecordId} transition={unit->r_InterestingTodo1}");
+                }
+                if (unit->r_AIState != NativeIdleRecovery ||
+                    (unit->r_AttackMoveToTargetTileX, unit->r_AttackMoveToTargetTileY) != member.Marker) continue;
                 if (Chebyshev(position, member.Marker) <= 2 && Chebyshev(target, member.Marker) <= 3 &&
                     MassDestinationInRegion(position, region) && MassDestinationInRegion(target, region) && MassSurface(target.Item1, target.Item2) == 4)
                     member.NativeRallyRecovery = target;
