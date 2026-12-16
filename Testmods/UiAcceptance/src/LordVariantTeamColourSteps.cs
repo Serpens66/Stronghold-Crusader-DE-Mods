@@ -9,6 +9,7 @@ using CrusaderDE;
 using SHCDESE.API;
 using SHCDESE.Interop;
 using UnityEngine;
+using UnityEngine.Experimental.Rendering;
 using TilePosition = System.Numerics.Vector2;
 
 namespace UiAcceptance
@@ -86,9 +87,8 @@ namespace UiAcceptance
                     Runner.Require(sample.Material.shader != null && sample.Material.shader.name == "Unlit/TeamColour" &&
                         mask != null && mask.name == "LordVariant_atlas_m" && mask.width == 32 && mask.height == 32,
                         "the active windmill did not use the imported team-colour mask");
-                    Runner.Require(CheckPixel(sample.Sprite.texture, new Color32(142, 28, 183, 255)) &&
-                        CheckPixel(mask, new Color32(247, 163, 38, 255)),
-                        "the active windmill did not use the generated fixture atlas and mask pixels");
+                    RequireGpuPixel(sample.Sprite.texture, new Color32(142, 28, 183, 255));
+                    RequireGpuPixel(mask, new Color32(247, 163, 38, 255));
                     Runner.Require(sample.DrawColour == vanilla[i].DrawColour && sample.Colour.Equals(vanilla[i].Colour),
                         "the replacement changed the live vanilla player colour for player " + targets[i].Player);
                     AcceptLog.Info("LORD_VARIANT_WINDMILL_PASS player=" + targets[i].Player +
@@ -109,10 +109,33 @@ namespace UiAcceptance
             }
         }
 
-        private static bool CheckPixel(Texture2D texture, Color32 expected)
+        private static void RequireGpuPixel(Texture2D texture, Color32 expected)
         {
-            Color32 actual = texture.GetPixel(16, 16);
-            return actual.Equals(expected);
+            Runner.Require(!texture.isReadable, texture.name + " still has a CPU pixel copy");
+            // Some uploaded PNG formats can be sampled but cannot be read back directly.
+            bool srgb = GraphicsFormatUtility.IsSRGBFormat(texture.graphicsFormat);
+            var previousTarget = RenderTexture.active;
+            bool previousSrgbWrite = GL.sRGBWrite;
+            var target = RenderTexture.GetTemporary(texture.width, texture.height, 0, RenderTextureFormat.ARGB32,
+                srgb ? RenderTextureReadWrite.sRGB : RenderTextureReadWrite.Linear);
+            Texture2D pixel = null;
+            try
+            {
+                GL.sRGBWrite = srgb && QualitySettings.activeColorSpace == ColorSpace.Linear;
+                Graphics.Blit(texture, target);
+                RenderTexture.active = target;
+                pixel = new Texture2D(1, 1, TextureFormat.RGBA32, false, linear: !srgb);
+                pixel.ReadPixels(new Rect(16, 16, 1, 1), 0, 0, false);
+                Color32 actual = pixel.GetPixel(0, 0);
+                Runner.Require(actual.Equals(expected), texture.name + " pixel was " + actual + ", expected " + expected);
+            }
+            finally
+            {
+                RenderTexture.active = previousTarget;
+                GL.sRGBWrite = previousSrgbWrite;
+                RenderTexture.ReleaseTemporary(target);
+                UnityEngine.Object.Destroy(pixel);
+            }
         }
 
         private static void WriteFixture(string site)

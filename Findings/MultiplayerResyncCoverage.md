@@ -97,6 +97,38 @@ Der gemeinsame Abschluss wartet auf alle zugelassenen Teilnehmer.
 
 ## Abnahmedaten
 
+### Automatischer Start und Vorrang von Vanilla
+
+- [Reine Mod-Abweichung](../Testmods/UiAcceptance/scenarios/MP-mod-drift-host.json),
+  Paarlauf 251. Die Peers reparierten auf Tick 824 einen abweichenden
+  Vier-Byte-Datensatz bei leeren nativen Sektorflags. Die unmittelbar danach
+  erneut erzeugte Abweichung blieb bis zur absichtlich wiederhergestellten
+  Übereinstimmung bestehen. Der Host meldete die unterdrückte Wiederholung.
+  Erst nach der Übereinstimmung und einer neuen bestätigten Abweichung folgte
+  eine zweite Reparatur auf Tick 2816. Beide Peers simulierten danach
+  weitere 1050 Ticks ohne zusätzliche Reparatur.
+- [Gleichzeitige native Abweichung](../Testmods/UiAcceptance/scenarios/MP-mixed-repair-host.json),
+  Paarlauf 250. Der Client erzeugte den nativen Fehler vor der zweiten
+  Mod-Stichprobe. Beide Peers führten auf Tick 816 genau eine Reparatur aus.
+  Der Host erfasste eine native Sektorabweichung. Die native Reparatur stellte
+  den Clientwert wieder her und umfasste auch den abweichenden Mod-Datensatz.
+
+Der [Auswertungstest](../Testmods/UiAcceptance/tools/Test-PairedModDriftEvidence.ps1)
+liest das Ergebnis und beide archivierten Player-Logs eines Paarlaufs. Er
+prüft Reparaturanzahl, identische Ticks, Hostwert, übertragene Bytes,
+Sektorflags, Fortsetzung und die fallbezogenen Nachweise. Beispielaufrufe
+aus dem Workspace in Windows PowerShell:
+
+```powershell
+& 'Testmods/UiAcceptance/tools/Test-PairedModDriftEvidence.ps1' -RunDirectory '.work/a/paired/251'
+& 'Testmods/UiAcceptance/tools/Test-PairedModDriftEvidence.ps1' -RunDirectory '.work/a/paired/250'
+```
+
+Die bestehenden Host- und Client-Szenarien lassen sich mit
+`Testmods/UiAcceptance/tools/Run-Paired.ps1` erneut ausführen. Die Auswertung
+zählt ausgeführte Reparaturgrenzen und prüft das beobachtete Ergebnis. Eine
+paketgenaue Zählung des ausgehenden Chore 54 erfordert einen Wire-Trace.
+
 ### Große Übertragung und Verlassen am 15. Dezember 2026
 
 - Im [Großlastszenario](../Testmods/UiAcceptance/scenarios/MP-large-repair-host.json)
