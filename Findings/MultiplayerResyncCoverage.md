@@ -1,9 +1,15 @@
 # Multiplayer-Resync für gespeicherte Modzustände
 
-Quellprüfung vom 12. Dezember 2026 für die Vanilla-DLL mit SHA-256
+Ursprüngliche Quellprüfung vom 12. Dezember 2026 für die Vanilla-DLL mit SHA-256
 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`.
 Die Tabelle beschreibt den geprüften Codepfad. Laufzeitabnahme setzt Nachweise
 am ersten spielwirksamen Leser auf beiden Peers voraus.
+
+Stand der Automatik und der MP-Nachweise vom 16. Dezember 2026.
+Für neue Verbraucher siehe die [Anleitung zur Registrierung](../APIShared/docs/MULTIPLAYER_RESYNC.md).
+Die nachstehenden offenen Integrationen betreffen einzelne Systeme und
+deren Abnahme. Eine erfolgreiche Übertragung allein belegt noch keine
+korrekte Weiterverarbeitung in jedem Mod.
 
 ## Aktuelle Übernahmegrenzen
 
@@ -46,12 +52,9 @@ Chore-67-Callback sichtbar. [Resync-Vertrag](../APIShared/docs/THIRD_PARTY_GUIDE
   Freigabe steht der Hostabgleich am Ladeversuch bereit. `6.0` und `7.1`
   enthalten keinen AutoTrade-Record. Der abweichende Wert wird derzeit
   durch isolierte Tests des Protokolls und der Auflösung abgedeckt.
-- **Frühes Laden und autonome Reparatur.** Spielerslot und Archivherkunft bleiben
-  lokal. KI-Militär und AutoTrade haben eine vom lokalen Archiv getrennte Hostbereitstellung.
-  Die aktuellen Prüfberichte erkennen reine Modabweichungen bei registrierten
-  Checkpoint-Providern. Ein automatischer Start der nativen Reparatur ist
-  noch nicht freigegeben. Eine eigenständige Reparatur benötigt zusätzlich
-  einen gemeinsamen Haltepunkt mit weiterlaufendem Transport.
+- **Frühes Laden.** Spielerslot und Archivherkunft bleiben lokal.
+  KI-Militär und AutoTrade haben eine vom lokalen Archiv getrennte Hostbereitstellung.
+  Ein späterer Resync ersetzt die Prüfung vor dem ersten spielwirksamen Leser nicht.
 
 Der native AutoTrade-Schalter liegt bei `0x87ECAC0`. Setup und Laden besitzen
 Schreibpfade dorthin. Die gesichteten Vanilla-Transportziele der Reparatur
@@ -62,53 +65,68 @@ prüft beim Vorbereiten die native Schreibstelle und den Missionsmodus.
 mit der aktiven Mission, dem Modus und dem nativen Schalter. Der frühe
 Ladepfad wendet einen bestätigten Hostwert vor der ersten Handelsphase an.
 
-Für eine eigenständige Reparatur kann der nächste vollständige
-`EngineInterface.run` unter dem Engine-Monitor auf einen Halt warten.
-`mpFrameSkip` allein genügt dafür nicht. `DLL_RunTick` lässt davor den
-SyncEvent-Check zu. Der Empfangspfad kann außerdem sofort terminierte Chores
-ausführen. Ein vollständiger Run-Halt unterbindet wiederum die nativen
-Heartbeat-Pakete. Die BepInEx-Nachrichtenroute für Moddaten ersetzt den vom
-Vanilla-Verbindungswächter erwarteten Heartbeat nicht. Vor Aktivierung braucht
-APIShared einen belegten Heartbeat- und Empfangspfad während des Halts sowie
-die Bestätigung aller Peers am selben Tick.
-
 ## Automatischer Start einer nativen Reparatur
 
-Der erste Live-Versuch soll den bestehenden `WorkerProductionRunGate` nach
-einem erfolgreichen äußersten Engine-Aufruf mit genau einem fortgeschrittenen
-nativen Tick verwenden. Dort ist der Engine-Monitor noch gehalten und der
-vorhandene native Queue-Aufruf kann Chore 54 einreihen. Vanilla hatte zuvor
-Gelegenheit, selbst einen Resync einzureihen. Vor einem eigenen Start sind
-Sitzung, authentifizierte Spielerkohorte, physischer Hostslot, frische
-übereinstimmende native Chore-12-Berichte, native Queue-Kapazität und freie
-Reparaturzustände erneut zu prüfen. Die Steam-Abfrage läuft auf dem
-Unity-Hauptthread. Der Engine-Pfad braucht eine publizierte Kohorte, deren
-Invalidierung bei einem Peerwechsel vor der nächsten Startfreigabe greift.
-Ein verschachtelter Engine-Aufruf entwertet den Ticknachweis. Der Start
-übernimmt die geprüfte native Latch-/ACK-Sequenz. Der Prototyp soll warten,
-solange die native Barriere blockiert oder Catch-up aktiv ist. Chore 54
-ermittelt beim Ausführen die tatsächlichen Sektorflags. Chore 55 aktualisiert
-auch bei null Sektorflags native Weltzustände, bevor Chore 67 den bestehenden
-Provider-Commit abschließt.
+Die [Automatik](../APIShared/src/Multiplayer/MultiplayerResyncTrigger.cs) ist
+im regulären Build aktiv. Bei `ResyncState<T>` ist der Vergleich eingebaut.
+Eigene Codecs melden dafür `checkpoint` und `automatic: true` an. Ein
+Prüfpunkt ohne diese Freigabe dient nur der Diagnose.
+
+Der Host vergleicht alle 200 Simulationsticks die vollständigen Berichte
+derselben Welt und Reparaturgeneration. Derselbe automatische Record muss
+beim selben Peer zweimal in Folge vom Host abweichen. Die Bestätigung
+`RESYNC_DRIFT_CONFIRMED` merkt den Start vor. Die tatsächliche Anforderung
+erfolgt am regulären Vergleichspunkt von Vanilla bei übereinstimmenden
+nativen Berichten. Eine native Abweichung hat Vorrang. Der Host prüft
+unter anderem die aktuellen Teilnehmer, den freien Queue-Platz und das
+Zeitfenster bis zum nächsten Prüfpunkt. Eine veraltete Anforderung verfällt.
+
+Nach einer automatischen Anforderung sperrt APIShared weitere automatische
+Versuche für die gesamte laufende Welt. `RESYNC_DRIFT_PERSISTS` meldet
+fortbestehende Abweichungen. Erst zwei aufeinanderfolgende vollständige
+Prüfpunkte mit Gleichstand bei allen automatischen Records und allen Peers
+heben die Sperre auf. Eine neue Abweichung muss wieder zweimal bestätigt
+werden. Vanilla kann weiterhin selbst eine Reparatur anstoßen.
+[Prüfpunktlogik](../APIShared/src/Multiplayer/MultiplayerResyncDataRuntime.Checkpoints.cs) ·
 [Native Start- und Abschlussgrenzen](../_inspect/CrusaderDE-Native-Baseline/sem/FBCB9319/knowledge/DESYNC_CAPTURE.md#native-resync-start-and-empty-category-set-2026-12-13-vanilla-facts)
 
-Der Host darf einen Versuch aus einem Managed-Prüfpunkt erst nach Berichten
-aller erwarteten Peers für dieselbe Sitzung, Reparaturgeneration und denselben
-Tick einplanen. Abweichungen werden pro Record und Peer bis zur nachgewiesenen
-Übereinstimmung verfolgt. Maximal zwei tatsächlich gestartete eigene Versuche
-pro fortdauernder Abweichung. Fehlende Berichte, eine volle Queue und eine
-bereits laufende Vanilla-Reparatur verbrauchen keinen Versuch. Ein späterer
-bestätigter Gleichstand setzt das Budget zurück. Ein Fehler nach möglicher
-Veröffentlichung folgt der bestehenden terminalen Reparaturbehandlung.
-
-Die Abnahme braucht einen echten Managed-only-Drift, genau einen Start und
-Abschluss auf beiden PCs, null native Sektorflags und den Hostwert beim ersten
-Verbraucher. Gegenproben umfassen einen gleichzeitig auftretenden nativen
-Mismatch, überholte/fehlende Berichte, volle Queue, Pause, Peerwechsel und
-die Unterdrückung eines dritten Versuchs. Die ausführbare Gegenprobe der
-Fünf-Byte-Alternative prüft derzeit nur den lokalen nativen Kontrollfluss.
+Die frühere Überlegung eines eigenen Engine-Halts wurde verworfen.
+Ein kompletter Halt würde auch den Vanilla-Heartbeat unterbrechen.
+APIShared nutzt die vorhandene Reparatur mit Chore 54, 55 und 67.
+Der gemeinsame Abschluss wartet auf alle zugelassenen Teilnehmer.
 
 ## Abnahmedaten
+
+### Große Übertragung und Verlassen am 15. Dezember 2026
+
+- Im [Großlastszenario](../Testmods/UiAcceptance/scenarios/MP-large-repair-host.json)
+  (Paarlauf 256) stimmten zunächst 135 MiB überein. Nur der abweichende
+  Vier-Byte-Record wurde übertragen. Bei der zweiten gezielten Abweichung
+  übertrug eine einzige weitere Reparatur zehn Records mit 141.557.764 Byte
+  (135 MiB plus vier Byte). Beide Peers setzten die Partie fort. Der Client
+  zeigte wegen der Aufrundung 136 MiB an. Die Dauer von rund zehn Minuten
+  ist ein Messwert dieses Aufbaus. Die Frist von 90 Sekunden betrifft
+  ausbleibenden Fortschritt eines noch nicht fertigen Teilnehmers.
+- Auf beiden PCs ließ sich die Verlassen-Bestätigung im ESC-Menü abbrechen.
+  Alle 19 Spielschritte bestanden. Der Gesamtlauf scheiterte bei der
+  Rücksicherung, weil Vanilla beide Autosaves überschrieben hatte.
+  Beide Originale wurden aus Kopien mit den zuvor erfassten SHA-256-Werten
+  wiederhergestellt. Die beiden Langtests deaktivieren nun Autosaves in
+  ihrer Testlobby.
+- In Lauf 257 blieb nach dem Client-Ausstieg die Hostmission offen.
+  Der korrigierte [Abbruchpfad](../APIShared/src/Economy/WorkerProductionWorldSafety.cs)
+  wechselt bei einem terminalen Resync-Fehler ins Hauptmenü.
+  Im [Wiederholungstest](../Testmods/UiAcceptance/scenarios/MP-resync-exit-client.json)
+  (Paarlauf 259) bestätigte der Client nach mindestens 2 MiB den Ausstieg.
+  Beide Seiten erreichten das Hauptmenü ohne Commit oder erfolgreichen
+  Reparaturabschluss. Der Host meldete den erwarteten Teilnehmerwechsel.
+  Alle 17 Schritte und die Rücksicherung bestanden.
+- Die Tests riefen die Funktionen des normalen ESC-Menüs direkt auf.
+  Sie prüften weder die physische Taste noch einen bestätigten Host-Ausstieg
+  oder eine echte Partie mit mehr als zwei menschlichen Teilnehmern.
+  Der Resync-Balken selbst dient ausschließlich der Anzeige.
+
+### Frühere Abnahmen
 
 Im Paarlauf 220 ersetzte der Client seinen veralteten FastMovement-Befehl
 durch den 240-Byte-Hostrecord. Host und Client protokollierten dieselben
