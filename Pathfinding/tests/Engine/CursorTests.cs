@@ -981,6 +981,31 @@ namespace EngineHarness
                 *(int*)(path + LadderFloodSlotBound.TailOffset) = island.Count; short savedRow = queueRows[0]; queueRows[0] = rows;
                 Check(!LadderFloodSlotBound.Apply(path, tribes, rowLookup, rows, out invalid) && invalid && *cursor == 12, "an off-map entry 0 is reported, not written");
                 queueRows[0] = savedRow;
+                int currentTile = queue[1], staleTile = queue[island.Count];
+                Check(LadderFloodSlotBound.IsCurrentAssassinSlot(path, stamps, tiles, island.Count, 1, currentTile, 9),
+                    "Assassin selector keeps a result from the live flood");
+                Check(!LadderFloodSlotBound.IsCurrentAssassinSlot(path, stamps, tiles, island.Count, island.Count, staleTile, 9) &&
+                    !LadderFloodSlotBound.IsCurrentAssassinSlot(path, stamps, tiles, island.Count, 1, staleTile, 9) &&
+                    !LadderFloodSlotBound.IsCurrentAssassinSlot(path, stamps, tiles, island.Count, 1, currentTile, 4),
+                    "Assassin selector rejects old queue entries, mismatched tiles and old generations");
+                byte* unit = stackalloc byte[0x93C];
+                *(short*)(unit + 0x6E4) = 2;
+                *(short*)(unit + 0x8F8) = 0;
+                *(short*)(unit + 0x932) = 31;
+                *(int*)(unit + 0x72C) = currentTile;
+                LadderFloodSlotBound.WriteMemberDistance(unit, stamps, distance, tiles, 9);
+                Check(*(short*)(unit + 0x93A) == distance[currentTile], "reached member keeps Vanilla's flood distance");
+                *(int*)(unit + 0x72C) = staleTile;
+                foreach (short priorDistance in new short[] { 5, 800 })
+                {
+                    distance[staleTile] = priorDistance;
+                    LadderFloodSlotBound.WriteMemberDistance(unit, stamps, distance, tiles, 9);
+                    Check(*(short*)(unit + 0x93A) == 31, "unstamped member uses the native cap source irrespective of local history");
+                }
+                *(short*)(unit + 0x8F8) = 1;
+                *(short*)(unit + 0x93A) = 42;
+                LadderFloodSlotBound.WriteMemberDistance(unit, stamps, distance, tiles, 9);
+                Check(*(short*)(unit + 0x93A) == 42, "native exclusion keeps the previous distance word");
                 // The audited bodies match the installed DLL (the runtime gate reads the unmodified image the same way).
                 using (var native = File.OpenRead(@"E:\ProgrammeE\Steam\steamapps\common\Stronghold Crusader Definitive Edition\Stronghold Crusader Definitive Edition_Data\Plugins\x86_64\CrusaderDE.dll"))
                 using (var pe = new System.Reflection.PortableExecutable.PEReader(native))

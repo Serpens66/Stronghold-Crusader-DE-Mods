@@ -201,6 +201,7 @@ namespace Pathfinding.UnitCommands
         {
             if (args.Phase == SHCDESE.EventAPI.EventHookPhase.Pre)
             {
+                CheckGroupFloodAgreement(args);
                 if (!args.SkipOriginalFunction && IsForbiddenMoveTarget(args.TribeId, args.TileX, args.TileY))
                 {
                     args.SkipOriginalFunction = true; args.ReturnValue = 0;
@@ -274,6 +275,7 @@ namespace Pathfinding.UnitCommands
                 }
             }
         }
+        partial void CheckGroupFloodAgreement(SHCDESE.EventAPI.Tribes.TribeIssueOrderMoveHereEventArgs args);
         internal void DispatchTargetEvent(SHCDESE.EventAPI.Tribes.TribeIssueOrderWithTargetEventArgs args)
         {
             if (args.Phase == SHCDESE.EventAPI.EventHookPhase.Pre)

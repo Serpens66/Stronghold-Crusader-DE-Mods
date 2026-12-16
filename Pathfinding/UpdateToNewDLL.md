@@ -1148,6 +1148,30 @@ and also keeps the slotless-ladder flood admission (`TryAdmitLadderFloodMembers`
 as in Vanilla. On a new DLL repeat the audit of the four bodies, update the hashes and run `LadderFloodSlotBoundTests`
 in `tests/Engine` (selector transcription, stale-entry counter-check, installed-DLL contract).
 
+### Native group flood distances and Assassin slots
+
+`NativeGroupFloodCorrections.cs` uses the same fixed image `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`.
+Only `0x11B520` directly calls `0x119EE0` (at `0x11B9C5`) and `0xE0AC0` (at `0x11BB1E`). Both new entry detours
+use a 10-byte Indirect span. The writer takes `(tribeManager, tribeId)` and returns void. The structure selector
+takes `(pathManager, spacing, x, y, distanceLimit)` and returns a tile ID or zero. Audit all call sites, the
+`0x119F90` ordinal lookup, `0x119E30` cap writer, `0x123460` ordering, all three selectors and their queue writers
+(`0xDA590`, `0xDAFD0`, `0xD9C40`) before changing the fixed-image binding.
+
+After a genuine `0x124740` override the writer uses the recorded flood generation to qualify the distance grid
+at `0x5225B10` against the stamp grid at `0x52C2550`. It preserves the native active and exclusion tests.
+An unstamped member receives the cap writer's source `+0x932` at `+0x93A`, relative to the unit manager plus
+its 1-based ID times `0x490`. No command frame survives dispatch. Native unit repair includes the result.
+
+Both Assassin selectors use the same target-seeded queue as the standard selector. A stale hit is treated as
+the native zero return and restores the tribe manager output triple so that the caller owns the standard
+fallback. The readiness checks use the published entry spans and the two optional simulation agreements.
+No additional APIShared resync records are registered by this correction.
+
+For the paired group regression use `MP-pathfinding-target-ladder` on both peers, add `group-flood` as the
+second argument to `ArmPairedTargetLadder`, and set the host's `EnableImprovedManualUnitCommands` to `false`.
+The test calls the native group routine on both peers at the same tick, compares all archer targets and
+distance words, and waits for an archer to reach the wall and the next checksum interval to elapse.
+
 
 ### Shared command runtime: address inventory and recovery contract (moved from MoatMove, 2026-10-30)
 

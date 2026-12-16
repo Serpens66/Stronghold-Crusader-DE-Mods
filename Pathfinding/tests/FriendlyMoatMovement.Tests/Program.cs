@@ -4,6 +4,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 using System.Reflection;
 
 string root=Path.GetFullPath(args.Length==0?".":args[0]);
+if (args.Contains("--native-detour-only")) { NativeCommandDetourContract.Validate(root); return; }
 SplitContracts.Validate(root);
 GateCompletionTests.Validate(root);
 string path=Path.Combine(root,"Pathfinding/src/UnitCommands/Runtime/ManualUnitCommands.cs");
@@ -50,9 +51,10 @@ admissionNames.Add("FormationSlotSearchLimit");
 admissionNames.Add("ladderLoad"); admissionNames.Add("ladderLoadGeneration");
 names.Add("moveAdmissionParents");
 names.Add("queueDefersMove");
+names.Add("CheckGroupFloodAgreement");
 // Frame of the 11B520 invocation in progress (Begin/EndManualGroupAdmission; SlotlessLadderGroupMove.cs).
 var groupMove=CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfinding/src/UnitCommands/Ladders/SlotlessLadderGroupMove.cs")), options);
-var groupMoveNames=new HashSet<string>{"EnterTribeMoveFrame","LeaveTribeMoveFrame","ResetTribeMoveFrames","tribeMoveFrames","currentTribeMove","ladderAdmittedMove"};
+var groupMoveNames=new HashSet<string>{"EnterTribeMoveFrame","LeaveTribeMoveFrame","ResetTribeMoveFrames","TribeMoveFrame","tribeMoveFrames","tribeMoveFrame"};
 var unitMovement=CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfinding/src/UnitCommands/Movement/UnitMovementContext.cs")), options);
 names.Add("ObserveFinalRegionPairReachability");
 names.Add("TransformScopedRegionPairReachability");
@@ -61,6 +63,7 @@ var members=(diagnostic ? new[]{syntax,permanent,traversal,proof,proofDiag,regio
         _ when m.SyntaxTree==proof || m.SyntaxTree==proofDiag || m.SyntaxTree==ground || m.SyntaxTree==ladder || m.SyntaxTree==memberRule || m.SyntaxTree==routeGraph=>true,
         MethodDeclarationSyntax method when m.SyntaxTree==groupMove=>groupMoveNames.Contains(method.Identifier.Text),
         FieldDeclarationSyntax field when m.SyntaxTree==groupMove=>field.Declaration.Variables.Any(v=>groupMoveNames.Contains(v.Identifier.Text)),
+        StructDeclarationSyntax type when m.SyntaxTree==groupMove=>groupMoveNames.Contains(type.Identifier.Text),
         _ when m.SyntaxTree==groupMove=>false,
         MethodDeclarationSyntax method when m.SyntaxTree==recovery=>admissionNames.Contains(method.Identifier.Text),
         FieldDeclarationSyntax field when m.SyntaxTree==recovery=>field.Declaration.Variables.Any(v=>admissionNames.Contains(v.Identifier.Text)),

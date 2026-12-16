@@ -309,7 +309,10 @@ namespace Pathfinding.UnitCommands
                 return vanillaResult;
             // WEG-05: a group move whose leader crosses a slotless ladder (SlotlessLadderGroupMove).
             if (vanillaResult == 0 && TryAdmitLadderFloodMembers(tribeManager, tribeId, floodFillStamp))
+            {
+                RecordGroupFloodOverride(tribeManager, tribeId, floodFillStamp);
                 return 1;
+            }
 
             try
             {
@@ -332,6 +335,7 @@ namespace Pathfinding.UnitCommands
                     return vanillaResult;
 
                 command.FloodFillBypasses++;
+                RecordGroupFloodOverride(tribeManager, tribeId, floodFillStamp);
                 try
                 {
                     if (ShouldLogUnitPipeline)
@@ -350,6 +354,8 @@ namespace Pathfinding.UnitCommands
                 return vanillaResult;
             }
         }
+
+        partial void RecordGroupFloodOverride(IntPtr manager, int tribeId, int stamp);
 
         internal int SelectOwnerSafeGroupMoatMode(IntPtr tribeManager, int tribeId)
         {

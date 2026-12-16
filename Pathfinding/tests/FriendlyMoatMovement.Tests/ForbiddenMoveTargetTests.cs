@@ -64,6 +64,7 @@ namespace Pathfinding.UnitCommands {
         }
         private void EndManualGroupAdmission(ManualRegionAdmissionBatch p){ends++;}
         private void PrepareDefaultGroupDestinations(TribeIssueOrderMoveHereEventArgs args){destinations++;}
+        private void CheckGroupFloodAgreement(TribeIssueOrderMoveHereEventArgs args){}
         private void ReconcileMarchPaceAfterMove(TribeIssueOrderMoveHereEventArgs args){}
         private void StageClimbingMoves(TribeIssueOrderMoveHereEventArgs args,bool vetoed){}
         private void TryLogDiagnosticFailure(string site,Exception error)=>throw new Exception(site,error);

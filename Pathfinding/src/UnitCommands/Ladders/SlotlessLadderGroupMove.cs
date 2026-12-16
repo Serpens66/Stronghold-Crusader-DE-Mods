@@ -31,28 +31,32 @@ namespace Pathfinding.UnitCommands
         private const int PathManagerPortalPhaseOffset = 0xC0;
 
         // The 11B520 invocation in progress on this thread (Begin/EndManualGroupAdmission, balanced per event pair).
-        [System.ThreadStatic] private static System.Collections.Generic.Stack<TribeIssueOrderMoveHereEventArgs> tribeMoveFrames;
-        [System.ThreadStatic] private static TribeIssueOrderMoveHereEventArgs currentTribeMove;
-        // The 11B520 invocation whose leader query this file answered with a ladder (TryAdmitLadderFloodMembers).
-        [System.ThreadStatic] private static TribeIssueOrderMoveHereEventArgs ladderAdmittedMove;
+        private struct TribeMoveFrame
+        {
+            internal TribeIssueOrderMoveHereEventArgs Arguments;
+            internal bool LeaderAdmittedByLadder;
+            internal int OverriddenFloodStamp;
+        }
+
+        [System.ThreadStatic] private static Stack<TribeMoveFrame> tribeMoveFrames;
+        [System.ThreadStatic] private static TribeMoveFrame tribeMoveFrame;
+        private static TribeIssueOrderMoveHereEventArgs CurrentTribeMove => tribeMoveFrame.Arguments;
 
         private static void EnterTribeMoveFrame(TribeIssueOrderMoveHereEventArgs args)
         {
-            (tribeMoveFrames ??= new System.Collections.Generic.Stack<TribeIssueOrderMoveHereEventArgs>()).Push(currentTribeMove);
-            currentTribeMove = args;
+            (tribeMoveFrames ??= new Stack<TribeMoveFrame>()).Push(tribeMoveFrame);
+            tribeMoveFrame = new TribeMoveFrame { Arguments = args };
         }
 
         private static void LeaveTribeMoveFrame()
         {
-            if (ReferenceEquals(currentTribeMove, ladderAdmittedMove)) ladderAdmittedMove = null;
-            currentTribeMove = tribeMoveFrames?.Count > 0 ? tribeMoveFrames.Pop() : null;
+            tribeMoveFrame = tribeMoveFrames?.Count > 0 ? tribeMoveFrames.Pop() : default;
         }
 
         private static void ResetTribeMoveFrames()
         {
             tribeMoveFrames?.Clear();
-            currentTribeMove = null;
-            ladderAdmittedMove = null;
+            tribeMoveFrame = default;
         }
 
         // Call on the Unity thread during LibraryLoaded; the ladder owner enables it with the runtime.
@@ -80,10 +84,10 @@ namespace Pathfinding.UnitCommands
             if (query.OriginalResult != 0 || query.CurrentResult != 0 || query.Manager != nativePathManager || query.Mode == 0 ||
                 query.FirstComponent <= 0 || query.SecondComponent <= 0 || query.FirstComponent == query.SecondComponent)
                 return null;
-            TribeIssueOrderMoveHereEventArgs args = currentTribeMove;
+            TribeIssueOrderMoveHereEventArgs args = CurrentTribeMove;
             SlotlessLadderRuntime ladders = SlotlessLadderCandidate.Runtime;
             reason = "frame";
-            if (args == null || args.SkipOriginalFunction || ladders == null || !settings.EnableMod ||
+            if (args == null || args.SkipOriginalFunction || ladders == null || !settings.EnableMod || !CanCorrectGroupFlood ||
                 !ladders.HasActiveLadders || (uint)args.TileX >= MapWidth || (uint)args.TileY >= MapWidth)
                 return null;
             reason = "rule-owned";
@@ -115,7 +119,7 @@ namespace Pathfinding.UnitCommands
             reason = "route-" + result + (route == null ? "-noladder" : "");
             if (result != ManualRegionAdmission.Reachable || route == null) return null;
             *(int*)((byte*)query.Manager + PathManagerPortalPhaseOffset) = 0;
-            ladderAdmittedMove = args;
+            tribeMoveFrame.LeaderAdmittedByLadder = true;
             reason = "ladder";
             return query.SecondComponent;
         }
@@ -128,16 +132,14 @@ namespace Pathfinding.UnitCommands
         // Members outside the target's component count as reached, as the flood across a native ladder reaches
         // them; members inside it keep Vanilla's growing flood. Each member's own 196280 then takes its ladder
         // stage or fails natively (TryApplyRouteGraphReplan), as Vanilla's per-unit portal query would.
-        // Neither 0x119EE0 (success) nor 0x119E30 (cap) assigns slots: both only write unit +0x93A, the sort key
-        // of 0x123460 (EE0 the flood distance of the member's tile, E30 the unit's +0x932). Known difference:
-        // for an unstamped member EE0 copies a distance left over from an earlier search, where Vanilla across a
-        // native ladder would have stamped the tile; only the member order of 123460 can differ. Slots come from
+        // The successful bypass uses the corrected 119EE0 writer for unstamped members. Slots come from
         // 0xE1D30 over this first flood, bounded to its tail (BoundCurrentGroupFloodSlot). Simulation state only.
         // Without the bound's audited contract the group is not admitted (Vanilla's rejection).
         private bool TryAdmitLadderFloodMembers(System.IntPtr tribeManager, int tribeId, int stamp)
         {
-            TribeIssueOrderMoveHereEventArgs args = currentTribeMove;
-            if (args == null || !ReferenceEquals(args, ladderAdmittedMove) || args.TribeId != tribeId || !exactFloodMembership ||
+            TribeIssueOrderMoveHereEventArgs args = CurrentTribeMove;
+            if (args == null || !tribeMoveFrame.LeaderAdmittedByLadder || args.TribeId != tribeId || !CanCorrectGroupFlood ||
+                !exactFloodMembership ||
                 !ladderFloodSlotBound ||
                 floodStamps == null || tribeManager != nativeTribeManager || (uint)args.TileX >= MapWidth || (uint)args.TileY >= MapWidth)
                 return false;
@@ -157,7 +159,7 @@ namespace Pathfinding.UnitCommands
         // current flood. The original selector picks the slot; only a stale result is replaced.
         partial void BoundCurrentGroupFloodSlot(System.IntPtr manager, int x, int y)
         {
-            TribeIssueOrderMoveHereEventArgs args = currentTribeMove;
+            TribeIssueOrderMoveHereEventArgs args = CurrentTribeMove;
             if (!ladderFloodSlotBound || disposed || !settings.EnableMod || nativeManualProbe || args == null ||
                 manager != nativePathManager || nativeTribeManager == System.IntPtr.Zero || nativeRowLookup == null ||
                 args.TileX != x || args.TileY != y ||

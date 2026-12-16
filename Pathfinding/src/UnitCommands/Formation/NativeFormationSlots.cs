@@ -122,8 +122,14 @@ namespace Pathfinding.UnitCommands
                 { formationOutput[0] = beforeX; formationOutput[1] = beforeY; formationOutput[2] = beforeIndex; }
                 formationRuntime.DisableForProcess("assassin-selector", ex);
             }
-            return originalAssassinGroundFormationSlot(manager, spacing, x, y);
+            int result = 0;
+            bool handled = false;
+            ChooseCheckedAssassinSlot(originalAssassinGroundFormationSlot, manager, spacing, x, y, ref result, ref handled);
+            return handled ? result : originalAssassinGroundFormationSlot(manager, spacing, x, y);
         }
+
+        partial void ChooseCheckedAssassinSlot(AssassinGroundFormationSlotDelegate original, IntPtr manager,
+            int spacing, int x, int y, ref int result, ref bool handled);
 
         internal void InvokeOriginalFormationSlot(IntPtr manager, int spacing, int x, int y)
         {

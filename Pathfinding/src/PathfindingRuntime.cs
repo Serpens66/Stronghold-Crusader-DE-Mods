@@ -28,6 +28,7 @@ namespace Pathfinding
         private static ExtendedShiftCommandQueueRuntime processExtendedShiftCommandQueueRuntime;
         private UnitCommandPathRuntime commandRuntime;
         private static UnitCommandPathRuntime processUnitCommandPathRuntime;
+        internal UnitCommandPathRuntime CommandRuntime => processUnitCommandPathRuntime;
         private RallyPlacementRegistration assemblyPointPlacementPatch;
         private MountedStockpileMovementPatch mountedStockpileMovementPatch;
         private FastRecruitMovementBridge fastRecruitMovementBridge;
@@ -157,6 +158,8 @@ namespace Pathfinding
             catch (Exception ex) { Shared.DebugLogHelper.LogError(log, "PATHFINDING_TROOP_MOVEMENT_INACTIVE: " + ex); }
             reachableEnemyGatehouseRuntime.SetNativeCompatibility(isFixedLayoutHashValidated);
             TryInitialize("unit commands", () => InitializeCommands(context, isFixedLayoutHashValidated));
+            if (isFixedLayoutHashValidated)
+                TryInitialize("native group flood", () => commandRuntime?.InstallGroupFloodCorrections(context));
             TryInitialize("slotless ladders", () => SlotlessLadderCandidate.Initialize(context, log, commandRuntime));
             TryPersistent("Assassin gatehouse descent", () =>
                 GateRouting.AssassinGatehouseDescentFeature.Initialize(context, log, settings, isFixedLayoutHashValidated));

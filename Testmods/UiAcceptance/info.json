@@ -3,12 +3,18 @@
   "Author": "Serpens66",
   "Name": "UiAcceptance",
   "Description": "Scripted in-game acceptance runs (singleplayer and multiplayer host/client) with logged PASS/FAIL results. Test utility; does nothing without an enabled scenario.",
-  "Version": "0.1.46",
+  "Version": "0.1.47",
   "MinimumScriptExtenderVersion": "2.14.0",
   "Dependencies": [{ "GUID": "APIShared_Serp", "MinimumVersion": "0.60.0" }],
   "Manifest": 1,
   "NetworkMode": 0,
   "SerpChangelog": [
+    {
+      "Version": "0.1.47",
+      "Changes": [
+        "Compare native group movement targets and sort values on both players when more archers are sent up a ladder than there are wall positions."
+      ]
+    },
     {
       "Version": "0.1.46",
       "Changes": [

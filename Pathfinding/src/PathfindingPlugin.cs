@@ -29,7 +29,7 @@ namespace Pathfinding
 
         public const string PluginGuid = "Pathfinding_Serp";
         public const string PluginName = "Pathfinding";
-        public const string PluginVersion = "0.1.27";
+        public const string PluginVersion = "0.1.28";
 
         // Static roots: the plugin component itself is destroyed by the SHCDE startup cleanup.
         private static PathfindingPlugin processRoot;
@@ -57,6 +57,7 @@ namespace Pathfinding
             SimulationAgreement.Register(PluginGuid, ExtendedShiftCommandQueueRuntime.AdmissionId, false,
                 () => runtime.IsShiftQueueReady, ExtendedShiftCommandQueueRuntime.ApplyMultiplayerAdmission);
             UnitCommands.SlotlessLadderCandidate.RegisterMultiplayerAdmission();
+            UnitCommands.UnitCommandPathRuntime.RegisterGroupFloodAgreement(() => runtime.CommandRuntime);
             CrusaderLibrary.Instance.LibraryLoaded += OnCrusaderLibraryLoaded;
             Shared.DebugLogHelper.LogInfo(Logger, $"{PluginName} {PluginVersion} loaded; awaiting native library.");
             ReportOutdatedBugfixesAndQoL();

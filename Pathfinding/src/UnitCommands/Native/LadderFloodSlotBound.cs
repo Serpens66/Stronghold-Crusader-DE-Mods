@@ -43,6 +43,24 @@ namespace Pathfinding.UnitCommands
                 *(int*)(pathManager + QueueOffset) - rowLookup[row * 3] == x;
         }
 
+        // A zero tail denotes a full, wrapped queue after the active search seeded entry zero.
+        internal static bool ContainsAssassinIndex(int tail, int index) => index >= 0 && (tail == 0 || index < tail);
+
+        internal static bool IsCurrentAssassinSlot(byte* pathManager, short* stamps, int tileCount,
+            int tail, int index, int tile, int stamp) =>
+            (uint)tile < (uint)tileCount && ContainsAssassinIndex(tail, index) && stamps[tile] == stamp &&
+            ((int*)(pathManager + QueueOffset))[index] == tile;
+
+        // Offsets are relative to the unit manager plus the 1-based ID times the unit stride.
+        // The native success and cap writers select the same units and differ only in the source of +0x93A.
+        internal static void WriteMemberDistance(byte* unit, short* stamps, short* distances, int tileCount, int stamp)
+        {
+            if (*(short*)(unit + 0x6E4) != 2 || *(short*)(unit + 0x8F8) != 0) return;
+            int tile = *(int*)(unit + 0x72C);
+            *(short*)(unit + 0x93A) = (uint)tile < (uint)tileCount && stamps[tile] == stamp
+                ? distances[tile] : *(short*)(unit + 0x932);
+        }
+
         // After the original E1D30: rewrites a result beyond the flood tail to E1D30's end-of-list output.
         // Returns true when it rewrote; false leaves the original output unchanged (invalid: entry 0 has no
         // row on the map, which a flood start cannot have; the caller reports it).
