@@ -67,8 +67,13 @@ invalidate history rather than repainting the new object.
 
 BugfixesAndQoL's private native stubs own only the disjoint soil/capture spans listed
 in its `MoatTerrain/NativeDefinition.cs`. ExtraFeatures retains its height hooks;
-command-runtime task entry detours remain authoritative. BugfixesAndQoL again owns the released paint (`0x7082E`)
-and erase (`0x7AFAF`) invalidations. APIShared's optional broker claims the same paint span and a later clear span (`0x7AFF0`).
+command-runtime task entry detours remain authoritative. APIShared's terrain broker owns Paint (0x7082E).
+BugfixesAndQoL subscribes to its before-write phase, where the released Paint invalidation ran.
+Its private Erase invalidation stays at 0x7AFAF, separate from the broker's later Clear notification at 0x7AFF0.
+On brush removal, a second visit to a now-unmarked cell still reaches the soil-zero store.
+The terrain owner stages that unmarked cell's current soil before the store and restores it
+afterward. A tracked first removal uses its stored origin. An untracked moat still follows
+Vanilla's first removal.
 
 The map-scoped ushort buffer is mod memory: planned, dug, bridge and transient direct
 placement states are distinct. It never occupies spare Vanilla record fields. Only

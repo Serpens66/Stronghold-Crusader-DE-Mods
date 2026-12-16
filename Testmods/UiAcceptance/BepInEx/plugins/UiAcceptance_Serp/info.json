@@ -3,12 +3,18 @@
   "Author": "Serpens66",
   "Name": "UiAcceptance",
   "Description": "Scripted in-game acceptance runs (singleplayer and multiplayer host/client) with logged PASS/FAIL results. Test utility; does nothing without an enabled scenario.",
-  "Version": "0.1.47",
+  "Version": "0.1.48",
   "MinimumScriptExtenderVersion": "2.14.0",
-  "Dependencies": [{ "GUID": "APIShared_Serp", "MinimumVersion": "0.60.0" }],
+  "Dependencies": [{ "GUID": "APIShared_Serp", "MinimumVersion": "0.85.0" }],
   "Manifest": 1,
   "NetworkMode": 0,
   "SerpChangelog": [
+    {
+      "Version": "0.1.48",
+      "Changes": [
+        "Test a second terrain mod alongside moat restoration in the editor. Verify that every grass tile is restored after the moat is removed."
+      ]
+    },
     {
       "Version": "0.1.47",
       "Changes": [

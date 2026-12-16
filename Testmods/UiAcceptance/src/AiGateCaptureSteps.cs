@@ -243,7 +243,10 @@ namespace UiAcceptance
                         case 60: VerifyCaptureCandidates(); break;
                         case 61:
                             AlignCapturePass(tick);
-                            GameUnitManagerAPI.Instance.KillUnit(guard);
+                            if (APIShared.UnitAccess.TryGetById(guard, out _, out _))
+                                GameUnitManagerAPI.Instance.KillUnit(guard);
+                            else
+                                throw new StepFailure("The gate guard disappeared before the test could remove it.");
                             break;
                         case 110:
                             passageUnit = SpawnRegressionActor(ai, arena.Outside, eChimps.CHIMP_TYPE_MACEMAN);
@@ -363,7 +366,7 @@ namespace UiAcceptance
                 Runner.Require(UnitAccess.TryGetById(passageUnit, out GameUnit* unit, out _) &&
                     unit->r_GlobalId == passageGlobal && (unit->r_CurrentTilePositionX, unit->r_CurrentTilePositionY) == arena.Outside,
                     "the same ground actor must still be outside before its movement order");
-                GameUnitManagerAPI.Instance.MoveToTile(passageUnit, arena.Inside.X, arena.Inside.Y);
+                MoveRegressionActor(passageUnit, arena.Inside);
             }
 
             private void ObservePassage(int tick, int age)

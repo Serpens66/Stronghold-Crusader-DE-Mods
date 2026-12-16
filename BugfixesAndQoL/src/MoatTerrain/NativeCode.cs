@@ -10,7 +10,7 @@ namespace BugfixesAndQoL.MoatTerrain
     internal enum TerrainSiteKind
     {
         TaskCreated, Excavated, Filled, DirectPrepare, BrushFinished, BridgeRemoved,
-        BridgePurged, AreaRemoved, Paint, BuildingPrepare, Replaced, Erased, Vegetation, VegetationUpdate
+        BridgePurged, AreaRemoved, BuildingPrepare, Replaced, Erased, Vegetation, VegetationUpdate
     }
 
     internal static class NativeCode
@@ -46,7 +46,15 @@ namespace BugfixesAndQoL.MoatTerrain
                     a.jnz(done); // A late/repeated call cannot invent history for an existing moat.
                     Capture(a, TerrainState.Dug); break;
                 case TerrainSiteKind.DirectPrepare:
-                    a.cmp(r15d, 2); a.jne(done); // Native operation number, not a mapper ID.
+                    // The native brush can visit the same coordinate repeatedly. After the
+                    // first removal, protect the restored plain ground against another zero write.
+                    Label prepare = a.CreateLabel();
+                    a.cmp(r15d, 2); a.je(prepare); // Native operation numbers, not mapper IDs.
+                    a.cmp(r15d, 3); a.jne(done);
+                    a.test(__dword_ptr[rcx + r11 * 4 + NativeDefinition.Logic],
+                        (int)(TilePropertyFlag.IsMoat | TilePropertyFlag.PlannedMoat));
+                    a.jnz(done);
+                    a.Label(ref prepare);
                     Capture(a, TerrainState.Preparing); break;
                 case TerrainSiteKind.BrushFinished: EmitBrush(a, done); break;
                 case TerrainSiteKind.BuildingPrepare: EmitBuilding(a, done); break;
@@ -87,8 +95,7 @@ namespace BugfixesAndQoL.MoatTerrain
                 case TerrainSiteKind.Excavated: a.mov(r11d, edi); break;
                 case TerrainSiteKind.Filled: a.mov(r11d, __dword_ptr[rbx]); break;
                 case TerrainSiteKind.DirectPrepare:
-                case TerrainSiteKind.BrushFinished:
-                case TerrainSiteKind.Paint: a.mov(r11d, ebx); break;
+                case TerrainSiteKind.BrushFinished: a.mov(r11d, ebx); break;
                 case TerrainSiteKind.BridgeRemoved:
                 case TerrainSiteKind.BridgePurged:
                 case TerrainSiteKind.BuildingPrepare: a.mov(r11d, esi); break;
@@ -176,7 +183,7 @@ namespace BugfixesAndQoL.MoatTerrain
 
         private static void Restore(Assembler a, Label done, bool includePlan)
         {
-            a.test(eax, includePlan ? TerrainState.Planned | TerrainState.Dug : TerrainState.Dug);
+            a.test(eax, includePlan ? TerrainState.Preparing | TerrainState.Planned | TerrainState.Dug : TerrainState.Dug);
             Label clear = a.CreateLabel();
             a.jz(clear);
             WriteSoil(a);

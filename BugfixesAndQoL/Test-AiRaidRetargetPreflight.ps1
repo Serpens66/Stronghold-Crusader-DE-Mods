@@ -42,10 +42,13 @@ if(!$expectedVersion -or $manifest.Version -cne $expectedVersion) { throw 'Manif
 $version = [version]$expectedVersion
 $assemblyVersion = '{0}.{1}.{2}.{3}' -f $version.Major, $version.Minor, [Math]::Max(0,$version.Build), [Math]::Max(0,$version.Revision)
 $assemblyInfo = [IO.File]::ReadAllText((Join-Path $project 'src\Properties\AssemblyInfo.cs'))
+$versionReference = [regex]::Escape('BugfixesAndQoL.BugfixesAndQoLPlugin.PluginVersion')
 foreach ($attribute in @('AssemblyVersion','AssemblyFileVersion','AssemblyInformationalVersion')) {
- $matches = [regex]::Matches($assemblyInfo, '\[assembly:\s*' + $attribute + '\("([^"]+)"\)\]')
- $required = if ($attribute -eq 'AssemblyInformationalVersion') { $expectedVersion } else { $assemblyVersion }
- if ($matches.Count -ne 1 -or $matches[0].Groups[1].Value -cne $required) { throw "Active $attribute mismatch" }
+ $matches = [regex]::Matches($assemblyInfo, '\[assembly:\s*' + $attribute + '\s*\(\s*([^\r\n)]+)\s*\)\]')
+ $required = if ($attribute -eq 'AssemblyInformationalVersion') { $versionReference } else { $versionReference + '\s*\+\s*"\.0"' }
+ if ($matches.Count -ne 1 -or $matches[0].Groups[1].Value.Trim() -cnotmatch ('^' + $required + '$')) {
+     throw "Active $attribute must use the shared plugin version."
+ }
 }
 [xml]$projectXml = [IO.File]::ReadAllText((Join-Path $project 'BugfixesAndQoL.csproj'))
 foreach ($name in @('AssemblyVersion','FileVersion')) {

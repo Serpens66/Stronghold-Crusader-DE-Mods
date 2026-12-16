@@ -122,7 +122,12 @@ namespace UiAcceptance
                     GameTileManagerAPI.Instance.GetTileBuildingId((int)attacker->r_CurrentPositionTileId) == captureGate,
                     "the live attacker must remain eligible on the gatehouse");
                 if (age == 24 && test == 2)
-                    GameUnitManagerAPI.Instance.KillUnit(defendingUnit);
+                {
+                    if (APIShared.UnitAccess.TryGetById(defendingUnit, out _, out _))
+                        GameUnitManagerAPI.Instance.KillUnit(defendingUnit);
+                    else
+                        throw new StepFailure("The test defender disappeared before the dead-defender case.");
+                }
 
                 if (test != 0)
                 {

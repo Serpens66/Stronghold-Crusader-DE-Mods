@@ -23,6 +23,8 @@ namespace UiAcceptance
         private static void RegisterMoat()
         {
             Runner.Register("Paired.CreateMoat", CreateMoat);
+            Runner.Register("TerrainBroker.Register", RegisterForeignTerrain);
+            Runner.Register("TerrainBroker.MoatRoundTrip", ForeignTerrainMoatRoundTrip);
             Runner.Register("Paired.SelectFixture", SelectFixture);
             Runner.Register("Paired.ReceiveFixture", ReceiveFixture);
             Runner.Register("Paired.WaitMoat", s => WaitForTerrain(dug: true));
