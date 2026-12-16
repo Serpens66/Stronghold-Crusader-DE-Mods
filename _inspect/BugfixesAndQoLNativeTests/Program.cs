@@ -18,13 +18,6 @@ internal static class Program
     private static readonly Dictionary<string, int> PatternRvas =
         new Dictionary<string, int>(StringComparer.Ordinal)
         {
-            ["ConstructingFailureStatusPattern"] = 0x9129E,
-            ["EuropeanPlacementRejectPattern"] = 0x929D3,
-            ["MercenaryPlacementRejectPattern"] = 0x928E0,
-            ["EngineerPlacementRejectPattern"] = 0x926FA,
-            ["TunnelerPlacementRejectPattern"] = 0x912E0,
-            ["KnightPlacementRejectPattern"] = 0x913CF,
-            ["BedouinPlacementRejectPattern"] = 0x927ED,
             ["CursorMountedClassificationPattern"] = 0x8F209,
             ["FeedbackMountedClassificationPattern"] = 0x195F5E,
             ["MountedEndpointWallGatePattern"] = 0x196483,
@@ -460,9 +453,23 @@ internal static class Program
             "notification finalizer promotes queue entry zero");
         CheckBytes(image, 0x102BB3, "89 8B 4C 09 00 00",
             "notification finalizer commits the decremented queue count");
-        CheckBytes(image, 0x912AF, "BB 0D 00 00 00 0F 44 D8", "assembly preview safe hook prefix");
-        foreach (int rva in new[] { 0x929D5, 0x928E2, 0x926FC, 0x912E2, 0x913D1, 0x927EF })
-            CheckBytes(image, rva, "0F 84", $"assembly rejection original span 0x{rva:X}");
+        // APIShared owns the rally placement hook group at these audited Vanilla spans.
+        CheckBytes(image, 0x912AF, "BB 0D 00 00 00 0F 44 D8 89 5C 24 30 44 8D 42 B5",
+            "rally preview status and replay span");
+        foreach (var span in new[]
+        {
+            (Rva: 0x929D5, Bytes: "0F 84 10 F6 FF FF 8B 05 7B AA 01 06 05 B4 FE FF FF"),
+            (Rva: 0x928E2, Bytes: "0F 84 03 F7 FF FF 8B 05 6E AB 01 06 05 A2 FE FF FF"),
+            (Rva: 0x926FC, Bytes: "0F 84 E9 F8 FF FF 8B 05 54 AD 01 06 05 A5 FE FF FF"),
+            (Rva: 0x912E2, Bytes: "0F 84 03 0D 00 00 C7 05 3A 00 63 08 1E 00 00 00"),
+            (Rva: 0x913D1, Bytes: "0F 84 14 0C 00 00 8B 05 C3 C0 01 06 89 05 4D FF 62 08"),
+            (Rva: 0x927EF, Bytes: "0F 84 F6 F7 FF FF 8B 05 61 AC 01 06 05 AB FE FF FF"),
+        })
+        {
+            string label = $"rally placement at 0x{span.Rva:X}";
+            CheckBytes(image, span.Rva, span.Bytes, label + " full replay span");
+            CheckRelativeConditionalJump(image, span.Rva, 0x84, 0x91FEB, label + " skips to rejection");
+        }
         CheckBytes(image, 0x3F156,
             "42 8D 14 18 45 85 E4 7E 34 41 81 BE CC F0 12 00 F4 01 00 00",
             "AI stone full 20-byte hook span");
