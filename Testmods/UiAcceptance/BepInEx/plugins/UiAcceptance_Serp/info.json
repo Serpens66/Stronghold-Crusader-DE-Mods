@@ -15,7 +15,8 @@
         "Use separate host and client copies for paired save tests. Check the original save tick, saved and live player slots, the connection screen, and whether the client used the host's AI record.",
         "Check that both players saw the same partly fulfilled AI market order at the start and end of a resync.",
         "Add paired repair scenarios for a queued FastMovement order and the AI's outstanding four-spear purchase. Compare the exact outcomes on both PCs.",
-        "Check interpolation data lifetime and unit removal independently of custom skin rendering on Script Extender 2.15."
+        "Check interpolation data lifetime and unit removal independently of custom skin rendering on Script Extender 2.15.",
+        "Add passing two-PC scenarios for private workshop output after a native resync and a multiplayer save round trip. Check shared state publication, one Armory receipt and unchanged spare iron on both peers."
       ]
     }
   ]

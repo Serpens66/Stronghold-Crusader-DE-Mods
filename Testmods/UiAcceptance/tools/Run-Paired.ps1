@@ -2221,7 +2221,10 @@ $attackHereWithoutLord = -not $Manual -and $saveEvidenceMode -ceq 'none' -and
     'AttackHere.ArmPairedFixture' -cin $hostSide.Scenario.Does -and
     'Paired.AddTradingAi' -cnotin $hostSide.Scenario.Does -and
     'Lobby.AddCustomAi' -cnotin $hostSide.Scenario.Does
-$lordState = if ($RaidLordFixture -or ($saveEvidenceMode -notin @('round-trip','fixture') -and -not $attackHereWithoutLord)) {
+$pooledWorkshopWithoutLord = -not $Manual -and 'PooledWorkshop.ExpectDelivery' -cin $hostSide.Scenario.Does -and
+    'Paired.AddTradingAi' -cnotin $hostSide.Scenario.Does -and 'Lobby.AddCustomAi' -cnotin $hostSide.Scenario.Does
+$lordState = if ($RaidLordFixture -or ($saveEvidenceMode -notin @('round-trip','fixture') -and
+        -not $attackHereWithoutLord -and -not $pooledWorkshopWithoutLord)) {
     Assert-LordFixture
 }
 
@@ -2937,6 +2940,8 @@ try {
         $pairedWitnesses = @{
             'FastMovement.Expect' = @('FAST_MOVEMENT_FIXTURE_READY', 'FAST_MOVEMENT_REPAIR_PASS')
             'Paired.MarketRest4Bought' = @('PAIRED_MARKET_REST4', 'PAIRED_MARKET_REST4_PURCHASED')
+            'PooledWorkshop.ExpectDelivery' = @('PAIRED_POOLED_CARGO', 'PAIRED_POOLED_REPAIR', 'PAIRED_POOLED_DELIVERY')
+            'PooledWorkshop.ExpectRestoredDelivery' = @('PAIRED_POOLED_CARGO', 'PAIRED_POOLED_RESTORED', 'PAIRED_POOLED_DELIVERY')
         }
         foreach ($step in $pairedWitnesses.Keys) {
             if ($hostSide.Scenario.Does -cnotcontains $step -and $clientSide.Scenario.Does -cnotcontains $step) { continue }
@@ -2956,6 +2961,13 @@ try {
             $failures.Add('Neither repair has matching host/client evidence for the same partially fulfilled recruitment order.')
         }
         foreach ($side in @($hostSide, $clientSide)) {
+            if ($side.Scenario.Does -ccontains 'PooledWorkshop.ExpectDelivery') {
+                $transfers = @($side.Tail.Lines | Where-Object { $_ -cmatch '\bRESYNC_DATA_COMPLETED\b' })
+                if ($transfers.Count -ne 1 -or $transfers[0] -cnotmatch
+                    'RESYNC_DATA_COMPLETED repair=1 records=[1-9][0-9]* requestedRecords=[1-9][0-9]* transferredBytes=[1-9][0-9]*$') {
+                    $failures.Add("$($side.Name): expected actual host data transfer for the pooled workshop repair.")
+                }
+            }
             $repairFixture = @($side.Scenario.Does | Where-Object { $_ -cin $pairedWitnesses.Keys }).Count -gt 0
             if ($saveEvidenceMode -ne 'fixture' -and -not $repairFixture) { continue }
             $errors = @(Get-UnexpectedReadyErrors $side.Tail.Lines.ToArray() $label)

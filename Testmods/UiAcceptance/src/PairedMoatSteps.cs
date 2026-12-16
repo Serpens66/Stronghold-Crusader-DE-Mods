@@ -686,6 +686,8 @@ namespace UiAcceptance
             return true;
         }
 
+        internal static object EngineGateForTest() => Gate();
+
         private static object Gate()
         {
             if (engineGate == null)

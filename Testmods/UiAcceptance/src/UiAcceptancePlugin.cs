@@ -65,6 +65,8 @@ namespace UiAcceptance
                     SHCDESE.API.LowLevel.CrusaderLibrary.Instance.LibraryLoaded += LobbySteps.RegisterMoatResyncAtNativeStartup;
                 if (scenario.Steps.Exists(step => step.Do.StartsWith("Paired.MarketRest4", StringComparison.Ordinal)))
                     PairedResyncSteps.ConfigureMarketRest4Startup();
+                if (scenario.Steps.Exists(step => step.Do == "PooledWorkshop.Build"))
+                    PairedPooledWorkshopSteps.Install();
                 if (scenario.Steps.Exists(LobbySteps.WantsSiegeTentCandidates))
                     LobbySteps.PrepareSiegeTentCandidates();
                 Harmony = new Harmony(Guid);
