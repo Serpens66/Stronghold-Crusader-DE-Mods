@@ -12,7 +12,10 @@ for slider in sliders:
     binding = slider.get('Value', '')
     name = re.search(r'Binding (\w+)', binding).group(1)
     assert float(slider.get('Minimum')) < float(slider.get('Maximum')), name
-    step = 0.5 if name.startswith('ExtraFoodVarietyPerType') else 1
+    step = 1
+    if name.startswith('ExtraFoodVarietyPerType'):
+        assert float(slider.get('Minimum')) == 0 and float(slider.get('Maximum')) == 2, name
+        step = 0.1
     # Tick/input precision is a user-visible contract; page increments may vary.
     for key in ('TickFrequency', 'SmallChange'):
         assert float(slider.get(key)) == step, (name, key)

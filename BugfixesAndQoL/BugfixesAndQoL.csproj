@@ -78,7 +78,6 @@
     <Compile Include="src\VanillaPerformance\SpriteSheetMemoryBudget.cs" />
     <Compile Include="src\VanillaPerformance\SpriteSheetD3D11.cs" />
     <Compile Include="src\VanillaPerformance\MinimapRefreshThrottle.cs" />
-    <Compile Include="src\VanillaPerformance\RadarThrottlePolicy.cs" />
     <Compile Include="src\VanillaPerformance\TribeMemberLookupCode.cs" />
     <Compile Include="src\VanillaPerformance\TribeMemberLookupOptimization.cs" />
     <Compile Include="src\GatehouseLivingCapture\CaptureAdapterEmitter.cs" />

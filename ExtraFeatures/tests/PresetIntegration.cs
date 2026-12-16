@@ -201,10 +201,12 @@ namespace ExtraFeatures.Tests
                     "An older settings profile acquires the enabled synchronization default");
                 Check(settings.ExtraFoodVarietyPerTypeHuman == 1 && settings.ExtraFoodVarietyPerTypeAI == 1,
                     "Older settings use one point for each additional food type");
-                settings.ExtraFoodVarietyPerTypeHumanValueText = "0.5";
+                settings.ExtraFoodVarietyPerTypeHumanValueText = "1.7";
+                settings.ExtraFoodVarietyPerTypeAI = 6;
+                Check(settings.ExtraFoodVarietyPerTypeAI == 2, "Older values above the slider range clamp to two");
                 settings.ExtraFoodVarietyPerTypeAI = 0;
                 var savedFoodVariety = Prepare(plugin);
-                Check(savedFoodVariety.ExtraFoodVarietyPerTypeHuman == 0.5 && savedFoodVariety.ExtraFoodVarietyPerTypeAI == 0,
+                Check(savedFoodVariety.ExtraFoodVarietyPerTypeHuman == 1.7 && savedFoodVariety.ExtraFoodVarietyPerTypeAI == 0,
                     "Fractional human and explicit zero AI food variety values persist independently");
                 Check(modSettings.Length > 0, "Mod-owned settings are present");
                 foreach (var property in modSettings)

@@ -508,7 +508,7 @@ namespace ExtraFeatures
             set
             {
                 if (double.IsNaN(value) || double.IsInfinity(value)) return;
-                if (ChangePopularity(ref extraFoodVarietyPerTypeHuman, Math.Max(0, Math.Min(6, RoundToStep(value, 0.5)))))
+                if (ChangePopularity(ref extraFoodVarietyPerTypeHuman, Math.Round(Math.Max(0, Math.Min(2, value)), 1, MidpointRounding.AwayFromZero)))
                     OnPropertyChanged(nameof(ExtraFoodVarietyPerTypeHumanValueText));
             }
         }
@@ -528,7 +528,7 @@ namespace ExtraFeatures
             set
             {
                 if (double.IsNaN(value) || double.IsInfinity(value)) return;
-                if (ChangePopularity(ref extraFoodVarietyPerTypeAI, Math.Max(0, Math.Min(6, RoundToStep(value, 0.5)))))
+                if (ChangePopularity(ref extraFoodVarietyPerTypeAI, Math.Round(Math.Max(0, Math.Min(2, value)), 1, MidpointRounding.AwayFromZero)))
                     OnPropertyChanged(nameof(ExtraFoodVarietyPerTypeAIValueText));
             }
         }

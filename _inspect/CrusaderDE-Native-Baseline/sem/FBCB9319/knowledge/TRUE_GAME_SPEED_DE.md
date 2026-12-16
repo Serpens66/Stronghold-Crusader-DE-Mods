@@ -21,3 +21,19 @@ Reviewed [commit 4a2cfd44157ac8fcb0b6e78880afc805b036a9d1](https://github.com/Cr
 ### Comparison with workspace measurements
 
 The [existing performance audit](../../../../../VanillaOptimization.md#simulationsdurchsatz-auf-grossen-karten-23102026) found the native radar pass at about 41% and the visible renderer at about 17% of simulation-thread samples on its large-map workload. Its eight-AI baseline ran at 88–97 ticks/s. The V13 release follow-up reached 143.4 and 144.0 ticks/s in its documented all-mod configuration. Local pathfinding work reduces world-tick cost and long AI movement stalls. xCara's added techniques reduce admission and presentation costs, so that work can complement them without implying the author's spectator throughput on the local stress saves.
+
+## 2026-12-16 local performance comparison
+
+PerfProbe counted native map-tick events for 15 seconds per configuration on the same saved world, at zoom 0.5 in the 1280 × 720 isolated desktop. The control used Script Extender 2.15.2 and PerfProbe. Original 0.4.0 came from CrynCara/CrusaderDE commit d5be8e7a8c2a911f93d66ae272645558de2c2eef with release defaults. The candidate added APIShared 0.91.0 and xCara 0.5.0 to that control. The installed mod reference included APIShared 0.89.0, BugfixesAndQoL 1.0.263 with active V13, Fixes, Pathfinding and Spectator. xCara was absent from the installed mod reference.
+
+| Save and requested speed | Extender control | Installed mods | Original only | Candidate plus APIShared |
+| --- | ---: | ---: | ---: | ---: |
+| Kratersee, four AIs, 250 | 116.6 | 235.5 | 249.9 | 250.0 |
+| Stress test, eight AIs, 250 | 76.8 | 117.8 | 132.7 | 139.7 |
+| Kratersee, four AIs, 600 | 119.4 | 274.1 | 317.3 | 369.3 |
+
+Values are native events per second. At 600 the original logged 16 frames above 50 ms and the candidate logged zero. On the eight-AI save at 250 the candidate logged 12 such frames and the original logged zero. In the separate all-mod layout with migrated V13 the candidate at 250 reached 228.3 and 105.8 ticks/s with xCara enabled, compared with 241.0 and 118.7 with xCara disabled. These measurements cover the complete configurations, including 50 ms xCara radar requests and the 100 ms V13 request. They include one sample per configuration. Evidence is stored in the workspace under .work/t/shared-presentation/001/validation.md.
+
+### Matched 100 ms radar follow-up
+
+With V13 and xCara both requesting 100 ms at speed 250, the same test layout in this series reached 241.7 ticks/s without xCara scheduling and 249.9 with it on Kratersee. On the eight-AI stress save it reached 111.2 and 112.9 ticks/s. No sample had a frame or native tick gap above 50 ms. The Kratersee result reached the configured target with xCara enabled. The small eight-AI difference is within the observed variation across the disabled control runs. This supports radar cadence as a contributor to the preceding comparison. Each combination had one 15-second sample. Raw logs and setup are recorded in .work/t/shared-presentation/002/validation.md.

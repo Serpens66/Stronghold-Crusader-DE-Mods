@@ -27,3 +27,22 @@ Installed native SHA-256 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C
 ### Managed consumption
 
 - **Confirmed, static.** `run` allocates the return byte array, calls `Deserialize<PlayStateReturnData>` (unmanaged temporary and marshal), then builds a `PlayState` with `CopyPlayStateStruct` and publishes it with the buffer. `processTestMap` performs a scenario reset per invocation, consumes the ordered 21-short records and passes the buffer state to `GameData.setGameState`. The radar upload uses the last delivered radar array per update. A coalescing design must consider both per-record actions and per-buffer state and callbacks.
+
+## 2026-12-16 managed IL audit
+
+The installed `BC8B6A39…` assembly has the plain queue increment in
+`MyFixedUpdate` at IL 0019, before the timer period change and the call to
+`UpdateMultiplayer(false)`. The conditional increment in `forceEarlyEngine`
+also stores at 0019. The start and stop methods reset the same field.
+`runSimTickTest` loads the queue at 0049, branches to its idle path at 004F,
+then publishes `InEngine` at 0056 and decrements the queue at 0064. The
+backedge at 0157 enters before that queue check. The normal worker finishes
+the iteration by clearing `InEngine` at 0144.
+
+`Director.Update` claims its reader at 0034, invokes `processTestMap` and
+`SendChores` at 0062 and 0072, releases the slot at 007D and invokes the
+per-buffer HUD checks at 0087. The actual three-buffer limit is the compare
+at 009E–009F. The call to `processTestMap` can set `lastRadarMap` before
+later command processing throws. The reader release precedes the final
+`ApplyRadarMap`, so keeping a pooled array as an upload reference extends
+its lifetime past the reader's ownership.

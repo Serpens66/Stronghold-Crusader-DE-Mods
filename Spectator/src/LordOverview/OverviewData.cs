@@ -20,13 +20,12 @@ namespace Spectator.LordOverview {
   private static readonly List<LordRow> assembled=new List<LordRow>(8);
   private static GamePlayerManagerAPI players;
   private static bool historyDue,hasSample,capturing,frontPublished;
-  private static double lastHistory=double.NegativeInfinity;
   private static long cachedSession;
   private static int cachedRights;
   private static LordStatisticView capturedViewer;
   private static long requestedSession;
   private static int requestedRights,requestedGeneration;
-  private static double copiedAt;
+  internal static long ReadTickVersion {get;private set;}
 #if SERP_DEVDIAG
   private static long rawTicks,rawAllocated;
   private static int rawThread,mainThread;
@@ -53,7 +52,7 @@ namespace Spectator.LordOverview {
    }
    return sizeof(EngineInterface.multiplayer_stats_export);
   }
-  internal static void Reset(){CancelPending();hasSample=false;cachedSession=0;cachedRights=0;lastHistory=double.NegativeInfinity;front.Clear();if(!pending.Busy)back.Clear();assembled.Clear();}
+  internal static void Reset(){CancelPending();hasSample=false;cachedSession=0;cachedRights=0;front.Clear();if(!pending.Busy)back.Clear();assembled.Clear();}
   internal static bool HasSample(long session,int rights)=>hasSample && cachedSession==session && cachedRights==rights;
   internal static List<LordRow> FromCache(Metric[] visible,OverviewSettings settings,GameModeSnapshot? mode,List<LordRow> previous,long session,int rights){
    if(capturing || !frontPublished || !ViewerStillCurrent(settings,mode,session,rights))return null;
@@ -77,7 +76,7 @@ namespace Spectator.LordOverview {
     if(!pending.Busy){
      players=GamePlayerManagerAPI.Instance;_ = GameUnitManagerAPI.Instance;
      bool historical=false;for(int i=0;i<visible.Length;i++)if((int)visible[i]>=0 && Metrics.Get(visible[i]).Historical){historical=true;break;}
-     historyDue=historical && (!front.HasHistory || now-lastHistory>=2);
+     historyDue=historical;
      back.Prepare(historyDue,front);back.Controlled=PlayerPerspectiveAPI.GetControlledPlayerId();
      requestedSession=session;requestedRights=rights;requestedGeneration=generation;
      pending.Queue(now);
@@ -97,7 +96,7 @@ namespace Spectator.LordOverview {
     if(failure!=null)throw new InvalidOperationException("Deferred statistics read failed.",failure);
     if(!valid || requestedSession!=session || requestedRights!=rights || requestedGeneration!=generation || back.Controlled!=PlayerPerspectiveAPI.GetControlledPlayerId()){back.Clear();return null;}
     var old=front;front=back;back=old;hasSample=true;frontPublished=false;cachedSession=session;cachedRights=rights;
-    if(historyDue){lastHistory=copiedAt;Shared.DevDiag.Count("overview.history");}
+    if(historyDue)Shared.DevDiag.Count("overview.history");
     capturedViewer=DescribeViewer(front,settings,mode,session);
     return BuildRows(front,visible,capturedViewer,previous,true);
    }finally {capturing=false;Shared.DevDiag.StopSpike(ref elapsed,"overview.capture",1000);}
@@ -129,7 +128,7 @@ namespace Spectator.LordOverview {
      dead=InformationPolicy.HasDeadLordEvidence(unit->r_AliveState==AliveState.None || unit->r_AliveState==AliveState.NeedsInit,unit->r_CurrentHealth==0,unit->r_IsKilledByProjectile!=0,unit->r_AliveState==AliveState.MarkedForDeletion);
     if(player==controlled)back.Eliminated=InformationPolicy.IsEliminated(resource->r_WinLossState==WinLossState.Loss,back.Merit[player*5+1]<0,dead);
    }
-   copiedAt=System.Diagnostics.Stopwatch.GetTimestamp()/(double)System.Diagnostics.Stopwatch.Frequency;
+   ReadTickVersion=OverviewRuntime.StatisticsTickVersion;
   }
   private static LordStatisticView DescribeViewer(RawSnapshot raw,OverviewSettings settings,GameModeSnapshot? mode,long session){
    var state=GameData.Instance?.lastGameState;

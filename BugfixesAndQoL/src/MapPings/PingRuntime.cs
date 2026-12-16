@@ -62,7 +62,7 @@ namespace BugfixesAndQoL.MapPings
                 entry => Interlocked.Exchange(ref readySession, entry.Context.SessionId), out diagnostic))
                 throw new InvalidOperationException(diagnostic?.Reason);
             PingInput.Install(this, log);
-            RadarCapture.Install(log, context);
+            RadarCapture.Install(log);
             Application.onBeforeRender += Render;
             Application.focusChanged += FocusChanged;
             Info("PING_READY");

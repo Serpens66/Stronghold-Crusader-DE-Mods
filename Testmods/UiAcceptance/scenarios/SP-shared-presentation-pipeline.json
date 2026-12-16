@@ -1,0 +1,30 @@
+{
+  "enabled": true,
+  "quitWhenDone": true,
+  "series": "SP-shared-presentation-pipeline",
+  "role": "sp",
+  "steps": [
+    {"id":"menu","do":"WaitMainMenu","timeoutMs":150000,"stopOnFail":true},
+    {"id":"clock-plugin","do":"ExpectPlugin","args":["xcara.truegamespeedde","0.5.0"],"stopOnFail":true},
+    {"id":"clock-registration","do":"WaitMarker","args":["APIShared scheduling registered","any"],"timeoutMs":10000,"stopOnFail":true},
+    {"id":"enable-client-features","do":"SetModSetting","args":["BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings","EnableClientFeatures","true"],"stopOnFail":true},
+    {"id":"enable-map-pings","do":"SetModSetting","args":["BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings","EnableMapPings","true"],"stopOnFail":true},
+    {"id":"enable-v13","do":"SetModSetting","args":["BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings","EnableMinimapRefreshThrottle","true"],"stopOnFail":true},
+    {"id":"disable-autosave","do":"SetModSetting","args":["BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings","EnableLocalAutosave","false"],"stopOnFail":true},
+    {"id":"skirmish","do":"Skirmish.Open","timeoutMs":30000,"stopOnFail":true},
+    {"id":"map","do":"Lobby.SelectMap","args":["4spielerkarte.map"],"timeoutMs":20000,"stopOnFail":true},
+    {"id":"ai","do":"Lobby.AddAI","args":["1","1"],"timeoutMs":20000,"stopOnFail":true},
+    {"id":"positions","do":"Lobby.StartPositions","args":["0","2"],"stopOnFail":true},
+    {"id":"play","do":"Lobby.Play","timeoutMs":90000,"stopOnFail":true},
+    {"id":"briefing","do":"AiMilitary.ResumeBriefing","timeoutMs":15000,"stopOnFail":true},
+    {"id":"unpause","do":"Pause","args":["off"],"timeoutMs":15000,"stopOnFail":true},
+    {"id":"speed250","do":"Speed","args":["250"],"stopOnFail":true},
+    {"id":"confirm-speed250","do":"Mp.ExpectSpeed","args":["250"],"timeoutMs":5000,"stopOnFail":true},
+    {"id":"accelerated-ticks","do":"WaitTicks","args":["1600"],"timeoutMs":12000,"stopOnFail":true},
+    {"id":"projection","do":"PingTest.MinimapTransform","args":["400","400","shared-radar"],"timeoutMs":30000,"stopOnFail":true},
+    {"id":"save-while-running","do":"HorseLink.SaveSingle","timeoutMs":15000,"stopOnFail":true},
+    {"id":"quit","do":"QuitToMenu","timeoutMs":60000,"stopOnFail":true},
+    {"id":"reload","do":"HorseLink.LoadSingle","timeoutMs":90000,"stopOnFail":true},
+    {"id":"reloaded-world","do":"WaitTicks","args":["80"],"timeoutMs":15000,"stopOnFail":true}
+  ]
+}

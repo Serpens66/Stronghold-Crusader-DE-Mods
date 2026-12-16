@@ -22,7 +22,7 @@ namespace Spectator.LordOverview {
   private static GameModeSnapshot? mode;
   private static readonly ColumnSelection selection=new ColumnSelection();
   private static long session,lastSampleSession;
-  private static readonly HybridRefreshGate sampling=new HybridRefreshGate();
+  private static readonly OverviewRefreshGate sampling=new OverviewRefreshGate();
   private static OverviewState state=new OverviewState();
   private static List<LordRow> rows=new List<LordRow>();
   private static IHudExtrasButtonRegistration registration;
@@ -46,8 +46,8 @@ namespace Spectator.LordOverview {
     if(!client.TryGetMissionLifecycle(out var lifecycle,out var reason)){Error(new Exception(reason.Reason));return;}
     if(!lifecycle.TryRegisterObserver("overview/lifecycle",n=>{
      long id=n.Context.SessionId;Interlocked.Exchange(ref session,id);
-     Post(()=>{if(id!=Interlocked.Read(ref session))return;Close();OverviewData.Reset();sampling.Reset(Now);menuState.Reset();settingsPosition.Reset();mode=n.Context.Mode;selection.Load(settings.DisplayColumns);state=new OverviewState();RestoreSort();rows.Clear();registration?.RequestContentRefresh();registration?.SetVisible(settings.EnableMod);Message("SESSION_START");});
-    },n=>{Interlocked.Exchange(ref session,0);Post(()=>{if(Interlocked.Read(ref session)!=0)return;Close();Detach();OverviewData.Reset();sampling.Reset(Now);mode=null;rows.Clear();registration?.SetVisible(false);});},null,out reason)){Error(new Exception(reason.Reason));return;}
+     Post(()=>{if(id!=Interlocked.Read(ref session))return;Close();OverviewData.Reset();sampling.Reset();menuState.Reset();settingsPosition.Reset();mode=n.Context.Mode;selection.Load(settings.DisplayColumns);state=new OverviewState();RestoreSort();rows.Clear();registration?.RequestContentRefresh();registration?.SetVisible(settings.EnableMod);Message("SESSION_START");});
+    },n=>{Interlocked.Exchange(ref session,0);Post(()=>{if(Interlocked.Read(ref session)!=0)return;Close();Detach();OverviewData.Reset();sampling.Reset();mode=null;rows.Clear();registration?.SetVisible(false);});},null,out reason)){Error(new Exception(reason.Reason));return;}
     if(!client.TryGetHudExtrasButtons(out var buttons,out reason)){Error(new Exception(reason.Reason));return;}
     var definition=new HudExtrasButtonDefinition("overview/crown",new Command(Toggle),CrownTooltip,context=>{
      Attach(context.Hud);
@@ -61,6 +61,7 @@ namespace Spectator.LordOverview {
   }
   private static void Post(Action action){if(!ui.TryPost(()=>{try{action();}catch(Exception e){Close();Error(e);}}))Error(new InvalidOperationException("Overview UI dispatch unavailable."));}
   private static double Now=>System.Diagnostics.Stopwatch.GetTimestamp()/(double)System.Diagnostics.Stopwatch.Frequency;
+  internal static long StatisticsTickVersion=>sampling.TickVersion;
   private static void OnTick(int tick){
    long elapsed=0;Shared.DevDiag.Start(ref elapsed);
    sampling.Tick(Volatile.Read(ref shown)!=0);
@@ -177,7 +178,7 @@ namespace Spectator.LordOverview {
      ()=>OverviewData.Capture(selection.Columns,settings,mode,rows,Interlocked.Read(ref session),Volatile.Read(ref informationGeneration),Volatile.Read(ref generation),now),ReadExtensions,sample=>{
       rows=sample;OverviewData.MarkPublished();long id=Interlocked.Read(ref session);if(lastSampleSession!=id){lastSampleSession=id;Message("FIRST_SAMPLE session="+id+" players="+rows.Count);}Render();
      });
-   }finally{sampling.End(Now,success);}
+   }finally{sampling.End(Now,success,OverviewData.ReadTickVersion);}
   }
   private static Noesis.Color ResolvePlayerColor(int player) {
    var mapping=SpriteMapping.remapColours;
