@@ -6,7 +6,7 @@ Evidence: semantic SQLite function/call/xref exports, complete native handler di
 ## Complete feature flow
 
 - Large stone `A5320`, small stone `A57F0`, wooden `A5C80` updates reach common handler `B73D0..B7CE5` (2325 bytes). Full pristine function hash `F73E9FF6F69D9EC1ECD59D528BC6D4861739F54E0A9C59C6E6BAD91369FA57C8`.
-- Native capture checks are staggered by building ID on the existing ten-tick cadence. Footprint helper `69850` supplies rotated gate tiles; the handler follows each tile's native unit chain, using signed one-based unit game IDs. Capture's `B7549` predicate tests only a nonzero unnamed 16-bit field at `GameUnit+2A0`; it does not test life/death/health.
+- Capture starts when the building-pass counter at RVA `0x3A0FA28` modulo 10 equals the signed DWORD at gate record offset `+0x104` plus 5, modulo 10 (`B7401`, `B7453..B74A0`). The DWORD includes `r_RandomShort` and the adjacent word. Footprint helper `69850` supplies rotated gate tiles; the handler follows each tile's native unit chain, using signed one-based unit game IDs. Capture's `B7549` predicate tests only a nonzero unnamed 16-bit field at `GameUnit+2A0`; it does not test life/death/health.
 - Owner/type scoring calls `112540`. An original-owner ally blocks hostile capture; otherwise player scores 1..8 choose the strict greatest score, retaining the earlier player on ties. The handler writes captured-player/open state and calls `C5300` for linked gate/drawbridge coupling. Original owner is not replaced. `89F40` consumes capture state for manual HUD control. Capture/path access consumers include `E2610/E2F60`. The later automatic-close branch already has a separate AliveState check and is not changed.
 - Melee death writer `199110` reduces health and sets the low-word death marker while AliveState can stay IsAlive. Death animation/corpse handling in soldier dispatcher `13F540` and alternate unit handler `12B980` eventually sets MarkedForDeletion. Unit update dispatcher `182B00` then reaches `1869C0 -> 186AD0 -> 186AF0`, unlinking the tile chain and clearing the record. This explains why capture's original chain traversal can count a visible corpse until removal.
 - Melee target selection `195170` and ranged/current target validation `18E9A0` directly combine AliveState IsAlive with zero death marker. Candidate helper `188A20` also excludes death-marked targets, with additional combat-specific type/team/range rules. AI order routine `122800` uses the same life combination; tribe cleanup `1261F0` removes death-marked members independently of their still-active AliveState.
@@ -64,3 +64,16 @@ native caller uses MOVSX WORD, convert through unchecked((short)control).
 Identity comparisons preserve all 16 bits. Unit size remains 0x490, and
 r_SpawnedForPlayerIndex is now public UInt16 at +0x7C. Historical assembly
 descriptions above retain their original provenance; these are the current contracts.
+
+## 2026-12-16 two-peer delayed capture acceptance [mod integration]
+
+The isolated Saladin fixture binds the capturing unit to the siege Assassin
+tribe at the native Pre notification. In local paired run 282 (APIShared
+0.94.1, BugfixesAndQoL 1.0.265, Fixes 1.31.1 and Pathfinding 0.1.27), capture
+was published at map tick 805, native repair began at tick 808 while the Post
+callback was pending, and Post ran at tick 809. Both peers observed the same
+change of tribe leader, one accepted order to the same next gate, and passage
+through the captured gate after repair. The repair trigger was a discrepancy
+in a test-owned counter. The separate ground probe spawned after repair.
+All seven synchronized observations matched. Evidence lives in
+`.work/a/paired/282/result.json` and the matching host and client excerpts.

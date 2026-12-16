@@ -200,7 +200,7 @@ namespace UiAcceptance
                 Runner.Require(!flags[i], "Fixes republished an active native siege search flag after admission");
         }
 
-        private static (int X, int Y) FreeRoofTile(int gateId)
+        internal static (int X, int Y) FreeRoofTile(int gateId)
         {
             GateTile(gateId, out int x, out int y);
             var tiles = GameTileManagerAPI.Instance;

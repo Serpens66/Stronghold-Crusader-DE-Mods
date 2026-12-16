@@ -492,8 +492,9 @@ for Vanilla's candidate search. The scenarios trigger an APIShared repair using
 a test-owned record, check the captured gate for another 400 ticks, and check its
 state and the admitted filter after a confirmed save is loaded in a new lobby.
 
-For the common fallback, use copies of both scenarios with
-`GateCapture.Arm` arguments `["240","2","fallback","fixes-fallback"]`. In the
+For the capture-only fallback check, use copies with `GateCapture.Arm` arguments
+`["240","2","fallback","fixes-fallback"]`. End the scenarios after the synchronized
+capture check and omit the save/reload steps and save evidence setting. In the
 isolated test layout, start Fixes 1.31.1 with `SmarterSiegeAssassins.Enabled=true`
 on the host and `false` on the client. The fixture withholds capture readiness on
 the client and checks that every host siege search flag stays clear. It expects

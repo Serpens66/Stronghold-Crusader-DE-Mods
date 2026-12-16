@@ -48,6 +48,16 @@
       "stopOnFail": true
     },
     {
+      "id": "disable-connection-recovery-save",
+      "do": "SetModSetting",
+      "args": [
+        "BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings",
+        "EnableConnectionRecoverySave",
+        "false"
+      ],
+      "stopOnFail": true
+    },
+    {
       "id": "options",
       "do": "GateCapture.Arm",
       "args": [

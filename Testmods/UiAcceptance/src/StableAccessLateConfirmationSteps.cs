@@ -77,7 +77,7 @@ namespace UiAcceptance
         private sealed partial class PostConfirmationTrial
         {
             private static readonly Regex LateHostFault = new Regex(
-                "WORKER_PRODUCTION_WORLD_BLOCKED: " + Regex.Escape(StableLatePeerReason), RegexOptions.CultureInvariant);
+                "WORKER_PRODUCTION_WORLD_BLOCKED: " + Regex.Escape(NativeAdmissionPeerReason), RegexOptions.CultureInvariant);
             private MissionContext nativeHostContext;
             private int nativeHostTick, nativeHostSimulationTicks;
             private long nativeHostEvidenceStart;

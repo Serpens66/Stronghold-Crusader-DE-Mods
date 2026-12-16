@@ -28,6 +28,8 @@ namespace UiAcceptance
             Runner.Register("Gate.ExpectManual", ExpectManual);
             RegisterPaired();
             RegisterCapture();
+            LobbySteps.RegisterGateAdmissionTest();
+            PathfindingHoverSteps.RegisterAiGateCapture();
         }
 
         // args: label, owner ("local", "ai" for the first other player with a keep, or a player ID), mapper, struct, radius.

@@ -2849,13 +2849,16 @@ try {
             $unexpectedModFailures = @($found.ModFailures)
             if ($found.Summaries.Count -eq 1 -and $found.Summaries[0] -match ($runRegex + 'SUMMARY PASS .*\bfailed=0 skipped=0\b')) {
                 if ($name -eq 'host') {
+                    $nativeAdmissionFailure = '^\[Error\s*:\s*APIShared\].*MOD_FAILURE mod=APIShared; feature=APIShared\.Economy\.WorkerProductionWorldSafety\.QueueTermination; cause=[0-9A-F]+; detail=WORKER_PRODUCTION_WORLD_BLOCKED: A multiplayer peer could not safely admit the agreed simulation rules\. See that peer''s log for the failed feature\.$'
                     $expectedFailures = @{
                         'PacketRoutes.ExpectRejectedStart' = '^\[Error\s*:\s*APIShared\].*MOD_FAILURE mod=APIShared; feature=APIShared\.Networking\.PacketRouteAgreement\.ReportWhenChanged; cause=[0-9A-F]+; detail=PACKET_ROUTE_AGREEMENT: APIShared packet channels differ for '
                         'Coop.DelayConfirmation' = '^\[Error\s*:\s*Bugfixes and QoL\].*MOD_FAILURE mod=Bugfixes and QoL; feature=TrailCustomizationFeature\.FailLaunchAttempt; cause=[0-9A-F]+; detail=COOP_TRAIL_LAUNCH_FAILED .* reason=Client confirmation was not received within 10 seconds\.$'
-                        'StableSaveFault.ExpectHostNativeWaiting' = '^\[Error\s*:\s*APIShared\].*MOD_FAILURE mod=APIShared; feature=APIShared\.Economy\.WorkerProductionWorldSafety\.QueueTermination; cause=[0-9A-F]+; detail=WORKER_PRODUCTION_WORLD_BLOCKED: A multiplayer peer could not admit the agreed AI building access rules\.$'
+                        'GateAdmission.ExpectRejection' = $nativeAdmissionFailure
+                        'StableSaveFault.ExpectHostNativeWaiting' = $nativeAdmissionFailure
                     }
                 } else {
                     $expectedFailures = @{
+                        'GateAdmission.ExpectRejection' = '^\[Error\s*:\s*APIShared\].*feature=APIShared\.MissionLifecycleService\.Report; cause=[0-9A-F]+; detail=Mission lifecycle callback failed: System\.InvalidOperationException: BugfixesAndQoL_Serp/gatehouse-living-capture-v1: The agreed gatehouse capture hook is unavailable\.$'
                         'StableSaveFault.ExpectRejected' = '^\[Error\s*:\s*APIShared\].*MOD_FAILURE mod=APIShared; feature=APIShared\.MissionLifecycleService\.Report; cause=[0-9A-F]+; detail=Mission lifecycle callback failed: System\.InvalidOperationException: Local simulation capability readiness changed after the multiplayer agreement\.$'
                     }
                 }

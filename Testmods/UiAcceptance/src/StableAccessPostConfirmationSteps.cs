@@ -16,7 +16,6 @@ namespace UiAcceptance
     {
         private const string StablePostConfirmationId = "cyclades-stable-post-confirmation";
         private const string StableLateLocalReason = "Local simulation capability readiness changed after the multiplayer agreement.";
-        private const string StableLatePeerReason = "A multiplayer peer could not admit the agreed AI building access rules.";
         private static PostConfirmationTrial stablePostConfirmation;
 
         internal static void RegisterStableAccessPostConfirmationChecks()
@@ -172,7 +171,7 @@ namespace UiAcceptance
                         if (IsHost && lateHost && snapshot.EndReason == MultiplayerSavePreparationEndReason.ScopeFinished) return;
                         if (!IsHost && clientInjected) RestoreClientReadiness();
                         Runner.Require(snapshot.EndReason == MultiplayerSavePreparationEndReason.Rejected &&
-                            (snapshot.Detail == StableLateLocalReason || snapshot.Detail == StableLatePeerReason ||
+                            (snapshot.Detail == StableLateLocalReason || snapshot.Detail == NativeAdmissionPeerReason ||
                             IsHost && snapshot.Detail?.EndsWith(": " + StableLateLocalReason, StringComparison.Ordinal) == true),
                             $"unexpected terminal preparation state {snapshot.EndReason}: {snapshot.Detail}");
                         AcceptLog.Info($"AI_STABLE_SAVE_FAULT_ENDED token={token} reason={snapshot.Detail}");

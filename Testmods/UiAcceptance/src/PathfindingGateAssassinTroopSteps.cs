@@ -120,15 +120,16 @@ namespace UiAcceptance
 
         // A flat, free land square (half-size plus margin) in the local Lord's path component, away from
         // every keep and from earlier fixtures of this match. Caller holds the engine lock.
-        private static (int X, int Y) ReqSite(int half, Func<(int X, int Y), string> reject = null)
+        private static (int X, int Y) ReqSite(int half, Func<(int X, int Y), string> reject = null, int player = 0)
         {
             var rejected = new List<string>();
             long session = Interlocked.Read(ref UiAcceptancePlugin.StartedSession);
             if (reqSitesSession != session) { reqSites.Clear(); reqSitesSession = session; }
             var players = GamePlayerManagerAPI.Instance;
             var tiles = GameTileManagerAPI.Instance;
-            var keep = players.GetPlayerKeepPosition(owner);
-            int home = RegressionRegion(PathfindingShiftOrders.Tile(players.GetLordUnitId(owner)));
+            if (player == 0) player = owner;
+            var keep = players.GetPlayerKeepPosition(player);
+            int home = RegressionRegion(PathfindingShiftOrders.Tile(players.GetLordUnitId(player)));
             Runner.Require(home > 0, "the local Lord has no path component");
             var keeps = players.GetAlivePlayerIds().Where(id => players.GetPlayerKeepId(id) > 0)
                 .Select(id => players.GetPlayerKeepPosition(id)).Select(k => (X: k.X, Y: k.Y)).ToArray();
