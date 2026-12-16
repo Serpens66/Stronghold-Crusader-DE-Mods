@@ -1,0 +1,348 @@
+{
+  "enabled": true,
+  "series": "SP-unit-variants-modpack",
+  "role": "sp",
+  "quitWhenDone": true,
+  "steps": [
+    {
+      "id": "menu",
+      "do": "WaitMainMenu",
+      "timeoutMs": 60000,
+      "stopOnFail": true,
+      "allowErrors": true
+    },
+    {
+      "id": "redbird-prelink-scan",
+      "do": "PathfindingGroupRules.StartupLogScan",
+      "allowErrors": true
+    },
+    {
+      "id": "pathfinding-present",
+      "do": "ExpectPlugin",
+      "args": [
+        "Pathfinding_Serp",
+        "present"
+      ],
+      "stopOnFail": true
+    },
+    {
+      "id": "apishared-present",
+      "do": "ExpectPlugin",
+      "args": [
+        "APIShared_Serp",
+        "present"
+      ],
+      "stopOnFail": true
+    },
+    {
+      "id": "defaults",
+      "do": "ModSettingsDefaults",
+      "args": [
+        "UiAcceptance_Serp"
+      ],
+      "stopOnFail": true
+    },
+    {
+      "id": "no-random-events",
+      "do": "RandomEvents",
+      "args": [
+        "off"
+      ],
+      "stopOnFail": true
+    },
+    {
+      "id": "pathfinding-enable",
+      "do": "SetModSetting",
+      "args": [
+        "Pathfinding.PathfindingPlugin::processRoot.Settings",
+        "EnableMod",
+        "true"
+      ],
+      "stopOnFail": true
+    },
+    {
+      "id": "manual-commands",
+      "do": "SetModSetting",
+      "args": [
+        "Pathfinding.PathfindingPlugin::processRoot.Settings",
+        "EnableImprovedManualUnitCommands",
+        "true"
+      ],
+      "stopOnFail": true
+    },
+    {
+      "id": "moat-crossing",
+      "do": "SetModSetting",
+      "args": [
+        "Pathfinding.PathfindingPlugin::processRoot.Settings",
+        "EnableFriendlyMoatTraversal",
+        "true"
+      ],
+      "stopOnFail": true
+    },
+    {
+      "id": "assassin-pathfinding",
+      "do": "SetModSetting",
+      "args": [
+        "Pathfinding.PathfindingPlugin::processRoot.Settings",
+        "EnableImprovedAssassinPathfinding",
+        "true"
+      ],
+      "stopOnFail": true
+    },
+    {
+      "id": "pathfinding-core",
+      "do": "SetModSetting",
+      "args": [
+        "Pathfinding.PathfindingPlugin::processRoot.Settings",
+        "EnablePathfindingCore",
+        "true"
+      ],
+      "stopOnFail": true
+    },
+    {
+      "id": "gate-pathfinding",
+      "do": "SetModSetting",
+      "args": [
+        "Pathfinding.PathfindingPlugin::processRoot.Settings",
+        "EnableEnemyGatePathfindingFix",
+        "true"
+      ],
+      "stopOnFail": true
+    },
+    {
+      "id": "formations-enabled",
+      "do": "SetModSetting",
+      "args": [
+        "Pathfinding.PathfindingPlugin::processRoot.Settings",
+        "EnableMoveFormationEnhancements",
+        "true"
+      ],
+      "stopOnFail": true
+    },
+    {
+      "id": "shift-queue",
+      "do": "SetModSetting",
+      "args": [
+        "Pathfinding.PathfindingPlugin::processRoot.Settings",
+        "EnableExtendedShiftCommandQueue",
+        "true"
+      ],
+      "stopOnFail": true
+    },
+    {
+      "id": "vanilla-performance",
+      "do": "SetModSetting",
+      "args": [
+        "Pathfinding.PathfindingPlugin::processRoot.Settings",
+        "EnableVanillaPerformanceOptimizations",
+        "true"
+      ],
+      "stopOnFail": true
+    },
+    {
+      "id": "troop-pace-enabled",
+      "do": "SetModSetting",
+      "args": [
+        "Pathfinding.PathfindingPlugin::processRoot.Settings",
+        "EnableTroopMovementFix",
+        "true"
+      ],
+      "stopOnFail": true
+    },
+    {
+      "id": "register-unit-variants",
+      "do": "PathfindingVariants.Register",
+      "stopOnFail": true
+    },
+    {
+      "id": "lobby",
+      "do": "Skirmish.Open",
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "map",
+      "do": "Lobby.SelectMap",
+      "args": [
+        "4spielerkarte.map"
+      ],
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "opponent",
+      "do": "Lobby.AddCustomAi",
+      "args": [
+        "DoNothing"
+      ],
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "positions",
+      "do": "Lobby.StartPositions",
+      "args": [
+        "0",
+        "1"
+      ],
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "peace",
+      "do": "Lobby.PeaceTime",
+      "args": [
+        "0"
+      ],
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "play",
+      "do": "Lobby.Play",
+      "timeoutMs": 45000,
+      "stopOnFail": true
+    },
+    {
+      "id": "briefing",
+      "do": "AiMilitary.ResumeBriefing",
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "unpause",
+      "do": "Pause",
+      "args": [
+        "off"
+      ],
+      "stopOnFail": true
+    },
+    {
+      "id": "speed",
+      "do": "Speed",
+      "args": [
+        "250"
+      ],
+      "stopOnFail": true
+    },
+    {
+      "id": "ticks",
+      "do": "WaitTicks",
+      "args": [
+        "100"
+      ],
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "closed-wall",
+      "do": "PathfindingRegression.ClosedWallNearOwnKeep",
+      "timeoutMs": 20000,
+      "stopOnFail": true
+    },
+    {
+      "id": "group-reset",
+      "do": "PathfindingGroupRules.ResetFixture",
+      "stopOnFail": true
+    },
+    {
+      "id": "isolate-wall-approach",
+      "do": "PathfindingRegression.IsolateWallApproach",
+      "timeoutMs": 20000,
+      "stopOnFail": true
+    },
+    {
+      "id": "stairs-and-hovel",
+      "do": "PathfindingRegression.PrepareLadderBuildingAttack",
+      "args": [
+        "moat"
+      ],
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "prepare-moat",
+      "do": "PathfindingRegression.PrepareLadderBarrier",
+      "args": [
+        "moat"
+      ],
+      "timeoutMs": 22000,
+      "stopOnFail": true
+    },
+    {
+      "id": "own-ladder",
+      "do": "PathfindingRegression.AttachLadder",
+      "timeoutMs": 23000,
+      "stopOnFail": true,
+      "args": [
+        "unit-order"
+      ]
+    },
+    {
+      "id": "variant-wall-move",
+      "do": "PathfindingVariants.Check",
+      "timeoutMs": 65000,
+      "stopOnFail": true
+    },
+    {
+      "id": "variant-wall-formation",
+      "do": "PathfindingFormation.Input",
+      "args": [
+        "drag",
+        "dry",
+        "crest",
+        "2xPIKEMAN|1xARCHER",
+        "variants"
+      ],
+      "timeoutMs": 120000
+    },
+    {
+      "id": "variant-queue-speed",
+      "do": "Speed",
+      "args": [
+        "40"
+      ]
+    },
+    {
+      "id": "variant-wall-replaces-queue",
+      "do": "PathfindingGroupRules.Move",
+      "args": [
+        "dry",
+        "crest",
+        "2xPIKEMAN|1xARCHER",
+        "queue",
+        "variants",
+        "deadline=4000"
+      ],
+      "timeoutMs": 135000
+    },
+    {
+      "id": "variant-pace",
+      "do": "PathfindingVariants.Pace",
+      "timeoutMs": 60000
+    },
+    {
+      "id": "variant-range",
+      "do": "PathfindingVariants.Range",
+      "timeoutMs": 60000
+    },
+    {
+      "id": "variant-save",
+      "do": "PathfindingVariants.Save",
+      "timeoutMs": 40000,
+      "stopOnFail": true
+    },
+    {
+      "id": "variant-quit-before-reload",
+      "do": "QuitToMenu",
+      "timeoutMs": 30000,
+      "stopOnFail": true
+    },
+    {
+      "id": "variant-reload",
+      "do": "PathfindingVariants.Reload",
+      "timeoutMs": 60000
+    }
+  ]
+}

@@ -55,9 +55,14 @@ namespace Pathfinding.Engine
                     GetNativeMovementStart(unit, out x, out y);
                     int type = (int)unit->r_UnitChimp;
                     if ((uint)type >= moveSurfaceByType.Length) continue;
-                    if (moveSurfaceByType[type] == 0)
-                        moveSurfaceByType[type] = (byte)((int)runtime.ResolveMovementSurface(unit) + 1);
-                    surface = (RouteSurfaceClass)(moveSurfaceByType[type] - 1);
+                    if (APIShared.Pathfinding.UnitPathTraits.GetEffectivePathfindingType(unit->r_GlobalId, unit->r_UnitChimp) != unit->r_UnitChimp)
+                        surface = runtime.ResolveMovementSurface(unit);
+                    else
+                    {
+                        if (moveSurfaceByType[type] == 0)
+                            moveSurfaceByType[type] = (byte)((int)runtime.ResolveMovementSurface(unit) + 1);
+                        surface = (RouteSurfaceClass)(moveSurfaceByType[type] - 1);
+                    }
                 }
                 if ((uint)x >= MapWidth || (uint)y >= MapWidth) continue;
                 int tile = GameTileManagerAPI.Instance.GetTileId(x, y);

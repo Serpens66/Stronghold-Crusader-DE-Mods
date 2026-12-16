@@ -710,7 +710,8 @@ namespace Pathfinding
             if (!GameTribeManagerAPI.Instance.GetUnits(tribeId, unitIds))
                 return false;
 
-            ushort slowestMaximumSpeed = 0;
+            ushort slowestMaximumSpeed = 0, firstMaximumSpeed = 0;
+            bool mixedEffectiveSpeed = false, hasVariantDelay = false;
             ushort sharedRunningSpeedBonus = 0;
             int activeUnitCount = 0;
             var admitted = batch == null ? null : new List<TroopMarchPaceMember>();
@@ -771,7 +772,10 @@ namespace Pathfinding
                         movementInfo);
                 }
 
-                ushort maximumSpeed = unit->r_CurrentSpeed;
+                ushort maximumSpeed = APIShared.Pathfinding.UnitPathTraits.GetEffectiveMovementDelay(unitId, unit->r_GlobalId, unit->r_CurrentSpeed);
+                hasVariantDelay |= maximumSpeed != unit->r_CurrentSpeed;
+                if (isFirstActiveUnit) firstMaximumSpeed = maximumSpeed;
+                else if (maximumSpeed != firstMaximumSpeed) mixedEffectiveSpeed = true;
                 if (isFirstActiveUnit ||
                     maximumSpeed > slowestMaximumSpeed)
                 {
@@ -791,7 +795,7 @@ namespace Pathfinding
                     supportsSharedCadence = false;
             }
 
-            bool useNativeCadence = unitTypeMovementInfoByType.Count == 1;
+            bool useNativeCadence = unitTypeMovementInfoByType.Count == 1 && !(hasVariantDelay && mixedEffectiveSpeed);
             if (batch == null && (activeUnitCount == 0 || useNativeCadence))
                 return false;
 
@@ -800,6 +804,20 @@ namespace Pathfinding
                 supportsSharedCadence && sharedRunningSpeedBonus > 0
                     ? SynchronizedMovementCadence.Running : SynchronizedMovementCadence.Walking;
             ushort bonus = !useNativeCadence && supportsSharedCadence ? sharedRunningSpeedBonus : (ushort)0;
+            if (batch == null && hasVariantDelay && mixedEffectiveSpeed && cadencePatch.HasFlatMarchPace)
+            {
+                // Vanilla can use a separate minimum delay for a group of one carrier type.
+                // Keep the accepted effective pace with each exact member when variants mix their delays.
+                retained = new List<TroopMarchPaceMember>(activeUnitCount);
+                foreach (int unitId in unitIds)
+                {
+                    if (unitId <= 0 || unitId > unitArrayLength) continue;
+                    GameUnit* unit = unitArray + unitId - 1;
+                    if (unit->r_TribeId == tribeId && APIShared.UnitAccess.IsReallyAlive(unit))
+                        retained.Add(new TroopMarchPaceMember((ushort)unitId, unit->r_GlobalId,
+                            slowestMaximumSpeed, (byte)cadence, bonus));
+                }
+            }
             if (admitted != null && !freeUnitSpeeds)
                 foreach (var member in admitted)
                     retained.Add(new TroopMarchPaceMember(member.UnitId, member.GlobalId, slowestMaximumSpeed, (byte)cadence, bonus));

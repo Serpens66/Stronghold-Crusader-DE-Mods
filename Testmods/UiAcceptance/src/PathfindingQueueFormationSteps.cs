@@ -29,6 +29,12 @@ namespace UiAcceptance
         private static void RegisterQueueFormationSteps()
         {
             Runner.Register("PathfindingFormation.Input", FormationInputCase);
+            Runner.Register("PathfindingVariants.Register", RegisterVariants);
+            Runner.Register("PathfindingVariants.Check", CheckVariants);
+            Runner.Register("PathfindingVariants.Pace", CheckVariantPace);
+            Runner.Register("PathfindingVariants.Range", CheckVariantRange);
+            Runner.Register("PathfindingVariants.Save", SaveMarkedVariant);
+            Runner.Register("PathfindingVariants.Reload", ReloadMarkedVariant);
             Runner.Register("PathfindingQueue.Case", QueueLifecycleCase);
             Runner.Register("PathfindingGroupPatrol.Once", GroupPatrolOnce);
             Runner.Register("PathfindingGroupPatrol.Skipped", GroupPatrolSkipped);
@@ -269,6 +275,11 @@ namespace UiAcceptance
             long logMark = AcceptLog.Position;
             try
             {
+                if (step.Arg(4, "") == "variants")
+                {
+                    yield return new Until("all formation carriers are live", () => actors.All(actor => IsRegressionActorAlive(actor.Id, actor.Global)));
+                    MarkVariantActors(actors);
+                }
                 if (issueDuringDrag)
                 {
                     (int X, int Y) start = default;

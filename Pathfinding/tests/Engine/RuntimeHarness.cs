@@ -1758,3 +1758,11 @@ namespace APIShared.ScriptExtenderReplacements {
   public System.Span<EngineHarness.PathfindingProfile> GetUnitTypePathfindingProfiles()=>Profiles;
  }
 }
+
+namespace APIShared.Pathfinding {
+ internal static class UnitPathTraits {
+  internal static int GetEffectivePathfindingType(uint globalId, int carrier) => carrier;
+  internal static MovementSurfaceClass GetEffectiveSurface(uint globalId, int carrier, EngineHarness.PathfindingProfile profile) =>
+   MovementSurfaceRules.Resolve(carrier, (int)profile, EngineHarness.GamePathingManagerAPI.Instance.GetUnitTypeNextTileSurfaceValidationBypass(carrier));
+ }
+}

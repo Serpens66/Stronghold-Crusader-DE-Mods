@@ -87,7 +87,7 @@ namespace Pathfinding.UnitCommands
                     out entryX, out entryY, out exitX, out exitY, out exitTile);
                 if (!ladder)
                 {
-                    if (!TryReadProbedGate(manager, records, (eChimps)unit->r_UnitChimp, probe,
+                    if (!TryReadProbedGate(manager, records, UnitPathTraits.GetEffectivePathfindingType(unit->r_GlobalId, unit->r_UnitChimp), probe,
                         out index, out exitX, out exitY, out exitTile)) return false;
                     // The gate fallback chooses the far endpoint. The exact dry
                     // probe must cross to it using the original movement profile.
@@ -240,7 +240,7 @@ namespace Pathfinding.UnitCommands
                 Span<PathConnectionRecord> records = pathing.GetPathConnectionRecords();
                 int bound = Math.Min(*(int*)nativePathManager, records.Length);
                 if (HasEnabledLadder(records, bound) &&
-                    UnitPathTraits.CanTypeUseConnection((eChimps)unit->r_UnitChimp, PathConnectionClass.LadderClimb) &&
+                    UnitPathTraits.CanTypeUseConnection(UnitPathTraits.GetEffectivePathfindingType(unit->r_GlobalId, unit->r_UnitChimp), PathConnectionClass.LadderClimb) &&
                     (!CanUseVanillaRegionRejection() ||
                      QueryGroupRegionPreservingState(unit->r_ControllableForPlayerId, source, target, mode, out _) > 0 ||
                      HasMixedDryLadderRoute(unitId, unit, start, candidate)) &&

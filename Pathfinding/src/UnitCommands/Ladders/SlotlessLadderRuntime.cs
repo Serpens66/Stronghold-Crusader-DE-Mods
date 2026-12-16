@@ -307,7 +307,7 @@ namespace Pathfinding.UnitCommands
                 return false;
             int exitTile = entryTile == geometry.Foot ? geometry.Crest : geometry.Foot;
             var pathing = GamePathingManagerAPI.Instance;
-            if (!geometry.TryGetLeg(actor->r_ControllableForPlayerId, actor->r_UnitChimp, ReadComponent(pathing, entryTile),
+            if (!geometry.TryGetLeg(actor->r_ControllableForPlayerId, APIShared.Pathfinding.UnitPathTraits.GetEffectivePathfindingType(actor->r_GlobalId, actor->r_UnitChimp), ReadComponent(pathing, entryTile),
                     ReadComponent(pathing, exitTile), out int entry, out int exit) || entry != entryTile || exit != exitTile)
                 return false;
             (int x, int y) = geometry.GetEntryCoordinates(entry);
@@ -435,7 +435,7 @@ namespace Pathfinding.UnitCommands
                 var ladder = entryPair.Value;
                 int participants = ReadParticipants(ladder) + ladder.WaitingParticipants + (pending?.Invoke(ladder.Id) ?? 0);
                 if (!IsLiveLadderRecord(ladder) || !LadderGeometry.TryReadInstalled(ladder.Id, ladder.GlobalId, out var geometry) ||
-                    !geometry.TryGetLeg(actor->r_ControllableForPlayerId, actor->r_UnitChimp,
+                    !geometry.TryGetLeg(actor->r_ControllableForPlayerId, APIShared.Pathfinding.UnitPathTraits.GetEffectivePathfindingType(actor->r_GlobalId, actor->r_UnitChimp),
                         source, target, out int entry, out int exit))
                     continue;
 
@@ -479,7 +479,7 @@ namespace Pathfinding.UnitCommands
             var pathing = GamePathingManagerAPI.Instance;
             int source = ReadComponent(pathing, approach.EntryTile);
             int destination = ReadComponent(pathing, approach.ExitTile);
-            return geometry.TryGetLeg(actor->r_ControllableForPlayerId, actor->r_UnitChimp, source, destination,
+            return geometry.TryGetLeg(actor->r_ControllableForPlayerId, APIShared.Pathfinding.UnitPathTraits.GetEffectivePathfindingType(actor->r_GlobalId, actor->r_UnitChimp), source, destination,
                 out int entry, out int exit) && entry == approach.EntryTile && exit == approach.ExitTile;
         }
 
@@ -513,7 +513,7 @@ namespace Pathfinding.UnitCommands
             // graph: the landing replan continues from the exit, whatever obstacle follows).
             int destination = ReadComponent(GamePathingManagerAPI.Instance, approach.ExitTile);
             int source = ReadComponent(GamePathingManagerAPI.Instance, approach.EntryTile);
-            if (!geometry.TryGetLeg(actor->r_ControllableForPlayerId, actor->r_UnitChimp, source, destination,
+            if (!geometry.TryGetLeg(actor->r_ControllableForPlayerId, APIShared.Pathfinding.UnitPathTraits.GetEffectivePathfindingType(actor->r_GlobalId, actor->r_UnitChimp), source, destination,
                     out int entry, out int exit) || entry != approach.EntryTile || exit != approach.ExitTile)
             {
                 session.TeamOrLadderChanged = true;

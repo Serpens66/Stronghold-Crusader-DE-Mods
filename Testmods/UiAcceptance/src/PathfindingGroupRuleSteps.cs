@@ -482,6 +482,24 @@ namespace UiAcceptance
             var time = GameTimeManagerAPI.Instance;
             try
             {
+                if (options.Contains("variants"))
+                {
+                    yield return new Until("all queue carriers are live", () => actors.All(actor => IsRegressionActorAlive(actor.Id, actor.Global)));
+                    MarkVariantActors(actors);
+                    if (queue && excluded.Count > 0)
+                    {
+                        var actor = excluded[0];
+                        lock (HuntSteps.Engine())
+                        {
+                            int region = RegressionRegion(actor.Start);
+                            actor.Rally = FindGroundNear(actor.Start, region, 9, 18, (-1, 0));
+                            var directions = new[] { (X: -1, Y: 0), (X: 0, Y: 1), (X: 0, Y: -1) };
+                            Runner.Require(directions.Any(direction =>
+                                TryFindGroundNear(actor.Rally, region, 8, 18, direction, out actor.RallyLast)),
+                                "The excluded unit needs two separated queue waypoints on dry ground.");
+                        }
+                    }
+                }
                 foreach (Wait wait in SelectRegressionActors(actors.Select(actor => actor.Id).ToArray())) yield return wait;
                 int tribe = RegressionTribe(actors[0].Id);
                 AcceptLog.Info($"PATHFINDING_GROUP_SETUP case={label} target={target.Tile} building={target.Building} tribe={tribe} " +

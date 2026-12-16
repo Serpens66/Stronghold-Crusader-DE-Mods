@@ -350,7 +350,7 @@ namespace Pathfinding.UnitCommands
                     bool canDig = CanDigMoat(unit);
                     if (canDig) group.DiggerUnits++;
                     MoveMemberTraits traits = ReadMoveMemberTraits(unit, query, out int start, out _);
-                    if (!classes.Add((start, (int)unit->r_UnitChimp, unchecked((short)unit->r_PathConnectionMode), traits)))
+                    if (!classes.Add((start, (int)APIShared.Pathfinding.UnitPathTraits.GetEffectivePathfindingType(unit->r_GlobalId, unit->r_UnitChimp), unchecked((short)unit->r_PathConnectionMode), traits)))
                     { Shared.DevDiag.Count("manual.rule.cursorClassReused"); continue; }
                     MoveMemberDecision decision = ResolveMoveMember(ref query, id);
                     if (!decision.Accepted) continue;
@@ -392,7 +392,7 @@ namespace Pathfinding.UnitCommands
             {
                 if (!TryGetLivingControlledCursorUnit(id, template.PlayerId, out GameUnit* unit) || !CanClimbSlotlessLadders(unit)) continue;
                 MoveMemberTraits traits = ReadMoveMemberTraits(unit, query, out int start, out _);
-                if (!classes.Add((start, (int)unit->r_UnitChimp, unchecked((short)unit->r_PathConnectionMode), traits)) ||
+                if (!classes.Add((start, (int)APIShared.Pathfinding.UnitPathTraits.GetEffectivePathfindingType(unit->r_GlobalId, unit->r_UnitChimp), unchecked((short)unit->r_PathConnectionMode), traits)) ||
                     GroupCommandRules.GateMove(traits) != MemberExclusion.None ||
                     ClassifyMoveMemberRoute(ref query, id, unit, out _, out SlotlessLadderApproach ladder) != ManualRegionAdmission.Reachable ||
                     ladder == null)

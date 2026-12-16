@@ -133,9 +133,15 @@ namespace Pathfinding.UnitCommands
                 bool[] ladderTypes = ladderCapableTypes;
                 // The move witness only for members Vanilla's gate admits as a single selection.
                 return TryChooseFortificationMove(0, representative, id =>
-                    APIShared.UnitAccess.TryGetById(id, out GameUnit* unit, out _) && unit != null &&
-                    PassesWallTypeGateAlone((int)unit->r_UnitChimp,
-                        (uint)unit->r_UnitChimp < (uint)ladderTypes.Length && ladderTypes[(int)unit->r_UnitChimp], top, control));
+                {
+                    if (!APIShared.UnitAccess.TryGetById(id, out GameUnit* unit, out _)) return false;
+                    var donor = APIShared.Pathfinding.UnitPathTraits.GetEffectivePathfindingType(unit->r_GlobalId, unit->r_UnitChimp);
+                    int type = (int)donor;
+                    bool ladderCapable = donor == unit->r_UnitChimp
+                        ? (uint)type < (uint)ladderTypes.Length && ladderTypes[type]
+                        : APIShared.Pathfinding.UnitPathTraits.CanTypeUseConnection(donor, SHCDESE.Interop.Enums.PathConnectionClass.LadderClimb);
+                    return PassesWallTypeGateAlone(type, ladderCapable, top, control);
+                });
             }
             catch (Exception exception)
             {

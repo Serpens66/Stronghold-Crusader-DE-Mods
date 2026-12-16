@@ -51,7 +51,7 @@ namespace Pathfinding.UnitCommands
         internal RouteSurfaceClass ResolveMovementSurface(GameUnit* unit, int? effectiveProfile = null)
         {
             if (unit == null) return RouteSurfaceClass.RestrictedMovement;
-            int type = (int)unit->r_UnitChimp;
+            int type = (int)APIShared.Pathfinding.UnitPathTraits.GetEffectivePathfindingType(unit->r_GlobalId, unit->r_UnitChimp);
             int profile;
             if (effectiveProfile.HasValue) profile = effectiveProfile.Value;
             else
@@ -61,8 +61,7 @@ namespace Pathfinding.UnitCommands
                     return RouteSurfaceClass.RestrictedMovement;
                 profile = (int)profiles[type];
             }
-            bool bypass = GamePathingManagerAPI.Instance.GetUnitTypeNextTileSurfaceValidationBypass(unit->r_UnitChimp);
-            return MovementSurfacePolicy.Resolve(type, profile, bypass);
+            return (RouteSurfaceClass)APIShared.Pathfinding.UnitPathTraits.GetEffectiveSurface(unit->r_GlobalId, unit->r_UnitChimp, (PathfindingProfile)profile);
         }
 
         internal byte ReadMovementSurfaceTile(int nativeTileId)

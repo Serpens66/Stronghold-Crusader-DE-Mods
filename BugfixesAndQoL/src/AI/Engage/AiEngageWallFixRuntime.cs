@@ -228,7 +228,7 @@ namespace BugfixesAndQoL
             // The ordinary native branch does not mutate state in that check.
             if (*(short*)((byte*)unit - sizeof(int) + UnitSpecialAttack) != 0) return false;
             var profiles = APIShared.ScriptExtenderReplacements.GamePathingManagerAPI.Instance.GetUnitTypePathfindingProfiles();
-            int type = (int)unit->r_UnitChimp;
+            int type = (int)APIShared.Pathfinding.UnitPathTraits.GetEffectivePathfindingType(unit->r_GlobalId, unit->r_UnitChimp);
             if ((uint)type >= (uint)profiles.Length ||
                 (profiles[type] != PathfindingProfile.Default && profiles[type] != PathfindingProfile.Large))
                 return false;

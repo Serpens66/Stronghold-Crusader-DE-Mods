@@ -222,7 +222,9 @@ namespace UiAcceptance
         private const string NativeSha256 = "FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2";
         private const int PlayerMoveRva = 0x196100, UnitManagerRva = 0x67E8400, TribeManagerRva = 0x7CC6720, TribeStride = 0x688, MoveModeOffset = 0x56C;
         [UnmanagedFunctionPointer(CallingConvention.Winapi)] private delegate void PlayerMoveDelegate(IntPtr manager, int tribe, int x, int y, int patrol, int flags);
+        [UnmanagedFunctionPointer(CallingConvention.Winapi)] private delegate byte RangedReachDelegate(IntPtr manager, int attacker, int target);
         private static PlayerMoveDelegate playerMove;
+        private static RangedReachDelegate rangedReach;
         private static ulong image;
         private static object engineLock;
         private static bool nativeHashVerified;
@@ -321,6 +323,15 @@ namespace UiAcceptance
         {
             Bind();
             lock (engineLock) playerMove((IntPtr)(long)(image + UnitManagerRva), tribe, x, y, 0, flags);
+        }
+
+        // The audited attack-distance predicate. Archer fixtures use the ordinary ranged branch.
+        internal static bool IsInRangedReach(int attacker, int target)
+        {
+            Bind();
+            const int rangedReachRva = 0x19B630;
+            rangedReach ??= Marshal.GetDelegateForFunctionPointer<RangedReachDelegate>((IntPtr)(long)(image + rangedReachRva));
+            lock (engineLock) return rangedReach((IntPtr)(long)(image + UnitManagerRva), attacker, target) != 0;
         }
 
         private static IEnumerable<Wait> PlayerMove(Step step)

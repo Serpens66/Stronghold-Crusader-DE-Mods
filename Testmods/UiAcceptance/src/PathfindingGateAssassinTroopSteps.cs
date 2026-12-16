@@ -1824,7 +1824,7 @@ namespace UiAcceptance
         private static void RequireNativeMarchRecipients(object pace, params int[] recipients) =>
             RequireMarchRecipients(pace, null, 2, recipients);
 
-        private static void RequireMarchRecipients(object pace, ushort? expectedDelay, byte expectedCadence, params int[] recipients)
+        private static void RequireMarchRecipients(object pace, ushort? expectedDelay, byte? expectedCadence, params int[] recipients)
         {
             Runner.Require(pace != null, "the restricted march has no pace record");
             var members = (Array)pace.GetType().GetProperty("Members").GetValue(pace);
@@ -1835,7 +1835,8 @@ namespace UiAcceptance
                 int id = (ushort)type.GetField("UnitId").GetValue(member);
                 ushort delay = (ushort)type.GetField("Delay").GetValue(member);
                 byte cadence = (byte)type.GetField("Cadence").GetValue(member);
-                Runner.Require(recipients.Contains(id) && delay == (expectedDelay ?? ReqMarchBaseDelay(id)) && cadence == expectedCadence,
+                Runner.Require(recipients.Contains(id) && delay == (expectedDelay ?? ReqMarchBaseDelay(id)) &&
+                    (!expectedCadence.HasValue || cadence == expectedCadence.Value),
                     $"march receipt for unit {id} has a different delay or cadence: {delay}/{cadence}");
             }
         }
