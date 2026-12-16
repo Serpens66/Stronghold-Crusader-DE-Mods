@@ -59,6 +59,8 @@ apply, reuse or rebuild the layout). It changes nothing. Combined with -RestoreL
   either player's local archive or supplying the unrelated trading Lord fixture. The client can additionally
   require the verified and applied host AI record (aiOverlay="required"). In the 6.0 control, each peer
   declares aiOverlay="absent" to require a successful load with no AI record transfer.
+  A host load step with arguments ["saved-settings", "<record identifier>"] instead expects the named
+  record to be rejected by peer comparison before either peer enters a native save mission.
 
 -ArchivedClientSaveList names a text file listing previously verified paired client save archives, one path per line.
   Recovery can remove a cloud-restored copy only when its filename and live hash match an archive on that list.
@@ -2157,6 +2159,7 @@ $saveEvidenceMode = Get-SaveEvidenceMode $hostSide.Scenario $clientSide.Scenario
 $hostSide.SaveFixture = Read-MultiplayerSaveFixture $hostSide $HostSaveFixture
 $clientSide.SaveFixture = Read-MultiplayerSaveFixture $clientSide $ClientSaveFixture
 $fixtureAi = $null
+$fixtureRejectedRecord = $null
 if ($hostSide.SaveFixture) {
     $hostFixture = $hostSide.SaveFixture
     $clientFixture = $clientSide.SaveFixture
@@ -2168,12 +2171,14 @@ if ($hostSide.SaveFixture) {
     $load = @($hostSide.Scenario.Data.steps | Where-Object do -CEQ 'Mp.LoadSave')
     if ($saveEvidenceMode -ne 'none' -or
         'Mp.Save' -cin ($hostSide.Scenario.Does + $clientSide.Scenario.Does) -or
-        $load.Count -ne 1 -or @($load[0].args).Count -ne 1 -or $load[0].args[0] -cne 'saved-settings') {
+        $load.Count -ne 1 -or @($load[0].args).Count -notin @(1, 2) -or $load[0].args[0] -cne 'saved-settings') {
         throw 'A paired fixture scenario must load the run alias once, with saved settings, and must not write new saves.'
     }
     # The explicit-name saved-settings overload also accepts SavedOnly archives, such as Coop Trail 7.1.
     # SaveName is already the run-local alias on both PCs, and the snapshot records the resolved arguments.
+    $fixtureRejectedRecord = if (@($load[0].args).Count -eq 2) { [string]$load[0].args[1] }
     $load[0].args = @([IO.Path]::GetFileNameWithoutExtension($testSaveName), 'saved-settings')
+    if ($fixtureRejectedRecord) { $load[0].args += $fixtureRejectedRecord }
     $hostSide.Scenario.Bytes = $utf8.GetBytes((ConvertTo-JsonText $hostSide.Scenario.Data))
     if ($clientFixture.AiOverlay -or $hostFixture.AiOverlay) {
         $fixtureAi = [ordered]@{ Host = Read-FixtureAiRecord $hostSide; Client = Read-FixtureAiRecord $clientSide }
@@ -2992,7 +2997,18 @@ try {
             $saveCheck = [ordered]@{}
             foreach ($side in @($hostSide, $clientSide)) {
                 try {
-                    $saveCheck[$side.Name] = if ($saveEvidenceMode -in @('round-trip', 'round-trip-late-rejection', 'fixture')) {
+                    $saveCheck[$side.Name] = if ($fixtureRejectedRecord) {
+                        $phase = if ($side.Name -ceq 'host') { 'peer-comparison' } else { 'host-cancel' }
+                        $blocked = @($side.Tail.Lines | Where-Object {
+                            $_ -match ("\bLOBBY_LAUNCH_BLOCKED .*" + [regex]::Escape($fixtureRejectedRecord) +
+                                ".*\bSAVE_SETTINGS_LOAD_BLOCKED .*phase=$phase\b")
+                        })
+                        $nativeLoads = @($findings[$side.Name].Observed.Missions | Where-Object { $_.Mp -and $_.Save })
+                        $problems = @()
+                        if ($blocked.Count -ne 1) { $problems += "Expected one $phase rejection for $fixtureRejectedRecord." }
+                        if ($nativeLoads.Count) { $problems += 'A rejected multiplayer save entered a native mission.' }
+                        [ordered]@{ Path = $side.ArchivedSave; Ok = $problems.Count -eq 0; Problems = $problems; Rejected = $blocked.Count; NativeLoads = $nativeLoads.Count }
+                    } elseif ($saveEvidenceMode -in @('round-trip', 'round-trip-late-rejection', 'fixture')) {
                         $lateRejectionRun = if ($saveEvidenceMode -eq 'round-trip-late-rejection') { $label } else { '' }
                         Test-MultiplayerSaveRoundTrip $side $findings[$side.Name].Observed $testSaveName $lateRejectionRun
                     } else { Test-LordSave $side.ArchivedSave }
@@ -3004,7 +3020,7 @@ try {
                             (Get-ApiRepositoryHash $side.SaveFixture.Source) -cne $check.Sha256) {
                             $check.Problems += 'Original or evidence copy differs from the declared fixture hash.'
                         }
-                        if ($check.ArchiveTick -ne $side.SaveFixture.ArchiveTick) {
+                        if (-not $fixtureRejectedRecord -and $check.ArchiveTick -ne $side.SaveFixture.ArchiveTick) {
                             $check.Problems += "Expected original native archive tick $($side.SaveFixture.ArchiveTick)."
                         }
                         if ($side.SaveFixture.AiOverlay) {

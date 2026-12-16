@@ -487,6 +487,17 @@ namespace UiAcceptance
             else if (step.Arg(1, "") == "saved-settings")
             {
                 foreach (Wait wait in LoadWithSavedModSettings(step.Arg(0), acceptSavedOnly: true)) yield return wait;
+                string rejectedRecord = step.Arg(2, "");
+                if (rejectedRecord.Length != 0)
+                {
+                    var rejected = new System.Text.RegularExpressions.Regex(
+                        @"LOBBY_LAUNCH_BLOCKED .*" + System.Text.RegularExpressions.Regex.Escape(rejectedRecord) +
+                        @".*\bSAVE_SETTINGS_LOAD_BLOCKED .*phase=peer-comparison\b");
+                    yield return new Until("the saved record is rejected before native loading", () => AcceptLog.Count(Runner.StepLog, rejected) == 1);
+                    Runner.Require(Interlocked.Read(ref UiAcceptancePlugin.StartedSession) == before,
+                        "the rejected save must not enter a mission");
+                    yield break;
+                }
             }
             else
             {

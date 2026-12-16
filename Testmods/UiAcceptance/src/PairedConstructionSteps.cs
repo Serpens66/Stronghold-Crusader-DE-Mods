@@ -43,9 +43,59 @@ namespace UiAcceptance
             Runner.Register("Construction.HutBaseline", DemolitionBaseline);
             Runner.Register("Construction.SubmitDemolition", SubmitDemolition);
             Runner.Register("Construction.ExpectDemolition", ExpectDemolition);
+            Runner.Register("Construction.ArchivedRefundBaseline", ArchivedRefundBaseline);
+            Runner.Register("Construction.SubmitArchivedRefund", SubmitArchivedRefund);
+            Runner.Register("Construction.ExpectArchivedRefund", ExpectArchivedRefund);
             Runner.Register("Construction.MoatBaseline", MoatBaseline);
             Runner.Register("Construction.SubmitMoatLine", SubmitMoatLine);
             Runner.Register("Construction.ExpectMoatLine", ExpectMoatLine);
+        }
+
+        private static (int X, int Y) archivedRefundTile;
+        private static int archivedRefundBuilding;
+        private static uint archivedRefundGlobal;
+        private static long archivedRefundWood;
+
+        private static unsafe IEnumerable<Wait> ArchivedRefundBaseline(Step step)
+        {
+            lock (Gate())
+            {
+                archivedRefundBuilding = step.Int(0);
+                archivedRefundGlobal = checked((uint)step.Int(1));
+                Runner.Require(BuildingAccess.TryGetById(archivedRefundBuilding, out GameBuilding* building, out _) &&
+                    building->r_GlobalId == archivedRefundGlobal && building->r_PlayerIdOwner == ConstructionHost,
+                    "the saved receipt must identify the same live host building on both peers");
+                archivedRefundTile = (building->r_TilePositionXBegin, building->r_TilePositionYBegin);
+                archivedRefundWood = GamePlayerManagerAPI.Instance.GetGoodAmount(ConstructionHost, eGoods.STORED_WOOD_PLANKS);
+            }
+            return Array.Empty<Wait>();
+        }
+
+        private static IEnumerable<Wait> SubmitArchivedRefund(Step step)
+        {
+            RequireRole(host: true);
+            object runtime = ConstructionFeature("AreaDemolition.AreaDemolitionFeature", "runtime");
+            object native = ReadConstruction(runtime, "native");
+            var (x, y) = archivedRefundTile;
+            Runner.Require((bool)InvokeConstruction(native, "VanillaSingle", x, y, ConstructionHost, 0, 0, 0, false,
+                (Action)(() => EngineInterface.DeleteBuilding(x, y, ConstructionHost, true, 1))),
+                "the synchronized single-building demolition was rejected");
+            yield break;
+        }
+
+        private static IEnumerable<Wait> ExpectArchivedRefund(Step step)
+        {
+            long delta = 0;
+            yield return new Until("the saved building is gone and the host received wood", () =>
+            {
+                lock (Gate())
+                {
+                    if (BuildingAt(archivedRefundTile).Global == archivedRefundGlobal) return false;
+                    delta = (long)GamePlayerManagerAPI.Instance.GetGoodAmount(ConstructionHost, eGoods.STORED_WOOD_PLANKS) - archivedRefundWood;
+                    return delta > 0;
+                }
+            });
+            AcceptLog.Info($"ARCHIVED_CONSTRUCTION_REFUND slot={archivedRefundBuilding} global={archivedRefundGlobal} wood={delta}");
         }
 
         private static IEnumerable<Wait> SelectConstructionFixtures(Step step)

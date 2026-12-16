@@ -66,15 +66,16 @@ namespace ExtraFeatures
                 throw new InvalidOperationException(reason);
             var save = new VersionedSaveDataRegistration(ExtraFeaturesPlugin.PluginGuid, "ExtraFeatures.TreeRespawn",
                 1, 1, new[] { SaveEntry }, Save, ArchiveLoaded) { SimulationRelevant = true };
-            if (!VersionedSaveData.TryRegister(save, out _, out reason))
+            if (!VersionedSaveData.TryRegister(save, out var saveHandle, out reason))
                 throw new InvalidOperationException(reason);
             resyncReady = EngineRunEvents.TryRegister(ExtraFeaturesPlugin.PluginGuid, ResyncRecord, () => { },
                 SuspendDeletionDuringRepair, out reason) &&
                 MultiplayerResync.TryRegister<TreeRespawnState>(
                     ExtraFeaturesPlugin.PluginGuid, ResyncRecord, 1, TreeRespawnState.MaximumEncodedBytes,
-                    CaptureResync, PrepareResync, CommitResync, out reason,
+                    CaptureResync, PrepareResync, CommitResync, out var repair, out reason,
                     BeginRepair, CompleteRepair,
-                    checkpoint: CaptureTreeCheckpoint, automatic: true);
+                    checkpoint: CaptureTreeCheckpoint, automatic: true) &&
+                repair.TryAssociateSaveRecord(saveHandle);
             if (!resyncReady)
                 Shared.DebugLogHelper.LogError(log, "Tree Respawn multiplayer repair is unavailable: " + reason);
 

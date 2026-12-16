@@ -4,7 +4,6 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
-using APIShared.WorldMutations;
 using BugfixesAndQoL.MoatTerrain;
 using Iced.Intel;
 using RedBird.X64.Extensions;
@@ -132,20 +131,10 @@ internal static unsafe partial class Program
         Reject(() => TerrainState.Decode(bytes.Take(bytes.Length - 1).ToArray(), out _), "truncated state cannot load");
         invalid = (byte[])bytes.Clone(); invalid[0] ^= 1;
         Reject(() => TerrainState.Decode(invalid, out _), "foreign layout cannot load");
-        bool paintEnabled = false;
-        var history = new TerrainHistory(state, enabled => paintEnabled = enabled);
+        var history = new TerrainHistory(state);
         TerrainFilter filter = view => { view[OtherTile] = 0; };
         history.Stage(bytes); history.Begin(1, 400, true, filter);
         Check(history.Active && history.Tiles[Tile] == tiles[Tile] && history.Tiles[OtherTile] == 0, "restore only validated live references");
-        history.Tiles[OtherTile] = TerrainState.Bridge;
-        history.ClearPaintHistory(Tile);
-        Check(paintEnabled && history.Tiles[Tile] == 0 && history.Tiles[OtherTile] == TerrainState.Bridge,
-            "accepted paint invalidates only the observed tile");
-        // The editor eraser/brush preparation (0x7AE50) now arrives as the broker's Clear event.
-        Check(TerrainHistory.ClearsHistory(TerrainCellEditKind.Paint) && TerrainHistory.ClearsHistory(TerrainCellEditKind.Clear) &&
-              !TerrainHistory.ClearsHistory((TerrainCellEditKind)99), "paint and clear edits invalidate history; other kinds do not");
-        history.ClearPaintHistory(-1);
-        Check(history.InvalidContext, "invalid paint index marks the boundary violation");
         history.Tiles[Tile] = TerrainState.Dug | 1;
         history.Begin(1, 400, true, filter);
         Check(history.Tiles[Tile] == (TerrainState.Dug | 1), "same-session replay retains new history");
@@ -168,10 +157,9 @@ internal static unsafe partial class Program
         Check(history.Active, "Chore 54 inside an engine run preserves remaining ordinary Chore writers");
         history.Tiles[Tile] = TerrainState.Dug | 0x40; // A later native writer in the same due list.
         history.SuspendRepairWriters();
-        history.ClearPaintHistory(Tile); // An already captured broker dispatch can still arrive.
         history.SetEnabled(false);
         byte[] repair = history.CaptureRepair();
-        Check(!history.Active && !paintEnabled && TerrainState.Decode(repair, out _, repair: true)[OtherTile] == TerrainState.Bridge,
+        Check(!history.Active && TerrainState.Decode(repair, out _, repair: true)[OtherTile] == TerrainState.Bridge,
             "suspension keeps the bridge-only guard without inventing an origin");
         Check(TerrainState.Decode(repair, out _, repair: true)[Tile] == (TerrainState.Dug | 0x40),
             "late host capture includes the last accepted writer, not the pre-batch value");
@@ -183,7 +171,7 @@ internal static unsafe partial class Program
         history.CommitRepair(replacement);
         Check(!history.Active && history.Tiles[OtherTile] == 0, "published history still has a suspended writer");
         history.CompleteRepair(true);
-        Check(history.Active && paintEnabled && history.Tiles[Tile] == (TerrainState.Dug | 0x40), "successful repair resumes the filtered history");
+        Check(history.Active && history.Tiles[Tile] == (TerrainState.Dug | 0x40), "successful repair resumes the filtered history");
         ushort bridged = (ushort)(TerrainState.Dug | TerrainState.Bridge | (byte)TileType.OasisGrass);
         Check(TerrainState.ReconcileRepairEntry(bridged, TilePropertyFlag.IsMoat, liveBridge: false) == tiles[Tile],
             "bridge removal preserves a surviving moat's origin and clears the bridge flag");
@@ -236,13 +224,15 @@ internal static unsafe partial class Program
         {
             case TerrainSiteKind.Filled: a.mov(rbx, M + 0x1F3EE40); a.mov(rdi, M + 16); break;
             case TerrainSiteKind.DirectPrepare:
-            case TerrainSiteKind.BrushFinished: a.mov(rbx, (ulong)(uint)tile); a.mov(rdi, M); break;
+            case TerrainSiteKind.BrushFinished:
+            case TerrainSiteKind.Paint: a.mov(rbx, (ulong)(uint)tile); a.mov(rdi, M); break;
             case TerrainSiteKind.BridgeRemoved:
             case TerrainSiteKind.BridgePurged:
             case TerrainSiteKind.BuildingPrepare: a.mov(rsi, (ulong)(uint)tile); break;
             case TerrainSiteKind.AreaRemoved:
                 a.mov(r14d, tile); a.mov(rdi, unchecked((ulong)obj.ToInt64()) + 0x50);
                 a.mov(r15, unchecked((ulong)obj.ToInt64()) + 0x60); break;
+            case TerrainSiteKind.Erased: a.mov(rdi, M); a.mov(r13, M - NativeDefinition.TileManager); break;
             case TerrainSiteKind.Vegetation: a.mov(rbx, unchecked((ulong)obj.ToInt64())); a.mov(rdi, M); break;
             case TerrainSiteKind.VegetationUpdate: a.mov(rbx, unchecked((ulong)obj.ToInt64())); a.mov(rsi, M); break;
         }
@@ -377,8 +367,8 @@ internal static unsafe partial class Program
         Soil[Tile] |= 2;
         Execute(TerrainSiteKind.BridgeRemoved);
         Check(Soil[Tile] == 0x10 && History[Tile] == 0, "subsequent bridge demolition restores the same original exactly");
-        foreach (TerrainSiteKind kind in new[] { TerrainSiteKind.BuildingPrepare, TerrainSiteKind.Replaced,
-            TerrainSiteKind.Vegetation, TerrainSiteKind.VegetationUpdate })
+        foreach (TerrainSiteKind kind in new[] { TerrainSiteKind.Paint, TerrainSiteKind.BuildingPrepare, TerrainSiteKind.Replaced,
+            TerrainSiteKind.Erased, TerrainSiteKind.Vegetation, TerrainSiteKind.VegetationUpdate })
         {
             Reset(true, 0x40, 0, TerrainState.Dug | 0x10); Execute(kind);
             Check(History[Tile] == 0 && Soil[Tile] == 0x40, kind + " invalidates without overwriting the replacement");

@@ -34,6 +34,8 @@
     { "id": "reload-ready", "do": "Mp.Ready", "args": ["after-peers"], "timeoutMs": 180000, "stopOnFail": true, "allowErrors": true },
     { "id": "load", "do": "Mp.LoadSave", "args": ["saved-settings"], "timeoutMs": 120000, "stopOnFail": true },
     { "id": "reload-mp", "do": "Mp.ExpectRealMultiplayer", "stopOnFail": true },
+    { "id": "reload-visible", "do": "Mp.WaitSaveVisible", "args": ["1"], "timeoutMs": 30000, "stopOnFail": true },
+    { "id": "reload-ticks", "do": "WaitTicks", "args": ["35"], "timeoutMs": 30000, "stopOnFail": true },
     { "id": "restored", "do": "PooledWorkshop.ExpectRestored", "timeoutMs": 45000, "stopOnFail": true },
     { "id": "client-restored", "do": "Paired.WaitCheckpoint", "args": ["client-pooled-restored"], "timeoutMs": 45000, "stopOnFail": true },
     { "id": "armory", "do": "PooledWorkshop.OpenArmory", "args": ["saved"], "timeoutMs": 45000, "stopOnFail": true },
