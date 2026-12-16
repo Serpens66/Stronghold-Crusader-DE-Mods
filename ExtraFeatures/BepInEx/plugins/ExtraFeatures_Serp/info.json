@@ -19,6 +19,7 @@
     {
       "Version": "1.0.142",
       "Changes": [
+        "After a multiplayer resync, AI castle defences keep the host's rebuild targets, delays and damage history.",
         "Fix a startup error when ExtraFeatures is installed together with an older BugfixesAndQoL version that still owns the multiplayer moat correction."
       ]
     },
