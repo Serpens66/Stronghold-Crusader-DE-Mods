@@ -44,7 +44,7 @@ namespace Pathfinding.UnitCommands {
 internal static class Program {
  static int checks,native,pre,post,actions;static bool initialVeto,lateUnveto,throwNative;
  static TestEvent<TribeIssueOrderWithTargetEventArgs> Events;
- static Action<bool,long> recordNative;
+ static Action<bool,long,int,TribeAICommand> recordNative;
  static bool bogusNativeResult, foundNativeResult;
  static long observedNativeResult;
  sealed class TestEvent<T> { public void Raise(T value){var args=(TribeIssueOrderWithTargetEventArgs)(object)value;if(args.Phase==EventHookPhase.Post){post++;return;}pre++;args.SkipOriginalFunction=initialVeto;args.ReturnValue=73;if(lateUnveto)args.SkipOriginalFunction=false;} }
@@ -55,7 +55,7 @@ internal static class Program {
   if(!args.SkipOriginalFunction){args.ReturnValue=Original(manager,args.TribeId,args.AICommand,args.TargetValue1,args.TargetValue2,args.a6);var result=new TribeIssueOrderWithTargetEventArgs(EventHookPhase.Post,tribe,command,first,second,extra);result.ReturnValue=args.ReturnValue;Events.Raise(result);args.ReturnValue=result.ReturnValue;}
   return args.ReturnValue;
  }
- static long Original(NativePointer<GameTribeManager> manager,int tribe,TribeAICommand command,int first,int second,int extra){native++;Check(tribe==4&&first==8&&second==9&&extra==10,"effective original arguments");if(throwNative)throw new InvalidOperationException("expected native failure");recordNative(false,91);return 91;}
+ static long Original(NativePointer<GameTribeManager> manager,int tribe,TribeAICommand command,int first,int second,int extra){native++;Check(tribe==4&&first==8&&second==9&&extra==10,"effective original arguments");if(throwNative)throw new InvalidOperationException("expected native failure");recordNative(false,91,tribe,command);return 91;}
  [MethodImpl(MethodImplOptions.NoInlining)]
  static long MovePublisher(NativePointer<GameTribeManager> manager,int tribe,int x,int y,short patrol,int newOrder,TribeMoveType mode){Check(Pathfinding.TribeCommandDispatchBoundary.IsDispatching,"move original executes inside actual lifetime wrapper");Check(tribe==4&&x==8&&y==9&&patrol==2&&newOrder==1,"move wrapper preserves effective arguments");if(throwNative)throw new InvalidOperationException("expected move failure");return 123;}
  static void Check(bool ok,string text){checks++;if(!ok)throw new Exception(text);}
@@ -100,7 +100,7 @@ internal static class Program {
   var moveWrapper=(BulkTribeDetours.c_game_tribe_issueorder_movehere_delegate)Delegate.CreateDelegate(typeof(BulkTribeDetours.c_game_tribe_issueorder_movehere_delegate),SharedRuntime.GetMethod("Move",InternalStatic));
   var moveHook=new Hook(moveMethod,moveWrapper,new HookConfig{ManualApply=true});Field("moveHook",moveHook);Field("moveOriginal",moveHook.GenerateTrampoline<BulkTribeDetours.c_game_tribe_issueorder_movehere_delegate>());moveHook.Apply();
   Field("ready",1);
-  recordNative=SharedMethod<Action<bool,long>>("RecordNativeResult");
+  recordNative=SharedMethod<Action<bool,long,int,TribeAICommand>>("RecordNativeResult");
   var registration=new object[] {"test.consumer","scope",ConsumerMethod<Func<int,bool,object>>("Begin"),
    ConsumerMethod<Func<object,long,long>>("Returned"),ConsumerMethod<Action<object>>("End"),
    ConsumerMethod<Action<TribeIssueOrderWithTargetEventArgs>>("AcceptedTarget"),null,0};

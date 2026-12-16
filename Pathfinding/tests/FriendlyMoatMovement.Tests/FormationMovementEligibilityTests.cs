@@ -40,6 +40,7 @@ namespace SHCDESE.Interop {
         public ushort r_TargetTilePositionX,r_TargetTilePositionY,r_TargetTilePositionX2,r_TargetTilePositionY2,r_AttackMoveToTargetTileX,r_AttackMoveToTargetTileY;
     }
 }
+namespace APIShared.Units { internal static class UnitOrders { internal static bool IsProgrammaticOrder(int tribe) => false; } }
 namespace APIShared {
     public unsafe static class UnitAccess {
         public static GameUnit* Units;

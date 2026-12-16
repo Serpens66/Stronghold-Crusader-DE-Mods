@@ -131,10 +131,20 @@ namespace UiAcceptance
             regressionLadderGlobalId = WallUnitGlobalId(regressionLadderId);
             lock (HuntSteps.Engine())
             {
-                var tribes = GameTribeManagerAPI.Instance;
-                int tribe = EnsureRegressionTribe(owner, regressionLadderId);
-                Runner.Require(tribes.AttachLadderToWall(tribe, GameTileManagerAPI.Instance.GetTileId(wall.X, wall.Y)),
-                    "native AttachLadderToWall rejected the intended wall segment");
+                if (step.Arg(0, "") == "unit-order")
+                {
+                    Runner.Require(APIShared.Units.UnitOrders.TryAttachLadders(owner, new[] { regressionLadderId }, wall.X, wall.Y,
+                        out var receipt, out string why) && receipt.LadderTargets == 1,
+                        $"API ladder order did not assign the wall: {receipt.Disposition}/{receipt.NativeResult}/{receipt.LadderTargets}: {why}");
+                    AcceptLog.Info($"UNIT_ORDERS_LADDER group={receipt.GroupId} assignments={receipt.LadderTargets}");
+                }
+                else
+                {
+                    var tribes = GameTribeManagerAPI.Instance;
+                    int tribe = EnsureRegressionTribe(owner, regressionLadderId);
+                    Runner.Require(tribes.AttachLadderToWall(tribe, GameTileManagerAPI.Instance.GetTileId(wall.X, wall.Y)),
+                        "native AttachLadderToWall rejected the intended wall segment");
+                }
             }
             yield return new Until("the actor's ladder (slotless or vanilla) connects the outside to the selected wall", () =>
                 RegressionLadderConnects(wall, outsideRegion, wallRegion));
@@ -257,9 +267,24 @@ namespace UiAcceptance
                         AcceptLog.Info($"PATHFINDING_REGRESSION_EXCLUDED_KILL action=ladder-move expected={rider}/{riderGlobal} projectile={args.ProjectileId}");
                 }))
                 {
-                    (int File, int Image, int Command, int Detail) cursor = default;
-                    foreach (Wait wait in RegressionClick(target, () => CursorMatchesTile(target), actual => cursor = actual)) yield return wait;
-                    Runner.Require(IsKeepMoveFeedback(cursor), $"own ladder wall Move showed cursor {cursor}");
+                    if (step.Arg(3, "") == "unit-order")
+                    {
+                        lock (HuntSteps.Engine())
+                        {
+                            int[] actors = mixed ? new[] { maceman, rider } : new[] { maceman };
+                            Runner.Require(APIShared.Units.UnitOrders.TryMove(owner, actors, target.X, target.Y, out var receipt, out string why),
+                                $"API ladder Move rejected: {receipt.Disposition}/{receipt.NativeResult}: {why}");
+                            groupAccepted = receipt.Disposition == APIShared.Units.UnitOrderDisposition.NativeAccepted ||
+                                receipt.Disposition == APIShared.Units.UnitOrderDisposition.Handled;
+                            AcceptLog.Info($"UNIT_ORDERS_LADDER_MOVE group={receipt.GroupId} disposition={receipt.Disposition} result={receipt.NativeResult}");
+                        }
+                    }
+                    else
+                    {
+                        (int File, int Image, int Command, int Detail) cursor = default;
+                        foreach (Wait wait in RegressionClick(target, () => CursorMatchesTile(target), actual => cursor = actual)) yield return wait;
+                        Runner.Require(IsKeepMoveFeedback(cursor), $"own ladder wall Move showed cursor {cursor}");
+                    }
                     if (movingRider)
                     {
                         var after = ReadRegressionOrder(rider, riderGlobal);

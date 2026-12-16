@@ -86,6 +86,7 @@ namespace Pathfinding {
   public bool IsMelee;
  }
  static unsafe class APIShared {
+  internal static class Units { internal static class UnitOrders { internal static bool IsProgrammaticOrder(int tribe) => false; } }
   internal static class UnitAccess {
    internal static bool TryGetById(int id,out GameUnit* value,out int ignored) {
     value=id==1?UnitCommandPathAPI.Runtime.FirstUnit:UnitCommandPathAPI.Runtime.SecondUnit;

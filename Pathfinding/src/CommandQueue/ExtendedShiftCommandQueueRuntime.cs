@@ -724,7 +724,7 @@ namespace Pathfinding
                 return;
             }
 
-            if (!FeatureEnabled || aiOwned)
+            if (!FeatureEnabled || aiOwned || APIShared.Units.UnitOrders.IsProgrammaticOrder(args.TribeId))
                 return;
 
             if (!IsLocalSelectedTribe(args.TribeId, out GameTribe* tribe))
@@ -782,7 +782,8 @@ namespace Pathfinding
             // Before the local-selection gate: the decision uses synchronized fields only.
             if (args.AICommand == TribeAICommand.UnitStop && (multiplayer || FeatureEnabled))
                 GatherSelectionForStop(args);
-            if (!multiplayer && (!FeatureEnabled || !IsLocalSelectedTribe(args.TribeId, out _))) return;
+            if (!multiplayer && (!FeatureEnabled ||
+                (!APIShared.Units.UnitOrders.IsProgrammaticOrder(args.TribeId) && !IsLocalSelectedTribe(args.TribeId, out _)))) return;
             if (IsWallQueueCommand(args.AICommand) && unitToCohort.Count != 0)
                 CaptureWallQueueCandidates(args);
             UnitCommandPathAPI.Runtime?.StageQueueTarget(args);
@@ -997,7 +998,8 @@ namespace Pathfinding
         // Only a new order can be a Shift insertion. The native patrol legs of 11A980 (11B520(point,
         // patrol 0, newOrder 0)) are continuations of the running order, whatever key the player holds.
         private bool IsSinglePlayerShiftMove(TribeIssueOrderMoveHereEventArgs args, bool fromNativeMoveChore) =>
-            !UnitCommandPathAPI.FormationDispatchActive && args.IsNewOrder &&
+            !UnitCommandPathAPI.FormationDispatchActive && !APIShared.Units.UnitOrders.IsProgrammaticOrder(args.TribeId) &&
+            args.IsNewOrder &&
             // Chore 17 preserves Shift at click time, even if execution happens after key-up.
             (fromNativeMoveChore
                 ? args.IsPatrolPath == (short)TribePatrolMode.PatrolOnce
@@ -1247,6 +1249,12 @@ namespace Pathfinding
 
             if (!FeatureEnabled)
                 return;
+
+            if (APIShared.Units.UnitOrders.IsProgrammaticOrder(args.TribeId))
+            {
+                UnitCommandPathAPI.Runtime?.StageQueueMove(args);
+                return;
+            }
 
             if (!IsLocalSelectedTribe(args.TribeId, out GameTribe* tribe))
                 return;

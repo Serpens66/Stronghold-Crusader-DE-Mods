@@ -6,6 +6,7 @@ namespace Shared {
  public static class DebugLogHelper { public static bool DiagnosticsEnabled=>false;
   public static void LogWarningLimited(object l,string k,string m) {} public static void LogErrorLimited(object l,string k,string m) {} }
 }
+namespace APIShared.Units { internal static class UnitOrders { internal static bool IsProgrammaticOrder(int tribe) => false; } }
 namespace APIShared.Internal { public enum GroundMovePreviewRejection { None } }
 namespace SHCDESE.EventAPI { public enum EventHookPhase {Pre,Post} }
 namespace SHCDESE.Interop.Enums { public enum TribeMoveType {NoChange=0,DefaultInSync=1,Fast=-255} }

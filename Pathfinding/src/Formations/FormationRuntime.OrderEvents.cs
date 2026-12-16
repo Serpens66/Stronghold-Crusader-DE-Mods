@@ -28,7 +28,7 @@ namespace Pathfinding.UnitCommands
     {
         internal void OnTribeIssueOrderMoveHere(TribeIssueOrderMoveHereEventArgs args)
         {
-            if (!Enabled || args == null)
+            if (!Enabled || args == null || APIShared.Units.UnitOrders.IsProgrammaticOrder(args.TribeId))
                 return;
 
             if (args.Phase == EventHookPhase.Pre)

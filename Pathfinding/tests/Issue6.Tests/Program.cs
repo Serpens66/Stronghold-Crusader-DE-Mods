@@ -61,6 +61,10 @@ namespace SHCDESE.EventAPI.Tribes {
 }
 namespace Shared { internal static class MissionEvents { internal static bool ClockAvailable=true; internal static bool TryGetCurrentMapTick(out int tick){tick=0;return ClockAvailable;} } public static class CrashBreadcrumbDiagnostics { public static void Record(string m,int outcome=0){} }
  public static class DebugLogHelper { public static bool DiagnosticsEnabled => true;  public static void LogErrorLimited(object l,string p,string m){} } }
+namespace APIShared.Units { internal static class UnitOrders {
+ internal static bool Programmatic;
+ internal static bool IsProgrammaticOrder(int id) => Programmatic && id == 7;
+} }
 namespace Pathfinding { static class PathfindingPlugin {internal const string PluginGuid="Pathfinding_Serp";} }
 namespace Pathfinding.UnitCommands {
  static class UnitCommandPathAPI {
@@ -137,6 +141,21 @@ namespace Pathfinding.UnitCommands {
     f.OnMoveOrderCore(new(){Phase=SHCDESE.EventAPI.EventHookPhase.Post,ReturnValue=1});
     Check(!immediate.SkipOriginalFunction&&f.ImmediateMoveCancellations==1&&!f.queued.ContainsKey(7)&&f.queued[8]==2,
       "ordinary SP and unmarked MP moves use the admission-aware queue cancellation once");
+   }
+   if (__CURRENT__) {
+    APIShared.Units.UnitOrders.Programmatic=true;
+    try {
+     var programmatic=new QueueFixture{Selected=false,Shift=true};programmatic.queued[7]=3;programmatic.queued[8]=2;
+     var order=new SHCDESE.EventAPI.Tribes.TribeIssueOrderMoveHereEventArgs();
+     programmatic.OnMoveOrderCore(order);
+     Check(!order.SkipOriginalFunction && programmatic.queued[7]==3,"Programmatic move was captured by Shift or cleared work before dispatch");
+     programmatic.OnMoveOrderCore(new(){Phase=SHCDESE.EventAPI.EventHookPhase.Post,ReturnValue=0});
+     Check(programmatic.queued[7]==3,"Refused programmatic move lost running work");
+     programmatic.OnMoveOrderCore(order);
+     programmatic.OnMoveOrderCore(new(){Phase=SHCDESE.EventAPI.EventHookPhase.Post,ReturnValue=1});
+     Check(programmatic.ImmediateMoveCancellations==1 && !programmatic.queued.ContainsKey(7) && programmatic.queued[8]==2,
+       "Accepted programmatic move failed to retire only its own predecessor queue");
+    } finally { APIShared.Units.UnitOrders.Programmatic=false; }
    }
    Shared.MissionEvents.ClockAvailable=false;
    var loading=new QueueFixture();var early=new SHCDESE.EventAPI.Tribes.TribeIssueOrderMoveHereEventArgs();
@@ -300,7 +319,7 @@ unsafe partial class QueueFixture
 """;
 string queueUsings = "using SHCDESE.Interop;using SHCDESE.EventAPI;using SHCDESE.EventAPI.Tribes;";
 string[] queueSources = { enums, Read("Pathfinding/src/UnitCommands/Movement/QueueNativeContract.cs"),
-    Read("Pathfinding/src/Assassins/AssassinClimbCancellationPolicy.cs"), queueUsings + queueDoubles.Replace("__MEMBERS__", members) };
+    Read("Pathfinding/src/Assassins/AssassinClimbCancellationPolicy.cs"), queueUsings + queueDoubles.Replace("__MEMBERS__", members).Replace("__CURRENT__", baseline ? "false" : "true") };
 Run("Patrol", queueSources, "Pathfinding.UnitCommands.QueueFixture");
 
 if (!baseline)

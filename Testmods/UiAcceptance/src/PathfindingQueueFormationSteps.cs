@@ -1,5 +1,6 @@
 using APIShared;
 using APIShared.Patching;
+using APIShared.Units;
 using CrusaderDE;
 using HarmonyLib;
 using R3;
@@ -254,6 +255,10 @@ namespace UiAcceptance
             object formations = FormationRuntime();
             EnsureFormationInput();
             var actors = SpawnGroupActors(composition, pool, false);
+            bool issueDuringDrag = step.Arg(4, "") == "unit-order";
+            int programmatic = 0;
+            uint programmaticGlobal = 0;
+            (int X, int Y) programmaticGoal = default;
             var capable = actors.Where(actor => actor.Capable).ToList();
             var excluded = actors.Where(actor => !actor.Capable).ToList();
             var keyEvents = new List<(EventHookPhase Phase, string Kind)>();
@@ -264,6 +269,22 @@ namespace UiAcceptance
             long logMark = AcceptLog.Position;
             try
             {
+                if (issueDuringDrag)
+                {
+                    (int X, int Y) start = default;
+                    lock (HuntSteps.Engine())
+                    {
+                        int region = RegressionRegion(pool[0]);
+                        var directions = new[] { (X: 0, Y: -1), (X: -1, Y: 0), (X: 1, Y: 0), (X: 0, Y: 1) };
+                        Runner.Require(directions.Any(direction =>
+                            TryFindGroundNear(target.Tile, region, 12, 25, direction, out start) &&
+                            TryFindGroundNear(start, region, 6, 18, direction, out programmaticGoal)),
+                            $"no separate free route for the API actor near formation anchor {target.Tile}");
+                    }
+                    programmatic = SpawnRegressionActor(owner, start, eChimps.CHIMP_TYPE_MACEMAN);
+                    programmaticGlobal = ReadRegressionActorIdentity(programmatic);
+                    yield return new Until("the API order actor is active", () => IsRegressionActorAlive(programmatic, programmaticGlobal));
+                }
                 foreach (Wait wait in SelectRegressionActors(actors.Select(actor => actor.Id).ToArray())) yield return wait;
                 int tribe = RegressionTribe(actors[0].Id);
                 if (excluded.Count > 0)
@@ -340,6 +361,18 @@ namespace UiAcceptance
                             Runner.Require(Volatile.Read(ref UiAcceptancePlugin.Ticks) < dragTick + 240, "the drag never set an explicit facing");
                             return ReadFormationDrag(formations).Facing;
                         });
+                    }
+                    if (issueDuringDrag)
+                    {
+                        lock (HuntSteps.Engine())
+                        {
+                            Runner.Require(UnitOrders.TryMove(owner, new[] { programmatic }, programmaticGoal.X, programmaticGoal.Y,
+                                out var order, out string why), $"API move during formation drag was refused: {why}");
+                            Runner.Require(order.GroupedUnits == 1 && order.GroupId != tribe && order.Disposition != UnitOrderDisposition.Unconfirmed,
+                                $"API move did not reach its own group: {order.GroupId}/{order.GroupedUnits}/{order.Disposition}");
+                            Runner.Require(ReadFormationDrag(formations).Confirmed, "API move cleared the confirmed formation gesture");
+                            AcceptLog.Info($"UNIT_ORDERS_FORMATION actor={programmatic} group={order.GroupId} formation={tribe} disposition={order.Disposition}");
+                        }
                     }
                     var held = ReadFormationDrag(formations);
                     (confirmed, preview, facing) = (held.Confirmed, held.Preview, held.Facing);
@@ -434,11 +467,21 @@ namespace UiAcceptance
                     var excludedOnTarget = excluded.Where(actor => actor.OnTarget != 0 && targetKind != "ground").Select(actor => actor.Id).ToList();
                     if (excludedOnTarget.Count > 0) problems.Add($"excluded members reached the target surface: [{string.Join(",", excludedOnTarget)}]");
                 }
+                if (issueDuringDrag)
+                {
+                    int deadline = Volatile.Read(ref UiAcceptancePlugin.Ticks) + 3000;
+                    yield return new Until("the separate API actor reaches its own destination", () =>
+                    {
+                        Runner.Require(Volatile.Read(ref UiAcceptancePlugin.Ticks) < deadline, "the API actor missed its destination while the formation resolved");
+                        return NearGroupWaypoint(PathfindingShiftOrders.Tile(programmatic), programmaticGoal);
+                    });
+                }
                 finished = true;
                 Runner.Require(problems.Count == 0, $"{label}: " + string.Join("; ", problems));
             }
             finally
             {
+                if (programmatic != 0) ReleaseRegressionActors((programmatic, programmaticGlobal));
                 ResetFormationInput();
                 GameTimeManagerAPI.Instance.OnTick -= observe;
                 AcceptLog.Info($"PATHFINDING_FORMATION_RESULT case={label} finished={finished} pass={finished && problems.Count == 0} preview={preview} " +
@@ -608,7 +651,7 @@ namespace UiAcceptance
         private static IEnumerable<Wait> QueueLifecycleCase(Step step)
         {
             string kind = step.Arg(0);
-            Runner.Require(new[] { "stop", "replace", "death", "split-merge", "target-loss" }.Contains(kind), $"unknown queue case {kind}");
+            Runner.Require(new[] { "stop", "replace", "death", "split-merge", "target-loss", "api-replace" }.Contains(kind), $"unknown queue case {kind}");
             string label = $"{step.Id}:{kind}";
             List<(int X, int Y)> pool;
             (int X, int Y) w1, w2, w3, replacement, v1 = default, v2 = default, enemyTile = default;
@@ -728,6 +771,55 @@ namespace UiAcceptance
                         lock (watch.Moves)
                             if (watch.Moves.Any(move => move.Unit == victim.Id && move.Tick > eventTick + 2))
                                 problems.Add("the dead member still received queued moves");
+                        break;
+                    }
+                    case "api-replace":
+                    {
+                        var moved = group.Take(2).ToList();
+                        var stay = group.Skip(2).ToList();
+                        var ids = moved.Select(actor => actor.Id).ToArray();
+                        var queuedBefore = QueuedUnitIds(cohorts);
+                        Runner.Require(group.All(actor => queuedBefore.Contains(actor.Id)), "all four actors must have a live Shift queue");
+                        int vetoes = 0;
+                        using (TribeR3EventHooks.OnTribeIssueOrderMoveHere.Observable.Subscribe(args =>
+                        {
+                            if (args.Phase != EventHookPhase.Pre || !UnitOrders.IsProgrammaticOrder(args.TribeId)) return;
+                            vetoes++;
+                            args.SkipOriginalFunction = true;
+                            args.ReturnValue = 0;
+                        }))
+                        {
+                            lock (HuntSteps.Engine())
+                            {
+                                Runner.Require(!UnitOrders.TryMove(owner, ids, replacement.X, replacement.Y, out var veto, out _) &&
+                                    veto.Disposition == UnitOrderDisposition.Rejected && veto.GroupedUnits == ids.Length && veto.NativeResult == null,
+                                    $"veto returned {veto.Disposition}/{veto.GroupedUnits}/{veto.NativeResult}");
+                            }
+                        }
+                        Runner.Require(vetoes == 1 && group.All(actor => QueuedUnitIds(cohorts).Contains(actor.Id)),
+                            "the veto must visit the shared publisher once and preserve all running queue members");
+
+                        lock (HuntSteps.Engine())
+                        {
+                            var director = EditorDirector.instance;
+                            bool previousShift = director.shiftPressed;
+                            director.shiftPressed = true;
+                            try
+                            {
+                                Runner.Require(UnitOrders.TryMove(owner, ids, replacement.X, replacement.Y, out var order, out string why) &&
+                                    order.GroupedUnits == ids.Length && order.Disposition != UnitOrderDisposition.Unconfirmed,
+                                    $"API replacement was refused or unobserved: {order.Disposition}/{order.NativeResult}: {why}");
+                                AcceptLog.Info($"UNIT_ORDERS_SHIFT disposition={order.Disposition} group={order.GroupId} shift={director.shiftPressed} vetoes={vetoes}");
+                            }
+                            finally { director.shiftPressed = previousShift; }
+                        }
+                        eventTick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                        yield return new Until("API recipients reach the replacement while other members finish their queue", () =>
+                            Progress("api-replace", () => AllNear(moved, replacement) && AllNear(stay, w3) &&
+                                QueueCohortCount(cohorts) == 0, 6500));
+                        if (!AllNear(moved, replacement)) problems.Add("API recipients missed the replacement with Shift held");
+                        if (!AllNear(stay, w3)) problems.Add("the other members lost their queued destination");
+                        if (QueuedUnitIds(cohorts).Overlaps(ids)) problems.Add("API recipients still have queued work");
                         break;
                     }
                     case "split-merge":
