@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using System.Threading;
 using BepInEx.Logging;
@@ -27,6 +28,10 @@ namespace BugfixesAndQoL.FixesCompatibility
         private static ManualLogSource log;
         private static int attempted;
         private static int enabled;
+        private static MethodInfo installedTarget;
+        internal static Func<bool> SuppressSiegeCapture;
+        internal static bool IsInstalled => installedTarget != null &&
+            Harmony.GetPatchInfo(installedTarget)?.Prefixes.Any(patch => patch.owner == harmony.Id) == true;
 
         internal static void SetEnabled(bool value) => Volatile.Write(ref enabled, value ? 1 : 0);
 
@@ -48,6 +53,7 @@ namespace BugfixesAndQoL.FixesCompatibility
                     throw new InvalidOperationException("The Fixes capture handler changed: " + mismatch);
                 // Permanent prefix (never unpatched); the setting only changes its logical activation.
                 harmony.Patch(target, prefix: new HarmonyMethod(typeof(FixesCaptureTribeCorrection), nameof(BeforeCapture)));
+                installedTarget = target;
                 Shared.DebugLogHelper.LogInfo(log, "FIXES_CAPTURE_TRIBE_INSTALLED: tribe-less capture events skip Fixes' no-op tribe lookup.");
             }
             catch (Exception error)
@@ -104,7 +110,9 @@ namespace BugfixesAndQoL.FixesCompatibility
 
         private static bool BeforeCapture(BuildingCaptureEventArgs e)
         {
-            if (Volatile.Read(ref enabled) == 0 || e == null || e.Phase != EventHookPhase.Post) return true;
+            if (e == null || e.Phase != EventHookPhase.Post) return true;
+            if (SuppressSiegeCapture?.Invoke() == true) return false;
+            if (Volatile.Read(ref enabled) == 0) return true;
             try
             {
                 var players = GamePlayerManagerAPI.Instance;

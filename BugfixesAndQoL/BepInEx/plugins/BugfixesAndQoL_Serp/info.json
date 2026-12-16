@@ -3,19 +3,25 @@
   "Author": "Serpens66",
   "Name": "Bugfixes and QoL",
   "Description": "Bug fixes and quality-of-life improvements for Stronghold Crusader Definitive Edition.",
-  "Version": "1.0.264",
+  "Version": "1.0.265",
   "Website": "https://github.com/Serpens66/Stronghold-Crusader-DE-Mods/tree/main",
   "MinimumScriptExtenderVersion": "2.14.4",
   "MaximumScriptExtenderVersion": "",
   "Dependencies": [
     {
       "GUID": "APIShared_Serp",
-      "MinimumVersion": "0.94.0"
+      "MinimumVersion": "0.94.1"
     }
   ],
   "Manifest": 1,
   "NetworkMode": 1,
   "SerpChangelog": [
+    {
+      "Version": "1.0.265",
+      "Changes": [
+        "Keep gatehouse captures synchronized in multiplayer, including when players use different Fixes 1.31.1 siege settings."
+      ]
+    },
     {
       "Version": "1.0.264",
       "Changes": [

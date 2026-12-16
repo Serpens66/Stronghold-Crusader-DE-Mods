@@ -8,8 +8,8 @@
     <OutputType>Library</OutputType>
     <RootNamespace>BugfixesAndQoL</RootNamespace>
     <AssemblyName>BugfixesAndQoL</AssemblyName>
-    <AssemblyVersion>1.0.263.0</AssemblyVersion>
-    <FileVersion>1.0.263.0</FileVersion>
+    <AssemblyVersion>1.0.265.0</AssemblyVersion>
+    <FileVersion>1.0.265.0</FileVersion>
     <TargetFrameworkVersion>v4.8.1</TargetFrameworkVersion>
     <LangVersion>latest</LangVersion>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
@@ -297,6 +297,7 @@
     <Compile Include="src\Buildings\NativeTannerFade.cs" />
     <Compile Include="src\FixesCompatibility\FixesBuildingEntranceCorrection.cs" />
     <Compile Include="src\FixesCompatibility\FixesCaptureTribeCorrection.cs" />
+    <Compile Include="src\FixesCompatibility\FixesSiegeCaptureAgreement.cs" />
     <Compile Include="src\Buildings\NativeTannerFadeState.cs" />
     <Compile Include="src\Notifications\NotificationQueueNativeContract.cs" />
     <Compile Include="src\Notifications\NotificationSkipBehavior.cs" />

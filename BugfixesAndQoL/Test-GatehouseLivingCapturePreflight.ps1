@@ -8,12 +8,12 @@ $extender = Join-Path $game 'BepInEx\plugins\000shcdese'
 $runtime = [IO.File]::ReadAllText((Join-Path $source 'CaptureRuntime.cs'))
 $main = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'src\Core\Bootstrap\BugfixesAndQoLRuntime.cs'))
 $view = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'src\Settings\BugfixesAndQoLViewModel.cs'))
-foreach ($required in @('private readonly CaptureCallback rootedCallback;', 'OwnsHooks = true', 'published = true;', 'if (!published) transaction?.Dispose();', 'Volatile.Write(ref active, published && CaptureDecision.IsEnabled(enableMod, enableFix) ? 1 : 0);', 'GATEHOUSE_LIVING_CAPTURE_CONFIRMED', 'context->R11 = originalBoolean;')) {
+foreach ($required in @('private readonly CaptureCallback rootedCallback;', 'OwnsHooks = true', 'published = true;', 'if (!published) transaction?.Dispose();', 'Volatile.Read(ref multiplayerMode) != 1', 'GATEHOUSE_LIVING_CAPTURE_CONFIRMED', 'context->R11 = originalBoolean;')) {
     if (-not $runtime.Contains($required)) { throw "Missing capture contract: $required" }
 }
 if ($runtime -match '\.(?:Enable|Disable|Undo)\s*\(|VirtualProtect|CodePatch\.Write|Marshal\.Write|OnDestroy|OnDisable|StartCoroutine|FIRST_EXCLUSION|filteredLogged' -or
     ([regex]::Matches($runtime,'\.Dispose\s*\(')).Count -ne 1) { throw 'Capture runtime mutation/teardown/diagnostic regression' }
-foreach ($required in @('private static GatehouseLivingCapture.CaptureRuntime processGatehouseLivingCaptureRuntime;', 'processGatehouseLivingCaptureRuntime.Install(context, settings.EnableMod, settings.EnableGatehouseLivingCaptureFix);', 'processGatehouseLivingCaptureRuntime?.SetEnabled(settings.EnableMod, settings.EnableGatehouseLivingCaptureFix);', 'gatehouseLivingCaptureInitializationAttempted = true;')) {
+foreach ($required in @('private static GatehouseLivingCapture.CaptureRuntime processGatehouseLivingCaptureRuntime;', 'processGatehouseLivingCaptureRuntime.Install(context, settings.EnableMod, settings.EnableGatehouseLivingCaptureFix);', 'processGatehouseLivingCaptureRuntime?.SetEnabled(settings.EnableMod, settings.EnableGatehouseLivingCaptureFix);', 'gatehouseLivingCaptureInitializationAttempted = true;', 'SimulationAgreement.RegisterWithNativeAdmission', 'processGatehouseLivingCaptureRuntime.ValidateAdmission(selected)')) {
     if (-not $main.Contains($required)) { throw "Missing main runtime integration: $required" }
 }
 foreach ($required in @('private bool enableGatehouseLivingCaptureFix = true;', "[SyncHostOnly]`r`n        public bool EnableGatehouseLivingCaptureFix", 'EnableGatehouseLivingCaptureFix = true;', 'SetSetting(ref enableGatehouseLivingCaptureFix, value, nameof(EnableGatehouseLivingCaptureFix))')) {

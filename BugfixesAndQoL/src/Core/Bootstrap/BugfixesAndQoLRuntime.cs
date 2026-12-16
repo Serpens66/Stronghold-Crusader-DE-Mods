@@ -96,6 +96,14 @@ namespace BugfixesAndQoL
         private static bool drawbridgeDestructionFixInitializationAttempted;
         private static GatehouseLivingCapture.CaptureRuntime processGatehouseLivingCaptureRuntime;
         private static bool gatehouseLivingCaptureInitializationAttempted;
+
+        internal static void RegisterGatehouseCaptureAgreement() =>
+            APIShared.Multiplayer.SimulationAgreement.RegisterWithNativeAdmission(BugfixesAndQoLPlugin.PluginGuid,
+                "gatehouse-living-capture-v1", () => processGatehouseLivingCaptureRuntime?.IsReady == true,
+                selected => processGatehouseLivingCaptureRuntime == null ? "Gatehouse capture code was not inspected." :
+                    processGatehouseLivingCaptureRuntime.ValidateAdmission(selected),
+                selected => processGatehouseLivingCaptureRuntime?.Admit(selected),
+                () => processGatehouseLivingCaptureRuntime?.Retire());
         private static AiRaidRetargetFixRuntime processAiRaidRetargetFixRuntime;
         private static AiEngagePhaseSixFixRuntime processAiEngageFixRuntime;
         private static AiEngageWallFixRuntime processAiEngageWall;

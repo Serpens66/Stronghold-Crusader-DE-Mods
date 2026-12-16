@@ -13,7 +13,7 @@ using System.Reflection;
 namespace BugfixesAndQoL
 {
     [BepInDependency(ScriptExtenderGuid, "2.14.4")]
-    [BepInDependency(ApiSharedGuid, "0.94.0")]
+    [BepInDependency(ApiSharedGuid, "0.94.1")]
     [BepInDependency("ActiveAIVDetector_Serp", BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency("ExtraFeatures_Serp", BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency("PingTest_Serp", BepInDependency.DependencyFlags.SoftDependency)]
@@ -43,7 +43,7 @@ namespace BugfixesAndQoL
 
         public const string PluginGuid = "BugfixesAndQoL_Serp";
         public const string PluginName = "Bugfixes and QoL";
-        public const string PluginVersion = "1.0.264";
+        public const string PluginVersion = "1.0.265";
 
         private static DisplayResolutionPersistenceHook displayResolutionPersistenceHook;
         private static DamagedHealthBarsRuntime damagedHealthBarsRuntime;
@@ -87,6 +87,8 @@ namespace BugfixesAndQoL
             AiEngagePhaseSixFixRuntime.RegisterAgreement();
             AiRaidRetargetFixRuntime.RegisterAgreement();
             BugfixesAndQoLRuntime.RegisterEngageWallAgreement();
+            BugfixesAndQoLRuntime.RegisterGatehouseCaptureAgreement();
+            FixesCompatibility.FixesSiegeCaptureAgreement.Register();
             TrappedUnitRescue.TrappedUnitRescueFeature.RegisterAgreement();
             SiegeCrew.FixesSiegeTentDirectionCorrection.RegisterAgreement();
             FixesCompatibility.FixesBuildingEntranceCorrection.RegisterAgreement();
@@ -141,6 +143,7 @@ namespace BugfixesAndQoL
                 SiegeCrew.FixesHarassmentOrderCorrection.ApplyInitialSettings(fixes, Settings.FixesModCorrectionsEnabled, Logger);
                 SiegeCrew.FixesSiegeTentDirectionCorrection.Initialize(fixes, Logger);
                 FixesCompatibility.FixesCaptureTribeCorrection.Initialize(fixes.Instance.GetType().Assembly, Logger);
+                FixesCompatibility.FixesSiegeCaptureAgreement.Configure(fixes);
             }
             LobbySaveLoadingFeature.Initialize(Logger, Settings);
             BuildPreview.BuildPreviewRuntime.Configure(Logger, Settings);
@@ -250,6 +253,7 @@ namespace BugfixesAndQoL
             {
             // Load snapshot for the foreign-patch check of every hook (AGENTS/native-hooks.md#fremde-patches-erkennen).
             Shared.NativePatchGuard.Bind(context, Logger);
+            FixesCompatibility.FixesSiegeCaptureAgreement.Initialize(context, Logger);
             SubscribeNativePatchRecheck();
             // Initial native installation window (HookInstallPhase, AuditedEntryDetour): no thread suspension.
             bool completed;

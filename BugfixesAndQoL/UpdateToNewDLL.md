@@ -475,6 +475,30 @@ against the [native Peace Time baseline](../_inspect/CrusaderDE-Native-Baseline/
 The November 2026 single-player runs observed natural predator contact before
 and after expiry, with and without Fixes.
 
+## Multiplayer gatehouse admission
+
+APIShared checks the gatehouse capture decision before native multiplayer map loading.
+At `0xB7540`, an agreed fallback requires either the intact, logically disabled hook
+or the audited Vanilla bytes. The original branch at `0xB7552` must also match.
+On the same game hash, Fixes 1.31.1 uses `0xEACC3` (23 bytes) and `0xEAD8C` (30 bytes)
+for departure and target search. Both refer to its shared native player flags.
+The fallback disables those flags and the managed capture handler together, and
+masks writes from Fixes' map-load, unload and settings paths for that MP session.
+
+The paired scenarios under `Testmods/UiAcceptance/scenarios/MP-gate-capture-*.json`
+use opposing human players. They compare owner, capturer and gate state on both
+peers for an empty roof, a living defender and a dead defender who still qualifies
+for Vanilla's candidate search. The scenarios trigger an APIShared repair using
+a test-owned record, check the captured gate for another 400 ticks, and check its
+state and the admitted filter after a confirmed save is loaded in a new lobby.
+
+For the common fallback, use copies of both scenarios with
+`GateCapture.Arm` arguments `["240","2","fallback","fixes-fallback"]`. In the
+isolated test layout, start Fixes 1.31.1 with `SmarterSiegeAssassins.Enabled=true`
+on the host and `false` on the client. The fixture withholds capture readiness on
+the client and checks that every host siege search flag stays clear. It expects
+Vanilla to block capture while either defender is still a native candidate.
+
 ## Gatehouse living capture integration
 
 Host setting EnableGatehouseLivingCaptureFix (default true), gated by EnableMod. Permanent X64InlineHook at B7540..B7552; native/layout/byte/backend contracts and tests in tests/GatehouseLivingCapture.Tests/UpdateToNewDLL.md. Test-GatehouseLivingCapturePreflight.ps1 -RunTests validates installed public APIs and runs the actual-backend suite. Setting changes are atomic data writes; no published teardown. Keep Fixes soft dependency and test gatehouse capture alongside existing gate controls.
