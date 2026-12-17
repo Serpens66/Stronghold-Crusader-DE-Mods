@@ -10,35 +10,22 @@ namespace Pathfinding.UnitCommands
     {
         private sealed class LadderWallOverflow
         {
-            internal readonly int TargetComponent;
             internal readonly Dictionary<int, LadderFootSlots> ByEntry = new Dictionary<int, LadderFootSlots>();
             internal readonly HashSet<int> Assigned = new HashSet<int>();
-
-            internal LadderWallOverflow(int targetComponent) => TargetComponent = targetComponent;
         }
 
         private sealed class LadderFootSlots
         {
             internal readonly List<FormationRuntime.NativeDestination> Tiles = new List<FormationRuntime.NativeDestination>();
-            private readonly List<FormationRuntime.NativeDestination> reusable = new List<FormationRuntime.NativeDestination>();
+            internal Dictionary<int, byte[]> Suffixes;
             private int next;
-            private int repeat;
 
             internal bool TryAssign(HashSet<int> assigned, out FormationRuntime.NativeDestination slot)
             {
                 while (next < Tiles.Count)
                 {
                     slot = Tiles[next++];
-                    reusable.Add(slot);
                     if (assigned.Add(slot.TileId)) return true;
-                }
-
-                // Only repeat on this side of the ladder once the local legal slots are exhausted.
-                if (reusable.Count != 0)
-                {
-                    slot = reusable[repeat++];
-                    if (repeat == reusable.Count) repeat = 0;
-                    return true;
                 }
 
                 slot = default;
@@ -55,16 +42,21 @@ namespace Pathfinding.UnitCommands
         private void PrepareWallSlots(ManualRegionAdmissionBatch batch,
             FormationUnit[] units, FormationRuntime.NativeDestination[] preferred)
         {
-            int anchor = GameTileManagerAPI.Instance.GetTileId(batch.X, batch.Y);
             var deck = FormationRuntime.CaptureGroundSlots(batch.X, batch.Y, FormationSlotSearchLimit, 1, false,
                 movementTargetAvailability, IsWallDeck, FormationSlotSearchLimit);
             if (deck.Length == 0) return;
             // Vanilla interleaves early ground cells and more distant wall cells. Preserve the
             // exact per-unit sequence whenever the selected prefix already fills the whole deck.
-            if (batch.Reachable > deck.Length && !batch.HasSlotlessRoutes &&
+            if (batch.Reachable > deck.Length && !batch.HasSlotlessRoutes && !batch.HasQualifiedMoatRoutes &&
                 (batch.AssassinClimbers?.Count ?? 0) == 0 && TryUseNativeWallOrder(batch, deck, units, preferred))
                 return;
-            var overflow = new LadderWallOverflow(unchecked((short)pathRegionGrid[anchor]));
+            var overflow = new LadderWallOverflow();
+            var deckTiles = new HashSet<int>();
+            foreach (var slot in deck) deckTiles.Add(slot.TileId);
+            var rebound = new List<KeyValuePair<int, PlanScope>>();
+            Dictionary<int, byte[]> suffixes = batch.HasQualifiedMoatRoutes
+                ? FormationRuntime.TraceGroundSlotSuffixes(batch.X, batch.Y, Array.ConvertAll(deck, slot => slot.TileId), IsWallDeck)
+                : null;
             var wanted = new Dictionary<int, int>();
             if (units != null)
                 for (int i = 0; i < units.Length; i++) wanted[units[i].UnitId] = preferred[i].TileId;
@@ -86,7 +78,9 @@ namespace Pathfinding.UnitCommands
                     {
                         var slot = node.Value;
                         int proof = 1;
-                        if (!TryAcceptMemberSlot(batch, id, slot.X, slot.Y, null, ref proof, out _)) return false;
+                        if (!TryAcceptMemberSlot(batch, id, slot.X, slot.Y, suffixes, ref proof, out var plan)) return false;
+                        if (!overflow.Assigned.Add(slot.TileId)) return false;
+                        if (plan != null) rebound.Add(new KeyValuePair<int, PlanScope>(id, plan));
                         node.List.Remove(node);
                         byTile.Remove(slot.TileId);
                         member.DestinationX = slot.X;
@@ -102,14 +96,11 @@ namespace Pathfinding.UnitCommands
                     }
                     bool assigned = wanted.TryGetValue(id, out int tile) && byTile.TryGetValue(tile, out var wish) && Take(wish);
                     if (!assigned) assigned = TakeFirst(remaining);
-                    if (!assigned && !APIShared.Pathfinding.RouteTileRules.HasRules)
-                    {
-                        if (batch.HasSlotlessRoute(id))
-                            assigned = TryStageLadderWallOverflow(overflow, batch, ref member);
-                        else if (batch.AssassinClimbers?.Contains(id) == true)
-                            assigned = TryStageAssassinFoot(overflow, batch, ref member);
-                    }
-                    if (!assigned && !batch.HasSlotlessRoute(id) && !IsRouteBoundMember(batch, id))
+                    bool ladder = batch.TryGetSlotlessRoute(id, member.GlobalId, out var approach);
+                    bool assassin = batch.AssassinClimbers?.Contains(id) == true;
+                    // If the last ladder landed away from this deck, a later native
+                    // ascent owns the nearest ground slots. Keep every earlier leg.
+                    if (!assigned && !assassin && (!ladder || !deckTiles.Contains(approach.LastExitTile)))
                     {
                         // Stairs and siege decks already carry the native edges to the ground.
                         if (down == null)
@@ -118,21 +109,34 @@ namespace Pathfinding.UnitCommands
                             foreach (var slot in FormationRuntime.CaptureGroundSlots(batch.X, batch.Y,
                                 FormationSlotSearchLimit, 1, false, movementTargetAvailability, null, FormationSlotSearchLimit))
                                 if (!IsWallDeck(slot.TileId)) down.AddLast(slot);
+                            if (suffixes != null)
+                            {
+                                var ids = new List<int>();
+                                foreach (var ground in down) ids.Add(ground.TileId);
+                                foreach (var upper in deck) ids.Add(upper.TileId);
+                                suffixes = FormationRuntime.TraceGroundSlotSuffixes(batch.X, batch.Y, ids.ToArray(), null);
+                            }
                         }
                         assigned = TakeFirst(down);
                     }
+                    if (!assigned && ladder)
+                        assigned = TryStageLadderWallOverflow(overflow, batch, ref member, rebound);
+                    else if (!assigned && assassin)
+                        assigned = TryStageAssassinFoot(overflow, batch, ref member);
                     if (!assigned)
                     {
                         // No proven ground exit, e.g. a destroyed ladder. Retain a proven order.
                         var slot = deck[repeat++ % deck.Length];
                         int proof = 1;
-                        bool legal = TryAcceptMemberSlot(batch, id, slot.X, slot.Y, null, ref proof, out _);
+                        bool legal = TryAcceptMemberSlot(batch, id, slot.X, slot.Y, suffixes, ref proof, out var repeatPlan);
+                        if (legal && repeatPlan != null) rebound.Add(new KeyValuePair<int, PlanScope>(id, repeatPlan));
                         member.DestinationX = legal ? slot.X : batch.X;
                         member.DestinationY = legal ? slot.Y : batch.Y;
                         member.HasDestination = true;
                     }
                     batch.Members[i] = member;
                 }
+                CommitSlotMoatRoutes(batch, rebound);
                 batch.DefaultSlotsPrepared = true;
             }
             finally { EndNativeProbeBatch(); }
@@ -206,45 +210,52 @@ namespace Pathfinding.UnitCommands
             return true;
         }
 
-        private bool IsLadderWallOverflowTarget(int tile) => IsValidTileId(tile) &&
+        internal bool IsLadderWallOverflowTarget(int tile) => IsValidTileId(tile) &&
             (tileFlags[tile] & (uint)(TilePropertyFlag.IsWall | TilePropertyFlag.IsStairs)) == (uint)TilePropertyFlag.IsWall &&
             !IsKeepMoveSurface(tile);
 
         private bool TryStageLadderWallOverflow(LadderWallOverflow overflow, ManualRegionAdmissionBatch batch,
-            ref ManualRegionAdmissionBatch.Member member)
+            ref ManualRegionAdmissionBatch.Member member, List<KeyValuePair<int, PlanScope>> rebound)
         {
-            if (!batch.TryGetSlotlessRoute(member.Id, member.GlobalId, out var route) || route.Stage != null) return false;
-            if (!route.AuditedDryEntry) route = route.AuditedRallyApproach;
-            // A borrowed portal has the same audited dry approach. Foot orders
-            // never enter the ladder, so the record can stay native in the editor.
-            if (route == null || !IsValidTileId(route.ExitTile) ||
-                unchecked((short)pathRegionGrid[route.ExitTile]) != overflow.TargetComponent)
-                return false;
+            if (Traversal == null || !batch.TryGetSlotlessRoute(member.Id, member.GlobalId, out var route) ||
+                !APIShared.UnitAccess.TryGetById(member.Id, out var unit, out _) || unit == null ||
+                !LadderGeometry.TryReadInstalled(route.Ladder.Id, route.Ladder.GlobalId, out var geometry) ||
+                (route.EntryTile != geometry.Foot && route.EntryTile != geometry.Crest)) return false;
 
-            if (!overflow.ByEntry.TryGetValue(route.EntryTile, out LadderFootSlots slots))
+            // Prefer the last approach, then shorten the route by one transition at a time.
+            for (int depth = route.SubsequentEntries?.Length ?? 0; depth >= 0; depth--)
             {
-                slots = CaptureLadderFootSlots(route, batch.Player);
-                overflow.ByEntry.Add(route.EntryTile, slots);
+                int entry = depth == 0 ? route.EntryTile : route.SubsequentEntries[depth - 1];
+                if (!IsValidTileId(entry) || IsWallDeck(entry)) continue;
+                var position = GameTileManagerAPI.Instance.GetTileVectorFromId(entry);
+                if (!overflow.ByEntry.TryGetValue(entry, out var slots))
+                    overflow.ByEntry.Add(entry, slots = CaptureFootSlots(position.X, position.Y, batch.Player));
+                if (depth == 0 && route.Stage != null && slots.Suffixes == null)
+                    slots.Suffixes = FormationRuntime.TraceGroundSlotSuffixes(position.X, position.Y,
+                        slots.Tiles.ConvertAll(tile => tile.TileId).ToArray(), IsLadderRallyGround);
+                while (slots.TryAssign(overflow.Assigned, out var slot))
+                {
+                    if (depth == 0 && route.Stage is PlanScope wet)
+                    {
+                        if (!slots.Suffixes.TryGetValue(slot.TileId, out var suffix) ||
+                            !Traversal.TryExtendManualMoatRoute(wet, unit, slot.X, slot.Y, suffix, out var plan))
+                        {
+                            overflow.Assigned.Remove(slot.TileId);
+                            continue;
+                        }
+                        rebound.Add(new KeyValuePair<int, PlanScope>(member.Id, plan));
+                    }
+                    // Bind the new final component before TryRetarget checks the dispatched slot.
+                    // A later approach still needs the original first climb and landing replan.
+                    if (depth > 0) batch.SetSlotlessRoute(member.Id, route.WithTarget(slot.X, slot.Y));
+                    member.DestinationX = slot.X;
+                    member.DestinationY = slot.Y;
+                    member.HasDestination = true;
+                    member.LadderFootDestination = depth == 0;
+                    return true;
+                }
             }
-
-            if (slots == null || !slots.TryAssign(overflow.Assigned, out var destination))
-                return false;
-
-            // Both the approach and the continuation have a live dry route proof.
-            member.DestinationX = destination.X;
-            member.DestinationY = destination.Y;
-            member.HasDestination = member.LadderFootDestination = true;
-            return true;
-        }
-
-        private LadderFootSlots CaptureLadderFootSlots(SlotlessLadderApproach route, int player)
-        {
-            if (Traversal == null || !LadderGeometry.TryReadInstalled(route.Ladder.Id, route.Ladder.GlobalId, out var geometry) ||
-                route.EntryTile != geometry.Foot || route.ExitTile != geometry.Crest || geometry.FootComponent <= 0 ||
-                movementTargetAvailability[route.EntryY * MapWidth + route.EntryX] == 0)
-                return null;
-
-            return CaptureFootSlots(route.EntryX, route.EntryY, player);
+            return false;
         }
 
         private LadderFootSlots CaptureFootSlots(int x, int y, int player)

@@ -158,6 +158,8 @@ namespace CommandFixture
         internal bool Ladder;
         internal int LadderId, EntryX, EntryY, ExitX, ExitY;
         internal UnitCommandPathRuntime.PlanScope StagePlan;
+        internal int[] SubsequentEntries;
+        internal int LastExitTile;
     }
     public unsafe partial class UnitCommandPathRuntime
     {

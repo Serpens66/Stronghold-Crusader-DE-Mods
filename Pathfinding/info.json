@@ -3,7 +3,7 @@
   "Author": "Serpens66",
   "Name": "Pathfinding",
   "Description": "Faster and smarter unit movement: shared group routes, better commands, gate routing, Assassin climbing, formations, command queue and synchronized troop movement.",
-  "Version": "0.1.30",
+  "Version": "0.1.31",
   "Website": "https://github.com/Serpens66/Stronghold-Crusader-DE-Mods/tree/main",
   "MinimumScriptExtenderVersion": "2.14.3",
   "MaximumScriptExtenderVersion": "",
@@ -19,6 +19,7 @@
     "2.8.0.2"
   ],
   "SerpChangelog": [
+    { "Version": "0.1.31", "Changes": ["Use the same march speed for movement and attack orders based on participating troops. Fill the target wall first and gather excess troops at successive approaches along the route. Recheck blocked group destinations when landing on a ladder route."] },
     { "Version": "0.1.30", "Changes": ["Fill connected wall positions before assigning ground destinations at the approach to stairs, siege towers, ladders or Assassin climbs."] },
     {
       "Version": "0.1.29",

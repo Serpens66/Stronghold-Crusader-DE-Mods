@@ -68,7 +68,7 @@ public static unsafe class TroopRepairFixture
             var client = new Runtime(nativeTribes);
             host.live[1] = new GameTribe { r_GlobalId = 71, r_PlayerIdOwner = 2, r_AliveState = AliveState.IsAlive };
             host.live[2] = new GameTribe { r_GlobalId = 72, r_PlayerIdOwner = 2, r_AliveState = AliveState.IsAlive };
-            host.synchronizationByTribeId.Add(2, new TribeSynchronization(72, 2, SynchronizedMovementCadence.Native, 0, 10, 11, new[] { new TroopMarchPaceMember(18, 42, 3, 2, 0), new TroopMarchPaceMember(19, 42, 4, 1, 1) }));
+            host.synchronizationByTribeId.Add(2, new TribeSynchronization(72, 2, SynchronizedMovementCadence.Native, 0, 10, 11, new[] { new TroopMarchPaceMember(18, 42, 3, 2, 0), new TroopMarchPaceMember(19, 42, 4, 1, 1, 12) }));
             host.synchronizationByTribeId.Add(1, new TribeSynchronization(71, 2, SynchronizedMovementCadence.Running, 5, 6, 7, null));
             byte[] hostBytes = host.CaptureRepair();
             Check(hostBytes.Length == sizeof(ushort) + 2 * RepairEntryBytes + 2 * RepairMemberBytes, "canonical record size");
@@ -76,7 +76,7 @@ public static unsafe class TroopRepairFixture
             Check(fullCandidate[2].Cadence == SynchronizedMovementCadence.Native && fullCandidate[2].Members.Length == 2,
                 "speed-only synchronization retains its native cadence");
             client.CommitRepair(fullCandidate);
-            Check(client.cadencePatch.Members[18].Delay == 3 && client.cadencePatch.Members[19].Delay == 4 &&
+            Check(client.cadencePatch.Members[18].Delay == 3 && client.cadencePatch.Members[19].Delay == 4 && client.cadencePatch.Members[19].OrderGroup == 12 &&
                 client.cadencePatch.Entries[1] == 5, "repaired partial march publishes only the recorded member limits");
             client.member18Identity++;
             client.CommitRepair(fullCandidate);

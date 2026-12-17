@@ -232,6 +232,8 @@ namespace Pathfinding.UnitCommands
                         LogAttackCommandCandidates(scope, "post");
                         if (args.ReturnValue > 0)
                         {
+                            try { reconcileAttackPace?.Invoke(args.TribeId, (id, global) => AttackParticipation(args, id, global)); }
+                            catch (Exception ex) { TryLogDiagnosticFailure("attack-march-pace", ex); }
                             if (!scope.Options.RequiredOnly || scope.CandidatesCaptured)
                                 TrackUnitsUpdatedByAttackCommand(args, scope);
                             RemoveSynchronousAttackTrackers(scope, "command-dispatched");

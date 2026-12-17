@@ -295,9 +295,9 @@ namespace CommandFixture
                 var referenceSlots = new Dictionary<(bool, int), (int, int)[]>();
                 foreach (string input in new[] { "click", "preview", "formation" })
                 foreach (bool borrowed in new[] { false, true })
-                foreach (int groundCase in new[] {0, 1, 2})
+                foreach (int groundCase in new[] {0, 1, 2, 3})
                 {
-                    bool groundAvailable = groundCase == 0;
+                    bool groundAvailable = groundCase == 0 || groundCase == 3;
                     Setup(8,0);
                     tileFlags[20 * 800 + 20] = 0;
                     var move = new TribeIssueOrderMoveHereEventArgs {IsNewOrder = true};
@@ -322,7 +322,8 @@ namespace CommandFixture
                         batch.SetSlotlessRoute(id, new SlotlessLadderApproach
                         {
                             Ladder = lane == 0 ? ladder : secondLadder, EntryTile = foot + lane, ExitTile = crest + lane,
-                            EntryX = 20 + lane, EntryY = 21, AuditedDryEntry = true
+                            EntryX = 20 + lane, EntryY = 21, LastExitTile = crest + lane,
+                            SubsequentEntries = groundCase == 3 ? new[] { 40 * 800 + 40, 60 * 800 + 60 } : null
                         });
                     }
                     for (int x = 19; x <= 21; x++)
@@ -352,6 +353,20 @@ namespace CommandFixture
                     }
                     Traversal.RallyEdge = (_, _, to, _) => !forbiddenSlots.Contains((to % 800, to / 800));
 
+                    if (groundCase == 3)
+                    {
+                        // Two narrow intermediate courtyards, two free tiles at each approach.
+                        foreach (int y in new[] {40,60})
+                        for (int x = y; x <= y + 2; x++)
+                        {
+                            int t = y * 800 + x;
+                            tiles.PathConnectionGrid[t] = pathRegionGrid[t] = (ushort)y;
+                            tiles.PathEdgeMaskGrid[t] = x == y ? (byte)4 : x == y + 2 ? (byte)64 : (byte)68;
+                            tileFlags[t] = x == y ? (uint)TilePropertyFlag.Unknown23 : 0;
+                        }
+                        Traversal.RallyEdge = (_, from, to, _) => pathRegionGrid[from] == pathRegionGrid[to] &&
+                            !forbiddenSlots.Contains((to % 800, to / 800));
+                    }
                     // A building cell must never receive a ground destination.
                     tileFlags[foot + 800] = (uint)TilePropertyFlag.IsBuilding;
                     if (input == "click") PrepareDefaultGroupDestinations(move);
@@ -380,7 +395,16 @@ namespace CommandFixture
                         $"crest slots are filled first without repetition: ground={groundAvailable} supported={batch.Supported} prepared={batch.DefaultSlotsPrepared} " +
                         $"upper=[{string.Join(",", upper.Select(m => (m.DestinationX,m.DestinationY,m.LadderFootDestination)))}] " +
                         $"diagnostics=[{string.Join(",", diagnosticFailures)}]");
-                    if (groundAvailable)
+                    if (groundCase == 3)
+                    {
+                        Check(remaining.Select(m => m.DestinationY).Take(4).SequenceEqual(new[] {60,60,40,40}) &&
+                            remaining[4].LadderFootDestination && remaining[4].DestinationY < 30 &&
+                            remaining.Select(m => (m.DestinationX,m.DestinationY)).Distinct().Count() == 5 &&
+                            remaining.Take(4).All(m => batch.TryGetSlotlessRoute(m.Id, m.GlobalId, out var prefix) &&
+                                prefix.TargetY == m.DestinationY && prefix.TargetX == m.DestinationX &&
+                                prefix.EntryY == 21), "three transitions fill last, previous and finally first approach in order");
+                    }
+                    else if (groundAvailable)
                     {
                         Check(remaining.Select(m => (m.DestinationX, m.DestinationY)).Distinct().Count() == 5 &&
                             remaining.All(m => m.LadderFootDestination && (m.DestinationX, m.DestinationY) != (20,25) &&

@@ -228,7 +228,7 @@ namespace Pathfinding.UnitCommands
             try
             {
                 bool useManualApproach = IsManualBuildingAttackDispatchEnabled(command.TribeId);
-                if (!useManualApproach && pendingQueueTarget == null) return 0;
+                if (!useManualApproach && pendingQueueTarget == null && reconcileAttackPace == null) return 0;
                 if (!APIShared.UnitAccess.TryGetById(unitId, out GameUnit* unit, out _) ||
                     unit == null || !IsManualBuildingMelee(unit)) return 0;
 

@@ -27,7 +27,7 @@ namespace Pathfinding
         private const int TribeMovementSpeedOffset = 0x54E;
         private const string SaveDataIdentifier = "BugfixesAndQoL-TroopMovementSync";
         private const int RepairEntryBytes = sizeof(ushort) + sizeof(uint) + 2 * sizeof(byte) + 4 * sizeof(ushort);
-        private const int RepairMemberBytes = 3 * sizeof(ushort) + sizeof(uint) + sizeof(byte);
+        private const int RepairMemberBytes = 4 * sizeof(ushort) + sizeof(uint) + sizeof(byte);
         private const int RepairRecordBytes = sizeof(ushort) + SynchronizedMovementCadencePatch.MaximumTrackedTribeId * RepairEntryBytes +
             FeatureSaveLimits.MaximumEntries * RepairMemberBytes;
 
@@ -39,6 +39,8 @@ namespace Pathfinding
         private readonly Dictionary<int, PendingTribeSource>
             pendingTribeSourcesByTargetId =
                 new Dictionary<int, PendingTribeSource>();
+        private readonly Dictionary<int, (int Tribe, uint Global, TribeSynchronization Order)> deleting =
+            new Dictionary<int, (int, uint, TribeSynchronization)>();
         private readonly List<int> unitIds =
             new List<int>(ExpectedMaximumTrackedUnits);
         private readonly Dictionary<eChimps, UnitTypeMovementInfo>
@@ -208,7 +210,7 @@ namespace Pathfinding
         internal void InitializeResync()
         {
             resyncRegistered = MultiplayerResync.TryRegister(
-                PathfindingPlugin.PluginGuid, "troop-movement-cadence", 5, RepairRecordBytes,
+                PathfindingPlugin.PluginGuid, "troop-movement-cadence", 6, RepairRecordBytes,
                 CaptureRepair, PrepareRepair, CommitRepair, out string reason);
             if (!resyncRegistered)
                 TroopMovementFixModLog.Warning(log, "Troop movement repair unavailable: " + reason);
@@ -250,6 +252,7 @@ namespace Pathfinding
                             output.Write(member.Delay);
                             output.Write(member.Cadence);
                             output.Write(member.Bonus);
+                            output.Write(member.OrderGroup);
                         }
                     }
                     count++;
@@ -301,7 +304,7 @@ namespace Pathfinding
                     for (int memberIndex = 0; memberIndex < membersCount; memberIndex++)
                     {
                         var member = new TroopMarchPaceMember(input.ReadUInt16(), input.ReadUInt32(),
-                            input.ReadUInt16(), input.ReadByte(), input.ReadUInt16());
+                            input.ReadUInt16(), input.ReadByte(), input.ReadUInt16(), input.ReadUInt16());
                         if (!member.IsValid || member.UnitId <= previousUnitId || !unitIds.Add(member.UnitId))
                             throw new InvalidDataException("Invalid troop movement member.");
                         members[memberIndex] = member;
@@ -489,6 +492,7 @@ namespace Pathfinding
                 newSubscriptions.Add(
                     TribeR3EventHooks.OnTribeIssueOrderMoveHere.Observable
                         .Subscribe(OnTribeIssueOrderMoveHere));
+                newSubscriptions.Add(UnitR3EventHooks.OnUnitDelete.Observable.Subscribe(OnMarchMemberDeleted));
                 TribeCommandDispatchBoundary.BindMarchPace(OnAcceptedTarget);
                 newSubscriptions.Add(TribeR3EventHooks.OnTribeIssueOrderWithTarget.Observable.Subscribe(args =>
                 {
@@ -567,8 +571,52 @@ namespace Pathfinding
         private void OnAcceptedTarget(
             TribeIssueOrderWithTargetEventArgs args)
         {
-            if (IsFeatureEnabled)
+            if (IsFeatureEnabled && !(UnitCommandPathRuntime.IsAttackCommand(args.AICommand) &&
+                UnitCommandPathAPI.Runtime?.reconcileAttackPace != null &&
+                TryGetTribe(args.TribeId, out var tribe) && ManualCommandOwner.Is(tribe->r_PlayerIdOwner)))
                 RemoveSynchronization(args.TribeId, restoreSpeed: true);
+        }
+
+        // Delete Pre and Post use different event objects. A veto produces no Post.
+        // Capture the exact order before the native record loses its tribe and verify
+        // removal after the call. A replacement order or a reused slot cannot inherit it.
+        private void OnMarchMemberDeleted(UnitDeleteEventArgs args)
+        {
+            if (!IsFeatureEnabled || args.UnitId == 0 || args.UnitId > unitArrayLength || unitArray == null) return;
+            int id = (int)args.UnitId;
+            GameUnit* unit = unitArray + id - 1;
+            if (args.Phase == EventHookPhase.Pre)
+            {
+                deleting.Remove(id);
+                int tribeId = unit->r_TribeId;
+                if (tribeId > 0 && synchronizationByTribeId.TryGetValue(tribeId, out var state))
+                    deleting[id] = (tribeId, unit->r_GlobalId, state);
+                return;
+            }
+            if (!deleting.TryGetValue(id, out var before)) return;
+            deleting.Remove(id);
+            if ((unit->r_GlobalId == before.Global && APIShared.UnitAccess.IsReallyAlive(unit)) ||
+                !synchronizationByTribeId.TryGetValue(before.Tribe, out var order) ||
+                !order.Equals(before.Order) || !MatchesLiveTribe(before.Tribe, order, out var tribe) ||
+                TribeCommandDispatchBoundary.IsMovingTribe(before.Tribe)) return;
+
+            if (order.Members == null)
+            {
+                ApplyMarchPace(before.Tribe, tribe, null);
+                return;
+            }
+            var removed = Array.Find(order.Members, m => m.UnitId == id && m.GlobalId == before.Global);
+            if (removed.OrderGroup == 0) return;
+            var participants = new HashSet<QueueUnitIdentity>();
+            foreach (var member in order.Members)
+            {
+                // A partially rejected order can retain a separate earlier cadence.
+                if (member.UnitId != id && member.OrderGroup == removed.OrderGroup)
+                    participants.Add(new QueueUnitIdentity(member.UnitId, member.GlobalId));
+            }
+            ApplyMarchPace(before.Tribe, tribe, (member, global) =>
+                participants.Contains(new QueueUnitIdentity(member, global))
+                    ? MarchParticipation.Marching : MarchParticipation.Previous);
         }
 
         private void OnTribeAssignUnit(TribeAssignUnitEventArgs args)
@@ -681,19 +729,32 @@ namespace Pathfinding
 
         internal void ReconcileMarchPace(TribeIssueOrderMoveHereEventArgs args, ManualRegionAdmissionBatch batch)
         {
-            if (!IsFeatureEnabled || !args.IsNewOrder || args.MoveType == TribeMoveType.NoChange ||
+            if (!IsFeatureEnabled || (batch?.PatrolLeg != true && (!args.IsNewOrder || args.MoveType == TribeMoveType.NoChange)) ||
                 !TryGetTribe(args.TribeId, out GameTribe* tribe))
                 return;
 
-            synchronizationByTribeId.TryGetValue(args.TribeId, out TribeSynchronization previous);
-            RemoveSynchronization(args.TribeId, restoreSpeed: true);
-            // The input wrapper writes the native mode. The event's MoveType does not encode it.
-            bool freeUnitSpeeds = *(ushort*)((byte*)tribe + TribeFreeUnitSpeedsOffset) != 0;
-            if (batch == null ? !freeUnitSpeeds : cadencePatch.HasFlatMarchPace)
-                TryApplyMixedGroupSynchronization(args.TribeId, batch, previous, freeUnitSpeeds);
+            ApplyMarchPace(args.TribeId, tribe, batch == null ? null :
+                (id, global) => batch.ExcludesFromMarchPace(id, global) ? MarchParticipation.Previous : MarchParticipation.Marching);
         }
 
-        private bool TryApplyMixedGroupSynchronization(int tribeId, ManualRegionAdmissionBatch batch,
+        internal void ReconcileAttackPace(int tribeId, Func<int, uint, MarchParticipation> participation)
+        {
+            if (IsFeatureEnabled && TryGetTribe(tribeId, out GameTribe* tribe) &&
+                ManualCommandOwner.Is(tribe->r_PlayerIdOwner))
+                ApplyMarchPace(tribeId, tribe, participation);
+        }
+
+        private void ApplyMarchPace(int tribeId, GameTribe* tribe, Func<int, uint, MarchParticipation> participation)
+        {
+            synchronizationByTribeId.TryGetValue(tribeId, out TribeSynchronization previous);
+            RemoveSynchronization(tribeId, restoreSpeed: true);
+            // The input wrapper writes the native mode. The event's MoveType does not encode it.
+            bool freeUnitSpeeds = *(ushort*)((byte*)tribe + TribeFreeUnitSpeedsOffset) != 0;
+            if (participation == null ? !freeUnitSpeeds : cadencePatch.HasFlatMarchPace)
+                TryApplyMixedGroupSynchronization(tribeId, participation, previous, freeUnitSpeeds);
+        }
+
+        private bool TryApplyMixedGroupSynchronization(int tribeId, Func<int, uint, MarchParticipation> participation,
             TribeSynchronization previous, bool freeUnitSpeeds)
         {
             if (!TryGetTribe(tribeId, out GameTribe* tribe))
@@ -714,8 +775,8 @@ namespace Pathfinding
             bool mixedEffectiveSpeed = false, hasVariantDelay = false;
             ushort sharedRunningSpeedBonus = 0;
             int activeUnitCount = 0;
-            var admitted = batch == null ? null : new List<TroopMarchPaceMember>();
-            var retained = batch == null ? null : new List<TroopMarchPaceMember>();
+            var admitted = participation == null ? null : new List<TroopMarchPaceMember>();
+            var retained = participation == null ? null : new List<TroopMarchPaceMember>();
             var previousMembers = previous.TribeGlobalId == tribe->r_GlobalId && previous.Members != null
                 ? Array.ConvertAll(previous.Members, member => (int)member.UnitId) : null;
             bool supportsSharedCadence = true;
@@ -739,7 +800,9 @@ namespace Pathfinding
                 {
                     continue;
                 }
-                if (batch?.ExcludesFromMarchPace(unitId, unit->r_GlobalId) == true)
+                var role = participation?.Invoke(unitId, unit->r_GlobalId) ?? MarchParticipation.Marching;
+                if (role == MarchParticipation.Stationary) continue;
+                if (role == MarchParticipation.Previous)
                 {
                     int oldIndex = previousMembers == null ? -1 : Array.BinarySearch(previousMembers, unitId);
                     if (oldIndex >= 0 && previous.Members[oldIndex].GlobalId == unit->r_GlobalId)
@@ -796,7 +859,7 @@ namespace Pathfinding
             }
 
             bool useNativeCadence = unitTypeMovementInfoByType.Count == 1 && !(hasVariantDelay && mixedEffectiveSpeed);
-            if (batch == null && (activeUnitCount == 0 || useNativeCadence))
+            if (participation == null && (activeUnitCount == 0 || useNativeCadence))
                 return false;
 
             ushort* movementSpeed = (ushort*)((byte*)tribe + TribeMovementSpeedOffset);
@@ -804,7 +867,7 @@ namespace Pathfinding
                 supportsSharedCadence && sharedRunningSpeedBonus > 0
                     ? SynchronizedMovementCadence.Running : SynchronizedMovementCadence.Walking;
             ushort bonus = !useNativeCadence && supportsSharedCadence ? sharedRunningSpeedBonus : (ushort)0;
-            if (batch == null && hasVariantDelay && mixedEffectiveSpeed && cadencePatch.HasFlatMarchPace)
+            if (participation == null && hasVariantDelay && mixedEffectiveSpeed && cadencePatch.HasFlatMarchPace)
             {
                 // Vanilla can use a separate minimum delay for a group of one carrier type.
                 // Keep the accepted effective pace with each exact member when variants mix their delays.
@@ -818,9 +881,20 @@ namespace Pathfinding
                             slowestMaximumSpeed, (byte)cadence, bonus));
                 }
             }
-            if (admitted != null && !freeUnitSpeeds)
+            if (admitted != null && !freeUnitSpeeds && admitted.Count != 0)
+            {
+                // A group can keep several earlier orders with identical speeds. Give this
+                // order the first unused key, bounded by the number of live unit slots.
+                ushort group = 1;
+                if (retained.Count != 0)
+                {
+                    var used = new HashSet<ushort>();
+                    foreach (var member in retained) used.Add(member.OrderGroup);
+                    while (used.Contains(group)) group++;
+                }
                 foreach (var member in admitted)
-                    retained.Add(new TroopMarchPaceMember(member.UnitId, member.GlobalId, slowestMaximumSpeed, (byte)cadence, bonus));
+                    retained.Add(new TroopMarchPaceMember(member.UnitId, member.GlobalId, slowestMaximumSpeed, (byte)cadence, bonus, group));
+            }
             if (retained?.Count == 0) return false;
             retained?.Sort((left, right) => left.UnitId.CompareTo(right.UnitId));
 
@@ -915,6 +989,7 @@ namespace Pathfinding
         {
             cadencePatch?.ClearAllSynchronization();
             synchronizationByTribeId.Clear();
+            deleting.Clear();
             pendingTribeSourcesByTargetId.Clear();
             unitIds.Clear();
             unitTypeMovementInfoByType.Clear();

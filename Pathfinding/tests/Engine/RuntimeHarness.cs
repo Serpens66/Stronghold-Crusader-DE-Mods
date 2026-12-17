@@ -421,6 +421,8 @@ namespace EngineHarness
         private static bool HasDownstreamMovementBlockingFlags(uint flags) => (flags & 0x10000130) != 0;
         private static bool CanDigMoat(GameUnit* u) => u->Digger;
         private static bool IsValidTileId(int tile) => tile >= 0 && tile < NativeTileCount;
+        private bool IsLadderWallOverflowTarget(int tile) => IsValidTileId(tile) &&
+            (tileFlags[tile] & (uint)TilePropertyFlag.IsWall) != 0;
         private bool IsCompletedMoatTile(int tile) => (tileFlags[tile] & CompletedMoatTileFlag) != 0;
         private HashSet<int> enemyTiles = new HashSet<int>();
         private int enemyPlayerId;
@@ -1567,6 +1569,8 @@ namespace EngineHarness {
     {
         internal bool Ladder;
         internal int LadderId, EntryX, EntryY, ExitX, ExitY;
+        internal int[] SubsequentEntries;
+        internal int LastExitTile;
         internal object StagePlan;
     }
     internal struct GameBuilding { public uint r_GlobalId; public AliveState r_AliveState; public int r_PlayerIdOwner; public eStructs r_BuildingType; public ushort r_TilePositionXBegin, r_TilePositionYBegin, r_HeightElevation; public uint r_OccupyTileGridSize, r_OccupiedTileIdsArrayBegin, r_TileIdBegin; }

@@ -238,6 +238,7 @@ namespace Pathfinding.UnitCommands
             // identifies its active stage by the original target before we give it the new one.
             if (approach != null)
             {
+                approach.GroupSlots = null;
                 approach.TargetX = order.X;
                 approach.TargetY = order.Y;
             }

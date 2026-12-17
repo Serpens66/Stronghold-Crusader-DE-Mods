@@ -9,14 +9,14 @@ internal static class TargetQueueVetoTests {
   string members=string.Join("\n",syntax.DescendantNodes().OfType<MethodDeclarationSyntax>().Where(m=>methods.Contains(m.Identifier.Text)).Select(m=>m.ToFullString()));
   members+=string.Join("\n",syntax.DescendantNodes().OfType<ClassDeclarationSyntax>().Where(c=>c.Identifier.Text is "ObservedAttack" or "WallQueueCandidates"));
   members+=string.Join("\n",syntax.DescendantNodes().OfType<FieldDeclarationSyntax>().Where(f=>f.Declaration.Variables.Any(v=>v.Identifier.Text is "AdmissionId" or "wallQueueCandidates")));
-  string[] receiptMethods = { "ChooseManualBuildingAttackApproach", "RecordQueueBuildingAssignment", "GetQueueTargetRecipient" };
+  string[] receiptMethods = { "ChooseManualBuildingAttackApproach", "RecordQueueBuildingAssignment", "GetQueueTargetRecipient", "AttackParticipation" };
   string receipt = string.Join("\n", new[] {
       "Pathfinding/src/UnitCommands/Integration/ManualBuildingAttackDispatch.cs",
       "Pathfinding/src/UnitCommands/Attack/QueueTargetExecution.cs"
   }.SelectMany(file => CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root, file))).GetRoot()
       .DescendantNodes().OfType<MethodDeclarationSyntax>()
       .Where(method => receiptMethods.Contains(method.Identifier.Text))
-      .Select(method => method.ToFullString().Replace(" GetQueueTargetRecipient(", " ReadActualRecipient("))));
+      .Select(method => method.ToFullString().Replace(" GetQueueTargetRecipient(", " ReadActualRecipient(").Replace("private MarchParticipation AttackParticipation", "internal MarchParticipation AttackParticipation"))));
   string fixture="""
 using System;using System.Collections.Generic;using System.Runtime.CompilerServices;using System.Runtime.InteropServices;using Pathfinding.UnitCommands;
 namespace Pathfinding {
@@ -30,6 +30,7 @@ namespace Pathfinding {
  }
  enum EventHookPhase {Pre,Post} enum TribeAICommand {Unknown0=0,MoveHerePosition=3,AttackUnit=4,AttackTilePosition=5,AttackBuilding=9,AttackWallTileId=23,UnitStop=31,Unknown35=35}
  enum QueueTargetRecipient {Unobserved,Excluded,Accepted}
+ enum MarchParticipation {Previous,Stationary,Marching}
  class TribeIssueOrderWithTargetEventArgs {public bool SkipOriginalFunction;public EventHookPhase Phase;public TribeAICommand AICommand=TribeAICommand.AttackUnit;public int TribeId=1,TargetValue1=30,TargetValue2=31,a6=32;public long ReturnValue=45;}
  class TribeIssueOrderMoveHereEventArgs {public int TribeId=1;}
  unsafe sealed class UnitCommandPathAPI {
@@ -40,12 +41,14 @@ namespace Pathfinding {
   internal ManualRegionAdmissionBatch GetMoveQueueExclusions(TribeIssueOrderMoveHereEventArgs args)=>MoveExclusions;
   internal void StageQueueTarget(TribeIssueOrderWithTargetEventArgs args)=>StagedTarget=args;
   internal bool UseActualReceipt;
+  internal object reconcileAttackPace;
   internal GameUnit* FirstUnit, SecondUnit;
   private TribeIssueOrderWithTargetEventArgs pendingQueueTarget => StagedTarget;
   private bool manualBuildingAttackReady=true, nativeManualProbe, ManualCommandsEnabled;
   private int mapEpoch;
   private readonly AttackCommandScope activeAttackCommand=new();
   private sealed class AttackCommandScope {
+   internal int MapEpoch;
    internal int TribeId=1;
    internal TribeAICommand Command=TribeAICommand.AttackBuilding;
    internal bool QueueBuildingConsumerWasEmpty;
@@ -57,6 +60,7 @@ namespace Pathfinding {
   private static bool IsBuildingAttackCommand(TribeAICommand command)=>command==TribeAICommand.AttackBuilding;
   private bool IsManualBuildingAttackDispatchEnabled(int tribe)=>ManualCommandsEnabled;
   private static bool IsManualBuildingMelee(GameUnit* unit)=>unit->IsMelee;
+  private static bool IsManualUnitAttackMelee(int type)=>type==1;
   private static bool CanDigMoat(GameUnit* unit)=>true;
   private static bool HasProvedAttackUnitExclusion(TribeIssueOrderWithTargetEventArgs args,int id,uint global)=>false;
   private static bool MatchesAttackTargetContext(GameUnit* unit,TribeAICommand command,int target,int global)=>
@@ -78,11 +82,12 @@ namespace Pathfinding {
  }
  struct GameTribe {public uint r_GlobalId;}
  // Slotless ladder route of a building attack member; the Vanilla-path checks never produce one.
+ sealed class LadderGroupSlots {}
  sealed class SlotlessLadderApproach {}
  struct GameUnit {
   public uint r_GlobalId,r_AI_ContextTargetBuildingTileId,r_AI_ContextTargetUnitGlobalId;
   public ushort r_AIState,r_AI_LastIssuedTribeCommand;
-  public int r_TribeId,N000000B9_2;
+  public int r_TribeId,N000000B9_2,r_PathPlanStateBitFlags,r_CurrentPathPlanIndex,r_PathPlanLength,r_UnitChimp;
   public bool IsMelee;
  }
  static unsafe class APIShared {
@@ -189,6 +194,16 @@ namespace Pathfinding {
    melee.r_AI_ContextTargetBuildingTileId=mode==0?80u:81u;
    ranged.r_AI_LastIssuedTribeCommand=(ushort)TribeAICommand.AttackBuilding;
    ranged.N000000B9_2=30; ranged.r_AI_ContextTargetUnitGlobalId=31;
+   Check(runtime.AttackParticipation(attack,1,100)==(mode==0?MarchParticipation.Marching:MarchParticipation.Previous),
+       "an old footprint on the same building is not the new approach");
+   ranged.r_PathPlanLength=5;
+   Check(runtime.AttackParticipation(attack,2,200)==MarchParticipation.Stationary,
+       "ranged attack from stand does not march even with leftover path length");
+   ranged.r_PathPlanStateBitFlags=2;
+   Check(runtime.AttackParticipation(attack,2,200)==MarchParticipation.Marching,
+       "ranged attacker with a live approach participates");
+   Check(runtime.AttackParticipation(attack,2,201)==MarchParticipation.Previous,
+       "a recycled slot cannot transfer pace");
    ordinary.CompleteObservedTarget();
    Check(!ordinary.unitToCohort.ContainsKey(new(2,200)),"vanilla ranged publication still replaces the queue");
    Check(ordinary.unitToCohort.ContainsKey(new(1,100))==(mode!=0),

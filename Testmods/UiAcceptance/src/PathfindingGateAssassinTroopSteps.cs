@@ -1594,6 +1594,11 @@ namespace UiAcceptance
         // click arrives as a fast march (run 028), so the click case expects own speeds and the native case the sync.
         private static IEnumerable<Wait> ReqMixedMarch(Step step)
         {
+            if (step.Arg(0, "") == "loses-slowest")
+            {
+                foreach (Wait wait in ReqMarchLoss()) yield return wait;
+                yield break;
+            }
             if (step.Arg(0, "") is "excluded" or "monitor" or "mixed-click" or "mixed-sync")
             {
                 bool click = step.Arg(0) == "mixed-click";
@@ -1682,6 +1687,48 @@ namespace UiAcceptance
                     Runner.Require(spread > reqMarchSpreadOn, "control: without the fix the fast units should arrive ahead: " + detail);
             }
             ReleaseRegressionActors(actors.ToArray());
+        }
+
+        private static IEnumerable<Wait> ReqMarchLoss()
+        {
+            var ring = new ReqRing();
+            foreach (Wait wait in ReqBuildRing(ring)) yield return wait;
+            var assassin = ReqSpawn(owner, (ring.West - 3, ring.Center.Y), eChimps.CHIMP_TYPE_ARAB_ASSASIN);
+            var active = ReqSpawn(owner, (ring.West - 3, ring.Center.Y + 1), eChimps.CHIMP_TYPE_SWORDSMAN);
+            var blocked = ReqSpawn(owner, ring.Center, eChimps.CHIMP_TYPE_SWORDSMAN);
+            try
+            {
+                var target = ReqLongMarchTarget((ring.West - 3, ring.Center.Y));
+                foreach (Wait wait in SelectRegressionActors(new[] { assassin.Id, active.Id, blocked.Id })) yield return wait;
+                int tribe;
+                int slow = ReqMarchBaseDelay(active.Id), fast = ReqMarchBaseDelay(assassin.Id);
+                lock (HuntSteps.Engine())
+                {
+                    tribe = RegressionTribe(assassin.Id);
+                    Runner.Require(slow > fast && RegressionTribe(active.Id) == tribe && RegressionTribe(blocked.Id) == tribe,
+                        "the active and the blocked swordsmen must both be selected");
+                    ProbeSteps.IssuePlayerMove(tribe, target.X, target.Y, (int)TribeMoveType.DefaultInSync);
+                }
+                foreach (Wait wait in ReqWaitTicks("mixed approach", 80)) yield return wait;
+                lock (HuntSteps.Engine())
+                {
+                    var before = ReqLogMarchPace("before-loss", 80, assassin.Id, active.Id, blocked.Id);
+                    Runner.Require(before.First == slow && before.Second == slow && PathfindingShiftOrders.Tile(blocked.Id) == ring.Center,
+                        "only the marching swordsman must set the initial pace");
+                }
+                RemoveRegressionActor(active.Id, active.Global);
+                yield return new Until("the participating swordsman is gone", () => RegressionIdentityRemoved(active.Id, active.Global));
+                foreach (Wait wait in ReqWaitTicks("remaining approach", 100)) yield return wait;
+                lock (HuntSteps.Engine())
+                {
+                    int delay = AttackDelay(assassin.Id, assassin.Global);
+                    AcceptLog.Info($"MARCH_LOSS tribe={tribe} slow={slow} fast={fast} observed={delay}");
+                    Runner.Require(delay == fast && PathfindingShiftOrders.Tile(blocked.Id) == ring.Center &&
+                        Chebyshev(PathfindingShiftOrders.Tile(assassin.Id), target) > 2,
+                        "the blocked swordsman must not cap the surviving Assassin after the moving swordsman is gone");
+                }
+            }
+            finally { ReleaseRegressionActors(assassin, active, blocked); }
         }
 
         private static RouteTileRuleSet reqMarchVetoRules;

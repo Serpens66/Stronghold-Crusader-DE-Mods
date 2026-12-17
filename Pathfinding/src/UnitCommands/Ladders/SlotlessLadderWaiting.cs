@@ -164,6 +164,10 @@ namespace Pathfinding.UnitCommands
                 return;
             if (APIShared.UnitAccess.TryGetById(id, out _, out _))
                 GameUnitManagerAPI.Instance.MoveToTile(id, route.TargetX, route.TargetY);
+            else return;
+            if (session.Actors.TryGetValue(id, out var next) && next.ActorGlobalId == route.ActorGlobalId &&
+                next.TargetX == route.TargetX && next.TargetY == route.TargetY)
+                next.GroupSlots = route.GroupSlots;
         }
     }
 }

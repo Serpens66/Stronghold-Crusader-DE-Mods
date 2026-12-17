@@ -32,7 +32,7 @@ namespace Pathfinding
     [MessagePackFormatter(typeof(TroopMovementSyncSaveStateFormatter))]
     public sealed class TroopMovementSyncSaveState
     {
-        public const int CurrentVersion = 4;
+        public const int CurrentVersion = 5;
 
         [Key(0)] public int Version = CurrentVersion;
         [Key(1)] public TroopMovementSyncSaveEntry[] Entries = Array.Empty<TroopMovementSyncSaveEntry>();
@@ -53,11 +53,14 @@ namespace Pathfinding
     public readonly struct TroopMarchPaceMember
     {
         public readonly ushort UnitId, Delay, Bonus;
+        // Local to the tribe. Zero denotes a legacy receipt without order identity.
+        public readonly ushort OrderGroup;
         public readonly uint GlobalId;
         public readonly byte Cadence;
 
-        public TroopMarchPaceMember(ushort unitId, uint globalId, ushort delay, byte cadence, ushort bonus)
+        public TroopMarchPaceMember(ushort unitId, uint globalId, ushort delay, byte cadence, ushort bonus, ushort orderGroup = 0)
         {
+            OrderGroup = orderGroup;
             UnitId = unitId;
             GlobalId = globalId;
             Delay = delay;
@@ -166,12 +169,13 @@ namespace Pathfinding
                 if (members == null) continue;
                 foreach (var member in members)
                 {
-                    writer.WriteArrayHeader(5);
+                    writer.WriteArrayHeader(6);
                     writer.Write(member.UnitId);
                     writer.Write(member.GlobalId);
                     writer.Write(member.Delay);
                     writer.Write(member.Cadence);
                     writer.Write(member.Bonus);
+                    writer.Write(member.OrderGroup);
                 }
             }
         }
@@ -207,16 +211,16 @@ namespace Pathfinding
                     entry.Running = false;
                     entry.RunningSpeedBonus = 0;
                 }
-                if (version == TroopMovementSyncSaveState.CurrentVersion)
+                if (version >= 4)
                 {
                     int count = FeatureSaveCodec.ReadLength(ref reader, remainingMembers, "Troop movement cohort");
                     remainingMembers -= count;
                     if (count > 0) entry.Members = new TroopMarchPaceMember[count];
                     for (int member = 0; member < count; member++)
                     {
-                        FeatureSaveCodec.Require(reader.ReadArrayHeader() == 5, "Invalid troop movement member.");
+                        FeatureSaveCodec.Require(reader.ReadArrayHeader() == (version >= 5 ? 6 : 5), "Invalid troop movement member.");
                         entry.Members[member] = new TroopMarchPaceMember(reader.ReadUInt16(), reader.ReadUInt32(),
-                            reader.ReadUInt16(), reader.ReadByte(), reader.ReadUInt16());
+                            reader.ReadUInt16(), reader.ReadByte(), reader.ReadUInt16(), version >= 5 ? reader.ReadUInt16() : (ushort)0);
                     }
                 }
                 entries[index] = entry;

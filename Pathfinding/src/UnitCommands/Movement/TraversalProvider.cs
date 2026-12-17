@@ -14,6 +14,8 @@ namespace Pathfinding.UnitCommands
         internal bool Ladder;
         internal int LadderId, EntryX, EntryY, ExitX, ExitY;
         internal PlanScope StagePlan;
+        internal int[] SubsequentEntries;
+        internal int LastExitTile;
     }
 
     internal abstract unsafe class UnitCommandTraversalProvider

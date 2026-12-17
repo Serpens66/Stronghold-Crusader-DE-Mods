@@ -27,7 +27,7 @@ namespace Pathfinding.UnitCommands
                 !APIShared.UnitAccess.IsReallyAlive(unit) ||
                 (uint)args.TileX >= MapWidth || (uint)args.TileY >= MapWidth)
                 return false;
-            bool landing = ladders.IsLandingReplan(args.UnitId, args.TileX, args.TileY, out _);
+            bool landing = ladders.IsLandingReplan(args.UnitId, args.TileX, args.TileY, out var previous);
             if (!landing && (GetCurrentUnitMoveFrame() != null || !CanClimbSlotlessLadders(unit) || CanUseAssassinClimb(unit) ||
                 IsRuleDecidedMember(args.UnitId, args.TileX, args.TileY)))
                 return false;
@@ -38,26 +38,87 @@ namespace Pathfinding.UnitCommands
             int player = unit->r_ControllableForPlayerId;
             int source = IsValidTileId(start) ? unchecked((short)pathRegionGrid[start]) : 0;
             int destination = unchecked((short)pathRegionGrid[target]);
+            // A building or wall can invalidate a previously legal group slot during a long
+            // queue. Only a matching move marker may be rebound, never an attack or an old order.
+            var group = landing && previous.HasFinalMoveMarker &&
+                unit->r_AttackMoveToTargetTileX == args.TileX && unit->r_AttackMoveToTargetTileY == args.TileY
+                ? previous.GroupSlots : null;
+            int x = args.TileX, y = args.TileY;
+            bool replace = destination <= 0 && group != null;
+            if (replace)
+            {
+                if (!TryFindLandingSlot(group, unit, player, out var slot)) return false;
+                x = slot.X;
+                y = slot.Y;
+                target = slot.TileId;
+                destination = unchecked((short)pathRegionGrid[target]);
+            }
             // Native reaches the target alone: same component, or E2610 over gates.
-            if (source > 0 && (source == destination || (originalRegionPairReachability != null &&
+            bool native = source > 0 && (source == destination || (originalRegionPairReachability != null &&
                 QueryGroupRegionPreservingState(player, source, destination,
-                    ladders.HasBorrowedPortals ? 0 : unchecked((short)unit->r_PathConnectionMode)) != 0)))
-                return false;
-            int remaining = GroupCommandRules.MemberMoatRouteBudget;
-            bool refreshed = false;
-            if (ClassifyMemberRoute(unit, args.UnitId, player, args.TileX, args.TileY, cursor: false, fullField: false,
-                    ref remaining, ref refreshed, null, out PlanScope moatPlan, out route) != ManualRegionAdmission.Reachable)
-                return false;
+                    ladders.HasBorrowedPortals ? 0 : unchecked((short)unit->r_PathConnectionMode)) != 0));
+            if (native && !replace) return false;
+            if (!native)
+            {
+                int remaining = GroupCommandRules.MemberMoatRouteBudget;
+                bool refreshed = false;
+                // TryCreateApproach verifies the exact target of the still registered climb.
+                // Bind a substitute only for this probe, then publish it on success below.
+                if (replace) { previous.TargetX = x; previous.TargetY = y; }
+                try
+                {
+                    if (ClassifyMemberRoute(unit, args.UnitId, player, x, y, cursor: false, fullField: false,
+                        ref remaining, ref refreshed, null, out stagePlan, out route) != ManualRegionAdmission.Reachable)
+                        return false;
+                }
+                finally
+                {
+                    if (replace) { previous.TargetX = args.TileX; previous.TargetY = args.TileY; }
+                }
+            }
+            if (replace)
+            {
+                if (!group.Assigned.Add(target)) group.Repeat++;
+                previous.TargetX = args.TileX = x;
+                previous.TargetY = args.TileY = y;
+                unit->r_AttackMoveToTargetTileX = (ushort)x;
+                unit->r_AttackMoveToTargetTileY = (ushort)y;
+            }
             if (route != null)
             {
+                route.GroupSlots = group;
                 stagePlan = route.Stage as PlanScope;
                 args.TileX = route.EntryX;
                 args.TileY = route.EntryY;
                 return true;
             }
-            if (!landing) return false;
-            stagePlan = moatPlan;
-            return moatPlan != null;
+            if (!landing) stagePlan = null;
+            return stagePlan != null;
+        }
+
+        private bool TryFindLandingSlot(LadderGroupSlots group, GameUnit* unit, int player,
+            out FormationRuntime.NativeDestination replacement)
+        {
+            replacement = default;
+            int anchor = GameTileManagerAPI.Instance.GetTileId(group.X, group.Y);
+            int region = IsValidTileId(anchor) ? unchecked((short)pathRegionGrid[anchor]) : 0;
+            if (region <= 0 || movementTargetAvailability[group.Y * MapWidth + group.X] == 0) return false;
+            var slots = FormationRuntime.CaptureGroundSlots(group.X, group.Y, FormationSlotSearchLimit, 1, false,
+                movementTargetAvailability, IsWallDeck(anchor) ? IsWallDeck : (System.Func<int, bool>)null, FormationSlotSearchLimit);
+            int chosen = -1, fallback = -1;
+            for (int i = 0; i < slots.Length; i++)
+            {
+                var slot = slots[i];
+                if (!IsValidTileId(slot.TileId) || pathRegionGrid[slot.TileId] != region ||
+                    IsForbiddenMoveDestination(player, slot.X, slot.Y) ||
+                    !MovementSurfacePolicy.Allows(ResolveMovementSurface(unit), ReadMovementSurfaceTile(slot.TileId))) continue;
+                if (!group.Assigned.Contains(slot.TileId)) { chosen = i; break; }
+                if (fallback < 0 || i == group.Repeat % slots.Length) fallback = i;
+            }
+            if (chosen < 0) chosen = fallback;
+            if (chosen < 0) return false;
+            replacement = slots[chosen];
+            return true;
         }
 
         // The member rule decided this unit's move in the current command (click, Shift, patrol leg, formation)

@@ -20,6 +20,13 @@ namespace Pathfinding.UnitCommands
         }
     }
 
+    // Shared only by the live approaches of one group. Never retain the reusable admission batch.
+    internal sealed class LadderGroupSlots
+    {
+        internal int X, Y, Repeat;
+        internal readonly HashSet<int> Assigned = new HashSet<int>();
+    }
+
     internal sealed class SlotlessLadderApproach
     {
         internal SlotlessLadderRecord Ladder;
@@ -32,8 +39,10 @@ namespace Pathfinding.UnitCommands
         // moat route), or null when the member walks to the entry on the normal movement path.
         // Typed as object so this file stays free of runtime types.
         internal object Stage;
-        internal bool AuditedDryEntry;
-        internal SlotlessLadderApproach AuditedRallyApproach;
+        // Planning only. Entries after the selected first portal, in traversal order.
+        internal int[] SubsequentEntries;
+        internal int LastExitTile;
+        internal LadderGroupSlots GroupSlots;
 
         // The same admitted ladder leg toward another final tile of the target's component (G18 slot).
         // Only TargetX/Y change; the landing replan routes from the exit to whichever tile is stored.
@@ -42,7 +51,7 @@ namespace Pathfinding.UnitCommands
             {
                 Ladder = Ladder, ActorGlobalId = ActorGlobalId, EntryTile = EntryTile, ExitTile = ExitTile,
                 EntryX = EntryX, EntryY = EntryY, TargetX = x, TargetY = y, Stage = Stage,
-                AuditedDryEntry = AuditedDryEntry, AuditedRallyApproach = AuditedRallyApproach
+                SubsequentEntries = SubsequentEntries, LastExitTile = LastExitTile
             };
     }
 }

@@ -351,10 +351,50 @@ namespace UiAcceptance
             }
         }
 
+        private static readonly Dictionary<TribeAICommand, (int Ticks, int Delay)> soloApproach =
+            new Dictionary<TribeAICommand, (int, int)>();
+
+        private static unsafe int AttackDelay(int id, uint global) =>
+            UnitAccess.TryGetById(id, out GameUnit* unit, out _) && unit != null && unit->r_GlobalId == global
+                ? unit->r_CurrentSpeed2 : -1;
+
+        private static IEnumerable<Wait> CheckAttackPace(int actor, uint identity, TribeAICommand command,
+            bool solo, IEnumerable<Wait> attack)
+        {
+            var time = GameTimeManagerAPI.Instance;
+            int first = -1, last = -1, ticks = 0, maxDelay = 0;
+            var trace = new List<string>();
+            var origin = ReadRegressionOrder(actor, identity).Position;
+            void Sample(int tick)
+            {
+                ticks++;
+                if (last >= 0) return;
+                var position = PathfindingShiftOrders.Tile(actor);
+                int distance = position.X - origin.X;
+                if (first < 0 && distance >= 1) first = ticks;
+                if (first < 0) return;
+                int delay = AttackDelay(actor, identity);
+                maxDelay = Math.Max(maxDelay, delay);
+                if (distance > trace.Count) trace.Add($"{position.X},{position.Y}@{ticks-first}/{delay}");
+                if (distance >= 7) last = ticks;
+            }
+            time.OnTick += Sample;
+            try { foreach (Wait wait in attack) yield return wait; }
+            finally { time.OnTick -= Sample; }
+            Runner.Require(first >= 0 && last > first, "missing six-tile approach");
+            int elapsed = last - first;
+            if (solo) soloApproach[command] = (elapsed, maxDelay);
+            var baseline = soloApproach[command];
+            AcceptLog.Info($"ATTACK_PACE command={command} solo={solo} ticks={elapsed} delay={maxDelay} reference={baseline} trace={string.Join(" ",trace)}");
+            Runner.Require(maxDelay > 0 && maxDelay == baseline.Delay && Math.Abs(elapsed - baseline.Ticks) <= 1,
+                "excluded swordsman changed six-tile attack pace");
+        }
+
         private static IEnumerable<Wait> RegressionAttackUnitBehindWall(Step step)
         {
+            bool pace = step.Arg(3, "") == "pace";
             var target = (X: west + 3, Y: wallCenter.Y + 2);
-            var attackStart = (X: west - 3, Y: target.Y);
+            var attackStart = (X: west - (pace ? 10 : 3), Y: target.Y);
             Runner.Require(regressionLadderId == 0 && RegressionRegion(attackStart) != RegressionRegion(target),
                 "the Assassin target must be isolated by the closed wall, before a ladder is attached");
             bool mixed = step.Arg(0, "mixed") != "single";
@@ -362,7 +402,7 @@ namespace UiAcceptance
             string lead = step.Arg(2, "");
             int defender = SpawnRegressionActor(enemy, target, eChimps.CHIMP_TYPE_SPEARMAN);
             var (assassin, companion) = mixed ? SpawnRegressionPair(lead, attackStart, eChimps.CHIMP_TYPE_ARAB_ASSASIN,
-                (attackStart.X, attackStart.Y + 1), eChimps.CHIMP_TYPE_MACEMAN) :
+                (attackStart.X, attackStart.Y + 1), pace ? eChimps.CHIMP_TYPE_SWORDSMAN : eChimps.CHIMP_TYPE_MACEMAN) :
                 (SpawnRegressionActor(owner, attackStart, eChimps.CHIMP_TYPE_ARAB_ASSASIN), 0);
             uint defenderGlobal = ReadRegressionActorIdentity(defender), assassinGlobal = ReadRegressionActorIdentity(assassin);
             uint companionGlobal = mixed ? ReadRegressionActorIdentity(companion) : 0;
@@ -372,9 +412,10 @@ namespace UiAcceptance
                 foreach (Wait wait in HoldRegressionDefender(defender, target)) yield return wait;
                 uint hitPoints = ReadRegressionUnitHealth(defender);
                 var before = mixed ? ReadRegressionOrder(companion, companionGlobal) : default;
-                foreach (Wait wait in RegressionAttack(target, TribeAICommand.AttackUnit, defender, defenderGlobal, assassin,
+                var attack = RegressionAttack(target, TribeAICommand.AttackUnit, defender, defenderGlobal, assassin,
                     () => GamePlayerManagerAPI.Instance.GetHoveredUnitId() == defender,
-                    () => IsInsideWall(assassin) && ReadRegressionUnitHealth(defender) < hitPoints, viaClick)) yield return wait;
+                    () => IsInsideWall(assassin) && ReadRegressionUnitHealth(defender) < hitPoints, viaClick);
+                foreach (Wait wait in pace ? CheckAttackPace(assassin, assassinGlobal, TribeAICommand.AttackUnit, !mixed, attack) : attack) yield return wait;
                 if (mixed) Runner.Require(ReadRegressionOrder(companion, companionGlobal) == before,
                     "mixed Attack changed an excluded Maceman's order or position");
             }
@@ -386,37 +427,50 @@ namespace UiAcceptance
             }
         }
 
+        private static (int X, int Y) paceHovel;
+
         private static IEnumerable<Wait> RegressionAttackBuildingBehindWall(Step step)
         {
             string lead = step.Arg(0);
-            var target = FindRegressionBuildingSite(west + 4, east - 4, north + 2, south - 3, eMappers.MAPPER_HOVEL);
-            var start = (X: west - 3, Y: wallCenter.Y + 2);
+            bool pace = step.Arg(3, "") == "pace";
+            bool reuse = pace && lead != "single";
+            var target = reuse ? paceHovel : FindRegressionBuildingSite(west + 4, east - 4, north + 2, south - 3, eMappers.MAPPER_HOVEL);
+            if (pace) paceHovel = target;
+            var start = (X: west - (pace ? 10 : 3), Y: pace ? target.Y : wallCenter.Y + 2);
             int outside = RegressionRegion(start), inside = RegressionRegion((west + 1, target.Y));
             Runner.Require(regressionLadderId == 0 && outside > 0 && inside > 0 && outside != inside,
                 $"the hostile Hovel needs a closed dry wall with no ladder, outside={outside} inside={inside}");
-            PlaceRegressionBuilding(target, eMappers.MAPPER_HOVEL);
+            if (!reuse) PlaceRegressionBuilding(target, eMappers.MAPPER_HOVEL);
             yield return new Until("hostile hovel is live inside the closed wall", () => RegressionBuildingGlobal(target) != 0);
             int building = BuildingIdAtRegressionTile(target);
             uint buildingGlobal = RegressionBuildingGlobal(target);
+            if (pace)
+            {
+                GameBuildingManagerAPI.Instance.SetMaxHealth(building, 1000);
+                GameBuildingManagerAPI.Instance.SetCurrentHealth(building, 1000);
+            }
             int health = ReadRegressionBuildingHealth(building, buildingGlobal);
-            var (assassin, companion) = SpawnRegressionPair(lead, start, eChimps.CHIMP_TYPE_ARAB_ASSASIN,
-                (start.X, start.Y + 1), eChimps.CHIMP_TYPE_MACEMAN);
-            uint assassinGlobal = ReadRegressionActorIdentity(assassin), companionGlobal = ReadRegressionActorIdentity(companion);
+            bool mixed = lead != "single";
+            var (assassin, companion) = mixed ? SpawnRegressionPair(lead, start, eChimps.CHIMP_TYPE_ARAB_ASSASIN,
+                (start.X, start.Y + 1), pace ? eChimps.CHIMP_TYPE_SWORDSMAN : eChimps.CHIMP_TYPE_MACEMAN) :
+                (SpawnRegressionActor(owner, start, eChimps.CHIMP_TYPE_ARAB_ASSASIN), 0);
+            uint assassinGlobal = ReadRegressionActorIdentity(assassin), companionGlobal = mixed ? ReadRegressionActorIdentity(companion) : 0;
             try
             {
                 foreach (Wait wait in SelectRegressionPair(lead, assassin, companion)) yield return wait;
-                var before = ReadRegressionOrder(companion, companionGlobal);
-                foreach (Wait wait in RegressionAttack(target, TribeAICommand.AttackBuilding, building, buildingGlobal, assassin,
+                var before = mixed ? ReadRegressionOrder(companion, companionGlobal) : default;
+                var attack = RegressionAttack(target, TribeAICommand.AttackBuilding, building, buildingGlobal, assassin,
                     () => GamePlayerManagerAPI.Instance.GetHoveredBuildingId() == building,
                     () => IsRegressionActorAlive(assassin, assassinGlobal) && IsInsideWall(assassin) &&
-                        ReadRegressionBuildingHealth(building, buildingGlobal) < health)) yield return wait;
-                Runner.Require(ReadRegressionOrder(companion, companionGlobal) == before,
+                        ReadRegressionBuildingHealth(building, buildingGlobal) < health);
+                foreach (Wait wait in pace ? CheckAttackPace(assassin, assassinGlobal, TribeAICommand.AttackBuilding, !mixed, attack) : attack) yield return wait;
+                if (mixed) Runner.Require(ReadRegressionOrder(companion, companionGlobal) == before,
                     "building Attack across a closed wall changed the excluded Maceman's order or position");
             }
             finally
             {
                 RemoveRegressionActor(assassin, assassinGlobal);
-                RemoveRegressionActor(companion, companionGlobal);
+                if (mixed) RemoveRegressionActor(companion, companionGlobal);
             }
         }
 

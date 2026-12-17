@@ -719,13 +719,19 @@ namespace Pathfinding.Movement.Tests
                 movementCopy.Entries[1].TribeGlobalId == uint.MaxValue && !movementCopy.Entries[1].Running &&
                 movementCopy.Entries[1].PreviousMovementSpeed == ushort.MaxValue, "troop movement record round-trips every field");
             movement.Entries[1].NativeCadence = true;
-            movement.Entries[1].Members = new[] { new TroopMarchPaceMember(44, 71, 1, 2, 0), new TroopMarchPaceMember(45, 99, 4, 1, 1) };
+            movement.Entries[1].Members = new[] { new TroopMarchPaceMember(44, 71, 1, 2, 0), new TroopMarchPaceMember(45, 99, 4, 1, 1, 17) };
             movementCopy = MessagePackSerializer.Deserialize<TroopMovementSyncSaveState>(MessagePackSerializer.Serialize(movement));
             Check(movementCopy.Entries[1].NativeCadence && !movementCopy.Entries[0].NativeCadence && movementCopy.Entries[0].Running &&
                 movementCopy.Entries[0].Members == null && movementCopy.Entries[1].Members[0].UnitId == 44 &&
                 movementCopy.Entries[1].Members[1].GlobalId == 99 && movementCopy.Entries[1].Members[1].Delay == 4 &&
-                movementCopy.Entries[1].Members[1].Cadence == 1 && movementCopy.Entries[1].Members[1].Bonus == 1,
-                "v4 restores only the verified march recipients with their individual delay and cadence");
+                movementCopy.Entries[1].Members[1].Cadence == 1 && movementCopy.Entries[1].Members[1].Bonus == 1 &&
+                movementCopy.Entries[1].Members[1].OrderGroup == 17,
+                "v5 restores march recipients, delay, cadence and order group");
+            var v4 = MessagePackSerializer.Deserialize<TroopMovementSyncSaveState>(
+                Raw(4, new object[] { new object[] { 5, 1u, false, 0, 10, 4, true,
+                    new object[] { new object[] { 44, 71u, 1, 2, 0 } } } }));
+            Check(v4.Entries[0].Members[0].OrderGroup == 0 && v4.Entries[0].Members[0].Delay == 1,
+                "v4 retains individual pace without inventing order membership");
             var legacy = MessagePackSerializer.Deserialize<TroopMovementSyncSaveState>(
                 Raw(3, new object[] { new object[] { 5, 1u, true, 3, 10, 4, false, true } }));
             Check(legacy.Entries[0].NativeCadence && legacy.Entries[0].Members == null && !legacy.Entries[0].Running,

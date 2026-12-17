@@ -217,7 +217,10 @@ namespace Pathfinding
             }
             commandRuntime = processUnitCommandPathRuntime;
             if (commandRuntime != null)
+            {
                 commandRuntime.reconcileMarchPace = troopMovementFixRuntime.ReconcileMarchPace;
+                commandRuntime.reconcileAttackPace = troopMovementFixRuntime.ReconcileAttackPace;
+            }
         }
 
         private void InitializeExtendedShiftCommandQueue(CrusaderLibraryLoadContext context, bool referenceHashMatches)

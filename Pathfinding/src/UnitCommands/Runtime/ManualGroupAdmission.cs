@@ -217,8 +217,9 @@ namespace Pathfinding.UnitCommands
                     query.DeferClimbers = (ownsPlayerFrame || batch.FormationOrder) && args.IsNewOrder &&
                         args.IsPatrolPath == (short)TribePatrolMode.None;
                     EvaluateMoveMembersByRule(batch, ref query, count);
-                    batch.WallOrder = exactEligible && args.IsNewOrder && !patrolLeg &&
-                        args.IsPatrolPath == (short)TribePatrolMode.None && batch.Reachable > 1 &&
+                    batch.PatrolLeg = patrolLeg;
+                    batch.WallOrder = !aiLadderMove && (admittedCommand || opensPatrolLoop) &&
+                        (args.IsNewOrder || patrolLeg) && batch.Reachable > 1 &&
                         IsLadderWallOverflowTarget(query.Tile);
                     // The AI assault keeps Vanilla's handling unless a member actually takes a slotless ladder
                     // (candidate contract: only that admission was added for AI tribes).
@@ -499,13 +500,13 @@ namespace Pathfinding.UnitCommands
                 foreach (var slot in preferred)
                     if (!seen.Add(slot.TileId)) { nativeSpread = true; break; }
             }
-            // The preview has no native arguments. AI assaults and patrol legs must not
-            // acquire permanent rally destinations just because they use a ladder.
+            // Preview, player waypoints and active patrol legs use the same wall pool.
+            // The tribe retains the native waypoint and advances after members settle.
             bool wall = batch.Reachable > 1 && (args == null || batch.WallOrder ||
                 (args.IsNewOrder && args.IsPatrolPath == (short)TribePatrolMode.None &&
                  (batch.FormationOrder || ReferenceEquals(manualPlayerMove.GroupArguments, args)))) &&
                 IsLadderWallOverflowTarget(GameTileManagerAPI.Instance.GetTileId(batch.X, batch.Y));
-            if (wall && !batch.MoatTarget && !batch.HasQualifiedMoatRoutes)
+            if (wall && !batch.MoatTarget)
                 PrepareWallSlots(batch, complete && !nativeSpread ? units : null, preferred);
             if (!batch.DefaultSlotsPrepared && (nativeSpread || batch.MoatTarget)) PrepareGroupSlots(batch, args, nativeSpread);
             if (!formation) return null;
@@ -788,6 +789,13 @@ namespace Pathfinding.UnitCommands
                 !batch.TryGetSlotlessRoute(args.UnitId, unit->r_GlobalId, out SlotlessLadderApproach admitted) ||
                 // G18: the member's own slot (default or formation) replaces the clicked tile after the climb.
                 !SlotlessLadderRuntime.TryRetarget(admitted, args.TileX, args.TileY, out route)) return false;
+            int target = GameTileManagerAPI.Instance.GetTileId(args.TileX, args.TileY);
+            int anchor = GameTileManagerAPI.Instance.GetTileId(batch.X, batch.Y);
+            if (IsValidTileId(target) && IsValidTileId(anchor) && pathRegionGrid[target] == pathRegionGrid[anchor])
+            {
+                route.GroupSlots = batch.LadderSlots ??= new LadderGroupSlots { X = batch.X, Y = batch.Y };
+                route.GroupSlots.Assigned.Add(target);
+            }
             args.TileX = route.EntryX;
             args.TileY = route.EntryY;
             return true;
@@ -819,7 +827,7 @@ namespace Pathfinding.UnitCommands
             bool filtered = batch != null && batch.Tribe == args.TribeId &&
                 batch.X == args.TileX && batch.Y == args.TileY &&
                 batch.Epoch == mapEpoch && batch.Tick == CaptureCurrentGameTick() &&
-                (batch.HasFailedMove || batch.Excluded > 0 && (batch.CommonEntered || batch.HasNativeSkipMember));
+                (batch.PatrolLeg || batch.HasFailedMove || batch.Excluded > 0 && (batch.CommonEntered || batch.HasNativeSkipMember));
             reconcileMarchPace?.Invoke(args, filtered ? batch : null);
         }
 

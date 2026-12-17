@@ -6,17 +6,16 @@ using SHCDESE.Interop.Enums;
 
 namespace Pathfinding.UnitCommands
 {
+    internal enum MarchParticipation { Previous, Stationary, Marching }
     internal enum QueueTargetRecipient { Unobserved, Excluded, Accepted }
 
     internal sealed unsafe partial class UnitCommandPathRuntime
     {
         private void ObserveQueueBuildingCandidateGate(int tribeId)
         {
-            TribeIssueOrderWithTargetEventArgs args = pendingQueueTarget;
             AttackCommandScope command = activeAttackCommand;
-            if (args == null || args.AICommand != TribeAICommand.AttackBuilding ||
-                args.TribeId != tribeId || nativeManualProbe || nativePathManager == IntPtr.Zero ||
-                command?.Matches(args, mapEpoch) != true) return;
+            if (command == null || command.MapEpoch != mapEpoch || command.Command != TribeAICommand.AttackBuilding ||
+                command.TribeId != tribeId || nativeManualProbe || nativePathManager == IntPtr.Zero) return;
 
             // After 123090 and the final candidate restoration, 11FFAC tests this
             // exact field. Earlier ranged assignments have their own receipt.
@@ -26,10 +25,24 @@ namespace Pathfinding.UnitCommands
 
         private void RecordQueueBuildingAssignment(AttackCommandScope command, int unitId, uint globalId, int footprint)
         {
-            TribeIssueOrderWithTargetEventArgs args = pendingQueueTarget;
-            if (args == null || !command.Matches(args, mapEpoch)) return;
+            if (command.MapEpoch != mapEpoch || command != activeAttackCommand) return;
             (command.QueueBuildingAssignments ??= new Dictionary<QueueUnitIdentity, int>())
                 [new QueueUnitIdentity(unitId, globalId)] = footprint;
+        }
+
+        // Consume the same assignment receipts as Shift, even when Shift is disabled.
+        internal Action<int, Func<int, uint, MarchParticipation>> reconcileAttackPace;
+
+        private MarchParticipation AttackParticipation(TribeIssueOrderWithTargetEventArgs args, int id, uint global)
+        {
+            var receipt = GetQueueTargetRecipient(args, new QueueUnitIdentity(id, global));
+            if (receipt != QueueTargetRecipient.Accepted ||
+                !APIShared.UnitAccess.TryGetById(id, out GameUnit* unit, out _) || unit == null ||
+                unit->r_GlobalId != global) return MarchParticipation.Previous;
+            bool melee = args.AICommand == TribeAICommand.AttackUnit
+                ? IsManualUnitAttackMelee(unit->r_UnitChimp) : IsManualBuildingMelee(unit);
+            return melee || (unit->r_PathPlanStateBitFlags != 0 && unit->r_CurrentPathPlanIndex < unit->r_PathPlanLength)
+                ? MarchParticipation.Marching : MarchParticipation.Stationary;
         }
 
         internal bool HasProvedAttackUnitExclusion(TribeIssueOrderWithTargetEventArgs args, int unitId, uint globalId)

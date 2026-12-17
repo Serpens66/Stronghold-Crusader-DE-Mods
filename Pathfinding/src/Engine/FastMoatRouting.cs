@@ -578,6 +578,21 @@ namespace Pathfinding.Engine
                         stage.Ladder = true; stage.LadderId = ladder.Id;
                         stage.EntryX = ladder.From % MapWidth; stage.EntryY = ladder.From / MapWidth;
                         stage.ExitX = ladder.To % MapWidth; stage.ExitY = ladder.To / MapWidth;
+                        // Walk the already settled successor chain, without reserving later portals.
+                        if ((!cursor || fullField) && runtime.IsLadderWallOverflowTarget(
+                            GameTileManagerAPI.Instance.GetTileId(plan.TargetX, plan.TargetY)))
+                        {
+                            List<int> entries = null;
+                            int node = ladder.To;
+                            while (field.StageLength(node, out bool more, out var next) >= 0 && more)
+                            {
+                                (entries ??= new List<int>()).Add(GameTileManagerAPI.Instance.GetTileId(
+                                    next.From % MapWidth, next.From / MapWidth));
+                                node = next.To;
+                                stage.LastExitTile = GameTileManagerAPI.Instance.GetTileId(node % MapWidth, node / MapWidth);
+                            }
+                            stage.SubsequentEntries = entries?.ToArray();
+                        }
                         // The start is the ladder's own entry: the climb is the first stage.
                         if (distance == 0) return ManualRegionAdmission.Reachable;
                     }
