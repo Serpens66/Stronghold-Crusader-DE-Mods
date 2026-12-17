@@ -3,12 +3,13 @@
   "Author": "Serpens66",
   "Name": "UiAcceptance",
   "Description": "Scripted in-game acceptance runs (singleplayer and multiplayer host/client) with logged PASS/FAIL results. Test utility; does nothing without an enabled scenario.",
-  "Version": "0.1.49",
+  "Version": "0.1.50",
   "MinimumScriptExtenderVersion": "2.14.0",
   "Dependencies": [{ "GUID": "APIShared_Serp", "MinimumVersion": "0.85.0" }],
   "Manifest": 1,
   "NetworkMode": 0,
   "SerpChangelog": [
+    { "Version": "0.1.50", "Changes": ["Measure the isolated wall independently and check target positions below, at and above capacity, including the ladder entrance."] },
     { "Version": "0.1.49", "Changes": ["Verify formation clicks and drags on friendly moat tiles and the final distribution of 750 Macemen at a short ladder wall in the map editor.", "Check pending markers during ladder and mixed Assassin moves and verify arrival on connected surfaces beyond stairs."] },
     {
       "Version": "0.1.48",

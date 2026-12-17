@@ -60,9 +60,9 @@ namespace Pathfinding.UnitCommands
         // !HasMoatMember also forces 118E00 when only native-skip members are excluded (checked G18,
         // 11.12.2026: kept). Unforced, 11B520 decides by the leader's E7C40 region, and the leader may be
         // the skipped member; forced, the gate keeps the per-member result and G18 slots spread it.
-        internal bool FormationOrder;
+        internal bool FormationOrder, WallOrder;
         internal bool RequiresMemberDispatch => Supported && Reachable != 0 &&
-            (MoatTarget || MoatSlotsPrepared || HasQualifiedMoatRoutes || AssassinClimbers?.Count > 0 || HasAcceptedMoatStart || HasSlotlessRoutes ||
+            (WallOrder || MoatTarget || MoatSlotsPrepared || HasQualifiedMoatRoutes || AssassinClimbers?.Count > 0 || HasAcceptedMoatStart || HasSlotlessRoutes ||
              (Excluded != 0 && (!HasMoatMember || HasExcludedMovableMember || ExactDestinations)));
         internal bool RejectAll => Supported && Count != 0 && Excluded == Count;
 
@@ -75,7 +75,7 @@ namespace Pathfinding.UnitCommands
         {
             Count = Reachable = Excluded = Queries = 0;
             Supported = true; CommonEntered = HasFailedMove = false; Generation = generation;
-            FormationOrder = DefaultSlotsPrepared = ExactDestinations = MoatTarget = MoatSlotsPrepared = false;
+            WallOrder = FormationOrder = DefaultSlotsPrepared = ExactDestinations = MoatTarget = MoatSlotsPrepared = false;
             MoatRoutes = SlotMoatRoutes = null; AssassinClimbers?.Clear();
             HasMoatMember = HasSpecialMember = HasExcludedMovableMember = HasAcceptedMoatStart = HasNativeSkipMember = false;
             MoatRuleVersion = -1;

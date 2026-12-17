@@ -7,6 +7,7 @@ namespace CommandFixture
 {
     internal sealed unsafe class AssassinPathfindingRuntime
     {
+        internal int FindWallApproach(GameUnit* unit,int sx,int sy,int tx,int ty) => -1;
         internal bool RejectUnreachableCursorClimb(GameUnit* unit, int x, int y, int tick, long revision) => false;
     }
     internal enum AliveState { IsAlive, Dead }

@@ -264,6 +264,32 @@ namespace CommandFixture
                     "the first forbidden spacing-2 slot is skipped in native order");
                 EndManualGroupAdmission(scarcityParent);
 
+                // A long wall with stairs beside the clicked cell. Early ground candidates
+                // and sparse, otherwise valid formation preferences must not shorten the deck.
+                foreach (int size in new[] { 4, 15, 16, 20 })
+                {
+                    Setup(size,0);
+                    var command = new TribeIssueOrderMoveHereEventArgs { IsNewOrder = true };
+                    var parent = BeginManualGroupAdmission(command);
+                    var b = manualAdmission;
+                    b.WallOrder = true;
+                    for (int x = 20; x < 35; x++)
+                    {
+                        tileFlags[16000 + x] = (uint)TilePropertyFlag.IsWall;
+                        tiles.PathEdgeMaskGrid[16000 + x] = (byte)(x == 20 ? 0x14 : x == 34 ? 0x40 : 0x44);
+                    }
+                    var roster = b.Members.Take(size).Select(m =>
+                        new FormationUnit { UnitId=m.Id, GlobalId=m.GlobalId }).ToArray();
+                    var wishes = Enumerable.Range(0,size).Select(j =>
+                        new FormationRuntime.NativeDestination(16820+j,20+j,21,FormationRole.Neutral)).ToArray();
+                    var placed = PlanGroupDestinations(b,command,roster,wishes);
+                    Check(placed.Length == size && placed.Select(s=>s.TileId).Distinct().Count() == size &&
+                        placed.Count(s=>s.Y==20 && s.X>=20 && s.X<35) == Math.Min(size,15) &&
+                        (size<=15 || placed[15].TileId==16820), "fill all 15 wall cells before using the stair exit");
+                    for(int x=20;x<35;x++) { tileFlags[16000+x]=0;tiles.PathEdgeMaskGrid[16000+x]=255; }
+                    EndManualGroupAdmission(parent);
+                }
+
                 // This ladder links a three-slot crest to a separate ground component. The
                 // native crest flood cannot find ground without the explicit foot-side plan.
                 var referenceSlots = new Dictionary<(bool, int), (int, int)[]>();

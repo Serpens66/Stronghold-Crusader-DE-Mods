@@ -1672,6 +1672,43 @@ namespace Pathfinding
             AssassinGateTransitionPolicy.HasOrdinaryConnection(occupancyLayer[from], occupancyLayer[to],
                 directionMasks[direction], directionMasks[direction ^ 4]);
 
+        // A reachability probe may stop before reconstructing any path. Ask the same
+        // weighted planner for the approach without publishing a route to the unit.
+        internal int FindWallApproach(GameUnit* unit, int sx, int sy, int tx, int ty)
+        {
+            if (!IsInstalled || !nativeSearchBound || !EnsureCoordinateTileMappingValidated() ||
+                !IsValidCoordinate(sx, sy) || !IsValidCoordinate(tx, ty)) return -1;
+            int player = unit->r_ControllableForPlayerId, delay = unit->r_CurrentSpeed;
+            if (!IsWeightedEnabledFor(IsAIPlayer(player)) || !climbRuntime.IsClimbingAllowed(player) ||
+                !AssassinGateRoutePolicy.TryCapture(EnemyGatePathPolicyBridge.Current, player, out var gates)) return -1;
+            bool reserved = reconstructionPatch?.IsApplied == true;
+            var command = CurrentCommand();
+            int length = 0;
+            if (command != null && command.EventKind == MoveCommandKind &&
+                AssassinClimbCostPolicy.GetDiagonalMovementTicks(delay) <= MaximumBucketStepTicks)
+            {
+                var key = new SuffixCacheKey(tx, ty, delay, true, reserved, player, gates, AssassinPathAPI.DirectGatehouseClimbingEnabled);
+                if (RunGroupRoute(command, key, sx, sy, tx, ty, AssassinClimbCostPolicy.GetCardinalMovementTicks(delay),
+                    AssassinClimbCostPolicy.GetDiagonalMovementTicks(delay), true, reserved, gates, command.Tick,
+                    out var result) == AssassinNativeSearch.StatusFound) length = result.RouteLength;
+            }
+            if (length == 0 && TryBuildWeightedRoute(sx, sy, tx, ty, TileCount, delay, true, reserved, null,
+                gates, out var summary)) length = summary.RouteLength;
+            if (length < 2 || length > route.Length || !AssassinGateRoutePolicy.IsCurrent(gates) ||
+                route[0] != ty * MapWidth + tx || route[length - 1] != sy * MapWidth + sx) return -1;
+            for (int i = 1; i < length; i++)
+            {
+                int from = route[i], to = route[i - 1];
+                int dx = to % MapWidth - from % MapWidth, dy = to / MapWidth - from / MapWidth;
+                int d = 0;
+                while (d < 8 && (DirectionX[d] != dx || DirectionY[d] != dy)) d++;
+                if (d == 8) return -1;
+                if (!HasOrdinaryConnection(GetTileId(from % MapWidth, from / MapWidth),
+                    GetTileId(to % MapWidth, to / MapWidth), d)) return from;
+            }
+            return -1;
+        }
+
         private bool TryStagePreparedRoute(IntPtr context, RouteCacheKey key, RouteSearchSummary summary,
             CachedRoute prepared, AssassinCommandScope command, bool groupRoute = false)
         {

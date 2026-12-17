@@ -599,14 +599,27 @@ namespace UiAcceptance
             GroupTarget target;
             (int X, int Y)? replacement = null;
             List<(int X, int Y)> pool;
+            int count = step.Int(1, 1);
+            // A full crest now sends the surplus to the foot permanently. The queue
+            // fixture needs a through order, then a different landing target for one actor.
+            bool queue = count > SlotlessLadderState.ParticipantLimit;
             lock (HuntSteps.Engine())
             {
-                target = ResolveGroupTarget("crest");
-                if (step.Arg(2, "") == "replacement") replacement = ResolveGroupTarget("inside").Tile;
+                target = ResolveGroupTarget(queue ? "inside" : "crest");
+                if (step.Arg(2, "") == "replacement")
+                {
+                    if (queue)
+                    {
+                        var ground = GroupInteriorTiles();
+                        Runner.Require(ground.Count > 1, "the replacement needs a separate free tile behind the wall");
+                        replacement = ground.Last();
+                        Runner.Require(replacement.Value != target.Tile, "the two movement orders must differ");
+                    }
+                    else replacement = ResolveGroupTarget("inside").Tile;
+                }
                 pool = GroupStartPool(step.Arg(0, "dry"));
                 VerifyGroupLadders();
             }
-            int count = step.Int(1, 1);
             var actors = SpawnGroupActors(Enumerable.Repeat((eChimps.CHIMP_TYPE_MACEMAN, true), count).ToList(), pool, false);
             GroupActor actor = null;
             bool kept = false;

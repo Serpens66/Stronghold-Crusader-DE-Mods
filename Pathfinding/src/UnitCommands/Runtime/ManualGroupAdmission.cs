@@ -217,6 +217,9 @@ namespace Pathfinding.UnitCommands
                     query.DeferClimbers = (ownsPlayerFrame || batch.FormationOrder) && args.IsNewOrder &&
                         args.IsPatrolPath == (short)TribePatrolMode.None;
                     EvaluateMoveMembersByRule(batch, ref query, count);
+                    batch.WallOrder = exactEligible && args.IsNewOrder && !patrolLeg &&
+                        args.IsPatrolPath == (short)TribePatrolMode.None && batch.Reachable > 1 &&
+                        IsLadderWallOverflowTarget(query.Tile);
                     // The AI assault keeps Vanilla's handling unless a member actually takes a slotless ladder
                     // (candidate contract: only that admission was added for AI tribes).
                     if (aiLadderMove && !batch.HasSlotlessRoutes) { batch.Supported = false; return parent; }
@@ -496,9 +499,15 @@ namespace Pathfinding.UnitCommands
                 foreach (var slot in preferred)
                     if (!seen.Add(slot.TileId)) { nativeSpread = true; break; }
             }
-            // A complete, unique dry shape keeps its geometry. Only water anchors and
-            // shortages need the extended flood or the ladder-foot allocation.
-            if (nativeSpread || batch.MoatTarget) PrepareGroupSlots(batch, args, nativeSpread);
+            // The preview has no native arguments. AI assaults and patrol legs must not
+            // acquire permanent rally destinations just because they use a ladder.
+            bool wall = batch.Reachable > 1 && (args == null || batch.WallOrder ||
+                (args.IsNewOrder && args.IsPatrolPath == (short)TribePatrolMode.None &&
+                 (batch.FormationOrder || ReferenceEquals(manualPlayerMove.GroupArguments, args)))) &&
+                IsLadderWallOverflowTarget(GameTileManagerAPI.Instance.GetTileId(batch.X, batch.Y));
+            if (wall && !batch.MoatTarget && !batch.HasQualifiedMoatRoutes)
+                PrepareWallSlots(batch, complete && !nativeSpread ? units : null, preferred);
+            if (!batch.DefaultSlotsPrepared && (nativeSpread || batch.MoatTarget)) PrepareGroupSlots(batch, args, nativeSpread);
             if (!formation) return null;
             if (!batch.DefaultSlotsPrepared)
             {
@@ -625,20 +634,11 @@ namespace Pathfinding.UnitCommands
                 // E1D30 uses one cursor for the group, including when spacing changes. A slot
                 // search reaching the end returns the anchor and resumes after it for the next unit.
                 int next = 0;
-                bool upperSlotsExhausted = false;
-                var wallOverflow = BeginLadderWallOverflow(args, batch, anchorTile);
                 for (int i = 0; i < batch.Count; i++)
                 {
                     ManualRegionAdmissionBatch.Member member = batch.Members[i];
                     if (member.Decision != ManualRegionAdmission.Reachable) continue;
-                    if (upperSlotsExhausted && TryStageLadderWallOverflow(wallOverflow, batch, ref member))
-                    {
-                        batch.Members[i] = member;
-                        if (next >= slots.Length) next = 1;
-                        continue;
-                    }
                     int x = batch.X, y = batch.Y;
-                    bool assigned = false;
                     while (next < slots.Length)
                     {
                         FormationRuntime.NativeDestination slot = slots[next++];
@@ -647,23 +647,12 @@ namespace Pathfinding.UnitCommands
                         if (TryAcceptMemberSlot(batch, member.Id, slot.X, slot.Y, suffixes, ref climbProofs, out PlanScope plan))
                         {
                             x = slot.X; y = slot.Y;
-                            assigned = true;
                             if (plan != null) rebound.Add(new KeyValuePair<int, PlanScope>(member.Id, plan));
                             break;
                         }
                         // A route audit can traverse the member's whole stored route. A failed
                         // audit keeps the already proven anchor and does not retry it for every slot.
                         if (IsRouteBoundMember(batch, member.Id)) break;
-                    }
-                    if (!upperSlotsExhausted && wallOverflow != null && next >= slots.Length)
-                    {
-                        upperSlotsExhausted = true;
-                        if (!assigned && TryStageLadderWallOverflow(wallOverflow, batch, ref member))
-                        {
-                            batch.Members[i] = member;
-                            next = 1;
-                            continue;
-                        }
                     }
                     if (next >= slots.Length && x == batch.X && y == batch.Y) next = 1;
                     member.DestinationX = x; member.DestinationY = y; member.HasDestination = true;
