@@ -415,7 +415,7 @@ namespace UiAcceptance
         private struct MassMember
         {
             internal bool Arrived;
-            internal bool RallyCrossingLogged, RallyClimbed;
+            internal bool RallyCrossingLogged, RallyClimbed, IdleDisplacement;
             internal int Id;
             internal uint Global;
             internal (int X, int Y) Spawn, Requested, Marker;
@@ -436,8 +436,13 @@ namespace UiAcceptance
             if ((flags & TilePropertyFlag.IsWall) != 0) return 0;
             int building = tiles.GetTileBuildingId(tile);
             if (building > 0)
-                return BuildingAccess.TryGetById(building, out GameBuilding* entry, out _) && entry != null &&
-                    entry->r_BuildingType == eStructs.STRUCT_SIEGE_TOWER ? 2 : 3;
+            {
+                if (!BuildingAccess.TryGetById(building, out GameBuilding* entry, out _) || entry == null) return 3;
+                if (entry->r_BuildingType == eStructs.STRUCT_SIEGE_TOWER) return 2;
+                // The camp next to (385,363) owns 49 tiles, only five are actual building cells.
+                if (entry->r_BuildingType != eStructs.STRUCT_CAMPGROUND ||
+                    (flags & (TilePropertyFlag.IsBuilding | TilePropertyFlag.IsElevated | TilePropertyFlag.Unknown23)) != 0) return 3;
+            }
             return 4;
         }
 
@@ -509,6 +514,9 @@ namespace UiAcceptance
             MassMember[] footDestinations = null;
             HashSet<int> crestMembers = null;
             bool[] ladderAtPost = expectFootOverflow ? new bool[macemen] : null;
+            // Separate the end state on the six-tile wall from tracking every intermediate
+            // native unstack step. The latter is reported independently as a diagnostic.
+            bool isolated = args.ContainsKey("maxCrest");
             int reachedFoot = 0, expectedCrest = macemen, rallySettledAt = -1;
             (int MinX, int MinY, int MaxX, int MaxY) rallyArea = default;
             (int Ordered, int Routed, int RoutedInRegion, int Distinct, int RiderOrders, int[] RoutedSurfaces) orders = default;
@@ -542,7 +550,9 @@ namespace UiAcceptance
             bool finished = false;
             try
             {
-                foreach (Wait wait in SelectRegressionActors(actors.Select(actor => actor.Id).ToArray())) yield return wait;
+                var selection = actors.Select(actor => actor.Id).ToArray();
+                if (args.ContainsKey("reverse")) Array.Reverse(selection);
+                foreach (Wait wait in SelectRegressionActors(selection)) yield return wait;
                 int tribe = RegressionTribe(actors[0].Id);
                 lock (HuntSteps.Engine())
                 {
@@ -563,6 +573,19 @@ namespace UiAcceptance
                             if (ladderAtPost != null)
                                 ladderAtPost[i] = SlotlessLadderState.TryGetApproachGlobal(member.Id, member.Global, out _);
                         }
+                        // The rally overlaps the start for this map. Capture from the first
+                        // simulation tick, before the click timing window can hide an arrival.
+                        if (expectFootOverflow)
+                        {
+                            footDestinations = assignedAtPost.Where(member => MassDestinationInRegion(member.Marker, massRegion) &&
+                                MassSurface(member.Marker.X, member.Marker.Y) == 4).ToArray();
+                            const int rallyMargin = 3;
+                            if (footDestinations.Length != 0)
+                                rallyArea = (footDestinations.Min(member => member.Marker.X) - rallyMargin,
+                                    footDestinations.Min(member => member.Marker.Y) - rallyMargin,
+                                    footDestinations.Max(member => member.Marker.X) + rallyMargin,
+                                    footDestinations.Max(member => member.Marker.Y) + rallyMargin);
+                        }
                         SampleMassLadderLoad(ladderPortals, ladderPeak);
                     };
                 }
@@ -570,7 +593,7 @@ namespace UiAcceptance
                     $"massRegion={massRegion} members={actors.Count} knights={knights} tribe={tribe} ladders={massLadders.Count} tower={groupTowerBuilding}");
                 BeginMassPerf();
                 time.OnTick += onTick;
-                foreach (Wait wait in PerfHoverAndClick(label, target, () => CursorMatchesTile(target), tribe, hoverFrames, clickTicks, click)) yield return wait;
+                foreach (Wait wait in PerfHoverAndClick(label, target, () => CursorMatchesTile(target), tribe, hoverFrames, clickTicks, click, formationHold: PerfInt(args, "formationHold", -1))) yield return wait;
                 LogMassCost(label, click);
                 int clickTick = click.ClickTick;
                 lock (HuntSteps.Engine())
@@ -580,20 +603,12 @@ namespace UiAcceptance
                     {
                         Runner.Require(assignedAtPost != null, $"{label}: the destination assignment was not captured at dispatch");
                         var crest = assignedAtPost.Where(member => MassDestinationInRegion(member.Marker, targetRegion)).ToArray();
-                        footDestinations = assignedAtPost.Where(member => MassDestinationInRegion(member.Marker, massRegion) &&
-                            MassSurface(member.Marker.X, member.Marker.Y) == 4).ToArray();
                         expectedCrest = crest.Length;
-                        const int rallyMargin = 3;
-                        if (footDestinations.Length != 0)
-                            rallyArea = (footDestinations.Min(member => member.Marker.X) - rallyMargin,
-                                footDestinations.Min(member => member.Marker.Y) - rallyMargin,
-                                footDestinations.Max(member => member.Marker.X) + rallyMargin,
-                                footDestinations.Max(member => member.Marker.Y) + rallyMargin);
                         crestMembers = new HashSet<int>(crest.Select(member => member.Id));
                         var queued = new HashSet<int>(assignedAtPost.Where((member, index) => ladderAtPost[index]).Select(member => member.Id));
                         AcceptLog.Info($"PATHFINDING_MANUAL_MASS_FOOT case={label} crest={expectedCrest} " +
                             $"ground={footDestinations.Length} queued={queued.Count}");
-                        Runner.Require(expectedCrest > 0 && footDestinations.Length > 0 &&
+                        Runner.Require(expectedCrest > 0 && expectedCrest <= PerfInt(args, "maxCrest", macemen) && footDestinations.Length > 0 &&
                             expectedCrest + footDestinations.Length == macemen &&
                             assignedAtPost.Select(member => member.Marker).Distinct().Count() == macemen &&
                             queued.Count == expectedCrest && crest.All(member => queued.Contains(member.Id)),
@@ -618,7 +633,7 @@ namespace UiAcceptance
                         lock (HuntSteps.Engine())
                         {
                             final = LogMassSample(label, "sample", now - clickTick, members, targetRegion);
-                            if (expectFootOverflow) reachedFoot = CountMassRallyArrivals(footDestinations, massRegion);
+                            if (expectFootOverflow) reachedFoot = CountMassRallyArrivals(footDestinations, massRegion, isolated);
                         }
                     }
                     if (now >= clickTick + observeTicks) return true;
@@ -635,7 +650,7 @@ namespace UiAcceptance
                     final = LogMassSample(label, "final", Volatile.Read(ref UiAcceptancePlugin.Ticks) - clickTick, members, targetRegion);
                     if (expectFootOverflow)
                     {
-                        reachedFoot = CountMassRallyArrivals(footDestinations, massRegion);
+                        reachedFoot = CountMassRallyArrivals(footDestinations, massRegion, isolated);
                         var misses = footDestinations
                             .Select(member => (Member: member, Position: PathfindingShiftOrders.Tile(member.Id)))
                             .Where(entry => !ReachedMassRallySlot(entry.Member, entry.Position, massRegion))
@@ -643,11 +658,12 @@ namespace UiAcceptance
                             {
                                 var live = ReadMassMember(entry.Member.Id, entry.Member.Global, entry.Member.Spawn);
                                 return $"{live.Id} wanted={entry.Member.Marker} issued={entry.Member.Requested} at={entry.Position} region={RegressionRegion(entry.Position)} " +
-                                    $"surface={MassSurface(entry.Position.X, entry.Position.Y)} current={live.Marker} target={live.Requested} recovery={entry.Member.NativeRallyRecovery}";
+                                    $"surface={MassSurface(entry.Position.X, entry.Position.Y)} current={live.Marker} target={live.Requested} recovery={entry.Member.NativeRallyRecovery} idleAtSlot={entry.Member.IdleDisplacement}";
                             });
                         AcceptLog.Info($"PATHFINDING_MANUAL_MASS_FOOT_FINAL case={label} arrived={reachedFoot}/{footDestinations.Length} " +
                             $"nativeRecovery={footDestinations.Count(member => member.NativeRallyRecovery.HasValue)} " +
-                            $"outside=[{string.Join(" | ", misses)}]");
+                            $"witnessedIdleAtSlot={footDestinations.Count(member => member.IdleDisplacement)} " +
+                            $"untracedDisplacements=[{string.Join(" | ", misses)}]");
                     }
                 }
                 finished = true;
@@ -679,6 +695,9 @@ namespace UiAcceptance
                     $"with {final.Surfaces[0]} on the crest and sampled loads [{string.Join(",", ladderPeak)}]");
                 if (expectFootOverflow)
                 {
+                    if (isolated)
+                        Runner.Require(final.InRegion == expectedCrest && final.Surfaces[0] == expectedCrest &&
+                            final.Surfaces[4] == footDestinations.Length, $"{label}: wrong final wall/ground distribution");
                     int extraCrestArrivals = members.Count(member => member.Arrived && !crestMembers.Contains(member.Id));
                     int rallyClimbs = footDestinations.Count(member => member.RallyClimbed);
                     Runner.Require(reachedFoot == footDestinations.Length && extraCrestArrivals == 0 && rallyClimbs == 0,
@@ -713,7 +732,8 @@ namespace UiAcceptance
         {
             // Native idle unstack (LINEUP_MARKERS.md) sets AI state 0x65 and changes only the route target.
             // Vanilla may then unstack the same unit again. Follow that chain only from its own
-            // marker or a witnessed recovery tile, and only inside the allotted dry rally area.
+            // marker or a witnessed recovery tile. The first recovery must be in the allotted
+            // area. A chain of short native displacements may push the unit past its boundary.
             const int NativeIdleRecovery = 0x65;
             for (int i = 0; i < assignments.Length; i++)
             {
@@ -732,10 +752,16 @@ namespace UiAcceptance
                 }
                 if (unit->r_AIState != NativeIdleRecovery ||
                     (unit->r_AttackMoveToTargetTileX, unit->r_AttackMoveToTargetTileY) != member.Marker) continue;
+                // Record the actual visit before Vanilla disperses the group. A final radius
+                // around the wall cannot prove or disprove an earlier visit to this unit's slot.
+                if (Chebyshev(position, member.Marker) <= 2 && MassDestinationInRegion(position, region))
+                    member.IdleDisplacement = true;
                 bool nearProvenRally = Chebyshev(position, member.Marker) <= 2 ||
                     (member.NativeRallyRecovery is { } previous && Chebyshev(position, previous) <= 1);
-                if (nearProvenRally && target.Item1 >= area.MinX && target.Item1 <= area.MaxX &&
-                    target.Item2 >= area.MinY && target.Item2 <= area.MaxY && MassDestinationInRegion(position, region) &&
+                bool inside = target.Item1 >= area.MinX && target.Item1 <= area.MaxX &&
+                    target.Item2 >= area.MinY && target.Item2 <= area.MaxY;
+                bool continued = member.NativeRallyRecovery.HasValue && Chebyshev(position, target) <= 2;
+                if (nearProvenRally && (inside || continued) && MassDestinationInRegion(position, region) &&
                     MassDestinationInRegion(target, region) && MassSurface(target.Item1, target.Item2) == 4)
                     member.NativeRallyRecovery = target;
             }
@@ -746,7 +772,7 @@ namespace UiAcceptance
                 Chebyshev(position, recovery) <= 1) &&
             MassDestinationInRegion(position, region) && MassSurface(position.X, position.Y) == 4;
 
-        private static unsafe int CountMassRallyArrivals(MassMember[] assignments, int region)
+        private static unsafe int CountMassRallyArrivals(MassMember[] assignments, int region, bool isolatedWall)
         {
             int reached = 0;
             foreach (var member in assignments)
@@ -754,7 +780,19 @@ namespace UiAcceptance
                 if (!UnitAccess.TryGetById(member.Id, out GameUnit* unit, out _) ||
                     !UnitAccess.IsReallyAlive(unit) || unit->r_GlobalId != member.Global) continue;
                 var position = ((int)unit->r_CurrentTilePositionX, (int)unit->r_CurrentTilePositionY);
-                if (ReachedMassRallySlot(member, position, region)) reached++;
+                bool arrived = ReachedMassRallySlot(member, position, region);
+                if (isolatedWall)
+                {
+                    // Verify every final position, even if the native dispersal crossed a
+                    // non-rally tile or skipped a step between two observations.
+                    if (!MassDestinationInRegion(position, region) ||
+                        MassSurface(position.Item1, position.Item2) != 4 ||
+                        position != ((int)unit->r_TargetTilePositionX2, (int)unit->r_TargetTilePositionY2)) continue;
+                    arrived |= member.IdleDisplacement;
+                }
+                if (arrived && !member.RallyCrossingLogged &&
+                    (unit->r_AttackMoveToTargetTileX, unit->r_AttackMoveToTargetTileY) == member.Marker &&
+                    unit->r_CurrentPathPlanIndex >= unit->r_PathPlanLength) reached++;
             }
             return reached;
         }

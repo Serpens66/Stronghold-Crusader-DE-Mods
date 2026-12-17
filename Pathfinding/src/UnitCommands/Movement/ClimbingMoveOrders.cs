@@ -33,19 +33,24 @@ namespace Pathfinding.UnitCommands
             internal bool Ladder;
         }
 
+        private bool IsActiveClimbingTransition(GameUnit* unit) =>
+            climbingMoveOrdersReady && (unit->r_InterestingTodo1 == (ushort)PathConnectionClass.LadderClimb ||
+                (unit->r_UnitChimp == eChimps.CHIMP_TYPE_ARAB_ASSASIN &&
+                 AssassinClimbCancellationPolicy.IsClimbingState(unit->r_AIState)));
+
         private void StageClimbingMoves(TribeIssueOrderMoveHereEventArgs args, bool alreadyVetoed)
         {
+            bool formation = manualAdmission?.FormationOrder == true && ReferenceEquals(manualAdmission.NativeArguments, args);
             if (alreadyVetoed || !climbingMoveOrdersReady || !settings.EnableMod || nativeManualProbe || !TribeCommandDispatchBoundary.IsDispatching ||
-                !ReferenceEquals(manualPlayerMove.GroupArguments, args) ||
+                (!formation && !ReferenceEquals(manualPlayerMove.GroupArguments, args)) ||
                 !args.IsNewOrder || args.IsPatrolPath != (short)TribePatrolMode.None ||
-                formationRuntime?.HasPendingFormation(args) == true || formationRuntime?.IsDispatching == true ||
                 queueDefersMove?.Invoke(args) == true ||
                 !GameTribeManagerAPI.Instance.TryGetTribeById(args.TribeId, out GameTribe* tribe) || tribe == null ||
                 !ManualCommandOwner.Is(tribe->r_PlayerIdOwner) ||
                 !TryCreateMoveRuleQuery(args.TribeId, tribe->r_PlayerIdOwner, args.TileX, args.TileY, null,
                     out _, out _, requireManualCommands: false))
                 return;
-            bool locallyAccepted = args.SkipOriginalFunction && manualPlayerMove.Rejected &&
+            bool locallyAccepted = args.SkipOriginalFunction && (formation || manualPlayerMove.Rejected) &&
                 manualAdmission?.RejectAll == true;
             if (args.SkipOriginalFunction && !locallyAccepted) return;
             ClimbingMoveBatch batch = null;
@@ -96,8 +101,15 @@ namespace Pathfinding.UnitCommands
                 committed = true;
             }
             if (!committed) return batch.LocallyAccepted ? 0 : result;
-            if (batch.LocallyAccepted) manualPlayerMove.Rejected = false;
+            if (batch.LocallyAccepted && ReferenceEquals(manualPlayerMove.GroupArguments, args)) manualPlayerMove.Rejected = false;
             return result > 0 ? result : 1;
+        }
+
+        internal void CollectClimbingMoveMarkers(int tribe, Action<int> add)
+        {
+            foreach (var order in climbingMoveOrders.Values)
+                if (TryGetClimbingMoveUnit(order, out var unit) && unit->r_TribeId == tribe)
+                    add(GameTileManagerAPI.Instance.GetTileId(order.X, order.Y));
         }
 
         private bool TryGetClimbingMoveUnit(ClimbingMoveOrder order, out GameUnit* unit) =>

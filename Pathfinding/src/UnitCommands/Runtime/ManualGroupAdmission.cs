@@ -182,6 +182,7 @@ namespace Pathfinding.UnitCommands
             batch.Reset(checked(++manualAdmissionGeneration));
             batch.Parent = parent; batch.Tribe = args.TribeId; batch.X = args.TileX; batch.Y = args.TileY;
             batch.NativeArguments = args; batch.MoatTarget = moatTarget;
+            batch.FormationOrder = formationRuntime?.HasPendingFormation(args) == true;
             batch.Player = tribe->r_PlayerIdOwner; batch.Epoch = mapEpoch; batch.Tick = CaptureCurrentGameTick(); batch.Revision = placementRevision;
             manualAdmission = batch;
             long measured = 0;
@@ -202,7 +203,7 @@ namespace Pathfinding.UnitCommands
                     IsNativePatrolLeg(tribe, args);
                 bool admittedCommand = (args.IsPatrolPath == (short)TribePatrolMode.None || opensNativeWaypointSequence) &&
                     (ownsQueuedDispatch || (ownsPlayerFrame && formationRuntime?.IsDispatching != true) ||
-                     formationRuntime?.HasPendingFormation(args) == true || patrolLeg);
+                     batch.FormationOrder || patrolLeg);
                 // GRP-01 patrol (option A, 12.12.2026): the player's looping patrol uses the member rule as well;
                 // its excluded members leave the tribe (TrySplitExcludedPatrolMembers). Exact rule only: the
                 // traversal-only admission below has no split and keeps its former handling.
@@ -213,6 +214,8 @@ namespace Pathfinding.UnitCommands
                     TryCreateMoveRuleQuery(args.TribeId, batch.Player, args.TileX, args.TileY, batch, out MoveRuleQuery query, out _))
                 {
                     // GRP-01: one decision per member from GroupCommandRules; no member state selects another path.
+                    query.DeferClimbers = (ownsPlayerFrame || batch.FormationOrder) && args.IsNewOrder &&
+                        args.IsPatrolPath == (short)TribePatrolMode.None;
                     EvaluateMoveMembersByRule(batch, ref query, count);
                     // The AI assault keeps Vanilla's handling unless a member actually takes a slotless ladder
                     // (candidate contract: only that admission was added for AI tribes).
@@ -411,12 +414,11 @@ namespace Pathfinding.UnitCommands
         }
 
         internal FormationUnit[] CapturePreviewFormationAdmission(FormationUnit[] units, int tribeId, int x, int y,
-            out long revision)
+            out long revision, Action<ManualRegionAdmissionBatch, FormationUnit[]> plan = null)
         {
             revision = placementRevision;
             if (!manualAdmissionReady || !ManualCommandsEnabled || !CanUseVanillaRegionRejection() ||
                 (uint)x >= MapWidth || (uint)y >= MapWidth ||
-                movementTargetAvailability[y * MapWidth + x] == 0 ||
                 !GameTribeManagerAPI.Instance.TryGetTribeById(tribeId, out GameTribe* tribe) || tribe == null ||
                 !ManualCommandOwner.Is(tribe->r_PlayerIdOwner)) return units;
             ManualRegionAdmissionBatch batch = manualAdmissionPool.Count != 0 ? manualAdmissionPool.Pop() : new ManualRegionAdmissionBatch();
@@ -427,8 +429,13 @@ namespace Pathfinding.UnitCommands
                 // GRP-01: the preview counts exactly the members the click admission will order.
                 // The selection becomes the tribe only at dispatch, so tribe membership is not tested here.
                 if (!TryCreateMoveRuleQuery(-1, batch.Player, x, y, batch, out MoveRuleQuery query, out _)) return units;
-                query.Preview = true; // One-shot: full UI moat fields, like the click (no per-frame slice).
-                return FilterPreviewMembersByRule(units, batch, ref query);
+                query.DeferClimbers = query.Preview = true; // One-shot: full UI moat fields, like the click (no per-frame slice).
+                batch.X = x; batch.Y = y; batch.MoatTarget = query.MoatTarget;
+                batch.Epoch = mapEpoch; batch.Tick = CaptureCurrentGameTick(); batch.Revision = revision;
+                batch.MoatRuleVersion = APIShared.Pathfinding.RouteTileRules.Version;
+                var admitted = FilterPreviewMembersByRule(units, batch, ref query);
+                if (batch.Supported && admitted.Length > 0) plan?.Invoke(batch, admitted);
+                return admitted;
             }
             finally { batch.MoatRoutes = batch.SlotMoatRoutes = null; manualAdmissionPool.Push(batch); }
         }
@@ -453,16 +460,64 @@ namespace Pathfinding.UnitCommands
             if (manualPlayerMove.Valid && ReferenceEquals(manualPlayerMove.GroupArguments, args)) manualPlayerMove.Rejected = true;
         }
 
-        // G18/FOR-01: an exact command keeps its formation. The formation's slots for the members admitted
-        // here get the same per-member binding as the default slots (TryAcceptMemberSlot); a member that
-        // cannot use its slot keeps the clicked tile. Click time only, before any per-unit order write.
-        internal void BindFormationDestinations(TribeIssueOrderMoveHereEventArgs args, FormationUnit[] units,
+        internal FormationRuntime.NativeDestination[] PlanFormationSlots(TribeIssueOrderMoveHereEventArgs args,
+            int tribe, int x, int y, FormationUnit[] units, FormationRuntime.NativeDestination[] preferred)
+        {
+            var batch = manualAdmission;
+            if (args != null)
+            {
+                if (batch?.Supported != true || !ReferenceEquals(batch.NativeArguments, args)) return preferred;
+                if (batch.Epoch != mapEpoch || batch.Tick != CaptureCurrentGameTick() || batch.Revision != placementRevision)
+                    return Array.Empty<FormationRuntime.NativeDestination>();
+                return PlanGroupDestinations(batch, args, units, preferred);
+            }
+
+            // Preview plans live only for this call. Never publish the scratch batch to native dispatch.
+            var result = preferred;
+            CapturePreviewFormationAdmission(units, tribe, x, y, out _, (scratch, admitted) =>
+            {
+                result = admitted.Length == units.Length ? PlanGroupDestinations(scratch, null, admitted, preferred)
+                    : Array.Empty<FormationRuntime.NativeDestination>();
+            });
+            return result;
+        }
+
+        private FormationRuntime.NativeDestination[] PlanGroupDestinations(ManualRegionAdmissionBatch batch,
+            TribeIssueOrderMoveHereEventArgs args, FormationUnit[] units = null,
+            FormationRuntime.NativeDestination[] preferred = null)
+        {
+            if (batch.Reachable == 0) return Array.Empty<FormationRuntime.NativeDestination>();
+            bool formation = units != null;
+            bool complete = formation && preferred.Length == units.Length;
+            bool nativeSpread = !complete;
+            if (complete && (batch.HasSlotlessRoutes || batch.HasMoatMember))
+            {
+                var seen = new HashSet<int>();
+                foreach (var slot in preferred)
+                    if (!seen.Add(slot.TileId)) { nativeSpread = true; break; }
+            }
+            // A complete, unique dry shape keeps its geometry. Only water anchors and
+            // shortages need the extended flood or the ladder-foot allocation.
+            if (nativeSpread || batch.MoatTarget) PrepareGroupSlots(batch, args, nativeSpread);
+            if (!formation) return null;
+            if (!batch.DefaultSlotsPrepared)
+            {
+                if (complete && batch.RequiresMemberDispatch) BindPreferredSlots(batch, units, preferred);
+                return preferred;
+            }
+            var result = new FormationRuntime.NativeDestination[units.Length];
+            for (int i = 0; i < units.Length; i++)
+            {
+                if (!batch.TryGetDefaultDestination(units[i].UnitId, units[i].GlobalId, out int sx, out int sy))
+                    return Array.Empty<FormationRuntime.NativeDestination>();
+                result[i] = new FormationRuntime.NativeDestination(GameTileManagerAPI.Instance.GetTileId(sx, sy), sx, sy, units[i].Role);
+            }
+            return result;
+        }
+
+        private void BindPreferredSlots(ManualRegionAdmissionBatch batch, FormationUnit[] units,
             FormationRuntime.NativeDestination[] destinations)
         {
-            ManualRegionAdmissionBatch batch = manualAdmission;
-            if (batch?.RequiresMemberDispatch != true || !ReferenceEquals(batch.NativeArguments, args) ||
-                batch.Epoch != mapEpoch || batch.Tick != CaptureCurrentGameTick() || batch.Revision != placementRevision ||
-                units == null || destinations == null || units.Length != destinations.Length) return;
             int anchor = GameTileManagerAPI.Instance.GetTileId(batch.X, batch.Y);
             var bound = new FormationRuntime.NativeDestination[destinations.Length];
             var rebound = new List<KeyValuePair<int, PlanScope>>();
@@ -521,6 +576,11 @@ namespace Pathfinding.UnitCommands
                 batch.Tribe != args.TribeId || batch.X != args.TileX || batch.Y != args.TileY ||
                 formationRuntime?.HasPreparedFormation(args) == true) return;
             if (!batch.RequiresMemberDispatch && (!ManualCommandsEnabled || !TraversalEnabled || !batch.HasMoatMember || batch.Reachable < 2)) return;
+            PlanGroupDestinations(batch, args);
+        }
+
+        private void PrepareGroupSlots(ManualRegionAdmissionBatch batch, TribeIssueOrderMoveHereEventArgs args, bool nativeSpread)
+        {
             // Exact and all-wet groups used to keep the clicked tile; without slots they still do.
             // Groups with ordinary members keep their rejection before mutations.
             bool keepClickedTile = batch.ExactDestinations || batch.MoatTarget ||
@@ -529,7 +589,7 @@ namespace Pathfinding.UnitCommands
             BeginNativeProbeBatch();
             try
             {
-                if (TryPrepareFriendlyMoatGroupSlots(batch) || !batch.RequiresMemberDispatch || batch.MoatTarget) return;
+                if (TryPrepareFriendlyMoatGroupSlots(batch) || !nativeSpread || !batch.RequiresMemberDispatch || batch.MoatTarget) return;
                 // Option A (user decision 13.12.2026, "wie Vanilla"): the slots of 11B520/E1D30. One BFS of the
                 // target component over the native edge bytes from the clicked tile, in Vanilla's queue order
                 // (crest, then stairs or tower deck, then the ground behind), each member with Vanilla's spacing
@@ -556,7 +616,7 @@ namespace Pathfinding.UnitCommands
                 FormationRuntime.NativeDestination[] slots = FormationRuntime.CaptureGroundSlots(
                     batch.X, batch.Y, batch.Reachable == 1 ? 1 : FormationSlotSearchLimit, 1, false,
                     movementTargetAvailability, surfaceFilter, FormationSlotSearchLimit);
-                if (slots.Length == 0) { if (!keepClickedTile) RejectPreparedMove(args); return; }
+                if (slots.Length == 0) { if (args != null && !keepClickedTile) RejectPreparedMove(args); return; }
                 // Moat and ladder members extend their admitted route by a dry suffix: one search for all slots.
                 Dictionary<int, byte[]> suffixes = batch.MoatRoutes is Dictionary<int, PlanScope> moat && moat.Count != 0
                     ? FormationRuntime.TraceGroundSlotSuffixes(batch.X, batch.Y, Array.ConvertAll(slots, slot => slot.TileId), surfaceFilter)
@@ -617,7 +677,7 @@ namespace Pathfinding.UnitCommands
             {
                 for (int i = 0; i < batch.Count; i++)
                     batch.Members[i].HasDestination = batch.Members[i].LadderFootDestination = false;
-                if (!keepClickedTile) RejectPreparedMove(args); // Still before queues or native member mutations.
+                if (args != null && !keepClickedTile) RejectPreparedMove(args); // Still before queues or native member mutations.
                 TryLogDiagnosticFailure("manual-default-slots", exception);
             }
             finally { EndNativeProbeBatch(); }

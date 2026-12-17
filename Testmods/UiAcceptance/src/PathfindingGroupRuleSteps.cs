@@ -323,7 +323,8 @@ namespace UiAcceptance
             const TilePropertyFlag structures = TilePropertyFlag.IsBuilding | TilePropertyFlag.IsWall |
                 TilePropertyFlag.IsElevated | TilePropertyFlag.GoodsyardRelated;
             // After arrival, a legal ground slot is occupied by its assigned member.
-            return target.Surface(x, y) || building == tower ||
+            return target.Surface(x, y) || (tower > 0 && building == tower) ||
+                (building == 0 && (tiles.GetTilePropertyFlag(tile) & TilePropertyFlag.IsStairs) != 0) ||
                 (building == 0 && (tiles.GetTilePropertyFlag(tile) & structures) == 0 && !IsGroupMoatTile(x, y));
         }
 

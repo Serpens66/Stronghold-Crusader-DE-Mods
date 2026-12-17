@@ -110,6 +110,8 @@ namespace Pathfinding.UnitCommands
                     HasExplicitDirection(state),
                     out FormationDirectionIndicator directionIndicator);
 
+                destinations = commandRuntime.PlanFormationSlots(null, state.TribeId, state.Target.NativeX,
+                    state.Target.NativeY, units, destinations);
                 var points = new FormationPreviewPoint[destinations.Length];
                 for (int index = 0; index < destinations.Length; index++)
                 {

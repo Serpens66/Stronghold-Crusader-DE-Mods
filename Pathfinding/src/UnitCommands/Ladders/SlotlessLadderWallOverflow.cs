@@ -50,8 +50,8 @@ namespace Pathfinding.UnitCommands
         private LadderWallOverflow BeginLadderWallOverflow(TribeIssueOrderMoveHereEventArgs args,
             ManualRegionAdmissionBatch batch, int targetTile)
         {
-            if (!batch.HasSlotlessRoutes || !args.IsNewOrder || args.IsPatrolPath != (short)TribePatrolMode.None ||
-                !ReferenceEquals(manualPlayerMove.GroupArguments, args) || !IsLadderWallOverflowTarget(targetTile))
+            if (!batch.HasSlotlessRoutes || (args != null && (!args.IsNewOrder || args.IsPatrolPath != (short)TribePatrolMode.None ||
+                (!batch.FormationOrder && !ReferenceEquals(manualPlayerMove.GroupArguments, args)))) || !IsLadderWallOverflowTarget(targetTile))
                 return null;
             // The ordinary ground executor can fall back to native routing, which has no APIShared tile rules.
             if (APIShared.Pathfinding.RouteTileRules.HasRules) return null;
@@ -111,8 +111,10 @@ namespace Pathfinding.UnitCommands
             var candidates = FormationRuntime.CaptureGroundSlots(route.EntryX, route.EntryY, FormationSlotSearchLimit, 1, false,
                 movementTargetAvailability, IsLadderRallyGround,
                 FormationSlotSearchLimit, (from, to, direction) => Traversal.IsDryRallyEdge(player, from, to, direction));
+            // The camp also owns walkable tiles. Use the actual tile flags for
+            // the destination (including the seed), not the building ID of the plot.
             foreach (var candidate in candidates)
-                if (IsLadderRallyGround(candidate.TileId)) result.Tiles.Add(candidate); // The flood exempts its seed from the filter.
+                if (IsLadderRallyGround(candidate.TileId)) result.Tiles.Add(candidate);
             return result;
         }
 

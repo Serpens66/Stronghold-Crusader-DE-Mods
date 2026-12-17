@@ -165,6 +165,13 @@ namespace Pathfinding.UnitCommands
             bool assassinOnly,
             Func<int, bool> surface)
         {
+            // Friendly water can be a valid order anchor without a native dry component.
+            // No geometry preference in that case. The common planner owns water slots.
+            if ((uint)anchorX >= MapWidth || (uint)anchorY >= MapWidth || movementTargetAvailability == null ||
+                movementTargetAvailability[anchorY * MapWidth + anchorX] == 0) return Array.Empty<NativeDestination>();
+            int tile = GameTileManagerAPI.Instance.GetTileId(anchorX, anchorY);
+            Span<ushort> components = GameTileManagerAPI.Instance.TileManager.PathConnectionGrid;
+            if ((uint)tile >= (uint)components.Length || components[tile] == 0) return Array.Empty<NativeDestination>();
             return CaptureGroundSlots(anchorX, anchorY, requiredCount, density, assassinOnly, movementTargetAvailability, surface);
         }
 

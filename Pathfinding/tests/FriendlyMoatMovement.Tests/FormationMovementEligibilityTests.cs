@@ -67,8 +67,8 @@ namespace Pathfinding.UnitCommands {
     // Route graph seam of FormationRuntime's per-unit Post (WEG-05): no ladder redirect unless a test sets one.
     internal delegate bool LadderStageProbe(object args,int x,int y,out int entryX,out int entryY);
     internal sealed class Commands {internal int Binds,AnchorUnit; internal bool IsLadderStageOf(object args,int x,int y,out int entryX,out int entryY){entryX=entryY=-1;return LadderStage!=null&&LadderStage(args,x,y,out entryX,out entryY);} internal LadderStageProbe LadderStage;
-        internal void BindFormationDestinations(TribeIssueOrderMoveHereEventArgs args,FormationUnit[] units,EligibilityFixture.NativeDestination[] destinations){
-            Binds++;for(int i=0;i<units.Length;i++)if(units[i].UnitId==AnchorUnit)destinations[i]=new EligibilityFixture.NativeDestination(0,562,360,destinations[i].Role);}
+        internal EligibilityFixture.NativeDestination[] PlanFormationSlots(TribeIssueOrderMoveHereEventArgs args,int tribe,int x,int y,FormationUnit[] units,EligibilityFixture.NativeDestination[] destinations){
+            if(destinations.Length==0)return destinations;Binds++;for(int i=0;i<units.Length;i++)if(units[i].UnitId==AnchorUnit)destinations[i]=new EligibilityFixture.NativeDestination(0,562,360,destinations[i].Role);return destinations;}
         internal bool TryRejectPreparedFormationWithoutSlots(TribeIssueOrderMoveHereEventArgs args){args.SkipOriginalFunction=true;args.ReturnValue=0;return true;}
         internal void RejectPreparedMove(TribeIssueOrderMoveHereEventArgs args) { args.SkipOriginalFunction=true;args.ReturnValue=0; } internal int Blocked;
         internal FormationUnit[] AdmitFormationMembers(FormationUnit[] units,int tribe,int x,int y)=>units.Where(u=>u.UnitId>Blocked).ToArray();

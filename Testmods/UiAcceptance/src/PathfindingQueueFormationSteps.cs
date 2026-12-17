@@ -258,6 +258,13 @@ namespace UiAcceptance
                     VerifyGroupLadders();
                 }
             }
+            // The ring has stairs. Like the tower test, prove both the connected
+            // component and physical arrival at the assigned slot, even past the crest.
+            int crestRegion = targetKind == "crest" ? RegressionRegion(target.Tile) : 0;
+            bool LegalSlot(int x, int y) => crestRegion == 0 ? target.Surface(x, y)
+                : IsGroupTowerSlot(target, -1, crestRegion, x, y);
+            bool ReachedSlot(GroupActor actor) => crestRegion == 0 ? target.Arrived(actor.Id)
+                : ArrivedAtGroupTowerSlot(actor, target, -1);
             object formations = FormationRuntime();
             EnsureFormationInput();
             var actors = SpawnGroupActors(composition, pool, false);
@@ -314,7 +321,7 @@ namespace UiAcceptance
                 {
                     if (args.Phase != EventHookPhase.Post || args.ReturnValue != 1 || Volatile.Read(ref clicked) == 0) return;
                     var actor = actors.FirstOrDefault(member => member.Id == args.UnitId);
-                    if (actor == null || !target.Surface(args.TileX, args.TileY)) return;
+                    if (actor == null || !LegalSlot(args.TileX, args.TileY)) return;
                     lock (actors)
                         if (actor.Accepted == 0) { actor.Accepted = 1; actor.AcceptedTile = (args.TileX, args.TileY); }
                 });
@@ -453,7 +460,7 @@ namespace UiAcceptance
                     if (wrong.Count > 0) problems.Add($"excluded members received the formation order: [{string.Join(",", wrong)}]");
                     int distinct = movers.Select(actor => actor.Marker).Distinct().Count();
                     if (distinct != movers.Count || movers.Count != preview) problems.Add($"G6 preview={preview} orders={movers.Count} markers={distinct}");
-                    var offSurface = movers.Where(actor => !target.Surface(actor.Marker.X, actor.Marker.Y)).Select(actor => $"{actor.Id}@{actor.Marker}").ToList();
+                    var offSurface = movers.Where(actor => !LegalSlot(actor.Marker.X, actor.Marker.Y)).Select(actor => $"{actor.Id}@{actor.Marker}").ToList();
                     if (offSurface.Count > 0) problems.Add($"markers off the target surface: [{string.Join(",", offSurface)}]");
                     if (gesture == "drag" && !facing) problems.Add("the drag had no explicit facing at the release");
                     if (Volatile.Read(ref attackOrders) != 0) problems.Add($"the formation issued {attackOrders} targeted orders");
@@ -471,9 +478,9 @@ namespace UiAcceptance
                             lastLog = now;
                             AcceptLog.Info($"PATHFINDING_FORMATION_PROGRESS case={label} tick={now - arriveTick} {DescribeGroupActors(movers)}");
                         }
-                        return movers.All(actor => target.Arrived(actor.Id)) || now >= arriveTick + 9000;
+                        return movers.All(ReachedSlot) || now >= arriveTick + 9000;
                     });
-                    var late = movers.Where(actor => !target.Arrived(actor.Id)).Select(actor => actor.Id).ToList();
+                    var late = movers.Where(actor => !ReachedSlot(actor)).Select(actor => actor.Id).ToList();
                     if (late.Count > 0) problems.Add($"members without arrival: [{string.Join(",", late)}]");
                     var excludedOnTarget = excluded.Where(actor => actor.OnTarget != 0 && targetKind != "ground").Select(actor => actor.Id).ToList();
                     if (excludedOnTarget.Count > 0) problems.Add($"excluded members reached the target surface: [{string.Join(",", excludedOnTarget)}]");

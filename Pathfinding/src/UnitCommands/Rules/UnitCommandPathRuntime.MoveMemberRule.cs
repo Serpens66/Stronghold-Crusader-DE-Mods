@@ -31,7 +31,7 @@ namespace Pathfinding.UnitCommands
             internal RouteLadderLoad LadderLoad;
             // Formation preview (local UI, Tribe < 0): decided once per drag anchor and terrain revision,
             // so its moat fields expand completely like the click's; the cursor witness keeps its slice.
-            internal bool Preview;
+            internal bool Preview, DeferClimbers;
         }
 
         internal struct MoveMemberDecision
@@ -117,6 +117,13 @@ namespace Pathfinding.UnitCommands
             var result = new MoveMemberDecision { Decision = ManualRegionAdmission.Excluded, Reason = MemberExclusion.NotLiving };
             if (!APIShared.UnitAccess.TryGetById(id, out GameUnit* unit, out _) || unit == null) return result;
             result.Traits = ReadMoveMemberTraits(unit, query, out result.StartTile, out result.Source);
+            // The common mover can overwrite a climbing member's live command before
+            // CommitClimbingMoves verifies it. Leave that member to the landing planner.
+            if (query.DeferClimbers && IsActiveClimbingTransition(unit))
+            {
+                result.Reason = MemberExclusion.ClimbingTransition;
+                return result;
+            }
             result.Reason = GroupCommandRules.GateMove(result.Traits);
             if (result.Reason != MemberExclusion.None) return result;
 
@@ -283,6 +290,25 @@ namespace Pathfinding.UnitCommands
                 ref query.Refreshed, query.LadderLoad, out plan, out ladder);
         }
 
+        private static void RecordMoveMember(ManualRegionAdmissionBatch batch, int id, uint globalId,
+            MoveMemberDecision decision, bool structure)
+        {
+            batch.AddDecided(id, globalId, decision.Decision, decision.Reason,
+                decision.Traits.Has(MoveMemberTraits.CanCrossMoat));
+            if (!decision.Accepted) { Shared.DevDiag.Count("manual.rule.excluded." + decision.Reason); return; }
+            if (GroupCommandRules.RequiresExactDestination(decision.Traits, structure))
+                batch.ExactDestinations = true;
+            if (decision.Traits.Has(MoveMemberTraits.StartInMoat)) batch.HasAcceptedMoatStart = true;
+            if (decision.Climbs) (batch.AssassinClimbers ??= new HashSet<int>()).Add(id);
+            if (decision.SlotlessRoute != null) batch.SetSlotlessRoute(id, decision.SlotlessRoute);
+            if (decision.MoatPlan != null)
+            {
+                var routes = batch.MoatRoutes as Dictionary<int, PlanScope>;
+                if (routes == null) batch.MoatRoutes = routes = new Dictionary<int, PlanScope>();
+                routes[id] = decision.MoatPlan;
+            }
+        }
+
         // Click admission: every member once, in native order, before any order write.
         private void EvaluateMoveMembersByRule(ManualRegionAdmissionBatch batch, ref MoveRuleQuery query, int count)
         {
@@ -301,20 +327,7 @@ namespace Pathfinding.UnitCommands
                     if (!APIShared.UnitAccess.TryGetById(id, out GameUnit* unit, out _) || unit == null ||
                         !APIShared.UnitAccess.IsReallyAlive(unit)) continue;
                     MoveMemberDecision decision = ResolveMoveMember(ref query, id);
-                    batch.AddDecided(id, unit->r_GlobalId, decision.Decision, decision.Reason,
-                        decision.Traits.Has(MoveMemberTraits.CanCrossMoat));
-                    if (!decision.Accepted) { Shared.DevDiag.Count("manual.rule.excluded." + decision.Reason); continue; }
-                    if (GroupCommandRules.RequiresExactDestination(decision.Traits, query.StructureTarget))
-                        batch.ExactDestinations = true;
-                    if (decision.Traits.Has(MoveMemberTraits.StartInMoat)) batch.HasAcceptedMoatStart = true;
-                    if (decision.Climbs) (batch.AssassinClimbers ??= new HashSet<int>()).Add(id);
-                    if (decision.SlotlessRoute != null) batch.SetSlotlessRoute(id, decision.SlotlessRoute);
-                    if (decision.MoatPlan != null)
-                    {
-                        var routes = batch.MoatRoutes as Dictionary<int, PlanScope>;
-                        if (routes == null) batch.MoatRoutes = routes = new Dictionary<int, PlanScope>();
-                        routes[id] = decision.MoatPlan;
-                    }
+                    RecordMoveMember(batch, id, unit->r_GlobalId, decision, query.StructureTarget);
                 }
             }
             finally { EndNativeProbeBatch(); }
@@ -424,7 +437,7 @@ namespace Pathfinding.UnitCommands
                     // Formation preview runs once per drag anchor and terrain revision, under the engine lock.
                     // Same ladder load (G15, query.LadderLoad) as the click, in the click's tribe ordinal order.
                     MoveMemberDecision decision = ResolveMoveMember(ref query, member.UnitId);
-                    batch.AddDecided(member.UnitId, member.GlobalId, decision.Decision, decision.Reason, false);
+                    RecordMoveMember(batch, member.UnitId, member.GlobalId, decision, query.StructureTarget);
                 }
             }
             finally { EndNativeProbeBatch(); }

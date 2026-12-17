@@ -124,9 +124,10 @@ namespace Pathfinding.UnitCommands
                 if (stagePlan == null && !CanWalkDryToLadderEntry(unit, player, chosenEntry)) return ManualRegionAdmission.Unknown;
                 approach.Stage = stagePlan;
                 approach.AuditedDryEntry = stagePlan == null && chosen == stage.LadderId && chosenEntry == entry;
-                if (!cursor && !approach.AuditedDryEntry && stage.StagePlan == null &&
-                    manualPlayerMove.GroupArguments != null && IsLadderWallOverflowTarget(tiles.GetTileId(x, y)) &&
-                    runtime.TryCreateApproach(id, stage.LadderId, entry, x, y, false, out var audited))
+                if ((!cursor || fullField) && !approach.AuditedDryEntry && stage.StagePlan == null &&
+                    (fullField || manualPlayerMove.GroupArguments != null || manualAdmission?.FormationOrder == true) &&
+                    IsLadderWallOverflowTarget(tiles.GetTileId(x, y)) &&
+                    runtime.TryCreateApproach(id, stage.LadderId, entry, x, y, cursor, out var audited))
                     approach.AuditedRallyApproach = audited;
                 load?.Add(chosen);
                 ladder = approach;

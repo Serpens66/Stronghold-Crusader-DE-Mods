@@ -1189,6 +1189,8 @@ namespace UiAcceptance
             var ring = new ReqRing();
             foreach (Wait wait in ReqBuildRing(ring)) yield return wait;
             var actor = ReqSpawn(owner, (ring.West - 7, ring.Center.Y), eChimps.CHIMP_TYPE_ARAB_ASSASIN);
+            bool mixedReorder = kind == "reorder" && step.Arg(1, "") == "mixed-formation";
+            var companion = mixedReorder ? ReqSpawn(owner, (ring.West - 8, ring.Center.Y - 3), eChimps.CHIMP_TYPE_MACEMAN) : default;
             var guards = new List<(int Id, uint Global)>();
             // Run 035 ass03-combat-resume: three slaves at (West-1, Y-1..Y+1) with AttackUnit right after the order left
             // their line; the straight route (384..392,512) passed without melee (guard health 18000->18000) and arrived
@@ -1364,6 +1366,8 @@ namespace UiAcceptance
                     // a new route after landing without requiring a second click or a HUD Stop.
                     var orders = new List<string>();
                     var targets = new List<string>();
+                    if (mixedReorder)
+                        foreach (Wait wait in SelectRegressionActors(new[] { companion.Id, actor.Id })) yield return wait;
                     int tribe;
                     string roster;
                     lock (HuntSteps.Engine()) { tribe = RegressionTribe(actor.Id); roster = CaptureRegressionRoster(out _); }
@@ -1385,21 +1389,32 @@ namespace UiAcceptance
                         using (var second = new ReqWatch(new[] { actor.Id }, new[] { actor.Global }, 0, (i, p) => Chebyshev(p, away) <= 1))
                         {
                             int stateAtClick = ReqUnitState(actor.Id);
-                            foreach (Wait wait in RegressionClick(away, () => true, value => cursor = value)) yield return wait;
+                            if (mixedReorder)
+                            {
+                                foreach (Wait wait in EditorFormationClick(away, 0, climbing: true)) yield return wait;
+                                foreach (Wait wait in ExpectClimbingMarker(actor.Id, away, () =>
+                                    ReqUnitState(actor.Id) >= ReqClimbHook && ReqUnitState(actor.Id) <= ReqClimbLast)) yield return wait;
+                            }
+                            else
+                                foreach (Wait wait in RegressionClick(away, () => true, value => cursor = value)) yield return wait;
                             Director.instance.SetEngineFrameRate(250);
                             foreach (Wait wait in ReqWaitTicks("new order completes after the climb", 1800, () => second.AllArrived())) yield return wait;
                             string detail;
                             bool accepted;
                             lock (orders) lock (targets)
                             {
-                                accepted = orders.Any(o => o.StartsWith("Post:", StringComparison.Ordinal) && o.Contains(" result=1 "));
+                                // When all selected members are deferred the accepted Pre consumes
+                                // the native call. The Extender sends no Post for that case.
+                                accepted = orders.Any(o => o.Contains(" result=1 ") &&
+                                    (o.StartsWith("Post:", StringComparison.Ordinal) ||
+                                     (o.StartsWith("Pre:", StringComparison.Ordinal) && o.Contains(" skip=True "))));
                                 detail = $"cursor={cursor} stateAtClick={stateAtClick} tribe={tribe} roster={roster} " +
                                     $"orders=[{string.Join(" | ", orders)}] targets=[{string.Join(" | ", targets)}] new={second.Describe()} old={watch.Describe()}";
                             }
                             AcceptLog.Info("PATHFINDING_ASSASSIN_REORDER_LANDING " + detail);
                             Runner.Require(stateAtClick >= ReqClimbHook && stateAtClick <= ReqClimbLast,
                                 "test precondition: the second click did not happen during the climb: " + detail);
-                            Runner.Require(accepted, "the move during the climb was not accepted by the native order: " + detail);
+                            Runner.Require(accepted, "the move during the climb was not accepted: " + detail);
                             lock (second) lock (watch)
                                 Runner.Require(watch.Arrival[0] == 0 && second.Arrival[0] > 0,
                                     "the climbing Assassin did not take the replacement order after landing: " + detail);
@@ -1416,6 +1431,7 @@ namespace UiAcceptance
                     yield break; // The actor stays for the reload check.
                 }
             }
+            if (mixedReorder) ReleaseRegressionActors(companion);
             ReleaseRegressionActors(actor);
         }
 

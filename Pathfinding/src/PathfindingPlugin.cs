@@ -5,6 +5,9 @@ using R3;
 using SHCDESE.API.LowLevel;
 using System;
 
+[assembly: System.Reflection.AssemblyVersion(Pathfinding.PathfindingPlugin.PluginVersion + ".0")]
+[assembly: System.Reflection.AssemblyFileVersion(Pathfinding.PathfindingPlugin.PluginVersion + ".0")]
+
 namespace Pathfinding
 {
     [BepInDependency(ScriptExtenderGuid, "2.14.3")]
@@ -29,7 +32,7 @@ namespace Pathfinding
 
         public const string PluginGuid = "Pathfinding_Serp";
         public const string PluginName = "Pathfinding";
-        public const string PluginVersion = "0.1.28";
+        public const string PluginVersion = "0.1.29";
 
         // Static roots: the plugin component itself is destroyed by the SHCDE startup cleanup.
         private static PathfindingPlugin processRoot;

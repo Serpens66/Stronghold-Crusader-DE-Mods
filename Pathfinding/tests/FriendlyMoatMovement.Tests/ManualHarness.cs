@@ -88,7 +88,8 @@ namespace CommandFixture
     {
         internal bool Prepared;
         internal bool IsDispatching => Prepared;
-        internal bool HasPendingFormation(TribeIssueOrderMoveHereEventArgs args)=>false;
+        internal bool Pending;
+        internal bool HasPendingFormation(TribeIssueOrderMoveHereEventArgs args)=>Pending;
         internal bool HasPreparedFormation(TribeIssueOrderMoveHereEventArgs args)=>Prepared;
         internal Action<TribeIssueOrderMoveHereEventArgs> Observe;
         internal void OnTribeIssueOrderMoveHere(TribeIssueOrderMoveHereEventArgs args) => Observe?.Invoke(args);
@@ -324,6 +325,8 @@ namespace CommandFixture
             IsCompletedMoatTile(tile) ? CompletedMoatRelationship.Friendly : CompletedMoatRelationship.None;
         // The extracted command seam exercises admission and the existing native-slot allocator.
         // Live wet slot planning is covered by the island cohort acceptance scenario.
+        private uint climbingGlobal;
+        private bool IsActiveClimbingTransition(GameUnit* unit) => climbingGlobal != 0 && unit->r_GlobalId == climbingGlobal;
         private bool TryPrepareFriendlyMoatGroupSlots(ManualRegionAdmissionBatch batch) => false;
         private readonly HashSet<(int X, int Y)> forbiddenSlots = new HashSet<(int, int)>();
         private bool IsForbiddenMoveDestination(int player, int x, int y) => forbiddenSlots.Contains((x, y));

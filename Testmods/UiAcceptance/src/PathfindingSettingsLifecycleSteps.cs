@@ -488,13 +488,17 @@ namespace UiAcceptance
                 pool = GroupStartPool("dry");
                 VerifyGroupLadders();
             }
-            var actor = SpawnGroupActors(new List<(eChimps, bool)> { (eChimps.CHIMP_TYPE_MACEMAN, true) }, pool, false)[0];
+            bool formation = step.Arg(0) == "formation";
+            var composition = new List<(eChimps, bool)> { (eChimps.CHIMP_TYPE_MACEMAN, true) };
+            if (formation) composition.Add((eChimps.CHIMP_TYPE_KNIGHT, false));
+            var group = SpawnGroupActors(composition, pool, false);
+            var actor = group[0];
             RouteTileRuleSet rules = null;
             var time = GameTimeManagerAPI.Instance;
             Action<int> forbidTarget = null;
             try
             {
-                foreach (Wait wait in SelectRegressionActors(new[] { actor.Id })) yield return wait;
+                foreach (Wait wait in SelectRegressionActors(group.Select(a => a.Id).ToArray())) yield return wait;
                 foreach (Wait wait in RegressionClick(first.Tile, first.Hover, _ => { })) yield return wait;
                 int start = Volatile.Read(ref UiAcceptancePlugin.Ticks);
                 yield return new Until("the Maceman is climbing the slotless ladder", () =>
@@ -505,7 +509,7 @@ namespace UiAcceptance
                         return ReadLadderClimb(actor.Id, actor.Global, out bool native, out _) && !native;
                     }
                 });
-                foreach (Wait wait in IssueClimbingLadderMove(actor, second)) yield return wait;
+                foreach (Wait wait in IssueClimbingLadderMove(actor, second, formation)) yield return wait;
                 if (forbid)
                 {
                     int forbidden = 0;
@@ -549,12 +553,12 @@ namespace UiAcceptance
                     time.OnTick += clearRule;
                 }
                 Director.instance.SetEngineFrameRate(20);
-                RemoveRegressionActor(actor.Id, actor.Global);
+                foreach (var member in group) RemoveRegressionActor(member.Id, member.Global);
             }
-            foreach (Wait wait in RemoveGroupActors(new List<GroupActor> { actor })) yield return wait;
+            foreach (Wait wait in RemoveGroupActors(group)) yield return wait;
         }
 
-        private static IEnumerable<Wait> IssueClimbingLadderMove(GroupActor actor, (int X, int Y) target)
+        private static IEnumerable<Wait> IssueClimbingLadderMove(GroupActor actor, (int X, int Y) target, bool formation = false)
         {
             int tribe;
             lock (HuntSteps.Engine()) tribe = RegressionTribe(actor.Id);
@@ -566,10 +570,19 @@ namespace UiAcceptance
                     Volatile.Write(ref issuedDuringClimb, true);
             }))
             {
-                foreach (Wait wait in RegressionClick(target,
-                    () => CursorMatchesTile(target) && GamePlayerManagerAPI.Instance.GetHoveredBuildingId() == 0 &&
-                        GamePlayerManagerAPI.Instance.GetHoveredUnitId() == 0, _ => { }))
-                    yield return wait;
+                if (formation)
+                {
+                    foreach (Wait wait in EditorFormationClick(target, 0, climbing: true)) yield return wait;
+                    foreach (Wait wait in ExpectClimbingMarker(actor.Id, target,
+                        () => ReadLadderClimb(actor.Id, actor.Global, out _, out _))) yield return wait;
+                }
+                else
+                {
+                    foreach (Wait wait in RegressionClick(target,
+                        () => CursorMatchesTile(target) && GamePlayerManagerAPI.Instance.GetHoveredBuildingId() == 0 &&
+                            GamePlayerManagerAPI.Instance.GetHoveredUnitId() == 0, _ => { }))
+                        yield return wait;
+                }
             }
             Runner.Require(Volatile.Read(ref issuedDuringClimb),
                 "fixture timing: the replacement Move was not dispatched during the climb");

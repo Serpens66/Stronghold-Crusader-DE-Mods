@@ -49,6 +49,7 @@ namespace UiAcceptance
         private static void RegisterManualMoatLadderSteps()
         {
             RegisterEditorLadderSteps();
+            Runner.Register("PathfindingEditorGroups.MoatClick", EditorMoatClick);
             Runner.Register("PathfindingManualMoatLadder.LoadEditorMap", ManualLadderLoadEditorMap);
             Runner.Register("PathfindingManualMoatLadder.Fixture", ManualLadderFixture);
             Runner.Register("PathfindingManualMoatLadder.Command", ManualLadderCommand);
@@ -483,6 +484,172 @@ namespace UiAcceptance
 
         // Living military units of one owner in the given component within radius of the centre; the owner is the one
         // of the first such unit (the map's island and dry groups each belong to one player).
+        private static IEnumerable<Wait> EditorFormationClick((int X, int Y) target, int hold, int shape = -1, bool dragPointer = false, bool climbing = false)
+        {
+            EnsureFormationInput();
+            object formations = FormationRuntime();
+            bool right = !ConfigSettings.Settings_SH1RTSControls;
+            var entry = (BepInEx.Configuration.ConfigEntryBase)Member(formations, "formationConfig");
+            object previous = entry.BoxedValue;
+            int released = 0;
+            var button = right ? UnityEngine.KeyCode.Mouse1 : UnityEngine.KeyCode.Mouse0;
+            using var up = InputR3EventHooks.OnKeyUp.Observable.Subscribe(e =>
+            {
+                if (e.Key == button && e.Phase == EventHookPhase.Post) Interlocked.Exchange(ref released, 1);
+            });
+            try
+            {
+                if (shape >= 0) entry.BoxedValue = Enum.ToObject(previous.GetType(), shape);
+                GamePlayerManagerAPI.Instance.SetScreenCenterToTilePosition(new System.Numerics.Vector2(target.X, target.Y));
+                lock (HuntSteps.Engine()) InputSteps.HoverMapTile(target.X, target.Y);
+                yield return new Until("formation move cursor", () => CursorMatchesTile(target) && IsKeepMoveFeedback(ReadCursorFeedback()));
+                formationGesture = true;
+                formationPointer = target;
+                yield return NextFrame.Instance;
+                formationKey = button;
+                WriteFormationEngineEdge(right, press: true);
+                int pressed = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                yield return new Until("confirmed formation press", () =>
+                {
+                    if (Volatile.Read(ref UiAcceptancePlugin.Ticks) > pressed + 120)
+                        throw new StepFailure($"Formation press not confirmed at {target}: {DescribeFormationDrag(formations)}");
+                    return ReadFormationDrag(formations).Confirmed;
+                });
+                if (dragPointer)
+                {
+                    formationPointer = (target.X, target.Y + 4);
+                    lock (HuntSteps.Engine()) InputSteps.HoverMapTile(target.X, target.Y + 4);
+                    yield return new Until("explicit formation facing", () => ReadFormationDrag(formations).Facing);
+                }
+                if (!climbing)
+                    yield return new Until("formation preview planned", () => Member(formations, "drag") is object active &&
+                        (bool)Member(active, "HasPreviewPlan"));
+                AcceptLog.Info($"EDITOR_FORMATION_PREVIEW shape={entry.BoxedValue} count={ReadFormationDrag(formations).Preview}");
+                for (int i = 0; i < hold; i++) yield return NextFrame.Instance;
+                formationKey = null;
+                yield return new Until("KeyManager released the order button", () => Volatile.Read(ref released) != 0);
+                WriteFormationEngineEdge(right, press: false);
+                int retries = 0;
+                yield return new Until("formation released", () =>
+                {
+                    object drag = Member(formations, "drag");
+                    if (drag == null) return true;
+                    if (!FormationReleaseEdgePending(right) && !(bool)Member(Member(drag, "ReleaseGate"), "VanillaReleaseClaimed"))
+                    {
+                        Runner.Require(++retries <= 3, DescribeFormationDrag(formations));
+                        WriteFormationEngineEdge(right, press: false);
+                    }
+                    return false;
+                });
+            }
+            finally
+            {
+                ResetFormationInput();
+                if (shape >= 0) entry.BoxedValue = previous;
+                lock (HuntSteps.Engine()) InputSteps.ClearMapHover();
+            }
+        }
+
+        private static IEnumerable<Wait> ExpectClimbingMarker(int id, (int X, int Y) target, Func<bool> climbing)
+        {
+            object commands = GameSteps.ResolveStatic("Pathfinding.PathfindingRuntime::processUnitCommandPathRuntime");
+            object renderer = Member(FormationRuntime(), "markerRenderer");
+            int tile = GameTileManagerAPI.Instance.GetTileId(target.X, target.Y);
+            bool sawOrder = false;
+            yield return new Until($"green destination for climber {id} before landing", () =>
+            {
+                lock (HuntSteps.Engine())
+                {
+                    Runner.Require(climbing(), $"unit {id} landed without a pending marker for {target}, staged={sawOrder}");
+                    var orders = (System.Collections.IDictionary)Member(commands, "climbingMoveOrders");
+                    object order = orders[id];
+                    if (order == null || (int)Member(order, "X") != target.X || (int)Member(order, "Y") != target.Y)
+                        return false;
+                    sawOrder = true;
+                    // OnVanillaDrawListReset clears the publication at the end of the render pass.
+                    // Between frames the submitted records remain in the last staging buffer.
+                    lock (Member(renderer, "stateRoot"))
+                    {
+                        if (!(bool)Member(renderer, "renderingActive") || (bool)Member(renderer, "failed")) return false;
+                        object buffer = Member(renderer, "publishedOverflow") ?? Member(renderer, "stagingBuffer");
+                        if (buffer == null) return false;
+                        int index = (int)buffer.GetType().GetMethod("GetHead").Invoke(buffer, new object[] { tile });
+                        if (index == 0) return false;
+                        object record = buffer.GetType().GetMethod("GetRecord").Invoke(buffer, new object[] { index });
+                        return (int)Member(record, "TileId") == tile && (int)Member(record, "Category") == 0x6B &&
+                            (int)Member(record, "SpriteId") == 0x52 && (int)Member(record, "Layer") == 0xC &&
+                            (int)Member(record, "VerticalOffset") == 6 && (int)Member(record, "Flags") == 2;
+                    }
+                }
+            });
+            AcceptLog.Info($"CLIMB_MARKER actor={id} target={target} beforeLanding=True");
+        }
+
+        private static IEnumerable<Wait> EditorMoatClick(Step step)
+        {
+            RequireLocalEditor();
+            RequireCursorLayout();
+            ReadEffectiveSettings(moats: true);
+            var target = TestMapTile(step, "target");
+            List<ManualLadderMember> actors;
+            lock (HuntSteps.Engine())
+            {
+                EditorDirector.instance.SetEditorPlayerID(2);
+                owner = HuntSteps.Local();
+                Runner.Require(owner == 2, "Expected editor player 2");
+                var centre = (X: 396, Y: 401);
+                actors = ManualLadderUnitsIn(RegressionRegion(centre), centre, 8, out int player)
+                    .Where(m => m.Type == eChimps.CHIMP_TYPE_MACEMAN).ToList();
+                Runner.Require(player == owner && actors.Count > 0, "Missing island Macemen");
+                if (step.Args.Contains("reverse")) actors.Reverse();
+                AcceptLog.Info($"EDITOR_MOAT_CLICK player={owner} target={target} actors={DescribeManualLadderMembers(actors)}");
+            }
+            var centreTile = (X: 396, Y: 401);
+            var start = GroupSquare(centreTile, 5).First(tile => RegressionRegion(tile) == RegressionRegion(centreTile)
+                && IsFreeGround(tile.X, tile.Y) && Chebyshev(tile, target) > 4);
+            int sword = SpawnRegressionActor(owner, start, eChimps.CHIMP_TYPE_SWORDSMAN);
+            uint swordGlobal = ReadRegressionActorIdentity(sword);
+            try
+            {
+                yield return new Until("Swordsman initialized on the island", () => IsAlive(sword));
+                for (int run = 0; run < 10; run++)
+                {
+                    var goal = run % 2 == 0 ? target : (X: 398, Y: 394);
+                    actors.Reverse();
+                    var before = actors.Select(m => ReadRegressionOrder(m.Id, m.Global).Position).ToArray();
+                    var selected = actors.Select(m => m.Id).ToList();
+                    var prior = ReadRegressionOrder(sword, swordGlobal);
+                    if (run >= 6) selected.Insert(run % 2 == 0 ? 0 : selected.Count, sword);
+                    foreach (Wait wait in SelectRegressionActors(selected.ToArray())) yield return wait;
+                    if (step.Args.Contains("formation"))
+                    {
+                        foreach (Wait wait in EditorFormationClick(goal, run % 4, run % 6, run >= 6)) yield return wait;
+                    }
+                    else
+                    {
+                        foreach (Wait wait in RegressionClick(goal, () => CursorMatchesTile(goal),
+                            cursor => Runner.Require(IsKeepMoveFeedback(cursor), $"No Move cursor at {goal}: {cursor}"))) yield return wait;
+                    }
+                    yield return new Until($"every Maceman reaches a distinct marker near {goal}", () =>
+                    {
+                        lock (HuntSteps.Engine())
+                        {
+                            var positions = actors.Select(m => ReadRegressionOrder(m.Id, m.Global).Position).ToArray();
+                            return positions.Distinct().Count() == actors.Count && positions.Contains(goal) &&
+                                positions.Select((p, i) => p != before[i] &&
+                                    p == ReadGroupMarker(actors[i].Id, actors[i].Global) &&
+                                    Math.Abs(p.X - goal.X) <= 3 && Math.Abs(p.Y - goal.Y) <= 3).All(ok => ok);
+                        }
+                    });
+                    var held = ReadRegressionOrder(sword, swordGlobal);
+                    Runner.Require(run < 6 || (held.Position == prior.Position && held.Target == prior.Target && held.AIOrder == prior.AIOrder),
+                        $"ineligible Swordsman moved on moat order {run}: {held}");
+                    AcceptLog.Info($"EDITOR_MOAT_ARRIVAL run={run} goal={goal} arrived={actors.Count}");
+                }
+            }
+            finally { RemoveRegressionActor(sword, swordGlobal); }
+        }
+
         private static unsafe List<ManualLadderMember> ManualLadderUnitsIn(int region, (int X, int Y) centre, int radius, out int player)
         {
             player = 0;

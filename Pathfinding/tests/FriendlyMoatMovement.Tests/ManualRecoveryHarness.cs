@@ -11,7 +11,7 @@ namespace SHCDESE.Interop { internal enum eChimps { CHIMP_TYPE_ARAB_ASSASIN = 73
 namespace SHCDESE.Interop.Enums { internal enum TilePropertyFlag : uint { IsWall = 0x100, IsBuilding = 0x400, IsStairs = 0x800, Unknown23 = 1 << 23 } internal enum TribePatrolMode : short { None = 0, PatrolOnce = -1, PatrolInfinite = 1 } }
 namespace CommandFixture
 {
-    internal struct FormationUnit { internal int UnitId; internal uint GlobalId; }
+    internal struct FormationUnit { internal FormationRole Role; internal int UnitId; internal uint GlobalId; }
     public unsafe partial class UnitCommandPathRuntime
     {
         private readonly List<string> diagnosticFailures = new();
@@ -162,6 +162,27 @@ namespace CommandFixture
                     Check(manualAdmission==null,"command context always closes");
                 }
 
+                foreach (bool formation in new[] { false, true })
+                {
+                    Setup(2,0);
+                    formationRuntime = new FormationRuntime { Pending = formation };
+                    manualPlayerMove = new ManualPlayerMoveFrame { Valid = !formation, Tribe = 1 };
+                    climbingGlobal = units[1].r_GlobalId;
+                    var order = new TribeIssueOrderMoveHereEventArgs { IsNewOrder = true };
+                    var parent = BeginManualGroupAdmission(order);
+                    var group = new[] { new FormationUnit { UnitId=1, GlobalId=climbingGlobal },
+                        new FormationUnit { UnitId=2, GlobalId=units[2].r_GlobalId } };
+                    Check(manualAdmission.FormationOrder == formation && manualAdmission.Reachable == 1 &&
+                        manualAdmission.RequiresMemberDispatch && manualAdmission.IsExcluded(1,climbingGlobal) &&
+                        manualAdmission.Members[0].Reason == MemberExclusion.ClimbingTransition &&
+                        !order.SkipOriginalFunction, "deferred climber cannot receive an immediate native write");
+                    Check(AdmitFormationMembers(group,1,20,20).Single().UnitId == 2 &&
+                        CapturePreviewFormationAdmission(group,1,20,20,out _).Single().UnitId == 2,
+                        "the walking companion is planned separately in preview and execution");
+                    EndManualGroupAdmission(parent);
+                    climbingGlobal = 0; formationRuntime = null; manualPlayerMove = default;
+                }
+
                 var tiles=GameTileManagerAPI.Instance.TileManager;
                 for(int y=1;y<80;y++)for(int x=1;x<80;x++){
                     tiles.PathConnectionGrid[y*800+x]=42;tiles.PathEdgeMaskGrid[y*800+x]=255;
@@ -245,6 +266,8 @@ namespace CommandFixture
 
                 // This ladder links a three-slot crest to a separate ground component. The
                 // native crest flood cannot find ground without the explicit foot-side plan.
+                var referenceSlots = new Dictionary<(bool, int), (int, int)[]>();
+                foreach (string input in new[] { "click", "preview", "formation" })
                 foreach (bool borrowed in new[] { false, true })
                 foreach (int groundCase in new[] {0, 1, 2})
                 {
@@ -303,7 +326,27 @@ namespace CommandFixture
                     }
                     Traversal.RallyEdge = (_, _, to, _) => !forbiddenSlots.Contains((to % 800, to / 800));
 
-                    PrepareDefaultGroupDestinations(move);
+                    // A building cell must never receive a ground destination.
+                    tileFlags[foot + 800] = (uint)TilePropertyFlag.IsBuilding;
+                    if (input == "click") PrepareDefaultGroupDestinations(move);
+                    else
+                    {
+                        manualPlayerMove = default;
+                        batch.FormationOrder = input == "formation";
+                        var roster = batch.Members.Take(8).Reverse()
+                            .Select(m => new FormationUnit { UnitId=m.Id, GlobalId=m.GlobalId }).ToArray();
+                        var preferred = Enumerable.Repeat(
+                            new FormationRuntime.NativeDestination(crest,20,20,FormationRole.Neutral),8).ToArray();
+                        var placed = input == "preview"
+                            ? PlanGroupDestinations(batch, null, roster, preferred)
+                            : PlanFormationSlots(move,1,20,20,roster,preferred);
+                        Check(placed.Length == roster.Length && placed.Select((slot,k) =>
+                            (slot.X,slot.Y) == referenceSlots[(borrowed,groundCase)][roster[k].UnitId-1]).All(ok=>ok),
+                            $"per-identity slot parity for {input}, borrowed={borrowed}, ground={groundCase}");
+                    }
+                    tileFlags[foot + 800] = 0;
+                    if (input == "click") referenceSlots[(borrowed,groundCase)] = batch.Members.Take(8)
+                        .Select(m => (m.DestinationX,m.DestinationY)).ToArray();
                     var upper = batch.Members.Take(3).ToArray();
                     var remaining = batch.Members.Skip(3).Take(5).ToArray();
                     Check(batch.DefaultSlotsPrepared && upper.Select(m => (m.DestinationX, m.DestinationY)).Distinct().Count() == 3 &&
@@ -315,6 +358,7 @@ namespace CommandFixture
                     {
                         Check(remaining.Select(m => (m.DestinationX, m.DestinationY)).Distinct().Count() == 5 &&
                             remaining.All(m => m.LadderFootDestination && (m.DestinationX, m.DestinationY) != (20,25) &&
+                                (m.DestinationX, m.DestinationY) != (20,22) &&
                                 pathRegionGrid[m.DestinationY * 800 + m.DestinationX] == 7 &&
                                 !batch.TryGetSlotlessRoute(m.Id, m.GlobalId, out _)),
                             $"overflow gets distinct reachable foot slots on the dry side (borrowed={borrowed})");
@@ -677,7 +721,7 @@ namespace CommandFixture
                 var formationSlots=new[]{new FormationRuntime.NativeDestination(16020,20,20,FormationRole.Neutral),
                     new FormationRuntime.NativeDestination(16022,22,20,FormationRole.Neutral),
                     new FormationRuntime.NativeDestination(16090,90,20,FormationRole.Neutral)};
-                BindFormationDestinations(formationOrder,formationUnits,formationSlots);
+                formationSlots=PlanFormationSlots(formationOrder,1,20,20,formationUnits,formationSlots);
                 manualAdmission.CommonEntered=true;
                 Marshal.WriteIntPtr(manualAdmissionSlot,manualAdmission.NativeState);
                 Check(formationSlots[0].X==20 && formationSlots[1].X==22 && formationSlots[2].X==20 && formationSlots[2].TileId==16020 &&

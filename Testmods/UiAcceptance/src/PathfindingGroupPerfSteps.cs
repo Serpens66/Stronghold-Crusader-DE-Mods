@@ -325,7 +325,7 @@ namespace UiAcceptance
         // at most maxHoverFrames frames or maxHoverTicks ticks; click.HoverExtensionMet reports whether it held.
         private static IEnumerable<Wait> PerfHoverAndClick(string label, (int X, int Y) target, Func<bool> hover, int tribe,
             int hoverFrames, int settleTicks, PerfClick click, Func<int, bool> hoverUntil = null, int maxHoverFrames = 0, int maxHoverTicks = 0,
-            int building = 0, uint buildingGlobal = 0)
+            int building = 0, uint buildingGlobal = 0, int formationHold = -1)
         {
             int armed = 0;
             void RecordOrder(EventHookPhase phase, long result)
@@ -387,7 +387,9 @@ namespace UiAcceptance
                 Volatile.Write(ref armed, 1);
                 click.ClickStamp = Stopwatch.GetTimestamp();
                 click.ClickTick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
-                foreach (Wait wait in InputSteps.ClickTile(target.X, target.Y, !ConfigSettings.Settings_SH1RTSControls)) yield return wait;
+                var gesture = formationHold < 0 ? InputSteps.ClickTile(target.X, target.Y, !ConfigSettings.Settings_SH1RTSControls)
+                    : EditorFormationClick(target, formationHold);
+                foreach (Wait wait in gesture) yield return wait;
                 yield return new Until("the measured order reached its native Post or 60 ticks passed", () =>
                     Volatile.Read(ref click.OuterPost) != 0 || Volatile.Read(ref UiAcceptancePlugin.Ticks) >= click.ClickTick + 60);
                 yield return new Until("click settle window sampled", () =>

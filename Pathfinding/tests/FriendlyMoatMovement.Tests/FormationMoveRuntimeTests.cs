@@ -143,6 +143,7 @@ namespace Pathfinding.UnitCommands {
     internal delegate bool LadderStageProbe(object args,int x,int y,out int entryX,out int entryY);
     internal sealed class Commands {internal int mapEpoch;internal long placementRevision;internal int Reads,Allowed=-1;internal bool Forbidden; internal bool IsLadderStageOf(object args,int x,int y,out int entryX,out int entryY){entryX=entryY=-1;return LadderStage!=null&&LadderStage(args,x,y,out entryX,out entryY);} internal LadderStageProbe LadderStage;
         internal bool IsForbiddenMoveDestination(int player,int x,int y)=>Forbidden;
+        internal T[] PlanFormationSlots<T>(object args,int tribe,int x,int y,FormationUnit[] units,T[] slots)=>slots;
         internal FormationUnit[] CapturePreviewFormationAdmission(FormationUnit[] units,int tribe,int x,int y,out long revision) {
             Reads++;revision=placementRevision;return Allowed<0?units:units.Take(Allowed).ToArray();
         }}

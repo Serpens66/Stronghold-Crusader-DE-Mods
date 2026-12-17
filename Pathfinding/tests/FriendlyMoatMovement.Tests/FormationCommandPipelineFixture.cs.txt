@@ -60,7 +60,7 @@ namespace Pathfinding.UnitCommands {
   // No member here has a route bound to the clicked tile.
   internal Func<int,bool> Surface;
   internal Func<int,bool> CreateTargetSurfaceFilter(int x,int y)=>Surface;
-  internal void BindFormationDestinations(TribeIssueOrderMoveHereEventArgs a,FormationUnit[] u,PipelineFixture.NativeDestination[] d){}
+  internal PipelineFixture.NativeDestination[] PlanFormationSlots(TribeIssueOrderMoveHereEventArgs a,int tribe,int x,int y,FormationUnit[] u,PipelineFixture.NativeDestination[] d)=>d;
   internal bool TryRejectPreparedFormationWithoutSlots(TribeIssueOrderMoveHereEventArgs a){RejectPreparedMove(a);return true;}
  }
  public unsafe class PipelineFixture {

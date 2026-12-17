@@ -28,7 +28,9 @@ namespace Pathfinding.UnitCommands
         TargetSurface,
         Unreachable,
         // A bounded search could not decide this member. Only this member keeps its order.
-        RouteUndecided
+        RouteUndecided,
+        // Submitted separately at the first safe landing, never by the native group mover.
+        ClimbingTransition
     }
 
     [Flags]

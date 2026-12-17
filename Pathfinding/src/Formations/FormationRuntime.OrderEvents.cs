@@ -60,10 +60,6 @@ namespace Pathfinding.UnitCommands
                         lock (stateSync) if (ReferenceEquals(pendingCommand, pending)) pendingCommand = null;
                         return;
                     }
-                    // G18/FOR-01: exact commands (structure target, moat/ladder routes, climbers) keep the
-                    // formation the preview showed. Slots come from the target's own PCL (surface class only for
-                    // an all-Assassin selection, CreateTargetSurfaceFilter); BindFormationDestinations re-proves
-                    // route-bound members for their slot. The former drop to one clicked tile is gone.
                     FormationUnit[] selected = units;
                     units = UnitCommandPathAPI.Runtime?.AdmitFormationMembers(units, packet.TribeId, packet.TargetX, packet.TargetY) ?? units;
                     if (units.Length == 0)
@@ -87,6 +83,7 @@ namespace Pathfinding.UnitCommands
                         units,
                         explicitDirection: false,
                         out _);
+                    destinations = commandRuntime.PlanFormationSlots(args, packet.TribeId, packet.TargetX, packet.TargetY, units, destinations);
                     if (destinations.Length == 0)
                     {
                         // Ordinary slot failure can reject before mutations. Special moat,
@@ -97,8 +94,6 @@ namespace Pathfinding.UnitCommands
                         lock (stateSync) if (ReferenceEquals(pendingCommand, pending)) pendingCommand = null;
                         return;
                     }
-                    // A member that cannot use its slot keeps the clicked tile (deterministic on every peer).
-                    commandRuntime.BindFormationDestinations(args, units, destinations);
                     ulong actualPlanHash = ComputePlanHash(
                         units, destinations,
                         FormationModel.NormalizePlacementMode(packet.PlacementMode), rows);
