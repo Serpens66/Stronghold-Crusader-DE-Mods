@@ -81,6 +81,9 @@ namespace RandomEvents
 
         internal int ResumeAt(int start, int savedDue, int currentMonth)
         {
+            // A missed roll is not a backlog. Preserve the cadence, including the original start delay.
+            if (savedDue < currentMonth && !SeparateIntervals)
+                return checked((int)(savedDue + ((long)(currentMonth - savedDue) / IntervalMonths + 1) * IntervalMonths));
             if (!SeparateIntervals || (savedDue == currentMonth && IsScheduledMonth(start, savedDue)))
                 return savedDue;
 

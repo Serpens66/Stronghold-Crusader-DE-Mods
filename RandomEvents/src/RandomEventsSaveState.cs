@@ -152,7 +152,6 @@ namespace RandomEvents
                 (long)value.StartAbsoluteMonth + Math.Max(value.PositiveStartDelayMonths, value.NegativeStartDelayMonths))
                 + RandomEventsSchedule.MaximumInterval;
             if (value.StartAbsoluteMonth >= 0 && value.StartAbsoluteMonth <= currentAbsoluteMonth &&
-                value.NextDueAbsoluteMonth >= currentAbsoluteMonth &&
                 (long)value.NextDueAbsoluteMonth - value.StartAbsoluteMonth >
                     Math.Min(value.PositiveStartDelayMonths, value.NegativeStartDelayMonths) &&
                 value.NextDueAbsoluteMonth <= latestDue) return null;

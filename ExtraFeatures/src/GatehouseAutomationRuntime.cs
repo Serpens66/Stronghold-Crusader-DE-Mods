@@ -61,7 +61,7 @@ namespace ExtraFeatures
         private StableChoreChannel<GatehouseAutomationPacket> packetChannel;
         private IGatehouseTimingCapability timingCapability;
         private bool automationReady;
-        private bool timingReadinessRegistered;
+        private bool timingReadinessRegistered, ownsTiming;
         private string lastTimingFailure;
         private bool initialized;
         private bool networkInitialized;
@@ -379,10 +379,23 @@ namespace ExtraFeatures
                 settings.AIGateReopenDelaySeconds,
                 settings.HumanGateClosingDistanceTiles,
                 settings.AIGateClosingDistanceTiles);
-            if (!capability.TryApply(desired, out NativeCapabilityDiagnostic diagnostic))
+            bool custom = desired.Enabled &&
+                (desired.HumanReopenDelaySeconds != GatehouseTimingValues.VanillaHumanDelaySeconds ||
+                 desired.AiReopenDelaySeconds != GatehouseTimingValues.VanillaAiDelaySeconds ||
+                 desired.HumanCloseDistanceTiles != GatehouseTimingValues.VanillaHumanDistanceTiles ||
+                 desired.AiCloseDistanceTiles != GatehouseTimingValues.VanillaAiDistanceTiles);
+            if (!custom && !ownsTiming) { lastTimingFailure = null; return; }
+            NativeCapabilityDiagnostic diagnostic;
+            bool applied = !custom && capability is IGatehouseTimingRelease release
+                ? release.TryReleaseTiming(out diagnostic)
+                : capability.TryApply(desired, out diagnostic);
+            if (!applied)
                 ReportTimingFailure(diagnostic, "APIShared rejected the requested gatehouse timing");
             else
+            {
+                ownsTiming = custom;
                 lastTimingFailure = null;
+            }
         }
 
         private void ReportTimingFailure(NativeCapabilityDiagnostic diagnostic, string fallback)

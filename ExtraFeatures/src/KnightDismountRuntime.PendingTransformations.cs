@@ -457,7 +457,8 @@ namespace ExtraFeatures
 
                 if (!APIShared.UnitAccess.TryGetById(currentUnitId, out GameUnit* unit, out _) ||
                     unit->r_ControllableForPlayerId != pending.PlayerId ||
-                    unit->r_UnitChimp != pending.ExpectedType)
+                    unit->r_UnitChimp != pending.ExpectedType ||
+                    !APIShared.VariantIdentity.IsOriginalUnit(currentUnitId, unit->r_GlobalId))
                 {
                     CancelPending(pending, "unit-replaced-or-disbanded", refundGold: true, releaseReservedHorse: true);
                     cancelledCount++;

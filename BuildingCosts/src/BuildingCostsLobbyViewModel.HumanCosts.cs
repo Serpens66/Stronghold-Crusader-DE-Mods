@@ -29,7 +29,17 @@ namespace BuildingCosts
         public string BaseCostsTitleText => SerpLocalization.Get("BuildingCosts.BaseTitle");
         public string HumanCostsTitleText => SerpLocalization.Get("BuildingCosts.HumanTitle");
         public string HumanCostsHelpText => SerpLocalization.Get("BuildingCosts.HumanHelp");
-        public IReadOnlyList<HumanCostEntryViewModel> HumanCostEntries { get; private set; }
+        private IReadOnlyList<HumanCostEntryViewModel> humanRows;
+        private int variantRows;
+        public IReadOnlyList<HumanCostEntryViewModel> HumanCostEntries
+        {
+            get
+            {
+                if (variantRows != APIShared.Buildings.Variants.BuildingVariants.Entries.Count)
+                    InitializeHumanCostEntries();
+                return humanRows;
+            }
+        }
 
         [SyncHostOnly]
         public string HumanExtraBuildingCosts
@@ -60,7 +70,10 @@ namespace BuildingCosts
         private void InitializeHumanCostEntries()
         {
             var rows = new List<HumanCostEntryViewModel>();
-            foreach (string key in DefaultCostKeys)
+            var keys = new List<string>(DefaultCostKeys);
+            foreach (var variant in APIShared.Buildings.Variants.BuildingVariants.Entries)
+                keys.Add(variant.Order.Key);
+            foreach (string key in keys)
             {
                 var cells = new List<HumanCostCellViewModel>();
                 foreach (var good in HumanCostGoods)
@@ -68,7 +81,8 @@ namespace BuildingCosts
                         () => CanMutateSetting(nameof(HumanExtraBuildingCosts)), OnHumanEntryChanged));
                 rows.Add(new HumanCostEntryViewModel(key, cells));
             }
-            HumanCostEntries = rows;
+            humanRows = rows;
+            variantRows = keys.Count - DefaultCostKeys.Length;
             RefreshHumanCostEntries();
             RefreshHumanCostNames();
         }
@@ -111,13 +125,13 @@ namespace BuildingCosts
             return result;
         }
 
-        private static Dictionary<string, Dictionary<eGoods, int>> ParseHumanCosts(string text)
+        internal static Dictionary<string, Dictionary<eGoods, int>> ParseHumanCosts(string text)
         {
             var result = new Dictionary<string, Dictionary<eGoods, int>>(StringComparer.OrdinalIgnoreCase);
             foreach (string line in (text ?? "").Split(new[] { '\r', '\n', ';' }, StringSplitOptions.RemoveEmptyEntries))
             {
                 string[] pair = line.Trim().Split(new[] { '=' }, 2);
-                if (pair.Length != 2 || !Array.Exists(DefaultCostKeys, k => string.Equals(k, pair[0], StringComparison.OrdinalIgnoreCase))) continue;
+                if (pair.Length != 2 || !pair[0].StartsWith("bv.", StringComparison.Ordinal) && !Array.Exists(DefaultCostKeys, k => string.Equals(k, pair[0], StringComparison.OrdinalIgnoreCase))) continue;
                 var goods = new Dictionary<eGoods, int>();
                 foreach (string cell in pair[1].Split(','))
                 {
@@ -125,7 +139,7 @@ namespace BuildingCosts
                     if (field.Length == 2 && Enum.TryParse(field[0].Trim(), out eGoods good) &&
                         Array.IndexOf(HumanCostGoods, good) >= 0 &&
                         int.TryParse(field[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int amount))
-                        goods[good] = ClampHumanCost(good, amount);
+                        goods[good] = ClampHumanCost(good, pair[0].StartsWith("bv.", StringComparison.Ordinal) ? Math.Max(0, amount) : amount);
                 }
                 result[pair[0]] = goods;
             }
@@ -137,7 +151,11 @@ namespace BuildingCosts
         private static string SerializeHumanCosts(Dictionary<string, Dictionary<eGoods, int>> rows)
         {
             var text = new StringBuilder("# 0 = no extra cost; goods use enum names");
-            foreach (string key in DefaultCostKeys)
+            var keys = new List<string>(DefaultCostKeys);
+            if (rows != null)
+                foreach (string key in new SortedSet<string>(rows.Keys, StringComparer.Ordinal))
+                    if (key.StartsWith("bv.", StringComparison.Ordinal)) keys.Add(key);
+            foreach (string key in keys)
             {
                 text.AppendLine(); text.Append(key).Append('=');
                 Dictionary<eGoods, int> row = null;
@@ -184,6 +202,8 @@ namespace BuildingCosts
             foreach (var row in HumanCostEntries)
             {
                 string name = FormatDisplayName(row.Key);
+                foreach (var variant in APIShared.Buildings.Variants.BuildingVariants.Entries)
+                    if (variant.Order.Key == row.Key) name = variant.Order.ToString();
                 if (Enum.TryParse(row.Key, out eMappers mapper) && definitions.TryGetValue(mapper, out var definition))
                     name = BuildingCostsRuntime.GetLocalizedBuildingName(definition);
                 row.DisplayName = name + (row.Key == "MAPPER_BRAZIER" ? " (" + SerpLocalization.Get(SerpLocalization.Human) + ")" : "");
@@ -197,7 +217,7 @@ namespace BuildingCosts
         private void OnHumanEntryChanged()
         {
             if (updatingHumanEntries) return;
-            var rows = new Dictionary<string, Dictionary<eGoods, int>>();
+            var rows = ParseHumanCosts(HumanExtraBuildingCosts);
             foreach (var row in HumanCostEntries)
             {
                 var goods = new Dictionary<eGoods, int>();
@@ -244,7 +264,7 @@ namespace BuildingCosts
             private void Set(int value, bool notifyOwner)
             {
                 if (notifyOwner && !canEdit()) { Notify(nameof(AmountText)); return; }
-                int next = ClampHumanCost(Good, value);
+                int next = ClampHumanCost(Good, Key.StartsWith("human.bv.", StringComparison.Ordinal) ? Math.Max(0, value) : value);
                 if (amount == next) { Notify(nameof(AmountText)); return; }
                 amount = next; Notify(nameof(Amount)); Notify(nameof(AmountText)); Notify(nameof(SliderAmount));
                 if (notifyOwner) changed();

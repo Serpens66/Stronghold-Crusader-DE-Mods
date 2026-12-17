@@ -53,14 +53,21 @@ namespace ExtraFeatures
                 LogInfo($"church worker table found at {unchecked((ulong)workerCountTable.ToInt64()).ToString("X16", CultureInfo.InvariantCulture)}.");
         }
 
+        private static bool HasVariant(eStructs structure)
+        {
+            foreach (var variant in APIShared.Buildings.Variants.BuildingVariants.Entries)
+                if (variant.BuildingType == structure) return true;
+            return false;
+        }
+
         public void ApplySetting()
         {
             if (!initialized)
                 return;
 
             bool enabled = Shared.GameplayModActivationGate.IsEnabled(settings.EnableMod) && settings.EnableExtraChurchPriests;
-            SetDefaultWorkerCount(eStructs.STRUCT_CHURCH2, enabled ? Church2ModdedWorkerCount : Church2VanillaWorkerCount);
-            SetDefaultWorkerCount(eStructs.STRUCT_CHURCH3, enabled ? Church3ModdedWorkerCount : Church3VanillaWorkerCount);
+            SetDefaultWorkerCount(eStructs.STRUCT_CHURCH2, enabled && !HasVariant(eStructs.STRUCT_CHURCH2) ? Church2ModdedWorkerCount : Church2VanillaWorkerCount);
+            SetDefaultWorkerCount(eStructs.STRUCT_CHURCH3, enabled && !HasVariant(eStructs.STRUCT_CHURCH3) ? Church3ModdedWorkerCount : Church3VanillaWorkerCount);
             ApplyExistingChurches(enabled);
             if (Shared.DebugLogHelper.DiagnosticsEnabled)
                 LogInfo($"church priest counts applied: enabled={enabled}, church2={GetDefaultWorkerCount(eStructs.STRUCT_CHURCH2)}, church3={GetDefaultWorkerCount(eStructs.STRUCT_CHURCH3)}.");
@@ -75,6 +82,18 @@ namespace ExtraFeatures
             if (!TryGetRequiredWorkerCount(args.Building, enabled, out ushort requiredWorkers))
                 return;
 
+            // The building mark is committed after spawn Post. Only the purchase or AIV
+            // step can tell us the intended variant inside this callback.
+            if (HasVariant(args.Building) &&
+                global::APIShared.BuildingAccess.TryGetById((int)args.ReturnValue, out GameBuilding* spawned, out _))
+            {
+                int player = spawned->r_PlayerIdOwner;
+                if (APIShared.VariantOrders.Current(player)?.IsBuilding == true ||
+                    APIShared.Buildings.Variants.BuildingVariants.IsPlannedVariant(player, args.Building) ||
+                    (!APIShared.GameModes.GameModeHelper.IsRealMultiplayer() &&
+                     APIShared.Buildings.Variants.BuildingVariants.LocalPlacement?.BuildingType == args.Building &&
+                     GamePlayerManagerAPI.Instance.GetLocalPlayerId() == player)) return;
+            }
             ApplyBuildingWorkerRequirement((int)args.ReturnValue, args.Building, requiredWorkers);
         }
 
@@ -108,6 +127,7 @@ namespace ExtraFeatures
                 if (building->r_AliveState != AliveState.IsAlive || building->r_BuildingType != expectedStructure)
                     return;
 
+                if (!APIShared.VariantIdentity.IsOriginalBuilding(buildingId, building->r_GlobalId)) return;
                 building->r_TotalWorkersRequired = requiredWorkers;
                 building->r_TotalMissingWorkers = (ushort)Math.Max(0, requiredWorkers - building->r_TotalCurrentWorkers);
             }

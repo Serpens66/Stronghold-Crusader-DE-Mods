@@ -81,12 +81,32 @@ namespace BuildingLimit
             }
         }
 
+        // Match only the small published mark list against the existing cache. A reused
+        // slot or a late mark must never subtract an unrelated object from its template.
+        internal int CountVariants(int playerId, eStructs buildingType, APIShared.VariantOrder order = null)
+        {
+            lock (syncRoot)
+            {
+                var marks = APIShared.Buildings.Variants.BuildingVariants.Current.Marks;
+                int count = 0;
+                for (int i = 0; i < marks.Count; i++)
+                {
+                    var mark = marks[i];
+                    if (mark.Variant.BuildingType != buildingType || (order != null && mark.Variant.Order != order)) continue;
+                    if (snapshotsById.TryGetValue(mark.BuildingId, out var item) &&
+                        item.GlobalId == mark.GlobalId && item.OwnerId == playerId &&
+                        item.BuildingType == buildingType && IsActiveBuildingState(item.AliveState)) count++;
+                }
+                return count;
+            }
+        }
+
         public int GetActiveBuildingCount(int playerId, eStructs buildingType)
         {
             lock (syncRoot)
             {
                 return countsByOwnerAndType.TryGetValue(new BuildingCountKey(playerId, buildingType), out int count)
-                    ? count
+                    ? Math.Max(0, count - CountVariants(playerId, buildingType))
                     : 0;
             }
         }
@@ -574,9 +594,11 @@ namespace BuildingLimit
             public readonly AliveState AliveState;
             public readonly eStructs BuildingType;
             public readonly int OwnerId;
+            public readonly uint GlobalId;
 
-            public BuildingSnapshot(AliveState aliveState, eStructs buildingType, int ownerId)
+            public BuildingSnapshot(AliveState aliveState, eStructs buildingType, int ownerId, uint globalId = 0)
             {
+                GlobalId = globalId;
                 AliveState = aliveState;
                 BuildingType = buildingType;
                 OwnerId = ownerId;
@@ -584,7 +606,7 @@ namespace BuildingLimit
 
             public static BuildingSnapshot From(GameBuilding building)
             {
-                return new BuildingSnapshot(building.r_AliveState, building.r_BuildingType, building.r_PlayerIdOwner);
+                return new BuildingSnapshot(building.r_AliveState, building.r_BuildingType, building.r_PlayerIdOwner, building.r_GlobalId);
             }
         }
 

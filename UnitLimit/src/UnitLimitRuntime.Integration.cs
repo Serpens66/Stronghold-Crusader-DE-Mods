@@ -167,7 +167,7 @@ namespace UnitLimit
         {
             unitType = (eChimps)rawUnitType;
             limit = -1;
-            return IsEffectsActive &&
+            return IsEffectsActive && APIShared.VariantOrders.Current(playerId)?.IsBuilding != false &&
                 activeUnitCacheAvailable &&
                 IsUsableHumanPlayerId(playerId) &&
                 SoldierChimps.Contains(unitType) &&

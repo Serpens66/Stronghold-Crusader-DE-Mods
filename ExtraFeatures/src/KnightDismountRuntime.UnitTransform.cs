@@ -25,7 +25,7 @@ namespace ExtraFeatures
                 if (unitId <= 0 || !APIShared.UnitAccess.TryGetById(unitApi, unitId, out GameUnit* unit, out _))
                     continue;
 
-                if (!IsOwnAliveUnit(unit, localPlayerId, unitType))
+                if (!IsOwnAliveUnit(unitId, unit, localPlayerId, unitType))
                     continue;
 
                 AddSnapshot(snapshots, seenGlobalIds, unitId, unit);
@@ -38,7 +38,7 @@ namespace ExtraFeatures
                 if (unitId <= 0 || !APIShared.UnitAccess.TryGetById(unitApi, unitId, out GameUnit* unit, out _))
                     continue;
 
-                if (!IsSelected(unit) || !IsOwnAliveUnit(unit, localPlayerId, unitType))
+                if (!IsSelected(unit) || !IsOwnAliveUnit(unitId, unit, localPlayerId, unitType))
                     continue;
 
                 AddSnapshot(snapshots, seenGlobalIds, unitId, unit);
@@ -140,6 +140,7 @@ namespace ExtraFeatures
 
             if (!APIShared.UnitAccess.IsReallyAlive(unit) ||
                 unit->r_UnitChimp != expectedType ||
+                !APIShared.VariantIdentity.IsOriginalUnit(currentUnitId, unit->r_GlobalId) ||
                 unit->r_ControllableForPlayerId != snapshot.OwnerPlayerId)
                 return false;
 

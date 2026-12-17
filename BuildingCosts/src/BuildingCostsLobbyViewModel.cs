@@ -186,7 +186,8 @@ namespace BuildingCosts
                 }
             }
 
-            RefreshHumanCostNames();
+            InitializeHumanCostEntries();
+            OnPropertyChanged(nameof(HumanCostEntries));
             RefreshCostEntryToolTips();
         }
 

@@ -87,8 +87,18 @@ namespace BuildingCosts
             }
         }
 
+        private Dictionary<string, Dictionary<eGoods, int>> variantCosts = new Dictionary<string, Dictionary<eGoods, int>>();
+
+        private void QuoteVariant(APIShared.VariantOrder order, int player, APIShared.VariantQuote quote)
+        {
+            if (!order.IsBuilding || !EffectsEnabled || SHCDESE.API.GamePlayerManagerAPI.Instance.IsAIPlayer(player)) return;
+            if (variantCosts.TryGetValue(order.Key, out var costs))
+                foreach (var pair in costs) quote.AddCost(pair.Key, pair.Value);
+        }
+
         public void InitializeAfterLibraryLoaded()
         {
+            APIShared.VariantOrders.TryRegister(BuildingCostsPlugin.PluginGuid, QuoteVariant);
             if (libraryInitialized)
                 return;
 
@@ -944,7 +954,9 @@ namespace BuildingCosts
         private void ApplyHumanCosts()
         {
             EnsureHumanRegistration();
+            humanCosts.OriginalsOnly = true;
             humanCosts.ClearCosts();
+            variantCosts = BuildingCostsLobbyViewModel.ParseHumanCosts(settings.HumanExtraBuildingCosts);
             foreach (var entry in settings.ParseHumanExtraBuildingCosts())
                 humanCosts.SetCosts(ConstructionCostTarget.FromMapper(entry.Key), entry.Value);
             humanCosts.SetActive(EffectsEnabled);

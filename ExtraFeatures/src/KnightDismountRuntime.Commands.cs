@@ -235,7 +235,7 @@ namespace ExtraFeatures
 
                 int unitId = resolvedIds[globalId];
                 if (unitId <= 0 || !APIShared.UnitAccess.TryGetById(unitId, out GameUnit* unit, out _) ||
-                    !IsOwnAliveUnit(unit, playerId, expectedType))
+                    !IsOwnAliveUnit(unitId, unit, playerId, expectedType, simulation: true))
                 {
                     continue;
                 }

@@ -50,6 +50,7 @@ namespace BuildingLimit
                 }
 
                 string enumName = parts[0].Trim();
+                if (enumName.StartsWith("bv.", System.StringComparison.OrdinalIgnoreCase)) continue;
                 string amountText = parts[1].Trim();
                 if (!Enum.TryParse(enumName, true, out TEnum enumValue))
                 {

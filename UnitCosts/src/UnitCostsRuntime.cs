@@ -77,8 +77,18 @@ namespace UnitCosts
 
         private bool EffectsEnabled => Shared.GameplayModActivationGate.IsEnabled(settings.EnableMod);
 
+        private Dictionary<string, UnitExtraCostValues> variantCosts = new Dictionary<string, UnitExtraCostValues>();
+
+        private void QuoteVariant(APIShared.VariantOrder order, int player, APIShared.VariantQuote quote)
+        {
+            if (order.IsBuilding || !EffectsEnabled || !IsUnitCostModeAllowed() || !IsHumanPlayer(player)) return;
+            if (variantCosts.TryGetValue(order.Key, out var costs))
+                foreach (var pair in costs.Costs) quote.AddCost(pair.Key, pair.Value);
+        }
+
         public void InitializeAfterLibraryLoaded()
         {
+            APIShared.VariantOrders.TryRegister(UnitCostsPlugin.PluginGuid, QuoteVariant);
             SubscribeSettingsChanges();
             TryInitializeFeature("horse-link lifecycle", SubscribeUnitTransition);
             TryInitializeFeature("Vanilla gold-cost capture", CaptureVanillaGoldCosts);
@@ -307,6 +317,7 @@ namespace UnitCosts
         private void ApplyHumanExtraUnitCosts()
         {
             humanExtraCosts.Clear();
+            variantCosts = UnitCostsLobbyViewModel.ParseSerializedExtraCosts(settings.HumanExtraUnitCosts);
             Dictionary<eChimps, UnitExtraCostValues> parsedCosts = settings.ParseHumanExtraUnitCosts();
             int configuredUnits = 0;
             foreach (KeyValuePair<eChimps, UnitExtraCostValues> entry in parsedCosts)
@@ -356,7 +367,7 @@ namespace UnitCosts
 
             // Without positive extra costs this mod must not reinterpret
             // Vanilla's Ctrl sentinel or duplicate native affordability checks.
-            if (!TryGetHumanExtraCosts(unitType, out UnitExtraCostValues costs))
+            if (APIShared.VariantOrders.Current(playerId)?.IsBuilding == false || !TryGetHumanExtraCosts(unitType, out UnitExtraCostValues costs))
                 return MakeTroopGameActionDecision.AllowOriginal();
 
             int extraAffordableAmount = -1;
@@ -592,7 +603,8 @@ namespace UnitCosts
         // of one GUI check share context.Sequence, so the stable query is answered once per check.
         internal bool IsRecruitmentBlockedByExtraCosts(APIShared.Recruitment.RecruitmentAvailabilityContext context, eChimps unitType)
         {
-            if (!context.IsLocalPlayerHuman || context.LocalPlayerId <= 0)
+            if (!context.IsLocalPlayerHuman || context.LocalPlayerId <= 0 ||
+                APIShared.VariantOrders.Current(context.LocalPlayerId)?.IsBuilding == false)
                 return false;
 
             if (!TryGetHumanExtraCosts(unitType, out UnitExtraCostValues costs))
@@ -670,7 +682,7 @@ namespace UnitCosts
             public int AvailableAmount { get; }
         }
 
-        private void OnUnitTransition(UnitTransitionEventArgs args)
+        private unsafe void OnUnitTransition(UnitTransitionEventArgs args)
         {
             try
             {
@@ -692,6 +704,10 @@ namespace UnitCosts
                     return;
 
                 int playerId = args.PlayerOwnerId;
+                if (APIShared.VariantOrders.Current(playerId)?.IsBuilding == false ||
+                    (UnitAccess.TryGetById(args.UnitId, out GameUnit* subject, out _) &&
+                     APIShared.VariantIdentity.LiveUnit(args.UnitId, subject->r_GlobalId, out _) != APIShared.VariantKind.Original))
+                    return;
                 if (!IsHumanPlayer(playerId))
                     return;
 
@@ -761,7 +777,7 @@ namespace UnitCosts
                 if (!EffectsEnabled || !IsUnitCostModeAllowed())
                     return;
 
-                if (!IsHumanPlayer(args.PlayerId) || !IsLocalPlayer(args.PlayerId))
+                if (APIShared.VariantOrders.Current(args.PlayerId) != null || !IsHumanPlayer(args.PlayerId) || !IsLocalPlayer(args.PlayerId))
                     return;
 
                 if (!TryGetSiegeUnitFromMapper(args.Mappers, out eChimps unitType))
@@ -799,7 +815,7 @@ namespace UnitCosts
                 if (!EffectsEnabled || !IsUnitCostModeAllowed())
                     return;
 
-                if (!IsHumanPlayer(args.PlayerId))
+                if (APIShared.VariantOrders.Current(args.PlayerId) != null || !IsHumanPlayer(args.PlayerId))
                     return;
 
                 if (!TryGetSiegeUnitFromTentStructure(args.Building, out eChimps unitType))

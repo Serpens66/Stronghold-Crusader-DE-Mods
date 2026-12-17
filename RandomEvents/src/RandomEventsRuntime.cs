@@ -577,7 +577,16 @@ namespace RandomEvents
         {
             int[] targetPlayerIds = GetLivingEventTargetPlayerIds();
             if (targetPlayerIds.Length == 0)
-                return false;
+            {
+                // A roster or Lord can be temporarily unavailable. Retry within the due month.
+                // Once it has elapsed, send the same empty batch as a roll without actions.
+                // Only the shared execution path advances the date, including on the host.
+                if (GetCurrentAbsoluteMonth() <= state.NextDueAbsoluteMonth) return false;
+                state.ClearPreparedBatch();
+                state.BatchPrepared = true;
+                LogWarning($"Random Events skipped month {state.NextDueAbsoluteMonth}: no eligible living participants.");
+                return true;
+            }
 
             string prngBefore = RandomEventsDiagnostics.FormatPrng(state.PrngState0, state.PrngState1);
             RandomEventsBatchRoll.Prepare(state, targetPlayerIds, IsPeaceTimeActiveOrUnknown(), signpostRegistry.CanSelectSignposts);
@@ -1430,6 +1439,8 @@ namespace RandomEvents
             RandomEventsSchedule schedule = configuration.Schedule.WithStartDelays(
                 loaded.PositiveStartDelayMonths, loaded.NegativeStartDelayMonths);
             int nextDue = schedule.ResumeAt(loaded.StartAbsoluteMonth, loaded.NextDueAbsoluteMonth, currentAbsoluteMonth);
+            if (loaded.NextDueAbsoluteMonth < currentAbsoluteMonth)
+                LogWarning($"Random Events recovered overdue schedule: saved={loaded.NextDueAbsoluteMonth}, current={currentAbsoluteMonth}, next={nextDue}.");
             restored = new RandomEventsRuntimeState
             {
                 PrngState0 = loaded.PrngState0, PrngState1 = loaded.PrngState1,
@@ -1951,7 +1962,7 @@ namespace RandomEvents
             banditTeam = -1;
             failure = string.Empty;
             GamePlayerManagerAPI players = GamePlayerManagerAPI.Instance;
-            int[] activePlayerIds = Shared.ActivePlayerHelper.GetActivePlayerIds();
+            int[] activePlayerIds = RandomEventsParticipantResolver.Participants(!isRealMultiplayer);
             if (activePlayerIds.Length == 0)
             {
                 participantPlayerIds = Array.Empty<int>();
@@ -1960,7 +1971,7 @@ namespace RandomEvents
             }
 
             HashSet<int> activePlayers = new HashSet<int>(activePlayerIds);
-            participantPlayerIds = RandomEventsParticipantResolver.GetLivingEventParticipantIds(state.IncludeAIPlayers);
+            participantPlayerIds = RandomEventsParticipantResolver.GetLivingEventParticipantIds(state.IncludeAIPlayers, !isRealMultiplayer);
             if (Array.IndexOf(participantPlayerIds, targetPlayerId) < 0)
             {
                 failure = $"target player {targetPlayerId} is not an active event participant in gameMembers=[{string.Join(",", activePlayerIds)}]";
@@ -2440,7 +2451,7 @@ namespace RandomEvents
 
         private int[] GetLivingEventTargetPlayerIds()
         {
-            return RandomEventsParticipantResolver.GetLivingEventParticipantIds(state != null && state.IncludeAIPlayers);
+            return RandomEventsParticipantResolver.GetLivingEventParticipantIds(state != null && state.IncludeAIPlayers, !isRealMultiplayer);
         }
 
         private bool SpawnRabbitInfestation(int targetPlayerId)

@@ -117,7 +117,7 @@ namespace UnitLimit
                 return MakeTroopGameActionDecision.AllowOriginal();
 
             int playerId = GetLocalHumanPlayerId();
-            if (playerId <= 0)
+            if (playerId <= 0 || APIShared.VariantOrders.Current(playerId)?.IsBuilding == false)
                 return MakeTroopGameActionDecision.AllowOriginal();
 
             RemoveExpiredPendingRecruitments();
@@ -330,7 +330,8 @@ namespace UnitLimit
             if (GamePlayerManagerAPI.Instance.IsAIPlayer(args.PlayerId))
                 return;
 
-            if (!TryGetSiegeUnitFromMapper(args.Mappers, out eChimps unitType))
+            if (APIShared.VariantOrders.Current(args.PlayerId) != null ||
+                !TryGetSiegeUnitFromMapper(args.Mappers, out eChimps unitType))
                 return;
 
             if (!activeUnitLimits.TryGetValue(unitType, out int limit) || limit < 0)
@@ -528,6 +529,7 @@ namespace UnitLimit
 
         private void ApplyUnitLimits()
         {
+            variantLimits = UnitLimitLobbyViewModel.ParseSerializedLimits(settings.UnitLimits);
             ClearExternalReservations("ApplyUnitLimits");
             activeUnitLimits.Clear();
             Dictionary<eChimps, int> parsedLimits = ParseEnumAmounts<eChimps>(settings.UnitLimits);

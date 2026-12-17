@@ -73,7 +73,7 @@ namespace ImprovedHunters
                     projectile->r_ProjectileType != ProjectileType.ArcherArrow ||
                     projectile->r_TargetUnidId == args.AttackedUnitId ||
                     !APIShared.UnitAccess.TryGetById(projectile->r_SourceUnitId, out GameUnit* shooter, out _) ||
-                    shooter->r_UnitChimp != eChimps.CHIMP_TYPE_HUNTER)
+                    shooter->r_UnitChimp != eChimps.CHIMP_TYPE_HUNTER || !IsOriginalHunter(projectile->r_SourceUnitId, shooter))
                 {
                     return;
                 }
@@ -207,6 +207,7 @@ namespace ImprovedHunters
             if (!IsFreeUsableCorpse(corpse) ||
                 corpsesChosenThisScan.Contains(corpseUnitId) ||
                 !IsOwnerAllowed(hunter->r_ControllableForPlayerId, corpse) ||
+                !AllowsPrey(hunterUnitId, corpseUnitId, corpse->r_UnitChimp, true) ||
                 !IsCorpseReachable(hunterUnitId, corpseUnitId, corpse, timestamp))
             {
                 return false;
@@ -303,7 +304,8 @@ namespace ImprovedHunters
 
                 GameUnit* corpse = units.GetValuePointer(corpseUnitId - 1);
                 if ((!afterShot && corpsesChosenThisScan.Contains(corpseUnitId)) ||
-                    !IsFreeUsableCorpse(corpse) || !IsOwnerAllowed(owner, corpse))
+                    !IsFreeUsableCorpse(corpse) || !IsOwnerAllowed(owner, corpse) ||
+                    !AllowsPrey(hunterUnitId, corpseUnitId, corpse->r_UnitChimp, true))
                     continue;
 
                 int distance = GetChebyshevDistance(originX, originY, corpse->r_CurrentTilePositionX, corpse->r_CurrentTilePositionY);

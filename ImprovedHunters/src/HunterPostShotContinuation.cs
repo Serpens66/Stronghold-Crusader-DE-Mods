@@ -822,7 +822,8 @@ namespace ImprovedHunters
             if (!APIShared.UnitAccess.IsReallyAlive(hunter) || hunter->r_CurrentHealth == 0)
                 return Reject("hunter-not-live", out validation);
             if (hunter->r_GlobalId != candidate.HunterGlobalId ||
-                hunter->r_UnitChimp != eChimps.CHIMP_TYPE_HUNTER)
+                hunter->r_UnitChimp != eChimps.CHIMP_TYPE_HUNTER ||
+                !ImprovedHuntersRuntime.IsOriginalHunter(candidate.HunterUnitId, hunter))
                 return Reject("hunter-identity-changed", out validation);
 
             ushort actualState = *(ushort*)((byte*)hunter + HunterAiStateOffset);
@@ -832,7 +833,8 @@ namespace ImprovedHunters
                 return Reject("prey-not-found", out validation);
             if (!APIShared.UnitAccess.IsReallyAlive(prey) || prey->r_CurrentHealth == 0)
                 return Reject("prey-not-live", out validation);
-            if (prey->r_GlobalId != candidate.PreyGlobalId || prey->r_UnitChimp != candidate.PreyType)
+            if (prey->r_GlobalId != candidate.PreyGlobalId || prey->r_UnitChimp != candidate.PreyType ||
+                !ImprovedHuntersRuntime.AllowsPrey(candidate.HunterUnitId, candidate.PreyUnitId, candidate.PreyType))
                 return Reject("prey-identity-changed", out validation);
 
             byte* hunterBytes = (byte*)hunter;

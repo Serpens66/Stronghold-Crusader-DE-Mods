@@ -163,8 +163,21 @@ namespace UnitLimit
             hooksSubscribed = true;
         }
 
+        private volatile Dictionary<string, int> variantLimits = new Dictionary<string, int>();
+
+        private int VariantLimit(string key) => variantLimits.TryGetValue(key, out int limit) ? limit : -1;
+
+        private void QuoteVariant(APIShared.VariantOrder order, int player, APIShared.VariantQuote quote)
+        {
+            if (order.IsBuilding || !IsEffectsActive || GamePlayerManagerAPI.Instance.IsAIPlayer(player)) return;
+            int limit = VariantLimit(order.Key);
+            if (limit >= 0)
+                quote.LimitTo(limit - activeUnitCache.CountVariants(player, (eChimps)order.NativeType, order));
+        }
+
         public void InitializeAfterLibraryLoaded()
         {
+            APIShared.VariantOrders.TryRegister(UnitLimitPlugin.PluginGuid, QuoteVariant);
             if (libraryInitialized)
                 return;
 

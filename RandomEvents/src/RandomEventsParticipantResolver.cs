@@ -8,11 +8,27 @@ namespace RandomEvents
 {
     internal static class RandomEventsParticipantResolver
     {
-        public static int[] GetLivingEventParticipantIds(bool includeAIPlayers)
+        internal static unsafe int[] Participants(bool singlePlayer)
+        {
+            int[] roster = Shared.ActivePlayerHelper.GetActivePlayerIds();
+            if (!singlePlayer || roster.Length != 0) return roster;
+
+            // Some offline missions have no platform roster. Only a live, owned Lord
+            // identifies a participant here. Never use this fallback for network ACKs.
+            var result = new List<int>();
+            GamePlayerManagerAPI players = GamePlayerManagerAPI.Instance;
+            for (int id = 1; id <= GamePlayerManagerAPI.MAX_PLAYERS; id++)
+                if (players.IsPlayerIdValid(id) && players.TryGetPlayerResourcesById(id, out GamePlayerResources* resources) &&
+                    resources != null && resources->r_WinLossState != WinLossState.Loss && TryGetLivingLord(id, out _))
+                    result.Add(id);
+            return result.ToArray();
+        }
+
+        public static int[] GetLivingEventParticipantIds(bool includeAIPlayers, bool singlePlayer = false)
         {
             var result = new SortedSet<int>();
             GamePlayerManagerAPI players = GamePlayerManagerAPI.Instance;
-            foreach (int playerId in Shared.ActivePlayerHelper.GetActivePlayerIds())
+            foreach (int playerId in Participants(singlePlayer))
             {
                 if (!players.IsPlayerIdValid(playerId) ||
                     (!includeAIPlayers && players.IsAIPlayer(playerId)) ||

@@ -261,6 +261,15 @@ namespace RandomEvents
                 !peer.IsScheduledMonth(start, 112) && peer.NextAfter(start, 115) == split.NextAfter(start, 115),
                 "peer and repair-date validation use offsets from the init packet");
 
+            saved.StartAbsoluteMonth = 14223;
+            saved.NextDueAbsoluteMonth = 14229;
+            saved.PositiveStartDelayMonths = saved.NegativeStartDelayMonths = 0;
+            Assert(RandomEventsSaveStateValidation.CheckDate(saved, 14329) == null &&
+                new RandomEventsSchedule(6, false, 6, 12).ResumeAt(14223, 14229, 14329) == 14331 &&
+                new RandomEventsSchedule(6, false, 6, 12).ResumeAt(14256, 14262, 14352) == 14358 &&
+                new RandomEventsSchedule(6, true, 6, 12).ResumeAt(14256, 14262, 14352) == 14358,
+                "recover overdue dates without replaying missed rounds");
+            saved.StartAbsoluteMonth = start;
             saved.NextDueAbsoluteMonth = start + 180;
             saved.PositiveStartDelayMonths = 90;
             saved.NegativeStartDelayMonths = 90;

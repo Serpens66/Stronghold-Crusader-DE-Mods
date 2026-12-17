@@ -282,6 +282,11 @@ namespace ImprovedHunters
 
                     if (unit->r_UnitChimp == eChimps.CHIMP_TYPE_HUNTER)
                     {
+                        if (!IsOriginalHunter(unitId, unit))
+                        {
+                            hunterCorpseChoicePatch?.Set(unitId, 0, 0);
+                            continue;
+                        }
                         ObserveHunterIdentity(unitId, unit->r_GlobalId);
                         hunters.Add((IntPtr)unit);
                         continue;
@@ -670,7 +675,7 @@ namespace ImprovedHunters
 
             eligibility.Type = prey->r_UnitChimp;
             eligibility.KnownAnimal = settings.IsKnownAnimal(eligibility.Type);
-            if (!eligibility.KnownAnimal)
+            if (!eligibility.KnownAnimal || !APIShared.VariantIdentity.IsOriginalUnit(unitId, prey->r_GlobalId))
                 return false;
 
             byte* preyBytes = (byte*)prey;

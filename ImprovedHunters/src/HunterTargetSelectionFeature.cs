@@ -58,6 +58,10 @@ namespace ImprovedHunters
 
             eChimps queryType = (APIShared.UnitAccess.TryGetById(unitApi, queryUnitId, out _, out _) ? unitApi.GetType(queryUnitId) : eChimps.CHIMP_TYPE_NULL);
             int queryGlobalId = (APIShared.UnitAccess.TryGetById(unitApi, queryUnitId, out _, out _) ? unitApi.GetGlobalId(queryUnitId) : -1);
+            uint globalId = unchecked((uint)queryGlobalId);
+            if (simulation ? !APIShared.VariantIdentity.IsOriginalUnit(queryUnitId, globalId) :
+                APIShared.VariantIdentity.Unit(queryUnitId, globalId, out _) != APIShared.VariantKind.Original)
+                return Default;
             if (simulation)
                 TrackHunterSearchQuery(hunterUnitId, timestamp);
 
@@ -133,6 +137,7 @@ namespace ImprovedHunters
             // isValidTarget is the decision for this candidate.
             if (isValidTarget &&
                 targetSelectionActive &&
+                AllowsPrey(hunterUnitId, queryUnitId, queryType) &&
                 targetSelection.HasTarget &&
                 queryGlobalId > 0)
             {
@@ -169,19 +174,32 @@ namespace ImprovedHunters
             return isValidTarget ? APIShared.Wildlife.HunterTargetDecision.Allow : APIShared.Wildlife.HunterTargetDecision.Refuse;
         }
 
+        internal static unsafe bool IsOriginalHunter(int id, GameUnit* hunter)
+        {
+            if (!APIShared.VariantIdentity.IsOriginalUnit(id, hunter->r_GlobalId)) return false;
+            int hut = hunter->r_LinkedProductionBuildingId;
+            return hut == 0 || (APIShared.BuildingAccess.TryGetById(hut, out GameBuilding* home, out _) &&
+                home != null && APIShared.VariantIdentity.IsOriginalBuilding(hut, home->r_GlobalId));
+        }
+
+        internal static bool AllowsPrey(int hunter, int prey, eChimps type, bool corpse = false) =>
+            APIShared.Wildlife.HunterTargetPolicies.AllowsChoice(ImprovedHuntersPlugin.PluginGuid, hunter, prey, (int)type) &&
+            (!corpse || APIShared.Wildlife.HunterTargetPolicies.AllowsChoice(ImprovedHuntersPlugin.PluginGuid, hunter, prey, (int)type, true));
+
         private static unsafe bool IsLiveHunter(GameUnitManagerAPI unitApi, int unitId)
         {
             return IsValidUnitId(unitId) &&
                 APIShared.UnitAccess.TryGetById(unitApi, unitId, out GameUnit* unit, out _) &&
                 unit != null &&
                 APIShared.UnitAccess.IsReallyAlive(unit) &&
-                unit->r_UnitChimp == eChimps.CHIMP_TYPE_HUNTER;
+                unit->r_UnitChimp == eChimps.CHIMP_TYPE_HUNTER && IsOriginalHunter(unitId, unit);
         }
 
         private unsafe bool TryGetTargetSelectionForHunter(int hunterUnitId, long timestamp, out TargetSelection targetSelection)
         {
             targetSelection = default;
 
+            if (!IsLiveHunter(GameUnitManagerAPI.Instance, hunterUnitId)) return false;
             if (bestTargetCache.TryGetValue(hunterUnitId, out CachedBestTarget cachedBestTarget) &&
                 timestamp < cachedBestTarget.ExpiresAt)
             {
@@ -193,7 +211,8 @@ namespace ImprovedHunters
             if (!APIShared.UnitAccess.TryGetById(unitApi, hunterUnitId, out GameUnit* hunter, out _) ||
                 hunter == null ||
                 !APIShared.UnitAccess.IsReallyAlive(hunter) ||
-                hunter->r_UnitChimp != eChimps.CHIMP_TYPE_HUNTER)
+                hunter->r_UnitChimp != eChimps.CHIMP_TYPE_HUNTER ||
+                !ImprovedHuntersRuntime.IsOriginalHunter(hunterUnitId, hunter))
             {
                 CacheTargetSelection(hunterUnitId, default, timestamp);
                 return false;
@@ -220,7 +239,7 @@ namespace ImprovedHunters
             for (int i = 0; i < preyCache.Count; i++)
             {
                 PreySnapshot prey = preyCache[i];
-                if (!TryGetLiveAvailablePreySnapshot(prey, out prey))
+                if (!TryGetLiveAvailablePreySnapshot(prey, out prey) || !AllowsPrey(hunterUnitId, prey.UnitId, prey.Type))
                     continue;
 
                 if (!IsOwnerAllowed(hunterOwner, prey.UnitId, prey.Type))

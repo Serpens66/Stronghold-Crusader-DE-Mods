@@ -639,6 +639,8 @@ namespace ImprovedHunters
                 return false;
             }
 
+            int hunterId = checked((int)(hunter - units._array) + 1);
+            if (!ImprovedHuntersRuntime.IsOriginalHunter(hunterId, hunter)) return false;
             byte* bytes = (byte*)hunter;
             int id = *(ushort*)(bytes + HunterTargetUnitIdOffset);
             if (*(uint*)(bytes + HunterTargetGlobalIdOffset) != globalId || id <= 0 || id > units.Length)
@@ -648,6 +650,7 @@ namespace ImprovedHunters
             return prey->r_GlobalId == globalId && APIShared.UnitAccess.IsReallyAlive(prey) &&
                 prey->r_CurrentHealth > 0 && *(ushort*)((byte*)prey + PreyCorpseFlagOffset) == 0 &&
                 settings.IsKnownAnimal(prey->r_UnitChimp) && settings.IsHuntingEnabled(prey->r_UnitChimp) &&
+                ImprovedHuntersRuntime.AllowsPrey(hunterId, id, prey->r_UnitChimp) &&
                 (prey->r_UnitChimp != eChimps.CHIMP_TYPE_CHICKEN ||
                     prey->r_ControllableForPlayerId == hunter->r_ControllableForPlayerId);
         }

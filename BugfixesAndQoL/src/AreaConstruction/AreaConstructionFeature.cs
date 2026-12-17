@@ -67,6 +67,15 @@ namespace BugfixesAndQoL.AreaConstruction
                     bool shared = Volatile.Read(ref agreed);
                     int stockpile = model.EmptyStockpileLimit;
                     int granaryArmoury = model.EmptyGranaryArmouryLimit;
+                    // These checks occur before a building exists and share one limit per group.
+                    foreach (var variant in APIShared.Buildings.Variants.BuildingVariants.Entries)
+                    {
+                        if (variant.BuildingType == SHCDESE.Interop.eStructs.STRUCT_GOODS_YARD)
+                            stockpile = StorageEmptyLimitPolicy.Vanilla;
+                        if (variant.BuildingType == SHCDESE.Interop.eStructs.STRUCT_ARMOURY ||
+                            variant.BuildingType == SHCDESE.Interop.eStructs.STRUCT_GRANARY)
+                            granaryArmoury = StorageEmptyLimitPolicy.Vanilla;
+                    }
                     bool requested = model.EnableMod &&
                         (stockpile != StorageEmptyLimitPolicy.Vanilla || granaryArmoury != StorageEmptyLimitPolicy.Vanilla);
                     bool ready = patch.CheckIntegrity();

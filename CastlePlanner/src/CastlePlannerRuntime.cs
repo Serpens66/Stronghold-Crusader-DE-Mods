@@ -448,6 +448,7 @@ namespace CastlePlanner
                     $"playerId={request.PlayerId}, candidateId=0, " +
                     $"rawShorts={prepared.RawAiv?.Length ?? 0}.");
             }
+            APIShared.Buildings.Variants.BuildingVariants.NotifyCastleImported(request.PlayerId, 0);
             ImportedCandidateSnapshot importedCandidates =
                 CaptureImportedCandidates(request.PlayerId - 1);
             pendingAivImports.Add(request.PlayerId, prepared);

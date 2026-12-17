@@ -279,6 +279,7 @@ namespace BugfixesAndQoL
 
         private void BeginGameplaySession(Shared.GameplaySessionStartedContext context)
         {
+            ApplyWorkerBreakSetting();
             SiegeCrew.FixesSiegeTentDirectionCorrection.SetMission(context.Notification?.Context, settings.FixesModCorrectionsEnabled);
             FixesCompatibility.FixesBuildingEntranceCorrection.SetMission(context.Notification?.Context, settings.FixesModCorrectionsEnabled);
             SiegeCrew.FixesHarassmentOrderCorrection.SetEnabled(settings.FixesModCorrectionsEnabled);
@@ -1190,8 +1191,21 @@ namespace BugfixesAndQoL
                 GameTimeManagerAPI.Instance.OnTick += OnWorkerBreakTick;
                 workerBreakTickSubscribed = true;
             }
-            processWorkerBreakPauseHook?.SetEnabled(
-                settings.EnableMod && settings.EnableBakerMillerBreaks);
+            ApplyWorkerBreakSetting();
+        }
+
+        private void ApplyWorkerBreakSetting()
+        {
+            if (processWorkerBreakPauseHook == null) return;
+            bool enabled = settings.EnableMod && settings.EnableBakerMillerBreaks;
+            // Both native transitions share one process switch. Recheck after late registrations.
+            foreach (var item in APIShared.Units.UnitCatalog.Entries)
+                if (item.NativeType == (int)SHCDESE.Interop.eChimps.CHIMP_TYPE_BAKER ||
+                    item.NativeType == (int)SHCDESE.Interop.eChimps.CHIMP_TYPE_MILLER) enabled = false;
+            foreach (var item in APIShared.Buildings.Variants.BuildingVariants.Entries)
+                if (item.BuildingType == SHCDESE.Interop.eStructs.STRUCT_BAKERS_WORKSHOP ||
+                    item.BuildingType == SHCDESE.Interop.eStructs.STRUCT_MILL) enabled = false;
+            processWorkerBreakPauseHook.SetEnabled(enabled);
         }
 
         private static void OnWorkerBreakTick(int tick)

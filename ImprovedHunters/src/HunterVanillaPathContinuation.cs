@@ -671,7 +671,8 @@ namespace ImprovedHunters
                 !APIShared.UnitAccess.IsReallyAlive(hunter) ||
                 hunter->r_CurrentHealth == 0 ||
                 hunter->r_GlobalId == 0 ||
-                hunter->r_UnitChimp != eChimps.CHIMP_TYPE_HUNTER)
+                hunter->r_UnitChimp != eChimps.CHIMP_TYPE_HUNTER ||
+                !ImprovedHuntersRuntime.IsOriginalHunter(hunterUnitId, hunter))
             {
                 return false;
             }
@@ -690,7 +691,8 @@ namespace ImprovedHunters
                 prey->r_CurrentHealth == 0 ||
                 prey->r_GlobalId != preyGlobalId ||
                 !settings.IsKnownAnimal(prey->r_UnitChimp) ||
-                !settings.IsHuntingEnabled(prey->r_UnitChimp))
+                !settings.IsHuntingEnabled(prey->r_UnitChimp) ||
+                !ImprovedHuntersRuntime.AllowsPrey(hunterUnitId, preyUnitId, prey->r_UnitChimp))
             {
                 return false;
             }

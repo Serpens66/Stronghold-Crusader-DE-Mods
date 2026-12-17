@@ -24,7 +24,8 @@ internal static class Program
                 foreach (var path in paths) if (File.Exists(Path.Combine(path, file))) return Assembly.LoadFrom(Path.Combine(path, file));
                 return null;
             };
-            var assembly = Assembly.LoadFrom(Path.Combine(workspace, "BuildingCosts", "BepInEx", "plugins", "BuildingCosts_Serp", "BuildingCosts.dll"));
+            var assembly = Assembly.LoadFrom(args.Length > 2 ? args[2] :
+                Path.Combine(workspace, "BuildingCosts", "BepInEx", "plugins", "BuildingCosts_Serp", "BuildingCosts.dll"));
             var type = assembly.GetType("BuildingCosts.BuildingCostsLobbyViewModel", true);
             var parse = type.GetMethod("ParseHumanCosts", BindingFlags.Static | BindingFlags.NonPublic);
             var serialize = type.GetMethod("SerializeHumanCosts", BindingFlags.Static | BindingFlags.NonPublic);
@@ -35,6 +36,14 @@ internal static class Program
             Check(!normalized.Contains("STORED_NULL") && !normalized.Contains("MAPPER_UNKNOWN") && !normalized.Contains("STORED_STONE_BLOCKS:-"), "unknown targets, goods and negative material costs rejected");
             Check(normalized.Contains("MAPPER_BRAZIER=STORED_GOLD:57"), "Human-only target survives serialization");
             Check((string)serialize.Invoke(null, new[] { parse.Invoke(null, new object[] { normalized }) }) == normalized, "Human settings round trip preserves normalized values");
+            const string variant = "bv.746573743A696E6E";
+            string extra = variant + "=STORED_GOLD:99,STORED_WOOD_PLANKS:8";
+            string withVariant = (string)serialize.Invoke(null, new[] { parse.Invoke(null, new object[] { input + "\n" + extra }) });
+            Check(withVariant.Contains(extra) && withVariant.Contains("MAPPER_BRAZIER=STORED_GOLD:57"),
+                "an absent variant keeps its independent costs when editing an ordinary row");
+            Check(!normalized.Contains(variant), "no variant costs inferred from original settings");
+            Check((string)serialize.Invoke(null, new[] { parse.Invoke(null, new object[] { withVariant }) }) == withVariant,
+                "variant settings round trip");
             // Run the actual pure pre-default converter without constructing Unity/Noesis UI.
             object model = FormatterServices.GetUninitializedObject(type);
             type.GetField("buildingCosts", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(model,
