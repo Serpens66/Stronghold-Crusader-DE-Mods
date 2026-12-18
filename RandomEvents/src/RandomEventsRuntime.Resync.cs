@@ -23,7 +23,7 @@ namespace RandomEvents
             int maximum = 13 + sizeof(int) * (RandomEventsCooldownCodec.EventCount +
                 RandomEventsCooldownCodec.FullIndividualLength) + MaximumRepairUnits * (rowHeader + sizeof(ulong));
             resyncRegistered = MultiplayerResync.TryRegister<PreparedEventsRepair>(RandomEventsPlugin.PluginGuid,
-                "event-continuation", 1, maximum, CaptureEventContinuation, PrepareEventContinuation,
+                "event-continuation", 2, maximum, CaptureEventContinuation, PrepareEventContinuation,
                 CommitEventContinuation, out string reason,
                 checkpoint: CaptureEventContinuation, automatic: true);
             if (!resyncRegistered) LogError("Random Events repair registration failed: " + reason);
@@ -104,7 +104,8 @@ namespace RandomEvents
                 int tick = reader.ReadInt32();
                 var target = new BanditMoveTarget(reader.ReadInt32(), reader.ReadUInt32(), reader.ReadInt32(), reader.ReadInt32());
                 int participantCount = reader.ReadByte();
-                if (owner == targetPlayer || tick < 0 || target.BuildingId <= 0 || target.BuildingGlobalId == 0 ||
+                if (owner == targetPlayer || tick < 0 ||
+                    (!target.IsFortification && (target.BuildingId <= 0 || target.BuildingGlobalId == 0)) ||
                     participantCount > GamePlayerManagerAPI.MAX_PLAYERS)
                     throw new InvalidDataException("Invalid Random Events repair group identity.");
 
@@ -160,6 +161,7 @@ namespace RandomEvents
         }
 
         private static unsafe bool MatchesRepairTarget(BanditMoveTarget target, int player) =>
+            target.IsFortification ||
             APIShared.BuildingAccess.TryGetById(target.BuildingId, out GameBuilding* building, out _) &&
             building->r_GlobalId == target.BuildingGlobalId && building->r_AliveState == AliveState.IsAlive &&
             building->r_PlayerIdOwner == player && BanditTargetEligibility.IsEligibleStructureType(building->r_BuildingType);

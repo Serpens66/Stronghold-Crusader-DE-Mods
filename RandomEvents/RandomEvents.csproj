@@ -54,6 +54,8 @@
     <Compile Include="src\RandomEventDefinitions.cs" />
     <Compile Include="src\ArcherSourceNativeLayout.cs" />
     <Compile Include="src\BanditTargetEligibility.cs" />
+    <Compile Include="src\FortificationApproach.cs" />
+    <Compile Include="src\ArcherEventMarch.cs" />
     <Compile Include="src\NativeBanditEventSupport.cs" />
     <Compile Include="src\NativeVanillaEventDispatcher.cs" />
     <Compile Include="src\RandomEventSoundNativeLayout.cs" />

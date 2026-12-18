@@ -667,12 +667,8 @@ namespace RandomEvents
                     if (!tiles.IsTileInsideMapBounds(x, y))
                         continue;
                     int tileId = tiles.GetTileId(x, y);
-                    if (!tiles.IsValidTileId(tileId) ||
-                        (tiles.GetTilePropertyFlag(tileId) & TilePropertyFlag.IsWall) == 0)
-                        continue;
-
-                    int ownerId = tiles.GetTilePlayerOwnerId(tileId);
-                    if (!componentsByPlayer.TryGetValue(ownerId, out HashSet<ushort> components))
+                    if (!FortificationApproach.TryGetWallOwner(tiles, tileId, out int ownerId) ||
+                        !componentsByPlayer.TryGetValue(ownerId, out HashSet<ushort> components))
                         continue;
                     AddApproachComponents(x, y, x, y, components);
                 }

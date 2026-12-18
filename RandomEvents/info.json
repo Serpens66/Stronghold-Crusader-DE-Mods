@@ -3,7 +3,7 @@
   "Author": "Serpens66",
   "Name": "Random Events",
   "Description": "Runs configurable Vanilla scenario events in skirmishes, Trail missions, and multiplayer games.",
-  "Version": "1.0.63",
+  "Version": "1.0.64",
   "Website": "https://github.com/Serpens66/Stronghold-Crusader-DE-Mods/tree/main",
   "MinimumScriptExtenderVersion": "2.14.0",
   "MaximumScriptExtenderVersion": "",
@@ -16,6 +16,13 @@
   "Manifest": 1,
   "NetworkMode": 1,
   "SerpChangelog": [
+    {
+      "Version": "1.0.64",
+      "Changes": [
+        "Bandits can spawn when a player's fortifications block access to the castle. They march to reachable ground outside the defenses and stay aggressive.",
+        "Archer reinforcements and their monk can also spawn when the castle is sealed. If their march to the Keep fails, they head to reachable ground outside the defenses."
+      ]
+    },
     {
       "Version": "1.0.63",
       "Changes": [

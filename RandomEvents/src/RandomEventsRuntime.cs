@@ -33,7 +33,7 @@ namespace RandomEvents
         private const int ScaledStrengthMonthsPerPeriod = 3;
         private static int EventKindCount => RandomEventDefinitions.All.Length;
         private const int BanditGroupActivationDelayTicks = 20;
-        private const int ChoreProtocolVersion = 3;
+        private const int ChoreProtocolVersion = 4;
         private const int MultiplayerStartupDelayMilliseconds = 5000;
         private const int MultiplayerStartupMinimumTicks = 30;
         private const int PeaceTimeActiveFlagRva = 0x38722DC;
@@ -1647,6 +1647,7 @@ namespace RandomEvents
             int originalLocalPlayerId = APIShared.PlayerPerspectiveAPI.GetRawNativeViewPlayerId();
             if (originalLocalPlayerId < 1 || originalLocalPlayerId > GamePlayerManagerAPI.MAX_PLAYERS)
             {
+                signpostScope?.Dispose();
                 LogError($"Vanilla direct event skipped: event={definition.Name}, targetPlayerId={targetPlayerId}, " +
                     $"reason=native view player ID {originalLocalPlayerId} is unavailable.");
                 return false;
@@ -1681,7 +1682,16 @@ namespace RandomEvents
                     }
                 }
 
-                EngineInterface.GameAction(Enums.GameActionCommand.FreeBuild_Event, definition.TextId, strength);
+                if (definition.Kind == RandomEventKind.Archers)
+                {
+                    var march = new ArcherEventMarch(targetPlayerId);
+                    march.Observe(() => EngineInterface.GameAction(Enums.GameActionCommand.FreeBuild_Event, definition.TextId, strength));
+                    march.RetryFailedOrders();
+                }
+                else
+                {
+                    EngineInterface.GameAction(Enums.GameActionCommand.FreeBuild_Event, definition.TextId, strength);
+                }
                 if (!diagnostics)
                     return true;
 
@@ -1790,6 +1800,7 @@ namespace RandomEvents
                         out int spawnTileY,
                         out int spawnTileId,
                         out ushort sourcePathComponent,
+                        out BanditMoveTarget? fortificationTarget,
                         out string spawnFailure))
                 {
                     LogError(
@@ -1803,7 +1814,9 @@ namespace RandomEvents
                 GameUnitManagerAPI unitApi = GameUnitManagerAPI.Instance;
                 int requestedUnits = strength;
                 int spawnHeight = tiles.GetTileHeight(spawnTileId);
-                List<BanditMoveTarget> moveTargets = FindBanditMoveTargets(targetPlayerId, sourcePathComponent);
+                List<BanditMoveTarget> moveTargets = fortificationTarget.HasValue
+                    ? new List<BanditMoveTarget> { fortificationTarget.Value }
+                    : FindBanditMoveTargets(targetPlayerId, sourcePathComponent);
                 if (moveTargets.Count == 0)
                 {
                     if (Shared.DebugLogHelper.DiagnosticsEnabled)
@@ -2081,13 +2094,15 @@ namespace RandomEvents
 
             BanditMoveTarget target = pending.Target;
             GameBuildingManagerAPI buildings = GameBuildingManagerAPI.Instance;
-            bool targetFound = global::APIShared.BuildingAccess.TryGetById(buildings, target.BuildingId, out GameBuilding* building, out _) && building != null;
+            GameBuilding* building = null;
+            bool targetFound = !target.IsFortification &&
+                global::APIShared.BuildingAccess.TryGetById(buildings, target.BuildingId, out building, out _) && building != null;
             uint actualTargetGlobal = targetFound ? building->r_GlobalId : 0;
             bool targetIdentityMatches = targetFound && actualTargetGlobal == target.BuildingGlobalId;
             AliveState? targetLife = targetIdentityMatches ? building->r_AliveState : (AliveState?)null;
             int? targetOwner = targetLife == AliveState.IsAlive ? building->r_PlayerIdOwner : (int?)null;
             eStructs? targetType = targetOwner == pending.TargetPlayerId ? building->r_BuildingType : (eStructs?)null;
-            if (!targetType.HasValue || !BanditTargetEligibility.IsEligibleStructureType(targetType.Value))
+            if (!target.IsFortification && (!targetType.HasValue || !BanditTargetEligibility.IsEligibleStructureType(targetType.Value)))
             {
                 string reason = !targetFound ? "target-lookup-failed" : !targetIdentityMatches ? "target-identity-changed" :
                     targetLife != AliveState.IsAlive ? "target-not-alive" : targetOwner != pending.TargetPlayerId ? "target-owner-changed" : "target-type-excluded";
@@ -2102,6 +2117,7 @@ namespace RandomEvents
 
             GameUnitManagerAPI units = GameUnitManagerAPI.Instance;
             List<int> livingUnitIds = new List<int>(pending.Units.Length);
+            ushort sourceComponent = 0;
             System.Text.StringBuilder omittedDetails = null;
             int omittedCount = 0, lookupFailures = 0;
             bool reportOmissions = false;
@@ -2139,6 +2155,8 @@ namespace RandomEvents
                         $"owner={unit->r_ControllableForPlayerId}, tribeId={unit->r_TribeId}, " +
                         $"tribeLeaderUnitId={unit->r_TribeLeaderUnitId}.");
                 }
+                if (target.IsFortification && livingUnitIds.Count == 0)
+                    sourceComponent = FortificationApproach.ComponentAt(unit->r_CurrentTilePositionX, unit->r_CurrentTilePositionY);
                 livingUnitIds.Add(unitReference.UnitId);
             }
             if (reportOmissions)
@@ -2155,6 +2173,14 @@ namespace RandomEvents
             {
                 return;
             }
+
+            int moveX = target.TileX;
+            int moveY = target.TileY;
+            // A wall has no stable building identity. Check the planned approach against the
+            // current topology, and find another one if the player changed the perimeter.
+            if (target.IsFortification && !FortificationApproach.IsUsable(pending.TargetPlayerId, sourceComponent, moveX, moveY) &&
+                !FortificationApproach.TryFind(pending.TargetPlayerId, sourceComponent, out moveX, out moveY))
+                return;
 
             GameTribeManagerAPI tribes = GameTribeManagerAPI.Instance;
             int tribeId = checked((int)tribes.Create(pending.OwnerPlayerId));
@@ -2188,12 +2214,17 @@ namespace RandomEvents
             }
             if (!tribes.IssueMoveHereCommand(
                     tribeId,
-                    target.TileX,
-                    target.TileY,
+                    moveX,
+                    moveY,
                     isPatrolPath: false,
                     bIsNewOrder: 1,
                     tribeMoveType: TribeMoveType.DefaultInSync))
             {
+                if (target.IsFortification)
+                {
+                    LogWarning($"Bandit tribe {tribeId} could not march to the fortification at ({moveX},{moveY}).");
+                    return;
+                }
                 throw new InvalidOperationException(
                     $"Vanilla rejected MoveHere for bandit tribe {tribeId}.");
             }
@@ -2201,8 +2232,8 @@ namespace RandomEvents
             if (Shared.DebugLogHelper.DiagnosticsEnabled)
                 LogDebug(
                     $"Bandit group activated: ownerPlayerId={pending.OwnerPlayerId}, targetPlayerId={pending.TargetPlayerId}, " +
-                    $"tribeId={tribeId}, targetBuildingId={target.BuildingId}, targetBuildingType={building->r_BuildingType}, " +
-                    $"targetTile=({target.TileX},{target.TileY}), command=MoveHerePosition.");
+                    $"tribeId={tribeId}, targetBuildingId={target.BuildingId}, targetBuildingType={targetType}, " +
+                    $"targetTile=({moveX},{moveY}), command=MoveHerePosition.");
         }
 
         private static unsafe List<BanditMoveTarget> FindBanditMoveTargets(
@@ -2322,12 +2353,14 @@ namespace RandomEvents
             out int spawnTileY,
             out int spawnTileId,
             out ushort sourcePathComponent,
+            out BanditMoveTarget? fortificationTarget,
             out string failure)
         {
             spawnTileX = 0;
             spawnTileY = 0;
             spawnTileId = -1;
             sourcePathComponent = 0;
+            fortificationTarget = null;
             failure = string.Empty;
 
             if (signpostBuildingId <= 0 ||
@@ -2344,6 +2377,8 @@ namespace RandomEvents
             GameTileManagerAPI tiles = GameTileManagerAPI.Instance;
             Span<ushort> pathConnections = GamePathingManagerAPI.Instance.GetPathComponentGrid();
             Dictionary<ushort, bool> reachableComponents = new Dictionary<ushort, bool>();
+            var wallApproaches = new Dictionary<ushort, BanditMoveTarget?>();
+            bool selectedRegular = false;
             long bestDistanceSquared = long.MaxValue;
             if (!GameBuildingFootprint.TryGetBounds(signpost, out GameBuildingFootprintBounds footprint))
             {
@@ -2378,19 +2413,35 @@ namespace RandomEvents
                         reachesTarget = HasAnyBanditTargetInComponent(targetPlayerId, candidateComponent);
                         reachableComponents.Add(candidateComponent, reachesTarget);
                     }
-                    if (!reachesTarget)
+                    if (selectedRegular && !reachesTarget)
                         continue;
 
                     long deltaX = x - preferredTileX;
                     long deltaY = y - preferredTileY;
                     long distanceSquared = deltaX * deltaX + deltaY * deltaY;
-                    if (distanceSquared > bestDistanceSquared ||
-                        (distanceSquared == bestDistanceSquared && candidateTileId >= spawnTileId))
+                    if (reachesTarget == selectedRegular &&
+                        (distanceSquared > bestDistanceSquared ||
+                         distanceSquared == bestDistanceSquared && candidateTileId >= spawnTileId))
                     {
                         continue;
                     }
+                    BanditMoveTarget? wallTarget = null;
+                    if (!reachesTarget)
+                    {
+                        if (!wallApproaches.TryGetValue(candidateComponent, out wallTarget))
+                        {
+                            wallTarget = FortificationApproach.TryFind(targetPlayerId, candidateComponent, out int wallX, out int wallY)
+                                ? new BanditMoveTarget(0, 0, wallX, wallY)
+                                : (BanditMoveTarget?)null;
+                            wallApproaches.Add(candidateComponent, wallTarget);
+                        }
+                        if (!wallTarget.HasValue)
+                            continue;
+                    }
 
                     bestDistanceSquared = distanceSquared;
+                    selectedRegular = reachesTarget;
+                    fortificationTarget = wallTarget;
                     spawnTileX = x;
                     spawnTileY = y;
                     spawnTileId = candidateTileId;
@@ -2758,6 +2809,7 @@ namespace RandomEvents
 
             public int BuildingId { get; }
             public uint BuildingGlobalId { get; }
+            public bool IsFortification => BuildingId == 0 && BuildingGlobalId == 0;
             public int TileX { get; }
             public int TileY { get; }
         }
