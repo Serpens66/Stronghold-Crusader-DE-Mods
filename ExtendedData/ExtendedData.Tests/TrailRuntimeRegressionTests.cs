@@ -142,9 +142,9 @@ internal static class TrailRuntimeRegressionTests
         string infoPath = Path.Combine(lord.configs[0].path, "info.json");
         string validInfo = File.ReadAllText(infoPath);
         File.WriteAllText(infoPath, "{");
-        Shared.RuntimeHealth.Reports.Clear();
+        APIShared.Internal.RuntimeHealth.Reports.Clear();
         Check(!TrailLordPackageRuntime.TryResolve(slot, out _, out _, out _) &&
-            Shared.RuntimeHealth.Reports.Contains("lord-package-manifest"), "invalid required manifest is rejected and reported");
+            APIShared.Internal.RuntimeHealth.Reports.Contains("lord-package-manifest"), "invalid required manifest is rejected and reported");
         File.WriteAllText(infoPath, validInfo);
         string digest = slot.PackageDigest;
         slot.PackageDigest = new string('F', 64);

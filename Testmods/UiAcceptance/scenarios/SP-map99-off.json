@@ -1,0 +1,14 @@
+{
+  "enabled": true,
+  "series": "SP-map99-off",
+  "role": "sp",
+  "quitWhenDone": true,
+  "steps": [
+    {"id": "0-WaitMainMenu", "do": "WaitMainMenu", "timeoutMs": 80000, "stopOnFail": true, "allowErrors": true},
+    {"id": "1-Map.AuthorRules", "do": "Map.AuthorRules", "timeoutMs": 29000, "stopOnFail": true},
+    {"id": "2-SetModSetting", "do": "SetModSetting", "timeoutMs": 29000, "stopOnFail": true, "args": ["ImprovedHunters.ImprovedHuntersPlugin::persistentSettings", "ChickenMeat", "23"]},
+    {"id": "3-PathfindingManualMoatLadder.LoadEditorMap", "do": "PathfindingManualMoatLadder.LoadEditorMap", "timeoutMs": 29000, "stopOnFail": true, "args": ["UiMap99Seed.map"]},
+    {"id": "4-Wait", "do": "Wait", "timeoutMs": 29000, "stopOnFail": true, "args": ["1000"]},
+    {"id": "5-Map.SaveCopy", "do": "Map.SaveCopy", "timeoutMs": 29000, "stopOnFail": true, "args": ["off"]}
+  ]
+}

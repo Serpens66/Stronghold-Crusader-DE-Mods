@@ -17,7 +17,7 @@ namespace UiAcceptance
     {
         private const string ExtendedPackageStatus = "CoopPackageStatus";
         private static readonly Regex ExtendedPlayBlocked = new Regex(
-            @"LOBBY_LAUNCH_BLOCKED owner=ExtendedData_Serp, operation=Start: .*command=Play;");
+            @"LOBBY_LAUNCH_BLOCKED owner=APIShared_Serp, operation=Start: .*command=Play;");
         private static MethodInfo extendedPerPlayerApply;
         private static HeldExtendedDataReceipt extendedReceipt;
 
@@ -32,7 +32,7 @@ namespace UiAcceptance
         {
             Runner.Require(Runner.Active.Role == "host" && UiAcceptancePlugin.Missions.Current == null &&
                 GameSteps.MenuReady(), "arm the ExtendedData receipt hold on the host before creating the test lobby");
-            Type plugin = GameSteps.FindType("ExtendedData.ExtendedDataPlugin") ?? throw new StepFailure("ExtendedData was not loaded");
+            Type plugin = GameSteps.FindType("ExtendedData.TrailIntegration") ?? throw new StepFailure("ExtendedData was not loaded");
             object runtime = GameSteps.Read(plugin, null, "runtime", BindingFlags.Static);
             object settings = GameSteps.ResolveStatic(ExtendedDataSettingsPath);
             var expected = runtime?.GetType().GetMethod("ExpectedReadyStatus", BindingFlags.Instance | BindingFlags.NonPublic,

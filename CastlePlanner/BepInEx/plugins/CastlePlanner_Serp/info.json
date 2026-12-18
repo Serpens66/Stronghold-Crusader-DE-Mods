@@ -3,13 +3,19 @@
   "Author": "Serpens66",
   "Name": "CastlePlanner",
   "Description": "Displays AIVJSON blueprints, spawns personal human castles, and contains the gated AI lobby placement workflow.",
-  "Version": "0.8.58",
+  "Version": "0.8.59",
   "Website": "https://github.com/Serpens66/Stronghold-Crusader-DE-Mods/tree/main",
   "MinimumScriptExtenderVersion": "2.10.4",
   "MaximumScriptExtenderVersion": "",
   "Manifest": 1,
   "NetworkMode": 1,
   "SerpChangelog": [
+    {
+      "Version": "0.8.59",
+      "Changes": [
+        "Choose Fixed, Host or Default for this mod or individual settings in the Trail Maker. Requires APIShared 0.99.0."
+      ]
+    },
     {
       "Version": "0.8.58",
       "Changes": [
@@ -1028,7 +1034,7 @@
   "Dependencies": [
     {
       "GUID": "APIShared_Serp",
-      "MinimumVersion": "0.97.0"
+      "MinimumVersion": "0.99.0"
     }
   ]
 }

@@ -17,7 +17,7 @@
     <Reference Include="System.Core" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="..\src\LordUpload\CustomLordJsonUploadPolicy.cs"><Link>CustomLordJsonUploadPolicy.cs</Link></Compile>
+    <Compile Include="..\..\APIShared\src\Trails\LordUpload\CustomLordJsonUploadPolicy.cs"><Link>CustomLordJsonUploadPolicy.cs</Link></Compile>
     <Compile Include="Program.cs" />
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />

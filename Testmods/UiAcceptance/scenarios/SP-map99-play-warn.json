@@ -1,0 +1,21 @@
+{
+  "enabled": true,
+  "series": "SP-map99-play-warn",
+  "role": "sp",
+  "quitWhenDone": true,
+  "steps": [
+    {"id": "0-WaitMainMenu", "do": "WaitMainMenu", "timeoutMs": 80000, "stopOnFail": true, "allowErrors": true},
+    {"id": "1-SetModSetting", "do": "SetModSetting", "timeoutMs": 29000, "stopOnFail": true, "args": ["ImprovedHunters.ImprovedHuntersPlugin::persistentSettings", "ChickenMeat", "11"]},
+    {"id": "2-Skirmish.Open", "do": "Skirmish.Open", "timeoutMs": 29000, "stopOnFail": true},
+    {"id": "3-Lobby.SelectMap", "do": "Lobby.SelectMap", "timeoutMs": 29000, "stopOnFail": true, "args": ["UiMap99Seed.map"]},
+    {"id": "4-Map.MissingPlay", "do": "Map.MissingPlay", "timeoutMs": 29000, "stopOnFail": true},
+    {"id": "5-ExpectModSetting", "do": "ExpectModSetting", "timeoutMs": 29000, "stopOnFail": true, "args": ["ImprovedHunters.ImprovedHuntersPlugin::persistentSettings", "ChickenMeat", "37"]},
+    {"id": "6-Lobby.AddCustomAi", "do": "Lobby.AddCustomAi", "timeoutMs": 29000, "stopOnFail": true, "args": ["DoNothing"]},
+    {"id": "7-Lobby.StartPositions", "do": "Lobby.StartPositions", "timeoutMs": 29000, "stopOnFail": true, "args": ["2", "0"]},
+    {"id": "8-Lobby.Play", "do": "Lobby.Play", "timeoutMs": 29000, "stopOnFail": true},
+    {"id": "9-AiMilitary.ResumeBriefing", "do": "AiMilitary.ResumeBriefing", "timeoutMs": 29000, "stopOnFail": true},
+    {"id": "10-Pause", "do": "Pause", "timeoutMs": 29000, "stopOnFail": true, "args": ["off"]},
+    {"id": "11-WaitTicks", "do": "WaitTicks", "timeoutMs": 29000, "stopOnFail": true, "args": ["50"]},
+    {"id": "12-ExpectModSetting", "do": "ExpectModSetting", "timeoutMs": 29000, "stopOnFail": true, "args": ["ImprovedHunters.ImprovedHuntersPlugin::persistentSettings", "ChickenMeat", "37"]}
+  ]
+}

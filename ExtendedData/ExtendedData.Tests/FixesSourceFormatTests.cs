@@ -19,8 +19,8 @@ internal static class FixesSourceFormatTests
             string payload = "{\"version\":" + version + ",\"session\":\"old\",\"fixesInstalled\":true,\"slots\":[{" +
                 "\"playerId\":1,\"lordType\":-1,\"lordName\":\"Legacy\",\"configName\":\"cfg\",\"configChecksum\":\"42\"," +
                 "\"modLordData\":null,\"fixesJson\":null}]}";
-            var wire = Shared.DependencyFreeJson.Serialize(new Dictionary<string, object>
-                { ["digest"] = Hash(payload), ["payload"] = Shared.DependencyFreeJson.Parse(payload) });
+            var wire = APIShared.Internal.DependencyFreeJson.Serialize(new Dictionary<string, object>
+                { ["digest"] = Hash(payload), ["payload"] = APIShared.Internal.DependencyFreeJson.Parse(payload) });
             var old = LordDataSnapshot.Parse(wire);
             Check(old.Digest == Hash(payload) && old.WireJson == wire && old.GetSlot(1).FixesSources == null,
                 "Historical snapshot was rehashed or invented sources.");
@@ -57,7 +57,7 @@ internal static class FixesSourceFormatTests
             "Legacy snapshot was allowed to acknowledge new Fixes synchronization.");
 
         string oldManifestPayload = "{\"version\":1,\"session\":\"old\",\"local\":false,\"slots\":[]}";
-        string oldManifest = Shared.DependencyFreeJson.Serialize(new Dictionary<string, object>
+        string oldManifest = APIShared.Internal.DependencyFreeJson.Serialize(new Dictionary<string, object>
             { ["payload"] = oldManifestPayload, ["digest"] = Hash(oldManifestPayload) });
         var parsed = LordPackageManifest.Parse(oldManifest);
         Check(parsed.WireJson == oldManifest && parsed.Digest == Hash(oldManifestPayload), "Legacy manifest digest changed during read.");

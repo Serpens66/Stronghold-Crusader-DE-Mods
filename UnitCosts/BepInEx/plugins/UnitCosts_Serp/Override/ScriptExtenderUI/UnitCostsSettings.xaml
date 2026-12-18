@@ -23,7 +23,9 @@
   <ScrollViewer VerticalScrollBarVisibility="Auto"
                 HorizontalScrollBarVisibility="Auto">
     <StackPanel Margin="10">
+      <ComboBox apiui:TrailRule.Key="UnitCosts_Serp|*" shared:ModSettingsSearch.Exclude="True" Visibility="Collapsed" Width="305" HorizontalAlignment="Left" Margin="0,0,0,6" VerticalAlignment="Center" ToolTipService.ShowDuration="60000"><ComboBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding System_PresetSaveBulkModeHelpText}"/></ComboBox.ToolTip></ComboBox>
       <StackPanel Orientation="Horizontal" Margin="0,0,0,8" shared:ModSettingsSearch.Exclude="True">
+        <ComboBox apiui:TrailRule.Key="UnitCosts_Serp|EnableMod" shared:ModSettingsSearch.Exclude="True" Visibility="Collapsed" Width="112" Margin="0,0,8,0" VerticalAlignment="Center" ToolTipService.ShowDuration="60000"><ComboBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding System_PresetSaveBulkModeHelpText}"/></ComboBox.ToolTip></ComboBox>
         <TextBlock Text="{Binding ModEnabledText}" Foreground="White" FontWeight="Bold" VerticalAlignment="Center"/>
         <Border Style="{StaticResource HostActivationBorder}" Margin="8,0,0,0">
           <CheckBox IsEnabled="{Binding CanToggleHostSettings}" IsChecked="{Binding HostSettingsEnabled, Mode=TwoWay}" Content="{Binding HostActivationLabelText}" ToolTipService.ShowDuration="60000" Foreground="White" FontWeight="Bold" VerticalAlignment="Center"><CheckBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding HostSettingsActivationHelpText}"/></CheckBox.ToolTip></CheckBox>
@@ -121,8 +123,8 @@
       <TextBlock Text="{Binding HostOptionsText}" Style="{StaticResource HostRoleHeader}" Margin="0,2,0,6"/>
       <StackPanel IsEnabled="{Binding CanEditHostSettings}" Opacity="{Binding HostSettingsOpacity}">
       <StackPanel shared:ModSettingsSearch.SectionKey="unit-costs.section.recruitment" shared:ModSettingsSearch.SectionTitle="{Binding TitleText}">
-      <Grid Style="{StaticResource ModSettingsSearchSectionGrid}" shared:ModSettingsSearch.IsSection="True"><TextBlock Text="{Binding TitleText}" Style="{StaticResource SectionHeader}" Margin="0,0,0,4"/></Grid>
-      <TextBlock Text="{Binding HelpText}"
+      <Grid Style="{StaticResource ModSettingsSearchSectionGrid}" shared:ModSettingsSearch.IsSection="True"><DockPanel><ComboBox apiui:TrailRule.Key="UnitCosts_Serp|HumanExtraUnitCosts,UnitCosts" shared:ModSettingsSearch.Exclude="True" Visibility="Collapsed" Width="112" Margin="0,0,8,0" VerticalAlignment="Center" ToolTipService.ShowDuration="60000"><ComboBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding System_PresetSaveBulkModeHelpText}"/></ComboBox.ToolTip></ComboBox><TextBlock Text="{Binding TitleText}" Style="{StaticResource SectionHeader}" Margin="0,0,0,4"/></DockPanel></Grid>
+      <TextBlock Text="{Binding HelpText}" MaxWidth="530" HorizontalAlignment="Left"
                  Foreground="#CCCCCC" TextWrapping="Wrap" Visibility="{Binding System_ModSettingsSearchInactiveVisibility}" Margin="0,0,0,6"/>
       <Grid Margin="0,2,0,2">
         <Grid.ColumnDefinitions>
@@ -183,7 +185,7 @@
       <Separator Margin="0,8,0,8" Background="#44FFFFFF" Visibility="{Binding System_ModSettingsSearchInactiveVisibility}"/>
       <StackPanel shared:ModSettingsSearch.SectionKey="unit-costs.section.extra" shared:ModSettingsSearch.SectionTitle="{Binding ExtraTitleText}">
       <Grid Style="{StaticResource ModSettingsSearchSectionGrid}" shared:ModSettingsSearch.IsSection="True"><TextBlock Text="{Binding ExtraTitleText}" Style="{StaticResource SectionHeader}" Margin="0,0,0,4"/></Grid>
-      <TextBlock Text="{Binding ExtraHelpText}"
+      <TextBlock Text="{Binding ExtraHelpText}" MaxWidth="530" HorizontalAlignment="Left"
                  Foreground="#CCCCCC" TextWrapping="Wrap" Visibility="{Binding System_ModSettingsSearchInactiveVisibility}" Margin="0,0,0,6"/>
       <StackPanel Orientation="Horizontal" Margin="0,2,0,2">
         <TextBlock Text="{Binding UnitHeaderText}"

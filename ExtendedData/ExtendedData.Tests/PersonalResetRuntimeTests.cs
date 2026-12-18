@@ -8,7 +8,7 @@ internal static class PersonalResetRuntimeTests
     internal static void Run()
     {
         string root = AppContext.BaseDirectory;
-        while (!File.Exists(Path.Combine(root, "ExtendedData/src/TrailMissionSettingsCoordinator.cs")))
+        while (!File.Exists(Path.Combine(root, "APIShared/src/Trails/TrailMissionSettingsCoordinator.cs")))
             root = Directory.GetParent(root)?.FullName ?? throw new Exception("Workspace not found.");
         string Methods(string path, params string[] names) => string.Join("\n",
             CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root, path))).GetRoot()
@@ -20,7 +20,7 @@ internal static class PersonalResetRuntimeTests
         string fixture = """
 using System; using System.Collections.Generic; using System.Collections.ObjectModel; using System.IO; using System.Linq;
 using APIShared.ModSettings;
-namespace Shared { static class DebugLogHelper { public static void LogErrorLimited(object log,string key,string text){} } }
+namespace APIShared.Internal { static class DebugLogHelper { public static void LogErrorLimited(object log,string key,string text){} } }
 namespace APIShared.Localization {static class UiText {public static string English(string key)=>key;}}
 namespace APIShared.ModSettings {
  public interface IModSettingsPresetEndpoint {}
@@ -46,6 +46,7 @@ namespace APIShared.ModSettings {
 class Base {protected void OnPropertyChanged(string n){}}
 class ModSettingsDefinition {public int Value; public static ModSettingsDefinition CreateModDefaults()=>new(){Value=5};}
 class TrailSource {public bool IsAvailable;public string ContextId="trail-a";public ModSettingsDefinition Capture()=>new(){Value=93};}
+static class TrailLog { public static void Error(object log,string key,params object[] details){} }
 static class SerpLocalization {public const string SerpsModsResetSettingsFailed="failed";public static string Get(string key,params string[] args)=>key;}
 class Controller {public string TargetGuid="a";}
 class ResetTarget {public string Guid;public IModSettingsWorkingCopyEndpoint Endpoint;}
@@ -118,7 +119,7 @@ class Fixture:Base,IModSettingsWorkingSourceProvider {
  }
 }
 """;
-        fixture = fixture.Replace("__PROVIDER__", Methods("ExtendedData/src/TrailMissionSettingsCoordinator.cs",
+        fixture = fixture.Replace("__PROVIDER__", Methods("APIShared/src/Trails/TrailMissionSettingsCoordinator.cs",
             "GetSources", "Apply", "ApplyMany", "CopyPersonalSnapshot", "CommitPersonalSource", "ResolveWorkingSource", "DescribeWorkingSource"))
             .Replace("__SELECTOR__", Methods("APIShared/src/ModSettings/Presets/PresetLobbyModSettingsViewModel.SettingsSources.cs", "RebuildSettingsSources", "LoadSelectedSettingsSource"))
             .Replace("__GLOBAL__", Methods("SerpsModsHost/src/SerpsModsDiagnosticsViewModel.cs", "RefreshGlobalSources", "RequestGlobalSettingsReset", "ConfirmGlobalSettingsReset", "CancelGlobalSettingsReset"));

@@ -23,7 +23,9 @@
   <ScrollViewer VerticalScrollBarVisibility="Auto"
                 HorizontalScrollBarVisibility="Auto">
     <StackPanel Margin="10">
+      <ComboBox apiui:TrailRule.Key="BuildingCosts_Serp|*" shared:ModSettingsSearch.Exclude="True" Visibility="Collapsed" Width="305" HorizontalAlignment="Left" Margin="0,0,0,6" VerticalAlignment="Center" ToolTipService.ShowDuration="60000"><ComboBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding System_PresetSaveBulkModeHelpText}"/></ComboBox.ToolTip></ComboBox>
       <StackPanel Orientation="Horizontal" Margin="0,0,0,8" shared:ModSettingsSearch.Exclude="True">
+        <ComboBox apiui:TrailRule.Key="BuildingCosts_Serp|EnableMod" shared:ModSettingsSearch.Exclude="True" Visibility="Collapsed" Width="112" Margin="0,0,8,0" VerticalAlignment="Center" ToolTipService.ShowDuration="60000"><ComboBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding System_PresetSaveBulkModeHelpText}"/></ComboBox.ToolTip></ComboBox>
         <TextBlock Text="{Binding ModEnabledText}" Foreground="White" FontWeight="Bold" VerticalAlignment="Center"/>
         <Border Style="{StaticResource HostActivationBorder}" Margin="8,0,0,0">
           <CheckBox IsEnabled="{Binding CanToggleHostSettings}" IsChecked="{Binding HostSettingsEnabled, Mode=TwoWay}" Content="{Binding HostActivationLabelText}" ToolTipService.ShowDuration="60000" Foreground="White" FontWeight="Bold" VerticalAlignment="Center"><CheckBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding HostSettingsActivationHelpText}"/></CheckBox.ToolTip></CheckBox>
@@ -121,17 +123,17 @@
       <TextBlock Text="{Binding HostOptionsText}" Style="{StaticResource HostRoleHeader}" Margin="0,2,0,6"/>
       <StackPanel IsEnabled="{Binding CanEditHostSettings}" Opacity="{Binding HostSettingsOpacity}">
       <StackPanel shared:ModSettingsSearch.SectionKey="building-costs.section.costs" shared:ModSettingsSearch.SectionTitle="{Binding TitleText}">
-      <Grid Style="{StaticResource ModSettingsSearchSectionGrid}" shared:ModSettingsSearch.IsSection="True"><TextBlock Text="{Binding BaseCostsTitleText}" Style="{StaticResource SectionHeader}" Margin="0,0,0,4"/></Grid>
-      <TextBlock Text="{Binding HelpText}"
+      <Grid Style="{StaticResource ModSettingsSearchSectionGrid}" shared:ModSettingsSearch.IsSection="True"><DockPanel><ComboBox apiui:TrailRule.Key="BuildingCosts_Serp|BuildingCosts" shared:ModSettingsSearch.Exclude="True" Visibility="Collapsed" Width="112" Margin="0,0,8,0" VerticalAlignment="Center" ToolTipService.ShowDuration="60000"><ComboBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding System_PresetSaveBulkModeHelpText}"/></ComboBox.ToolTip></ComboBox><TextBlock Text="{Binding BaseCostsTitleText}" Style="{StaticResource SectionHeader}" Margin="0,0,0,4"/></DockPanel></Grid>
+      <TextBlock Text="{Binding HelpText}" MaxWidth="530" HorizontalAlignment="Left"
                  Foreground="#CCCCCC" TextWrapping="Wrap" Visibility="{Binding System_ModSettingsSearchInactiveVisibility}" Margin="0,0,0,6"/>
       <Grid Margin="0,2,0,2">
         <Grid.ColumnDefinitions>
-          <ColumnDefinition Width="250"/>
-          <ColumnDefinition Width="78"/>
-          <ColumnDefinition Width="78"/>
-          <ColumnDefinition Width="78"/>
-          <ColumnDefinition Width="78"/>
-          <ColumnDefinition Width="78"/>
+          <ColumnDefinition Width="206"/>
+          <ColumnDefinition Width="76"/>
+          <ColumnDefinition Width="76"/>
+          <ColumnDefinition Width="76"/>
+          <ColumnDefinition Width="76"/>
+          <ColumnDefinition Width="76"/>
         </Grid.ColumnDefinitions>
         <TextBlock Grid.Column="0" Text="{Binding BuildingHeaderText}" Foreground="#CCCCCC" FontWeight="Bold" Margin="0,0,8,0"/>
         <StackPanel Grid.Column="1" Margin="3,0">
@@ -160,12 +162,12 @@
           <DataTemplate>
             <Grid Style="{StaticResource ModSettingsSearchTargetGrid}" shared:ModSettingsSearch.Key="{Binding Key}" shared:ModSettingsSearch.Title="{Binding DisplayName}" shared:ModSettingsSearch.ToolTipText="{Binding BuildingToolTip}" Margin="0,1">
               <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="250"/>
-                <ColumnDefinition Width="78"/>
-                <ColumnDefinition Width="78"/>
-                <ColumnDefinition Width="78"/>
-                <ColumnDefinition Width="78"/>
-                <ColumnDefinition Width="78"/>
+                <ColumnDefinition Width="206"/>
+                <ColumnDefinition Width="76"/>
+                <ColumnDefinition Width="76"/>
+                <ColumnDefinition Width="76"/>
+                <ColumnDefinition Width="76"/>
+                <ColumnDefinition Width="76"/>
               </Grid.ColumnDefinitions>
               <StackPanel Grid.Column="0"
                           Orientation="Horizontal"
@@ -177,7 +179,7 @@
                        Height="18"
                        Stretch="Uniform"
                        Margin="0,0,6,0"/>
-                <TextBlock Text="{Binding DisplayName}"
+                <TextBlock Text="{Binding DisplayName}" MaxWidth="170" TextWrapping="Wrap"
                            Foreground="White"
                            VerticalAlignment="Center"/>
               </StackPanel>
@@ -192,12 +194,12 @@
       </ItemsControl>
       </StackPanel>
       <StackPanel shared:ModSettingsSearch.SectionKey="building-costs.section.human" shared:ModSettingsSearch.SectionTitle="{Binding HumanCostsTitleText}">
-        <Grid Style="{StaticResource ModSettingsSearchSectionGrid}" shared:ModSettingsSearch.IsSection="True"><TextBlock Text="{Binding HumanCostsTitleText}" Style="{StaticResource SectionHeader}" Margin="0,14,0,4"/></Grid>
-        <TextBlock Text="{Binding HumanCostsHelpText}" Foreground="#CCCCCC" TextWrapping="Wrap" Margin="0,0,0,8"/>
+        <Grid Style="{StaticResource ModSettingsSearchSectionGrid}" shared:ModSettingsSearch.IsSection="True"><DockPanel><ComboBox apiui:TrailRule.Key="BuildingCosts_Serp|HumanExtraBuildingCosts" shared:ModSettingsSearch.Exclude="True" Visibility="Collapsed" Width="112" Margin="0,0,8,0" VerticalAlignment="Center" ToolTipService.ShowDuration="60000"><ComboBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding System_PresetSaveBulkModeHelpText}"/></ComboBox.ToolTip></ComboBox><TextBlock Text="{Binding HumanCostsTitleText}" Style="{StaticResource SectionHeader}" Margin="0,14,0,4"/></DockPanel></Grid>
+        <TextBlock Text="{Binding HumanCostsHelpText}" MaxWidth="530" HorizontalAlignment="Left" Foreground="#CCCCCC" TextWrapping="Wrap" Margin="0,0,0,8"/>
         <ItemsControl ItemsSource="{Binding HumanCostEntries}">
           <ItemsControl.ItemTemplate><DataTemplate>
             <Expander Margin="0,2" Foreground="White" ToolTipService.ShowDuration="60000"><Expander.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding DisplayName}"/></Expander.ToolTip>
-              <Expander.Header><StackPanel Orientation="Horizontal"><Image Source="{Binding IconImage}" Width="18" Height="18" Stretch="Uniform" Margin="0,0,6,0"/><TextBlock Text="{Binding DisplayName}" Foreground="White"/></StackPanel></Expander.Header>
+              <Expander.Header><StackPanel Orientation="Horizontal"><Image Source="{Binding IconImage}" Width="18" Height="18" Stretch="Uniform" Margin="0,0,6,0"/><TextBlock Text="{Binding DisplayName}" MaxWidth="170" TextWrapping="Wrap" Foreground="White"/></StackPanel></Expander.Header>
               <ItemsControl ItemsSource="{Binding CostCells}">
                 <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel MaxWidth="780"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate><DataTemplate>

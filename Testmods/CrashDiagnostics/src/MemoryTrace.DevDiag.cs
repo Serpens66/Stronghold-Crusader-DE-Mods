@@ -245,9 +245,9 @@ namespace CrashDiagnostics
                         retired = (ReadMemoryField(save, "retired") as ICollection<string>)?.Count ?? -1;
                     }
                 }
-                if (Chainloader.PluginInfos.TryGetValue("ExtendedData_Serp", out var extended))
+                if (Chainloader.PluginInfos.TryGetValue("APIShared_Serp", out var extended))
                 {
-                    var type = extended.Instance?.GetType();
+                    var type = extended.Instance?.GetType().Assembly.GetType("ExtendedData.TrailIntegration");
                     object runtime = type?.GetField("runtime", BindingFlags.Static | BindingFlags.NonPublic)?.GetValue(null);
                     object settings = ReadMemoryField(runtime, "missionSettingsCoordinator");
                     var field = settings?.GetType().GetField("customizeDraftSnapshots", BindingFlags.Instance | BindingFlags.NonPublic);

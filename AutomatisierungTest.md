@@ -12,6 +12,18 @@ Die Hintergrundrunner schalten vor dem Spielstart das Kartenrand-Scrollen ab. So
 - Ist die Übernahme nötig, vor Testbeginn fragen, wann der Nutzer die Kontrolle kurz abgeben kann und ob die Freigabe für den gesamten konkreten Testauftrag gelten soll oder ob vor jeder einzelnen Übernahme erneut gefragt werden soll.
 - Erst zum vereinbarten Zeitpunkt und im freigegebenen Umfang übernehmen. Bei Einzelfreigabe vor jeder Übernahme auf ein ausdrückliches Ja warten. Sobald die Eingaben erledigt sind oder der Nutzer die Kontrolle zurückverlangt, die Steuerung beenden. Ohne Freigabe nur Schritte ohne globale Eingaben ausführen.
 
+## Karten und Trails vor einem Spieltest prüfen
+
+Seit APIShared 0.99.0 liegt der Laufzeitcode in APIShared. Nach einem vollständigen lokalen APIShared-Build prüft [Test-Integration.ps1](ExtendedData/Test-Integration.ps1) den bisherigen ExtendedData-Datenbestand, die Auswahl der Speicherregeln, fehlende Mods, Koop, Lord-Daten, Workshop-Vorbereitung und die XAML-Zuordnungen ohne Spielstart. Der Ordner ExtendedData enthält die Regressionstests und Beispiele. Das frühere eigenständige Plugin darf für den Test der integrierten Funktionen nicht geladen sein.
+
+### Speicherregeln im Spiel prüfen
+
+Die Szenarien unter `Testmods/UiAcceptance/scenarios` benötigen beschreibbare Testkopien. Die Namen `UiMap99*.map` müssen vor dem Einrichten frei sein. Für den Test mit fehlenden Mods enthält `UiMap99Seed.map` unter `mods` die zusätzlichen Einträge `UiMissingA_Serp` (Override `Count=73`, Host-Einstellung `Level`) und `UiMissingB_Serp` (Override `Active=true`). Der feste Wert für `ImprovedHunters_Serp.ChickenMeat` ist 37. Für die Trail-Szenarien die zwei fehlenden Einträge in der kopierten `.modtrail.json` ergänzen und `SHCDE_TRAIL_ACCEPTANCE_FIXTURE` auf die zugehörige `Trail_Mission_1.trail` setzen.
+
+- `SP-map99-keep` vor `-remove` und `-play-kept` ausführen. `-cancel` prüft den Abbruch. `-new` und `-off` erzeugen die Karten für `-play-fixed` und `-play-plain`. `-play-warn` lädt die Ausgangskarte.
+- `SP-trail99-help` zeigt beide Tooltips und behält die Einträge. `-remove` entfernt einen Eintrag, `-cancel` prüft die Originalbytes der Kopie. `-play` startet eine reimportierte Mission.
+- Die Screenshots der Dialoge auf Lesbarkeit prüfen. Ein gesetztes Sichtbarkeitsflag allein reicht bei überlagerten Fenstern nicht aus. Nach dem Test nur die selbst angelegten Kopien entfernen.
+
 ## Neue modbezogene Spieltests
 
 Ein neuer Test gehört in einen **eigenen Testmod** unter `Testmods/`, nicht in
@@ -744,7 +756,7 @@ Am 9. Dezember 2026 in Lauf `paired-dcc68f8067cf` auf beiden Rechnern mit Extend
 
 Auf dem Windows-Host und auf `LENOVO_SERP` bestanden **19 von 19 durchführbaren Prüfpunkten**. Die Abschlussläufe verwendeten APIShared 0.87.1, BugfixesAndQoL 1.0.255, Fixes 1.31.1 und zuletzt UiAcceptance 0.1.46.
 
-- **Koop-Start und Paketabgleich.** Eigenständige und ExtendedData-Koop-Trails übernahmen die Hostwerte. Bei fehlender Bestätigung blieben Starts aus, gültige Wiederholungen und die automatische Folgemission starteten je einmal. Abweichende Paketregistrierungen blockierten den Start, unterschiedliche private Voreinstellungen bei identischen Mods waren zulässig. [Koop-Start](.work/a/paired/084/result.json) · [Paketabweichung](.work/a/paired/018/result.json) · [Private Voreinstellungen](.work/a/paired/041/result.json)
+- **Koop-Start und Paketabgleich.** Vanilla-Koop-Trails und in APIShared integrierte Koop-Pakete übernahmen die Hostwerte. Bei fehlender Bestätigung blieben Starts aus, gültige Wiederholungen und die automatische Folgemission starteten je einmal. Abweichende Paketregistrierungen blockierten den Start, unterschiedliche private Voreinstellungen bei identischen Mods waren zulässig. [Koop-Start](.work/a/paired/084/result.json) · [Paketabweichung](.work/a/paired/018/result.json) · [Private Voreinstellungen](.work/a/paired/041/result.json)
 - **Laden und KI-Ställe.** Gespeicherte Einstellungen und beide Kompatibilitätsberichte lagen beim Laden vor. Neuversuche nach Abbruch funktionierten auch bei verspäteter Abbruchmeldung. Der Host bestimmte die Stallregel, einschließlich verweigerter Freigabe. Sofortbau, Wiederaufbau nach dem Laden und Direktneustart ergaben auf beiden PCs denselben Zustand. [Laden](.work/a/paired/028/result.json) · [Neuversuch](.work/a/paired/081/result.json) · [Wiederaufbau](.work/a/paired/089/result.json) · [Hostwert](.work/a/paired/102/result.json) · [Direktneustart](.work/a/paired/058/result.json)
 - **Spielaktionen.** Pingmarker, Radarwellen, Horn und Stummschaltung funktionierten beidseitig. Belagerungsmunition, Gebäudepause, AutoSend, Flächenbau und -abriss, Grabenlinie, Torhaus-Automatik, Assassinen-Klettern, Burgvorschau und Aufgeben wurden im Spiel bestätigt. [Ping](.work/a/paired/109/result.json) · [Spielaktionen und Laufnummern](#spielaktionen-der-multiplayer-abnahme)
 - **Einheitenrettung und Resync.** Stehende und bewegte Soldaten sowie bemannte Geschütze, zivile Entfernung und Grabenbefreiung bestanden. Reguläres Laden und echter Resync erhielten offene Aufträge. Ein leeres Hostarchiv verwarf alte Client-Belege. Boden- und Reiterkorrektur wurden unabhängig freigegeben. Der ursprüngliche Fixes-Belegungsfehler war bei ausgeschalteter BQoL-Rettung reproduzierbar. [Rettungsabnahme](BugfixesAndQoL/docs/TrappedUnitRescue.Acceptance.md#windows-mehrspielerabnahme-vom-07-dezember-2026)

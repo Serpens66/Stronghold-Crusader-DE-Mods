@@ -149,6 +149,8 @@ Set how far an apothecary searches from its assigned building for plague clouds.
 
 ## Compatibility
 
-This mod requires the Script Extender and **APIShared 0.34.0 or newer**. Subscribe to APIShared separately when using the Steam modpack. Mod settings indicate when gameplay changes are inactive for a direct mission or Trail launch. Use **Customize** where available to start with those changes; edits made while inactive are saved for later games.
+This mod requires the Script Extender and **APIShared 0.99.0 or newer**. Subscribe to APIShared separately when using the Steam modpack. Mod settings indicate when gameplay changes are inactive for a direct mission or Trail launch. Use **Customize** where available to start with those changes; edits made while inactive are saved for later games.
 
 All multiplayer participants need matching modpack and APIShared versions.
+
+In the [Trail Maker](../Guides/ExtendedData/Custom%20Trail%20Mod%20Settings.md#english), choose **Fixed** to save the current value, **Host** to use the player’s or host’s setting, or **Default** for the mod default. The top selector changes the whole mod. Buying and selling prices share one rule. Earlier enemy radius and kill reward settings are converted when editing older missions.

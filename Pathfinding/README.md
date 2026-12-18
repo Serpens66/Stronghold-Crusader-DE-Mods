@@ -74,8 +74,10 @@ As in Vanilla, a climbing Assassin keeps his current order when you give him a n
 
 ## Good to know
 
-- The mod needs APIShared 0.87.4 or newer and Script Extender 2.14.3 or newer.
+- The mod needs APIShared 0.99.0 or newer and Script Extender 2.14.3 or newer.
 - These features moved out of BugfixesAndQoL. Pathfinding imports their old settings once; existing Pathfinding settings and later edits win. Use BugfixesAndQoL 1.0.215 or newer alongside it to avoid running the old features twice.
 - Do not install the old MoatMove test mod next to it; Pathfinding stays inactive then.
 - Fire and plague avoidance only affects routes the fast search calculates. In the rare moments when the game's own search takes over, a new order can lead past a hazard; soldiers still replan before they reach it.
 - Soldiers waiting in front of fire or plague keep waiting after you save and load.
+
+In the [Trail Maker](../Guides/ExtendedData/Custom%20Trail%20Mod%20Settings.md#english), choose **Fixed** to save the current value, **Host** to use the player’s or host’s setting, or **Default** for the mod default. The top selector changes the whole mod.

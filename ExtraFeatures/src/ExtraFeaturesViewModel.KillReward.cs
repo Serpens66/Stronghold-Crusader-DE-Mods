@@ -10,7 +10,7 @@ using System.Threading;
 
 namespace ExtraFeatures
 {
-    public sealed partial class ExtraFeaturesViewModel : IModSettingsWorkingCopyEndpoint, IModSettingsSnapshotMigration
+    public sealed partial class ExtraFeaturesViewModel : IModSettingsWorkingCopyEndpoint, IModSettingsSnapshotMigration, ITrailRuleMigration
     {
         private int killRewardGoldHuman = -1, killRewardGoldAI = -1;
         private int killRewardGoodsHuman = -1, killRewardGoodsAI = -1;
@@ -36,8 +36,8 @@ namespace ExtraFeatures
         [SyncHostOnly] public int KillRewardGoldMaximumAI { get => killRewardGoldMaximumAI; set => SetKillReward(ref killRewardGoldMaximumAI, value, nameof(KillRewardGoldMaximumAI), true); }
 
         // Read compatibility only. Loading and canonical exports retire these flags.
-        [SyncHostOnly] public bool NoKillRewardHuman { get => legacyKillRewardHuman; set => ReceiveLegacyKillReward(value, false); }
-        [SyncHostOnly] public bool NoKillRewardAI { get => legacyKillRewardAI; set => ReceiveLegacyKillReward(value, true); }
+        [System.ComponentModel.Browsable(false)] [SyncHostOnly] public bool NoKillRewardHuman { get => legacyKillRewardHuman; set => ReceiveLegacyKillReward(value, false); }
+        [System.ComponentModel.Browsable(false)] [SyncHostOnly] public bool NoKillRewardAI { get => legacyKillRewardAI; set => ReceiveLegacyKillReward(value, true); }
 
         public string KillRewardGoldHumanText => RewardPercentText(KillRewardGoldHuman);
         public string KillRewardGoldAIText => RewardPercentText(KillRewardGoldAI);
@@ -178,6 +178,43 @@ namespace ExtraFeatures
         // the converted form before entering; entering alone converts only this model's own copy.
         public Dictionary<string, byte[]> System_MigrateMissionSnapshot(Dictionary<string, byte[]> snapshot) =>
             CanonicalKillRewardSnapshot(new Dictionary<string, byte[]>(snapshot ?? throw new ArgumentNullException(nameof(snapshot)), StringComparer.Ordinal));
+
+        public void System_MigrateTrailRules(MissionModSettingsEntry entry)
+        {
+            var host = new HashSet<string>(entry.PlayerSettings ?? Array.Empty<string>(), StringComparer.Ordinal);
+            var fixedValues = entry.Overrides;
+            foreach (var role in new[] { "Human", "AI" })
+            {
+                foreach (var game in new[] { "Singleplayer", "Multiplayer" })
+                {
+                    string suffix = "EnemyProximity" + game;
+                    string legacy = role + suffix;
+                    bool useHost = host.Remove(legacy);
+                    bool hasValue = fixedValues.TryGetValue(legacy, out var value);
+                    if (!useHost && !hasValue) continue;
+                    fixedValues.Remove(legacy);
+                    foreach (var kind in new[] { "Civilian", "Military" })
+                    {
+                        string current = role + kind + suffix;
+                        if (host.Contains(current) || fixedValues.ContainsKey(current)) continue;
+                        if (hasValue) fixedValues[current] = value;
+                        else host.Add(current);
+                    }
+                }
+                string flag = "NoKillReward" + role;
+                bool fromHost = host.Remove(flag);
+                bool suppress = fixedValues.TryGetValue(flag, out var raw) && raw is bool enabled && enabled;
+                if (raw is bool) fixedValues.Remove(flag);
+                foreach (var name in new[] { "KillRewardGold" + role, "KillRewardGoods" + role })
+                {
+                    if (suppress) { host.Remove(name); fixedValues[name] = 0; }
+                    else if (fromHost && !fixedValues.ContainsKey(name)) host.Add(name);
+                }
+            }
+            entry.PlayerSettings = new string[host.Count];
+            host.CopyTo(entry.PlayerSettings);
+            Array.Sort(entry.PlayerSettings, StringComparer.Ordinal);
+        }
 
         private static bool LegacyKillReward(Dictionary<string, byte[]> snapshot, string name)
         {

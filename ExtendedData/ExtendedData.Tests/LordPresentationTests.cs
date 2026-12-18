@@ -109,14 +109,14 @@ internal static class LordPresentationTests
         Check(TrailLordMediaStore.ByteCount(new[] { on, on }) == 7, "media counted per mission instead of per unique payload");
         TrailLordMediaStore.Stage(new[] { on, on }, target);
         Check(Directory.GetFiles(target, "*", SearchOption.AllDirectories).Length == 3, "duplicate files stored");
-        var restored = LordPresentationData.Decode(Shared.DependencyFreeJson.Parse(Shared.DependencyFreeJson.Serialize(LordPresentationData.Encode(on))));
+        var restored = LordPresentationData.Decode(APIShared.Internal.DependencyFreeJson.Parse(APIShared.Internal.DependencyFreeJson.Serialize(LordPresentationData.Encode(on))));
         TrailLordMediaStore.BindAndVerify(new[] { restored }, target);
         string target2 = Path.Combine(root, "reexport"); TrailLordMediaStore.Stage(new[] { restored }, target2);
         Check(Directory.GetFiles(target2, "*", SearchOption.AllDirectories).Length == 3, "media lost on reexport without installed Lord");
         string coopRoot = Path.Combine(root, "coop"), makerSource = Path.Combine(coopRoot, "TrailMakerSource");
         Directory.CreateDirectory(makerSource);
         TrailLordMediaStore.Stage(new[] { restored }, Path.Combine(coopRoot, "CoopMissions"));
-        var makerPresentation = LordPresentationData.Decode(Shared.DependencyFreeJson.Parse(Shared.DependencyFreeJson.Serialize(LordPresentationData.Encode(on))));
+        var makerPresentation = LordPresentationData.Decode(APIShared.Internal.DependencyFreeJson.Parse(APIShared.Internal.DependencyFreeJson.Serialize(LordPresentationData.Encode(on))));
         TrailLordMediaStore.BindAndVerify(new[] { makerPresentation }, makerSource);
         Check(Directory.GetFiles(coopRoot, "*", SearchOption.AllDirectories).Length == 3 && makerPresentation.SourceRoot.Contains("CoopMissions"),
             "Coop authoring and runtime duplicated media or could not share the package store");

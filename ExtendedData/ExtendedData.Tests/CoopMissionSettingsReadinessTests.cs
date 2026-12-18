@@ -33,15 +33,15 @@ internal static class CoopMissionSettingsReadinessTests
     private static void ProductionRuntime()
     {
         string root = AppContext.BaseDirectory;
-        while (!File.Exists(Path.Combine(root, "ExtendedData/src/ExtendedDataRuntime.cs")))
+        while (!File.Exists(Path.Combine(root, "APIShared/src/Trails/ExtendedDataRuntime.cs")))
             root = Directory.GetParent(root)?.FullName ?? throw new Exception("Workspace not found.");
         var runtime = CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,
-            "ExtendedData/src/ExtendedDataRuntime.cs"))).GetRoot();
+            "APIShared/src/Trails/ExtendedDataRuntime.cs"))).GetRoot();
         string[] names = { "ExpectedReadyStatus", "SetLocalPackageStatus", "SelectedMissionSettingsSource" };
         string methods = string.Join("\n", runtime.DescendantNodes().OfType<MethodDeclarationSyntax>()
             .Where(method => names.Contains(method.Identifier.Text)).Select(method => method.ToFullString()));
         var ai = CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,
-            "ExtendedData/src/ExtendedDataRuntime.CoopAiStart.cs"))).GetRoot()
+            "APIShared/src/Trails/ExtendedDataRuntime.CoopAiStart.cs"))).GetRoot()
             .DescendantNodes().OfType<MethodDeclarationSyntax>().Single(method => method.Identifier.Text == "CoopAiStartBlockReason");
         // Execute only the real admission prefix; the remaining method previews AI/native data.
         methods += ai.WithBody(SyntaxFactory.Block(ai.Body.Statements.TakeWhile(statement => statement is not TryStatementSyntax)
@@ -99,7 +99,7 @@ public class RuntimeFixture {
 }
 """;
         var sources = new[] { CSharpSyntaxTree.ParseText(fixture.Replace("__METHODS__", methods)),
-            CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root, "ExtendedData/src/CoopMissionSettingsReadiness.cs"))) };
+            CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root, "APIShared/src/Trails/CoopMissionSettingsReadiness.cs"))) };
         var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")).Split(Path.PathSeparator)
             .Select(path => MetadataReference.CreateFromFile(path));
         var compilation = CSharpCompilation.Create("CoopProviderRuntime", sources, references,

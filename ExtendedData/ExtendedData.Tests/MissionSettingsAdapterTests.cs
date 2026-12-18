@@ -69,10 +69,10 @@ internal static class MissionSettingsAdapterTests
     private static void PreparedEntriesKeepNewOwners()
     {
         string root = AppContext.BaseDirectory;
-        while (!File.Exists(Path.Combine(root, "ExtendedData/src/TrailMissionSettingsCoordinator.cs")))
+        while (!File.Exists(Path.Combine(root, "APIShared/src/Trails/TrailMissionSettingsCoordinator.cs")))
             root = Directory.GetParent(root)?.FullName ?? throw new Exception("Workspace not found.");
         string method = CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,
-            "ExtendedData/src/TrailMissionSettingsCoordinator.cs"))).GetRoot().DescendantNodes()
+            "APIShared/src/Trails/TrailMissionSettingsCoordinator.cs"))).GetRoot().DescendantNodes()
             .OfType<MethodDeclarationSyntax>().Single(item => item.Identifier.Text == "CopyPreparedEntries").ToFullString();
         string fixture = """
 using System; using System.Collections.Generic; using System.Linq;
@@ -83,7 +83,7 @@ public class CopyFixture {
   var source = new MissionModSettingsDocument();
   source.Mods["new.owner"] = new MissionModSettingsEntry { PlayerSettings=new[]{"Moved"}, Overrides=new(){{"EnableMod",true}} };
   var target = new ModSettingsDefinition(); target.Mods["retired.owner"] = new ModSettingsEntry();
-  CopyPreparedEntries(source,target);
+  CopyPreparedEntries(source,target,new Dictionary<string, IModSettingsPresetEndpoint>{{"retired.owner",null}});
   if(target.Mods.ContainsKey("retired.owner") || !target.Mods.ContainsKey("new.owner") ||
      !target.Mods["new.owner"].PlayerSettings.Contains("Moved") || !(bool)target.Mods["new.owner"].Overrides["EnableMod"])
    throw new Exception("Prepared document lost a newly synthesized owner or retained a removed owner.");
@@ -106,7 +106,7 @@ public class CopyFixture {
     private static void MissionClassification()
     {
         string root = AppContext.BaseDirectory;
-        while (!File.Exists(Path.Combine(root, "ExtendedData/src/TrailMissionSettingsCoordinator.cs")))
+        while (!File.Exists(Path.Combine(root, "APIShared/src/Trails/TrailMissionSettingsCoordinator.cs")))
             root = Directory.GetParent(root)?.FullName ?? throw new Exception("Workspace not found.");
         string Methods(string path, params string[] names) => string.Join("\n", CSharpSyntaxTree.ParseText(
             File.ReadAllText(Path.Combine(root, path))).GetRoot().DescendantNodes().OfType<MethodDeclarationSyntax>()
@@ -120,7 +120,7 @@ class Report { public string ModGuid,Diagnostic; public bool IsCompatible=true; 
  public object Endpoint; public IReadOnlyList<PropertyInfo> HostProperties; }
 enum ModSettingsParticipantPurpose { MissionAuthoring }
 static class SavegameModSettings { public static List<Report> Reports=new(); public static IEnumerable<Report> GetParticipantDiagnostics(ModSettingsParticipantPurpose p)=>Reports; }
-static class ExtendedDataPlugin { public const string PluginGuid="ExtendedData"; }
+static class TrailIntegration { public const string Owner="ExtendedData"; }
 static class SerpLocalization { public static string Get(string key)=>key; }
 class TrailSettingGroupDefinition { public string Key,DisplayName; public string[] PropertyNames;
  public TrailSettingGroupDefinition(string key,string display,string[] names){Key=key;DisplayName=display;PropertyNames=names;} }
@@ -132,7 +132,7 @@ class Fixture {
  string GetModDisplayName(LobbyModSettingsEntry entry)=>entry.Guid;
  void LogChangedCompatibilityFailures(IEnumerable<TrailModCompatibilityInfo> catalog){}
  __DISCOVER__
- __GROUPS__
+
  public static void Run(){
   var fixture=new Fixture();var endpoint=new Properties();
   fixture.registrations.Add(new(){Guid="UnitCosts_Serp",ViewModel=endpoint});
@@ -141,17 +141,14 @@ class Fixture {
   SavegameModSettings.Reports.Add(new(){ModGuid="OnlyIndependent",Endpoint=endpoint,HostProperties=Array.Empty<PropertyInfo>()});
   var catalog=fixture.DiscoverModCompatibility();
   if(catalog.Count!=1 || catalog[0].ModId!="UnitCosts_Serp")throw new Exception("Empty mission provider remained in the classification catalog.");
-  var groups=BuildSettingGroups(catalog[0]);
-  if(groups.SelectMany(group=>group.PropertyNames).Any(name=>name!="UnitCosts") || groups.Length!=1)
-   throw new Exception("Known setting group reintroduced an excluded property.");
+  if(catalog[0].Properties.Any(p=>p.Name!="UnitCosts"))throw new Exception("Excluded property returned.");
  }
 }
 """;
-        fixture = fixture.Replace("__DISCOVER__", Methods("ExtendedData/src/TrailMissionSettingsCoordinator.cs", "DiscoverModCompatibility"))
-            .Replace("__GROUPS__", Methods("ExtendedData/src/ExtendedDataSettingsViewModel.cs", "BuildSettingGroups", "AddKnownGroup", "PropertyOrder", "HumanizePropertyName"));
+        fixture = fixture.Replace("__DISCOVER__", Methods("APIShared/src/Trails/TrailMissionSettingsCoordinator.cs", "DiscoverModCompatibility"));
         var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")).Split(Path.PathSeparator).Select(path => MetadataReference.CreateFromFile(path));
         var compilation = CSharpCompilation.Create("MissionClassification", new[] { CSharpSyntaxTree.ParseText(fixture),
-            CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root, "ExtendedData/src/TrailModCompatibilityInfo.cs"))) }, references,
+            CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root, "APIShared/src/Trails/TrailModCompatibilityInfo.cs"))) }, references,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         using var output = new MemoryStream();
         var result = compilation.Emit(output);

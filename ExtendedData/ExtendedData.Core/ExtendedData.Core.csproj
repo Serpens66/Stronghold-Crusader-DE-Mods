@@ -10,8 +10,9 @@
     <Nullable>disable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="..\..\APIShared\src\Trails\Core\*.cs" />
     <Reference Include="APIShared.Content"><HintPath>$(ApiSharedDir)\APIShared.Content.dll</HintPath><Private>false</Private></Reference>
-    <Compile Include="..\..\Shared\Runtime\Persistence\AtomicFileReplacement.cs" Link="Shared\Runtime\Persistence\AtomicFileReplacement.cs" />
-    <Compile Include="..\..\Shared\Runtime\Persistence\DependencyFreeJson.cs" Link="Shared\Runtime\Persistence\DependencyFreeJson.cs" />
+    <Compile Include="..\..\APIShared\src\ModSettings\Internal\AtomicFileReplacement.cs" Link="Shared\Runtime\Persistence\AtomicFileReplacement.cs" />
+    <Compile Include="..\..\APIShared\src\ModSettings\Internal\DependencyFreeJson.cs" Link="Shared\Runtime\Persistence\DependencyFreeJson.cs" />
   </ItemGroup>
 </Project>

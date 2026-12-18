@@ -107,6 +107,7 @@ namespace UiAcceptance
 
         private sealed class Listener : ILogListener
         {
+            private int capturedBuildingError;
             public void LogEvent(object sender, LogEventArgs eventArgs)
             {
                 var entry = new Entry { Level = eventArgs.Level, Source = eventArgs.Source?.SourceName, Text = eventArgs.Data?.ToString() ?? string.Empty };
@@ -116,6 +117,11 @@ namespace UiAcceptance
                     entries.Add(entry);
                     if (entries.Count > Capacity) { entries.RemoveRange(0, Capacity / 4); first += Capacity / 4; }
                 }
+                // Record one managed caller stack. Keep the original error in the acceptance result.
+                if ((entry.Level & LogLevel.Error) != 0 && entry.Source == "SHCDE-SE" &&
+                    entry.Text.Contains("[TryGetBuildingById]") &&
+                    System.Threading.Interlocked.Exchange(ref capturedBuildingError, 1) == 0)
+                    log.LogInfo("BUILDING_LOOKUP_CALLER " + new System.Diagnostics.StackTrace(1, false));
             }
             public void Dispose() { }
         }

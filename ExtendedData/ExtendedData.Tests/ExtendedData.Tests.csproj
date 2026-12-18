@@ -13,39 +13,42 @@
     <Reference Include="Microsoft.CodeAnalysis"><HintPath>$(MSBuildSDKsPath)\..\Roslyn\bincore\Microsoft.CodeAnalysis.dll</HintPath></Reference>
     <Reference Include="Microsoft.CodeAnalysis.CSharp"><HintPath>$(MSBuildSDKsPath)\..\Roslyn\bincore\Microsoft.CodeAnalysis.CSharp.dll</HintPath></Reference>
     <ProjectReference Include="..\ExtendedData.Core\ExtendedData.Core.csproj" />
-    <Compile Include="..\..\Shared\Runtime\Workshop\WorkshopUploadStaging.cs" Link="WorkshopUploadStaging.cs" />
-    <Compile Include="..\src\TrailLordPackageRuntime.cs" Link="TrailLordPackageRuntime.cs" />
-    <Compile Include="..\src\TrailLordRequirementSource.cs" Link="TrailLordRequirementSource.cs" />
-    <Compile Include="..\src\TrailLordSourceSelector.cs" Link="TrailLordSourceSelector.cs" />
-    <Compile Include="..\src\TrailModSelectionItem.cs" Link="TrailModSelectionItem.cs" />
-    <Compile Include="..\..\Shared\Runtime\Diagnostics\DevDiag.cs" Link="DevDiag.cs" />
-    <Compile Include="..\src\TrailSettingsSourceState.cs" Link="TrailSettingsSourceState.cs" />
-    <Compile Include="..\src\TrailMissingProviderState.cs" Link="TrailMissingProviderState.cs" />
-    <Compile Include="..\src\MissionSettingsMigration.cs" Link="MissionSettingsMigration.cs" />
-    <Compile Include="..\src\CoopSettingsDraftState.cs" Link="CoopSettingsDraftState.cs" />
-    <Compile Include="..\src\CoopTrailMenuViewModel.cs" Link="CoopTrailMenuViewModel.cs" />
-    <Compile Include="..\src\CoopTrailMenuView.cs" Link="CoopTrailMenuView.cs" />
-    <Compile Include="..\src\CoopMissionDataCopies.cs" Link="CoopMissionDataCopies.cs" />
-    <Compile Include="..\..\Shared\Runtime\UI\CoopTrailSetupPresentation.cs" Link="CoopTrailSetupPresentation.cs" />
-    <Compile Include="..\src\CoopClientLobbyPresentation.cs" Link="CoopClientLobbyPresentation.cs" />
-    <Compile Include="..\src\CoopCustomizeLoadPresentation.cs" Link="CoopCustomizeLoadPresentation.cs" />
-    <Compile Include="..\src\CoopMissionSettingsReadiness.cs" Link="CoopMissionSettingsReadiness.cs" />
-    <Compile Include="..\src\CoopWorkshopDiagnostics.cs" Link="CoopWorkshopDiagnostics.cs" />
-    <Compile Include="..\src\ExtendedDataLaunchOriginApi.cs" Link="ExtendedDataLaunchOriginApi.cs" />
-    <Compile Include="..\src\ExtendedDataModDataApi.cs" Link="ExtendedDataModDataApi.cs" />
+    <Compile Include="..\..\APIShared\src\Trails\Support\WorkshopUploadStaging.cs" Link="WorkshopUploadStaging.cs" />
+    <Compile Include="..\..\APIShared\src\Trails\TrailLordPackageRuntime.cs" Link="TrailLordPackageRuntime.cs" />
+    <Compile Include="..\..\APIShared\src\Trails\TrailLordRequirementSource.cs" Link="TrailLordRequirementSource.cs" />
+    <Compile Include="..\..\APIShared\src\Trails\TrailLordSourceSelector.cs" Link="TrailLordSourceSelector.cs" />
+    <Compile Include="..\..\APIShared\src\Trails\MissingModSaveChoice.cs" Link="MissingModSaveChoice.cs" />
+    <Compile Include="..\..\APIShared\src\ModSettings\UI\TrailRule.cs" Link="TrailRule.cs" />
+    <Compile Include="..\..\APIShared\src\Trails\TrailModCompatibilityInfo.cs" Link="TrailModCompatibilityInfo.cs" />
+    <Compile Include="..\..\APIShared\src\Trails\TrailRuleState.cs" Link="TrailRuleState.cs" />
+    <Compile Include="..\..\APIShared\src\Trails\Support\DevDiag.cs" Link="DevDiag.cs" />
+    <Compile Include="..\..\APIShared\src\Trails\TrailSettingsSourceState.cs" Link="TrailSettingsSourceState.cs" />
+    <Compile Include="..\..\APIShared\src\Trails\TrailMissingProviderState.cs" Link="TrailMissingProviderState.cs" />
+    <Compile Include="..\..\APIShared\src\Trails\MissionSettingsMigration.cs" Link="MissionSettingsMigration.cs" />
+    <Compile Include="..\..\APIShared\src\Trails\CoopSettingsDraftState.cs" Link="CoopSettingsDraftState.cs" />
+    <Compile Include="..\..\APIShared\src\Trails\CoopTrailMenuViewModel.cs" Link="CoopTrailMenuViewModel.cs" />
+    <Compile Include="..\..\APIShared\src\Trails\CoopTrailMenuView.cs" Link="CoopTrailMenuView.cs" />
+    <Compile Include="..\..\APIShared\src\Trails\CoopMissionDataCopies.cs" Link="CoopMissionDataCopies.cs" />
+    <Compile Include="..\..\APIShared\src\Trails\Support\CoopTrailSetupPresentation.cs" Link="CoopTrailSetupPresentation.cs" />
+    <Compile Include="..\..\APIShared\src\Trails\CoopClientLobbyPresentation.cs" Link="CoopClientLobbyPresentation.cs" />
+    <Compile Include="..\..\APIShared\src\Trails\CoopCustomizeLoadPresentation.cs" Link="CoopCustomizeLoadPresentation.cs" />
+    <Compile Include="..\..\APIShared\src\Trails\CoopMissionSettingsReadiness.cs" Link="CoopMissionSettingsReadiness.cs" />
+    <Compile Include="..\..\APIShared\src\Trails\CoopWorkshopDiagnostics.cs" Link="CoopWorkshopDiagnostics.cs" />
+    <Compile Include="..\..\APIShared\src\Trails\ExtendedDataLaunchOriginApi.cs" Link="ExtendedDataLaunchOriginApi.cs" />
+    <Compile Include="..\..\APIShared\src\Trails\ExtendedDataModDataApi.cs" Link="ExtendedDataModDataApi.cs" />
     <!-- Production reader with the same local SDK boundary doubles as the legacy facade tests. -->
     <Compile Include="..\..\APIShared\src\ModData\ModDataAccess.cs" Link="APIShared\ModDataAccess.cs" />
-    <Compile Include="..\src\FixesLordPreferencesBridge.cs" Link="FixesLordPreferencesBridge.cs" />
-    <Compile Include="..\src\LordSaveAuthorProof.cs" Link="LordSaveAuthorProof.cs" />
-    <Compile Include="..\src\LordSaveFileRead.cs" Link="LordSaveFileRead.cs" />
-    <Compile Include="..\src\LordDataSyncCoordinator.FixesAssetSource.cs" Link="LordDataSyncCoordinator.FixesAssetSource.cs" />
-    <Compile Include="..\src\TypedPreferenceSnapshotCodec.cs" Link="TypedPreferenceSnapshotCodec.cs" />
-    <Compile Include="..\src\LordDataSyncDiagnostics.cs" Link="LordDataSyncDiagnostics.cs" />
-    <Compile Include="..\src\LordSnapshotSlotSelection.cs" Link="LordSnapshotSlotSelection.cs" />
-    <Compile Include="..\src\BuiltInCustomizeOriginPacket.cs" Link="BuiltInCustomizeOriginPacket.cs" />
-    <Compile Include="..\src\CoopCustomizePacket.cs" Link="CoopCustomizePacket.cs" />
-    <Compile Include="..\src\MapModSettingsPacket.cs" Link="MapModSettingsPacket.cs" />
-    <Compile Include="..\src\MissionPresetLifecycleState.cs" Link="MissionPresetLifecycleState.cs" />
+    <Compile Include="..\..\APIShared\src\Trails\FixesLordPreferencesBridge.cs" Link="FixesLordPreferencesBridge.cs" />
+    <Compile Include="..\..\APIShared\src\Trails\LordSaveAuthorProof.cs" Link="LordSaveAuthorProof.cs" />
+    <Compile Include="..\..\APIShared\src\Trails\LordSaveFileRead.cs" Link="LordSaveFileRead.cs" />
+    <Compile Include="..\..\APIShared\src\Trails\LordDataSyncCoordinator.FixesAssetSource.cs" Link="LordDataSyncCoordinator.FixesAssetSource.cs" />
+    <Compile Include="..\..\APIShared\src\Trails\TypedPreferenceSnapshotCodec.cs" Link="TypedPreferenceSnapshotCodec.cs" />
+    <Compile Include="..\..\APIShared\src\Trails\LordDataSyncDiagnostics.cs" Link="LordDataSyncDiagnostics.cs" />
+    <Compile Include="..\..\APIShared\src\Trails\LordSnapshotSlotSelection.cs" Link="LordSnapshotSlotSelection.cs" />
+    <Compile Include="..\..\APIShared\src\Trails\BuiltInCustomizeOriginPacket.cs" Link="BuiltInCustomizeOriginPacket.cs" />
+    <Compile Include="..\..\APIShared\src\Trails\CoopCustomizePacket.cs" Link="CoopCustomizePacket.cs" />
+    <Compile Include="..\..\APIShared\src\Trails\MapModSettingsPacket.cs" Link="MapModSettingsPacket.cs" />
+    <Compile Include="..\..\APIShared\src\Trails\MissionPresetLifecycleState.cs" Link="MissionPresetLifecycleState.cs" />
     <Reference Include="APIShared">
       <HintPath>..\..\APIShared\BepInEx\plugins\APIShared_Serp\APIShared.dll</HintPath>
     </Reference>

@@ -249,8 +249,9 @@ internal static class CoopTrailMenuTests
 // hit testing, routed-event ordering or the existing settings persistence/MP suites.
 namespace ExtendedData
 {
-    internal sealed class ExtendedDataSettingsViewModel : INotifyPropertyChanged
+    internal sealed partial class ExtendedDataSettingsViewModel : INotifyPropertyChanged
     {
+        public string CoopPackageStatusText => "Ready";
         private string selectedId = "";
         private bool canEdit = true;
         private string[] ids = { "", "alpha", "beta" };
@@ -298,14 +299,14 @@ namespace Noesis
     public sealed class MouseButtonEventArgs : MouseEventArgs { }
     public sealed class KeyEventArgs : RoutedEventArgs { public Key Key; }
     public enum Key { Escape }
-    public sealed class DependencyPropertyChangedEventArgs : System.EventArgs { public object NewValue; }
+    public sealed class DependencyPropertyChangedEventArgs : System.EventArgs { public object NewValue, OldValue; }
     public sealed class SizeChangedEventArgs : System.EventArgs { }
     public sealed class ScrollChangedEventArgs : System.EventArgs { }
     public struct Point { public float X, Y; public Point(float x, float y) { X = x; Y = y; } }
     public struct Thickness { public float Left, Top; public Thickness(float l, float t, float r, float b) { Left = l; Top = t; } }
     public enum HorizontalAlignment { Left, Center }
     public enum PlacementMode { Top, Bottom }
-    public class DependencyObject { public DependencyObject Parent; }
+    public partial class DependencyObject { public DependencyObject Parent; }
     public class FrameworkElement : DependencyObject
     {
         public float X, Y, ActualWidth, ActualHeight, Scale = 1, Width, MaxDropDownHeight;
@@ -341,7 +342,7 @@ namespace Noesis
         public void Leave(float x, float y) { Mouse.X = x; Mouse.Y = y; MouseLeave?.Invoke(this, new MouseEventArgs { X = x, Y = y }); }
     }
     public sealed class Border : FrameworkElement { }
-    public sealed class ComboBox : FrameworkElement { public FrameworkTemplate Template; public void ApplyTemplate() { } }
+    public sealed partial class ComboBox : FrameworkElement { public FrameworkTemplate Template; public void ApplyTemplate() { } }
     public sealed class ScrollViewer : FrameworkElement
     {
         public FrameworkTemplate Template = new FrameworkTemplate();

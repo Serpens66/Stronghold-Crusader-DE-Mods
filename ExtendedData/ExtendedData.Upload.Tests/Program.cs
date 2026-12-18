@@ -49,7 +49,7 @@ namespace ExtendedData
 
         private static void TestCoopLaunchBlockLogs()
         {
-            Assert(!Shared.DebugLogHelper.DiagnosticsEnabled, "fixture requires default-disabled diagnostics");
+            Assert(!APIShared.Internal.DebugLogHelper.DiagnosticsEnabled, "fixture requires default-disabled diagnostics");
             using (var log = new ManualLogSource("coop-block-fixture"))
             {
                 var messages = new List<LogEventArgs>();
@@ -780,7 +780,7 @@ namespace ExtendedData
                 WriteText(Path.Combine(destination, "Override", "stale.txt"), "stale");
                 WriteText(Path.Combine(destination, "info.json"), "stale");
 
-                bool result = Shared.WorkshopUploadStaging.TryResetDirectChild(
+                bool result = APIShared.Internal.WorkshopUploadStaging.TryResetDirectChild(
                     stagingRoot,
                     "Lord",
                     out string actualDestination,
@@ -791,7 +791,7 @@ namespace ExtendedData
                 Assert(Directory.Exists(destination), "clean staging destination was not recreated");
                 Assert(!Directory.EnumerateFileSystemEntries(destination).Any(), "stale files survived reset");
 
-                Assert(!Shared.WorkshopUploadStaging.TryResetDirectChild(
+                Assert(!APIShared.Internal.WorkshopUploadStaging.TryResetDirectChild(
                         stagingRoot,
                         "..\\escape",
                         out _,

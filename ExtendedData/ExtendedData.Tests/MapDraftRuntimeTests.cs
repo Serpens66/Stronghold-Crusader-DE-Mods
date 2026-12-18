@@ -8,10 +8,10 @@ internal static class MapDraftRuntimeTests
     internal static void Run()
     {
         string root = AppContext.BaseDirectory;
-        while (!File.Exists(Path.Combine(root, "ExtendedData/src/MapModSettingsCoordinator.cs")))
+        while (!File.Exists(Path.Combine(root, "APIShared/src/Trails/MapModSettingsCoordinator.cs")))
             root = Directory.GetParent(root)?.FullName ?? throw new Exception("Workspace not found.");
         var syntax = CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,
-            "ExtendedData/src/MapModSettingsCoordinator.cs"))).GetRoot();
+            "APIShared/src/Trails/MapModSettingsCoordinator.cs"))).GetRoot();
         string[] names = { "OnMapSelectionChanged", "ApplySelectedMap", "StartSkirmishGameHook", "HandleMissionEnded",
             "HandleMissionInitialization", "FreezeMapDraft", "ReopenMapDraft", "ExitMapContext", "IsMapContextCurrent", "MatchesActiveMap", "LogMapContext" };
         var methods = syntax.DescendantNodes().OfType<MethodDeclarationSyntax>().Where(m => names.Contains(m.Identifier.Text));
@@ -19,7 +19,8 @@ internal static class MapDraftRuntimeTests
         // Separate APIShared tests cover actual setting application and disk persistence.
         string fixture = """
 using System; using System.Collections.Generic; using IOPath=System.IO.Path;
-namespace Shared {static class DebugLogHelper {public static List<string> Lines=new();public static void LogInfo(object l,string m)=>Lines.Add(m);public static void LogErrorLimited(object l,string s,string m)=>throw new Exception(m);}static class DevDiag{public static void Log(Func<string> m){}}}
+namespace APIShared.Localization {static class UiText {public static string Get(string key)=>key;}}
+namespace APIShared.Internal {static class DebugLogHelper {public static List<string> Lines=new();public static void LogInfo(object l,string m)=>Lines.Add(m);public static void LogErrorLimited(object l,string s,string m)=>throw new Exception(m);}static class DevDiag{public static void Log(Func<string> m){}}}
 namespace ExtendedData {
 enum MissionProviderScope { Trail, Map }
 class ModSettingsDefinition {public int Value;}
@@ -31,6 +32,7 @@ class Context {public long SessionId,RestartedFromSessionId;public bool IsEditor
 enum MissionInitializationPhase {BeforeLoad,BeforeNativeStart,AfterNativeStart}
 enum MissionEndReason {SceneChanged,ApplicationExit,Replaced}
 static class MissionRestart {public static bool IsInProgress;}
+static class TrailLog { public static void Error(object log,string key,params object[] details)=>throw new Exception(key); }
 static class SerpLocalization {public static string Get(string s)=>s;}
 class SettingsBoundary {
  public bool Active,Editable,Prepared=true,FailFreeze;public int Personal=23,Value=23,Applications,Freezes,Reopens;
@@ -98,7 +100,7 @@ public class MapFixture {
   Check(s.Value==117&&s.Editable,"Failed common start lost the detached draft");
   s.ExitContext(true);f.OnMapSelectionChanged(l);
   Check(s.Active&&s.Value==91&&s.Editable,"Re-entering an explicitly left live context skipped source application");
-  Check(Shared.DebugLogHelper.Lines.Exists(x=>x.Contains("state=frozen"))&&Shared.DebugLogHelper.Lines.Exists(x=>x.Contains("session=8")),"Support log lost transition/session");
+  Check(APIShared.Internal.DebugLogHelper.Lines.Exists(x=>x.Contains("state=frozen"))&&APIShared.Internal.DebugLogHelper.Lines.Exists(x=>x.Contains("session=8")),"Support log lost transition/session");
  }
 }
 }
@@ -106,7 +108,7 @@ public class MapFixture {
         fixture = fixture.Replace("__METHODS__", string.Join("\n", methods.Select(m => m.ToFullString())));
         var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(p => MetadataReference.CreateFromFile(p));
         var compilation = CSharpCompilation.Create("MapDraftFixture", new[] {
-            CSharpSyntaxTree.ParseText(fixture), CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root, "ExtendedData/src/CoopSettingsDraftState.cs")))
+            CSharpSyntaxTree.ParseText(fixture), CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root, "APIShared/src/Trails/CoopSettingsDraftState.cs")))
         }, references, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         using var output = new MemoryStream();
         var result = compilation.Emit(output);

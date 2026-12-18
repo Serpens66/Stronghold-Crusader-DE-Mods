@@ -1,6 +1,6 @@
 using ExtendedData;
 using ExtendedData.Core;
-using Shared;
+using APIShared.Internal;
 using CrusaderDE;
 
 internal static class TrailSetupTests

@@ -109,7 +109,7 @@ namespace UiAcceptance
             Runner.Require(FRONT_Multiplayer.coopGame && lobby?.isHost == true && HumanMembers() == 2 &&
                 lobby.id.m_SteamID != firstCoopLobby && lobby.coopSelectedMission == mission,
                 "the ordinary Coop Start requires the automatically selected follow-on mission");
-            var runtime = GameSteps.ResolveStatic("ExtendedData.ExtendedDataPlugin::runtime");
+            var runtime = GameSteps.ResolveStatic("ExtendedData.TrailIntegration::runtime");
             var settings = GameSteps.ResolveStatic(ExtendedDataSettingsPath);
             var expectedStatus = runtime.GetType().GetMethod("ExpectedReadyStatus", BindingFlags.Instance | BindingFlags.NonPublic);
             Runner.Require(expectedStatus?.ReturnType == typeof(string), "the ExtendedData readiness contract differs");

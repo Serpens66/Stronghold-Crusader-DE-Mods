@@ -9,3 +9,15 @@ internal static class SerpLocalization
         return result;
     }
 }
+namespace APIShared.Localization
+{
+    internal static class UiText { internal static string Get(string key, params object[] args) => SerpLocalization.Get(key, args); }
+}
+namespace ExtendedData
+{
+    internal static class TrailLog
+    {
+        internal static void Error(BepInEx.Logging.ManualLogSource log, string key, string details) => log.LogError(details);
+        internal static void Warning(BepInEx.Logging.ManualLogSource log, string key, string details) => log.LogWarning(details);
+    }
+}

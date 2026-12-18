@@ -2,7 +2,7 @@ using System.Linq;
 using APIShared.ModSettings;
 using ExtendedData.Core;
 using ExtendedData;
-using Shared;
+using APIShared.Internal;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -33,7 +33,8 @@ var tests = new (string Name, Action Run)[]
     ("Prepared Lord save admission waits for scoped READY instead of aborting on stale remote ERROR", PreparedSaveReadinessTests.Run),
     ("Same-name Extended and Custom Lords keep independent Fixes asset validation", FixesBridgeTests.AssetIdentityCollision),
     ("Extended map defaults verify live sources, absence and Trail media remapping", FixesBridgeTests.MapDefaultSources),
-    ("deferred settings remain complete at 4233, 12000 and 16384 options", DeferredSettingsTests.Run),
+    ("Rule selectors follow authoring visibility, grouped edits and reloads", TrailSelectorTests.Run),
+    ("Manual rules survive restarts and missing owners are retained or removed on confirmation", DeferredSettingsTests.Run),
     ("Custom Coop Trail preview names follow the selected lobby slot", TestCoopTrailPreviewNames),
     ("Custom Coop Trail preview separates displayed teams", TestCoopTrailPreviewTeams),
     ("custom Lord AI types follow the mission slot, not Vanilla's stale add-time slot", TestCustomLordRuntimeType),
@@ -513,7 +514,7 @@ static void TestLargeLordDataSnapshot()
             values["SettingName" + setting.ToString("D9")] = new string('v', 15);
         namespaces["com.example.mod" + mod] = values;
     }
-    string sidecar = Shared.DependencyFreeJson.Serialize(namespaces).TrimEnd('\r', '\n');
+    string sidecar = APIShared.Internal.DependencyFreeJson.Serialize(namespaces).TrimEnd('\r', '\n');
     LordDataSnapshot.ValidateModLord(sidecar);
     LordDataSlot[] slots = Enumerable.Range(1, 8).Select(playerId => new LordDataSlot
     {
@@ -526,7 +527,7 @@ static void TestLargeLordDataSnapshot()
     LordDataSnapshot created = LordDataSnapshot.Create("six-mod-lobby", false, slots);
     Assert(Encoding.UTF8.GetByteCount(created.WireJson) <= LordDataSnapshot.MaxSnapshotBytes,
         "six mods with 100 settings across eight Lords exceeded 256 KiB");
-    var envelope = (Dictionary<string, object>)Shared.DependencyFreeJson.Parse(created.WireJson);
+    var envelope = (Dictionary<string, object>)APIShared.Internal.DependencyFreeJson.Parse(created.WireJson);
     var payload = (Dictionary<string, object>)envelope["payload"];
     var firstSlot = (Dictionary<string, object>)((List<object>)payload["slots"])[0];
     Assert(payload["version"] is int version && version == LordDataSnapshot.ProtocolVersion &&
@@ -550,8 +551,8 @@ static void TestLargeLordDataSnapshot()
     string largeNamespace = "{\"blob\":\"" + new string('x', 14000) + "\"}";
     var largeDocument = new Dictionary<string, object>();
     for (int mod = 0; mod < 4; mod++)
-        largeDocument["large.mod" + mod] = Shared.DependencyFreeJson.Parse(largeNamespace);
-    string largeSidecar = Shared.DependencyFreeJson.Serialize(largeDocument).TrimEnd('\r', '\n');
+        largeDocument["large.mod" + mod] = APIShared.Internal.DependencyFreeJson.Parse(largeNamespace);
+    string largeSidecar = APIShared.Internal.DependencyFreeJson.Serialize(largeDocument).TrimEnd('\r', '\n');
     LordDataSnapshot.ValidateModLord(largeSidecar);
     LordDataSlot[] tooLarge = slots.Select(slot => new LordDataSlot
     {
@@ -580,7 +581,7 @@ static void TestLargeLordDataSnapshot()
 
 static void TestLegacyLordDataSnapshot()
 {
-    string payload = Shared.DependencyFreeJson.Serialize(new Dictionary<string, object>
+    string payload = APIShared.Internal.DependencyFreeJson.Serialize(new Dictionary<string, object>
     {
         ["version"] = 1,
         ["session"] = "legacy-lobby",
@@ -595,7 +596,7 @@ static void TestLegacyLordDataSnapshot()
     string digest;
     using (SHA256 sha = SHA256.Create())
         digest = BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(payload))).Replace("-", "");
-    string wire = Shared.DependencyFreeJson.Serialize(new Dictionary<string, object>
+    string wire = APIShared.Internal.DependencyFreeJson.Serialize(new Dictionary<string, object>
     {
         ["digest"] = digest, ["payload"] = payload,
     });
@@ -1818,9 +1819,9 @@ static string FindProjectRoot()
         DirectoryInfo directory = new DirectoryInfo(seed);
         while (directory != null)
         {
-            if (File.Exists(Path.Combine(directory.FullName, "ExtendedData.csproj")))
+            if (File.Exists(Path.Combine(directory.FullName, "APIShared.csproj")))
                 return directory.FullName;
-            string child = Path.Combine(directory.FullName, "ExtendedData", "ExtendedData.csproj");
+            string child = Path.Combine(directory.FullName, "APIShared", "APIShared.csproj");
             if (File.Exists(child))
                 return Path.GetDirectoryName(child)!;
             directory = directory.Parent;
@@ -2960,18 +2961,19 @@ namespace BepInEx.Logging
 {
     public sealed class ManualLogSource
     {
-        // Target of the linked Shared.DevDiag writer in /devdiag builds; these tests do not inspect its output.
+        // Target of the linked APIShared.Internal.DevDiag writer in /devdiag builds; these tests do not inspect its output.
         public void LogMessage(object value) { }
     }
 }
 
-namespace Shared
+namespace APIShared.Internal
 {
     // Diagnostic transport is an external boundary of these Lord-package tests.
     // The actual ledger and listener isolation have separate Shared diagnostics tests.
     internal static class RuntimeHealth
     {
         internal static readonly List<string> Reports = new List<string>();
+        internal static void Failure(object log, string feature, bool error, string detail) => Reports.Add(feature);
         internal static void Report(string feature, bool error, string detail = "") => Reports.Add(feature);
     }
     internal static class DebugLogHelper

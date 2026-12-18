@@ -3,19 +3,25 @@
   "Author": "Serpens66",
   "Name": "Extreme Powers",
   "Description": "Experimental, separately extractable API and test mod for Extreme Powers.",
-  "Version": "0.1.7",
+  "Version": "0.1.8",
   "Website": "https://github.com/Serpens66/Stronghold-Crusader-DE-Mods/tree/main",
   "MinimumScriptExtenderVersion": "2.3.0",
   "MaximumScriptExtenderVersion": "",
   "Dependencies": [
     {
       "GUID": "APIShared_Serp",
-      "MinimumVersion": "0.89.0"
+      "MinimumVersion": "0.99.0"
     }
   ],
   "Manifest": 1,
   "NetworkMode": 1,
   "SerpChangelog": [
+    {
+      "Version": "0.1.8",
+      "Changes": [
+        "Choose Fixed, Host or Default for this mod or individual settings in the Trail Maker. Requires APIShared 0.99.0."
+      ]
+    },
     {
       "Version": "0.1.7",
       "Changes": [

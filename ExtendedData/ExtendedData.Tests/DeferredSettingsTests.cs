@@ -7,43 +7,47 @@ internal static class DeferredSettingsTests
 {
     internal static void Run()
     {
-        foreach (int count in new[] { 3, 4233, 12000, 16384 })
+        var original = new ModSettingsDefinition();
+        original.Mods["absentA"] = new ModSettingsEntry { PlayerSettings = new[] { "Speed" } };
+        original.Mods["absentB"] = new ModSettingsEntry { Overrides = new() { ["Value"] = 42 } };
+        var target = new ModSettingsDefinition();
+        target.Mods["installed"] = new ModSettingsEntry { Overrides = new() { ["Enabled"] = true } };
+        var prompt = new ExtendedData.MissingModSaveChoice();
+        int saves = 0, cancels = 0;
+        void Save(ExtendedData.MissingModSaveChoice.Choice[] choices)
         {
-            int created = 0;
-            var page = new DeferredSettingsPage<int, object>(Enumerable.Range(0, count),
-                (id, term) => id.ToString() == term, id => { created++; return new object(); });
-            Require(page.Rows.Length == 0 && created == 0, "collapsed rows allocated");
-            page.Expanded = true;
-            Require(page.Rows.Length == Math.Min(64, count), "page size");
-            var first = page.Rows;
-            Require(ReferenceEquals(first, page.Rows) && created == first.Length, "binding recreated rows");
-            page.Filter = (count - 1).ToString();
-            Require(page.Rows.Length == 1 && page.Definitions.Count == count, "filter lost hidden definitions");
-            page.Filter = ""; page.Page = int.MaxValue;
-            Require(page.Rows.Length <= 64 && page.Page == page.PageCount - 1, "last page invalid");
-            page.Expanded = false;
-            Require(page.Rows.Length == 0 && !page.MaterializedRows.Any(), "collapsed rows retained");
-
-            var modes = new Dictionary<string, TrailSettingMode>();
-            var definitions = Enumerable.Range(0, count).Select(i => new ExtendedData.TrailSettingGroupDefinition(
-                "key" + i, "Option " + i, new[] { "key" + i })).ToArray();
-            int uiObjects = Noesis.ComboBoxItem.Created;
-            var model = new ExtendedData.TrailModSelectionItem("probe", "Probe", definitions,
-                (_, key) => modes.TryGetValue(key, out var mode) ? mode : TrailSettingMode.ModDefault,
-                (_, keys, mode) => { foreach (string key in keys) modes[key] = mode; }, "help");
-            Require(model.Settings.Length == 0 && Noesis.ComboBoxItem.Created - uiObjects == 4, "collapsed model built detail controls");
-            Require(model.SearchText.Contains("Option " + (count - 1)), "search lost hidden option");
-            model.SelectedModeIndex = (int)TrailSettingMode.Player;
-            Require(modes.Count == count && model.SelectedModeIndex == (int)TrailSettingMode.Player, "bulk changed visible subset only");
-            model.IsExpanded = true; model.Filter = "key" + (count - 1);
-            Require(model.Settings.Length == 1, "model filter failed");
-            model.Settings[0].SelectedModeIndex = (int)TrailSettingMode.Fixed;
-            Require(model.SelectedModeIndex == 3, "hidden values missing from mixed state");
-            model.SelectedModeIndex = (int)TrailSettingMode.ModDefault;
-            Require(modes.Values.All(x => x == TrailSettingMode.ModDefault), "filtered bulk did not cover all settings");
-            model.IsExpanded = false; uiObjects = Noesis.ComboBoxItem.Created; model.RefreshState();
-            Require(Noesis.ComboBoxItem.Created == uiObjects, "state refresh allocated collapsed detail controls");
+            saves++;
+            ExtendedData.MissingModSaveChoice.Merge(target, original, choices);
         }
+        prompt.Ask(original, true, true, Save, () => cancels++);
+        Require(prompt.Entries.Length == 2 && prompt.Entries.All(x => x.Keep) && saves == 0, "Default to retain before confirmation");
+        prompt.Entries[0].Keep = false;
+        CrusaderDE.HUD_ConfirmationPopup.Cancel();
+        Require(cancels == 1 && saves == 0 && original.Mods.Count == 2, "Cancel before write");
+        prompt.Ask(original, true, false, Save, () => cancels++);
+        prompt.Entries.Single(x => x.Name == "absentB").Keep = false;
+        CrusaderDE.HUD_ConfirmationPopup.Accept();
+        CrusaderDE.HUD_ConfirmationPopup.Accept();
+        Require(saves == 1 && target.Mods.Count == 2 && target.Mods["absentA"].PlayerSettings.Single() == "Speed"
+            && target.Mods.ContainsKey("installed") && original.Mods.Count == 2, "Keep selection, source and available mods");
+        prompt.Ask(original, false, false, choices => Require(choices.Length == 0, "Opt out"), () => cancels++);
+        CrusaderDE.HUD_ConfirmationPopup.Accept();
+        var state = new ExtendedData.TrailRules();
+        Require(state.Current("mod", "A") == TrailSettingMode.Fixed, "first use");
+        state.Select("mod", new[] { "A", "B" }, TrailSettingMode.Player);
+        var old = new ModSettingsDefinition();
+        old.Mods["mod"] = new ModSettingsEntry { Overrides = new() { ["A"] = true, ["B"] = true } };
+        state.Load(old, false);
+        Require(state.Current("mod", "A") == TrailSettingMode.Fixed, "existing rule");
+        Require(state.Current("mod", "C") == TrailSettingMode.ModDefault, "omitted rule");
+        state.Select("mod", new[] { "A" }, TrailSettingMode.ModDefault);
+        var restored = new ExtendedData.TrailRules();
+        restored.Import(state.Export());
+        restored.Load(old, false, "other");
+        Require(restored.Current("mod", "B") == TrailSettingMode.Player && restored.Current("new", "C") == TrailSettingMode.Fixed, "isolated partial reset");
+        restored.Load(null, true);
+        Require(restored.Current("mod", "A") == TrailSettingMode.ModDefault && restored.Current("mod", "B") == TrailSettingMode.Player, "last manual choices");
+        Require(old.Mods["mod"].Overrides.Count == 2, "original mutated");
     }
     private static void Require(bool value, string message) { if (!value) throw new Exception(message); }
 }

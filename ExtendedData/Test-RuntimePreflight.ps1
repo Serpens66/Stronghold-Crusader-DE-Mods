@@ -12,12 +12,12 @@ $mods = Get-Content -Raw -LiteralPath (Join-Path $workspace 'Shared\Tools\Script
 # Windows PowerShell 5.1 preserves a top-level JSON array as one pipeline object,
 # while newer PowerShell versions enumerate it. A foreach statement handles both forms.
 $mod = @(foreach ($entry in $mods) {
-    if ([string]$entry.Name -ceq 'ExtendedData') {
+    if ([string]$entry.Name -ceq 'APIShared') {
         $entry
     }
 })
 if ($mod.Count -ne 1) {
-    throw "Expected exactly one ExtendedData Script Extender inventory entry; found $($mod.Count)."
+    throw "Expected exactly one APIShared Script Extender inventory entry; found $($mod.Count)."
 }
 
 if (-not $SkipRuntimeSourcePreflight) { Assert-SERuntimeModPreflight $mod[0] $workspace }
@@ -255,4 +255,4 @@ finally {
     $managedAssembly.Dispose()
 }
 
-Write-Output 'ExtendedData runtime JSON/lifecycle preflight succeeded.'
+Write-Output 'APIShared runtime JSON/lifecycle preflight succeeded.'

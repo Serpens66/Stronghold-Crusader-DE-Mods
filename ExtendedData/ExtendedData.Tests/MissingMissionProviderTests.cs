@@ -43,10 +43,10 @@ internal static class MissingMissionProviderTests
     private static void CoordinatorPreflight()
     {
         string root = AppContext.BaseDirectory;
-        while (!File.Exists(Path.Combine(root, "ExtendedData/src/TrailMissionSettingsCoordinator.cs")))
+        while (!File.Exists(Path.Combine(root, "APIShared/src/Trails/TrailMissionSettingsCoordinator.cs")))
             root = Directory.GetParent(root)?.FullName ?? throw new Exception("Workspace not found.");
         var syntax = CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,
-            "ExtendedData/src/TrailMissionSettingsCoordinator.cs"))).GetRoot();
+            "APIShared/src/Trails/TrailMissionSettingsCoordinator.cs"))).GetRoot();
         string[] names = { "Enter", "PreflightProviders", "RequireAvailableProviders", "ValidateStrict",
             "PrepareCoopSettings", "CaptureWorkingDraft", "ApplyWorkingDraft", "CaptureDocument", "SetMapSourceDocument",
             "ObserveMapProviderSelection" };
@@ -60,18 +60,22 @@ internal static class MissingMissionProviderTests
         string fixture = """
 using System; using System.Collections.Generic; using System.Linq; using System.IO;
 using ExtendedData; using ExtendedData.Core; using APIShared.ModSettings;
-namespace Shared {
+namespace APIShared.Localization { static class UiText { public static string Get(string key)=>"Missing: {Mods}"; } }
+namespace APIShared.Internal {
  static class DevDiag { public static void Log(Func<string> text) {} }
  static class DebugLogHelper { public static void LogErrorLimited(object log,string key,string text) {} }
 }
 namespace ExtendedData {
- static class SerpLocalization { public static string Get(string key)=>"Missing: {Mods}"; }
+ static class Chainloader { public static HashSet<string> PluginInfosSet = new(); public static Dictionary<string,object> PluginInfos = new(){{"missing",null}}; }
+ static class TrailIntegration { public static Rules Settings = new(); }
+ class Rules { public bool IsWritableRule(object endpoint,string name)=>true; public TrailSettingMode PreferredMode(string mod,string property)=>TrailSettingMode.Fixed; }
+ static class TrailLog { public static void Error(object log,string key,params object[] details){} }
  static class ModSettingsApplication {
   public static bool HasApplicationEndpoints, HasRestartPreparation, HasActivationFailures;
   public static int ContextCalls;
   public static void EnterContext(string context) { ContextCalls++; }
  }
- public class ProviderFixture {
+ internal class ProviderFixture {
   readonly TrailMissingProviderState missingProviders=new();
   string mapProviderSelectionId;
   readonly TrailSettingsSourceState trailSource=new();
@@ -105,6 +109,11 @@ namespace ExtendedData {
    throw new Exception("Missing provider was allowed to mutate/capture a context.");
   }
   public static void Run() {
+   var absent=new ModSettingsDefinition();
+   absent.Mods["notInstalled"]=new(){Overrides=new(){{"Count",17}}};
+   var probe=new ProviderFixture();
+   probe.Enter(absent,false,"absent");
+   Require(!probe.HasMissingProviders && probe.applications==1, "Absent optional owner blocked the mission");
    var f=new ProviderFixture(); f.SourcesChanged=()=>f.changes++;
    f.participants["known"]=null;
    var old=new ModSettingsDefinition(); old.Mods["known"]=new();
@@ -165,7 +174,7 @@ namespace ExtendedData {
             .Replace("__PROPERTIES__", properties)) };
         foreach (string file in new[] { "TrailMissingProviderState.cs", "TrailSettingsSourceState.cs",
             "MissionSettingsMigration.cs", "CoopSettingsDraftState.cs" })
-            sources.Add(CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root, "ExtendedData/src", file))));
+            sources.Add(CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root, "APIShared/src/Trails", file))));
         var paths = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")).Split(Path.PathSeparator)
             .Concat(new[] { typeof(ModSettingsDefinition).Assembly.Location,
                 typeof(APIShared.ModSettings.MissionModSettingsDocument).Assembly.Location }).Distinct();

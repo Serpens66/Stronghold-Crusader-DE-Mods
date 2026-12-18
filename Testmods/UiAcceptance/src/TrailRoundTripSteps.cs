@@ -14,7 +14,7 @@ using SHCDESE.Interop;
 
 namespace UiAcceptance
 {
-    internal static class TrailRoundTripSteps
+    internal static partial class TrailRoundTripSteps
     {
         private const string MissionFile = "Trail_Mission_1.trail";
         private const string SettingsFile = "Trail_Mission_1.modtrail.json";
@@ -29,6 +29,14 @@ namespace UiAcceptance
         internal static void Register()
         {
             Runner.Register("Trail.ExportImport", ExportImport);
+            Runner.Register("Trail.Existing", Existing);
+            Runner.Register("Trail.MissingSave", MissingSaveTrail);
+            Runner.Register("Map.AuthorRules", MapAuthorRules);
+            Runner.Register("Map.SaveCopy", SaveEditorCopy);
+            Runner.Register("Map.MissingPlay", step => MissingDialog(step.Arg(0, "play"), "map-play"));
+            Runner.Register("Trail.MakerCopy", MakerCopy);
+            Runner.Register("Trail.Selectors", Selectors);
+            Runner.Register("Trail.SaveCopy", SaveCopy);
             Runner.Register("Trail.CoopLordRoundTrip", CoopLordRoundTrip);
         }
 
@@ -50,15 +58,6 @@ namespace UiAcceptance
             var restore = new Stack<Action>();
             try
             {
-                SetSetting(restore, "ExtendedData_Serp", "EnableMod", true);
-                SetSetting(restore, "ExtendedData_Serp", "EnableClientFeatures", true);
-                SetSetting(restore, "ExtendedData_Serp", "EnableEditorFileIntegration", true);
-                SetSetting(restore, "ExtendedData_Serp", "EnableMissionModSettings", true);
-                if (scripted)
-                {
-                    SetSetting(restore, "ExtendedData_Serp", "EnableCoopPackages", true);
-                    SetSetting(restore, "ExtendedData_Serp", "EnableLordDataIntegration", true);
-                }
                 InstallPathOverrides();
                 makerRoot = Path.Combine(root, "Maker");
                 customRoot = Path.Combine(root, "Trails");
@@ -225,16 +224,15 @@ namespace UiAcceptance
 
         private static object ExtendedRuntime(out object settings)
         {
-            var plugin = Chainloader.PluginInfos["ExtendedData_Serp"].Instance;
-            var type = plugin.GetType();
-            settings = type.GetProperty("Settings")?.GetValue(plugin) ?? throw new StepFailure("ExtendedData settings are unavailable.");
+            var type = Chainloader.PluginInfos["APIShared_Serp"].Instance.GetType().Assembly.GetType("ExtendedData.TrailIntegration", true);
+            settings = type.GetField("Settings", BindingFlags.Static | BindingFlags.NonPublic)?.GetValue(null) ?? throw new StepFailure("Trail settings are unavailable.");
             return type.GetField("runtime", BindingFlags.Static | BindingFlags.NonPublic)?.GetValue(null) ??
                 throw new StepFailure("ExtendedData runtime is unavailable.");
         }
 
         private static void VerifyRequiredPackage(string mission, int playerId, string package, Action export)
         {
-            Type requirements = Type.GetType("ExtendedData.TrailLordRequirements, ExtendedData.Core", throwOnError: true);
+            Type requirements = Type.GetType("ExtendedData.TrailLordRequirements, APIShared", throwOnError: true);
             Type slotType = requirements.Assembly.GetType("ExtendedData.TrailLordSlot", true);
             object ReadSlot()
             {
@@ -251,7 +249,7 @@ namespace UiAcceptance
                 Equals(slotType.GetProperty("PackageDigest").GetValue(slot), digest),
                 "The Coop export did not bind the registered script package fingerprint.");
 
-            var assembly = Chainloader.PluginInfos["ExtendedData_Serp"].Instance.GetType().Assembly;
+            var assembly = Chainloader.PluginInfos["APIShared_Serp"].Instance.GetType().Assembly;
             MethodInfo resolve = assembly.GetType("ExtendedData.TrailLordPackageRuntime", true).GetMethod("TryResolve",
                 BindingFlags.Static | BindingFlags.NonPublic, null,
                 new[] { slotType, typeof(string).MakeByRefType(), typeof(string).MakeByRefType(), typeof(string).MakeByRefType() }, null);
@@ -281,14 +279,14 @@ namespace UiAcceptance
             AcceptLog.Info("COOP_TRAIL_SCRIPT_PACKAGE_REGISTERED guid=" + ScriptLordGuid + " digest=" + digest);
         }
 
-        private static IEnumerable<Wait> StartExportedCoop(MainViewModel view, string destination, string trail)
+        private static IEnumerable<Wait> StartExportedCoop(MainViewModel view, string destination, string trail, int mission = 1, bool existing = false)
         {
             object runtime = ExtendedRuntime(out object settings);
             var manifest = ReadJsonObject(Path.Combine(destination, "cooptrail.json"));
             string fingerprint = (string)manifest["contentFingerprint"];
             var activeFingerprint = settings.GetType().GetProperty("ActiveCoopPackageFingerprint");
             Runner.Require(activeFingerprint?.PropertyType == typeof(string), "ExtendedData's selected-package identity changed.");
-            view.FRONTMultiplayer.ButtonClicked("CloseManageTrail");
+            if (!existing) view.FRONTMultiplayer.ButtonClicked("CloseManageTrail");
             view.ButtonMainMenuFunction("Skirmish");
             AcceptLog.Info("COOP_TRAIL_SCRIPT_NAV wait=package-picker skirmish=" + view.Show_Frontend_Skirmish);
             Noesis.ComboBox picker = null;
@@ -325,22 +323,25 @@ namespace UiAcceptance
             AcceptLog.Info("COOP_TRAIL_SCRIPT_NAV wait=local-ai-ally");
             yield return new Until("local Coop AI ally", () =>
                 view.FRONTMultiplayer.singlePlayerCoop && view.Show_CoopHostJoinedPane && !view.Show_CoopHostInvitePane);
-            view.TrailCampaignMenuCommandFunction("1");
-            string mapPath = Path.Combine(Path.GetDirectoryName(trail), "map.map");
+            view.TrailCampaignMenuCommandFunction(mission.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            string mapPath = trail == null ? null : Path.Combine(Path.GetDirectoryName(trail), "map.map");
+            string expectedMission = Path.Combine(destination, "CoopMissions", mission.ToString("00") + ".coopmission.json");
             FieldInfo selected = runtime.GetType().GetField("selected", BindingFlags.Instance | BindingFlags.NonPublic);
             PropertyInfo header = selected?.FieldType.GetProperty("Header");
             Runner.Require(header?.PropertyType == typeof(FileHeader), "ExtendedData's prepared Coop map contract changed.");
             AcceptLog.Info("COOP_TRAIL_SCRIPT_NAV wait=prepared-map path=" + mapPath);
             yield return new Until("exact exported map prepared", () =>
                 selected.GetValue(runtime) is object prepared && header.GetValue(prepared) is FileHeader map &&
-                SamePath(map.filePath, mapPath));
+                (mapPath != null ? SamePath(map.filePath, mapPath) :
+                    prepared.GetType().GetProperty("Loaded").GetValue(prepared) is object loaded &&
+                    SamePath((string)loaded.GetType().GetProperty("JsonPath").GetValue(loaded), expectedMission)));
             long before = UiAcceptancePlugin.StartedSession;
             view.MultiplayerMenuCommandFunction("COOP_START");
             AcceptLog.Info("COOP_TRAIL_SCRIPT_NAV wait=mission-start");
             yield return new Until("actual local Coop mission", () =>
                 UiAcceptancePlugin.StartedSession > before && UiAcceptancePlugin.LastContext is var context &&
                 context?.Mode.Kind == GameModeKind.CoopTrail && !context.Mode.IsRealMultiplayer &&
-                !string.IsNullOrEmpty(context.FilePath) && SamePath(context.FilePath, mapPath));
+                (mapPath == null || (!string.IsNullOrEmpty(context.FilePath) && SamePath(context.FilePath, mapPath))));
             int ticks = UiAcceptancePlugin.Ticks;
             AcceptLog.Info("COOP_TRAIL_SCRIPT_NAV wait=simulation-ticks");
             yield return new Until("45 simulation ticks in the exported mission", () =>
@@ -349,6 +350,7 @@ namespace UiAcceptance
                 return UiAcceptancePlugin.Ticks >= ticks + 45 && GameData.Instance?.lastGameState != null;
             });
             AcceptLog.Info("COOP_TRAIL_SCRIPT_PACKAGE_STARTED local=true ticks=" + (UiAcceptancePlugin.Ticks - ticks));
+            if (existing) VerifyLoadedSettings(Path.Combine(destination, "CoopMissions", mission.ToString("00") + ".modtrail.json"), checkGold: true);
             view.HUDmain.InGameOptions(null, null);
             yield return NextFrame.Instance;
             view.ButtonIngameMenuCommand.Execute("6");
@@ -407,7 +409,8 @@ namespace UiAcceptance
 
         private static IEnumerable<Wait> ExportImport(Step step)
         {
-            Runner.Require(step.Args.Length == 0 && FatControler.currentScene == Enums.SceneIDS.FrontEnd,
+            bool missingTest = step.Arg(0, "") == "missing";
+            Runner.Require((step.Args.Length == 0 || missingTest) && FatControler.currentScene == Enums.SceneIDS.FrontEnd,
                 "Run Trail export/import only from the frontend.");
             var view = MainViewModel.Instance;
             yield return new Until("initialized Trail Maker view", () => FRONT_ManageTrail.Instance != null);
@@ -428,10 +431,6 @@ namespace UiAcceptance
             Directory.CreateDirectory(root);
             try
             {
-                SetSetting(restoreSettings, "ExtendedData_Serp", "EnableMod", true);
-                SetSetting(restoreSettings, "ExtendedData_Serp", "EnableClientFeatures", true);
-                SetSetting(restoreSettings, "ExtendedData_Serp", "EnableEditorFileIntegration", true);
-                SetSetting(restoreSettings, "ExtendedData_Serp", "EnableMissionModSettings", true);
                 SetSetting(restoreSettings, "BugfixesAndQoL_Serp", "EnableClientFeatures", true);
                 SetSetting(restoreSettings, "BugfixesAndQoL_Serp", "EnableCustomTrailExtremeGoldFix", true);
 
@@ -522,7 +521,17 @@ namespace UiAcceptance
                 Runner.Require(header != null && SamePath(header.filePath, Path.Combine(replay, MissionFile)),
                     "The game did not register the exact imported Trail.");
                 long before = UiAcceptancePlugin.StartedSession;
+                if (missingTest)
+                {
+                    File.Copy(Path.Combine(Path.GetDirectoryName(source), SettingsFile), Path.Combine(replay, SettingsFile), true);
+                    view.FrontEndMenu.OpenCustomTrail("Reimported", 1);
+                    yield return new Until("custom trail campaign screen", () => view.Show_TrailCampaignMenu ||
+                        view.Show_Trail2CampaignMenu || view.Show_Trail3CampaignMenu);
+                    yield return new Delay(1200);
+                }
                 view.StartCustomTrailMission("Reimported", 1, 1);
+                if (missingTest)
+                    foreach (var wait in MissingDialog("play", "trail-play")) yield return wait;
                 yield return new Until("managed Custom Trail mission", () => UiAcceptancePlugin.StartedSession > before &&
                     UiAcceptancePlugin.LastContext?.Mode.Kind == GameModeKind.CustomTrail);
                 yield return new Until("imported mission briefing", () => view.Show_HUD_Briefing);
@@ -530,6 +539,7 @@ namespace UiAcceptance
                 int initialTicks = UiAcceptancePlugin.Ticks;
                 yield return new Until("imported mission simulation and current play state", () =>
                     UiAcceptancePlugin.Ticks >= initialTicks + 45 && GameData.Instance?.lastGameState != null);
+                if (missingTest) VerifyLoadedSettings(Path.Combine(replay, SettingsFile));
                 Runner.Require(!GameData.Instance.lastGameState.MP_AllowAutoTrading, "AutoTrade became enabled in the reimported mission.");
                 AcceptLog.Info("TRAIL_ROUNDTRIP_IMPORTED playable=true autoTrade=off sidecars=2 session=" +
                     UiAcceptancePlugin.StartedSession);

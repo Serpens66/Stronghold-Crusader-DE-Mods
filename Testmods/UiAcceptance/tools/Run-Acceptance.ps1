@@ -80,7 +80,7 @@ if ($HiddenDesktop) {
     if (-not $mutexHeld) { $testMutex.Dispose(); throw 'Another automated game test holds the game.' }
 }
 $quiet = (Get-Date).AddSeconds(60)
-while ((Get-Process -Name 'UnityCrashHandler64' -ErrorAction SilentlyContinue) -and (Get-Date) -lt $quiet) { Start-Sleep -Seconds 1 }
+while ((Get-Process -Name 'UnityCrashHandler64' -ErrorAction SilentlyContinue | Where-Object { !$_.Path -or $_.Path -eq (Join-Path $game 'UnityCrashHandler64.exe') }) -and (Get-Date) -lt $quiet) { Start-Sleep -Seconds 1 }
 Start-Sleep -Seconds 10
 New-Item -ItemType Directory -Force -Path $OutputDirectory | Out-Null
 Write-RunConfig $game

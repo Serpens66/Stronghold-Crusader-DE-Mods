@@ -26,11 +26,10 @@ using SHCDESE.Interop.Enums;
 
 namespace PrebuiltAiStorageTest
 {
-    [BepInPlugin(Guid, "Prebuilt AI Storage Test", "0.1.1")]
+    [BepInPlugin(Guid, "Prebuilt AI Storage Test", "0.1.2")]
     [BepInDependency("000shcdese", "2.14.4")]
-    [BepInDependency("APIShared_Serp", "0.83.0")]
+    [BepInDependency("APIShared_Serp", "0.99.0")]
     [BepInDependency("BugfixesAndQoL_Serp", "1.0.243")]
-    [BepInDependency("ExtendedData_Serp")]
     public sealed class Plugin : BaseUnityPlugin
     {
         public const string Guid = "PrebuiltAiStorageTest_Serp";
@@ -336,8 +335,8 @@ namespace PrebuiltAiStorageTest
             lobby.SkirmishAIAddClick("1");
             yield return AutomationWait.Until("Coop AI partner", () => lobby.singlePlayerCoop);
 
-            var extended = Chainloader.PluginInfos["ExtendedData_Serp"].Instance;
-            object runtime = extended.GetType().GetField("runtime", Static).GetValue(null);
+            var extended = Chainloader.PluginInfos["APIShared_Serp"].Instance;
+            object runtime = extended.GetType().Assembly.GetType("ExtendedData.TrailIntegration", true).GetField("runtime", Static).GetValue(null);
             object settings = Member(runtime, "settings");
             Set(settings, "ActiveCoopPackageId", PackageId);
             yield return AutomationWait.Until("exact Coop package selected", () =>

@@ -27,7 +27,7 @@ example.map
 
 Place `modmap.json` at the root of the appended archive beside `info.json` and `init.lua`, not merely beside the `.map` file. See the current [Script Extender Map Creation Guide](https://gitlab.com/rawra-stronghold-crusader/shcde-script-extender/-/blob/main/docs/guides/map-creation-guide.md?ref_type=heads) for archive creation and packaging.
 
-Map loading uses the Script Extender. APIShared reads the supplemental namespaced values without an ExtendedData dependency.
+Map loading uses the Script Extender. APIShared reads the supplemental namespaced values.
 
 #### File responsibilities
 
@@ -36,7 +36,7 @@ Map loading uses the Script Extender. APIShared reads the supplemental namespace
 | `info.json` | General Script Extender map/package metadata. |
 | `modmap.json` | Static, mod-specific source data authored with the map. |
 | `_SE_ModData_<ModId>.msgpack` | Mutable runtime/save data managed by the Script Extender `ModSaveDataAPI`. |
-| `_SE_ModData_ExtendedData-MapModSettings.msgpack` | ExtendedData's schema-3 Map settings document; its content is UTF-8 JSON. |
+| `_SE_ModData_ExtendedData-MapModSettings.msgpack` | APIShared's schema-3 Map settings document; its content is UTF-8 JSON. |
 
 `modmap.json` does not replace multiplayer synchronization or mutable save state.
 
@@ -75,7 +75,7 @@ There is no global schema version. Prefer a stable BepInEx plugin GUID in lowerc
 
 #### Reading a namespace
 
-Install the complete current APIShared package. Declare the same supported minimum version of `APIShared_Serp` in BepInEx and `info.json`, and reference `APIShared.dll` and `APIShared.Content.dll` with `Private=false`. The consuming mod does not need ExtendedData. See the [shared mod-data API](https://github.com/SHCDE-APIShared/APIShared/blob/main/docs/MOD_DATA.md) for source, authority and lifecycle contracts.
+Install the complete current APIShared package. Declare the same supported minimum version of `APIShared_Serp` in BepInEx and `info.json`, and reference `APIShared.dll` and `APIShared.Content.dll` with `Private=false`. See the [shared mod-data API](https://github.com/SHCDE-APIShared/APIShared/blob/main/docs/MOD_DATA.md) for source, authority and lifecycle contracts.
 
 ```csharp
 using System.Collections.Generic;
@@ -93,7 +93,7 @@ if (result.Success)
 
 `Data` is a deeply read-only snapshot. Nested objects implement `IReadOnlyDictionary<string, object>` and arrays implement `IReadOnlyList<object>`. `Json` contains only the requested namespace. APIShared validates the shared container but leaves `schemaVersion` and all mod-owned fields to the consumer.
 
-`ExtendedData.ExtendedDataModDataApi.ReadCurrentMapNamespace` is also available to consumers referencing `ExtendedData.dll` and `ExtendedData.Core.dll`. It delegates to the shared reader and returns ExtendedData's public result type.
+
 
 Possible status values are:
 
@@ -146,7 +146,7 @@ example.map
 
 Lege `modmap.json` an der Wurzel des angehängten Archivs neben `info.json` und `init.lua` ab, nicht lediglich neben der `.map`-Datei. Der aktuelle [Script Extender Map Creation Guide](https://gitlab.com/rawra-stronghold-crusader/shcde-script-extender/-/blob/main/docs/guides/map-creation-guide.md?ref_type=heads) beschreibt Erstellung und Paketierung des Archivs.
 
-Das Laden der Map erfolgt über den Script Extender. APIShared liest die zusätzlichen Namensraumwerte ohne Abhängigkeit auf ExtendedData.
+Das Laden der Map erfolgt über den Script Extender. APIShared liest die zusätzlichen Namensraumwerte.
 
 #### Aufgaben der Dateien
 
@@ -155,7 +155,7 @@ Das Laden der Map erfolgt über den Script Extender. APIShared liest die zusätz
 | `info.json` | Allgemeine Script-Extender-Metadaten für Map oder Paket. |
 | `modmap.json` | Statische, mod-spezifische Quelldaten, die mit der Map erstellt werden. |
 | `_SE_ModData_<ModId>.msgpack` | Veränderliche Laufzeit-/Speicherdaten der Script-Extender-`ModSaveDataAPI`. |
-| `_SE_ModData_ExtendedData-MapModSettings.msgpack` | Schema-3-Dokument für ExtendedData-Map-Einstellungen; der Inhalt ist UTF-8-JSON. |
+| `_SE_ModData_ExtendedData-MapModSettings.msgpack` | Schema-3-Dokument für APIShared-Map-Einstellungen; der Inhalt ist UTF-8-JSON. |
 
 `modmap.json` ersetzt weder Multiplayer-Synchronisierung noch veränderlichen Speicherzustand.
 
@@ -194,7 +194,7 @@ Es gibt keine globale Schemaversion. Bevorzuge eine stabile BepInEx-Plugin-GUID 
 
 #### Einen Namensraum lesen
 
-Installiere das vollständige aktuelle APIShared-Paket. Deklariere dieselbe unterstützte Mindestversion von `APIShared_Serp` in BepInEx und `info.json` und referenziere `APIShared.dll` sowie `APIShared.Content.dll` mit `Private=false`. Der konsumierende Mod benötigt kein ExtendedData. Die [gemeinsame Moddaten-API](https://github.com/SHCDE-APIShared/APIShared/blob/main/docs/MOD_DATA.md) beschreibt Quelle, Autorität und Lifecycle.
+Installiere das vollständige aktuelle APIShared-Paket. Deklariere dieselbe unterstützte Mindestversion von `APIShared_Serp` in BepInEx und `info.json` und referenziere `APIShared.dll` sowie `APIShared.Content.dll` mit `Private=false`. Die [gemeinsame Moddaten-API](https://github.com/SHCDE-APIShared/APIShared/blob/main/docs/MOD_DATA.md) beschreibt Quelle, Autorität und Lifecycle.
 
 ```csharp
 using System.Collections.Generic;
@@ -212,7 +212,7 @@ if (result.Success)
 
 `Data` ist eine tief schreibgeschützte Momentaufnahme. Verschachtelte Objekte implementieren `IReadOnlyDictionary<string, object>`, Arrays implementieren `IReadOnlyList<object>`. `Json` enthält ausschließlich den angeforderten Namensraum. APIShared validiert den gemeinsamen Container, überlässt `schemaVersion` und alle mod-eigenen Felder jedoch dem Konsumenten.
 
-Für Verbraucher mit Referenzen auf `ExtendedData.dll` und `ExtendedData.Core.dll` steht außerdem `ExtendedData.ExtendedDataModDataApi.ReadCurrentMapNamespace` bereit. Die Fassade delegiert an den gemeinsamen Leser und liefert ExtendedDatas öffentlichen Ergebnistyp.
+
 
 Mögliche Statuswerte sind:
 

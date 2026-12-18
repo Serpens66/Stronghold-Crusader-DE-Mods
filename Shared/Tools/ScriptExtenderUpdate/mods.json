@@ -76,18 +76,6 @@
     "DependsOn": ["APIShared"]
   },
   {
-    "Name": "ExtendedData",
-    "Guid": "ExtendedData_Serp",
-    "Manifest": "ExtendedData\\info.json",
-    "Plugin": "ExtendedData\\src\\ExtendedDataPlugin.cs",
-    "Project": "ExtendedData\\ExtendedData.csproj",
-    "BuildDriver": "ExtendedData\\build.bat",
-    "Package": "ExtendedData\\BepInEx\\plugins\\ExtendedData_Serp",
-    "Install": "ExtendedData_Serp",
-    "BuildOrder": 100,
-    "DependsOn": ["APIShared"]
-  },
-  {
     "Name": "ExtraFeatures",
     "Guid": "ExtraFeatures_Serp",
     "Manifest": "ExtraFeatures\\info.json",

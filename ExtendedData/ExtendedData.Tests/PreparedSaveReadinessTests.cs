@@ -11,10 +11,10 @@ internal static class PreparedSaveReadinessTests
     internal static void Run()
     {
         string root = AppContext.BaseDirectory;
-        while (!File.Exists(Path.Combine(root, "ExtendedData/src/LordDataSyncCoordinator.SavePreparation.cs")))
+        while (!File.Exists(Path.Combine(root, "APIShared/src/Trails/LordDataSyncCoordinator.SavePreparation.cs")))
             root = Directory.GetParent(root)?.FullName ?? throw new Exception("Workspace not found.");
         string productionMethod = CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,
-            "ExtendedData/src/LordDataSyncCoordinator.SavePreparation.cs"))).GetRoot().DescendantNodes()
+            "APIShared/src/Trails/LordDataSyncCoordinator.SavePreparation.cs"))).GetRoot().DescendantNodes()
             .OfType<MethodDeclarationSyntax>().Single(method => method.Identifier.Text == "PreparedSaveReadiness").ToFullString();
         // Compile the actual complete production decision. Only external SDK, filesystem
         // provenance, author verification and settings/roster storage are isolated below.
@@ -119,7 +119,7 @@ namespace ExtendedData {
     "An unrelated operation inherited the prepared Lord scope.");
   }
  }
- internal static class PlayerIdentityHelper {
+ internal static class TrailRoster {
   public readonly struct Identity { public bool IsResolved=>true; public int PlayerId=>1; }
   public static Identity CaptureLocalPlayerId(bool ignored)=>default;
   public static bool TryCaptureHumanRoster(bool a,bool b,out Dictionary<int,ulong> humans,out string error,out object context) {
@@ -132,7 +132,7 @@ namespace ExtendedData {
             .Split(Path.PathSeparator);
         var compilation = CSharpCompilation.Create("PreparedSaveReadinessFixture",
             new[] { CSharpSyntaxTree.ParseText(fixture.Replace("__METHOD__", productionMethod)),
-                CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root, "ExtendedData/src/LordSaveFileRead.cs"))) },
+                CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root, "APIShared/src/Trails/LordSaveFileRead.cs"))) },
             platformReferences.Select(path => MetadataReference.CreateFromFile(path)),
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         using var output = new MemoryStream();

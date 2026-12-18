@@ -3,12 +3,18 @@
   "Author": "Serpens66",
   "Name": "UiAcceptance",
   "Description": "Scripted in-game acceptance runs (singleplayer and multiplayer host/client) with logged PASS/FAIL results. Test utility; does nothing without an enabled scenario.",
-  "Version": "0.1.53",
+  "Version": "0.1.54",
   "MinimumScriptExtenderVersion": "2.14.0",
-  "Dependencies": [{ "GUID": "APIShared_Serp", "MinimumVersion": "0.97.0" }],
+  "Dependencies": [{ "GUID": "APIShared_Serp", "MinimumVersion": "0.99.0" }],
   "Manifest": 1,
   "NetworkMode": 0,
   "SerpChangelog": [
+    {
+      "Version": "0.1.54",
+      "Changes": [
+        "Use the integrated APIShared Trail services for diagnostics and Coop checks."
+      ]
+    },
     { "Version": "0.1.53", "Changes": ["Compare climbing and grounded orders on test_pathfinding.map. Check individual markers, arrivals, blocked destinations and attack targets on native and slotless ladders."] },
     {
       "Version": "0.1.52",

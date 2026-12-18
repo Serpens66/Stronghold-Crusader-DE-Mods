@@ -13,6 +13,8 @@
 
 ## Compatibility
 
-This mod requires the Script Extender and **APIShared 0.65.0 or newer**. Subscribe to APIShared separately when using the Steam modpack. Mod settings indicate when gameplay changes are inactive for a direct mission or Trail launch. Use **Customize** where available to start with those changes; edits made while inactive are saved for later games.
+This mod requires the Script Extender and **APIShared 0.99.0 or newer**. Subscribe to APIShared separately when using the Steam modpack. Mod settings indicate when gameplay changes are inactive for a direct mission or Trail launch. Use **Customize** where available to start with those changes; edits made while inactive are saved for later games.
 
 The host chooses event settings for the match. All multiplayer participants need matching modpack and APIShared versions.
+
+In the [Trail Maker](../Guides/ExtendedData/Custom%20Trail%20Mod%20Settings.md#english), choose **Fixed** to save the current value, **Host** to use the player’s or host’s setting, or **Default** for the mod default. The top selector changes the whole mod.

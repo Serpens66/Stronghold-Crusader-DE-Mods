@@ -68,6 +68,8 @@
   <ItemGroup>
     <Compile Include="..\..\APIShared\src\ModSettings\Presets\DynamicPresetSettings.cs" />
     <Compile Include="..\..\APIShared\src\ModSettings\ModSettingsApplication.cs" />
+    <Compile Include="..\..\APIShared\src\ModSettings\Presets\ITrailRuleMigration.cs" />
+    <Compile Include="..\..\APIShared\Content\ModSettings\MissionModSettingsDocument.cs" />
     <Compile Include="..\..\APIShared\src\ModSettings\Presets\ModSettingsPresetContracts.cs">
       <Link>ModSettingsPresetContracts.cs</Link>
     </Compile>

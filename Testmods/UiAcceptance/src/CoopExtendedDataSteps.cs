@@ -12,7 +12,7 @@ namespace UiAcceptance
 {
     internal static partial class LobbySteps
     {
-        private const string ExtendedDataSettingsPath = "ExtendedData.ExtendedDataPlugin::runtime.settings";
+        private const string ExtendedDataSettingsPath = "ExtendedData.TrailIntegration::runtime.settings";
 
         private static IEnumerable<Wait> HostExtendedDataCoop(Step step)
         {
