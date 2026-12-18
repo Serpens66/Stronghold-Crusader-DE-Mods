@@ -298,6 +298,13 @@ namespace RandomEvents
             {
                 foreach (RandomEventLimitMode limit in Enum.GetValues(typeof(RandomEventLimitMode)))
                 {
+                    var empty = CreateRollState(mode, limit, 112, 11);
+                    ulong firstSeed = empty.PrngState0, secondSeed = empty.PrngState1;
+                    RandomEventsBatchRoll.Prepare(empty, Array.Empty<int>(), false, canSelectSignposts: true);
+                    Assert(empty.BatchPrepared && empty.PreparedDirectKinds.Length == 0 &&
+                        empty.PrngState0 == firstSeed && empty.PrngState1 == secondSeed &&
+                        RandomEventsBatchValidator.Validate(CreateRollPacket(empty), 2, empty, out _),
+                        $"{mode}/{limit} must commit an empty round without advancing the random generator");
                     var state = CreateRollState(mode, limit, 112, 11);
                     RandomEventsBatchRoll.Prepare(state, targets, false, canSelectSignposts: true);
                     var batch = CreateRollPacket(state);

@@ -1,0 +1,65 @@
+using System;
+using System.Collections.Generic;
+using SHCDESE.API;
+
+namespace UiAcceptance
+{
+    internal static partial class GameSteps
+    {
+        private static int originalMonth, savedDue;
+        private static ulong savedRandom;
+
+        private static IEnumerable<Wait> ObserveCalendar(Step step)
+        {
+            var plugin = BepInEx.Bootstrap.Chainloader.PluginInfos["RandomEvents_Serp"].Instance;
+            object runtime = plugin.GetType().GetField("runtime", AnyMember).GetValue(plugin);
+            var type = runtime.GetType();
+            int last = -1, first = -1, initialDue = -1;
+            string phase = step.Arg(1);
+            bool reload = phase == "reload";
+            bool observer = phase == "spectator";
+            bool stalled = false;
+            ulong initialRandom = 0;
+            yield return new Until("calendar advances", () =>
+            {
+                lock (HuntSteps.Engine())
+                {
+                    object state = type.GetField("state", AnyMember).GetValue(runtime);
+                    if (state == null) return false;
+                    var clock = GameTimeManagerAPI.Instance;
+                    int now = checked((int)(clock.GetCurrentYear() * 12 + clock.GetCurrentMonth()));
+                    if (now == last) return false;
+                    last = now;
+                    var fields = state.GetType();
+                    int start = (int)fields.GetField("StartAbsoluteMonth").GetValue(state);
+                    int due = (int)fields.GetField("NextDueAbsoluteMonth").GetValue(state);
+                    ulong random = (ulong)fields.GetField("PrngState0").GetValue(state);
+                    var targets = (int[])type.GetMethod("GetLivingEventTargetPlayerIds", AnyMember).Invoke(runtime, null);
+                    var roster = (int[])type.Assembly.GetType("Shared.ActivePlayerHelper").GetMethod("GetActivePlayerIds", AnyMember).Invoke(null, null);
+                    AcceptLog.Info($"EVENT_CALENDAR tick={UiAcceptancePlugin.Ticks} month={now} start={start} due={due} rng={random} roster={string.Join(",", roster)} targets={string.Join(",", targets)}");
+                    if (now > due + 1) stalled = true;
+                    if (first < 0)
+                    {
+                        first = now;
+                        initialRandom = random;
+                        if (phase == "legacy")
+                            Runner.Require(start == step.Int(2) && due == step.Int(3), "legacy state was reset or resumed off cadence");
+                        if (observer)
+                            Runner.Require(targets.Length == 0, "spectator test needs no eligible targets");
+                        initialDue = due;
+                        if (reload)
+                            Runner.Require(originalMonth == start && savedDue == due && savedRandom == random, "event state changed across load");
+                        else originalMonth = start;
+                    }
+                    if (now - first < step.Int(0)) return false;
+                    savedDue = due;
+                    savedRandom = random;
+                    Runner.Require(!stalled && due > initialDue && due >= now - 1, "event schedule stalled");
+                    if (observer) Runner.Require(random == initialRandom, "empty rounds consumed random numbers");
+                    if (phase == "fresh") Runner.Require(random != initialRandom, "no random draws for human player");
+                    return true;
+                }
+            });
+        }
+    }
+}

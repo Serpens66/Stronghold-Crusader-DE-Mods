@@ -3,7 +3,7 @@
   "Author": "Serpens66",
   "Name": "Random Events",
   "Description": "Runs configurable Vanilla scenario events in skirmishes, Trail missions, and multiplayer games.",
-  "Version": "1.0.62",
+  "Version": "1.0.63",
   "Website": "https://github.com/Serpens66/Stronghold-Crusader-DE-Mods/tree/main",
   "MinimumScriptExtenderVersion": "2.14.0",
   "MaximumScriptExtenderVersion": "",
@@ -16,6 +16,13 @@
   "Manifest": 1,
   "NetworkMode": 1,
   "SerpChangelog": [
+    {
+      "Version": "1.0.63",
+      "Changes": [
+        "Advance the event calendar even when no living player can receive an event, including spectator games with AI events disabled. Empty rounds do not consume random draws.",
+        "Keep the random state and cooldowns when loading an overdue event schedule. Resume at the next interval without replaying missed events."
+      ]
+    },
     {
       "Version": "1.0.62",
       "Changes": [

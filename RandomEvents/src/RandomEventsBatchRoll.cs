@@ -8,6 +8,16 @@ namespace RandomEvents
         internal static void Prepare(RandomEventsRuntimeState state, int[] targetPlayerIds, bool suppressPeaceTimeEvents,
             bool canSelectSignposts)
         {
+            // With AI events disabled, a spectator match can have no recipients for
+            // the rest of the game. Commit an empty round through the normal SP/MP
+            // path so the schedule advances once without consuming random draws.
+            if (targetPlayerIds.Length == 0)
+            {
+                state.ClearPreparedBatch();
+                state.BatchPrepared = true;
+                return;
+            }
+
             var kinds = new List<int>();
             var strengths = new List<int>();
             var targets = new List<int>();

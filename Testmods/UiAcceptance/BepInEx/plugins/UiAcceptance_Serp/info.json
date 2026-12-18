@@ -3,12 +3,18 @@
   "Author": "Serpens66",
   "Name": "UiAcceptance",
   "Description": "Scripted in-game acceptance runs (singleplayer and multiplayer host/client) with logged PASS/FAIL results. Test utility; does nothing without an enabled scenario.",
-  "Version": "0.1.51",
+  "Version": "0.1.52",
   "MinimumScriptExtenderVersion": "2.14.0",
-  "Dependencies": [{ "GUID": "APIShared_Serp", "MinimumVersion": "0.85.0" }],
+  "Dependencies": [{ "GUID": "APIShared_Serp", "MinimumVersion": "0.97.0" }],
   "Manifest": 1,
   "NetworkMode": 0,
   "SerpChangelog": [
+    {
+      "Version": "0.1.52",
+      "Changes": [
+        "Verify default limits and extra costs for registered variants. Check staffing and counts for a hunter, shepherd and butcher before and after loading. Check event dates and random state through saves and reloads at speed 200 in single player, in spectator games and on two multiplayer peers at lobby speed."
+      ]
+    },
     { "Version": "0.1.51", "Changes": ["Compare Assassin attack travel times with a blocked swordsman and verify 750 destinations and arrivals on the second wall and its approaches. Check rerouting after ladder loss after reopening the saved test map."] },
     { "Version": "0.1.50", "Changes": ["Measure the isolated wall independently and check target positions below, at and above capacity, including the ladder entrance."] },
     { "Version": "0.1.49", "Changes": ["Verify formation clicks and drags on friendly moat tiles and the final distribution of 750 Macemen at a short ladder wall in the map editor.", "Check pending markers during ladder and mixed Assassin moves and verify arrival on connected surfaces beyond stairs."] },

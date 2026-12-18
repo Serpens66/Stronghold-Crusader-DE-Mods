@@ -357,8 +357,7 @@ namespace RandomEvents
 
                     if (currentAbsoluteMonth >= state.NextDueAbsoluteMonth)
                     {
-                        if (!state.BatchPrepared && !PrepareBatch())
-                            return;
+                        if (!state.BatchPrepared) PrepareBatch();
                         TryQueueBatchChore();
                     }
                     return;
@@ -367,8 +366,7 @@ namespace RandomEvents
                 RetrySignpostInitialization(tick);
                 if (currentAbsoluteMonth < state.NextDueAbsoluteMonth)
                     return;
-                if (!state.BatchPrepared && !PrepareBatch())
-                    return;
+                if (!state.BatchPrepared) PrepareBatch();
                 ExecuteDueBatch();
             }
             catch (Exception ex)
@@ -573,21 +571,9 @@ namespace RandomEvents
             };
         }
 
-        private bool PrepareBatch()
+        private void PrepareBatch()
         {
             int[] targetPlayerIds = GetLivingEventTargetPlayerIds();
-            if (targetPlayerIds.Length == 0)
-            {
-                // A roster or Lord can be temporarily unavailable. Retry within the due month.
-                // Once it has elapsed, send the same empty batch as a roll without actions.
-                // Only the shared execution path advances the date, including on the host.
-                if (GetCurrentAbsoluteMonth() <= state.NextDueAbsoluteMonth) return false;
-                state.ClearPreparedBatch();
-                state.BatchPrepared = true;
-                LogWarning($"Random Events skipped month {state.NextDueAbsoluteMonth}: no eligible living participants.");
-                return true;
-            }
-
             string prngBefore = RandomEventsDiagnostics.FormatPrng(state.PrngState0, state.PrngState1);
             RandomEventsBatchRoll.Prepare(state, targetPlayerIds, IsPeaceTimeActiveOrUnknown(), signpostRegistry.CanSelectSignposts);
             string actionDigest = RandomEventsDiagnostics.GetActionDigest(
@@ -602,7 +588,6 @@ namespace RandomEvents
                     $"prngBefore={prngBefore}, prngAfter={RandomEventsDiagnostics.FormatPrng(state.PrngState0, state.PrngState1)}, " +
                     $"actionDigest={actionDigest}, actionOrder={RandomEventsDiagnostics.DescribeActions(state.PreparedDirectKinds, state.PreparedDirectStrengths, state.PreparedDirectTargetPlayerIds)}, " +
                     $"stateDigest={RandomEventsDiagnostics.GetStateDigest(state)}.");
-            return true;
         }
 
         private bool IsPeaceTimeActiveOrUnknown()

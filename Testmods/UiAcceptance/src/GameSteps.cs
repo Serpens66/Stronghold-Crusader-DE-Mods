@@ -21,6 +21,9 @@ namespace UiAcceptance
             Runner.Register("QuitToMenu", QuitToMenu);
             Runner.Register("MainMenu", s => Do(() => MainViewModel.Instance.ButtonMainMenuFunction(s.Arg(0))));
             Runner.Register("Pause", Pause);
+            Runner.Register("Variants.Huts", VariantHuts.Run);
+            Runner.Register("Variants.Defaults", _ => Do(CheckVariantDefaults));
+            Runner.Register("Events.Calendar", ObserveCalendar);
             Runner.Register("Speed", s => Do(() => Director.instance.SetEngineFrameRate(s.Int(0))));
             Runner.Register("Wait", s => new Wait[] { new Delay(s.Int(0)) });
             Runner.Register("WaitTicks", WaitTicks);

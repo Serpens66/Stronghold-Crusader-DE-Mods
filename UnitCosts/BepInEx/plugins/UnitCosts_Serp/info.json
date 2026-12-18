@@ -3,13 +3,19 @@
   "Author": "Serpens66",
   "Name": "Unit Costs",
   "Description": "Configure recruit costs in Stronghold Crusader Definitive Edition.",
-  "Version": "1.0.42",
+  "Version": "1.0.43",
   "Website": "https://github.com/Serpens66/Stronghold-Crusader-DE-Mods/tree/main",
   "MinimumScriptExtenderVersion": "2.10.4",
   "MaximumScriptExtenderVersion": "",
   "Manifest": 1,
   "NetworkMode": 1,
   "SerpChangelog": [
+    {
+      "Version": "1.0.43",
+      "Changes": [
+        "Give registered unit variants separate cost settings. Leave their recruitment costs unchanged by default."
+      ]
+    },
     {
       "Version": "1.0.42",
       "Changes": [
