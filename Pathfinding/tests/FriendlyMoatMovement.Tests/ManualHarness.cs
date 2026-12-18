@@ -329,6 +329,10 @@ namespace CommandFixture
         // The extracted command seam exercises admission and the existing native-slot allocator.
         // Live wet slot planning is covered by the island cohort acceptance scenario.
         private uint climbingGlobal;
+        private bool WitnessClimbingAction(int id,GameUnit* unit,AttackCursorPairScope scope,out int x,out int y)
+        { x=y=20; return IsActiveClimbingTransition(unit); }
+        private bool TryPlanClimbingMove(int id,GameUnit* unit,in MoveRuleQuery query,out int x,out int y)
+        { x=20; y=20; return IsActiveClimbingTransition(unit); }
         private bool IsActiveClimbingTransition(GameUnit* unit) => climbingGlobal != 0 && unit->r_GlobalId == climbingGlobal;
         private bool TryPrepareFriendlyMoatGroupSlots(ManualRegionAdmissionBatch batch) => false;
         private readonly HashSet<(int X, int Y)> forbiddenSlots = new HashSet<(int, int)>();

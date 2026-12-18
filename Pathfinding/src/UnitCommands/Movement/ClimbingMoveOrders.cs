@@ -15,6 +15,9 @@ namespace Pathfinding.UnitCommands
             new SortedDictionary<int, ClimbingMoveOrder>();
         private readonly List<int> finishedClimbingMoveOrders = new List<int>();
         private bool climbingMoveOrdersReady;
+        internal Action<int, uint> retireClimberQueue;
+        internal Action<int, QueueCommand, List<QueueUnitIdentity>> dispatchLandedAttack;
+        internal bool IsClimbingForQueue(GameUnit* unit) => settings.EnableMod && IsActiveClimbingTransition(unit);
         [ThreadStatic] private static ClimbingMoveBatch stagedClimbingMoves;
         [ThreadStatic] private static ClimbingMoveOrder publishingClimbingMove;
 
@@ -22,15 +25,17 @@ namespace Pathfinding.UnitCommands
         {
             internal TribeIssueOrderMoveHereEventArgs Arguments;
             internal bool LocallyAccepted;
+            internal int AnchorX, AnchorY;
             internal readonly List<ClimbingMoveOrder> Orders = new List<ClimbingMoveOrder>();
         }
 
         private sealed class ClimbingMoveOrder
         {
-            internal int UnitId, Player, X, Y, LandingX, LandingY, PreviousX, PreviousY;
+            internal int UnitId, Player, X, Y, AnchorX, AnchorY, LandingX, LandingY, PreviousX, PreviousY;
             internal uint GlobalId, PortalSerial;
             internal ushort PortalId, PreviousCommand;
             internal bool Ladder;
+            internal QueueCommand Attack;
         }
 
         private bool IsActiveClimbingTransition(GameUnit* unit) =>
@@ -38,18 +43,31 @@ namespace Pathfinding.UnitCommands
                 (unit->r_UnitChimp == eChimps.CHIMP_TYPE_ARAB_ASSASIN &&
                  AssassinClimbCancellationPolicy.IsClimbingState(unit->r_AIState)));
 
+        private bool TryPlanClimbingMove(int id, GameUnit* unit, in MoveRuleQuery query, out int x, out int y)
+        {
+            x = y = 0;
+            return UnitAccess.IsReallyAlive(unit) && unit->r_ControllableForPlayerId == query.Player &&
+                (query.Tribe <= 0 || unit->r_TribeId == query.Tribe) &&
+                TryReadClimbingLanding(id, unit, out _, out x, out y, cursor: query.Tribe < 0) &&
+                CanFinishClimbingMove(id, unit, query.X, query.Y, x, y, cursor: query.Tribe < 0);
+        }
+
         private void StageClimbingMoves(TribeIssueOrderMoveHereEventArgs args, bool alreadyVetoed)
         {
             bool formation = manualAdmission?.FormationOrder == true && ReferenceEquals(manualAdmission.NativeArguments, args);
             if (alreadyVetoed || !climbingMoveOrdersReady || !settings.EnableMod || nativeManualProbe || !TribeCommandDispatchBoundary.IsDispatching ||
-                (!formation && !ReferenceEquals(manualPlayerMove.GroupArguments, args)) ||
-                !args.IsNewOrder || args.IsPatrolPath != (short)TribePatrolMode.None ||
+                (!formation && !ReferenceEquals(manualPlayerMove.GroupArguments, args) &&
+                    !(manualAdmission?.DeferredCount > 0 && ReferenceEquals(manualAdmission.NativeArguments, args))) ||
+                !args.IsNewOrder ||
                 queueDefersMove?.Invoke(args) == true ||
                 !GameTribeManagerAPI.Instance.TryGetTribeById(args.TribeId, out GameTribe* tribe) || tribe == null ||
                 !ManualCommandOwner.Is(tribe->r_PlayerIdOwner) ||
                 !TryCreateMoveRuleQuery(args.TribeId, tribe->r_PlayerIdOwner, args.TileX, args.TileY, null,
                     out _, out _, requireManualCommands: false))
                 return;
+            var admission = manualAdmission;
+            bool planned = ManualCommandsEnabled && admission?.Supported == true && ReferenceEquals(admission.NativeArguments, args);
+            if (planned && admission.DeferredCount == 0) return;
             bool locallyAccepted = args.SkipOriginalFunction && (formation || manualPlayerMove.Rejected) &&
                 manualAdmission?.RejectAll == true;
             if (args.SkipOriginalFunction && !locallyAccepted) return;
@@ -63,14 +81,23 @@ namespace Pathfinding.UnitCommands
                     if (!UnitAccess.TryGetById(unitId, out GameUnit* unit, out _) || unit == null ||
                         !UnitAccess.IsReallyAlive(unit) || unit->r_TribeId != args.TribeId ||
                         unit->r_ControllableForPlayerId != tribe->r_PlayerIdOwner ||
-                        !TryReadClimbingLanding(unitId, unit, out bool ladder, out int x, out int y) ||
-                        !CanFinishClimbingMove(unitId, unit, args.TileX, args.TileY, x, y))
+                        !TryReadClimbingLanding(unitId, unit, out bool ladder, out int x, out int y))
                         continue;
-                    batch ??= new ClimbingMoveBatch { Arguments = args, LocallyAccepted = locallyAccepted };
+                    int goalX = args.TileX, goalY = args.TileY;
+                    if (planned)
+                    {
+                        if (!admission.IsDeferred(unitId, unit->r_GlobalId)) continue;
+                        if (admission.TryGetDefaultDestination(unitId, unit->r_GlobalId, out int sx, out int sy))
+                        { goalX = sx; goalY = sy; }
+                    }
+                    else if (!CanFinishClimbingMove(unitId, unit, goalX, goalY, x, y)) continue;
+                    batch ??= new ClimbingMoveBatch { Arguments = args, LocallyAccepted = locallyAccepted,
+                        AnchorX = args.TileX, AnchorY = args.TileY };
                     batch.Orders.Add(new ClimbingMoveOrder
                     {
                         UnitId = unitId, GlobalId = unit->r_GlobalId, Player = unit->r_ControllableForPlayerId,
-                        Ladder = ladder, LandingX = x, LandingY = y, X = args.TileX, Y = args.TileY,
+                        AnchorX = args.TileX, AnchorY = args.TileY,
+                        Ladder = ladder, LandingX = x, LandingY = y, X = goalX, Y = goalY,
                         PreviousX = unit->r_TargetTilePositionX2, PreviousY = unit->r_TargetTilePositionY2,
                         PreviousCommand = unit->r_AI_LastIssuedTribeCommand,
                         PortalId = unit->r_SelectedConnectionRecordId, PortalSerial = unit->r_SelectedConnectionRecordGlobalId
@@ -79,6 +106,11 @@ namespace Pathfinding.UnitCommands
             }
             finally { EndNativeProbeBatch(); }
             if (batch == null) return;
+            if (planned && args.IsPatrolPath == (short)TribePatrolMode.None && admission.Reachable == admission.DeferredCount)
+            {
+                args.SkipOriginalFunction = true;
+                batch.LocallyAccepted = locallyAccepted = true;
+            }
             stagedClimbingMoves = batch;
             if (locallyAccepted) args.ReturnValue = 1;
         }
@@ -89,18 +121,20 @@ namespace Pathfinding.UnitCommands
             if (batch == null) return result;
             var args = batch.Arguments;
             if (args.SkipOriginalFunction && (!batch.LocallyAccepted || result <= 0)) return result;
-            bool committed = false;
+            int committed = 0;
             foreach (ClimbingMoveOrder order in batch.Orders)
             {
-                if (order.X != args.TileX || order.Y != args.TileY ||
+                if (batch.AnchorX != args.TileX || batch.AnchorY != args.TileY ||
                     !TryGetClimbingMoveUnit(order, out GameUnit* unit) || unit->r_TribeId != args.TribeId ||
                     !TryReadClimbingLanding(order.UnitId, unit, out bool ladder, out int x, out int y) ||
                     ladder != order.Ladder || x != order.LandingX || y != order.LandingY)
                     continue;
                 climbingMoveOrders[order.UnitId] = order;
-                committed = true;
+                committed++;
+                retireClimberQueue?.Invoke(order.UnitId, order.GlobalId);
             }
-            if (!committed) return batch.LocallyAccepted ? 0 : result;
+            if (batch.LocallyAccepted) formationRuntime?.CompleteDeferredFormation(args, committed);
+            if (committed == 0) return batch.LocallyAccepted ? 0 : result;
             if (batch.LocallyAccepted && ReferenceEquals(manualPlayerMove.GroupArguments, args)) manualPlayerMove.Rejected = false;
             return result > 0 ? result : 1;
         }
@@ -108,7 +142,7 @@ namespace Pathfinding.UnitCommands
         internal void CollectClimbingMoveMarkers(int tribe, Action<int> add)
         {
             foreach (var order in climbingMoveOrders.Values)
-                if (TryGetClimbingMoveUnit(order, out var unit) && unit->r_TribeId == tribe)
+                if (order.Attack == null && TryGetClimbingMoveUnit(order, out var unit) && unit->r_TribeId == tribe)
                     add(GameTileManagerAPI.Instance.GetTileId(order.X, order.Y));
         }
 
@@ -199,7 +233,7 @@ namespace Pathfinding.UnitCommands
             if (unit->r_CurrentTilePositionX != x || unit->r_CurrentTilePositionY != y ||
                 unit->r_CurrentPositionTileId != landing || unit->r_HeightElevation != tiles.GetTileHeight(landing))
                 return false;
-            if (order.Ladder) return unit->r_MovementSubstep == 8;
+            if (order.Ladder && order.Attack == null) return unit->r_MovementSubstep == 8;
             if (unit->N000001F6_3 != 0 || AssassinClimbCancellationPolicy.IsClimbingState(unit->r_AIState) ||
                 unit->r_InterestingTodo1 != 0)
                 return false;
@@ -215,11 +249,39 @@ namespace Pathfinding.UnitCommands
                 tiles.GetTileId(x, y) == unit->r_NextPositionTileId2;
         }
 
+        // A later loss of one slot must not redistribute the rest of the selection.
+        private bool ResolveLandingGoal(ClimbingMoveOrder order, GameUnit* unit, int x, int y)
+        {
+            if (CanFinishClimbingMove(order.UnitId, unit, order.X, order.Y, x, y)) return true;
+            if (!CanUseVanillaRegionRejection() || IsForbiddenMoveDestination(order.Player, order.AnchorX, order.AnchorY))
+                return false;
+            var group = new LadderGroupSlots { X = order.AnchorX, Y = order.AnchorY };
+            var tiles = GameTileManagerAPI.Instance;
+            foreach (var other in climbingMoveOrders.Values)
+                if (other.Player == order.Player && TryGetClimbingMoveUnit(other, out _))
+                    group.Assigned.Add(tiles.GetTileId(other.X, other.Y));
+            int tribeId = unit->r_TribeId;
+            if (tribeId > 0 && GameTribeManagerAPI.Instance.TryGetTribeById(tribeId, out GameTribe* tribe) && tribe != null)
+                for (int i = 0; i < tribe->r_UnitsInGroup; i++)
+                {
+                    int id = getGroupUnitId(nativeTribeManager, tribeId, i);
+                    if (id == order.UnitId || !UnitAccess.TryGetById(id, out GameUnit* peer, out _) ||
+                        peer == null || !UnitAccess.IsReallyAlive(peer)) continue;
+                    group.Assigned.Add(tiles.GetTileId(peer->r_TargetTilePositionX2, peer->r_TargetTilePositionY2));
+                    group.Assigned.Add(tiles.GetTileId(peer->r_AttackMoveToTargetTileX, peer->r_AttackMoveToTargetTileY));
+                }
+            if (!TryFindLandingSlot(group, unit, order.Player, out var slot) ||
+                !CanFinishClimbingMove(order.UnitId, unit, slot.X, slot.Y, x, y)) return false;
+            order.X = slot.X;
+            order.Y = slot.Y;
+            return true;
+        }
+
         private void RedirectClimbingLanding(UnitMoveHereEventArgs args)
         {
             TakeRestoredClimbingMoveOrders();
             if (args.SkipOriginalFunction || !settings.EnableMod ||
-                !climbingMoveOrders.TryGetValue(args.UnitId, out var order) || !order.Ladder ||
+                !climbingMoveOrders.TryGetValue(args.UnitId, out var order) || !order.Ladder || order.Attack != null ||
                 args.TileX != order.PreviousX || args.TileY != order.PreviousY ||
                 !TryGetClimbingMoveUnit(order, out GameUnit* unit) || !ArrivedFromClimbing(unit, order) ||
                 unit->r_InterestingTodo1 != 0 || unit->r_PathPlanStateBitFlags != 0 ||
@@ -231,7 +293,7 @@ namespace Pathfinding.UnitCommands
                 SlotlessLadderCandidate.Runtime?.IsLandingReplan(args.UnitId, args.TileX, args.TileY, out approach) != true)
                 return;
             climbingMoveOrders.Remove(args.UnitId);
-            if (!CanFinishClimbingMove(args.UnitId, unit, order.X, order.Y, order.LandingX, order.LandingY))
+            if (!ResolveLandingGoal(order, unit, order.LandingX, order.LandingY))
                 return;
 
             // 19AB10 has committed the landing and is about to replan. The private executor
@@ -271,14 +333,24 @@ namespace Pathfinding.UnitCommands
                         : !AssassinClimbCancellationPolicy.IsClimbingState(unit->r_AIState)))
                     finishedClimbingMoveOrders.Add(entry.Key);
             }
+            if (finishedClimbingMoveOrders.Count == 0) return;
+            var targets = new List<(int Tribe, QueueCommand Order, List<QueueUnitIdentity> Members)>();
             foreach (int unitId in finishedClimbingMoveOrders)
             {
                 if (!climbingMoveOrders.TryGetValue(unitId, out var order)) continue;
                 climbingMoveOrders.Remove(unitId);
-                if (order.Ladder || !TryGetClimbingMoveUnit(order, out GameUnit* unit) ||
-                    !TryGetClimbingMoveStart(unit, order, out int x, out int y) ||
-                    !CanFinishClimbingMove(unitId, unit, order.X, order.Y, x, y))
+                if (!TryGetClimbingMoveUnit(order, out GameUnit* unit) ||
+                    !TryGetClimbingMoveStart(unit, order, out int x, out int y)) continue;
+                if (order.Attack != null)
+                {
+                    int tribe = unit->r_TribeId;
+                    var members = targets.Find(t => t.Tribe == tribe && t.Order.HasSamePayload(order.Attack)).Members;
+                    if (members == null)
+                        targets.Add((tribe, order.Attack, members = new List<QueueUnitIdentity>()));
+                    members.Add(new QueueUnitIdentity(unitId, order.GlobalId));
                     continue;
+                }
+                if (order.Ladder || !ResolveLandingGoal(order, unit, x, y)) continue;
 
                 // Vanilla has already returned the Assassin to normal movement. Match the receipt
                 // for this exact unit before displaying the new destination.
@@ -291,6 +363,8 @@ namespace Pathfinding.UnitCommands
                 }
                 finally { publishingClimbingMove = parent; }
             }
+            foreach (var target in targets)
+                dispatchLandedAttack?.Invoke(target.Tribe, target.Order, target.Members);
         }
 
         private bool CanPublishAssassinClimbMove(int unitId, UnitMoveHereEventArgs args)
@@ -311,6 +385,67 @@ namespace Pathfinding.UnitCommands
                 return;
             unit->r_AttackMoveToTargetTileX = (ushort)order.X;
             unit->r_AttackMoveToTargetTileY = (ushort)order.Y;
+        }
+
+        private bool CanReachAfterClimb(int id, GameUnit* unit, int[] contacts, bool cursor)
+        {
+            if (contacts == null || !TryReadClimbingLanding(id, unit, out _, out int x, out int y, cursor)) return false;
+            foreach (int tile in contacts)
+            {
+                if (!IsValidTileId(tile)) continue;
+                var point = GameTileManagerAPI.Instance.GetTileVectorFromId(tile);
+                if (CanFinishClimbingMove(id, unit, point.X, point.Y, x, y, cursor)) return true;
+            }
+            return false;
+        }
+
+        // Keep the target identity alongside the transition until the ordinary executor can run. Do not issue a second
+        // attack to walkers, automatic chase updates or members already in contact.
+        internal void RememberClimbingAttacks(TribeIssueOrderWithTargetEventArgs args, GameTribe* tribe, QueueCommandKind kind)
+        {
+            if (!ManualCommandsEnabled || !climbingMoveOrdersReady || args.a6 == 1 || !CanUseVanillaRegionRejection() ||
+                !ManualCommandOwner.Is(tribe->r_PlayerIdOwner)) return;
+            QueueCommand attack = null;
+            int[] contacts = null;
+            int player = tribe->r_PlayerIdOwner;
+            uint global = unchecked((uint)args.TargetValue2);
+            for (int i = 0; i < tribe->r_UnitsInGroup; i++)
+            {
+                int id = getGroupUnitId(nativeTribeManager, args.TribeId, i);
+                if (!UnitAccess.TryGetById(id, out GameUnit* unit, out _) || unit == null ||
+                    !IsActiveClimbingTransition(unit) || !UnitAccess.IsReallyAlive(unit) ||
+                    unit->r_TribeId != args.TribeId || unit->r_ControllableForPlayerId != player ||
+                    unit->r_IsKilledByProjectile != 0) continue;
+                var member = new QueueUnitIdentity(id, unit->r_GlobalId);
+                if (GetQueueTargetRecipient(args, member) == QueueTargetRecipient.Accepted) continue;
+                if (contacts == null)
+                {
+                    if (args.AICommand == TribeAICommand.AttackUnit)
+                    {
+                        if (!UnitAccess.TryGetById(args.TargetValue1, out GameUnit* target, out _) || target == null ||
+                            !UnitAccess.IsReallyAlive(target) || target->r_GlobalId != global ||
+                            target->r_ControllableForPlayerId == player ||
+                            !GamePlayerManagerAPI.Instance.IsPlayerIdValid(target->r_ControllableForPlayerId) ||
+                            GamePlayerManagerAPI.Instance.IsPlayerAlliedTo(player, target->r_ControllableForPlayerId)) return;
+                        contacts = CreateContactRule(unchecked((int)target->r_CurrentPositionTileId))?.Contacts;
+                    }
+                    else if (IsBuildingAttackCommand(args.AICommand) &&
+                        TryValidateHostileBuildingTarget(args.TargetValue1, global, player, out var building))
+                        contacts = CreateHudBuildingCursorRule(args.TargetValue1, building).Approaches;
+                    if (contacts == null || contacts.Length == 0) return;
+                }
+                if (!CanReachAfterClimb(id, unit, contacts, false)) continue;
+                if (!TryReadClimbingLanding(id, unit, out bool ladder, out int x, out int y)) continue;
+                attack ??= new QueueCommand(kind, args.TargetValue1, args.TargetValue2, args.a6);
+                climbingMoveOrders[id] = new ClimbingMoveOrder {
+                    UnitId = id, GlobalId = member.GlobalId, Player = player, Attack = attack,
+                    Ladder = ladder, LandingX = x, LandingY = y, X = x, Y = y, AnchorX = x, AnchorY = y,
+                    PreviousX = unit->r_TargetTilePositionX2, PreviousY = unit->r_TargetTilePositionY2,
+                    PreviousCommand = unit->r_AI_LastIssuedTribeCommand,
+                    PortalId = unit->r_SelectedConnectionRecordId, PortalSerial = unit->r_SelectedConnectionRecordGlobalId
+                };
+                retireClimberQueue?.Invoke(id, member.GlobalId);
+            }
         }
 
         internal void CancelClimbingMoves(TribeIssueOrderWithTargetEventArgs args)

@@ -41,13 +41,14 @@ namespace Pathfinding.UnitCommands
         internal string AssignmentPath;
         internal int ExpectedMembers, SelectorAssigned, TerminalAttempts, TerminalObserved,
             TerminalNotAttempted, FormationSucceeded, FallbackSucceeded, FallbackFailed, FallbackTechnicalErrors;
-        internal bool ShouldWarn => PostReturn != 1 || Assigned == 0 || Veto != null;
+        internal bool FullyDeferred;
+        internal bool ShouldWarn => (!FullyDeferred && PostReturn != 1) || Assigned == 0 || Veto != null;
         internal bool Matches(TribeIssueOrderMoveHereEventArgs args) =>
             args.TribeId == Tribe && args.TileX == X && args.TileY == Y;
 
         internal string Describe() =>
             $"preSkip={PreSkip?.ToString() ?? "unobserved"}, veto={Veto ?? "unobserved"}, " +
-            $"execution={(PostReturn.HasValue ? "observed" : "unobserved")}, " +
+            $"execution={(FullyDeferred ? "deferred" : PostReturn.HasValue ? "observed" : "unobserved")}, " +
             $"postReturn={PostReturn?.ToString() ?? "unobserved"}, assignedTargets={Assigned?.ToString() ?? "unknown"}" +
             (ExpectedSelectionCount.HasValue
                 ? $", expectedSelectionCount={ExpectedSelectionCount}, actualSelectionCount={ActualSelectionCount}, " +

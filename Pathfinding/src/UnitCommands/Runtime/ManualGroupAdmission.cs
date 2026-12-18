@@ -214,8 +214,7 @@ namespace Pathfinding.UnitCommands
                     TryCreateMoveRuleQuery(args.TribeId, batch.Player, args.TileX, args.TileY, batch, out MoveRuleQuery query, out _))
                 {
                     // GRP-01: one decision per member from GroupCommandRules; no member state selects another path.
-                    query.DeferClimbers = (ownsPlayerFrame || batch.FormationOrder) && args.IsNewOrder &&
-                        args.IsPatrolPath == (short)TribePatrolMode.None;
+                    query.DeferClimbers = (ownsPlayerFrame || batch.FormationOrder || ownsQueuedDispatch) && args.IsNewOrder;
                     EvaluateMoveMembersByRule(batch, ref query, count);
                     batch.PatrolLeg = patrolLeg;
                     batch.WallOrder = !aiLadderMove && (admittedCommand || opensPatrolLoop) &&
@@ -494,7 +493,7 @@ namespace Pathfinding.UnitCommands
             bool formation = units != null;
             bool complete = formation && preferred.Length == units.Length;
             bool nativeSpread = !complete;
-            if (complete && (batch.HasSlotlessRoutes || batch.HasMoatMember))
+            if (complete && (batch.DeferredCount != 0 || batch.HasSlotlessRoutes || batch.HasMoatMember))
             {
                 var seen = new HashSet<int>();
                 foreach (var slot in preferred)
@@ -716,7 +715,7 @@ namespace Pathfinding.UnitCommands
                 return false;
             // A slotless ladder member keeps its first stage; after the climb the landing replan routes to the
             // stored target, so the approach is retargeted to the slot of the click's component at dispatch.
-            if (batch.HasSlotlessRoute(id))
+            if (batch.HasSlotlessRoute(id) || batch.IsDeferred(id, unit->r_GlobalId))
                 return pathRegionGrid[tile] == pathRegionGrid[GameTileManagerAPI.Instance.GetTileId(batch.X, batch.Y)];
             if (!IsRouteBoundMember(batch, id)) return true;
             if (batch.AssassinClimbers?.Contains(id) == true)
@@ -919,11 +918,11 @@ namespace Pathfinding.UnitCommands
         private static FormationUnit[] FilterFormationMembers(FormationUnit[] units, ManualRegionAdmissionBatch batch)
         {
             int count = 0;
-            foreach (FormationUnit unit in units) if (!batch.IsExcluded(unit.UnitId, unit.GlobalId)) count++;
+            foreach (FormationUnit unit in units) if (!batch.IsExcluded(unit.UnitId, unit.GlobalId) || batch.IsDeferred(unit.UnitId, unit.GlobalId)) count++;
             if (count == units.Length) return units;
             var movers = new FormationUnit[count];
             count = 0;
-            foreach (FormationUnit unit in units) if (!batch.IsExcluded(unit.UnitId, unit.GlobalId)) movers[count++] = unit;
+            foreach (FormationUnit unit in units) if (!batch.IsExcluded(unit.UnitId, unit.GlobalId) || batch.IsDeferred(unit.UnitId, unit.GlobalId)) movers[count++] = unit;
             return movers;
         }
     }

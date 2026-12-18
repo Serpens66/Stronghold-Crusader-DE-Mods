@@ -8,6 +8,17 @@ namespace Pathfinding.UnitCommands
 {
     internal sealed unsafe partial class UnitCommandPathRuntime
     {
+        private bool WitnessClimbingAction(int id, GameUnit* unit, AttackCursorPairScope scope, out int x, out int y)
+        {
+            if (!TryReadClimbingLanding(id, unit, out _, out x, out y, cursor: true)) return false;
+            if (scope.FallbackKind == CursorPairFallbackKind.BuildingApproach)
+                return TryValidateHostileBuildingTarget(scope.BuildingId, scope.BuildingGlobalId, scope.PlayerId, out var building) &&
+                    CanReachAfterClimb(id, unit, CreateHudBuildingCursorRule(scope.BuildingId, building).Approaches, true);
+            if (scope.FallbackKind == CursorPairFallbackKind.UnitApproach)
+                return CanReachAfterClimb(id, unit, CreateContactRule(scope.TargetTileId)?.Contacts, true);
+            return CanFinishClimbingMove(id, unit, scope.TargetX, scope.TargetY, x, y, cursor: true);
+        }
+
         private bool TryQualifyClimbingMoveCursor(AttackCursorPairScope template, int[] ids, string token,
             ref MoveRuleQuery query, ref AttackCursorPairScope bound, ref CursorGroupRouteSummary group)
         {

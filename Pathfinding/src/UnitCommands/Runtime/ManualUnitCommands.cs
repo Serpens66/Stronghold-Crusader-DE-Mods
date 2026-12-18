@@ -371,8 +371,12 @@ namespace Pathfinding.UnitCommands
                     group.SelectedUnits++;
                     bool canDig = CanDigMoat(unit);
                     if (canDig) group.DiggerUnits++;
+                    bool climbing = IsActiveClimbingTransition(unit);
+                    int sx = unit->r_CurrentTilePositionX, sy = unit->r_CurrentTilePositionY;
                     bool reachable;
-                    if (!batch)
+                    if (climbing)
+                        reachable = WitnessClimbingAction(id, unit, template, out sx, out sy);
+                    else if (!batch)
                         reachable = originalBuildingCursorReachability != null &&
                             CallBuildingCursorWithRegions((IntPtr)GameBuildingManagerAPI.Instance.GetBuildingManager().Pointer, template.BuildingId, id) != 0;
                     else if (unitAttackRule != null && IsManualUnitAttackMelee(unit->r_UnitChimp))
@@ -386,8 +390,8 @@ namespace Pathfinding.UnitCommands
                             directMove && (canDig || CanClimbSlotlessLadders(unit)), ref portalSearch);
                     }
                     if (!reachable) continue;
-                    var source = new SelectedCursorUnitSnapshot(id, unit->r_CurrentTilePositionX,
-                        unit->r_CurrentTilePositionY, unchecked((int)unit->r_CurrentPositionTileId), canDig);
+                    var source = new SelectedCursorUnitSnapshot(id, sx, sy, climbing
+                        ? GameTileManagerAPI.Instance.GetTileId(sx, sy) : unchecked((int)unit->r_CurrentPositionTileId), canDig);
                     bound = CreateCursorScopeForSnapshot(template, source);
                     group.LegallyReachableUnits = 1;
                     group.RepresentativeUnitId = id;

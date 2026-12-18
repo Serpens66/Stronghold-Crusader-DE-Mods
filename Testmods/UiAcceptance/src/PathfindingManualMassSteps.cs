@@ -1,4 +1,5 @@
 using APIShared;
+using APIShared.Pathfinding;
 using CrusaderDE;
 using HarmonyLib;
 using R3;
@@ -9,6 +10,7 @@ using SHCDESE.Interop.Enums;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Threading;
@@ -56,6 +58,273 @@ namespace UiAcceptance
             Runner.Register("PathfindingManualMass.Move", MassMove);
             Runner.Register("PathfindingManualMass.AttackBuilding", MassAttackBuilding);
             Runner.Register("PathfindingManualMass.ClimberMoves", MassClimberMoves);
+            Runner.Register("PathfindingManualMass.ClimbGroup", MassClimbGroup);
+        }
+
+        private static IEnumerable<Wait> MassClimbGroup(Step step)
+        {
+            bool native = UiAcceptancePlugin.LastContext?.IsEditor == true;
+            var actors = new List<(int Id, uint Global)>();
+            (int X, int Y) crest = (373, 400);
+            (int X, int Y)[] dry;
+            lock (HuntSteps.Engine())
+            {
+                var ladder = ReadMassAuthoredLadders(native).First(l => l.FootComponent == massRegion &&
+                    l.CrestComponent == RegressionRegion(crest));
+                dry = GroupSquare(ladder.FootTile, 8).Where(tile => RegressionRegion(tile) == massRegion &&
+                    IsFreeGround(tile.X, tile.Y)).OrderBy(tile => Chebyshev(tile, ladder.FootTile)).ToArray();
+            }
+            Runner.Require(dry.Length >= 14, "need ten free spawn tiles and an empty destination");
+            var target = dry[dry.Length - 3];
+            bool buildingAttack = step.Args?.Contains("building") == true;
+            bool attack = buildingAttack || step.Args?.Contains("attack") == true;
+            bool block = step.Args?.Contains("block") == true;
+            bool assassin = step.Args?.Contains("assassin") == true;
+            int blockedActor = 0;
+            RouteTileRuleSet blocking = null;
+            Action<int> setRule = null;
+            var time = GameTimeManagerAPI.Instance;
+            int defender = 0;
+            uint identity = 0;
+            try
+            {
+                for (int i = 0; i < 10; i++)
+                {
+                    int id = SpawnRegressionActor(owner, dry[i+1], assassin ? eChimps.CHIMP_TYPE_ARAB_ASSASIN : eChimps.CHIMP_TYPE_MACEMAN);
+                    actors.Add((id, ReadRegressionActorIdentity(id)));
+                }
+                if (buildingAttack)
+                {
+                    lock (HuntSteps.Engine())
+                    {
+                        var tiles = GameTileManagerAPI.Instance;
+                        target = GroupSquare(target, 18).OrderBy(tile => Chebyshev(tile, target)).FirstOrDefault(site =>
+                        {
+                            int height = tiles.GetTileHeight(tiles.GetTileId(site.X, site.Y));
+                            return GroupSquare(site, 3).All(tile => IsFreeGround(tile.X, tile.Y) &&
+                                RegressionRegion(tile) == massRegion && tiles.GetTileHeight(tiles.GetTileId(tile.X, tile.Y)) == height &&
+                                tiles.GetTilePropertyFlag(tiles.GetTileId(tile.X, tile.Y)) == TilePropertyFlag.IsLand);
+                        });
+                        Runner.Require(target != default, "no clear Hovel site for the climbing attack");
+                        PlaceRegressionBuilding(target, eMappers.MAPPER_HOVEL);
+                    }
+                    yield return new Until("hostile Hovel", () =>
+                    {
+                        lock (HuntSteps.Engine()) return RegressionBuildingGlobal(target) != 0;
+                    });
+                    lock (HuntSteps.Engine())
+                    {
+                        defender = BuildingIdAtRegressionTile(target);
+                        identity = RegressionBuildingGlobal(target);
+                        GameBuildingManagerAPI.Instance.SetMaxHealth(defender, 30000);
+                        GameBuildingManagerAPI.Instance.SetCurrentHealth(defender, 30000);
+                        Runner.Require(ReadRegressionBuildingHealth(defender,identity) == 30000, "unexpected Hovel health");
+                    }
+                }
+                foreach (Wait wait in SelectRegressionActors(actors.Select(a => a.Id).ToArray())) yield return wait;
+                Director.instance.SetEngineFrameRate(20);
+                foreach (Wait wait in RegressionClick(crest, () => CursorMatchesTile(crest), _ => { })) yield return wait;
+                int start = UiAcceptancePlugin.Ticks;
+                bool Active((int Id, uint Global) a) => assassin
+                    ? ReqUnitState(a.Id) is >= ReqClimbHook and <= ReqClimbLast
+                    : ReadLadderClimb(a.Id, a.Global, out bool observed, out _) && native == observed;
+                yield return new Until("simultaneous climbers", () =>
+                {
+                    lock (HuntSteps.Engine())
+                    {
+                        Runner.Require(UiAcceptancePlugin.Ticks - start < 800, "did not observe two simultaneous climbers");
+                        return actors.Count(Active) >= 2;
+                    }
+                });
+                string label = (native ? "native" : "slotless") + (assassin ? "-assassin" : "") + (block ? "-blocked" : "");
+                if (attack)
+                {
+                    if (!buildingAttack)
+                    {
+                        defender = SpawnRegressionActor(enemy, target, eChimps.CHIMP_TYPE_SWORDSMAN);
+                        identity = ReadRegressionActorIdentity(defender);
+                    }
+                    lock (HuntSteps.Engine())
+                    {
+                        if (!buildingAttack) SetGroupDefenderHealth(defender, identity, 1000000);
+                        foreach (var actor in actors) SetGroupDefenderHealth(actor.Id, actor.Global, 1000000);
+                    }
+                    using var ordersObserved = TribeR3EventHooks.OnTribeIssueOrderWithTarget.Observable.Subscribe(args =>
+                    {
+                        if (args.TargetValue1 == defender && args.a6 != 1)
+                            AcceptLog.Info($"CLIMB_TARGET phase={args.Phase} ownerTribe={args.TribeId} target={args.TargetValue1}/{args.TargetValue2} type={args.AICommand} extra={args.a6} result={args.ReturnValue}");
+                    });
+                    foreach (Wait wait in RegressionClick(target, () => buildingAttack
+                            ? GamePlayerManagerAPI.Instance.GetHoveredBuildingId() == defender
+                            : GamePlayerManagerAPI.Instance.GetHoveredUnitId() == defender,
+                        cursor => AcceptLog.Info($"CLIMB_ATTACK {label} cursor={cursor}"), buildingAttack ? 0 : defender)) yield return wait;
+                    (int Id, uint Global)[] climbing;
+                    lock (HuntSteps.Engine()) climbing = actors.Where(Active).ToArray();
+                    Runner.Require(climbing.Length >= 2, "attack missed simultaneous climbs");
+                    if (buildingAttack && !native)
+                    {
+                        foreach (Wait w in GameSteps.Pause(new Step { Args = new[] { "on" } })) yield return w;
+                        string path = PatrolSavePath();
+                        Runner.Require(!File.Exists(path), "climb attack save already exists");
+                        yield return new Until("safe to save pending attack", () => Director.instance.SafeToSave());
+                        var screen = CameraControls2D.instance.getScreenXYForSaveCentring(1, 1);
+                        int cx = -1, cy = -1;
+                        GameMap.instance.getRotationCentre(ref cx, ref cy);
+                        Runner.Require(EngineInterface.SaveSaveGame(path, screen.x, screen.y, cx, cy, false, false, false),
+                            "could not save pending attack");
+                        yield return new Until("pending attack saved", () => File.Exists(path) && new FileInfo(path).Length > 0);
+                        long before = Interlocked.Read(ref UiAcceptancePlugin.StartedSession);
+                        foreach (Wait w in GameSteps.QuitToMenu(new Step { Args = new[] { "menu" } })) yield return w;
+                        foreach (Wait w in GameSteps.LoadSave(new Step { Id = step.Id + "-reload", Args = new[] { path } })) yield return w;
+                        lock (HuntSteps.Engine())
+                            Runner.Require(Interlocked.Read(ref UiAcceptancePlugin.StartedSession) != before &&
+                                climbing.All(Active) && RegressionBuildingGlobal(target) == identity,
+                                "loading did not restore the climbing group and its attack target");
+                        // Vanilla restores unit/building maximum health from its definitions on load.
+                        // Restore the same test durability so walkers cannot destroy the target before landing.
+                        lock (HuntSteps.Engine())
+                        {
+                            AcceptLog.Info($"CLIMB_RELOAD buildingHealth={ReadRegressionBuildingHealth(defender,identity)}");
+                            GameBuildingManagerAPI.Instance.SetMaxHealth(defender, 30000);
+                            GameBuildingManagerAPI.Instance.SetCurrentHealth(defender, 30000);
+                        }
+                        foreach (Wait w in GameSteps.Pause(new Step { Args = new[] { "off" } })) yield return w;
+                    }
+                    Director.instance.SetEngineFrameRate(120);
+                    start = UiAcceptancePlugin.Ticks;
+                    var confirmed = new HashSet<int>();
+                    var snapshots = new Dictionary<int,string>();
+                    var runtime = GameSteps.ResolveStatic("Pathfinding.PathfindingRuntime::processUnitCommandPathRuntime");
+                    var pending = (System.Collections.IDictionary)Member(runtime, "climbingMoveOrders");
+                    yield return new Until("target identity after climb", () =>
+                    {
+                        lock (HuntSteps.Engine())
+                        {
+                            if (buildingAttack)
+                                Runner.Require(RegressionBuildingGlobal(target) == identity && ReadRegressionBuildingHealth(defender,identity) > 0,
+                                    $"attack building lost before contact by all units, confirmed={confirmed.Count}");
+                            foreach (var a in climbing)
+                            {
+                                string state = $"{Active(a)} pending={pending.Contains(a.Id)} tribe={RegressionTribe(a.Id)}";
+                                if (snapshots.TryGetValue(a.Id, out var previous) && state == previous) continue;
+                                snapshots[a.Id] = state;
+                                AcceptLog.Info($"CLIMB_MEMBER {state} {DescribeRegressionActor(a.Id)} context={ReadRegressionOrder(a.Id,a.Global).ContextTarget}");
+                            }
+                            foreach (var a in actors)
+                                if (!confirmed.Contains(a.Id) && !Active(a))
+                                {
+                                    var current = ReadRegressionOrder(a.Id,a.Global);
+                                    if (buildingAttack
+                                        ? RegressionBuildingGlobal(target) == identity && ClimbBuildingTarget(a.Id, defender) &&
+                                            Chebyshev(current.Position, target) <= 5
+                                        : current.AIOrder == (int)TribeAICommand.AttackUnit && current.ContextTarget == identity &&
+                                            Chebyshev(current.Position, PathfindingShiftOrders.Tile(defender)) <= 3)
+                                        confirmed.Add(a.Id);
+                                }
+                            if (UiAcceptancePlugin.Ticks - start >= 2400)
+                                foreach (var missing in actors.Where(a => !confirmed.Contains(a.Id)))
+                                    AcceptLog.Info($"CLIMB_MISSING actor={DescribeRegressionActor(missing.Id)} target={target} footprintMatches={buildingAttack && ClimbBuildingTarget(missing.Id, defender)}");
+                            Runner.Require(UiAcceptancePlugin.Ticks - start < 2400,
+                                $"attack confirmed={confirmed.Count}/{actors.Count}, missed climbers={climbing.Count(a => !confirmed.Contains(a.Id))}");
+                            return confirmed.Count == actors.Count && (buildingAttack
+                                ? ReadRegressionBuildingHealth(defender,identity) < 30000
+                                : ReadRegressionUnitHealth(defender) < 1000000);
+                        }
+                    });
+                    yield break;
+                }
+                (int,int,int,int) movingCursor = default;
+                foreach (Wait wait in RegressionClick(target, () => CursorMatchesTile(target),
+                    cursor => { movingCursor = cursor; GameSteps.CaptureScreenshot(label + "-cursor"); })) yield return wait;
+                yield return new Delay(100);
+                GameSteps.CaptureScreenshot(label + "-markers");
+                var goals = new Dictionary<int, (int X, int Y)>();
+                lock (HuntSteps.Engine())
+                {
+                    object commands = GameSteps.ResolveStatic("Pathfinding.PathfindingRuntime::processUnitCommandPathRuntime");
+                    var orders = (System.Collections.IDictionary)Member(commands, "climbingMoveOrders");
+                    var active = actors.Where(Active).ToArray();
+                    Runner.Require(active.Length >= 2, "replacement missed simultaneous climbs");
+                    foreach (var a in actors)
+                    {
+                        var order = orders[a.Id];
+                        if (Active(a)) Runner.Require(order != null, $"no pending order for {a.Id}");
+                        goals[a.Id] = order == null ? ReadGroupMarker(a.Id, a.Global) :
+                            ((int)Member(order, "X"), (int)Member(order, "Y"));
+                    }
+                    AcceptLog.Info($"CLIMB_GROUP {label} active={active.Length} goals={string.Join(" ", goals.Values)}");
+                    Runner.Require(goals.Values.Distinct().Count() == actors.Count &&
+                        goals.Values.All(t => RegressionRegion(t) == massRegion), "duplicate or invalid group goals");
+                }
+                if (block)
+                {
+                    (int Id, uint Global) actor;
+                    lock (HuntSteps.Engine()) actor = actors.First(a => Active(a) && goals[a.Id] != target);
+                    blockedActor = actor.Id;
+                    var denied = goals[actor.Id];
+                    int applied = 0;
+                    setRule = tick =>
+                    {
+                        time.OnTick -= setRule;
+                        bool success = ReadLadderClimb(actor.Id, actor.Global, out _, out _) &&
+                            RouteTileRules.TryRegister(UiAcceptancePlugin.Guid, "climbing-group-slot-" + label, out blocking, out _) &&
+                            blocking.Set(denied.X, denied.Y, RouteTileEffect.Forbidden, players: 1u << owner);
+                        Volatile.Write(ref applied, success ? 1 : -1);
+                    };
+                    time.OnTick += setRule;
+                    yield return new Until("block one assigned tile before landing", () => Volatile.Read(ref applied) != 0);
+                    Runner.Require(Volatile.Read(ref applied) == 1, "failed to block one climber destination");
+                }
+                var arrivals = new HashSet<int>();
+                Director.instance.SetEngineFrameRate(100);
+                start = UiAcceptancePlugin.Ticks;
+                yield return new Until("individual arrival after landing", () =>
+                {
+                    lock (HuntSteps.Engine())
+                    {
+                        foreach (var a in actors)
+                        {
+                            if (Active(a)) continue;
+                            var observed = ReadRegressionOrder(a.Id,a.Global);
+                            if (a.Id == blockedActor)
+                            {
+                                Runner.Require(observed.Position != goals[a.Id], "entered forbidden slot");
+                                if (observed.Position == observed.Target && !goals.ContainsValue(observed.Position) &&
+                                    Chebyshev(observed.Position,target) <= 5 && RegressionRegion(observed.Position) == massRegion)
+                                    arrivals.Add(a.Id);
+                            }
+                            else if (observed.Position == goals[a.Id]) arrivals.Add(a.Id);
+                        }
+                        Runner.Require(UiAcceptancePlugin.Ticks - start < 2400, $"only {arrivals.Count} arrived");
+                        return arrivals.Count == actors.Count;
+                    }
+                });
+                yield return new Delay(100);
+                GameSteps.CaptureScreenshot(label + "-arrivals");
+                foreach (Wait wait in SelectRegressionActors(actors.Select(a => a.Id).Reverse().ToArray())) yield return wait;
+                foreach (Wait wait in RegressionClick(target, () => CursorMatchesTile(target),
+                    cursor => Runner.Require(movingCursor.Equals(cursor), $"climb {movingCursor} vs ground {cursor}"))) yield return wait;
+            }
+            finally
+            {
+                Director.instance.SetEngineFrameRate(250);
+                if (setRule != null) time.OnTick -= setRule;
+                if (blocking != null)
+                {
+                    Action<int> clear = null;
+                    clear = _ => { blocking.ClearAll(); time.OnTick -= clear; };
+                    time.OnTick += clear;
+                }
+                if (!buildingAttack && defender != 0) RemoveRegressionActor(defender,identity);
+                foreach (var a in actors) RemoveRegressionActor(a.Id,a.Global);
+            }
+        }
+
+        private static unsafe bool ClimbBuildingTarget(int id, int building)
+        {
+            if (!UnitAccess.TryGetById(id, out GameUnit* unit, out _) || unit == null) return false;
+            uint tile = unit->r_AI_ContextTargetBuildingTileId;
+            return tile > 0 && tile <= int.MaxValue && GameTileManagerAPI.Instance.GetTileBuildingId((int)tile) == building;
         }
 
         private static IEnumerable<Wait> MassClimberMoves(Step step)

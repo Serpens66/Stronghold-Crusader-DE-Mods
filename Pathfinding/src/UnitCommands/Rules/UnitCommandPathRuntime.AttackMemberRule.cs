@@ -136,7 +136,11 @@ namespace Pathfinding.UnitCommands
             if (template.FallbackKind != CursorPairFallbackKind.UnitApproach || template.TargetUnitId <= 0 ||
                 !APIShared.UnitAccess.TryGetById(template.TargetUnitId, out GameUnit* target, out _) || target == null ||
                 target->r_GlobalId != template.TargetUnitGlobalId || target->r_PathPlanStateBitFlags == 2) return null;
-            int tile = template.TargetTileId;
+            return CreateContactRule(template.TargetTileId);
+        }
+
+        private UnitAttackCursorRule CreateContactRule(int tile)
+        {
             if (!IsValidTileId(tile) || pathRegionGrid[tile] <= 0 || IsCompletedMoatTile(tile)) return null;
             bool keepTarget = nativeBuildingLayer[tile] != 0;
             if (keepTarget && !IsKeepUnitAttackTarget(tile)) return null;

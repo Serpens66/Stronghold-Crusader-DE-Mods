@@ -41,6 +41,7 @@ namespace Pathfinding.UnitCommands
             internal MoveMemberTraits Traits;
             internal MoveRouteStages AcceptedBy;
             internal bool Climbs;
+            internal int LandingX, LandingY;
             // Accepted by MoveRouteStages.GraphRoute: either a moat route to the target (MoatPlan) or a
             // first stage ending at a slotless ladder (SlotlessRoute, its wet stage in SlotlessRoute.Stage).
             internal PlanScope MoatPlan;
@@ -117,11 +118,22 @@ namespace Pathfinding.UnitCommands
             var result = new MoveMemberDecision { Decision = ManualRegionAdmission.Excluded, Reason = MemberExclusion.NotLiving };
             if (!APIShared.UnitAccess.TryGetById(id, out GameUnit* unit, out _) || unit == null) return result;
             result.Traits = ReadMoveMemberTraits(unit, query, out result.StartTile, out result.Source);
-            // The common mover can overwrite a climbing member's live command before
-            // CommitClimbingMoves verifies it. Leave that member to the landing planner.
+            // Plan from the verified exit. Publication still guards the live transition.
             if (query.DeferClimbers && IsActiveClimbingTransition(unit))
             {
+                // Only the transition-specific skip words and the transient pose are replaced.
+                result.Reason = GroupCommandRules.GateMove((result.Traits | MoveMemberTraits.CoherentPosition |
+                    MoveMemberTraits.GroupCommandable | MoveMemberTraits.TargetSurfaceAllowed) &
+                    ~(MoveMemberTraits.NativeGroupMark | MoveMemberTraits.NativeExcludedState));
+                if (result.Reason != MemberExclusion.None) return result;
                 result.Reason = MemberExclusion.ClimbingTransition;
+                if (TryPlanClimbingMove(id, unit, query, out int x, out int y))
+                {
+                    result.LandingX = x; result.LandingY = y;
+                    result.StartTile = GameTileManagerAPI.Instance.GetTileId(x, y);
+                    result.Source = unchecked((short)pathRegionGrid[result.StartTile]);
+                    result.Decision = ManualRegionAdmission.Reachable;
+                }
                 return result;
             }
             result.Reason = GroupCommandRules.GateMove(result.Traits);
@@ -339,6 +351,7 @@ namespace Pathfinding.UnitCommands
             ref MoveRuleQuery query, out AttackCursorPairScope bound, out CursorGroupRouteSummary group)
         {
             bound = null; group = default; group.SelectionSignature = token;
+            query.DeferClimbers = true;
             bool keepMove = template.BuildingId > 0;
             // Start at the previous witness (Keep moves: preferredKeepCursorWitness). The cursor needs one accepted
             // member; the order only picks which one. Run 043 (750 Macemen, full slotless ladders): starting at
@@ -362,12 +375,15 @@ namespace Pathfinding.UnitCommands
                     group.SelectedUnits++;
                     bool canDig = CanDigMoat(unit);
                     if (canDig) group.DiggerUnits++;
+                    bool climbing = IsActiveClimbingTransition(unit);
                     MoveMemberTraits traits = ReadMoveMemberTraits(unit, query, out int start, out _);
-                    if (!classes.Add((start, (int)APIShared.Pathfinding.UnitPathTraits.GetEffectivePathfindingType(unit->r_GlobalId, unit->r_UnitChimp), unchecked((short)unit->r_PathConnectionMode), traits)))
+                    if (!climbing && !classes.Add((start, (int)APIShared.Pathfinding.UnitPathTraits.GetEffectivePathfindingType(unit->r_GlobalId, unit->r_UnitChimp), unchecked((short)unit->r_PathConnectionMode), traits)))
                     { Shared.DevDiag.Count("manual.rule.cursorClassReused"); continue; }
                     MoveMemberDecision decision = ResolveMoveMember(ref query, id);
                     if (!decision.Accepted) continue;
-                    GetNativeMovementStart(unit, out int x, out int y);
+
+                    int x = decision.LandingX, y = decision.LandingY;
+                    if (!climbing) GetNativeMovementStart(unit, out x, out y);
                     var source = new SelectedCursorUnitSnapshot(id, x, y, decision.StartTile, canDig);
                     bound = CreateCursorScopeForSnapshot(template, source);
                     bound.GroupCursorAuthorized = true; bound.GroupSelectionSignature = token;
@@ -379,8 +395,7 @@ namespace Pathfinding.UnitCommands
                 }
             }
             finally { EndNativeProbeBatch(); }
-            return TryQualifyClimbingMoveCursor(template, ids, token, ref query, ref bound, ref group) ||
-                group.SelectedUnits > 0;
+            return group.SelectedUnits > 0;
         }
 
         // Ground cursor without the member rule (improved manual commands off). Its witness is the traversal

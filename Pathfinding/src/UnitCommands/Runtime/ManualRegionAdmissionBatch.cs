@@ -61,9 +61,20 @@ namespace Pathfinding.UnitCommands
         // 11.12.2026: kept). Unforced, 11B520 decides by the leader's E7C40 region, and the leader may be
         // the skipped member; forced, the gate keeps the per-member result and G18 slots spread it.
         internal bool FormationOrder, WallOrder, PatrolLeg;
+        internal int DeferredCount;
+
+        // A planned climber owns a slot, but the live native mover must skip it until landing.
+        internal bool IsDeferred(int id, uint globalId)
+        {
+            if (DeferredCount == 0 || id <= 0 || id > Capacity) return false;
+            int index = memberOrdinals[id];
+            return (uint)index < (uint)Count && Members[index].Id == id && Members[index].GlobalId == globalId &&
+                Members[index].Reason == MemberExclusion.ClimbingTransition &&
+                Members[index].Decision == ManualRegionAdmission.Reachable;
+        }
         internal LadderGroupSlots LadderSlots;
         internal bool RequiresMemberDispatch => Supported && Reachable != 0 &&
-            (WallOrder || MoatTarget || MoatSlotsPrepared || HasQualifiedMoatRoutes || AssassinClimbers?.Count > 0 || HasAcceptedMoatStart || HasSlotlessRoutes ||
+            (DeferredCount != 0 || WallOrder || MoatTarget || MoatSlotsPrepared || HasQualifiedMoatRoutes || AssassinClimbers?.Count > 0 || HasAcceptedMoatStart || HasSlotlessRoutes ||
              (Excluded != 0 && (!HasMoatMember || HasExcludedMovableMember || ExactDestinations)));
         internal bool RejectAll => Supported && Count != 0 && Excluded == Count;
 
@@ -74,7 +85,7 @@ namespace Pathfinding.UnitCommands
 
         internal void Reset(long generation)
         {
-            Count = Reachable = Excluded = Queries = 0;
+            Count = Reachable = Excluded = Queries = DeferredCount = 0;
             Supported = true; CommonEntered = HasFailedMove = false; Generation = generation;
             LadderSlots = null;
             PatrolLeg = WallOrder = FormationOrder = DefaultSlotsPrepared = ExactDestinations = MoatTarget = MoatSlotsPrepared = false;
@@ -108,7 +119,9 @@ namespace Pathfinding.UnitCommands
                 reason == MemberExclusion.NativeGroupMark || reason == MemberExclusion.NativeExcludedState;
             Members[Count++] = new Member { Id = id, GlobalId = globalId, Decision = decision, CanCrossMoat = canCrossMoat,
                 NativeSkip = decision != ManualRegionAdmission.Reachable && nativeSkip,
-                Reason = decision == ManualRegionAdmission.Reachable ? MemberExclusion.None : reason };
+                Reason = decision == ManualRegionAdmission.Reachable && reason != MemberExclusion.ClimbingTransition
+                    ? MemberExclusion.None : reason };
+            if (decision == ManualRegionAdmission.Reachable && reason == MemberExclusion.ClimbingTransition) DeferredCount++;
             HasNativeSkipMember |= decision != ManualRegionAdmission.Reachable && nativeSkip;
             memberOrdinals[id] = Count - 1;
             HasMoatMember |= canCrossMoat;
@@ -220,7 +233,7 @@ namespace Pathfinding.UnitCommands
             for (int i = 0; i < Count; i++)
             {
                 Member member = Members[i];
-                if (member.Decision != ManualRegionAdmission.Excluded) continue;
+                if (member.Decision != ManualRegionAdmission.Excluded && member.Reason != MemberExclusion.ClimbingTransition) continue;
                 byte* entry = state + HeaderBytes + member.Id * EntryBytes;
                 *(long*)entry = Generation; *(uint*)(entry + 8) = member.GlobalId;
                 entry[12] = (byte)ManualRegionAdmission.Excluded;
@@ -334,6 +347,7 @@ namespace Pathfinding.UnitCommands
         // admission skips it by itself. Every other member received the new order.
         internal bool KeepsPreviousOrder(int id, uint globalId)
         {
+            if (IsDeferred(id, globalId)) return false;
             if (WasRejectedByGate(id, globalId)) return true;
             if (id <= 0 || id > Capacity) return false;
             int ordinal = memberOrdinals[id];
@@ -363,11 +377,12 @@ namespace Pathfinding.UnitCommands
         internal bool TryGetDefaultDestination(int id, uint globalId, out int x, out int y)
         {
             x = y = 0;
-            if (!Supported || !DefaultSlotsPrepared || id <= 0 || id > Capacity) return false;
+            if (!Supported || id <= 0 || id > Capacity) return false;
             int ordinal = memberOrdinals[id];
             if ((uint)ordinal >= (uint)Count) return false;
             Member member = Members[ordinal];
             if (member.Id != id || member.GlobalId != globalId || member.Decision != ManualRegionAdmission.Reachable) return false;
+            if (!DefaultSlotsPrepared && !member.HasDestination) return false;
             x = member.HasDestination ? member.DestinationX : X; y = member.HasDestination ? member.DestinationY : Y;
             return true;
         }

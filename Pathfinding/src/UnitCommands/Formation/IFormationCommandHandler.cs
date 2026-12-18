@@ -19,6 +19,7 @@ namespace Pathfinding.UnitCommands
         bool TryChooseAssassinFormationSlot(IntPtr manager, int spacing, int x, int y, out int tileId);
         long CommonGroupMoveHook(IntPtr manager, int tribeId, short x, short y,
             short patrol, int newOrder, Func<long> original);
+        void CompleteDeferredFormation(TribeIssueOrderMoveHereEventArgs args, int count);
         void OnTribeIssueOrderMoveHere(TribeIssueOrderMoveHereEventArgs args);
         void OnUnitMoveHere(UnitMoveHereEventArgs args);
         void ResetTransientState();

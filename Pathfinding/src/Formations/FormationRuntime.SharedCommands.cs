@@ -17,6 +17,21 @@ namespace Pathfinding.UnitCommands
         {
             lock (stateSync) return Enabled && activeCommand != null && activeCommand.Matches(args);
         }
+        // A fully deferred command intentionally skips the native mover and its Post event.
+        void IFormationCommandHandler.CompleteDeferredFormation(TribeIssueOrderMoveHereEventArgs args, int count)
+        {
+            lock (stateSync)
+            {
+                if (activeCommand == null || !activeCommand.Matches(args)) return;
+                var evidence = FormationMoveSupport.Current;
+                if (evidence?.Matches(args) == true)
+                    evidence.FullyDeferred = count > 0 && count == activeCommand.ExpectedCount;
+                ClearUnitAssignmentFrames(activeCommand);
+                if (ReferenceEquals(commonGroupCommand, activeCommand)) commonGroupCommand = null;
+                activeCommand = null;
+                RecordFormationTargets(args, count);
+            }
+        }
         bool IFormationCommandHandler.TryChooseStandardFormationSlot(IntPtr manager, int spacing, int x, int y) =>
             TryChooseStandardFormationSlot(manager, spacing, x, y);
         bool IFormationCommandHandler.TryChooseAssassinFormationSlot(IntPtr manager, int spacing, int x, int y, out int tileId) =>

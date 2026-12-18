@@ -172,13 +172,14 @@ namespace CommandFixture
                     var parent = BeginManualGroupAdmission(order);
                     var group = new[] { new FormationUnit { UnitId=1, GlobalId=climbingGlobal },
                         new FormationUnit { UnitId=2, GlobalId=units[2].r_GlobalId } };
-                    Check(manualAdmission.FormationOrder == formation && manualAdmission.Reachable == 1 &&
+                    Check(manualAdmission.FormationOrder == formation && manualAdmission.Reachable == 2 &&
                         manualAdmission.RequiresMemberDispatch && manualAdmission.IsExcluded(1,climbingGlobal) &&
                         manualAdmission.Members[0].Reason == MemberExclusion.ClimbingTransition &&
                         !order.SkipOriginalFunction, "deferred climber cannot receive an immediate native write");
-                    Check(AdmitFormationMembers(group,1,20,20).Single().UnitId == 2 &&
-                        CapturePreviewFormationAdmission(group,1,20,20,out _).Single().UnitId == 2,
-                        "the walking companion is planned separately in preview and execution");
+                    Check(AdmitFormationMembers(group,1,20,20).Length == 2 &&
+                        CapturePreviewFormationAdmission(group,1,20,20,out _).Length == 2 &&
+                        manualAdmission.IsDeferred(1,climbingGlobal) && !manualAdmission.IsDeferred(2,units[2].r_GlobalId),
+                        "preview and execution include the climber but only the companion walks immediately");
                     EndManualGroupAdmission(parent);
                     climbingGlobal = 0; formationRuntime = null; manualPlayerMove = default;
                 }

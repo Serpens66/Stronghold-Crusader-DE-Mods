@@ -580,7 +580,9 @@ namespace UiAcceptance
                 {
                     foreach (Wait wait in RegressionClick(target,
                         () => CursorMatchesTile(target) && GamePlayerManagerAPI.Instance.GetHoveredBuildingId() == 0 &&
-                            GamePlayerManagerAPI.Instance.GetHoveredUnitId() == 0, _ => { }))
+                            GamePlayerManagerAPI.Instance.GetHoveredUnitId() == 0 && IsKeepMoveFeedback(ReadCursorFeedback()),
+                        cursor => Runner.Require(IsKeepMoveFeedback(cursor) && ReadLadderClimb(actor.Id, actor.Global, out _, out _),
+                            $"expected a live climber and a settled Move cursor, received {cursor}")))
                         yield return wait;
                 }
             }

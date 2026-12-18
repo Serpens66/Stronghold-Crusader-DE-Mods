@@ -35,6 +35,8 @@ namespace Pathfinding {
  class TribeIssueOrderMoveHereEventArgs {public int TribeId=1;}
  unsafe sealed class UnitCommandPathAPI {
   internal static UnitCommandPathAPI Runtime=new();
+  internal int ClimbChecks;
+  internal void RememberClimbingAttacks(TribeIssueOrderWithTargetEventArgs args, GameTribe* group, QueueCommandKind kind)=>ClimbChecks++;
   internal ManualRegionAdmissionBatch MoveExclusions;
   internal TribeIssueOrderWithTargetEventArgs StagedTarget;
   internal Func<QueueUnitIdentity,QueueTargetRecipient> Outcome=member=>QueueTargetRecipient.Accepted;
@@ -147,6 +149,16 @@ namespace Pathfinding {
   }
   foreach(int mode in new[]{0,1,2,3}){var f=new Fixture{tribe=&live,ai=mode==0,FeatureEnabled=mode!=1,selected=mode!=2,mp=mode==3,MultiplayerQueueAdmitted=mode!=3};f.Seed();var args=new TribeIssueOrderWithTargetEventArgs{SkipOriginalFunction=true};f.OnTargetOrderCore(args);args.SkipOriginalFunction=false;f.OnFinalAcceptedTarget(args);Check(f.cohorts.Count==1,"AI/disabled SP/unselected/unadmitted MP eligibility preserved");}
   // HUD Stop gathering: synchronized decision, so it does not depend on the local selection (mode 2).
+  {
+   var f=new Fixture{tribe=&live}; f.Seed(true);
+   var runtime=UnitCommandPathAPI.Runtime;
+   var attack=new TribeIssueOrderWithTargetEventArgs{AICommand=TribeAICommand.AttackUnit,TargetValue1=34,TargetValue2=55,a6=0};
+   int beforeClimb=runtime.ClimbChecks;
+   f.OnTargetApplied(attack,0);
+   attack.a6=1; f.OnTargetApplied(attack,0);
+   attack.AICommand=TribeAICommand.AttackBuilding; attack.a6=-127; f.OnTargetApplied(attack,1);
+   Check(runtime.ClimbChecks==beforeClimb+2,"defer direct attacks even on native zero, never automatic reissues");
+  }
   foreach(int mode in new[]{0,1,2,3,4}){var f=new Fixture{tribe=&live,ai=mode==0,FeatureEnabled=mode!=1,selected=mode!=2,mp=mode>=3,MultiplayerQueueAdmitted=mode!=3};f.Seed();var stop=new TribeIssueOrderWithTargetEventArgs{AICommand=TribeAICommand.UnitStop};f.OnFinalAcceptedTarget(stop);var other=new TribeIssueOrderWithTargetEventArgs{AICommand=TribeAICommand.AttackUnit};f.OnFinalAcceptedTarget(other);UnitCommandPathAPI.Runtime.StagedTarget=null;Check(f.stopGathers==(mode>=2&&mode!=3?1:0),"Stop gathering runs for accepted human Stops only (AI, disabled SP and unadmitted MP excluded)");}
   var regular=new Fixture{tribe=&live};regular.Seed();var replacement=new TribeIssueOrderWithTargetEventArgs();regular.OnTargetOrderCore(replacement);
   replacement.SkipOriginalFunction=true;regular.OnFinalAcceptedTarget(replacement);regular.CompleteObservedTarget();

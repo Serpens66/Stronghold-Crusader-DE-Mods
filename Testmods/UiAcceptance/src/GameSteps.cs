@@ -242,7 +242,7 @@ namespace UiAcceptance
         }
 
         // Ingame menu "quit to main menu" plus its Vanilla confirmation, through the public commands.
-        private static IEnumerable<Wait> QuitToMenu(Step step)
+        internal static IEnumerable<Wait> QuitToMenu(Step step)
         {
             var view = MainViewModel.Instance;
             bool mainMenu = step.Arg(0, "menu") == "menu";
@@ -281,7 +281,7 @@ namespace UiAcceptance
             yield return new Until("main menu ready", MenuReady);
         }
 
-        private static IEnumerable<Wait> Pause(Step step)
+        internal static IEnumerable<Wait> Pause(Step step)
         {
             bool wanted = step.Arg(0) == "on";
             if (GamePlayerManagerAPI.Instance.IsLocalPaused() != wanted)

@@ -213,7 +213,8 @@ namespace Pathfinding.UnitCommands
             {
                 foreach (int id in ids)
                 {
-                    if (!TryGetLivingControlledCursorUnit(id, player, out GameUnit* unit) || !PassesNativeBuildingMemberGate(unit))
+                    if (!TryGetLivingControlledCursorUnit(id, player, out GameUnit* unit) ||
+                        (!PassesNativeBuildingMemberGate(unit) && (!IsActiveClimbingTransition(unit) || unit->r_IsKilledByProjectile != 0)))
                         continue;
                     HudBuildingAttackRole role = ClassifyHudBuildingAttackMember((int)unit->r_UnitChimp,
                         building->r_BuildingType, IsManualBuildingMelee(unit));
@@ -289,6 +290,9 @@ namespace Pathfinding.UnitCommands
         private ManualRegionAdmission WitnessHudBuildingApproach(int id, GameUnit* unit, HudBuildingCursorRule rule,
             ref PortalFingerprintCache portalSearch)
         {
+            if (IsActiveClimbingTransition(unit))
+                return CanReachAfterClimb(id, unit, rule.Approaches, true)
+                    ? ManualRegionAdmission.Reachable : ManualRegionAdmission.Excluded;
             if (rule.Approaches.Length == 0) return ManualRegionAdmission.Excluded;
             GetNativeMovementStart(unit, out int startX, out int startY);
             if ((uint)startX >= MapWidth || (uint)startY >= MapWidth) return ManualRegionAdmission.Excluded;

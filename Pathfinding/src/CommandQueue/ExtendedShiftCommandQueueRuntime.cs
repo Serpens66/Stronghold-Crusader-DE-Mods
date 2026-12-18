@@ -274,6 +274,11 @@ namespace Pathfinding
             sharedCommands.queueTargetAppliedEvent = OnTargetApplied;
             TribeCommandDispatchBoundary.BindQueue(OnFinalAcceptedTarget);
             sharedCommands.queueMoveEvent = OnMoveOrder;
+            sharedCommands.dispatchLandedAttack = DispatchLandedAttack;
+            sharedCommands.retireClimberQueue = (id, global) =>
+            {
+                if (installed && !internalDispatch) RetireQueueMember(new QueueUnitIdentity(id, global));
+            };
             sharedCommands.queueDefersMove = DefersMoveOrder;
             subscriptions.Add(TribeR3EventHooks.OnTribeIssueOrderWithTarget.Observable
                 .Subscribe(overlayRenderer.StopMarkers.OnTargetOrder));
@@ -779,6 +784,10 @@ namespace Pathfinding
                 return;
             }
             if (IsAiOwnedAliveTribe(args.TribeId) || (multiplayer && !MultiplayerQueueAdmitted)) return;
+            if (!multiplayer && !FeatureEnabled && args.a6 != 1 &&
+                QueueCommandClassifier.TryClassifyTarget((int)args.AICommand, out _) &&
+                IsLocalSelectedTribe(args.TribeId, out _))
+                UnitCommandPathAPI.Runtime?.StageQueueTarget(args);
             // Before the local-selection gate: the decision uses synchronized fields only.
             if (args.AICommand == TribeAICommand.UnitStop && (multiplayer || FeatureEnabled))
                 GatherSelectionForStop(args);
@@ -957,7 +966,11 @@ namespace Pathfinding
                 return;
             }
 
-            if (result <= 0) return;
+            if (!internalDispatch && args.a6 != 1 &&
+                QueueCommandClassifier.TryClassifyTarget((int)args.AICommand, out QueueCommandKind requested) &&
+                TryGetAliveTribe(args.TribeId, out GameTribe* group))
+                UnitCommandPathAPI.Runtime?.RememberClimbingAttacks(args, group, requested);
+            if (result <= 0 || (!internalDispatch && !FeatureEnabled && !MultiplayerQueueAdmitted)) return;
             if (internalDispatch)
             {
                 if (MatchesDispatchingAttack(args))
@@ -1604,6 +1617,10 @@ namespace Pathfinding
                     out GameTribe* tribe))
                 return;
             int tribeId = state.BoundTribeId;
+            // Do not dequeue an order while a member is still in a non-interruptible transition.
+            foreach (var member in state.Members)
+                if (TryGetLivingUnit(member, out GameUnit* actor) &&
+                    UnitCommandPathAPI.Runtime?.IsClimbingForQueue(actor) == true) return;
 
             if (state.ExternalAttack != null)
             {
@@ -1745,7 +1762,8 @@ namespace Pathfinding
             {
                 QueueUnitIdentity member = members[i];
                 if (!TryGetLivingUnit(member, out GameUnit* unit) || unit->r_TribeId != state.BoundTribeId) continue;
-                if (traversal?.HasPendingUnit(member.UnitId, member.GlobalId) == true || IsNativeMoveInProgress(in *unit))
+                if (UnitCommandPathAPI.Runtime?.IsClimbingForQueue(unit) == true ||
+                    traversal?.HasPendingUnit(member.UnitId, member.GlobalId) == true || IsNativeMoveInProgress(in *unit))
                     return true;
             }
             return false;
@@ -1768,7 +1786,25 @@ namespace Pathfinding
                 AssassinClimbCancellationPolicy.IsClimbingState(unit.r_AIState);
         }
 
-        private QueuedDispatchResult Dispatch(int tribeId, QueueCommand command)
+        // A direct order may arrive with Shift disabled. Reuse the native command
+        // executor and its verified subset split without appending a Shift waypoint.
+        private void DispatchLandedAttack(int tribeId, QueueCommand command, List<QueueUnitIdentity> members)
+        {
+            if (!installed || internalDispatch || !TryGetAliveTribe(tribeId, out GameTribe* tribe) ||
+                !IsTargetAlive(command)) return;
+            var subset = new TribeQueueState(tribe->r_GlobalId, MaximumPendingCommands, members,
+                tribe->r_PlayerIdOwner, 0, tribeId);
+            if (!EnsureDedicatedTribe(subset, ref tribeId, ref tribe)) return;
+            if (Dispatch(tribeId, command, landed: true) != QueuedDispatchResult.UnconfirmedOrAccepted) return;
+            foreach (var member in members)
+                if (unitToCohort.TryGetValue(member, out long key) && cohorts.TryGetValue(key, out var state))
+                {
+                    state.WaitForVanillaMovement = false;
+                    state.ExternalAttack = command;
+                }
+        }
+
+        private QueuedDispatchResult Dispatch(int tribeId, QueueCommand command, bool landed = false)
         {
             bool issued;
             internalDispatch = true;
@@ -1791,10 +1827,11 @@ namespace Pathfinding
                             command.Argument2);
                         break;
                     case QueueCommandKind.AttackBuilding:
-                        issued = GameTribeManagerAPI.Instance.AttackBuildingEx(
-                            tribeId,
-                            command.Argument1,
-                            command.Argument2);
+                        // Chore 16 can send a signed building modifier even for a normal attack.
+                        issued = landed
+                            ? GameTribeManagerAPI.Instance.IssueTargettedCommand(tribeId, TribeAICommand.AttackBuilding,
+                                command.Argument1, command.Argument2, command.Argument3)
+                            : GameTribeManagerAPI.Instance.AttackBuildingEx(tribeId, command.Argument1, command.Argument2);
                         break;
                     case QueueCommandKind.ForceAttackBuilding:
                         issued = GameTribeManagerAPI.Instance.ForceAttackBuildingEx(

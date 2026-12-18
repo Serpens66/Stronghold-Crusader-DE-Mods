@@ -11,6 +11,7 @@ namespace Pathfinding.UnitCommands
     {
         private const string ClimbingMoveSaveId = "Pathfinding_Serp.ClimbingMoveOrders";
         private const string ClimbingMoveSaveEntry = "orders";
+        private const string ClimbingAnchors = "assignment";
         private const int ClimbingMoveSaveRowBytes = 8 * sizeof(int) + 2 * sizeof(uint) + 2 * sizeof(ushort) + sizeof(byte);
 
         private sealed class ClimbingMoveLoad
@@ -32,13 +33,14 @@ namespace Pathfinding.UnitCommands
                 return;
             }
             var registration = new VersionedSaveDataRegistration(PathfindingPlugin.PluginGuid, ClimbingMoveSaveId,
-                1, 1, new[] { ClimbingMoveSaveEntry }, CaptureClimbingMoveSave, _ => { })
+                2, 2, new[] { ClimbingMoveSaveEntry, ClimbingAnchors }, CaptureClimbingMoveSave, _ => { })
             {
                 Scope = VersionedSaveScope.SaveGames,
                 Prepared = PrepareClimbingMoveSave,
                 SimulationRelevant = true,
                 RequireAtomicWrite = true
             };
+            registration.AddMigration(1, _ => { }); // V1 has no separate click anchor. Use its saved destination.
             if (!VersionedSaveData.TryRegister(registration, out _, out reason))
             {
                 TryLogDiagnosticFailure("climbing-move-save-registration", new InvalidOperationException(reason));
@@ -56,6 +58,8 @@ namespace Pathfinding.UnitCommands
             using var output = new BinaryWriter(stream);
             // The atomic save owner holds the simulation monitor. Write only requests that still
             // belong to the same living unit and the climb copied by the native save.
+            using var anchors = new MemoryStream();
+            using var positions = new BinaryWriter(anchors);
             int count = 0;
             output.Write(count);
             foreach (ClimbingMoveOrder order in climbingMoveOrders.Values)
@@ -77,11 +81,18 @@ namespace Pathfinding.UnitCommands
                 output.Write(order.PortalId);
                 output.Write(order.PreviousCommand);
                 output.Write(order.Ladder ? (byte)1 : (byte)0);
+                positions.Write(order.AnchorX);
+                positions.Write(order.AnchorY);
+                positions.Write((int)(order.Attack?.Kind ?? QueueCommandKind.Move));
+                positions.Write(order.Attack?.Argument1 ?? 0);
+                positions.Write(order.Attack?.Argument2 ?? 0);
+                positions.Write(order.Attack?.Argument3 ?? 0);
                 count++;
             }
             stream.Position = 0;
             output.Write(count);
             writer.Write(ClimbingMoveSaveEntry, stream.ToArray());
+            if (count > 0) writer.Write(ClimbingAnchors, anchors.ToArray());
             return true;
         }
 
@@ -95,6 +106,10 @@ namespace Pathfinding.UnitCommands
             if ((uint)count >= ManualRegionAdmissionBatch.Capacity ||
                 bytes.Length != sizeof(int) + count * ClimbingMoveSaveRowBytes) return;
             var prepared = new ClimbingMoveLoad { MissionId = load.MissionSessionId };
+            load.Entries.TryGetValue(ClimbingAnchors, out byte[] anchors);
+            const int stride = 6 * sizeof(int);
+            if (anchors != null && anchors.Length != count * stride) return;
+            bool hasAnchors = anchors != null;
             var used = new HashSet<int>();
             for (int i = 0; i < count; i++)
             {
@@ -112,6 +127,22 @@ namespace Pathfinding.UnitCommands
                     order.GlobalId == 0 || order.Player <= 0 || !used.Add(order.UnitId) ||
                     (uint)order.X >= MapWidth || (uint)order.Y >= MapWidth ||
                     (uint)order.LandingX >= MapWidth || (uint)order.LandingY >= MapWidth) return;
+                order.AnchorX = hasAnchors ? BitConverter.ToInt32(anchors, i * stride) : order.X;
+                order.AnchorY = hasAnchors ? BitConverter.ToInt32(anchors, i * stride + 4) : order.Y;
+                if ((uint)order.AnchorX >= MapWidth || (uint)order.AnchorY >= MapWidth) return;
+                if (hasAnchors)
+                {
+                    var kind = (QueueCommandKind)BitConverter.ToInt32(anchors, i * stride + 8);
+                    if (kind != QueueCommandKind.Move)
+                    {
+                        if (kind != QueueCommandKind.AttackUnit && kind != QueueCommandKind.AttackBuilding &&
+                            kind != QueueCommandKind.ForceAttackBuilding) return;
+                        int target = BitConverter.ToInt32(anchors, i * stride + 12);
+                        int global = BitConverter.ToInt32(anchors, i * stride + 16);
+                        if (target <= 0 || global == 0) return;
+                        order.Attack = new QueueCommand(kind, target, global, BitConverter.ToInt32(anchors, i * stride + 20));
+                    }
+                }
                 order.Ladder = ladder != 0;
                 prepared.Orders.Add(order);
             }
