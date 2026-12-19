@@ -143,6 +143,7 @@ namespace BugfixesAndQoL
                 SiegeCrew.FixesHarassmentOrderCorrection.ApplyInitialSettings(fixes, Settings.FixesModCorrectionsEnabled, Logger);
                 SiegeCrew.FixesSiegeTentDirectionCorrection.Initialize(fixes, Logger);
                 FixesCompatibility.FixesCaptureTribeCorrection.Initialize(fixes.Instance.GetType().Assembly, Logger);
+                FixesCompatibility.FixesKeepLookupCorrection.Initialize(fixes.Instance.GetType().Assembly, Logger, Settings.FixesModCorrectionsEnabled);
                 FixesCompatibility.FixesSiegeCaptureAgreement.Configure(fixes);
             }
             LobbySaveLoadingFeature.Initialize(Logger, Settings);

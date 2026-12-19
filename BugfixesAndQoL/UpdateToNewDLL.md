@@ -13,6 +13,7 @@ Der Host-Schalter `EnableFixesModCorrections` ist standardmäßig aktiv. Alle hi
 | Ausrichtung von KI-Belagerungszelten | [FixesSiegeTentDirectionCorrection](src/SiegeCrew/FixesSiegeTentDirectionCorrection.cs) | `AIBuildDistancedSiegeTents.Enabled` |
 | Störangriffe von KI-Belagerungszelten | [FixesHarassmentOrderCorrection](src/SiegeCrew/FixesHarassmentOrderCorrection.cs) | `HarassingTentIdleEngineersFix.Enabled` |
 | Falscher Extender-Error `TryGetTribeById [0/…]` nach einer Torhaus-Eroberung ohne Tribe (Fixes' Zielwahl liefe ohne Wirkung; der Prefix überspringt nur diesen Fall) | [FixesCaptureTribeCorrection](src/FixesCompatibility/FixesCaptureTribeCorrection.cs) | `SmarterSiegeAssassins.Enabled` |
+| Beim KI-Mauerbau überspringt `BuildSafePositionMap` die Abfrage eines noch fehlenden Bergfrieds (ID 0). Der Lagerfeuerplatz bleibt erhalten. Bei Updates die einzelne Abfrage von `r_KeepId` und das Verhalten bei fehlendem Gebäude prüfen. | [FixesKeepLookupCorrection](src/FixesCompatibility/FixesKeepLookupCorrection.cs) | `UnstuckUnitsOnAIBuiltWall.Enabled` |
 | Rettung berittener Einheiten am Bergfried | [MountedScannerEarlyProvider](src/TrappedUnitRescue/FixesMountedScannerCorrection.cs) | `EnableMountedUnitsKeepRecovery`, zusätzlich `EnableTrappedUnitRescue` in BugfixesAndQoL |
 
 ### Gebäudezugänge in Fixes 1.31.1

@@ -73,10 +73,11 @@ namespace UiAcceptance
                 Steps.RegisterAll();
                 if (scenario.Series == "MP-portal-resync")
                     PathfindingHoverSteps.RegisterPortalScenario(scenario.Role == "client");
-                if (scenario.Series == "MP-large-formation")
+                if (scenario.Series == "MP-large-formation" || scenario.Series == "MP-split-formation")
                 {
                     Runner.Register("Formation.ExpectLarge", PathfindingHoverSteps.ExpectLarge);
                     largeScenario = true;
+                    splitScenario = scenario.Series == "MP-split-formation";
                 }
                 if (scenario.Steps.Exists(step => step.Do == "Paired.LargeRepair"))
                     LargeRepairProbe.Install(scenario.Role == "client", scenario.Series == "MP-resync-exit");
@@ -94,14 +95,14 @@ namespace UiAcceptance
             catch (Exception error) { AcceptLog.Result("INIT", false, error.ToString()); }
         }
 
-        private static bool largeScenario;
+        private static bool largeScenario, splitScenario;
 
         private static void OnStart(MissionLifecycleNotification notification)
         {
             if (notification.IsReplay) return;
             LastContext = notification.Context;
             if (largeScenario && !LastContext.IsSave && LastContext.Mode.IsRealMultiplayer)
-                PathfindingHoverSteps.ArmLarge();
+                PathfindingHoverSteps.ArmLarge(splitScenario);
             if (GameSteps.PauseOnLoad && LastContext.IsSave)
             {
                 GameSteps.PauseOnLoad = false;

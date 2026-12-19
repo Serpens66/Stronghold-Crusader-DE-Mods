@@ -46,9 +46,11 @@ namespace APIShared.Networking {
  // Deliberately no Send or IsAvailable: the production dispatch can run on the Sim thread.
  public sealed class Channel { public short PacketId=71; }
  public static class ChoreTransport {
+  public const int MaximumPayloadBytes=1200;
+  public static int RejectAt=-1;
   public static int Calls; public static object Last; public static short Id; public static bool Ready,Accept=true,Throw;
   public static bool TrySend<T>(T packet,short id,bool ready,out int bytes,out string rejection) {
-   Calls++;Last=packet;Id=id;Ready=ready;bytes=18;rejection=Accept?null:"transport rejected";
+   Calls++;if(Calls==RejectAt)Accept=false;Last=packet;Id=id;Ready=ready;bytes=18;rejection=Accept?null:"transport rejected";
    if(Throw)throw new InvalidOperationException("transport exception");return Accept;
   }
  }
@@ -61,7 +63,7 @@ namespace Pathfinding.UnitCommands {
  internal enum AliveState { IsAlive=1,Dead=2 }
  internal enum TribeMoveType { DefaultInSync=2,Fast=3 }
  internal struct GameTribe { public AliveState r_AliveState;public int r_PlayerIdOwner;public uint r_GlobalId; }
- internal static class GameNetworkAPI { public static bool Multiplayer;public static bool IsMultiplayerGame()=>Multiplayer; }
+ internal static class GameNetworkAPI { public static byte[] Serialize(FormationOrderPacket p)=>new byte[p.Slots.Length+80]; public static bool Multiplayer;public static bool IsMultiplayerGame()=>Multiplayer; }
  internal unsafe sealed class GameTribeManagerAPI {
   public static readonly GameTribeManagerAPI Instance=new GameTribeManagerAPI();
   public GameTribe* Tribe;public int Lookups;
@@ -74,6 +76,8 @@ namespace Pathfinding.UnitCommands {
   private int applied,errors;private bool applyResult=true,throwApply;private string source;
   private bool ApplyPacket(FormationOrderPacket packet,string origin) { applied++;source=origin;if(throwApply)throw new Exception("apply");return applyResult; }
   private void LogErrorNoThrow(string message) { errors++; }
+  private readonly object stateSync=new();
+  private readonly System.Collections.Generic.Dictionary<int,FormationOrderPacket.AssemblyBuffer> incomingFormations=new();
   private readonly System.Collections.Generic.Dictionary<int,int> lastFormationOperations=new();
   /* METHODS */
   private static void Check(bool condition,string reason) { if(!condition)throw new Exception(reason); }
@@ -116,6 +120,31 @@ namespace Pathfinding.UnitCommands {
    Check(APIShared.Networking.ChoreTransport.Calls==sends&&f.applied==before,"unavailable MP sent/applied");
    GameNetworkAPI.Multiplayer=false;Check(f.TryDispatch(packet,out rejection)==DispatchDisposition.Accepted&&f.source=="singleplayer"&&f.applied==before+1,"SP apply lost");
    f.applyResult=false;Check(f.TryDispatch(packet,out rejection)==DispatchDisposition.Rejected&&rejection!=null,"SP rejection lost");
+   GameNetworkAPI.Multiplayer=true;SHCDESE.GameGlobals.GameGlobalsManager.Instance.ChoreManagerVA=1;
+   var split=Valid();split.OperationId=4;split.UnitCount=267;split.BlockCount=3;split.Slots=new byte[267*9];
+   split.SelectionHash=14695981039346656037UL;
+   var rng=new Random(123);
+   for(int i=1;i<=267;i++){
+     uint global=(uint)rng.Next(1,int.MaxValue);
+     split.WriteRow(i-1,i,global,rng.Next(640000));
+     split.SelectionHash=unchecked((split.SelectionHash^(uint)i)*1099511628211UL);
+     split.SelectionHash=unchecked((split.SelectionHash^global)*1099511628211UL);
+   }
+   APIShared.Networking.ChoreTransport.Accept=true;
+   APIShared.Networking.ChoreTransport.RejectAt=sends+2;
+   Check(f.TryDispatch(split,out rejection)==DispatchDisposition.Rejected&&APIShared.Networking.ChoreTransport.Calls==sends+2,"continued after failed block");
+   var parts=split.TransportPackets();before=f.applied;f.applyResult=true;
+   void Receive(int index){m.Packet=parts[index];f.OnPacketReceived(m);}
+   Receive(2);Receive(0);Receive(2);
+   m.SenderPlayerId=2;Receive(1);m.SenderPlayerId=1;
+   tribe.r_GlobalId++;Receive(1);tribe.r_GlobalId--;
+   Check(f.applied==before,"partial or foreign completion");
+   Receive(1);Receive(1);Receive(0);Receive(2);
+   Check(f.applied==before+1,"missing or duplicate formation");
+   split.OperationId=5;parts=split.TransportPackets();Receive(0);
+   m.Packet=Valid();m.Packet.OperationId=6;f.OnPacketReceived(m);
+   Receive(1);Receive(2);
+   Check(f.applied==before+2&&f.incomingFormations.Count==0,"older incomplete order revived");
    GameTribeManagerAPI.Instance.Tribe=null;
   }
  }

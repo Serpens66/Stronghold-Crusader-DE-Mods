@@ -45,7 +45,7 @@ namespace Pathfinding.UnitCommands
             Slots[i * 9 + 4] << 16 | Slots[i * 9 + 5] << 24);
         internal int Tile(int i) => Slots[i * 9 + 6] | Slots[i * 9 + 7] << 8 | Slots[i * 9 + 8] << 16;
 
-        // One authenticated chore only. Sorted IDs and globals frequently advance together.
+        // Prefer one authenticated Chore. Sorted IDs and globals frequently advance together.
         // Bit 0/1 signal a non-default ID/global delta. Higher bits carry the signed tile delta.
         internal const int MaximumEncodedBytes = 1120;
         private static uint Zig(int value) => unchecked((uint)((value << 1) ^ (value >> 31)));
@@ -184,7 +184,8 @@ namespace Pathfinding.UnitCommands
 
         internal byte[] EncodeRows()
         {
-            if (Slots == null || UnitCount <= RowsPerBlock) return Slots;
+            if (BlockIndex != 0 || Slots == null || UnitCount <= RowsPerBlock) return Slots;
+            if (UnitCount > MaximumEncodedBytes) return null;
             var buffer = new byte[MaximumEncodedBytes];
             int pos = 0;
             bool Put(uint n)
@@ -217,7 +218,7 @@ namespace Pathfinding.UnitCommands
 
         internal void DecodeRows(byte[] bytes)
         {
-            if (bytes == null || UnitCount <= RowsPerBlock) { Slots = bytes; return; }
+            if (BlockIndex != 0 || bytes == null || UnitCount <= RowsPerBlock) { Slots = bytes; return; }
             if (UnitCount > MaximumEncodedBytes || bytes.Length > MaximumEncodedBytes)
                 throw new FormatException("Oversized formation.");
             if (bytes.Length >= 2 && bytes[0] == 128 && bytes[1] == 0) { UnpackSparse(bytes); return; }
@@ -258,14 +259,91 @@ namespace Pathfinding.UnitCommands
             if (pos != bytes.Length) throw new FormatException("Trailing formation bytes.");
         }
 
+        // Index zero is always a whole command. Positive indices carry fixed-size
+        // raw slices. UnitCount and SelectionHash describe the complete roster throughout.
+        internal FormationOrderPacket[] TransportPackets()
+        {
+            if (BlockIndex != 0 || !ValidSlotEncoding()) throw new FormatException("Invalid formation order.");
+            if (Slots == null || EncodeRows() != null) return new[] { this };
+            var parts = new FormationOrderPacket[BlockCount];
+            for (int i = 0; i < parts.Length; i++)
+            {
+                var part = (FormationOrderPacket)MemberwiseClone();
+                part.BlockIndex = (byte)(i + 1);
+                int start = i * RowsPerBlock * 9;
+                part.Slots = new byte[Math.Min(RowsPerBlock * 9, Slots.Length - start)];
+                Buffer.BlockCopy(Slots, start, part.Slots, 0, part.Slots.Length);
+                parts[i] = part;
+            }
+            return parts;
+        }
+
+        internal bool ValidBlock()
+        {
+            if (BlockIndex == 0 || BlockIndex > BlockCount || UnitCount <= RowsPerBlock ||
+                UnitCount > 10000 || BlockCount != (UnitCount + RowsPerBlock - 1) / RowsPerBlock) return false;
+            int rows = Math.Min(RowsPerBlock, UnitCount - (BlockIndex - 1) * RowsPerBlock);
+            if (Slots == null || Slots.Length != rows * 9) return false;
+            return ValidRows(rows, out _);
+        }
+
+        private bool SameOrder(FormationOrderPacket p) =>
+            ProtocolVersion == p.ProtocolVersion && OperationId == p.OperationId &&
+            TribeId == p.TribeId && GroupGlobalId == p.GroupGlobalId && SelectionHash == p.SelectionHash &&
+            UnitCount == p.UnitCount && BlockCount == p.BlockCount && TargetX == p.TargetX && TargetY == p.TargetY &&
+            IsNewOrder == p.IsNewOrder && MoveType == p.MoveType && Formation == p.Formation && Density == p.Density &&
+            PlacementMode == p.PlacementMode && DirectionSector == p.DirectionSector &&
+            AspectWidth == p.AspectWidth && AspectDepth == p.AspectDepth;
+
+        // A sender owns at most one incomplete order. No native state or pointers
+        // are retained, and partial orders can never reach the movement handler.
+        internal sealed class AssemblyBuffer
+        {
+            private readonly FormationOrderPacket order;
+            private readonly bool[] seen;
+            private int remaining;
+            internal int OperationId => order.OperationId;
+
+            internal AssemblyBuffer(FormationOrderPacket first)
+            {
+                if (!first.ValidBlock()) throw new FormatException("Invalid first formation block.");
+                order = (FormationOrderPacket)first.MemberwiseClone();
+                order.BlockIndex = 0;
+                order.Slots = new byte[first.UnitCount * 9];
+                remaining = first.BlockCount;
+                seen = new bool[remaining];
+            }
+
+            internal FormationOrderPacket Add(FormationOrderPacket part)
+            {
+                if (remaining <= 0) return null;
+                if (!order.SameOrder(part) || !part.ValidBlock()) { remaining = -1; return null; }
+                int index = part.BlockIndex - 1, start = index * RowsPerBlock * 9;
+                if (seen[index])
+                {
+                    for (int i = 0; i < part.Slots.Length; i++)
+                        if (order.Slots[start + i] != part.Slots[i]) { remaining = -1; break; }
+                    return null;
+                }
+                Buffer.BlockCopy(part.Slots, 0, order.Slots, start, part.Slots.Length);
+                seen[index] = true;
+                return --remaining == 0 && order.ValidSlotEncoding() ? order : null;
+            }
+        }
+
         internal bool ValidSlotEncoding()
         {
             if (Slots == null) return BlockIndex == 0 && BlockCount == 0;
             if (BlockIndex != 0 || BlockCount != (UnitCount + RowsPerBlock - 1) / RowsPerBlock ||
                 Slots.Length != UnitCount * 9) return false;
-            ulong hash = 14695981039346656037UL;
+            return ValidRows(UnitCount, out ulong hash) && SelectionHash == (hash == 0 ? 1UL : hash);
+        }
+
+        private bool ValidRows(int count, out ulong hash)
+        {
+            hash = 14695981039346656037UL;
             int previous = 0;
-            for (int i = 0; i < UnitCount; i++)
+            for (int i = 0; i < count; i++)
             {
                 if (Id(i) <= previous || Id(i) > 10000 || Global(i) == 0 ||
                     Tile(i) != Excluded && Tile(i) >= 640000) return false;
@@ -273,7 +351,7 @@ namespace Pathfinding.UnitCommands
                 hash = unchecked((hash ^ (uint)previous) * 1099511628211UL);
                 hash = unchecked((hash ^ Global(i)) * 1099511628211UL);
             }
-            return SelectionHash == (hash == 0 ? 1UL : hash);
+            return true;
         }
 
         internal bool ContainsSurvivors(FormationUnit[] units, bool requireAdmitted)

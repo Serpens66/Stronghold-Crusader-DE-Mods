@@ -9,6 +9,7 @@
     {"id":"no-random-events","do":"RandomEvents","args":["off"],"stopOnFail":true},
     {"id":"enable-EnableMod","do":"SetModSetting","args":["BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings","EnableMod","true"],"stopOnFail":true},
     {"id":"enable-FixAIPreplacedMapBuildings","do":"SetModSetting","args":["BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings","FixAIPreplacedMapBuildings","true"],"stopOnFail":true},
+    {"id":"enable-fixes-corrections","do":"SetModSetting","args":["BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings","EnableFixesModCorrections","true"],"stopOnFail":true},
     {"id":"lobby","do":"Skirmish.Open","timeoutMs":15000,"stopOnFail":true},
     {"id":"map","do":"Lobby.SelectMap","args":["Piggy in the Middle.map"],"timeoutMs":15000,"stopOnFail":true},
     {"id":"opponent","do":"Lobby.AddAI","args":["1","1"],"timeoutMs":15000,"stopOnFail":true},

@@ -12,7 +12,9 @@ namespace UiAcceptance
 {
     internal static partial class PathfindingHoverSteps
     {
-        private const int LargeCount = 267, LostIndex = 99;
+        private const int LostIndex = 99;
+        private static int LargeCount;
+        private static bool SplitOrder => LargeCount == 648;
         private sealed class LargeGroup
         {
             internal int Owner, Tribe;
@@ -24,8 +26,9 @@ namespace UiAcceptance
         private static object largeRuntime;
         private static int largeLast;
 
-        internal static void ArmLarge()
+        internal static void ArmLarge(bool split)
         {
+            LargeCount = split ? 648 : 267;
             largeLast = 0;
             largeFailure = null;
             largeChecked = false;
@@ -98,12 +101,40 @@ namespace UiAcceptance
             throw new StepFailure("no connected formation rectangles");
 
         Found:
-            // Interleaving the two owners forces gaps in both ID sequences.
-            for (int i = 0; i < LargeCount; i++)
-            foreach (var group in largeGroups)
+            // The split case reserves both rectangles exclusively for destinations.
+            // Allocate nearby starting tiles on the same connection layer.
+            var starts = new List<(int x, int y)>[2];
+            var used = new HashSet<int>();
+            for (int n = 0; n < 2; n++)
             {
-                var o = origins[group.Owner - 1];
-                int id = SpawnRegressionActor(group.Owner, (o.x + i % 17, o.y + i / 17), eChimps.CHIMP_TYPE_MACEMAN);
+                var o = origins[n];
+                starts[n] = new List<(int, int)>();
+                if (!SplitOrder)
+                {
+                    for (int i = 0; i < LargeCount; i++) starts[n].Add((o.x + i % 17, o.y + i / 17));
+                    continue;
+                }
+                int layer = api.GetPathConnectionLayer()[api.GetTileId(o.x, o.y)];
+                for (int radius = 20; radius <= 80 && starts[n].Count < LargeCount; radius++)
+                for (int dy = -radius; dy <= radius && starts[n].Count < LargeCount; dy++)
+                for (int dx = -radius; dx <= radius && starts[n].Count < LargeCount; dx++)
+                {
+                    if (Math.Max(Math.Abs(dx), Math.Abs(dy)) != radius) continue;
+                    int x = o.x + 18 + dx, y = o.y + 9 + dy;
+                    if ((uint)x >= 800 || (uint)y >= 800 ||
+                        origins.Any(r => x >= r.x - 1 && x <= r.x + 39 && y >= r.y - 1 && y <= r.y + 18) ||
+                        !IsFreeGround(x, y)) continue;
+                    int tile = api.GetTileId(x, y);
+                    if (api.GetPathConnectionLayer()[tile] == layer && used.Add(tile)) starts[n].Add((x, y));
+                }
+                Runner.Require(starts[n].Count == LargeCount, "insufficient connected spawn tiles");
+            }
+            int batch = SplitOrder ? 4 : 1;
+            for (int i = 0; i < LargeCount; i += batch)
+            foreach (var group in largeGroups)
+            for (int j = 0; j < batch; j++)
+            {
+                int id = SpawnRegressionActor(group.Owner, starts[group.Owner - 1][i + j], eChimps.CHIMP_TYPE_MACEMAN);
                 group.Rows.Add((id, 0u, 0, 0));
             }
             foreach (var group in largeGroups)
@@ -113,7 +144,9 @@ namespace UiAcceptance
                 for (int i = 0; i < LargeCount; i++)
                 {
                     int slot = i * 137 % LargeCount;
-                    group.Rows[i] = (group.Rows[i].id, 0u, o.x + 21 + slot % 17, o.y + 1 + slot / 17);
+                    int width = SplitOrder ? 36 : 17;
+                    group.Rows[i] = (group.Rows[i].id, 0u, o.x + (SplitOrder ? 0 : 21) + slot % width,
+                        o.y + (SplitOrder ? 0 : 1) + slot / width);
                 }
                 AcceptLog.Info($"LARGE_SPAWN owner={group.Owner} origin={o} count={group.Rows.Count}");
             }
@@ -140,7 +173,7 @@ namespace UiAcceptance
             Set("Density", (byte)1);
             Set("MoveType", (int)TribeMoveType.DefaultInSync);
             Set("IsNewOrder", 1);
-            Set("BlockCount", (byte)3);
+            Set("BlockCount", (byte)((LargeCount + 119) / 120));
             Set("Slots", new byte[9 * LargeCount]);
             var hash = runtime.GetMethods(BindingFlags.NonPublic | BindingFlags.Static)
                 .Single(m => m.Name == "ComputeSelectionHash" && m.GetParameters()[0].ParameterType.IsInstanceOfType(roster));
@@ -153,10 +186,14 @@ namespace UiAcceptance
             }
             Runner.Require((bool)AccessTools.Method(type, "ValidSlotEncoding").Invoke(packet, null), "invalid frozen roster");
             var encoded = (byte[])AccessTools.Method(type, "EncodeRows").Invoke(packet, null);
-            Runner.Require(encoded != null && encoded[0] == 128 && encoded[1] == 0, "sparse encoding not exercised");
-            var body = (byte[])AccessTools.Method(typeof(GameNetworkAPI), "Serialize").MakeGenericMethod(type).Invoke(null, new[] { packet });
+            Runner.Require(SplitOrder ? encoded == null : encoded != null && encoded[0] == 128 && encoded[1] == 0,
+                "unexpected encoding");
+            var parts = (Array)AccessTools.Method(type, "TransportPackets").Invoke(packet, null);
+            var serialize = AccessTools.Method(typeof(GameNetworkAPI), "Serialize").MakeGenericMethod(type);
+            var sizes = parts.Cast<object>().Select(p => ((byte[])serialize.Invoke(null, new[] { p })).Length + 2).ToArray();
+            Runner.Require(sizes.Length == (SplitOrder ? 6 : 1) && sizes.All(n => n <= 1200), "invalid wire sizes");
             int local = GamePlayerManagerAPI.Instance.GetLocalPlayerId();
-            AcceptLog.Info($"LARGE_PACKET owner={group.Owner} sparse=True local={local} bytes={body.Length+2} tribe={identity.GlobalId} hash={type.GetField("SelectionHash").GetValue(packet)}");
+            AcceptLog.Info($"LARGE_PACKET owner={group.Owner} local={local} bytes={string.Join(",", sizes)} tribe={identity.GlobalId} hash={type.GetField("SelectionHash").GetValue(packet)}");
             if (local == identity.Player)
             {
                 object[] args = { packet, null };

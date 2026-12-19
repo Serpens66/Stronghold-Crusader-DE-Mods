@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using System.Security.Cryptography;
-using System.Text.RegularExpressions;
 using System.Threading;
 using APIShared;
 using APIShared.Simulation;
@@ -51,19 +50,14 @@ namespace UiAcceptance
             }
             finally { WallOff.ReportAndDisarm(); }
             Runner.Require(WallOff.Result != null, WallOff.Failure ?? "the Fixes wall control did not reach its settled sample");
-            step.AllowErrors = CheckFixesWallOffErrors();
+            CheckFixesWallOffErrors();
         }
 
-        private static bool CheckFixesWallOffErrors()
+        private static void CheckFixesWallOffErrors()
         {
             var errors = AcceptLog.Errors(wallOffObserveLog);
-            if (errors.Count == 0) return false;
-            Runner.Require(errors.Count == 1 && string.Equals(errors[0], WallOff.OriginalKeepLookupError, StringComparison.Ordinal),
-                "unexpected error during the original Fixes wall observation: " + string.Join(" | ", errors));
-            return true;
+            Runner.Require(errors.Count == 0, "Fixes wall observation errors: " + string.Join(" | ", errors));
         }
-
-        internal static bool IsKeepLookupError(string entry) => FixesWallOffProbe.KnownKeepLookupError.IsMatch(entry);
 
         private sealed unsafe class FixesWallOffProbe : IWorldMutationObserver, IWorldMutationInvocation
         {
@@ -74,15 +68,12 @@ namespace UiAcceptance
             private const eChimps UnitType = eChimps.CHIMP_TYPE_SPEARMAN;
             private const BindingFlags PrivateInstance = BindingFlags.Instance | BindingFlags.NonPublic;
             private const WorldMutationSource Sources = WorldMutationSource.AivBuildStep | WorldMutationSource.AiWall;
-            internal static readonly Regex KnownKeepLookupError = new Regex(
-                @"\ASHCDE-SE: \[T\d+-\d{2}:\d{2}:\d{2}\.\d{3}\] \[GameBuildingManagerAPI\] \[TryGetBuildingById\] Tried to access building index that was out of range: \[0/3999\]\z",
-                RegexOptions.CultureInvariant);
 
             private UnitRelocationPolicyRegistration relocation;
             private object feature;
             private MethodInfo ownsWallPre;
             private WorldMutationContext wallFrame;
-            private long session, beforePreLog;
+            private long session;
             private int unitId, tribeId, roof, nativeHeight, relocationCalls, lastTick;
             private uint unitGlobal, tribeGlobal, health;
             private ushort beforeAiState;
@@ -91,7 +82,6 @@ namespace UiAcceptance
 
             internal string Failure => Volatile.Read(ref failure);
             internal string Result => Volatile.Read(ref result);
-            internal string OriginalKeepLookupError { get; private set; }
             internal bool Done => Failure != null || Result != null;
 
             internal void Arm()
@@ -190,7 +180,6 @@ namespace UiAcceptance
                         wallFrame == null || context.ParentInvocationId != wallFrame.InvocationId) return null;
 
                     // This is the original-call boundary inside SE's Pre -> Original -> Post wrapper.
-                    ObserveFixesPreErrors();
                     var unit = ReadActor();
                     string state = ReadState();
                     AcceptLog.Info($"FIXES_WALL_OFF_AFTER_PRE tick={tick} wall={HasWall()} {state}");
@@ -222,18 +211,6 @@ namespace UiAcceptance
                     "the actor was not a single idle source occupant before the wall");
                 beforeAiState = unit->r_AIState;
                 AcceptLog.Info($"FIXES_WALL_OFF_BEFORE_PRE tick={WallTick} player={Owner} keep={keepId} roof={roof} {ReadState()}");
-                beforePreLog = AcceptLog.Position;
-            }
-
-            private void ObserveFixesPreErrors()
-            {
-                var errors = AcceptLog.Errors(beforePreLog);
-                if (errors.Count == 0) return;
-                // Fixes' BuildSafePositionMap checks the door position, then passes r_KeepId to SE even when it is zero.
-                Runner.Require(errors.Count == 1 && KnownKeepLookupError.IsMatch(errors[0]),
-                    "unexpected error in original Fixes Wall Pre: " + string.Join(" | ", errors));
-                OriginalKeepLookupError = errors[0];
-                AcceptLog.Info("FIXES_WALL_OFF_ORIGINAL_KEEP_LOOKUP_ERROR " + OriginalKeepLookupError);
             }
 
             public void Complete(WorldMutationCompletion outcome)

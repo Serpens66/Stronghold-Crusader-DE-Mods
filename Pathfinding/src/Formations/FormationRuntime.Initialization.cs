@@ -121,7 +121,7 @@ namespace Pathfinding.UnitCommands
                     .RegisterAuthenticatedChore<FormationOrderPacket>("formation-order", OnPacketReceived,
                         new APIShared.Networking.AuthenticatedChoreChannelOptions<FormationOrderPacket>
                         {
-                            ValidatePayload = packet => ValidatePacket(packet, out _),
+                            ValidatePayload = packet => ValidatePacket(packet, out _, allowBlock: true),
                             ValidateReceive = IsAuthorizedFormationMessage
                         });
                 pendingKeyDown = InputR3EventHooks.OnKeyDown.Observable.Subscribe(OnKeyDown);

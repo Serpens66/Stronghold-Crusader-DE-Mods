@@ -299,6 +299,7 @@
     <Compile Include="src\Buildings\NativeTannerFade.cs" />
     <Compile Include="src\FixesCompatibility\FixesBuildingEntranceCorrection.cs" />
     <Compile Include="src\FixesCompatibility\FixesCaptureTribeCorrection.cs" />
+    <Compile Include="src\FixesCompatibility\FixesKeepLookupCorrection.cs" />
     <Compile Include="src\FixesCompatibility\FixesSiegeCaptureAgreement.cs" />
     <Compile Include="src\Buildings\NativeTannerFadeState.cs" />
     <Compile Include="src\Notifications\NotificationQueueNativeContract.cs" />

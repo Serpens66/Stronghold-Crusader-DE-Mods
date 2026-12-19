@@ -925,7 +925,29 @@ remain separate from these offline proofs.
 Reference native SHA-256 remains FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2.
 No native hook or public API is added. Protocol 10 preserves the 16-field wire
 layout and permits one surviving member of a gesture begun with multiple units.
-Current full selection count/hash remain mandatory at synchronized execution.
+The full selection count/hash requirement at execution applied to protocol 10.
+
+### Frozen formation orders (protocol 16)
+
+Keep the authenticated formation channel and explicit 22-field formatter in sync
+on all peers. Freeze the sorted roster, unit global IDs, exclusions and assigned
+tiles before release. Block index zero carries the whole order when compressible.
+Otherwise send one-based blocks of up to 120 raw rows, retaining the same operation,
+tribe identity and full roster hash. Recheck the Extender limit (currently 1200 bytes
+including the packet ID) and native Chore scheduling when updating either dependency.
+
+Every block must pass native sender and current tribe authorization. Only a complete
+order may invoke movement. Validate ordering and the full roster hash after joining,
+then match surviving identities to their original destinations. Orders without a
+slot plan still require the unchanged selection. Never replay a partial send.
+A newer operation from that sender supersedes an unfinished order. The receiver
+clears staged state on transient reset and does not persist it to saves.
+
+Regression coverage includes Formations.Tests, FormationAuthorityTests and the
+paired MP-large-formation and MP-split-formation scenarios. Verify one application
+per sender, identical destinations after losses on each peer and subsequent reload.
+The largest two-peer in-game case verified here used six Chores per player in one
+tick. Offline assembly of 84 blocks does not establish native transport capacity.
 
 Ground rejection ownership requires coherent fresh anchor feedback, mode1,
 kind5, fileAC, image41, command17/detail-10 and no hovered unit/building/wall.

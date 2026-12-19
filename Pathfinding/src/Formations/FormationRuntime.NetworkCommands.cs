@@ -56,7 +56,8 @@ namespace Pathfinding.UnitCommands
             return packet.SelectionHash != 0;
         }
 
-        // Only a single Chore is known to be atomic. Local orders never enter the transport.
+        private readonly Dictionary<int, FormationOrderPacket.AssemblyBuffer> incomingFormations =
+            new Dictionary<int, FormationOrderPacket.AssemblyBuffer>();
         private readonly Dictionary<int, int> lastFormationOperations = new Dictionary<int, int>();
         private bool AcceptFormationOperation(int sender, int id)
         {
@@ -77,13 +78,7 @@ namespace Pathfinding.UnitCommands
             packet.GroupGlobalId = tribe.GlobalId;
             var ordered = CaptureOrderedGroupUnits(packet.TribeId);
             if (ordered.Length != packet.UnitCount || ComputeSelectionHash(ordered) != packet.SelectionHash) return false;
-            bool network = GameNetworkAPI.IsMultiplayerGame();
             if (state.UseVanillaFallback) return true;
-            if (network && ordered.Length > FormationOrderPacket.MaximumEncodedBytes)
-            {
-                LogFormationSupport("compact", $"FORMATION_COMPACT selection={ordered.Length} lossHandling=strict reason=minimum-payload-limit");
-                return true;
-            }
             CapturePreviewAdmission(state);
             var members = state.PreviewUnits;
             if (members == null || members.Length == 0) return true;
@@ -116,15 +111,7 @@ namespace Pathfinding.UnitCommands
                 }
                 packet.WriteRow(i, unit.UnitId, unit.GlobalId, tile);
             }
-            if (matched != members.Length || !packet.ValidSlotEncoding()) return false;
-            if (network && (packet.EncodeRows() == null ||
-                GameNetworkAPI.Serialize(packet).Length + sizeof(ushort) > APIShared.Networking.ChoreTransport.MaximumPayloadBytes))
-            {
-                packet.Slots = null;
-                packet.BlockCount = 0;
-                LogFormationSupport("compact", "FORMATION_COMPACT lossHandling=strict reason=payload-limit");
-            }
-            return true;
+            return matched == members.Length && packet.ValidSlotEncoding();
         }
 
         private DispatchDisposition TryDispatch(
@@ -155,11 +142,20 @@ namespace Pathfinding.UnitCommands
                 // Release dispatch runs in EngineInterface.run, which may be on the simulation thread.
                 // Keep the existing synchronous sender (channel.Send is Unity-only); receive still
                 // requires APIShared's body-bound native issuer and the live tribe owner below.
-                if (APIShared.Networking.ChoreTransport.TrySend(
-                    packet, packetChannel.PacketId, packetChannel != null,
-                    out _, out rejection))
-                    return DispatchDisposition.Accepted;
-                return DispatchDisposition.Rejected;
+                var parts = packet.TransportPackets();
+                // Preflight every block before submission. Never retry a partial send.
+                if (parts.Length > 1)
+                    foreach (var part in parts)
+                        if (!part.ValidBlock() || GameNetworkAPI.Serialize(part).Length + sizeof(ushort) >
+                            APIShared.Networking.ChoreTransport.MaximumPayloadBytes)
+                        {
+                            rejection = "invalid formation block";
+                            return DispatchDisposition.Rejected;
+                        }
+                foreach (var part in parts)
+                    if (!APIShared.Networking.ChoreTransport.TrySend(part, packetChannel.PacketId,
+                        true, out _, out rejection)) return DispatchDisposition.Rejected;
+                return DispatchDisposition.Accepted;
             }
             catch (Exception exception)
             {
@@ -171,13 +167,12 @@ namespace Pathfinding.UnitCommands
         private static bool IsAuthorizedFormationMessage(
             APIShared.Networking.AuthenticatedChoreMessage<FormationOrderPacket> message)
         {
-            if (message == null || !ValidatePacket(message.Packet, out _)) return false;
+            if (message == null || !ValidatePacket(message.Packet, out _, allowBlock: true)) return false;
             // This matches local gesture admission: a human can order only their own live tribe.
             return GameTribeManagerAPI.Instance.TryGetTribeById(message.Packet.TribeId, out GameTribe* tribe) &&
                 tribe != null && tribe->r_AliveState == AliveState.IsAlive &&
                 tribe->r_PlayerIdOwner == message.SenderPlayerId && tribe->r_GlobalId == message.Packet.GroupGlobalId &&
-                message.Packet.BlockIndex == 0 &&
-                (message.Packet.Slots == null || message.Packet.UnitCount <= FormationOrderPacket.MaximumEncodedBytes);
+                (message.Packet.BlockIndex != 0 || message.Packet.Slots == null || message.Packet.UnitCount <= FormationOrderPacket.MaximumEncodedBytes);
         }
 
         private void OnPacketReceived(APIShared.Networking.AuthenticatedChoreMessage<FormationOrderPacket> message)
@@ -185,8 +180,26 @@ namespace Pathfinding.UnitCommands
             if (!IsAuthorizedFormationMessage(message)) return;
             try
             {
-                if (!AcceptFormationOperation(message.SenderPlayerId, message.Packet.OperationId)) return;
-                if (!ApplyPacket(message.Packet, "multiplayer-chore"))
+                int sender = message.SenderPlayerId;
+                var packet = message.Packet;
+                lock (stateSync)
+                {
+                    if (!incomingFormations.TryGetValue(sender, out var buffer) || buffer.OperationId != packet.OperationId)
+                    {
+                        if (!AcceptFormationOperation(sender, packet.OperationId)) return;
+                        incomingFormations.Remove(sender);
+                        if (packet.BlockIndex != 0)
+                            incomingFormations[sender] = buffer = new FormationOrderPacket.AssemblyBuffer(packet);
+                    }
+                    else if (packet.BlockIndex == 0) return;
+                    if (packet.BlockIndex != 0)
+                    {
+                        packet = buffer.Add(packet);
+                        if (packet == null) return;
+                        incomingFormations.Remove(sender);
+                    }
+                }
+                if (!ApplyPacket(packet, "multiplayer-chore"))
                 {
                     LogErrorNoThrow(
                         "Formation Chore was rejected before Vanilla could accept it.");
@@ -369,7 +382,7 @@ namespace Pathfinding.UnitCommands
                 $"tick={tick?.ToString() ?? "unknown"} source={source} {evidence.Describe()} suppressed={suppressed}");
         }
 
-        private static bool ValidatePacket(FormationOrderPacket packet, out string rejection)
+        private static bool ValidatePacket(FormationOrderPacket packet, out string rejection, bool allowBlock = false)
         {
             if (packet == null)
                 rejection = "packet is null";
@@ -397,7 +410,7 @@ namespace Pathfinding.UnitCommands
                        (FormationKind)packet.Formation == FormationKind.Vanilla) &&
                       (packet.AspectWidth != 0 || packet.AspectDepth != 0)))
                 rejection = "invalid aspect ratio";
-            else if (!packet.ValidSlotEncoding())
+            else if (allowBlock && packet.BlockIndex != 0 ? !packet.ValidBlock() : !packet.ValidSlotEncoding())
                 rejection = "invalid frozen formation";
             else if (packet.SelectionHash == 0UL)
                 rejection = "managed formation packet has no selection identity hash";

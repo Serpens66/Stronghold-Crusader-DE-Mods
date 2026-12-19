@@ -57,7 +57,7 @@ internal static class Program
         Check(Activator.CreateInstance(typeof(FormationOrderPacketFormatter)) != null,
             "attribute formatter has a public reflection constructor");
         var packet = new FormationOrderPacket {
-            ProtocolVersion = 15, GroupGlobalId = uint.MaxValue, OperationId = 42, TribeId = 4499,
+            ProtocolVersion = 16, GroupGlobalId = uint.MaxValue, OperationId = 42, TribeId = 4499,
             TargetX = 399, TargetY = 398, IsNewOrder = 1, MoveType = -255,
             Formation = (byte)FormationKind.Wedge, Density = 4,
             PlacementMode = (byte)RangedPlacementMode.Rear, DirectionSector = 7,
@@ -81,7 +81,7 @@ internal static class Program
         byte[] full = MessagePack.MessagePackSerializer.Serialize(packet);
         restored = MessagePack.MessagePackSerializer.Deserialize<FormationOrderPacket>(full);
         Check(full.Length + sizeof(short) <= 1200 && restored.Id(119) == 120 &&
-            restored.Global(119) == uint.MaxValue && restored.Tile(119) == 200119, "full V15 block");
+            restored.Global(119) == uint.MaxValue && restored.Tile(119) == 200119, "full V16 block");
         packet.UnitCount = 267;
         packet.BlockCount = 3;
         packet.Slots = new byte[267 * 9];
@@ -125,7 +125,7 @@ internal static class Program
         }
         for (int i = 0; i < 267; i++)
             packet.WriteRow(i, i + 1, (uint)random.Next(1, int.MaxValue), random.Next(320800));
-        Check(packet.EncodeRows() == null, "incompressible rows must retain strict selection");
+        Check(packet.EncodeRows() == null, "incompressible rows must request blocks");
         foreach (int stride in new[] { 1, 2 })
         {
             var scattered = new FormationOrderPacket { UnitCount = 550, Slots = new byte[550 * 9] };
@@ -140,8 +140,47 @@ internal static class Program
             copy.DecodeRows(sparse);
             Check(System.Linq.Enumerable.SequenceEqual(copy.Slots, scattered.Slots), "predicted global changed");
         }
+        foreach (int count in new[] { 267, 648, 1121, 10000 })
+        {
+            var order = new FormationOrderPacket {
+                ProtocolVersion = 16, OperationId = int.MaxValue, GroupGlobalId = uint.MaxValue,
+                TribeId = 4499, UnitCount = (ushort)count, BlockCount = (byte)((count + 119) / 120),
+                Slots = new byte[count * 9], SelectionHash = 14695981039346656037UL
+            };
+            for (int i = 0; i < count; i++)
+            {
+                uint global = (uint)random.Next(1, int.MaxValue);
+                order.WriteRow(i, i + 1, global, i % 53 == 0 ? FormationOrderPacket.Excluded : random.Next(640000));
+                order.SelectionHash = unchecked((order.SelectionHash ^ (uint)(i + 1)) * 1099511628211UL);
+                order.SelectionHash = unchecked((order.SelectionHash ^ global) * 1099511628211UL);
+            }
+            var parts = order.TransportPackets();
+            Check(parts.Length == order.BlockCount, "incompressible order not split");
+            var buffer = new FormationOrderPacket.AssemblyBuffer(parts[parts.Length - 1]);
+            for (int i = parts.Length - 1; i >= 0; i--)
+            {
+                var body = MessagePack.MessagePackSerializer.Serialize(parts[i]);
+                var part = MessagePack.MessagePackSerializer.Deserialize<FormationOrderPacket>(body);
+                Check(body.Length + 2 <= 1200 && part.ValidBlock() && !part.ValidSlotEncoding(), "block bounds");
+                var joined = buffer.Add(part);
+                Check(i == 0 ? joined != null && joined.ValidSlotEncoding() &&
+                    System.Linq.Enumerable.SequenceEqual(joined.Slots, order.Slots) : joined == null, "partial or corrupted order");
+                Check(buffer.Add(part) == null, "duplicate block executed");
+            }
+            buffer = new FormationOrderPacket.AssemblyBuffer(parts[0]);
+            buffer.Add(parts[0]);
+            parts[1].TargetX++;
+            Check(buffer.Add(parts[1]) == null, "mixed destination");
+            parts[1].TargetX--;
+            foreach (var item in parts) Check(buffer.Add(item) == null, "conflict revived");
+            buffer = new FormationOrderPacket.AssemblyBuffer(parts[0]);
+            parts[1].Slots[2] ^= 16;
+            foreach (var item in parts) Check(buffer.Add(item) == null, "wrong global identity");
+            parts[1].Slots = new byte[1];
+            Check(!parts[1].ValidBlock(), "invalid length");
+        }
         var reader = new MessagePack.MessagePackReader(new ReadOnlyMemory<byte>(wire));
-        Check(reader.ReadArrayHeader() == 22, "V15 includes group identity and slot block");
+        Check(reader.ReadArrayHeader() == 22, "V16 includes group identity and slot block");
         for (int index = 0; index < 22; index++)
         {
             if (index == 11 || index == 13 || index == 14)

@@ -125,14 +125,6 @@ namespace UiAcceptance
                 // Only this exact message, only in that step handler (analysis 12.12.2026).
                 if (string.Equals(step.Do, "PathfindingRegression.FortificationPriority", StringComparison.OrdinalIgnoreCase))
                     errors.RemoveAll(error => KnownFixesTribeZeroCaptureError.IsMatch(error));
-                // Piggy in the Middle: FixesAIEvents.BuildSafePositionMap may look up both
-                // unassigned keeps during OnAIBuildWall. Preserve the log and reject any other set.
-                if (scenario.Series == "SP-portal-economy" && step.Do == "Lobby.Play" &&
-                    errors.Count == 2 && errors.All(LobbySteps.IsKeepLookupError))
-                {
-                    AcceptLog.Info("ECONOMY_KNOWN_KEEP_LOOKUPS count=2");
-                    errors.Clear();
-                }
                 if (!step.AllowErrors && errors.Count > 0)
                     problems.Add("errors=" + errors.Count + " first=" + errors[0].Replace('\n', ' '));
                 bool pass = problems.Count == 0;

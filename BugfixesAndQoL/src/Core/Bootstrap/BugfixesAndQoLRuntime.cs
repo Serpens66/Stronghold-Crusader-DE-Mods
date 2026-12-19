@@ -586,6 +586,7 @@ namespace BugfixesAndQoL
                 settings.EnableSiegeCrewDuplicationFix, settings.EnableSiegeCrewFireLossFix);
             SiegeCrew.FixesHarassmentOrderCorrection.SetEnabled(settings.FixesModCorrectionsEnabled);
             FixesCompatibility.FixesCaptureTribeCorrection.SetEnabled(settings.FixesModCorrectionsEnabled);
+            FixesCompatibility.FixesKeepLookupCorrection.SetEnabled(settings.FixesModCorrectionsEnabled);
             processTreeBlightDecayRuntime?.SetEnabled(settings.EnableMod, settings.EnableTreeBlightDecayFix);
             processLordTeleportGuard?.SetEnabled(settings.EnableMod, settings.EnableLordReturnTeleportFix);
             TryApplyFeature("moat terrain restoration", () => processMoatTerrainRuntime?.Refresh());
