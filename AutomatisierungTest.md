@@ -18,7 +18,7 @@ Seit APIShared 0.99.0 liegt der Laufzeitcode in APIShared. Nach einem vollständ
 
 ### Speicherregeln im Spiel prüfen
 
-Ab APIShared 0.100.0 prüft `SP-map99-keep` den unveränderten Archiveintrag mit Wert 37. `SP-map99-replace` übernimmt 23 anstelle von 37 und prüft beim erneuten Speichern derselben Sitzung, dass die Karte bei 23 bleibt. `SP-rules` kontrolliert gesperrte Tabellen und die Wiederherstellung des Autorenwerts. `SP-trail99-player` und `SP-trail99-standard` starten die Mission im Trail Maker und prüfen den Wert nach der Rückkehr. Für diese drei Trail-Tests eine Kopie ohne künstlich fehlende Mods verwenden.
+Ab APIShared 0.100.0 prüft `SP-map99-keep` den unveränderten Archiveintrag mit Wert 37. `SP-map99-replace` übernimmt 23 anstelle von 37 und prüft beim erneuten Speichern derselben Sitzung, dass die Karte bei 23 bleibt. `SP-rules` kontrolliert gesperrte Tabellen und die Wiederherstellung des Autorenwerts. `SP-trail99-player` und `SP-trail99-standard` starten die Mission im Trail Maker und prüfen den Wert nach der Rückkehr. Beim Standard-Test setzt der Autor das gesperrte Feld zusätzlich auf persönliche Einstellungen zurück. Der angezeigte Standardwert 1 muss erhalten bleiben, obwohl der persönliche Wert 11 beträgt. Nach dem Test muss der Wechsel auf Autor wieder 37 anzeigen. Für diese drei Trail-Tests eine Kopie ohne künstlich fehlende Mods verwenden.
 
 Die Szenarien unter `Testmods/UiAcceptance/scenarios` benötigen beschreibbare Testkopien. Die Namen `UiMap99*.map` müssen vor dem Einrichten frei sein. Für den Test mit fehlenden Mods enthält `UiMap99Seed.map` unter `mods` die zusätzlichen Einträge `UiMissingA_Serp` (Override `Count=73`, Host-Einstellung `Level`) und `UiMissingB_Serp` (Override `Active=true`). Der feste Wert für `ImprovedHunters_Serp.ChickenMeat` ist 37. Für die Trail-Szenarien die zwei fehlenden Einträge in der kopierten `.modtrail.json` ergänzen und `SHCDE_TRAIL_ACCEPTANCE_FIXTURE` auf die zugehörige `Trail_Mission_1.trail` setzen.
 
@@ -690,6 +690,14 @@ PowerShell, außerhalb des Spiels. Ablauf:
 9. Fehlschlag sichtbar machen: Als bestanden gilt nur genau eine Zeile `step=SUMMARY PASS … failed=0 skipped=0` dieses Laufs, kein Stillstand und bestätigt zurückgeschriebene Einstellungen; sonst wirft das Skript. Ein beendeter Prozess beweist nichts, er endet auch nach einem Absturz beim Start. Eine Schleife über mehrere Szenarien fängt das ab, sonst bricht die Serie beim ersten Fehlschlag ab.
 
 Für Serien eine Schleife um das Skript, und bei einem Abbruch im Vorbereitungsschritt, der nur vom zufälligen Start abhängt (etwa „kein Platz“), automatisch neu starten. Ein Start braucht rund eine Minute, ein ganzer Lauf ein bis fünf Minuten.
+
+### Koop-Trails und Speicherregeln auf zwei Rechnern
+
+Für den Test mit `MP-coop-extendeddata-host.json` und `MP-coop-extendeddata-client.json` auf beiden Rechnern dasselbe unveränderte Paket „APIShared ExtendedData Portabilitaetstest“ installieren. Der Host prüft den Paketfingerabdruck und beide Seiten prüfen die tatsächlich gestartete Karte. Der Test wechselt unmittelbar nach dem Beitritt in die Anpassung. Der Host setzt die Spielgeschwindigkeitsgrenze vor dem Beitritt auf 100, prüft den Autorenwert 90 und ändert ihn in der Lobby auf 120. Beide Seiten müssen nach mindestens 180 Ticks den Wert 120 sehen.
+
+`Mp.Ready` allein bestätigt noch keine Übernahme des Missionspakets. Vor `Lobby.Play` prüft `Coop.WaitPackageReady` die Rückmeldungen beider menschlicher Teilnehmer für die aktuelle Mission. Beim absichtlichen Zurückhalten einer Rückmeldung im Repeat-Szenario darf diese Prüfung den Test nicht vorzeitig anhalten. Beide Seiten prüfen zusätzlich, dass Steam bis zur laufenden Mission keine Sendung wegen seines Sendelimits verworfen hat. Treten beim Öffnen der Anpassung `k_EResultLimitExceeded` und `coop-customize/send` auf, die Anzahl der `SETTINGS_CONTEXT`-Wechsel pro Mod und identischer Mission prüfen. Ein erneuter Aufruf für dieselbe schreibgeschützte Auswahl darf keine vollständige Wiederherstellung und erneute Übertragung auslösen.
+
+Für einen zusätzlichen Test aller drei Regeln eine eigene Paketkopie mit neuer ID und neuem Fingerabdruck verwenden. In Mission 1 bei Improved Hunters `ChickenMeat` unter `playerSettings` eintragen, `GoatMeat` aus beiden Listen weglassen und `RabbitMeat` unter `overrides` auf 37 setzen. Im Host-Szenario die persönlichen Werte vor dem Beitritt auf 23, 24 und 25 setzen. Die Lobby auf dem Host und die gestartete Mission auf beiden PCs müssen 23, 6 und 37 melden. Originalpakete unverändert lassen.
 
 ### Echter Multiplayer
 

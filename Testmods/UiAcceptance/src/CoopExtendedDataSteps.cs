@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Security.Cryptography;
 using APIShared.GameModes;
 using CrusaderDE;
@@ -43,6 +44,29 @@ namespace UiAcceptance
                 string.Equals((string)activeFingerprint.GetValue(settings), fingerprint, StringComparison.OrdinalIgnoreCase));
             AcceptLog.Info("COOP_EXTENDED_PACKAGE label=" + label + " fingerprint=" + fingerprint);
             foreach (Wait wait in OpenAndCustomizeCoop(view, step.Int(2))) yield return wait;
+        }
+
+        // Ready in the Steam lobby can precede the partner's report for the newly
+        // selected mission. Use the same roster and status comparison as Play.
+        private static IEnumerable<Wait> WaitPackageReady(Step step)
+        {
+            var runtime = GameSteps.ResolveStatic("ExtendedData.TrailIntegration::runtime");
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            var roster = runtime.GetType().GetMethod("GetHumanPackageStates", flags);
+            var ready = runtime.GetType().GetMethod("AreAllHumanPlayersPackageReady", flags);
+            Runner.Require(roster != null && ready?.ReturnType == typeof(bool), "Missing Coop package readiness checks");
+            var lobby = Lobby.currentLobby;
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            long next = 0;
+            yield return new Until("matching Coop package receipts on both PCs", () =>
+            {
+                if (watch.ElapsedMilliseconds < next) return false;
+                next = watch.ElapsedMilliseconds + 150;
+                Runner.Require(ReferenceEquals(lobby, Lobby.currentLobby) && lobby.isHost && HumanMembers() == 2,
+                    "Coop lobby changed before package confirmation");
+                var states = (ICollection)roster.Invoke(runtime, new object[] { Lobby });
+                return states.Count == 2 && (bool)ready.Invoke(runtime, new object[] { states });
+            });
         }
 
         private static IEnumerable<Wait> ExpectExtendedDataCoopMission(Step step)

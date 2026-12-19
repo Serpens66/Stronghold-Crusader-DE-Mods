@@ -120,6 +120,16 @@ namespace UiAcceptance
                 int expected = back ? 37 : player ? 11 : 1;
                 AcceptLog.Info("MAKER_PREVIEW " + step.Arg(0) + " actual=" + Meat + " expected=" + expected);
                 Runner.Require(Meat == expected, "Unexpected test preview or return value");
+                if (!back && !player)
+                {
+                    var model = (PresetLobbyModSettingsViewModel)Hunters;
+                    model.System_SelectedSettingsSource = model.System_SettingsSources.Single(x => x.Kind == ModSettingsWorkingSourceKind.Personal);
+                    model.System_LoadSettingsSourceCommand.Execute(null);
+                    yield return new Delay(350);
+                    AcceptLog.Info("MAKER_RESET standard=" + Meat + " selector=" + chicken.SelectedIndex);
+                    Runner.Require(Meat == expected && chicken.SelectedIndex == 0,
+                        "Personal reset changed a locked Standard value or its rule");
+                }
                 if (back)
                 {
                     var path = makerRoot;

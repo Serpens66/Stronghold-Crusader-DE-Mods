@@ -11,6 +11,9 @@ internal static class CoopDraftTests
         void Freeze() { freezes++; editable = false; }
         void Reopen() { reopens++; editable = true; }
         state.Prepare("package:a:1", false, false, false, Apply, Freeze, Reopen);
+        state.SelectionChanged();
+        state.Prepare("package:a:1", false, false, false, Apply, Freeze, Reopen);
+        Check(applications == 1, "Duplicate lobby selection retransmitted unchanged settings.");
         state.Prepare("package:a:1", true, true, false, Apply, Freeze, Reopen);
         Check(amount == 17 && applications == 2, "Customize did not begin from the selected mission.");
         amount = 99;
@@ -37,6 +40,19 @@ internal static class CoopDraftTests
         Check(failed, "Freeze failure was swallowed.");
         state.Prepare("package:b:2", true, false, true, Apply, Freeze, Reopen);
         Check(freezes == 3, "Failed freeze made a retry a no-op.");
+        int before = applications;
+        state.SelectionChanged();
+        state.Prepare("package:b:2", false, false, false, Apply, Freeze, Reopen);
+        Check(applications == before + 1 && !state.HasDraft && !state.IsFrozen, "Reselection retained a frozen draft.");
+        state.SelectionChanged();
+        state.Prepare("package:b:3", false, false, false, Apply, Freeze, Reopen);
+        Check(applications == before + 2, "A new mission reused a previous source.");
+        state.Prepare("package:b:3", true, true, false, Apply, Freeze, Reopen, () => true);
+        Check(applications == before + 2 && state.HasDraft, "Opening the same mission reapplied its settings.");
+        state.SelectionChanged();
+        state.Prepare("package:b:3", false, false, false, Apply, Freeze, Reopen);
+        state.Prepare("package:b:3", true, true, false, Apply, Freeze, Reopen, () => false);
+        Check(applications == before + 4 && state.HasDraft, "Changed endpoints skipped full application.");
     }
 
     private static void Check(bool condition, string message)

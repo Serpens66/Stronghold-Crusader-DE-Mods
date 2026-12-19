@@ -45,6 +45,11 @@ namespace APIShared.ModSettings {
 }
 class Base {protected void OnPropertyChanged(string n){}}
 class ModSettingsDefinition {public int Value; public static ModSettingsDefinition CreateModDefaults()=>new(){Value=5};}
+static class TrailIntegration {public static RuleLocks Settings = new();}
+class RuleLocks {
+ public bool Locked;
+ public void ProtectPreset(string mod,Dictionary<string,byte[]> prepared){if(Locked && mod=="a")prepared["value"]=BitConverter.GetBytes(5);}
+}
 class TrailSource {public bool IsAvailable;public string ContextId="trail-a";public ModSettingsDefinition Capture()=>new(){Value=93};}
 static class TrailLog { public static void Error(object log,string key,params object[] details){} }
 static class SerpLocalization {public const string SerpsModsResetSettingsFailed="failed";public static string Get(string key,params string[] args)=>key;}
@@ -87,6 +92,10 @@ class Fixture:Base,IModSettingsWorkingSourceProvider {
   ModSettingsWorkingSourceRegistry.Register(f);
   try{
    var personal=ModSettingsWorkingSourceRegistry.PersonalSettingsId;
+   TrailIntegration.Settings.Locked=true;
+   f.Apply("a",personal);Check(a.Value==5&&a.Active==5&&a.Own==23,"Personal reset overwrote locked mission default");
+   TrailIntegration.Settings.Locked=false;
+   a.Value=91;a.Active=81;a.Commits=0;
    Check(f.GetSources("a").Count(s=>s.Id==personal)==1,"Personal source missing/duplicated");
    f.RebuildSettingsSources();Check(f.selectedSettingsSource.Id=="map","Map preference changed");
    f.selectedSettingsSource=f.settingsSources.Single(s=>s.Id==personal);Check(a.Value==91,"Selecting reset applied it");

@@ -80,6 +80,7 @@ namespace ExtendedData {
   string mapProviderSelectionId;
   readonly TrailSettingsSourceState trailSource=new();
   readonly CoopSettingsDraftState coopSettingsDraft=new();
+  bool TryEditSelectedCoopMission()=>false;
   ModSettingsDefinition activeCreatorDocument;
   ModSettingsDefinition mapSourceDocument; string workingSourceContextId;
   Dictionary<string,IModSettingsPresetEndpoint> participants=new();

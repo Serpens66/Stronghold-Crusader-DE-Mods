@@ -30,6 +30,7 @@ namespace UiAcceptance
             Runner.Register("Coop.DelayConfirmation", DelayCoopConfirmation);
             Runner.Register("Coop.CancelConfirmation", CancelCoopConfirmation);
             Runner.Register("Coop.HostExtendedData", HostExtendedDataCoop);
+            Runner.Register("Coop.WaitPackageReady", WaitPackageReady);
             Runner.Register("Coop.ExpectExtendedDataMission", ExpectExtendedDataCoopMission);
             RegisterCoopContinuation();
         }

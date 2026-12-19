@@ -8,6 +8,7 @@
     { "from": "client", "step": "mission-checked", "checkpoint": "client-tested" }
   ],
   "steps": [
+    { "id": "network-mark", "do": "Mark", "args": ["network"] },
     { "id": "menu", "do": "WaitMainMenu", "timeoutMs": 180000, "stopOnFail": true },
     { "id": "extendeddata", "do": "ExpectPlugin", "args": ["APIShared_Serp", "present"], "stopOnFail": true },
     { "id": "castleplanner", "do": "ExpectPlugin", "args": ["CastlePlanner_Serp", "present"], "stopOnFail": true },
@@ -19,10 +20,12 @@
     { "id": "host-setting-after-join", "do": "SetModSetting", "args": ["BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings", "MultiplayerGameSpeedMaximum", "120"], "stopOnFail": true },
     { "id": "ready", "do": "Mp.Ready", "args": ["after-peers"], "timeoutMs": 180000, "allowErrors": true, "stopOnFail": true },
     { "id": "fast-armed", "do": "Paired.WaitCheckpoint", "args": ["fast-armed"], "timeoutMs": 30000, "stopOnFail": true },
+    { "id": "package-ready", "do": "Coop.WaitPackageReady", "timeoutMs": 45000, "stopOnFail": true },
     { "id": "start-mark", "do": "Mark", "args": ["start"] },
     { "id": "play", "do": "Lobby.Play", "timeoutMs": 240000, "stopOnFail": true },
     { "id": "ticks", "do": "WaitTicks", "args": ["180"], "timeoutMs": 60000, "stopOnFail": true },
     { "id": "final-settings", "do": "ExpectModSetting", "args": ["BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings", "MultiplayerGameSpeedMaximum", "120"], "stopOnFail": true },
+    { "id": "no-send-limit", "do": "ExpectSince", "args": ["network", "SendMessageToUser failed.*k_EResultLimitExceeded", "0", "0"], "stopOnFail": true },
     { "id": "mission-checked", "do": "Coop.ExpectExtendedDataMission", "args": ["1", "A6B78DC2CCFBE0199C5C5927D3A2EEDD466AA5C686362AE3993E9B2B4F884526"], "stopOnFail": true },
     { "id": "one-start", "do": "ExpectSince", "args": ["start", "Mission started session=", "1", "1"], "stopOnFail": true },
     { "id": "client-tested", "do": "Paired.WaitCheckpoint", "args": ["client-tested"], "timeoutMs": 90000, "stopOnFail": true },
