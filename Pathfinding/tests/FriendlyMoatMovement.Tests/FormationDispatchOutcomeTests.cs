@@ -27,13 +27,13 @@ namespace SHCDESE.API {
 }
 namespace Pathfinding.UnitCommands {
     using SHCDESE.API;using SHCDESE.Interop.Enums;
-    internal sealed class FormationOrderPacket {internal int TribeId=1,TargetX=20,TargetY=20,IsNewOrder=1,MoveType=1,OperationId=1,UnitCount=2;internal ulong SelectionHash=1;}
+    internal sealed class FormationOrderPacket {internal int TribeId=1,TargetX=20,TargetY=20,IsNewOrder=1,MoveType=1,OperationId=1;}
     public unsafe sealed class OutcomeFixture {
-        private object log; private struct FormationUnit {} private FormationUnit[] CaptureOrderedGroupUnits(int t)=>new FormationUnit[2]; private ulong ComputeSelectionHash(FormationUnit[] u)=>1; private readonly object speechEngineLock=new();private readonly object stateSync=new();private bool Enabled=true;private const int MaximumTribeCount=4500,MapWidth=800;
+        private object log; private struct FormationUnit {} private FormationUnit[] CaptureOrderedGroupUnits(int t)=>new FormationUnit[2]; private readonly object speechEngineLock=new();private readonly object stateSync=new();private bool Enabled=true;private const int MaximumTribeCount=4500,MapWidth=800;
         private PendingFormationCommand pendingCommand;private ActiveFormationCommand activeCommand,commonGroupCommand;private int dispatchDepth;
         private sealed class PendingFormationCommand {internal PendingFormationCommand(FormationOrderPacket p,string s){Packet=p;}internal FormationOrderPacket Packet;internal bool NativeDispatchObserved;}
         private sealed class ActiveFormationCommand {internal PendingFormationCommand Pending;}
-        private bool Valid=true;private bool ValidatePacket(FormationOrderPacket p,out string reason){reason="fixture";return Valid;}
+        private bool ResolveFormationAnchor(FormationOrderPacket p)=>true;private bool Valid=true;private bool ValidatePacket(FormationOrderPacket p,out string reason){reason="fixture";return Valid;}
         private class UnitAssignmentFrame {} private class UnitFallbackAttempt {} private UnitAssignmentFrame unitAssignmentFrame;private UnitFallbackAttempt unitFallbackAttempt;private ManualPlayerMoveFrame manualPlayerMove;
         private bool manualAdmissionReady=true,TraversalEnabled;private IntPtr nativeTribeManager;private const int TribeRecordSize=0x688;
         // Tile-rule rejection has its own production-dispatch fixture.
@@ -147,11 +147,9 @@ namespace Pathfinding.UnitCommands {
    evidence.PostReturn=0;f.CompleteFormationSupport(p,"fixture",evidence);
    if(skipped==f.formationSupportLogGate.LastKey||!skipped.EndsWith("no-individual-call"))throw new Exception("Mixed result categories");
    evidence.ExecutionSummaryObserved=false;
-   evidence.Assigned=null;evidence.PostReturn=null;evidence.Veto="selection-mismatch";
-   evidence.ExpectedSelectionCount=2;evidence.ActualSelectionCount=1;evidence.ExpectedSelectionHash=17;evidence.ActualSelectionHash=18;
+   evidence.Assigned=null;evidence.PostReturn=null;evidence.Veto="no-admitted-units";
    f.CompleteFormationSupport(p,"fixture",evidence);
-   if(!f.line.Contains("execution=unobserved")||!f.line.Contains("expectedSelectionCount=2")||!f.line.Contains("actualSelectionCount=1")||
-      !f.line.Contains("expectedSelectionHash=0000000000000011")||!f.line.Contains("actualSelectionHash=0000000000000012")||f.line.Contains("terminalAttempts="))throw new Exception("Selection details invented execution or lost hashes");
+   if(!f.line.Contains("execution=unobserved")||f.line.Contains("terminalAttempts="))throw new Exception("Invented execution");
   }
  }
 }
@@ -164,6 +162,6 @@ namespace Pathfinding.UnitCommands {
         if(!result.Success)throw new Exception(string.Join("\n",result.Diagnostics.Where(d=>d.Severity==DiagnosticSeverity.Error)));
         try{Assembly.Load(output.ToArray()).GetType("Pathfinding.UnitCommands.SupportFixture")!.GetMethod("Run")!.Invoke(null,null);}
         catch(TargetInvocationException e){throw e.InnerException??e;}
-        Console.WriteLine("PASS: production formation support reserves stable categories before formatting; selection counts/hashes and unobserved execution stay distinct.");
+        Console.WriteLine("PASS: production formation support reserves stable categories before formatting; vetoes do not invent native execution.");
     }
 }

@@ -37,7 +37,6 @@ namespace Pathfinding.UnitCommands
                 releaseConsumptionWatch = null;
                 supportHistory.Clear();
                 lastFormationOperations.Clear();
-                incomingFormations.Clear();
                 foreach (var pair in pendingSupportCounts)
                     LogWarningNoThrow($"FORMATION_MOVE_SUMMARY site={pair.Key} suppressed={pair.Value}");
                 pendingSupportCounts.Clear();

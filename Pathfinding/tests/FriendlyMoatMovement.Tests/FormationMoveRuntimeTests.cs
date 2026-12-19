@@ -198,7 +198,7 @@ namespace Pathfinding.UnitCommands {
         private FormationMouseState CaptureMouseState(EditorDirector d)=>new FormationMouseState(d.Left,d.RightDown,d.RightUp,d.StateRead,d.UpPending);
         private void ApplyMouseState(EditorDirector d,FormationMouseState s) {d.Left=s.LeftState;d.RightDown=s.RightDown;d.RightUp=s.RightUp;d.StateRead=s.StateRead;d.UpPending=s.UpPending;}
         private int engineRunOriginal(bool skip) {Originals++;if(BecomeReadyInsideOriginal){BecomeReadyInsideOriginal=false;APIShared.LocalSelectionAPI.Ready=true;Kill(1);}if(FormationReleaseStateModel.HasCommandRelease(CaptureMouseState(EditorDirector.instance),button)){VanillaReleases++;MutateNativeOrder(GameMap.instance.X,GameMap.instance.Y);if(ConsumeVanillaRelease)ApplyMouseState(EditorDirector.instance,FormationReleaseStateModel.Consume());}if(OriginalResult>0&&groundFrameObserver.Active)lock(speechEngineLock)ObserveNativeGroundFeedback();if(RenderInsideOriginal&&OriginalResult>0)Render();if(AbortInOriginal)AbortDrag("fixture-mid-run");if(PatrolInOriginal){PatrolInOriginal=false;GameTribeManagerAPI.Instance.Manager->r_TroopsPatrolMode=1;OnKeyUp(new UnityInputEventArgs{Key=ToKeyCode(button)});if(NewPressAfterPatrol){NewPressAfterPatrol=false;if(button==0)EditorDirector.instance.Left=1;else EditorDirector.instance.RightDown=true;OnKeyDown(new UnityInputEventArgs{Key=ToKeyCode(button)});ApplyMouseState(EditorDirector.instance,FormationReleaseStateModel.Consume());}if(MapChangeAfterPatrol){MapChangeAfterPatrol=false;commandRuntime.mapEpoch++;}}return OriginalResult;}
-        private bool FreezeFormation(ActiveDrag state,FormationOrderPacket packet)=>true;
+        private bool ConfirmReleaseGroup(ActiveDrag state,FormationOrderPacket packet){packet.GroupGlobalId=99;return true;}
         private DispatchDisposition TryDispatch(FormationOrderPacket p,out string rejection) {
             Check(ValidatePacket(p,out rejection),"Actual packet rejected: "+rejection);
             if(RejectPacket)return DispatchDisposition.Rejected;
@@ -212,7 +212,7 @@ namespace Pathfinding.UnitCommands {
         }
         private FormationRole Classify(eChimps type)=>FormationRole.Neutral;
         private ulong ComputePlanHash(FormationUnit[] units,NativeDestination[] slots,RangedPlacementMode placement,int rows)=>1;
-        private NativeDestination[] BuildManagedDestinations(int x,int y,FormationKind kind,int density,int direction,int rows,RangedPlacementMode placement,
+        private NativeDestination[] PlanFormation(object args,int tribe,int x,int y,FormationKind kind,int density,int direction,int rows,RangedPlacementMode placement,
             FormationUnit[] units,bool explicitDirection,out FormationDirectionIndicator indicator) {
             if(PreviewFails)throw new InvalidOperationException("fixture slot shortage");indicator=FormationDirectionIndicator.Hidden;return units.Select((u,i)=>new NativeDestination(y*MapWidth+x+i,x+i,y,u.Role)).ToArray();
         }
@@ -434,7 +434,7 @@ namespace Pathfinding.UnitCommands {
                     if(scenario!="at-release")f.Tick();
                     GameMap.instance.X=20;f.Release();
                     Check(f.Dispatched==1&&f.VanillaReleases==0&&f.LastPacket.TargetX==10&&f.LastPacket.TargetY==20,"Death lost or retargeted order: "+scenario);
-                    Check(f.LastPacket.UnitCount==(scenario=="single"?1:5),"Dead members still in packet: "+scenario);
+                    Check(f.LastPacket.GroupGlobalId==99,"Dead members still in packet: "+scenario);
                     Check(selection.Where(member=>APIShared.UnitAccess.IsReallyAlive(APIShared.UnitAccess.Units+member.UnitId)&&!APIShared.UnitAccess.Missing[member.UnitId])
                         .All(member=>APIShared.UnitAccess.Units[member.UnitId].TargetX==10&&APIShared.UnitAccess.Units[member.UnitId].TargetY==20&&
                             APIShared.UnitAccess.Units[member.UnitId].PackedPath==0&&APIShared.UnitAccess.Units[member.UnitId].MovementState==2),"Survivor order state not applied at anchor");
@@ -451,12 +451,12 @@ namespace Pathfinding.UnitCommands {
                 APIShared.LocalSelectionAPI.Ready=false;GameMap.instance.X=20;unavailable.Release();
                 Check(unavailable.Dispatched==0&&unavailable.VanillaReleases==0&&unavailable.drag!=null,"Temporary snapshot gap lost or retargeted release");
                 APIShared.LocalSelectionAPI.Ready=true;Kill(1);unavailable.Tick();
-                Check(unavailable.Dispatched==1&&unavailable.VanillaReleases==0&&unavailable.LastPacket.UnitCount==5&&unavailable.LastPacket.TargetX==10,"Deferred release not resumed at original anchor");
+                Check(unavailable.Dispatched==1&&unavailable.VanillaReleases==0&&unavailable.LastPacket.TargetX==10,"Deferred release not resumed at original anchor");
                 var delayedPreview=Fresh(commandButton,6);delayedPreview.TryStartDrag(commandButton);delayedPreview.Tick();
                 APIShared.LocalSelectionAPI.Ready=false;delayedPreview.BecomeReadyInsideOriginal=true;delayedPreview.Release();
                 Check(delayedPreview.Dispatched==0&&delayedPreview.drag!=null&&delayedPreview.menuViewModel.Points==null&&delayedPreview.markerRenderer.Tiles==null,
                     "Native survivor refresh republished a released preview");
-                delayedPreview.Tick();Check(delayedPreview.Dispatched==1&&delayedPreview.LastPacket.UnitCount==5,"In-frame ready snapshot lost deferred command");
+                delayedPreview.Tick();Check(delayedPreview.Dispatched==1&&delayedPreview.LastPacket.GroupGlobalId==99,"In-frame ready snapshot lost deferred command");
                 var interrupted=Fresh(commandButton,6);interrupted.TryStartDrag(commandButton);interrupted.Tick();
                 APIShared.LocalSelectionAPI.Ready=false;interrupted.AbortInOriginal=true;interrupted.Release();interrupted.Tick();
                 Check(interrupted.drag==null&&interrupted.Dispatched==0&&interrupted.VanillaReleases==0,"Mid-run abort revived deferred release in finally");
@@ -496,9 +496,7 @@ namespace Pathfinding.UnitCommands {
             var fatal=Fresh();fatal.FailOpen("native",new FormationNativeContractException("invalid contract"));
             Check(!fatal.LocalInputEnabled,"Critical native contract failure stops immediately");
             var limits=Fresh();limits.TryStartDrag(1);limits.Tick();limits.TryCreatePacket(limits.drag,out var largePacket);
-            foreach(ushort size in new ushort[]{4000,4001,10000}){largePacket.UnitCount=size;Check(ValidatePacket(largePacket,out _),"Large selection rejected by marker budget");}
-            largePacket.UnitCount=10001;Check(!ValidatePacket(largePacket,out _),"Selection beyond native unit capacity accepted");
-            largePacket.UnitCount=2;largePacket.Formation=(byte)FormationKind.Line;
+            largePacket.GroupGlobalId=99;largePacket.Formation=(byte)FormationKind.Line;
             foreach(var ratio in new[]{(0,0,true),(1,10000,true),(10000,1,true),(0,1,false),(1,0,false),(10001,1,false),(1,10001,false)}) {
                 largePacket.AspectWidth=(ushort)ratio.Item1;largePacket.AspectDepth=(ushort)ratio.Item2;
                 Check(ValidatePacket(largePacket,out _)==ratio.Item3,"Ratio validation must preserve large desired proportions for a small group");

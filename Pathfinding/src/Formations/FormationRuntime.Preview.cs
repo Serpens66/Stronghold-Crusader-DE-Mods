@@ -49,7 +49,6 @@ namespace Pathfinding.UnitCommands
             }
             if (!HasCurrentPreviewAdmission(state))
             {
-                state.HasPreviewPlan = false;
                 ClearPreview();
                 return;
             }
@@ -57,7 +56,6 @@ namespace Pathfinding.UnitCommands
                 EvaluateCommandMode();
             if (modeRejection != APIShared.Internal.GroundMovePreviewRejection.None)
             {
-                state.HasPreviewPlan = false;
                 ClearPreview();
                 return;
             }
@@ -65,7 +63,6 @@ namespace Pathfinding.UnitCommands
                 EvaluateFormationTargetBounds(state.Target);
             if (targetRejection != APIShared.Internal.GroundMovePreviewRejection.None)
             {
-                state.HasPreviewPlan = false;
                 ClearPreview();
                 return;
             }
@@ -87,7 +84,6 @@ namespace Pathfinding.UnitCommands
                 return;
             state.LastPreviewKey = previewKey;
             state.HasLastPreviewKey = true;
-            state.HasPreviewPlan = false;
 
             FormationUnit[] units = state.PreviewUnits;
             if (units == null || units.Length == 0)
@@ -98,7 +94,7 @@ namespace Pathfinding.UnitCommands
 
             try
             {
-                NativeDestination[] destinations = BuildManagedDestinations(
+                NativeDestination[] destinations = PlanFormation(null, state.TribeId,
                     state.Target.NativeX,
                     state.Target.NativeY,
                     state.Kind,
@@ -110,8 +106,6 @@ namespace Pathfinding.UnitCommands
                     HasExplicitDirection(state),
                     out FormationDirectionIndicator directionIndicator);
 
-                destinations = commandRuntime.PlanFormationSlots(null, state.TribeId, state.Target.NativeX,
-                    state.Target.NativeY, units, destinations);
                 var points = new FormationPreviewPoint[destinations.Length];
                 for (int index = 0; index < destinations.Length; index++)
                 {
@@ -120,9 +114,6 @@ namespace Pathfinding.UnitCommands
                         destinations[index].Y,
                         destinations[index].Role);
                 }
-                state.HasPreviewPlan = destinations.Length == units.Length;
-                state.PreviewDestinations = destinations;
-                state.PlannedMembers = units;
                 var markerTiles = new int[destinations.Length];
                 for (int index = 0; index < destinations.Length; index++)
                     markerTiles[index] = destinations[index].TileId;
@@ -286,8 +277,6 @@ namespace Pathfinding.UnitCommands
             internal Func<bool> PreviewAuthorization;
             internal bool DisplayedAuthorization;
             internal FormationUnit[] PreviewUnits;
-            internal NativeDestination[] PreviewDestinations;
-            internal FormationUnit[] PlannedMembers;
             internal long PreviewAdmissionRevision;
             internal long PreviewRuleVersion;
             internal bool PreviewAnchorForbidden;
@@ -360,7 +349,6 @@ namespace Pathfinding.UnitCommands
             internal int Width { get; set; }
             internal bool HasLastPreviewKey { get; set; }
             internal FormationPreviewKey LastPreviewKey { get; set; }
-            internal bool HasPreviewPlan { get; set; }
         }
 
         private enum DispatchDisposition

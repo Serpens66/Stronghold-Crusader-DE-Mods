@@ -238,8 +238,7 @@ namespace UiAcceptance
                 Runner.Require((bool)AccessTools.Property(type, "Enabled").GetValue(formations), "formation runtime disabled");
                 var units = (Array)AccessTools.Method(type, "CaptureOrderedGroupUnits").Invoke(formations, new object[] { tribe });
                 Runner.Require(units.Length == count, "native formation tribe differs from selected group");
-                var hashMethod = type.GetMethods(BindingFlags.Static | BindingFlags.NonPublic)
-                    .Single(m => m.Name == "ComputeSelectionHash" && m.GetParameters()[0].ParameterType.IsInstanceOfType(units));
+                var identity = ((int Player, uint GlobalId))AccessTools.Method(type,"ReadFormationTribe").Invoke(null,new object[]{tribe});
                 object packet = Activator.CreateInstance(type.Assembly.GetType("Pathfinding.UnitCommands.FormationOrderPacket"), true);
                 void Set(string name, object value) => packet.GetType().GetField(name).SetValue(packet, value);
                 Set("ProtocolVersion", AccessTools.Field(type, "ProtocolVersion").GetRawConstantValue());
@@ -250,8 +249,7 @@ namespace UiAcceptance
                 Set("IsNewOrder", 1);
                 Set("MoveType", (int)TribeMoveType.DefaultInSync);
                 Set("Density", (byte)1);
-                Set("UnitCount", checked((ushort)count));
-                Set("SelectionHash", hashMethod.Invoke(null, new object[] { units }));
+                Set("GroupGlobalId",identity.GlobalId);
                 bool consumed = (bool)AccessTools.Method(type, "ApplyPacket").Invoke(formations, new[] { packet, "singleplayer" });
                 Runner.Require(consumed, "formation packet was not consumed");
                 AcceptLog.Info($"PATHFINDING_WALL_FORMATION tribe={tribe} selected={count} target={destination}");

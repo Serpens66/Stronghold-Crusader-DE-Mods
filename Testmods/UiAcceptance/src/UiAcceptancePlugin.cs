@@ -73,9 +73,13 @@ namespace UiAcceptance
                 Steps.RegisterAll();
                 if (scenario.Series == "MP-portal-resync")
                     PathfindingHoverSteps.RegisterPortalScenario(scenario.Role == "client");
-                if (scenario.Series == "MP-large-formation" || scenario.Series == "MP-split-formation")
+                bool rulePilot = scenario.Series == "MP-rule-pilot" || scenario.Series == "MP-rule-obstacle" || scenario.Series == "MP-rule-anchor";
+                if (scenario.Series == "MP-large-formation" || scenario.Series == "MP-split-formation" || rulePilot)
                 {
                     Runner.Register("Formation.ExpectLarge", PathfindingHoverSteps.ExpectLarge);
+                    Runner.Register("Formation.ArmRepair", PathfindingHoverSteps.ArmFormationRepair);
+                    Runner.Register("Formation.CheckRepair", PathfindingHoverSteps.CheckFormationRepair);
+                    Runner.Register("Formation.CheckReload", PathfindingHoverSteps.CheckFormationReload);
                     largeScenario = true;
                     splitScenario = scenario.Series == "MP-split-formation";
                 }

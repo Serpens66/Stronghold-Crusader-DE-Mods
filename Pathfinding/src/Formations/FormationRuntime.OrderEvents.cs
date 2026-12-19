@@ -52,16 +52,6 @@ namespace Pathfinding.UnitCommands
                     int density = FormationModel.NormalizeDensity(packet.Density);
                     FormationUnit[] units = CaptureOrderedGroupUnits(packet.TribeId);
                     ulong actualSelectionHash = ComputeSelectionHash(units);
-                    bool frozen = packet.Slots != null;
-                    if (frozen ? !packet.ContainsSurvivors(units, false) :
-                        units.Length != packet.UnitCount || actualSelectionHash != packet.SelectionHash)
-                    {
-                        RecordFormationSelectionMismatch(args, packet, units.Length, actualSelectionHash);
-                        RecordFormationVeto(args, "selection-mismatch");
-                        commandRuntime.RejectPreparedMove(args);
-                        lock (stateSync) if (ReferenceEquals(pendingCommand, pending)) pendingCommand = null;
-                        return;
-                    }
                     FormationUnit[] selected = units;
                     units = UnitCommandPathAPI.Runtime?.AdmitFormationMembers(units, packet.TribeId, packet.TargetX, packet.TargetY) ?? units;
                     if (units.Length == 0)
@@ -74,31 +64,9 @@ namespace Pathfinding.UnitCommands
                     int rows = FormationModel.ResolveGeometryRows(kind, units.Length,
                         FormationAspectRatio.Create(packet.AspectWidth, packet.AspectDepth));
 
-                    NativeDestination[] destinations = frozen ? ResolveFrozenSlots(packet, units) : BuildManagedDestinations(
-                        packet.TargetX,
-                        packet.TargetY,
-                        kind,
-                        density,
-                        packet.DirectionSector,
-                        rows,
-                        FormationModel.NormalizePlacementMode(packet.PlacementMode),
-                        units,
-                        explicitDirection: false,
-                        out _);
-                    if (frozen)
-                    {
-                        if (destinations.Length != units.Length)
-                            throw new InvalidOperationException("No safe frozen slot assignment.");
-                        // The special wall and moat binders may replace their input in-place.
-                        var preferred = (NativeDestination[])destinations.Clone();
-                        destinations = commandRuntime.PlanFormationSlots(args, packet.TribeId, packet.TargetX, packet.TargetY, units, destinations);
-                        if (destinations.Length != preferred.Length)
-                            throw new InvalidOperationException("Incomplete route binding.");
-                        for (int i = 0; i < preferred.Length; i++)
-                            if (destinations[i].TileId != preferred[i].TileId)
-                                throw new InvalidOperationException("Special route would displace a reserved member.");
-                    }
-                    else destinations = commandRuntime.PlanFormationSlots(args, packet.TribeId, packet.TargetX, packet.TargetY, units, destinations);
+                    NativeDestination[] destinations = PlanFormation(args, packet.TribeId, packet.TargetX,
+                        packet.TargetY, kind, density, packet.DirectionSector, rows,
+                        FormationModel.NormalizePlacementMode(packet.PlacementMode), units, false, out _);
                     if (destinations.Length == 0)
                     {
                         // Ordinary slot failure can reject before mutations. Special moat,
@@ -114,7 +82,7 @@ namespace Pathfinding.UnitCommands
                         FormationModel.NormalizePlacementMode(packet.PlacementMode), rows);
                     ActiveFormationCommand active = new ActiveFormationCommand(
                         pending, kind, density, units, destinations);
-                    active.ExecutionPlanHash = CombineAdmissionPlanHash(actualPlanHash, packet.SelectionHash, selected, units);
+                    active.ExecutionPlanHash = CombineAdmissionPlanHash(actualPlanHash, actualSelectionHash, selected, units);
                     lock (stateSync)
                     {
                         if (!ReferenceEquals(pendingCommand, pending) || activeCommand != null)
@@ -133,12 +101,6 @@ namespace Pathfinding.UnitCommands
                         ClearUnitAssignmentFrames(null);
                         activeCommand = null;
                         commonGroupCommand = null;
-                    }
-                    if (pending.Packet.Slots != null)
-                    {
-                        RecordFormationVeto(args, "frozen-plan-unavailable");
-                        commandRuntime.RejectPreparedMove(args);
-                        return;
                     }
                     Shared.DebugLogHelper.LogWarningLimited(log, "formation-preparation-failed",
                         $"FORMATION_ORDER_FELL_BACK_TO_VANILLA: reason=preparation-failed, error={exception.GetType().Name}.");

@@ -104,7 +104,7 @@ namespace Pathfinding.UnitCommands
                 state.PreviewUnits = preview;
             }
             state.Geometry = state.Geometry.WithCount(state.PreviewUnits?.Length ?? count);
-            state.HasLastPreviewKey = false; state.HasPreviewPlan = false; state.PreviewDirty = true;
+            state.HasLastPreviewKey = false; state.PreviewDirty = true;
             return count == 0 ? GestureSelectionState.Empty : GestureSelectionState.Survivors;
         }
     }

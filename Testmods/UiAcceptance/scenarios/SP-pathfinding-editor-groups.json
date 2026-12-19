@@ -28,6 +28,7 @@
 
     {"id":"g7-editor-ai-single-dry-crest","do":"PathfindingGroupRules.Move","args":["dry","crest","1xMACEMAN","require-ladder"],"timeoutMs":240000},
     {"id":"g7-editor-ai-dry-crest","do":"PathfindingGroupRules.Move","args":["dry","crest","4xMACEMAN|1xKNIGHT","require-ladder"],"timeoutMs":240000},
+    {"id":"formation-editor-crest","do":"PathfindingGroupRules.Move","args":["dry","crest","4xMACEMAN|1xKNIGHT","formation"],"timeoutMs":240000},
     {"id":"g7-editor-ai-moat-crest","do":"PathfindingGroupRules.Move","args":["moat","crest","4xMACEMAN|1xKNIGHT","require-ladder"],"timeoutMs":240000},
     {"id":"g7-editor-ai-attack-unit-dry","do":"PathfindingGroupRules.AttackUnit","args":["dry","3xMACEMAN|1xKNIGHT"],"timeoutMs":240000},
     {"id":"g7-editor-ai-attack-unit-moat","do":"PathfindingGroupRules.AttackUnit","args":["moat","3xMACEMAN|1xKNIGHT"],"timeoutMs":240000},

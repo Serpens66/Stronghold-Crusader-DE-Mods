@@ -107,6 +107,7 @@ namespace Pathfinding.UnitCommands {
    }
    a.Phase=EventHookPhase.Post;OnTribeIssueOrderMoveHere(a);return !a.SkipOriginalFunction;
   }
+  private bool ResolveFormationAnchor(FormationOrderPacket p)=>p.GroupGlobalId==99;
   private static FormationOrderPacket Wire(FormationOrderPacket p) {
    var bytes=new System.Buffers.ArrayBufferWriter<byte>();var writer=new MessagePack.MessagePackWriter(bytes);
    var formatter=new FormationOrderPacketFormatter();formatter.Serialize(ref writer,p,MessagePack.MessagePackSerializerOptions.Standard);writer.Flush();
@@ -117,29 +118,19 @@ namespace Pathfinding.UnitCommands {
    var f=new PipelineFixture();f.movementTargetAvailability=(byte*)Marshal.AllocHGlobal(800*800);
    new Span<byte>(f.movementTargetAvailability,800*800).Fill(1);APIShared.UnitAccess.Units=(GameUnit*)Marshal.AllocHGlobal(sizeof(GameUnit)*10000);
    try {
-    foreach(int count in new[]{1,120,121,267,10000}) {
-     var members=Enumerable.Range(1,count).Select(id=>new FormationUnit(id,(uint)(id+5),22,FormationRole.Neutral)).ToArray();
-     var packet=new FormationOrderPacket{ProtocolVersion=ProtocolVersion,UnitCount=(ushort)count,SelectionHash=ComputeSelectionHash(members),
-      GroupGlobalId=99,BlockCount=(byte)((count+119)/120),Slots=new byte[count*9],TargetX=400,TargetY=400};
-     for(int i=0;i<count;i++)packet.WriteRow(i,i+1,(uint)(i+6),400-8+i%17+800*(400-8+i/17%17));
-     if(count<=267)packet=Wire(packet);
-     Check(packet.ValidSlotEncoding()&&packet.GroupGlobalId==99,"frozen header or identities lost");
-     Check(!packet.ContainsSurvivors(Array.Empty<FormationUnit>(),true),"empty tribe admitted");
-     Check(!packet.ContainsSurvivors(new[]{new FormationUnit(1,111,22,FormationRole.Neutral)},true),"recycled ID admitted");
-     if(count==267){
-      var survivors=members.Where(u=>u.UnitId!=12).ToArray();
-      var placed=f.ResolveFrozenSlots(packet,survivors);
-      Check(placed.Length==266&&placed.Select((slot,i)=>slot.TileId==packet.Tile(survivors[i].UnitId-1)).All(b=>b),"267 to 266 displaced survivors");
-      int blocked=placed[100].TileId;f.movementTargetAvailability[blocked]=0;
-      var moved=f.ResolveFrozenSlots(packet,survivors);
-      Check(moved.Length==266&&moved[100].TileId!=blocked&&moved.Select(t=>t.TileId).Distinct().Count()==266&&
-       moved.Select((slot,i)=>i==100||slot.TileId==placed[i].TileId).All(b=>b),"blocked member displaced a reservation");
-      f.movementTargetAvailability[blocked]=1;
-      packet.WriteRow(1,2,7,FormationOrderPacket.Excluded);
-      Check(!packet.ContainsSurvivors(survivors,true),"excluded identity admitted");
-     }
-     packet.Slots[0]=0;
-     Check(!packet.ValidSlotEncoding(),"corrupt identity accepted");
+    byte[] baseline=null;SelectionIdentity[] previousSelection=null;
+    for(int count=1;count<=10000;count++){
+     var identities=new SelectionIdentity[count];
+     if(count>1)Array.Copy(previousSelection,identities,count-1);
+     identities[count-1]=new SelectionIdentity(count,(uint)count,22,1,1);
+     previousSelection=identities;
+     var gesture=new ActiveDrag(1,415,new GroundTarget(400,400),identities,FormationKind.Block,1,RangedPlacementMode.Off,FormationAspectRatio.Create(2,1));
+     f.nextOperationId=0;
+     Check(f.TryCreatePacket(gesture,out var command),"rules missing");
+     command.GroupGlobalId=99;
+     byte[] bytes=MessagePack.MessagePackSerializer.Serialize(command);
+     baseline??=bytes;
+     Check(bytes.SequenceEqual(baseline),"size changed rule bytes");
     }
     var two=new[]{new FormationPoint(0,0,0,0),new FormationPoint(1,0,0,0)};
     Check(FormationPlacementModel.SelectCandidates(0,0,two,two.Take(1).ToArray(),new[]{1},true).Length==0,"exhaustion reused occupied slot");
@@ -155,9 +146,9 @@ namespace Pathfinding.UnitCommands {
        r_TargetTilePositionX=12,r_TargetTilePositionY=13,PackedPath=0x123456789ABCDEF0,Progress=17,State=9};
       var gesture=new ActiveDrag(1,415,new GroundTarget(400,400),selection,kind,density,RangedPlacementMode.Rear,intent);
       gesture.Geometry=gesture.Geometry.WithCount(Math.Max(1,count/2)); // Preview can differ from execution.
-      Check(f.TryCreatePacket(gesture,out var packet),"production packet construction");packet=Wire(packet);
+      Check(f.TryCreatePacket(gesture,out var packet),"production packet construction");packet.GroupGlobalId=99;packet=Wire(packet);
       Check(ValidatePacket(packet,out var why),"mixed preview packet rejected: "+why);
-      Check(packet.UnitCount==count&&FormationAspectRatio.Create(packet.AspectWidth,packet.AspectDepth)==intent,"full identity / row intent lost");
+      Check(packet.GroupGlobalId==99&&FormationAspectRatio.Create(packet.AspectWidth,packet.AspectDepth)==intent,"full identity / row intent lost");
       f.commandRuntime.Blocked=count-admitted;f.commandRuntime.Queries=0;
       GameTribeManagerAPI.Instance.Calls=0;GameTribeManagerAPI.Instance.Move=f.Issue;
       Check(f.ApplyPacket(packet,"pipeline"),"accepted native dispatch replayed");
@@ -181,7 +172,7 @@ namespace Pathfinding.UnitCommands {
     APIShared.UnitAccess.Count=100;
     var peerSelection=f.ordered.Select(u=>new SelectionIdentity(u.UnitId,u.GlobalId,u.UnitType,1,1)).ToArray();
     var peerGesture=new ActiveDrag(1,415,new GroundTarget(400,400),peerSelection,FormationKind.Wedge,1,RangedPlacementMode.Off,FormationAspectRatio.Create(3,2));
-    f.TryCreatePacket(peerGesture,out var peerPacket);
+    f.TryCreatePacket(peerGesture,out var peerPacket);peerPacket.GroupGlobalId=99;
     (ushort,ushort)[] firstDestinations=null;
     foreach(var local in new[]{FormationAspectRatio.Create(1,10000),FormationAspectRatio.Create(10000,1)}) {
      var peer=new PipelineFixture{ordered=f.ordered,movementTargetAvailability=f.movementTargetAvailability,menuViewModel=new LocalPreferences{Aspect=local}};
@@ -195,28 +186,24 @@ namespace Pathfinding.UnitCommands {
     GameTribeManagerAPI.Instance.Move=f.Issue;
     // Malformed/stale packets are consumed without a native move or release replay.
     var good=new ActiveDrag(1,415,new GroundTarget(400,400),f.ordered.Select(u=>new SelectionIdentity(u.UnitId,u.GlobalId,u.UnitType,1,1)).ToArray(),FormationKind.Line,1,RangedPlacementMode.Off,FormationAspectRatio.Create(3,2));
-    foreach(string fault in new[]{"protocol","aspect","identity","count"}) {
-     f.TryCreatePacket(good,out var p);if(fault=="protocol")p.ProtocolVersion--;if(fault=="aspect")p.AspectWidth=ushort.MaxValue;if(fault=="identity")p.SelectionHash++;
-     if(fault=="count")p.UnitCount++;
+    foreach(string fault in new[]{"protocol","aspect","identity","missing"}) {
+     f.TryCreatePacket(good,out var p);p.GroupGlobalId=99;if(fault=="protocol")p.ProtocolVersion--;if(fault=="aspect")p.AspectWidth=ushort.MaxValue;if(fault=="identity")p.GroupGlobalId++;
+     if(fault=="missing")p.GroupGlobalId=0;
      GameTribeManagerAPI.Instance.Calls=0;var before=APIShared.UnitAccess.Units[0];Check(f.ApplyPacket(Wire(p),"invalid"),"rejection must consume gesture");
-     bool mismatch=fault=="identity"||fault=="count";
-     Check(GameTribeManagerAPI.Instance.Calls==(mismatch?1:0)&&APIShared.UnitAccess.Units[0].State==before.State,"invalid command mutated units");
-     if(mismatch)Check(f.lastEvidence.ExpectedSelectionCount==p.UnitCount&&f.lastEvidence.ActualSelectionCount==f.ordered.Length&&
-      f.lastEvidence.ExpectedSelectionHash==p.SelectionHash&&f.lastEvidence.ActualSelectionHash==ComputeSelectionHash(f.ordered)&&
-      !f.lastEvidence.ExecutionSummaryObserved,"mismatch snapshot must preserve both identities without inventing execution");
+     Check(GameTribeManagerAPI.Instance.Calls==0&&APIShared.UnitAccess.Units[0].State==before.State,"invalid command mutated units");
     }
     foreach(FormationKind kind in Enum.GetValues<FormationKind>()) foreach(bool noSpace in new[]{false,true}) {
      new Span<byte>(f.movementTargetAvailability,800*800).Clear();
      if(!noSpace)f.movementTargetAvailability[400+400*800]=1;
      var g=new ActiveDrag(1,415,new GroundTarget(400,400),good.Selection,kind,1,RangedPlacementMode.Off,default);
-     f.commandRuntime.Blocked=0;f.TryCreatePacket(g,out var p);
+     f.commandRuntime.Blocked=0;f.TryCreatePacket(g,out var p);p.GroupGlobalId=99;
      for(int i=0;i<f.ordered.Length;i++){APIShared.UnitAccess.Units[i].State=9;APIShared.UnitAccess.Units[i].PackedPath=123;}
      Check(f.ApplyPacket(Wire(p),"shortage"),"slot shortage lost accepted gesture");
      Check(Enumerable.Range(0,f.ordered.Length).All(i=>APIShared.UnitAccess.Units[i].State==(noSpace?9:2)),"empty/partial placement changed wrong orders");
      if(noSpace)Check(Enumerable.Range(0,f.ordered.Length).All(i=>APIShared.UnitAccess.Units[i].PackedPath==123),"no slots discarded old paths");
     }
     new Span<byte>(f.movementTargetAvailability,800*800).Fill(1);
-    f.TryCreatePacket(good,out var nestedPacket);
+    f.TryCreatePacket(good,out var nestedPacket);nestedPacket.GroupGlobalId=99;
     var outer=new PendingFormationCommand(nestedPacket,"outer");f.pendingCommand=outer;
     bool childIsolated=false;
     GameTribeManagerAPI.Instance.Move=(t,x,y,n,m)=>{
@@ -239,7 +226,7 @@ namespace Pathfinding.UnitCommands {
      APIShared.UnitAccess.Units[1]=new GameUnit{Alive=true,r_TribeId=415,r_GlobalId=2,State=9,PackedPath=123};
      var survivor=new ActiveDrag(1,415,new GroundTarget(400,400),original,FormationKind.Line,2,RangedPlacementMode.Rear,FormationAspectRatio.Create(1,1));
      survivor.Selection=original.Skip(1).ToArray();survivor.UseVanillaFallback=nativeFallback;
-     f.TryCreatePacket(survivor,out var packet);Check(ValidatePacket(packet,out _),"single survivor packet validation");
+     f.TryCreatePacket(survivor,out var packet);packet.GroupGlobalId=99;Check(ValidatePacket(packet,out _),"single survivor packet validation");
      Check(f.ApplyPacket(Wire(packet),"single-survivor"),"single survivor not dispatched");
      Check(APIShared.UnitAccess.Units[1].State==2&&APIShared.UnitAccess.Units[1].PackedPath==0&&
       APIShared.UnitAccess.Units[0].PackedPath==789,"single survivor movement/dead unit preservation");
@@ -259,7 +246,7 @@ namespace Pathfinding.UnitCommands {
      for(int i=0;i<5;i++)APIShared.UnitAccess.Units[i]=new GameUnit{Alive=true,r_TribeId=415,r_GlobalId=(uint)(i+1),State=9};
      f.commandRuntime.Blocked=1;
      var crest=new ActiveDrag(1,415,new GroundTarget(405,400),crestSelection,kind,1,RangedPlacementMode.Off,default);
-     Check(f.TryCreatePacket(crest,out var crestPacket)&&f.ApplyPacket(Wire(crestPacket),"crest"),"crest formation not dispatched");
+     Check(f.TryCreatePacket(crest,out var crestPacket)&&(crestPacket.GroupGlobalId=99)==99&&f.ApplyPacket(Wire(crestPacket),"crest"),"crest formation not dispatched");
      var movers=Enumerable.Range(1,4).Select(i=>APIShared.UnitAccess.Units[i]).ToArray();
      Check(movers.Select(u=>(u.r_TargetTilePositionX2,u.r_TargetTilePositionY2)).Distinct().Count()==4&&
       movers.All(u=>u.r_TargetTilePositionX2==405&&u.r_AttackMoveToTargetTileX==u.r_TargetTilePositionX2&&

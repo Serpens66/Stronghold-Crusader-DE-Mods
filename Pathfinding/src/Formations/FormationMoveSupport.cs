@@ -35,8 +35,6 @@ namespace Pathfinding.UnitCommands
         internal long? PostReturn;
         internal string Veto;
         internal int? Assigned;
-        internal int? ExpectedSelectionCount, ActualSelectionCount;
-        internal ulong? ExpectedSelectionHash, ActualSelectionHash;
         internal bool ExecutionSummaryObserved;
         internal string AssignmentPath;
         internal int ExpectedMembers, SelectorAssigned, TerminalAttempts, TerminalObserved,
@@ -58,10 +56,6 @@ namespace Pathfinding.UnitCommands
             $"outcome={Outcome}, preSkip={PreSkip?.ToString() ?? "unobserved"}, veto={Veto ?? "unobserved"}, " +
             $"execution={(FullyDeferred ? "deferred" : PostReturn.HasValue ? "observed" : "unobserved")}, " +
             $"postReturn={PostReturn?.ToString() ?? "unobserved"}, assignedTargets={Assigned?.ToString() ?? "unknown"}" +
-            (ExpectedSelectionCount.HasValue
-                ? $", expectedSelectionCount={ExpectedSelectionCount}, actualSelectionCount={ActualSelectionCount}, " +
-                    $"expectedSelectionHash={ExpectedSelectionHash:X16}, actualSelectionHash={ActualSelectionHash:X16}"
-                : "") +
             (ExecutionSummaryObserved
                 ? $", path={AssignmentPath}, expected={ExpectedMembers}, selectorAssigned={SelectorAssigned}, " +
                     $"terminalAttempts={TerminalAttempts}, terminalObserved={TerminalObserved}, " +

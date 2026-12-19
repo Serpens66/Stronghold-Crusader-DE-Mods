@@ -57,11 +57,11 @@ internal static class Program
         Check(Activator.CreateInstance(typeof(FormationOrderPacketFormatter)) != null,
             "attribute formatter has a public reflection constructor");
         var packet = new FormationOrderPacket {
-            ProtocolVersion = 16, GroupGlobalId = uint.MaxValue, OperationId = 42, TribeId = 4499,
+            ProtocolVersion = 17, GroupGlobalId = uint.MaxValue, OperationId = 42, TribeId = 4499,
             TargetX = 399, TargetY = 398, IsNewOrder = 1, MoveType = -255,
             Formation = (byte)FormationKind.Wedge, Density = 4,
             PlacementMode = (byte)RangedPlacementMode.Rear, DirectionSector = 7,
-            AspectWidth = 4, AspectDepth = 3, UnitCount = 4000, SelectionHash = 0xDEADBEEF12345678
+            AspectWidth = 4, AspectDepth = 3
         };
         byte[] wire = MessagePack.MessagePackSerializer.Serialize(packet);
         FormationOrderPacket restored = MessagePack.MessagePackSerializer.Deserialize<FormationOrderPacket>(wire);
@@ -71,121 +71,21 @@ internal static class Program
             restored.IsNewOrder == packet.IsNewOrder && restored.MoveType == packet.MoveType &&
             restored.Formation == packet.Formation && restored.Density == packet.Density &&
             restored.PlacementMode == packet.PlacementMode && restored.DirectionSector == packet.DirectionSector &&
-            restored.AspectWidth == packet.AspectWidth && restored.AspectDepth == packet.AspectDepth && restored.UnitCount == packet.UnitCount && restored.SelectionHash == packet.SelectionHash,
-            "all selection and order fields round-trip using the installed MessagePack resolver");
-        Check(restored.GroupGlobalId == uint.MaxValue && restored.Slots == null, "compact group identity lost");
-        packet.UnitCount = 120;
-        packet.BlockCount = 1;
-        packet.Slots = new byte[120 * 9];
-        for (int i = 0; i < 120; i++) packet.WriteRow(i, i + 1, uint.MaxValue, 200000 + i);
-        byte[] full = MessagePack.MessagePackSerializer.Serialize(packet);
-        restored = MessagePack.MessagePackSerializer.Deserialize<FormationOrderPacket>(full);
-        Check(full.Length + sizeof(short) <= 1200 && restored.Id(119) == 120 &&
-            restored.Global(119) == uint.MaxValue && restored.Tile(119) == 200119, "full V16 block");
-        packet.UnitCount = 267;
-        packet.BlockCount = 3;
-        packet.Slots = new byte[267 * 9];
-        for (int i = 0; i < 267; i++)
-            packet.WriteRow(i, 2 * i + 1, i == 5 ? uint.MaxValue : (uint)(i + 12345),
-                i == 127 ? FormationOrderPacket.Excluded : 200000 + i % 17 + 800 * (i / 17));
-        byte[] large = MessagePack.MessagePackSerializer.Serialize(packet);
-        restored = MessagePack.MessagePackSerializer.Deserialize<FormationOrderPacket>(large);
-        Check(large.Length + 2 <= 1200 && System.Linq.Enumerable.SequenceEqual(restored.Slots, packet.Slots),
-            "large sparse group with exclusions and global ID wrap fits one chore");
-        var encoded = packet.EncodeRows();
-        byte[] truncated = new byte[encoded.Length - 1], trailing = new byte[encoded.Length + 1];
-        Array.Copy(encoded, truncated, truncated.Length);
-        Array.Copy(encoded, trailing, encoded.Length);
-        foreach (var broken in new byte[][] { truncated, new byte[266], new byte[1121], trailing })
-        {
-            bool refused = false;
-            try { restored.DecodeRows(broken); } catch (FormatException) { refused = true; }
-            Check(refused, "malformed formation delta accepted");
-        }
-        var random = new Random(267);
-        for (int pass = 0; pass < 24; pass++)
-        {
-            for (int i = 0; i < 267; i++)
-                packet.WriteRow(i, 2 * i + (i < 110 ? 1 : 7000), (uint)(100000 + random.Next(60000)),
-                    i % 37 == 0 ? FormationOrderPacket.Excluded : 200000 + random.Next(17) + 800 * random.Next(17));
-            byte[] sparse = packet.EncodeRows();
-            Check(sparse != null && sparse[0] == 128 && sparse[1] == 0, "expected packed sparse rows");
-            large = MessagePack.MessagePackSerializer.Serialize(packet);
-            restored = MessagePack.MessagePackSerializer.Deserialize<FormationOrderPacket>(large);
-            Check(large.Length + 2 <= 1200 && System.Linq.Enumerable.SequenceEqual(restored.Slots, packet.Slots),
-                "permuted sparse group changed identities or slots");
-            foreach (int length in new[] { 2, 9, sparse.Length - 1, sparse.Length + 1 })
-            {
-                var invalid = new byte[length];
-                Array.Copy(sparse, invalid, Math.Min(length, sparse.Length));
-                bool rejected = false;
-                try { restored.DecodeRows(invalid); } catch (FormatException) { rejected = true; }
-                Check(rejected, "truncated or trailing sparse data accepted");
-            }
-        }
-        for (int i = 0; i < 267; i++)
-            packet.WriteRow(i, i + 1, (uint)random.Next(1, int.MaxValue), random.Next(320800));
-        Check(packet.EncodeRows() == null, "incompressible rows must request blocks");
-        foreach (int stride in new[] { 1, 2 })
-        {
-            var scattered = new FormationOrderPacket { UnitCount = 550, Slots = new byte[550 * 9] };
-            for (int i = 0; i < 550; i++)
-            {
-                int slot = i * 137 % 550;
-                scattered.WriteRow(i, 2 * i + 1, (uint)(1000 + stride * i), 200000 + slot % 25 + 800 * (slot / 25));
-            }
-            byte[] sparse = scattered.EncodeRows();
-            Check(sparse != null && sparse.Length <= FormationOrderPacket.MaximumEncodedBytes, "550 scattered targets");
-            var copy = new FormationOrderPacket { UnitCount = 550 };
-            copy.DecodeRows(sparse);
-            Check(System.Linq.Enumerable.SequenceEqual(copy.Slots, scattered.Slots), "predicted global changed");
-        }
-        foreach (int count in new[] { 267, 648, 1121, 10000 })
-        {
-            var order = new FormationOrderPacket {
-                ProtocolVersion = 16, OperationId = int.MaxValue, GroupGlobalId = uint.MaxValue,
-                TribeId = 4499, UnitCount = (ushort)count, BlockCount = (byte)((count + 119) / 120),
-                Slots = new byte[count * 9], SelectionHash = 14695981039346656037UL
-            };
-            for (int i = 0; i < count; i++)
-            {
-                uint global = (uint)random.Next(1, int.MaxValue);
-                order.WriteRow(i, i + 1, global, i % 53 == 0 ? FormationOrderPacket.Excluded : random.Next(640000));
-                order.SelectionHash = unchecked((order.SelectionHash ^ (uint)(i + 1)) * 1099511628211UL);
-                order.SelectionHash = unchecked((order.SelectionHash ^ global) * 1099511628211UL);
-            }
-            var parts = order.TransportPackets();
-            Check(parts.Length == order.BlockCount, "incompressible order not split");
-            var buffer = new FormationOrderPacket.AssemblyBuffer(parts[parts.Length - 1]);
-            for (int i = parts.Length - 1; i >= 0; i--)
-            {
-                var body = MessagePack.MessagePackSerializer.Serialize(parts[i]);
-                var part = MessagePack.MessagePackSerializer.Deserialize<FormationOrderPacket>(body);
-                Check(body.Length + 2 <= 1200 && part.ValidBlock() && !part.ValidSlotEncoding(), "block bounds");
-                var joined = buffer.Add(part);
-                Check(i == 0 ? joined != null && joined.ValidSlotEncoding() &&
-                    System.Linq.Enumerable.SequenceEqual(joined.Slots, order.Slots) : joined == null, "partial or corrupted order");
-                Check(buffer.Add(part) == null, "duplicate block executed");
-            }
-            buffer = new FormationOrderPacket.AssemblyBuffer(parts[0]);
-            buffer.Add(parts[0]);
-            parts[1].TargetX++;
-            Check(buffer.Add(parts[1]) == null, "mixed destination");
-            parts[1].TargetX--;
-            foreach (var item in parts) Check(buffer.Add(item) == null, "conflict revived");
-            buffer = new FormationOrderPacket.AssemblyBuffer(parts[0]);
-            parts[1].Slots[2] ^= 16;
-            foreach (var item in parts) Check(buffer.Add(item) == null, "wrong global identity");
-            parts[1].Slots = new byte[1];
-            Check(!parts[1].ValidBlock(), "invalid length");
-        }
+            restored.AspectWidth == packet.AspectWidth && restored.AspectDepth == packet.AspectDepth,
+            "all rule and order fields round-trip using the installed MessagePack resolver");
+        Check(restored.GroupGlobalId == uint.MaxValue, "compact group identity lost");
         var reader = new MessagePack.MessagePackReader(new ReadOnlyMemory<byte>(wire));
-        Check(reader.ReadArrayHeader() == 22, "V16 includes group identity and slot block");
-        for (int index = 0; index < 22; index++)
+        Check(reader.ReadArrayHeader() == 14 && wire.Length < 64, "unexpected rule packet");
+        for (int i = 0; i < 14; i++) reader.Skip();
+        Check(reader.End, "unexpected payload");
+        foreach (byte header in new byte[] { 0x9d, 0x9f, 0xdc })
         {
-            if (index == 11 || index == 13 || index == 14)
-                Check(reader.TryReadNil(), "reserved formation field was reused");
-            else reader.Skip();
+            var bad = (byte[])wire.Clone();
+            bad[0] = header;
+            bool rejected = false;
+            try { MessagePack.MessagePackSerializer.Deserialize<FormationOrderPacket>(bad); }
+            catch (Exception) { rejected = true; }
+            Check(rejected, "invalid header accepted");
         }
     }
 

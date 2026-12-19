@@ -16,7 +16,7 @@ internal static class FormationMovementEligibilityTests
             "ClearUnitAssignmentFrames", "TryGetMatchingUnit", "FinishUnitAssignmentFrame",
             "RunUnitFallbacks", "LogFormationOrderResult", "OnTribeIssueOrderMoveHere",
             "ComputeSelectionHash", "CombineAdmissionPlanHash", "ComputePlanHash", "PublishFormationDestinations",
-            "RecordFormationSelectionMismatch", "RecordFormationExecution" };
+            "PlanFormation", "RecordFormationExecution" };
         string[] types = { "ActiveFormationCommand", "UnitAssignmentFrame", "NativeDestination",
             "UnitFallbackAttempt", "UnitFallbackRequest", "UnitFallbackSummary", "SelectionIdentity" };
         string members = string.Join("\n", syntax.DescendantNodes()
@@ -86,8 +86,8 @@ namespace Pathfinding.UnitCommands {
         private void RecordFormationTargets(TribeIssueOrderMoveHereEventArgs args,int count){}
         private FormationUnit[] CaptureOrderedGroupUnits(int tribe)=>ordered;
         private NativeDestination[] BuildManagedDestinations(int x,int y,FormationKind kind,int density,int direction,int rows,
-            RangedPlacementMode placement,FormationUnit[] units,bool explicitDirection,out object indicator) {
-            indicator=null;plannedCount=units.Length;plannedRows=rows;
+            RangedPlacementMode placement,FormationUnit[] units,bool explicitDirection,out FormationDirectionIndicator indicator) {
+            indicator=default;plannedCount=units.Length;plannedRows=rows;
             if(units.Length>availableSlots)throw new Exception("No room for all selected units");
             return units.Select(u=>new NativeDestination(0,570+u.UnitId,361,u.Role)).ToArray();
         }
@@ -95,9 +95,8 @@ namespace Pathfinding.UnitCommands {
         private void LogDebugNoThrow(string text)=>Logs.Add(text);
         private void LogWarningNoThrow(string text)=>Logs.Add(text);
         private void DisableAfterNativeFailure(string contract,Exception e)=>throw new Exception(contract,e);
-        private NativeDestination[] ResolveFrozenSlots(FormationOrderPacket p,FormationUnit[] units)=>throw new Exception();
-        private class FormationOrderPacket {public byte[] Slots; public bool ContainsSurvivors(FormationUnit[] units,bool admitted)=>false; public int TribeId=415,TargetX=562,TargetY=360,IsNewOrder=1,OperationId=12;
-            public int Formation,Density=2,UnitCount,DirectionSector,AspectWidth=3,AspectDepth=2,PlacementMode;public ulong SelectionHash;}
+        private class FormationOrderPacket {public int TribeId=415,TargetX=562,TargetY=360,IsNewOrder=1,OperationId=12;
+            public int Formation,Density=2,DirectionSector,AspectWidth=3,AspectDepth=2,PlacementMode;}
         private class PendingFormationCommand {
             public FormationOrderPacket Packet=new FormationOrderPacket();public string Source="fixture";
             public bool NativeDispatchObserved;
@@ -196,7 +195,7 @@ namespace Pathfinding.UnitCommands {
                 current=new EligibilityFixture();
                 current.ordered=Enumerable.Range(1,6).Select(id=>new FormationUnit(id,(uint)(id+100),22,FormationRole.Neutral)).ToArray();
                 current.pendingCommand=new PendingFormationCommand();var packet=current.pendingCommand.Packet;
-                packet.Formation=(int)FormationKind.Line;packet.UnitCount=6;packet.SelectionHash=ComputeSelectionHash(current.ordered);
+                packet.Formation=(int)FormationKind.Line;
                 current.availableSlots=6-blocked;UnitCommandPathAPI.Runtime.Blocked=blocked;
                 current.OnTribeIssueOrderMoveHere(new TribeIssueOrderMoveHereEventArgs{Phase=EventHookPhase.Pre});
                 Check(current.plannedCount==6-blocked && current.activeCommand.ExpectedCount==6-blocked,
@@ -209,7 +208,7 @@ namespace Pathfinding.UnitCommands {
             current=new EligibilityFixture();
             current.ordered=Enumerable.Range(1,6).Select(id=>new FormationUnit(id,(uint)(id+100),22,FormationRole.Neutral)).ToArray();
             current.pendingCommand=new PendingFormationCommand();var planPacket=current.pendingCommand.Packet;
-            planPacket.Formation=(int)FormationKind.Line;planPacket.UnitCount=6;planPacket.SelectionHash=ComputeSelectionHash(current.ordered);
+            planPacket.Formation=(int)FormationKind.Line;
             current.availableSlots=6;UnitCommandPathAPI.Runtime.Blocked=0;
             current.OnTribeIssueOrderMoveHere(new TribeIssueOrderMoveHereEventArgs{Phase=EventHookPhase.Pre});
             Check(provider.Plans==1&&provider.Ids.Length==current.activeCommand.ExpectedCount&&
@@ -220,7 +219,6 @@ namespace Pathfinding.UnitCommands {
             current.ordered=new[]{new FormationUnit(1,101,22,FormationRole.Neutral),new FormationUnit(2,102,22,FormationRole.Neutral)};
             current.pendingCommand=new PendingFormationCommand();
             var exact=current.pendingCommand;
-            exact.Packet.UnitCount=2;exact.Packet.SelectionHash=ComputeSelectionHash(current.ordered);
             UnitCommandPathAPI.Runtime.Binds=0;UnitCommandPathAPI.Runtime.AnchorUnit=2;
             var exactArgs=new TribeIssueOrderMoveHereEventArgs{Phase=EventHookPhase.Pre};
             current.OnTribeIssueOrderMoveHere(exactArgs);
@@ -236,10 +234,10 @@ namespace Pathfinding.UnitCommands {
             Check(consumed.NativeDispatchObserved && current.activeCommand==null && current.plannedCount==0,
                 "all-rejected order is handled without planning slots or replaying native movement");
             current=new EligibilityFixture();current.ordered=new[]{new FormationUnit(1,101,22,FormationRole.Neutral)};
-            current.pendingCommand=new PendingFormationCommand();current.pendingCommand.Packet.UnitCount=1;
-            current.pendingCommand.Packet.SelectionHash=ComputeSelectionHash(current.ordered)+1;
+            current.pendingCommand=new PendingFormationCommand();
+            UnitCommandPathAPI.Runtime.Blocked=0;
             current.OnTribeIssueOrderMoveHere(new TribeIssueOrderMoveHereEventArgs{Phase=EventHookPhase.Pre});
-            Check(current.activeCommand==null && current.plannedCount==0,"identity mismatch rejects formation before planning");
+            Check(current.activeCommand!=null && current.plannedCount==1,"single survivor must be planned");
             UnitCommandPathAPI.Runtime.Blocked=0;
             APIShared.UnitAccess.Units=null;
         }

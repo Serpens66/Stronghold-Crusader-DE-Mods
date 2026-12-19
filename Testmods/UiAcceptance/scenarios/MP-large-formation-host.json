@@ -22,6 +22,7 @@
   ],
   "steps": [
     {"id":"menu","do":"WaitMainMenu","timeoutMs":180000,"stopOnFail":true},
+    {"id":"arm-repair","do":"Formation.ArmRepair","stopOnFail":true},
     {"id":"standalone","do":"ExpectPlugin","args":["ExtendedData_Serp","absent"],"stopOnFail":true},
     {"id":"mod-defaults","do":"ModSettingsDefaults","args":["000shcdese","APIShared_Serp","fixes","UiAcceptance_Serp"],"stopOnFail":true},
     {"id":"enable-bugfixes","do":"SetModSetting","args":["BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings","EnableMod","true"],"stopOnFail":true},
@@ -44,6 +45,7 @@
     {"id":"aiv-confirmation","do":"ExpectSince","args":["start","AIV_LAUNCH_ACK","1","1"],"stopOnFail":true},
     {"id":"one-start","do":"ExpectSince","args":["start","Mission started session=","1","1"],"stopOnFail":true},
     {"id":"formation-check","do":"Formation.ExpectLarge","timeoutMs":15000,"stopOnFail":true},
+    {"id":"repair-check","do":"Formation.CheckRepair","timeoutMs":120000,"stopOnFail":true},
     {"id":"save-file","do":"Mp.SaveConfirmed","timeoutMs":60000,"stopOnFail":true},
     {"id":"client-file","do":"Paired.WaitCheckpoint","args":["client-save-stable"],"timeoutMs":90000,"stopOnFail":true},
     {"id":"leave-first","do":"QuitToMenu","args":["frontend"],"timeoutMs":50000,"stopOnFail":true},
@@ -55,6 +57,7 @@
     {"id":"visible","do":"Mp.WaitSaveVisible","args":["1"],"timeoutMs":40000,"stopOnFail":true},
     {"id":"reload-mp","do":"Mp.ExpectRealMultiplayer","stopOnFail":true},
     {"id":"after-load","do":"WaitTicks","args":["240"],"timeoutMs":90000,"stopOnFail":true},
+    {"id":"no-replay","do":"Formation.CheckReload","stopOnFail":true},
     {"id":"autotrade-loaded","do":"ExpectGameState","args":["MP_AllowAutoTrading","False"],"stopOnFail":true},
     {"id":"saved-setting-loaded","do":"Coop.ExpectReload","args":["1"],"timeoutMs":60000,"stopOnFail":true},
     {"id":"client-live","do":"Paired.WaitCheckpoint","args":["client-reload-live"],"timeoutMs":90000,"stopOnFail":true},

@@ -168,7 +168,8 @@ namespace Pathfinding.UnitCommands
             }
             if (cancelled) return FormationReleaseDisposition.Cancelled;
             // The identity snapshot and packet are captured under the same engine lock.
-            if (!TryCreatePacket(state, out packet) || !FreezeFormation(state, packet))
+            if (EvaluateCommandMode() != APIShared.Internal.GroundMovePreviewRejection.None ||
+                !TryCreatePacket(state, out packet) || !ConfirmReleaseGroup(state, packet))
             {
                 ReportFormationReleaseFailure(state, packet?.OperationId ?? 0, "packet-creation-failed");
                 return FormationReleaseDisposition.Cancelled;

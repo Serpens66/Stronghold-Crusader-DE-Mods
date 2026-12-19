@@ -51,47 +51,15 @@ namespace Pathfinding.UnitCommands
             }
         }
 
-        private NativeDestination[] ResolveFrozenSlots(FormationOrderPacket packet, FormationUnit[] units)
+        private NativeDestination[] PlanFormation(TribeIssueOrderMoveHereEventArgs args, int tribeId,
+            int x, int y, FormationKind kind, int density, int direction, int rows,
+            RangedPlacementMode placement, FormationUnit[] units, bool explicitDirection,
+            out FormationDirectionIndicator indicator)
         {
-            if (!packet.ContainsSurvivors(units, true)) return Array.Empty<NativeDestination>();
-            int x = packet.TargetX, y = packet.TargetY;
-            var api = GameTileManagerAPI.Instance;
-            var original = new FormationPoint[units.Length];
-            int member = 0;
-            for (int i = 0; i < packet.UnitCount; i++)
-            {
-                int tile = packet.Tile(i);
-                if (tile == FormationOrderPacket.Excluded) continue;
-                if (!api.IsValidTileId(tile)) return Array.Empty<NativeDestination>();
-                var point = api.GetTileVectorFromId(tile);
-                if (!api.IsTileInsideMapBounds(point.X, point.Y) || api.GetTileId(point.X, point.Y) != tile)
-                    return Array.Empty<NativeDestination>();
-                if (member < units.Length && units[member].UnitId == packet.Id(i))
-                    original[member++] = new FormationPoint(point.X - x, point.Y - y, 0, 0);
-            }
-            if (member != units.Length) return Array.Empty<NativeDestination>();
-            bool assassins = IsAssassinOnly(units);
-            Func<int, bool> surface = assassins ? commandRuntime.CreateTargetSurfaceFilter(x, y) : null;
-            // Use the original count so a casualty cannot shrink the shared search area.
-            int budget = Math.Min(Math.Max(MaximumPreviewCandidates, packet.UnitCount + 1), Math.Max(256, packet.UnitCount * 16));
-            var candidates = CaptureReachableCandidates(x, y, budget, assassins && surface == null, original, surface);
-            if (candidates.Count == 0) return Array.Empty<NativeDestination>();
-            var points = new FormationPoint[candidates.Count];
-            var ids = new int[candidates.Count];
-            for (int i = 0; i < candidates.Count; i++)
-            {
-                ids[i] = candidates[i].TileId;
-                points[i] = new FormationPoint(candidates[i].X, candidates[i].Y, 0, 0);
-            }
-            var choices = FormationPlacementModel.SelectCandidates(x, y, original, points, ids, preserveOriginals: true);
-            if (choices.Length != units.Length) return Array.Empty<NativeDestination>();
-            var result = new NativeDestination[units.Length];
-            for (int i = 0; i < units.Length; i++)
-            {
-                var slot = candidates[choices[i]];
-                result[i] = new NativeDestination(slot.TileId, slot.X, slot.Y, units[i].Role);
-            }
-            return result;
+            var preferred = BuildManagedDestinations(x, y, kind, density, direction, rows,
+                placement, units, explicitDirection, out indicator);
+            var result = commandRuntime.PlanFormationSlots(args, tribeId, x, y, units, preferred);
+            return result != null && result.Length == units.Length ? result : Array.Empty<NativeDestination>();
         }
 
         private NativeDestination[] BuildManagedDestinations(

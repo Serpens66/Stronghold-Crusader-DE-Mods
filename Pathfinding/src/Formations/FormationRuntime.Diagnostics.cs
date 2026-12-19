@@ -41,7 +41,8 @@ namespace Pathfinding.UnitCommands
 
         private static (int Player, uint GlobalId) ReadFormationTribe(int tribeId)
         {
-            if (GameTribeManagerAPI.Instance.TryGetTribeById(tribeId, out GameTribe* tribe) && tribe != null)
+            if (GameTribeManagerAPI.Instance.TryGetTribeById(tribeId, out GameTribe* tribe) && tribe != null &&
+                tribe->r_AliveState == AliveState.IsAlive)
                 return (tribe->r_PlayerIdOwner, tribe->r_GlobalId);
             return (0, 0);
         }
@@ -129,22 +130,6 @@ namespace Pathfinding.UnitCommands
         {
             var evidence = FormationMoveSupport.Current;
             if (evidence?.Matches(args) == true) evidence.Assigned = count;
-        }
-
-        private void RecordFormationSelectionMismatch(TribeIssueOrderMoveHereEventArgs args,
-            FormationOrderPacket packet, int actualCount, ulong actualHash)
-        {
-            // Support data must never change admission or require another native read.
-            try
-            {
-                var evidence = FormationMoveSupport.Current;
-                if (evidence?.Matches(args) != true) return;
-                evidence.ExpectedSelectionCount = packet.UnitCount;
-                evidence.ActualSelectionCount = actualCount;
-                evidence.ExpectedSelectionHash = packet.SelectionHash;
-                evidence.ActualSelectionHash = actualHash;
-            }
-            catch { }
         }
 
         private void RecordFormationExecution(TribeIssueOrderMoveHereEventArgs args,
