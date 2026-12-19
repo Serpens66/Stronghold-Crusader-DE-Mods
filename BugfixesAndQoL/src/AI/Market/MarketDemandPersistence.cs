@@ -226,10 +226,7 @@ namespace BugfixesAndQoL.AI.Market
                     // Policy/ownership can end before the next market call. A detached row
                     // contributes no authority, and observing it must not change the live ledger.
                     if (!ValidateRestoredRequest(player, good, ref r, rebaseStock: repair)) continue;
-                    rows.Add(new MarketDemandSaveRow { Player = player, Good = good, SourceRva = r.SourceRva,
-                        PolicySourceRva = r.PolicySourceRva, SourceStock = r.SourceStock, GoalAmount = r.GoalAmount,
-                        Target = r.Target, UnitId = r.AmmoOrigin.UnitId, UnitOwner = r.AmmoOrigin.Owner,
-                        UnitGlobalId = r.AmmoOrigin.GlobalId, UnitCreationTick = r.AmmoOrigin.CreationTick });
+                    rows.Add(r.ToSaveRow(player, good));
                 }
             }
             return rows.ToArray();

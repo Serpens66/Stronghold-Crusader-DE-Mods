@@ -238,18 +238,10 @@ namespace BugfixesAndQoL.MoatTerrain
             lock (engineGate)
             {
                 if (history.Repairing) return false;
-                try
-                {
-                    ReportExecution();
-                    byte[] bytes = history.Capture(Enabled, Filter);
-                    if (bytes != null) writer.Write(Entry, bytes);
-                    return true; // Empty replaces old known entries, including when disabled.
-                }
-                catch (Exception error)
-                {
-                    history.SetEnabled(false); Error("Terrain capture rejected; history discarded", error);
-                    return true; // Never leave a stale known entry in an otherwise successful save.
-                }
+                ReportExecution();
+                byte[] bytes = history.Capture(Enabled, Filter);
+                if (bytes != null) writer.Write(Entry, bytes);
+                return true;
             }
         }
 

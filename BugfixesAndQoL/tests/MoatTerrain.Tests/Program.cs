@@ -150,6 +150,11 @@ internal static unsafe partial class Program
         Reject(() => history.Begin(5, 700, true, filter), "different map layout cannot reuse pending history");
         Check(!history.Active, "mismatched restore stays disabled");
         history.Reset(); history.Begin(6, 400, true, filter); history.Tiles[Tile] = tiles[Tile];
+        Check(history.Capture(false, filter) == null && history.Active && history.Tiles[Tile] == tiles[Tile],
+            "inactive capture cannot disable writers or erase live terrain");
+        Reject(() => history.Capture(true, snapshot => { snapshot[Tile] = 0; throw new InvalidDataException(); }),
+            "filter failure is visible");
+        Check(history.Active && history.Tiles[Tile] == tiles[Tile], "failed capture leaves terrain intact");
         byte[] captured = history.Capture(true, filter);
         Check(TerrainState.Decode(captured, out _)[Tile] == tiles[Tile], "production capture reads the native buffer");
         history.Tiles[OtherTile] = TerrainState.Bridge;

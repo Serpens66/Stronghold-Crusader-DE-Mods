@@ -1,0 +1,49 @@
+Source|Route|Invariant|Evidence
+APIShared/src/Buildings/ConstructionCosts/HumanConstructionCosts.cs|versioned|Match payments to surviving construction|baseline-review
+APIShared/src/Buildings/State/BuildingStates.cs|versioned|Validate owner and building lifetime|baseline-review
+APIShared/src/Buildings/Variants/BuildingVariants.cs|versioned|Rebind variants to matching buildings|APIShared/tests/APISharedTests/BuildingVariantTests.cs
+APIShared/src/Economy/AutoTradeArchive.cs|versioned|Keep trading policy per player|APIShared/tests/APISharedTests/AutoTradeArchiveTests.cs
+APIShared/src/Economy/FoodRations/FoodRationsRuntime.cs|versioned|Restore ration accounting by player|APIShared/tests/Core.Tests/FoodRationsStateTests.cs
+APIShared/src/Economy/MarketPriceModifiers.cs|extender|Restore price modifiers once per owner|APIShared/tests/APISharedTests/MarketPriceModifiersTests.cs
+APIShared/src/Economy/Storage/NativeStorageRuntime.cs|versioned|Reconcile stock and cargo exactly once|APIShared/tests/Core.Tests/NativeStorageStateTests.cs
+APIShared/src/Economy/WeaponProduction/WeaponProductionSave.cs|versioned|Preserve workshop input, output and pending work|APIShared/tests/APISharedTests/WeaponProductionTests.cs
+APIShared/src/Economy/WorkerProductionStateRuntime.cs|versioned|Preserve fractional production across reload|Testmods/UiAcceptance/scenarios/SP-extra-features-production-save.json
+APIShared/src/Health/HealthRuntime.cs|extender|Restore health basis without cumulative scaling|baseline-review
+APIShared/src/Savegames/SavegameModSettings.cs|extender|Apply archived settings before gameplay|APIShared/tests/APISharedTests/SavegameModSettingsTests.cs
+APIShared/src/Savegames/VersionedSaveDataRuntime.cs|extender|Deliver each required record exactly once|APIShared/tests/Core.Tests/VersionedSaveDataTests.cs
+APIShared/src/Trails/ExtendedDataLaunchOriginApi.cs|extender|Bind launch origin to loaded world|baseline-review
+APIShared/src/Trails/LordDataSyncCoordinator.cs|extender|Restore synchronized lord data|baseline-review
+APIShared/src/Trails/MapModSettingsCoordinator.cs|extender|Apply matching map settings only|baseline-review
+APIShared/src/Units/AiMilitary/AiMilitaryService.Persistence.cs|versioned|Compare pending military state before continuing|APIShared/tests/Core.Tests/AiMilitarySaveComparisonTests.cs
+APIShared/src/Units/Identity/UnitIdentityRuntime.cs|versioned|Match live unit and generation|APIShared/tests/Core.Tests/UnitIdentityTests.cs
+APIShared/src/Wildlife/HuntablePreyRuntime.Rules.cs|versioned|Reapply prey rules to matching population|baseline-review
+BugfixesAndQoL/src/AI/Engage/AiEngageTargetPersistence.cs|versioned|Rebind pending attack by target identity|baseline-review
+BugfixesAndQoL/src/AI/Market/MarketDemandPersistence.cs|versioned|Replace provenance with each new goal, preserve delivery credit|BugfixesAndQoL/tests/AiMarket.Tests/Native/DemandTransitionTests.cs
+BugfixesAndQoL/src/AutoSend/AutoSendRuntime.cs|versioned|Retain rules and interval state|BugfixesAndQoL/tests/AutoSend.Tests/Program.cs
+BugfixesAndQoL/src/Buildings/SingleBuildingPauseHook.cs|slot|Match building identity before restoring pause|BugfixesAndQoL/tests/ModOptions.Tests/Program.cs
+BugfixesAndQoL/src/Core/Common/SessionSaveRecordSlot.cs|extender|Scope buffered records to one load attempt|baseline-review
+BugfixesAndQoL/src/Crenels/CrenelRuntime.cs|versioned|Reconcile surviving wall references|baseline-review
+BugfixesAndQoL/src/Lobby/TrailCustomizationLaunchOriginApi.cs|extender|Retain launch origin across restart|baseline-review
+BugfixesAndQoL/src/MoatTerrain/TerrainRuntime.cs|versioned|Filter a copy, retain valid original soil and repair guards|BugfixesAndQoL/tests/MoatTerrain.Tests/Program.cs
+BugfixesAndQoL/src/Plague/PlaguePopularityFix.cs|slot|Retain disease accounting without duplicate application|BugfixesAndQoL/tests/ModOptions.Tests/Program.cs
+BugfixesAndQoL/src/TrappedUnitRescue/WorkerRecoveryService.cs|versioned|Preserve remaining window, geometry and unique unit identity|BugfixesAndQoL/tests/TrappedUnitRescue.Tests/Program.cs
+BugfixesAndQoL/src/WallDeposits/DepositRestoration.cs|versioned|Keep valid deposit locations and material|baseline-review
+BuildingCosts/src/BuildingCostsRuntime.cs|payments|Delegate construction payments to APIShared once per owner|baseline-review
+ExtraFeatures/src/AIDefenseRepairRuntime.SaveData.cs|extender|Retain repair timing per player|baseline-review
+ExtraFeatures/src/AiFlagDiseaseTracker.cs|extender|Restore only matching projectile identities|baseline-review
+ExtraFeatures/src/GatehouseAutomationRuntime.cs|extender|Match gates to their saved policy|baseline-review
+ExtraFeatures/src/HealthModifierRuntime.cs|extender|Read legacy health basis, current authority in APIShared|baseline-review
+ExtraFeatures/src/KnightDismountRuntime.Save.cs|versioned|Rebind horse, recover time and paid gold, reserve once|ExtraFeatures/tests/KnightOrderTests.cs
+ExtraFeatures/src/TreeRespawnRuntime.cs|versioned|Restore pending tree sites and time|ExtraFeatures/tests/TreeRespawnTests.cs
+ImprovedHunters/src/TannerMeatState.cs|building|Match tannery meat runs to live building identity|baseline-review
+ImprovedHunters/src/WildlifeRespawnFeature.cs|versioned|Restore wildlife origin before respawn|baseline-review
+Pathfinding/src/Assassins/AssassinClimbRuntime.cs|slot|Restore forbidden players once and reject duplicates|Pathfinding/tests/Movement.Tests/Program.cs
+Pathfinding/src/Core/Common/SessionSaveRecordSlot.cs|extender|Scope buffered records to one load attempt|baseline-review
+Pathfinding/src/Engine/FastMovementScheduler.cs|extender|Resume movement scheduling at saved phase|baseline-review
+Pathfinding/src/Engine/FastMovementScheduler.cs|versioned|Resume open movement cases independently of queued fast commands|Pathfinding/tests/Engine/AnchorIntegrationTests.cs
+Pathfinding/src/TroopMovement/TroopMovementFixRuntime.cs|slot|Restore synchronized movement state once|Pathfinding/tests/Movement.Tests/Program.cs
+Pathfinding/src/UnitCommands/Ladders/SlotlessLadderSave.cs|versioned|Restore anchors, occupancy and ladder orders|Testmods/SlotlessLadder/src/LadderAcceptanceFixture.Save.cs
+Pathfinding/src/UnitCommands/Movement/ClimbingMoveSave.cs|versioned|Keep movement order and matching anchor together|baseline-review
+RandomEvents/src/RandomEventsRuntime.cs|extender|Restore event sequence and remaining schedule|baseline-review
+Spectator/src/SpectatorPerspectiveRuntime.cs|extender|Keep spectator marker separate from simulation|baseline-review
+StartConditions/src/StartConditionsRuntime.AIStartTroopIsolation.cs|extender|Never grant start troops twice|baseline-review

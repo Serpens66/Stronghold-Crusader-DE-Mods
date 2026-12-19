@@ -136,6 +136,7 @@ namespace ExtraFeatures
                 LogFeatureFailure("synchronized action packet group", ex);
             }
 
+            TryRunFeature("knight pending save", knightDismountRuntime.RegisterPendingSave);
             // Local lifecycle setup does not require a functioning custom packet group.
             TryRunFeature("gatehouse automation lifecycle", gatehouseAutomationRuntime.Initialize);
             TryRunFeature("AI defense repair lifecycle", aiDefenseRepairRuntime.Initialize);

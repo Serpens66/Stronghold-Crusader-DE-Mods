@@ -142,6 +142,8 @@ Stockpiles, markets, granaries, and armouries can clear ordinary obstacles while
 
 AI Lords can keep an outdated purchase request after receiving goods from another source, wasting gold on excess purchases and later sales. The enabled-by-default **Prevent AI overbuying** host option under **Host → AI → Fixes** adjusts these outstanding requests.
 
+You can save while an AI switches from buying stone for siege ammunition to buying building materials. Earlier ammunition orders no longer prevent saving.
+
 For example, if an AI orders five weapons and receives one before its market purchase, only four remain to buy, even if it has already used the delivered weapon. The intended purchase batch is preserved; construction-material requests instead follow the current building requirement. Partly fulfilled requests retain their progress when saving and loading.
 
 The fix applies to AI players in singleplayer and multiplayer. The map editor is unaffected. Existing requests in older saves are left alone until the AI generates a new request. Remove the former AI Market Overbuy Diagnostic test mod before using this version.

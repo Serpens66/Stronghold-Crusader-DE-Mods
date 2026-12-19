@@ -48,3 +48,13 @@ Buildbezogene Abläufe und Prüfungslisten in diesen Anweisungen sind Empfehlung
 - APIShared-Mindestversionen stammen aus dem jeweiligen `info.json`; keine zweite Versionstabelle in Release-Konfigurationen.
 - Tests prüfen Verhalten, gültige Versionsbereiche und Übereinstimmung Manifest/Plugin, ohne konkrete aktuelle Versionsliterale.
 - Vor Builds `Shared/Tools/Validation/Test-DependencyMetadata.ps1` bzw. die unabhängigen APIShared-Prüfungen ausführen.
+
+## Speichervertrag für Simulationen
+
+Jeder simulationsrelevante Mod muss seinen Zustand am regulären Speicherpunkt unter der gemeinsamen Engine-Sperre vollständig beschreiben können. Für neue eigene Daten gelten die Verträge in `APIShared/docs/SAVE_DATA.md`. Pflichtdaten über `VersionedSaveData` mit `SimulationRelevant` und `RequireAtomicWrite` anmelden, sobald die benötigte Route verfügbar ist. Die Funktion erst nach erfolgreicher Anmeldung aktivieren. Vorhandene spezialisierte APIShared-Dienste nutzen, wenn sie den Zustand bereits speichern.
+
+- Eine Erfassung liest nur. Keine Aktionen abschließen, stornieren, erstatten oder auf den nächsten Tick verschieben. Auch in Pause, direkt nach dem Laden und bei deaktivierter Funktion einen eindeutigen Zustand liefern.
+- Bei Typwechsel alle abhängigen Felder ersetzen. Beim KI-Markt gehören Einheitsdaten nur zur Munition. Restmenge und bereits verbuchte Lieferungen am fachlichen Ziel ausrichten. Checkpoint und Resync verwenden dieselben Invarianten.
+- Stabile Identitäten, ausstehende Wirkung, bezahlte Kosten, Zeit in Simulationseinheiten und Besitz von Reservierungen sichern. Nur Prozess-Handles neu binden. Rekonstruierbarkeit aus der Spielwelt mit einem Vergleich nach dem Laden belegen.
+- Leere, laufende, erledigte, verworfene und direkt folgende Aufträge prüfen. Speichern, laden, sofort erneut speichern und den ersten Folgeschritt mit dem Kontrolllauf vergleichen. Ältere Formate explizit lesen oder migrieren. Unbekannte Daten gemäß Versionsvertrag erhalten.
+- Jede neue Registrierung in `Shared/Tools/Validation/SaveContracts.psv` mit Invariante und ausführbarem Testpfad ergänzen. `baseline-review` kennzeichnet ausschließlich bisherige Quellprüfungen. Kein Nachweis für neue Teilnehmer. `Test-SaveContracts.ps1 -SelfTest` prüft die Abdeckung einschließlich Negativfällen. Die Quellprüfung ersetzt keinen Verhaltenstest.

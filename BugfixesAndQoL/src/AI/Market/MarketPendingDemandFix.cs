@@ -37,15 +37,6 @@ namespace BugfixesAndQoL.AI.Market
         private static int failureLogQueued;
         private static readonly Action failureReporter = ReportFirstFailure;
 
-        private struct Request
-        {
-            internal MarketDemandTarget Target;
-            internal MarketAmmoDemandSource.Origin AmmoOrigin;
-            internal int SourceRva, SourceStock, GoalAmount, PolicySourceRva, WriteRva, WriteAmount;
-            internal long Sequence, GoalSession, WriteSession, WriteSequence;
-            internal bool WaitingAfter;
-        }
-
         internal static bool Ready => Volatile.Read(ref installed) != 0;
         // Functional activation status, also observed by external acceptance tools.
         internal static bool CorrectionActive
@@ -296,28 +287,8 @@ namespace BugfixesAndQoL.AI.Market
             { requests[index] = default; return; } // Manual/unknown replaces old provenance but remains Vanilla.
             Request request = requests[index];
             if (request.GoalSession != session) request = default;
-            MarketDemandTarget target = request.Target;
-            bool keepOrigin;
-            if (autoAmmo)
-            {
-                bool same = request.GoalSession == session && request.AmmoOrigin.SameIdentity(ammoOrigin);
-                if (!target.ObserveAutoAmmoStore(stock, before, amount, MarketAmmoDemandSource.RequiredStone,
-                    aicId, policy, same, out keepOrigin))
-                { requests[index] = default; return; }
-                request.AmmoOrigin = ammoOrigin;
-            }
-            else if (material)
-            {
-                int oldCost = target.MaterialCost;
-                if (!target.ObserveMaterialStore(stock, before, amount, padding, aicId, policy, out bool merged))
-                { requests[index] = default; return; }
-                keepOrigin = merged && target.MaterialCost == oldCost;
-            }
-            else
-            {
-                if (!target.ObserveFixedStore(stock, before, amount, aicId, policy, family, out keepOrigin))
-                { requests[index] = default; return; }
-            }
+            if (!request.ObserveDemand(stock, before, amount, aicId, policy, family, material, padding, ammoOrigin, out bool keepOrigin))
+            { requests[index] = default; return; }
             long sourceSequence = ++sequence;
             if (!keepOrigin)
             {
@@ -325,7 +296,6 @@ namespace BugfixesAndQoL.AI.Market
                 request.SourceStock = stock; request.GoalAmount = amount;
                 request.GoalSession = session;
             }
-            request.Target = target;
             request.PolicySourceRva = sourceRva;
             request.WriteRva = sourceRva; request.WriteAmount = amount;
             request.WriteSession = session; request.WriteSequence = sourceSequence; request.WaitingAfter = paired;

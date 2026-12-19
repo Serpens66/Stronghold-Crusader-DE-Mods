@@ -6,6 +6,9 @@ using SHCDESE.API;
 using SHCDESE.API.LowLevel;
 using System;
 
+[assembly: System.Reflection.AssemblyVersion(ExtraFeatures.ExtraFeaturesPlugin.PluginVersion + ".0")]
+[assembly: System.Reflection.AssemblyFileVersion(ExtraFeatures.ExtraFeaturesPlugin.PluginVersion + ".0")]
+
 namespace ExtraFeatures
 {
     [BepInDependency(ScriptExtenderGuid, "2.14.0")]
@@ -25,7 +28,7 @@ namespace ExtraFeatures
 
         public const string PluginGuid = "ExtraFeatures_Serp";
         public const string PluginName = "Extra Features";
-        public const string PluginVersion = "1.0.145";
+        public const string PluginVersion = "1.0.146";
 
         private ExtraFeaturesRuntime runtime;
         private bool marketGoodPriceVisualRefreshFailureLogged;

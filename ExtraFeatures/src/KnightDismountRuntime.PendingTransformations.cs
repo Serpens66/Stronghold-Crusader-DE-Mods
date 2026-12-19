@@ -1,7 +1,6 @@
 using APIShared;
 using APIShared.Commands;
 using CrusaderDE;
-using MonoMod.RuntimeDetour;
 using R3;
 using SHCDESE.API;
 using SHCDESE.API.Components.Timer;
@@ -12,7 +11,6 @@ using SHCDESE.Interop;
 using SHCDESE.Interop.Enums;
 using System;
 using System.Collections.Generic;
-using System.Reflection;
 using System.Threading;
 using UnityEngine;
 
@@ -28,10 +26,8 @@ namespace ExtraFeatures
         private static KnightDismountRuntime activeRuntime;
         private static bool sharedGameActionsRegistered;
         [ThreadStatic] private static bool internalStop;
-        private static Hook persistentSaveHook;
         private static bool visualSubscriptionsInstalled;
         private static long selectionSessionId;
-        private static EngineInterfaceSaveDelegate persistentSaveTrampoline;
         private static Texture2D progressTexture;
         private static Sprite progressSprite;
 
@@ -54,55 +50,23 @@ namespace ExtraFeatures
             new Dictionary<int, PendingProgress>();
         private Dictionary<int, PendingProgress> pendingView = NoPendingProgress;
         private bool pendingViewStale;
-        private DeferredSaveRequest deferredSave;
-        // Handed to the main thread after the synchronized cleanup; map unload revokes it.
-        private DeferredSaveRequest scheduledSave;
-        private long deferredSaveReadyAfterTick = long.MaxValue;
-
-        private delegate bool EngineInterfaceSaveDelegate(
-            string path,
-            int screenCentreX,
-            int screenCentreY,
-            int realScreenCentreX,
-            int realScreenCentreY,
-            bool lockMap,
-            bool tempLockOnly,
-            bool mapSave);
-
         private void InitializePersistentInfrastructure()
         {
             lock (PersistentInfrastructureLock)
             {
-                if (sharedGameActionsRegistered && persistentSaveHook != null)
+                if (sharedGameActionsRegistered && activeRuntime != null)
                 {
                     activeRuntime = this;
                     return;
                 }
 
-                MethodInfo saveMethod = typeof(EngineInterface).GetMethod(
-                    nameof(EngineInterface.SaveSaveGame),
-                    BindingFlags.Public | BindingFlags.Static,
-                    null,
-                    new[]
-                    {
-                        typeof(string), typeof(int), typeof(int), typeof(int), typeof(int),
-                        typeof(bool), typeof(bool), typeof(bool)
-                    },
-                    null);
-
-                if (saveMethod == null)
-                    throw new MissingMethodException(typeof(EngineInterface).FullName, nameof(EngineInterface.SaveSaveGame));
                 // Resolve before publication: every main-thread command depends on this monitor.
                 _ = EngineLock.Gate;
 
-                Hook saveCandidate = null;
                 var subscriptionCandidates = new List<IDisposable>();
                 bool tickSubscribed = false;
                 try
                 {
-                    saveCandidate = new Hook(saveMethod, (EngineInterfaceSaveDelegate)PersistentSaveHook);
-                    persistentSaveTrampoline = saveCandidate.GenerateTrampoline<EngineInterfaceSaveDelegate>();
-
                     subscriptionCandidates.Add(UnitR3EventHooks.OnUnitMoveHere.Observable.Subscribe(PersistentUnitMoveHere));
                     subscriptionCandidates.Add(Shared.MissionEvents.Ended.Subscribe(PersistentMapUnload));
                     subscriptionCandidates.Add(Shared.MissionEvents.Started.Subscribe(PersistentMapStarted));
@@ -115,7 +79,6 @@ namespace ExtraFeatures
                             out string reason, accepted: BeforeAcceptedGameAction)) throw new InvalidOperationException(reason);
                         sharedGameActionsRegistered = true;
                     }
-                    persistentSaveHook = saveCandidate;
                     PersistentSubscriptions.AddRange(subscriptionCandidates);
                     activeRuntime = this;
                     if (Shared.DebugLogHelper.DiagnosticsEnabled)
@@ -128,8 +91,6 @@ namespace ExtraFeatures
                         GameTimeManagerAPI.Instance.OnTick -= PersistentGameTick;
                     for (int index = subscriptionCandidates.Count - 1; index >= 0; index--)
                         subscriptionCandidates[index]?.Dispose();
-                    saveCandidate?.Dispose();
-                    persistentSaveTrampoline = null;
                     throw;
                 }
             }
@@ -167,36 +128,12 @@ namespace ExtraFeatures
             if (!internalStop && args.Command == Enums.GameActionCommand.Troops_Stop && runtime != null && runtime.IsPendingRuntimeActive())
                 runtime.OnPlayerStopCommand();
         }
-        private static bool PersistentSaveHook(
-            string path,
-            int screenCentreX,
-            int screenCentreY,
-            int realScreenCentreX,
-            int realScreenCentreY,
-            bool lockMap,
-            bool tempLockOnly,
-            bool mapSave)
-        {
-            KnightDismountRuntime runtime = activeRuntime;
-            if (runtime == null || !runtime.IsPendingRuntimeActive() || mapSave ||
-                (Volatile.Read(ref runtime.pendingView).Count == 0 && runtime.deferredSave == null))
-            {
-                return persistentSaveTrampoline(
-                    path, screenCentreX, screenCentreY, realScreenCentreX, realScreenCentreY,
-                    lockMap, tempLockOnly, mapSave);
-            }
-
-            return runtime.PreparePendingSave(
-                path, screenCentreX, screenCentreY, realScreenCentreX, realScreenCentreY,
-                lockMap, tempLockOnly, mapSave);
-        }
-
         private static void PersistentGameTick(int tick)
         {
             KnightDismountRuntime runtime = activeRuntime;
             // pendingViewStale catches up a view that an exception in a command path left behind.
             if (runtime != null && runtime.IsPendingRuntimeActive() &&
-                (runtime.pendingTransformations.Count != 0 || runtime.deferredSave != null ||
+                (runtime.pendingTransformations.Count != 0 || runtime.restoreRows != null ||
                  runtime.pendingViewStale || runtime.selectionTransfers.HasWork))
             {
                 try
@@ -204,8 +141,8 @@ namespace ExtraFeatures
                     // Test pre-existing ownership: taking the monitor here would also admit
                     // the editor resize's time callback, which has no preceding input phase.
                     runtime.AdvanceSelectionTransfers(Monitor.IsEntered(EngineLock.Gate));
+                    runtime.RestoreReservations();
                     runtime.UpdatePendingTransformations();
-                    runtime.TryCompleteDeferredSave(tick);
                 }
                 catch (Exception ex)
                 {
@@ -255,11 +192,9 @@ namespace ExtraFeatures
 
             lock (EngineLock.Gate)
             {
+                runtime.restoreRows = null;
                 runtime.CancelAllPending("map-unload", refundGold: true, releaseReservedHorse: true);
                 runtime.selectionTransfers.Clear();
-                runtime.deferredSave = null;
-                runtime.scheduledSave = null;
-                runtime.deferredSaveReadyAfterTick = long.MaxValue;
             }
         }
 
@@ -270,7 +205,11 @@ namespace ExtraFeatures
             if (previous == args.Context.SessionId) return;
             KnightDismountRuntime runtime = activeRuntime;
             if (runtime != null)
-                lock (EngineLock.Gate) runtime.selectionTransfers.Clear();
+                lock (EngineLock.Gate)
+                {
+                    runtime.selectionTransfers.Clear();
+                    runtime.BeginSavedTransformations(args.Context.SessionId, args.Context.IsSave);
+                }
         }
 
         private bool IsPendingRuntimeActive()
@@ -473,7 +412,7 @@ namespace ExtraFeatures
                     continue;
                 }
 
-                if (GameTimeManagerAPI.Instance.GetElapsedMilliseconds(pending.StartTime) < pending.DelayMilliseconds)
+                if (ElapsedUnits(pending.StartTime, pending.PriorUnits) / 1000L < pending.DelayMilliseconds)
                     continue;
 
                 readyCount++;
@@ -758,134 +697,6 @@ namespace ExtraFeatures
             return globalId > 0 && Volatile.Read(ref pendingView).ContainsKey(globalId);
         }
 
-        private bool PreparePendingSave(
-            string path,
-            int screenCentreX,
-            int screenCentreY,
-            int realScreenCentreX,
-            int realScreenCentreY,
-            bool lockMap,
-            bool tempLockOnly,
-            bool mapSave)
-        {
-            if (!RequiresChoreTransport())
-            {
-                // Vanilla's SaveSaveGame takes the same monitor only around the native save.
-                lock (EngineLock.Gate)
-                    CancelAllPending("singleplayer-save", refundGold: true, releaseReservedHorse: true);
-                return persistentSaveTrampoline(
-                    path, screenCentreX, screenCentreY, realScreenCentreX, realScreenCentreY,
-                    lockMap, tempLockOnly, mapSave);
-            }
-
-            lock (EngineLock.Gate)
-            {
-                if (deferredSave != null || scheduledSave != null)
-                {
-                    LogError("A save was refused while another Knight transformation cleanup save is pending.");
-                    return false;
-                }
-
-                deferredSave = new DeferredSaveRequest
-                {
-                    Path = path,
-                    ScreenCentreX = screenCentreX,
-                    ScreenCentreY = screenCentreY,
-                    RealScreenCentreX = realScreenCentreX,
-                    RealScreenCentreY = realScreenCentreY,
-                    LockMap = lockMap,
-                    TempLockOnly = tempLockOnly,
-                    MapSave = mapSave
-                };
-                deferredSaveReadyAfterTick = long.MaxValue;
-
-                int playerId = ControlledPlayer.GetId();
-                if (!IsChoreTransportReady() ||
-                    !TrySendTransformationPacket(playerId, KnightTransformationPacket.CancelAllAction, Array.Empty<int>()))
-                {
-                    deferredSave = null;
-                    LogError("Save was not started because synchronized Knight transformation cleanup could not be queued.");
-                }
-            }
-
-            return false;
-        }
-
-        private void ScheduleDeferredSaveCompletion()
-        {
-            if (deferredSave == null)
-                return;
-
-            int currentTick = GameTimeManagerAPI.Instance.CaptureTimeStamp().CapturedGameTick;
-            deferredSaveReadyAfterTick = (long)currentTick + 1L;
-            if (Shared.DebugLogHelper.DiagnosticsEnabled)
-                LogDebug($"Knight transformation save cleanup completed; save deferred until tick {deferredSaveReadyAfterTick}.");
-        }
-
-        private void TryCompleteDeferredSave(int currentTick)
-        {
-            if (deferredSave == null || currentTick < deferredSaveReadyAfterTick)
-                return;
-
-            deferredSaveReadyAfterTick = long.MaxValue;
-            CompleteDeferredSave();
-        }
-
-        private void CompleteDeferredSave()
-        {
-            DeferredSaveRequest request = deferredSave;
-            deferredSave = null;
-            if (request == null || persistentSaveTrampoline == null)
-                return;
-
-            // This runs inside EngineInterface.run. Vanilla's SaveSaveGame first waits for the
-            // engine to leave the tick (Director.SafeToSave) and would give up here without saving.
-            scheduledSave = request;
-            if (!Shared.UnityMainThreadDispatch.TryEnqueue(() => RunDeferredSave(request)))
-            {
-                scheduledSave = null;
-                LogError("The synchronized Knight transformation cleanup finished, but the save could not be scheduled on the main thread.");
-            }
-        }
-
-        // Main thread, outside the engine monitor so Vanilla can pause the engine before saving.
-        private void RunDeferredSave(DeferredSaveRequest request)
-        {
-            bool revoked;
-            bool transformationStarted;
-            lock (EngineLock.Gate)
-            {
-                revoked = !ReferenceEquals(scheduledSave, request);
-                if (!revoked)
-                    scheduledSave = null;
-                transformationStarted = pendingTransformations.Count != 0;
-            }
-
-            // The map ended before the main thread got here.
-            if (revoked)
-                return;
-
-            // Paid gold and horse links of a transformation that started after the cleanup would be
-            // written into the save without their pending state. A Chore applied while Vanilla's
-            // SafeToSave waits for the engine (after this check) can still slip in; closing that
-            // window would need the monitor held across SaveSaveGame, which makes the save fail.
-            if (transformationStarted)
-            {
-                LogError("The save was skipped because a Knight transformation started during the synchronized save cleanup. Save again.");
-                return;
-            }
-
-            persistentSaveTrampoline(
-                request.Path,
-                request.ScreenCentreX,
-                request.ScreenCentreY,
-                request.RealScreenCentreX,
-                request.RealScreenCentreY,
-                request.LockMap,
-                request.TempLockOnly,
-                request.MapSave);
-        }
-
         private void UpdateProgressVisual(Chimp chimp)
         {
             int unitId = chimp.objectID;
@@ -920,7 +731,7 @@ namespace ExtraFeatures
                 hpLocal.z);
             float progress = pending.DelayMilliseconds <= 0
                 ? 1f
-                : Mathf.Clamp01((float)GameTimeManagerAPI.Instance.GetElapsedMilliseconds(pending.StartTime) /
+                : Mathf.Clamp01((float)ElapsedUnits(pending.StartTime, pending.PriorUnits) / 1000f /
                     pending.DelayMilliseconds);
             visual.GameObject.transform.localScale = new Vector3(hpBounds.size.x * 32f * progress, 2f, 1f);
             visual.Renderer.sortingLayerID = chimp.sprRenderer5.sortingLayerID;
@@ -975,7 +786,7 @@ namespace ExtraFeatures
             {
                 view = new Dictionary<int, PendingProgress>(pendingTransformations.Count);
                 foreach (KeyValuePair<int, PendingKnightTransformation> entry in pendingTransformations)
-                    view.Add(entry.Key, new PendingProgress(entry.Value.StartTime, entry.Value.DelayMilliseconds));
+                    view.Add(entry.Key, new PendingProgress(entry.Value.StartTime, entry.Value.DelayMilliseconds, entry.Value.PriorUnits));
             }
 
             Volatile.Write(ref pendingView, view);
@@ -1011,6 +822,7 @@ namespace ExtraFeatures
             public int Action;
             public int PlayerId;
             public GameTimeStamp StartTime;
+            public long PriorUnits;
             public int DelayMilliseconds;
             public int PaidGold;
             public long LimitReservationId;
@@ -1025,11 +837,13 @@ namespace ExtraFeatures
         private readonly struct PendingProgress
         {
             public readonly GameTimeStamp StartTime;
+            public readonly long PriorUnits;
             public readonly int DelayMilliseconds;
 
-            public PendingProgress(GameTimeStamp startTime, int delayMilliseconds)
+            public PendingProgress(GameTimeStamp startTime, int delayMilliseconds, long priorUnits)
             {
                 StartTime = startTime;
+                PriorUnits = priorUnits;
                 DelayMilliseconds = delayMilliseconds;
             }
         }
@@ -1038,18 +852,6 @@ namespace ExtraFeatures
         {
             public GameObject GameObject;
             public SpriteRenderer Renderer;
-        }
-
-        private sealed class DeferredSaveRequest
-        {
-            public string Path;
-            public int ScreenCentreX;
-            public int ScreenCentreY;
-            public int RealScreenCentreX;
-            public int RealScreenCentreY;
-            public bool LockMap;
-            public bool TempLockOnly;
-            public bool MapSave;
         }
     }
 }

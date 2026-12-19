@@ -83,7 +83,7 @@ namespace BugfixesAndQoL.MoatTerrain
 
         internal byte[] Capture(bool enabled, TerrainFilter filter)
         {
-            if (!enabled || !ready || !usable) { SetEnabled(false); return null; }
+            if (!enabled || !ready || !usable) return null;
             ushort[] snapshot = Tiles.ToArray();
             filter(snapshot.AsSpan());
             return TerrainState.Encode(snapshot, mapSize);

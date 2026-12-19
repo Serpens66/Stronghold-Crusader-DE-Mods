@@ -330,6 +330,7 @@ namespace ExtraFeatures.Tests
                 HealthMultiplierTests.Run(Check);
                 PeriodicGoldTests.Run(Check);
                 TreeRespawnTests.Run(Check);
+                KnightOrderTests.Run(Check);
                 WorkerProductionBonusTests.Run(Check);
                 PopularityLifecycleTests.Run(Check);
                 bool independent = false;

@@ -172,6 +172,8 @@ namespace ExtraFeatures
             if (initialized)
                 return;
 
+            if (!saveRegistered || !networkInitialized)
+                throw new InvalidOperationException("Knight transformation infrastructure unavailable.");
             deactivated = false;
             initialized = true;
             // A full refresh instead of a plain Hide: when queued from another thread it may run

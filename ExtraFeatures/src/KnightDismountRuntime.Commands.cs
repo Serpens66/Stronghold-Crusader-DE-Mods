@@ -174,8 +174,6 @@ namespace ExtraFeatures
                 if (packet.Action == KnightTransformationPacket.CancelAllAction)
                 {
                     CancelAllPending("multiplayer-cancel-all", refundGold: true, releaseReservedHorse: true);
-                    if (localAction)
-                        ScheduleDeferredSaveCompletion();
                     return;
                 }
 

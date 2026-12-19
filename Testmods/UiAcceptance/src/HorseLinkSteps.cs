@@ -29,7 +29,8 @@ namespace UiAcceptance
 
         internal static void Register()
         {
-            Runner.Register("HorseLink.Settings", _ => GameSteps.Do(Configure));
+            Runner.Register("HorseLink.Settings", s => GameSteps.Do(() => Configure(s.Arg(0, "") == "delay" ? 15 : 0)));
+            Runner.Register("HorseLink.Pending", s => AwaitPending(s.Arg(0) == "loaded"));
             Runner.Register("HorseLink.Arm", s => GameSteps.Do(() => Arm(s.Int(0))));
             Runner.Register("HorseLink.Fixture", _ => AwaitFixture());
             Runner.Register("HorseLink.Before", _ => Before());
@@ -52,7 +53,7 @@ namespace UiAcceptance
             Runner.Require(Equals(Get(target, name), value), $"setting rejected {name}={value}, observed {Get(target, name)}");
         }
 
-        private static void Configure()
+        private static void Configure(int delay)
         {
             Runner.Require(FatControler.currentScene == Enums.SceneIDS.FrontEnd, "set host options at the front end");
             object unitCosts = Plugin("UnitCosts_Serp");
@@ -72,7 +73,7 @@ namespace UiAcceptance
             Put(extra, "EnableMod", true);
             Put(extra, "EnableKnightDismount", true);
             Put(extra, "KnightTransformationGoldCost", MountCost);
-            Put(extra, "KnightTransformationDelaySeconds", 0);
+            Put(extra, "KnightTransformationDelaySeconds", delay);
             Put(extra, "InstantHorse", false);
         }
 
@@ -195,6 +196,41 @@ namespace UiAcceptance
             AcceptLog.Info($"HORSE_COMMAND control={control} unit={id} tick={issued}");
             yield return new Until("simulation advances after the mount command",
                 () => Volatile.Read(ref UiAcceptancePlugin.Ticks) >= issued + 90);
+        }
+
+        private static long savedProgress;
+        private static IEnumerable<Wait> AwaitPending(bool loaded)
+        {
+            yield return new Until("one paid pending mount with the same horse", () => PendingMount(loaded));
+        }
+
+        private static unsafe bool PendingMount(bool loaded)
+        {
+            lock (HuntSteps.Engine())
+            {
+                object runtime = Field(Field(Plugin("ExtraFeatures_Serp"), "runtime"), "knightDismountRuntime");
+                var orders = (System.Collections.IDictionary)Field(runtime, "pendingTransformations");
+                object order = orders[(int)controlGlobal];
+                if (order == null) return false;
+                object Read(string name) => order.GetType().GetField(name).GetValue(order);
+                var allocation = (StableHorseSlot)Read("Allocation");
+                Runner.Require(orders.Count == 1 && (int)Read("PaidGold") == MountCost &&
+                    GamePlayerManagerAPI.Instance.GetPlayerGold(Owner) == saved.Gold - MountCost &&
+                    (int)Read("DelayMilliseconds") == 15000 && allocation.StableGlobalId == saved.StableGlobal &&
+                    allocation.Slot != saved.Slot && StableHorseAccess.Current.Matches(allocation, controlId, controlGlobal),
+                    "invalid pending horse, gold or delay");
+                long prior = (long)Read("PriorUnits");
+                if (!loaded)
+                {
+                    savedProgress = GameTimeManagerAPI.Instance.GetElapsedGameTimeUnits(
+                        (SHCDESE.API.Components.Timer.GameTimeStamp)Read("StartTime"));
+                    Runner.Require(savedProgress > 0 && savedProgress < 15000000, "need a partially complete mount");
+                }
+                else Runner.Require(UiAcceptancePlugin.LastContext.IsSave && prior == savedProgress,
+                    $"mount progress changed across paused save expected={savedProgress} actual={prior}");
+                AcceptLog.Info($"HORSE_PENDING loaded={loaded} progress={savedProgress} prior={prior} paid={MountCost}");
+                return true;
+            }
         }
 
         private static void SaveSingle()
