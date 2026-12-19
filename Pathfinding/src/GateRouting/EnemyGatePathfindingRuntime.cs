@@ -286,6 +286,9 @@ namespace Pathfinding.GateRouting
                 return;
             AssassinGatehouseDescentFeature.SetObservers(null, null);
             FlushDeferredErrors(final: true);
+            long unowned = samePclRouteRuntime?.GetCoverageSnapshot().UnownedCandidates ?? 0;
+            if (unowned > 0)
+                Shared.DebugLogHelper.LogInfo(log, $"Enemy-gate candidate searches without player: count={unowned}, origin=unknown, action=unmasked-original-query.");
 #if SERP_DEVDIAG
             LogDiagnosticCheckpoint("final", reason);
 #endif
@@ -919,7 +922,7 @@ namespace Pathfinding.GateRouting
                 $"cursorUnitPending={same.CursorUnitPending}," +
                 $"cursorValidationMs(avg={cursorAverageMs.ToString("F3", CultureInfo.InvariantCulture)}," +
                 $"max={cursorMaximumMs.ToString("F3", CultureInfo.InvariantCulture)})," +
-                $"missingContext={same.MissingContexts},invalidPlayer={same.InvalidPlayers}," +
+                $"candidateWithoutPlayerUnknownOrigin={same.UnownedCandidates},missingContext={same.MissingContexts},invalidPlayer={same.InvalidPlayers}," +
                 $"scopeMismatch={same.ScopeMismatches},threadSlotConflict={same.SlotConflicts}," +
                 $"snapshotPoolExhaustion={same.PoolExhaustions},exceptions={same.Exceptions}," +
                 $"aiQueries={same.AiQueries},aiNegativeWithRejectedEdges={same.AiNegativeWithRejectedEdges}," +

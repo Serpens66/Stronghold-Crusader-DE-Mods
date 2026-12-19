@@ -11,7 +11,7 @@ internal static class FormationAuthorityTests
     {
         SyntaxNode Parse(string path) => CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root, path))).GetRoot();
         var network = Parse("Pathfinding/src/Formations/FormationRuntime.NetworkCommands.cs");
-        var names = new[] { "IsAuthorizedFormationMessage", "OnPacketReceived", "TryDispatch", "ValidatePacket" };
+        var names = new[] { "IsAuthorizedFormationMessage", "OnPacketReceived", "TryDispatch", "ValidatePacket", "AcceptFormationOperation" };
         string methods = string.Join("\n", names.Select(name => network.DescendantNodes().OfType<MethodDeclarationSyntax>()
             .Single(m => m.Identifier.ValueText == name).ToFullString()));
         var state = Parse("Pathfinding/src/Formations/FormationRuntime.State.cs");
@@ -21,7 +21,7 @@ internal static class FormationAuthorityTests
         var packet = Parse("Pathfinding/src/Formations/FormationOrderPacket.cs").DescendantNodes()
             .OfType<ClassDeclarationSyntax>().Single(c => c.Identifier.ValueText == "FormationOrderPacket");
         packet = packet.WithAttributeLists(default).WithMembers(SyntaxFactory.List<MemberDeclarationSyntax>(
-            packet.Members.OfType<FieldDeclarationSyntax>().Select(f => f.WithAttributeLists(default))));
+            packet.Members.Select(m => m is FieldDeclarationSyntax f ? f.WithAttributeLists(default) : m)));
         string fixture = Fixture.Replace("/* METHODS */", methods).Replace("/* CONSTANTS */", fields)
             .Replace("/* PACKET */", packet.ToFullString());
         var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
@@ -60,7 +60,7 @@ namespace Pathfinding.UnitCommands {
  /* PACKET */
  internal enum AliveState { IsAlive=1,Dead=2 }
  internal enum TribeMoveType { DefaultInSync=2,Fast=3 }
- internal struct GameTribe { public AliveState r_AliveState;public int r_PlayerIdOwner; }
+ internal struct GameTribe { public AliveState r_AliveState;public int r_PlayerIdOwner;public uint r_GlobalId; }
  internal static class GameNetworkAPI { public static bool Multiplayer;public static bool IsMultiplayerGame()=>Multiplayer; }
  internal unsafe sealed class GameTribeManagerAPI {
   public static readonly GameTribeManagerAPI Instance=new GameTribeManagerAPI();
@@ -74,6 +74,7 @@ namespace Pathfinding.UnitCommands {
   private int applied,errors;private bool applyResult=true,throwApply;private string source;
   private bool ApplyPacket(FormationOrderPacket packet,string origin) { applied++;source=origin;if(throwApply)throw new Exception("apply");return applyResult; }
   private void LogErrorNoThrow(string message) { errors++; }
+  private readonly System.Collections.Generic.Dictionary<int,int> lastFormationOperations=new();
   /* METHODS */
   private static void Check(bool condition,string reason) { if(!condition)throw new Exception(reason); }
   private static FormationOrderPacket Valid()=>new FormationOrderPacket { ProtocolVersion=ProtocolVersion,OperationId=1,
@@ -97,8 +98,11 @@ namespace Pathfinding.UnitCommands {
      f.OnPacketReceived(m);Check(f.applied==1&&GameTribeManagerAPI.Instance.Lookups==lookups,"schema failure reached tribe/apply");
    }
    m.Packet=null;f.OnPacketReceived(m);f.OnPacketReceived(null);Check(f.applied==1,"null delivery applied");
-   m.Packet=Valid();f.applyResult=false;f.OnPacketReceived(m);Check(f.errors==1,"apply rejection not reported");
-   f.throwApply=true;f.OnPacketReceived(m);Check(f.errors==2,"apply exception escaped");f.throwApply=false;f.applyResult=true;
+   m.Packet=Valid();f.OnPacketReceived(m);Check(f.applied==1,"replay accepted");
+   tribe.r_GlobalId++;Check(!IsAuthorizedFormationMessage(m),"recycled tribe accepted");tribe.r_GlobalId--;
+   Check(f.AcceptFormationOperation(2,int.MaxValue)&&f.AcceptFormationOperation(2,1)&&!f.AcceptFormationOperation(2,int.MaxValue),"operation wrap");
+   m.Packet.OperationId=2;f.applyResult=false;f.OnPacketReceived(m);Check(f.errors==1,"apply rejection not reported");
+   m.Packet.OperationId=3;f.throwApply=true;f.OnPacketReceived(m);Check(f.errors==2,"apply exception escaped");f.throwApply=false;f.applyResult=true;
    GameNetworkAPI.Multiplayer=true;int before=f.applied;var packet=Valid();
    Check(f.TryDispatch(packet,out var rejection)==DispatchDisposition.Accepted&&rejection==null,"MP send rejected");
    Check(f.applied==before&&APIShared.Networking.ChoreTransport.Calls==1&&ReferenceEquals(APIShared.Networking.ChoreTransport.Last,packet)

@@ -217,6 +217,12 @@ internal static partial class Program
                 Console.WriteLine("PASS: production settings metadata, defaults, reset, report slots and UI: " + checks);
                 return 0;
             }
+            if (args.Length > 3 && args[3] == "--preplaced-economy")
+            {
+                PreplacedEconomyTests();
+                Console.WriteLine("PASS: preplaced economy record checks: " + checks);
+                return 0;
+            }
             LocalAutosaveFileTests();
             LocalAutosaveSchedulingTests();
             LocalAutosaveLobbyChoiceTests();
@@ -225,6 +231,7 @@ internal static partial class Program
                 Console.WriteLine("PASS: local autosave file checks: " + checks);
                 return 0;
             }
+            PreplacedEconomyTests();
             FixesSuppressMessagesSyncTests(game);
             object presetModel = FormatterServices.GetUninitializedObject(modelType);
             var retired = modelType.GetMethod("IsRetiredPresetProperty", All);

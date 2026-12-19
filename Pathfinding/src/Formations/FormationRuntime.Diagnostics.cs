@@ -26,11 +26,9 @@ namespace Pathfinding.UnitCommands
 {
     internal sealed unsafe partial class FormationRuntime
     {
-        private int lastSupportOperation, lastSupportTribe, lastSupportPlayer, lastSupportX, lastSupportY;
-        private int lastSupportEpoch;
-        private int? lastSupportTick;
-        private string lastSupportSource;
-        private FormationMoveSupport lastSupportResult;
+        private readonly Dictionary<int, Queue<(int epoch, int operation, uint global, int? tick, string source, FormationMoveSupport result)>> supportHistory =
+            new Dictionary<int, Queue<(int, int, uint, int?, string, FormationMoveSupport)>>();
+        private readonly Dictionary<string, long> pendingSupportCounts = new Dictionary<string, long>();
 
         private static int? ReadFormationTick() =>
             APIShared.Simulation.SimulationTickEvents.TryGetCurrentTick(out int tick) ? (int?)tick : null;
@@ -97,20 +95,25 @@ namespace Pathfinding.UnitCommands
             bool previousExecuted;
             lock (stateSync)
             {
-                bool matches = lastSupportEpoch == watch.MapEpoch && lastSupportOperation == watch.OperationId &&
-                    lastSupportTribe == watch.TribeId && lastSupportPlayer == watch.Player &&
-                    lastSupportX == watch.X && lastSupportY == watch.Y;
-                previous = matches && lastSupportResult != null
-                    ? $"tick={lastSupportTick?.ToString() ?? "unknown"} source={lastSupportSource} {lastSupportResult.Describe()}"
-                    : null;
-                previousExecuted = matches && lastSupportResult?.PostReturn.HasValue == true;
+                previous = null;
+                previousExecuted = false;
+                if (supportHistory.TryGetValue(watch.Player, out var history))
+                    foreach (var entry in history)
+                    {
+                        var result = entry.result;
+                        if (entry.epoch != watch.MapEpoch || entry.operation != watch.OperationId ||
+                            entry.global != watch.GlobalId || result.Tribe != watch.TribeId ||
+                            result.X != watch.X || result.Y != watch.Y) continue;
+                        previous = $"tick={entry.tick?.ToString() ?? "unknown"} source={entry.source} {result.Describe()}";
+                        previousExecuted = result.PostReturn.HasValue;
+                    }
             }
             LogFormationSupport("additional-" + watch.AdditionalSource,
                 $"FORMATION_ADDITIONAL_ORDER {FormationMission(watch.Mission)} releaseTick={watch.ReleaseTick?.ToString() ?? "unknown"} " +
                 $"input={watch.Attempt} player={watch.Player} operation={watch.OperationId} tribe={watch.TribeId}/{watch.GlobalId} " +
                 $"button={watch.CommandButton} release=consumed target={watch.X},{watch.Y} handoff={watch.Handoff} " +
                 $"previous=[{previous ?? "execution-unobserved"}] " +
-                $"secondExecutionObserved={previousExecuted && watch.Additional.PostReturn.HasValue} " +
+                $"inputAttribution=unknown bothPostsObserved={previousExecuted && watch.Additional.PostReturn.HasValue} " +
                 $"newPress={watch.NewPress} ambiguousPost={watch.AdditionalAmbiguous} " +
                 $"requestTick={watch.AdditionalTick?.ToString() ?? "unknown"} source={watch.AdditionalSource} " +
                 $"requestTarget={watch.Additional.X},{watch.Additional.Y} {watch.Additional.Describe()}");

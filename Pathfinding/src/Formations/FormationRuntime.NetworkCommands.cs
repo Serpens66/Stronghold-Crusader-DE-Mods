@@ -37,7 +37,7 @@ namespace Pathfinding.UnitCommands
             packet = new FormationOrderPacket
             {
                 ProtocolVersion = ProtocolVersion,
-                OperationId = unchecked(++nextOperationId),
+                OperationId = nextOperationId = nextOperationId == int.MaxValue ? 1 : nextOperationId + 1,
                 TribeId = state.TribeId,
                 TargetX = state.Target.NativeX,
                 TargetY = state.Target.NativeY,
@@ -54,6 +54,77 @@ namespace Pathfinding.UnitCommands
             };
             // A preview slot shortage must not cancel a move for its reachable subset.
             return packet.SelectionHash != 0;
+        }
+
+        // Only a single Chore is known to be atomic. Local orders never enter the transport.
+        private readonly Dictionary<int, int> lastFormationOperations = new Dictionary<int, int>();
+        private bool AcceptFormationOperation(int sender, int id)
+        {
+            if (lastFormationOperations.TryGetValue(sender, out int previous))
+            {
+                long distance = (long)id - previous;
+                if (distance < 0) distance += int.MaxValue;
+                if (distance == 0 || distance > int.MaxValue / 2) return false;
+            }
+            lastFormationOperations[sender] = id;
+            return true;
+        }
+
+        private bool FreezeFormation(ActiveDrag state, FormationOrderPacket packet)
+        {
+            var tribe = ReadFormationTribe(packet.TribeId);
+            if (tribe.Player != state.PlayerId || state.MapEpoch != commandRuntime.mapEpoch) return false;
+            packet.GroupGlobalId = tribe.GlobalId;
+            var ordered = CaptureOrderedGroupUnits(packet.TribeId);
+            if (ordered.Length != packet.UnitCount || ComputeSelectionHash(ordered) != packet.SelectionHash) return false;
+            bool network = GameNetworkAPI.IsMultiplayerGame();
+            if (state.UseVanillaFallback) return true;
+            if (network && ordered.Length > FormationOrderPacket.MaximumEncodedBytes)
+            {
+                LogFormationSupport("compact", $"FORMATION_COMPACT selection={ordered.Length} lossHandling=strict reason=minimum-payload-limit");
+                return true;
+            }
+            CapturePreviewAdmission(state);
+            var members = state.PreviewUnits;
+            if (members == null || members.Length == 0) return true;
+            ResolveDirectionAndWidth(state, out int direction, out int width);
+            var key = FormationPreviewKey.Create(state.Kind, state.Density, state.PlacementMode, direction,
+                width, packet.TargetX, packet.TargetY, members.Length, HasExplicitDirection(state), state.Rows);
+            var slots = state.PreviewDestinations;
+            if (!state.HasPreviewPlan || !ReferenceEquals(members, state.PlannedMembers) ||
+                !state.HasLastPreviewKey || !state.LastPreviewKey.Equals(key))
+            {
+                slots = BuildManagedDestinations(packet.TargetX, packet.TargetY, state.Kind, state.Density,
+                    direction, state.Rows, state.PlacementMode, members, HasExplicitDirection(state), out _);
+                slots = commandRuntime.PlanFormationSlots(null, packet.TribeId, packet.TargetX, packet.TargetY, members, slots);
+            }
+            if (slots == null || slots.Length != members.Length) return true;
+            var byId = new Dictionary<int, int>();
+            for (int i = 0; i < members.Length; i++) byId.Add(members[i].UnitId, i);
+            packet.Slots = new byte[ordered.Length * 9];
+            packet.BlockCount = (byte)((ordered.Length + FormationOrderPacket.RowsPerBlock - 1) / FormationOrderPacket.RowsPerBlock);
+            int matched = 0;
+            for (int i = 0; i < ordered.Length; i++)
+            {
+                var unit = ordered[i];
+                int tile = FormationOrderPacket.Excluded;
+                if (byId.TryGetValue(unit.UnitId, out int index))
+                {
+                    if (members[index].GlobalId != unit.GlobalId) return false;
+                    tile = slots[index].TileId;
+                    matched++;
+                }
+                packet.WriteRow(i, unit.UnitId, unit.GlobalId, tile);
+            }
+            if (matched != members.Length || !packet.ValidSlotEncoding()) return false;
+            if (network && (packet.EncodeRows() == null ||
+                GameNetworkAPI.Serialize(packet).Length + sizeof(ushort) > APIShared.Networking.ChoreTransport.MaximumPayloadBytes))
+            {
+                packet.Slots = null;
+                packet.BlockCount = 0;
+                LogFormationSupport("compact", "FORMATION_COMPACT lossHandling=strict reason=payload-limit");
+            }
+            return true;
         }
 
         private DispatchDisposition TryDispatch(
@@ -104,7 +175,9 @@ namespace Pathfinding.UnitCommands
             // This matches local gesture admission: a human can order only their own live tribe.
             return GameTribeManagerAPI.Instance.TryGetTribeById(message.Packet.TribeId, out GameTribe* tribe) &&
                 tribe != null && tribe->r_AliveState == AliveState.IsAlive &&
-                tribe->r_PlayerIdOwner == message.SenderPlayerId;
+                tribe->r_PlayerIdOwner == message.SenderPlayerId && tribe->r_GlobalId == message.Packet.GroupGlobalId &&
+                message.Packet.BlockIndex == 0 &&
+                (message.Packet.Slots == null || message.Packet.UnitCount <= FormationOrderPacket.MaximumEncodedBytes);
         }
 
         private void OnPacketReceived(APIShared.Networking.AuthenticatedChoreMessage<FormationOrderPacket> message)
@@ -112,6 +185,7 @@ namespace Pathfinding.UnitCommands
             if (!IsAuthorizedFormationMessage(message)) return;
             try
             {
+                if (!AcceptFormationOperation(message.SenderPlayerId, message.Packet.OperationId)) return;
                 if (!ApplyPacket(message.Packet, "multiplayer-chore"))
                 {
                     LogErrorNoThrow(
@@ -268,21 +342,26 @@ namespace Pathfinding.UnitCommands
             int? tick = ReadFormationTick();
             lock (stateSync)
             {
-                lastSupportOperation = packet.OperationId;
-                lastSupportEpoch = commandRuntime.mapEpoch;
-                lastSupportTick = tick;
-                lastSupportSource = source;
-                lastSupportTribe = packet.TribeId;
-                lastSupportPlayer = identity.Player;
-                lastSupportX = packet.TargetX;
-                lastSupportY = packet.TargetY;
-                lastSupportResult = evidence;
+                if (!supportHistory.TryGetValue(identity.Player, out var history))
+                    supportHistory[identity.Player] = history = new System.Collections.Generic.Queue<(int, int, uint, int?, string, FormationMoveSupport)>();
+                if (history.Count >= 32) history.Dequeue();
+                history.Enqueue((commandRuntime.mapEpoch, packet.OperationId, identity.GlobalId, tick, source, evidence));
             }
             if (!evidence.ShouldWarn) return;
             // Reserve by stable category before formatting a detailed support record.
-            string category = "move-" + (evidence.Veto ?? (evidence.PostReturn.HasValue ? "native-result" : "no-post"));
+            string category = "move-" + evidence.Outcome;
             string site = $"{Shared.MissionEvents.CurrentContext?.SessionId}/{category}";
-            if (!formationSupportLogGate.TryReserve(site, 30, out long suppressed)) return;
+            long suppressed;
+            lock (stateSync)
+            {
+                if (!formationSupportLogGate.TryReserve(site, 30, out suppressed))
+                {
+                    pendingSupportCounts.TryGetValue(site, out long count);
+                    pendingSupportCounts[site] = count + 1;
+                    return;
+                }
+                pendingSupportCounts.Remove(site);
+            }
             LogWarningNoThrow(
                 $"FORMATION_MOVE_RESULT {FormationMission(Shared.MissionEvents.CurrentContext)} player={identity.Player} " +
                 $"operation={packet.OperationId} tribe={packet.TribeId}/{identity.GlobalId} " +
@@ -318,6 +397,8 @@ namespace Pathfinding.UnitCommands
                        (FormationKind)packet.Formation == FormationKind.Vanilla) &&
                       (packet.AspectWidth != 0 || packet.AspectDepth != 0)))
                 rejection = "invalid aspect ratio";
+            else if (!packet.ValidSlotEncoding())
+                rejection = "invalid frozen formation";
             else if (packet.SelectionHash == 0UL)
                 rejection = "managed formation packet has no selection identity hash";
             else if (packet.IsNewOrder != 0 && packet.IsNewOrder != 1)

@@ -161,7 +161,7 @@ namespace ImprovedHunters
         private bool hookConfirmed;
         private bool stateOneNearRefreshHookConfirmed;
         private bool stateOneHookConfirmed;
-        private bool stateOneInvalidContextLogged;
+        private readonly System.Collections.Generic.HashSet<string> stateOneInvalidContextLogged = new System.Collections.Generic.HashSet<string>();
         private long nextAcceptedPathGeneration;
         private int diagnosticLogs;
         private int stateOneDiagnosticLogs;
@@ -495,7 +495,7 @@ namespace ImprovedHunters
             hookConfirmed = false;
             stateOneNearRefreshHookConfirmed = false;
             stateOneHookConfirmed = false;
-            stateOneInvalidContextLogged = false;
+            stateOneInvalidContextLogged.Clear();
             nextAcceptedPathGeneration = 0;
             ClearThreadState();
         }

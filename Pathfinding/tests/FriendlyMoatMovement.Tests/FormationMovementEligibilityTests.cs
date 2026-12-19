@@ -95,7 +95,8 @@ namespace Pathfinding.UnitCommands {
         private void LogDebugNoThrow(string text)=>Logs.Add(text);
         private void LogWarningNoThrow(string text)=>Logs.Add(text);
         private void DisableAfterNativeFailure(string contract,Exception e)=>throw new Exception(contract,e);
-        private class FormationOrderPacket {public int TribeId=415,TargetX=562,TargetY=360,IsNewOrder=1,OperationId=12;
+        private NativeDestination[] ResolveFrozenSlots(FormationOrderPacket p,FormationUnit[] units)=>throw new Exception();
+        private class FormationOrderPacket {public byte[] Slots; public bool ContainsSurvivors(FormationUnit[] units,bool admitted)=>false; public int TribeId=415,TargetX=562,TargetY=360,IsNewOrder=1,OperationId=12;
             public int Formation,Density=2,UnitCount,DirectionSector,AspectWidth=3,AspectDepth=2,PlacementMode;public ulong SelectionHash;}
         private class PendingFormationCommand {
             public FormationOrderPacket Packet=new FormationOrderPacket();public string Source="fixture";

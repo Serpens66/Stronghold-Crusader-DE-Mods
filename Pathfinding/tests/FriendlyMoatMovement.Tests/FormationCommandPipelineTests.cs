@@ -12,7 +12,7 @@ internal static class FormationCommandPipelineTests
         string[] methods = { "TryCreatePacket", "ValidatePacket", "ApplyPacket", "ApplyPacketLocked", "TryIssuePacketVanillaFallback",
             "OnTribeIssueOrderMoveHere", "PublishFormationDestinations", "OnUnitMoveHere", "PruneUnitAssignmentFrames", "ClearUnitAssignmentFrames",
             "FinishUnitAssignmentFrame", "TryGetMatchingUnit", "RunUnitFallbacks", "LogFormationOrderResult",
-            "BuildManagedDestinations", "BuildDirectionIndicator", "BuildVanillaSlotMetadata", "SnapSlots",
+            "ResolveFrozenSlots", "BuildManagedDestinations", "BuildDirectionIndicator", "BuildVanillaSlotMetadata", "SnapSlots",
             "CaptureVanillaDestinations", "CaptureGroundSlots", "RentVisited", "ReturnVisited", "TryEnqueueVanillaCandidate",
             "CaptureReachableCandidates", "TryEnqueueCandidate", "IsAssassinOnly", "ComputeSelectionHash",
             "ComputePlanHash", "CombineAdmissionPlanHash", "RecordFormationSelectionMismatch", "RecordFormationExecution" };

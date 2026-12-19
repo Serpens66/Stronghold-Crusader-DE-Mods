@@ -118,6 +118,10 @@ namespace Pathfinding.GateRouting
             foreach (var row in rows) observed += row.Count;
             Assert(countedAi == 50 && observed == countedAi, "count and result aggregates use the same entry classification");
             string runtime = MigrationSources.Read(Path.Combine("src", "SamePclGateRouteRuntime.cs"));
+            Assert(runtime.Contains("if (player == 0 && diagnosticKind == QueryKind.CandidateSearch)") &&
+                runtime.Contains("else if (player <= 0 || player >= snapshot.PlayerMasks.Length)") &&
+                runtime.Contains("Reset(ref unownedCandidates)") && runtime.Contains("CountIntegrityError(ref invalidPlayers)"),
+                "Only candidate searches with player zero are separated from invalid player contexts");
             string correlation = MigrationSources.Read(Path.Combine("src", "AttackOrderCorrelationDiagnostics.cs"));
             int begin = runtime.IndexOf("void IEnemyGatePathPolicy.ExitNativeSearch", StringComparison.Ordinal);
             int end = runtime.IndexOf("private void CountSharedSearch", begin, StringComparison.Ordinal);

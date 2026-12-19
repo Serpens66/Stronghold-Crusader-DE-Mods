@@ -127,16 +127,16 @@ namespace ImprovedHunters
             }
 
             Candidate candidate = observation.Candidate;
-            if (!TryValidateHunter(hunterUnitId, requiredAiState: 1, out GameUnit* hunter) ||
-                !APIShared.UnitAccess.TryGetById(candidate.PreyUnitId, out GameUnit* prey, out _) ||
-                prey == null ||
-                !APIShared.UnitAccess.IsReallyAlive(prey) ||
-                prey->r_GlobalId != candidate.PreyGlobalId)
+            GameUnit* prey = null;
+            string invalid = !TryValidateHunter(hunterUnitId, requiredAiState: 1, out GameUnit* hunter)
+                ? "hunter-state-or-identity-invalid"
+                : !APIShared.UnitAccess.TryGetById(candidate.PreyUnitId, out prey, out _) || prey == null
+                    ? "prey-missing"
+                    : prey->r_GlobalId != candidate.PreyGlobalId ? "prey-replaced"
+                    : !APIShared.UnitAccess.IsReallyAlive(prey) ? "prey-dead" : null;
+            if (invalid != null)
             {
-                LogInvalidStateOneContextOnce(
-                    hunterUnitId,
-                    attackResult,
-                    "hunter-or-prey-identity-invalid");
+                LogInvalidStateOneContextOnce(hunterUnitId, attackResult, invalid);
                 return;
             }
 
@@ -213,14 +213,13 @@ namespace ImprovedHunters
             int attackResult,
             string reason)
         {
-            if (stateOneInvalidContextLogged)
+            if (!stateOneInvalidContextLogged.Add(reason.StartsWith("target-mismatch-", System.StringComparison.Ordinal) ? "target-mismatch" : reason))
                 return;
 
-            stateOneInvalidContextLogged = true;
             LogStateOneDiagnostic(
                 "Improved Hunters state-1 direct-attack observation skipped invalid context: " +
                 $"hunter={hunterUnitId}, attackResult={attackResult}, reason={reason}, behaviorMutation=False.",
-                warning: true);
+                warning: reason != "prey-dead");
         }
 
         private AcceptedMoveObservation CaptureAcceptedMoveObservation(

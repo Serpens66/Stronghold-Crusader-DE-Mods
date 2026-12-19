@@ -37,7 +37,7 @@ namespace Pathfinding.GateRouting
             long cursorReachable, long cursorRejectedEdges, long cursorUnitPending,
             long cursorValidationTicks,
             long cursorValidationMaxTicks,
-            long missingContexts, long invalidPlayers, long scopeMismatches,
+            long missingContexts, long invalidPlayers, long unownedCandidates, long scopeMismatches,
             long slotConflicts, long poolExhaustions, long exceptions,
             long aiQueries, long aiNegativeWithRejectedEdges, long attackQueries,
             long buildingApproachQueries, long buildingConsumerQueries,
@@ -73,7 +73,7 @@ namespace Pathfinding.GateRouting
             CursorRejectedEdges = cursorRejectedEdges;
             CursorUnitPending = cursorUnitPending; CursorValidationTicks = cursorValidationTicks;
             CursorValidationMaxTicks = cursorValidationMaxTicks;
-            MissingContexts = missingContexts; InvalidPlayers = invalidPlayers;
+            MissingContexts = missingContexts; InvalidPlayers = invalidPlayers; UnownedCandidates = unownedCandidates;
             ScopeMismatches = scopeMismatches; SlotConflicts = slotConflicts;
             PoolExhaustions = poolExhaustions; Exceptions = exceptions;
             AiQueries = aiQueries; AiNegativeWithRejectedEdges = aiNegativeWithRejectedEdges;
@@ -129,6 +129,7 @@ namespace Pathfinding.GateRouting
         internal long CursorValidationMaxTicks { get; }
         internal long MissingContexts { get; }
         internal long InvalidPlayers { get; }
+        internal long UnownedCandidates { get; }
         internal long ScopeMismatches { get; }
         internal long SlotConflicts { get; }
         internal long PoolExhaustions { get; }
@@ -271,7 +272,7 @@ namespace Pathfinding.GateRouting
         private long cursorValidationDeferrals, cursorPolicyBlocked, cursorReachable,
             cursorRejectedEdges;
         private long cursorUnitPending, cursorValidationTicks, cursorValidationMaxTicks;
-        private long missingContexts, invalidPlayers, scopeMismatches;
+        private long missingContexts, invalidPlayers, unownedCandidates, scopeMismatches;
         private string invalidPlayerContext;
         internal string InvalidPlayerContext => Volatile.Read(ref invalidPlayerContext) ?? "none";
         private long slotConflicts, poolExhaustions, exceptions;
@@ -965,7 +966,7 @@ namespace Pathfinding.GateRouting
                 Read(ref cursorRejectedEdges), Read(ref cursorUnitPending),
                 Read(ref cursorValidationTicks),
                 Read(ref cursorValidationMaxTicks),
-                Read(ref missingContexts), Read(ref invalidPlayers), Read(ref scopeMismatches),
+                Read(ref missingContexts), Read(ref invalidPlayers), Read(ref unownedCandidates), Read(ref scopeMismatches),
                 Read(ref slotConflicts), Read(ref poolExhaustions), Read(ref exceptions),
                 Read(ref aiQueries), Read(ref aiNegativeWithRejectedEdges), Read(ref attackQueries),
                 Read(ref buildingApproachQueries), Read(ref buildingConsumerQueries),
@@ -995,7 +996,7 @@ namespace Pathfinding.GateRouting
             Reset(ref cursorReachable); Reset(ref cursorRejectedEdges);
             Reset(ref cursorUnitPending);
             Reset(ref cursorValidationTicks); Reset(ref cursorValidationMaxTicks);
-            Reset(ref missingContexts); Reset(ref invalidPlayers);
+            Reset(ref missingContexts); Reset(ref invalidPlayers); Reset(ref unownedCandidates);
             Volatile.Write(ref invalidPlayerContext, null);
             Reset(ref scopeMismatches); Reset(ref slotConflicts); Reset(ref poolExhaustions);
             Reset(ref exceptions);
@@ -1201,7 +1202,10 @@ namespace Pathfinding.GateRouting
                 mask = routePublication.RulesVersion == APIShared.GateAccessRules.Version && !unmasked && player > 0 && player < snapshot.PlayerMasks.Length
                     ? snapshot.PlayerMasks[player] : IntPtr.Zero;
             }
-            if (player <= 0 || player >= snapshot.PlayerMasks.Length)
+            // Wall action 35 passes zero deliberately. Other callers cannot be distinguished here.
+            if (player == 0 && diagnosticKind == QueryKind.CandidateSearch)
+                Interlocked.Increment(ref unownedCandidates);
+            else if (player <= 0 || player >= snapshot.PlayerMasks.Length)
             {
                 Volatile.Write(ref invalidPlayerContext, "kind=" + diagnosticKind + ",player=" + player +
                     ",maskSlots=" + snapshot.PlayerMasks.Length + ",unmasked=" + unmasked +

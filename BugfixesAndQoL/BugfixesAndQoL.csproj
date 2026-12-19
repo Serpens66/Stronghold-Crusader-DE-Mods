@@ -176,6 +176,7 @@
     <Compile Include="src\Lobby\FixesSuppressMessagesSync.cs" />
     <Compile Include="src\AI\Prebuilt\AIPreplacedBuildingFixPolicy.cs" />
     <Compile Include="src\AI\Prebuilt\AIPreplacedBuildingFixRuntime.cs" />
+    <Compile Include="src\AI\Prebuilt\AIPreplacedEconomyPersistence.cs" />
     <Compile Include="src\AI\Prebuilt\AiWoodBuildCallScope.cs" />
     <Compile Include="src\AI\Economy\AIEconomyProtectionHook.cs" />
     <Compile Include="src\AI\Economy\AiStableAccessRuntime.cs" />

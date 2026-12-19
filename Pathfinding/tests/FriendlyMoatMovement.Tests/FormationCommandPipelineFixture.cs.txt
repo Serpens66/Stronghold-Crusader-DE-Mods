@@ -30,6 +30,9 @@ namespace SHCDESE.Interop {
 }
 namespace SHCDESE.API {
  public class GameTileManagerAPI { public static GameTileManagerAPI Instance=new();public GameTileManagerView TileManager=new();
+  public bool IsValidTileId(int tile)=>(uint)tile<640000;
+  public bool IsTileInsideMapBounds(int x,int y)=>(uint)x<800&&(uint)y<800;
+  public (int X,int Y) GetTileVectorFromId(int tile)=>(tile%800,tile/800);
   public long Reads;public int GetTileId(int x,int y) { Reads++;return x+y*800; } }
  public class GameTribeManagerAPI { public static GameTribeManagerAPI Instance=new();public Func<int,int,int,int,TribeMoveType,bool> Move;public int Calls;
   public bool IssueMoveHereCommand(int t,int x,int y,bool isPatrolPath,int bIsNewOrder,TribeMoveType tribeMoveType) { Calls++;return Move(t,x,y,bIsNewOrder,tribeMoveType); } }
@@ -107,12 +110,39 @@ namespace Pathfinding.UnitCommands {
   private static FormationOrderPacket Wire(FormationOrderPacket p) {
    var bytes=new System.Buffers.ArrayBufferWriter<byte>();var writer=new MessagePack.MessagePackWriter(bytes);
    var formatter=new FormationOrderPacketFormatter();formatter.Serialize(ref writer,p,MessagePack.MessagePackSerializerOptions.Standard);writer.Flush();
+   Check(bytes.WrittenCount+2<=1200,"payload plus packet ID exceeds native limit");
    var reader=new MessagePack.MessagePackReader(bytes.WrittenMemory);return formatter.Deserialize(ref reader,MessagePack.MessagePackSerializerOptions.Standard);
   }
   public static void Run() {
    var f=new PipelineFixture();f.movementTargetAvailability=(byte*)Marshal.AllocHGlobal(800*800);
    new Span<byte>(f.movementTargetAvailability,800*800).Fill(1);APIShared.UnitAccess.Units=(GameUnit*)Marshal.AllocHGlobal(sizeof(GameUnit)*10000);
    try {
+    foreach(int count in new[]{1,120,121,267,10000}) {
+     var members=Enumerable.Range(1,count).Select(id=>new FormationUnit(id,(uint)(id+5),22,FormationRole.Neutral)).ToArray();
+     var packet=new FormationOrderPacket{ProtocolVersion=ProtocolVersion,UnitCount=(ushort)count,SelectionHash=ComputeSelectionHash(members),
+      GroupGlobalId=99,BlockCount=(byte)((count+119)/120),Slots=new byte[count*9],TargetX=400,TargetY=400};
+     for(int i=0;i<count;i++)packet.WriteRow(i,i+1,(uint)(i+6),400-8+i%17+800*(400-8+i/17%17));
+     if(count<=267)packet=Wire(packet);
+     Check(packet.ValidSlotEncoding()&&packet.GroupGlobalId==99,"frozen header or identities lost");
+     Check(!packet.ContainsSurvivors(Array.Empty<FormationUnit>(),true),"empty tribe admitted");
+     Check(!packet.ContainsSurvivors(new[]{new FormationUnit(1,111,22,FormationRole.Neutral)},true),"recycled ID admitted");
+     if(count==267){
+      var survivors=members.Where(u=>u.UnitId!=12).ToArray();
+      var placed=f.ResolveFrozenSlots(packet,survivors);
+      Check(placed.Length==266&&placed.Select((slot,i)=>slot.TileId==packet.Tile(survivors[i].UnitId-1)).All(b=>b),"267 to 266 displaced survivors");
+      int blocked=placed[100].TileId;f.movementTargetAvailability[blocked]=0;
+      var moved=f.ResolveFrozenSlots(packet,survivors);
+      Check(moved.Length==266&&moved[100].TileId!=blocked&&moved.Select(t=>t.TileId).Distinct().Count()==266&&
+       moved.Select((slot,i)=>i==100||slot.TileId==placed[i].TileId).All(b=>b),"blocked member displaced a reservation");
+      f.movementTargetAvailability[blocked]=1;
+      packet.WriteRow(1,2,7,FormationOrderPacket.Excluded);
+      Check(!packet.ContainsSurvivors(survivors,true),"excluded identity admitted");
+     }
+     packet.Slots[0]=0;
+     Check(!packet.ValidSlotEncoding(),"corrupt identity accepted");
+    }
+    var two=new[]{new FormationPoint(0,0,0,0),new FormationPoint(1,0,0,0)};
+    Check(FormationPlacementModel.SelectCandidates(0,0,two,two.Take(1).ToArray(),new[]{1},true).Length==0,"exhaustion reused occupied slot");
     foreach(int count in new[]{100,200,550,1000,1300,4001,10000}) foreach(FormationKind kind in Enum.GetValues<FormationKind>())
     foreach(int density in new[]{1,2,3,4}) foreach(int requested in new[]{0,7}) {
      if(count>1300&&(kind!=FormationKind.Line||density!=1||requested!=7))continue;

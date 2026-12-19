@@ -18,6 +18,7 @@ APIShared/src/Units/AiMilitary/AiMilitaryService.Persistence.cs|versioned|Compar
 APIShared/src/Units/Identity/UnitIdentityRuntime.cs|versioned|Match live unit and generation|APIShared/tests/Core.Tests/UnitIdentityTests.cs
 APIShared/src/Wildlife/HuntablePreyRuntime.Rules.cs|versioned|Reapply prey rules to matching population|Shared/Tests/SaveContracts.Tests/Program.cs#Hunter prey identity and empty load
 BugfixesAndQoL/src/AI/Engage/AiEngageTargetPersistence.cs|versioned|Rebind pending attack by target identity|Shared/Tests/SaveContracts.Tests/Program.cs#AI Engage
+BugfixesAndQoL/src/AI/Prebuilt/AIPreplacedEconomyPersistence.cs|versioned|Keep original walls, portals and economy phase across restore and repair|BugfixesAndQoL/tests/AIPreplacedBuildingFixTests.cs
 BugfixesAndQoL/src/AI/Market/MarketDemandPersistence.cs|versioned|Replace provenance with each new goal, preserve delivery credit|BugfixesAndQoL/tests/AiMarket.Tests/Native/DemandTransitionTests.cs
 BugfixesAndQoL/src/AutoSend/AutoSendRuntime.cs|versioned|Retain rules and interval state|BugfixesAndQoL/tests/AutoSend.Tests/Program.cs
 BugfixesAndQoL/src/Buildings/SingleBuildingPauseHook.cs|slot|Match building identity before restoring pause|BugfixesAndQoL/tests/ModOptions.Tests/Program.cs

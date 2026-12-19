@@ -43,7 +43,19 @@ namespace Pathfinding.UnitCommands
             OnTribeIssueOrderMoveHere(args);
         void IFormationCommandHandler.OnUnitMoveHere(UnitMoveHereEventArgs args) => OnUnitMoveHere(args);
         void IFormationCommandHandler.ResetTransientState() => ResetTransientState();
-        void IFormationCommandHandler.ClearRepairPreview() => ClearPreview();
+        void IFormationCommandHandler.ClearRepairPreview()
+        {
+            ReleaseConsumptionWatch interrupted;
+            lock (stateSync)
+            {
+                interrupted = releaseConsumptionWatch;
+                releaseConsumptionWatch = null;
+                supportHistory.Clear();
+            }
+            if (interrupted != null)
+                LogFormationSupport("repair-interrupted", $"FORMATION_OBSERVATION_INCOMPLETE reason=resync operation={interrupted.OperationId} player={interrupted.Player}");
+            ClearPreview();
+        }
         void IFormationCommandHandler.DisableForProcess(string contract, Exception exception) =>
             DisableForProcess(contract, exception);
     }

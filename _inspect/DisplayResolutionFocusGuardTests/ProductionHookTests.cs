@@ -15,6 +15,44 @@ namespace BugfixesAndQoL.FocusGuardTests
         internal static void Run()
         {
             passed = failed = 0;
+            Case("focused startup without save", () =>
+            {
+                using (var fixture = new Fixture())
+                {
+                    Application.Render();
+                    AssertRequest(Target);
+                    Screen.width = 1200;
+                    ConfigSettings.SaveSettings();
+                    Application.Render();
+                    AssertRequest(Target);
+                }
+            });
+            Case("startup without focus", () =>
+            {
+                using (var fixture = new Fixture(load: false))
+                {
+                    Application.isFocused = false;
+                    ConfigSettings.LoadSettings();
+                    Application.Render();
+                    Check(Screen.Requests.Count == 0 && Application.RenderObservers == 0, "inactive startup requested a mode");
+                    Application.Focus(true);
+                    AssertRequest(Target);
+                }
+            });
+            Case("desktop changes cancel retries", () =>
+            {
+                using (var fixture = new Fixture())
+                {
+                    Application.Render();
+                    MatchDisplay(Target);
+                    Application.Render();
+                    Screen.width = 1920;
+                    Screen.currentResolution = new Resolution { width = 2560, height = 1080, refreshRate = 60 };
+                    Application.Render();
+                    Check(Application.RenderObservers == 0, "monitor change retained the observer");
+                    AssertRequest(Target);
+                }
+            });
             Case("off-list Borderless focus recovery", OffListFocusRecovery);
             Case("off-list automatic saves retain all six loaded values", OffListAutomaticSave);
             Case("listed, missing, empty and null mode lists are equivalent", ModeListsAreEquivalent);
@@ -95,7 +133,7 @@ namespace BugfixesAndQoL.FocusGuardTests
                 Application.Render();
                 Check(Application.RenderObservers == 1, "mismatch did not reset consecutive matches");
                 Application.Render();
-                Check(Application.RenderObservers == 0 && Screen.Requests.Count == 1, "success left frame work or retried");
+                Check(Application.RenderObservers == 0 && Screen.Requests.Count == 2, "expected exactly one retry after regression");
                 SetSettings(new DisplaySettingsSnapshot(1280, 768, 1920, 1080, 60, 1));
                 ConfigSettings.SaveSettings();
                 Check(ConfigSettings.Saved.FullscreenWidth == 1920, "completed recovery retained stale save protection");
@@ -113,6 +151,10 @@ namespace BugfixesAndQoL.FocusGuardTests
                         Stopwatch.GetTimestamp() - 6 * Stopwatch.Frequency);
                 Application.Render(); Application.Render();
                 Check(Application.RenderObservers == 0 && Screen.Requests.Count == 1, "timeout left polling or retried");
+                SetSettings(new DisplaySettingsSnapshot(1280, 768, 1920, 1080, 60, 1));
+                ConfigSettings.SaveSettings();
+                Equal(ConfigSettings.Saved, Target);
+                AssertRequest(Target);
                 Application.Focus(false);
                 SetSettings(new DisplaySettingsSnapshot(1280, 768, 1920, 1080, 60, 1));
                 ConfigSettings.SaveSettings();

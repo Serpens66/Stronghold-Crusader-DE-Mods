@@ -29,6 +29,11 @@ namespace UiAcceptance
         private static void RegisterQueueFormationSteps()
         {
             Runner.Register("PathfindingFormation.Input", FormationInputCase);
+            Runner.Register("Economy.Breach", BreachEconomy);
+            Runner.Register("Economy.Compare", CompareActiveEconomy);
+            Runner.Register("Economy.Check", CheckActiveEconomy);
+            Runner.Register("Economy.Save", SaveActiveEconomy);
+            Runner.Register("Economy.Load", LoadActiveEconomy);
             Runner.Register("PathfindingVariants.Register", RegisterVariants);
             Runner.Register("PathfindingVariants.Check", CheckVariants);
             Runner.Register("PathfindingVariants.Pace", CheckVariantPace);

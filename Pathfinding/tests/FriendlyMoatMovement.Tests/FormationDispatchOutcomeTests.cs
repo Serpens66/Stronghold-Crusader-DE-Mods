@@ -122,7 +122,8 @@ namespace Pathfinding.UnitCommands {
  internal class FormationOrderPacket { internal int OperationId=1,TribeId=2,TargetX=3,TargetY=4; }
  public class SupportFixture {
   private readonly object stateSync=new();private int lastSupportOperation,lastSupportEpoch,lastSupportTribe,lastSupportPlayer,lastSupportX,lastSupportY;
-  private int? lastSupportTick;private string lastSupportSource;private FormationMoveSupport lastSupportResult;
+  private int? lastSupportTick;private string lastSupportSource;private readonly System.Collections.Generic.Dictionary<int,System.Collections.Generic.Queue<(int,int,uint,int?,string,FormationMoveSupport)>> supportHistory=new();
+  private readonly System.Collections.Generic.Dictionary<string,long> pendingSupportCounts=new();
   private class Runtime { internal int mapEpoch=1; } private Runtime commandRuntime=new();
   private class Gate { internal bool Allowed;internal string LastKey;internal int Calls; internal bool TryReserve(string key,int seconds,out long suppressed){if(seconds!=30)throw new Exception("Wrong interval");LastKey=key;Calls++;suppressed=5;return Allowed;} }
   private Gate formationSupportLogGate=new();private int formats,logs;private string line;
@@ -135,12 +136,17 @@ namespace Pathfinding.UnitCommands {
    var f=new SupportFixture();var p=new FormationOrderPacket();
    var evidence=new FormationMoveSupport(2,3,4){PostReturn=1,Assigned=0};
    f.CompleteFormationSupport(p,"fixture",evidence);
-   if(f.formats!=0||f.logs!=0||f.formationSupportLogGate.Calls!=1||f.lastSupportResult!=evidence)throw new Exception("Throttled details formatted or correlation lost");
+   if(f.formats!=0||f.logs!=0||f.formationSupportLogGate.Calls!=1||f.supportHistory[1].Peek().Item6!=evidence)throw new Exception("Throttled details formatted or correlation lost");
    string key=f.formationSupportLogGate.LastKey;p.OperationId++;p.TribeId++;
    f.formationSupportLogGate.Allowed=true;f.CompleteFormationSupport(p,"fixture",evidence);
    if(f.formats!=1||f.logs!=1||f.formationSupportLogGate.LastKey!=key||!f.line.Contains("suppressed=5")||!f.line.Contains("assignedTargets=0"))throw new Exception("Unstable key or missing support record");
    evidence.Assigned=2;f.CompleteFormationSupport(p,"fixture",evidence);
    if(f.logs!=1||f.formats!=1||f.formationSupportLogGate.Calls!=2)throw new Exception("Successful orders gained support work");
+   evidence.ExecutionSummaryObserved=true;evidence.ExpectedMembers=2;
+   f.CompleteFormationSupport(p,"fixture",evidence);string skipped=f.formationSupportLogGate.LastKey;
+   evidence.PostReturn=0;f.CompleteFormationSupport(p,"fixture",evidence);
+   if(skipped==f.formationSupportLogGate.LastKey||!skipped.EndsWith("no-individual-call"))throw new Exception("Mixed result categories");
+   evidence.ExecutionSummaryObserved=false;
    evidence.Assigned=null;evidence.PostReturn=null;evidence.Veto="selection-mismatch";
    evidence.ExpectedSelectionCount=2;evidence.ActualSelectionCount=1;evidence.ExpectedSelectionHash=17;evidence.ActualSelectionHash=18;
    f.CompleteFormationSupport(p,"fixture",evidence);

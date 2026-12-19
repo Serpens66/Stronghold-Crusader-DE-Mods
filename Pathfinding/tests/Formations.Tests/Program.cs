@@ -57,7 +57,7 @@ internal static class Program
         Check(Activator.CreateInstance(typeof(FormationOrderPacketFormatter)) != null,
             "attribute formatter has a public reflection constructor");
         var packet = new FormationOrderPacket {
-            ProtocolVersion = 12, OperationId = 42, TribeId = 4499,
+            ProtocolVersion = 14, GroupGlobalId = uint.MaxValue, OperationId = 42, TribeId = 4499,
             TargetX = 399, TargetY = 398, IsNewOrder = 1, MoveType = -255,
             Formation = (byte)FormationKind.Wedge, Density = 4,
             PlacementMode = (byte)RangedPlacementMode.Rear, DirectionSector = 7,
@@ -73,9 +73,38 @@ internal static class Program
             restored.PlacementMode == packet.PlacementMode && restored.DirectionSector == packet.DirectionSector &&
             restored.AspectWidth == packet.AspectWidth && restored.AspectDepth == packet.AspectDepth && restored.UnitCount == packet.UnitCount && restored.SelectionHash == packet.SelectionHash,
             "all selection and order fields round-trip using the installed MessagePack resolver");
+        Check(restored.GroupGlobalId == uint.MaxValue && restored.Slots == null, "compact group identity lost");
+        packet.UnitCount = 120;
+        packet.BlockCount = 1;
+        packet.Slots = new byte[120 * 9];
+        for (int i = 0; i < 120; i++) packet.WriteRow(i, i + 1, uint.MaxValue, 200000 + i);
+        byte[] full = MessagePack.MessagePackSerializer.Serialize(packet);
+        restored = MessagePack.MessagePackSerializer.Deserialize<FormationOrderPacket>(full);
+        Check(full.Length + sizeof(short) <= 1200 && restored.Id(119) == 120 &&
+            restored.Global(119) == uint.MaxValue && restored.Tile(119) == 200119, "full V14 block");
+        packet.UnitCount = 267;
+        packet.BlockCount = 3;
+        packet.Slots = new byte[267 * 9];
+        for (int i = 0; i < 267; i++)
+            packet.WriteRow(i, 2 * i + 1, i == 5 ? uint.MaxValue : (uint)(i + 12345),
+                i == 127 ? FormationOrderPacket.Excluded : 200000 + i % 17 + 800 * (i / 17));
+        byte[] large = MessagePack.MessagePackSerializer.Serialize(packet);
+        restored = MessagePack.MessagePackSerializer.Deserialize<FormationOrderPacket>(large);
+        Check(large.Length + 2 <= 1200 && System.Linq.Enumerable.SequenceEqual(restored.Slots, packet.Slots),
+            "large sparse group with exclusions and global ID wrap fits one chore");
+        var encoded = packet.EncodeRows();
+        byte[] truncated = new byte[encoded.Length - 1], trailing = new byte[encoded.Length + 1];
+        Array.Copy(encoded, truncated, truncated.Length);
+        Array.Copy(encoded, trailing, encoded.Length);
+        foreach (var broken in new byte[][] { truncated, new byte[266], new byte[1121], trailing })
+        {
+            bool refused = false;
+            try { restored.DecodeRows(broken); } catch (FormatException) { refused = true; }
+            Check(refused, "malformed formation delta accepted");
+        }
         var reader = new MessagePack.MessagePackReader(new ReadOnlyMemory<byte>(wire));
-        Check(reader.ReadArrayHeader() == 18, "aspect wire schema contains its two appended fields");
-        for (int index = 0; index < 18; index++)
+        Check(reader.ReadArrayHeader() == 22, "V14 includes group identity and slot block");
+        for (int index = 0; index < 22; index++)
         {
             if (index == 11 || index == 13 || index == 14)
                 Check(reader.TryReadNil(), "reserved formation field was reused");

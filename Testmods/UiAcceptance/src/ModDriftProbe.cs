@@ -66,7 +66,9 @@ namespace UiAcceptance
                 started: Start, completed: Complete, checkpoint: Capture, automatic: true))
             { failure = reason; return; }
             // Cross the old record and packet limits and exceed Int32 in aggregate declarations.
-            for (int i = 0; i < (mixed ? 260 : 1000); i++)
+            // Leave room for 63 real providers plus our token in the 1024-record manifest.
+            // The paired gameplay layout alone currently registers 26 providers.
+            for (int i = 0; i < (mixed ? 260 : 960); i++)
                 if (!MultiplayerResync.TryRegister(UiAcceptancePlugin.Guid, "padding-" + i, 1, 16 * 1024 * 1024,
                     () => Array.Empty<byte>(), b => b.Length, n => { }, out reason,
                     checkpoint: () => Array.Empty<byte>(), automatic: true))

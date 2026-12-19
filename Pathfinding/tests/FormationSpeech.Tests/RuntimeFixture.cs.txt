@@ -128,6 +128,7 @@ namespace Pathfinding.UnitCommands {
   private enum GestureSelectionState {Unchanged,Survivors,Empty,Changed,Unavailable}
   private GestureSelectionState RefreshGestureSelection(ActiveDrag state)=>GestureSelectionState.Unchanged;
   private void ClearPreview() {}
+  private bool FreezeFormation(ActiveDrag state,FormationOrderPacket packet)=>true;
   private bool TryCreatePacket(ActiveDrag state,out FormationOrderPacket packet) { packet=new();return true; }
   private DispatchDisposition TryDispatch(FormationOrderPacket packet,out string rejection) {
    moves++;rejection="rejected";

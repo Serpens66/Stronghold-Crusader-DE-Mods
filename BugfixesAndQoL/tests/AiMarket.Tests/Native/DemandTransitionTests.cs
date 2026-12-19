@@ -30,6 +30,16 @@ internal static class DemandTransitionTests
         var row = MarketDemandSaveCodec.Decode(bytes)[0];
         if (row.Target.ExpectedPending != amount || row.UnitId != 0 || request.AmmoOrigin.UnitId != 0)
             throw new Exception("Stone demand or origin mismatch.");
+        var savedAgain = MarketDemandSaveCodec.Decode(MarketDemandSaveCodec.Encode(new[] { row }))[0];
+        if (savedAgain.Target.ExpectedPending != amount) throw new Exception("Repeated save lost demand.");
+        savedAgain.UnitGlobalId = 52;
+        try
+        {
+            MarketDemandSaveCodec.Encode(new[] { savedAgain });
+            throw new Exception("Stale origin was accepted.");
+        }
+        catch (System.IO.InvalidDataException ex) when (ex.Message.Contains("unexpected ammo origin") &&
+            ex.Message.Contains("player=2, good=4") && ex.Message.Contains("pending=" + amount)) { }
         origin.UnitId++;
         request.SourceRva = request.PolicySourceRva = 0xD5791;
         request.GoalAmount = 10;

@@ -42,12 +42,20 @@ namespace Pathfinding.UnitCommands
         internal int ExpectedMembers, SelectorAssigned, TerminalAttempts, TerminalObserved,
             TerminalNotAttempted, FormationSucceeded, FallbackSucceeded, FallbackFailed, FallbackTechnicalErrors;
         internal bool FullyDeferred;
-        internal bool ShouldWarn => (!FullyDeferred && PostReturn != 1) || Assigned == 0 || Veto != null;
+        internal string Outcome => Veto != null ? "veto-" + Veto :
+            FullyDeferred ? "deferred" : !PostReturn.HasValue ? "no-post" :
+            PostReturn != 1 ? "native-rejected" :
+            FallbackTechnicalErrors > 0 || FallbackFailed > 0 ? "fallback-failed" :
+            ExecutionSummaryObserved && ExpectedMembers > 0 && TerminalAttempts == 0 ? "no-individual-call" :
+            Assigned == 0 || ExecutionSummaryObserved &&
+                (TerminalAttempts != TerminalObserved || FormationSucceeded + FallbackSucceeded < ExpectedMembers)
+                ? "target-unconfirmed" : "group-accepted";
+        internal bool ShouldWarn => Outcome != "group-accepted" && Outcome != "deferred";
         internal bool Matches(TribeIssueOrderMoveHereEventArgs args) =>
             args.TribeId == Tribe && args.TileX == X && args.TileY == Y;
 
         internal string Describe() =>
-            $"preSkip={PreSkip?.ToString() ?? "unobserved"}, veto={Veto ?? "unobserved"}, " +
+            $"outcome={Outcome}, preSkip={PreSkip?.ToString() ?? "unobserved"}, veto={Veto ?? "unobserved"}, " +
             $"execution={(FullyDeferred ? "deferred" : PostReturn.HasValue ? "observed" : "unobserved")}, " +
             $"postReturn={PostReturn?.ToString() ?? "unobserved"}, assignedTargets={Assigned?.ToString() ?? "unknown"}" +
             (ExpectedSelectionCount.HasValue

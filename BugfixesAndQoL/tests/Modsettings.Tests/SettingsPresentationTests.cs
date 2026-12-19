@@ -132,6 +132,16 @@ internal static partial class Program
         {
             XmlNode group = editor.Node.ParentNode;
             XmlNode flow = group.ParentNode;
+            // Host-only controls share a DockPanel with the collapsed Trail rule selector.
+            if (flow.LocalName == "DockPanel" && group.Attributes?["apiui:TrailRule.Input"]?.Value ==
+                "BugfixesAndQoL_Serp|" + editor.Property)
+            {
+                var selector = flow.SelectSingleNode("./*[local-name()='ComboBox']");
+                Check(selector?.Attributes?["Visibility"]?.Value == "Collapsed" &&
+                    selector.Attributes?["apiui:TrailRule.Key"]?.Value == "BugfixesAndQoL_Serp|" + editor.Property,
+                    "paired Trail rule selector: " + editor.Property);
+                flow = flow.ParentNode;
+            }
             XmlNode row = Ancestors(editor.Node).First(a => SearchAttribute(a, "Key") != null);
             XmlNode label = flow.SelectSingleNode("./*[local-name()='TextBlock']");
             Check(group.LocalName == "WrapPanel" && flow.LocalName == "WrapPanel" &&
@@ -312,8 +322,10 @@ internal static partial class Program
             .Any(a => a.AttributeType.Name == "SyncHostOnlyAttribute"), "moat terrain is synchronized by the host");
         XmlNode humanCrenels = editors.Single(e => e.Property == "EnableCrenelCheckerboard").Node;
         XmlNode aiCrenels = editors.Single(e => e.Property == "EnableCrenelCheckerboardAI").Node;
-        Check(humanCrenels.ParentNode.ParentNode == aiCrenels.ParentNode.ParentNode &&
-            SearchAttribute(humanCrenels.ParentNode, "Title") != SearchAttribute(aiCrenels.ParentNode, "Title") &&
+        XmlNode humanRow = Ancestors(humanCrenels).First(n => SearchAttribute(n, "Key") != null);
+        XmlNode aiRow = Ancestors(aiCrenels).First(n => SearchAttribute(n, "Key") != null);
+        Check(humanRow.ParentNode == aiRow.ParentNode && humanRow.ParentNode.LocalName == "WrapPanel" &&
+            SearchAttribute(humanRow, "Title") != SearchAttribute(aiRow, "Title") &&
             humanCrenels.Attributes["Content"].Value != aiCrenels.Attributes["Content"].Value,
             "crenel owner checkboxes share a row with distinct labels and search titles");
         foreach (var editor in editors.Where(e => e.Property.StartsWith("AlignExistingCrenels", StringComparison.Ordinal)))

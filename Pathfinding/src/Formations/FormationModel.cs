@@ -177,7 +177,7 @@ namespace Pathfinding.UnitCommands
 
         internal static int[] SelectCandidates(int anchorX, int anchorY,
             IReadOnlyList<FormationPoint> slots, IReadOnlyList<FormationPoint> candidates,
-            IReadOnlyList<int> tileIds)
+            IReadOnlyList<int> tileIds, bool preserveOriginals = false)
         {
             if (candidates.Count == 0) throw new InvalidOperationException("No reachable destination.");
             var result = new int[slots.Count];
@@ -189,7 +189,7 @@ namespace Pathfinding.UnitCommands
             for (int index = 0; index < slots.Count; index++)
             {
                 long key = ((long)(anchorX + slots[index].X) << 32) | (uint)(anchorY + slots[index].Y);
-                if (exact.TryGetValue(key, out int candidate) && !used[candidate])
+                if (exact.TryGetValue(key, out int candidate) && (preserveOriginals || !used[candidate]))
                 {
                     used[candidate] = true;
                     assigned[index] = true;
@@ -209,6 +209,7 @@ namespace Pathfinding.UnitCommands
                 int best = grid.TakeNearest(anchorX + slot.X, anchorY + slot.Y, tileIds);
                 if (best < 0)
                 {
+                    if (preserveOriginals) return Array.Empty<int>();
                     best = slotIndex % candidates.Count;
                     grid.Remove(best);
                 }

@@ -71,6 +71,11 @@ namespace UiAcceptance
                     LobbySteps.PrepareSiegeTentCandidates();
                 Harmony = new Harmony(Guid);
                 Steps.RegisterAll();
+                if (scenario.Series == "MP-large-formation")
+                {
+                    Runner.Register("Formation.ExpectLarge", PathfindingHoverSteps.ExpectLarge);
+                    largeScenario = true;
+                }
                 if (scenario.Steps.Exists(step => step.Do == "Paired.LargeRepair"))
                     LargeRepairProbe.Install(scenario.Role == "client", scenario.Series == "MP-resync-exit");
                 if (scenario.Steps.Exists(step => step.Do == "Paired.ModDrift"))
@@ -87,10 +92,14 @@ namespace UiAcceptance
             catch (Exception error) { AcceptLog.Result("INIT", false, error.ToString()); }
         }
 
+        private static bool largeScenario;
+
         private static void OnStart(MissionLifecycleNotification notification)
         {
             if (notification.IsReplay) return;
             LastContext = notification.Context;
+            if (largeScenario && !LastContext.IsSave && LastContext.Mode.IsRealMultiplayer)
+                PathfindingHoverSteps.ArmLarge();
             if (GameSteps.PauseOnLoad && LastContext.IsSave)
             {
                 GameSteps.PauseOnLoad = false;
@@ -123,6 +132,7 @@ namespace UiAcceptance
 
         private static void OnEnd(MissionLifecycleNotification notification)
         {
+            if (largeScenario) PathfindingHoverSteps.StopLarge();
             PathfindingHoverSteps.ReleaseManualAssassinLord();
             Interlocked.Exchange(ref EndedSession, notification.Context?.SessionId ?? 0);
             AcceptLog.Info("Mission ended session=" + notification.Context?.SessionId + " reason=" + notification.EndReason);

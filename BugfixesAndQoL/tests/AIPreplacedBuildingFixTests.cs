@@ -84,6 +84,11 @@ namespace BugfixesAndQoL
 
             string root = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", ".."));
             string runtime = File.ReadAllText(Path.Combine(root, "src", "AI/Prebuilt/AIPreplacedBuildingFixRuntime.cs"));
+            string persistence = File.ReadAllText(Path.Combine(root, "src", "AI/Prebuilt/AIPreplacedEconomyPersistence.cs"));
+            check(persistence.Contains("RequireAtomicWrite = true") && persistence.Contains("SimulationRelevant = true") &&
+                persistence.Contains("checkpoint: CaptureEconomy, automatic: true") &&
+                persistence.Contains("preparedFor == economySession") && !persistence.Contains("initializeEconomyAvailabilityNative"),
+                "Save and repair must share the original geometry and leave native cooldowns intact");
             string plugin = File.ReadAllText(Path.Combine(root, "src", "BugfixesAndQoLPlugin.cs"));
             string viewModel = File.ReadAllText(Path.Combine(root, "src", "Settings/BugfixesAndQoLViewModel.cs"));
             string processMapLoad = ExtractMethod(runtime, "ProcessMapLoad");

@@ -121,6 +121,8 @@ namespace Pathfinding.UnitCommands
                         destinations[index].Role);
                 }
                 state.HasPreviewPlan = destinations.Length == units.Length;
+                state.PreviewDestinations = destinations;
+                state.PlannedMembers = units;
                 var markerTiles = new int[destinations.Length];
                 for (int index = 0; index < destinations.Length; index++)
                     markerTiles[index] = destinations[index].TileId;
@@ -284,6 +286,8 @@ namespace Pathfinding.UnitCommands
             internal Func<bool> PreviewAuthorization;
             internal bool DisplayedAuthorization;
             internal FormationUnit[] PreviewUnits;
+            internal NativeDestination[] PreviewDestinations;
+            internal FormationUnit[] PlannedMembers;
             internal long PreviewAdmissionRevision;
             internal long PreviewRuleVersion;
             internal bool PreviewAnchorForbidden;

@@ -35,7 +35,11 @@ namespace Pathfinding.UnitCommands
                 speechQueue.Clear();
                 pendingStart = null;
                 releaseConsumptionWatch = null;
-                lastSupportResult = null;
+                supportHistory.Clear();
+                lastFormationOperations.Clear();
+                foreach (var pair in pendingSupportCounts)
+                    LogWarningNoThrow($"FORMATION_MOVE_SUMMARY site={pair.Key} suppressed={pair.Value}");
+                pendingSupportCounts.Clear();
                 if (drag == null && pendingCommand == null && activeCommand == null) return;
                 abandoned = drag;
                 drag = null;

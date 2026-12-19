@@ -1020,7 +1020,8 @@ internal static class Program
             "BugfixesAndQoL compatibility report lost its non-persistent required-report contract");
 
         string extended = File.ReadAllText(Path.Combine(
-            root, "ExtendedData", "src", "ExtendedDataSettingsViewModel.cs"));
+            Environment.GetEnvironmentVariable("SHCDE_BRANCH_API_ROOT") ?? Path.Combine(root, "APIShared"),
+            "src", "Trails", "ExtendedDataSettingsViewModel.cs"));
         Check(extended.Contains("[SyncPerPlayer, DoNotPersist]") &&
               extended.Contains("CoopPackageStatusData { get; } = new string[9]") &&
               extended.Contains("ResetSlotsWith(nameof(CoopPackageStatus), () => null)") &&
