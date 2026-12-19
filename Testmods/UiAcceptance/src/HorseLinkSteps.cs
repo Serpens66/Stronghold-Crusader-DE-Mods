@@ -36,6 +36,8 @@ namespace UiAcceptance
             Runner.Register("HorseLink.Before", _ => Before());
             Runner.Register("HorseLink.Mount", s => Mount(s.Arg(0) == "control"));
             Runner.Register("HorseLink.Expect", s => GameSteps.Do(() => Expect(s.Arg(0))));
+            Runner.Register("HorseLink.StopRestored", _ => StopRestored());
+            Runner.Register("HorseLink.LoadPaused", _ => GameSteps.LoadSave(new Step { Args = new[] { SaveFilename(), "paused" } }));
             Runner.Register("HorseLink.SaveSingle", _ => GameSteps.Do(SaveSingle));
             Runner.Register("HorseLink.LoadSingle", _ => GameSteps.LoadSave(new Step { Args = new[] { SaveFilename() } }));
             Runner.Register("HorseLink.Control", _ => Control());
@@ -230,6 +232,28 @@ namespace UiAcceptance
                     $"mount progress changed across paused save expected={savedProgress} actual={prior}");
                 AcceptLog.Info($"HORSE_PENDING loaded={loaded} progress={savedProgress} prior={prior} paid={MountCost}");
                 return true;
+            }
+        }
+
+        private static IEnumerable<Wait> StopRestored()
+        {
+            foreach (Wait wait in Select(controlId)) yield return wait;
+            object runtime = Field(Field(Plugin("ExtraFeatures_Serp"), "runtime"), "knightDismountRuntime");
+            lock (HuntSteps.Engine())
+            {
+                var rows = (Array)Field(runtime, "restoreRows");
+                Runner.Require(rows?.Length == 1 && GamePlayerManagerAPI.Instance.IsLocalPaused() &&
+                    GamePlayerManagerAPI.Instance.GetPlayerGold(Owner) == saved.Gold - MountCost,
+                    "missing staged paid order before Stop");
+            }
+            MainViewModel.Instance.ButtonUnitStopCommand.Execute(null);
+            lock (HuntSteps.Engine())
+            {
+                Runner.Require(Field(runtime, "restoreRows") == null &&
+                    ((System.Collections.IDictionary)Field(runtime, "pendingTransformations")).Count == 0 &&
+                    GamePlayerManagerAPI.Instance.GetPlayerGold(Owner) == saved.Gold,
+                    "Stop did not cancel and refund the staged order");
+                AcceptLog.Info($"RESTORED_STOP unit={controlGlobal} refund={MountCost} gold={saved.Gold}");
             }
         }
 

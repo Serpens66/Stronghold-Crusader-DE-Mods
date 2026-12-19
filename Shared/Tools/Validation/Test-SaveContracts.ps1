@@ -3,7 +3,9 @@ param(
     [string]$Workspace,
     [string]$ModDirectory,
     [switch]$ConsumerOnly,
-    [switch]$SelfTest
+    [switch]$SelfTest,
+    [switch]$RunParticipants,
+    [string]$GameDirectory = $env:SHCDE_GAME_DIR
 )
 $ErrorActionPreference = 'Stop'
 if (!$Workspace) { $Workspace = Join-Path $PSScriptRoot '../../..' }
@@ -25,10 +27,18 @@ function Test-ParticipantSource($path, $source, $records) {
         if ($count -ne $matchesForRoute.Count) { throw "$path ($route) has $count registrations and $($matchesForRoute.Count) contracts. Update SaveContracts.psv and add a test." }
         foreach ($row in $matchesForRoute) {
             if (!$row.Invariant -or !$row.Evidence) { throw "$path lacks an invariant or evidence." }
-            if ($row.Evidence -eq 'baseline-review') { continue }
-            if ($row.Evidence -notmatch '^[\w./-]+\.(cs|json|ps1)$' -or $row.Evidence.Contains('..')) { throw "$path has invalid test evidence." }
+            $proof, $caseName = $row.Evidence -split '#', 2
+            $runner = $proof -eq 'Shared/Tests/SaveContracts.Tests/Program.cs'
+            if ($runner -ne [bool]$caseName) { throw "Missing or unexpected case name for $path" }
+            if ($proof -notmatch '(^Testmods/|^_inspect/|/tests/|/[^/]+\.Tests/|/Tools/Validation/Test-)') {
+                throw "$path has invalid test evidence."
+            }
+            if ($proof -notmatch '^[\w./-]+\.(cs|json|ps1)$' -or $row.Evidence.Contains('..')) { throw "$path has invalid test evidence." }
             # Sparse consumer builds may not include the test tree. Full checks verify every link.
-            if (!$ModDirectory -and !(Test-Path -LiteralPath (Join-Path $Workspace $row.Evidence) -PathType Leaf)) {
+            $proofPath = if ($proof.StartsWith('APIShared/') -and $env:SHCDE_BRANCH_API_ROOT) {
+                Join-Path $env:SHCDE_BRANCH_API_ROOT $proof.Substring(10)
+            } else { Join-Path $Workspace $proof }
+            if (!$ModDirectory -and !(Test-Path -LiteralPath $proofPath -PathType Leaf)) {
                 throw "$path has missing evidence $($row.Evidence)"
             }
         }
@@ -44,6 +54,11 @@ if ($SelfTest) {
         if (!$caught) { throw 'Uncovered participant escaped the save contract check.' }
     }
     Test-ParticipantSource 'Example/src/Example.cs' $fixture @($record)
+    $record.Evidence = 'baseline-review'
+    $rejected = $false
+    try { Test-ParticipantSource 'Example/src/Example.cs' $fixture @($record) }
+    catch { if ($_.Exception.Message -notlike '*invalid test evidence*') { throw }; $rejected = $true }
+    if (!$rejected) { throw 'Review-only evidence escaped the save contract check.' }
 }
 $roots = @{}
 if ($ModDirectory) {
@@ -84,3 +99,23 @@ foreach ($name in $roots.Keys) {
 }
 if ($index.Count) { throw "Missing save contract sources: $($index.Keys -join ', ')" }
 Write-Host "PASS: $checked save registration contracts checked (source coverage only)."
+
+if ($RunParticipants) {
+    if ($ModDirectory -or $ConsumerOnly) { throw 'Participant tests need a complete workspace.' }
+    if (!$GameDirectory) { $GameDirectory = 'E:\ProgrammeE\Steam\steamapps\common\Stronghold Crusader Definitive Edition' }
+    $game = (Resolve-Path -LiteralPath $GameDirectory).Path
+    $project = Join-Path $Workspace 'Shared/Tests/SaveContracts.Tests/SaveContracts.Tests.csproj'
+    $expected = @($catalog | Where-Object Evidence -Like 'Shared/Tests/SaveContracts.Tests/Program.cs#*' |
+        ForEach-Object { $_.Evidence.Split('#')[1] })
+    if (!$expected.Count -or @($expected | Sort-Object -Unique).Count -ne $expected.Count) {
+        throw 'Missing or duplicate save participant case identifiers.'
+    }
+    $output = @(& dotnet run --project $project -c Release -- $Workspace $game)
+    $code = $LASTEXITCODE
+    $output | ForEach-Object { Write-Host $_ }
+    if ($code) { throw "Save participant tests failed ($code)." }
+    $actual = @($output | Where-Object { $_ -clike 'PASS *' } | ForEach-Object { $_.Substring(5) })
+    $differences = Compare-Object -ReferenceObject $expected -DifferenceObject $actual -CaseSensitive
+    if ($differences) { throw "Save participant tests differ from catalog: $($differences.InputObject -join ', ')" }
+    Write-Host "PASS: $($actual.Count) named cases match their save contracts."
+}

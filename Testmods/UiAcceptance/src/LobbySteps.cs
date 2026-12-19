@@ -25,6 +25,7 @@ namespace UiAcceptance
             RegisterFixesWallOff();
             Runner.Register("Skirmish.Open", SkirmishOpen);
             Runner.Register("Lobby.SelectMap", SelectMap);
+            Runner.Register("Lobby.SixWolves", SixWolves);
             Runner.Register("Lobby.AddAI", s => Do(view => view.SkirmishAIAddClick(s.Arg(0)), s.Int(1, 1)));
             Runner.Register("Lobby.Button", s => Do(view => view.ButtonClicked(s.Arg(0)), 1));
             Runner.Register("Lobby.Play", Play);
@@ -314,6 +315,33 @@ namespace UiAcceptance
         }
 
         // Map by file name (case-insensitive) through Vanilla's private map list, as AivLobbyPresetTest does.
+        private static IEnumerable<Wait> SixWolves(Step step)
+        {
+            yield return new Until("two humans", () => LobbyReady() && Lobby.currentLobby.isHost && HumanMembers() == 2);
+            var list = (Noesis.ListView)GameSteps.Read(typeof(FRONT_Multiplayer), Lobby, "RefFileLists", BindingFlags.Instance);
+            var map = ((IEnumerable)list.ItemsSource).OfType<FileRow>()
+                .Where(f => f.fileHeader != null && !f.fileHeader.userMap && f.fileHeader.maxPlayers == 8)
+                .OrderBy(f => f.fileHeader.filePath, StringComparer.Ordinal).First();
+            string filename = Path.GetFileName(map.fileHeader.filePath);
+            foreach (Wait wait in SelectMap(new Step { Args = new[] { filename } })) yield return wait;
+            Runner.Require(Lobby.currentLobby.CountAIPlayers() == 0, "unexpected AI before fixture");
+            for (int count = 1; count <= 6; count++)
+            {
+                Lobby.SkirmishAIAddClick(WallQualifyWolf.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                yield return new Until("AI " + count, () => Lobby.currentLobby.CountAIPlayers() == count);
+            }
+            var room = Lobby.currentLobby;
+            foreach (var member in room.members.Where(m => !m.dummyToBeKicked && !IsHuman(m)))
+            {
+                int slot = room.getThisPlayerFromSteamID(member.GetSteamID()) - 1;
+                Runner.Require(Lobby.AIVs[slot].lordType == WallQualifyWolf, "unexpected AI lord");
+                Lobby.AIVs[slot].rotation = WallQualifyRotation;
+            }
+            foreach (Wait wait in StartPositions(new Step { Args = new[] { "0", "1", "2", "3", "4", "5", "6", "7" } })) yield return wait;
+            Runner.Require(HumanMembers() == 2 && room.CountAIPlayers() == 6, "unexpected lobby roster");
+            AcceptLog.Info("SIX_WOLVES map=" + filename + " humans=2 ai=6");
+        }
+
         private static IEnumerable<Wait> SelectMap(Step step)
         {
             yield return new Until("lobby ready", LobbyReady);

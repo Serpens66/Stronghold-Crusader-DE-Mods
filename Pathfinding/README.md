@@ -6,6 +6,8 @@ Every feature can be switched in the mod settings. The host decides for everyone
 
 The mod works in every game mode, including campaigns and the map editor.
 
+You can save again immediately after loading a paused match. Units that were climbing keep their pending movement orders and destinations.
+
 ## Less stutter with big armies
 
 With hundreds of units, the game searches a separate route for every single soldier. That is what makes the picture freeze when an AI lord sends its army or when you order a large group.

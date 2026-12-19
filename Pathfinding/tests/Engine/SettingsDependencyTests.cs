@@ -78,7 +78,10 @@ namespace Pathfinding.Settings.Tests
                 {
                     check((string)Control(pair.Key).Attribute("IsEnabled") == "{Binding " + pair.Value + "}",
                         "child checkbox uses its complete dependency: " + pair.Key);
-                    check((string)Control(pair.Key).Parent.Attribute("Style") == "{StaticResource DependentGrid}",
+                    // TrailRule.Input wraps the control inside a DockPanel. The dimming
+                    // grid must still belong to this exact dependency.
+                    check(Control(pair.Key).Ancestors().Any(a => (string)a.Attribute("Style") == "{StaticResource DependentGrid}" &&
+                        (string)a.Attribute("IsEnabled") == "{Binding " + pair.Value + "}"),
                         "child dimming preserves the checkbox's existing template: " + pair.Key);
                 }
                 var dependentEditors = new Dictionary<string, string> {
@@ -89,8 +92,8 @@ namespace Pathfinding.Settings.Tests
                 foreach (var pair in dependentEditors)
                 {
                     XElement editor = document.Descendants().Single(e => (string)e.Attribute("Value") == "{Binding " + pair.Key + ", Mode=TwoWay}");
-                    check((string)editor.Parent.Attribute("IsEnabled") == "{Binding " + pair.Value + "}" &&
-                        (string)editor.Parent.Attribute("Style") == "{StaticResource DependentGrid}",
+                    check(editor.Ancestors().Any(a => (string)a.Attribute("IsEnabled") == "{Binding " + pair.Value + "}" &&
+                        (string)a.Attribute("Style") == "{StaticResource DependentGrid}"),
                         "hazard value editor shares its complete dependency and dimming: " + pair.Key);
                 }
                 check(!(bool)Captured("FireWaitIndefinitely") && !(bool)Captured("PlagueWaitIndefinitely"),
@@ -171,7 +174,9 @@ namespace Pathfinding.Settings.Tests
                         "child opacity matches host without double dimming: " + target);
                 }
                 XElement human = Control("EnableImprovedAssassinPathfinding"), ai = Control("EnableImprovedAssassinPathfindingAI");
-                check(human.Parent == ai.Parent && (string)human.Attribute("Grid.Column") != (string)ai.Attribute("Grid.Column") &&
+                XElement Column(XElement control) => control.AncestorsAndSelf().First(e => e.Attribute("Grid.Column") != null);
+                check(Column(human).Parent == Column(ai).Parent &&
+                    (string)Column(human).Attribute("Grid.Column") != (string)Column(ai).Attribute("Grid.Column") &&
                     human.Attribute(shared + "ModSettingsSearch.Title") != null && ai.Attribute(shared + "ModSettingsSearch.Title") != null,
                     "Human and AI Assassin controls are side by side with distinct search titles");
             }

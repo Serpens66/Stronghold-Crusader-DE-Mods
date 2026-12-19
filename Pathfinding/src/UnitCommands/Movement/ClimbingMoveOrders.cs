@@ -121,6 +121,8 @@ namespace Pathfinding.UnitCommands
             if (batch == null) return result;
             var args = batch.Arguments;
             if (args.SkipOriginalFunction && (!batch.LocallyAccepted || result <= 0)) return result;
+            // A newly accepted order must take precedence over a restored order for the same unit.
+            TakeRestoredClimbingMoveOrders();
             int committed = 0;
             foreach (ClimbingMoveOrder order in batch.Orders)
             {

@@ -175,7 +175,41 @@ namespace UiAcceptance
                         yield return new Until("pending attack saved", () => File.Exists(path) && new FileInfo(path).Length > 0);
                         long before = Interlocked.Read(ref UiAcceptancePlugin.StartedSession);
                         foreach (Wait w in GameSteps.QuitToMenu(new Step { Args = new[] { "menu" } })) yield return w;
-                        foreach (Wait w in GameSteps.LoadSave(new Step { Id = step.Id + "-reload", Args = new[] { path } })) yield return w;
+                        if (step.Args.Contains("resave"))
+                        {
+                            int PendingAtArchiveTick()
+                            {
+                                var runtime = GameSteps.ResolveStatic("Pathfinding.PathfindingRuntime::processUnitCommandPathRuntime");
+                                var batch = runtime.GetType().GetField("restoredClimbingMoveLoad", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(runtime);
+                                int staged = batch == null ? 0 : ((System.Collections.ICollection)Member(batch, "Orders")).Count;
+                                int live = ((System.Collections.IDictionary)Member(runtime, "climbingMoveOrders")).Count;
+                                bool known = APIShared.Simulation.SimulationClock.TryGetCurrentTick(UiAcceptancePlugin.LastContext, out int tick);
+                                AcceptLog.Info($"CLIMB_PAUSED staged={staged} live={live} archive={UiAcceptancePlugin.AnchorTick} tick={tick}");
+                                Runner.Require(known && tick == UiAcceptancePlugin.AnchorTick && GamePlayerManagerAPI.Instance.IsLocalPaused(),
+                                    "simulation advanced before re-save");
+                                Runner.Require(live == 0, "climbing orders already consumed at archive tick");
+                                return staged;
+                            }
+                            foreach (Wait w in GameSteps.LoadSave(new Step { Args = new[] { path, "archive" } })) yield return w;
+                            int count = PendingAtArchiveTick();
+                            Runner.Require(count >= 2, "no loaded climbing group before re-save");
+                            yield return new Until("safe to re-save", () => Director.instance.SafeToSave());
+                            path = Path.ChangeExtension(path, "again.sav");
+                            Runner.Require(!File.Exists(path) && EngineInterface.SaveSaveGame(path, screen.x, screen.y, cx, cy, false, false, false)
+                                && PendingAtArchiveTick() == count, "re-save failed or consumed orders");
+                            yield return new Until("second file", () => File.Exists(path) && new FileInfo(path).Length > 0);
+                            foreach (Wait w in GameSteps.QuitToMenu(new Step { Args = new[] { "menu" } })) yield return w;
+                            foreach (Wait w in GameSteps.LoadSave(new Step { Args = new[] { path, "archive" } })) yield return w;
+                            Runner.Require(PendingAtArchiveTick() == count, "orders missing after second load");
+                            AcceptLog.Info($"CLIMB_RESAVE orders={count} target={identity}");
+                            // Vanilla resets building health during startup ticks too. Match
+                            // the normal LoadSave checkpoint before applying test durability.
+                            int resumeTick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                            foreach (Wait w in GameSteps.Pause(new Step { Args = new[] { "off" } })) yield return w;
+                            yield return new Until("first simulation ticks after re-save",
+                                () => Volatile.Read(ref UiAcceptancePlugin.Ticks) > resumeTick + 20);
+                        }
+                        else foreach (Wait w in GameSteps.LoadSave(new Step { Id = step.Id + "-reload", Args = new[] { path } })) yield return w;
                         lock (HuntSteps.Engine())
                             Runner.Require(Interlocked.Read(ref UiAcceptancePlugin.StartedSession) != before &&
                                 climbing.All(Active) && RegressionBuildingGlobal(target) == identity,

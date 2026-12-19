@@ -237,6 +237,8 @@ namespace ExtraFeatures
                 return;
             }
 
+            // Commands can run while paused, before OnTick adopts the loaded orders.
+            RestoreReservations();
             int goldCost = KnightTransformationTooltipPolicy.ClampGoldCost(settings.KnightTransformationGoldCost);
             int delaySeconds = KnightTransformationTooltipPolicy.ClampDelaySeconds(settings.KnightTransformationDelaySeconds);
             var ordered = new List<UnitTransformSnapshot>(snapshots);
@@ -645,6 +647,7 @@ namespace ExtraFeatures
                 }
                 else
                 {
+                    RestoreReservations();
                     CancelPendingByGlobalIds(playerId, globalIds, "local-stop");
                 }
             }
@@ -681,8 +684,10 @@ namespace ExtraFeatures
 
             int globalId = (int)unit->r_GlobalId;
             if (globalId > 0 && seen.Add(globalId) &&
-                pendingTransformations.TryGetValue(globalId, out PendingKnightTransformation pending) &&
-                pending.PlayerId == playerId)
+                (restoreRows != null
+                    ? KnightOrder.OwnedBy(restoreRows, globalId, playerId)
+                    : pendingTransformations.TryGetValue(globalId, out PendingKnightTransformation pending) &&
+                      pending.PlayerId == playerId))
             {
                 result.Add(globalId);
             }

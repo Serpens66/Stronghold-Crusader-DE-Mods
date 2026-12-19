@@ -173,12 +173,14 @@ namespace ExtraFeatures
                 bool localAction = packet.PlayerId == ControlledPlayer.GetId();
                 if (packet.Action == KnightTransformationPacket.CancelAllAction)
                 {
+                    RestoreReservations();
                     CancelAllPending("multiplayer-cancel-all", refundGold: true, releaseReservedHorse: true);
                     return;
                 }
 
                 if (packet.Action == KnightTransformationPacket.CancelSelectedAction)
                 {
+                    RestoreReservations();
                     CancelPendingByGlobalIds(packet.PlayerId, packet.UnitGlobalIds, "multiplayer-stop");
                     return;
                 }

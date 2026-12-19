@@ -591,7 +591,13 @@ namespace Pathfinding.UnitCommands
                 mapLoadSubscription = Shared.MissionEvents.Loading.Subscribe(_ => ResetMapState());
                 // SaveLifecycle: ResetOnly - every save load also raises map unload.
                 mapStartSubscription = Shared.MissionEvents.NativeStart.Subscribe(_ => ResetMapState());
-                mapUnloadSubscription = Shared.MissionEvents.Ended.Subscribe(_ => ResetMapState());
+                mapUnloadSubscription = Shared.MissionEvents.Ended.Subscribe(note =>
+                {
+                    var batch = System.Threading.Volatile.Read(ref restoredClimbingMoveLoad);
+                    if (batch != null && batch.MissionId == note.Context.SessionId)
+                        System.Threading.Interlocked.CompareExchange(ref restoredClimbingMoveLoad, null, batch);
+                    ResetMapState();
+                });
                 GameTimeManagerAPI.Instance.OnTick += ObserveTrackedAttackStates;
                 attackTickSubscribed = true;
 

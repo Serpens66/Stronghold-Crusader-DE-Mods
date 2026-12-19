@@ -23,7 +23,7 @@ namespace UiAcceptance
     [BepInDependency("SerpsMods_Serp", BepInDependency.DependencyFlags.SoftDependency)]
     public sealed class UiAcceptancePlugin : BaseUnityPlugin
     {
-        public const string Guid = "UiAcceptance_Serp", Name = "UiAcceptance", Version = "0.1.56";
+        public const string Guid = "UiAcceptance_Serp", Name = "UiAcceptance", Version = "0.1.57";
         internal static ManualLogSource Log;
         internal static Harmony Harmony;
         internal static IMissionLifecycleCapability Missions;
@@ -91,6 +91,11 @@ namespace UiAcceptance
         {
             if (notification.IsReplay) return;
             LastContext = notification.Context;
+            if (GameSteps.PauseOnLoad && LastContext.IsSave)
+            {
+                GameSteps.PauseOnLoad = false;
+                EngineInterface.GameAction(Enums.GameActionCommand.Game_Paused, 1, 1);
+            }
             Interlocked.Exchange(ref StartedUtcTicks, DateTime.UtcNow.Ticks);
             Interlocked.Exchange(ref StartedSession, notification.Context.SessionId);
             AcceptLog.Info("Mission started session=" + notification.Context.SessionId + " save=" + notification.Context.IsSave +
@@ -104,6 +109,11 @@ namespace UiAcceptance
             {
                 AcceptLog.Warn("MISSION_ANCHOR unavailable session=" + notification.Context.SessionId);
                 return;
+            }
+            if (GameSteps.PauseAtArchive && notification.Context.IsSave)
+            {
+                GameSteps.PauseAtArchive = false;
+                EngineInterface.GameAction(Enums.GameActionCommand.Game_Paused, 1, 1);
             }
             Volatile.Write(ref AnchorTick, tick);
             Volatile.Write(ref AnchorLocalSlot, notification.Context.LocalPlayerId.GetValueOrDefault());

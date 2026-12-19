@@ -62,12 +62,25 @@ namespace Pathfinding.UnitCommands
             using var positions = new BinaryWriter(anchors);
             int count = 0;
             output.Write(count);
+            // RestoreClimbingMoveSave has already matched this batch to the native
+            // mission. It remains authoritative until the first tick or command.
+            // Re-saving a paused game must neither consume it nor rerun native work.
+            var restored = Volatile.Read(ref restoredClimbingMoveLoad);
+            if (restored != null)
+                foreach (ClimbingMoveOrder order in restored.Orders)
+                    if (!climbingMoveOrders.ContainsKey(order.UnitId)) WriteOrder(order);
+
             foreach (ClimbingMoveOrder order in climbingMoveOrders.Values)
             {
                 if (!TryGetClimbingMoveUnit(order, out var unit) ||
                     !TryReadClimbingLanding(order.UnitId, unit, out bool ladder, out int x, out int y) ||
                     ladder != order.Ladder || x != order.LandingX || y != order.LandingY)
                     continue;
+                WriteOrder(order);
+            }
+
+            void WriteOrder(ClimbingMoveOrder order)
+            {
                 output.Write(order.UnitId);
                 output.Write(order.Player);
                 output.Write(order.X);

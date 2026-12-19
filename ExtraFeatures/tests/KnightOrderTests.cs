@@ -18,6 +18,11 @@ namespace ExtraFeatures.Tests
                 check(rows.SequenceEqual(loaded) && bytes.SequenceEqual(KnightOrder.Encode(loaded, 8)),
                     "KnightPending preserves progress, payment and horse on repeated save");
             }
+            var staged = new[] { mount, dismount };
+            check(KnightOrder.OwnedBy(staged, 5, 2) && KnightOrder.OwnedBy(staged, 8, 1)
+                && !KnightOrder.OwnedBy(staged, 5, 1) && !KnightOrder.OwnedBy(staged, 7, 2)
+                && !KnightOrder.OwnedBy(Array.Empty<KnightOrder>(), 5, 2),
+                "Stop before first tick selects only the owner's restored units");
             void Reject(Action action)
             {
                 try { action(); } catch (InvalidDataException) { return; }

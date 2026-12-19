@@ -219,6 +219,7 @@ namespace UiAcceptance
         }
 
         // Vanilla's FrontendMenus load confirmation sequence (same as AutoLoadSave), repeatable.
+        internal static volatile bool PauseOnLoad, PauseAtArchive;
         internal static IEnumerable<Wait> LoadSave(Step step)
         {
             yield return new Until("main menu", MenuReady);
@@ -233,10 +234,17 @@ namespace UiAcceptance
             view.InitNewScene(Enums.SceneIDS.MainGame);
             Director.instance.SetPausedState(false);
             EditorDirector.instance.stopGameSim();
+            PauseOnLoad = step.Arg(1, "") == "paused";
+            PauseAtArchive = step.Arg(1, "") == "archive";
             EditorDirector.instance.loadSaveGame(path, header.standAlone_filename, header);
             view.InitObjectiveGoodsPanelDelayed();
             yield return new Until("mission start of " + Path.GetFileName(path), () => InMission(before));
             sessionTicks = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+            if (step.Arg(1, "") is "paused" or "archive")
+            {
+                yield return new Until("paused on load", () => GamePlayerManagerAPI.Instance.IsLocalPaused());
+                yield break;
+            }
             int ticks = Volatile.Read(ref UiAcceptancePlugin.Ticks);
             yield return new Until("first simulation ticks", () => Volatile.Read(ref UiAcceptancePlugin.Ticks) > ticks + 20);
         }

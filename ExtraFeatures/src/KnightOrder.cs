@@ -7,6 +7,21 @@ namespace ExtraFeatures
     internal struct KnightOrder
     {
         private const int Size = 9 * sizeof(int) + sizeof(long);
+        // Decode verifies strict global ID ordering. Selection must not consume
+        // a staged batch on the sending peer before synchronized Stop delivery.
+        internal static bool OwnedBy(KnightOrder[] rows, int globalId, int playerId)
+        {
+            int low = 0, high = rows.Length - 1;
+            while (low <= high)
+            {
+                int mid = low + (high - low) / 2;
+                if (rows[mid].GlobalId == globalId) return rows[mid].PlayerId == playerId;
+                if (rows[mid].GlobalId < globalId) low = mid + 1;
+                else high = mid - 1;
+            }
+            return false;
+        }
+
         internal int GlobalId, UnitId, PlayerId, DelayMs, Gold, StableId, Stall;
         internal uint StableGlobalId;
         internal bool Mount;

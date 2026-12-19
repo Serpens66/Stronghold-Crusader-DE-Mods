@@ -115,6 +115,15 @@ internal static class Program
         };
         try
         {
+            if (args != null && args.Length == 1 && args[0] == "save-contracts")
+            {
+                TestGatehouseAutomationSaveState();
+                TestBoundedSaveStateDeserialization();
+                TestPlagueFlagDiseaseRegistry();
+                TestAIDefenseRebuildSaveState();
+                Console.WriteLine("PASS ExtraFeatures gate, plague and defense save contracts");
+                return 0;
+            }
             if (args != null && args.Length == 1 && args[0] == "ai-hunter-prey")
             {
                 AIHunterPreyPresetTests.Run();
