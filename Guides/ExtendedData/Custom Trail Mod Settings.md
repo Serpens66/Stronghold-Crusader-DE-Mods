@@ -4,20 +4,20 @@
 
 ## English
 
-Open **Mod settings** in the **Trail Maker** with APIShared 0.99.0 or later. Each supported mod has a rule selector above the settings. It applies to all eligible settings, including hidden ones. Use the smaller selector before a title to change a single rule. **Mixed** means the rules differ.
+Open **Mod settings** in the **Trail Maker** with APIShared 0.100.0 or later. Each supported mod has a rule selector above the settings. It applies to all eligible settings, including hidden ones. Use the smaller selector before a title to change a single rule. **Mixed** means the rules differ.
 
 | Rule | When playing |
 | --- | --- |
-| Fixed | Uses the value that was visible when the author saved. |
-| Host | Uses the player's own setting in single player or the host's setting in multiplayer. |
+| Author | Uses the value that was visible when the author saved. |
+| Host/Player | Uses the player's own setting in single player or the host's setting in multiplayer. |
 | Default | Uses the mod's default. No entry is written for this setting. |
 
-The selectors leave input values and permissions unchanged. Hover for an explanation and, where available, the default value. Related tables share one selector, including buying and selling prices in ExtraFeatures and both unit cost lists in UnitCosts.
+Select Author to edit the displayed value. Host/Player and Default lock the input and preview the value used for testing. Switching back restores your author value until you close the mission. Related tables share one selector.
 
 ### Save a mission or map
 
-1. Set the rules and values. New missions use your last manual rule choices, initially Fixed. Opening or testing an existing mission loads its own rules without changing your preferences.
-2. Keep **Include modsettings** checked when saving. The Map Editor uses your last manual Trail Maker rules. Saving unchecked removes all embedded settings for this file.
+1. Set the rules and values. New missions use your last manual rule choices, initially Author. Opening or testing an existing mission loads its own rules without changing your preferences.
+2. Keep **Include modsettings** checked when saving a Trail mission. For maps, select how to save settings in the Map Editor.
 3. If a previously saved mod is missing, keep it checked to retain its data or uncheck it to remove it. Cancel to leave the file alone. To remove an installed mod, set the entire mod to Default before saving. Repeat for each affected mission.
 
 ### Trail Maker authoring and tests
@@ -28,7 +28,7 @@ APIShared keeps the editable authoring draft while the mission is tested, restar
 
 #### Resulting files
 
-The Map Editor Save dialog shows **Include modsettings**. It starts unchecked when the opened Map has no APIShared entry, including a new Map, but can be checked to add settings on this save. It starts checked when the Map already contains the entry. The tooltip points to the rules in the Trail Maker mod settings. Saving with the option checked writes the schema-3 document into the appended Map archive as:
+The Map Editor keeps existing settings by default. **Use current settings** saves your personal values using your last manual Trail Maker rules. **Save without settings** removes embedded settings and is the default for new maps without settings. The archive entry is
 
 ```text
 _SE_ModData_ExtendedData-MapModSettings.msgpack
@@ -114,7 +114,7 @@ Schema 3 uses the owning BepInEx plugin GUID as each key below `mods`:
 }
 ```
 
-Names in `playerSettings` use **Host**. Values in `overrides` use **Fixed**. A property cannot occur in both collections; unlisted properties use **Default**. Names and value types must exactly match the installed compatible mod.
+Names in `playerSettings` use **Host/Player**. Values in `overrides` use **Author**. A property cannot occur in both collections; unlisted properties use **Default**. Names and value types must exactly match the installed compatible mod.
 
 See the [larger mission-settings example](../../ExtendedData/Examples/01.modtrail.json.example).
 
@@ -122,7 +122,7 @@ See the [larger mission-settings example](../../ExtendedData/Examples/01.modtrai
 
 - If a mod is absent, confirm that it supports the mission-preset contract and search `BepInEx/LogOutput.log` for `Map/Trail mod settings`.
 - If a mod is reported missing, install the plugin whose GUID is named by the mission.
-- If a fixed value is wrong, reopen the Map or mission in its editor, select **Fixed**, set the value in the owning mod, and save again.
+- To update a map, choose Use current settings after adjusting your personal settings and Trail Maker rules. For a mission, select Author and edit the value directly.
 - When moving files manually, keep `.trail` and `.modtrail.json` base names identical.
 
 ### Personal values and mission rules
@@ -133,21 +133,21 @@ See [ModSettings Presets: Personal values and mission rules](ModSettings%20Prese
 
 ## Deutsch
 
-Öffne mit APIShared ab 0.99.0 im **Trail Maker** die **Modsettings**. Das obere Dropdown eines Mods setzt alle unterstützten Regeln, auch für ausgeblendete Einstellungen. Ändere einzelne Regeln direkt vor dem jeweiligen Titel. **Gemischt** zeigt unterschiedliche Regeln an.
+Öffne mit APIShared ab 0.100.0 im **Trail Maker** die **Modsettings**. Das obere Dropdown eines Mods setzt alle unterstützten Regeln, auch für ausgeblendete Einstellungen. Ändere einzelne Regeln direkt vor dem jeweiligen Titel. **Gemischt** zeigt unterschiedliche Regeln an.
 
 | Regel | Wirkung beim Spielen |
 | --- | --- |
-| Fixed | Übernimmt den Wert, der beim Speichern eingestellt war. |
-| Host | Verwendet im Einzelspieler die eigene Einstellung und im Mehrspieler die des Hosts. |
-| Default | Verwendet den Standardwert des Mods. Für diese Einstellung entfällt der Eintrag. |
+| Autor | Übernimmt den Wert, der beim Speichern eingestellt war. |
+| Host/Spieler | Verwendet im Einzelspieler die eigene Einstellung und im Mehrspieler die des Hosts. |
+| Standard | Verwendet den Standardwert des Mods. Für diese Einstellung entfällt der Eintrag. |
 
-Die Auswahl lässt Eingabefelder, Werte und Berechtigungen unverändert. Der Tooltip erklärt die Regeln und zeigt nach Möglichkeit den Standardwert. Zusammengehörige Tabellen haben eine gemeinsame Auswahl, auch die Einkaufs- und Verkaufspreise bei ExtraFeatures und die Einheitenkostenlisten bei UnitCosts.
+Wähle Autor, um den angezeigten Wert zu bearbeiten. Host/Spieler und Standard sperren das Eingabefeld und zeigen den Wert für das Testspiel. Beim Zurückwechseln bleibt dein Autorenwert bis zum Schließen der Mission erhalten. Zusammengehörige Tabellen haben eine gemeinsame Auswahl.
 
 ### Mission oder Karte speichern
 
-1. Wähle Regeln und Werte. Neue Missionen verwenden deine zuletzt manuell gewählten Regeln. Anfangs gilt Fixed. Öffnen und Testen einer bestehenden Mission lädt ihre eigenen Regeln und lässt deine persönlichen Vorgaben unverändert.
-2. Lass beim Speichern **Modsettings einschließen** angehakt. Der Karteneditor übernimmt die zuletzt manuell gewählten Regeln aus dem Trail Maker. Ohne Haken entfernst du beim Speichern sämtliche Modsettings der Datei.
-3. Fehlt ein zuvor gespeicherter Mod, bleibt er mit Haken erhalten. Entferne seinen Haken, um seine Daten zu löschen. Abbrechen lässt die Datei unverändert. Für einen installierten Mod wähle oben Default. Wiederhole das für jede betroffene Mission.
+1. Wähle Regeln und Werte. Neue Missionen verwenden deine zuletzt manuell gewählten Regeln. Anfangs gilt Autor. Öffnen und Testen einer bestehenden Mission lädt ihre eigenen Regeln und lässt deine persönlichen Vorgaben unverändert.
+2. Lass beim Speichern einer Trailmission **Modsettings einschließen** angehakt. Bei Karten wählst du im Karteneditor, welche Einstellungen gespeichert werden sollen.
+3. Fehlt ein zuvor gespeicherter Mod, bleibt er mit Haken erhalten. Entferne seinen Haken, um seine Daten zu löschen. Abbrechen lässt die Datei unverändert. Für einen installierten Mod wähle oben Standard. Wiederhole das für jede betroffene Mission.
 
 ### Trail-Maker-Bearbeitung und Tests
 
@@ -157,7 +157,7 @@ APIShared behält den bearbeitbaren Entwurf während eines Tests, Neustarts, Wec
 
 #### Erzeugte Dateien
 
-Der Speicherdialog des Map Editors zeigt **Modsettings einschließen**. Bei einer neuen Map oder einer Map ohne APIShared-Eintrag ist die Option zunächst nicht angehakt; sie kann für das erstmalige Speichern der Einstellungen aktiviert werden. Enthält die Map den Eintrag bereits, ist sie zunächst angehakt. Der Tooltip verweist auf die Speicherregeln in den Modsettings im Trail Maker. Ist die Option angehakt, wird das Schema-3-Dokument unter folgendem Namen in das angehängte Map-Archiv geschrieben:
+Der Karteneditor wählt bei Karten mit Modsettings **Gespeicherte beibehalten** vor. **Aktuelle übernehmen** verwendet deine persönlichen Werte und die zuletzt manuell gewählten Regeln des Trail Makers. **Keine speichern** entfernt eingebettete Modsettings und ist bei Karten ohne Modsettings vorausgewählt. Der Archiveintrag heißt
 
 ```text
 _SE_ModData_ExtendedData-MapModSettings.msgpack
@@ -243,7 +243,7 @@ Schema 3 verwendet die BepInEx-Plugin-GUID des jeweiligen Mods als Schlüssel un
 }
 ```
 
-Namen in `playerSettings` verwenden **Host**. Werte in `overrides` verwenden **Fixed**. Eine Eigenschaft darf nicht in beiden Sammlungen vorkommen; nicht aufgeführte Eigenschaften verwenden **Default**. Namen und Werttypen müssen exakt zum installierten kompatiblen Mod passen.
+Namen in `playerSettings` verwenden **Host/Spieler**. Werte in `overrides` verwenden **Autor**. Eine Eigenschaft darf nicht in beiden Sammlungen vorkommen; nicht aufgeführte Eigenschaften verwenden **Standard**. Namen und Werttypen müssen exakt zum installierten kompatiblen Mod passen.
 
 Siehe das [größere Beispiel für Missionseinstellungen](../../ExtendedData/Examples/01.modtrail.json.example).
 
@@ -251,7 +251,7 @@ Siehe das [größere Beispiel für Missionseinstellungen](../../ExtendedData/Exa
 
 - Fehlt ein Mod, prüfe dessen Unterstützung des Missions-Preset-Vertrags und suche in `BepInEx/LogOutput.log` nach `Map/Trail mod settings`.
 - Wird ein Mod als fehlend gemeldet, installiere das Plugin mit der von der Mission genannten GUID.
-- Ist ein fester Wert falsch, öffne die Map oder Mission erneut im Editor, wähle **Fixed**, setze den Wert im zugehörigen Mod und speichere erneut.
+- Zum Aktualisieren einer Karte ändere deine persönlichen Werte und die Regeln im Trail Maker und wähle Aktuelle übernehmen. Für eine Mission wähle Autor und ändere den Wert direkt.
 - Beim manuellen Verschieben müssen `.trail` und `.modtrail.json` denselben Basisnamen behalten.
 
 ### Persönliche Werte und Missionsvorgaben

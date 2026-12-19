@@ -5,6 +5,7 @@
   "quitWhenDone": true,
   "steps": [
     {"id": "0-WaitMainMenu", "do": "WaitMainMenu", "timeoutMs": 80000, "stopOnFail": true, "allowErrors": true},
+    {"id": "0b-Personal", "do": "SetModSetting", "timeoutMs": 13000, "stopOnFail": true, "args": ["ImprovedHunters.ImprovedHuntersPlugin::persistentSettings", "ChickenMeat", "11"]},
     {"id": "1-Trail.MakerCopy", "do": "Trail.MakerCopy", "timeoutMs": 13000, "stopOnFail": true},
     {"id": "2-InvokeCommand", "do": "InvokeCommand", "timeoutMs": 13000, "stopOnFail": true, "args": ["SHCDESE.BepInEx.Bootstrap.Plugin::ModSettingsHubViewModel.ToggleWindowCommand"]},
     {"id": "3-ModSettings.SelectTab", "do": "ModSettings.SelectTab", "timeoutMs": 13000, "stopOnFail": true, "args": ["ImprovedHunters_Serp"]},

@@ -1,4 +1,4 @@
-# APIShared 0.99.0 · Maps, Trails and Custom Lords
+# APIShared 0.100.0 · Maps, Trails and Custom Lords
 
 [English](#english) | [Deutsch](#deutsch)
 
@@ -58,7 +58,7 @@ Without a usable checkbox, automatic loads use current supported settings. Exist
 
 ### Choosing rules in the Trail Maker
 
-Open each mod’s settings in the Trail Maker. Choose **Fixed**, **Host** or **Default** per mod, row or table. A missing mod triggers a warning before play. When saving, keep its settings checked to preserve them or uncheck it to remove them from this mission or map.
+Open each mod’s settings in the Trail Maker. Choose **Author**, **Host/Player** or **Default** per mod, row or table. A missing mod triggers a warning before play. When saving, keep its settings checked to preserve them or uncheck it to remove them from this mission or map.
 
 The shared **Reset ALL modsettings to:** dropdown also offers **Personal Settings**. Inside an editable Map or Trail working copy, this restores your own stored settings without leaving the mission context.
 
@@ -126,7 +126,7 @@ Fehlt eine nutzbare Checkbox, werden beim automatischen Laden die aktuellen unte
 
 ### Regeln im Trail Maker wählen
 
-Öffne im Trail Maker die Einstellungen des jeweiligen Mods. Wähle **Fixed**, **Host** oder **Default** pro Mod, Zeile oder Tabelle. Fehlt ein Mod, kannst du nach einer Warnung trotzdem spielen. Beim Speichern bleiben seine Daten mit Haken erhalten. Ohne Haken entfernst du sie aus dieser Mission oder Karte.
+Öffne im Trail Maker die Einstellungen des jeweiligen Mods. Wähle **Autor**, **Host/Spieler** oder **Standard** pro Mod, Zeile oder Tabelle. Fehlt ein Mod, kannst du nach einer Warnung trotzdem spielen. Beim Speichern bleiben seine Daten mit Haken erhalten. Ohne Haken entfernst du sie aus dieser Mission oder Karte.
 
 Die gemeinsame Auswahl **ALLE Modsettings zurücksetzen auf:** bietet auch **Persönliche Einstellungen**. In einer bearbeitbaren Karten- oder Trail-Arbeitskopie stellt sie deine eigenen gespeicherten Einstellungen wieder her, ohne den Missionskontext zu verlassen.
 

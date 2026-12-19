@@ -4,7 +4,7 @@ param(
     [Parameter(Mandatory)] [string]$Scenario,
     [Parameter(Mandatory)] [string]$OutputDirectory,
     [string]$Label = '',
-    # Optional fullscreen resolution "WIDTHxHEIGHT"; settings.cfg is restored byte-exact afterwards.
+    # Optional fullscreen or hidden desktop window resolution "WIDTHxHEIGHT"; settings.cfg is restored byte-exact afterwards.
     [string]$Resolution = '',
     # Explicit SerpLocalization language source; the SE config is restored byte-exact afterwards.
     [ValidateSet('', 'de-DE', 'en-US')] [string]$Locale = '',
@@ -144,7 +144,8 @@ try {
         $desktopName = 'SerpTest_' + ($Label -replace '[^A-Za-z0-9_-]', '_')
         $desktop = [InGameTestDesktopHost]::CreateDesktopW($desktopName, [IntPtr]::Zero, [IntPtr]::Zero, 0, 0xC3, [IntPtr]::Zero)
         if ($desktop -eq [IntPtr]::Zero) { throw [ComponentModel.Win32Exception]::new() }
-        $arguments = '-screen-fullscreen 0 -screen-width 1280 -screen-height 720 -logFile "' + $hiddenPlayerLog + '"'
+        if (!$Resolution) { $width = 1280; $height = 720 }
+        $arguments = '-screen-fullscreen 0 -screen-width ' + $width + ' -screen-height ' + $height + ' -logFile "' + $hiddenPlayerLog + '"'
         $instance = [InGameTestDesktopHost]::Start((Join-Path $game ($process + '.exe')), $arguments, $game, $desktopName)
         "[{0:HH:mm:ss.fff}] started PID {1} on hidden desktop {2}" -f (Get-Date), $instance.Id, $desktopName
         $deadline = $started.AddSeconds($TimeoutSeconds)

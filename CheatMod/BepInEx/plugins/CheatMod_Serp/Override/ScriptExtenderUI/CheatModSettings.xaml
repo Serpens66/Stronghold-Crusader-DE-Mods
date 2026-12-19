@@ -26,15 +26,26 @@ shared:ModSettingsSearch.FilterText="{Binding System_ModSettingsSearchText}"
     <StackPanel Margin="10">
       <ComboBox apiui:TrailRule.Key="CheatMod_Serp|*" shared:ModSettingsSearch.Exclude="True" Visibility="Collapsed" Width="305" HorizontalAlignment="Left" Margin="0,0,0,6" VerticalAlignment="Center" ToolTipService.ShowDuration="60000"><ComboBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding System_PresetSaveBulkModeHelpText}"/></ComboBox.ToolTip></ComboBox>
       <StackPanel Orientation="Horizontal" Margin="0,0,0,8" shared:ModSettingsSearch.Exclude="True">
-        <ComboBox apiui:TrailRule.Key="CheatMod_Serp|EnableMod" shared:ModSettingsSearch.Exclude="True" Visibility="Collapsed" Width="112" Margin="0,0,8,0" VerticalAlignment="Center" ToolTipService.ShowDuration="60000"><ComboBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding System_PresetSaveBulkModeHelpText}"/></ComboBox.ToolTip></ComboBox>
+        <ComboBox x:Name="ActivationRule" apiui:TrailRule.Key="CheatMod_Serp|EnableMod" shared:ModSettingsSearch.Exclude="True" Visibility="Collapsed" Width="132" Margin="0,1,8,1" VerticalAlignment="Center" ToolTipService.ShowDuration="60000"><ComboBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding System_PresetSaveBulkModeHelpText}"/></ComboBox.ToolTip></ComboBox>
         <TextBlock Text="{Binding ModEnabledText}" Foreground="White" FontWeight="Bold" VerticalAlignment="Center"/>
-        <Border Style="{StaticResource HostActivationBorder}" Margin="8,0,0,0">
+        <Border apiui:TrailRule.Input="CheatMod_Serp|EnableMod" Style="{StaticResource HostActivationBorder}" Margin="8,0,0,0">
           <CheckBox IsEnabled="{Binding CanToggleHostSettings}" IsChecked="{Binding HostSettingsEnabled, Mode=TwoWay}" Content="{Binding HostActivationLabelText}" ToolTipService.ShowDuration="60000" Foreground="White" FontWeight="Bold" VerticalAlignment="Center"><CheckBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding HostSettingsActivationHelpText}"/></CheckBox.ToolTip></CheckBox>
         </Border>
         <Border Style="{StaticResource ClientActivationBorder}" Visibility="{Binding ClientSettingsActivationVisibility}" Margin="8,0,0,0">
           <CheckBox IsEnabled="{Binding CanToggleClientSettings}" IsChecked="{Binding ClientSettingsEnabled, Mode=TwoWay}" Content="{Binding ClientActivationLabelText}" ToolTipService.ShowDuration="60000" Foreground="White" FontWeight="Bold" VerticalAlignment="Center"><CheckBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding ClientSettingsActivationHelpText}"/></CheckBox.ToolTip></CheckBox>
         </Border>
-        <TextBlock Text="{Binding PresetText}" Foreground="White" VerticalAlignment="Center" Margin="14,0,5,0"/>
+        <Border>
+          <Border.Style>
+            <Style TargetType="{x:Type Border}">
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding Visibility, ElementName=ActivationRule}" Value="Visible">
+                  <Setter Property="Visibility" Value="Collapsed"/>
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </Border.Style>
+          <TextBlock Text="{Binding PresetText}" Foreground="White" VerticalAlignment="Center" Margin="14,0,5,0"/>
+        </Border>
         <Button IsEnabled="{Binding CanChangePreset}" Visibility="{Binding PresetVisibility}" Content="{Binding System_PresetLoadText}" Command="{Binding System_OpenPresetLoadCommand}" ToolTipService.ShowDuration="60000" Padding="10,3" Margin="14,0,0,0"><Button.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding PresetHelpText}"/></Button.ToolTip></Button>
         <Button Visibility="{Binding System_PresetShareOnlyPickerVisibility, FallbackValue=Collapsed}" Content="{Binding System_PresetShareOnlyPickerText}" Command="{Binding System_OpenPresetLoadCommand}" ToolTipService.ShowDuration="60000" Padding="10,3" Margin="8,0,0,0"><Button.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding System_PresetShareOnlyPickerHelpText}"/></Button.ToolTip></Button>
         <Button IsEnabled="{Binding CanChangePreset}" Visibility="{Binding PresetVisibility}" Content="{Binding System_PresetSaveText}" Command="{Binding System_OpenPresetSaveCommand}" ToolTipService.ShowDuration="60000" Padding="10,3" Margin="8,0,0,0"><Button.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding System_PresetSaveText}"/></Button.ToolTip></Button>
@@ -130,7 +141,7 @@ shared:ModSettingsSearch.FilterText="{Binding System_ModSettingsSearchText}"
         <StackPanel shared:ModSettingsSearch.SectionKey="cheat.section.extreme-powers" shared:ModSettingsSearch.SectionTitle="{Binding ExtremePowersTitleText}">
           <Grid Style="{StaticResource ModSettingsSearchSectionGrid}" shared:ModSettingsSearch.IsSection="True"><TextBlock Text="{Binding ExtremePowersTitleText}" Style="{StaticResource SectionHeader}" Margin="0,0,0,4"/></Grid>
           <Grid Style="{StaticResource ModSettingsSearchTargetGrid}" shared:ModSettingsSearch.Key="cheat.endless-extreme-powers" shared:ModSettingsSearch.Title="{Binding EndlessExtremePowersText}" shared:ModSettingsSearch.ToolTipText="{Binding EndlessExtremePowersHelpText}">
-            <DockPanel><ComboBox apiui:TrailRule.Key="CheatMod_Serp|EndlessExtremePowers" shared:ModSettingsSearch.Exclude="True" Visibility="Collapsed" Width="112" Margin="0,0,8,0" VerticalAlignment="Center" ToolTipService.ShowDuration="60000"><ComboBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding System_PresetSaveBulkModeHelpText}"/></ComboBox.ToolTip></ComboBox><CheckBox IsChecked="{Binding EndlessExtremePowers, Mode=TwoWay}" Content="{Binding EndlessExtremePowersText}" ToolTipService.ShowDuration="60000" Foreground="White" Margin="0,2,0,4"><CheckBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding EndlessExtremePowersHelpText}"/></CheckBox.ToolTip></CheckBox></DockPanel>
+            <DockPanel><ComboBox apiui:TrailRule.Key="CheatMod_Serp|EndlessExtremePowers" shared:ModSettingsSearch.Exclude="True" Visibility="Collapsed" Width="132" Margin="0,1,8,1" VerticalAlignment="Center" ToolTipService.ShowDuration="60000"><ComboBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding System_PresetSaveBulkModeHelpText}"/></ComboBox.ToolTip></ComboBox><CheckBox apiui:TrailRule.Input="CheatMod_Serp|EndlessExtremePowers" IsChecked="{Binding EndlessExtremePowers, Mode=TwoWay}" Content="{Binding EndlessExtremePowersText}" ToolTipService.ShowDuration="60000" Foreground="White" Margin="0,2,0,4"><CheckBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding EndlessExtremePowersHelpText}"/></CheckBox.ToolTip></CheckBox></DockPanel>
           </Grid>
         </StackPanel>
       </StackPanel>

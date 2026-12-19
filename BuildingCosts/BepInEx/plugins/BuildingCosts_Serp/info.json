@@ -3,13 +3,19 @@
   "Author": "Serpens66",
   "Name": "Building Costs",
   "Description": "Lets you change construction costs for buildings in Stronghold Crusader Definitive Edition.",
-  "Version": "1.0.125",
+  "Version": "1.0.126",
   "Website": "https://github.com/Serpens66/Stronghold-Crusader-DE-Mods/tree/main",
   "MinimumScriptExtenderVersion": "2.3.0",
   "MaximumScriptExtenderVersion": "",
   "Manifest": 1,
   "NetworkMode": 1,
   "SerpChangelog": [
+    {
+      "Version": "1.0.126",
+      "Changes": [
+        "Trail Maker locks Host/Player and Default inputs and restores Author values during editing. Requires APIShared 0.100.0."
+      ]
+    },
     {
       "Version": "1.0.125",
       "Changes": [
@@ -268,7 +274,7 @@
   "Dependencies": [
     {
       "GUID": "APIShared_Serp",
-      "MinimumVersion": "0.99.0"
+      "MinimumVersion": "0.100.0"
     }
   ]
 }

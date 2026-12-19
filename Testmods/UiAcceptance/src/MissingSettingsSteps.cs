@@ -134,7 +134,7 @@ namespace UiAcceptance
             Runner.Require(UiAcceptancePlugin.LastContext?.IsEditor == true, "Ordinary editor session required");
             var view = MainViewModel.Instance;
             string mode = step.Arg(0);
-            Runner.Require(new[]{"keep","remove","cancel","off","new","plain"}.Contains(mode), "Unknown map save mode");
+            Runner.Require(new[]{"keep","remove","cancel","off","new","plain","replace","again","broken"}.Contains(mode), "Unknown map save mode");
             string name = "UiMap99" + mode;
             string file = Path.Combine(ConfigSettings.GetUserMapsPath(), name + ".map");
             Runner.Require(!File.Exists(file), "Target already exists: " + file);
@@ -142,19 +142,40 @@ namespace UiAcceptance
             HUD_IngameMenu.SaveMapEditor(false);
             yield return new Until("map save dialog", () => view.Show_HUD_LoadSaveRequester);
             yield return new Delay(450);
-            var box = Visible<Noesis.CheckBox>().Single(b => b.DataContext?.GetType().Name == "EditorModSettingsSaveOptionsViewModel");
+            var box = Visible<Noesis.ComboBox>().Single(b => b.DataContext?.GetType().Name == "EditorModSettingsSaveOptionsViewModel");
             bool missing = mode != "new" && mode != "plain";
-            AcceptLog.Info("MAP_OPTION initial=" + box.IsChecked + " missing=" + missing + " meat=" + Meat);
-            Runner.Require(box.IsChecked == missing, "Save checkbox did not reflect source archive");
-            box.IsChecked = mode != "off" && mode != "plain";
+            AcceptLog.Info("MAP_OPTION initial=" + box.SelectedIndex + " entries=" + box.Items.Count + " meat=" + Meat);
+            Runner.Require(box.SelectedIndex == (missing ? 0 : 1) && box.Items.Count == (missing ? 3 : 2),
+                "Map dropdown did not reflect source archive");
+            if (mode == "keep" || mode == "replace")
+            {
+                box.IsDropDownOpen = true;
+                yield return new Delay(450);
+                GameSteps.CaptureScreenshot("choices");
+                yield return new Delay(500);
+                box.IsDropDownOpen = false;
+            }
+            if (mode == "off") box.SelectedIndex = 2;
+            if (mode == "replace") box.SelectedIndex = 1;
+            if (mode == "new") box.SelectedIndex = 0;
             view.LoadSaveFileName = name;
             yield return new Delay(350);
             GameSteps.CaptureScreenshot("editor-" + mode);
             yield return new Delay(500);
             Runner.Require(view.LoadSaveFileName == name && !File.Exists(file), "Unexpected map target");
             view.HUDLoadSaveRequester.ButtonClicked(1, false);
+            if (mode == "broken")
+            {
+                yield return new Delay(650);
+                Runner.Require(GameSteps.ConfirmationVisible() && !File.Exists(file) &&
+                    !string.IsNullOrEmpty(view.ConfirmationMessage), "Damaged settings were silently replaced");
+                GameSteps.CaptureScreenshot("read-error");
+                yield return new Delay(450);
+                view.ButtonConfirmationCommand.Execute("-1");
+                yield break;
+            }
             if (missing)
-                foreach (var wait in MissingDialog(mode, "map-" + mode)) yield return wait;
+                foreach (var wait in MissingDialog(mode == "replace" || mode == "again" ? "keep" : mode, "map-" + mode)) yield return wait;
             if (mode == "cancel")
             {
                 Runner.Require(!File.Exists(file) && view.Show_HUD_LoadSaveRequester, "Cancel wrote a file or lost save dialog");
@@ -173,12 +194,18 @@ namespace UiAcceptance
                 }
                 Runner.Require(bytes?.Length > 0, "Settings missing in map");
                 var doc = (Dictionary<string,object>)Shared.DependencyFreeJson.Parse(Encoding.UTF8.GetString(bytes));
-                if (missing) CheckEntries(doc, mode);
+                if (missing) CheckEntries(doc, mode == "replace" || mode == "again" ? "keep" : mode);
+                if (mode == "keep" || mode == "again")
+                {
+                    string source = mode == "again" ? "UiMap99replace.map" : "UiMap99Seed.map";
+                    Runner.Require(MapArchive.TryLoad(Path.Combine(ConfigSettings.GetUserMapsPath(), source), out var seed), "Seed");
+                    using (seed) Runner.Require(bytes.SequenceEqual(seed.TryReadBinaryFile(MapEntry, true)), "Preserve changed original bytes");
+                }
                 var mods = (Dictionary<string,object>)doc["mods"];
                 var entry = (Dictionary<string,object>)mods["ImprovedHunters_Serp"];
                 var values = (Dictionary<string,object>)entry["overrides"];
                 AcceptLog.Info("MAP_VALUES meat=" + values["ChickenMeat"] + " host=" + Shared.DependencyFreeJson.Serialize(entry["playerSettings"]));
-                Runner.Require(Convert.ToInt32(values["ChickenMeat"]) == 23 && !values.ContainsKey("ImprovedPathfinding") &&
+                Runner.Require(Convert.ToInt32(values["ChickenMeat"]) == (mode == "keep" || mode == "remove" ? 37 : 23) && !values.ContainsKey("ImprovedPathfinding") &&
                     ((List<object>)entry["playerSettings"]).Contains("ImprovedTargetSelection"), "Wrong fixed, host or default rule");
             }
         }

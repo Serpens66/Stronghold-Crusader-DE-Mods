@@ -25,9 +25,9 @@
     <StackPanel Margin="10">
       <ComboBox apiui:TrailRule.Key="StartConditions_Serp|*" shared:ModSettingsSearch.Exclude="True" Visibility="Collapsed" Width="305" HorizontalAlignment="Left" Margin="0,0,0,6" VerticalAlignment="Center" ToolTipService.ShowDuration="60000"><ComboBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding System_PresetSaveBulkModeHelpText}"/></ComboBox.ToolTip></ComboBox>
       <StackPanel Orientation="Horizontal" Margin="0,0,0,8" shared:ModSettingsSearch.Exclude="True">
-        <ComboBox apiui:TrailRule.Key="StartConditions_Serp|EnableMod" shared:ModSettingsSearch.Exclude="True" Visibility="Collapsed" Width="112" Margin="0,0,8,0" VerticalAlignment="Center" ToolTipService.ShowDuration="60000"><ComboBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding System_PresetSaveBulkModeHelpText}"/></ComboBox.ToolTip></ComboBox>
+        <ComboBox apiui:TrailRule.Key="StartConditions_Serp|EnableMod" shared:ModSettingsSearch.Exclude="True" Visibility="Collapsed" Width="132" Margin="0,1,8,1" VerticalAlignment="Center" ToolTipService.ShowDuration="60000"><ComboBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding System_PresetSaveBulkModeHelpText}"/></ComboBox.ToolTip></ComboBox>
         <TextBlock Text="{Binding ModEnabledText}" Foreground="White" FontWeight="Bold" VerticalAlignment="Center"/>
-        <Border Style="{StaticResource HostActivationBorder}" Margin="8,0,0,0">
+        <Border apiui:TrailRule.Input="StartConditions_Serp|EnableMod" Style="{StaticResource HostActivationBorder}" Margin="8,0,0,0">
           <CheckBox IsEnabled="{Binding CanToggleHostSettings}" IsChecked="{Binding HostSettingsEnabled, Mode=TwoWay}" Content="{Binding HostActivationLabelText}" ToolTipService.ShowDuration="60000" Foreground="White" FontWeight="Bold" VerticalAlignment="Center"><CheckBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding HostSettingsActivationHelpText}"/></CheckBox.ToolTip></CheckBox>
         </Border>
         <Border Style="{StaticResource ClientActivationBorder}" Visibility="{Binding ClientSettingsActivationVisibility}" Margin="8,0,0,0">
@@ -142,14 +142,13 @@
 
         <Grid Grid.Row="1" Grid.ColumnSpan="3" Style="{StaticResource ModSettingsSearchTargetGrid}" shared:ModSettingsSearch.Key="start-conditions.set-start-gold" shared:ModSettingsSearch.Title="{Binding SetStartGoldText}" shared:ModSettingsSearch.ToolTipText="{Binding SetStartGoldHelpText}"><Grid.ColumnDefinitions><ColumnDefinition Width="340"/><ColumnDefinition Width="90"/><ColumnDefinition Width="90"/></Grid.ColumnDefinitions>
         <StackPanel Grid.Column="0" Orientation="Horizontal" Margin="0,4" ToolTipService.ShowDuration="60000"><StackPanel.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding SetStartGoldHelpText}"/></StackPanel.ToolTip>
-          <Image Source="{Binding GoldIcon}" Width="18" Height="18" Stretch="Uniform" Margin="0,0,6,0"/>
-          <DockPanel><ComboBox apiui:TrailRule.Key="StartConditions_Serp|SetStartGoldAI,SetStartGoldHuman" shared:ModSettingsSearch.Exclude="True" Visibility="Collapsed" Width="112" Margin="0,0,8,0" VerticalAlignment="Center" ToolTipService.ShowDuration="60000"><ComboBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding System_PresetSaveBulkModeHelpText}"/></ComboBox.ToolTip></ComboBox><TextBlock Text="{Binding SetStartGoldText}" MaxWidth="180" TextWrapping="Wrap" Foreground="White" VerticalAlignment="Center"/></DockPanel>
+          <DockPanel><ComboBox apiui:TrailRule.Key="StartConditions_Serp|SetStartGoldAI,SetStartGoldHuman" shared:ModSettingsSearch.Exclude="True" Visibility="Collapsed" Width="132" Margin="0,1,8,1" VerticalAlignment="Center" ToolTipService.ShowDuration="60000"><ComboBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding System_PresetSaveBulkModeHelpText}"/></ComboBox.ToolTip></ComboBox><Image Source="{Binding GoldIcon}" Width="18" Height="18" Stretch="Uniform" Margin="0,0,6,0"/><TextBlock Text="{Binding SetStartGoldText}" MaxWidth="180" TextWrapping="Wrap" Foreground="White" VerticalAlignment="Center"/></DockPanel>
         </StackPanel>
-        <StackPanel Grid.Column="1" Margin="3">
+        <StackPanel apiui:TrailRule.Input="StartConditions_Serp|SetStartGoldAI,SetStartGoldHuman" Grid.Column="1" Margin="3">
           <Slider Minimum="-1" Maximum="40000" Value="{Binding SetStartGoldAISlider, Mode=TwoWay}" TickFrequency="100" SmallChange="100" LargeChange="1000" IsSnapToTickEnabled="True" ToolTipService.ShowDuration="60000"><Slider.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding SetStartGoldAiToolTipText}"/></Slider.ToolTip></Slider>
           <TextBox Text="{Binding SetStartGoldAIText, UpdateSourceTrigger=LostFocus, Mode=TwoWay}" MaxLength="7" HorizontalContentAlignment="Right" ToolTipService.ShowDuration="60000" Margin="0,2,0,0" ui:KeyboardCaptureBinding.Enabled="True"><TextBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding SetStartGoldAiToolTipText}"/></TextBox.ToolTip></TextBox>
         </StackPanel>
-        <StackPanel Grid.Column="2" Margin="3">
+        <StackPanel apiui:TrailRule.Input="StartConditions_Serp|SetStartGoldAI,SetStartGoldHuman" Grid.Column="2" Margin="3">
           <Slider Minimum="-1" Maximum="40000" Value="{Binding SetStartGoldHumanSlider, Mode=TwoWay}" TickFrequency="100" SmallChange="100" LargeChange="1000" IsSnapToTickEnabled="True" ToolTipService.ShowDuration="60000"><Slider.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding SetStartGoldHumanToolTipText}"/></Slider.ToolTip></Slider>
           <TextBox Text="{Binding SetStartGoldHumanText, UpdateSourceTrigger=LostFocus, Mode=TwoWay}" MaxLength="7" HorizontalContentAlignment="Right" ToolTipService.ShowDuration="60000" Margin="0,2,0,0" ui:KeyboardCaptureBinding.Enabled="True"><TextBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding SetStartGoldHumanToolTipText}"/></TextBox.ToolTip></TextBox>
         </StackPanel>
@@ -157,14 +156,13 @@
 
         <Grid Grid.Row="2" Grid.ColumnSpan="3" Style="{StaticResource ModSettingsSearchTargetGrid}" shared:ModSettingsSearch.Key="start-conditions.add-start-gold" shared:ModSettingsSearch.Title="{Binding AddStartGoldText}" shared:ModSettingsSearch.ToolTipText="{Binding AddStartGoldHelpText}"><Grid.ColumnDefinitions><ColumnDefinition Width="340"/><ColumnDefinition Width="90"/><ColumnDefinition Width="90"/></Grid.ColumnDefinitions>
         <StackPanel Grid.Column="0" Orientation="Horizontal" Margin="0,4" ToolTipService.ShowDuration="60000"><StackPanel.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding AddStartGoldHelpText}"/></StackPanel.ToolTip>
-          <Image Source="{Binding GoldIcon}" Width="18" Height="18" Stretch="Uniform" Margin="0,0,6,0"/>
-          <DockPanel><ComboBox apiui:TrailRule.Key="StartConditions_Serp|AddStartGoldAI,AddStartGoldHuman" shared:ModSettingsSearch.Exclude="True" Visibility="Collapsed" Width="112" Margin="0,0,8,0" VerticalAlignment="Center" ToolTipService.ShowDuration="60000"><ComboBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding System_PresetSaveBulkModeHelpText}"/></ComboBox.ToolTip></ComboBox><TextBlock Text="{Binding AddStartGoldText}" MaxWidth="180" TextWrapping="Wrap" Foreground="White" VerticalAlignment="Center"/></DockPanel>
+          <DockPanel><ComboBox apiui:TrailRule.Key="StartConditions_Serp|AddStartGoldAI,AddStartGoldHuman" shared:ModSettingsSearch.Exclude="True" Visibility="Collapsed" Width="132" Margin="0,1,8,1" VerticalAlignment="Center" ToolTipService.ShowDuration="60000"><ComboBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding System_PresetSaveBulkModeHelpText}"/></ComboBox.ToolTip></ComboBox><Image Source="{Binding GoldIcon}" Width="18" Height="18" Stretch="Uniform" Margin="0,0,6,0"/><TextBlock Text="{Binding AddStartGoldText}" MaxWidth="180" TextWrapping="Wrap" Foreground="White" VerticalAlignment="Center"/></DockPanel>
         </StackPanel>
-        <StackPanel Grid.Column="1" Margin="3">
+        <StackPanel apiui:TrailRule.Input="StartConditions_Serp|AddStartGoldAI,AddStartGoldHuman" Grid.Column="1" Margin="3">
           <Slider Minimum="-10000" Maximum="10000" Value="{Binding AddStartGoldAISlider, Mode=TwoWay}" TickFrequency="100" SmallChange="100" LargeChange="1000" IsSnapToTickEnabled="True" ToolTipService.ShowDuration="60000"><Slider.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding AddStartGoldAiToolTipText}"/></Slider.ToolTip></Slider>
           <TextBox Text="{Binding AddStartGoldAIText, UpdateSourceTrigger=LostFocus, Mode=TwoWay}" MaxLength="7" HorizontalContentAlignment="Right" ToolTipService.ShowDuration="60000" Margin="0,2,0,0" ui:KeyboardCaptureBinding.Enabled="True"><TextBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding AddStartGoldAiToolTipText}"/></TextBox.ToolTip></TextBox>
         </StackPanel>
-        <StackPanel Grid.Column="2" Margin="3">
+        <StackPanel apiui:TrailRule.Input="StartConditions_Serp|AddStartGoldAI,AddStartGoldHuman" Grid.Column="2" Margin="3">
           <Slider Minimum="-10000" Maximum="10000" Value="{Binding AddStartGoldHumanSlider, Mode=TwoWay}" TickFrequency="100" SmallChange="100" LargeChange="1000" IsSnapToTickEnabled="True" ToolTipService.ShowDuration="60000"><Slider.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding AddStartGoldHumanToolTipText}"/></Slider.ToolTip></Slider>
           <TextBox Text="{Binding AddStartGoldHumanText, UpdateSourceTrigger=LostFocus, Mode=TwoWay}" MaxLength="7" HorizontalContentAlignment="Right" ToolTipService.ShowDuration="60000" Margin="0,2,0,0" ui:KeyboardCaptureBinding.Enabled="True"><TextBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding AddStartGoldHumanToolTipText}"/></TextBox.ToolTip></TextBox>
         </StackPanel>
@@ -174,9 +172,9 @@
 
       <Separator Background="#444466" Margin="0,10" Visibility="{Binding System_ModSettingsSearchInactiveVisibility}"/>
       <StackPanel shared:ModSettingsSearch.SectionKey="start-conditions.section.goods" shared:ModSettingsSearch.SectionTitle="{Binding StartGoodsTitleText}">
-      <Grid Style="{StaticResource ModSettingsSearchSectionGrid}" shared:ModSettingsSearch.IsSection="True"><DockPanel><ComboBox apiui:TrailRule.Key="StartConditions_Serp|StartGoodsAI,StartGoodsHuman" shared:ModSettingsSearch.Exclude="True" Visibility="Collapsed" Width="112" Margin="0,0,8,0" VerticalAlignment="Center" ToolTipService.ShowDuration="60000"><ComboBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding System_PresetSaveBulkModeHelpText}"/></ComboBox.ToolTip></ComboBox><TextBlock Text="{Binding StartGoodsTitleText}" Style="{StaticResource SectionHeader}" Margin="0,0,0,8"/></DockPanel></Grid>
+      <Grid Style="{StaticResource ModSettingsSearchSectionGrid}" shared:ModSettingsSearch.IsSection="True"><DockPanel><ComboBox apiui:TrailRule.Key="StartConditions_Serp|StartGoodsAI,StartGoodsHuman" shared:ModSettingsSearch.Exclude="True" Visibility="Collapsed" Width="132" Margin="0,1,8,1" VerticalAlignment="Center" ToolTipService.ShowDuration="60000"><ComboBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding System_PresetSaveBulkModeHelpText}"/></ComboBox.ToolTip></ComboBox><TextBlock Text="{Binding StartGoodsTitleText}" Style="{StaticResource SectionHeader}" Margin="0,0,0,8"/></DockPanel></Grid>
       <TextBlock Text="{Binding UnchangedRangeHelpText}" MaxWidth="530" HorizontalAlignment="Left" Foreground="#CCCCCC" TextWrapping="Wrap" Visibility="{Binding System_ModSettingsSearchInactiveVisibility}" Margin="0,0,0,6"/>
-      <Grid Margin="0,0,0,4">
+      <Grid apiui:TrailRule.Input="StartConditions_Serp|StartGoodsAI,StartGoodsHuman" Margin="0,0,0,4">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="190"/>
           <ColumnDefinition Width="90"/>
@@ -189,7 +187,7 @@
         <TextBlock Grid.Column="3" Text="{Binding NormalCrusadeText}" Foreground="White" FontWeight="Bold"/>
         <TextBlock Grid.Column="4" Text="{Binding DeathmatchText}" Foreground="White" FontWeight="Bold"/>
       </Grid>
-      <ItemsControl ItemsSource="{Binding StartGoodEntries}" Margin="0,3,0,8">
+      <ItemsControl apiui:TrailRule.Input="StartConditions_Serp|StartGoodsAI,StartGoodsHuman" ItemsSource="{Binding StartGoodEntries}" Margin="0,3,0,8">
         <ItemsControl.ItemTemplate>
           <DataTemplate>
             <Grid Style="{StaticResource ModSettingsSearchTargetGrid}" shared:ModSettingsSearch.Key="{Binding Key}" shared:ModSettingsSearch.Title="{Binding DisplayName}" shared:ModSettingsSearch.ToolTipText="{Binding AIAmountToolTip}" Margin="0,1">
@@ -259,12 +257,12 @@
         <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding AiText}" Foreground="White" FontWeight="Bold"/>
         <TextBlock Grid.Row="0" Grid.Column="2" Text="{Binding HumanText}" Foreground="White" FontWeight="Bold"/>
         <Grid Grid.Row="1" Grid.ColumnSpan="3" Style="{StaticResource ModSettingsSearchTargetGrid}" shared:ModSettingsSearch.Key="start-conditions.multiply-start-troops" shared:ModSettingsSearch.Title="{Binding MultiplyStartTroopsText}" shared:ModSettingsSearch.ToolTipText="{Binding StartTroopsMultiplierHelpText}"><Grid.ColumnDefinitions><ColumnDefinition Width="340"/><ColumnDefinition Width="90"/><ColumnDefinition Width="90"/></Grid.ColumnDefinitions>
-        <DockPanel Grid.Column="0"><ComboBox apiui:TrailRule.Key="StartConditions_Serp|MultiplyStartTroopsAI,MultiplyStartTroopsHuman" shared:ModSettingsSearch.Exclude="True" Visibility="Collapsed" Width="112" Margin="0,0,8,0" VerticalAlignment="Center" ToolTipService.ShowDuration="60000"><ComboBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding System_PresetSaveBulkModeHelpText}"/></ComboBox.ToolTip></ComboBox><TextBlock Text="{Binding MultiplyStartTroopsText}" MaxWidth="180" TextWrapping="Wrap" Foreground="White" Margin="0,4" ToolTipService.ShowDuration="60000"><TextBlock.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding StartTroopsMultiplierHelpText}"/></TextBlock.ToolTip></TextBlock></DockPanel>
-        <StackPanel Grid.Column="1" Margin="3">
+        <DockPanel Grid.Column="0"><ComboBox apiui:TrailRule.Key="StartConditions_Serp|MultiplyStartTroopsAI,MultiplyStartTroopsHuman" shared:ModSettingsSearch.Exclude="True" Visibility="Collapsed" Width="132" Margin="0,1,8,1" VerticalAlignment="Center" ToolTipService.ShowDuration="60000"><ComboBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding System_PresetSaveBulkModeHelpText}"/></ComboBox.ToolTip></ComboBox><TextBlock Text="{Binding MultiplyStartTroopsText}" MaxWidth="180" TextWrapping="Wrap" Foreground="White" Margin="0,4" ToolTipService.ShowDuration="60000"><TextBlock.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding StartTroopsMultiplierHelpText}"/></TextBlock.ToolTip></TextBlock></DockPanel>
+        <StackPanel apiui:TrailRule.Input="StartConditions_Serp|MultiplyStartTroopsAI,MultiplyStartTroopsHuman" Grid.Column="1" Margin="3">
           <Slider Minimum="0" Maximum="100" Value="{Binding MultiplyStartTroopsAISlider, Mode=TwoWay}" TickFrequency="1" SmallChange="1" LargeChange="10" IsSnapToTickEnabled="True" ToolTipService.ShowDuration="60000"><Slider.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding StartTroopsMultiplierAiToolTipText}"/></Slider.ToolTip></Slider>
           <TextBox Text="{Binding MultiplyStartTroopsAIText, UpdateSourceTrigger=LostFocus, Mode=TwoWay}" MaxLength="3" HorizontalContentAlignment="Right" ToolTipService.ShowDuration="60000" Margin="0,2,0,0" ui:KeyboardCaptureBinding.Enabled="True"><TextBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding StartTroopsMultiplierAiToolTipText}"/></TextBox.ToolTip></TextBox>
         </StackPanel>
-        <StackPanel Grid.Column="2" Margin="3">
+        <StackPanel apiui:TrailRule.Input="StartConditions_Serp|MultiplyStartTroopsAI,MultiplyStartTroopsHuman" Grid.Column="2" Margin="3">
           <Slider Minimum="0" Maximum="100" Value="{Binding MultiplyStartTroopsHumanSlider, Mode=TwoWay}" TickFrequency="1" SmallChange="1" LargeChange="10" IsSnapToTickEnabled="True" ToolTipService.ShowDuration="60000"><Slider.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding StartTroopsMultiplierHumanToolTipText}"/></Slider.ToolTip></Slider>
           <TextBox Text="{Binding MultiplyStartTroopsHumanText, UpdateSourceTrigger=LostFocus, Mode=TwoWay}" MaxLength="3" HorizontalContentAlignment="Right" ToolTipService.ShowDuration="60000" Margin="0,2,0,0" ui:KeyboardCaptureBinding.Enabled="True"><TextBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding StartTroopsMultiplierHumanToolTipText}"/></TextBox.ToolTip></TextBox>
         </StackPanel>
@@ -272,9 +270,9 @@
       </Grid>
 
       <TextBlock Text="{Binding StartTroopsMultiplierHelpText}" MaxWidth="530" HorizontalAlignment="Left" Foreground="#CCCCCC" TextWrapping="Wrap" Margin="0,8,0,6"/>
-      <DockPanel><ComboBox apiui:TrailRule.Key="StartConditions_Serp|AddStartTroopsAI,AddStartTroopsHuman" shared:ModSettingsSearch.Exclude="True" Visibility="Collapsed" Width="112" Margin="0,0,8,0" VerticalAlignment="Center" ToolTipService.ShowDuration="60000"><ComboBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding System_PresetSaveBulkModeHelpText}"/></ComboBox.ToolTip></ComboBox><TextBlock Text="{Binding ExtraStartUnitsTitleText}" Foreground="#AAAAAA" FontWeight="Bold" Margin="0,8,0,4"/></DockPanel>
+      <DockPanel><ComboBox apiui:TrailRule.Key="StartConditions_Serp|AddStartTroopsAI,AddStartTroopsHuman" shared:ModSettingsSearch.Exclude="True" Visibility="Collapsed" Width="132" Margin="0,1,8,1" VerticalAlignment="Center" ToolTipService.ShowDuration="60000"><ComboBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding System_PresetSaveBulkModeHelpText}"/></ComboBox.ToolTip></ComboBox><TextBlock Text="{Binding ExtraStartUnitsTitleText}" Foreground="#AAAAAA" FontWeight="Bold" Margin="0,8,0,4"/></DockPanel>
       <TextBlock Text="{Binding ExtraStartUnitsHelpText}" MaxWidth="530" HorizontalAlignment="Left" Foreground="#CCCCCC" TextWrapping="Wrap" Margin="0,0,0,6"/>
-      <Grid Margin="0,0,0,4">
+      <Grid apiui:TrailRule.Input="StartConditions_Serp|AddStartTroopsAI,AddStartTroopsHuman" Margin="0,0,0,4">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="260"/>
           <ColumnDefinition Width="90"/>
@@ -283,7 +281,7 @@
         <TextBlock Grid.Column="1" Text="{Binding AiText}" Foreground="White" FontWeight="Bold"/>
         <TextBlock Grid.Column="2" Text="{Binding HumanText}" Foreground="White" FontWeight="Bold"/>
       </Grid>
-      <ItemsControl ItemsSource="{Binding StartTroopEntries}" Margin="0,3,0,8">
+      <ItemsControl apiui:TrailRule.Input="StartConditions_Serp|AddStartTroopsAI,AddStartTroopsHuman" ItemsSource="{Binding StartTroopEntries}" Margin="0,3,0,8">
         <ItemsControl.ItemTemplate>
           <DataTemplate>
             <Grid Style="{StaticResource ModSettingsSearchTargetGrid}" shared:ModSettingsSearch.Key="{Binding Key}" shared:ModSettingsSearch.Title="{Binding DisplayName}" shared:ModSettingsSearch.ToolTipText="{Binding AIAmountToolTip}" Margin="0,1">

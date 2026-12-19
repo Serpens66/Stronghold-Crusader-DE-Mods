@@ -25,7 +25,7 @@ Install the complete current APIShared package. Do not include APIShared DLLs in
 
 APIShared checks that the disabled mission snapshot contains a deserializable value for every eligible property. If `EnableMod` is among those properties, it must be Boolean; APIShared sets it to `false` in that snapshot. Deriving from `PresetLobbyModSettingsViewModel` supplies the typed endpoint and snapshot implementation. APIShared uses APIShared's participant diagnostics for its compatible-mod list.
 
-Use APIShared 0.99.0 or later for Trail Maker integration. Register on the Unity thread and retain the settings model for the lifetime of the game.
+Use APIShared 0.100.0 or later for Trail Maker integration. Register on the Unity thread and retain the settings model for the lifetime of the game.
 
 ```xml
 <PropertyGroup Condition="'$(ApiSharedDir)' == ''">
@@ -114,12 +114,12 @@ public const bool ExtendedDataModSettingsOptOut = true;
 
 #### Trail Maker selectors
 
-Add a collapsed ComboBox before each supported title with the attached property shared:TrailRule.Key="YourGuid|Property". Use YourGuid|* for the entire mod and a comma-separated property list for a table. Supply a styled ToolTip and exclude only the selector from search. See [APIShared](https://github.com/SHCDE-APIShared/APIShared/blob/main/docs/MOD_SETTINGS.md#trail-maker-rules).
+Add a collapsed ComboBox before each supported title with the attached property shared:TrailRule.Key="YourGuid|Property". Use YourGuid|* for the entire mod and a comma-separated property list for a table. Mark each associated input container with `shared:TrailRule.Input="YourGuid|Property"`. Use a separate Grid around controls that already bind IsEnabled or Opacity. Leave selectors outside these containers. Supply a styled ToolTip and exclude only the selector from search. See [APIShared](https://github.com/SHCDE-APIShared/APIShared/blob/main/docs/MOD_SETTINGS.md#trail-maker-rules).
 
 #### Verification
 
 - Open the mod's panel in the Trail Maker and check the selectors. If rejected, the log entry beginning `Map/Trail mod settings [` names the mod and gives the incompatibility reason.
-- **Default**, **Host**, and **Fixed** behave as documented.
+- **Default**, **Host/Player**, and **Author** behave as documented.
 - Personal/local/transient properties never enter Map/Trail JSON.
 - Map and Trail activation does not replace normal preset storage.
 - Host authority and client read-only behavior work in multiplayer.
@@ -184,12 +184,12 @@ public const bool ExtendedDataModSettingsOptOut = true;
 
 #### Trail-Maker-Auswahl
 
-Setze vor den Titel eine eingeklappte ComboBox mit shared:TrailRule.Key="DeineGuid|Eigenschaft". Für den gesamten Mod gilt DeineGuid|*. Für Tabellen trennst du die Namen mit Kommas. Gib der Auswahl einen Tooltip und schließe sie von der Suche aus. Siehe [APIShared](https://github.com/SHCDE-APIShared/APIShared/blob/main/docs/MOD_SETTINGS.md#trail-maker-rules).
+Setze vor den Titel eine eingeklappte ComboBox mit shared:TrailRule.Key="DeineGuid|Eigenschaft". Für den gesamten Mod gilt DeineGuid|*. Für Tabellen trennst du die Namen mit Kommas. Markiere den Eingabebereich mit `shared:TrailRule.Input="DeineGuid|Eigenschaft"`. Wenn IsEnabled oder Opacity schon gebunden sind, setze ein Grid um das Eingabefeld. Die Auswahl bleibt außerhalb und erhält einen Tooltip. Schließe nur die Auswahl von der Suche aus. Siehe [APIShared](https://github.com/SHCDE-APIShared/APIShared/blob/main/docs/MOD_SETTINGS.md#trail-maker-rules).
 
 #### Prüfung
 
 - Prüfe die Dropdowns im Trail Maker auf der Modseite. Bei einer Ablehnung nennt der mit `Map/Trail mod settings [` beginnende Logeintrag den Mod und den Grund.
-- **Default**, **Host** und **Fixed** funktionieren wie dokumentiert.
+- **Standard**, **Host/Spieler** und **Autor** funktionieren wie dokumentiert.
 - Persönliche, lokale und transiente Properties gelangen nie in Map-/Trail-JSON.
 - Die Aktivierung einer Map oder eines Trails ersetzt nicht den normalen Presetspeicher.
 - Hostautorität und Client-Schreibschutz funktionieren im Multiplayer.

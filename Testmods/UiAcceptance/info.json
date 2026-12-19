@@ -3,12 +3,16 @@
   "Author": "Serpens66",
   "Name": "UiAcceptance",
   "Description": "Scripted in-game acceptance runs (singleplayer and multiplayer host/client) with logged PASS/FAIL results. Test utility; does nothing without an enabled scenario.",
-  "Version": "0.1.54",
+  "Version": "0.1.55",
   "MinimumScriptExtenderVersion": "2.14.0",
-  "Dependencies": [{ "GUID": "APIShared_Serp", "MinimumVersion": "0.99.0" }],
+  "Dependencies": [{ "GUID": "APIShared_Serp", "MinimumVersion": "0.100.0" }],
   "Manifest": 1,
   "NetworkMode": 0,
   "SerpChangelog": [
+    {
+      "Version": "0.1.55",
+      "Changes": ["Verify map preservation, editable author values and live Trail Maker test sessions."]
+    },
     {
       "Version": "0.1.54",
       "Changes": [

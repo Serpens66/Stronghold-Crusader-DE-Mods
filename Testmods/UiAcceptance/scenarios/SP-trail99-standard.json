@@ -1,0 +1,174 @@
+{
+  "enabled": true,
+  "series": "SP-trail99-standard",
+  "role": "sp",
+  "quitWhenDone": true,
+  "steps": [
+    {
+      "id": "0-WaitMainMenu",
+      "do": "WaitMainMenu",
+      "timeoutMs": 80000,
+      "stopOnFail": true,
+      "allowErrors": true
+    },
+    {
+      "id": "1-SetModSetting",
+      "do": "SetModSetting",
+      "timeoutMs": 13000,
+      "stopOnFail": true,
+      "args": [
+        "ImprovedHunters.ImprovedHuntersPlugin::persistentSettings",
+        "ChickenMeat",
+        "11"
+      ]
+    },
+    {
+      "id": "2-Trail.MakerCopy",
+      "do": "Trail.MakerCopy",
+      "timeoutMs": 13000,
+      "stopOnFail": true
+    },
+    {
+      "id": "3-InvokeCommand",
+      "do": "InvokeCommand",
+      "timeoutMs": 13000,
+      "stopOnFail": true,
+      "args": [
+        "SHCDESE.BepInEx.Bootstrap.Plugin::ModSettingsHubViewModel.ToggleWindowCommand"
+      ]
+    },
+    {
+      "id": "4-ModSettings.SelectTab",
+      "do": "ModSettings.SelectTab",
+      "timeoutMs": 13000,
+      "stopOnFail": true,
+      "args": [
+        "ImprovedHunters_Serp"
+      ]
+    },
+    {
+      "id": "5-Wait",
+      "do": "Wait",
+      "timeoutMs": 13000,
+      "stopOnFail": true,
+      "args": [
+        "950"
+      ]
+    },
+    {
+      "do": "Trail.Selectors",
+      "args": [
+        "standard"
+      ],
+      "timeoutMs": 32000,
+      "stopOnFail": true,
+      "id": "6-Trail.Selectors"
+    },
+    {
+      "id": "7-InvokeCommand",
+      "do": "InvokeCommand",
+      "timeoutMs": 13000,
+      "stopOnFail": true,
+      "args": [
+        "SHCDESE.BepInEx.Bootstrap.Plugin::ModSettingsHubViewModel.ToggleWindowCommand"
+      ]
+    },
+    {
+      "do": "Lobby.Play",
+      "args": [],
+      "timeoutMs": 32000,
+      "stopOnFail": true,
+      "id": "8-Lobby.Play"
+    },
+    {
+      "do": "AiMilitary.ResumeBriefing",
+      "args": [],
+      "timeoutMs": 32000,
+      "stopOnFail": true,
+      "id": "9-AiMilitary.ResumeBriefing"
+    },
+    {
+      "do": "Pause",
+      "args": [
+        "off"
+      ],
+      "timeoutMs": 32000,
+      "stopOnFail": true,
+      "id": "10-Pause"
+    },
+    {
+      "do": "WaitTicks",
+      "args": [
+        "50"
+      ],
+      "timeoutMs": 32000,
+      "stopOnFail": true,
+      "id": "11-WaitTicks"
+    },
+    {
+      "do": "ExpectModSetting",
+      "args": [
+        "ImprovedHunters.ImprovedHuntersPlugin::persistentSettings",
+        "ChickenMeat",
+        "1"
+      ],
+      "timeoutMs": 32000,
+      "stopOnFail": true,
+      "id": "12-ExpectModSetting"
+    },
+    {
+      "do": "QuitToMenu",
+      "args": [
+        "lobby"
+      ],
+      "timeoutMs": 32000,
+      "stopOnFail": true,
+      "id": "13-QuitToMenu"
+    },
+    {
+      "do": "Wait",
+      "args": [
+        "2200"
+      ],
+      "timeoutMs": 32000,
+      "stopOnFail": true,
+      "id": "14-Wait"
+    },
+    {
+      "id": "15-InvokeCommand",
+      "do": "InvokeCommand",
+      "timeoutMs": 13000,
+      "stopOnFail": true,
+      "args": [
+        "SHCDESE.BepInEx.Bootstrap.Plugin::ModSettingsHubViewModel.ToggleWindowCommand"
+      ]
+    },
+    {
+      "id": "16-ModSettings.SelectTab",
+      "do": "ModSettings.SelectTab",
+      "timeoutMs": 13000,
+      "stopOnFail": true,
+      "args": [
+        "ImprovedHunters_Serp"
+      ]
+    },
+    {
+      "id": "17-Wait",
+      "do": "Wait",
+      "timeoutMs": 13000,
+      "stopOnFail": true,
+      "args": [
+        "950"
+      ]
+    },
+    {
+      "do": "Trail.Selectors",
+      "args": [
+        "back"
+      ],
+      "timeoutMs": 32000,
+      "stopOnFail": true,
+      "id": "18-Trail.Selectors"
+    }
+  ]
+}

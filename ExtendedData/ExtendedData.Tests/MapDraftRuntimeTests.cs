@@ -61,7 +61,7 @@ public class MapFixture {
  private string NormalizePath(string p)=>p;
  private string GetLobbyMapName(FRONT_Multiplayer l,FileHeader h)=>h.fileName;
  private bool TryReadDocument(FileHeader h,out ModSettingsDefinition d,out string json,bool logFailure){reads++;d=h.Document;json=d==null?"":"embedded";return d!=null;}
- private void ShowMessage(string title,string body)=>throw new Exception(body);
+ private void ShowLobbyMessage(string title,string body)=>throw new Exception(body);
  private void BroadcastCurrentState(bool apply,string mapFileName=null,uint mapCrc=0){}
  __METHODS__
  static void Check(bool b,string text){if(!b)throw new Exception(text);}

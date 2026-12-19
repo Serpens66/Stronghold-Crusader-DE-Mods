@@ -109,14 +109,32 @@ namespace UiAcceptance
             var host = byName["ImprovedTargetSelection"];
             var tip = (Noesis.ToolTip)Noesis.ToolTipService.GetToolTip(host);
             AcceptLog.Info("TRAIL_TIP " + tip.Content);
-            Runner.Require(tip.Content.ToString().Contains("Fixed"), "Missing rule help");
+            Runner.Require(tip.Content.ToString().Contains("Aut"), "Missing rule help");
+            if (step.Arg(0) == "player" || step.Arg(0) == "standard" || step.Arg(0) == "back")
+            {
+                bool back = step.Arg(0) == "back";
+                bool player = step.Arg(0) == "player";
+                if (back) Runner.Require(chicken.SelectedIndex != 2, "Lost rule after test");
+                chicken.SelectedIndex = back ? 2 : player ? 1 : 0;
+                yield return new Delay(350);
+                int expected = back ? 37 : player ? 11 : 1;
+                AcceptLog.Info("MAKER_PREVIEW " + step.Arg(0) + " actual=" + Meat + " expected=" + expected);
+                Runner.Require(Meat == expected, "Unexpected test preview or return value");
+                if (back)
+                {
+                    var path = makerRoot;
+                    makerRoot = null;
+                    while (scanRestore.Count > 0) scanRestore.Pop()();
+                    Directory.Delete(path, true);
+                }
+                yield break;
+            }
             if (step.Arg(0) == "help")
             {
                 foreach (var box in new[]{ all, host })
                 {
                     var help = ((Noesis.ToolTip)Noesis.ToolTipService.GetToolTip(box)).Content.ToString();
-                    Runner.Require(help.Contains("Fixed") && help.Contains("Host") && help.Contains("Default") &&
-                        (help.Contains("Speicherregel") || help.Contains("save rule")), "Incomplete rule help");
+                    Runner.Require(help.Contains("Aut") && help.Contains("Host") && (help.Contains("Standard") || help.Contains("Default")), "Incomplete rule help");
                     var input = FatControler.instance.NGview;
                     var point = box.PointToScreen(new Noesis.Point(box.ActualWidth / 2, box.ActualHeight / 2));
                     input.MouseMove((int)point.X, (int)point.Y);
@@ -134,13 +152,33 @@ namespace UiAcceptance
                 all.SelectedIndex = 0;
                 yield return NextFrame.Instance;
                 Runner.Require(byName.Values.All(b => b.SelectedIndex == 0), "Default did not propagate");
+                var group = Visible<Noesis.FrameworkElement>().First(e => TrailRule.GetInput(e) == TrailRule.GetKey(chicken));
+                AcceptLog.Info("DEFAULT_VALUE " + Meat + " enabled=" + group.IsEnabled);
+                Runner.Require(Meat == 1 && !group.IsEnabled, "Default preview or table lock failed");
+                GameSteps.CaptureScreenshot("default");
+                yield return new Delay(500);
                 chicken.SelectedIndex = 2;
                 host.SelectedIndex = 1;
                 yield return NextFrame.Instance;
-                Runner.Require(Meat == value && value == 37, "Changing rules changed input value");
+                Runner.Require(group.IsEnabled && Meat == value && value == 37, "Author value not restored");
+                chicken.SelectedIndex = 1;
+                yield return NextFrame.Instance;
+                AcceptLog.Info("PLAYER_VALUE " + Meat + " enabled=" + group.IsEnabled);
+                Runner.Require(!group.IsEnabled && Meat == 11, "Personal preview or lock failed");
+                chicken.SelectedIndex = 2;
+                Runner.Require(Meat == 37 && group.IsEnabled, "Lost author value after player preview");
                 host.IsDropDownOpen = true;
             }
-            else Runner.Require(Meat == 23, "Saved value not restored: " + Meat);
+            else
+            {
+                Runner.Require(Meat == 23, "Saved value not restored: " + Meat);
+                var rule = byName["ImprovedPathfinding"];
+                var property = Hunters.GetType().GetProperty("ImprovedPathfinding");
+                var standard = property.GetValue(Hunters);
+                rule.SelectedIndex = 2;
+                Runner.Require(Equals(standard, property.GetValue(Hunters)), "First author selection changed value");
+                rule.SelectedIndex = 0;
+            }
             Runner.Require(all.SelectedIndex == 3 && chicken.SelectedIndex == 2 && host.SelectedIndex == 1 &&
                 byName["ImprovedPathfinding"].SelectedIndex == 0, "Unexpected mixed rules");
         }

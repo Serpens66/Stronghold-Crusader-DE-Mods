@@ -18,6 +18,8 @@ Seit APIShared 0.99.0 liegt der Laufzeitcode in APIShared. Nach einem vollständ
 
 ### Speicherregeln im Spiel prüfen
 
+Ab APIShared 0.100.0 prüft `SP-map99-keep` den unveränderten Archiveintrag mit Wert 37. `SP-map99-replace` übernimmt 23 anstelle von 37 und prüft beim erneuten Speichern derselben Sitzung, dass die Karte bei 23 bleibt. `SP-rules` kontrolliert gesperrte Tabellen und die Wiederherstellung des Autorenwerts. `SP-trail99-player` und `SP-trail99-standard` starten die Mission im Trail Maker und prüfen den Wert nach der Rückkehr. Für diese drei Trail-Tests eine Kopie ohne künstlich fehlende Mods verwenden.
+
 Die Szenarien unter `Testmods/UiAcceptance/scenarios` benötigen beschreibbare Testkopien. Die Namen `UiMap99*.map` müssen vor dem Einrichten frei sein. Für den Test mit fehlenden Mods enthält `UiMap99Seed.map` unter `mods` die zusätzlichen Einträge `UiMissingA_Serp` (Override `Count=73`, Host-Einstellung `Level`) und `UiMissingB_Serp` (Override `Active=true`). Der feste Wert für `ImprovedHunters_Serp.ChickenMeat` ist 37. Für die Trail-Szenarien die zwei fehlenden Einträge in der kopierten `.modtrail.json` ergänzen und `SHCDE_TRAIL_ACCEPTANCE_FIXTURE` auf die zugehörige `Trail_Mission_1.trail` setzen.
 
 - `SP-map99-keep` vor `-remove` und `-play-kept` ausführen. `-cancel` prüft den Abbruch. `-new` und `-off` erzeugen die Karten für `-play-fixed` und `-play-plain`. `-play-warn` lädt die Ausgangskarte.

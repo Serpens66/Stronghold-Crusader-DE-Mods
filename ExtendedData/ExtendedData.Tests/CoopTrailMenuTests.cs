@@ -307,7 +307,19 @@ namespace Noesis
     public enum HorizontalAlignment { Left, Center }
     public enum PlacementMode { Top, Bottom }
     public partial class DependencyObject { public DependencyObject Parent; }
-    public class FrameworkElement : DependencyObject
+    public class UIElement : DependencyObject
+    {
+        public static readonly DependencyProperty IsEnabledProperty = new();
+        public static readonly DependencyProperty OpacityProperty = new();
+        public bool IsEnabled = true;
+        public float Opacity = 1;
+        public void ClearValue(DependencyProperty property)
+        {
+            if (property == IsEnabledProperty) IsEnabled = true;
+            if (property == OpacityProperty) Opacity = 1;
+        }
+    }
+    public class FrameworkElement : UIElement
     {
         public float X, Y, ActualWidth, ActualHeight, Scale = 1, Width, MaxDropDownHeight;
         public Thickness Margin;

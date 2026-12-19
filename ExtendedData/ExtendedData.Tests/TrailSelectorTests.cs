@@ -23,7 +23,11 @@ internal static class TrailSelectorTests
         settings.ShowRules(true);
         if (all.SelectedIndex != 2 || table.Visibility != Visibility.Visible ||
             unknown.Visibility != Visibility.Collapsed || settings.Writes != 0) throw new Exception("Initial selection");
+        var input = new FrameworkElement();
+        TrailRule.SetInput(input, "test|Buying,Selling");
+        input.Load();
         table.SelectedIndex = 1;
+        if (input.IsEnabled || input.Opacity >= 1 || !table.IsEnabled) throw new Exception("Host table lock");
         if (all.SelectedIndex != 3 || single.SelectedIndex != 2 || settings.Writes != 1 ||
             settings.GetTrailPropertyMode("test", "Selling") != TrailSettingMode.Player) throw new Exception("Grouped edit");
         single.Unload();
@@ -32,7 +36,12 @@ internal static class TrailSelectorTests
             throw new Exception("Bulk edit or unloaded listener");
         single.Load();
         if (single.SelectedIndex != 0 || settings.Writes != 2) throw new Exception("View reload changed preferences");
+        if (input.IsEnabled) throw new Exception("Default must lock the table");
+        table.SelectedIndex = 2;
+        if (!input.IsEnabled || input.Opacity != 1) throw new Exception("Author did not unlock table");
+        all.SelectedIndex = 0;
         settings.ShowRules(false);
+        if (!input.IsEnabled || input.Opacity != 1) throw new Exception("Stale lock outside maker");
         if (all.Visibility != Visibility.Collapsed || single.Visibility != Visibility.Collapsed)
             throw new Exception("Leaving the maker did not collapse the controls");
     }

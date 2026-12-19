@@ -14,7 +14,7 @@ namespace UiAcceptance
     // UI work service, which survives the startup destruction of early plugin components.
     [BepInPlugin(Guid, Name, Version)]
     [BepInDependency("000shcdese", "2.14.0")]
-    [BepInDependency("APIShared_Serp", "0.99.0")]
+    [BepInDependency("APIShared_Serp", "0.100.0")]
     [BepInDependency("fixes", BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency("BugfixesAndQoL_Serp", BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency("Spectator_Serp", BepInDependency.DependencyFlags.SoftDependency)]
@@ -23,7 +23,7 @@ namespace UiAcceptance
     [BepInDependency("SerpsMods_Serp", BepInDependency.DependencyFlags.SoftDependency)]
     public sealed class UiAcceptancePlugin : BaseUnityPlugin
     {
-        public const string Guid = "UiAcceptance_Serp", Name = "UiAcceptance", Version = "0.1.54";
+        public const string Guid = "UiAcceptance_Serp", Name = "UiAcceptance", Version = "0.1.55";
         internal static ManualLogSource Log;
         internal static Harmony Harmony;
         internal static IMissionLifecycleCapability Missions;
