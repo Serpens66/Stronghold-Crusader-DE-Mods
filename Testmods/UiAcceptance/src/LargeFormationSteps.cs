@@ -13,8 +13,12 @@ namespace UiAcceptance
     internal static partial class PathfindingHoverSteps
     {
         private const int LargeCount = 267, LostIndex = 99;
-        private static readonly List<(int id, uint global, int x, int y)> largeRows = new List<(int, uint, int, int)>();
-        private static int largeTribe;
+        private sealed class LargeGroup
+        {
+            internal int Owner, Tribe;
+            internal readonly List<(int id, uint global, int x, int y)> Rows = new List<(int, uint, int, int)>();
+        }
+        private static LargeGroup[] largeGroups;
         private static volatile string largeFailure;
         private static volatile bool largeChecked;
         private static object largeRuntime;
@@ -22,6 +26,10 @@ namespace UiAcceptance
 
         internal static void ArmLarge()
         {
+            largeLast = 0;
+            largeFailure = null;
+            largeChecked = false;
+            largeGroups = new[] { new LargeGroup { Owner = 1 }, new LargeGroup { Owner = 2 } };
             largeRuntime = FormationRuntime();
             GameTimeManagerAPI.Instance.OnTick += LargeTick;
         }
@@ -31,6 +39,7 @@ namespace UiAcceptance
             if (largeRuntime == null) return;
             GameTimeManagerAPI.Instance.OnTick -= LargeTick;
             largeRuntime = null;
+            largeGroups = null;
         }
 
         private static void LargeTick(int ignored)
@@ -44,17 +53,22 @@ namespace UiAcceptance
                 largeLast = tick;
                 if (tick == 80) SpawnLarge();
                 if (tick == 95)
+                foreach (var group in largeGroups)
                 {
-                    for (int i = 0; i < largeRows.Count; i++)
+                    for (int i = 0; i < group.Rows.Count; i++)
                     {
-                        var r = largeRows[i];
-                        largeRows[i] = (r.id, WallUnitGlobalId(r.id), r.x, r.y);
-                        if (i == 0) largeTribe = EnsureRegressionTribe(1, r.id);
-                        else Runner.Require(GameTribeManagerAPI.Instance.AssignUnit(largeTribe, r.id), "assignment failed at " + i);
+                        var r = group.Rows[i];
+                        group.Rows[i] = (r.id, WallUnitGlobalId(r.id), r.x, r.y);
+                        if (i == 0) group.Tribe = EnsureRegressionTribe(group.Owner, r.id);
+                        else Runner.Require(GameTribeManagerAPI.Instance.AssignUnit(group.Tribe, r.id), "assignment failed at " + i);
                     }
                 }
-                if (tick == 110) IssueLarge();
-                if (tick == 180) VerifyLarge();
+                if (tick == 110) foreach (var group in largeGroups) IssueLarge(group);
+                if (tick == 180)
+                {
+                    foreach (var group in largeGroups) VerifyLarge(group);
+                    largeChecked = true;
+                }
             }
             catch (Exception ex) { largeFailure = ex.ToString(); AcceptLog.Info("LARGE_ERROR " + ex); }
         }
@@ -62,10 +76,12 @@ namespace UiAcceptance
         private static unsafe void SpawnLarge()
         {
             var api = GameTileManagerAPI.Instance;
-            // Keep both rectangles on one unobstructed native ground component.
+            var origins = new List<(int x, int y)>();
+            // Separate the two connected rectangles so simultaneous orders cannot compete for slots.
             for (int y = 40; y < 760; y += 4)
             for (int x = 40; x < 760; x += 4)
             {
+                if (origins.Any(o => Math.Abs(o.x - x) < 46 && Math.Abs(o.y - y) < 25)) continue;
                 if (!IsFreeGround(x, y) || !IsFreeGround(x + 38, y + 17)) continue;
                 int pcl = api.GetPathConnectionLayer()[api.GetTileId(x, y)];
                 if (pcl <= 0) continue;
@@ -76,38 +92,50 @@ namespace UiAcceptance
                     if (!IsFreeGround(tx, ty) || api.GetPathConnectionLayer()[api.GetTileId(tx, ty)] != pcl) break;
                 }
                 if (j != 39 * 18) continue;
-                var ids = new List<int>();
+                origins.Add((x, y));
+                if (origins.Count == largeGroups.Length) goto Found;
+            }
+            throw new StepFailure("no connected formation rectangles");
+
+        Found:
+            // Interleaving the two owners forces gaps in both ID sequences.
+            for (int i = 0; i < LargeCount; i++)
+            foreach (var group in largeGroups)
+            {
+                var o = origins[group.Owner - 1];
+                int id = SpawnRegressionActor(group.Owner, (o.x + i % 17, o.y + i / 17), eChimps.CHIMP_TYPE_MACEMAN);
+                group.Rows.Add((id, 0u, 0, 0));
+            }
+            foreach (var group in largeGroups)
+            {
+                var o = origins[group.Owner - 1];
+                group.Rows.Sort((a, b) => a.id.CompareTo(b.id));
                 for (int i = 0; i < LargeCount; i++)
                 {
-                    int id = SpawnRegressionActor(1, (x + i % 17, y + i / 17), eChimps.CHIMP_TYPE_MACEMAN);
-                    ids.Add(id);
+                    int slot = i * 137 % LargeCount;
+                    group.Rows[i] = (group.Rows[i].id, 0u, o.x + 21 + slot % 17, o.y + 1 + slot / 17);
                 }
-                ids.Sort();
-                for (int i = 0; i < ids.Count; i++)
-                    largeRows.Add((ids[i], 0u, x + 21 + i % 17, y + 1 + i / 17));
-                AcceptLog.Info($"LARGE_SPAWN tribe={largeTribe} origin={x},{y} count={ids.Count}");
-                return;
+                AcceptLog.Info($"LARGE_SPAWN owner={group.Owner} origin={o} count={group.Rows.Count}");
             }
-            throw new StepFailure("no connected formation rectangle");
         }
 
-        private static void IssueLarge()
+        private static void IssueLarge(LargeGroup group)
         {
             var runtime = largeRuntime.GetType();
-            var roster = (Array)AccessTools.Method(runtime, "CaptureOrderedGroupUnits").Invoke(largeRuntime, new object[] { largeTribe });
+            var roster = (Array)AccessTools.Method(runtime, "CaptureOrderedGroupUnits").Invoke(largeRuntime, new object[] { group.Tribe });
             Runner.Require(roster.Length == LargeCount, "unexpected group size " + roster.Length);
-            var identity = ((int Player, uint GlobalId))AccessTools.Method(runtime, "ReadFormationTribe").Invoke(null, new object[] { largeTribe });
-            Runner.Require(identity.Player == 1, "wrong formation owner");
+            var identity = ((int Player, uint GlobalId))AccessTools.Method(runtime, "ReadFormationTribe").Invoke(null, new object[] { group.Tribe });
+            Runner.Require(identity.Player == group.Owner, "wrong formation owner");
             var type = runtime.Assembly.GetType("Pathfinding.UnitCommands.FormationOrderPacket", true);
             object packet = Activator.CreateInstance(type);
             void Set(string key, object value) => type.GetField(key).SetValue(packet, value);
             Set("ProtocolVersion", AccessTools.Field(runtime, "ProtocolVersion").GetRawConstantValue());
             Set("OperationId", 1);
-            Set("TribeId", largeTribe);
+            Set("TribeId", group.Tribe);
             Set("GroupGlobalId", identity.GlobalId);
             Set("UnitCount", (ushort)LargeCount);
-            Set("TargetX", largeRows[144].x);
-            Set("TargetY", largeRows[144].y);
+            Set("TargetX", group.Rows[144].x);
+            Set("TargetY", group.Rows[144].y);
             Set("Formation", (byte)1);
             Set("Density", (byte)1);
             Set("MoveType", (int)TribeMoveType.DefaultInSync);
@@ -120,29 +148,31 @@ namespace UiAcceptance
             var write = AccessTools.Method(type, "WriteRow");
             for (int i = 0; i < LargeCount; i++)
             {
-                var r = largeRows[i];
+                var r = group.Rows[i];
                 write.Invoke(packet, new object[] { i, r.id, r.global, GameTileManagerAPI.Instance.GetTileId(r.x, r.y) });
             }
             Runner.Require((bool)AccessTools.Method(type, "ValidSlotEncoding").Invoke(packet, null), "invalid frozen roster");
+            var encoded = (byte[])AccessTools.Method(type, "EncodeRows").Invoke(packet, null);
+            Runner.Require(encoded != null && encoded[0] == 128 && encoded[1] == 0, "sparse encoding not exercised");
             var body = (byte[])AccessTools.Method(typeof(GameNetworkAPI), "Serialize").MakeGenericMethod(type).Invoke(null, new[] { packet });
             int local = GamePlayerManagerAPI.Instance.GetLocalPlayerId();
-            AcceptLog.Info($"LARGE_PACKET local={local} bytes={body.Length+2} tribe={identity.GlobalId} hash={type.GetField("SelectionHash").GetValue(packet)}");
+            AcceptLog.Info($"LARGE_PACKET owner={group.Owner} sparse=True local={local} bytes={body.Length+2} tribe={identity.GlobalId} hash={type.GetField("SelectionHash").GetValue(packet)}");
             if (local == identity.Player)
             {
                 object[] args = { packet, null };
                 var outcome = AccessTools.Method(runtime, "TryDispatch").Invoke(largeRuntime, args);
                 Runner.Require(outcome.ToString() == "Accepted", "formation dispatch failed " + args[1]);
             }
-            DeleteWallActor(largeRows[LostIndex].id, largeRows[LostIndex].global);
+            DeleteWallActor(group.Rows[LostIndex].id, group.Rows[LostIndex].global);
         }
 
-        private static void VerifyLarge()
+        private static void VerifyLarge(LargeGroup group)
         {
             int matched = 0;
             string first = "";
-            for (int i = 0; i < largeRows.Count; i++)
+            for (int i = 0; i < group.Rows.Count; i++)
             {
-                var row = largeRows[i];
+                var row = group.Rows[i];
                 if (i == LostIndex)
                 {
                     Runner.Require(WallUnitGlobalId(row.id) != row.global, "victim survived");
@@ -153,10 +183,9 @@ namespace UiAcceptance
                 else if (first == "") first = $"unit={row.id} wanted={row.x},{row.y} actual={order}";
             }
             var history = (IDictionary)Member(largeRuntime, "supportHistory");
-            int seen = history[1] is IEnumerable operations ? operations.Cast<object>().Count() : 0;
-            AcceptLog.Info($"LARGE_VERIFY tick={largeLast} matched={matched} history={seen} {first}");
+            int seen = history[group.Owner] is IEnumerable operations ? operations.Cast<object>().Count() : 0;
+            AcceptLog.Info($"LARGE_VERIFY owner={group.Owner} tick={largeLast} matched={matched} history={seen} {first}");
             Runner.Require(matched == LargeCount - 1 && seen == 1, "wrong formation targets or execution count " + first);
-            largeChecked = true;
         }
 
         internal static IEnumerable<Wait> ExpectLarge(Step step)

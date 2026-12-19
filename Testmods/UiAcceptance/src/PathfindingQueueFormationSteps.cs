@@ -31,6 +31,7 @@ namespace UiAcceptance
             Runner.Register("PathfindingFormation.Input", FormationInputCase);
             Runner.Register("Economy.Breach", BreachEconomy);
             Runner.Register("Economy.Compare", CompareActiveEconomy);
+            Runner.Register("Economy.CaptureGate", CaptureEconomyGate);
             Runner.Register("Economy.Check", CheckActiveEconomy);
             Runner.Register("Economy.Save", SaveActiveEconomy);
             Runner.Register("Economy.Load", LoadActiveEconomy);

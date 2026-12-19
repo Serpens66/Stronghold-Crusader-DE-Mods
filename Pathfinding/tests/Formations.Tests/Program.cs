@@ -57,7 +57,7 @@ internal static class Program
         Check(Activator.CreateInstance(typeof(FormationOrderPacketFormatter)) != null,
             "attribute formatter has a public reflection constructor");
         var packet = new FormationOrderPacket {
-            ProtocolVersion = 14, GroupGlobalId = uint.MaxValue, OperationId = 42, TribeId = 4499,
+            ProtocolVersion = 15, GroupGlobalId = uint.MaxValue, OperationId = 42, TribeId = 4499,
             TargetX = 399, TargetY = 398, IsNewOrder = 1, MoveType = -255,
             Formation = (byte)FormationKind.Wedge, Density = 4,
             PlacementMode = (byte)RangedPlacementMode.Rear, DirectionSector = 7,
@@ -81,7 +81,7 @@ internal static class Program
         byte[] full = MessagePack.MessagePackSerializer.Serialize(packet);
         restored = MessagePack.MessagePackSerializer.Deserialize<FormationOrderPacket>(full);
         Check(full.Length + sizeof(short) <= 1200 && restored.Id(119) == 120 &&
-            restored.Global(119) == uint.MaxValue && restored.Tile(119) == 200119, "full V14 block");
+            restored.Global(119) == uint.MaxValue && restored.Tile(119) == 200119, "full V15 block");
         packet.UnitCount = 267;
         packet.BlockCount = 3;
         packet.Slots = new byte[267 * 9];
@@ -102,8 +102,46 @@ internal static class Program
             try { restored.DecodeRows(broken); } catch (FormatException) { refused = true; }
             Check(refused, "malformed formation delta accepted");
         }
+        var random = new Random(267);
+        for (int pass = 0; pass < 24; pass++)
+        {
+            for (int i = 0; i < 267; i++)
+                packet.WriteRow(i, 2 * i + (i < 110 ? 1 : 7000), (uint)(100000 + random.Next(60000)),
+                    i % 37 == 0 ? FormationOrderPacket.Excluded : 200000 + random.Next(17) + 800 * random.Next(17));
+            byte[] sparse = packet.EncodeRows();
+            Check(sparse != null && sparse[0] == 128 && sparse[1] == 0, "expected packed sparse rows");
+            large = MessagePack.MessagePackSerializer.Serialize(packet);
+            restored = MessagePack.MessagePackSerializer.Deserialize<FormationOrderPacket>(large);
+            Check(large.Length + 2 <= 1200 && System.Linq.Enumerable.SequenceEqual(restored.Slots, packet.Slots),
+                "permuted sparse group changed identities or slots");
+            foreach (int length in new[] { 2, 9, sparse.Length - 1, sparse.Length + 1 })
+            {
+                var invalid = new byte[length];
+                Array.Copy(sparse, invalid, Math.Min(length, sparse.Length));
+                bool rejected = false;
+                try { restored.DecodeRows(invalid); } catch (FormatException) { rejected = true; }
+                Check(rejected, "truncated or trailing sparse data accepted");
+            }
+        }
+        for (int i = 0; i < 267; i++)
+            packet.WriteRow(i, i + 1, (uint)random.Next(1, int.MaxValue), random.Next(320800));
+        Check(packet.EncodeRows() == null, "incompressible rows must retain strict selection");
+        foreach (int stride in new[] { 1, 2 })
+        {
+            var scattered = new FormationOrderPacket { UnitCount = 550, Slots = new byte[550 * 9] };
+            for (int i = 0; i < 550; i++)
+            {
+                int slot = i * 137 % 550;
+                scattered.WriteRow(i, 2 * i + 1, (uint)(1000 + stride * i), 200000 + slot % 25 + 800 * (slot / 25));
+            }
+            byte[] sparse = scattered.EncodeRows();
+            Check(sparse != null && sparse.Length <= FormationOrderPacket.MaximumEncodedBytes, "550 scattered targets");
+            var copy = new FormationOrderPacket { UnitCount = 550 };
+            copy.DecodeRows(sparse);
+            Check(System.Linq.Enumerable.SequenceEqual(copy.Slots, scattered.Slots), "predicted global changed");
+        }
         var reader = new MessagePack.MessagePackReader(new ReadOnlyMemory<byte>(wire));
-        Check(reader.ReadArrayHeader() == 22, "V14 includes group identity and slot block");
+        Check(reader.ReadArrayHeader() == 22, "V15 includes group identity and slot block");
         for (int index = 0; index < 22; index++)
         {
             if (index == 11 || index == 13 || index == 14)

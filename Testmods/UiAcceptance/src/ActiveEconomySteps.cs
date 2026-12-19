@@ -124,6 +124,58 @@ namespace UiAcceptance
                 "divergent economy after 900 simulation ticks");
         }
 
+        private static int economyGate;
+        private static uint economyGateGlobal;
+
+        private static unsafe int StartPortalCapture()
+        {
+            var gates = (IDictionary)Member(PortalRuntime, "preplacedBuildings");
+            foreach (int id in gates.Keys.Cast<int>().OrderBy(i => i))
+            {
+                if (!APIShared.BuildingAccess.TryGetById(id, out GameBuilding* gate, out _) ||
+                    gate->r_PlayerIdOwner != 2 || gate->r_CapturedByPlayerId != 0 ||
+                    gate->r_BuildingType != eStructs.STRUCT_GATE_MAIN) continue;
+                (int X, int Y) tile;
+                try { tile = GateAutomationSteps.FreeRoofTile(id); }
+                catch (StepFailure) { continue; }
+                economyGate = id;
+                economyGateGlobal = gate->r_GlobalId;
+                return SpawnGateCaptureActor(1, tile, id);
+            }
+            throw new StepFailure("no free AI portal roof");
+        }
+
+        private static unsafe bool IsPortalCaptured()
+        {
+            lock (HuntSteps.Engine())
+            {
+                Runner.Require(APIShared.BuildingAccess.TryGetById(economyGate, out GameBuilding* gate, out _) &&
+                    gate->r_GlobalId == economyGateGlobal && gate->r_PlayerIdOwner == 2, "portal changed identity or owner");
+                return gate->r_CapturedByPlayerId == 1;
+            }
+        }
+
+        private static IEnumerable<Wait> CaptureEconomyGate(Step step)
+        {
+            Runner.Require(UiAcceptancePlugin.LastContext.Mode.IsSingleplayerSkirmish &&
+                !UiAcceptancePlugin.LastContext.Mode.IsRealMultiplayer && GamePlayerManagerAPI.Instance.IsLocalPaused(),
+                "requires paused SP");
+            bool restored = step.Arg(0, "") == "restored";
+            if (!restored)
+            {
+                int actor;
+                lock (HuntSteps.Engine()) actor = StartPortalCapture();
+                EngineInterface.GameAction(Enums.GameActionCommand.Game_Paused, 0, 0);
+                yield return new Until("live gate attacker", () => WallUnitGlobalId(actor) != 0);
+                lock (HuntSteps.Engine()) HoldGateCaptureActor(1, actor);
+                yield return new Until("portal occupied", IsPortalCaptured);
+                EngineInterface.GameAction(Enums.GameActionCommand.Game_Paused, 1, 1);
+                yield return new Until("paused after capture", () => GamePlayerManagerAPI.Instance.IsLocalPaused());
+            }
+            Runner.Require(IsPortalCaptured(), "missing gate occupation");
+            AcceptLog.Info($"ECONOMY_GATE id={economyGate}/{economyGateGlobal} owner=2 captured=1 restored={restored}");
+        }
+
         private static IEnumerable<Wait> CheckActiveEconomy(Step step)
         {
             var bytes = InspectEconomy(out _, out bool active);

@@ -63,6 +63,8 @@ namespace UiAcceptance
             return true;
         }
 
+        internal static bool IsKeepLookupError(string entry) => FixesWallOffProbe.KnownKeepLookupError.IsMatch(entry);
+
         private sealed unsafe class FixesWallOffProbe : IWorldMutationObserver, IWorldMutationInvocation
         {
             internal const int Owner = 3;
@@ -72,7 +74,7 @@ namespace UiAcceptance
             private const eChimps UnitType = eChimps.CHIMP_TYPE_SPEARMAN;
             private const BindingFlags PrivateInstance = BindingFlags.Instance | BindingFlags.NonPublic;
             private const WorldMutationSource Sources = WorldMutationSource.AivBuildStep | WorldMutationSource.AiWall;
-            private static readonly Regex KnownKeepLookupError = new Regex(
+            internal static readonly Regex KnownKeepLookupError = new Regex(
                 @"\ASHCDE-SE: \[T\d+-\d{2}:\d{2}:\d{2}\.\d{3}\] \[GameBuildingManagerAPI\] \[TryGetBuildingById\] Tried to access building index that was out of range: \[0/3999\]\z",
                 RegexOptions.CultureInvariant);
 

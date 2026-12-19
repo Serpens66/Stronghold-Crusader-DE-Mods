@@ -71,6 +71,8 @@ namespace UiAcceptance
                     LobbySteps.PrepareSiegeTentCandidates();
                 Harmony = new Harmony(Guid);
                 Steps.RegisterAll();
+                if (scenario.Series == "MP-portal-resync")
+                    PathfindingHoverSteps.RegisterPortalScenario(scenario.Role == "client");
                 if (scenario.Series == "MP-large-formation")
                 {
                     Runner.Register("Formation.ExpectLarge", PathfindingHoverSteps.ExpectLarge);

@@ -51,6 +51,137 @@ namespace Pathfinding.UnitCommands
         private static uint Zig(int value) => unchecked((uint)((value << 1) ^ (value >> 31)));
         private static int Unzig(uint value) => (int)(value >> 1) ^ -(int)(value & 1);
 
+        // 80 00 is a non-canonical varint, so it cannot start a delta stream.
+        // Store each 32-tile page once. Keep the low five bits and the page index
+        // per row, regardless of how units are permuted among the destinations.
+        private static int Width(uint n)
+        {
+            int bits = 0;
+            while (n != 0) { n >>= 1; bits++; }
+            return bits;
+        }
+
+        // Widths above 32 signal a lossless prediction from the row or unit ID.
+        private const int SequentialGlobals = 33, ParallelGlobals = 34;
+
+        private byte[] PackSparse()
+        {
+            if (UnitCount > MaximumEncodedBytes) return null;
+            var pages = new int[UnitCount];
+            uint min = uint.MaxValue, max = 0;
+            int count = 0;
+            var widths = new int[15];
+            bool sequential = true, parallel = true;
+            uint first = Global(0);
+            int firstId = Id(0);
+            for (int i = 0; i < UnitCount; i++)
+            {
+                sequential &= Global(i) == (ulong)first + (uint)i;
+                parallel &= Global(i) == (ulong)first + (uint)(Id(i) - firstId);
+                min = Math.Min(min, Global(i));
+                max = Math.Max(max, Global(i));
+                if (Tile(i) != Excluded) pages[count++] = Tile(i) >> 5;
+                if (i > 0) widths[Width((uint)(Id(i) - Id(i - 1)))]++;
+            }
+            Array.Sort(pages, 0, count);
+            int distinct = 0;
+            for (int i = 0; i < count; i++)
+                if (i == 0 || pages[i] != pages[i - 1]) pages[distinct++] = pages[i];
+
+            // Zero denotes a full 14-bit gap. Pick the narrowest total representation,
+            // so one large gap need not widen the other rows.
+            int gapBits = 14, gapCost = 14 * (UnitCount - 1), overflow = 0;
+            for (int w = 13; w >= 1; w--)
+            {
+                overflow += widths[w + 1];
+                int cost = w * (UnitCount - 1) + 14 * overflow;
+                if (cost < gapCost) { gapBits = w; gapCost = cost; }
+            }
+            int globalBits = sequential || parallel ? 0 : Width(max - min);
+            int tileBits = Width((uint)distinct * 32);
+            int bits = 16 + 32 + 6 + 4 + 11 + 15 * distinct + 14 + gapCost + UnitCount * (globalBits + tileBits);
+            if (bits > MaximumEncodedBytes * 8) return null;
+            var bytes = new byte[(bits + 7) / 8];
+            int pos = 0;
+            void Put(uint value, int width)
+            {
+                while (width > 0)
+                {
+                    int take = Math.Min(width, 8 - (pos & 7));
+                    bytes[pos >> 3] |= (byte)((value & ((1u << take) - 1)) << (pos & 7));
+                    value >>= take;
+                    pos += take;
+                    width -= take;
+                }
+            }
+            Put(128, 16);
+            Put(min, 32);
+            Put((uint)(sequential ? SequentialGlobals : parallel ? ParallelGlobals : globalBits), 6);
+            Put((uint)gapBits, 4);
+            Put((uint)distinct, 11);
+            for (int i = 0; i < distinct; i++) Put((uint)pages[i], 15);
+            for (int i = 0; i < UnitCount; i++)
+            {
+                int gap = i == 0 ? Id(i) : Id(i) - Id(i - 1);
+                bool wide = i == 0 || gap >= 1 << gapBits;
+                if (i > 0) Put(wide ? 0u : (uint)gap, gapBits);
+                if (wide) Put((uint)gap, 14);
+                Put(Global(i) - min, globalBits);
+                int tile = Tile(i);
+                int index = tile == Excluded ? 0 :
+                    1 + 32 * Array.BinarySearch(pages, 0, distinct, tile >> 5) + (tile & 31);
+                Put((uint)index, tileBits);
+            }
+            return bytes;
+        }
+
+        private void UnpackSparse(byte[] bytes)
+        {
+            int pos = 16;
+            uint ReadBits(int width)
+            {
+                if (pos + width > bytes.Length * 8) throw new FormatException("Truncated sparse formation.");
+                uint result = 0;
+                for (int shift = 0; shift < width;)
+                {
+                    int take = Math.Min(width - shift, 8 - (pos & 7));
+                    result |= ((uint)(bytes[pos >> 3] >> (pos & 7)) & ((1u << take) - 1)) << shift;
+                    pos += take;
+                    shift += take;
+                }
+                return result;
+            }
+            uint min = ReadBits(32);
+            int globalBits = (int)ReadBits(6), gapBits = (int)ReadBits(4), count = (int)ReadBits(11);
+            if (min == 0 || globalBits > ParallelGlobals || gapBits < 1 || gapBits > 14 || count > UnitCount)
+                throw new FormatException("Invalid sparse header.");
+            var pages = new int[count];
+            for (int i = 0; i < count; i++)
+            {
+                pages[i] = (int)ReadBits(15);
+                if (pages[i] >= 640000 / 32 || i > 0 && pages[i] <= pages[i - 1])
+                    throw new FormatException("Invalid formation page.");
+            }
+            int tileBits = Width((uint)count * 32);
+            Slots = new byte[UnitCount * 9];
+            int id = 0, firstId = 0;
+            for (int i = 0; i < UnitCount; i++)
+            {
+                int gap = i == 0 ? 0 : (int)ReadBits(gapBits);
+                if (gap == 0) gap = (int)ReadBits(14);
+                id += gap;
+                if (i == 0) firstId = id;
+                uint offset = globalBits == SequentialGlobals ? (uint)i :
+                    globalBits == ParallelGlobals ? (uint)(id - firstId) : ReadBits(globalBits);
+                int tile = (int)ReadBits(tileBits) - 1;
+                if (gap == 0 || id > 10000 || offset > uint.MaxValue - min || tile >= count * 32)
+                    throw new FormatException("Invalid sparse formation row.");
+                WriteRow(i, id, min + offset, tile < 0 ? Excluded : (pages[tile >> 5] << 5) + (tile & 31));
+            }
+            if ((pos + 7) / 8 != bytes.Length || ReadBits(bytes.Length * 8 - pos) != 0)
+                throw new FormatException("Trailing sparse formation bits.");
+        }
+
         internal byte[] EncodeRows()
         {
             if (Slots == null || UnitCount <= RowsPerBlock) return Slots;
@@ -74,7 +205,7 @@ namespace Pathfinding.UnitCommands
                 uint delta = unchecked(Global(i) - global - 1);
                 uint tag = Zig(Tile(i) - tile) << 2 | (gap == 0 ? 0u : 1u) | (delta == 0 ? 0u : 2u);
                 if (!Put(tag) || gap != 0 && !Put((uint)gap) || delta != 0 && !Put(Zig(unchecked((int)delta))))
-                    return null;
+                    return PackSparse();
                 id = Id(i);
                 global = Global(i);
                 tile = Tile(i);
@@ -87,7 +218,10 @@ namespace Pathfinding.UnitCommands
         internal void DecodeRows(byte[] bytes)
         {
             if (bytes == null || UnitCount <= RowsPerBlock) { Slots = bytes; return; }
-            if (UnitCount > bytes.Length || bytes.Length > MaximumEncodedBytes)
+            if (UnitCount > MaximumEncodedBytes || bytes.Length > MaximumEncodedBytes)
+                throw new FormatException("Oversized formation.");
+            if (bytes.Length >= 2 && bytes[0] == 128 && bytes[1] == 0) { UnpackSparse(bytes); return; }
+            if (UnitCount > bytes.Length)
                 throw new FormatException("Invalid formation row count.");
             int pos = 0;
             uint Read()
