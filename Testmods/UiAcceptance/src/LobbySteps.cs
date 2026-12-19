@@ -486,6 +486,12 @@ namespace UiAcceptance
             // A mod launch guard (e.g. APIShared's production-rule agreement) can still be waiting and
             // reject the first click; repeat it until Ready sticks. Ready is a toggle, so never click
             // while already ready, and leave the state time to update between clicks.
+            // Test-only observation. Never invoke the guard ourselves or suppress a rejection.
+            var agreement = typeof(ApiShared).Assembly.GetType("APIShared.Economy.WorkerProductionAgreement");
+            var current = agreement?.GetProperty("Current", BindingFlags.Static | BindingFlags.NonPublic);
+            var waiting = current?.PropertyType.GetProperty("Waiting", BindingFlags.Instance | BindingFlags.NonPublic);
+            var timer = System.Diagnostics.Stopwatch.StartNew();
+            long nextProbe = 0;
             DateTime nextClick = DateTime.MinValue;
             int clicks = 0;
             yield return new Until("own ready state", () =>
@@ -494,6 +500,18 @@ namespace UiAcceptance
                 if (self?.ready == true) return true;
                 if (self != null && DateTime.UtcNow >= nextClick)
                 {
+                    if (clicks == 0 && timer.ElapsedMilliseconds < 5000 && waiting != null)
+                    {
+                        if (timer.ElapsedMilliseconds < nextProbe) return false;
+                        var state = current.GetValue(null);
+                        if (state != null && (bool)waiting.GetValue(state))
+                        {
+                            nextProbe = timer.ElapsedMilliseconds + 100;
+                            return false;
+                        }
+                    }
+                    if (clicks == 0 && nextProbe != 0)
+                        AcceptLog.Info("MP_READY production wait ms=" + timer.ElapsedMilliseconds);
                     nextClick = DateTime.UtcNow.AddSeconds(5);
                     clicks++;
                     Lobby.ButtonClicked("Ready");

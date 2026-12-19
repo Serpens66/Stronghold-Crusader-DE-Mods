@@ -62,6 +62,7 @@ namespace UiAcceptance
         private sealed class LargeGroup
         {
             internal int Owner, Tribe;
+            internal readonly Dictionary<int, int> PreviousTargets = new Dictionary<int, int>();
             internal readonly List<(int id, uint global, int x, int y)> Rows = new List<(int, uint, int, int)>();
         }
         private static LargeGroup[] largeGroups;
@@ -283,6 +284,14 @@ namespace UiAcceptance
                 var origin = group.Rows[0];
                 SendFormation(group, origin.x + (DenseOrder ? 17 : 8), origin.y + 8, 1, DenseOrder ? 2 : 1, 1, 0);
             }
+            // The final timing sample may already have ordered some identical destinations.
+            // Capture before the synchronized Chore, separately from the counted network order.
+            if (DenseOrder)
+                foreach (var row in group.Rows)
+                {
+                    var previous = ReadRegressionOrder(row.id, row.global).Target;
+                    group.PreviousTargets[row.id] = GameTileManagerAPI.Instance.GetTileId(previous.Item1, previous.Item2);
+                }
             DeleteWallActor(group.Rows[LostIndex].id, group.Rows[LostIndex].global);
         }
 
@@ -309,12 +318,13 @@ namespace UiAcceptance
             Runner.Require(records.Length==count,"network execution count "+records.Length);
             var entry = records.Last();
             var evidence = Member(entry,"Item6");
-            AcceptLog.Info($"RULE_EXEC owner={group.Owner} round={count} op={Member(entry,"Item2")} tick={Member(entry,"Item4")} at={Member(evidence,"X")},{Member(evidence,"Y")} outcome={Member(evidence,"Outcome")}");
+            AcceptLog.Info($"RULE_EXEC owner={group.Owner} round={count} op={Member(entry,"Item2")} tick={Member(entry,"Item4")} at={Member(evidence,"X")},{Member(evidence,"Y")} outcome={Member(evidence,"Outcome")} skipped={Member(evidence,"TerminalNotAttempted")}");
         }
 
         private static void VerifyLarge(LargeGroup group)
         {
             CheckHistory(group,1);
+            int unchanged = 0;
             var targets = new HashSet<int>();
             var plan = new List<string>();
             var origin = group.Rows[0];
@@ -325,9 +335,15 @@ namespace UiAcceptance
                 int tile = GameTileManagerAPI.Instance.GetTileId(target.Item1,target.Item2);
                 Runner.Require(Math.Abs(target.Item1-origin.x-(DenseOrder ? 17 : 8))<=24 &&
                     Math.Abs(target.Item2-origin.y-8)<=24 && targets.Add(tile), $"invalid target {row.id} {target}");
+                if (group.PreviousTargets.TryGetValue(row.id, out int prior) && prior == tile) unchanged++;
                 plan.Add($"{row.id}/{row.global}={tile}");
             }
             Runner.Require(targets.Count==LargeCount-(formationProbe==null ? 1 : 2),"incomplete order");
+            if (DenseOrder)
+            {
+                AcceptLog.Info($"RULE_TARGETS owner={group.Owner} same={unchanged} changed={targets.Count-unchanged}");
+                Runner.Require(unchanged < targets.Count, "no target changed after network order");
+            }
             for (int i=0;i<plan.Count;i+=40)
                 AcceptLog.Info($"RULE_PLAN owner={group.Owner} start={i} {string.Join(" ",plan.Skip(i).Take(40))}");
         }
