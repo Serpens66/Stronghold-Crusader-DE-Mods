@@ -23,6 +23,7 @@ namespace Pathfinding.UnitCommands
             { 0x3E700, "48896C241856" }, // 6 bytes
             { 0x59210, "48895C240848896C2410" }, // 10 bytes
             { 0x61E70, "81FAFFF90000" }, // 6 bytes
+            { 0x62F60, "48895C240848896C2410" }, // 10 bytes, siege tower footprint removal
             { 0x69560, "4863C20FB78441F023EA01" }, // 11 bytes
             { 0x69D60, "448944241889542410" }, // 9 bytes
             { 0x6AF60, "44894C242053" }, // 6 bytes
@@ -114,6 +115,7 @@ namespace Pathfinding.UnitCommands
             { 0x180230, "4863C24C69C090040000" }, // 10 bytes
             { 0x1811A0, "448B15C92B7608" }, // 7 bytes
             { 0x181890, "48895C24084889742410" }, // 10 bytes
+            { 0x181E30, "48895C240855" }, // 6 bytes, siege tower dock spot
             { 0x182B00, "48895C240848896C2410" }, // 10 bytes
             { 0x1853F0, "40534883EC20" }, // 6 bytes
             { 0x1855A0, "48895C241048896C2418" }, // 10 bytes

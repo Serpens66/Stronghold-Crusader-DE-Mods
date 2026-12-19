@@ -39,6 +39,7 @@ namespace Pathfinding.Movement.Tests
             Traversal();
             SaveRecordTests();
             LegacySettingsMigrationTests.Run(Check, FindProjectDirectory());
+            DiagonalSiegeDockTests.Run(Check, FindProjectDirectory());
             TestRunMarkerIndependentOfOptions();
             TestCadenceSpriteAnimationOffset();
             Console.WriteLine("Movement checks: failures=" + failures);

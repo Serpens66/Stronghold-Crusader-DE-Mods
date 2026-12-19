@@ -640,6 +640,8 @@ namespace Pathfinding.UnitCommands
                 TryInstallHudBuildingAttackCursor(memory, libraryBase);
                 TryInstallManualUnitAttackDispatch(memory, libraryBase);
                 TryInstallManualWallAttackDispatch(memory, libraryBase);
+                TryInstallDiagonalSiegeTowerDock(memory, libraryBase);
+                TryInstallDiagonalSiegeTowerDeck(memory, libraryBase);
 #if SERP_DEVDIAG
                 if (!APIShared.ApiShared.ForMod(PathfindingPlugin.PluginGuid).Ui.TryRegisterBeforeRender(
                     "cursor-performance-diagnostics", ObserveCursorPerformance,

@@ -80,6 +80,8 @@ namespace Pathfinding.UnitCommands
                     (MaskRebuildDelegate)(manager => {
                         if (nativeManualProbe) return;
                         originalMaskRebuild(manager);
+                        // Diagonal siege-tower decks: 0xD86F0 linked them past the contact row again (DiagonalSiegeTowerDeck).
+                        CorrectAllDeckEdges();
                         try { InvalidateMovementSearchData(directionsOnly: true); cursorTopologies.Clear(); } catch (Exception ex) { InvalidateConnectivity(ex); }
                     }));
 

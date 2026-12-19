@@ -36,6 +36,7 @@ namespace Pathfinding
                 EnableMoveFormationEnhancements = true; EnableExtendedShiftCommandQueue = true;
                 EnableTroopMovementFix = true; EnableRallyTerrainSlowdownFix = true; EnableFastRecruitRallyMovement = true;
                 EnableMountedStockpileMovementFix = true; EnableAssemblyPointPlacementFix = true;
+                EnableDiagonalSiegeTowerDocking = false;
                 AvoidFire = false; EscapeFire = true; FireWaitIndefinitely = false; FireWaitSeconds = 60; FireReturnSeconds = 120; FireDetourPercent = 50; FireDetourMinTiles = 10;
                 AvoidPlague = false; EscapePlague = true; EscapePlagueRaised = false; PlagueWaitIndefinitely = false; PlagueWaitSeconds = 90; PlagueReturnSeconds = 180;
             }
@@ -72,6 +73,7 @@ namespace Pathfinding
         private bool enableMoveFormationEnhancements = true, enableExtendedShiftCommandQueue = true;
         private bool enableTroopMovementFix = true, enableRallyTerrainSlowdownFix = true, enableFastRecruitRallyMovement = true;
         private bool enableMountedStockpileMovementFix = true, enableAssemblyPointPlacementFix = true;
+        private bool enableDiagonalSiegeTowerDocking;
         private bool avoidFire, escapeFire = true, avoidPlague, escapePlague = true, escapePlagueRaised;
         private bool fireWaitIndefinitely, plagueWaitIndefinitely;
         private int fireWaitSeconds = 60, fireReturnSeconds = 120, fireDetourPercent = 50, fireDetourMinTiles = 10;
@@ -101,6 +103,8 @@ namespace Pathfinding
         [SyncHostOnly] public bool EnableFastRecruitRallyMovement { get => enableFastRecruitRallyMovement; set => Set(ref enableFastRecruitRallyMovement, value, nameof(EnableFastRecruitRallyMovement)); }
         [SyncHostOnly] public bool EnableMountedStockpileMovementFix { get => enableMountedStockpileMovementFix; set => Set(ref enableMountedStockpileMovementFix, value, nameof(EnableMountedStockpileMovementFix)); }
         [SyncHostOnly] public bool EnableAssemblyPointPlacementFix { get => enableAssemblyPointPlacementFix; set => Set(ref enableAssemblyPointPlacementFix, value, nameof(EnableAssemblyPointPlacementFix)); }
+        // Prototype (decision 11.12.2026): Vanilla has deploy art in four directions only.
+        [SyncHostOnly] public bool EnableDiagonalSiegeTowerDocking { get => enableDiagonalSiegeTowerDocking; set => Set(ref enableDiagonalSiegeTowerDocking, value, nameof(EnableDiagonalSiegeTowerDocking)); }
         [SyncHostOnly] public bool AvoidFire { get => avoidFire; set => Set(ref avoidFire, value, nameof(AvoidFire)); }
         [SyncHostOnly] public bool EscapeFire { get => escapeFire; set => Set(ref escapeFire, value, nameof(EscapeFire)); }
         [SyncHostOnly] public bool FireWaitIndefinitely { get => fireWaitIndefinitely; set => Set(ref fireWaitIndefinitely, value, nameof(FireWaitIndefinitely)); }

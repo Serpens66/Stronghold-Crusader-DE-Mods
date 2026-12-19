@@ -51,6 +51,8 @@
     <Compile Include="MovementFastPathParityHarness.cs" />
     <Compile Include="TraversalBoundary.cs" />
     <Compile Include="LegacySettingsMigrationTests.cs" />
+    <Compile Include="DiagonalSiegeDockTests.cs" />
+    <Compile Include="..\..\src\UnitCommands\Siege\DiagonalSiegeDockPolicy.cs"><Link>DiagonalSiegeDockPolicy.cs</Link></Compile>
     <Compile Include="MountedStockpileProbeGateTests.cs" />
     <Compile Include="..\..\src\TroopMovement\MountedStockpileMovementPolicy.cs"><Link>MountedStockpileMovementPolicy.cs</Link></Compile>
     <Compile Include="..\..\..\Shared\Tests\TestSupport\RedBirdPatchBinding.cs"><Link>RedBirdPatchBinding.cs</Link></Compile>

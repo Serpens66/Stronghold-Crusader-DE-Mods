@@ -41,6 +41,7 @@ namespace UiAcceptance
             RegisterMovingAttackPerformance();
             RegisterCombinedLadderRegressions();
             RegisterGroupRuleSteps();
+            RegisterDiagonalTowerSteps();
             RegisterGroupG14Steps();
             RegisterGroupPatrolSteps();
             RegisterRouteChainSteps();
