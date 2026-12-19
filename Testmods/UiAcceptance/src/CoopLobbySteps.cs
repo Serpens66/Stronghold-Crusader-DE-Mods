@@ -18,11 +18,28 @@ namespace UiAcceptance
             Runner.Register("Coop.SelectAivCandidates", SelectCoopAivCandidates);
             Runner.Register("Coop.ExpectSetup", ExpectCoopSetup);
             Runner.Register("Coop.ExpectMission", ExpectCoopMission);
+            Runner.Register("Coop.ReturnLobby", ReturnCoopLobby);
+            Runner.Register("Coop.ExpectReload", s => GameSteps.Do(() =>
+            {
+                var ctx = UiAcceptancePlugin.LastContext;
+                Runner.Require(ctx?.IsSave == true && ctx.Mode.Kind == GameModeKind.CoopTrail &&
+                    ctx.Mode.IsRealMultiplayer && ctx.Mode.RealNetworkGameMembers == 2 &&
+                    ctx.Mode.CustomizedMissionId == s.Int(0), "expected restored Coop Trail mission " + s.Int(0));
+                AcceptLog.Info("COOP_RELOAD map=" + ctx.MapName + " " + ctx.Mode.ToDiagnosticString());
+            }));
             Runner.Register("Coop.DelayConfirmation", DelayCoopConfirmation);
             Runner.Register("Coop.CancelConfirmation", CancelCoopConfirmation);
             Runner.Register("Coop.HostExtendedData", HostExtendedDataCoop);
             Runner.Register("Coop.ExpectExtendedDataMission", ExpectExtendedDataCoopMission);
             RegisterCoopContinuation();
+        }
+
+        private static IEnumerable<Wait> ReturnCoopLobby(Step step)
+        {
+            yield return new Until("host returned to the native Coop lobby", () =>
+                FRONT_Multiplayer.coopGame && Lobby?.currentLobby?.isHost == true &&
+                (MainViewModel.Instance.Show_CoopHostInvitePane || MainViewModel.Instance.Show_CoopHostJoinedPane));
+            AcceptLog.Info("MP_HOST lobby=" + Lobby.currentLobby.id.m_SteamID + " run=" + AcceptLog.RunId);
         }
 
         private static IEnumerable<Wait> HostAndCustomizeCoop(Step step)

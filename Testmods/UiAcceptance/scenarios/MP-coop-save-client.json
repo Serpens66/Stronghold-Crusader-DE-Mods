@@ -1,0 +1,36 @@
+{
+  "enabled": true,
+  "quitWhenDone": true,
+  "series": "MP-coop-save",
+  "role": "client",
+  "relay": [
+    {"from": "host", "step": "leave-first", "checkpoint": "host-left-first"},
+    {"from": "host", "step": "leave-final", "checkpoint": "host-left-final"}
+  ],
+  "steps": [
+    {"id": "menu", "do": "WaitMainMenu", "timeoutMs": 180000, "stopOnFail": true},
+    {"id": "standalone", "do": "ExpectPlugin", "args": ["ExtendedData_Serp", "absent"], "stopOnFail": true},
+    {"id": "start-mark", "do": "Mark", "args": ["start"]},
+    {"id": "join", "do": "Mp.Follow", "args": ["lobby"], "timeoutMs": 180000, "stopOnFail": true},
+    {"id": "setup-checked", "do": "Coop.ExpectSetup", "args": ["1", "1"], "timeoutMs": 90000, "stopOnFail": true},
+    {"id": "ready", "do": "Mp.Ready", "timeoutMs": 90000, "allowErrors": true, "stopOnFail": true},
+    {"id": "play", "do": "Mp.Follow", "args": ["mission"], "timeoutMs": 240000, "stopOnFail": true},
+    {"id": "ticks", "do": "WaitTicks", "args": ["180"], "timeoutMs": 60000, "stopOnFail": true},
+    {"id": "settings-in-mission", "do": "ExpectGameState", "args": ["MP_AllowAutoTrading", "False"], "stopOnFail": true},
+    {"id": "one-start", "do": "ExpectSince", "args": ["start", "Mission started session=", "1", "1"], "stopOnFail": true},
+    {"id": "mission-checked", "do": "Coop.ExpectMission", "args": ["1", "2"], "stopOnFail": true},
+    {"id": "save-file", "do": "Mp.AwaitSaveFile", "timeoutMs": 50000, "stopOnFail": true},
+    {"id": "host-left", "do": "Paired.WaitCheckpoint", "args": ["host-left-first"], "timeoutMs": 120000, "stopOnFail": true},
+    {"id": "leave-first", "do": "QuitToMenu", "args": ["frontend"], "timeoutMs": 50000, "stopOnFail": true},
+    {"id": "reload-lobby", "do": "Mp.Follow", "args": ["lobby", "fresh"], "timeoutMs": 75000, "stopOnFail": true},
+    {"id": "reload-ready", "do": "Mp.Ready", "timeoutMs": 180000, "stopOnFail": true, "allowErrors": true},
+    {"id": "load", "do": "Mp.AwaitReload", "args": [], "timeoutMs": 100000, "stopOnFail": true},
+    {"id": "visible", "do": "Mp.WaitSaveVisible", "args": ["2"], "timeoutMs": 40000, "stopOnFail": true},
+    {"id": "reload-mp", "do": "Mp.ExpectRealMultiplayer", "stopOnFail": true},
+    {"id": "after-load", "do": "WaitTicks", "args": ["240"], "timeoutMs": 90000, "stopOnFail": true},
+    {"id": "autotrade-loaded", "do": "ExpectGameState", "args": ["MP_AllowAutoTrading", "False"], "stopOnFail": true},
+    {"id": "saved-setting-loaded", "do": "Coop.ExpectReload", "args": ["1"], "timeoutMs": 60000, "stopOnFail": true},
+    {"id": "host-left-final", "do": "Paired.WaitCheckpoint", "args": ["host-left-final"], "timeoutMs": 120000, "stopOnFail": true},
+    {"id": "leave-final", "do": "QuitToMenu", "timeoutMs": 50000, "stopOnFail": true, "args": ["frontend"]}
+  ]
+}

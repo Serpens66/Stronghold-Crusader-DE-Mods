@@ -21,7 +21,7 @@
     { "id": "reload-lobby", "do": "Mp.Follow", "args": ["lobby", "fresh"], "timeoutMs": 300000, "stopOnFail": true },
     { "id": "reload-ready", "do": "Mp.Ready", "timeoutMs": 180000, "stopOnFail": true, "allowErrors": true },
     { "id": "reload-lobby-reports", "do": "Mp.CheckCompatibilityReports", "args": ["observe"] },
-    { "id": "load", "do": "Mp.Follow", "args": ["mission", "fresh"], "timeoutMs": 240000, "stopOnFail": true },
+    { "id": "load", "do": "Mp.AwaitReload", "timeoutMs": 65000, "stopOnFail": true },
     { "id": "reload-mp", "do": "Mp.ExpectRealMultiplayer", "stopOnFail": true },
     { "id": "after-load", "do": "WaitTicks", "args": ["240"], "timeoutMs": 90000, "stopOnFail": true },
     { "id": "loaded-reports", "do": "Mp.CheckCompatibilityReports", "stopOnFail": true },

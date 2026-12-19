@@ -46,6 +46,7 @@ namespace UiAcceptance
             Runner.Register("Mp.SaveConfirmed", SaveConfirmed);
             Runner.Register("Mp.AwaitSaveFile", AwaitSaveFile);
             Runner.Register("Mp.LoadSave", MpLoadSave);
+            Runner.Register("Mp.AwaitReload", AwaitReload);
             Runner.Register("Mp.ExpectRealMultiplayer", ExpectRealMultiplayer);
             Runner.Register("Mp.WaitSaveVisible", WaitSaveVisible);
             Runner.Register("Mp.CheckCompatibilityReports", CheckCompatibilityReports);
@@ -504,13 +505,41 @@ namespace UiAcceptance
                 yield return new Until("all human members ready", () => Lobby.currentLobby.members.TrueForAll(m => !IsHuman(m) || m.ready || m.dummyToBeKicked));
         }
 
+        // Observe an already joined lobby. Do not navigate or confirm dialogs while the
+        // game is loading. Keep diagnostics limited to state transitions in this step.
+        private static IEnumerable<Wait> AwaitReload(Step step)
+        {
+            long before = Interlocked.Read(ref UiAcceptancePlugin.StartedSession);
+            var watched = Lobby.currentLobby;
+            Runner.Require(watched != null, "missing reload lobby");
+            string previous = null;
+            var pace = System.Diagnostics.Stopwatch.StartNew();
+            yield return new Until("saved mission in the joined lobby", () =>
+            {
+                if (GameSteps.InMission(before)) return true;
+                if (previous != null && pace.ElapsedMilliseconds < 100) return false;
+                pace.Restart();
+                var view = MainViewModel.Instance;
+                string start = SteamMatchmaking.GetLobbyData(watched.id, "start");
+                var active = Platform_Multiplayer.Instance.activeLobby;
+                var busy = GameSteps.Read(typeof(FRONT_Multiplayer), Lobby, "MPGameLoading", BindingFlags.Instance);
+                string state = $"steam={start} cached={watched.startGame} active={ReferenceEquals(active, watched)} " +
+                    $"front={ReferenceEquals(Lobby.currentLobby, watched)} busy={busy} creating={view.Show_CreatingMPHost} " +
+                    $"overlay={view.Show_MP_LoadingBlack} scene={FatControler.currentScene} ready={LobbyReady()}";
+                if (state != previous) AcceptLog.Info("MP_RELOAD " + state);
+                previous = state;
+                return false;
+            });
+            GameSteps.sessionTicks = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+        }
+
         private static IEnumerable<Wait> MpLoadSave(Step step)
         {
             yield return new Until("hosted lobby", () => LobbyReady() && Lobby.currentLobby.isHost);
             long before = Interlocked.Read(ref UiAcceptancePlugin.StartedSession);
             if (step.Arg(0, "") == "saved-settings")
             {
-                foreach (Wait wait in LoadWithSavedModSettings(RunSaveName())) yield return wait;
+                foreach (Wait wait in LoadWithSavedModSettings(RunSaveName(), acceptSavedOnly: FRONT_Multiplayer.coopGame)) yield return wait;
             }
             else if (step.Arg(1, "") == "saved-settings")
             {
