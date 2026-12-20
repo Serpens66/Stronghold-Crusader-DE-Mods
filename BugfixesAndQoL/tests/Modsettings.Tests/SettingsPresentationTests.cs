@@ -328,6 +328,25 @@ internal static partial class Program
             SearchAttribute(humanRow, "Title") != SearchAttribute(aiRow, "Title") &&
             humanCrenels.Attributes["Content"].Value != aiCrenels.Attributes["Content"].Value,
             "crenel owner checkboxes share a row with distinct labels and search titles");
+        object diagonalFix = options.Single(o => (string)Get(o, "PropertyName") == "FixDiagonalCrenelHeights");
+        var diagonalEditor = editors.Single(e => e.Property == "FixDiagonalCrenelHeights");
+        XmlNode diagonalRow = Ancestors(diagonalEditor.Node).First(n => SearchAttribute(n, "Key") != null);
+        var diagonalProperty = modelType.GetProperty("FixDiagonalCrenelHeights");
+        var diagonalReset = Instructions(modelType.GetMethod("ResetToDefault", All));
+        XmlNode afterDiagonal = diagonalRow.NextSibling;
+        while (afterDiagonal != null && afterDiagonal.NodeType != XmlNodeType.Element) afterDiagonal = afterDiagonal.NextSibling;
+        Check(Get(diagonalFix, "Category").ToString() == "Fixes" && (string)Get(diagonalFix, "Symbol") == "★" &&
+            !(bool)Get(diagonalFix, "IsPreference") &&
+            SearchAttribute(diagonalRow, "Key") == "bugfixes.diagonal-crenel-heights" &&
+            diagonalRow.ParentNode == humanRow.ParentNode.ParentNode && afterDiagonal == humanRow.ParentNode &&
+            diagonalRow.ParentNode.Attributes?["Visibility"]?.Value == "{Binding SettingsPresentation.HostSiege.FixesVisibility}" &&
+            diagonalEditor.Node.Attributes?["IsEnabled"] == null &&
+            diagonalEditor.Node.SelectSingleNode("ancestor::*[@IsEnabled='{Binding CanEditHostSettings}']") != null &&
+            diagonalProperty.GetCustomAttributesData().Any(a => a.AttributeType.Name == "SyncHostOnlyAttribute") &&
+            diagonalReset.Select((instruction, index) => new { instruction, index }).Any(item =>
+                item.instruction.Item2 is MethodBase method && method.Name == "set_FixDiagonalCrenelHeights" &&
+                item.index > 0 && diagonalReset[item.index - 1].Item1 == OpCodes.Ldc_I4_1),
+            "diagonal crenel fix is a recommended, host-synchronized siege fix directly before the checkerboard options, independent of its owner groups, reset to on");
         foreach (var editor in editors.Where(e => e.Property.StartsWith("AlignExistingCrenels", StringComparison.Ordinal)))
         {
             string required = editor.Property == "AlignExistingCrenelsInEditor"

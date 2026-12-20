@@ -2141,6 +2141,18 @@ shared:ModSettingsSearch.FilterText="{Binding System_ModSettingsSearchText}" sha
                 </CheckBox></Grid></DockPanel>
               </Grid>
             </Grid>
+            <Grid Style="{StaticResource ModSettingsSearchTargetGrid}" shared:ModSettingsSearch.Key="bugfixes.diagonal-crenel-heights" shared:ModSettingsSearch.Title="{Binding FixDiagonalCrenelHeightsText}" shared:ModSettingsSearch.ToolTipText="{Binding FixDiagonalCrenelHeightsHelpText}">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="28"/>
+                <ColumnDefinition Width="*"/>
+              </Grid.ColumnDefinitions>
+              <ContentControl Content="{Binding Symbol}" Style="{StaticResource RecommendationMarker}" ToolTipService.ShowDuration="60000" shared:ModSettingsSearch.Exclude="True" DataContext="{Binding SettingsPresentation.FixDiagonalCrenelHeights}"><ContentControl.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding ToolTip}"/></ContentControl.ToolTip></ContentControl>
+              <Grid Grid.Column="1" IsEnabled="{Binding CanEditHostSettings}" Opacity="{Binding HostSettingsOpacity}">
+                <DockPanel><ComboBox apiui:TrailRule.Key="BugfixesAndQoL_Serp|FixDiagonalCrenelHeights" shared:ModSettingsSearch.Exclude="True" Visibility="Collapsed" Width="132" Margin="0,1,8,1" VerticalAlignment="Center" ToolTipService.ShowDuration="60000"><ComboBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding System_PresetSaveBulkModeHelpText}"/></ComboBox.ToolTip></ComboBox><CheckBox apiui:TrailRule.Input="BugfixesAndQoL_Serp|FixDiagonalCrenelHeights" IsChecked="{Binding FixDiagonalCrenelHeights, Mode=TwoWay}" Foreground="White" ToolTipService.ShowDuration="60000" Margin="0,0,14,8"><CheckBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding FixDiagonalCrenelHeightsHelpText}"/></CheckBox.ToolTip>
+                  <TextBlock Text="{Binding FixDiagonalCrenelHeightsText}" Foreground="White" TextWrapping="Wrap"/>
+                </CheckBox></DockPanel>
+              </Grid>
+            </Grid>
             <WrapPanel Margin="0,0,0,8">
               <TextBlock Text="{Binding EnableCrenelCheckerboardText}" Foreground="White" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="300" Margin="28,0,4,0"/>
               <Grid Style="{StaticResource ModSettingsSearchTargetGrid}" shared:ModSettingsSearch.Key="bugfixes.crenel-checkerboard" shared:ModSettingsSearch.Title="{Binding CrenelHumanSearchText}" shared:ModSettingsSearch.ToolTipText="{Binding EnableCrenelCheckerboardHelpText}">

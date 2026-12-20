@@ -1971,6 +1971,7 @@ namespace BugfixesAndQoL
                 EnableAiRaidTunnelers = true;
                 EnableMoatTerrainRestoration = true;
                 EnableWallDepositRestoration = true;
+                FixDiagonalCrenelHeights = true;
                 EnableCrenelCheckerboard = true;
                 EnableCrenelCheckerboardAI = false;
                 AlignExistingCrenelsInEditor = false;

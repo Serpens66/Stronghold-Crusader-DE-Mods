@@ -36,8 +36,11 @@ namespace Pathfinding.Movement.Tests
             var map = new Map().DiagonalWall(100, 100, 5);
             bool ok = DiagonalSiegeDockPolicy.TryChoose(map, 100, 100, 110, 110, out int x, out int y);
             check(ok && x == 102 && y == 102, "diagonal wall: nearest free diagonal dock in front (SE)");
-            check(map.reachabilityAsked.Count == 4 && map.reachabilityAsked[0] == (102, 98) &&
-                map.reachabilityAsked[3] == (98, 98), "diagonal dock: reachability asked for all four candidates in fixed order");
+            check(map.reachabilityAsked.Count == 2 && map.reachabilityAsked[0] == (102, 102) &&
+                map.reachabilityAsked[1] == (98, 98), "diagonal dock: reachability asked only for the two candidates on the wall's sides, in fixed order");
+            var open = new Map();
+            check(!DiagonalSiegeDockPolicy.TryChoose(open, 100, 100, 110, 110, out _, out _) && open.reachabilityAsked.Count == 0,
+                "no diagonal wall (AI tower asking with tile 0): no reachability query");
 
             map = new Map().DiagonalWall(100, 100, 5);
             ok = DiagonalSiegeDockPolicy.TryChoose(map, 100, 100, 90, 90, out x, out y);

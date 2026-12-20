@@ -11,7 +11,7 @@ using System;
 namespace Pathfinding
 {
     [BepInDependency(ScriptExtenderGuid, "2.14.3")]
-    [BepInDependency(ApiSharedGuid, "0.100.0")]
+    [BepInDependency(ApiSharedGuid, "0.100.3")]
     [BepInDependency("ExtraFeatures_Serp", BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency("fixes", BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency("SerpsMods_Serp", BepInDependency.DependencyFlags.SoftDependency)]
@@ -32,7 +32,7 @@ namespace Pathfinding
 
         public const string PluginGuid = "Pathfinding_Serp";
         public const string PluginName = "Pathfinding";
-        public const string PluginVersion = "0.1.36";
+        public const string PluginVersion = "0.1.37";
 
         // Static roots: the plugin component itself is destroyed by the SHCDE startup cleanup.
         private static PathfindingPlugin processRoot;
@@ -61,6 +61,8 @@ namespace Pathfinding
                 () => runtime.IsShiftQueueReady, ExtendedShiftCommandQueueRuntime.ApplyMultiplayerAdmission);
             UnitCommands.SlotlessLadderCandidate.RegisterMultiplayerAdmission();
             UnitCommands.UnitCommandPathRuntime.RegisterGroupFloodAgreement(() => runtime.CommandRuntime);
+            UnitCommands.UnitCommandPathRuntime.RegisterDiagonalSiegeTowerAgreement(() => runtime.CommandRuntime);
+            UnitCommands.DiagonalSiegeBridgeArt.Register(Logger);
             CrusaderLibrary.Instance.LibraryLoaded += OnCrusaderLibraryLoaded;
             Shared.DebugLogHelper.LogInfo(Logger, $"{PluginName} {PluginVersion} loaded; awaiting native library.");
             ReportOutdatedBugfixesAndQoL();

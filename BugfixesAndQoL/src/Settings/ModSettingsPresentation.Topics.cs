@@ -134,6 +134,7 @@ namespace BugfixesAndQoL
         public SettingsOptionPresentation EnableGatehouseLivingCaptureFix => options["EnableGatehouseLivingCaptureFix"];
         public SettingsOptionPresentation EnableMoatTerrainRestoration => options["EnableMoatTerrainRestoration"];
         public SettingsOptionPresentation EnableWallDepositRestoration => options["EnableWallDepositRestoration"];
+        public SettingsOptionPresentation FixDiagonalCrenelHeights => options["FixDiagonalCrenelHeights"];
         public SettingsOptionPresentation EnableCrenelCheckerboard => options["EnableCrenelCheckerboard"];
         public SettingsOptionPresentation EnableCrenelCheckerboardAI => options["EnableCrenelCheckerboardAI"];
         public SettingsOptionPresentation AlignExistingCrenelsInEditor => options["AlignExistingCrenelsInEditor"];
@@ -291,6 +292,7 @@ namespace BugfixesAndQoL
             AddOption("EnableMoatTerrainRestoration", "bugfixes.moat-terrain-restoration", SettingsCategory.Fixes, HostSiege);
             AddOption("EnableWallDepositRestoration", "bugfixes.wall-deposit-restoration", SettingsCategory.Fixes, HostSiege);
             AddOption("EnablePitchStairsFix", "bugfixes.pitch-stairs-fix", SettingsCategory.Fixes, HostSiege);
+            AddOption("FixDiagonalCrenelHeights", "bugfixes.diagonal-crenel-heights", SettingsCategory.Fixes, HostSiege);
             AddOption("EnableCrenelCheckerboard", "bugfixes.crenel-checkerboard", SettingsCategory.Fixes, HostSiege);
             AddOption("EnableCrenelCheckerboardAI", "bugfixes.crenel-checkerboard-ai", SettingsCategory.Fixes, HostSiege);
             AddOption("AlignExistingCrenelsInEditor", "bugfixes.align-existing-crenels-in-editor", SettingsCategory.Fixes, HostSiege);

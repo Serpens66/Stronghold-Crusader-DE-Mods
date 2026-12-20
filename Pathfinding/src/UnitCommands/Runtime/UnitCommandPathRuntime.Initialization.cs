@@ -642,6 +642,7 @@ namespace Pathfinding.UnitCommands
                 TryInstallManualWallAttackDispatch(memory, libraryBase);
                 TryInstallDiagonalSiegeTowerDock(memory, libraryBase);
                 TryInstallDiagonalSiegeTowerDeck(memory, libraryBase);
+                TryInstallDiagonalSiegeTowerAiTargets(memory, libraryBase);
 #if SERP_DEVDIAG
                 if (!APIShared.ApiShared.ForMod(PathfindingPlugin.PluginGuid).Ui.TryRegisterBeforeRender(
                     "cursor-performance-diagnostics", ObserveCursorPerformance,

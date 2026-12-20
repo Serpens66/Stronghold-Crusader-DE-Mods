@@ -14,6 +14,8 @@ namespace BugfixesAndQoL
             options["EnableOccupiedWallDemolition"].SetApprovedRecommendation(SettingsRecommendationKind.Preference, "BugfixesAndQoL.SettingsRework.Reason.EnableOccupiedWallDemolition");
             options["EmptyStockpileLimit"].SetApprovedRecommendation(SettingsRecommendationKind.Preference, "BugfixesAndQoL.SettingsRework.Reason.EmptyStockpileLimit");
             options["EmptyGranaryArmouryLimit"].SetApprovedRecommendation(SettingsRecommendationKind.Preference, "BugfixesAndQoL.SettingsRework.Reason.EmptyGranaryArmouryLimit");
+            // Added 2026-12-20: split from the crenel checkerboard as a Vanilla bug fix (user decision, default on).
+            options["FixDiagonalCrenelHeights"].SetApprovedRecommendation(SettingsRecommendationKind.Recommended, "BugfixesAndQoL.SettingsRework.Reason.FixDiagonalCrenelHeights");
             // Added 2026-11-25 with the crenel checkerboard (moved from a testmod): a gameplay rule, not a pure fix.
             options["EnableCrenelCheckerboard"].SetApprovedRecommendation(SettingsRecommendationKind.Preference, "BugfixesAndQoL.SettingsRework.Reason.EnableCrenelCheckerboard");
             options["EnableCrenelCheckerboardAI"].SetApprovedRecommendation(SettingsRecommendationKind.Preference, "BugfixesAndQoL.SettingsRework.Reason.EnableCrenelCheckerboardAI");

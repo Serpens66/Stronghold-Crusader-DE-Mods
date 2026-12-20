@@ -2053,3 +2053,40 @@ RAX = 0 (EAX is dead after the displaced JNE). Failure keeps Vanilla (error logg
 Published through `NativePatchGuard.Commit` with the other hooks (foreign-overlap check, later
 re-check). Update checks: re-audit `0x18E1E0` registers and branch targets, the span bytes,
 EAX liveness after `0x18E308`, `DCD60` predicate and the RedBird replay test.
+
+### Diagonal siege-tower docking (2026-12-19, `src/UnitCommands/Siege/`)
+
+Option `EnableDiagonalSiegeTowerDocking` (host, default off). Hash-bound to FBCB9319: on another hash
+the feature stays Vanilla (logged as error). Real multiplayer needs SimulationAgreement
+`diagonal-siege-tower-docking` on every peer; docking also needs the deck to be installed.
+
+- `0x181E30` dock spot check (`int(unitManager, unitId, wallTile)`): Indirect detour, displaces
+  `48 89 5C 24 08 55` (6 bytes, full prologue checked: `48895C2408 55 56 57 4154 4155 4156 4157
+  4883EC40`); no branch into `0x181E31..0x181E35`. Calls the original first; only on 0 tests the
+  four diagonal candidates with Vanilla's rules (footprint tables `0x336950/998/9E0/A28`, mask
+  `0x4A5014B1`, building type `0x43` exception, active byte `0x3A11EA4`, reachability `0xE2610`
+  with regions `0x50EC690`, distance `0x79C0`). Globals: row table `0x402FF2C`, tile row
+  `0x3AAE2A4`, unit rows `+0x6EE/+0x72C` (stride `0x490`), building type `0x64CCCDE + id*0x32C`.
+  APIShared's neighbouring hook `0x181E00/19` ends before the `CC` padding.
+- Deck placement: SE `OnBuildStructure` Post for `MAPPER_SIEGE_TOWER_BASE` (`0x6D580`, building at
+  dock-1). Writes TileManager `0x405EDB0` layers `+0x898400` (`0x10000000`), `+0xB0BCA0`,
+  `+0xD7E5A0`, `+0xBA86E0`, `+0xA20D40` = 2, then calls `0xD90D0` and `0x5B020` per deck tile
+  (prologues checked). Wall target of the tower: unit `+0xA40/+0xA42`.
+- Deck edges: APIShared owns `0xD90D0`; Pathfinding registers
+  `TileRefreshBroker.TryRegisterEdgeAdjustment` (needs the APIShared version with that API) and
+  corrects after the existing `0xDAA50` detour. Direction bytes `module+0x51890D0`, bit `1<<dir`.
+- `0x62F60` tower footprint removal (single caller `0x6219D` in `0x61FC0`, type `0x45` only):
+  Indirect detour, displaces `48 89 5C 24 08 48 89 6C 24 10` (10 bytes). Collects deck tiles by
+  building id before the original and repeats the per-tile clears of `0x62F60/0x628F0` (incl.
+  unit chain `+0xBF6C00`, `+0x8FA`, `+0x6C0`, `+0xA5A`) afterwards.
+
+Update checks: re-audit `0x181E30` (candidates, tables, masks, distance) and its six callers,
+`0x6D580` placement offset, `0x76D40`/`0x725E0` footprint writes, `0xD86F0` dock edges, the
+`0x61FC0 -> 0x62F60 -> 0x628F0` removal chain, the deploy frame table `0x32E970`, and the
+layouts above. Facts: baseline `knowledge/CRENELATED_WALLS.md`, section on siege-tower docking.
+- AI targets: APIShared `AiGlobalTaskEvents.TryRegisterAdjustment` (APIShared 0.100.3) after `0x10DF60` appends
+  rows to the per-attacker siege table (`0x2EBAA00/0x2EBA9FC/0x2EBAA08 + p*0x177BC`, 16-byte rows, capacity
+  1000) for diagonal wall tiles, with Vanilla's row predicates (camp region `0x2E97D10`, distance raster
+  `0x5759230`, plan bits `0x53AD4B0`, exclusion list `0x2E93E8C/0x2E97D0C`, owner/height layers `0x4E79D90`,
+  `0x4DDD350`, `0x4E2B870`) and calls `0xE7530` (entry `40 53 55 56 57 48 83 EC 28`) for spacing. Update checks:
+  the tower block `0x10E9CD..0x10EC3B`, consumers `0x111F20`/`0x122B40` case 0x414 and these layouts.

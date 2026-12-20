@@ -84,6 +84,12 @@ When a wall or stair is removed or destroyed, this fix reveals the stone or iron
 
 Older walls need deposit data recorded when they were built. Saves and editor maps created with the former Deposit Restoration test mod can still use that data. Saving with this option turned off clears the recorded deposits in the new file.
 
+### Fix diagonal crenel rows
+
+In Vanilla, crenels along a diagonal wall look as if they alternate between high and low, but the game treats every one of them as high. Ladders cannot be placed against them, Assassins cannot climb them and siege towers cannot unload onto them, so such walls cannot be stormed. With this fix, diagonal crenel rows really alternate between high and low, and attackers can use the low ones.
+
+The fix applies to all players, including the AI, in every game mode and in the map editor. It also corrects diagonal crenels in existing savegames and maps when they are loaded. The host option **Fix diagonal crenel rows** is enabled by default under **Host → Gates and siege rules → Fixes**. It works independently of **Keep crenels crossable**. All players in a multiplayer match need the mod.
+
 ### Keep crenels crossable
 
 In Vanilla, crenels on corners, junctions, wall ends and double rows often end up high. High crenels cannot be climbed with ladders, entered by Assassins or reached from siege towers, so such walls can become impossible to storm. When enabled for the wall's owner, the fix makes newly built crenels alternate between high and low, including on diagonal walls. Attackers can find low crenels, and units on a wall can step diagonally from one low crenel to the next. Low crenels are drawn as normal straight crenels, so corners and wall ends look clean.

@@ -510,6 +510,7 @@ internal static partial class Program
         scopes.Add("EnableIngameMultiplayerSaveLoading", true);
         scopes.Add("EnableSnake2StockpileAivFix", true);
         scopes.Add("EnableFixesModCorrections", true);
+        scopes.Add("FixDiagonalCrenelHeights", true);
         MethodBase ctor=modelType.GetConstructors(All).Single();
         List<Tuple<OpCode,object>> body=Instructions(ctor);
         var xaml=new XmlDocument();xaml.Load(Path.Combine(workspace,"BugfixesAndQoL/Override/ScriptExtenderUI/BugfixesAndQoLSettings.xaml"));

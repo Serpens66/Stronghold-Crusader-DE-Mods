@@ -19,7 +19,7 @@ namespace UiAcceptance
     internal static partial class PathfindingHoverSteps
     {
         private static (int X, int Y) diagonalTowerCentre;
-        private static int diagonalTowerUnit, diagonalTowerBuilding;
+        private static int diagonalTowerUnit, diagonalTowerBuilding, diagonalTowerOwner;
         private static (int X, int Y) diagonalTowerDock;
         private static List<(int X, int Y)> diagonalTowerCrenelRow = new List<(int X, int Y)>();
         // Units spawned by these steps; Cleanup removes them because native crenel placement refuses cells near
@@ -41,9 +41,70 @@ namespace UiAcceptance
             Runner.Register("PathfindingDiagonalTower.Remove", DiagonalTowerRemove);
             Runner.Register("PathfindingDiagonalTower.ClimbCrenels", DiagonalTowerClimbCrenels);
             Runner.Register("PathfindingDiagonalTower.Cleanup", DiagonalTowerCleanup);
+            Runner.Register("PathfindingDiagonalTower.SaveReload", DiagonalTowerSaveReload);
+            Runner.Register("PathfindingDiagonalTower.Kill", DiagonalTowerKill);
+            RegisterDiagonalTowerMpSteps();
+            RegisterDiagonalTowerAiSteps();
+            Runner.Register("PathfindingDiagonalTower.ExpectCrenelHeights", DiagonalTowerExpectCrenelHeights);
+            Runner.Register("PathfindingDiagonalTower.SaveFixture", DiagonalTowerSaveFixture);
+            Runner.Register("PathfindingDiagonalTower.LoadFixture", DiagonalTowerLoadFixture);
         }
 
-        // args: [diagonal|axis, dock|none, plain|crenel (default plain), wall|crenel = attacked tile (default wall)]
+        // Saves the match with the docked tower, loads it again and requires the same tower tiles (3x3 plus deck)
+        // and the same reachable wall tiles: the deck lives only in saved tile layers, its edges are rebuilt on load.
+        private static IEnumerable<Wait> DiagonalTowerSaveReload(Step step)
+        {
+            int building = diagonalTowerBuilding;
+            Runner.Require(building != 0, "SaveReload needs a docked tower");
+            string path = System.IO.Path.Combine(ConfigSettings.GetSavesPath(),
+                System.IO.Path.GetFileNameWithoutExtension(PatrolSavePath()) + "-tower-" + step.Id + ".sav");
+            Runner.Require(!System.IO.File.Exists(path), "the tower fixture save already exists");
+            List<(int X, int Y)> tilesBefore, reachableBefore;
+            (int X, int Y) dock = diagonalTowerDock;
+            yield return new Until("game safe to save", () => Director.instance.SafeToSave());
+            lock (HuntSteps.Engine())
+            {
+                DescribeDiagonalDock(building);
+                tilesBefore = TowerTilesAround(building, dock).OrderBy(t => t).ToList();
+                reachableBefore = diagonalTowerReachable.OrderBy(t => t).ToList();
+                var screen = CameraControls2D.instance.getScreenXYForSaveCentring(1, 1);
+                int centreX = -1, centreY = -1;
+                GameMap.instance.getRotationCentre(ref centreX, ref centreY);
+                Runner.Require(EngineInterface.SaveSaveGame(path, screen.x, screen.y, centreX, centreY, false, false, false),
+                    "the game rejected the tower fixture save");
+            }
+            yield return new Until("tower fixture save written", () => System.IO.File.Exists(path) && new System.IO.FileInfo(path).Length > 0);
+            AcceptLog.Info($"PATHFINDING_DIAGONAL_TOWER_SAVED path={path} building={building} towerTiles={tilesBefore.Count} reachable=[{string.Join(" ", reachableBefore)}]");
+            try
+            {
+                long session = Interlocked.Read(ref UiAcceptancePlugin.StartedSession);
+                // LoadSave starts from the main menu.
+                foreach (Wait wait in GameSteps.QuitToMenu(new Step { Id = step.Id + "-menu", Args = new[] { "menu" } })) yield return wait;
+                foreach (Wait wait in GameSteps.LoadSave(new Step { Id = step.Id + "-native", Args = new[] { path } })) yield return wait;
+                Runner.Require(Interlocked.Read(ref UiAcceptancePlugin.StartedSession) != session, "the reload did not start a new mission session");
+                int loaded = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                yield return new Until("reloaded world simulated", () => Volatile.Read(ref UiAcceptancePlugin.Ticks) >= loaded + 25);
+                lock (HuntSteps.Engine())
+                {
+                    string footprint = DescribeDiagonalDock(building);
+                    var tilesAfter = TowerTilesAround(building, dock).OrderBy(t => t).ToList();
+                    var reachableAfter = diagonalTowerReachable.OrderBy(t => t).ToList();
+                    AcceptLog.Info($"PATHFINDING_DIAGONAL_TOWER_RELOADED building={building} {footprint}");
+                    Runner.Require(tilesAfter.SequenceEqual(tilesBefore),
+                        $"tower tiles changed by save/load: before=[{string.Join(" ", tilesBefore)}] after=[{string.Join(" ", tilesAfter)}]");
+                    Runner.Require(reachableAfter.SequenceEqual(reachableBefore),
+                        $"reachable wall tiles changed by save/load: before=[{string.Join(" ", reachableBefore)}] after=[{string.Join(" ", reachableAfter)}]");
+                }
+            }
+            finally
+            {
+                // Only the run's own fixture save; the loaded world no longer needs the file.
+                try { System.IO.File.Delete(path); } catch (Exception error) { AcceptLog.Info($"PATHFINDING_DIAGONAL_TOWER_SAVE_KEPT path={path} {error.Message}"); }
+            }
+        }
+
+        // args: [diagonal|axis, dock|none, plain|crenel (default plain), wall|crenel = attacked tile (default wall),
+        //        human|ai = tower owner (default human; ai = the DoNothing opponent attacks a wall of the local player)]
         private static IEnumerable<Wait> DiagonalTowerDeploy(Step step)
         {
             string shape = step.Arg(0);
@@ -52,14 +113,18 @@ namespace UiAcceptance
             bool crenels = step.Arg(2, "plain") == "crenel";
             bool attackCrenel = step.Arg(3, "wall") == "crenel";
             Runner.Require(crenels || !attackCrenel, "only a crenel layout has a crenel target");
+            bool aiTower = step.Arg(4, "human") == "ai";
             int towerOwner, wallOwner;
             (int X, int Y) centre = default;
             List<(int X, int Y)> wall = null, crenelRow = new List<(int X, int Y)>();
             lock (HuntSteps.Engine())
             {
-                towerOwner = HuntSteps.Local();
-                wallOwner = towerOwner == 1 ? 2 : 1;
-                BindDiagonalFixtureKeep(towerOwner);
+                int local = HuntSteps.Local(), opponent = local == 1 ? 2 : 1;
+                towerOwner = aiTower ? opponent : local;
+                wallOwner = aiTower ? local : opponent;
+                Runner.Require(!aiTower || GamePlayerManagerAPI.Instance.IsAIPlayer(towerOwner), $"player {towerOwner} is no AI player");
+                // Test areas are searched around the local Keep in both cases.
+                BindDiagonalFixtureKeep(local);
                 if (diagonalTowerSitesKeep != keepGlobal) { diagonalTowerUsedSites.Clear(); diagonalTowerSitesKeep = keepGlobal; }
             }
             // Native placement refused single cells on some areas that pass every read test (runs 002-007: not swamp,
@@ -107,6 +172,7 @@ namespace UiAcceptance
             int towerUnit = SpawnRegressionActor(towerOwner, spawn, eChimps.CHIMP_TYPE_SIEGE_TOWER);
             int[] crew = crewTiles.Select(tile => SpawnRegressionActor(towerOwner, tile, eChimps.CHIMP_TYPE_ENGINEER)).ToArray();
             diagonalTowerUnit = towerUnit;
+            diagonalTowerOwner = towerOwner;
             diagonalTowerActors.Add(towerUnit);
             diagonalTowerActors.AddRange(crew);
             yield return new Until("siege tower and engineers leave native initialization", () => IsAlive(towerUnit) && crew.All(IsAlive));
@@ -192,7 +258,7 @@ namespace UiAcceptance
         // A spearman behind the tower climbs it and must reach the attacked wall tile.
         private static IEnumerable<Wait> DiagonalTowerDisembark(Step step)
         {
-            int towerOwner = HuntSteps.Local();
+            int towerOwner = diagonalTowerOwner != 0 ? diagonalTowerOwner : HuntSteps.Local();
             (int X, int Y) target;
             (int X, int Y) source;
             lock (HuntSteps.Engine())
@@ -452,6 +518,104 @@ namespace UiAcceptance
             var tiles = GameTileManagerAPI.Instance;
             return GroupSquare(dock, 5).Where(t => tiles.IsTileInsideMapBounds(t.X, t.Y) &&
                 tiles.GetTileBuildingId(tiles.GetTileId(t.X, t.Y)) == building).ToList();
+        }
+
+        private static string diagonalTowerFixtureSave;
+
+        // args: [alternate|high]. alternate = BugfixesAndQoL's diagonal rule (FixDiagonalCrenelHeights or the
+        // checkerboard): high exactly for odd x; high = Vanilla, every diagonal piece logically high (0x400000).
+        private static IEnumerable<Wait> DiagonalTowerExpectCrenelHeights(Step step)
+        {
+            string expect = step.Arg(0);
+            Runner.Require(expect == "alternate" || expect == "high", "ExpectCrenelHeights expects alternate|high");
+            int start = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+            yield return new Until("crenel row drawn and normalized", () => Volatile.Read(ref UiAcceptancePlugin.Ticks) >= start + 20);
+            lock (HuntSteps.Engine())
+            {
+                var tiles = GameTileManagerAPI.Instance;
+                Runner.Require(diagonalTowerCrenelRow.Count == 11, "ExpectCrenelHeights needs a deployed crenel row");
+                var wrong = new List<string>();
+                var row = new List<string>();
+                foreach (var c in diagonalTowerCrenelRow)
+                {
+                    uint flags = (uint)tiles.GetTilePropertyFlag(tiles.GetTileId(c.X, c.Y));
+                    bool high = (flags & 0x400000) != 0;
+                    bool wanted = expect == "high" || (c.X & 1) != 0;
+                    row.Add($"{c}:{(high ? "H" : "L")}");
+                    if ((flags & 0x100) == 0) wrong.Add($"{c}:no-wall");
+                    else if (high != wanted) wrong.Add($"{c}:{(high ? "high" : "low")}");
+                }
+                AcceptLog.Info($"PATHFINDING_DIAGONAL_TOWER_CRENEL_HEIGHTS expect={expect} row=[{string.Join(" ", row)}]");
+                Runner.Require(wrong.Count == 0, $"crenel heights differ from {expect}: {string.Join(" ", wrong)}");
+            }
+        }
+
+        // Saves the running match (like an old save made without the fix); LoadFixture loads it from the menu.
+        private static IEnumerable<Wait> DiagonalTowerSaveFixture(Step step)
+        {
+            string path = System.IO.Path.Combine(ConfigSettings.GetSavesPath(),
+                System.IO.Path.GetFileNameWithoutExtension(PatrolSavePath()) + "-crenels-" + step.Id + ".sav");
+            Runner.Require(!System.IO.File.Exists(path), "the crenel fixture save already exists");
+            yield return new Until("game safe to save", () => Director.instance.SafeToSave());
+            lock (HuntSteps.Engine())
+            {
+                var screen = CameraControls2D.instance.getScreenXYForSaveCentring(1, 1);
+                int centreX = -1, centreY = -1;
+                GameMap.instance.getRotationCentre(ref centreX, ref centreY);
+                Runner.Require(EngineInterface.SaveSaveGame(path, screen.x, screen.y, centreX, centreY, false, false, false),
+                    "the game rejected the crenel fixture save");
+            }
+            yield return new Until("crenel fixture save written", () => System.IO.File.Exists(path) && new System.IO.FileInfo(path).Length > 0);
+            diagonalTowerFixtureSave = path;
+            AcceptLog.Info($"PATHFINDING_DIAGONAL_TOWER_FIXTURE_SAVED path={path}");
+        }
+
+        private static IEnumerable<Wait> DiagonalTowerLoadFixture(Step step)
+        {
+            string path = diagonalTowerFixtureSave;
+            Runner.Require(path != null && System.IO.File.Exists(path), "no crenel fixture save");
+            try
+            {
+                long session = Interlocked.Read(ref UiAcceptancePlugin.StartedSession);
+                foreach (Wait wait in GameSteps.LoadSave(new Step { Id = step.Id + "-native", Args = new[] { path } })) yield return wait;
+                Runner.Require(Interlocked.Read(ref UiAcceptancePlugin.StartedSession) != session, "the load did not start a new mission session");
+                AcceptLog.Info($"PATHFINDING_DIAGONAL_TOWER_FIXTURE_LOADED path={path}");
+            }
+            finally
+            {
+                diagonalTowerFixtureSave = null;
+                try { System.IO.File.Delete(path); } catch (Exception error) { AcceptLog.Info($"PATHFINDING_DIAGONAL_TOWER_SAVE_KEPT path={path} {error.Message}"); }
+            }
+        }
+
+        // Kills the docked tower unit through native melee damage (KillUnit) instead of deleting its building:
+        // the death path must remove the deck tiles like the demolition path (0xB8310 -> 0x61FC0 -> 0x62F60).
+        private static IEnumerable<Wait> DiagonalTowerKill(Step step)
+        {
+            int building = diagonalTowerBuilding, unit = diagonalTowerUnit;
+            (int X, int Y) dock;
+            lock (HuntSteps.Engine())
+            {
+                Runner.Require(building != 0 && IsAlive(unit), "Kill needs a docked, living tower");
+                dock = diagonalTowerDock;
+                AcceptLog.Info($"PATHFINDING_DIAGONAL_TOWER_KILL building={building} towerTiles={TowerTilesAround(building, dock).Count} tower={DescribeRegressionActor(unit)}");
+                Runner.Require(HuntSteps.TryKillUnit(unit), "the docked tower disappeared before it could be killed");
+            }
+            int start = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+            yield return new Until("killed tower building and deck removed", () =>
+            {
+                Runner.Require(Volatile.Read(ref UiAcceptancePlugin.Ticks) < start + 1200, "tower tiles still present 1200 ticks after the kill");
+                lock (HuntSteps.Engine()) return !IsAlive(unit) && TowerTilesAround(building, dock).Count == 0;
+            });
+            lock (HuntSteps.Engine())
+            {
+                var tiles = GameTileManagerAPI.Instance;
+                var flagged = GroupSquare(dock, 6).Where(t => tiles.IsTileInsideMapBounds(t.X, t.Y) &&
+                    ((uint)tiles.GetTilePropertyFlag(tiles.GetTileId(t.X, t.Y)) & 0x10000000) != 0).ToList();
+                AcceptLog.Info($"PATHFINDING_DIAGONAL_TOWER_KILLED building={building} remainingDockFlags=[{string.Join(" ", flagged)}]");
+                Runner.Require(flagged.Count == 0, "dock flag 0x10000000 left on tiles after the tower died");
+            }
+            diagonalTowerBuilding = 0;
         }
 
         // Removes the docked tower building and requires that no tile around it still names it or keeps

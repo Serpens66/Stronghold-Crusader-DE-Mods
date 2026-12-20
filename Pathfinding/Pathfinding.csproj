@@ -80,6 +80,7 @@
     <Content Include="Patches\**\*.xaml"><CopyToOutputDirectory>Always</CopyToOutputDirectory></Content>
     <Content Include="Override\**\*.xaml"><CopyToOutputDirectory>Always</CopyToOutputDirectory></Content>
     <Content Include="Override\**\*.png"><CopyToOutputDirectory>Always</CopyToOutputDirectory></Content>
+    <Content Include="Assets\**\*.dds;Assets\**\*.json"><CopyToOutputDirectory>Always</CopyToOutputDirectory></Content>
     <Content Include="info.json"><CopyToOutputDirectory>Always</CopyToOutputDirectory></Content>
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />

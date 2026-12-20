@@ -92,15 +92,16 @@ namespace Pathfinding.UnitCommands
         {
             dockX = dockY = 0;
             if (tiles == null || !tiles.IsInside(wallX, wallY)) return false;
-            bool[] candidate = new bool[4];
-            // 0x181E30 asks reachability for every candidate before the wall checks.
-            for (int i = 0; i < 4; i++)
-                candidate[i] = tiles.IsInside(wallX + DockDx[i], wallY + DockDy[i]) &&
-                    tiles.IsReachable(wallX + DockDx[i], wallY + DockDy[i]);
+            // The wall pairs come first: AI towers ask 0x181E30 every 8 ticks while moving with wall tile 0
+            // (+0xA00 unset on the AI path), and without a diagonal wall no reachability query is needed. Vanilla
+            // already ran its own queries before this fallback; every peer skips the same ones.
             bool wallNeSw = IsWall(tiles, wallX + 1, wallY + 1) && IsWall(tiles, wallX - 1, wallY - 1);
             bool wallSeNw = IsWall(tiles, wallX + 1, wallY - 1) && IsWall(tiles, wallX - 1, wallY + 1);
-            if (!wallNeSw) candidate[0] = candidate[2] = false;
-            if (!wallSeNw) candidate[1] = candidate[3] = false;
+            if (!wallNeSw && !wallSeNw) return false;
+            bool[] candidate = new bool[4];
+            for (int i = 0; i < 4; i++)
+                candidate[i] = ((i & 1) == 0 ? wallNeSw : wallSeNw) &&
+                    tiles.IsInside(wallX + DockDx[i], wallY + DockDy[i]) && tiles.IsReachable(wallX + DockDx[i], wallY + DockDy[i]);
             int best = FirstDistanceThreshold;
             bool found = false;
             for (int i = 0; i < 4; i++)

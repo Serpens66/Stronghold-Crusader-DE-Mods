@@ -3,7 +3,7 @@
   "Author": "Serpens66",
   "Name": "Bugfixes and QoL",
   "Description": "Bug fixes and quality-of-life improvements for Stronghold Crusader Definitive Edition.",
-  "Version": "1.0.270",
+  "Version": "1.0.271",
   "Website": "https://github.com/Serpens66/Stronghold-Crusader-DE-Mods/tree/main",
   "MinimumScriptExtenderVersion": "2.14.4",
   "MaximumScriptExtenderVersion": "",
@@ -16,6 +16,12 @@
   "Manifest": 1,
   "NetworkMode": 1,
   "SerpChangelog": [
+    {
+      "Version": "1.0.271",
+      "Changes": [
+        "New fix, on by default: diagonal crenel rows really alternate between high and low as they look, so ladders, Assassins and siege towers can use the low ones. Applies to all players, the AI and the map editor and corrects existing crenels when a save or map is loaded. All multiplayer participants need the same version."
+      ]
+    },
     {
       "Version": "1.0.270",
       "Changes": [

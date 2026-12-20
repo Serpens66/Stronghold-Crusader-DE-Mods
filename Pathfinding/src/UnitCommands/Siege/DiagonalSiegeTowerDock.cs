@@ -1,5 +1,6 @@
 using System;
 using System.Runtime.InteropServices;
+using APIShared.Multiplayer;
 using RedBird.Abstractions.Hooks.Transaction;
 using RedBird.X64.Hooks.Transaction;
 
@@ -29,9 +30,22 @@ namespace Pathfinding.UnitCommands
         private RegionPairReachabilityDelegate siegeDockReachability;
         private byte* siegeDockModule;
         private bool siegeTowerDockReady;
+        private const string DiagonalSiegeTowerAgreementId = "diagonal-siege-tower-docking";
+        private static volatile bool diagonalSiegeTowerAdmitted;
+
+        // Changes where towers dock, so every peer needs the dock hook, the deck and APIShared's edge
+        // adjustment. Real multiplayer uses the negotiated result; otherwise local readiness decides.
+        internal static void RegisterDiagonalSiegeTowerAgreement(Func<UnitCommandPathRuntime> resolve) =>
+            SimulationAgreement.Register(PathfindingPlugin.PluginGuid, DiagonalSiegeTowerAgreementId, false,
+                () => resolve()?.DiagonalSiegeTowerTechnicallyReady == true, admitted => diagonalSiegeTowerAdmitted = admitted);
+
+        // Docking without the deck would leave a corner-only contact, and without the AI rows the AI could not use
+        // diagonal walls, so every part is required.
+        private bool DiagonalSiegeTowerTechnicallyReady => siegeTowerDockReady && towerDeckReady && diagonalSiegeAiRowsReady && !disposed;
 
         internal bool DiagonalSiegeTowerDockingEnabled =>
-            siegeTowerDockReady && !disposed && settings.EnableMod && settings.EnableDiagonalSiegeTowerDocking;
+            DiagonalSiegeTowerTechnicallyReady && settings.EnableMod && settings.EnableDiagonalSiegeTowerDocking &&
+            (!APIShared.GameModes.GameModeHelper.IsRealMultiplayer() || diagonalSiegeTowerAdmitted);
 
         private void TryInstallDiagonalSiegeTowerDock(ReadOnlySpan<byte> memory, ulong libraryBase)
         {
@@ -104,6 +118,8 @@ namespace Pathfinding.UnitCommands
             }
 
             internal void SetSource(int unitTile) => sourceRegion = Region(unitTile);
+            // The AI target pass asks from the attacker's camp region (0x2E97D10), like 0x10DF60.
+            internal void SetSourceRegion(int region) => sourceRegion = region;
             internal int Encode(int x, int y) => ((int*)(module + RowLookupRva))[y * 3] + x;
             internal void Decode(int tile, out int x, out int y)
             {

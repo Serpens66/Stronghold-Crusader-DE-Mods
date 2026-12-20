@@ -36,6 +36,10 @@ Large groups sent onto a wall spread across reachable places on the wall, stairs
 - **Avoid hostile gatehouse passages** (on): players and AI no longer plan ground routes through enemy gatehouses they cannot use. Your own, allied and properly captured gates, permitted Assassin climbing and gate attacks are unaffected. Hunters also use permitted detours and skip live prey or carcasses whose only route goes through a blocked gate.
 - **Close only for reachable enemies** (on): an enemy nearby only closes a gatehouse automatically if it can actually walk to one of its two entrances.
 
+## Siege towers
+
+- **Siege towers dock at diagonal walls** (off): in Vanilla, siege towers can only dock at walls that run straight along the map grid; a diagonal wall cannot be attacked with them. With this option, towers of all players, including the AI, also dock at diagonal walls. The bridge lowers straight onto the wall, and troops leave the tower over the three wall tiles directly below it. High crenels stay closed, as on straight walls. Towers can be destroyed or removed as usual, and savegames keep docked towers. This changes how sieges play out, so it is off by default.
+
 ## Assassins
 
 - **Improved Assassin pathfinding** (on, separately for human players and AI lords): Assassins choose routes by expected travel time, including climbing. Human players get a button to allow or forbid climbing.
