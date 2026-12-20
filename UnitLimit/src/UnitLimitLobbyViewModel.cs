@@ -200,10 +200,7 @@ CHIMP_TYPE_BEDOUIN_DEMOLISHER=-1";
             {
                 foreach (LimitEntryViewModel entry in LimitEntries)
                 {
-                    if (values.TryGetValue(entry.Key, out int value))
-                        entry.SetLimitFromOwner(value);
-                    else if (entry.Key.StartsWith("uv.", StringComparison.Ordinal))
-                        entry.SetLimitFromOwner(-1);
+                    entry.SetLimitFromOwner(values.TryGetValue(entry.Key, out int value) ? value : -1);
                 }
             }
             finally

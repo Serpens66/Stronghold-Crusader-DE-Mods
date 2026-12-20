@@ -74,6 +74,71 @@ internal static class Program
         Console.WriteLine("PASS foreign hunter vetoes");
     }
 
+    // Exercise the real table loaders and writers without starting Noesis or a lobby.
+    static void CheckReplacement(Type type, string table, string key, string first, string expected)
+    {
+        var vm = FormatterServices.GetUninitializedObject(type);
+        bool limit = table == "Limits", extra = table == "ExtraCosts";
+        string field = limit ? "limitEntries" : extra ? "extraCostEntries" : "<CostEntries>k__BackingField";
+        string create = limit ? "CreateLimitEntries" : "CreateCostEntriesWithCallback";
+        string defaults = limit ? (string)type.GetField("Default" + type.Namespace + "s", Static).GetValue(null) : "";
+        var rows = extra ? ExtraRows(type) : (IList)type.GetMethod(create, limit ? Static : Instance)
+            .Invoke(vm, new object[] { defaults });
+        type.GetField(field, Instance).SetValue(vm, rows);
+        // No preset controller in this fixture. Simulate an authorized settings application.
+        if (!limit && !extra)
+            foreach (object row in rows)
+                row.GetType().GetField("canEdit", Instance).SetValue(row, new Func<bool>(() => true));
+        var apply = type.GetMethod("ApplySerialized" + table + "ToEntries", Instance);
+        var write = type.GetMethod("BuildSerialized" + table, Instance);
+        string Saved() => ((string)write.Invoke(vm, null)).Split('\n').Single(line => line.StartsWith(key + "=")).Trim();
+        apply.Invoke(vm, new object[] { key + "=" + first });
+        Check(Saved() == key + "=" + first, type.Name + " initial " + Saved());
+        string other = (string)Read(rows.Cast<object>().First(row => (string)Read(row, "Key") != key), "Key");
+        apply.Invoke(vm, new object[] { other + "=" + first });
+        string actual = Saved();
+        Console.WriteLine(type.Name + " " + table + " after replacement: " + actual);
+        Check(actual == key + "=" + expected, type.Name + " retained an omitted value");
+
+        // Check the bound values independently of the writer, including explicit zero.
+        int Value(object row) => extra ? (int)Read(((IList)Read(row, "CostCells"))[0], "Amount")
+            : (int)Read(row, limit ? "Limit" : "Gold");
+        int standard = extra ? 0 : -1;
+        string zero = limit ? "0" : extra ? "0" + first.Substring(first.IndexOf(','))
+            : first.Split(',').Length == 2 ? "0,0" : "0,0,0,0,0";
+        apply.Invoke(vm, new object[] { key + "=" + zero + ";" + other + "=" + first });
+        object selected = rows.Cast<object>().Single(row => (string)Read(row, "Key") == key);
+        Check(Value(selected) == 0, table + " explicit zero");
+        apply.Invoke(vm, new object[] { "" });
+        Check(rows.Cast<object>().All(row => Value(row) == standard), table + " empty replacement");
+        apply.Invoke(vm, new object[] { key + "=" + (limit ? "9" : first) });
+        Check(Value(selected) == (limit ? 9 : extra ? 3 : 7), table + " reapply after reset");
+    }
+
+    // The extra cost constructor requests translated goods from Noesis. Populate its
+    // data fields only, leaving the production loader, cells and writer intact.
+    static IList ExtraRows(Type type)
+    {
+        var rowType = type.GetNestedType("ExtraCostEntryViewModel");
+        var cellType = type.GetNestedType("ExtraCostCellViewModel");
+        var rows = (IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(rowType));
+        foreach (string key in new[] { "CHIMP_TYPE_ARCHER", "CHIMP_TYPE_SPEARMAN" })
+        {
+            object row = FormatterServices.GetUninitializedObject(rowType);
+            rowType.GetField("<Key>k__BackingField", Instance).SetValue(row, key);
+            var cells = (IList)Activator.CreateInstance(rowType.GetProperty("CostCells").PropertyType);
+            foreach (object good in (Array)type.GetField("HumanExtraCostGoods", Static).GetValue(null))
+            {
+                object cell = FormatterServices.GetUninitializedObject(cellType);
+                cellType.GetField("<Good>k__BackingField", Instance).SetValue(cell, good);
+                cells.Add(cell);
+            }
+            rowType.GetField("<CostCells>k__BackingField", Instance).SetValue(row, cells);
+            rows.Add(row);
+        }
+        return rows;
+    }
+
     static void Main(string[] args)
     {
         string[] roots = { Path.Combine(args[0], "APIShared/BepInEx/plugins/APIShared_Serp"),
@@ -91,6 +156,19 @@ internal static class Program
         var api = Assembly.LoadFrom(Path.Combine(roots[0], "APIShared.dll"));
         Type Model(string mod) => Assembly.LoadFrom(Path.Combine(args[0], mod, args[2], mod + ".dll"))
             .GetType(mod + "." + mod + "LobbyViewModel", true);
+        foreach (bool building in new[] { false, true })
+        {
+            string kind = building ? "Building" : "Unit";
+            string key = building ? "MAPPER_WOODSMAN" : "CHIMP_TYPE_ARCHER";
+            CheckReplacement(Model(kind + "Limit"), "Limits", key, "0", "-1");
+            var costs = Model(kind + "Costs");
+            CheckReplacement(costs, "Costs", key, building ? "3,4,5,6,7" : "7,1", building ? "-1,-1,-1,-1,-1" : "-1,0");
+            if (!building)
+            {
+                string rest = string.Concat(Enumerable.Repeat(",0", ((Array)costs.GetField("HumanExtraCostGoods", Static).GetValue(null)).Length));
+                CheckReplacement(costs, "ExtraCosts", key, "3" + rest, "0" + rest);
+            }
+        }
         foreach (bool building in new[] { false, true })
         {
             string kind = building ? "Building" : "Unit";

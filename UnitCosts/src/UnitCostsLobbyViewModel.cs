@@ -495,8 +495,8 @@ namespace UnitCosts
             {
                 foreach (CostEntryViewModel entry in CostEntries)
                 {
-                    if (values.TryGetValue(entry.Key, out UnitCostValues value))
-                        entry.SetCostsFromOwner(value);
+                    entry.SetCostsFromOwner(values.TryGetValue(entry.Key, out UnitCostValues value)
+                        ? value : new UnitCostValues(-1));
                 }
             }
             finally
@@ -518,7 +518,7 @@ namespace UnitCosts
                 {
                     if (values.TryGetValue(entry.Key, out UnitExtraCostValues value))
                         entry.SetCostsFromOwner(value);
-                    else if (entry.Key.StartsWith("uv.", StringComparison.Ordinal))
+                    else
                         entry.SetCostsFromOwner(CreateEmptyExtraCosts());
                 }
             }

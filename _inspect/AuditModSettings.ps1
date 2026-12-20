@@ -338,6 +338,10 @@ foreach ($entry in $settings.GetEnumerator()) {
         $viewModelSource,
         '(?s)\[[^\]]*(?:SyncPerPlayer|PresetLocal)[^\]]*\]\s*public')
     $allowedProxies = @($editableProxyBindings[$entry.Key]) + @(Get-ClassifiedEditorProxies $viewModelSource $classifiedProperties)
+    # HumanCostCellViewModel routes both editors through OnHumanEntryChanged.
+    if ($entry.Key -eq 'BuildingCosts' -and $classifiedProperties -ccontains 'HumanExtraBuildingCosts') {
+        $allowedProxies += @('AmountText', 'SliderAmount')
+    }
     $unclassifiedBindings = @($editableBindings |
         Sort-Object -Unique |
         Where-Object {

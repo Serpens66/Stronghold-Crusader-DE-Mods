@@ -27,6 +27,23 @@ internal static class Program
             var assembly = Assembly.LoadFrom(args.Length > 2 ? args[2] :
                 Path.Combine(workspace, "BuildingCosts", "BepInEx", "plugins", "BuildingCosts_Serp", "BuildingCosts.dll"));
             var type = assembly.GetType("BuildingCosts.BuildingCostsLobbyViewModel", true);
+            var cellType = type.GetNestedType("HumanCostCellViewModel");
+            var good = Enum.Parse(cellType.GetProperty("Good").PropertyType, "STORED_GOLD");
+            int changes = 0;
+            bool editable = true;
+            object cell = Activator.CreateInstance(cellType, BindingFlags.Instance | BindingFlags.NonPublic, null,
+                new object[] { "MAPPER_HOVEL", good, new Func<bool>(() => editable), new Action(() => changes++) }, null);
+            var text = cellType.GetProperty("AmountText");
+            var slider = cellType.GetProperty("SliderAmount");
+            text.SetValue(cell, "-15");
+            Check(changes == 1 && (int)slider.GetValue(cell) == 0 && (string)text.GetValue(cell) == "-15",
+                "negative gold survives slider saturation and updates the owner once");
+            slider.SetValue(cell, 17);
+            Check(changes == 2 && (string)text.GetValue(cell) == "17", "slider edits update the same cost");
+            editable = false;
+            slider.SetValue(cell, 19);
+            text.SetValue(cell, "20");
+            Check(changes == 2 && (int)slider.GetValue(cell) == 17, "both editors respect read-only access");
             var parse = type.GetMethod("ParseHumanCosts", BindingFlags.Static | BindingFlags.NonPublic);
             var serialize = type.GetMethod("SerializeHumanCosts", BindingFlags.Static | BindingFlags.NonPublic);
             string input = "MAPPER_HOVEL=STORED_GOLD:-12345,STORED_WOOD_PLANKS:1000,STORED_STONE_BLOCKS:-10,STORED_NULL:1\nMAPPER_UNKNOWN=STORED_GOLD:100\nMAPPER_BRAZIER=STORED_GOLD:57";

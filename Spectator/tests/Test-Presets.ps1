@@ -6,7 +6,7 @@ $output = New-ShortWorkDirectory -Root ([IO.Path]::GetFullPath((Join-Path $PSScr
 if ($LASTEXITCODE -ne 0) { throw 'Spectator preset fixture compilation failed.' }
 & (Join-Path $output 'SpectatorPresetTests.exe')
 if ($LASTEXITCODE -ne 0) { throw 'Spectator preset fixture failed.' }
-# The shared ExtendedData/Spectator role split fixture shares bin/obj with HostClientPresetTests,
+# The Spectator and mission role split fixture shares bin/obj with HostClientPresetTests,
 # so it builds into its own work directory as well.
 $splitProject = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../_inspect/HostClientPresetTests/SettingsSplit.Tests.csproj'))
 $splitOutput = New-ShortWorkDirectory -Root ([IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))) -Kind t -Name 'SettingsSplit'
