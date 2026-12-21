@@ -1,6 +1,8 @@
 # Vanilla QoL 0.6.1 – Unabhängige Nachprüfung
 
-Arbeitsstand auf develop bei 07bbcae9b1aefcf0dad4c82705792113e8e8fa20. SHA-256 des [Komplettpakets](VanillaQoL.zip) `0B90A9394432E7BC932BDEDC855CA06023971BFFB47F90A7B961CB1C79C4BFA0`, Mod-DLL `8DF53374AD62AE4DEBC0D30BE230FCF49C1D0EFF773AD40DE2DCC1F4E8DF6829`. Spielversion wie 0.6.0.
+Arbeitsstand auf develop bei 07bbcae9b1aefcf0dad4c82705792113e8e8fa20. SHA-256 des ursprünglich getesteten Pakets `0B90A9394432E7BC932BDEDC855CA06023971BFFB47F90A7B961CB1C79C4BFA0`, Mod-DLL `8DF53374AD62AE4DEBC0D30BE230FCF49C1D0EFF773AD40DE2DCC1F4E8DF6829`. Spielversion wie 0.6.0.
+
+Im [aktuellen Komplettpaket](VanillaQoL.zip) wurde anschließend nur die zweisprachige Installationsanleitung ergänzt. SHA-256 des ZIPs 772443B461B37BF235BBBA7B543D0A27E56D773947E69E4AF065AADC087A63E4. Alle 19 übrigen Dateien einschließlich der geprüften Mod-DLL sind laut SHA-256-Vergleich unverändert.
 
 ### Einzelspieler und Codeprüfung
 

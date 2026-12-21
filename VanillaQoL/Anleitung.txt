@@ -1,7 +1,115 @@
 Vanilla QoL 0.6.1 für Stronghold Crusader Definitive Edition (Windows x64)
 Testfassung. Der Funktionsumfang ist unvollständig. Einzelspieler und Schlachten wurden lokal getestet. Die gemeinsame Partie mit einem unveränderten Mitspieler ist noch zu prüfen.
 
-Das Spiel schließen. Dieses ZIP in einen sauberen Spielordner entpacken, sodass winhttp.dll neben der Spiel-EXE liegt. Über Steam starten. Der Mitspieler lässt sein Spiel unverändert. Kein Script Extender, APIShared oder SerpsMods auf demselben PC. Bei einem Konflikt überspringt BepInEx Vanilla QoL und schreibt einen Fehler in BepInEx\LogOutput.log.
+INSTALLATION & MOD CHECK (ENGLISH)  |  INSTALLATION UND MOD-PRÜFUNG (DEUTSCH)
+English instructions follow the German checklist. BepInEx is included.
+
+DEUTSCH
+Nur der Spieler, der Vanilla QoL nutzen möchte, installiert das Paket. Der
+Mitspieler kann mit dem unveränderten Spiel derselben Version spielen.
+Der gemeinsame Multiplayer-Test mit einem Vanilla-Spieler steht noch aus.
+
+1. Vorbereiten
+   Spiel schließen. In der Steam-Bibliothek Rechtsklick auf das Spiel,
+   dann „Verwalten“ > „Lokale Dateien durchsuchen“. Der Spielordner enthält
+   „Stronghold Crusader Definitive Edition.exe“. Spielstände und eigene
+   Einstellungen sichern. Bei einem unveränderten Spiel weiter mit Schritt 3.
+
+2. Alte Mods und frühere Versionen auslagern
+   • Modprofile und automatische Mod-Installationen deaktivieren. Keine alten
+     Mod- oder Vanilla-Startskripte verwenden. Sie können den Loader umschalten.
+   • Einen Sicherungsordner außerhalb des Spielordners anlegen. Den GESAMTEN
+     bisherigen Ordner BepInEx samt Konfiguration dorthin verschieben. Auch die
+     bisherigen Loader-Dateien winhttp.dll, doorstop_config.ini und
+     .doorstop_version sowie ggf. winhttp.dll.mods-disabled dort sichern.
+     Die Ordner beim Wechsel zwischen Modpack und Vanilla QoL getrennt halten.
+   • Nur „plugins“ zu leeren reicht nicht. Unter BepInEx\patchers können
+     APIShared.DependencyBootstrap.dll oder SHCDESE.KillSwitch liegen.
+     Auch umbenannte Unterordner in „plugins“ können noch geladen werden.
+   • Andere Loader oder direkte Änderungen an Spieldateien nach Anleitung
+     des jeweiligen Mods rückgängig machen. Bei unbekannten Resten das Spiel
+     in einen leeren Ordner neu installieren. Eine Steam-Dateiprüfung allein
+     belegt nicht, dass zusätzliche Moddateien entfernt wurden.
+
+3. Installieren
+   Den gesamten Inhalt von VanillaQoL.zip direkt in den Spielordner entpacken.
+   BepInEx ist enthalten. Falls alte Loader-Dateien überschrieben werden
+   sollen, abbrechen und Schritt 2 prüfen. Die folgenden Pfade beginnen
+   direkt neben der Spiel-EXE, ohne zusätzlichen Ordner „VanillaQoL“.
+   [ ] winhttp.dll und doorstop_config.ini
+   [ ] BepInEx\core\BepInEx.dll
+   [ ] BepInEx\plugins\VanillaQoL_Serp\VanillaQoL.dll
+
+4. Vor dem Multiplayer prüfen
+   [ ] Unter BepInEx\plugins einschließlich aller Unterordner liegt nur eine
+       DLL, nämlich die oben genannte VanillaQoL.dll. BepInEx\patchers fehlt
+       oder ist leer. Die Bibliotheken in BepInEx\core gehören zum Paket.
+   [ ] Über Steam bis ins Hauptmenü starten. BepInEx\LogOutput.log öffnen.
+       Im Abschnitt des letzten Starts nach „Vanilla QoL initialized.“ suchen.
+       Keine weiteren Spielmods dürfen geladen sein. Auf Fehler und Hinweise
+       zu übersprungenen Plugins achten. Fehlt ein aktuelles Log, den
+       Entpackpfad und den aktiven Loader aus Schritt 3 prüfen.
+   [ ] Script Extender (000shcdese), APIShared_Serp und SerpsMods_Serp
+       sind als Konflikte hinterlegt. BepInEx kann Vanilla QoL dann überspringen.
+       Auch „fixes“ und andere Plugins für diese Installation auslagern.
+       Die automatische Prüfung erfasst nur die drei genannten Kennungen.
+       Bei Fehlern vor dem Beitritt das Spiel schließen und ab Schritt 2 prüfen.
+
+ENGLISH
+Only the player using Vanilla QoL needs this package. The other player can
+keep the unmodified game at the same version. A multiplayer test with a
+vanilla player is still pending.
+
+1. Prepare
+   Close the game. In your Steam Library, right-click the game and choose
+   Manage > Browse local files. Look for “Stronghold Crusader Definitive
+   Edition.exe”. Back up your saves and personal settings. If the game has
+   never been modified, go to step 3.
+
+2. Set aside old mods and previous versions
+   • Disable mod profiles and automatic mod deployment. Avoid old modded
+     or vanilla launch scripts, which can switch the loader on or off.
+   • Create a backup folder outside the game folder. Move the ENTIRE old
+     BepInEx folder there, including its configuration. Move the old loader
+     files winhttp.dll, doorstop_config.ini and .doorstop_version there too,
+     along with winhttp.dll.mods-disabled if present. Keep the modpack and
+     Vanilla QoL folders separate when switching between them.
+   • Clearing “plugins” alone can leave APIShared.DependencyBootstrap.dll
+     or SHCDESE.KillSwitch in BepInEx\patchers. Renaming a folder inside
+     “plugins” can still leave its DLLs active.
+   • Follow each mod’s removal instructions for other loaders or changes to
+     original game files. If you cannot identify leftover files, reinstall
+     into an empty folder. Steam’s file verification alone cannot confirm
+     that extra mod files are gone.
+
+3. Install
+   Extract the full contents of VanillaQoL.zip directly into the game folder.
+   BepInEx is included. If asked to overwrite old loader files, cancel and
+   revisit step 2. Check these paths relative to the game executable.
+   There should be no extra “VanillaQoL” folder above them.
+   [ ] winhttp.dll and doorstop_config.ini
+   [ ] BepInEx\core\BepInEx.dll
+   [ ] BepInEx\plugins\VanillaQoL_Serp\VanillaQoL.dll
+
+4. Check before joining multiplayer
+   [ ] The only DLL anywhere under BepInEx\plugins is VanillaQoL.dll in
+       the path above. BepInEx\patchers is empty or absent. The libraries
+       in BepInEx\core are part of the package.
+   [ ] Launch through Steam and reach the main menu. Open BepInEx\LogOutput.log.
+       Find “Vanilla QoL initialized.” in the latest startup section. Check
+       for other game mods, errors or skipped plugins. If the log is missing
+       or out of date, check the extraction path and loader in step 3.
+   [ ] Script Extender (000shcdese), APIShared_Serp and SerpsMods_Serp are
+       declared conflicts. BepInEx may skip Vanilla QoL if it detects them.
+       Keep “fixes” and other plugins out of this installation too. Automatic
+       conflict detection covers only those three IDs. If any check fails,
+       close the game and repeat from step 2 before joining a match.
+
+To switch back, close the game and move this package’s BepInEx folder and
+loader files out of the game folder. For plain vanilla, leave them out.
+To restore the previous setup, put the original backup back as a set.
+
+EINSTELLUNGEN UND BEDIENUNG (DEUTSCH)
 
 Nach dem ersten Start liegt BepInEx\config\VanillaQoL_Serp.cfg vor. Bei geschlossenem Spiel bearbeiten. AutosaveMinutes ist ein Intervall von 0 bis 1440 Minuten, 0 bedeutet aus. Das lokale Autosave ersetzt nur VanillaQoL Autosave.sav im Spielstandordner. HoldVideoFrame hält die Radarvideoanzeige während der Sprache sichtbar. Die Sperrliste für Einladungen lässt sich bei geschlossenem Spiel durch Entfernen der Datei Dokumente\SHCDE\VanillaQoL\SteamInviteBlacklist.json zurücksetzen.
 
