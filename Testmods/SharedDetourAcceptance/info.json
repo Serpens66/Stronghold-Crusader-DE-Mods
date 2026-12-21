@@ -1,0 +1,25 @@
+{
+  "GUID": "SharedDetourAcceptance_Serp",
+  "Author": "Serpens66",
+  "Name": "Shared Detour Acceptance",
+  "Description": "Request-only cooperative entry test.",
+  "Version": "0.2.0",
+  "MinimumScriptExtenderVersion": "2.14.0",
+  "Dependencies": [
+    {
+      "GUID": "APIShared_Serp",
+      "MinimumVersion": "0.102.0"
+    }
+  ],
+  "SerpChangelog": [
+    {
+      "Version": "0.2.0",
+      "Changes": [
+        "Check the installed mods in a saved game and the editor without registering any test hooks.",
+        "Verify shared callbacks, context identity, original values and cleanup separately in isolation."
+      ]
+    }
+  ],
+  "Manifest": 1,
+  "NetworkMode": 1
+}
