@@ -9,7 +9,7 @@ using HarmonyLib;
 
 namespace VanillaQoL
 {
-    // One loaded image, no native callbacks or writes. See UpdateToNewDLL.md.
+    // One hash-checked image. Cursor scope and permanent UI hooks are documented separately. See UpdateToNewDLL.md.
     internal static partial class WorldView
     {
         [DllImport("kernel32.dll", CharSet=CharSet.Unicode, ExactSpelling=true)]

@@ -352,8 +352,19 @@ public sealed partial class Probe : BaseUnityPlugin
             if(mod && battle==null)
             {
                 Check((IntPtr)Field("WorldView","image")!=IntPtr.Zero && !(bool)Field("HealthDisplay","failed"),"native read layer");
+                var binding=Field("HealthDisplay","toggle");
+                var keyCode=(KeyCode)AccessTools.Property(binding.GetType(),"MainKey").GetValue(binding);
+                bool muted=File.Exists(Path.Combine(Paths.GameRootPath,"mute.enabled"));
+                bool resuming=File.Exists(Path.Combine(Paths.GameRootPath,"roundtrip.sav"));
+                Check(keyCode==(muted?KeyCode.None:resuming?KeyCode.F8:KeyCode.H),"health binding");
+                Check(((System.Collections.IList)Field("Deliveries","rules")).Count==0 &&
+                    ((System.Collections.IList)Field("BuildingOrders","pending")).Count==0,"fresh session");
+                Note("Health key="+keyCode+" no active deliveries/orders");
                 var world=AccessTools.TypeByName("VanillaQoL.WorldView");
                 int keeps=0;
+                var sync=Field("WorldView","sync");
+                Check(System.Threading.Monitor.TryEnter(sync,1000),"keep fixture lock");
+                try {
                 for(int player=1;player<=8;player++){
                     object[] keep={player,-1,-1};
                     if((bool)AccessTools.Method(world,"Keep").Invoke(null,keep)){
@@ -361,6 +372,7 @@ public sealed partial class Probe : BaseUnityPlugin
                         keeps++;
                     }
                 }
+                } finally { System.Threading.Monitor.Exit(sync); }
                 Check(keeps>0,"no keep found");
                 var limit=AccessTools.Method(world,"BelowLimit");
                 Check(!(bool)limit.Invoke(null,new object[]{1,15,2,1}),"recipient limit");
@@ -467,6 +479,18 @@ public sealed partial class Probe : BaseUnityPlugin
                 Check((bool)AccessTools.Method(bp,"LoadPlan").Invoke(null,new object[]{1}) &&
                     (int)Field("Blueprint","selected")==selected+1,"missing plan skip");
                 Note("Missing plan skipped");
+                AccessTools.Method(bp,"Menu").Invoke(null,null);
+                var menu=AccessTools.TypeByName("VanillaQoL.PartyMenu");
+                var items=((Noesis.StackPanel)Field("PartyMenu","contents")).Children;
+                Check(items.Count>=10,"blueprint menu");
+                AccessTools.Method(menu,"Close").Invoke(null,null);
+                int builtin=catalog.FindIndex(f=>f.StartsWith("Vanilla Rat "));
+                Check(builtin>=0,"built-in list");
+                AccessTools.Field(bp,"chosen").SetValue(null,catalog[builtin]);
+                AccessTools.Method(bp,"Request").Invoke(null,null);
+                AccessTools.Method(bp,"InputStep").Invoke(null,null);
+                Check((int)Field("Blueprint","selected")==builtin && meshPlan.vertexCount>0,"built-in plan");
+                Note("Built-in "+catalog[builtin]+" vertices="+meshPlan.vertexCount+" plans="+catalog.Count);
                 AccessTools.Method(bp,"Close").Invoke(null,null);
                 Check((int)Field("RadarRebindOptimization","skipLogged")==1,"radar did not skip");
                 Check(!(bool)Field("Trails","failed"),"trails fault");

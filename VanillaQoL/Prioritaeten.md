@@ -1,8 +1,16 @@
-# VanillaQoL 0.4.2 – Was sich für gemeinsame Vanilla-Partien lohnt
+# VanillaQoL 0.6.0 – Was sich für gemeinsame Vanilla-Partien lohnt
 
 Die entscheidenden Kriterien sind der Nutzen während einer gewöhnlichen Partie, die Auswirkung auf die Bildzeit und ob ein anderer Spieler aus denselben Vanilla-Befehlen denselben Spielzustand erhält. Die [Bestandsaufnahme](Funktionsstand.md) führt die Einzelfunktionen, der [native Abgleich](NativeAudit.md) begründet die Grenzen.
 
-## In dieser Fassung umgesetzt
+## In 0.6.0 ergänzt
+
+Die Gruppenanzeige bereinigt entlassene Einheiten. Ein zweiter Klick beendet „Hier angreifen“. Der Flächenabriss hat sechs weitere Filter. Die [Analyse](Vanilla-Gleichlauf.md) nennt die Grenzen.
+
+## In 0.5.0 ergänzt
+
+Gegnernähe wird vor der Übergabe jedes Auftrags geprüft. Der Abriss hat ein lokales Filtermenü. Die HP-Karten besitzen Seiten, der Markt zeigt Bestand und Preise. Die Bauplanauswahl enthält auch eingebaute Dateien. Weitere Oberflächen verwalten Lieferungen und Profile. Die Einzelheiten und Grenzen stehen im [Funktionsstand](Funktionsstand.md) und im [Testbericht](Testbericht.md).
+
+## Bereits enthalten
 
 | Bereich | Nutzen und Aufwand | Entscheidung |
 | --- | --- | --- |
@@ -25,7 +33,7 @@ Die [Funktionsübersicht](Funktionsstand.md) dokumentiert die Grenzen. Serien ge
 
 - **Formationen, Gruppenwege, Shift-Ziele, Stopp und Regionssuche** betreffen den Weg jedes beteiligten Trupps. Die vorhandene Mod setzt gemeinsame Logik voraus. Eine eigene Vorschau ohne verlässliche Ausführung würde falsche Erwartungen wecken. Auch die exakte Aufstellungslinie entfällt.
 - **Einzelgebäudepause, Einzelhandel, Flaggenrotation und alternative Reparaturkosten** ändern Regeln, die der Vanilla-Partner unverändert ausführt. Keine lokalen Eingriffe. Das gilt auch für gemeinsames Pausieren, neue Spielgeschwindigkeiten im Mehrspieler und die Wiederherstellung nach Verbindungsabbruch.
-- **Perspektivwechsel, Kontrollgruppenbereinigung, Lord-Sonderaktionen und Angriff abbrechen** berühren Spieleridentität, Auswahl oder Befehlsmodi. Ein falscher Abbruch kann einen echten Stopp auslösen. Die reine Anzeige und Kamera haben das günstigere Verhältnis von Nutzen zu Risiko.
+- **Perspektivwechsel und Lord-Sonderaktionen** bleiben ausgenommen. Sie berühren Spieleridentität und laufende Befehle.
 - **Zusammengelegte Atlanten und weitergehende Thread-Optimierungen** brauchen eigene Prüfungen von Grafikspeicher, Bildgleichheit und Reihenfolge der Spielzustände. Die bisherigen Bildzeiten rechtfertigen diesen Eingriff nicht. P99 bleibt ein Beobachtungspunkt.
 - **Vollständiger Karten- und Burgenkatalog, KI-Bauplanvorhersage und Lobby-Platzprüfung** benötigen interne Ressourcen, Startauswahl und Geländeprüfung. Die lokale Vorschau deckt den häufigsten Anwendungsfall ab. Zufallsauswahl eigener Workshop-Pakete und Uploadprüfung sind getrennte Veröffentlichungsfunktionen.
 - **Text und Wartezeiten bei KI-Nachrichten, letztes Videobild, Leerlaufklang** brauchen eine sichere Zuordnung zum konkreten Ereignis. Ein globaler Audiofilter würde andere Befehlsrückmeldungen treffen.

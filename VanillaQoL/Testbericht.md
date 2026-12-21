@@ -1,3 +1,112 @@
+# Vanilla QoL 0.6.0 – Abnahme im Einzelspieler
+
+Lokaler Arbeitsstand auf develop bei 4be3685853f9ddecaef2e0fb1a377747b98e44fb. SHA-256 des [Komplettpakets](VanillaQoL.zip) `8E21E782CEF458149E37C7900D36CD6C362453DCCBFA2F6939D497ED2C68C699`, der Mod-DLL `FA2752C3EE36E851383F22F1EC094B72524FDA3A97CE3A5900642915B8C8A6EF`. Die geprüften Spieldateien sind gegenüber 0.5.0 unverändert.
+
+### Funktionsprüfung
+
+[Run.ps1](../Testmods/VanillaQoLTest/Run.ps1) mit `-Battle gerber -Orders`, Aufzeichnung QoL5e8646a527be4c2bac18d4d49dc311ae.txt. Separate Spielkopie, eigener Desktop, keine globalen Eingaben. Der Testmod stellt seine Ziele im Speicher der Einzelspielerpartie her. Die zusätzlichen Erzeugungsaufrufe und Testdaten sind nicht im Paket enthalten. Es wurde kein Benutzerspielstand überschrieben.
+
+| Prüffall | Beobachtung |
+|---|---|
+| „Hier angreifen“ | Zweimal den echten GameAction-Befehl ausgeführt. Beide Modusfelder wechselten von 1 auf 5 und zurück auf 1. Cursor und Ressource wurden zurückgesetzt. Die beiden Folgepfade für Mauer und Gebäude wurden anhand des geladenen Codes geprüft, nicht durch einen vollständigen Angriff per Maus. |
+| Kontrollgruppen | Native HUD-Routine mit vorbereitetem Gruppeneintrag und fünf Zustandskombinationen. Aktiver Eintrag und unvollständiger Übergang blieben erhalten. Vollständiger Übergang, Entlassung und abweichende globale ID wurden verworfen. Der Test stellt die Zustände unter der Engine-Sperre her und restauriert sie. Keine manuelle Durchspielung jeder Entlassungsart. |
+| Lager | Der vollständige Verbund aus vier Teilen bei (661,450) ergab genau einen Auftrag. Keine aktive Teilkennung blieb zurück. Holz fiel von 46 auf 0. Ein gesonderter Versuch mit nur einem erfassten Teil lieferte null Ziele. |
+| Befestigungen | Eigener Turm bei (672,469) entfernt. Die Prüfung wartet auf den Übergang von Zustand 1 nach 2. Tor und Zugbrücke als kontrollierte Datensätze im Spiel geprüft. Vollständiger Verbund akzeptiert, fehlende oder fremde Brücke abgewiesen. Kein End-to-End-Abriss eines von Spielern errichteten Tors mit zwei Brücken. |
+| Mauern, Pech, Gräben | In der Partie mit nativen Spielroutinen auf freien Kacheln angelegt. Über die normalen Mod-Eingabepfade ausgewählt und abgerissen. Auf (673,458), (673,462) und (673,466) war das jeweilige Flag danach gelöscht. Treppe als Testdatensatz geprüft. |
+| Dekoration | Eigene isolierte Dekoration bei (660,448) entfernt. Bei einem weiteren Dekorationsmarker neben dem Ziel brach die Vorprüfung für Geländezieltypen ab. Fremdbesitz, Belegung und die lokale Vormerkung wurden gesondert geprüft. |
+| Bisherige Funktionen | Menü mit elf Kategorien, Schaltflächen, HP-Karten, Markt, Lieferfenster, Bau und Abriss von zwei Häusern, Garten, Galgen, Zwinger und Fallgrube bestanden. Reparatur mit simulierter Feindnähe und Mindestabbuchung geprüft. Von 99 auf 100 HP kostete ein Holz. Rastervorschau mit 64 Bauplätzen im Mittel 0,03378 ms ohne Zeichnen. |
+
+Zwei frühe Tests verwechselten Slotbelegung und Objektidentität. Im Kontrolllauf QoLf64671f1603d4b9ebe424f4745fa9790 wechselte der Turm von ID 7335477 zu einem anderen Gebäudetyp mit ID 7335532. Der frühere Lagerplatz wurde mit der ID 7335684 neu vergeben. Die Endprüfung vergleicht die globale ID und sucht beim Lager zusätzlich nach Resten des Verbunds. Die erste Pechprüfung war zu eng. Der endgültige Code berücksichtigt den frisch angelegten und den ruhenden Zustand.
+
+### Spielstand und weitere Funktionen
+
+Die Läufe `-Mute` (6baa7530), `-Reference -RoundTrip` (ce121eb4) und `-RoundTrip` (585831f8) bestanden jeweils mit 2.400 Bildern. Der Test speicherte mit 0.6.0 und lud dieselbe Datei getrennt ohne und mit VanillaQoL. Es gab keinen Zwischenspeichervorgang in der Referenz. SHA-256 der temporären Datei `9905C891541C8EDBDDFF245D10ABDBE11D805B77ACBCD2EBD890F0C532DF4394`. Unter anderem Radar, Chatfokus, KI-Profile, fehlende Karte, sechs Statistikseiten, Baupläne, Pause und Speichern geprüft. Beim Laden mit Mod waren keine alten Aufträge oder Lieferungen aktiv.
+
+### Gleichlauf
+
+[Abgleich des Codes](Vanilla-Gleichlauf.md), [Prüfung der gepackten DLL](../Testmods/VanillaQoLTest/CheckMultiplayer.ps1) und [Dekodierung der vier aufgezeichneten Fragmente](../Testmods/VanillaQoLTest/CheckInput.py) mit 974 Fällen bestanden. Die Quellprüfung für permanente Eingriffe erlaubt den Stand von LocalInputSites.cs nur unter seinem geprüften SHA-256. Die Hashprüfung am Spiel, Live-Bytevergleiche und die Prüfungen im separaten Testmod ergänzen einander. Im untersuchten Pfad kein neuer Desync-Auslöser gefunden. Ein Zweirechnertest mit [Host- und Gastwechsel](Multiplayer-Abgleich.md) bleibt offen.
+
+### Große Schlacht
+
+`-Battle dustyFPS2 -Volley`, Referenz zusätzlich mit `-Reference`. Je 800 Simulationsschritte ab 2385060 bei 1280 × 720, Zoom 0,5 und Tempo 40. Dieselbe Testsonde mit BepInEx in allen Läufen. Maximal 1.326 Einheitenobjekte, 672 Geschossobjekte und 503 sichtbare Geschosse. Mit Mod bis zu 2.440 Nachbildsegmente. Bildzeiten in Millisekunden. Die Messung betrifft den laufenden Kampf, nicht gleichzeitiges Ziehen eines großen Abrissrechtecks.
+
+| Lauf | FPS | P95 | P99 | Maximum | Bilder über 33 ms |
+|---|---:|---:|---:|---:|---:|
+| 0.5.0 · 4092f309 | 301,70 | 5,338 | 7,212 | 16,01 | 0 |
+| Referenz · ab975137 | 282,54 | 6,476 | 7,998 | 419,54 | 1 |
+| 0.6.0 · 2a399ac2 | 318,91 | 5,063 | 6,650 | 14,85 | 0 |
+| Referenz · 8af450c3 | 281,63 | 6,318 | 7,893 | 400,86 | 1 |
+| 0.6.0 · 84b09c16 | 346,96 | 4,732 | 6,259 | 16,59 | 0 |
+
+Beide Referenzläufe zeigten die lange Pause in Director bei Schritt 2385380. Mit 0.6.0 erreichte das Spiel 39,79 bzw. 39,81 Schritte pro Sekunde. Der größte Abstand zwischen Bildern betrug 16,59 ms. Es gab keinen vergleichbaren Ausreißer. Die Stichprobe zeigt keinen Einbruch gegenüber dem einzelnen Kontrolllauf von 0.5.0. Aus der Streuung lässt sich kein belastbarer allgemeiner FPS-Gewinn ableiten.
+
+### Reproduktion
+
+```powershell
+& ./VanillaQoL/build.bat /nopause
+& ./Testmods/VanillaQoLTest/CheckMultiplayer.ps1
+dotnet build Testmods/VanillaQoLTest
+& ./Testmods/VanillaQoLTest/Run.ps1 -Battle gerber -Orders
+$log = Get-ChildItem Testmods/VanillaQoLTest/bin/QoL*.txt | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+& 'D:/CDesktopLink/Portable/Python/WinPy64/python/python.exe' Testmods/VanillaQoLTest/CheckInput.py $log.FullName
+& ./Testmods/VanillaQoLTest/Run.ps1 -Battle dustyFPS2 -Volley
+& ./Testmods/VanillaQoLTest/Run.ps1 -Battle dustyFPS2 -Volley -Reference
+```
+
+---
+
+# Vanilla QoL 0.5.0 – Einzelspiel und gemischter Multiplayer
+
+Grundlage ist develop bei 4be3685853f9ddecaef2e0fb1a377747b98e44fb mit dem lokalen Arbeitsstand. SHA-256 des Komplettpakets `EE6498BB65ABD2FAD7DFA0F2A1ECC05DF6AAFC69AC7FEB4D125D4AA224C6F87D`, der Mod-DLL `0E59990499FCB28553B881D1F0E5C12FB078DE6771926DA76BE3BC8AC2B2D253`. Assembly-CSharp.dll `BC8B6A395F01D48557DB413600C8DD8D1FDFD3ABDF97BFBBB68A3C56B04FD789`, CrusaderDE.dll `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`.
+
+Die Spielstarts liefen über [Run.ps1](../Testmods/VanillaQoLTest/Run.ps1) in separaten Spielkopien auf einem isolierten Desktop ohne globale Eingaben. Die Referenz enthält BepInEx und die Testsonde, aber kein VanillaQoL. Ein unveränderter zweiter PC war nicht beteiligt. Die [Abnahme für Host und Gast](Multiplayer-Abgleich.md) steht aus.
+
+## Ergebnis nach Phase
+
+| Phase | Ergebnis und Grenze |
+|---|---|
+| 1 · Reparatur | Bestanden für zwei beschädigte Gebäude. In der isolierten Gerber-Partie einen synthetischen Eintrag in der Gegnerliste unter der Spielsperre angelegt und vor Freigabe zurückgesetzt. Abstand R−1 blockierte, R und R+1 nicht. Das zuerst angeklickte Haus blieb bei 50/100. Nur die andere Reparatur verbrauchte fünf Holz (69 → 64). Ein neuer Auftrag verbrauchte drei Holz (64 → 61). 99 → 100 HP kostete ein Holz. Kein Auftrag bei vollen HP. Kein Test mit echtem heranlaufendem Feind, Verbündetem oder allen Materialkombinationen. |
+| 2 · Bauen und Abriss | Zwei Wohnhäuser gebaut und entfernt. Bezahlte sechs Holz je Haus, Rückgabe drei je Haus. Test der Bodenwerte für sieben Werkzeuge und Kartenrand. 64 Plätze im großen Rechteck, im Mittel 0,029 ms je reiner Neuberechnung nach Aufwärmen über fünf Durchläufe, ohne Zeichnen. Eine frühere Messung mit wiederholter Methodensuche war ungeeignet. Filtermenü über Noesis geprüft, Starttyp und leerer Start geprüft. Garten, Galgen, Zwinger und Fallgrube jeweils gebaut und durch den regulären Abriss entfernt. Holz beim Zwinger 54 → 44 → 49, bei der Grube 49 → 43 → 46. Gruben besitzen 0/0 HP. Der erweiterte Test prüft die ursprüngliche globale ID, weil Slots wiederverwendet werden. Keine vollständige Prüfung aller Untertypen, Rotationen, Gesten und Rückzahlungen. |
+| 3 · Gruppen und Angriff | Nach [Abgleich der Befehlswege](NativeAudit.md) ausgeschlossen. Keine Änderungen an Entlassung, Zielmodus oder Stopp. |
+| 4 · Truppen und Markt | Test mit mehr als 70 künstlich zusammengestellten Gruppen im echten HUD, Seitenwechsel und Rücksprung nach Verkleinern. Krone und Porträt geprüft. 20 Markttasten und Beschriftungen, erste Ware einschließlich Preisformel und Auswahl geprüft. Kein vollständiger Kauf- und Verkaufsdurchlauf. Die Konfigurationswerte None und F8 wurden beim Neustart korrekt eingelesen, ohne Tastatureingaben. |
+| 5 · Baupläne | Lokaler Plan mit 902 und eingebaute Ratte 1 mit 2.100 Mesh-Eckpunkten. 199 Katalogeinträge in dieser Installation. Fehlende Datei übersprungen. Symbole sind vereinfacht. Keine geometrische Abnahme aller Burgformen. |
+| 6 · Lieferungen, Lobby, Dateien | Mit simulierter Empfängerauswahl im HUD Vorlage ohne automatische Aktivierung, Pause, Fortsetzen und Entfernen geprüft. Keine diplomatischen Änderungen oder echte Sendung. Profilzuordnung, Rotation, fehlende Dateien und fehlende Kartenreferenz im Test geprüft. Die neuen Lobby- und Dateileisten, echte Host-/Gast-Interaktion und weitere Auflösungen und Sprachen sind nicht visuell abgenommen. |
+| 7 · Paket | Prüfungen für Shared-Grenzen, Build, Metadaten, Montage des ZIP und [IL-Prüfung](../Testmods/VanillaQoLTest/CheckMultiplayer.ps1) bestanden. 16 Loader-Dateien sowie DLL, Anleitung, Lizenz und info.json. Die Testsonde ist nicht enthalten. Die Prüfung kontrolliert die Ablehnungszweige der Gegnerprüfung vor Reparatur und Abriss sowie die erlaubten Übertragungswege. Sie beweist keinen Gleichlauf. |
+
+Für die Auftragsprüfung `-Battle gerber -Orders` mit [Orders.cs](../Testmods/VanillaQoLTest/Orders.cs) verwenden. Der Test wartet auf die HUD-Aktualisierung und den Bauabschluss. Bei der Bergfriedprüfung nimmt die Sonde die Lesesperre vor der Stichprobe, damit eine belegte Sperre nicht als fehlender Bergfried gezählt wird. Der Mod selbst behält die nicht blockierende Vorschau.
+
+## Schlacht mit Geschossen
+
+`-Battle dustyFPS2 -Volley`, jeweils 800 Schritte ab 2385060, 1280 × 720, Zoom 0,5 und Tempo 40. 1.326 Einheitenobjekte, 672 Geschossobjekte, bis zu 503 sichtbare Geschosse, mit Mod bis zu 2.440 Nachbildsegmente. P95 und P99 beziehen sich auf Bildintervalle in ms. Die Tabelle enthält alle Hauptläufe chronologisch. Die letzten sechs Läufe wechseln direkt zwischen den Versionen.
+
+| Fassung | FPS | Schritte/s | P95 | P99 | Max. ms | Über 33 ms |
+|---|---:|---:|---:|---:|---:|---:|
+| 0.4.2 | 306,43 | 39,87 | 5,306 | 7,326 | 26,01 | 0 |
+| Referenz | 299,69 | 39,11 | 6,077 | 7,539 | 391,90 | 1 |
+| 0.4.2 | 318,52 | 39,83 | 4,970 | 6,704 | 14,93 | 0 |
+| Referenz | 297,90 | 39,11 | 6,151 | 7,856 | 396,29 | 1 |
+| 0.4.2 | 309,74 | 39,79 | 5,125 | 6,716 | 15,51 | 0 |
+| Referenz | 298,88 | 39,12 | 6,047 | 7,667 | 407,06 | 1 |
+| 0.5.0 | 292,94 | 39,80 | 5,525 | 7,308 | 14,85 | 0 |
+| 0.5.0 | 282,29 | 39,82 | 5,889 | 8,826 | 17,15 | 0 |
+| 0.5.0 | 310,24 | 39,86 | 5,247 | 7,148 | 16,71 | 0 |
+| 0.4.2 neu gebaut | 333,29 | 39,86 | 4,885 | 6,612 | 13,94 | 0 |
+| 0.5.0 | 293,25 | 39,80 | 5,299 | 7,109 | 15,46 | 0 |
+| 0.4.2 neu gebaut | 345,71 | 39,82 | 4,744 | 6,284 | 14,11 | 0 |
+| 0.5.0 | 334,73 | 39,83 | 4,828 | 6,672 | 14,79 | 0 |
+| 0.4.2 neu gebaut | 310,77 | 39,83 | 5,243 | 7,200 | 17,27 | 0 |
+| 0.5.0 | 342,12 | 39,79 | 4,797 | 6,500 | 19,05 | 0 |
+
+Die Referenz stockte in allen drei Läufen bei 2385380. Mit 0.5.0 überschritt kein Bild 19,05 ms. Die sechs Läufe je Modversion ergeben 314,65 gegenüber 301,75 FPS im Median (−4,1 %) und 6,710 gegenüber 7,128 ms beim Median der P99-Werte. Beim engeren Vergleich in abwechselnder Reihenfolge sind es 333,29 gegenüber 334,73 FPS und 6,612 gegenüber 6,672 ms. In den drei Paaren schwankt die FPS-Differenz von −12 % bis +10 %. Daraus lässt sich weder ein stabiler Leistungsverlust noch vollständige Leistungsgleichheit ableiten. Die Schlacht misst den laufenden HUD-Betrieb, keine geöffneten Kataloge.
+
+Das Ausgangspaket 0.4.2 hat die unten dokumentierte Prüfsumme AB66C3… . Für das Wechselverfahren wurde 0.4.2 separat aus dem oben genannten Commit mit den fünf verlinkten Shared-Quelldateien und build.bat /nopause gebaut. ZIP-SHA-256 `9E1DE53D9F7738159430B9AD028186BA76DC58D1009D237DBE5ECE3746DE09DD`. Die Sonde erhielt abwechselnd dieses Paket und 0.5.0.
+
+## Wechsel des Spielstands
+
+Bestanden mit `-Mute`, dann `-Reference -RoundTrip`, dann `-RoundTrip`. Derselbe lokal erzeugte Spielstand wurde zunächst ohne VanillaQoL und danach mit VanillaQoL geladen. Beim letzten Start waren keine Aufträge und Regeln aktiv. Die lokale Konfiguration für das Tastenkürzel wechselte zwischen None und F8. Dies ist ein Ladetest, kein Nachweis für eine über zwei Rechner fortgesetzte Partie.
+
+---
+
 # Vanilla QoL 0.4.2 – Einzelner HUD-Ruckler bei Spielschritt 2385380
 
 21.12.2026 auf develop, Grundlage 4da71b3941ffc785955b71f53180596285785e23 plus lokale Änderungen. SHA-256 des mit BepInEx 5.4.23.5 gepackten ZIP `AB66C389154163251AD2057DE995E6486FA9146B6FBB2A483179E1C1A3418D0D`. Die normalen Spieldateien blieben unverändert.

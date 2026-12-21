@@ -28,10 +28,45 @@ try {
         foreach($method in $type.Methods){
             $viewImport=$type.FullName -eq 'VanillaQoL.WorldView' -and $method.IsPInvokeImpl -and
                 $method.PInvokeInfo.Module.Name -eq 'kernel32.dll' -and $method.PInvokeInfo.EntryPoint -in 'GetModuleHandleW','GetModuleFileNameW'
-            if($method.IsPInvokeImpl -and !$viewImport -and ($type.FullName -notin 'Shared.PersonalDataIO','Shared.AtomicFileReplacement' -or
+            $inputImport=$type.FullName -eq 'VanillaQoL.LocalInputSites' -and $method.IsPInvokeImpl -and
+                $method.PInvokeInfo.Module.Name -eq 'kernel32.dll' -and $method.PInvokeInfo.EntryPoint -in 'VirtualAlloc','VirtualProtect','FlushInstructionCache'
+            if($method.IsPInvokeImpl -and !$inputImport -and !$viewImport -and ($type.FullName -notin 'Shared.PersonalDataIO','Shared.AtomicFileReplacement' -or
                 $method.PInvokeInfo.Module.Name -ne 'kernel32.dll' -or
                 $method.PInvokeInfo.EntryPoint -notin 'CreateFileW','CreateDirectoryW','GetFileAttributesW','GetFullPathNameW','MoveFileExW','DeleteFileW','SetFileInformationByHandle')){throw "Review native import $method"}
             $key=$type.Name+'.'+$method.Name
+            if($key -eq 'BuildingOrders.Pump'){
+                # Inspect the packaged Release branches, not just the presence of the permission calls.
+                $calls=@($method.Body.Instructions | Where-Object {$_.Operand -is [Mono.Cecil.MethodReference]})
+                $near=@($calls | Where-Object {$_.Operand.FullName -match 'WorldView::BlockedLocked\('})
+                $site=@($calls | Where-Object {$_.Operand.FullName -match 'WorldView::SiteLocked\('})
+                $permission=@($calls | Where-Object {$_.Operand.FullName -match 'WorldView::DeleteLocked\('})
+                $repair=@($calls | Where-Object {$_.Operand.FullName -match 'EngineInterface::GameAction\('})
+                $remove=@($calls | Where-Object {$_.Operand.FullName -match 'EngineInterface::DeleteBuilding\('})
+                if($near.Count -ne 2 -or $site.Count -ne 1 -or $permission.Count -ne 1 -or $repair.Count -ne 1 -or $remove.Count -ne 1){
+                    throw 'Review building order paths'
+                }
+                foreach($check in @($site[0],$permission[0],$near[0],$near[1])){
+                    $branch=if($check -in $near){'^brtrue'}else{'^brfalse'}
+                    $submission=if($check -eq $near[0]){$repair[0]}else{$remove[0]}
+                    if($check.Offset -ge $submission.Offset -or $check.Next.OpCode.Name -notmatch $branch -or
+                        $check.Next.Operand.Offset -le $submission.Offset){
+                        throw "Review rejection path for $check"
+                    }
+                }
+                $current=@($calls | Where-Object {$_.Operand.FullName -match 'WorldView::Current\('})
+                $scope=@($calls | Where-Object {$_.Operand.FullName -match 'CursorScope::.ctor\('})
+                $restore=@($method.Body.ExceptionHandlers | Where-Object {
+                    $_.HandlerType -eq 'Finally' -and $_.TryStart.Offset -gt $scope[0].Offset -and
+                    $_.TryStart.Offset -lt $remove[0].Offset -and $_.TryEnd.Offset -gt $remove[0].Offset -and
+                    $_.HandlerStart.Next.Operand.FullName -eq 'VanillaQoL.WorldView/CursorScope' -and
+                    $_.HandlerStart.Next.Next.Operand.Name -eq 'Dispose'
+                })
+                if($current.Count -ne 1 -or $current[0].Next.Operand.Offset -ne $site[0].Next.Offset -or
+                   $site[0].Next.Operand.Offset -le $remove[0].Offset -or $scope.Count -ne 1 -or $restore.Count -ne 1){
+                    throw 'Review demolition identity rejection or cursor restoration'
+                }
+                Write-Host 'PASS building identity, target check and enemy proximity rejection branches'
+            }
             $role=$roleChecks[$key]
             if($role){
                 $calls=@($method.Body.Instructions | Where-Object {
@@ -66,6 +101,11 @@ try {
                 }
                 if($i.Operand -isnot [Mono.Cecil.MethodReference]){continue}
                 $api=$i.Operand.DeclaringType.Name+'.'+$i.Operand.Name
+                if($api -eq 'Marshal.Copy' -and $type.FullName -eq 'VanillaQoL.LocalInputSites' -and $key -eq 'LocalInputSites.Copy'){continue}
+                if($api -eq 'Marshal.WriteInt32' -and $type.FullName -eq 'VanillaQoL.WorldView/CursorScope' -and $key -eq 'CursorScope.Set'){
+                    if($i.Previous.Previous.Operand -notin 0x3a11e0c,0x3a11e1c,0x3a11e04,0x3a11df0){throw "Unexpected selector $i"}
+                    continue
+                }
                 if($api -match '^Marshal\.(Write|Copy|StructureToPtr)|^Unsafe\.(Write|Copy)'){throw "Unexpected memory mutation $key to $api"}
                 if($key -eq 'BuildingOrders.Pump' -and $api -in 'EngineInterface.PlaceMapperItem','EngineInterface.DeleteBuilding'){
                     Write-Host "PASS $key $api"

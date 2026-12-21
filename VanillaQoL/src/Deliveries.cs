@@ -7,12 +7,13 @@ using UnityEngine;
 
 namespace VanillaQoL
 {
-    internal static class Deliveries
+    internal static partial class Deliveries
     {
         private sealed class Rule
         {
             internal int Player, Ally, Good, Amount;
             internal long Due;
+            internal bool Paused;
         }
         private static readonly List<Rule> rules = new List<Rule>();
         private static int interval, reserve, last, recipientLimit;
@@ -20,13 +21,18 @@ namespace VanillaQoL
 
         internal static void Install(ConfigFile config)
         {
-            interval = config.Bind("Local","DeliverySeconds",30,new ConfigDescription("Automatic gifts, in game seconds.",
-                new AcceptableValueRange<int>(1,300))).Value * TimerCountdownPolicy.TicksPerSecond;
-            reserve = config.Bind("Local","DeliveryReserve",0,new ConfigDescription("Keep at least this much of the good.",
-                new AcceptableValueRange<int>(0,int.MaxValue))).Value;
-            recipientLimit=config.Bind("Local","DeliveryRecipientLimit",0,new ConfigDescription(
+            seconds=config.Bind("Local","DeliverySeconds",30,new ConfigDescription("Automatic gifts, in game seconds.",
+                new AcceptableValueRange<int>(1,300)));
+            interval=seconds.Value*TimerCountdownPolicy.TicksPerSecond;
+            keepStock=config.Bind("Local","DeliveryReserve",0,new ConfigDescription("Keep at least this much of the good.",
+                new AcceptableValueRange<int>(0,int.MaxValue)));
+            reserve=keepStock.Value;
+            cap=config.Bind("Local","DeliveryRecipientLimit",0,new ConfigDescription(
                 "Skip if the ally's current stock plus the scheduled amount would exceed this value. 0 disables the limit.",
-                new AcceptableValueRange<int>(0,int.MaxValue))).Value;
+                new AcceptableValueRange<int>(0,int.MaxValue)));
+            recipientLimit=cap.Value;
+            templateGood=config.Bind("Local","DeliveryTemplateGood",0,"Local template only. No recipient is stored.");
+            templateAmount=config.Bind("Local","DeliveryTemplateAmount",0,"Confirm the amount for a new ally to start sending.");
             foreach (var name in new[] {"startSimThread", "stopSimThread"})
                 Plugin.Patches.Patch(AccessTools.Method(typeof(Director), name),
                     prefix: new HarmonyMethod(typeof(Deliveries), nameof(Reset)));
@@ -62,6 +68,11 @@ namespace VanillaQoL
                 !(Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt))) return true;
             if (__0 == "Exit") { Reset(); return true; }
             if (__0 != "ConfirmGoods") return true;
+            return Confirm(___curr_ally,___num_allies,___ally,___selectedGoods,___selectedGoodsAmount);
+        }
+
+        private static bool Confirm(int ___curr_ally,int ___num_allies,int[] ___ally,int ___selectedGoods,int ___selectedGoodsAmount)
+        {
             try
             {
                 if (___curr_ally < 0 || ___curr_ally >= ___num_allies || ___selectedGoods < 1 ||
@@ -73,7 +84,7 @@ namespace VanillaQoL
                 var old = Find(ally, good);
                 bool german = FatControler.locale == "dede";
                 var text = old != null ? (german ? "Automatische Lieferung beenden?" : "Stop automatic delivery?") :
-                    (german ? "Wiederholt senden? " : "Send repeatedly? ") + vm.AlliesGoods_Info +
+                    (german ? "Wiederholt senden? " : "Send repeatedly? ") + "P"+ally+" · "+amount+" × "+(Enums.Goods)good +
                     " / " + interval / TimerCountdownPolicy.TicksPerSecond + " s, Reserve " + reserve +
                     (recipientLimit>0 ? (german ? ", Empfänger bis " : ", recipient up to ")+recipientLimit : "");
                 HUD_ConfirmationPopup.ShowConfirmationMessage(german ? "Automatische Lieferung" : "Automatic delivery",
@@ -113,18 +124,18 @@ namespace VanillaQoL
             {
                 var state = GameData.Instance.lastGameState;
                 int now = state.game_time;
-                if (now < last) { Reset(); return; }
+                if (rules[0].Player!=GameData.Instance.playerID || now < last) { Reset(); return; }
                 if (now == last) return;
                 last = now;
                 for (int i = 0; i < rules.Count; i++)
                 {
                     var r = rules[i];
-                    if (now < r.Due) continue;
-                    r.Due = (long)now + interval;
                     int me = GameData.Instance.playerID, to = r.Ally;
                     if (me != r.Player || me == to || me < 1 || to < 1 || me >= state.teams.Length ||
                         to >= state.teams.Length || state.teams[me] != state.teams[to] ||
                         !(state.is_valid_player(to) || state.is_skirmish_player(to))) { rules.RemoveAt(i); return; }
+                    if (r.Paused || now < r.Due) continue;
+                    r.Due = (long)now + interval;
                     if (!StockAllows(r.Amount, state.resources[r.Good], reserve)) continue;
                     var roster = EngineInterface.GetMeritData();
                     if (roster[me,1] < 0 || roster[to,1] < 0) { rules.RemoveAt(i); return; }

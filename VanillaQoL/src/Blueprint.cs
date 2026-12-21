@@ -8,7 +8,7 @@ using UnityEngine;
 
 namespace VanillaQoL
 {
-    internal static class Blueprint
+    internal static partial class Blueprint
     {
         private const int Size = 100;
         private static readonly List<string> catalog = new List<string>();
@@ -23,7 +23,7 @@ namespace VanillaQoL
         private static string caption, preferred;
         private static bool requested;
         internal static bool ShowingCaption => plan!=null && Time.unscaledTime<until;
-        internal static bool Available => toggle != KeyCode.None;
+        internal static bool Available => true;
         internal static void Request() => requested=true;
         private static float until;
 
@@ -35,7 +35,7 @@ namespace VanillaQoL
                 new AcceptableValueRange<float>(0,1))).Value;
             toggle = config.Bind("Blueprint","ToggleWithAlt",KeyCode.B,"Key combined with Alt. None disables the shortcut.").Value;
             preferred=config.Bind("Blueprint","PreferredFile","","Optional initial AIV filename including .aivjson.").Value;
-            if (toggle == KeyCode.None) return;
+
             Plugin.Patches.Patch(AccessTools.Method(typeof(GameMap),"newMapLoaded"),
                 prefix: new HarmonyMethod(typeof(Blueprint), nameof(Close)));
             Plugin.Patches.Patch(AccessTools.Method(typeof(Director),"stopSimThread"),
@@ -47,6 +47,7 @@ namespace VanillaQoL
         private static void Close()
         {
             requested=false;
+            chosen=null;
             until=0;
             plan = null;
             if (renderer != null) renderer.enabled = false;
@@ -56,13 +57,16 @@ namespace VanillaQoL
         {
             catalog.Clear();
             string root = Path.Combine(Application.persistentDataPath, "CustomLords");
-            if (!Directory.Exists(root)) return;
-            foreach (string dir in Directory.GetDirectories(root))
-                if ((File.GetAttributes(dir) & FileAttributes.ReparsePoint) == 0)
-                    catalog.AddRange(Directory.GetFiles(dir, "*.aivjson"));
-            catalog.AddRange(Directory.GetFiles(root, "*.aivjson"));
-            catalog.RemoveAll(file => !Readable(file));
-            catalog.Sort(StringComparer.OrdinalIgnoreCase);
+            if (Directory.Exists(root))
+            {
+                foreach (string dir in Directory.GetDirectories(root))
+                    if ((File.GetAttributes(dir) & FileAttributes.ReparsePoint) == 0)
+                        catalog.AddRange(Directory.GetFiles(dir, "*.aivjson"));
+                catalog.AddRange(Directory.GetFiles(root, "*.aivjson"));
+                catalog.RemoveAll(file => !Readable(file));
+                catalog.Sort(StringComparer.OrdinalIgnoreCase);
+            }
+            AddBuiltin();
         }
 
         private static bool Readable(string path)
@@ -83,8 +87,11 @@ namespace VanillaQoL
                 string path=catalog[selected];
                 try
                 {
-                    if(!IsPlanFile(path)) throw new IOException("Unsupported blueprint file");
-                    var parsed=Parse(File.ReadAllText(path),out int keep);
+                    int keep;
+                    if(!builtin.ContainsKey(path) && !IsPlanFile(path)) throw new IOException("Unsupported blueprint file");
+                    accents.Clear();
+                    var frames=builtin.TryGetValue(path,out var data) ? Decode(data) : AivJsonReader.Parse(File.ReadAllText(path)).frames;
+                    var parsed=ParseFrames(frames,out keep,accents);
                     anchor=keep;
                     plan=parsed;
                     return true;
@@ -108,9 +115,14 @@ namespace VanillaQoL
 
         internal static Dictionary<int,AivMapperInfo> Parse(string json, out int keep)
         {
-            keep = -1;
-            var result = new Dictionary<int,AivMapperInfo>();
-            var frames = AivJsonReader.Parse(json).frames ?? throw new FormatException("No frames");
+            return ParseFrames(AivJsonReader.Parse(json).frames,out keep,null);
+        }
+
+        private static Dictionary<int,AivMapperInfo> ParseFrames(List<AivJsonFrame> frames,out int keep,HashSet<int> marks)
+        {
+            if(frames==null) throw new FormatException("No frames");
+            keep=-1;
+            var result=new Dictionary<int,AivMapperInfo>();
             foreach (var frame in frames)
             {
                 if (frame.tilePositionOfsets == null) continue;
@@ -126,6 +138,8 @@ namespace VanillaQoL
                     }
                     int side = type.Category == AivItemCategory.Building || type.Category == AivItemCategory.Keep
                         ? type.FootprintSize ?? 1 : 1;
+                    if(type.IsKnown && (type.Category==AivItemCategory.Building || type.Category==AivItemCategory.Keep))
+                        marks?.Add(pos-Math.Min(pos/Size,side/2)*Size+Math.Min(Size-1-pos%Size,side/2));
                     for (int dy = 0; dy < side && dy <= pos / Size; dy++)
                         for (int dx = 0; dx < side && dx + pos % Size < Size; dx++)
                             result[pos - dy*Size + dx] = type;
@@ -137,23 +151,25 @@ namespace VanillaQoL
 
         private static void InputStep()
         {
+            if(PartyMenu.Open) return;
             bool fromHud=requested;
             requested=false;
-            if (!fromHud && plan == null && !Input.GetKeyDown(toggle)) return;
+            if (!fromHud && plan == null && (toggle==KeyCode.None || !Input.GetKeyDown(toggle))) return;
             var map = GameMap.instance;
             if (map == null || !MainViewModel.viewModelLoaded || MainViewModel.Instance == null || MainControls.instance == null) return;
             var vm = MainViewModel.Instance;
             if ((!vm.Show_InGame && !vm.IsMapEditorMode) || vm.Show_HUD_MissionOver) { if (plan != null) Close(); return; }
             if (vm.Show_HUD_IngameMenu || vm.Show_HUD_Briefing || vm.Show_HUD_Options || vm.Show_HUD_LoadSaveRequester) return;
             bool alt = !FatControler.instance.NoesisHasKeyboard && (Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt));
-            bool start = fromHud || (alt && Input.GetKeyDown(toggle));
-            if (start && plan != null) { Close(); return; }
+            bool start = fromHud || (alt && toggle!=KeyCode.None && Input.GetKeyDown(toggle));
+            if (start && plan != null && chosen==null) { Close(); return; }
             if (!start && plan == null) return;
             try
             {
                 if (start)
                 {
-                    Discover();
+                    if(chosen==null) Discover();
+                    else { selected=Math.Max(0,catalog.IndexOf(chosen)); chosen=null; preferred=null; }
                     if (catalog.Count == 0) { Inform("CustomLords – 0 AIV"); return; }
                     selected %= catalog.Count;
                     if(!string.IsNullOrWhiteSpace(preferred))
@@ -259,6 +275,7 @@ namespace VanillaQoL
                 for (int i = 0; i < 4; i++) colors.Add(color);
                 indices.Add(start); indices.Add(start+1); indices.Add(start+2);
                 indices.Add(start); indices.Add(start+2); indices.Add(start+3);
+                if(accents.Contains(item.Key)) Symbol(center,item.Value,vertices,colors,indices);
             }
             mesh.Clear();
             mesh.SetVertices(vertices);

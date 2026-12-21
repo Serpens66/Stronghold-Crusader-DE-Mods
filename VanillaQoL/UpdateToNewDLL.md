@@ -1,10 +1,15 @@
-# Vanilla QoL – Native Lesepfade und Versionswechsel
+# Vanilla QoL – Native Eingriffe, Lesepfade und Versionswechsel
 
 Referenz ist die installierte x64-CrusaderDE.dll, SHA-256 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`. Assembly-CSharp.dll beim Audit `BC8B6A395F01D48557DB413600C8DD8D1FDFD3ABDF97BFBBB68A3C56B04FD789`. Gegen CURRENT.json, DATABASE_INFO und binary_hash der [semantischen Datenbank](../_inspect/CrusaderDE-Native-Baseline/CURRENT.md) abgeglichen. Funktionsnamen aus Pseudocode bleiben Arbeitstitel. Die folgenden Zugriffe stützen sich auf statisch bestätigte Layouts und die genannten Originalpfade.
 
 ## Speichervertrag
 
-Alle Zahlen dieser Tabelle sind hexadezimal, außer den ausdrücklich dezimalen IDs. WorldView verwendet die geladene Modulbasis plus RVA und ausschließlich lesende Marshal-Operationen. Die zusätzlichen Eingaben benutzen die verwalteten Vanilla-Befehle. Es gibt keine direkten Aufrufe nativer Hilfsfunktionen. Für Zugriffe gilt die durch Reflection aufgelöste Sperre EngineInterface.threadLock. Bei Belegung entfällt die Stichprobe. Einzelne Bedienereignisse warten bis zu 15 ms. Reguläre Spielwrapper verwenden dieselbe reentrante Sperre.
+Alle Zahlen dieser Tabelle sind hexadezimal, außer den ausdrücklich dezimalen IDs. WorldView verwendet die geladene Modulbasis plus RVA und liest native Felder. Ab 0.6.0 gibt es zwei Ausnahmen.
+
+- [LocalInputSites](src/LocalInputSites.cs) veröffentlicht vor Simulationsstart vier permanente Sprünge bei 186382 (9 Bytes), 90729 (10), 8FA31 (14), 8FC08 (6). Die Rückwege führen zu 18638B/18639A, 90733/9075B, 8FA3F/8FA41 und 8FC0E. Die Call-Sites selbst bleiben unverändert. Die Live-Spannen werden vor der Veröffentlichung, danach und bei erneutem Start geprüft. Bei jedem Versionswechsel die Eingangs- und Rückkanten, Register, Operanden, Flags und Ausschlussbedingungen neu nachweisen und die Testaufzeichnung über CheckInput.py prüfen. Die gemeinsame Prüfung akzeptiert exakt den überprüften Quellstand des Publishers.
+- [CursorScope](src/DemolitionTargets.cs) setzt und restauriert unter der Engine-Sperre ausschließlich 3A11E0C, 3A11E1C, 3A11E04 und 3A11DF0. Den gesamten Pfad ab 85BD0 einschließlich der [Befehlsprüfung](Vanilla-Gleichlauf.md) neu auditieren. Auch die nativen Aufrufe des separaten Testmods benötigen eine neue Prüfung.
+
+ Die zusätzlichen Eingaben benutzen die verwalteten Vanilla-Befehle. Es gibt keine direkten Aufrufe nativer Hilfsfunktionen. Für Zugriffe gilt die durch Reflection aufgelöste Sperre EngineInterface.threadLock. Bei Belegung entfällt die Stichprobe. Einzelne Bedienereignisse warten bis zu 15 ms. Reguläre Spielwrapper verwenden dieselbe reentrante Sperre.
 
 | Zweck | Basis und Herleitung | Felder |
 | --- | --- | --- |

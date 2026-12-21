@@ -23,7 +23,9 @@ namespace VanillaQoL
         private static readonly List<Entry> groups=new List<Entry>();
         private static readonly List<Card> cards=new List<Card>();
         private static Grid parent;
-        private static int shown;
+        private static int shown,page;
+        private static Button pager;
+        private static string caption;
         internal static void Clear() => groups.Clear();
         internal static void Add(int type,int owner,int hp,int max)
         {
@@ -42,6 +44,8 @@ namespace VanillaQoL
 
         internal static void Hide()
         {
+            page=0;
+            if(pager!=null) pager.Visibility=Visibility.Collapsed;
             while(shown>0) cards[--shown].Root.Visibility=Visibility.Collapsed;
         }
 
@@ -74,15 +78,32 @@ namespace VanillaQoL
             if(groups.Count==0) { Hide(); return; }
             var overlay=LocalHud.Layer(CrusaderDE.MainViewModel.Instance.HUDRoot);
             if(overlay==null) { Hide(); return; }
-            if(!ReferenceEquals(parent,overlay)) { Hide(); cards.Clear(); parent=overlay; }
+            if(!ReferenceEquals(parent,overlay)) { Hide(); cards.Clear(); parent=overlay; pager=null; caption=null; }
             int columns=Math.Max(1,Math.Min(6,(int)(parent.ActualWidth-180)/148));
-            int total=Math.Min(groups.Count,columns*Math.Max(1,(int)(parent.ActualHeight*.32)/46));
+            int capacity=columns*Math.Max(1,(int)(parent.ActualHeight*.32)/46);
+            int pages=(groups.Count+capacity-1)/capacity;
+            if(page>=pages) page=0;
+            if(pages>1)
+            {
+                if(pager==null)
+                {
+                    pager=new Button { VerticalAlignment=VerticalAlignment.Top,HorizontalAlignment=HorizontalAlignment.Right,
+                        Margin=new Thickness(0,100,8,0),Width=76,Height=32 };
+                    pager.Click+=(s,e)=>{ e.Handled=true; if(!PartyMenu.Blocks) { page++; Display(); } };
+                    parent.Children.Add(pager);
+                }
+                string label=(page+1)+"/"+pages+"  ›";
+                if(label!=caption) pager.Content=caption=label;
+                pager.Visibility=Visibility.Visible;
+            }
+            else if(pager!=null) pager.Visibility=Visibility.Collapsed;
+            int total=Math.Min(groups.Count-page*capacity,capacity);
             while(shown>total) cards[--shown].Root.Visibility=Visibility.Collapsed;
             for(int i=0;i<total;i++)
             {
                 if(i==cards.Count) cards.Add(Create());
                 var card=cards[i];
-                var row=groups[i];
+                var row=groups[page*capacity+i];
                 var old=card.Last;
                 if(old.Type!=row.Type) card.Icon.Source=Portrait(row.Type);
                 if(old.Type!=row.Type || old.Count!=row.Count || old.Hp!=row.Hp || old.Max!=row.Max || old.Owner!=row.Owner)

@@ -7,11 +7,73 @@ using HarmonyLib;
 public sealed partial class Probe
 {
     static bool orders;
-    static int step,until,wood,house;
+    static int waitBuildings,waitHud,step,until,wood,house;
+    static int extraId,extraGlobal;
+    static readonly Enums.eMappers[] extras={Enums.eMappers.MAPPER_GARDEN1,Enums.eMappers.MAPPER_GALLOWS,Enums.eMappers.MAPPER_DOG_CAGE,Enums.eMappers.MAPPER_KILLING_PIT};
     static Vector2Int origin;
     static List<int> targets=new List<int>();
     static object Call(string method,params object[] args) => AccessTools.Method(AccessTools.TypeByName("VanillaQoL.BuildingOrders"),method).Invoke(null,args);
     static object World(string method,params object[] args) => AccessTools.Method(AccessTools.TypeByName("VanillaQoL.WorldView"),method).Invoke(null,args);
+
+    // Only the isolated in-game panel is populated. No gameplay or diplomacy data is changed.
+    static void CheckDeliveryPanel()
+    {
+        var vm=MainViewModel.Instance;
+        var panel=vm.HUDAlliesPanel;
+        var deliveries=AccessTools.TypeByName("VanillaQoL.Deliveries");
+        var rules=(System.Collections.IList)Field("Deliveries","rules");
+        var menu=AccessTools.TypeByName("VanillaQoL.PartyMenu");
+        Check(panel.IsVisible && vm.Allies_SendGoodsViewVis && rules.Count==0,"delivery panel ready");
+        string[] fields={"curr_ally","num_allies","ally","selectedGoods","selectedGoodsAmount"};
+        object[] old=Array.ConvertAll(fields,f=>AccessTools.Field(panel.GetType(),f).GetValue(panel));
+        object[] mock={0,1,new int[]{2,0,0,0,0,0},15,5};
+        void Set(object[] values)
+        {
+            for(int i=0;i<fields.Length;i++) AccessTools.Field(panel.GetType(),fields[i]).SetValue(panel,values[i]);
+        }
+        try
+        {
+            Set(mock);
+            var button=(Noesis.Button)Field("LocalHud","auto");
+            Check(button!=null && button.IsVisible,"auto button visible");
+            button.RaiseEvent(new Noesis.RoutedEventArgs(Noesis.Button.ClickEvent,button));
+            var items=((Noesis.StackPanel)Field("PartyMenu","contents")).Children;
+            void Hit(int index)
+            {
+                var b=(Noesis.Button)items[index];
+                b.RaiseEvent(new Noesis.RoutedEventArgs(Noesis.Button.ClickEvent,b));
+            }
+            Check((bool)AccessTools.Property(menu,"Open").GetValue(null) && items.Count>=9,"auto panel built");
+            Hit(3);
+            var amount=Field("Deliveries","templateAmount");
+            Check((int)AccessTools.Property(amount.GetType(),"Value").GetValue(amount)==5 && rules.Count==0,"inactive template");
+            var ruleType=deliveries.GetNestedType("Rule",System.Reflection.BindingFlags.NonPublic);
+            var rule=Activator.CreateInstance(ruleType,true);
+            AccessTools.Field(ruleType,"Player").SetValue(rule,1);
+            AccessTools.Field(ruleType,"Ally").SetValue(rule,2);
+            AccessTools.Field(ruleType,"Good").SetValue(rule,15);
+            AccessTools.Field(ruleType,"Amount").SetValue(rule,5);
+            AccessTools.Field(ruleType,"Due").SetValue(rule,long.MaxValue);
+            rules.Add(rule);
+            AccessTools.Method(menu,"Refresh").Invoke(null,null);
+            Hit(items.Count-3);
+            Check((bool)AccessTools.Field(ruleType,"Paused").GetValue(rule),"delivery pause");
+            Hit(items.Count-3);
+            Check(!(bool)AccessTools.Field(ruleType,"Paused").GetValue(rule),"delivery resume");
+            Hit(items.Count-2);
+            Check(rules.Count==0,"delivery stop");
+            Note("UI template, pause, resume, stop with synthetic selection");
+        }
+        finally
+        {
+            rules.Clear();
+            AccessTools.Method(menu,"Close").Invoke(null,null);
+            Set(old);
+            vm.Allies_SendGoodsViewVis=false;
+            vm.Allies_GoodsViewVis=false;
+            vm.AlliesPanelVisible=false;
+        }
+    }
 
     // In-memory damage fixture, only in the isolated SP process on the hash-checked gerber save.
     static unsafe bool Orders(int tick)
@@ -32,6 +94,7 @@ public sealed partial class Probe
             Check((int)Call("Player")==1,"local role");
             if(step==0)
             {
+                InputCases(image);
                 Check((bool)World("Fair",6,0,0,0,0) && !(bool)World("Fair",0,0,0,0,0) &&
                     !(bool)World("Fair",6,0,1,0,0) && !(bool)World("Fair",6,0,0,1,0) &&
                     !(bool)World("Fair",6,0,0,0,1) && !(bool)Call("Supported",Enums.eMappers.MAPPER_QUARRY),"pricing/mapper");
@@ -51,7 +114,28 @@ public sealed partial class Probe
                     Check(icon.Source!=null,"missing portrait");
                     Note("card="+label.Text+" icon="+(icon.Source!=null));
                 }
+                for(int i=1;i<=70;i++) Card("Add",i,1,1,2);
+                Card("Display");
+                var pager=(Noesis.Button)Field("TroopCards","pager");
+                pager.RaiseEvent(new Noesis.RoutedEventArgs(Noesis.Button.ClickEvent,pager));
+                Check((int)Field("TroopCards","page")==1,"paging");
+                Card("Clear"); Card("Add",24,2,4,12); Card("Display");
+                Check((int)Field("TroopCards","page")==0 && (int)Field("TroopCards","shown")==1,"page reset");
                 Card("Hide");
+                Check(Field("BuildingOrders","deleteButton")!=null,"demolition HUD attachment");
+                var menu=AccessTools.TypeByName("VanillaQoL.PartyMenu");
+                var draw=AccessTools.Method(AccessTools.TypeByName("VanillaQoL.BuildingOrders"),"DemolitionOptions");
+                AccessTools.Method(menu,"Show").Invoke(null,new object[]{(Action)(()=>draw.Invoke(null,null))});
+                var items=((Noesis.StackPanel)Field("PartyMenu","contents")).Children;
+                Check(items.Count>=16,"demolition menu");
+                for(int pass=0;pass<2;pass++)
+                {
+                    var all=(Noesis.Button)items[2];
+                    all.RaiseEvent(new Noesis.RoutedEventArgs(Noesis.Button.ClickEvent,all));
+                }
+                var buildings=(Noesis.Button)items[3];
+                buildings.RaiseEvent(new Noesis.RoutedEventArgs(Noesis.Button.ClickEvent,buildings));
+                AccessTools.Method(menu,"Close").Invoke(null,null);
                 int keep=Read(0x37A060C+0x94);
                 Note("keep="+H(keep,0xee)+","+H(keep,0xf0));
                 for(int id=1;id<4000;id++)
@@ -96,13 +180,41 @@ public sealed partial class Probe
             {
                 var state=GameData.Instance.lastGameState;
                 var panel=MainViewModel.Instance.HUDBuildingPanel;
+                if(MainViewModel.Instance.BuildingHPText!="50/100" && waitHud++<8) { until=tick+4; return false; }
                 Note("selected="+state.in_structure+" panel="+state.app_sub_mode+" repair="+panel.RefShowRepairPanel.Visibility+" active="+panel.RefButtonRepair.IsEnabled+" cost="+state.repair_wood_needed+" allowed="+state.can_do_repairs);
                 Check((bool)World("RepairTypeLocked",Enums.eStructs.STRUCT_HOVEL) && !(bool)World("RepairTypeLocked",Enums.eStructs.STRUCT_GOODS_YARD),"repair type gating");
                 Note("displayed HP="+MainViewModel.Instance.BuildingHPText);
                 Check(MainViewModel.Instance.BuildingHPText=="50/100" && state.in_structure==targets[1] && panel.RefShowRepairPanel.Visibility==Noesis.Visibility.Visible && panel.RefButtonRepair.IsEnabled,"repair UI");
-                Call("RepairRequest",state.in_structure,state.in_structure_type,true);
-                step=0;
+                // Synthetic enemy-list entry, restored before releasing the simulation lock.
+                int count=0x379CE58+0x583C,index=0x38C19E8+20000,key=0x38ED908+40000;
+                int unit=0x67E8A5C+9999*0x490;
+                int[] offsets={count,index,key,unit+0x29C,unit+0x94,unit+0xC0,unit+0x354,unit+0x90,unit+0x328,unit+0x8A};
+                int[] snapshot=Array.ConvertAll(offsets,Read);
+                try
+                {
+                    int[] values={1,9999,123,0,123,0,0,2<<16,0,(int)Enums.eChimps.CHIMP_TYPE_SPEARMAN};
+                    for(int i=0;i<values.Length;i++) *(int*)(image+offsets[i])=values[i];
+                    int x=H(house,0xee),y=H(house,0xf0),limit=Read(0x8574B90)!=0?15:30;
+                    for(int distance=limit+1;distance>=limit-1;distance--)
+                    {
+                        *(int*)(image+unit+0xC0)=(x+distance)|(y<<16);
+                        Check((bool)World("BlockedLocked",1,x,y)==(distance<limit),"enemy range "+distance);
+                    }
+                    Call("RepairRequest",state.in_structure,state.in_structure_type,true);
+                    Check((int)Field("BuildingOrders","head")==1 && Count()==2,"first blocked");
+                }
+                finally { for(int i=0;i<offsets.Length;i++) *(int*)(image+offsets[i])=snapshot[i]; }
+                step=-4;
                 Note("queued="+Count());
+            }
+            if(step==-3 && Count()!=0) { until=tick+4; return false; }
+            if(step==-3)
+            {
+                int other=targets[0];
+                Check(H(other,0x10c)==H(other,0x10e) && H(house,0x10c)==50 &&
+                   Stock()==wood+Read(0x67E5B8C+20*H(house,0xd2))/2,"skip only blocked, no retry/debit");
+                Call("RepairRequest",house,(int)Enums.eStructs.STRUCT_HOVEL,true);
+                step=0;
             }
             if(step==1)
             {
@@ -114,9 +226,19 @@ public sealed partial class Probe
             {
                 int keep=Read(0x37A060C+0x94);
                 origin=new Vector2Int(H(keep,0xee)+15,H(keep,0xf0)+10);
+                TerrainCases(image,origin.x,origin.y);
                 EngineInterface.PlaceMapperItem((int)Enums.eMappers.MAPPER_HOVEL,origin.x,origin.y,0,1,true,true,0);
                 Note("hover scale="+Read(0x60AD460));
                 Call("Start",5,(int)Enums.eMappers.MAPPER_HOVEL,origin);
+                var endField=AccessTools.Field(AccessTools.TypeByName("VanillaQoL.BuildingOrders"),"end");
+                endField.SetValue(null,origin-new Vector2Int(48,48));
+                var plan=(Action)Delegate.CreateDelegate(typeof(Action),AccessTools.Method(AccessTools.TypeByName("VanillaQoL.BuildingOrders"),"PlanLocked"));
+                plan();
+                var timer=System.Diagnostics.Stopwatch.StartNew();
+                for(int trial=0;trial<5;trial++) plan();
+                timer.Stop();
+                Check(Count()==64,"large rectangle cap");
+                Note("64-site preview mean ms="+timer.Elapsed.TotalMilliseconds/5);
                 Call("Finish",origin+new Vector2Int(4,0));
                 Check(Count()==2,"two hovel slots");
                 Call("Pump");
@@ -130,6 +252,7 @@ public sealed partial class Probe
                         Note("hovel="+id+" x="+H(id,0xee)+" y="+H(id,0xf0));
                         if(H(id,0xf0)==origin.y-2 && (H(id,0xee)==origin.x-2 || H(id,0xee)==origin.x+2)) targets.Add(id);
                     }
+                if(targets.Count!=2 && waitBuildings++<12) { until=tick+4; return false; }
                 Check(targets.Count==2,"two hovels built");
                 editor.placeBuildingInteraction(Enums.eMappers.MAPPER_DELETE);
             }
@@ -138,6 +261,17 @@ public sealed partial class Probe
                 Call("Start",6,0,origin-new Vector2Int(2,2));
                 var end=origin+new Vector2Int(5,1);
                 AccessTools.Field(AccessTools.TypeByName("VanillaQoL.BuildingOrders"),"end").SetValue(null,end);
+                var type=AccessTools.TypeByName("VanillaQoL.BuildingOrders");
+                AccessTools.Field(type,"sameType").SetValue(null,true);
+                int initial=(int)Field("BuildingOrders","firstType");
+                Check(initial==(int)Enums.eStructs.STRUCT_HOVEL,"start type");
+                AccessTools.Field(type,"firstType").SetValue(null,0);
+                Call("PlanLocked");
+                Check(Count()==0,"no fallback on empty shift origin");
+                AccessTools.Field(type,"firstType").SetValue(null,initial);
+                Call("PlanLocked");
+                Check(Count()==2,"shift filter");
+                AccessTools.Field(type,"sameType").SetValue(null,false);
                 Call("PlanLocked");
                 Call("Finish",end);
                 Note("delete targets="+Count()+" cursor="+Read(0x3A11E0C)+","+Read(0x3A11E1C)+","+Read(0x3A11E04)+","+Read(0x3A11DF0));
@@ -152,7 +286,12 @@ public sealed partial class Probe
             if(step==8) { Note("market="+GameData.Instance.lastGameState.in_structure_type+" app="+GameData.Instance.app_mode+" panel="+GameData.Instance.app_sub_mode);
                 var buttons=(System.Collections.IList)Field("Market","shortcuts");
                 Check(buttons.Count==20 && ((Noesis.Button)buttons[0]).IsEnabled,"trade row");
+                var badges=(System.Collections.IList)Field("Market","labels");
+                Check(badges.Count==20 && ((Noesis.TextBlock)badges[0]).Text.Contains("/"),"market prices");
                 var firstButton=(Noesis.Button)buttons[0];
+                int good=int.Parse((string)firstButton.CommandParameter);
+                var trade=GameData.Instance.lastGameState;
+                Check(((Noesis.TextBlock)badges[0]).Text==trade.resources[good]+"\n"+(trade.trade_buy_costs[good]/5)+" / "+trade.trade_sell_costs_fixed[good],"vanilla prices");
                 Check(((Noesis.Image)firstButton.Content).Source!=null,"trade icon");
                 firstButton.RaiseEvent(new Noesis.RoutedEventArgs(Noesis.Button.ClickEvent,firstButton));
             }
@@ -178,7 +317,70 @@ public sealed partial class Probe
                 Check(H(house,0x10c)==100 && Stock()==wood-1,"single repair minimum debit");
                 Call("RepairRequest",house,(int)Enums.eStructs.STRUCT_HOVEL,true);
                 Check(Count()==0,"no duplicate repair at full health");
-                return true;
+                editor.CancelPlacement();
+            }
+            if(step==100)
+            {
+                Check(H(extraId,0xd0)!=2 || Read(B(extraId)+0xd8)!=extraGlobal,"last extra removed");
+                var vm=MainViewModel.Instance;
+                vm.AlliesPanelVisible=true;
+                vm.Allies_GoodsViewVis=true;
+                vm.Allies_SendGoodsViewVis=true;
+                step=101;
+                until=tick+16;
+                return false;
+            }
+            if(step==101)
+            {
+                CheckDeliveryPanel();
+                editor.placeBuilding(Enums.eMappers.MAPPER_TOWER1);
+                step=102;until=tick+16;return false;
+            }
+            if(step>=102) return More(image,tick);
+            if(step>=12)
+            {
+                int i=(step-12)/4,phase=(step-12)%4;
+                var mapper=extras[i];
+                var point=origin+new Vector2Int(4,i*4);
+                if(phase==0) editor.placeBuilding(mapper);
+                if(phase==1)
+                    EngineInterface.PlaceMapperItem((int)mapper,point.x,point.y,0,1,true,false,1);
+                if(phase==2)
+                {
+                    extraId=(int)World("BuildingAt",point.x,point.y);
+                    Note("probe "+mapper+" id="+extraId+" wood="+Stock());
+                    Check(extraId>0 && extraId<4000,"placed "+mapper);
+                    extraGlobal=Read(B(extraId)+0xd8);
+                    {
+                        Note("type="+H(extraId,0xd2)+" owner="+H(extraId,0xd6)+" hp="+H(extraId,0x10c)+"/"+H(extraId,0x10e)+" side="+Read(B(extraId)+0xf8));
+                        Check((int)World("Category",(Enums.eStructs)H(extraId,0xd2))==i+1,"extra type");
+                    }
+                    editor.placeBuildingInteraction(Enums.eMappers.MAPPER_DELETE);
+                }
+                if(phase==3 && extraId>0 && extraId<4000)
+                {
+                    Call("Start",6,0,point);
+                    var t=AccessTools.TypeByName("VanillaQoL.BuildingOrders");
+                    var from=point-new Vector2Int(2,2);
+                    var end=point+new Vector2Int(2,2);
+                    AccessTools.Field(t,"start").SetValue(null,from);
+                    AccessTools.Field(t,"end").SetValue(null,end);
+                    AccessTools.Field(t,"sameType").SetValue(null,true);
+                    Call("PlanLocked");
+                    Note("extra targets="+Count());
+                    Check(Count()==1,"single extra target "+mapper);
+                    {
+                        var sites=(System.Collections.IList)Field("BuildingOrders","pending");
+                        object[] del={sites[0],0,0};
+                        bool ok=(bool)World("DeleteLocked",del);
+                        Note("allowed="+ok+" xy="+del[1]+","+del[2]+" blocked="+World("BlockedLocked",1,point.x,point.y)+" cursor="+Read(0x3A11E0C)+","+Read(0x3A11E1C)+","+Read(0x3A11E04)+","+Read(0x3A11DF0));
+                    }
+                    Call("Finish",end);
+                    Call("Pump");
+                }
+                if(phase==0 && i>0 && extraId>0)
+                    Check(H(extraId,0xd0)!=2 || Read(B(extraId)+0xd8)!=extraGlobal,"removed "+extras[i-1]);
+                if(i==extras.Length-1 && phase==3) step=99;
             }
             step++;
             until=tick+16;

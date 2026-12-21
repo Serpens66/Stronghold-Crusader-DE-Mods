@@ -17,6 +17,7 @@ namespace VanillaQoL
         private static Grid row,host;
         private static readonly List<Button> shortcuts=new List<Button>();
         private static bool failed;
+        private static readonly List<TextBlock> labels=new List<TextBlock>();
 
         private static bool InMarket(MainViewModel vm)
         {
@@ -55,20 +56,26 @@ namespace VanillaQoL
                 if(row==null || !ReferenceEquals(host,layer))
                 {
                     host=layer;
-                    shortcuts.Clear();
+                    shortcuts.Clear(); labels.Clear();
                     row=new Grid { VerticalAlignment=VerticalAlignment.Top,HorizontalAlignment=HorizontalAlignment.Center,
-                        Margin=new Thickness(0,104,0,0),Height=82,Width=420 };
+                        Margin=new Thickness(0,104,0,0),Height=146,Width=640 };
                     for(int i=0;i<order.Length;i++)
                     {
                         int good=order[i];
                         int sprite=(int)vm.goodsSpriteEnumFromGoodsEnum((Enums.Goods)good);
                         var icon=new Image { Source=vm.GameSprites[sprite],Width=28,Height=28,Stretch=Stretch.Uniform };
-                        var button=new Button {Width=40,Height=40,Content=icon,CommandParameter=good.ToString(),
+                        var button=new Button {Width=60,Height=38,Content=icon,CommandParameter=good.ToString(),
                             VerticalAlignment=VerticalAlignment.Top,HorizontalAlignment=HorizontalAlignment.Left,
-                            Margin=new Thickness(42*(i%10),41*(i/10),0,0)};
+                            Margin=new Thickness(64*(i%10),73*(i/10),0,0)};
                         button.Click+=Choose;
                         shortcuts.Add(button);
                         row.Children.Add(button);
+                        var badge=new TextBlock { Width=62,FontSize=12,TextAlignment=TextAlignment.Center,
+                            Foreground=new SolidColorBrush(Colors.White),Background=new SolidColorBrush(Color.FromArgb(210,38,28,18)),
+                            IsHitTestVisible=false,VerticalAlignment=VerticalAlignment.Top,HorizontalAlignment=HorizontalAlignment.Left,
+                            Margin=new Thickness(64*(i%10),39+73*(i/10),0,0) };
+                        labels.Add(badge);
+                        row.Children.Add(badge);
                     }
                     layer.Children.Add(row);
                 }
@@ -76,7 +83,15 @@ namespace VanillaQoL
                 for(int i=0;i<order.Length;i++)
                 {
                     int good=order[i];
-                    shortcuts[i].IsEnabled=good<prices.Length && prices[good]>=0;
+                    var state=GameData.Instance.lastGameState;
+                    bool available=good<prices.Length && prices[good]>=0;
+                    shortcuts[i].IsEnabled=available;
+                    var stock=state.resources;
+                    var buy=state.trade_buy_costs;
+                    var sell=state.trade_sell_costs_fixed;
+                    string value=available && stock!=null && buy!=null && sell!=null && good<stock.Length && good<buy.Length && good<sell.Length ?
+                        stock[good]+"\n"+(buy[good]/5)+" / "+sell[good] : "–";
+                    if(labels[i].Text!=value) labels[i].Text=value;
                 }
                 row.Visibility=Visibility.Visible;
             }

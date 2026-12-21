@@ -836,3 +836,13 @@ baseline `BC8B6A39`. Supersedes "priority order not audited" in the 2026-12-11 s
 ## Missing building radii and mode5 distance-failure tail closed, 2026-12-13 [Vanilla facts]
 
 [BUILDING_CURSOR_RADII_FALLBACK.md](BUILDING_CURSOR_RADII_FALLBACK.md) closes the earlier unaudited radius branches and `8ED3C` label. The measurement point is type-dependent: fixed-radius branches retain offset0 at building Begin; footprint-dependent branches use Begin plus truncated half-grid size. A failed mode5 building-distance check can instead produce ground-attack feedback after a raw-mouse range test, with detail0 rather than building detail1. Accepted release then follows the separately staged Move plus payload command5 path. Out-of-range and the common selected-unit veto can still refuse. The unmarked ordinary object path and failed damageability tests do not automatically take that mode5 fallback. This corrects the former blanket centre/refusal wording without altering the historical evidence above.
+
+## Shared target sites and forced suborders [Vanilla facts]
+
+FBCB9319, confirmed static. 0x8F65C switches on current mode.
+Mode 5 reaches 0x8F75E and requires R13D equal to 2. Target detail 6
+sets suborder 0x23 at 0x8F773, detail 1 sets 0x24 at 0x8F780.
+Normal mode can also reach the calls at 0x8FC03 and 0x8FA2C with
+different suborders. The call site alone does not identify a forced order.
+The mode-5 ground call 0x8F7E9 is followed by the four mode/cursor stores
+0x8F7FB..0x8F80E. The real stop call 0x905BA is separate.

@@ -459,6 +459,33 @@ namespace VanillaQoL
                 trackedMultiplayerView = self;
                 trackedMultiplayerMapList = mapList;
                 mapList.SelectionChanged += MultiplayerMapSelectionChanged;
+                var bar=ListTools.Add(mapList);
+                if(bar!=null)
+                {
+                    void Sort(int column)
+                    {
+                        if(!IsActive || !mapList.IsVisible || !IsEligibleMapMode(self)) return;
+                        var selected=MultiplayerSelectedHeaderField.GetValue(self) as FileHeader;
+                        bool ascending=(int)MultiplayerSortColumnField.GetValue(self)==column
+                            ? !(bool)MultiplayerSortAscendingField.GetValue(self) : column!=2;
+                        MultiplayerSortColumnField.SetValue(self,column);
+                        MultiplayerSortAscendingField.SetValue(self,ascending);
+                        MultiplayerPopulateHook(self,selected,true);
+                        TryRememberMultiplayerSort(self);
+                    }
+                    ListTools.Action(bar,"Name",()=>Sort(0));
+                    ListTools.Action(bar,PartyMenu.T("Herkunft","Origin"),()=>Sort(4));
+                    ListTools.Action(bar,PartyMenu.T("Spieler","Players"),()=>Sort(2));
+                    var info=new TextBlock{FontSize=14,Foreground=new SolidColorBrush(Colors.White),VerticalAlignment=VerticalAlignment.Center};
+                    bar.Children.Add(info);
+                    void Update()
+                    {
+                        var header=(mapList.SelectedItem as FileRow)?.fileHeader;
+                        info.Text=header==null?"":"   "+GetOrigin(header)+"  ·  "+header.maxPlayers;
+                    }
+                    mapList.SelectionChanged+=(sender,args)=>Update();
+                    Update();
+                }
             }
             catch (Exception exception)
             {

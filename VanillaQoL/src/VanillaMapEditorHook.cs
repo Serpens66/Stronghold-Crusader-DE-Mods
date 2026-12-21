@@ -294,6 +294,25 @@ namespace VanillaQoL
                     requesterByList.Add(list, requester);
                     list.SelectionChanged += RequesterSelectionChanged;
                     list.PreviewKeyDown += ListKey;
+                    var bar=ListTools.Add(list);
+                    if(bar!=null)
+                    {
+                        var removeButton=ListTools.Action(bar,PartyMenu.T("Auswahl löschen …","Delete selection …"),()=>HandleListCommand(list,Key.Delete));
+                        var info=new TextBlock{FontSize=14,Foreground=new SolidColorBrush(Colors.White),VerticalAlignment=VerticalAlignment.Center,MaxWidth=260};
+                        bar.Children.Add(info);
+                        void Sync()
+                        {
+                            if(!list.IsVisible) return;
+                            activeRequester=requester;
+                            bool mp=IsMultiplayerSaveRequester(GetRequesterType(requester));
+                            removeButton.Visibility=mp?Visibility.Visible:Visibility.Collapsed;
+                            removeButton.IsEnabled=mp && list.SelectedItem!=null && CanDeleteSelectedSave();
+                            info.Text=mp?ReadSelectedSaveMapName():"";
+                        }
+                        list.IsVisibleChanged+=(s,e)=>Sync();
+                        list.SelectionChanged+=(s,e)=>Sync();
+                        Sync();
+                    }
                     if(ContextMenuService.GetContextMenu(list)==null)
                     {
                         bool de=FatControler.locale=="dede";

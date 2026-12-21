@@ -24,8 +24,13 @@ namespace VanillaQoL
         private int readCount;
         private static bool failed;
 
-        internal static void Install()
+        private static BepInEx.Configuration.KeyboardShortcut toggle;
+        private static bool rightAlt;
+        internal static void Install(BepInEx.Configuration.ConfigFile config)
         {
+            toggle=config.Bind("Display","HealthShortcut",new BepInEx.Configuration.KeyboardShortcut(KeyCode.H,KeyCode.LeftAlt),
+                "Toggle health bars. None disables the shortcut.").Value;
+            rightAlt=toggle.Equals(new BepInEx.Configuration.KeyboardShortcut(KeyCode.H,KeyCode.LeftAlt));
             Plugin.Patches.Patch(AccessTools.Method(typeof(Director),"Update"),
                 postfix:new HarmonyMethod(typeof(HealthDisplay),nameof(UpdateDisplay)));
             Plugin.Patches.Patch(AccessTools.Method(typeof(Director),"stopSimThread"),
@@ -59,14 +64,16 @@ namespace VanillaQoL
                     return;
                 }
                 if(active==null) active=__instance.gameObject.AddComponent<HealthDisplay>();
-                if(Input.GetKeyDown(KeyCode.H) && !FatControler.instance.NoesisHasKeyboard &&
-                    (Input.GetKey(KeyCode.LeftAlt)||Input.GetKey(KeyCode.RightAlt)))
+                if(!PartyMenu.Open && !FatControler.instance.NoesisHasKeyboard && toggle.MainKey!=KeyCode.None &&
+                    (toggle.IsDown() || (rightAlt && Input.GetKeyDown(KeyCode.H) &&
+                    Input.GetKey(KeyCode.RightAlt))))
                 {
                     active.bars=!active.bars;
                     Clear();
                 }
                 if(Time.unscaledTime<active.next) return;
                 active.next=Time.unscaledTime+.12f;
+                BuildingOrders.Attach(MainViewModel.Instance.HUDmain);
                 Market.Refresh(MainViewModel.Instance);
                 BuildingOrders.RefreshHammer(MainViewModel.Instance);
                 active.Sample();

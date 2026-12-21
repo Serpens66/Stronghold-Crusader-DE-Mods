@@ -7,6 +7,9 @@ namespace VanillaQoL
 {
     internal static partial class BuildingOrders
     {
+        private static bool moved;
+        private static float nextPlan;
+        private static readonly byte[] quality=new byte[Limit];
         private static bool SameTool() => MainControls.instance.CurrentAction==action &&
             (action==Delete || MainControls.instance.CurrentSubAction==tool);
 
@@ -31,14 +34,22 @@ namespace VanillaQoL
         {
             try
             {
+                if(forwarding) return true;
+                if(PartyMenu.Blocks)
+                {
+                    if(dragging) Cancel();
+                    bool owned=captured;
+                    captured=false;
+                    return !owned && (__0==3 || __0==0);
+                }
                 if(__0==1)
                 {
                     captured=false;
                     if(dragging) Cancel();
-                    if(!Shift || MainControls.instance==null || !MainViewModel.viewModelLoaded ||
+                    if(___overNoesisUI || MainControls.instance==null || !MainViewModel.viewModelLoaded ||
                         MainViewModel.Instance==null || MainViewModel.Instance.IsMapEditorMode) return true;
                     int mode=MainControls.instance.CurrentAction,mapper=MainControls.instance.CurrentSubAction;
-                    if(mode!=Delete && (mode!=Build || !Supported((M)mapper))) return true;
+                    if(mode==Delete ? !rectangle.Value : (!Shift || mode!=Build || !Supported((M)mapper))) return true;
                     if(pending.Count==0 && !___overNoesisUI)
                     {
                         Start(mode,mapper,__instance.GetMapMousePos());
@@ -50,8 +61,20 @@ namespace VanillaQoL
                 if(__0==3 || __0==0)
                 {
                     captured=false;
-                    if(dragging && __0==3 && !___overNoesisUI && Shift)
-                        Finish(__instance.GetMapMousePos());
+                    if(dragging && __0==3 && !___overNoesisUI && Application.isFocused && SameTool() && Player()==actor && map==GameMap.instance && (action==Delete || Shift))
+                    {
+                        var tile=__instance.GetMapMousePos();
+                        if(action==Delete && !moved && tile==start)
+                        {
+                            Cancel();
+                            forwarding=true;
+                            try { __instance.updateLeftMouseStateForEngine(1); }
+                            finally { forwarding=false; }
+                            return true;
+                        }
+                        if(action==Delete && sameType!=Shift) Cancel();
+                        else Finish(tile);
+                    }
                     else if(dragging) Cancel();
                 }
                 return false;
@@ -75,6 +98,15 @@ namespace VanillaQoL
                 scale=size;
                 map=GameMap.instance;
                 start=end=tile;
+                moved=false;
+                sameType=mode==Delete && Shift;
+                firstType=0;
+                if(mode==Delete)
+                {
+                    if(WorldView.Terrain(tile.x,tile.y,p,~0,out var terrain)) firstType=terrain.Type;
+                    else if(WorldView.SiteLocked(WorldView.BuildingAt(tile.x,tile.y),p,false,out var first))
+                        firstType=first.Type;
+                }
                 dragging=true;
                 PlanLocked();
             }
@@ -87,14 +119,21 @@ namespace VanillaQoL
             if(!WorldView.PlayableLocked(end.x,end.y)) return;
             if(action==Delete)
             {
-                if(start==end) return;
-                for(int id=1;id<WorldView.BuildingLimit && pending.Count<Limit;id++)
-                {
-                    if(!WorldView.SiteLocked(id,actor,false,out var site)) continue;
-                    if(site.X>=Math.Min(start.x,end.x) && site.Y>=Math.Min(start.y,end.y) &&
-                        site.X+site.Size-1<=Math.Max(start.x,end.x) && site.Y+site.Size-1<=Math.Max(start.y,end.y))
-                        pending.Add(site);
-                }
+                if(start==end || (sameType && firstType==0)) return;
+                int left=Math.Min(start.x,end.x),top=Math.Min(start.y,end.y);
+                int right=Math.Max(start.x,end.x),bottom=Math.Max(start.y,end.y);
+                if(!sameType || firstType>0)
+                    for(int id=1;id<WorldView.BuildingLimit && pending.Count<Limit;id++)
+                    {
+                        if(!WorldView.SiteLocked(id,actor,false,out var site) ||
+                            site.Type==(int)Enums.eStructs.STRUCT_DRAWBRIDGE) continue;
+                        if(sameType ? site.Type!=firstType : !filters[site.Kind].Value) continue;
+                        if(WorldView.Complete(ref site,actor,left,top,right,bottom)) pending.Add(site);
+                    }
+                int mask=0;
+                for(int i=WorldView.Forts;i<filters.Length;i++)
+                    if(sameType ? i==(firstType<=-100 ? WorldView.Decor : -firstType) : filters[i].Value) mask|=1<<i;
+                WorldView.TerrainPlan(left,top,right,bottom,actor,mask,sameType?firstType:0,pending,Limit);
             }
             else
             {
@@ -103,7 +142,16 @@ namespace VanillaQoL
                     for(int i=0;i<=Math.Abs(dx)/scale && pending.Count<Limit;i++)
                     {
                         int x=start.x+i*scale*Math.Sign(dx),y=start.y+j*scale*Math.Sign(dy);
-                        if(Footprint(x,y,scale)) pending.Add(new WorldView.Site{X=x,Y=y,Size=scale});
+                        if(!Footprint(x,y,scale)) continue;
+                        byte grade=0;
+                        if(dragging && WorldView.GroundLocked((M)tool,x,y,scale,out int n,out int g,out int need))
+                            grade=(byte)(n>=need && (need<81 || g>=50) ? 1 : 2);
+                        if(dragging)
+                            for(int a=x-scale/2;a<x-scale/2+scale && grade!=2;a++)
+                                for(int b=y-scale/2;b<y-scale/2+scale;b++)
+                                    if(WorldView.BuildingAt(a,b)>0) { grade=2; break; }
+                        quality[pending.Count]=grade;
+                        pending.Add(new WorldView.Site{X=x,Y=y,Size=scale});
                     }
             }
         }
@@ -114,8 +162,8 @@ namespace VanillaQoL
                (action==Delete && tile!=end) || !WorldView.BeginInput()) { Cancel(); return; }
             try
             {
-                if(action==Build) { end=tile; PlanLocked(); }
                 dragging=false;
+                if(action==Build) { end=tile; PlanLocked(); }
                 if(pending.Count==0) Cancel();
             }
             finally { WorldView.End(); }
@@ -123,6 +171,7 @@ namespace VanillaQoL
 
         private static void Update(EditorDirector __instance,bool ___overNoesisUI)
         {
+            if(PartyMenu.Blocks) { ground=null; if(dragging || Input.GetKeyDown(KeyCode.Escape) || Input.GetMouseButtonDown(1)) Cancel(); return; }
             Ground(__instance,___overNoesisUI);
             if(!dragging && pending.Count==0) return;
             try
@@ -131,35 +180,57 @@ namespace VanillaQoL
                     Player()!=actor || map!=GameMap.instance || (action!=Repair && !SameTool()))
                 { Cancel(); return; }
                 if(!dragging) { Pump(); return; }
-                if(!Shift || ___overNoesisUI) { Cancel(); return; }
+                if((action==Build && !Shift) || ___overNoesisUI) { Cancel(); return; }
                 var tile=__instance.GetMapMousePos();
-                if(tile!=end && WorldView.Begin())
+                moved|=tile!=start;
+                if((tile!=end || (action==Delete ? sameType!=Shift : Time.unscaledTime>=nextPlan)) && WorldView.Begin())
                 {
-                    try { end=tile; PlanLocked(); }
+                    try { nextPlan=Time.unscaledTime+.2f; sameType=action==Delete && Shift; end=tile; PlanLocked(); }
                     finally { WorldView.End(); }
                 }
             }
             catch(Exception e) { Cancel(); Plugin.Log.LogError(e); }
         }
 
+        private static void Outline(Camera camera)
+        {
+            int dx=end.x-start.x,dy=end.y-start.y;
+            int steps=Math.Max(1,Math.Min(100,Math.Max(Math.Abs(dx),Math.Abs(dy))));
+            for(int i=0;i<=steps;i++)
+            {
+                Dot(camera,map,start.x+i*dx/steps,start.y,Color.yellow);
+                Dot(camera,map,start.x+i*dx/steps,end.y,Color.yellow);
+                Dot(camera,map,start.x,start.y+i*dy/steps,Color.yellow);
+                Dot(camera,map,end.x,start.y+i*dy/steps,Color.yellow);
+            }
+        }
+
         internal static void Preview()
         {
+            if(Event.current.type!=EventType.Repaint) return;
+            if(ground!=null) DrawGround();
             if(ground!=null) GUI.Box(new Rect((Screen.width-300)/2,128,300,26),ground);
-            if(map==null || Event.current.type!=EventType.Repaint || pending.Count==0) return;
+            if(map==null || (!dragging && pending.Count==0) || PartyMenu.Blocks) return;
             bool de=FatControler.locale=="dede";
             string title=action==Delete ? (de?"Abriss":"Remove") : action==Build ? (de?"Bauplätze":"Sites") : (de?"Reparatur":"Repair");
             GUI.Box(new Rect((Screen.width-240)/2,100,240,26),title+"   "+(pending.Count-head)+"    ·    Esc");
             if(!dragging || Camera.main==null) return;
             var camera=Camera.main;
-            foreach(var site in pending)
+            if(action==Delete) Outline(camera);
+            for(int i=0;i<pending.Count;i++)
             {
+                var site=pending[i];
                 int d=action==Delete ? site.Size/2 : 0;
                 map.mapGameTileToTilemapCoord(site.X+d,site.Y+d,out int u,out int v);
                 if(map.getMapTile(u,v)==null) continue;
                 var position=MainControls.instance.getCellCentre(u,v);
                 position.y+=map.getLandHeight(u,v);
                 var p=camera.WorldToScreenPoint(position);
-                if(p.z>0) GUI.Box(new Rect(p.x-12,Screen.height-p.y-12,24,24),action==Delete?"X":"+");
+                if(p.z<=0) continue;
+                var old=GUI.color;
+                GUI.color=action==Delete || quality[i]==2 ? Color.red : quality[i]==1 ? Color.green : Color.yellow;
+                GUI.Box(new Rect(p.x-12,Screen.height-p.y-12,24,24),action==Delete?"X":quality[i]==2?"×":quality[i]==1?"+":"?");
+                GUI.color=old;
             }
         }
     }

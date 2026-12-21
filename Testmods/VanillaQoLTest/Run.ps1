@@ -60,15 +60,18 @@ try {
     }
     if($Long){[IO.File]::WriteAllText("$work/long.enabled",'1')}
     if($RoundTrip){
-        if(!$Reference){throw 'Use Reference for roundtrip'}
         Copy-Item "$PSScriptRoot/bin/roundtrip.sav" "$work/roundtrip.sav"
     }
     if($Reference){Move-Item "$work/BepInEx/plugins/VanillaQoL_Serp" $temp}
     else {[IO.File]::WriteAllText("$work/mod.enabled",'1')}
     if($Mute -and !$Reference){
         [void][IO.Directory]::CreateDirectory("$work/BepInEx/config")
-        [IO.File]::WriteAllText("$work/BepInEx/config/VanillaQoL_Serp.cfg","[Local]`r`nSuppressMessages = true`r`n")
+        [IO.File]::WriteAllText("$work/BepInEx/config/VanillaQoL_Serp.cfg","[Local]`r`nSuppressMessages = true`r`nDeliveryTemplateGood = 15`r`nDeliveryTemplateAmount = 5`r`n[Display]`r`nHealthShortcut = None`r`n")
         [IO.File]::WriteAllText("$work/mute.enabled",'1')
+    }
+    if($RoundTrip -and !$Reference -and !$Mute){
+        [void][IO.Directory]::CreateDirectory("$work/BepInEx/config")
+        [IO.File]::WriteAllText("$work/BepInEx/config/VanillaQoL_Serp.cfg","[Display]`r`nHealthShortcut = F8`r`n")
     }
     Copy-Item "$PSScriptRoot/bin/Debug/net481/Probe.dll" "$work/BepInEx/plugins/"
     [IO.File]::WriteAllText("$work/probe.enabled",'1')
@@ -83,7 +86,7 @@ try {
     if($process.ExitCode -ne 0 -or !(Select-String '^PASS ' "$work/probe.txt") -or
        (Select-String '^\[Error' "$work/BepInEx/LogOutput.log") -or
        (Select-String 'Exception:|Exception in' "$temp/player.log")){throw 'Check logs'}
-    if(!$Reference -and !$Battle){Copy-Item "$work/VanillaQoL Autosave.sav" "$PSScriptRoot/bin/roundtrip.sav" -Force}
+    if(!$Reference -and !$Battle -and !$RoundTrip){Copy-Item "$work/VanillaQoL Autosave.sav" "$PSScriptRoot/bin/roundtrip.sav" -Force}
     if($Orders -and !(Select-String '^PASS paid repairs' "$work/probe.txt")){throw 'Missing orders test'}
     $passed=$true
 } finally {

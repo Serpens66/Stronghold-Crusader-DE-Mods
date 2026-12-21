@@ -1,6 +1,6 @@
 # Vanilla QoL – manuelle Abnahme
 
-Die manuellen Tests stehen aus. Die ausgeführten Einzelspielertests und die statische Multiplayer-Prüfung stehen im [Testbericht](Testbericht.md). Bitte während der Tests keine produktiven Spielstände überschreiben. Für sämtliche Löschversuche eigens erstellte Kopien verwenden. Nach jedem Durchlauf Spielversion, Host, Mod-PC, Kartennamen, Spielzeit, Ergebnis, erstes abweichendes Ereignis und gegebenenfalls Logzeit notieren.
+Die manuellen Tests stehen aus. Für 0.6.0 zuerst die [kurze Multiplayer-Prüfliste](Multiplayer-Abgleich.md) als Host und Gast durchgehen. Die ausgeführten Einzelspielertests und die statische Multiplayer-Prüfung stehen im [Testbericht](Testbericht.md). Bitte während der Tests keine produktiven Spielstände überschreiben. Für sämtliche Löschversuche eigens erstellte Kopien verwenden. Nach jedem Durchlauf Spielversion, Host, Mod-PC, Kartennamen, Spielzeit, Ergebnis, erstes abweichendes Ereignis und gegebenenfalls Logzeit notieren.
 
 ## 1. Vorbereiten
 
@@ -35,7 +35,7 @@ Die manuellen Tests stehen aus. Die ausgeführten Einzelspielertests und die sta
 - [ ] Zufälligen Einzellord mit und ohne AvoidDuplicateRandomLords wählen. Die verfügbare DLC-Auswahl gilt weiterhin. Bei erschöpfter Auswahl darf das Spiel Duplikate wählen.
 - [ ] Alt+T im Einzelspieler zum Schreiben und mit Esc zum Abbrechen verwenden. Nach beiden Aktionen müssen Spieltasten wieder funktionieren. Im Multiplayer müssen die reguläre Chattaste und Empfängerwahl unverändert arbeiten.
 - [ ] Alt+P über einer Kachel auslösen, Kamera verschieben, drehen und zoomen. Der Ring soll vier Sekunden lang am Feld bleiben. Über UI-Elementen darf kein Weltmarker entstehen. PC B sieht keinen Ring.
-- [ ] Die AIV-Schaltfläche und Alt+B vergleichen. Mit Alt+M erneut zentrieren, mit Alt+Shift+N zurückblättern. Bei verstecktem HUD sowie bei Briefing und Menü dürfen die Zusatzschaltflächen nicht stören.
+- [ ] Mit der AIV-Schaltfläche einen lokalen und einen eingebauten Plan auswählen. Größe und Deckkraft ändern. Mit Alt+B schließen. Mit Alt+M erneut zentrieren, mit Alt+Shift+N zurückblättern. Bei verstecktem HUD sowie bei Briefing und Menü dürfen die Zusatzschaltflächen nicht stören.
 - [ ] Im Zuschauerplatz die Kronentaste sowie Alt+L, Alt+K und Alt+J testen. Produktionsmengen und Verluste am Spielende mit der Statistik vergleichen. Als aktiver Spieler darf die Krone nicht erscheinen.
 - [ ] Im Dateidialog eine Testkopie auswählen. Kontextmenü, Namen im Bestätigungsfenster, Abbrechen und F6 prüfen. Bei einem Kartenwechsel dürfen keine unerwarteten Löschaktionen ausgelöst werden. Nur separaten Testkopien zustimmen.
 
@@ -84,5 +84,5 @@ Die [Funktionsübersicht](Funktionsstand.md) erklärt, welche Abweichungen zur v
 
 - [ ] Jeweils als Host und Gast mit Vanilla-Gegenstelle testen. Vor und nach Shift-Reparatur Holz, Stein und HP auf beiden PCs vergleichen. Gebäude mit Gold, Eisen, Pech oder ohne Materialpreis dürfen keinen Zusatzhammer erhalten. Bei Gegnernähe und Materialmangel auf abgelehnte Aufträge achten.
 - [ ] Shift halten, Linie und Rechteck in beide Richtungen ziehen. Auf Feldern mit Hindernissen, knappem Holz und bei Erreichen der Baugrenze prüfen, welche Gebäude tatsächlich entstanden sind. Rechtsklick und Esc testen. Steinbruch einzeln setzen.
-- [ ] Shift-Abriss an vollständig und halb umschlossenen Häusern, bei fremdem Gebäude, Tor mit Brücke und nahe Gegnern prüfen. Beide PCs müssen dieselben Gebäude und Erstattungen sehen. Nachladen mit und ohne Mod prüfen. Keine alte Serie darf weiterlaufen.
+- [ ] Im Abrissmenü per Rechtsklick Rechteck, alle Filter, Einzelkategorien und gespeicherte Auswahl nach Neustart prüfen. Ohne Shift ziehen, mit Shift den Starttyp wählen und während des Ziehens wechseln. Keine Auswahl mit Shift auf leerem Boden. Menü mit Esc schließen. Einzelklick sowie Abriss mit beiden Gesten an vollständig und halb umschlossenen Häusern, bei fremdem Gebäude, Tor mit Brücke und nahe Gegnern prüfen. Beide PCs müssen dieselben Gebäude und Erstattungen sehen. Nachladen mit und ohne Mod prüfen. Keine alte Serie darf weiterlaufen.
 - [ ] Bei allen vier Drehungen und mehreren Zoomstufen in beide Richtungen markieren. Die Gegenstelle darf keine Markierung erhalten. Lord, mehrere Truppentypen, fremde Gebäude und die 20 Markttasten in mehreren Auflösungen prüfen.

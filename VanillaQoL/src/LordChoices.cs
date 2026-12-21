@@ -12,7 +12,7 @@ namespace VanillaQoL
 {
     // Only the host's newly added AI slots are eligible. Resolve against the same
     // asset lists used by the game. Never deserialize a package from a preference.
-    internal static class LordChoices
+    internal static partial class LordChoices
     {
         private static Shared.PersonalDataFile file;
         private static Dictionary<string,object> saved;
@@ -27,7 +27,8 @@ namespace VanillaQoL
         {
             avoidDuplicates=config.Bind("Lobby","AvoidDuplicateRandomLords",false,
                 "For a single random opponent, prefer a different available built-in lord.").Value;
-            var preset=config.Bind("Lobby","LordProfile","","Name of a separate set of castle, rotation and AI choices. Empty uses the original set.").Value.Trim();
+            profileSetting=config.Bind("Lobby","LordProfile","","Name of a separate set of castle, rotation and AI choices. Empty uses the original set.");
+            var preset=profileSetting.Value.Trim();
             if(preset.Length>0) profile="Profile/"+Uri.EscapeDataString(preset)+"/";
             string ids=config.Bind("Lobby","RandomLordPool","","Comma-separated built-in lord selectors (0 to 28) for a single random opponent. Empty uses all.").Value;
             pool=ParsePool(ids);
@@ -48,7 +49,11 @@ namespace VanillaQoL
                     postfix:new HarmonyMethod(typeof(LordChoices),nameof(After)));
         }
 
-        private static void Open(Slot __1) => editing=__1;
+        private static void Open(Slot __1)
+        {
+            editing=__1;
+            try { ShowProfiles(); } catch(Exception e) { Plugin.Log.LogError(e); }
+        }
         private static bool Host(FRONT_Multiplayer lobby) =>
             lobby.currentLobby?.members!=null && lobby.currentLobby.isHost && lobby.AIVs!=null &&
             !lobby.trailMakerMode && !lobby.singlePlayerCoop && !FRONT_Multiplayer.coopGame &&
@@ -160,7 +165,7 @@ namespace VanillaQoL
             return allowed[random.Next(allowed.Count)];
         }
 
-        private static bool Owned(int id)
+        internal static bool Owned(int id)
         {
             switch(id)
             {

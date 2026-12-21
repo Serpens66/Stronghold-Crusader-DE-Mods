@@ -12,7 +12,8 @@ namespace VanillaQoL
     {
         internal struct Site
         {
-            internal int Id,Global,Type,X,Y,Size,Wood,Stone,Hp,Max;
+            internal int Id,Global,Type,X,Y,Size,Wood,Stone,Hp,Max,Kind,Slot;
+            internal List<int> Parts;
         }
 
         internal static bool Ordinary(S type) =>
@@ -43,8 +44,8 @@ namespace VanillaQoL
             if(U(b+0xD0)!=Alive || U(b+0xD6)!=actor) return false;
             S type=(S)U(b+0xD2);
             int hp=(short)U(b+0x10C), max=(short)U(b+0x10E);
-            if(hp<=0 || hp>max || (repair ? !RepairTypeLocked(type) : !Ordinary(type))) return false;
-            site=new Site{Id=id,Global=I(b+0xD8),Type=(int)type,X=U(b+0xEE),Y=U(b+0xF0),Size=I(b+0xF8),Hp=hp,Max=max};
+            if(repair ? (hp<=0 || hp>max || !RepairTypeLocked(type)) : Category(type)<0) return false;
+            site=new Site{Kind=Category(type),Id=id,Global=I(b+0xD8),Type=(int)type,X=U(b+0xEE),Y=U(b+0xF0),Size=I(b+0xF8),Hp=hp,Max=max};
             if(site.Global==0 || site.Size<1 || site.Size>32 || !PlayableLocked(site.X,site.Y)) return false;
             if(!repair || hp==max) return true;
             int cost=0x67E5B8C+20*site.Type;
@@ -112,14 +113,6 @@ namespace VanillaQoL
             return false;
         }
 
-        internal static bool DeleteLocked(Site site,out int x,out int y)
-        {
-            x=site.X+site.Size/2; y=site.Y+site.Size/2;
-            if(!PlayableLocked(x,y) || I(0x3A11E0C)!=0 || I(0x3A11E1C)!=0 ||
-                I(0x3A11E04)!=0 || I(0x3A11DF0)!=0) return false;
-            int index=I(0x402FF2C+y*12)+x;
-            return (uint)index<320800 && U(0x4B6AA50+2*index)==site.Id && U(0x4CF23F0+2*index)==0;
-        }
     }
 
     internal static partial class BuildingOrders
@@ -132,8 +125,9 @@ namespace VanillaQoL
         internal static bool Visible => ground!=null || pending.Count>0;
         private static Vector2Int start,end;
         private static bool Shift => Input.GetKey(KeyCode.LeftShift)||Input.GetKey(KeyCode.RightShift);
-        internal static void Install()
+        internal static void Install(BepInEx.Configuration.ConfigFile config)
         {
+            Configure(config);
             Plugin.Patches.Patch(AccessTools.Method(typeof(Director),"setCursor",new[]{typeof(int),typeof(bool)}),
                 prefix:new HarmonyMethod(typeof(BuildingOrders),nameof(Cursor)));
             Plugin.Patches.Patch(AccessTools.Method(typeof(MainViewModel),"ButtonRepairFunction"),
@@ -213,7 +207,7 @@ namespace VanillaQoL
             try
             {
                 valid=WorldView.SiteLocked(state.in_structure,player,true,out site) && site.Type==state.in_structure_type;
-                enabled=valid && site.Hp<site.Max && !WorldView.BlockedLocked(player,site.X,site.Y);
+                enabled=valid && site.Hp<site.Max && (Shift || !WorldView.BlockedLocked(player,site.X,site.Y));
             }
             finally { WorldView.End(); }
             var holder=vm.HUDBuildingPanel.RefShowRepairPanel;
@@ -279,13 +273,15 @@ namespace VanillaQoL
                     if(WorldView.ScaleLocked(tool)!=scale || !Footprint(item.X,item.Y,scale)) { Cancel(); return; }
                     EngineInterface.PlaceMapperItem(tool,item.X,item.Y,0,actor,true,false,1);
                 }
-                else if(WorldView.SiteLocked(item.Id,actor,action==Repair,out var live) &&
+                else if((action==Repair ? WorldView.SiteLocked(item.Id,actor,true,out var live) :
+                    WorldView.Current(item,actor,Math.Min(start.x,end.x),Math.Min(start.y,end.y),
+                        Math.Max(start.x,end.x),Math.Max(start.y,end.y),out live)) &&
                     live.Global==item.Global && live.Type==item.Type && live.X==item.X && live.Y==item.Y && live.Size==item.Size)
                 {
-                    if(action==Repair && live.Hp<live.Max && live.Wood<=item.Wood && live.Stone<=item.Stone)
+                    if(action==Repair && !WorldView.BlockedLocked(actor,live.X,live.Y) && live.Hp<live.Max && live.Wood<=item.Wood && live.Stone<=item.Stone)
                         EngineInterface.GameAction(Enums.GameActionCommand.RepairBuilding,live.Id,0);
-                    else if(action==Delete && WorldView.DeleteLocked(live,out int x,out int y))
-                        EngineInterface.DeleteBuilding(x,y,actor,true,1);
+                    else if(action==Delete && !WorldView.BlockedLocked(actor,live.X,live.Y) && WorldView.DeleteLocked(live,out int x,out int y))
+                        using(new WorldView.CursorScope(live)) EngineInterface.DeleteBuilding(x,y,actor,true,1);
                 }
                 if(head>=pending.Count) Cancel();
             }

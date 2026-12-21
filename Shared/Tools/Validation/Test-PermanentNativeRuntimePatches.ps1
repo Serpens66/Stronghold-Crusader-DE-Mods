@@ -193,6 +193,10 @@ foreach ($file in $files) {
         }
     }
     $lines = [System.IO.File]::ReadAllLines($file.FullName)
+    # Standalone VanillaQoL publishes four permanent, fixed branches under the engine lock.
+    # Require renewed review on ANY edit, including all callers inside the publisher.
+    $localInput = $file.FullName -eq (Join-Path $workspace 'VanillaQoL\src\LocalInputSites.cs') -and
+        (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash -eq '4F2237AF7C509C7C67D3EC4E1930250AD28971597015099B5DF6B84D3EE42F9E'
     $freshPageBlocks = @(Get-FreshPageAllowance $file.FullName $lines | Where-Object { $_ })
     for ($index = 0; $index -lt $lines.Length; $index++) {
         $line = $lines[$index]
@@ -218,7 +222,7 @@ foreach ($file in $files) {
                 $startupPublications.Contains(($file.FullName + ':' + ($index + 1)))
             $rawCallPublication = $line -match '\bCodePatch\.Write\s*\(' -and
                 $rawCallPublications.Contains(($file.FullName + ':' + ($index + 1)))
-            if ($file.FullName -ne $wheatMemory -and -not $freshSpectatorStub -and -not $freshPage -and -not $startupPublication -and -not $rawCallPublication) {
+            if (-not $localInput -and $file.FullName -ne $wheatMemory -and -not $freshSpectatorStub -and -not $freshPage -and -not $startupPublication -and -not $rawCallPublication) {
                 $errors.Add("$($file.FullName):$($index + 1): runtime executable-memory mutation: $($line.Trim())")
             }
         }

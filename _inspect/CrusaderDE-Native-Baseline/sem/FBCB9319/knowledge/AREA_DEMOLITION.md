@@ -138,3 +138,16 @@ tick 213156. MiscDisplay was `0x2810` on the host and `0x2C10` on the
 client. The host removed that wall, while the client's eligibility query
 rejected it. The batch consumed five simulation random values on the host and
 four on the client. The first regular mismatching checkpoint was 213200.
+
+## Decoration priority and deletion identity [Vanilla facts]
+
+FBCB9319, confirmed static. 0x90830 calls 0x7A340 before 0x79B90.
+0x7A35B and 0x628DB call 0xDF9D0 with depth limit 4 and execution
+flags 0 and 1 respectively. The initial depth is one. Admission is an
+actor/type 10..15 search over fly chains in the neighborhood. Chore 97
+(0x19630) transfers two 16-bit coordinates. The execution search uses the
+decoded actor. Once reached, 0x9F410 checks display bit 0x1000 and marks
+active type 10..15 objects on the matched tile without a second owner check.
+An empty fly head on the requested tile is not a negative neighborhood test.
+0x8AAF0 rewrites the input tile and 0x3A11E28 but does not derive all
+selectors, notably 0x3A11E04, 0x3A11E0C or 0x3A11E1C, from those coordinates.
