@@ -14,7 +14,7 @@ using SHCDESE.API;
 using SHCDESE.Interop;
 namespace Spectator.LordOverview {
  internal static partial class OverviewRuntime {
-  private const float VanillaButtonGutter=40;
+  private static HudOverlay placement;
   private static ManualLogSource log;
   private static int started,shown,generation;
   private static double[] widths;
@@ -49,6 +49,7 @@ namespace Spectator.LordOverview {
      Post(()=>{if(id!=Interlocked.Read(ref session))return;Close();OverviewData.Reset();sampling.Reset();menuState.Reset();settingsPosition.Reset();mode=n.Context.Mode;selection.Load(settings.DisplayColumns);state=new OverviewState();RestoreSort();rows.Clear();registration?.RequestContentRefresh();registration?.SetVisible(settings.EnableMod);Message("SESSION_START");});
     },n=>{Interlocked.Exchange(ref session,0);Post(()=>{if(Interlocked.Read(ref session)!=0)return;Close();Detach();OverviewData.Reset();sampling.Reset();mode=null;rows.Clear();registration?.SetVisible(false);});},null,out reason)){Error(new Exception(reason.Reason));return;}
     if(!client.TryGetHudExtrasButtons(out var buttons,out reason)){Error(new Exception(reason.Reason));return;}
+    placement=HudOverlay.Register(SpectatorPlugin.PluginGuid,"overview",100,()=>Text("Title"),OnPlacement);
     var definition=new HudExtrasButtonDefinition("overview/crown",new Command(Toggle),CrownTooltip,context=>{
      Attach(context.Hud);
      var button=OverviewAppearance.CreateButton(context.Hud);BindCrownButton(button);return button;
@@ -70,7 +71,7 @@ namespace Spectator.LordOverview {
   private static void OnOverviewGui(APIShared.Presentation.PresentationPostEventArgs args){
    DiagOverviewGui();
    if(Volatile.Read(ref shown)==0)return;
-   OnHoverGui(args);
+   if(placement.State==HudOverlayState.Visible)OnHoverGui(args);
    if(args.OriginalCompleted)try{RefreshPendingPortraits();Refresh();}catch(Exception error){Close();Error(error);}
   }
   static partial void DiagOverviewGui();
@@ -81,11 +82,9 @@ namespace Spectator.LordOverview {
    parent=extras==null?null:VisualTreeHelper.GetParent(extras) as Grid;
    if(parent==null || extras.Name!="HUD_ObjectivesPanel")throw new InvalidOperationException("Full viewport side-HUD contract unavailable.");
    main=MainViewModel.Instance;main.PropertyChanged+=OnChanged;
-   overlay=new Canvas {ClipToBounds=false,Tag=OverviewPresentationPolicy.ContainerTag};
-   Grid.SetRowSpan(overlay,Math.Max(1,parent.RowDefinitions.Count));Grid.SetColumnSpan(overlay,Math.Max(1,parent.ColumnDefinitions.Count));
-   // Same layer as the original extras; later Vanilla dialogs retain their normal precedence.
-   Panel.SetZIndex(overlay,Panel.GetZIndex(extras));parent.Children.Insert(parent.Children.IndexOf(extras)+1,overlay);
-   panel=new Grid {Visibility=Visibility.Collapsed,Tag=OverviewPresentationPolicy.PassiveTag};Canvas.SetLeft(panel,VanillaButtonGutter);Canvas.SetBottom(panel,0);overlay.Children.Add(panel);
+   panel=new Grid {Visibility=Visibility.Collapsed,Tag=OverviewPresentationPolicy.PassiveTag};
+   overlay=placement.Attach(host,panel);
+   overlay.Tag=OverviewPresentationPolicy.ContainerTag;
    panel.IsVisibleChanged+=OnPanelVisibility;parent.SizeChanged+=OnViewportSizeChanged;
    buttonStyle=GUI.ParseXaml("<Style xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' TargetType='{x:Type Button}' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'><Setter Property='Template'><Setter.Value><ControlTemplate TargetType='{x:Type Button}'><Border Background='Transparent' Padding='{TemplateBinding Padding}'><ContentPresenter/></Border></ControlTemplate></Setter.Value></Setter></Style>") as Style;
    tipStyle=GUI.ParseXaml(@"<Style xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='{x:Type ToolTip}'>
@@ -103,8 +102,6 @@ namespace Spectator.LordOverview {
     case nameof(MainViewModel.Show_InGame):
     case nameof(MainViewModel.Show_InGameUI):
     case nameof(MainViewModel.Show_HUD_Extras):
-    case nameof(MainViewModel.Show_HUD_Goods):
-    case nameof(MainViewModel.Show_HUD_Objectives):
     case nameof(MainViewModel.Show_HUD_Briefing):
     case nameof(MainViewModel.Show_HUD_MissionOver):
     case nameof(MainViewModel.Show_HUD_IngameMenu):
@@ -114,43 +111,36 @@ namespace Spectator.LordOverview {
   }
   private static void UpdateOverlayVisibility(){
    if(overlay==null || main==null)return;
-   bool vanillaVisible=main.Show_InGame && main.Show_InGameUI && main.Show_HUD_Extras;
-   bool keepVisible=!main.Show_InGameUI && settings.ShowWhileHudHidden &&
-    SideHudVisibility.TryGetState(main,out var state) && state==SideHudVisibilityState.HiddenByHudMode;
-   if(!vanillaVisible && !keepVisible || main.Show_HUD_Goods || main.Show_HUD_Objectives ||
-    main.Show_HUD_Briefing || main.Show_HUD_MissionOver || main.Show_HUD_IngameMenu){
-    if(panel?.Visibility==Visibility.Visible)Close();
-    overlay.Visibility=Visibility.Collapsed;
-    return;
+   placement.SetShowWhileHudHidden(settings.ShowWhileHudHidden);
+   if(!main.Show_InGame || main.Show_HUD_Briefing || main.Show_HUD_MissionOver || main.Show_HUD_IngameMenu){
+    if(placement.IsOpen)Close();
    }
-   if(keepVisible){CancelCrownPress();if(Editing)CloseSettingsMenu();}
-   float left=keepVisible?0:VanillaButtonGutter;
-   if(Canvas.GetLeft(panel)!=left){
-    Canvas.SetLeft(panel,left);
-    ClosePassiveHover();
-    MarkHoverGeometryDirty();
-   }
-   overlay.Visibility=Visibility.Visible;
+   if(!main.Show_InGameUI){CancelCrownPress();if(Editing)CloseSettingsMenu();}
+  }
+  private static void OnPlacement(HudOverlayState status){
+   if(status==HudOverlayState.Closed){Close();return;}
+   CancelHeaderGesture();ClosePassiveHover();MarkHoverGeometryDirty();
+   if(status==HudOverlayState.Hidden){CancelCrownPress();CloseSettingsMenu();}
+   else PositionSettingsMenu();
   }
   private static void Toggle() {
    if(Interlocked.Read(ref session)<=0 || !settings.EnableMod || panel==null || !panel.IsLoaded || !main.Show_InGameUI)return;
-   if(Volatile.Read(ref shown)!=0){Close();return;}
+   if(placement.IsOpen){Close();return;}
    OpenOverview();
   }
   private static void OpenOverview(){
    if(Interlocked.Read(ref session)<=0 || !settings.EnableMod || panel==null || !panel.IsLoaded || main?.Show_InGameUI!=true)return;
-   main.SetGoodsPopupState(false);main.SetObjectivePopupState(false);
-   if(overlay?.IsVisible!=true)return;
+   placement.Show();
    panel.Visibility=Visibility.Visible;Volatile.Write(ref shown,1);hoverFaulted=false;MarkHoverGeometryDirty();RequestRefresh();
   }
-  private static void Close(){CancelCrownPress();CancelHeaderGesture();CloseSettingsMenu();ClosePassiveHover();Interlocked.Increment(ref generation);Volatile.Write(ref shown,0);portraits.Reset();sampling.Cancel();OverviewData.CancelPending();if(panel!=null){CloseTips(panel);panel.Visibility=Visibility.Collapsed;}}
+  private static void Close(){placement?.Hide();CancelCrownPress();CancelHeaderGesture();CloseSettingsMenu();ClosePassiveHover();Interlocked.Increment(ref generation);Volatile.Write(ref shown,0);portraits.Reset();sampling.Cancel();OverviewData.CancelPending();if(panel!=null){CloseTips(panel);panel.Visibility=Visibility.Collapsed;}}
   private static void CloseTips(DependencyObject root){if(ToolTipService.GetToolTip(root) is ToolTip tip)tip.IsOpen=false;for(int i=0;i<VisualTreeHelper.GetChildrenCount(root);i++)CloseTips(VisualTreeHelper.GetChild(root,i));}
   private static void Detach(){Close();DetachCrownButton();DetachSettingsMenu();ResetTable();ClearHoverTargets();ResetMetricIcons();requestedRefresh.Cancel();
    if(hoverBubble!=null)overlay?.Children.Remove(hoverBubble);hoverBubble=null;hoverBubbleLabel=null;bubbleText=null;
    if(main!=null)main.PropertyChanged-=OnChanged;
    if(parent!=null)parent.SizeChanged-=OnViewportSizeChanged;
    if(panel!=null)panel.IsVisibleChanged-=OnPanelVisibility;
-   if(overlay!=null)parent?.Children.Remove(overlay);
+   placement?.Detach();
    panel=null;overlay=null;parent=null;sourceHost=null;main=null;
   }
 

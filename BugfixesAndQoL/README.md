@@ -362,6 +362,14 @@ During a stalled multiplayer resynchronization, the host is shown the human play
 ### Return everyone to a multiplayer lobby after the game
 After a normal multiplayer match, the host prepares a replacement lobby based on the original lobby. Every participant who is still connected joins it when leaving the final statistics with Exit, allowing the group to set up the next game together.
 
+### Keep track of control groups
+Select troops and open the usual control group panel. The two buttons on its right work independently. A green icon means the option is on.
+
+- **Pin** keeps a read-only list of occupied groups at the bottom left. Each framed troop icon has its count underneath. Wider numbers take only the extra space they need. A plus sign shows how many other troops are in the group. The sixth occupied group starts a second column. You can leave the pin on with no groups assigned.
+- **#** shows a white group number with a black outline above each of your grouped units. When a health bar is visible, the number appears above it.
+
+Both displays hide with the HUD and start off each time you launch the game. To remove the buttons, turn off **Control group buttons** in the local quality-of-life display settings.
+
 ### Show selected-unit health in the troop HUD
 The troop HUD displays current and maximum health for the selected units. Health is combined separately for each visible troop type and the current value is colored green, yellow, or red according to the remaining proportion.
 
@@ -402,7 +410,7 @@ Adds "Customize" Button to custom and coop trails. Allows to use custom AI as Al
 
 ## Compatibility
 
-This mod requires **Script Extender 2.14.4 or newer** and **APIShared 0.100.0 or newer**. Subscribe to APIShared separately when using the Steam modpack.
+This mod requires **Script Extender 2.14.4 or newer** and **APIShared 0.101.0 or newer**. Subscribe to APIShared separately when using the Steam modpack.
 
 All multiplayer participants need matching modpack and APIShared versions. Gameplay timing follows the match's simulation time, keeping movement and other timed features consistent between players with different frame rates.
 

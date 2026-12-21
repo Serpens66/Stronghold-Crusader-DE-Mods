@@ -202,6 +202,7 @@ namespace BugfixesAndQoL
         private const int DefaultArabianIdleSoundVolumePercent = 25;
         private int arabianIdleSoundVolumePercent = DefaultArabianIdleSoundVolumePercent;
         private bool enableImprovedBuildPreview = true;
+        private bool enableControlGroupOverlay = true;
         private bool enableMapPings = true;
         private bool enablePitchMoatLines = true;
         private bool enableAreaDemolition = true;
@@ -957,6 +958,16 @@ namespace BugfixesAndQoL
         {
             get => enableImprovedBuildPreview;
             set => SetSetting(ref enableImprovedBuildPreview, value, nameof(EnableImprovedBuildPreview));
+        }
+
+        public string EnableControlGroupOverlayText => SerpLocalization.Get("BugfixesAndQoL.EnableControlGroupOverlay");
+        public string EnableControlGroupOverlayHelpText => SerpLocalization.Get("BugfixesAndQoL.EnableControlGroupOverlayHelp");
+
+        [PresetLocal]
+        public bool EnableControlGroupOverlay
+        {
+            get => enableControlGroupOverlay;
+            set => SetSetting(ref enableControlGroupOverlay, value, nameof(EnableControlGroupOverlay));
         }
 
         public string EnableMapPingsText => SerpLocalization.Get("BugfixesAndQoL.EnableMapPings");
@@ -2073,6 +2084,7 @@ namespace BugfixesAndQoL
             EnableEnemyProximityBulldozeCursorFix = true;
             EnableIngameSteamInvitePrompt = true;
             ShowSelectedUnitHealth = true;
+            EnableControlGroupOverlay = true;
             ShowForeignTroopHud = true;
             EnableImprovedBuildPreview = true;
             EnableMapPings = true;

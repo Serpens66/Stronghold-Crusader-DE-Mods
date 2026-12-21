@@ -3,14 +3,14 @@
   "Author": "Serpens66",
   "Name": "Spectator",
   "Description": "Spectator perspectives, live statistics and local AI testing tools.",
-  "Version": "0.2.12",
+  "Version": "0.2.13",
   "Website": "https://github.com/Serpens66/Stronghold-Crusader-DE-Mods/tree/main",
   "MinimumScriptExtenderVersion": "2.14.0",
   "MaximumScriptExtenderVersion": "",
   "Dependencies": [
     {
       "GUID": "APIShared_Serp",
-      "MinimumVersion": "0.87.4"
+      "MinimumVersion": "0.101.0"
     }
   ],
   "Manifest": 1,
@@ -19,6 +19,12 @@
     "2.8.0.2"
   ],
   "SerpChangelog": [
+    {
+      "Version": "0.2.13",
+      "Changes": [
+        "The lord overview now stays open alongside goods, objectives and pinned control groups. Panels use the left edge wherever the side buttons leave space. Requires APIShared 0.101.0 or newer."
+      ]
+    },
     {
       "Version": "0.2.12",
       "Changes": [

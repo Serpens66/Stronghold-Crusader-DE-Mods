@@ -30,6 +30,7 @@ namespace BugfixesAndQoL
         public SettingsOptionPresentation SpriteSheetMergeModeIndex => options["SpriteSheetMergeModeIndex"];
         public SettingsOptionPresentation EnableCompleteNotificationSkipOnClick => options["EnableCompleteNotificationSkipOnClick"];
         public SettingsOptionPresentation ShowSelectedUnitHealth => options["ShowSelectedUnitHealth"];
+        public SettingsOptionPresentation EnableControlGroupOverlay => options["EnableControlGroupOverlay"];
         public SettingsOptionPresentation ShowForeignTroopHud => options["ShowForeignTroopHud"];
         public SettingsOptionPresentation EnableDamagedHealthBars => options["EnableDamagedHealthBars"];
         public SettingsOptionPresentation ShowCountdownTimers => options["ShowCountdownTimers"];
@@ -169,6 +170,7 @@ namespace BugfixesAndQoL
             AddOption("EnableProjectileTrails", "bugfixes.projectile-trails", SettingsCategory.Qol, ClientDisplay);
             AddOption("ProjectileTrailLength", "bugfixes.projectile-trail-length", SettingsCategory.Qol, ClientDisplay);
             AddOption("ProjectileTrailMaximum", "bugfixes.projectile-trail-maximum", SettingsCategory.Qol, ClientDisplay);
+            AddOption("EnableControlGroupOverlay", "bugfixes.control-group-overlay", SettingsCategory.Qol, ClientDisplay);
             AddOption("ShowForeignTroopHud", "bugfixes.show-foreign-troop-hud", SettingsCategory.Qol, ClientDisplay);
             AddOption("EnableDamagedHealthBars", "bugfixes.damaged-health-bars", SettingsCategory.Qol, ClientDisplay);
             AddOption("ShowCountdownTimers", "bugfixes.show-countdown-timers", SettingsCategory.Qol, ClientDisplay);

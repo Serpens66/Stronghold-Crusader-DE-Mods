@@ -1,0 +1,15 @@
+{
+  "GUID": "HudOverlayTest_Serp",
+  "Author": "Serpens66",
+  "Name": "HUD Overlay Test",
+  "Description": "Explicit-request-only HUD overlay acceptance. No OS input.",
+  "Version": "0.1.0",
+  "MinimumScriptExtenderVersion": "2.14.4",
+  "Dependencies": [
+    { "GUID": "APIShared_Serp", "MinimumVersion": "0.101.0" },
+    { "GUID": "BugfixesAndQoL_Serp", "MinimumVersion": "1.0.272" },
+    { "GUID": "Spectator_Serp", "MinimumVersion": "0.2.13" }
+  ],
+  "Manifest": 1,
+  "NetworkMode": 1
+}

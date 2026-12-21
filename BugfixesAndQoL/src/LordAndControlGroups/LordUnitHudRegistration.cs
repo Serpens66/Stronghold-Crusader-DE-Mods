@@ -99,7 +99,7 @@ namespace BugfixesAndQoL
             return (playerId, skin, colour);
         }
 
-        private static int GetControlledPlayerId() => GameModeHelper.IsMapEditor()
+        internal static int GetControlledPlayerId() => GameModeHelper.IsMapEditor()
             ? (EditorDirector.instance?.ActivePlayerID ?? -1)
             : (GamePlayerManagerAPI.Instance?.GetLocalPlayerId() ?? -1);
 
