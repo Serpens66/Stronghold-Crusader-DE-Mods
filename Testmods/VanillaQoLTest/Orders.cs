@@ -9,6 +9,7 @@ public sealed partial class Probe
     static bool orders;
     static int waitBuildings,waitHud,step,until,wood,house;
     static int extraId,extraGlobal;
+    static readonly Dictionary<int,int> hovelIdentities=new Dictionary<int,int>();
     static readonly Enums.eMappers[] extras={Enums.eMappers.MAPPER_GARDEN1,Enums.eMappers.MAPPER_GALLOWS,Enums.eMappers.MAPPER_DOG_CAGE,Enums.eMappers.MAPPER_KILLING_PIT};
     static Vector2Int origin;
     static List<int> targets=new List<int>();
@@ -210,6 +211,8 @@ public sealed partial class Probe
             if(step==-3 && Count()!=0) { until=tick+4; return false; }
             if(step==-3)
             {
+                Note("repair selection expected="+house+" native="+Read(0x67e8394)+" hud="+GameData.Instance.lastGameState.in_structure);
+                Check(Read(0x67e8394)==house && GameData.Instance.lastGameState.in_structure==house,"repair changed UI selection");
                 int other=targets[0];
                 Check(H(other,0x10c)==H(other,0x10e) && H(house,0x10c)==50 &&
                    Stock()==wood+Read(0x67E5B8C+20*H(house,0xd2))/2,"skip only blocked, no retry/debit");
@@ -254,6 +257,8 @@ public sealed partial class Probe
                     }
                 if(targets.Count!=2 && waitBuildings++<12) { until=tick+4; return false; }
                 Check(targets.Count==2,"two hovels built");
+                hovelIdentities.Clear();
+                foreach(int id in targets) hovelIdentities.Add(id,Read(B(id)+0xd8));
                 editor.placeBuildingInteraction(Enums.eMappers.MAPPER_DELETE);
             }
             if(step==4)
@@ -278,7 +283,8 @@ public sealed partial class Probe
                 Check(Count()==2 && !(bool)World("BlockedLocked",1,origin.x,origin.y),"demolition footprint");
                 Call("Pump");
             }
-            if(step==5) { Check(targets.TrueForAll(id=>H(id,0xd0)!=2),"two hovels removed");
+            if(step==5) { Check(targets.TrueForAll(id=>H(id,0xd0)!=2 || Read(B(id)+0xd8)!=hovelIdentities[id]),"two hovels removed");
+                Check((int)World("BuildingAt",origin.x,origin.y)==0 && (int)World("BuildingAt",origin.x+4,origin.y)==0,"both hovel centres cleared");
                 editor.CancelPlacement();
                 editor.placeBuilding(Enums.eMappers.MAPPER_TRADEPOST); }
             if(step==6) { EngineInterface.PlaceMapperItem((int)Enums.eMappers.MAPPER_TRADEPOST,origin.x,origin.y,0,1,true,false,1); }

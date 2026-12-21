@@ -1,4 +1,4 @@
-# VanillaQoL 0.6.0 – Was sich für gemeinsame Vanilla-Partien lohnt
+# VanillaQoL 0.6.1 – Was sich für gemeinsame Vanilla-Partien lohnt
 
 Die entscheidenden Kriterien sind der Nutzen während einer gewöhnlichen Partie, die Auswirkung auf die Bildzeit und ob ein anderer Spieler aus denselben Vanilla-Befehlen denselben Spielzustand erhält. Die [Bestandsaufnahme](Funktionsstand.md) führt die Einzelfunktionen, der [native Abgleich](NativeAudit.md) begründet die Grenzen.
 

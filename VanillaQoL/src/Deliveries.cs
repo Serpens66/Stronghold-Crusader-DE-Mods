@@ -136,15 +136,21 @@ namespace VanillaQoL
                         !(state.is_valid_player(to) || state.is_skirmish_player(to))) { rules.RemoveAt(i); return; }
                     if (r.Paused || now < r.Due) continue;
                     r.Due = (long)now + interval;
-                    if (!StockAllows(r.Amount, state.resources[r.Good], reserve)) continue;
+                    int stockIndex=r.Good==(int)Enums.Goods.STORED_PITCH_REFINED ? (int)Enums.Goods.STORED_PITCH_RAW : r.Good;
+                    if (!StockAllows(r.Amount, state.resources[stockIndex], reserve)) continue;
                     var roster = EngineInterface.GetMeritData();
                     if (roster[me,1] < 0 || roster[to,1] < 0) { rules.RemoveAt(i); return; }
-                    if(recipientLimit>0 && !WorldView.BelowLimit(to,r.Good,r.Amount,recipientLimit)) continue;
-                    if (EngineInterface.GameAction(Enums.GameActionCommand.Ally_SendGoods, to, r.Good, r.Amount) != 0)
+                    // 427 copies the native actor into the payload. Keep both identity and
+                    // queue admission stable through submission, including the reentrant lock.
+                    if(!WorldView.Begin()) return;
+                    try
                     {
+                        if(!WorldView.CanDeliverLocked(me,to,r.Good,r.Amount,reserve,recipientLimit)) continue;
+                        if(EngineInterface.GameAction(Enums.GameActionCommand.Ally_SendGoods, to, r.Good, r.Amount)==0) return;
                         rules.RemoveAt(i);
                         Plugin.Log.LogWarning("Delivery rejected. Rule removed.");
                     }
+                    finally { WorldView.End(); }
                     return; // At most one submission per observed tick. No catch-up.
                 }
             }

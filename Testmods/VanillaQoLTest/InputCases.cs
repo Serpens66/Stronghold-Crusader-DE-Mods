@@ -82,6 +82,27 @@ public sealed partial class Probe
         bool Allowed(object obj)=> (bool)World("DeleteLocked",new object[]{obj,0,0});
         try
         {
+            bool Admit(int actor,int recipient,int good,int amount,int reserve,int limit)=>
+                (bool)World("CanDeliverLocked",actor,recipient,good,amount,reserve,limit);
+            int wood=Read(0x379b2a8+0x583c);
+            Check(wood>0 && Admit(1,2,2,1,wood-1,0) && !Admit(1,2,2,1,wood,0),"delivery stock");
+            Check(!Admit(1,1,2,1,0,0) && !Admit(2,1,2,1,0,0),"delivery actor");
+            Set(0x379b2a0+0x583c+7*4,5);
+            Set(0x379b2a0+2*0x583c+7*4,9);
+            Check(Admit(1,2,8,1,0,10) && !Admit(1,2,8,1,0,9),"pitch stock alias");
+            Restore();
+            // Never submit an order in this fixture. Leave adjacent bytes unchanged.
+            int entry=0x8574320+0xb0c01;
+            for(int i=0;i<500;i++)
+            {
+                int p=entry+i*0x500;
+                Set(p,(Read(p)&~255)|(i<15?0:1));
+            }
+            Check(!Admit(1,2,2,1,0,0),"15 free slots");
+            Set(entry+15*0x500,Read(entry+15*0x500)&~255);
+            Check(Admit(1,2,2,1,0,0),"16 free slots");
+            Restore();
+            Note("PASS delivery actor, native stock, pitch alias, 15/16 queue reserve");
             foreach(int kind in new[]{6,7,8,9,10})
             {
                 Set(flags,kind==6?0x900:kind==7?0x100:kind==8?8:kind==9?0x40000000:0);
@@ -92,6 +113,16 @@ public sealed partial class Probe
                 object target=Query();
                 Check(target!=null && (int)AccessTools.Field(target.GetType(),"Kind").GetValue(target)==kind && Allowed(target),"terrain "+kind);
                 Check(Query(2)==null,"foreign "+kind);
+                if(kind==7)
+                {
+                    int Identity(object o)=>(int)AccessTools.Field(o.GetType(),"Global").GetValue(o);
+                    Set(flags,0x300);
+                    object crenel=Query();
+                    Set(flags,0x400300);
+                    Note("wall graphics old="+Identity(target)+" new="+Identity(Query()));
+                    Check(Identity(crenel)==Identity(Query()) && Identity(target)!=Identity(crenel),"wall graphics vs changed wall");
+                    Set(flags,0x100);
+                }
                 if(kind!=10)
                 {
                     Set(disp+2,0x1000);

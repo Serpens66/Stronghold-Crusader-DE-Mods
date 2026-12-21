@@ -84,7 +84,10 @@ namespace VanillaQoL
                 case WallFlag:
                     s.Kind=(flags&Stairs)!=0?Forts:Walls;
                     s.Type=-s.Kind;
-                    s.Global=flags;
+                    // 65830 can set this graphics bit after an adjacent wall is removed.
+                    // Keep the low crenellation bit, stairs, height and all other flags.
+                    const int CrenelatedHigh=1<<22;
+                    s.Global=flags & ~CrenelatedHigh;
                     s.Slot=Byte(0x4ddd350+t);
                     return (mask&(1<<s.Kind))!=0 && (Byte(0x4e79d90+t)&7)+1==actor;
                 case MoatFlag:

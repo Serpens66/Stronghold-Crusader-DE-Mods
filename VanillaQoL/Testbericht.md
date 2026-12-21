@@ -1,6 +1,25 @@
+# Vanilla QoL 0.6.1 – Unabhängige Nachprüfung
+
+Arbeitsstand auf develop bei 07bbcae9b1aefcf0dad4c82705792113e8e8fa20. SHA-256 des [Komplettpakets](VanillaQoL.zip) `0B90A9394432E7BC932BDEDC855CA06023971BFFB47F90A7B961CB1C79C4BFA0`, Mod-DLL `8DF53374AD62AE4DEBC0D30BE230FCF49C1D0EFF773AD40DE2DCC1F4E8DF6829`. Spielversion wie 0.6.0.
+
+### Einzelspieler und Codeprüfung
+
+`Testmods/VanillaQoLTest/Run.ps1 -Battle gerber -Orders` (e85c74f3). Der Test lief auf einem separaten Desktop und bestand einschließlich kostenpflichtiger Reparaturen, Feindnähe, Bau und Abriss, Zielmodus und fünf Kontrollgruppenfällen.
+
+* Vor der Korrektur (25a1a670, 0.6.0) wechselten native Auswahl und HUD nach der Serienreparatur von 194 auf 159. Im finalen Lauf blieb beides auf 194. Der frühere Lauf scheiterte später an der Prüfung abgerissener Hütten. Der Test unterscheidet jetzt globale Gebäudeidentitäten bei wiederverwendeten Slots und prüft zusätzlich beide geräumten Positionen.
+* Im kontrollierten Mauertest gelten 0x300 und 0x400300 als dasselbe Ziel. 0x100 bleibt verschieden. Der Test deckt die Grafikänderung durch gesetzte Kachelwerte ab.
+* Der Test für automatische Lieferungen prüft unter der Sperre Absender, Vorrat, Reserve, Pech und Empfängerlimit. Mit 15 freien Auftragsplätzen lehnte die Prüfung ab, mit 16 ließ sie zu. Die Testsonde setzte die Werte zurück, ohne aus der künstlich gefüllten Liste zu senden.
+* Build und CheckMultiplayer.ps1 bestanden, einschließlich der Ablehnungspfade und der Wiederherstellung im kompilierten Paket. CheckInput.py bestand 974 Prüfungen der aufgezeichneten x64-Pfade und Schreibzugriffe. Der [native Abgleich](Vanilla-Gleichlauf.md) beschreibt die Grenzen. Kein tatsächlicher Desync beobachtet. Ein gemischter [Host- und Gasttest](Multiplayer-Abgleich.md) bleibt offen.
+
+### Schlacht mit vielen Geschossen
+
+`-Battle dustyFPS2 -Volley` (522ba12f), gleicher Aufbau wie unten für 0.6.0. Über 800 Schritte mit bis zu 1.326 Einheitenobjekten und 672 Geschossobjekten (503 sichtbar) erreichte das Spiel 39,85 Schritte pro Sekunde und 318,98 FPS. Von 6.405 Bildern brauchten 95 % höchstens 4,96 ms und 99 % höchstens 6,65 ms. Maximum 14,02 ms. Das liegt in der Größenordnung der vorigen Messungen. Ein einzelner Lauf ohne gleichzeitigen Massenabriss oder Liefersturm belegt keine allgemeine Leistungsänderung.
+
+---
+
 # Vanilla QoL 0.6.0 – Abnahme im Einzelspieler
 
-Lokaler Arbeitsstand auf develop bei 4be3685853f9ddecaef2e0fb1a377747b98e44fb. SHA-256 des [Komplettpakets](VanillaQoL.zip) `8E21E782CEF458149E37C7900D36CD6C362453DCCBFA2F6939D497ED2C68C699`, der Mod-DLL `FA2752C3EE36E851383F22F1EC094B72524FDA3A97CE3A5900642915B8C8A6EF`. Die geprüften Spieldateien sind gegenüber 0.5.0 unverändert.
+Lokaler Arbeitsstand auf develop bei 4be3685853f9ddecaef2e0fb1a377747b98e44fb. SHA-256 des damaligen Komplettpakets `8E21E782CEF458149E37C7900D36CD6C362453DCCBFA2F6939D497ED2C68C699`, der Mod-DLL `FA2752C3EE36E851383F22F1EC094B72524FDA3A97CE3A5900642915B8C8A6EF`. Die geprüften Spieldateien sind gegenüber 0.5.0 unverändert.
 
 ### Funktionsprüfung
 

@@ -8,7 +8,7 @@ using UnityEngine;
 
 namespace VanillaQoL
 {
-    [BepInPlugin(PluginGuid, "Vanilla QoL", "0.6.0")]
+    [BepInPlugin(PluginGuid, "Vanilla QoL", "0.6.1")]
     [BepInIncompatibility("000shcdese")]
     [BepInIncompatibility("APIShared_Serp")]
     [BepInIncompatibility("SerpsMods_Serp")]

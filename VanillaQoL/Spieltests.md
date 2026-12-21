@@ -1,6 +1,6 @@
 # Vanilla QoL – manuelle Abnahme
 
-Die manuellen Tests stehen aus. Für 0.6.0 zuerst die [kurze Multiplayer-Prüfliste](Multiplayer-Abgleich.md) als Host und Gast durchgehen. Die ausgeführten Einzelspielertests und die statische Multiplayer-Prüfung stehen im [Testbericht](Testbericht.md). Bitte während der Tests keine produktiven Spielstände überschreiben. Für sämtliche Löschversuche eigens erstellte Kopien verwenden. Nach jedem Durchlauf Spielversion, Host, Mod-PC, Kartennamen, Spielzeit, Ergebnis, erstes abweichendes Ereignis und gegebenenfalls Logzeit notieren.
+Die manuellen Tests stehen aus. Für 0.6.1 zuerst die [kurze Multiplayer-Prüfliste](Multiplayer-Abgleich.md) als Host und Gast durchgehen. Die ausgeführten Einzelspielertests und die statische Multiplayer-Prüfung stehen im [Testbericht](Testbericht.md). Bitte während der Tests keine produktiven Spielstände überschreiben. Für sämtliche Löschversuche eigens erstellte Kopien verwenden. Nach jedem Durchlauf Spielversion, Host, Mod-PC, Kartennamen, Spielzeit, Ergebnis, erstes abweichendes Ereignis und gegebenenfalls Logzeit notieren.
 
 ## 1. Vorbereiten
 

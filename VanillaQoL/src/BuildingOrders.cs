@@ -78,6 +78,20 @@ namespace VanillaQoL
             I(0x366A0F8)==0 && I(0x3665F28)!=1 && I(0x3665F28)!=6;
         internal static int ScaleLocked(int tool) => I(0x60AD45C)==tool ? I(0x60AD460) : 0;
 
+        // GameAction 3EA stores its argument in the current HUD building field.
+        // Chore 68 has already copied its own target and global ID on return.
+        internal readonly struct RepairSelection : IDisposable
+        {
+            private const int SelectedBuilding=0x67E8394;
+            private readonly int selected;
+            private RepairSelection(int id) { selected=id; }
+            internal static RepairSelection Capture() => new RepairSelection(I(SelectedBuilding));
+            public void Dispose()
+            {
+                if(I(SelectedBuilding)!=selected) Marshal.WriteInt32(image,SelectedBuilding,selected);
+            }
+        }
+
         // Mirror the read-only test in 0xEE640 with its zero final argument.
         internal static bool BlockedLocked(int actor,int x,int y)
         {
@@ -279,7 +293,8 @@ namespace VanillaQoL
                     live.Global==item.Global && live.Type==item.Type && live.X==item.X && live.Y==item.Y && live.Size==item.Size)
                 {
                     if(action==Repair && !WorldView.BlockedLocked(actor,live.X,live.Y) && live.Hp<live.Max && live.Wood<=item.Wood && live.Stone<=item.Stone)
-                        EngineInterface.GameAction(Enums.GameActionCommand.RepairBuilding,live.Id,0);
+                        using(WorldView.RepairSelection.Capture())
+                            EngineInterface.GameAction(Enums.GameActionCommand.RepairBuilding,live.Id,0);
                     else if(action==Delete && !WorldView.BlockedLocked(actor,live.X,live.Y) && WorldView.DeleteLocked(live,out int x,out int y))
                         using(new WorldView.CursorScope(live)) EngineInterface.DeleteBuilding(x,y,actor,true,1);
                 }

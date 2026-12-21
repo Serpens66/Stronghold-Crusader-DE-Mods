@@ -34,6 +34,23 @@ try {
                 $method.PInvokeInfo.Module.Name -ne 'kernel32.dll' -or
                 $method.PInvokeInfo.EntryPoint -notin 'CreateFileW','CreateDirectoryW','GetFileAttributesW','GetFullPathNameW','MoveFileExW','DeleteFileW','SetFileInformationByHandle')){throw "Review native import $method"}
             $key=$type.Name+'.'+$method.Name
+            if($key -eq 'Deliveries.Tick'){
+                $calls=@($method.Body.Instructions | Where-Object {$_.Operand -is [Mono.Cecil.MethodReference]})
+                $guard=@($calls | Where-Object {$_.Operand.FullName -match 'WorldView::CanDeliverLocked\('})
+                $send=@($calls | Where-Object {$_.Operand.FullName -match 'EngineInterface::GameAction\('})
+                if($guard.Count -ne 1 -or $send.Count -ne 1){throw "Review delivery calls"}
+                $branch=$guard[0].Next
+                $release=@($method.Body.ExceptionHandlers | Where-Object {
+                    $_.HandlerType -eq 'Finally' -and $_.TryStart.Offset -le $guard[0].Offset -and
+                    $_.TryEnd.Offset -gt $send[0].Offset -and $_.HandlerStart.Operand.FullName -match 'WorldView::End\('
+                })
+                if($release.Count -ne 1 -or $branch.OpCode.Code -notin 'Brtrue','Brtrue_S' -or
+                    $branch.Operand -ne $branch.Next.Next -or $branch.Operand.Offset -ge $send[0].Offset -or
+                    $branch.Next.OpCode.Code -notin 'Leave','Leave_S' -or $branch.Next.Operand.Offset -le $send[0].Offset){
+                    throw "Review delivery rejection and lock release"
+                }
+                "PASS delivery rejection and lock release"
+            }
             if($key -eq 'BuildingOrders.Pump'){
                 # Inspect the packaged Release branches, not just the presence of the permission calls.
                 $calls=@($method.Body.Instructions | Where-Object {$_.Operand -is [Mono.Cecil.MethodReference]})
@@ -53,6 +70,12 @@ try {
                         throw "Review rejection path for $check"
                     }
                 }
+                $repairRestore=@($method.Body.ExceptionHandlers | Where-Object {
+                    $_.HandlerType -eq 'Finally' -and $_.TryStart.Offset -lt $repair[0].Offset -and
+                    $_.TryEnd.Offset -gt $repair[0].Offset -and $_.HandlerStart.Next.Operand.FullName -eq 'VanillaQoL.WorldView/RepairSelection' -and
+                    $_.HandlerStart.Next.Next.Operand.Name -eq 'Dispose'
+                })
+                if($repairRestore.Count -ne 1){throw "Missing repair selection restoration"}
                 $current=@($calls | Where-Object {$_.Operand.FullName -match 'WorldView::Current\('})
                 $scope=@($calls | Where-Object {$_.Operand.FullName -match 'CursorScope::.ctor\('})
                 $restore=@($method.Body.ExceptionHandlers | Where-Object {
@@ -101,6 +124,11 @@ try {
                 }
                 if($i.Operand -isnot [Mono.Cecil.MethodReference]){continue}
                 $api=$i.Operand.DeclaringType.Name+'.'+$i.Operand.Name
+                if($api -eq 'Marshal.WriteInt32' -and $type.FullName -eq 'VanillaQoL.WorldView/RepairSelection' -and $key -eq 'RepairSelection.Dispose'){
+                    if($i.Previous.OpCode.Name -ne 'ldfld' -or $i.Previous.Operand.Name -ne 'selected' -or
+                        $i.Previous.Previous.Previous.Operand -ne 0x67e8394){throw "Review repair selection write $i"}
+                    continue
+                }
                 if($api -eq 'Marshal.Copy' -and $type.FullName -eq 'VanillaQoL.LocalInputSites' -and $key -eq 'LocalInputSites.Copy'){continue}
                 if($api -eq 'Marshal.WriteInt32' -and $type.FullName -eq 'VanillaQoL.WorldView/CursorScope' -and $key -eq 'CursorScope.Set'){
                     if($i.Previous.Previous.Operand -notin 0x3a11e0c,0x3a11e1c,0x3a11e04,0x3a11df0){throw "Unexpected selector $i"}

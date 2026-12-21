@@ -1,6 +1,12 @@
-# VanillaQoL 0.6.0 – Prüfung der ausgelieferten Eingriffe
+# VanillaQoL 0.6.1 – Prüfung der ausgelieferten Eingriffe
 
 Der erste Teil beschreibt den umgesetzten Stand. Der [frühere Audit](#ausgangslage-050) darunter hält die zugrunde liegenden Vanilla-Pfade fest. Native Adressen sind hexadezimale RVAs. Der [Testbericht](Testbericht.md) enthält die Ergebnisse und Grenzen der Spieltests.
+
+## Nachprüfung für 0.6.1
+
+* **Shift-Reparatur**. Fall 3EA von 81870 schreibt den Zielslot nach 67E8394. D4EE0 prüft Gegnernähe über EE640 und Kosten über B6F70. 23990 übernimmt den Slot und die globale Identität für den Vanilla-Auftrag 68 vor der Rückkehr. Erst danach restauriert der Mod den vorherigen lokalen Slot im finally-Block unter der Engine-Sperre. 19D960 gibt die Auswahl an das HUD aus. D51A0 berechnet die Kostenanzeige. Die Wiederherstellung schreibt weder Trefferpunkte noch Vorräte.
+* **Mauerabriss**. Bei der Aktualisierung der Nachbargrafik setzt 65EF0 im Pfad ab 65830 das Bit 400000 bei vorhandener Zinne (200). Dieses einzelne Bit entfällt im Zielvergleich für Mauer und Treppe. Wechsel des unteren Zinnenbits, Eigentümer, Höhen und Belegung bleiben relevant.
+* **Wiederkehrende Lieferungen**. Fall 427 liest den Absender aus 88E3D70 und ordnet Ware 8 der 7 zu. 23990 erzeugt Auftrag 113, der Empfänger verarbeitet ihn über 1A6F0 und D7AD0. Der Vergabepfad 20950 kann bei erschöpfter Liste einen belegten Platz wiederverwenden. Vor dem Aufruf prüft der Mod unter der Sperre den aktiven Spieler, den nativen Bestand mit Reserve, das optionale Empfängerlimit, 16 freie Plätze von 500 sowie bei aktiver Übertragung den Schreibzeiger bei A98690 (23800 und 19D3C0). Bei Ablehnung entfällt das Intervall. Die Prüfung reserviert keinen Platz auf anderen Rechnern. Gleichzeitig eintreffende Befehle und noch ausstehende Lieferungen können weiterhin die verfügbare Kapazität oder das Empfängerlimit verändern.
 
 ## Vergleich des Codes mit der Vanilla-Ausführung
 

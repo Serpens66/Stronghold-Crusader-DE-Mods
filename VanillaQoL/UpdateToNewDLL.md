@@ -4,9 +4,10 @@ Referenz ist die installierte x64-CrusaderDE.dll, SHA-256 `FBCB93195FC7EFCA9BDAC
 
 ## Speichervertrag
 
-Alle Zahlen dieser Tabelle sind hexadezimal, außer den ausdrücklich dezimalen IDs. WorldView verwendet die geladene Modulbasis plus RVA und liest native Felder. Ab 0.6.0 gibt es zwei Ausnahmen.
+Alle Zahlen dieser Tabelle sind hexadezimal, außer den ausdrücklich dezimalen IDs. WorldView verwendet die geladene Modulbasis plus RVA und liest native Felder. Für 0.6.1 gelten folgende Ausnahmen.
 
 - [LocalInputSites](src/LocalInputSites.cs) veröffentlicht vor Simulationsstart vier permanente Sprünge bei 186382 (9 Bytes), 90729 (10), 8FA31 (14), 8FC08 (6). Die Rückwege führen zu 18638B/18639A, 90733/9075B, 8FA3F/8FA41 und 8FC0E. Die Call-Sites selbst bleiben unverändert. Die Live-Spannen werden vor der Veröffentlichung, danach und bei erneutem Start geprüft. Bei jedem Versionswechsel die Eingangs- und Rückkanten, Register, Operanden, Flags und Ausschlussbedingungen neu nachweisen und die Testaufzeichnung über CheckInput.py prüfen. Die gemeinsame Prüfung akzeptiert exakt den überprüften Quellstand des Publishers.
+- [RepairSelection](src/BuildingOrders.cs) restauriert unter derselben Sperre den ausgewählten Gebäudeslot bei 67E8394. Vor einer Portierung Fall 3EA, D4EE0, das Kopieren der Zielidentität in Auftrag 68 und die HUD-Ausgabe 19D960 prüfen. Für Lieferungen zusätzlich den Absender bei 88E3D70, die Pechzuordnung in Fall 427, den Bestand und die Platzprüfung gegen 20950 und 19D3C0 abgleichen.
 - [CursorScope](src/DemolitionTargets.cs) setzt und restauriert unter der Engine-Sperre ausschließlich 3A11E0C, 3A11E1C, 3A11E04 und 3A11DF0. Den gesamten Pfad ab 85BD0 einschließlich der [Befehlsprüfung](Vanilla-Gleichlauf.md) neu auditieren. Auch die nativen Aufrufe des separaten Testmods benötigen eine neue Prüfung.
 
  Die zusätzlichen Eingaben benutzen die verwalteten Vanilla-Befehle. Es gibt keine direkten Aufrufe nativer Hilfsfunktionen. Für Zugriffe gilt die durch Reflection aufgelöste Sperre EngineInterface.threadLock. Bei Belegung entfällt die Stichprobe. Einzelne Bedienereignisse warten bis zu 15 ms. Reguläre Spielwrapper verwenden dieselbe reentrante Sperre.

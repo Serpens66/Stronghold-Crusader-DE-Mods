@@ -116,12 +116,26 @@ namespace VanillaQoL
             finally { End(); }
         }
 
+        // 81870/427 and D7AD0 use raw pitch for either pitch code.
+        private static int StockLocked(int player,int good)
+        {
+            if(good==(int)Enums.Goods.STORED_PITCH_REFINED) good=(int)Enums.Goods.STORED_PITCH_RAW;
+            return I(Players+(player-1)*0x583C+0x4D0+good*4);
+        }
+
+        internal static bool CanDeliverLocked(int me,int to,int good,int amount,int reserve,int limit)
+        {
+            return ActorLocked(me) && to!=me && to>=1 && to<=8 && good>0 && good<(int)Enums.Goods.Count &&
+                Deliveries.StockAllows(amount,StockLocked(me,good),reserve) &&
+                (limit==0 || BelowLimit(to,good,amount,limit)) && RoomLocked();
+        }
+
         internal static bool BelowLimit(int player,int good,int amount,int limit)
         {
             if(player<1 || player>8 || good<1 || good>=25 || amount<=0 || limit<amount || !Begin()) return false;
             try
             {
-                int stock=I(Players+(player-1)*0x583C+0x4D0+good*4);
+                int stock=StockLocked(player,good);
                 return stock>=0 && stock<=limit-amount;
             }
             finally { End(); }
