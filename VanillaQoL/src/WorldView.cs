@@ -10,7 +10,7 @@ using HarmonyLib;
 namespace VanillaQoL
 {
     // One loaded image, no native callbacks or writes. See UpdateToNewDLL.md.
-    internal static class WorldView
+    internal static partial class WorldView
     {
         [DllImport("kernel32.dll", CharSet=CharSet.Unicode, ExactSpelling=true)]
         private static extern IntPtr GetModuleHandleW(string name);
@@ -26,7 +26,9 @@ namespace VanillaQoL
         private static int I(int offset) => Marshal.ReadInt32(image,offset);
         private static int U(int offset) => (ushort)Marshal.ReadInt16(image,offset);
 
-        internal static bool Begin()
+        internal static bool Begin() => Enter(0);
+        internal static bool BeginInput() => Enter(15);
+        private static bool Enter(int timeout)
         {
             if(!attempted)
             {
@@ -50,7 +52,7 @@ namespace VanillaQoL
                 }
                 catch(Exception e){ Plugin.Log.LogError("Native display disabled: "+e); }
             }
-            return image!=IntPtr.Zero && Monitor.TryEnter(sync);
+            return image!=IntPtr.Zero && Monitor.TryEnter(sync,timeout);
         }
 
         internal static void End() => Monitor.Exit(sync);
@@ -79,7 +81,13 @@ namespace VanillaQoL
             x=y=0; fraction=0;
             if(id<=0 || id>=BuildingLimit) return false;
             int b=Buildings+id*0x32C;
-            if(U(b+0xD0)!=Alive || U(b+0xD6)!=player) return false;
+            if(U(b+0xD0)!=Alive) return false;
+            int owner=U(b+0xD6);
+            if(owner<1 || owner>8) return false;
+            var kind=(Enums.eStructs)U(b+0xD2);
+            if(owner!=player && !Ordinary(kind) &&
+                !(kind>=Enums.eStructs.STRUCT_GATE_MAIN && kind<=Enums.eStructs.STRUCT_GATE_POSTERN) &&
+                !(kind>=Enums.eStructs.STRUCT_TOWER1 && kind<=Enums.eStructs.STRUCT_TOWER5)) return false;
             int hp=(short)U(b+0x10C), max=U(b+0x10E);
             if(hp<=0 || hp>=max) return false;
             int size=I(b+0xF8);

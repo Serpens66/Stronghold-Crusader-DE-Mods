@@ -1,3 +1,112 @@
+# Vanilla QoL 0.4.2 – Einzelner HUD-Ruckler bei Spielschritt 2385380
+
+21.12.2026 auf develop, Grundlage 4da71b3941ffc785955b71f53180596285785e23 plus lokale Änderungen. SHA-256 des mit BepInEx 5.4.23.5 gepackten ZIP `AB66C389154163251AD2057DE995E6486FA9146B6FBB2A483179E1C1A3418D0D`. Die normalen Spieldateien blieben unverändert.
+
+## Ursache
+
+Die Spur aus [VanillaOptimization, V5](../VanillaOptimization.md) trifft für diese Schlacht zu. Der Renderer wartet in FatControler.NoesisGUIUpdateChecksInGame → HUD_AlliesPanel.ShowAlliesPip → EngineInterface.GetMeritData auf die Sperre des Simulationsthreads. Beim Test mit 0.4.1 und bei der Referenz endete die jeweils längste Rangabfrage nur 0,008 ms nach dem längsten Aufruf von EngineInterface.run. Beide Spitzen traten beim selben Spielschritt auf. Der langsamste der je 62 SetAchData-Aufrufe benötigte höchstens 0,012 ms. Daher wurde nur der periodische Verbündetenhinweis geändert.
+
+Der [geprüfte Datenfluss](UpdateToNewDLL.md) unterscheidet den Lesezugriff von Befehlen. Es gibt keinen globalen Rangdaten-Cache. Der letzte Hinweis bleibt bei belegter Sperre sichtbar oder ausgeblendet. Die abgelaufene Aktualisierungsfrist bleibt fällig. Die erste freie Abfrage verwendet das Original einschließlich dessen Ein-Sekunden-Frist. Die Verzögerung unter dauernder Konkurrenz hat keine feste Obergrenze. Öffnen des Panels, Lieferungen, Rangliste und Speicherpfad sind unverändert.
+
+## Vergleich im Spiel
+
+`Testmods/VanillaQoLTest/Run.ps1 -Battle dustyFPS2 -Volley -TraceDirector`, bei der Referenz zusätzlich `-Reference`. Wie unten 800 Spielschritte, separater Desktop, 1280 × 720, Zoom 0,5, Geschwindigkeit 40. Pro Lauf 1.326 Einheitenobjekte, 672 Geschossobjekte und bis zu 503 sichtbare Geschosse. Beide Modversionen erreichten 2.440 Nachbilder. Alle Zeitangaben in der Tabelle sind Maxima in ms. Die Werte einzelner Spalten können aus verschiedenen Bildern stammen.
+
+| Paket | Simulation run | Rangabfrage | Hinweis | HUD insgesamt | Bildintervall |
+|---|---:|---:|---:|---:|---:|
+| BepInEx und Sonde | 493,52 | 387,444 | 387,448 | 387,51 | 390,61 |
+| 0.4.1 | 476,99 | 373,818 | 373,822 | 373,88 | 376,70 |
+| 0.4.2 A | 516,24 | 0,008 | 0,065 | 2,90 | 14,69 |
+| 0.4.2 B | 492,54 | 0,011 | 0,032 | 2,81 | 15,18 |
+
+In allen vier Messfenstern erfolgten 20 Rangabfragen. Nach dem Messfenster von B hielt ein eigener Testthread den echten Monitor. Das geschlossene Panel gab für beide erzwungenen Hinweiszustände jeweils den bisherigen Wert zurück. Es erfolgte kein Rangzugriff und die Frist blieb fällig. Nach Freigabe wurde genau einmal gelesen, ein sofortiger zweiter Aufruf hielt die Frist ein und der Monitor war anschließend frei.
+
+Zwei Kontrollläufe ohne `-TraceDirector` mit dem fertigen Paket ergaben 326,51 und 340,68 FPS, 6,999 und 6,567 ms P99 sowie maximal 16,76 und 15,15 ms. In beiden Läufen gab es kein Bildintervall über 33,33 ms. Geometrie- und Lastprüfungen bestanden. Absolute FPS verschiedener Messserien sind nur eingeschränkt vergleichbar.
+
+Der gemessene lange Simulationsaufruf blieb erhalten. Die Sonde bestimmt dessen Gesamtdauer, nicht die genaue native Ursache. Die [frühere Untersuchung zu KI-Gruppenbewegungen](../_inspect/CrusaderDE-Native-Baseline/sem/FBCB9319/knowledge/SIM_TICK_SPIKE_PATHING.md) ist kein Einzelnachweis für diesen Spielschritt. Während eines solchen Aufrufs kann weiterhin ein neuer Spielzustand fehlen. Andere synchrone Zugriffe können weiterhin warten.
+
+Build, Paket- und statische Multiplayer-Prüfung bestanden. Keine echte Netzwerkpartie und keine Prüfung einer realen Verbündetenanfrage zwischen zwei Spielern. Der zusätzliche Test mit beiden Hinweiswerten prüft den Sperrpfad im Einzelspieler.
+
+---
+
+# Vanilla QoL 0.4.1 – Performance in der großen Bogenschützenschlacht
+
+21.12.2026 auf develop, Grundlage 4da71b3941ffc785955b71f53180596285785e23 mit lokalen Änderungen. Komplettpaket mit BepInEx 5.4.23.5, SHA-256 `128E560A5ED671702389DD3C3173CEA463BCDEA7207DB20C7C50A78896FC3378`. Build mit `VanillaQoL/build.bat /nopause`, Paketprüfung und statische Prüfung mit `Testmods/VanillaQoLTest/CheckMultiplayer.ps1`. Keine Änderung an der regulären Spielinstallation. Getestet wurde im Einzelspieler auf einem isolierten Win32-Desktop.
+
+## Korrektur der früheren Messung
+
+Die frühere Differenz von 4–7 % bei der Bildanzahl eignet sich nicht als Schätzung für den Verlust durch den Mod. Der Test hat während des Messfensters nur beim Mod wiederholt Typen und Felder über Harmony AccessTools gesucht. Bei den Gesundheitsbalken geschah das alle 20 dargestellten Spielschritte. War kein Spurnetz vorhanden, kam wiederholt eine Suche nach diesem Netz hinzu. Die Sonde löst die statischen Felder jetzt vorab auf. Der Geschosszähler läuft weiterhin auch in der Referenz.
+
+## Reproduktion
+
+`dotnet build Testmods/VanillaQoLTest`, dann `Testmods/VanillaQoLTest/Run.ps1 -Battle dustyFPS2 -Volley`. Die Referenz mit `-Reference` enthält BepInEx und die Messsonde. Für `-Baseline040` das unten über SHA-256 identifizierte alte Paket als `Testmods/VanillaQoLTest/bin/previous040.zip` bereitstellen. `-UncachedProbe` aktiviert die frühere Abfragemethode. Die Zusatzdiagnose `-TraceDirector` getrennt ausführen. Die Messsonde gehört ausschließlich ins Testspiel.
+
+Je Lauf 800 Spielschritte ab 2385060, 1280 × 720, Zoom 0,5, Geschwindigkeit 40, keine Bildbegrenzung. Kamera 442/386, Parteien 1 und 4. Gemessen wurden Zeitabstände zwischen Aufrufen von Application.onBeforeRender mit Stopwatch. FPS sind die Anzahl vollständiger Intervalle geteilt durch ihre Dauer in Sekunden. Das P99 bezeichnet die Grenze zu den langsamsten 1 % dieser Intervalle. Die alten PASS-Zeilen verwenden weiterhin Unity-Zeiten. Das sind keine Messungen der Bildausgabe am Monitor oder isolierte GPU-Zeiten.
+
+## Messreihe
+
+Reihenfolge vorwärts und rückwärts. Die Spalten für Spuren und HP summieren die Zeit im entsprechenden Code über die ganze Schlacht. Die zusätzliche Netzprüfung erfolgte nach dem Messfenster.
+
+| Paket | FPS | P99 ms | Maximum ms | Spuren ms | HP ms | Abfragen ms | Bilder über 16,67 ms |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 0.4.1 | 360,07 | 6,121 | 372,37 | 178,52 | 57,15 | 33,57 | 1 |
+| 0.4.0 | 347,19 | 6,429 | 364,91 | 229,29 | 60,67 | 33,39 | 1 |
+| Referenz | 353,36 | 6,862 | 375,38 | – | – | 52,48 | 1 |
+| Referenz | 346,42 | 7,088 | 267,25 | – | – | 51,42 | 1 |
+| 0.4.0 | 372,1 | 5,952 | 358,76 | 221,83 | 54,51 | 31,86 | 2 |
+| 0.4.1 | 371,83 | 5,999 | 362,65 | 186,99 | 54,43 | 37,51 | 1 |
+
+Mit der alten Abfrage im sonst gleichen 0.4.0-Test entstanden 42 Intervalle über 33,33 ms, 346,56 FPS und 7,424 ms P99. Die Abfragen belegten 1.504,38 ms, davon 1.480,02 ms im langsamsten Prozent. In einem weiteren Versuch waren es 1.591 ms. Nach der Umstellung entfielen in beiden 0.4.0-Läufen insgesamt jeweils unter 34 ms auf die Abfragen und nur 0,18–0,20 ms im langsamsten Prozent. Über 33,33 ms blieb in allen sechs Vergleichsläufen genau ein Intervall. Der Test selbst erklärt somit die wiederkehrenden großen Spitzen. Welchen Anteil er an der damaligen FPS-Differenz hatte, lässt sich wegen der Streuung nicht exakt abziehen.
+
+Alle Läufe erreichten 1.326 Einheitenobjekte, 672 Geschossobjekte und bis zu 503 gleichzeitig sichtbare Geschosse. Mit Mod wurden maximal 2.440 Nachbilder gemessen. Am Ende ergaben sich jeweils 217 Segmente, 835 Eckpunkte, 1.203 Indizes und 1.376 Eckpunkte für Balken. Die Sonde prüfte UV- und Farbanzahl, Transparenzbereich, gültige Indizes und das Dreiecksmuster der Balken. Das ist keine Prüfung auf pixelgleiche Bilder.
+
+## Wirkung und Grenzen
+
+- Die Geschossspuren speichern transformierte Eckpunkte und UVs für die verbleibende Lebenszeit. Abgelaufene Bereiche werden gesammelt entfernt. Das funktioniert auch bei unterschiedlich großen Sprites. Das Ausblenden, die Reihenfolge, die Höchstzahl und die Aktualisierung bleiben erhalten. Die Zeit dafür sank im Mittel von 225,56 auf 182,76 ms, also um 19 %. Rund 43 ms entsprechen 0,21 % der Laufzeit. Das ist keine Prognose des FPS-Zuwachses.
+- Die Gesundheitsbalken verwenden ihre Dreiecksindizes wieder. Für Abfrage und Aufbau zusammen wurden im Mittel 57,59 ms in der alten und 55,79 ms in der neuen Version gemessen. Der Unterschied ist klein gegenüber der Streuung.
+- Die eigentliche Kartenverarbeitung einschließlich der darin aufgerufenen Methoden kostete mit 0.4.1 rund 1.020–1.040 ms gegenüber 855–871 ms in der Referenz. Die Vorbereitung der Grafikdaten im Mod selbst brauchte unter 2 ms. Der zusätzliche Aufwand innerhalb der Kartenverarbeitung lässt sich damit keinem einzelnen Eingriff sicher zuweisen.
+- Die Spielgeschwindigkeit lag bei 39,11–39,19 Schritten pro Sekunde. Die Mittelwerte von 349,89 FPS in der Referenz, 359,65 FPS mit 0.4.0 und 365,95 FPS mit 0.4.1 belegen bei zwei Durchläufen je Variante keinen allgemeinen Geschwindigkeitsvorteil. Die früheren 4–7 % Verlust ließen sich unter diesen Bedingungen nicht reproduzieren. Weitere Auflösungen und echter Multiplayer bleiben offen.
+
+## Einzelner großer Ausreißer
+
+Der langsamste Frame trat in allen sechs Läufen bei Spielschritt 2385380 auf, genau 400 Schritte nach dem Laden. Dabei wurde weder die Karte über processTestMap aktualisiert noch die Spur gezeichnet. Der Speicherbereinigungszähler änderte sich in keinem dieser sechs Intervalle. Die größten Intervalle lagen zwischen 267 und 375 ms.
+
+Zwei zusätzliche Läufe mit `-TraceDirector` grenzten ihn auf `FatControler.NoesisGUIUpdateChecksInGame` ein. Ohne Mod entfielen 353,66 von 356,44 ms darauf, mit 0.4.1 waren es 358,99 von 361,68 ms. Der Director kann die Oberfläche nach 100 ms ohne neuen Kartenpuffer aktualisieren. Die genaue Ursache innerhalb dieses Aufrufs, etwa eine Wartezeit, ist offen. Der Ausreißer ist auch ohne VanillaQoL vorhanden. Die Mod überspringt keine HUD-Aktualisierung.
+
+Das frühere ZIP bleibt als SHA-gebundene lokale Testeingabe für diesen Vergleich in `Testmods/VanillaQoLTest/bin/previous040.zip`. Ausgeliefert wird ausschließlich das neue Komplettpaket. Die Messungen in den folgenden älteren Berichten stammen aus der damaligen Testmethodik.
+
+---
+
+# Vanilla QoL 0.4.0 – Prüfung des Komplettpakets
+
+21.12.2026 auf develop, Grundlage 4da71b3941ffc785955b71f53180596285785e23 mit den lokalen Änderungen. SHA-256 des ZIP ist `2C94280F4ADD16DF5AFC4571F7BED8F376E2F1195E83664EB9078E4B88C09477`. BepInEx 5.4.23.5 und VanillaQoL sind enthalten. Keine Installation im normalen Spielordner. Die Tests liefen auf einem separaten Win32-Desktop ohne globale Maus- oder Tastatureingaben.
+
+## Einzelspieler
+
+- `Testmods/VanillaQoLTest/Run.ps1 -Battle gerber -Orders` lädt die geprüfte Spielstandkopie. Der separate Testmod setzt im Arbeitsspeicher zwei eigene Gebäude auf halbe HP. Die Farm und das Wohnhaus wurden auf je 100/100 repariert. Von 69 Holz blieben 61. Die ursprünglichen HUD-Kosten des Wohnhauses meldeten 0. Die Anzeige des Mods errechnete 50/100 HP. Beim Gebäudewechsel war der Hammer in einem früheren Lauf verborgen geblieben. Die Anzeige prüft die Auswahl jetzt nach dem Panelaufbau und bei der regelmäßigen HUD-Aktualisierung. Zwei vollständige Durchläufe bestätigten das Ergebnis. Der echte ButtonRepairCommand reparierte ein Wohnhaus von 99 auf 100 HP, der Bestand sank von 55 auf 54 Holz. Der erneute Serienaufruf auf das gesunde Haus erzeugte keinen Auftrag. Nullkosten und Kombinationen mit Gold, Eisen oder Pech wurden über den Preisfilter abgewiesen.
+- Nach regulärer Mausvorschau ermittelte das Spiel die Größe 4 für Wohnhäuser. Der erste Test ohne Vorschau hatte die Größe 0 und brach ab. Mit dem korrigierten Test entstanden zwei Häuser bei 667/456 und 671/456. Bestand 61 → 49 Holz. Der Flächenabriss entfernte beide und brachte 6 Holz zurück. Der Steinbruch war von der Mehrfachauswahl ausgeschlossen. Die Bau- und Abrissprüfung ruft die Gestenlogik direkt auf. Eine physische Ziehgeste oder ein Bildvergleich ist damit nicht abgedeckt.
+- Die geladenen Felddaten ergaben für Weizen 81 Bewuchs und 58 Grün, für Apfel 100 und 73. Auf derselben Fläche gab es keine geeigneten Stein-, Eisen- oder Pechfelder. Die Prüfung am Kartenrand lehnte die unvollständige Fläche ab. Kein Gegner am Abrissort. Der positive Gegnerfall bleibt manuell.
+- Ein neu gesetzter Markt zeigte 20 Direktwahltasten. Die erste Taste öffnete Fleisch in Untermenü 57. Zwei Testgruppen mit Lord und zwei Speerträgern erzeugten Symbole im laufenden HUD. Gruppenbildung und Anzeige wurden mit eingespeisten Daten geprüft.
+- Der Standardlauf prüfte 2400 Bilder, Radarprojektion und Rückrechnung, Chatfokus, KI-Profile, Statistikseiten, Bauplan, Pause und Speichern. Die Referenz mit Loader und Testmod lud die Kopie ohne VanillaQoL ab Tick 214791 und lief weitere 2400 Bilder. SHA-256 der temporären Kopie war `DFD7C15632AB82518016AE6476B67FE66C91B6E9E2352505AA7C6D8032BE8435`.
+
+## Leistung
+
+`Run.ps1 -Battle dustyFPS2 -Volley`, jeweils 800 Spielschritte ab 2385060, 1280 × 720, Zoom 0,5, Geschwindigkeit 40. Die Messung verwendet Time.unscaledDeltaTime. Die Spielzeit, die Anzahl verarbeiteter Bilder und die hohen Perzentile können unabhängig voneinander schwanken. Die Referenz enthält BepInEx und die Messsonde.
+
+| Variante | Bilder | Median ms | P95 ms | P99 ms | Speicherbereinigungen |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| -Reference | 7422 | 2,399 | 5,218 | 6,501 | 23 |
+| -Reference, Wiederholung | 7484 | 2,347 | 5,317 | 6,263 | 23 |
+| 0.4.0 Standard | 6926 | 2,418 | 4,497 | 8,931 | 22 |
+| 0.4.0 Standard, Wiederholung | 7132 | 2,365 | 4,309 | 6,915 | 22 |
+| 0.4.0 -NoTrails | 7202 | 2,346 | 3,992 | 8,289 | 23 |
+
+Die Läufe erreichten 1326 Einheitenobjekte, 672 Geschossobjekte und bis zu 503 gleichzeitig sichtbare Geschosse. Standard erreichte 2440 Nachbilder und bis zu 309 Balkenkandidaten. Im ersten Standardlauf auf dem finalen Stand beanspruchte die Aktualisierung der Gesundheitsanzeige im Median 0,354 ms und maximal 0,688 ms. Bei 79 von 216 Aufrufen blieb das vorherige Mesh erhalten. Bei gleicher Zahl von Spielschritten entstanden in den Standardläufen rund 4 bis 7 % weniger Bilder als in den Referenzläufen. P99 war höher, auch bei deaktivierten Zusatzspuren. Daraus lässt sich keine einzelne Ursache ableiten. Bildzeitspitzen und abweichende Last bei anderen Auflösungen bleiben möglich.
+
+## Multiplayer
+
+Die statische Prüfung des Pakets kontrolliert die erlaubten direkten Engine-Aufrufe, vier Rücksprünge im Multiplayer, Host- und Zuschauerbedingungen sowie Schreibzugriffe. Serien verwenden die normalen Vanilla-Befehle. Vor der Übergabe prüft der Mod Spieler und lokale Warteschlange sowie bei bestehenden Gebäuden die Identität erneut. Keine zusätzlichen Paketformate. Das beweist weder ausreichende Warteschlangenreserven auf dem anderen PC noch Desync-Freiheit. Der [gemischte Multiplayer-Test](Spieltests.md) bleibt beim Nutzer.
+
 # Vanilla QoL 0.3.1 – Prüfung des Komplettpakets
 
 21.12.2026, installierte Spielversion und Testumgebung wie im Bericht zu 0.3.0 unten. SHA-256 des neuen ZIP ist `BF0404A28487A8D2ED671E37E8E34882750E2B5F276397F4440ABA315D9ED1CB`. Der Build prüft alle 20 Dateien. Das Paket enthält genau ein Plugin mit NetworkMode 0, ohne Testmod, Script Extender oder APIShared.

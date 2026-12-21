@@ -1,4 +1,4 @@
-param([switch]$Reference,[switch]$RoundTrip,[switch]$Mute,[switch]$Long,[ValidateSet('dustyFPS2','stresstest5','dustyFPS','gerber','gates_vanilla')][string]$Battle,[switch]$NoTrails,[switch]$Volley)
+param([switch]$TraceDirector,[switch]$UncachedProbe,[switch]$Baseline040,[switch]$Orders,[switch]$Reference,[switch]$RoundTrip,[switch]$Mute,[switch]$Long,[ValidateSet('dustyFPS2','stresstest5','dustyFPS','gerber','gates_vanilla')][string]$Battle,[switch]$NoTrails,[switch]$Volley)
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path "$PSScriptRoot/../..").Path
 . "$root/Shared/Tools/ApiSharedRepository/RepositoryProcess.Common.ps1"
@@ -37,7 +37,13 @@ try {
         [void](New-Item -ItemType Junction -Path $link -Target "$game/$part")
         $links+=$link
     }
-    [IO.Compression.ZipFile]::ExtractToDirectory("$root/VanillaQoL/VanillaQoL.zip",$work)
+    $package="$root/VanillaQoL/VanillaQoL.zip"
+    if($Baseline040){
+        $package="$PSScriptRoot/bin/previous040.zip"
+        if((Get-FileHash $package).Hash -ne '2C94280F4ADD16DF5AFC4571F7BED8F376E2F1195E83664EB9078E4B88C09477'){throw 'Wrong baseline'}
+    }
+    [IO.Compression.ZipFile]::ExtractToDirectory($package,$work)
+    [IO.File]::WriteAllText("$work/package.txt",(Get-FileHash $package).Hash)
     if($Battle){
         [IO.File]::WriteAllText("$work/battle.txt","test_$Battle.sav")
         if($Volley){[IO.File]::WriteAllText("$work/volley.enabled",'1')}
@@ -45,6 +51,12 @@ try {
             [void][IO.Directory]::CreateDirectory("$work/BepInEx/config")
             [IO.File]::WriteAllText("$work/BepInEx/config/VanillaQoL_Serp.cfg","[Display]`r`nTrailLength = 0`r`n")
         }
+    }
+    if($TraceDirector){[IO.File]::WriteAllText("$work/trace-director.enabled",'1')}
+    if($UncachedProbe){[IO.File]::WriteAllText("$work/uncached.enabled","1")}
+    if($Orders){
+        if($Battle -ne 'gerber' -or $Reference){throw 'Use -Battle gerber -Orders with mod'}
+        [IO.File]::WriteAllText("$work/orders.enabled",'1')
     }
     if($Long){[IO.File]::WriteAllText("$work/long.enabled",'1')}
     if($RoundTrip){
@@ -72,6 +84,7 @@ try {
        (Select-String '^\[Error' "$work/BepInEx/LogOutput.log") -or
        (Select-String 'Exception:|Exception in' "$temp/player.log")){throw 'Check logs'}
     if(!$Reference -and !$Battle){Copy-Item "$work/VanillaQoL Autosave.sav" "$PSScriptRoot/bin/roundtrip.sav" -Force}
+    if($Orders -and !(Select-String '^PASS paid repairs' "$work/probe.txt")){throw 'Missing orders test'}
     $passed=$true
 } finally {
     try {

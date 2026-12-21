@@ -12,6 +12,8 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="Probe.cs"/>
+    <Compile Include="Orders.cs"/>
+    <Compile Include="FrameTiming.cs"/>
     <Reference Include="BepInEx"><HintPath>$(Core)\BepInEx.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="0Harmony"><HintPath>$(Core)\0Harmony.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="Mono.Cecil"><HintPath>$(Core)\Mono.Cecil.dll</HintPath><Private>false</Private></Reference>

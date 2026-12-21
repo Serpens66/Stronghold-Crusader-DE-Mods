@@ -370,3 +370,5 @@ exit on the validator's blocked state before spawning or charging. [Call context
 ### Wall ownership and rendered corner fillers
 
 - A real wall tile has a stored player. Read the owner byte only after confirming the wall flag and decode the lower three bits plus 1. Generated fillers on ground between wall tiles are separate visuals. The filler branch preserves the low ownership bits of the ground cell and changes bit 3, while the type-7 draw record carries no owner. [Wall ownership and filler audit](../CRENELATED_WALLS.md#2026-12-02--wall-ownership-and-generated-corner-fillers-vanilla-facts)
+
+- Ordinary repairs via 0x81870 case 0x3EA restored a hovel (type 1) and cattle farm (type 33) in SP with the expected wood debit, even with zero hovel panel quote. A 1 HP hovel repair consumed one wood. [Observed SP, isolated damage fixture](../BUILDING_REPAIR.md#2026-12-21-ordinary-building-repair-in-single-player-vanilla-facts)

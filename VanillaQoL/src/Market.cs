@@ -6,6 +6,7 @@ using System.Linq;
 using System.Reflection;
 using System.Reflection.Emit;
 using CrusaderDE;
+using Noesis;
 
 namespace VanillaQoL
 {
@@ -13,6 +14,74 @@ namespace VanillaQoL
     {
         private static int[] order;
         private static bool active;
+        private static Grid row,host;
+        private static readonly List<Button> shortcuts=new List<Button>();
+        private static bool failed;
+
+        private static bool InMarket(MainViewModel vm)
+        {
+            var data=GameData.Instance;
+            var state=data?.lastGameState;
+            return data!=null && data.app_mode==16 &&
+                (data.app_sub_mode==25 || (data.app_sub_mode>=53 && data.app_sub_mode<=56)) &&
+                state!=null && state.spectatorMode==0 && state.in_structure>0 &&
+                state.in_structure_type==(int)Enums.eStructs.STRUCT_TRADEPOST &&
+                state.trade_buy_amounts!=null && vm!=null && vm.Show_InGameUI && ObserverPanel.Ready(vm);
+        }
+
+        private static void Choose(object sender,RoutedEventArgs args)
+        {
+            args.Handled=true;
+            var vm=MainViewModel.Instance;
+            if(!InMarket(vm) || !(sender is Button button) || !(button.CommandParameter is string key) ||
+                !int.TryParse(key,out int good) || Array.IndexOf(order,good)<0) return;
+            var prices=GameData.Instance.lastGameState.trade_buy_amounts;
+            if(good<prices.Length && prices[good]>=0) vm.ButtonExtendedFeaturesFunction(key);
+        }
+
+        internal static void Hide()
+        {
+            if(row!=null && row.Visibility!=Visibility.Collapsed) row.Visibility=Visibility.Collapsed;
+        }
+
+        internal static void Refresh(MainViewModel vm)
+        {
+            if(!active || failed) return;
+            if(!InMarket(vm)) { Hide(); return; }
+            try
+            {
+                var layer=LocalHud.Layer(vm.HUDRoot);
+                if(layer==null) return;
+                if(row==null || !ReferenceEquals(host,layer))
+                {
+                    host=layer;
+                    shortcuts.Clear();
+                    row=new Grid { VerticalAlignment=VerticalAlignment.Top,HorizontalAlignment=HorizontalAlignment.Center,
+                        Margin=new Thickness(0,104,0,0),Height=82,Width=420 };
+                    for(int i=0;i<order.Length;i++)
+                    {
+                        int good=order[i];
+                        int sprite=(int)vm.goodsSpriteEnumFromGoodsEnum((Enums.Goods)good);
+                        var icon=new Image { Source=vm.GameSprites[sprite],Width=28,Height=28,Stretch=Stretch.Uniform };
+                        var button=new Button {Width=40,Height=40,Content=icon,CommandParameter=good.ToString(),
+                            VerticalAlignment=VerticalAlignment.Top,HorizontalAlignment=HorizontalAlignment.Left,
+                            Margin=new Thickness(42*(i%10),41*(i/10),0,0)};
+                        button.Click+=Choose;
+                        shortcuts.Add(button);
+                        row.Children.Add(button);
+                    }
+                    layer.Children.Add(row);
+                }
+                var prices=GameData.Instance.lastGameState.trade_buy_amounts;
+                for(int i=0;i<order.Length;i++)
+                {
+                    int good=order[i];
+                    shortcuts[i].IsEnabled=good<prices.Length && prices[good]>=0;
+                }
+                row.Visibility=Visibility.Visible;
+            }
+            catch(Exception e){ failed=true; Hide(); Plugin.Log.LogError(e); }
+        }
 
         internal static void Install(ConfigFile config)
         {

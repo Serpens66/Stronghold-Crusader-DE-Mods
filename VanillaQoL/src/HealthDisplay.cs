@@ -35,6 +35,8 @@ namespace VanillaQoL
         private static void Clear()
         {
             if(active==null) return;
+            TroopCards.Hide();
+            Market.Hide();
             active.enabled=false;
             if(active.surface!=null) active.surface.enabled=false;
             active.summary=null;
@@ -65,9 +67,11 @@ namespace VanillaQoL
                 }
                 if(Time.unscaledTime<active.next) return;
                 active.next=Time.unscaledTime+.12f;
+                Market.Refresh(MainViewModel.Instance);
+                BuildingOrders.RefreshHammer(MainViewModel.Instance);
                 active.Sample();
                 active.Rebuild();
-                active.enabled=active.troops.Count+active.buildings.Count>0 || active.summary!=null;
+                active.enabled=active.summary!=null || BuildingOrders.Visible;
             }
             catch(Exception e){ failed=true; Clear(); Plugin.Log.LogError(e); }
         }
@@ -86,7 +90,7 @@ namespace VanillaQoL
                 nextBuildings=expires=0;
             }
             keepMesh=false;
-            bool structures=bars && player>=1 && player<=8 && Time.unscaledTime>=nextBuildings;
+            bool structures=bars && Time.unscaledTime>=nextBuildings;
             if(visible==null || !WorldView.Begin())
             {
                 // Keep only the already rendered mesh during brief contention. Never
@@ -94,13 +98,14 @@ namespace VanillaQoL
                 if(visible!=null && Time.unscaledTime<expires)
                 {
                     keepMesh=true;
-                    if(selected==0) summary=null;
+                    if(selected==0) { summary=null; TroopCards.Hide(); }
                 }
                 else
                 {
                     troops.Clear();
                     buildings.Clear();
                     nextBuildings=0;
+                    TroopCards.Hide();
                     summary=null;
                 }
                 next=Time.unscaledTime+.03f;
@@ -110,13 +115,15 @@ namespace VanillaQoL
             int count=0,other=0,owner=0;
             try
             {
+                TroopCards.Clear();
                 readCount=0;
                 troops.Clear();
                 for(int i=0;i<selected;i++)
                 {
-                    if(filter>0 && state.selectedChimpTypes[i]!=filter) continue;
                     if(!WorldView.UnitLocked(state.selectedChimps[i],state.selectedChimpTypes[i],out var unit)
                         || player==0 || unit.Owner!=player) continue;
+                    TroopCards.Add(state.selectedChimpTypes[i],unit.Owner,unit.Hp,unit.Max);
+                    if(filter>0 && state.selectedChimpTypes[i]!=filter) continue;
                     hp+=unit.Hp; max+=unit.Max; count++;
                 }
                 foreach(var pair in visible)
@@ -126,6 +133,7 @@ namespace VanillaQoL
                     readCount++;
                     if(unit.Hover && unit.Owner!=player && unit.Owner>=1 && unit.Owner<=8)
                     {
+                        TroopCards.Add(sprite.gameObjectType,unit.Owner,unit.Hp,unit.Max);
                         if(other==0) owner=unit.Owner;
                         else if(owner!=unit.Owner) owner=0;
                         otherHp+=unit.Hp; otherMax+=unit.Max; other++;
@@ -140,9 +148,10 @@ namespace VanillaQoL
                         if(WorldView.BuildingLocked(id,player,out int x,out int y,out float fraction))
                             buildings.Add(new Bar { X=x,Y=y,Ratio=fraction });
                 }
-                else if(player==0) buildings.Clear();
+
             }
             finally { WorldView.End(); }
+            TroopCards.Display();
             expires=Time.unscaledTime+.25f;
             if(structures) nextBuildings=Time.unscaledTime+.6f;
             summary=count>0 ? (filter>0 ? (FatControler.locale=="dede" ? "Typ  " : "Type  ") : "")+count+" ×   HP "+hp+" / "+max : null;
@@ -152,13 +161,14 @@ namespace VanillaQoL
         private void OnGUI()
         {
             if(Event.current.type!=EventType.Repaint || failed) return;
+            BuildingOrders.Preview();
             if(summary!=null) GUI.Box(new Rect((Screen.width-390)/2,Blueprint.ShowingCaption ? 70 : 42,390,26),summary);
         }
 
         // All bars share one dynamic mesh. Movement of the camera uses the world transform.
         private readonly List<Vector3> vertices=new List<Vector3>();
         private readonly List<Color> colors=new List<Color>();
-        private readonly List<int> indices=new List<int>();
+        private int[] indices=Array.Empty<int>();
         private static Material material;
         private static Mesh mesh;
         private MeshRenderer surface;
@@ -172,7 +182,7 @@ namespace VanillaQoL
             var map=GameMap.instance;
             if(camera==null || map==null || MainControls.instance==null || !camera.orthographic) return;
             float pixel=2*camera.orthographicSize/Math.Max(1,camera.pixelHeight);
-            vertices.Clear(); colors.Clear(); indices.Clear();
+            vertices.Clear(); colors.Clear();
             foreach(var bar in troops)
             {
                 var sprite=bar.Sprite;
@@ -185,7 +195,9 @@ namespace VanillaQoL
                 if(map.getMapTile(x,y)==null) continue;
                 var point=MainControls.instance.getCellCentre(x,y);
                 point.y+=map.getLandHeight(x,y);
-                Draw(point,bar.Ratio,42,pixel);
+                var screen=camera.WorldToViewportPoint(point);
+                if(screen.z>0 && screen.x>=0 && screen.x<=1 && screen.y>=0 && screen.y<=1)
+                    Draw(point,bar.Ratio,42,pixel);
             }
             if(vertices.Count==0) return;
             if(surface==null)
@@ -205,7 +217,19 @@ namespace VanillaQoL
             mesh.Clear();
             mesh.SetVertices(vertices);
             mesh.SetColors(colors);
-            mesh.SetTriangles(indices,0);
+            // Every rectangle has the same topology. Only grow the index buffer at a new peak.
+            int count=vertices.Count/4*6;
+            if(count>indices.Length)
+            {
+                int old=indices.Length;
+                Array.Resize(ref indices,Math.Max(count,old*2));
+                for(int i=old,n=old/6*4;i<indices.Length;i+=6,n+=4)
+                {
+                    indices[i]=n; indices[i+1]=n+1; indices[i+2]=n+2;
+                    indices[i+3]=n; indices[i+4]=n+2; indices[i+5]=n+3;
+                }
+            }
+            mesh.SetTriangles(indices,0,count,0,true,0);
             surface.enabled=true;
         }
 
@@ -219,14 +243,11 @@ namespace VanillaQoL
 
         private void RectAt(Vector3 origin,float width,float height,Color color)
         {
-            int n=vertices.Count;
             vertices.Add(origin);
             vertices.Add(origin+new Vector3(0,height,0));
             vertices.Add(origin+new Vector3(width,height,0));
             vertices.Add(origin+new Vector3(width,0,0));
             for(int i=0;i<4;i++) colors.Add(color);
-            indices.Add(n); indices.Add(n+1); indices.Add(n+2);
-            indices.Add(n); indices.Add(n+2); indices.Add(n+3);
         }
     }
 }

@@ -27,6 +27,7 @@ namespace VanillaQoL
                 Plugin.Patches.Patch(AccessTools.Method(typeof(SFXManager),"playBink"),
                     prefix: new HarmonyMethod(typeof(RadarTools), nameof(AllowVideo)));
             });
+            Plugin.Install("Radar frames",RadarFrame.Install);
             Plugin.Install("Radar interval", () => {
                 Plugin.Patches.Patch(AccessTools.Method(typeof(GameMap),"ApplyRadarMap"),
                     prefix: new HarmonyMethod(typeof(RadarTools), nameof(Refresh)));
@@ -45,7 +46,7 @@ namespace VanillaQoL
         private static bool Refresh(GameMap __instance, ref byte[] ___lastRadarMap)
         {
             if (___lastRadarMap == null || Director.instance == null || !Director.instance.SimRunning ||
-                Director.instance.Paused || Director.instance.EngineFrameTime >= .1f) return true;
+                Director.instance.Paused || Director.instance.EngineFrameTime >= .1f) { RadarFrame.Upload(___lastRadarMap); return true; }
             var current = __instance.getRadarTexture();
             long now = Stopwatch.GetTimestamp();
             if (now < next && ReferenceEquals(texture, current) && rotation == __instance.CurrentRotation() &&
@@ -55,6 +56,7 @@ namespace VanillaQoL
                 ___lastRadarMap = null;
                 return false;
             }
+            RadarFrame.Upload(___lastRadarMap);
             texture = current;
             rotation = __instance.CurrentRotation();
             zoom = __instance.RadarZoom;
@@ -128,7 +130,8 @@ namespace VanillaQoL
         private sealed class Marker
         {
             internal Grid Parent;
-            internal Border Ring;
+            internal Border Ring, Echo;
+            internal Grid Radar;
             internal float End;
             internal GameMap Map;
             internal Enums.Dircs Rotation;
@@ -144,7 +147,13 @@ namespace VanillaQoL
             var grid = hud?.RefRadarMapGrid;
             if (grid == null || !ReferenceEquals(sender, hud.RefRadarMapImage)) return;
             var pt = e.GetPosition(grid);
-            CreateMarker(grid,pt,false,0,0);
+            var image=hud.RefRadarMapImage;
+            var pixel=e.GetPosition(image);
+            var layer=LocalHud.Layer(hud);
+            if(layer!=null && RadarFrame.Ready && image.ActualWidth>0 && image.ActualHeight>0 &&
+                RadarFrame.Displayed.TryTile(pixel.X/image.ActualWidth,pixel.Y/image.ActualHeight,out int tx,out int ty))
+                CreateMarker(layer,new Point(-30,-30),true,tx,ty);
+            else CreateMarker(grid,pt,false,0,0);
             e.Handled = true;
         }
 
@@ -181,6 +190,30 @@ namespace VanillaQoL
             var marker = markers[index];
             markers.RemoveAt(index);
             marker.Parent.Children.Remove(marker.Ring);
+            if(marker.Echo!=null) marker.Radar.Children.Remove(marker.Echo);
+        }
+
+        private static void Echo(Marker p,float left)
+        {
+            if(p.Echo!=null) p.Echo.Opacity=0;
+            var hud=MainViewModel.Instance?.HUDRoot;
+            var image=hud?.RefRadarMapImage;
+            var radar=hud?.RefRadarMapGrid;
+            if(!RadarFrame.Ready || image==null || radar==null || !image.IsVisible ||
+                image.ActualWidth<=0 || image.ActualHeight<=0 || SFXManager.instance?.binkIsPlaying==true) return;
+            var uv=RadarFrame.Displayed.Normalized(p.X,p.Y);
+            if(!(uv.X>=0 && uv.X<1 && uv.Y>=0 && uv.Y<1)) return;
+            var pt=radar.PointFromScreen(image.PointToScreen(new Point((float)(uv.X*image.ActualWidth),(float)(uv.Y*image.ActualHeight))));
+            if(p.Echo==null)
+            {
+                p.Radar=radar;
+                p.Echo=new Border { Width=14,Height=14,CornerRadius=new CornerRadius(7),BorderThickness=new Thickness(2),
+                    BorderBrush=p.Ring.BorderBrush,HorizontalAlignment=HorizontalAlignment.Left,
+                    VerticalAlignment=VerticalAlignment.Top,IsHitTestVisible=false };
+                radar.Children.Add(p.Echo);
+            }
+            p.Echo.Margin=new Thickness(pt.X-7,pt.Y-7,0,0);
+            p.Echo.Opacity=Mathf.Min(1,left);
         }
 
         private static void Render()
@@ -197,6 +230,7 @@ namespace VanillaQoL
                     { Remove(i); continue; }
                     if(p.World)
                     {
+                        Echo(p,left);
                         var camera=Camera.main;
                         p.Map.mapGameTileToTilemapCoord(p.X,p.Y,out int x,out int y);
                         if(camera==null || MainControls.instance==null || p.Map.getMapTile(x,y)==null)

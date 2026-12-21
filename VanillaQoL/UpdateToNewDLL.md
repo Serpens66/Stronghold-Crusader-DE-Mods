@@ -4,7 +4,7 @@ Referenz ist die installierte x64-CrusaderDE.dll, SHA-256 `FBCB93195FC7EFCA9BDAC
 
 ## Speichervertrag
 
-Alle Zahlen dieser Tabelle sind hexadezimal, außer den ausdrücklich dezimalen IDs. WorldView verwendet die geladene Modulbasis plus RVA und ausschließlich lesende Marshal-Operationen. Die Spiellogik wird weder aufgerufen noch gepatcht. Für Zugriffe gilt die durch Reflection aufgelöste Sperre EngineInterface.threadLock. Bei Belegung entfällt die Stichprobe. Keine UI-Arbeit im kritischen Abschnitt.
+Alle Zahlen dieser Tabelle sind hexadezimal, außer den ausdrücklich dezimalen IDs. WorldView verwendet die geladene Modulbasis plus RVA und ausschließlich lesende Marshal-Operationen. Die zusätzlichen Eingaben benutzen die verwalteten Vanilla-Befehle. Es gibt keine direkten Aufrufe nativer Hilfsfunktionen. Für Zugriffe gilt die durch Reflection aufgelöste Sperre EngineInterface.threadLock. Bei Belegung entfällt die Stichprobe. Einzelne Bedienereignisse warten bis zu 15 ms. Reguläre Spielwrapper verwenden dieselbe reentrante Sperre.
 
 | Zweck | Basis und Herleitung | Felder |
 | --- | --- | --- |
@@ -21,3 +21,20 @@ Alle Zahlen dieser Tabelle sind hexadezimal, außer den ausdrücklich dezimalen 
 - [Gerberei](../_inspect/CrusaderDE-Native-Baseline/sem/FBCB9319/knowledge/TANNER_ALPHA.md) erhält bei Renderart 4, Ebene 19, ID = Spalte 10 + 10000 × Spalte 19 − 76000 die lokale Einblendung für Phasen 0 bis 5. Zeitmaß ist die Spielzeit ab dem ersten sichtbaren Paket. Pausen und bereits geladene Phasen können daher vom Originalmod abweichen. 19D110 unterdrückt identische Folgepakete. Änderungen an Spalten 11/12 des verwalteten Bildpuffers werden im Finalizer zurückgenommen. Director.Update sendet MPChores aus einem separaten Array.
 - [Lebenspunkte](../_inspect/CrusaderDE-Native-Baseline/sem/FBCB9319/knowledge/HEALTH_BAR_RENDERING.md) werden an lebenden Einheiten mit passendem Sprite-Typ geprüft. Auswahl stammt aus den Paaren von CopyPlayStateStruct. Die eigene Auswahl kann außerhalb der Kamera liegen. Fremde Gruppen erfordern ein Objekt im lokalen Darstellungsbestand.
 - Bei Versionswechsel zuerst die obigen Funktionen mit query.ps1 function und die echten Assembly-Signaturen neu prüfen. Manager, Grenzen, Feldbreiten, Zeilenformel, Spalten und Schreibreihenfolge erneut abgleichen. Nachweis durch bekannte Bergfriede, Einheiten, Gold und Beliebtheit sowie die Sichtprüfung laut Spieltests.md. Erst dann Hash und Dokumentation gemeinsam aktualisieren. Kein Suchbereich, kein Pattern-Fallback. Auf anderem Hash bleiben die nativen Anzeigen aus, die optionale Empfängergrenze verhindert dann den Versand. Der übrige Mod behält seine eigenen Prüfungen.
+
+
+## Lokale Bedienung ab 0.4.0
+
+- Reparatur und Auswahl anhand der obigen Gebäudefelder. 2E6710 + 4 × Typ ist die Beschädigbarkeit. Die Live-Kostenzeile 67E5B8C + 14h × Typ enthält Holz, Stein, Eisen, Pech, Gold (Int32). 81870 → D4EE0 → B6F70, Ausführung D5030. Der Reparaturpreis wird bei der Übergabe erneut berechnet. HUD-Werte sind bei normalen Gebäuden nicht zuverlässig.
+- Befehle nur für den Spieler bei 88E3D70, bei normalem Weltzustand 3665F28 und freier Eingabe 366A0F8. 23990 → 20950 liest 500 vorzeichenbehaftete Statusbytes ab 8574320 + B0C01 im Abstand 500h, 0 oder ≥10 ist frei. 23800 → 19D3C0 nutzt A98690 (Puffergröße dezimal 1000000). 8574B90 ist der Netzwerkmodus.
+- 85BD0 → 8AAF0 → 90CD0. Aktiver Mapper und Größe 60AD45C/460. 77E60 prüft Boden über Maske 3A11EA4, Zeilen 402FF2C, 405EDB0 + 898400 (Int32) und +9D2500 (Byte). [Bodenprüfung](../_inspect/CrusaderDE-Native-Baseline/sem/FBCB9319/knowledge/FARM_BUILD_PREVIEW.md)
+- 90830 → 79B90. Positive Gebäudekachel 4B6AA50, keine Aufgaben auf 4CF23F0 (beide UInt16). Zusätzliche Cursorziele 3A11E0C, 3A11E1C, 3A11E04 und 3A11DF0 müssen leer sein. 7A340 → DF9D0 behält Vanillas Vorrang für Aufgaben.
+- EE640 mit letztem Argument 0. Gegneranzahl 379CE58 + Spieler × 583C, Slotliste 38C19E8 (Int16) und Identitäten 38ED908 (Int32) mit je 10000 Einträgen pro Spieler. Einheitenfelder relativ zu 67E8A5C + Slot × 490h zusätzlich +29C, +94, +354, +90, +328, +2BC, +434, +440. Typen 73 und 81 haben Sonderbedingungen.
+- [Radar](../_inspect/CrusaderDE-Native-Baseline/sem/FBCB9319/knowledge/RADAR_PASS_F5A40.md) 86680 → F5A40, 3496220 + 44h Breite, +70h Zeiger auf 32-Bit-Kachelindizes. Inverse Zeilen 3AAE2A4, Prüfpunkte in vier Ecken des Innenbereichs und auf ungerader Zeile. MemoryBuffers.returnBuffer nur beim Schreiben unter Engine-Lock. Zuordnung über die Arrayinstanz bis ApplyRadarMap. Bei Änderungen des Pufferbesitzes neu prüfen.
+
+
+## Verbündetenhinweis ab 0.4.2
+
+Vor einer Übernahme auf einen neuen Spielstand der DLL die Aufrufkette aus [ENGINE_PRESENTATION_BRIDGE](../_inspect/CrusaderDE-Native-Baseline/sem/FBCB9319/knowledge/ENGINE_PRESENTATION_BRIDGE.md) und die private Feldbelegung erneut prüfen. FatControler.NoesisGUIUpdateChecksInGame liest HUD_AlliesPanel.ShowAlliesPip auch ohne neuen Kartenpuffer. Nur bei SkirmishModeVisAlly, geschlossenem Panel und abgelaufenem lastAlliesPipTime setzt das Original die Frist auf eine Sekunde und fragt über GetMeritData unter EngineInterface.threadLock den Export 0x84140 ab. GetAllyList schreibt die lokale Liste samt Auswahl. Die Anfrageanzeige liest anschließend den letzten PlayState. Vor Fälligkeit muss die Methode ohne weitere Arbeit lastAlliesPip liefern.
+
+Der Prefix übernimmt die Prüfung vor dem Zeitstempel. Bei Konkurrenz bleibt die Frist abgelaufen. Bei Erfolg hält er den reentranten Monitor bis zum Harmony-Finalizer einschließlich Fehlerpfad. Die Anzeige besitzt keinen eigenen sitzungsübergreifenden Zustand. Keine globale Änderung an GetMeritData, SetAchData, GameAction, run oder MPChores. Nach einem Update auch das Öffnen des Panels, laufende Aufträge und die Wiederholung bei belegtem Monitor prüfen. Der automatische Test verwendet die echte Spielsperre nur im isolierten Einzelspieler nach der Messung.

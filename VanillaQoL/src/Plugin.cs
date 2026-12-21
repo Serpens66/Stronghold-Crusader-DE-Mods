@@ -8,7 +8,7 @@ using UnityEngine;
 
 namespace VanillaQoL
 {
-    [BepInPlugin(PluginGuid, "Vanilla QoL", "0.3.1")]
+    [BepInPlugin(PluginGuid, "Vanilla QoL", "0.4.2")]
     [BepInIncompatibility("000shcdese")]
     [BepInIncompatibility("APIShared_Serp")]
     [BepInIncompatibility("SerpsMods_Serp")]
@@ -30,8 +30,10 @@ namespace VanillaQoL
             LocalControls.Install(Config.Bind("Display", "HoldVideoFrame", false,
                 "Keep the radar video visible until speech ends.").Value);
             Presentation.Install();
+            Install("Ally indicator", AlliesPip.Install);
             Install("Map graphics", MapGraphics.Install);
             Install("Gate markers", WorldView.Install);
+            Install("Building orders",BuildingOrders.Install);
             Install("Health", HealthDisplay.Install);
             Install("Local HUD",LocalHud.Install);
             RadarTools.Install(Config.Bind("Local","SuppressMessages",false,

@@ -78,3 +78,11 @@ Für reines Vanilla beide Spiele vorher schließen und die Paketdateien einschli
 - [ ] Hauptmenü, Editor, Einzelspieler, Multiplayer und zurück ohne Neustart durchlaufen. Auf alte Markierungen, veraltete Lieferregeln, falsche HUD-Zustände und doppelte Eingaben achten.
 
 Die [Funktionsübersicht](Funktionsstand.md) erklärt, welche Abweichungen zur vollständigen Modsammlung zu erwarten sind.
+
+
+## Ergänzung für 0.4.0
+
+- [ ] Jeweils als Host und Gast mit Vanilla-Gegenstelle testen. Vor und nach Shift-Reparatur Holz, Stein und HP auf beiden PCs vergleichen. Gebäude mit Gold, Eisen, Pech oder ohne Materialpreis dürfen keinen Zusatzhammer erhalten. Bei Gegnernähe und Materialmangel auf abgelehnte Aufträge achten.
+- [ ] Shift halten, Linie und Rechteck in beide Richtungen ziehen. Auf Feldern mit Hindernissen, knappem Holz und bei Erreichen der Baugrenze prüfen, welche Gebäude tatsächlich entstanden sind. Rechtsklick und Esc testen. Steinbruch einzeln setzen.
+- [ ] Shift-Abriss an vollständig und halb umschlossenen Häusern, bei fremdem Gebäude, Tor mit Brücke und nahe Gegnern prüfen. Beide PCs müssen dieselben Gebäude und Erstattungen sehen. Nachladen mit und ohne Mod prüfen. Keine alte Serie darf weiterlaufen.
+- [ ] Bei allen vier Drehungen und mehreren Zoomstufen in beide Richtungen markieren. Die Gegenstelle darf keine Markierung erhalten. Lord, mehrere Truppentypen, fremde Gebäude und die 20 Markttasten in mehreren Auflösungen prüfen.

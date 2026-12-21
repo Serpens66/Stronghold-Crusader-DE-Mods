@@ -25,13 +25,24 @@ namespace VanillaQoL
             internal int Tick;
         }
         private static readonly Dictionary<int, Point> previous = new Dictionary<int, Point>();
-        private static readonly Queue<Point> history = new Queue<Point>();
-        private static readonly List<Vector3> vertices = new List<Vector3>();
-        private static readonly List<Vector2> uv = new List<Vector2>();
-        private static readonly List<Color32> colors = new List<Color32>();
+        private struct Segment
+        {
+            internal SpriteGeometry Shape;
+            internal int Tick;
+        }
+        private sealed class Batch
+        {
+            internal int[] Indices = new int[256];
+            internal int Count;
+        }
+        private static readonly Queue<Segment> history = new Queue<Segment>();
+        private static Vector3[] vertices = new Vector3[256];
+        private static Vector2[] uv = new Vector2[256];
+        private static Color32[] colors = new Color32[256];
+        private static int used, retired;
         private static readonly Dictionary<Sprite, SpriteGeometry> geometry = new Dictionary<Sprite, SpriteGeometry>();
         private static readonly List<Material> materials = new List<Material>();
-        private static readonly List<List<int>> batches = new List<List<int>>();
+        private static readonly List<Batch> batches = new List<Batch>();
         private static Mesh mesh;
         private static MeshRenderer renderer;
         private static int publishedMaterials;
@@ -59,6 +70,7 @@ namespace VanillaQoL
         {
             previous.Clear();
             history.Clear();
+            used = retired = 0;
             if (renderer != null) renderer.enabled = false;
             geometry.Clear();
             foreach (var mat in materials) if (mat != null) UnityEngine.Object.Destroy(mat);
@@ -76,10 +88,42 @@ namespace VanillaQoL
             if (batch == materials.Count)
             {
                 materials.Add(new Material(Shader.Find("Sprites/Default")) { mainTexture = texture });
-                batches.Add(new List<int>());
+                batches.Add(new Batch());
             }
             return geometry[sprite] = new SpriteGeometry { Positions = sprite.vertices, UV = sprite.uv,
                 Indices = sprite.triangles, Batch = batch };
+        }
+
+        // Queue order also defines contiguous vertex ranges, even for non-quad sprites.
+        private static void Expire() => retired += history.Dequeue().Shape.Positions.Length;
+
+        private static void Append(ref Point point)
+        {
+            if (history.Count >= limit) Expire();
+            var shape = point.Geometry;
+            int end = used + shape.Positions.Length;
+            if (end > vertices.Length)
+            {
+                int size = Math.Max(end, vertices.Length * 2);
+                Array.Resize(ref vertices, size);
+                Array.Resize(ref uv, size);
+                Array.Resize(ref colors, size);
+            }
+            for (int i = 0; i < shape.Positions.Length; i++, used++)
+            {
+                vertices[used] = point.Matrix.MultiplyPoint3x4(shape.Positions[i]);
+                uv[used] = shape.UV[i];
+            }
+            history.Enqueue(new Segment { Shape = shape, Tick = tick });
+        }
+
+        private static void Compact()
+        {
+            if (retired == 0) return;
+            used -= retired;
+            Array.Copy(vertices, retired, vertices, 0, used);
+            Array.Copy(uv, retired, uv, 0, used);
+            retired = 0;
         }
 
         private static void Draw(GameMap __instance, Dictionary<int,Fly> ___flies)
@@ -98,7 +142,7 @@ namespace VanillaQoL
                     rotation = __instance.CurrentRotation();
                 }
                 tick++;
-                while (history.Count > 0 && tick - history.Peek().Tick >= length) history.Dequeue();
+                while (history.Count > 0 && tick - history.Peek().Tick >= length) Expire();
                 SpriteRenderer visible = null;
                 foreach (var pair in ___flies)
                 {
@@ -117,12 +161,11 @@ namespace VanillaQoL
                     if (previous.TryGetValue(pair.Key, out var prev) && prev.Tick == tick - 1 &&
                         ReferenceEquals(prev.Owner, item) && (matrix.GetColumn(3) - prev.Matrix.GetColumn(3)).sqrMagnitude > 0.00001f)
                     {
-                        if (history.Count >= limit) history.Dequeue();
-                        prev.Tick = tick;
-                        history.Enqueue(prev);
+                        Append(ref prev);
                     }
                     previous[pair.Key] = new Point { Matrix = matrix, Geometry = Resolve(image), Owner = item, Tick = tick };
                 }
+                Compact();
                 if (history.Count == 0)
                 {
                     if (renderer != null) renderer.enabled = false;
@@ -146,24 +189,20 @@ namespace VanillaQoL
                     renderer.shadowCastingMode = ShadowCastingMode.Off;
                     renderer.receiveShadows = false;
                 }
-                vertices.Clear();
-                colors.Clear();
-                uv.Clear();
-                foreach (var group in batches) group.Clear();
+                foreach (var group in batches) group.Count = 0;
+                int start = 0;
                 foreach (var segment in history)
                 {
                     float fade = 1f - (float)(tick - segment.Tick) / length;
                     var tint = new Color32(255,255,255,(byte)(145 * fade));
-                    var shape = segment.Geometry;
-                    int start = vertices.Count;
-                    for (int i = 0; i < shape.Positions.Length; i++)
-                    {
-                        vertices.Add(segment.Matrix.MultiplyPoint3x4(shape.Positions[i]));
-                        uv.Add(shape.UV[i]);
-                        colors.Add(tint);
-                    }
-                    var indices = batches[shape.Batch];
-                    foreach (var index in shape.Indices) indices.Add(start + index);
+                    var shape = segment.Shape;
+                    var batch = batches[shape.Batch];
+                    int end = batch.Count + shape.Indices.Length;
+                    if (end > batch.Indices.Length)
+                        Array.Resize(ref batch.Indices, Math.Max(end, batch.Indices.Length * 2));
+                    foreach (var index in shape.Indices) batch.Indices[batch.Count++] = start + index;
+                    int next = start + shape.Positions.Length;
+                    while (start < next) colors[start++] = tint;
                 }
                 if (publishedMaterials != materials.Count)
                 {
@@ -171,11 +210,15 @@ namespace VanillaQoL
                     publishedMaterials = materials.Count;
                 }
                 mesh.Clear();
-                mesh.SetVertices(vertices);
-                mesh.SetUVs(0,uv);
-                mesh.SetColors(colors);
+                mesh.SetVertices(vertices, 0, used);
+                mesh.SetUVs(0, uv, 0, used);
+                mesh.SetColors(colors, 0, used);
                 mesh.subMeshCount = batches.Count;
-                for (int i = 0; i < batches.Count; i++) mesh.SetTriangles(batches[i], i, false);
+                for (int i = 0; i < batches.Count; i++)
+                {
+                    var batch = batches[i];
+                    mesh.SetTriangles(batch.Indices, 0, batch.Count, i, false, 0);
+                }
                 mesh.RecalculateBounds();
                 renderer.enabled = true;
             }

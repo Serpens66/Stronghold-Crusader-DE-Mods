@@ -17,6 +17,7 @@ try {
         'ObserverPanel.ReadScores'=@('ObserverPanel.Viewer','WorldView.FearLocked','EngineInterface.GetMPScoreData')
     }
     $commands=@{
+        'BuildingOrders.Pump'='RepairBuilding'
         'Deliveries.Tick'='Ally_SendGoods'
         'AutoTradeSellZeroHook.HandleSellZero'='Autotrade_SetSell'
         'MinimapInputFeature.MoveCameraToRadarPoint'='RadarClicked'
@@ -66,6 +67,10 @@ try {
                 if($i.Operand -isnot [Mono.Cecil.MethodReference]){continue}
                 $api=$i.Operand.DeclaringType.Name+'.'+$i.Operand.Name
                 if($api -match '^Marshal\.(Write|Copy|StructureToPtr)|^Unsafe\.(Write|Copy)'){throw "Unexpected memory mutation $key to $api"}
+                if($key -eq 'BuildingOrders.Pump' -and $api -in 'EngineInterface.PlaceMapperItem','EngineInterface.DeleteBuilding'){
+                    Write-Host "PASS $key $api"
+                    continue
+                }
                 if($api -match '^SteamNetworking|^SteamMatchmaking\.(Set|Create)|^Platform_Multiplayer\.(Send|Broadcast)|^EngineInterface\.(?!GameAction$|GetMeritData$|GetMPScoreData$|getMultiplayerStartingData$|SaveSaveGame$|TutorialAction$)'){
                     throw "Review unexpected call $key to $api"
                 }

@@ -8,7 +8,7 @@ using HarmonyLib;
 
 [BepInPlugin("Serp.VanillaProbe", "SP Probe", "1.0.0")]
 [BepInDependency("VanillaQoL_Serp", BepInDependency.DependencyFlags.SoftDependency)]
-public sealed class Probe : BaseUnityPlugin
+public sealed partial class Probe : BaseUnityPlugin
 {
     static int markerFrame;
     static int stage, index, first, gc;
@@ -50,7 +50,7 @@ public sealed class Probe : BaseUnityPlugin
     {
         if(___keepMesh) heldFrames++;
         if(stage==3 && index>0 && costCount<costs.Length)
-            costs[costCount++]=System.Diagnostics.Stopwatch.GetTimestamp()-begin;
+            hpTime+=(costs[costCount++]=System.Diagnostics.Stopwatch.GetTimestamp()-begin);
     }
     static double Cost(int percentile) => costs[(costCount-1)*percentile/100]*1000.0/System.Diagnostics.Stopwatch.Frequency;
     static int alphaChanged,alphaMin=32,gateMatches;
@@ -106,6 +106,7 @@ public sealed class Probe : BaseUnityPlugin
     void Awake()
     {
         if (!File.Exists(Path.Combine(Paths.GameRootPath,"probe.enabled"))) return;
+        orders=File.Exists(Path.Combine(Paths.GameRootPath,"orders.enabled"));
         mod = File.Exists(Path.Combine(Paths.GameRootPath,"mod.enabled"));
         samples=new float[File.Exists(Path.Combine(Paths.GameRootPath,"long.enabled")) ? 24000 : 2400];
         var file=Path.Combine(Paths.GameRootPath,"battle.txt");
@@ -114,6 +115,7 @@ public sealed class Probe : BaseUnityPlugin
             battle=File.ReadAllText(file);
             samples=new float[120000];
             Note(battle);
+            TimeFrames();
             if(mod){
                 var patch=new Harmony("Serp.VanillaProbe.DisplayTiming");
                 if(battle=="test_gerber.sav")
@@ -221,6 +223,13 @@ public sealed class Probe : BaseUnityPlugin
             }
             if(stage==2)
             {
+                if(orders){
+                    if(state.game_time-first<40 || !Orders(state.game_time)) return;
+                    Note("PASS paid repairs and construction/demolition");
+                    Application.onBeforeRender-=Run;
+                    Application.Quit();
+                    return;
+                }
                 if(volley && !placed && state.game_time-first>=40){
                     placed=true;
                     PerfectPixelWithZoom.instance.SetZoomImmediate(.5f);
@@ -260,7 +269,17 @@ public sealed class Probe : BaseUnityPlugin
                 var screen=ring.PointToScreen(new Noesis.Point(9,9));
                 Note("marker screen="+screen.X+","+screen.Y+" root="+view.GlobalUIRoot.Content.GetType().Name);
                 Check(ring.Opacity>0 && Math.Abs(screen.X/Screen.width-.5)<.05 && Math.Abs(screen.Y/Screen.height-.5)<.05,"world marker projection");
-                Note("World marker and local chat focus passed");
+                var echo=(Noesis.Border)AccessTools.Field(markers[0].GetType(),"Echo").GetValue(markers[0]);
+                Note("radar fit="+Field("RadarFrame","Ready")+" echo="+echo?.Opacity);
+                Check(echo!=null && echo.Opacity>0,"world to radar projection");
+                var projection=Field("RadarFrame","Displayed");
+                int mx=-1,my=-1;
+                GameMap.instance.getRotationCentre(ref mx,ref my);
+                var uv=AccessTools.Method(projection.GetType(),"Normalized").Invoke(projection,new object[]{(double)mx,(double)my});
+                object[] inverse={AccessTools.Field(uv.GetType(),"X").GetValue(uv),AccessTools.Field(uv.GetType(),"Y").GetValue(uv),0,0};
+                Check((bool)AccessTools.Method(projection.GetType(),"TryTile").Invoke(projection,inverse) &&
+                    Math.Abs((int)inverse[2]-mx)<=1 && Math.Abs((int)inverse[3]-my)<=1,"radar inverse");
+                Note("World marker, radar inverse and local chat focus passed");
                 stage++;
             }
             if(stage==3 && mod && battle==null && index==300)
@@ -275,9 +294,11 @@ public sealed class Probe : BaseUnityPlugin
                     .Invoke(null,new object[]{Field("LocalHud","overlay"),new Noesis.Point(-30,-30),true,x,y});
                 return;
             }
+            if(volley) SampleTiming();
             samples[index++]=Time.unscaledDeltaTime*1000;
             if(battle!=null){
                 if(state.game_time!=last){
+                    long beforeProbe=System.Diagnostics.Stopwatch.GetTimestamp();
                     last=state.game_time;
                     int visible=0,all=0;
                     foreach(var fly in flies.Values){
@@ -286,9 +307,9 @@ public sealed class Probe : BaseUnityPlugin
                         if(fly.sprRenderer!=null && fly.sprRenderer.isVisible && fly.sprRenderer.color.a>0) visible++;
                     }
                     if(mod && count%20==0){
-                        var health=Field("HealthDisplay","active");
+                        var health=SampleField("HealthDisplay","active");
                         if(health!=null){
-                            var hpMesh=(Mesh)Field("HealthDisplay","mesh");
+                            var hpMesh=(Mesh)SampleField("HealthDisplay","mesh");
                             if(hpMesh!=null) hpVertices=Math.Max(hpVertices,hpMesh.vertexCount);
                             hpReads=Math.Max(hpReads,(int)AccessTools.Field(health.GetType(),"readCount").GetValue(health));
                             hpBars=Math.Max(hpBars,((System.Collections.ICollection)AccessTools.Field(health.GetType(),"troops").GetValue(health)).Count);
@@ -299,11 +320,12 @@ public sealed class Probe : BaseUnityPlugin
                     peak=Math.Max(peak,visible);
                     total+=visible;
                     count++;
-                    if(mod && mesh==null && count%40==0) mesh=(Mesh)Field("Trails","mesh");
+                    if(mod && mesh==null && count%40==0) mesh=(Mesh)SampleField("Trails","trailMesh");
                     if(mesh!=null){
-                        if(history==null) history=(System.Collections.ICollection)Field("Trails","history");
+                        if(history==null) history=(System.Collections.ICollection)SampleField("Trails","history");
                         if(mesh.vertexCount>0) segmentPeak=Math.Max(segmentPeak,history.Count);
                     }
+                    probeTime+=System.Diagnostics.Stopwatch.GetTimestamp()-beforeProbe;
                 }
                 if(state.game_time-start<880 && index<samples.Length) return;
                 Check(state.game_time-start>=880,"sample buffer");
@@ -324,6 +346,7 @@ public sealed class Probe : BaseUnityPlugin
             }
             else if(index<samples.Length) return;
             int collections=GC.CollectionCount(0)-gc;
+            if(volley) ReportTiming();
             Array.Sort(samples,0,index);
             Check(state.game_time>first && !view.Show_HUD_MissionOver && view.Show_InGame,"game not running");
             if(mod && battle==null)
