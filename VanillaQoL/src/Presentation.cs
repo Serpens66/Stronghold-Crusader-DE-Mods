@@ -69,13 +69,35 @@ namespace VanillaQoL
 
         private static void Attach(HUD_Troops __instance)
         {
+            hovered=null;
             foreach (var field in buttons)
                 if (field.GetValue(__instance) is Button button)
                 {
                     button.PreviewMouseDown -= Jump;
                     button.PreviewMouseDown += Jump;
+                    button.MouseEnter -= EnterType;
+                    button.MouseEnter += EnterType;
+                    button.MouseLeave -= LeaveType;
+                    button.MouseLeave += LeaveType;
                 }
         }
+
+        private static Button hovered;
+        private static void EnterType(object sender,MouseEventArgs e) => hovered=sender as Button;
+        private static void LeaveType(object sender,MouseEventArgs e)
+        {
+            if(ReferenceEquals(hovered,sender)) hovered=null;
+        }
+
+        internal static int HoveredType()
+        {
+            if(hovered!=null && hovered.IsVisible && hovered.IsMouseOver &&
+                hovered.CommandParameter is string key && Enum.TryParse(key,out Enums.eChimps type))
+                return (int)type;
+            return 0;
+        }
+
+        internal static Dictionary<int,Chimp> Sprites(GameMap map) => sprites?.GetValue(map) as Dictionary<int,Chimp>;
 
         private static void Jump(object sender, MouseButtonEventArgs e)
         {
@@ -94,6 +116,26 @@ namespace VanillaQoL
                 e.Handled = true;
                 return;
             }
+            int player=GameData.Instance.playerID;
+            if(player<1 || player>8 || state.spectatorMode!=0 || !WorldView.Begin()) return;
+            WorldView.Unit target=default;
+            bool found=false;
+            try
+            {
+                for(int i=0;i<count;i++)
+                    if(state.selectedChimpTypes[i]==(int)type &&
+                        WorldView.UnitLocked(state.selectedChimps[i],(int)type,out target) && target.Owner==player)
+                    { found=true; break; }
+            }
+            finally { WorldView.End(); }
+            if(!found || target.X>=LocalOptions.MapWidthLimit || target.Y>=LocalOptions.MapWidthLimit || MainControls.instance==null) return;
+            var map=GameMap.instance;
+            map.mapGameTileToTilemapCoord(target.X,target.Y,out int x,out int y);
+            if(map.getMapTile(x,y)==null) return;
+            var center=MainControls.instance.getCellCentre(x,y);
+            center.y+=map.getLandHeight(x,y);
+            CameraControls2D.instance.setNewPosition(center);
+            e.Handled=true;
         }
 
         internal static void UpdateSubscriptions()

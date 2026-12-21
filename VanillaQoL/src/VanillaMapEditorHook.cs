@@ -294,6 +294,23 @@ namespace VanillaQoL
                     requesterByList.Add(list, requester);
                     list.SelectionChanged += RequesterSelectionChanged;
                     list.PreviewKeyDown += ListKey;
+                    if(ContextMenuService.GetContextMenu(list)==null)
+                    {
+                        bool de=FatControler.locale=="dede";
+                        var menu=new Noesis.ContextMenu();
+                        var remove=new MenuItem {Header=de ? "Auswahl löschen …" : "Delete selection …"};
+                        remove.Click+=(sender,args)=>HandleListCommand(list,Key.Delete);
+                        menu.Items.Add(remove);
+                        var sort=new MenuItem {Header=de ? "Nach Spielerzahl sortieren" : "Sort by player count"};
+                        sort.Click+=(sender,args)=>HandleListCommand(list,Key.F6);
+                        menu.Items.Add(sort);
+                        menu.Opened+=(sender,args)=>{
+                            activeRequester=requester;
+                            remove.IsEnabled=list.SelectedItem!=null && (CanDeleteSelectedMap() || CanDeleteSelectedSave());
+                            sort.Visibility=GetRequesterType(requester)==Enums.RequesterTypes.LoadEditorMap ? Visibility.Visible : Visibility.Collapsed;
+                        };
+                        ContextMenuService.SetContextMenu(list,menu);
+                    }
                 }
 
                 if (!playerSortByRequester.ContainsKey(requester))
@@ -713,26 +730,31 @@ namespace VanillaQoL
 
         private void ListKey(object sender, KeyEventArgs e)
         {
-            if (!(sender is ListView list) || !requesterByList.TryGetValue(list, out var requester) ||
+            if(sender is ListView list && HandleListCommand(list,e.Key)) e.Handled=true;
+        }
+
+        private bool HandleListCommand(ListView list, Key key)
+        {
+            if (!requesterByList.TryGetValue(list, out var requester) ||
                 !list.IsVisible || MainViewModel.Instance.Show_HUD_Confirmation ||
                 MainViewModel.Instance.Show_HUD_ConfirmationMP || MainViewModel.Instance.Show_HUD_ConfirmationSands ||
-                MainViewModel.Instance.Show_HUD_ConfirmationSM) return;
+                MainViewModel.Instance.Show_HUD_ConfirmationSM) return false;
             activeRequester = requester;
-            if (e.Key == Key.Delete)
+            if (key == Key.Delete)
             {
-                if (list.SelectedItem == null) return;
-                e.Handled = true;
+                if (list.SelectedItem == null) return false;
                 if (CanDeleteSelectedMap()) DeleteSelectedMap();
                 else if (CanDeleteSelectedSave()) DeleteSelectedSave();
             }
-            else if (e.Key == Key.F6 && GetRequesterType(requester) == Enums.RequesterTypes.LoadEditorMap &&
+            else if (key == Key.F6 && GetRequesterType(requester) == Enums.RequesterTypes.LoadEditorMap &&
                 playerSortByRequester.TryGetValue(requester, out var state))
             {
-                e.Handled = true;
                 state.Ascending = state.Active && !state.Ascending;
                 state.Active = true;
                 RefreshRequesterList(requester);
             }
+            else return false;
+            return true;
         }
 
         private void RefreshUiState()

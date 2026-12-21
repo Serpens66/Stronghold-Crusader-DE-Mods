@@ -1,4 +1,4 @@
-param([switch]$Reference,[switch]$RoundTrip,[switch]$Mute,[switch]$Long)
+param([switch]$Reference,[switch]$RoundTrip,[switch]$Mute,[switch]$Long,[ValidateSet('dustyFPS2','stresstest5','dustyFPS','gerber','gates_vanilla')][string]$Battle,[switch]$NoTrails,[switch]$Volley)
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path "$PSScriptRoot/../..").Path
 . "$root/Shared/Tools/ApiSharedRepository/RepositoryProcess.Common.ps1"
@@ -21,7 +21,13 @@ $links=@()
 try {
     try {$locked=$mutex.WaitOne(0)} catch [Threading.AbandonedMutexException] {$locked=$true}
     if(!$locked -or (Get-Process -Name $name -ErrorAction SilentlyContinue) -or !(Get-Process steam -ErrorAction SilentlyContinue)){throw 'Steam and idle game required'}
-    if((Get-FileHash "$userDir/Saves/test_dustynoattack2.sav").Hash -ne '0DBCE9B0BDCA8759839592E27CF53B65DD116C014320457F4E68E6E22F88406A'){throw 'Test save changed'}
+    if($Battle){
+        if($RoundTrip -or $Mute){throw 'Use separate runs'}
+        if($Battle -in 'gerber','gates_vanilla' -and ($Volley -or $Reference)){throw 'Use unmodified visual fixture'}
+        $hashes=@{gerber='0F55BF859669E6D535C4B79726341131D479418AD45FE9BA0B519BBA46E93EA0';gates_vanilla='09AE0EA16B2BAEBB29F601A03D057DB4F8C804BFE3BEB10836A5CA14D5C35173';stresstest5='62D623AB104505F7B7B22A231FA5D1735EE6195D4EEBEB0D577B6ECF063D7053';dustyFPS2='E8F684E2AB0692F6781AB5FD3992E11DFA0A56A8A773D19C73622107283978DB';dustyFPS='5557A7D8A3444D4A76BA5965CBA2EFC1ADDDFDBB6C5E7F32842874F3DD360FBC'}
+        if((Get-FileHash "$userDir/Saves/test_$Battle.sav").Hash -ne $hashes[$Battle]){throw 'Battle save changed'}
+    }
+    elseif((Get-FileHash "$userDir/Saves/test_dustynoattack2.sav").Hash -ne '0DBCE9B0BDCA8759839592E27CF53B65DD116C014320457F4E68E6E22F88406A'){throw 'Test save changed'}
     if([IO.File]::ReadAllText("$game/steam_appid.txt").Trim() -ne '3024040'){throw 'App ID'}
     Write-Host $temp
     [void](New-Item $work -ItemType Directory)
@@ -32,6 +38,14 @@ try {
         $links+=$link
     }
     [IO.Compression.ZipFile]::ExtractToDirectory("$root/VanillaQoL/VanillaQoL.zip",$work)
+    if($Battle){
+        [IO.File]::WriteAllText("$work/battle.txt","test_$Battle.sav")
+        if($Volley){[IO.File]::WriteAllText("$work/volley.enabled",'1')}
+        if($NoTrails){
+            [void][IO.Directory]::CreateDirectory("$work/BepInEx/config")
+            [IO.File]::WriteAllText("$work/BepInEx/config/VanillaQoL_Serp.cfg","[Display]`r`nTrailLength = 0`r`n")
+        }
+    }
     if($Long){[IO.File]::WriteAllText("$work/long.enabled",'1')}
     if($RoundTrip){
         if(!$Reference){throw 'Use Reference for roundtrip'}
@@ -57,7 +71,7 @@ try {
     if($process.ExitCode -ne 0 -or !(Select-String '^PASS ' "$work/probe.txt") -or
        (Select-String '^\[Error' "$work/BepInEx/LogOutput.log") -or
        (Select-String 'Exception:|Exception in' "$temp/player.log")){throw 'Check logs'}
-    if(!$Reference){Copy-Item "$work/VanillaQoL Autosave.sav" "$PSScriptRoot/bin/roundtrip.sav" -Force}
+    if(!$Reference -and !$Battle){Copy-Item "$work/VanillaQoL Autosave.sav" "$PSScriptRoot/bin/roundtrip.sav" -Force}
     $passed=$true
 } finally {
     try {

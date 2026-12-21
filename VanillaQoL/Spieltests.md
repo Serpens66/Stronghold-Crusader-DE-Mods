@@ -11,13 +11,41 @@ Die manuellen Tests stehen aus. Die ausgeführten Einzelspielertests und die sta
 
 ## 2. Gemischte Partien
 
+### Ergänzungen für 0.3.1
+
+- [ ] Als Zuschauer Seite sechs öffnen und mit Alt+Shift+K zurückblättern. Angstfaktor, Armee und Beliebtheit vergleichen. Mit OverviewSort = 6 nach der zweiten sichtbaren Spalte sortieren. Nach dem Wechsel zum aktiven Spieler darf keine Tabelle sichtbar bleiben.
+- [ ] Zwei eigene Truppentypen gemeinsam auswählen, nacheinander auf die Symbole zeigen und die HP-Summen vergleichen. Mit geöffnetem Bauplan auf die Position der Beschriftung achten.
+- [ ] Im Hostdialog RandomLordPool = 0,1 und AvoidDuplicateRandomLords = true ausprobieren. Die ersten beiden einzeln gezogenen Gegner sollen verschieden sein, sofern beide verfügbar sind. Der Gast muss dieselben Gegner sehen. Danach den Host tauschen.
+- [ ] Bei geschlossenem Spiel zwischen zwei LordProfile-Namen wechseln. Derselbe Lord muss in beiden Profilen verschiedene Burgen und Drehungen behalten. Den leeren Profilnamen mit bisherigen Einstellungen prüfen.
+- [ ] Eine Kopie einer fehlerhaften AIV-Datei vor und hinter eine gültige Datei legen. Mit Alt+N und Alt+Shift+N muss die nächste gültige Vorschau erscheinen.
+
+### Ergänzungen für 0.3.0
+
+- [ ] Eigene gemischte Auswahl einschließlich Lord treffen lassen. HP-Summe beim Abwählen, Heilen und Sterben beobachten. Fremde Gruppe markieren und wieder abwählen. Mittelklick auf eine eigene Gruppe außerhalb des Bildes.
+- [ ] Alt+H mehrfach schalten. Beschädigtes eigenes Gebäude, verdeckte Truppe, Kameradrehung, Zoom, Kartenwechsel und ausgeblendetes HUD prüfen.
+- [ ] Beide Torhausgrößen im Detail und abgeflacht anvisieren. Klickanimation und dauerhaftes Ziel getrennt ansehen. Mit normaler Mauer und erhöhtem Dach vergleichen.
+- [ ] Schutt neben dem Graben von Süden und Westen betrachten. Graben zuschütten und neu graben. Einblenden der Gerberei über mehrere Produktionszyklen, Pause und Neuladen prüfen.
+- [ ] Als Spieler den AIV-Plan bei weit entfernter Kamera öffnen. Als Zuschauer Seite fünf mit Gold, Armee, Beliebtheit und Bevölkerungsmaximum vergleichen. Als aktiver Spieler darf die Tabelle nicht erscheinen.
+- [ ] Mit verbündetem Mitspieler die Empfängergrenze exakt erreichen, beim nächsten Intervall überschreiten und nach Verbrauch wieder unterschreiten. Bei Wechsel des Bündnisses oder Laden darf kein automatischer Versand fortbestehen.
+
+### Ergänzungen für 0.2.0
+
+- [ ] Als Host für einen Standardlord Drehung und Burg auswählen und den Dialog verlassen. Den Lord entfernen und neu hinzufügen. Auf beiden PCs dieselbe Einstellung und nach dem Start dieselbe Burg kontrollieren. Mit einem eigenen Lord samt Konfiguration wiederholen. Als Gast dürfen lokal gespeicherte Vorlieben die Wahl des Hosts nicht ersetzen.
+- [ ] Die MP-Liste darf höchstens eine explizite Burg je Lord enthalten. Im Einzelspieler mehrere wählen, zum Multiplayer wechseln und die Trennung kontrollieren. Bei fehlender oder geänderter Datei muss die Standardauswahl intakt bleiben. Koop und Trail-Editor separat prüfen.
+- [ ] Zufälligen Einzellord mit und ohne AvoidDuplicateRandomLords wählen. Die verfügbare DLC-Auswahl gilt weiterhin. Bei erschöpfter Auswahl darf das Spiel Duplikate wählen.
+- [ ] Alt+T im Einzelspieler zum Schreiben und mit Esc zum Abbrechen verwenden. Nach beiden Aktionen müssen Spieltasten wieder funktionieren. Im Multiplayer müssen die reguläre Chattaste und Empfängerwahl unverändert arbeiten.
+- [ ] Alt+P über einer Kachel auslösen, Kamera verschieben, drehen und zoomen. Der Ring soll vier Sekunden lang am Feld bleiben. Über UI-Elementen darf kein Weltmarker entstehen. PC B sieht keinen Ring.
+- [ ] Die AIV-Schaltfläche und Alt+B vergleichen. Mit Alt+M erneut zentrieren, mit Alt+Shift+N zurückblättern. Bei verstecktem HUD sowie bei Briefing und Menü dürfen die Zusatzschaltflächen nicht stören.
+- [ ] Im Zuschauerplatz die Kronentaste sowie Alt+L, Alt+K und Alt+J testen. Produktionsmengen und Verluste am Spielende mit der Statistik vergleichen. Als aktiver Spieler darf die Krone nicht erscheinen.
+- [ ] Im Dateidialog eine Testkopie auswählen. Kontextmenü, Namen im Bestätigungsfenster, Abbrechen und F6 prüfen. Bei einem Kartenwechsel dürfen keine unerwarteten Löschaktionen ausgelöst werden. Nur separaten Testkopien zustimmen.
+
 Die komplette Folge einmal mit PC A als Host und einmal mit PC B als Host ausführen. Für Warenlieferungen ein gemeinsames Team und einen festen KI-Gegner einrichten. Für den Kampf gegeneinander eine zweite Partie mit getrennten Teams verwenden.
 
 - [ ] Lobby über die Liste und per Steam-Einladung finden. Einmal ablehnen und einmal annehmen. Sperrliste nur mit einer Testeinladung erproben und dann bei geschlossenem Spiel zurücksetzen. Chat mit mehreren langen Zeilen, Scrollen und gelbe Spielerfarbe prüfen.
 - [ ] Alle bereit, Start und mindestens zehn Minuten spielen. Lager und Markt bauen, produzieren, Einheiten rekrutieren, bewegen, kämpfen lassen. Regelmäßig Sicht, Zeit, gemeinsame Gebäudezustände und Kampfverlauf abgleichen. Verbindungsabbruch, Hänger, Resync oder abweichende Simulation als Fehler werten.
 - [ ] Beim Verschieben der Kamera mit Strg und Alt zoomen, Minikarte schnell ziehen, mit aktivem Bauwerk klicken. Platzierung über der Karte abbrechen, während eigene Truppen ausgewählt sind. Kein versehentlicher Marsch. Mittelklick auf ein Truppensymbol und auf die Minikarte. Der Ring ist nur auf A sichtbar.
 - [ ] Markt öffnen und mehrfach vor- und zurückblättern. Symbole müssen zur nächsten Ware passen. Gesperrte Waren überspringen, Markttaste in der Unterseite erneut drücken. Kauf und Verkauf samt Gold und Bestand gegen den Vanilla-Kontrolllauf prüfen. Automatischen Verkauf auf 0 stellen und anschließend ausschalten.
-- [ ] Warenmenge mit +25 und −25 wählen. Strg ergibt 5, Shift 125, beides zusammen 25. Bei zu wenig Vorrat, bei Abbruch und beim Anfordern darf keine unerwünschte Lieferung erfolgen. Einmal regulär senden und bei beiden Spielern Ankunft und Abzug prüfen.
+- [ ] Alle fünf Schaltflächen bei gedrückten Modifikatortasten auf die korrekte Beschriftung prüfen. Warenmenge mit +25 und −25 wählen. Strg ergibt 5, Shift 125, beides zusammen 25. Bei zu wenig Vorrat, bei Abbruch und beim Anfordern darf keine unerwünschte Lieferung erfolgen. Einmal regulär senden und bei beiden Spielern Ankunft und Abzug prüfen.
 - [ ] Für die periodische Lieferung Alt beim Bestätigen halten. Erste Rückfrage ablehnen. Dann eine einzelne Regel bestätigen. Mit mindestens zwei Intervallen prüfen, dass pro Intervall höchstens die vereinbarte Menge eingeht. Unter der Reserve aussetzen, nach Auffüllen fortsetzen. Empfängerwechsel, Ablehnung, Pause, Alt beim Bestätigen zum Entfernen sowie Alt beim Schließen des Sendedialogs prüfen. Auch nach Neuladen und Kartenwechsel darf keine alte Regel weiterlaufen.
 - [ ] Mit Bogenschützen, Armbrüsten und arabischer Balliste kämpfen. Zusatzspuren dürfen nicht nach Szenenwechsel hängen bleiben. Karte drehen und skalieren. Die Anzeigeoptionen von A dürfen keine Änderung an Schaden oder Ressourcen von B auslösen.
 - [ ] Friedenszeit und Missionsziel beobachten. Nach einer Nachricht auf das Video rechtsklicken und eine unmittelbar folgende Nachricht prüfen. Keine unbeteiligte Sprache abbrechen. Bei aktiviertem HoldVideoFrame auf ein sichtbares letztes Bild und vollständige Freigabe der Minikarte achten.

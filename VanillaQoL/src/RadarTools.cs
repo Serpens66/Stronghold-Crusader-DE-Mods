@@ -133,6 +133,8 @@ namespace VanillaQoL
             internal GameMap Map;
             internal Enums.Dircs Rotation;
             internal int Zoom;
+            internal bool World;
+            internal int X,Y;
         }
 
         private static void Mark(object sender, MouseButtonEventArgs e)
@@ -142,15 +144,35 @@ namespace VanillaQoL
             var grid = hud?.RefRadarMapGrid;
             if (grid == null || !ReferenceEquals(sender, hud.RefRadarMapImage)) return;
             var pt = e.GetPosition(grid);
+            CreateMarker(grid,pt,false,0,0);
+            e.Handled = true;
+        }
+
+        internal static void MarkWorld()
+        {
+            var controls=MainControls.instance;
+            var map=GameMap.instance;
+            var vm=MainViewModel.Instance;
+            if(controls==null || controls.isOffWorld() || map==null || FatControler.instance.overNoesisGUI() ||
+                vm==null || !vm.Show_InGame || !vm.Show_InGameUI || vm.Show_HUD_Confirmation ||
+                vm.Show_HUD_IngameMenu || vm.Show_HUD_Briefing || vm.Show_HUD_MissionOver) return;
+            float x=0,y=0;
+            controls.getMouseMapTilePosition(ref x,ref y);
+            var tile=map.getMapTile((int)x,(int)y);
+            var layer=LocalHud.Layer(vm.HUDRoot);
+            if(layer!=null && tile!=null) CreateMarker(layer,new Point(-30,-30),true,tile.gameMapX,tile.gameMapY);
+        }
+
+        private static void CreateMarker(Grid grid,Point pt,bool world,int x,int y)
+        {
             var ring = new Border { Width = 18, Height = 18, CornerRadius = new CornerRadius(9),
                 BorderThickness = new Thickness(3), BorderBrush = new SolidColorBrush(Color.FromArgb(255,255,215,42)),
                 HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
                 Margin = new Thickness(pt.X-9,pt.Y-9,0,0), IsHitTestVisible = false };
             if (markers.Count == 8) Remove(0);
             grid.Children.Add(ring);
-            markers.Add(new Marker { Parent = grid, Ring = ring, End = Time.unscaledTime+4, Map = GameMap.instance,
+            markers.Add(new Marker { World=world, X=x, Y=y, Parent = grid, Ring = ring, End = Time.unscaledTime+4, Map = GameMap.instance,
                 Rotation = GameMap.instance.CurrentRotation(), Zoom = GameMap.instance.RadarZoom });
-            e.Handled = true;
             if (markers.Count == 1) Application.onBeforeRender += Render;
         }
 
@@ -169,12 +191,36 @@ namespace VanillaQoL
                 {
                     var p = markers[i];
                     float left = p.End - Time.unscaledTime;
-                    if (left <= 0 || p.Map == null || p.Map != GameMap.instance || p.Map.CurrentRotation() != p.Rotation ||
-                        p.Map.RadarZoom != p.Zoom || !p.Parent.IsVisible) Remove(i);
-                    else p.Ring.Opacity = Mathf.Min(1,left);
+                    if (left<=0 || p.Map==null || p.Map!=GameMap.instance || !p.Parent.IsVisible ||
+                        Director.instance==null || !Director.instance.SimRunning ||
+                        (!p.World && (p.Map.CurrentRotation()!=p.Rotation || p.Map.RadarZoom!=p.Zoom)))
+                    { Remove(i); continue; }
+                    if(p.World)
+                    {
+                        var camera=Camera.main;
+                        p.Map.mapGameTileToTilemapCoord(p.X,p.Y,out int x,out int y);
+                        if(camera==null || MainControls.instance==null || p.Map.getMapTile(x,y)==null)
+                        { Remove(i); continue; }
+                        var position=MainControls.instance.getCellCentre(x,y);
+                        position.y+=p.Map.getLandHeight(x,y);
+                        var pixel=camera.WorldToViewportPoint(position);
+                        if(pixel.z<=0 || pixel.x<0 || pixel.x>1 || pixel.y<0 || pixel.y>1)
+                        { p.Ring.Opacity=0; continue; }
+                        Point point=p.Parent.PointFromScreen(new Point(pixel.x*Screen.width,(1-pixel.y)*Screen.height));
+                        p.Ring.Margin=new Thickness(point.X-9,point.Y-9,0,0);
+                    }
+                    p.Ring.Opacity = Mathf.Min(1,left);
                 }
             }
-            catch (Exception ex) { Plugin.Log.LogError(ex); markers.Clear(); }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogError(ex);
+                while(markers.Count>0)
+                {
+                    try { Remove(markers.Count-1); }
+                    catch(Exception cleanup){ Plugin.Log.LogWarning(cleanup.Message); }
+                }
+            }
             if (markers.Count == 0) Application.onBeforeRender -= Render;
         }
     }

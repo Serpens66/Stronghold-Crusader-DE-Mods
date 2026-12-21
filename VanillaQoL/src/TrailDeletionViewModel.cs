@@ -28,19 +28,32 @@ namespace VanillaQoL
         private bool Enabled => settings.EnableClientFeatures;
         internal static void Attach(FRONT_ManageTrail __instance)
         {
-            if (__instance.FindName("ImportList") is ListView list) list.PreviewKeyDown += Current.ListKey;
+            if (!(__instance.FindName("ImportList") is ListView list)) return;
+            list.PreviewKeyDown += Current.ListKey;
+            if(ContextMenuService.GetContextMenu(list)!=null) return;
+            var menu=new ContextMenu();
+            var remove=new MenuItem {Header=FatControler.locale=="dede" ? "Auswahl löschen …" : "Delete selection …"};
+            menu.Items.Add(remove);
+            menu.Opened+=(sender,args)=>{ Current.importList=list; remove.IsEnabled=Current.CanDelete(); };
+            remove.Click+=(sender,args)=>Current.DeleteFromList(list);
+            ContextMenuService.SetContextMenu(list,menu);
         }
 
         private void ListKey(object sender, KeyEventArgs args)
         {
-            if (args.Key != Key.Delete || !(sender is ListView list) || !list.IsVisible ||
+            if (args.Key == Key.Delete && sender is ListView list && DeleteFromList(list)) args.Handled=true;
+        }
+
+        private bool DeleteFromList(ListView list)
+        {
+            if (!list.IsVisible ||
                 MainViewModel.Instance.Show_HUD_Confirmation ||
                 MainViewModel.Instance.Show_HUD_ConfirmationMP || MainViewModel.Instance.Show_HUD_ConfirmationSands ||
-                MainViewModel.Instance.Show_HUD_ConfirmationSM) return;
+                MainViewModel.Instance.Show_HUD_ConfirmationSM) return false;
             importList = list;
-            if (!CanDelete()) return;
-            args.Handled = true;
+            if (!CanDelete()) return false;
             DeleteSelected();
+            return true;
         }
 
         private void Refresh() { }

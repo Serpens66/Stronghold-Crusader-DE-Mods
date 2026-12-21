@@ -20,7 +20,11 @@ namespace VanillaQoL
         private static Material material;
         private static float scale, opacity;
         private static KeyCode toggle;
-        private static string caption;
+        private static string caption, preferred;
+        private static bool requested;
+        internal static bool ShowingCaption => plan!=null && Time.unscaledTime<until;
+        internal static bool Available => toggle != KeyCode.None;
+        internal static void Request() => requested=true;
         private static float until;
 
         internal static void Install(ConfigFile config)
@@ -30,6 +34,7 @@ namespace VanillaQoL
             opacity = config.Bind("Blueprint","Opacity",.3f,new ConfigDescription("Tile marker opacity",
                 new AcceptableValueRange<float>(0,1))).Value;
             toggle = config.Bind("Blueprint","ToggleWithAlt",KeyCode.B,"Key combined with Alt. None disables the shortcut.").Value;
+            preferred=config.Bind("Blueprint","PreferredFile","","Optional initial AIV filename including .aivjson.").Value;
             if (toggle == KeyCode.None) return;
             Plugin.Patches.Patch(AccessTools.Method(typeof(GameMap),"newMapLoaded"),
                 prefix: new HarmonyMethod(typeof(Blueprint), nameof(Close)));
@@ -41,6 +46,8 @@ namespace VanillaQoL
 
         private static void Close()
         {
+            requested=false;
+            until=0;
             plan = null;
             if (renderer != null) renderer.enabled = false;
         }
@@ -54,8 +61,41 @@ namespace VanillaQoL
                 if ((File.GetAttributes(dir) & FileAttributes.ReparsePoint) == 0)
                     catalog.AddRange(Directory.GetFiles(dir, "*.aivjson"));
             catalog.AddRange(Directory.GetFiles(root, "*.aivjson"));
-            catalog.RemoveAll(file => !IsPlanFile(file));
+            catalog.RemoveAll(file => !Readable(file));
             catalog.Sort(StringComparer.OrdinalIgnoreCase);
+        }
+
+        private static bool Readable(string path)
+        {
+            try { return IsPlanFile(path); }
+            catch(Exception e) when(e is IOException || e is UnauthorizedAccessException)
+            {
+                Plugin.Log.LogWarning("Skipping "+Path.GetFileName(path)+": "+e.Message);
+                return false;
+            }
+        }
+
+        private static bool LoadPlan(int direction)
+        {
+            int remaining=catalog.Count;
+            while(remaining-->0)
+            {
+                string path=catalog[selected];
+                try
+                {
+                    if(!IsPlanFile(path)) throw new IOException("Unsupported blueprint file");
+                    var parsed=Parse(File.ReadAllText(path),out int keep);
+                    anchor=keep;
+                    plan=parsed;
+                    return true;
+                }
+                catch(Exception e) when(e is IOException || e is UnauthorizedAccessException || e is FormatException || e is OverflowException)
+                {
+                    Plugin.Log.LogWarning("Skipping "+Path.GetFileName(path)+": "+e.Message);
+                    selected=(selected+catalog.Count+direction)%catalog.Count;
+                }
+            }
+            return false;
         }
 
         internal static bool IsPlanFile(string path)
@@ -97,14 +137,16 @@ namespace VanillaQoL
 
         private static void InputStep()
         {
-            if (plan == null && !Input.GetKeyDown(toggle)) return;
+            bool fromHud=requested;
+            requested=false;
+            if (!fromHud && plan == null && !Input.GetKeyDown(toggle)) return;
             var map = GameMap.instance;
             if (map == null || !MainViewModel.viewModelLoaded || MainViewModel.Instance == null || MainControls.instance == null) return;
             var vm = MainViewModel.Instance;
             if ((!vm.Show_InGame && !vm.IsMapEditorMode) || vm.Show_HUD_MissionOver) { if (plan != null) Close(); return; }
             if (vm.Show_HUD_IngameMenu || vm.Show_HUD_Briefing || vm.Show_HUD_Options || vm.Show_HUD_LoadSaveRequester) return;
-            bool alt = Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt);
-            bool start = alt && Input.GetKeyDown(toggle);
+            bool alt = !FatControler.instance.NoesisHasKeyboard && (Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt));
+            bool start = fromHud || (alt && Input.GetKeyDown(toggle));
             if (start && plan != null) { Close(); return; }
             if (!start && plan == null) return;
             try
@@ -114,25 +156,41 @@ namespace VanillaQoL
                     Discover();
                     if (catalog.Count == 0) { Inform("CustomLords – 0 AIV"); return; }
                     selected %= catalog.Count;
+                    if(!string.IsNullOrWhiteSpace(preferred))
+                    {
+                        int initial=catalog.FindIndex(f=>string.Equals(Path.GetFileName(f),preferred,StringComparison.OrdinalIgnoreCase));
+                        if(initial>=0) selected=initial;
+                        preferred=null;
+                    }
                     quarter = 0;
                     originX = originY = -1;
-                    map.getRotationCentre(ref originX, ref originY);
+                    if(vm.IsMapEditorMode || GameData.Instance?.lastGameState?.spectatorMode!=0 ||
+                        !WorldView.Keep(GameData.Instance.playerID,out originX,out originY))
+                        map.getRotationCentre(ref originX, ref originY);
                     if (originX < 0 || originY < 0) return;
                 }
                 bool next = alt && Input.GetKeyDown(KeyCode.N);
+                bool move = alt && Input.GetKeyDown(KeyCode.M);
                 bool turn = alt && Input.GetKeyDown(KeyCode.R);
-                if (!start && !next && !turn && map.CurrentRotation() == camera) return;
-                if (next) selected = (selected + 1) % catalog.Count;
-                if (turn) quarter = (quarter + 1) % 4;
-                string path = catalog[selected];
-                if (start || next)
+                if (!start && !next && !turn && !move && map.CurrentRotation() == camera) return;
+                if(move)
                 {
-                    if (!IsPlanFile(path))
-                        throw new IOException("Unsupported blueprint file");
-                    plan = Parse(File.ReadAllText(path), out anchor);
+                    int x=-1,y=-1;
+                    map.getRotationCentre(ref x,ref y);
+                    if(x>=0 && y>=0){ originX=x; originY=y; }
                 }
+                int direction=next && (Input.GetKey(KeyCode.LeftShift)||Input.GetKey(KeyCode.RightShift)) ? -1 : 1;
+                if(next) selected=(selected+catalog.Count+direction)%catalog.Count;
+                if(turn) quarter=(quarter+1)%4;
+                if((start || next) && !LoadPlan(direction))
+                {
+                    Close();
+                    Inform("CustomLords – 0 AIV");
+                    return;
+                }
+                string path=catalog[selected];
                 Render(map);
-                Inform(Path.GetFileNameWithoutExtension(path) + "   " + quarter*90 + "°    Alt+N / Alt+R");
+                Inform(Path.GetFileNameWithoutExtension(path) + "   " + quarter*90 + "°    Alt+N / Alt+R / Alt+M");
             }
             catch (Exception ex)
             {
@@ -172,7 +230,7 @@ namespace VanillaQoL
             camera = map.CurrentRotation();
             if (renderer == null)
             {
-                if (mesh == null) mesh = new Mesh();
+                if (mesh == null) mesh = new Mesh { indexFormat=UnityEngine.Rendering.IndexFormat.UInt32 };
                 if (material == null) material = new Material(Shader.Find("Sprites/Default"));
                 var root = new GameObject("Vanilla QoL blueprint");
                 root.AddComponent<MeshFilter>().sharedMesh = mesh;

@@ -8,7 +8,7 @@ using UnityEngine;
 
 namespace VanillaQoL
 {
-    [BepInPlugin(PluginGuid, "Vanilla QoL", "0.1.0")]
+    [BepInPlugin(PluginGuid, "Vanilla QoL", "0.3.1")]
     [BepInIncompatibility("000shcdese")]
     [BepInIncompatibility("APIShared_Serp")]
     [BepInIncompatibility("SerpsMods_Serp")]
@@ -30,6 +30,10 @@ namespace VanillaQoL
             LocalControls.Install(Config.Bind("Display", "HoldVideoFrame", false,
                 "Keep the radar video visible until speech ends.").Value);
             Presentation.Install();
+            Install("Map graphics", MapGraphics.Install);
+            Install("Gate markers", WorldView.Install);
+            Install("Health", HealthDisplay.Install);
+            Install("Local HUD",LocalHud.Install);
             RadarTools.Install(Config.Bind("Local","SuppressMessages",false,
                 "Silence AI lord speech and non-looping lord videos during play. Text and simulation stay unchanged.").Value);
             Install("Deliveries", () => Deliveries.Install(Config));
@@ -61,6 +65,9 @@ namespace VanillaQoL
                 Patches.Patch(AccessTools.Constructor(typeof(FRONT_ManageTrail), Type.EmptyTypes),
                     postfix: new HarmonyMethod(typeof(TrailDeletionViewModel), nameof(TrailDeletionViewModel.Attach)));
             });
+            Install("Save recovery", () => SavegameMissingMap.SavegameMissingMapFeature.Initialize(Log,
+                () => Director.instance == null || !Director.instance.MultiplayerGame));
+            Install("AI preferences", () => LordChoices.Install(Config));
             Install("Maps", () => Keep(new MapOriginSortHook(Log, options)));
             Install("Loading", () => LobbySaveLoadingFeature.Initialize(Log, options));
             Install("Workshop selection", () => Keep(new WorkshopUploadLordSelectionFix(Log, options)));

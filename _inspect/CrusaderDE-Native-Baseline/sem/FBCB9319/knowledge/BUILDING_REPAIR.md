@@ -36,3 +36,14 @@ selected market's button only in the overview. It reuses its hidden/disabled
 hover cleanup and leaves APIShared repair quotes and execution unchanged.
 Production visibility tests run against the mapped installed image, including
 live table overrides, invalid bounds and all market panel enum values.
+
+## Repair target handoff [Vanilla facts]
+
+Confirmed static data flow on the above hash. EngineInterface.GameAction
+forwards structureID as the second argument of DLL_GameAction (0x81870).
+Case 0x3EA stores it at RVA 0x67E8394 before calling 0xD4EE0. The latter
+uses this ID for the quote, proximity query and Chore 68 payload including
+the global building identity. The export returns zero even if no chore was
+queued. The managed GetBuildingShowRepair type branch allows types 45..48
+and 74..78 after panel exclusions. The native producer does not repeat that
+type list. This does not establish runtime eligibility for every building.

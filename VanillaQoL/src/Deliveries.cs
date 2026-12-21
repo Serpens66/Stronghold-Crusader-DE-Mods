@@ -15,7 +15,7 @@ namespace VanillaQoL
             internal long Due;
         }
         private static readonly List<Rule> rules = new List<Rule>();
-        private static int interval, reserve, last;
+        private static int interval, reserve, last, recipientLimit;
         private static int generation;
 
         internal static void Install(ConfigFile config)
@@ -23,6 +23,9 @@ namespace VanillaQoL
             interval = config.Bind("Local","DeliverySeconds",30,new ConfigDescription("Automatic gifts, in game seconds.",
                 new AcceptableValueRange<int>(1,300))).Value * TimerCountdownPolicy.TicksPerSecond;
             reserve = config.Bind("Local","DeliveryReserve",0,new ConfigDescription("Keep at least this much of the good.",
+                new AcceptableValueRange<int>(0,int.MaxValue))).Value;
+            recipientLimit=config.Bind("Local","DeliveryRecipientLimit",0,new ConfigDescription(
+                "Skip if the ally's current stock plus the scheduled amount would exceed this value. 0 disables the limit.",
                 new AcceptableValueRange<int>(0,int.MaxValue))).Value;
             foreach (var name in new[] {"startSimThread", "stopSimThread"})
                 Plugin.Patches.Patch(AccessTools.Method(typeof(Director), name),
@@ -71,7 +74,8 @@ namespace VanillaQoL
                 bool german = FatControler.locale == "dede";
                 var text = old != null ? (german ? "Automatische Lieferung beenden?" : "Stop automatic delivery?") :
                     (german ? "Wiederholt senden? " : "Send repeatedly? ") + vm.AlliesGoods_Info +
-                    " / " + interval / TimerCountdownPolicy.TicksPerSecond + " s, Reserve " + reserve;
+                    " / " + interval / TimerCountdownPolicy.TicksPerSecond + " s, Reserve " + reserve +
+                    (recipientLimit>0 ? (german ? ", Empfänger bis " : ", recipient up to ")+recipientLimit : "");
                 HUD_ConfirmationPopup.ShowConfirmationMessage(german ? "Automatische Lieferung" : "Automatic delivery",
                     () => {
                         if (session != generation || !Director.instance.SimRunning || GameData.Instance.playerID != player) return;
@@ -124,6 +128,7 @@ namespace VanillaQoL
                     if (!StockAllows(r.Amount, state.resources[r.Good], reserve)) continue;
                     var roster = EngineInterface.GetMeritData();
                     if (roster[me,1] < 0 || roster[to,1] < 0) { rules.RemoveAt(i); return; }
+                    if(recipientLimit>0 && !WorldView.BelowLimit(to,r.Good,r.Amount,recipientLimit)) continue;
                     if (EngineInterface.GameAction(Enums.GameActionCommand.Ally_SendGoods, to, r.Good, r.Amount) != 0)
                     {
                         rules.RemoveAt(i);
