@@ -11,7 +11,6 @@ param(
         'RandomEvents',
         'SerpsModsHost',
         'CastlePlanner',
-        'ExtendedData',
         'StartConditions',
         'UnitCosts',
         'UnitLimit')]
@@ -43,7 +42,6 @@ $settingsByMod = [ordered]@{
     RandomEvents = 'RandomEvents/Override/ScriptExtenderUI/RandomEventsSettings.xaml'
     SerpsModsHost = 'SerpsModsHost/Override/ScriptExtenderUI/SerpsModsStatus.xaml'
     CastlePlanner = 'CastlePlanner/BepInEx/plugins/CastlePlanner_Serp/Override/ScriptExtenderUI/CastlePlannerSettings.xaml'
-    ExtendedData = 'ExtendedData/Override/ScriptExtenderUI/ExtendedDataSettings.xaml'
     StartConditions = 'StartConditions/BepInEx/plugins/StartConditions_Serp/Override/ScriptExtenderUI/StartConditionsSettings.xaml'
     UnitCosts = 'UnitCosts/BepInEx/plugins/UnitCosts_Serp/Override/ScriptExtenderUI/UnitCostsSettings.xaml'
     UnitLimit = 'UnitLimit/BepInEx/plugins/UnitLimit_Serp/Override/ScriptExtenderUI/UnitLimitSettings.xaml'
@@ -60,7 +58,6 @@ $localeDirectories = [ordered]@{
     RandomEvents = 'RandomEvents/Locales'
     SerpsModsHost = 'SerpsModsHost/Locales'
     CastlePlanner = 'CastlePlanner/BepInEx/plugins/CastlePlanner_Serp/Locales'
-    ExtendedData = 'ExtendedData/Locales'
     StartConditions = 'StartConditions/Locales'
     UnitCosts = 'UnitCosts/Locales'
     UnitLimit = 'UnitLimit/Locales'
@@ -72,7 +69,6 @@ $viewModelSources = @{
     BuildingLimit = 'BuildingLimit/src/BuildingLimitLobbyViewModel.cs'
     CheatMod = 'CheatMod/src/CheatModSettingsViewModel.cs'
     CastlePlanner = 'CastlePlanner/src/CastlePlannerSettingsViewModel.cs'
-    ExtendedData = 'ExtendedData/src/ExtendedDataSettingsViewModel.cs'
     ExtraFeatures = 'ExtraFeatures/src/ExtraFeaturesViewModel.cs'
     ExtremePowers = 'ExtremePowers/src/Settings/ExtremePowersSettings.cs'
     ImprovedHunters = 'ImprovedHunters/src/ImprovedHuntersViewModel.cs'
@@ -91,7 +87,6 @@ $editableProxyBindings = @{
     BuildingLimit = @('LimitText','SliderLimit')
     CheatMod = @()
     CastlePlanner = @()
-    ExtendedData = @('IsEnabled','SelectedCoopPackage','SelectedModeIndex')
     ExtraFeatures = @('AIEnemyProximityMultiplayerValueText','AIEnemyProximitySingleplayerValueText','AITowerGateRebuildDelayValueText','AIGateClosingDistanceValueText','AIGateReopenDelayValueText','AILordHealthPercentText','ApothecaryPlagueSearchDistanceValueText','BuyMultiplier','BuyMultiplierValueText','CampfirePeasantsLimitText','GoldRefundPercentValueText','HumanEnemyProximityMultiplayerValueText','HumanEnemyProximitySingleplayerValueText','HumanGateClosingDistanceValueText','HumanGateReopenDelayValueText','HumanLordHealthPercentText','IronRefundPercentValueText','KeepBuildRangeValueText','KnightTransformationDelayValueText','KnightTransformationGoldCostValueText','MarketBuyPriceMultiplierValueText','MarketSellPriceMultiplierValueText','MultiplyGoodsGainAIText','MultiplyGoodsGainHumanText','MultiplyGoodsGainInMoneyAIText','MultiplyGoodsGainInMoneyHumanText','PitchRefundPercentValueText','PlagueDurationMultiplierValueText','SellMultiplier','SellMultiplierValueText','StoneRefundPercentValueText','WoodRefundPercentValueText')
     ExtremePowers = @('ArrowDamageValueText','ArrowRadiusValueText','DemoOwnerIndex','DemoSpawnCountValueText','DemoSpriteIndex','DemoUnitTypeIndex','EngineersCountValueText','EngineersTypeIndex','GoldMaximumValueText','GoldMinimumValueText','HealAmountValueText','HealRadiusValueText','KnightsCountValueText','KnightsTypeIndex','MacemenCountValueText','MacemenTypeIndex','RegenerationPercentValueText','RockDamageValueText','RockRadiusValueText','SpearmenCountValueText','SpearmenTypeIndex')
     ImprovedHunters = @('CamelMeatText','ChickenMeatText','DeerMeatText','GoatMeatText','ChickensPerPlayerValueText','RabbitMeatText')
@@ -135,6 +130,8 @@ function Get-ClassifiedEditorProxies([string] $Source, [string[]] $ClassifiedPro
     # The compiled settings suites verify parsing, normalization and role behavior.
     $prefix = '(?ms)^\s*public (?:string|int) (?<proxy>\w+)\s*\{(?:(?!\bpublic\s+).)*?\bset\s*'
     $routes = @(
+        '=>\s*(?<target>\w+)\s*=\s*ParseStorageLimit\(value\);',
+        '\{\s*if\s*\(CanApplyStorageSliderValue\(value,\s*\k<proxy>\)\)\s*(?<target>\w+)\s*=\s*StorageLimitFromSlider\(value\);\s*\}',
         '=>\s*Set(?:BoundedInt|IntValue|DoubleValue)Text\(value,\s*(?<value>\w+)\s*=>\s*(?<target>\w+)\s*=\s*\k<value>,\s*nameof\(\k<proxy>\)\);',
         '\{\s*if\s*\(int\.TryParse\(value,\s*NumberStyles\.Integer,\s*CultureInfo\.InvariantCulture,\s*out int (?<value>\w+)\)\)\s*(?<target>\w+)\s*=\s*\k<value>;\s*OnPropertyChanged\(nameof\(\k<proxy>\)\);\s*\}',
         '=>\s*(?<target>\w+)\s*=\s*\(\w+\)value;'
@@ -338,6 +335,12 @@ foreach ($entry in $settings.GetEnumerator()) {
         $viewModelSource,
         '(?s)\[[^\]]*(?:SyncPerPlayer|PresetLocal)[^\]]*\]\s*public')
     $allowedProxies = @($editableProxyBindings[$entry.Key]) + @(Get-ClassifiedEditorProxies $viewModelSource $classifiedProperties)
+    # The startup guard is stored in BepInEx before presets become available.
+    if ($entry.Key -eq 'BugfixesAndQoL' -and
+        $viewModelSource.Contains('get => startupUiReadinessGuard.Value;') -and
+        $viewModelSource.Contains('startupUiReadinessGuard.Value = value;')) {
+        $allowedProxies += 'EnableStartupUiReadinessGuard'
+    }
     # HumanCostCellViewModel routes both editors through OnHumanEntryChanged.
     if ($entry.Key -eq 'BuildingCosts' -and $classifiedProperties -ccontains 'HumanExtraBuildingCosts') {
         $allowedProxies += @('AmountText', 'SliderAmount')
@@ -468,18 +471,6 @@ foreach ($entry in $settings.GetEnumerator()) {
             'LionMinValueText', 'BanditMinValueText', 'ArcherMinValueText', 'TheftMinValueText')) {
             if (-not $text.Contains($requiredValueBinding)) {
                 throw "RandomEvents: Slider unit binding is missing: $requiredValueBinding"
-            }
-        }
-    }
-    if ($entry.Key -eq 'ExtendedData') {
-        foreach ($required in @(
-            'x:Key="ModSettingsToolTipStyle"',
-            '<ComboBox.ToolTip>',
-            '<ToggleButton.ToolTip>',
-            'Style="{StaticResource ModSettingsToolTipStyle}"',
-            'Content="{Binding HelpText}"')) {
-            if (-not $text.Contains($required)) {
-                throw "ExtendedData: dynamic Trail-setting tooltip marker is missing: $required"
             }
         }
     }
@@ -719,9 +710,6 @@ $currentTooltipXamlByMod = @{
     BuildingLimit = @('BuildingLimit/BepInEx/plugins/BuildingLimit_Serp/Override/ScriptExtenderUI/BuildingLimitSettings.xaml')
     CheatMod = @('CheatMod/Override/ScriptExtenderUI/CheatModSettings.xaml')
     CastlePlanner = @('CastlePlanner/BepInEx/plugins/CastlePlanner_Serp/Override/ScriptExtenderUI/CastlePlannerSettings.xaml')
-    ExtendedData = @(
-        'ExtendedData/Override/ScriptExtenderUI/ExtendedDataSettings.xaml',
-        'ExtendedData/BepInEx/plugins/ExtendedData_Serp/Override/ScriptExtenderUI/ExtendedDataSettings.xaml')
     ExtraFeatures = @(
         'ExtraFeatures/Override/ScriptExtenderUI/ExtraFeaturesSettings.xaml',
         'ExtraFeatures/BepInEx/plugins/ExtraFeatures_Serp/Override/ScriptExtenderUI/ExtraFeaturesSettings.xaml')
@@ -1476,18 +1464,28 @@ if (Test-ModSelected 'CastlePlanner') {
         throw 'CastlePlanner must let Shared mirror local personal values into companion slots.'
     }
 }
-if (Test-ModSelected 'ExtendedData') {
-    $customTrailSettingsSource = [IO.File]::ReadAllText((Join-Path $workspace 'ExtendedData/src/ExtendedDataSettingsViewModel.cs'))
-    if ($customTrailSettingsSource.Contains('GameNetworkAPI.GetLocalPlayerId()')) {
-        throw 'ExtendedData must let Shared mirror its local status into the companion slot.'
+& {
+    $trailMenu = [IO.File]::ReadAllText((Join-Path $workspace 'APIShared/Patches/Assets/GUI/XAML/FrontendMenus.xaml'))
+    foreach ($required in @(
+        'x:Key="ModSettingsToolTipStyle"',
+        '<ComboBox.ToolTip>',
+        'Style="{StaticResource ModSettingsToolTipStyle}"',
+        'Content="{Binding HelpText}"')) {
+        if (-not $trailMenu.Contains($required)) {
+            throw "APIShared: dynamic Trail-setting tooltip marker is missing: $required"
+        }
     }
-    $customTrailCoordinatorSource = [IO.File]::ReadAllText((Join-Path $workspace 'ExtendedData/src/TrailMissionSettingsCoordinator.cs'))
+    $customTrailSettingsSource = [IO.File]::ReadAllText((Join-Path $workspace 'APIShared/src/Trails/ExtendedDataSettingsViewModel.cs'))
+    if ($customTrailSettingsSource.Contains('GameNetworkAPI.GetLocalPlayerId()')) {
+        throw 'APIShared must let Shared mirror its local status into the companion slot.'
+    }
+    $customTrailCoordinatorSource = [IO.File]::ReadAllText((Join-Path $workspace 'APIShared/src/Trails/TrailMissionSettingsCoordinator.cs'))
     foreach ($required in @(
         'page.Loaded += loaded;',
         'page.Loaded -= loaded;',
         'Could not find the logical title element after Loaded')) {
         if (-not $customTrailCoordinatorSource.Contains($required)) {
-            throw "ExtendedData lifecycle-safe Coop presentation marker is missing: $required"
+            throw "APIShared lifecycle-safe Coop presentation marker is missing: $required"
         }
     }
 }
@@ -1507,9 +1505,6 @@ $additionalCrlfTargetsByMod = @{
         'CheatMod/info.json',
         'CheatMod/build.bat',
         'CheatMod/release.bat')
-    ExtendedData = @(
-        'ExtendedData/src/ExtendedDataSettingsViewModel.cs',
-        'ExtendedData/src/ExtendedDataRuntime.cs')
     ExtremePowers = @(
         'ExtremePowers/src/Settings/ExtremePowersSettings.cs',
         'ExtremePowers/src/ExtremePowersPlugin.cs',

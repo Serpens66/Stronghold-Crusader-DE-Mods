@@ -14,7 +14,7 @@ Die Hintergrundrunner schalten vor dem Spielstart das Kartenrand-Scrollen ab. So
 
 ## Karten und Trails vor einem Spieltest prüfen
 
-Seit APIShared 0.99.0 liegt der Laufzeitcode in APIShared. Nach einem vollständigen lokalen APIShared-Build prüft [Test-Integration.ps1](ExtendedData/Test-Integration.ps1) den bisherigen ExtendedData-Datenbestand, die Auswahl der Speicherregeln, fehlende Mods, Koop, Lord-Daten, Workshop-Vorbereitung und die XAML-Zuordnungen ohne Spielstart. Der Ordner ExtendedData enthält die Regressionstests und Beispiele. Das frühere eigenständige Plugin darf für den Test der integrierten Funktionen nicht geladen sein.
+Nach einem vollständigen lokalen APIShared-Build prüft [Test-Integration.ps1](Shared.Tests/TrailSettings/Test-Integration.ps1) ohne Spielstart Karten, Trails, Einstellungen, Koop, Lord-Daten, Workshop-Vorbereitung und die XAML-Zuordnungen des Modpacks. Den Spielordner über `-GameDir` oder `SHCDE_GAME_DIR` angeben. Im APIShared-Repository liegen die eigenständigen Tests unter `tests/Trails/Test-Integration.ps1` und die Beispiele unter `examples/Trails`. Das frühere eigenständige ExtendedData-Plugin darf beim Spieltest nicht geladen sein.
 
 ### Speicherregeln im Spiel prüfen
 

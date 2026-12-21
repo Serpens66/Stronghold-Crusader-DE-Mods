@@ -1,0 +1,23 @@
+Vanilla QoL 0.1.0 für Stronghold Crusader Definitive Edition (Windows x64)
+Testfassung. Der Funktionsumfang ist unvollständig. Multiplayer und Spielstände sind noch im Spiel zu prüfen.
+
+Das Spiel schließen. Dieses ZIP in einen sauberen Spielordner entpacken, sodass winhttp.dll neben der Spiel-EXE liegt. Über Steam starten. Der Mitspieler lässt sein Spiel unverändert. Kein Script Extender, APIShared oder SerpsMods auf demselben PC. Bei einem Konflikt überspringt BepInEx Vanilla QoL und schreibt einen Fehler in BepInEx\LogOutput.log.
+
+Nach dem ersten Start liegt BepInEx\config\VanillaQoL_Serp.cfg vor. Bei geschlossenem Spiel bearbeiten. AutosaveMinutes ist ein Intervall von 0 bis 1440 Minuten, 0 bedeutet aus. Das lokale Autosave ersetzt nur VanillaQoL Autosave.sav im Spielstandordner. HoldVideoFrame hält die Radarvideoanzeige während der Sprache sichtbar. Die Sperrliste für Einladungen lässt sich bei geschlossenem Spiel durch Entfernen der Datei Dokumente\SHCDE\VanillaQoL\SteamInviteBlacklist.json zurücksetzen.
+
+Bei Warenlieferungen multipliziert Shift die Menge pro Klick mit fünf, Strg teilt sie durch fünf. Beides zusammen verwendet die normale Menge. Mittelklick auf ein Truppensymbol springt zu einem ausgewählten Mitglied, sofern es in der lokalen Darstellung vorhanden ist. Im Einzelspieler ändern die Tempotasten die Geschwindigkeit in Fünferschritten, mit Shift in 25er-Schritten.
+
+Zum Wechsel auf reines Vanilla bei beendetem Spiel alle Dateien des Pakets aus dem Spielordner herausnehmen. Eigene Konfiguration und Spielstände aufbewahren. Vor Tests Kopien der Spielstände sichern. Das Paket enthält keine persönlichen Einstellungen.
+BepInEx 5.4.23.5 stammt aus https://github.com/BepInEx/BepInEx/releases/tag/v5.4.23.5
+
+
+Weitere Bedienung
+
+• Alt und Bestätigen im Dialog „Waren senden“ öffnet eine Rückfrage zur wiederkehrenden Lieferung. Erst nach Bestätigung startet die Regel für diese Ware und diesen Verbündeten. Die erste Lieferung folgt nach dem Intervall. Dieselbe Kombination beendet die Regel nach Bestätigung. Alt und „Exit“ im Sendedialog verwirft alle Regeln. Kein automatischer Chat. DeliverySeconds liegt zwischen 1 und 300, voreingestellt sind 30 Spielsekunden. DeliveryReserve gilt für den eigenen Bestand je Ware. Die Lagergrenzen des Empfängers sind unbekannt. Die Regeln gelten nur für die laufende Sitzung.
+• MarketOrder enthält die Waren-IDs in Pfeilreihenfolge. Löschen der Zeile stellt beim nächsten Start die HD-Reihenfolge her. TrailLength (0–10, Standard 5) und TrailMaximum (0–60000, Standard 10000) steuern die zusätzlichen Geschossspuren.
+• Mittelklick auf die Minikarte setzt vier Sekunden lang einen lokalen gelben Ring. Ein Rechtsklick auf ein laufendes Meldungsvideo kann das Video mit zugehöriger laufender Sprache beenden. Der Text und die interne Wartezeit können bleiben.
+• In der Editor-Kartenliste sortiert F6 nach Spielerzahl. Der Tooltip zeigt die Spielerzahl oder bei Spielständen den Kartennamen. Entf in der fokussierten Liste öffnet für eigene Karten, Spielstände und lokale Trails eine Rückfrage. Bestätigtes Löschen ist endgültig. Originalkarten beim Bearbeiten mit neuem Namen speichern.
+• Alt+B legt den Bergfried eines Bauplans auf die Mitte der Ansicht, erneut Alt+B blendet ihn aus. Alt+N wechselt die lokale AIV-Datei, Alt+R dreht die Vorschau. Die Dateien werden in CustomLords und dessen direkten Unterordnern gesucht. Weiß markiert den Bergfried, Türkis die Befestigungen, Grün Gebäude, Rot Bodenverteidigung, Gelb Angstobjekte und Magenta unbekannte Einträge. Die Vorschau prüft keine Baukosten oder Hindernisse. ToggleWithAlt, Scale und Opacity steuern Taste, Größe und Deckkraft.
+• Alt+L zeigt als Zuschauer ohne gesteuerten Spieler eine Vergleichsliste. Gold und Truppen sind aufsummierte Werte. OverviewSort und OverviewDescending ändern die Reihenfolge. DateWithoutHud und OverviewWithoutHud sind standardmäßig aus. DateX und DateY liegen zwischen 0 und 1.
+• Beim ersten Hauptmenü fordert der Mod über Steam Updates für veraltete Abonnements an. Vor einer gemeinsamen Partie Downloads abschließen und identische Kartenstände prüfen.
+• SuppressMessages schaltet im laufenden Spiel KI-Lord-Stimmen und erkannte Lord-Videos aus. Textmeldungen und die Wartezeit des Spiels bleiben erhalten. Standardmäßig ist diese Option aus.

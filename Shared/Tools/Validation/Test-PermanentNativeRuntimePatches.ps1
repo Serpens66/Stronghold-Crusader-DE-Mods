@@ -21,6 +21,8 @@ $files = foreach ($relativeRoot in $roots) {
         $path = '\' + $_.FullName.Substring($workspace.Length).TrimStart('\')
         # Case-insensitive: offline test projects live in both 'tests' and 'Shared\Tests'.
         (-not ($excludedSegments | Where-Object { $path.IndexOf($_, [StringComparison]::OrdinalIgnoreCase) -ge 0 })) -and
+        # The offline Roslyn verifier compares source strings containing patch calls.
+        (-not $path.StartsWith('\APIShared\tools\SourceContracts\', [StringComparison]::OrdinalIgnoreCase)) -and
         (-not $path.Contains('\Testmods\'))
     }
 }

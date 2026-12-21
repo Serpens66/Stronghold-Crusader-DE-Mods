@@ -412,7 +412,7 @@ function New-LocalApiInspectionSource([string]$Repository, [string]$Destination)
 function Convert-BranchBatch([string]$Text, [string]$Relative, [string]$Suffix) {
     if ($Text.Contains('rem SHCDE_BUILD_PARAMETERS')) { return $Text }
     # Adapt the branch's own driver, never copy uncommitted build/project logic into it.
-    # Literal game targets include legacy cleanup and ExtendedData's pack/staging paths.
+    # Literal game targets include legacy cleanup and pack/staging paths.
     if ($Text -match 'Test-SharedBoundaries\.ps1"\s*\r?\n') {
         $modDirectory = $Relative.Replace('\','/') -replace '/build\.bat$', ''
         $Text = [regex]::Replace($Text, '(Test-SharedBoundaries\.ps1")\s*\r?\n', ('$1 -ModDirectory "' + $modDirectory + '"' + "`r`n"))

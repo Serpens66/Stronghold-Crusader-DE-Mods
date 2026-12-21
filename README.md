@@ -45,7 +45,7 @@ from APIShared and the modpack.
 | [Random Events](RandomEvents/README.md) | Configurable positive and negative skirmish events. |
 | [Start Conditions](StartConditions/README.md) | Starting gold, goods and armies. |
 | [CastlePlanner](CastlePlanner/README.md) | Castle blueprints, starting castles and AI placement checks. |
-| [APIShared 0.100.0](ExtendedData/README.md) | Includes the former ExtendedData features for Lords, Trails, maps and saved settings. Remove the standalone ExtendedData plugin when upgrading. |
+| [APIShared](Guides/ExtendedData/Maps-Trails-Lords.md) | Includes the former ExtendedData features for Lords, Trails, maps and saved settings. Remove the standalone ExtendedData plugin when upgrading. |
 | [Spectator](Spectator/README.md) | Player perspectives, live statistics, Lord overview and optional local AI testing tools. |
 
 ### Production bonus

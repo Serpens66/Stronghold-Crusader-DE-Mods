@@ -75,7 +75,7 @@ Bei **AI Defense Patrol, AI Wall Targeting, AIV Defender Position, Control Group
 | ImprovedHunters | [ImprovedHuntersRuntime.Apply](ImprovedHunters/src/ImprovedHuntersRuntime.cs) initialisiert Teilfunktionen separat. Native Sicht, PCL-Erreichbarkeit, Kadaverwahl und die neuen Fortsetzungs-/Recovery-Pfade enthalten weiterhin feste Layout-/Span-Verträge. Herd und Wildtierreichweite hängen zusätzlich gemeinsam von [WildlifeNativeAddresses](ImprovedHunters/src/WildlifeNativeAddresses.cs) ab. Mehrere unabhängige Referenz-/Pattern-Pfade etwa für Hühnerjagd, Granary-Limit und Hut-Sicht nutzen den Resolver ohne persistenten Cache. [Native-Update-Dokumentation](ImprovedHunters/UpdateToNewDLL.md) |
 | ExtremePowers | [NativeBuildGuard](ExtremePowers/api/Native/NativeBuildGuard.cs) hasht die installierte DLL im üblichen Singleton-Start einmal ohne persistenten Cache. Cache-Wiederverwendung separat vom festen Manager-/Ressourcenlayout prüfen. `IsSupportedImage(byte[])` prüft die tatsächlich übergebenen Bytes. [Native-Update-Dokumentation](ExtremePowers/UpdateToNewDLL.md) |
 
-In **ExtendedData, UnitCosts, UnitLimit, BuildingCosts, BuildingLimit und CheatMod** dient der gefundene Spiel-DLL-Hash der Diagnose. **SerpsModsHost** prüft mit SHA-256 die Paketherkunft. Inhalts-, Paket- und Multiplayer-Fingerabdrücke gehören außerhalb dieser Kompatibilitätsliste. Versionsgebundene Fixtures bleiben ein eigener Bereich.
+In **UnitCosts, UnitLimit, BuildingCosts, BuildingLimit und CheatMod** dient der gefundene Spiel-DLL-Hash der Diagnose. **SerpsModsHost** prüft mit SHA-256 die Paketherkunft. Inhalts-, Paket- und Multiplayer-Fingerabdrücke gehören außerhalb dieser Kompatibilitätsliste. Versionsgebundene Fixtures bleiben ein eigener Bereich.
 
 ## Hilfs- und Testmods
 

@@ -116,7 +116,7 @@ Schema 3 uses the owning BepInEx plugin GUID as each key below `mods`:
 
 Names in `playerSettings` use **Host/Player**. Values in `overrides` use **Author**. A property cannot occur in both collections; unlisted properties use **Default**. Names and value types must exactly match the installed compatible mod.
 
-See the [larger mission-settings example](../../ExtendedData/Examples/01.modtrail.json.example).
+See the larger mission-settings example in the [APIShared repository](https://github.com/SHCDE-APIShared/APIShared) under `examples/Trails/01.modtrail.json.example`.
 
 #### Troubleshooting
 
@@ -245,7 +245,7 @@ Schema 3 verwendet die BepInEx-Plugin-GUID des jeweiligen Mods als Schlüssel un
 
 Namen in `playerSettings` verwenden **Host/Spieler**. Werte in `overrides` verwenden **Autor**. Eine Eigenschaft darf nicht in beiden Sammlungen vorkommen; nicht aufgeführte Eigenschaften verwenden **Standard**. Namen und Werttypen müssen exakt zum installierten kompatiblen Mod passen.
 
-Siehe das [größere Beispiel für Missionseinstellungen](../../ExtendedData/Examples/01.modtrail.json.example).
+Siehe das größere Beispiel für Missionseinstellungen im [APIShared-Repository](https://github.com/SHCDE-APIShared/APIShared) unter `examples/Trails/01.modtrail.json.example`.
 
 #### Fehlerbehebung
 

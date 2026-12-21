@@ -63,9 +63,9 @@ Assert-True ($resourceChanged.Count -eq 2) 'packaged and source resources must r
 $testOnly = @(Get-SteamReleaseRelevantChanges -ModName 'ExtraFeatures' -PackageDirectoryPath $packagePath `
     -ChangedPaths @('ExtraFeatures/tests/Example.Tests/Program.cs', 'ExtraFeatures/README.md'))
 Assert-True ($testOnly.Count -eq 0) 'tests and documentation must not require a mod release'
-$nestedSource = @(Get-SteamReleaseRelevantChanges -ModName 'ExtendedData' `
-    -PackageDirectoryPath 'ExtendedData/BepInEx/plugins/ExtendedData_Serp' `
-    -ChangedPaths @('ExtendedData/ExtendedData.Core/ModSettingsJson.cs'))
+$nestedSource = @(Get-SteamReleaseRelevantChanges -ModName 'ExtraFeatures' `
+    -PackageDirectoryPath $packagePath `
+    -ChangedPaths @('ExtraFeatures/Example.Core/Settings.cs'))
 Assert-True ($nestedSource.Count -eq 1) 'nested project sources must require a new release'
 $nativeChanges=@('Pathfinding/native/PathfindingAnchor.cpp','Pathfinding/native/PathfindingAssassin.cpp','Pathfinding/native/Build-PathfindingAnchor.ps1')
 $nativeRelevant=@(Get-SteamReleaseRelevantChanges -ModName 'Pathfinding' -PackageDirectoryPath 'Pathfinding/BepInEx/plugins/Pathfinding_Serp' -ChangedPaths $nativeChanges)

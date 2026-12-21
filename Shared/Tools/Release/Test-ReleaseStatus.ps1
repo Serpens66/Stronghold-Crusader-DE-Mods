@@ -306,9 +306,9 @@ Assert-True (-not (Test-RelevantProjectPath -Project 'BuildingCosts' -Path 'Buil
 Assert-True (-not (Test-RelevantProjectPath -Project 'BuildingCosts' -Path 'BuildingCosts/README.md')) 'Project README files must be ignored.'
 Assert-True (-not (Test-RelevantProjectPath -Project 'BuildingCosts' -Path 'BuildingCosts/Findings/NativeNotes.md')) 'Nested Markdown files must be ignored.'
 Assert-True (-not (Test-RelevantProjectPath -Project 'BuildingCosts' -Path 'BuildingCosts/release.bat')) 'Release automation must be ignored.'
-Assert-True (-not (Test-RelevantProjectPath -Project 'ExtendedData' -Path 'ExtendedData/README.md')) 'ExtendedData README must be ignored.'
-Assert-True (-not (Test-RelevantProjectPath -Project 'ExtendedData' -Path 'ExtendedData/BepInEx/plugins/ExtendedData_Serp/README.md')) 'Package-tree Markdown files must be ignored.'
-Assert-True (-not (Test-Path -LiteralPath (Join-Path $config.Root 'ExtendedData\BepInEx\plugins\ExtendedData_Serp\README.md') -PathType Leaf)) 'ExtendedData package must not contain README.md.'
+Assert-True (-not (Test-RelevantProjectPath -Project 'BuildingCosts' -Path 'BuildingCosts/README.md')) 'BuildingCosts README must be ignored.'
+Assert-True (-not (Test-RelevantProjectPath -Project 'BuildingCosts' -Path 'BuildingCosts/BepInEx/plugins/BuildingCosts_Serp/README.md')) 'Package-tree Markdown files must be ignored.'
+Assert-True (-not (Test-Path -LiteralPath (Join-Path $config.Root 'BuildingCosts\BepInEx\plugins\BuildingCosts_Serp\README.md') -PathType Leaf)) 'BuildingCosts package must not contain README.md.'
 
 $sample = @'
 public const string BuildingCostsTitle = "BuildingCosts.Title";

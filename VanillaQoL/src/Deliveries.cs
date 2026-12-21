@@ -1,0 +1,138 @@
+using BepInEx.Configuration;
+using CrusaderDE;
+using HarmonyLib;
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace VanillaQoL
+{
+    internal static class Deliveries
+    {
+        private sealed class Rule
+        {
+            internal int Player, Ally, Good, Amount;
+            internal long Due;
+        }
+        private static readonly List<Rule> rules = new List<Rule>();
+        private static int interval, reserve, last;
+        private static int generation;
+
+        internal static void Install(ConfigFile config)
+        {
+            interval = config.Bind("Local","DeliverySeconds",30,new ConfigDescription("Automatic gifts, in game seconds.",
+                new AcceptableValueRange<int>(1,300))).Value * TimerCountdownPolicy.TicksPerSecond;
+            reserve = config.Bind("Local","DeliveryReserve",0,new ConfigDescription("Keep at least this much of the good.",
+                new AcceptableValueRange<int>(0,int.MaxValue))).Value;
+            foreach (var name in new[] {"startSimThread", "stopSimThread"})
+                Plugin.Patches.Patch(AccessTools.Method(typeof(Director), name),
+                    prefix: new HarmonyMethod(typeof(Deliveries), nameof(Reset)));
+            Plugin.Patches.Patch(AccessTools.Method(typeof(Director), "Update"),
+                postfix: new HarmonyMethod(typeof(Deliveries), nameof(Tick)));
+            Plugin.Patches.Patch(AccessTools.Method(typeof(HUD_AlliesPanel), "UpdateGoods"),
+                postfix: new HarmonyMethod(typeof(Deliveries), nameof(Show)));
+            Plugin.Patches.Patch(AccessTools.Method(typeof(HUD_AlliesPanel), "ButtonClicked"),
+                prefix: new HarmonyMethod(typeof(Deliveries), nameof(Click)));
+        }
+
+        private static void Reset() { generation++; rules.Clear(); last = 0; }
+
+        private static Rule Find(int ally, int good)
+        {
+            foreach (var rule in rules)
+                if (rule.Ally == ally && rule.Good == good) return rule;
+            return null;
+        }
+
+        private static void Show(int ___curr_ally, int ___num_allies, int[] ___ally, int ___selectedGoods)
+        {
+            if (rules.Count == 0 || !MainViewModel.viewModelLoaded || !MainViewModel.Instance.Allies_SendGoodsViewVis ||
+                ___curr_ally < 0 || ___curr_ally >= ___num_allies) return;
+            var rule = Find(___ally[___curr_ally], ___selectedGoods);
+            if (rule != null) MainViewModel.Instance.AlliesGoods_Info += "  [Auto " + rule.Amount + "]";
+        }
+
+        private static bool Click(string __0, int ___curr_ally, int ___num_allies, int[] ___ally,
+            int ___selectedGoods, int ___selectedGoodsAmount)
+        {
+            if (!MainViewModel.viewModelLoaded || !MainViewModel.Instance.Allies_SendGoodsViewVis ||
+                !(Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt))) return true;
+            if (__0 == "Exit") { Reset(); return true; }
+            if (__0 != "ConfirmGoods") return true;
+            try
+            {
+                if (___curr_ally < 0 || ___curr_ally >= ___num_allies || ___selectedGoods < 1 ||
+                    ___selectedGoods >= (int)Enums.Goods.Count || ___selectedGoodsAmount <= 0 ||
+                    !Ready(Director.instance)) return false;
+                int player = GameData.Instance.playerID, ally = ___ally[___curr_ally];
+                int good = ___selectedGoods, amount = ___selectedGoodsAmount, session = generation;
+                var vm = MainViewModel.Instance;
+                var old = Find(ally, good);
+                bool german = FatControler.locale == "dede";
+                var text = old != null ? (german ? "Automatische Lieferung beenden?" : "Stop automatic delivery?") :
+                    (german ? "Wiederholt senden? " : "Send repeatedly? ") + vm.AlliesGoods_Info +
+                    " / " + interval / TimerCountdownPolicy.TicksPerSecond + " s, Reserve " + reserve;
+                HUD_ConfirmationPopup.ShowConfirmationMessage(german ? "Automatische Lieferung" : "Automatic delivery",
+                    () => {
+                        if (session != generation || !Director.instance.SimRunning || GameData.Instance.playerID != player) return;
+                        if (old != null) rules.Remove(old);
+                        else if (Find(ally, good) == null)
+                        {
+                            int now = GameData.Instance.lastGameState.game_time;
+                            if (rules.Count == 0) last = now;
+                            rules.Add(new Rule { Player = player, Ally = ally, Good = good, Amount = amount, Due = (long)now + interval });
+                        }
+                        vm.AlliesGoods_Info = old == null ? "Auto " + amount : (german ? "Beendet" : "Stopped");
+                    }, () => {}, text);
+            }
+            catch (Exception ex) { Plugin.Log.LogError(ex); }
+            return false;
+        }
+
+        private static bool Ready(Director director)
+        {
+            if (director == null || !director.SimRunning || director.Paused || !MainViewModel.viewModelLoaded) return false;
+            var vm = MainViewModel.Instance;
+            var state = GameData.Instance?.lastGameState;
+            return vm != null && !vm.IsMapEditorMode && !vm.Show_HUD_MissionOver && !vm.Show_HUD_Briefing &&
+                !vm.Show_HUD_IngameMenu && !vm.Show_HUD_Confirmation && state != null && state.game_paused == 0 &&
+                state.spectatorMode == 0;
+        }
+
+        internal static bool StockAllows(int amount, int stock, int keep) =>
+            amount > 0 && keep >= 0 && stock >= amount && stock - amount >= keep;
+
+        private static void Tick(Director __instance)
+        {
+            if (rules.Count == 0 || !Ready(__instance)) return;
+            try
+            {
+                var state = GameData.Instance.lastGameState;
+                int now = state.game_time;
+                if (now < last) { Reset(); return; }
+                if (now == last) return;
+                last = now;
+                for (int i = 0; i < rules.Count; i++)
+                {
+                    var r = rules[i];
+                    if (now < r.Due) continue;
+                    r.Due = (long)now + interval;
+                    int me = GameData.Instance.playerID, to = r.Ally;
+                    if (me != r.Player || me == to || me < 1 || to < 1 || me >= state.teams.Length ||
+                        to >= state.teams.Length || state.teams[me] != state.teams[to] ||
+                        !(state.is_valid_player(to) || state.is_skirmish_player(to))) { rules.RemoveAt(i); return; }
+                    if (!StockAllows(r.Amount, state.resources[r.Good], reserve)) continue;
+                    var roster = EngineInterface.GetMeritData();
+                    if (roster[me,1] < 0 || roster[to,1] < 0) { rules.RemoveAt(i); return; }
+                    if (EngineInterface.GameAction(Enums.GameActionCommand.Ally_SendGoods, to, r.Good, r.Amount) != 0)
+                    {
+                        rules.RemoveAt(i);
+                        Plugin.Log.LogWarning("Delivery rejected. Rule removed.");
+                    }
+                    return; // At most one submission per observed tick. No catch-up.
+                }
+            }
+            catch (Exception ex) { Reset(); Plugin.Log.LogError(ex); }
+        }
+    }
+}

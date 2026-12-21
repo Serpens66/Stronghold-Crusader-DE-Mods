@@ -1,8 +1,8 @@
 [CmdletBinding()]
-param()
+param([string]$GameDir = $env:SHCDE_GAME_DIR)
 $ErrorActionPreference='Stop'
 $workspace=(Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
-$mods=@('ExtendedData','APIShared','Testmods\AIAttackTest')
+$mods=@('APIShared','Testmods\AIAttackTest')
 $forbidden='System\.Web\.Extensions|JavaScriptSerializer|System\.Text\.Json|Newtonsoft\.Json|DataContractJsonSerializer|JsonUtility|System\.Runtime\.Serialization\.Json'
 foreach($relative in $mods) {
     $root=Join-Path $workspace $relative
@@ -12,7 +12,7 @@ foreach($relative in $mods) {
         $text=[IO.File]::ReadAllText($file.FullName)
         if($text -match $forbidden) { throw "Runtime JSON dependency: $($file.FullName)" }
         if($file.Name -like '*Plugin.cs' -and $text -match '\b(Update|LateUpdate|FixedUpdate|StartCoroutine|OnDisable|OnApplicationQuit|OnApplicationPause)\s*\(') { throw "Plugin lifetime callback: $($file.FullName)" }
-        if($text -match '\b(OnDestroy|OnDisable|OnApplicationQuit)\s*\(' -and $file.Name -ne 'ExtendedDataPlugin.cs') { throw "Unexpected runtime teardown: $($file.FullName)" }
+        if($text -match '\b(OnDestroy|OnDisable|OnApplicationQuit)\s*\(') { throw "Unexpected runtime teardown: $($file.FullName)" }
     }
     $texts=@(Get-ChildItem -LiteralPath $root -File -Recurse | Where-Object { $_.FullName -notmatch '\\(?:bin|obj|BepInEx)\\' -and $_.Extension -in @('.cs','.csproj','.ps1','.bat','.json','.md','.xaml','.lordjson','.aivjson') -and $_.Name -ne 'README.md' })
     foreach($file in $texts) {
@@ -31,6 +31,6 @@ foreach($relative in $mods) {
 if(-not $?) { throw 'Workspace permanent hook regression failed.' }
 $overrides=[IO.File]::ReadAllText((Join-Path $workspace 'Testmods\AIAttackTest\src\AIAttackPermanentNativeOverrides.cs'))
 if($overrides -notmatch 'if \(published\) return;' -or $overrides -notmatch 'recruitTransaction' -or $overrides -match '\b(CodePatch\.Write|VirtualProtect|Undo|Disable|Enable)\s*\(') { throw 'AIAttackTest permanent capability contract failed.' }
-& (Join-Path $workspace 'ExtendedData\Test-RuntimePreflight.ps1')
+& (Join-Path $workspace 'APIShared\tests\Trails\Test-RuntimePreflight.ps1') -GameDir $GameDir
 if(-not $?) { throw 'Real managed assembly contract verification failed.' }
 Write-Host 'PASS: Fixes 1.24 implementation preflight; no runtime build or installation performed.'

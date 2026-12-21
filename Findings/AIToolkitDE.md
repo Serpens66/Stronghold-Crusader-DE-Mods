@@ -642,7 +642,7 @@ Erzeugen von Fixes-Präferenzen:
 
 Weitere Serp-spezifische Daten wie `.modlord.json` und ExtendedData-Snapshots
 sind eigene Modverträge, keine Voraussetzung für grundlegenden DE-Support.
-Die [ExtendedData-Lorddatenquellen](../ExtendedData/ExtendedData.Core/LordDataSnapshot.cs)
+Die Lorddatenquellen in `APIShared/src/Trails/Core/LordDataSnapshot.cs`
 und N3 helfen bei optionaler späterer Paketportabilität.
 
 ## 11. Vorliegende Tests, konkrete Regressionsfälle und offene Abnahme
