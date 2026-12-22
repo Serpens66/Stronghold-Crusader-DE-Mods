@@ -17,6 +17,30 @@ namespace UiAcceptance
         internal static void Register()
         {
             Runner.Register("WaitMainMenu", s => WaitMainMenu());
+            Runner.Register("Savegame.InspectRestart", s => Do(() =>
+            {
+                string path = s.Arg(0);
+                Runner.Require(MenuReady() && File.Exists(path), "restart inspection requires a local file and main menu");
+                var header = MapFileManager.Instance.GetFileInfoFromFileName(path, path, 0, true);
+                Runner.Require(header != null && header.hasRestartSkirmishInfo, "missing restart record");
+                bool decoded = header.restartSkirmishInfo != null;
+                AcceptLog.Info($"RESTART_INSPECT file={Path.GetFileName(path)} decoded={decoded}");
+                Runner.Require(bool.TryParse(s.Arg(1), out bool expected) && expected == decoded,
+                    "unexpected restart metadata for " + Path.GetFileName(path));
+            }));
+            Runner.Register("Savegame.ExpectChoice", s => Do(() =>
+            {
+                string path = s.Arg(0);
+                Runner.Require(File.Exists(path), "missing save fixture " + path);
+                var actual = APIShared.SavegameModSettings.GetLoadChoiceState(path);
+                AcceptLog.Info("SAVE_CHOICE " + Path.GetFileName(path) + " " + actual);
+                Runner.Require(actual.ToString() == s.Arg(1), "expected " + s.Arg(1) + ", got " + actual);
+            }));
+            Runner.Register("AiMarket.Start", _ => Do(AiMarketProbe.Start));
+            Runner.Register("AiMarket.Finish", _ => Do(AiMarketProbe.Finish));
+            Runner.Register("Ticks.Arm", _ => Do(TickProbe.Arm));
+            Runner.Register("Ticks.Check", TickProbe.Check);
+            Runner.Register("Ticks.Retired", _ => Do(TickProbe.CheckRetired));
             Runner.Register("LoadSave", LoadSave);
             Runner.Register("QuitToMenu", QuitToMenu);
             Runner.Register("MainMenu", s => Do(() => MainViewModel.Instance.ButtonMainMenuFunction(s.Arg(0))));
@@ -37,6 +61,9 @@ namespace UiAcceptance
             Runner.Register("InvokeCommand", InvokeCommand);
             Runner.Register("SetModSetting", SetModSetting);
             Runner.Register("ModSettingsDefaults", ModSettingsDefaults);
+            Runner.Register("ModSettings.SearchCatalog", SearchCatalog);
+            Runner.Register("Spectator.OverviewRows", OverviewRows);
+            Runner.Register("ModSettings.ActivationPreset", ActivationPreset);
             Runner.Register("RandomEvents", RandomEventsSwitch);
             Runner.Register("ExpectModSetting", ExpectModSetting);
             Runner.Register("WaitModSetting", WaitModSetting);
@@ -230,6 +257,7 @@ namespace UiAcceptance
             Runner.Require(File.Exists(path), "save not found: " + path);
             var header = MapFileManager.Instance.GetFileInfoFromFileName(path, path, 0, true);
             Runner.Require(header != null, "Vanilla rejected the save header: " + path);
+            AcceptLog.Info($"SAVE_HEADER skirmish={header.hasRestartSkirmishInfo} decoded={header.restartSkirmishInfo != null}");
             string settings = step.Arg(2, "");
             Runner.Require(settings == "" || settings == "saved", "unknown load settings source: " + settings);
             if (settings == "saved")
@@ -248,6 +276,7 @@ namespace UiAcceptance
             PauseOnLoad = step.Arg(1, "") == "paused";
             PauseAtArchive = step.Arg(1, "") == "archive";
             EditorDirector.instance.loadSaveGame(path, header.standAlone_filename, header);
+            AcceptLog.Info($"SAVE_HUD restart={view.HUDIngameMenu.restartSkirmishMapInfo != null}");
             view.InitObjectiveGoodsPanelDelayed();
             yield return new Until("mission start of " + Path.GetFileName(path), () => InMission(before));
             sessionTicks = Volatile.Read(ref UiAcceptancePlugin.Ticks);
@@ -413,10 +442,20 @@ namespace UiAcceptance
             yield break;
         }
 
+        private static object ResolveSettingModel(string path)
+        {
+            const string prefix = "plugin:";
+            if (!path.StartsWith(prefix, StringComparison.Ordinal)) return ResolveStatic(path);
+            string guid = path.Substring(prefix.Length);
+            if (!BepInEx.Bootstrap.Chainloader.PluginInfos.TryGetValue(guid, out var info))
+                throw new StepFailure("missing settings plugin " + guid);
+            return FindResettable(info.Instance) ?? throw new StepFailure("no settings for " + guid);
+        }
+
         private static IEnumerable<Wait> SetModSetting(Step step)
         {
             Runner.Require(FatControler.currentScene == Enums.SceneIDS.FrontEnd, "settings change only outside missions");
-            object model = ResolveStatic(step.Arg(0));
+            object model = ResolveSettingModel(step.Arg(0));
             PropertyInfo property = model.GetType().GetProperty(step.Arg(1)) ?? throw new StepFailure("no property " + step.Arg(1));
             object value = Convert.ChangeType(step.Arg(2), property.PropertyType, CultureInfo.InvariantCulture);
             property.SetValue(model, value, null);
@@ -450,7 +489,7 @@ namespace UiAcceptance
 
         private static IEnumerable<Wait> ExpectModSetting(Step step)
         {
-            object model = ResolveStatic(step.Arg(0));
+            object model = ResolveSettingModel(step.Arg(0));
             object value = model.GetType().GetProperty(step.Arg(1))?.GetValue(model, null);
             Runner.Require(string.Equals(Convert.ToString(value, CultureInfo.InvariantCulture), step.Arg(2), StringComparison.OrdinalIgnoreCase),
                 step.Arg(1) + "=" + value + ", expected " + step.Arg(2));
@@ -459,7 +498,7 @@ namespace UiAcceptance
 
         private static IEnumerable<Wait> WaitModSetting(Step step)
         {
-            object model = ResolveStatic(step.Arg(0));
+            object model = ResolveSettingModel(step.Arg(0));
             string name = step.Arg(1), expected = step.Arg(2);
             PropertyInfo property = model.GetType().GetProperty(name) ?? throw new StepFailure("no property " + name);
             yield return new Until(name + "=" + expected, () => string.Equals(

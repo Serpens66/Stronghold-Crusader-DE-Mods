@@ -23,6 +23,7 @@ internal static class Program
         CheckTribeReuseGuard();
         CheckUnitIdentityBinding();
         CheckUnitStableBranching();
+        CheckMiddleAttackCompletionAfterSplit();
         CheckAtomicCohortEnqueue();
         CheckNativeLayoutTranslation();
         CheckChoreMarkers();
@@ -642,6 +643,39 @@ internal static class Program
             "split branches own independent visual progress");
         Check(!first.Equals(new QueueUnitIdentity(3, 31)),
             "unit global ID prevents slot reuse from inheriting a queue");
+    }
+
+    private static void CheckMiddleAttackCompletionAfterSplit()
+    {
+        foreach (var kind in new[] { QueueCommandKind.AttackUnit, QueueCommandKind.AttackBuilding })
+        {
+            var first = new QueueUnitIdentity(3, 30);
+            var second = new QueueUnitIdentity(4, 40);
+            var state = new TribeQueueState(70, 128, new[] { first, second },
+                ownerPlayerId: 2, cohortId: 9, boundTribeId: 7);
+            var move = new QueueCommand(QueueCommandKind.Move, 100, 101, 1);
+            var attack = new QueueCommand(kind, 8, 80);
+            var follow = new QueueCommand(QueueCommandKind.Move, 100, 101, 1);
+            Check(state.TryEnqueue(move) && state.TryEnqueue(attack) && state.TryEnqueue(follow),
+                "a return to the same tile is a separate order");
+            Check(state.TryActivateNext(out var start) && ReferenceEquals(start, move), "initial move");
+            state.CompleteActive();
+            Check(state.TryActivateNext(out var target) && ReferenceEquals(target, attack), "middle attack");
+            var branch = state.CloneForBranch(10, 8, 71, new[] { second });
+            Check(state.RemoveMember(second) && !state.RemoveMember(second), "split removes only one member");
+
+            // The runtime calls CompleteActive on target loss before any redispatch.
+            foreach (var queue in new[] { branch, state })
+            {
+                Check(ReferenceEquals(queue.Active, attack), "other branch retains its own attack");
+                queue.CompleteActive();
+                Check(!queue.ActiveNeedsRedispatch && queue.TryActivateNext(out var next)
+                    && ReferenceEquals(next, follow), "lost target preserves the return order exactly once");
+                Check(!queue.TryActivateNext(out _), "cannot start a second move");
+                queue.CompleteActive();
+                Check(queue.IsEmpty && !queue.TryActivateNext(out _), "no repeated attack or return");
+            }
+        }
     }
 
     private static void CheckAtomicCohortEnqueue()

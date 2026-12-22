@@ -38,6 +38,12 @@ namespace UiAcceptance
             bool previousOpen = tip.IsOpen;
             NoesisView view = hover ? FatControler.instance?.NGview : null;
             Runner.Require(!hover || view != null, "no Noesis view for hover");
+            var tablePanel = rightClick ? GameSteps.ResolveStatic("Spectator.LordOverview.OverviewRuntime::panel") as FrameworkElement : null;
+            var settingsPanel = rightClick ? OverviewSettings() : null;
+            void Observe(object sender, DependencyPropertyChangedEventArgs change)
+            {
+                AcceptLog.Info($"CROWN_VISIBILITY panel={tablePanel?.IsVisible} settings={settingsPanel?.IsVisible}");
+            }
             bool previousMouse = view?.EnableMouse == true;
             Point outside = default, center = default;
             try
@@ -104,10 +110,27 @@ namespace UiAcceptance
                 }
                 if (rightClick)
                 {
-                    view.MouseButtonDown((int)center.X, (int)center.Y, MouseButton.Right);
-                    view.MouseButtonUp((int)center.X, (int)center.Y, MouseButton.Right);
+                    if (tablePanel != null) tablePanel.IsVisibleChanged += Observe;
+                    if (settingsPanel != null) settingsPanel.IsVisibleChanged += Observe;
+                    Point current = owner.PointToScreen(new Point(owner.ActualWidth / 2, owner.ActualHeight / 2));
+                    AcceptLog.Info($"CROWN_PRESS hover={center.X},{center.Y} current={current.X},{current.Y} visible={owner.IsVisible}");
+                    view.MouseMove((int)current.X, (int)current.Y);
+                    view.MouseButtonDown((int)current.X, (int)current.Y, MouseButton.Right);
+                    try
+                    {
+                        AcceptLog.Info($"CROWN_DOWN capture={owner.IsMouseCaptured} tip={tip.IsOpen}");
+                        yield return NextFrame.Instance;
+                        Point release = owner.PointToScreen(new Point(owner.ActualWidth / 2, owner.ActualHeight / 2));
+                        AcceptLog.Info($"CROWN_RELEASE capture={owner.IsMouseCaptured} center={release.X},{release.Y} over={owner.IsMouseOver}");
+                    }
+                    finally { view.MouseButtonUp((int)current.X, (int)current.Y, MouseButton.Right); }
+                    yield return NextFrame.Instance;
+                    AcceptLog.Info($"CROWN_UP capture={owner.IsMouseCaptured} tip={tip.IsOpen} settings={OverviewSettings()?.IsVisible}");
+                    yield return new Delay(450);
+                    AcceptLog.Info($"CROWN_SETTLED panel={GameSteps.ResolveStatic("Spectator.LordOverview.OverviewRuntime::shown")} tip={tip.IsOpen} settings={OverviewSettings()?.IsVisible}");
                     yield return new Until("right-click opened overview settings and closed the tooltip",
                         () => !tip.IsOpen && OverviewSettings()?.IsVisible == true);
+                    AcceptLog.Info("CROWN_MENU visible=True");
                 }
                 else if (hover)
                 {
@@ -117,6 +140,8 @@ namespace UiAcceptance
             }
             finally
             {
+                if (tablePanel != null) tablePanel.IsVisibleChanged -= Observe;
+                if (settingsPanel != null) settingsPanel.IsVisibleChanged -= Observe;
                 try { tip.IsOpen = false; tip.PlacementTarget = previousTarget; if (previousOpen) tip.IsOpen = true; }
                 catch (Exception error) { AcceptLog.Warn("tooltip test cleanup failed: " + error.Message); }
                 finally { if (view != null) view.EnableMouse = previousMouse; }

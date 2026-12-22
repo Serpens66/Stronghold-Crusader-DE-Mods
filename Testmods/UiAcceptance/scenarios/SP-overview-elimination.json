@@ -1,0 +1,329 @@
+{
+  "enabled": true,
+  "series": "SP-overview-elimination",
+  "role": "sp",
+  "steps": [
+    {
+      "id": "menu",
+      "do": "WaitMainMenu",
+      "timeoutMs": 180000,
+      "stopOnFail": true,
+      "allowErrors": true
+    },
+    {
+      "id": "defaults",
+      "do": "ModSettingsDefaults",
+      "args": [
+        "000shcdese",
+        "APIShared_Serp",
+        "UiAcceptance_Serp",
+        "fixes"
+      ],
+      "timeoutMs": 90000,
+      "stopOnFail": true
+    },
+    {
+      "id": "no-random",
+      "do": "RandomEvents",
+      "args": [
+        "off"
+      ],
+      "stopOnFail": true
+    },
+    {
+      "id": "surrender-EnableSurrenderAndStatistics",
+      "do": "SetModSetting",
+      "args": [
+        "plugin:BugfixesAndQoL_Serp",
+        "EnableSurrenderAndStatistics",
+        "true"
+      ],
+      "stopOnFail": true
+    },
+    {
+      "id": "surrender-EnableMod",
+      "do": "SetModSetting",
+      "args": [
+        "plugin:Spectator_Serp",
+        "EnableMod",
+        "true"
+      ],
+      "stopOnFail": true
+    },
+    {
+      "id": "surrender-EnableSpectatorPerspective",
+      "do": "SetModSetting",
+      "args": [
+        "plugin:Spectator_Serp",
+        "EnableSpectatorPerspective",
+        "true"
+      ],
+      "stopOnFail": true
+    },
+    {
+      "id": "surrender-EnableStatistics",
+      "do": "SetModSetting",
+      "args": [
+        "plugin:Spectator_Serp",
+        "EnableStatistics",
+        "true"
+      ],
+      "stopOnFail": true
+    },
+    {
+      "id": "overview7",
+      "do": "SetModSetting",
+      "args": [
+        "plugin:Spectator_Serp",
+        "EnableClientFeatures",
+        "true"
+      ],
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "overview8",
+      "do": "SetModSetting",
+      "args": [
+        "plugin:Spectator_Serp",
+        "EnableLordOverview",
+        "true"
+      ],
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "overview9",
+      "do": "SetModSetting",
+      "args": [
+        "plugin:Spectator_Serp",
+        "OverviewShowEliminated",
+        "true"
+      ],
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "overview10",
+      "do": "SetModSetting",
+      "args": [
+        "plugin:Spectator_Serp",
+        "OverviewColumns",
+        "Gold,Army,Popularity"
+      ],
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "overview11",
+      "do": "LoadSave",
+      "args": [
+        "test_gates.sav"
+      ],
+      "timeoutMs": 90000,
+      "stopOnFail": true
+    },
+    {
+      "id": "overview12",
+      "do": "ExpectGameState",
+      "args": [
+        "spectatorMode",
+        "0"
+      ],
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "overview13",
+      "do": "Wait",
+      "args": [
+        "1000"
+      ],
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "overview14",
+      "do": "Spectator.OverviewRows",
+      "args": [
+        "Gold,Army,Popularity",
+        "1,2,3,4,5,6,7,8"
+      ],
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "overview15",
+      "do": "Screenshot",
+      "args": [
+        "overview0"
+      ],
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "overview16",
+      "do": "Spectator.OverviewRows",
+      "args": [
+        "close"
+      ],
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "surrender",
+      "do": "MenuAction",
+      "args": [
+        "BugfixesAndQoL_Serp",
+        "surrender"
+      ],
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "confirm",
+      "do": "Confirm",
+      "args": [
+        "1"
+      ],
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "spectator",
+      "do": "ExpectGameState",
+      "args": [
+        "spectatorMode",
+        "1"
+      ],
+      "timeoutMs": 60000
+    },
+    {
+      "id": "describe",
+      "do": "Describe"
+    },
+    {
+      "id": "toolbar",
+      "do": "Spectator.WaitToolbar",
+      "timeoutMs": 20000
+    },
+    {
+      "id": "overview22",
+      "do": "Wait",
+      "args": [
+        "1000"
+      ],
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "overview23",
+      "do": "Spectator.OverviewRows",
+      "args": [
+        "Gold,Army,Popularity",
+        "1-,2,3,4,5,6,7,8"
+      ],
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "overview24",
+      "do": "Screenshot",
+      "args": [
+        "after"
+      ],
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "overview25",
+      "do": "Spectator.OverviewRows",
+      "args": [
+        "close"
+      ],
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "overview26",
+      "do": "QuitToMenu",
+      "args": [],
+      "timeoutMs": 90000,
+      "stopOnFail": true
+    },
+    {
+      "id": "overview27",
+      "do": "SetModSetting",
+      "args": [
+        "plugin:Spectator_Serp",
+        "OverviewColumns",
+        "Popularity,Gold"
+      ],
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "overview28",
+      "do": "LoadSave",
+      "args": [
+        "test_gates.sav"
+      ],
+      "timeoutMs": 90000,
+      "stopOnFail": true
+    },
+    {
+      "id": "overview29",
+      "do": "ExpectGameState",
+      "args": [
+        "spectatorMode",
+        "0"
+      ],
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "overview30",
+      "do": "Wait",
+      "args": [
+        "1000"
+      ],
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "overview31",
+      "do": "Spectator.OverviewRows",
+      "args": [
+        "Popularity,Gold",
+        "1,2,3,4,5,6,7,8"
+      ],
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "overview32",
+      "do": "Screenshot",
+      "args": [
+        "overview1"
+      ],
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "overview33",
+      "do": "Spectator.OverviewRows",
+      "args": [
+        "close"
+      ],
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "overview34",
+      "do": "QuitToMenu",
+      "args": [],
+      "timeoutMs": 90000,
+      "stopOnFail": true
+    }
+  ]
+}

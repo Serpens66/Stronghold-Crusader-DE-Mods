@@ -21,7 +21,10 @@ namespace UiAcceptance
             Runner.Require(!UiAcceptancePlugin.LastContext.Mode.IsRealMultiplayer, "local fixture only");
             int player = HuntSteps.Local();
             bool orders = step.Arg(0) == "orders" || step.Arg(0) == "loaded-orders";
-            if (step.Arg(0) == "create" || orders)
+            bool paid = step.Arg(0) == "create-paid";
+            bool remove = step.Arg(0) == "remove-shepherd";
+            bool replace = step.Arg(0) == "replace-shepherd";
+            if (step.Arg(0) == "create" || paid || orders || remove || replace)
             {
                 bool done = false;
                 Exception failure = null;
@@ -32,7 +35,8 @@ namespace UiAcceptance
                     try
                     {
                         if (orders) PathfindingHoverSteps.CheckOrderCapacity(player, step.Arg(0) == "loaded-orders");
-                        else Create(player);
+                        else if (remove) RemoveShepherd(player);
+                        else Create(player, paid || replace, replace);
                     }
                     catch (Exception ex) { failure = ex; }
                     finally { Volatile.Write(ref done, true); }
@@ -41,7 +45,7 @@ namespace UiAcceptance
                 try { yield return new Until("place original and custom huts", () => Volatile.Read(ref done)); }
                 finally { clock.OnTick -= PlaceOnce; }
                 if (failure != null) throw failure;
-                if (orders) yield break;
+                if (orders || remove) yield break;
             }
 
             var plugins = BepInEx.Bootstrap.Chainloader.PluginInfos;
@@ -73,10 +77,33 @@ namespace UiAcceptance
             return huts;
         }
 
-        private static unsafe void Create(int player)
+        private static void RemoveShepherd(int player)
         {
-            Runner.Require(Huts(player).Count == 0, "test requires a clear start");
-            HuntSteps.PlaceBuildings(player);
+            var huts = Huts(player);
+            Runner.Require(huts.Count == 3, "expected three huts before removal");
+            foreach (var hut in huts)
+            {
+                if (!BuildingVariants.Current.TryGet(hut.Key, hut.Value, out var mark) ||
+                    mark.Variant.Order.VariantId != "shepherd") continue;
+                GameBuildingManagerAPI.Instance.DeleteBuildingSafe(hut.Key);
+                AcceptLog.Info($"VARIANT_REMOVE id={hut.Key} global={hut.Value}");
+                return;
+            }
+            throw new InvalidOperationException("missing shepherd before removal");
+        }
+
+        private static unsafe void Create(int player, bool paid, bool replace)
+        {
+            if (replace)
+            {
+                Runner.Require(Huts(player).Count == 2, "one hut must be gone before replacement");
+                GameSteps.CheckOrders(player, "removed");
+            }
+            else
+            {
+                Runner.Require(Huts(player).Count == 0, "test requires a clear start");
+                HuntSteps.PlaceBuildings(player);
+            }
             var door = GamePlayerManagerAPI.Instance.GetPlayerKeepDoorPosition(player);
             void Add(string owner, string id)
             {
@@ -103,8 +130,10 @@ namespace UiAcceptance
                 }
                 throw new InvalidOperationException("no new " + id);
             }
-            Add("xcara.sheepandcloth", "shepherd");
-            Add("xcara.ensrick.livestockandleather", "butcher");
+            if (paid) GameSteps.CheckPurchase(player, "shepherd", () => Add("xcara.sheepandcloth", "shepherd"));
+            else Add("xcara.sheepandcloth", "shepherd");
+            if (replace) GameSteps.CheckOrders(player, "rebuilt");
+            else Add("xcara.ensrick.livestockandleather", "butcher");
         }
 
         private static unsafe bool Check(int player, object cache, Original original)

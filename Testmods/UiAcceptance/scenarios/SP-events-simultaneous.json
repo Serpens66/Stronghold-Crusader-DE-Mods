@@ -1,0 +1,470 @@
+{
+  "enabled": true,
+  "series": "SP-events-simultaneous",
+  "role": "sp",
+  "quitWhenDone": true,
+  "steps": [
+    {
+      "id": "menu",
+      "do": "WaitMainMenu",
+      "timeoutMs": 180000,
+      "stopOnFail": true,
+      "allowErrors": true
+    },
+    {
+      "id": "defaults",
+      "do": "ModSettingsDefaults",
+      "args": [
+        "000shcdese",
+        "APIShared_Serp",
+        "UiAcceptance_Serp",
+        "fixes"
+      ],
+      "timeoutMs": 90000,
+      "stopOnFail": true
+    },
+    {
+      "id": "evt2",
+      "do": "SetModSetting",
+      "args": [
+        "plugin:RandomEvents_Serp",
+        "EnableMod",
+        "True"
+      ],
+      "timeoutMs": 180000,
+      "stopOnFail": true
+    },
+    {
+      "id": "evt3",
+      "do": "SetModSetting",
+      "args": [
+        "plugin:RandomEvents_Serp",
+        "SeparateIntervals",
+        "True"
+      ],
+      "timeoutMs": 180000,
+      "stopOnFail": true
+    },
+    {
+      "id": "evt4",
+      "do": "SetModSetting",
+      "args": [
+        "plugin:RandomEvents_Serp",
+        "PositiveIntervalMonths",
+        "3"
+      ],
+      "timeoutMs": 180000,
+      "stopOnFail": true
+    },
+    {
+      "id": "evt5",
+      "do": "SetModSetting",
+      "args": [
+        "plugin:RandomEvents_Serp",
+        "NegativeIntervalMonths",
+        "3"
+      ],
+      "timeoutMs": 180000,
+      "stopOnFail": true
+    },
+    {
+      "id": "evt6",
+      "do": "SetModSetting",
+      "args": [
+        "plugin:RandomEvents_Serp",
+        "StartDelayMonths",
+        "0"
+      ],
+      "timeoutMs": 180000,
+      "stopOnFail": true
+    },
+    {
+      "id": "evt7",
+      "do": "SetModSetting",
+      "args": [
+        "plugin:RandomEvents_Serp",
+        "PositiveStartDelayMonths",
+        "0"
+      ],
+      "timeoutMs": 180000,
+      "stopOnFail": true
+    },
+    {
+      "id": "evt8",
+      "do": "SetModSetting",
+      "args": [
+        "plugin:RandomEvents_Serp",
+        "NegativeStartDelayMonths",
+        "0"
+      ],
+      "timeoutMs": 180000,
+      "stopOnFail": true
+    },
+    {
+      "id": "evt9",
+      "do": "SetModSetting",
+      "args": [
+        "plugin:RandomEvents_Serp",
+        "CooldownMonths",
+        "0"
+      ],
+      "timeoutMs": 180000,
+      "stopOnFail": true
+    },
+    {
+      "id": "evt10",
+      "do": "SetModSetting",
+      "args": [
+        "plugin:RandomEvents_Serp",
+        "EventLimitModeIndex",
+        "0"
+      ],
+      "timeoutMs": 180000,
+      "stopOnFail": true
+    },
+    {
+      "id": "evt11",
+      "do": "SetModSetting",
+      "args": [
+        "plugin:RandomEvents_Serp",
+        "IncludeAIPlayers",
+        "False"
+      ],
+      "timeoutMs": 180000,
+      "stopOnFail": true
+    },
+    {
+      "id": "evt12",
+      "do": "SetModSetting",
+      "args": [
+        "plugin:RandomEvents_Serp",
+        "FairChance",
+        "100"
+      ],
+      "timeoutMs": 180000,
+      "stopOnFail": true
+    },
+    {
+      "id": "evt13",
+      "do": "SetModSetting",
+      "args": [
+        "plugin:RandomEvents_Serp",
+        "PlagueChance",
+        "0"
+      ],
+      "timeoutMs": 180000,
+      "stopOnFail": true
+    },
+    {
+      "id": "evt14",
+      "do": "SetModSetting",
+      "args": [
+        "plugin:RandomEvents_Serp",
+        "WheatInfestationChance",
+        "0"
+      ],
+      "timeoutMs": 180000,
+      "stopOnFail": true
+    },
+    {
+      "id": "evt15",
+      "do": "SetModSetting",
+      "args": [
+        "plugin:RandomEvents_Serp",
+        "HopsBeetlesChance",
+        "0"
+      ],
+      "timeoutMs": 180000,
+      "stopOnFail": true
+    },
+    {
+      "id": "evt16",
+      "do": "SetModSetting",
+      "args": [
+        "plugin:RandomEvents_Serp",
+        "AppleBlightChance",
+        "0"
+      ],
+      "timeoutMs": 180000,
+      "stopOnFail": true
+    },
+    {
+      "id": "evt17",
+      "do": "SetModSetting",
+      "args": [
+        "plugin:RandomEvents_Serp",
+        "TreeBlightChance",
+        "100"
+      ],
+      "timeoutMs": 180000,
+      "stopOnFail": true
+    },
+    {
+      "id": "evt18",
+      "do": "SetModSetting",
+      "args": [
+        "plugin:RandomEvents_Serp",
+        "RabbitsChance",
+        "0"
+      ],
+      "timeoutMs": 180000,
+      "stopOnFail": true
+    },
+    {
+      "id": "evt19",
+      "do": "SetModSetting",
+      "args": [
+        "plugin:RandomEvents_Serp",
+        "LionAttackChance",
+        "0"
+      ],
+      "timeoutMs": 180000,
+      "stopOnFail": true
+    },
+    {
+      "id": "evt20",
+      "do": "SetModSetting",
+      "args": [
+        "plugin:RandomEvents_Serp",
+        "BanditsChance",
+        "0"
+      ],
+      "timeoutMs": 180000,
+      "stopOnFail": true
+    },
+    {
+      "id": "evt21",
+      "do": "SetModSetting",
+      "args": [
+        "plugin:RandomEvents_Serp",
+        "MadCowsChance",
+        "0"
+      ],
+      "timeoutMs": 180000,
+      "stopOnFail": true
+    },
+    {
+      "id": "evt22",
+      "do": "SetModSetting",
+      "args": [
+        "plugin:RandomEvents_Serp",
+        "ArchersChance",
+        "0"
+      ],
+      "timeoutMs": 180000,
+      "stopOnFail": true
+    },
+    {
+      "id": "evt23",
+      "do": "SetModSetting",
+      "args": [
+        "plugin:RandomEvents_Serp",
+        "MarriageChance",
+        "0"
+      ],
+      "timeoutMs": 180000,
+      "stopOnFail": true
+    },
+    {
+      "id": "evt24",
+      "do": "SetModSetting",
+      "args": [
+        "plugin:RandomEvents_Serp",
+        "BardChance",
+        "0"
+      ],
+      "timeoutMs": 180000,
+      "stopOnFail": true
+    },
+    {
+      "id": "evt25",
+      "do": "SetModSetting",
+      "args": [
+        "plugin:RandomEvents_Serp",
+        "GranaryTheftChance",
+        "0"
+      ],
+      "timeoutMs": 180000,
+      "stopOnFail": true
+    },
+    {
+      "id": "evt26",
+      "do": "SetModSetting",
+      "args": [
+        "plugin:RandomEvents_Serp",
+        "FireChance",
+        "0"
+      ],
+      "timeoutMs": 180000,
+      "stopOnFail": true
+    },
+    {
+      "id": "skirmish",
+      "do": "Skirmish.Open",
+      "timeoutMs": 30000,
+      "stopOnFail": true
+    },
+    {
+      "id": "map",
+      "do": "Lobby.SelectMap",
+      "args": [
+        "4spielerkarte.map"
+      ],
+      "timeoutMs": 30000,
+      "stopOnFail": true
+    },
+    {
+      "id": "ai",
+      "do": "Lobby.AddCustomAi",
+      "args": [
+        "DoNothing"
+      ],
+      "timeoutMs": 30000,
+      "stopOnFail": true
+    },
+    {
+      "id": "positions",
+      "do": "Lobby.StartPositions",
+      "args": [
+        "0",
+        "1"
+      ],
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "peace",
+      "do": "Lobby.PeaceTime",
+      "args": [
+        "60"
+      ],
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "play",
+      "do": "Lobby.Play",
+      "timeoutMs": 90000,
+      "stopOnFail": true
+    },
+    {
+      "id": "briefing",
+      "do": "AiMilitary.ResumeBriefing",
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "unpause",
+      "do": "Pause",
+      "args": [
+        "off"
+      ],
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "speedfresh",
+      "do": "Speed",
+      "args": [
+        "200"
+      ],
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "evt36",
+      "do": "Events.Calendar",
+      "args": [
+        "5",
+        "fresh"
+      ],
+      "timeoutMs": 180000,
+      "stopOnFail": true
+    },
+    {
+      "id": "evt37",
+      "do": "Pause",
+      "args": [
+        "on"
+      ],
+      "timeoutMs": 180000,
+      "stopOnFail": true
+    },
+    {
+      "id": "evt38",
+      "do": "Tanner.Save",
+      "timeoutMs": 180000,
+      "stopOnFail": true
+    },
+    {
+      "id": "evt39",
+      "do": "Pause",
+      "args": [
+        "off"
+      ],
+      "timeoutMs": 180000,
+      "stopOnFail": true
+    },
+    {
+      "id": "evt40",
+      "do": "Events.Calendar",
+      "args": [
+        "8",
+        "control"
+      ],
+      "timeoutMs": 180000,
+      "stopOnFail": true
+    },
+    {
+      "id": "evt41",
+      "do": "QuitToMenu",
+      "args": [],
+      "timeoutMs": 180000,
+      "stopOnFail": true
+    },
+    {
+      "id": "evt42",
+      "do": "Tanner.Reload",
+      "args": [
+        "saved"
+      ],
+      "timeoutMs": 180000,
+      "stopOnFail": true
+    },
+    {
+      "id": "evt43",
+      "do": "Pause",
+      "args": [
+        "off"
+      ],
+      "timeoutMs": 180000,
+      "stopOnFail": true
+    },
+    {
+      "id": "evt44",
+      "do": "Speed",
+      "args": [
+        "200"
+      ],
+      "timeoutMs": 180000,
+      "stopOnFail": true
+    },
+    {
+      "id": "evt45",
+      "do": "Events.Calendar",
+      "args": [
+        "8",
+        "replay"
+      ],
+      "timeoutMs": 180000,
+      "stopOnFail": true
+    },
+    {
+      "id": "evt46",
+      "do": "QuitToMenu",
+      "args": [],
+      "timeoutMs": 180000,
+      "stopOnFail": true
+    }
+  ]
+}

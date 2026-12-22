@@ -48,7 +48,9 @@ namespace UiAcceptance
         {
             foreach (var order in TestOrders())
             {
-                bool occupied = order.IsBuilding || (stage != "empty" && order.VariantId == "grounded-archer");
+                bool occupied = order.IsBuilding
+                    ? stage != "removed" || order.VariantId != "shepherd"
+                    : stage != "empty" && order.VariantId == "grounded-archer";
                 int remaining = Capacity(order) - (occupied ? 1 : 0);
                 Runner.Require(VariantOrders.TryQuote(order, player, out var quote), "no quote " + order);
                 quote.ExtraCosts.TryGetValue(eGoods.STORED_GOLD, out int gold);
@@ -63,6 +65,62 @@ namespace UiAcceptance
                 Runner.Require(!allowed && !called && VariantOrders.Current(player) == null && players.GetPlayerGold(player) == before,
                     "capacity did not stop purchase before debit " + order);
             }
+        }
+
+        // A producer pays its own price. VariantOrders only supplies the quote and
+        // scopes the synchronous purchase, so check both sides of that boundary.
+        internal static void CheckPurchase(int player, string variantId, System.Action spawnAndMark)
+        {
+            var order = TestOrders().Single(o => o.VariantId == variantId);
+            var other = TestOrders().Single(o => o.VariantId == "slow-archer");
+            var players = SHCDESE.API.GamePlayerManagerAPI.Instance;
+            int balance = players.GetPlayerGold(player);
+            int price = Price(order), callbacks = 0, purchased = 0;
+            void SetBalance(int amount)
+            {
+                Runner.Require(players.SetPlayerGold(player, amount) && players.GetPlayerGold(player) == amount,
+                    "cannot set exact test balance " + amount);
+            }
+            bool Buy(VariantQuote quote)
+            {
+                callbacks++;
+                Runner.Require(VariantOrders.Current(player) == order && quote.Remaining == 1 &&
+                    quote.ExtraCosts.Count == 1 && quote.ExtraCosts[eGoods.STORED_GOLD] == price,
+                    "unexpected variant purchase scope or price");
+                bool nested = false;
+                Runner.Require(!VariantOrders.TryPurchase(other, player, _ => { nested = true; return true; }) &&
+                    !nested && VariantOrders.Current(player) == order, "nested order displaced active purchase");
+                int gold = players.GetPlayerGold(player);
+                if (gold < price) return false;
+                SetBalance(gold - price);
+                spawnAndMark();
+                purchased++;
+                return true;
+            }
+
+            try
+            {
+                SetBalance(price - 1);
+                Runner.Require(!VariantOrders.TryPurchase(order, player, Buy) && callbacks == 1 && purchased == 0 &&
+                    players.GetPlayerGold(player) == price - 1 && VariantOrders.Current(player) == null,
+                    "insufficient gold changed purchase state");
+                SetBalance(price);
+                var abort = new System.OperationCanceledException("test producer aborted");
+                bool caught = false;
+                try { VariantOrders.TryPurchase(order, player, _ => throw abort); }
+                catch (System.OperationCanceledException ex) when (ex == abort) { caught = true; }
+                Runner.Require(caught && VariantOrders.Current(player) == null && players.GetPlayerGold(player) == price,
+                    "aborted producer left a pending order");
+                Runner.Require(VariantOrders.TryPurchase(order, player, Buy) && callbacks == 2 && purchased == 1 &&
+                    players.GetPlayerGold(player) == 0 && VariantOrders.Current(player) == null,
+                    "exact budget did not buy one marked variant");
+                SetBalance(price);
+                Runner.Require(!VariantOrders.TryPurchase(order, player, Buy) && callbacks == 2 && purchased == 1 &&
+                    players.GetPlayerGold(player) == price && VariantOrders.Current(player) == null,
+                    "capacity did not stop a funded second purchase");
+                AcceptLog.Info($"VARIANT_PURCHASE id={variantId} price={price} callbacks={callbacks} bought={purchased} blocked=1");
+            }
+            finally { SetBalance(balance); }
         }
 
         private static void CheckVariantDefaults()

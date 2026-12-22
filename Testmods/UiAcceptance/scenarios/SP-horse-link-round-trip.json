@@ -14,7 +14,7 @@
     {"id":"play","do":"Lobby.Play","timeoutMs":90000,"stopOnFail":true},
     {"id":"briefing","do":"AiMilitary.ResumeBriefing","timeoutMs":15000,"stopOnFail":true},
     {"id":"unpause","do":"Pause","args":["off"],"timeoutMs":15000,"stopOnFail":true},
-    {"id":"arm","do":"HorseLink.Arm","args":["900"],"timeoutMs":20000,"stopOnFail":true},
+    {"id":"arm","do":"HorseLink.Arm","args":["900","last"],"timeoutMs":20000,"stopOnFail":true},
     {"id":"fixture","do":"HorseLink.Fixture","timeoutMs":90000,"stopOnFail":true},
     {"id":"before","do":"HorseLink.Before","timeoutMs":25000,"stopOnFail":true},
     {"id":"attempt","do":"HorseLink.Mount","args":["linked"],"timeoutMs":35000,"stopOnFail":true},

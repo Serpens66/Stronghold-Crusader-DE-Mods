@@ -47,11 +47,16 @@ namespace UiAcceptance
             {
                 var tile = (X: door.X + i, Y: door.Y + 1);
                 if (!IsFreeGround(tile.X, tile.Y)) continue;
-                int id = SpawnRegressionActor(player, tile, eChimps.CHIMP_TYPE_ARCHER);
-                uint global = ReadRegressionActorIdentity(id);
-                Runner.Require(groundedArcher.TryMark(id, global, out string why), why);
+                int id = 0;
+                uint global = 0;
+                GameSteps.CheckPurchase(player, "grounded-archer", () =>
+                {
+                    id = SpawnRegressionActor(player, tile, eChimps.CHIMP_TYPE_ARCHER);
+                    global = ReadRegressionActorIdentity(id);
+                    Runner.Require(groundedArcher.TryMark(id, global, out string reason), reason);
+                });
                 GameSteps.CheckOrders(player, "marked");
-                Runner.Require(groundedArcher.TryUnmark(id, global, out why), why);
+                Runner.Require(groundedArcher.TryUnmark(id, global, out string why), why);
                 GameSteps.CheckOrders(player, "empty");
                 Runner.Require(groundedArcher.TryMark(id, global, out why), why);
                 GameSteps.CheckOrders(player, "replaced");

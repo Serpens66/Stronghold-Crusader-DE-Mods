@@ -151,7 +151,7 @@
       "id": "create",
       "do": "Variants.Huts",
       "args": [
-        "create"
+        "create-paid"
       ],
       "timeoutMs": 45000,
       "stopOnFail": true
@@ -215,6 +215,33 @@
       "do": "Variants.Huts",
       "args": [
         "loaded-orders"
+      ],
+      "timeoutMs": 45000,
+      "stopOnFail": true
+    },
+    {
+      "id": "remove",
+      "do": "Variants.Huts",
+      "args": [
+        "remove-shepherd"
+      ],
+      "timeoutMs": 45000,
+      "stopOnFail": true
+    },
+    {
+      "id": "settle",
+      "do": "WaitTicks",
+      "args": [
+        "60"
+      ],
+      "timeoutMs": 45000,
+      "stopOnFail": true
+    },
+    {
+      "id": "replace",
+      "do": "Variants.Huts",
+      "args": [
+        "replace-shepherd"
       ],
       "timeoutMs": 45000,
       "stopOnFail": true

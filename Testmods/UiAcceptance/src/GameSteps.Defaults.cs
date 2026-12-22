@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using APIShared.ModSettings;
 using CrusaderDE;
 
 namespace UiAcceptance
@@ -36,6 +37,139 @@ namespace UiAcceptance
         }
 
         private const BindingFlags AnyMember = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
+
+        // Save a new personal preset, then load it after a process restart from a known opposite value.
+        private static IEnumerable<Wait> ActivationPreset(Step step)
+        {
+            Runner.Require(FatControler.currentScene == Enums.SceneIDS.FrontEnd, "presets require the front end");
+            string guid = step.Arg(0), action = step.Arg(1), name = step.Arg(2);
+            Runner.Require(action == "save" || action == "load", "expected save or load");
+            Runner.Require(!string.IsNullOrWhiteSpace(name), "missing test preset name");
+            Runner.Require(BepInEx.Bootstrap.Chainloader.PluginInfos.TryGetValue(guid, out var info), "missing " + guid);
+            var model = FindResettable(info.Instance) as PresetLobbyModSettingsViewModel;
+            Runner.Require(model != null, "no preset model for " + guid);
+            PropertyInfo enabled = model.GetType().GetProperty("EnableMod");
+            Runner.Require(enabled?.PropertyType == typeof(bool) && enabled.CanWrite, "no activation switch for " + guid);
+            Runner.Require((bool)enabled.GetValue(model, null), guid + " should be enabled after reset");
+            if (action == "save")
+            {
+                enabled.SetValue(model, false, null);
+                model.System_OpenPresetSaveCommand.Execute(null);
+                Runner.Require(model.System_SelectedPresetSaveTarget?.IsNew == true, "refusing to overwrite a preset");
+                model.System_PresetSaveName = name;
+                var row = model.System_PresetSaveSettings.SingleOrDefault(r => r.PropertyName == enabled.Name);
+                Runner.Require(row != null, guid + " missing activation row");
+                row.SelectedModeIndex = (int)PublishedPresetValueMode.Fixed;
+                Runner.Require(model.System_CanConfirmPresetSave, "cannot save " + guid);
+                model.System_ConfirmPresetSaveCommand.Execute(null);
+            }
+            model.System_OpenPresetLoadCommand.Execute(null);
+            var entry = model.System_PresetLoadEntries.SingleOrDefault(e => e.CanDelete && e.Name == name);
+            Runner.Require(entry != null, guid + " missing personal preset " + name);
+            if (action == "load")
+            {
+                model.System_SelectedPresetLoadEntry = entry;
+                model.System_ConfirmPresetLoadCommand.Execute(null);
+            }
+            else model.System_CancelPresetLoadCommand.Execute(null);
+            Runner.Require(!(bool)enabled.GetValue(model, null), guid + " activation did not change");
+            AcceptLog.Info("ACTIVATION_PRESET " + action + " " + guid + " " + entry.StableId);
+            yield break;
+        }
+
+        // The registered XAML catalog is stable across tab transitions. Never walk a retiring Noesis tree.
+        private static IEnumerable<Wait> SearchCatalog(Step step)
+        {
+            string guid = step.Arg(0);
+            var tab = SHCDESE.BepInEx.Bootstrap.Plugin.ModSettingsHubViewModel.SelectedTab;
+            Runner.Require(tab != null && tab.Name == guid, "wrong selected tab for " + guid);
+            var model = FindResettable(tab.Plugin) as PresetLobbyModSettingsViewModel;
+            Runner.Require(model != null, "missing settings model for " + guid);
+            var entries = model.System_GetModSettingsSearchEntries(null).Where(e => !e.IsSection).ToArray();
+            Runner.Require(entries.Length > 0 && entries.All(e => !string.IsNullOrWhiteSpace(e.Key)), "empty search catalog or key");
+            Runner.Require(entries.Select(e => e.Key).Distinct(StringComparer.OrdinalIgnoreCase).Count() == entries.Length,
+                "duplicate search key in " + guid);
+            var hit = entries.FirstOrDefault(e => !string.IsNullOrWhiteSpace(e.ToolTip) && !string.IsNullOrWhiteSpace(e.Title));
+            Runner.Require(hit != null, "missing search result with tooltip for " + guid);
+            Runner.Require(!ModSettingsSearch.HasMatches(model, "UiAcceptanceNonexistent925817", true, null), "unexpected search match");
+            Runner.Require(ModSettingsSearch.HasMatches(model, hit.Title, false, null), "title not found");
+            Runner.Require(ModSettingsSearch.HasMatches(model, hit.ToolTip, true, null), "tooltip not found");
+            try
+            {
+                Runner.Require(model.System_ApplyModSettingsSearchTarget(hit.Key, hit.Title), "navigation rejected");
+                yield return new Delay(350);
+                Runner.Require(model.System_ModSettingsSearchHasActiveFilter &&
+                    ModSettingsSearch.HasMatches(model, model.System_ModSettingsSearchText, false, model.System_ModSettingsSearchExactKey),
+                    "lost search target " + hit.Key);
+                AcceptLog.Info("SEARCH_CATALOG " + guid + " count=" + entries.Length + " key=" + hit.Key + " title=" + hit.Title);
+            }
+            finally
+            {
+                model.System_ClearModSettingsSearchCommand.Execute(null);
+            }
+            Runner.Require(!model.System_ModSettingsSearchHasActiveFilter, "filter retained on " + guid);
+        }
+
+        // Check the rows actually used by the table, not just the list of known players.
+        private static IEnumerable<Wait> OverviewRows(Step step)
+        {
+            Type runtime = FindType("Spectator.LordOverview.OverviewRuntime")
+                ?? throw new StepFailure("Lord overview unavailable");
+            object Field(string name) => Read(runtime, null, name, BindingFlags.Static);
+            void Command(string name)
+            {
+                MethodInfo method = runtime.GetMethod(name, BindingFlags.Static | BindingFlags.NonPublic);
+                Runner.Require(method != null, "missing overview command " + name);
+                method.Invoke(null, null);
+            }
+            if (step.Arg(0) == "settings")
+            {
+                Command("OpenOverview");
+                yield return new Until("visible overview panel", () => (Field("panel") as Noesis.FrameworkElement)?.IsVisible == true);
+                yield return new Delay(350);
+                Command("OpenSettingsMenu");
+                yield return new Until("visible overview settings", () =>
+                    (Field("settingsWindow") as Noesis.FrameworkElement)?.IsVisible == true);
+                yield break;
+            }
+            if (step.Arg(0) == "close")
+            {
+                Command("Close");
+                Runner.Require((int)Field("shown") == 0, "overview did not close");
+                yield break;
+            }
+            string columns = step.Arg(0);
+            string expected = step.Arg(1);
+            long session = (long)Field("session");
+            Runner.Require(session > 0, "no overview session");
+            Command("OpenOverview");
+            string actual = null, roster = null, previous = null;
+            yield return new Until("visible overview with " + columns + " and players " + expected, () =>
+            {
+                if ((int)Field("shown") == 0 || (long)Field("lastSampleSession") != session) return false;
+                var metrics = Field("realizedColumns") as Array;
+                if (metrics == null) return false;
+                actual = string.Join(",", metrics.Cast<object>());
+                var rows = ((System.Collections.IEnumerable)Field("orderedRows")).Cast<object>();
+                roster = string.Join(",", rows.Select(row =>
+                {
+                    int id = (int)Read(row.GetType(), row, "Player", BindingFlags.Instance);
+                    bool alive = (bool)Read(row.GetType(), row, "Alive", BindingFlags.Instance);
+                    return id.ToString(System.Globalization.CultureInfo.InvariantCulture) + (alive ? "" : "-");
+                }).OrderBy(id => id, StringComparer.Ordinal));
+                if (previous != actual + ":" + roster)
+                {
+                    previous = actual + ":" + roster;
+                    AcceptLog.Info("OVERVIEW_SAMPLE session=" + session + " " + previous);
+                }
+                return actual == columns && roster == expected;
+            });
+            yield return new Delay(850);
+            var panel = Field("panel") as Noesis.FrameworkElement;
+            Runner.Require(panel?.IsVisible == true && panel.ActualWidth > 0 && panel.ActualHeight > 0 &&
+                (long)Field("session") == session, "overview not visible after layout");
+            AcceptLog.Info("OVERVIEW_ROWS session=" + session + " columns=" + actual + " players=" + roster);
+        }
 
         private static object FindResettable(object plugin)
         {

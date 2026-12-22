@@ -23,6 +23,7 @@ namespace UiAcceptance
         private const int InitialGold = 5000;
         private const int BuildingInitializationTicks = 10;
         private static int fixtureTick;
+        private static bool lastHorse;
         private static bool fixtureReady;
         private static int controlId;
         private static uint controlGlobal;
@@ -33,7 +34,7 @@ namespace UiAcceptance
         {
             Runner.Register("HorseLink.Settings", s => GameSteps.Do(() => Configure(s.Arg(0, "") == "delay" ? 15 : 0)));
             Runner.Register("HorseLink.Pending", s => AwaitPending(s.Arg(0) == "loaded"));
-            Runner.Register("HorseLink.Arm", s => GameSteps.Do(() => Arm(s.Int(0))));
+            Runner.Register("HorseLink.Arm", s => GameSteps.Do(() => Arm(s.Int(0), s.Arg(1, "") == "last")));
             Runner.Register("HorseLink.Fixture", _ => AwaitFixture());
             Runner.Register("HorseLink.Before", _ => Before());
             Runner.Register("HorseLink.Mount", s => Mount(s.Arg(0) == "control"));
@@ -81,11 +82,12 @@ namespace UiAcceptance
             Put(extra, "InstantHorse", false);
         }
 
-        private static void Arm(int tick)
+        private static void Arm(int tick, bool checkLast)
         {
             Runner.Require(SimulationTickEvents.TryGetCurrentTick(out int current) && current < tick,
                 $"fixture tick {tick} has already passed");
             Runner.Require(SimulationTickEvents.TryRegister("UiAcceptance_Serp", "horse-link-fixture", OnTick, out string reason, 900), reason);
+            lastHorse = checkLast;
             Volatile.Write(ref fixtureTick, tick);
         }
 
@@ -111,7 +113,7 @@ namespace UiAcceptance
                 GameBuilding* building = null;
                 Runner.Require(stables.Count == 1 && BuildingAccess.TryGetById(stables[0], out building, out _) &&
                     building->r_PlayerIdOwner == Owner, $"fixture should contain one initialized host stable, found {stables.Count}");
-                building->r_TotalHorses = 4;
+                building->r_TotalHorses = lastHorse ? (byte)1 : (byte)4;
                 players.SetTaxesMode(Owner, TaxesMode.None);
                 Runner.Require(players.SetPlayerGold(Owner, InitialGold), "could not set host gold");
                 // Set up the pre-existing link independently of the shared API under test.
@@ -123,6 +125,20 @@ namespace UiAcceptance
                 controlId = SpawnNear(keep.X, keep.Y, eChimps.CHIMP_TYPE_SWORDSMAN);
                 Runner.Require(UnitAccess.TryGetById(controlId, out GameUnit* control, out _), "control swordsman lookup failed");
                 controlGlobal = control->r_GlobalId;
+                if (lastHorse)
+                {
+                    var horses = StableHorseAccess.Current;
+                    Runner.Require(building->r_UsedHorses == 0 &&
+                        horses.FindLink(linkedId, linked->r_GlobalId, Owner, out var slot) == StableHorseLinkStatus.Linked &&
+                        slot.StableId == stables[0], "expected a real link before the native recount");
+                    int available = horses.CountAvailable(Owner);
+                    var candidates = horses.FindAvailable(Owner, 1);
+                    bool duplicate = candidates.Count != 0 && horses.TryReserve(candidates[0], controlId, controlGlobal);
+                    AcceptLog.Info($"LAST_HORSE tick={tick} stock={building->r_TotalHorses} used={building->r_UsedHorses} available={available} candidates={candidates.Count} duplicate={duplicate}");
+                    Runner.Require(!duplicate && available == 0 && candidates.Count == 0, "last horse offered twice");
+                    building->r_TotalHorses = 4;
+                    Runner.Require(horses.CountAvailable(Owner) == 3, "new stock did not unlock three more horses");
+                }
                 AcceptLog.Info($"HORSE_FIXTURE tick={tick} stable={building->r_GlobalId} control={controlId}/{controlGlobal} gold={InitialGold}");
             }
             catch (Exception ex) { fixtureError = ex.ToString(); }

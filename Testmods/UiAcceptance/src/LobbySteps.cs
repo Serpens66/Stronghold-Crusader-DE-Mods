@@ -42,6 +42,7 @@ namespace UiAcceptance
             Runner.Register("Mp.Join", Join);
             Runner.Register("Mp.Ready", Ready);
             Runner.Register("Mp.Leave", s => GameSteps.Do(() => Platform_Multiplayer.Instance.LeaveLobby()));
+            Runner.Register("Savegame.SelectSingleplayer", SelectSingleplayerSave);
             Runner.Register("Mp.Save", s => GameSteps.Do(() => EngineInterface.TriggerMPSave(s.Arg(0) + ".msv")));
             Runner.Register("Mp.SaveConfirmed", SaveConfirmed);
             Runner.Register("Mp.AwaitSaveFile", AwaitSaveFile);
@@ -641,6 +642,71 @@ namespace UiAcceptance
             FieldInfo start = typeof(FRONT_Multiplayer).GetField("startGameTime", BindingFlags.Instance | BindingFlags.NonPublic)
                 ?? throw new StepFailure("FRONT_Multiplayer.startGameTime missing");
             start.SetValue(Lobby, DateTime.UtcNow.AddMilliseconds(500.0));
+        }
+
+        // The SP menu is opened by the scenario. Select only a private copy named for this run.
+        private static IEnumerable<Wait> SelectSingleplayerSave(Step step)
+        {
+            string wanted = RunSaveName();
+            var model = MainViewModel.Instance;
+            HUD_LoadSaveRequester requester = null;
+            yield return new Until("singleplayer load requester", () =>
+                (requester = model.HUDLoadSaveRequester)?.IsVisible == true);
+            var list = requester.FindName("FileList") as Noesis.ListView;
+            var check = requester.FindName("APISharedUseCurrentModSettings") as Noesis.CheckBox;
+            var action = requester.FindName("ButtonAction") as Noesis.Button;
+            Runner.Require(list != null && check != null && action != null, "incomplete singleplayer load requester");
+            FileRow selected = null;
+            yield return new Until("private singleplayer test save", () =>
+            {
+                selected = (list.ItemsSource as IEnumerable)?.OfType<FileRow>()
+                    .SingleOrDefault(row => MatchesSaveName(row.fileHeader, wanted));
+                return selected != null;
+            });
+            string path = selected.fileHeader.filePath;
+            string expected = Path.GetFullPath(Path.Combine(ConfigSettings.GetSavesPath(), wanted + ".sav"));
+            Runner.Require(string.Equals(Path.GetFullPath(path), expected, StringComparison.OrdinalIgnoreCase),
+                "refusing to load a different save");
+            list.SelectedItem = selected;
+            var choice = SavegameModSettings.GetLoadChoiceState(path);
+            Runner.Require(choice == SavegameLoadChoiceState.Selectable, "expected selectable skirmish save: " + choice);
+            yield return new Until("choice enabled", () => ReferenceEquals(list.SelectedItem, selected) &&
+                action.IsEnabled && check.IsVisible && check.IsEnabled && check.IsChecked.HasValue &&
+                check.IsLoaded && check.ActualWidth > 0 && check.ActualHeight > 0);
+            // Noesis can expose an enabled checkbox at (0,0) before the requester has been arranged.
+            yield return NextFrame.Instance;
+            var center = check.PointToScreen(new Noesis.Point(check.ActualWidth / 2, check.ActualHeight / 2));
+            Runner.Require(center.X > 0 && center.Y > 0 && center.X < UnityEngine.Screen.width &&
+                center.Y < UnityEngine.Screen.height, "settings checkbox outside the game view");
+            bool current = step.Arg(0) == "current";
+            Runner.Require(current || step.Arg(0) == "saved", "unknown settings source");
+            if (check.IsChecked != current)
+            {
+                yield return new Delay(500);
+                var view = FatControler.instance.NGview;
+                bool previous = view.EnableMouse;
+                try
+                {
+                    view.EnableMouse = false;
+                    // Aim inside the glyph, since the template can stretch into empty space.
+                    var point = check.PointToScreen(new Noesis.Point(Math.Min(check.ActualWidth, check.ActualHeight) / 2,
+                        check.ActualHeight / 2));
+                    int x = (int)point.X, y = (int)point.Y;
+                    view.MouseMove(x, y);
+                    yield return NextFrame.Instance;
+                    AcceptLog.Info($"LOAD_HOVER x={x} y={y} over={check.IsMouseOver} current={check.IsChecked}");
+                    Runner.Require(check.IsMouseOver, "load checkbox did not receive the pointer");
+                    view.MouseButtonDown(x, y, Noesis.MouseButton.Left);
+                    try { yield return NextFrame.Instance; }
+                    finally { view.MouseButtonUp(x, y, Noesis.MouseButton.Left); }
+                    yield return new Delay(200);
+                }
+                finally { view.EnableMouse = previous; }
+            }
+            Runner.Require(ReferenceEquals(list.SelectedItem, selected) && action.IsEnabled && check.IsChecked == current,
+                $"load choice lost: selected={ReferenceEquals(list.SelectedItem, selected)} action={action.IsEnabled} current={check.IsChecked}");
+            AcceptLog.Info("SP_LOAD_CHOICE " + wanted + " current=" + current);
+            requester.ButtonClicked(1, false);
         }
 
         private static bool MatchesSaveName(FileHeader header, string wanted) => header != null &&

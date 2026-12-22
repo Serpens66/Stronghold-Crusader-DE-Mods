@@ -3,12 +3,29 @@
   "Author": "Serpens66",
   "Name": "UiAcceptance",
   "Description": "Scripted in-game acceptance runs (singleplayer and multiplayer host/client) with logged PASS/FAIL results. Test utility; does nothing without an enabled scenario.",
-  "Version": "0.1.64",
+  "Version": "0.1.66",
   "MinimumScriptExtenderVersion": "2.14.0",
   "Dependencies": [{ "GUID": "APIShared_Serp", "MinimumVersion": "0.100.0" }],
   "Manifest": 1,
   "NetworkMode": 0,
   "SerpChangelog": [
+    {
+      "Version": "0.1.66",
+      "Changes": [
+        "Check the last horse before the game recounts occupied slots, then verify the normal mount and reload sequence.",
+        "Check personal activation presets in separate processes and verify search entries, tooltips and navigation on each selected settings tab.",
+        "Resolve settings by plugin ID and compare simultaneous scheduled events with an uninterrupted control run.",
+        "Exercise the singleplayer load dialog with missing providers, verify spectator rows across elimination and reload, and check tooltip pixels across repeated resolution changes and crown clicks."
+      ]
+    },
+    {
+      "Version": "0.1.65",
+      "Changes": [
+        "Check paired AI market observations across two reloads and verify late mission registration, pause, load cancellation and session changes.",
+        "Check decoded trail restart records, saved settings choices and repeat two immediate production saves without losing the worker's progress.",
+        "Exercise exact and insufficient variant budgets, nested and interrupted purchases, limits, demolition and replacement."
+      ]
+    },
     {
       "Version": "0.1.64",
       "Changes": [

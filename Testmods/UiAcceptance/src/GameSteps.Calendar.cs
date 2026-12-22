@@ -8,6 +8,8 @@ namespace UiAcceptance
     {
         private static int originalMonth, savedDue;
         private static ulong savedRandom;
+        private static int controlMonth, controlDue;
+        private static ulong controlRandom, controlRandom1;
 
         private static IEnumerable<Wait> ObserveCalendar(Step step)
         {
@@ -16,7 +18,9 @@ namespace UiAcceptance
             var type = runtime.GetType();
             int last = -1, first = -1, initialDue = -1;
             string phase = step.Arg(1);
-            bool reload = phase == "reload";
+            bool replay = phase == "replay";
+            bool reload = phase == "reload" || replay;
+            if (phase == "fresh") controlMonth = -1;
             bool observer = phase == "spectator";
             bool stalled = false;
             ulong initialRandom = 0;
@@ -49,11 +53,30 @@ namespace UiAcceptance
                         initialDue = due;
                         if (reload)
                             Runner.Require(originalMonth == start && savedDue == due && savedRandom == random, "event state changed across load");
-                        else originalMonth = start;
+                        else if (phase != "control") originalMonth = start;
                     }
                     if (now - first < step.Int(0)) return false;
-                    savedDue = due;
-                    savedRandom = random;
+                    if (phase == "control")
+                    {
+                        // Compare one month after a due date. At the boundary the frame may
+                        // observe the month before the event dispatcher has run.
+                        Runner.Require(now == start + 13 && due == start + 15, "unexpected final control date");
+                        controlMonth = now;
+                        controlDue = due;
+                        controlRandom = random;
+                        controlRandom1 = (ulong)fields.GetField("PrngState1").GetValue(state);
+                    }
+                    else if (replay)
+                    {
+                        Runner.Require(now == controlMonth && due == controlDue && random == controlRandom &&
+                            (ulong)fields.GetField("PrngState1").GetValue(state) == controlRandom1,
+                            "calendar or random sequence differs from the uninterrupted run");
+                    }
+                    else
+                    {
+                        savedDue = due;
+                        savedRandom = random;
+                    }
                     Runner.Require(!stalled && due > initialDue && due >= now - 1, "event schedule stalled");
                     if (observer) Runner.Require(random == initialRandom, "empty rounds consumed random numbers");
                     if (phase == "fresh") Runner.Require(random != initialRandom, "no random draws for human player");

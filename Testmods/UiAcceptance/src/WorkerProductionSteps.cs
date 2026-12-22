@@ -572,7 +572,14 @@ namespace UiAcceptance
             yield return new Until("quiescent paused director for production save", () => Director.instance.SafeToSave());
             lock (HuntSteps.Engine())
             {
-                savedRow = Row(woodId);
+                var currentRow = Row(woodId);
+                if (step.Arg(0, "") == "immediate")
+                {
+                    Runner.Require(reloadVerified && savedRow != null && Equal(savedRow, currentRow),
+                        "production changed between paused restore and immediate save");
+                    AcceptLog.Info("PRODUCTION_IMMEDIATE unchanged=True fraction=" + Fraction(currentRow));
+                }
+                savedRow = currentRow;
                 Runner.Require(EngineInterface.SaveSaveGame(savedPath, screen.x, screen.y, x, y, false, false, editor), "Critical native save returned failure.");
             }
             VerifySavedProduction("manual");
