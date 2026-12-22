@@ -50,10 +50,10 @@ namespace UiAcceptance
             return null;
         }
 
-        // Values of members named Settings or processRoot (the conventions of the workspace mods).
+        // Values of members named Settings, processRoot or persistentSettings (the conventions of the workspace mods).
         private static IEnumerable<object> Members(Type type, object instance)
         {
-            foreach (string name in new[] { "Settings", "processRoot" })
+            foreach (string name in new[] { "Settings", "processRoot", "persistentSettings" })
             {
                 PropertyInfo property = type.GetProperty(name, AnyMember);
                 if (property != null && property.GetIndexParameters().Length == 0)

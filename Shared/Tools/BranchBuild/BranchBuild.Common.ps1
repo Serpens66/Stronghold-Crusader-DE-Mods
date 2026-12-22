@@ -576,6 +576,12 @@ function Invoke-SelectedBranchBuild {
     try {
         $env:SHCDE_DEVDIAG = if ($devDiag) { '1' } else { $null }
         if ($devDiag) { Write-BranchMessage 'DEVDIAG: development measurement build (never a release).' }
+        # Isolated Pathfinding tests also audit the local Extender sources, which
+        # are a separate repository and therefore absent in a detached checkout.
+        if (-not $Api -and -not $direct -and -not $env:SHCDE_MODPACK_COORDINATOR -and
+            $Driver -match '^Pathfinding[\\/]build\.bat$') {
+            $env:SHCDE_MODPACK_COORDINATOR = $Repository
+        }
         $env:SHCDE_BRANCH_SOURCE_ROOT = $selection.Root
         $env:SHCDE_BUILD_ISOLATED = if ($direct) { '0' } else { '1' }
         $env:SHCDE_BRANCH_NAME = $Branch; $env:SHCDE_BRANCH_COMMIT = $selection.Commit

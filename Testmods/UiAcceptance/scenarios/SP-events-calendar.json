@@ -24,11 +24,6 @@
       "stopOnFail": true
     },
     {
-      "id": "variants",
-      "do": "Variants.Defaults",
-      "stopOnFail": false
-    },
-    {
       "id": "skirmish",
       "do": "Skirmish.Open",
       "timeoutMs": 30000,

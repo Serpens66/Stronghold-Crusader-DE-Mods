@@ -26,8 +26,6 @@ BuildingCosts/BuildingCosts.csproj
 BuildingLimit/BuildingLimit.csproj
 CastlePlanner/CastlePlanner.csproj
 CheatMod/CheatMod.csproj
-ExtendedData/ExtendedData.csproj
-ExtendedData/ExtendedData.Tests/ExtendedData.Tests.csproj
 ExtraFeatures/ExtraFeatures.csproj
 ExtremePowers/ExtremePowers.API.csproj
 ExtremePowers/ExtremePowers.csproj

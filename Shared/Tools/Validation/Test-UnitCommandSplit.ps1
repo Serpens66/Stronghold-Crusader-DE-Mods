@@ -10,7 +10,7 @@ if ($ModDirectory) {
     if ($selected.Count -ne 1) { throw "Unsupported command-runtime scope: $ModDirectory" }
     $projects = @('APIShared\APIShared.csproj') + $selected
 }
-$jsonPattern = 'System\.Web\.Extensions|JavaScriptSerializer|System\.Text\.Json|Newtonsoft\.Json|DataContractJsonSerializer|JsonUtility|System\.Runtime\.Serialization\.Json'
+. (Join-Path $PSScriptRoot 'RuntimeJson.ps1')
 $callbackPattern = '\b(?:public|private|protected|internal)\s+(?:(?:static|override|virtual|async)\s+)*(?:void|IEnumerator|Task)\s+(?:OnDestroy|OnDisable|OnApplicationQuit|Update|LateUpdate|FixedUpdate)\s*\(\s*\)|\bStartCoroutine\s*\('
 $count = 0
 foreach ($relative in $projects) {
@@ -29,7 +29,7 @@ foreach ($relative in $projects) {
     })
     foreach ($path in $paths | Select-Object -Unique) {
         $text = [IO.File]::ReadAllText($path)
-        if (-not $SkipCommonChecks -and $text -match $jsonPattern) { throw "Forbidden runtime JSON dependency: $path" }
+        if (-not $SkipCommonChecks) { Assert-RuntimeJsonSource $path $text (Join-Path $workspace 'APIShared') }
         if ($text -match $callbackPattern) { throw "Runtime component callback or teardown: $path" }
         # The slotless ladder hook owner publishes its own audited bridge pages once at startup; that file's
         # executable-memory contract is checked by Test-PermanentNativeRuntimePatches (fresh-page allowance).

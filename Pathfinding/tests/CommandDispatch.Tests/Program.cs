@@ -107,12 +107,14 @@ internal static class Program {
   Check((bool)SharedRuntime.GetMethod("TryRegister",InternalStatic).Invoke(null,registration),"Pathfinding registers its scope with the shared owner");
   Check(!(bool)SharedRuntime.GetMethod("TryRegister",InternalStatic).Invoke(null,registration),"duplicate owner and registration ID is refused");
   typeof(Pathfinding.TribeCommandDispatchBoundary).GetField("registered",InternalStatic).SetValue(null,true);
+  bool vetoAccepted=false;
   Check((bool)SharedRuntime.GetMethod("TryRegister",InternalStatic).Invoke(null,new object[]{
    "test.independent.consumer","observe",null,(Func<object,long,long>)((state,value)=>{
     foundNativeResult=APIShared.Units.TribeCommandEvents.TryGetNativeResult(out observedNativeResult);
     bogusNativeResult|=foundNativeResult&&observedNativeResult!=91;
     return value;
    }),null,(Action<TribeIssueOrderWithTargetEventArgs>)(a=>{
+    if(vetoAccepted){a.ReturnValue=67;a.SkipOriginalFunction=true;return;}
     a.TargetValue1=999;
     a.SkipOriginalFunction=true;
     throw new InvalidOperationException("test accepted-target failure");
@@ -143,6 +145,12 @@ internal static class Program {
   Check(commands.MoveCaptures==2&&commands.MoveCompletions==2&&owner.Enters==owner.Leaves&&ReferenceEquals(owner.Current,parent)&&
         !Pathfinding.TribeCommandDispatchBoundary.IsDispatching,"move completion also runs after an exception and closes both scopes");
   throwNative=false;
+  int nativeBeforeVeto=native,postBeforeVeto=post,actionsBeforeVeto=actions,leavesBeforeVeto=owner.Leaves;
+  vetoAccepted=true;
+  Check(held(default,4,(TribeAICommand)3,8,9,10)==67 && native==nativeBeforeVeto && post==postBeforeVeto &&
+        actions==actionsBeforeVeto && owner.Leaves==leavesBeforeVeto+1 && owner.Enters==owner.Leaves,
+        "an accepted-target veto still skips later participants, original and Post after the SE veto branch");
+  vetoAccepted=false;
   int actionsBeforeInvalidation=actions;
   int leavesBeforeInvalidation=owner.Leaves;
   Field("failed",1);

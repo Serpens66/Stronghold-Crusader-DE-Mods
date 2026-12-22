@@ -545,16 +545,24 @@ namespace UiAcceptance
         private sealed class QueueWatch : IDisposable
         {
             private readonly IDisposable moves, targets;
-            internal readonly List<(int Tick, int Unit, (int X, int Y) Tile)> Moves = new List<(int, int, (int, int))>();
+            private readonly Dictionary<int, uint> identities;
+            internal readonly List<(int Tick, int Unit, uint Global, (int X, int Y) Tile)> Moves =
+                new List<(int, int, uint, (int, int))>();
             internal readonly List<(int Tick, int Tribe, TribeAICommand Command, int Target, long Result)> Targets =
                 new List<(int, int, TribeAICommand, int, long)>();
 
-            internal QueueWatch(ICollection<int> units)
+            internal QueueWatch(IEnumerable<GroupActor> actors)
             {
+                identities = actors.ToDictionary(actor => actor.Id, actor => actor.Global);
+                Runner.Require(identities.Values.All(id => id != 0), "queue observer needs stable actor identities");
                 moves = UnitR3EventHooks.OnUnitMoveHere.Observable.Subscribe(args =>
                 {
-                    if (args.Phase == EventHookPhase.Post && args.ReturnValue == 1 && units.Contains(args.UnitId))
-                        lock (Moves) Moves.Add((Volatile.Read(ref UiAcceptancePlugin.Ticks), args.UnitId, (args.TileX, args.TileY)));
+                    if (args.Phase == EventHookPhase.Post && args.ReturnValue == 1 && identities.ContainsKey(args.UnitId))
+                    {
+                        // Slots are reused even during a single waypoint. Capture identity now, not at assertion time.
+                        uint global = WallUnitGlobalId(args.UnitId);
+                        lock (Moves) Moves.Add((Volatile.Read(ref UiAcceptancePlugin.Ticks), args.UnitId, global, (args.TileX, args.TileY)));
+                    }
                 });
                 targets = TribeR3EventHooks.OnTribeIssueOrderWithTarget.Observable.Subscribe(args =>
                 {
@@ -566,7 +574,8 @@ namespace UiAcceptance
             // Accepted moves of these units near the waypoint after the given tick.
             internal List<int> MovedTowards((int X, int Y) waypoint, int after, IEnumerable<int> units)
             {
-                lock (Moves) return Moves.Where(move => move.Tick > after && units.Contains(move.Unit) && NearGroupWaypoint(move.Tile, waypoint))
+                lock (Moves) return Moves.Where(move => move.Tick > after && units.Contains(move.Unit) &&
+                        move.Global == identities[move.Unit] && NearGroupWaypoint(move.Tile, waypoint))
                     .Select(move => move.Unit).Distinct().ToList();
             }
 
@@ -722,7 +731,7 @@ namespace UiAcceptance
             try
             {
                 foreach (Wait wait in AwaitEmptyQueue(cohorts, label)) yield return wait;
-                watch = new QueueWatch(actors.Select(actor => actor.Id).ToList());
+                watch = new QueueWatch(actors);
                 var entries = new List<((int X, int Y) Tile, int Unit)> { (w1, 0) };
                 if (kind == "target-loss")
                 {
@@ -792,9 +801,16 @@ namespace UiAcceptance
                             Progress("death", () => AllNear(survivors, w3) && QueueCohortCount(cohorts) == 0, 6000));
                         if (!AllNear(survivors, w3)) problems.Add("the survivors did not reach the last waypoint");
                         if (QueueCohortCount(cohorts) != 0) problems.Add("the queue did not finish after the death");
+                        (int Tick, int Unit, uint Global, (int X, int Y) Tile)[] later;
                         lock (watch.Moves)
-                            if (watch.Moves.Any(move => move.Unit == victim.Id && move.Tick > eventTick + 2))
-                                problems.Add("the dead member still received queued moves");
+                            later = watch.Moves.Where(move => move.Unit == victim.Id && move.Tick > eventTick + 2).ToArray();
+                        if (later.Any(move => move.Global == 0)) problems.Add("unresolved moving identity after death");
+                        if (later.Any(move => move.Global == victim.Global)) problems.Add("the dead member still received queued moves");
+                        if (later.Any(move => move.Global != 0 && move.Global != victim.Global &&
+                            (NearGroupWaypoint(move.Tile, w1) || NearGroupWaypoint(move.Tile, w2) || NearGroupWaypoint(move.Tile, w3))))
+                            problems.Add("a replacement in the dead member's slot moved towards a queued waypoint");
+                        AcceptLog.Info($"QUEUE_DEATH_AUDIT victim={victim.Id}/{victim.Global} later={later.Length} " +
+                            string.Join(" ", later.Take(8).Select(move => $"{move.Tick}:{move.Global}@{move.Tile}")));
                         break;
                     }
                     case "api-replace":

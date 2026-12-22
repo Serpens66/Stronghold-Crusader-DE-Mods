@@ -39,8 +39,9 @@ namespace APISharedTests
             string castlePlanner = File.ReadAllText(Path.Combine(workspace, "CastlePlanner", "src", "CastlePlannerRuntime.cs"));
             string castlePlugin = File.ReadAllText(Path.Combine(workspace, "CastlePlanner", "src", "CastlePlannerPlugin.cs"));
             string castleProject = File.ReadAllText(Path.Combine(workspace, "CastlePlanner", "CastlePlanner.csproj"));
-            string customPlugin = File.ReadAllText(Path.Combine(workspace, "ExtendedData", "src", "ExtendedDataPlugin.cs"));
-            string customProject = File.ReadAllText(Path.Combine(workspace, "ExtendedData", "ExtendedData.csproj"));
+            string trail = File.ReadAllText(Path.Combine(workspace, "APIShared", "src", "Trails", "TrailIntegration.cs"));
+            Assert(trail.Contains("Owner = APISharedPlugin.PluginGuid") && trail.Contains("ExtendedDataRuntime(") &&
+                !File.Exists(Path.Combine(workspace, "ExtendedData", "ExtendedData.csproj")), "Trail provider must be integrated into APIShared");
             string extremePlugin = File.ReadAllText(Path.Combine(workspace, "ExtremePowers", "src", "ExtremePowersPlugin.cs"));
             string extremeProject = File.ReadAllText(Path.Combine(workspace, "ExtremePowers", "ExtremePowers.csproj"));
             string releaseConfig = File.ReadAllText(Path.Combine(workspace, "Shared", "Tools", "Release", "release-projects.json"));
@@ -341,17 +342,14 @@ namespace APISharedTests
                 "only APIShared may compile the shared lobby bridge");
             Assert(bugfixProject.Contains("<Reference Include=\"APIShared\">") && bugfixProject.Contains("<Private>false</Private>") &&
                 castleProject.Contains("<Reference Include=\"APIShared\">") && castleProject.Contains("<Private>false</Private>") &&
-                customProject.Contains("<Reference Include=\"APIShared\">") && customProject.Contains("<Private>false</Private>") &&
                 extremeProject.Contains("<Reference Include=\"APIShared\">") && extremeProject.Contains("<Private>false</Private>") &&
                 apiDependencyMatchesRelease(bugfixPlugin, "BugfixesAndQoL") &&
                 apiDependencyMatchesRelease(castlePlugin, "CastlePlanner") &&
-                apiDependencyMatchesRelease(customPlugin, "ExtendedData") &&
                 apiDependencyMatchesRelease(extremePlugin, "ExtremePowers"),
                 "all known active preset consumers must compile against and hard-depend on APIShared");
             Assert(apiDependencyMatchesRelease(activePlugin, "ActiveAIVDetector") &&
                 apiDependencyMatchesRelease(bugfixPlugin, "BugfixesAndQoL") &&
                 apiDependencyMatchesRelease(castlePlugin, "CastlePlanner") &&
-                apiDependencyMatchesRelease(customPlugin, "ExtendedData") &&
                 apiDependencyMatchesRelease(extremePlugin, "ExtremePowers") &&
                 apiDependencyMatchesRelease(File.ReadAllText(Path.Combine(workspace, "ExtraFeatures", "src", "ExtraFeaturesPlugin.cs")), "ExtraFeatures"),
                 "release inventory must declare each consumer's actual APIShared minimum");
@@ -386,10 +384,10 @@ namespace APISharedTests
                 "RandomEvents source dependency must match its manifest minimum");
             MatchCollection orderedRouteCalls = Regex.Matches(
                 hunterRoutes,
-                @"FindNextComponentTowardDestination\s*\(\s*(?<root>inputs|context)\.PlayerId\s*,\s*\k<root>\.(?:SourcePcl)\s*,\s*\k<root>\.(?:TargetPcl)\s*,");
-            int routeCallCount = Count(hunterRoutes, "FindNextComponentTowardDestination(");
-            Assert(routeCallCount > 0 && orderedRouteCalls.Count == routeCallCount,
-                "route queries must retain player, current component, destination component, mode argument order");
+                @"PathReachability\.BetweenComponents\s*\(\s*(?<root>inputs|context)\.PlayerId\s*,\s*\(PathConnectionQueryMode\)\s*\k<root>\.Mode\s*,\s*\k<root>\.SourcePcl\s*,\s*\k<root>\.TargetPcl\s*\)");
+            int routeCallCount = Regex.Matches(hunterRoutes, @"PathReachability\.BetweenComponents\s*\(").Count;
+            Assert(routeCallCount == 2 && orderedRouteCalls.Count == routeCallCount,
+                "route queries must retain player, mode, current component, destination component argument order");
             Assert(modVersion.Length > 0 && sourceManifest.Contains("\"NetworkMode\": 1"),
                 "source manifest declares a version and gameplay mode");
         }

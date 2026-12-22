@@ -105,7 +105,16 @@ public static class SettingsPresentationTests
             else
                 Check(lineage.Any(n => HostGuard(n)), "ordinary topic editor remains under the mission host gate");
             Check(Ancestors(node).Count(n => Search(n, "IsSection") == "True") == 1, "editor in exactly one topic");
-            Check(Ancestors(node).Any(n => Search(n, "Key") != null), "editor retains an explicit setting key");
+            // The hidden Trail rule picker belongs to the enclosing setting. Its
+            // search target is a sibling, not necessarily an ancestor.
+            bool trailPicker = node.LocalName == "ComboBox" && Search(node, "Exclude") == "True" &&
+                node.Attributes["Visibility"] != null && node.Attributes["Visibility"].Value == "Collapsed" &&
+                node.Attributes.Cast<XmlAttribute>().Any(a => a.LocalName == "TrailRule.Key" &&
+                    a.Value.StartsWith("ExtraFeatures_Serp|", StringComparison.Ordinal) &&
+                    !string.IsNullOrWhiteSpace(a.Value.Substring("ExtraFeatures_Serp|".Length)));
+            Check(Ancestors(node).Any(n => Search(n, "Key") != null) ||
+                (trailPicker && Ancestors(node).Take(2).Any(row => row.SelectNodes(".//*").Cast<XmlNode>().Any(n => Search(n, "Key") != null))),
+                "editor retains an explicit setting key " + node.OuterXml.Substring(0, Math.Min(130, node.OuterXml.Length)));
         }
         // Each proximity setting must expose the same dedicated help in its editor and search result.
         // This guards the shared-tooltip regression without depending on getter names.
@@ -192,7 +201,7 @@ public static class SettingsPresentationTests
             Check(row.LocalName=="Grid" && blocks.Length==2 && !Ancestors(blocks[0]).Any(n=>n.LocalName=="WrapPanel"),"both player editors stay on one non-wrapping table row");
             Check(((XmlElement)blocks[0]).GetAttribute("Grid.Row")==((XmlElement)blocks[1]).GetAttribute("Grid.Row") &&
                 int.Parse(blocks[0].Attributes["Grid.Column"].Value)<int.Parse(blocks[1].Attributes["Grid.Column"].Value),"Human then AI on the same row");
-            XmlNode caption=row.SelectNodes("./*[local-name()='TextBlock']").Cast<XmlNode>().Single();
+            XmlNode caption=row.SelectNodes("./*[local-name()='TextBlock'] | ./*[local-name()='DockPanel']/*[local-name()='TextBlock']").Cast<XmlNode>().Single();
             Check(caption.Attributes["TextWrapping"].Value=="NoWrap" && caption.Attributes["TextTrimming"].Value=="CharacterEllipsis" &&
                 !string.IsNullOrWhiteSpace(PopupHelpText(caption)),"long row captions remain single-line and accessible in a tooltip");
             foreach(XmlNode block in blocks) {
@@ -287,6 +296,10 @@ public static class SettingsPresentationTests
         string path = Path.Combine(project, "Override/ScriptExtenderUI/ExtraFeaturesSettings.xaml");
         document.Load(path);
         ValidateXaml(document);
+        // Only a hidden Trail picker can borrow a neighbouring search key.
+        const string picker = "//*[local-name()='ComboBox' and @*[local-name()='TrailRule.Key' and .='ExtraFeatures_Serp|KnightTransformationGoldCost']]";
+        NegativeXaml(document, d => ((XmlElement)d.SelectSingleNode(picker)).SetAttribute("Visibility", "Visible"));
+        NegativeXaml(document, d => d.SelectSingleNode(picker + "/@*[local-name()='TrailRule.Key']").Value = "ExtraFeatures_Serp|");
         NegativeXaml(document, d => ((XmlElement)d.SelectSingleNode("//*[@shared:ModSettingsSearch.IsSection='True']", Namespaces(d))).SetAttribute("IsEnabled", "{Binding CanEditHostSettings}"));
         NegativeXaml(document, d => ((XmlElement)d.SelectSingleNode("//*[@IsEnabled='{Binding CanEditHostSettings}' and @Opacity]")).RemoveAttribute("IsEnabled"));
         NegativeXaml(document, d => ((XmlElement)d.SelectSingleNode("//*[local-name()='Slider']")).SetAttribute("ToolTipService.ShowDuration", "100"));
