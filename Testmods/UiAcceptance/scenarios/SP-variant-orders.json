@@ -1,0 +1,229 @@
+{
+  "enabled": true,
+  "series": "SP-variant-orders",
+  "role": "sp",
+  "quitWhenDone": true,
+  "steps": [
+    {
+      "id": "menu",
+      "do": "WaitMainMenu",
+      "timeoutMs": 180000,
+      "stopOnFail": true,
+      "allowErrors": true
+    },
+    {
+      "id": "sheep",
+      "do": "ExpectPlugin",
+      "args": [
+        "xcara.sheepandcloth",
+        "present"
+      ],
+      "stopOnFail": true
+    },
+    {
+      "id": "leather",
+      "do": "ExpectPlugin",
+      "args": [
+        "xcara.ensrick.livestockandleather",
+        "present"
+      ],
+      "stopOnFail": true
+    },
+    {
+      "id": "register-unit-variants",
+      "do": "PathfindingVariants.Register",
+      "stopOnFail": true
+    },
+    {
+      "id": "defaults",
+      "do": "ModSettingsDefaults",
+      "args": [
+        "000shcdese",
+        "APIShared_Serp",
+        "UiAcceptance_Serp",
+        "fixes"
+      ],
+      "timeoutMs": 90000,
+      "stopOnFail": true
+    },
+    {
+      "id": "variants",
+      "do": "Variants.Defaults",
+      "stopOnFail": false
+    },
+    {
+      "id": "orders",
+      "do": "Variants.ConfigureOrders",
+      "args": [],
+      "stopOnFail": true
+    },
+    {
+      "id": "no-random",
+      "do": "RandomEvents",
+      "args": [
+        "off"
+      ],
+      "stopOnFail": true
+    },
+    {
+      "id": "skirmish",
+      "do": "Skirmish.Open",
+      "timeoutMs": 30000,
+      "stopOnFail": true
+    },
+    {
+      "id": "map",
+      "do": "Lobby.SelectMap",
+      "args": [
+        "4spielerkarte.map"
+      ],
+      "timeoutMs": 30000,
+      "stopOnFail": true
+    },
+    {
+      "id": "ai",
+      "do": "Lobby.AddCustomAi",
+      "args": [
+        "DoNothing"
+      ],
+      "timeoutMs": 30000,
+      "stopOnFail": true
+    },
+    {
+      "id": "positions",
+      "do": "Lobby.StartPositions",
+      "args": [
+        "0",
+        "1"
+      ],
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "peace",
+      "do": "Lobby.PeaceTime",
+      "args": [
+        "60"
+      ],
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "play",
+      "do": "Lobby.Play",
+      "timeoutMs": 90000,
+      "stopOnFail": true
+    },
+    {
+      "id": "briefing",
+      "do": "AiMilitary.ResumeBriefing",
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "unpause",
+      "do": "Pause",
+      "args": [
+        "off"
+      ],
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "speedfresh",
+      "do": "Speed",
+      "args": [
+        "200"
+      ],
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "live",
+      "do": "WaitTicks",
+      "args": [
+        "120"
+      ],
+      "timeoutMs": 60000,
+      "stopOnFail": true
+    },
+    {
+      "id": "create",
+      "do": "Variants.Huts",
+      "args": [
+        "create"
+      ],
+      "timeoutMs": 45000,
+      "stopOnFail": true
+    },
+    {
+      "id": "check-create",
+      "do": "Variants.Huts",
+      "args": [
+        "orders"
+      ],
+      "timeoutMs": 45000,
+      "stopOnFail": true
+    },
+    {
+      "id": "save",
+      "do": "HorseLink.SaveSingle",
+      "timeoutMs": 45000,
+      "stopOnFail": true
+    },
+    {
+      "id": "leave",
+      "do": "QuitToMenu",
+      "timeoutMs": 50000,
+      "stopOnFail": true
+    },
+    {
+      "id": "load",
+      "do": "HorseLink.LoadSingle",
+      "timeoutMs": 90000,
+      "stopOnFail": true
+    },
+    {
+      "id": "pausereload",
+      "do": "Pause",
+      "args": [
+        "off"
+      ],
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "speedreload",
+      "do": "Speed",
+      "args": [
+        "200"
+      ],
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "verify",
+      "do": "Variants.Huts",
+      "args": [
+        "verify"
+      ],
+      "timeoutMs": 45000,
+      "stopOnFail": true
+    },
+    {
+      "id": "check-verify",
+      "do": "Variants.Huts",
+      "args": [
+        "loaded-orders"
+      ],
+      "timeoutMs": 45000,
+      "stopOnFail": true
+    },
+    {
+      "id": "leave-final",
+      "do": "QuitToMenu",
+      "timeoutMs": 50000,
+      "stopOnFail": true
+    }
+  ]
+}

@@ -29,6 +29,10 @@ $game = 'E:\ProgrammeE\Steam\steamapps\common\Stronghold Crusader Definitive Edi
 $process = 'Stronghold Crusader Definitive Edition'
 $source = Join-Path (Split-Path -Parent $PSScriptRoot) "scenarios\$Scenario"
 if (-not (Test-Path -LiteralPath $source)) { throw "Scenario not found: $source" }
+# AiUi.Box checks the actual language against the expected locale injected below.
+if (-not $Locale -and $Scenario -eq 'SP-ai-box.json') {
+    throw 'SP-ai-box.json requires -Locale de-DE or -Locale en-US.'
+}
 if (-not $Label) { $Label = [IO.Path]::GetFileNameWithoutExtension($Scenario) }
 
 # Section-aware BepInEx cfg writer (PerfProbe pattern); keeps the file's own line ending.
@@ -83,6 +87,18 @@ $quiet = (Get-Date).AddSeconds(60)
 while ((Get-Process -Name 'UnityCrashHandler64' -ErrorAction SilentlyContinue | Where-Object { !$_.Path -or $_.Path -eq (Join-Path $game 'UnityCrashHandler64.exe') }) -and (Get-Date) -lt $quiet) { Start-Sleep -Seconds 1 }
 Start-Sleep -Seconds 10
 New-Item -ItemType Directory -Force -Path $OutputDirectory | Out-Null
+# Scenarios set mod settings explicitly; the user's personal APIShared settings are restored
+# byte-exact afterwards (every file, including presets; files created by the run are removed).
+$modSettings = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'SHCDE\APIShared'
+$settingsBackup = @{}
+. (Join-Path $PSScriptRoot '../../../Shared/Tools/Automation/InGameTest.Transaction.ps1')
+$lobbyFiles = @(Get-InGameTestLobbyFiles ([Environment]::GetFolderPath('MyDocuments')))
+foreach ($file in $lobbyFiles) {
+    if ([IO.File]::Exists($file)) { $settingsBackup[$file] = [IO.File]::ReadAllBytes($file) }
+}
+if (Test-Path -LiteralPath $modSettings) {
+    foreach ($file in Get-ChildItem -LiteralPath $modSettings -Recurse -File) { $settingsBackup[$file.FullName] = [IO.File]::ReadAllBytes($file.FullName) }
+}
 Write-RunConfig $game
 if ($Locale) {
     # Expected language is part of each box assertion, independent of the label or requested cfg.
@@ -110,13 +126,6 @@ if ($Resolution) {
     [IO.File]::WriteAllBytes($settings, (New-Object Text.UTF8Encoding($false)).GetBytes($text))
 }
 if (Test-Path -LiteralPath $shots) { Get-ChildItem -LiteralPath $shots -Filter ($Label + '_*.png') | Remove-Item -Force }
-# Scenarios set mod settings explicitly; the user's personal APIShared settings are restored
-# byte-exact afterwards (every file, including presets; files created by the run are removed).
-$modSettings = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'SHCDE\APIShared'
-$settingsBackup = @{}
-if (Test-Path -LiteralPath $modSettings) {
-    foreach ($file in Get-ChildItem -LiteralPath $modSettings -Recurse -File) { $settingsBackup[$file.FullName] = [IO.File]::ReadAllBytes($file.FullName) }
-}
 # The previous start's log is already saved; remove it so lobby detection reads only this run.
 if (Test-Path -LiteralPath $log) { [IO.File]::Delete($log) }
 $started = Get-Date
@@ -132,12 +141,20 @@ try {
         $extenderText = Set-CfgValue $extenderText 'Visual' 'LanguageProvider' $Locale
         [IO.File]::WriteAllText($extenderConfig, $extenderText, (New-Object Text.UTF8Encoding($false)))
     }
+    if ($Scenario -eq 'SP-trail-autosave-customize.json') {
+        # Customize otherwise opens an optional confirmation instead of the lobby.
+        # Only the test copy is changed. The finally block restores settingsOriginal.
+        $text = [IO.File]::ReadAllText($settings, [Text.Encoding]::UTF8)
+        $warning = '(?im)^ShowCustomisationWarning:(True|False)(?=\r?$)'
+        if ([regex]::Matches($text, $warning).Count -ne 1) { throw 'Expected one trail customization warning preference.' }
+        $text = [regex]::Replace($text, $warning, 'ShowCustomisationWarning:False')
+        [IO.File]::WriteAllText($settings, $text, (New-Object Text.UTF8Encoding($false)))
+    }
     if ($HiddenDesktop) {
         # Valve's development start with the running Steam session (AppID 3024040); a file the user had stays.
         if ([IO.File]::Exists($steamAppId)) {
             if ([IO.File]::ReadAllText($steamAppId).Trim() -cne '3024040') { throw 'steam_appid.txt names another application.' }
         } else { [IO.File]::WriteAllText($steamAppId, "3024040`r`n", (New-Object Text.UTF8Encoding($false))); $createdSteamAppId = $true }
-        . (Join-Path $workspace 'Shared/Tools/Automation/InGameTest.Transaction.ps1')
         $text = Get-InGameTestDesktopSettings ([IO.File]::ReadAllText($settings, [Text.Encoding]::UTF8))
         [IO.File]::WriteAllText($settings, $text, (New-Object Text.UTF8Encoding($false)))
         $inputDesktop = [InGameTestDesktopHost]::InputDesktop()
@@ -217,24 +234,34 @@ try {
     Start-Sleep -Seconds 3
 }
 finally {
-    if ($HiddenDesktop) {
-        # Only our own process; then the desktop, a steam_appid.txt this run created, and the shared test lock.
-        if ($instance -and -not $instance.HasExited) { try { $instance.Kill(); [void]$instance.WaitForExit(15000) } catch { } }
-        if ($desktop -ne [IntPtr]::Zero) { [void][InGameTestDesktopHost]::CloseDesktop($desktop) }
-        if ($createdSteamAppId -and [IO.File]::Exists($steamAppId)) { [IO.File]::Delete($steamAppId) }
-        if ($testMutex) { $testMutex.ReleaseMutex(); $testMutex.Dispose() }
-    }
-    if ($Locale) { [IO.File]::WriteAllBytes($extenderConfig, $extenderOriginal) }
-    # The game may rewrite settings.cfg on exit; restore the original bytes exactly in every case.
-    [IO.File]::WriteAllBytes($settings, $settingsOriginal)
-    if (Test-Path -LiteralPath $modSettings) {
-        foreach ($file in Get-ChildItem -LiteralPath $modSettings -Recurse -File) {
-            if (-not $settingsBackup.ContainsKey($file.FullName)) { [IO.File]::Delete($file.FullName) }
+    try {
+        if ($HiddenDesktop) {
+            # Only our own process; then the desktop, a steam_appid.txt this run created, and the shared test lock.
+            if ($instance -and -not $instance.HasExited) { try { $instance.Kill(); [void]$instance.WaitForExit(15000) } catch { } }
+            if ($desktop -ne [IntPtr]::Zero) { [void][InGameTestDesktopHost]::CloseDesktop($desktop) }
+            if ($createdSteamAppId -and [IO.File]::Exists($steamAppId)) { [IO.File]::Delete($steamAppId) }
         }
-    }
-    foreach ($entry in $settingsBackup.GetEnumerator()) {
-        [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($entry.Key))
-        [IO.File]::WriteAllBytes($entry.Key, $entry.Value)
+        if ($Locale) { [IO.File]::WriteAllBytes($extenderConfig, $extenderOriginal) }
+        # The game may rewrite settings.cfg on exit; restore the original bytes exactly in every case.
+        [IO.File]::WriteAllBytes($settings, $settingsOriginal)
+        if (Test-Path -LiteralPath $modSettings) {
+            foreach ($file in Get-ChildItem -LiteralPath $modSettings -Recurse -File) {
+                if (-not $settingsBackup.ContainsKey($file.FullName)) { [IO.File]::Delete($file.FullName) }
+            }
+        }
+        foreach ($file in $lobbyFiles) {
+            Assert-InGameTestUnlinked $file
+            if (!$settingsBackup.ContainsKey($file) -and [IO.File]::Exists($file)) { [IO.File]::Delete($file) }
+        }
+        foreach ($entry in $settingsBackup.GetEnumerator()) {
+            [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($entry.Key))
+            if (![IO.File]::Exists($entry.Key) -or
+                ![Linq.Enumerable]::SequenceEqual([byte[]]$entry.Value, [byte[]][IO.File]::ReadAllBytes($entry.Key))) {
+                [IO.File]::WriteAllBytes($entry.Key, $entry.Value)
+            }
+        }
+    } finally {
+        if ($HiddenDesktop -and $testMutex) { $testMutex.ReleaseMutex(); $testMutex.Dispose() }
     }
 }
 $modSettingsRestored = $true

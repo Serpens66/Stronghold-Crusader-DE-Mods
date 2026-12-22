@@ -78,6 +78,15 @@
       "stopOnFail": true
     },
     {
+      "id": "rc-positions",
+      "do": "Lobby.StartPositions",
+      "args": [
+        "0",
+        "1"
+      ],
+      "stopOnFail": true
+    },
+    {
       "id": "play",
       "do": "Lobby.Play",
       "timeoutMs": 45000,
@@ -235,9 +244,41 @@
       ]
     },
     {
+      "id": "layout-settle",
+      "do": "Wait",
+      "args": [
+        "1200"
+      ]
+    },
+    {
+      "id": "before-editor",
+      "do": "Resolution",
+      "args": [
+        "1920",
+        "1080"
+      ],
+      "stopOnFail": true
+    },
+    {
       "id": "editor",
       "do": "Editor.Start",
       "timeoutMs": 30000,
+      "stopOnFail": true
+    },
+    {
+      "id": "editor-settle",
+      "do": "Wait",
+      "args": [
+        "1000"
+      ]
+    },
+    {
+      "id": "editor-check",
+      "do": "Resolution",
+      "args": [
+        "1920",
+        "1080"
+      ],
       "stopOnFail": true
     },
     {

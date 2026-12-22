@@ -3,7 +3,7 @@
   "Author": "Serpens66",
   "Name": "Pathfinding",
   "Description": "Faster and smarter unit movement: shared group routes, better commands, gate routing, Assassin climbing, formations, command queue and synchronized troop movement.",
-  "Version": "0.1.37",
+  "Version": "0.1.38",
   "Website": "https://github.com/Serpens66/Stronghold-Crusader-DE-Mods/tree/main",
   "MinimumScriptExtenderVersion": "2.14.3",
   "MaximumScriptExtenderVersion": "",
@@ -19,6 +19,14 @@
     "2.8.0.2"
   ],
   "SerpChangelog": [
+    {
+      "Version": "0.1.38",
+      "Changes": [
+        "Limit expensive Assassin wall slot searches to 32 per group order. All multiplayer participants need the same version.",
+        "Use the current group owner for gate routing when a wall attack follows group creation in the same tick.",
+        "Leave Stop commands without a group to the game without reporting an Assassin climbing failure."
+      ]
+    },
     {
       "Version": "0.1.37",
       "Changes": [

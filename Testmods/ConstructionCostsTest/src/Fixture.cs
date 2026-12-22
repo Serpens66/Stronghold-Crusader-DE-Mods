@@ -462,7 +462,11 @@ namespace ConstructionCostsTest
         }
         private int ReceiptCount()
         {
-            object ledger = typeof(HumanConstructionCostRegistration).GetField("Ledger", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(extras);
+            // Resolve the current ledger every time: a restore can replace it.
+            var property = typeof(HumanConstructionCostRegistration).GetProperty("Ledger", BindingFlags.Instance | BindingFlags.NonPublic);
+            Require(property != null && extras != null, "active construction ledger access unavailable");
+            object ledger = property.GetValue(extras);
+            Require(ledger != null, "active construction ledger unavailable");
             return (int)ledger.GetType().GetProperty("Count", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public).GetValue(ledger);
         }
         private int RefundPercent(ConstructionCostTarget target, int nativePercent = 50) => (int)typeof(ConstructionRefundPolicies).GetMethod("Evaluate", BindingFlags.NonPublic | BindingFlags.Static).Invoke(null, new object[] { target, owner, nativePercent });

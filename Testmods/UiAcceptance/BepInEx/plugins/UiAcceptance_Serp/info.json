@@ -3,12 +3,49 @@
   "Author": "Serpens66",
   "Name": "UiAcceptance",
   "Description": "Scripted in-game acceptance runs (singleplayer and multiplayer host/client) with logged PASS/FAIL results. Test utility; does nothing without an enabled scenario.",
-  "Version": "0.1.59",
+  "Version": "0.1.64",
   "MinimumScriptExtenderVersion": "2.14.0",
   "Dependencies": [{ "GUID": "APIShared_Serp", "MinimumVersion": "0.100.0" }],
   "Manifest": 1,
   "NetworkMode": 0,
   "SerpChangelog": [
+    {
+      "Version": "0.1.64",
+      "Changes": [
+        "Check spectator healing and cancellation through the power controls and verify the exact target and action count.",
+        "Check farm ground coverage and its placement marker on separate hover updates before and after the screenshot.",
+        "Check the AI placement panel with fixed starts and verify the viewport again when switching from 4K to the editor."
+      ]
+    },
+    {
+      "Version": "0.1.63",
+      "Changes": [
+        "Use a separate save per Tanner.Save test run and refuse to overwrite existing saves."
+      ]
+    },
+    {
+      "Version": "0.1.62",
+      "Changes": [
+        "Check variant prices, remaining capacity and rejected orders before and after a save round trip.",
+        "Slow only the simulated single-player assassin selection at maximum speed and restore the original speed before issuing the command."
+      ]
+    },
+    {
+      "Version": "0.1.61",
+      "Changes": [
+        "Check the sheep and leather providers and register four unit variants before checking variant costs and limits.",
+        "Keep custom trail restart data available while returning to the main menu.",
+        "LoadSave accepts saved as its third argument and Tanner.Reload as its first to test the stored settings explicitly. Reject unavailable saved settings before launching."
+      ]
+    },
+    {
+      "Version": "0.1.60",
+      "Changes": [
+        "Start the climbing save case on a fresh map and restore lobby AI and map selections after local tests.",
+        "Check newly created wall attack groups immediately or after publication. Trace group-free stops during mounting.",
+        "Distinguish named UI infrastructure from inactive consumers, reset hunter settings and track queued units by identity. Check individual formation markers and the role description plus disabled reason in AI tooltips."
+      ]
+    },
     {
       "Version": "0.1.59",
       "Changes": [

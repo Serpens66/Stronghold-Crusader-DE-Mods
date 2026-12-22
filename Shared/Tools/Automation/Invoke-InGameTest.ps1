@@ -259,6 +259,10 @@ try {
     $snapshots.Add((Save-InGameTestState $config (Join-Path $rollback 'config') -Directory))
     $snapshots.Add((Save-InGameTestState $settings (Join-Path $rollback 'settings.cfg')))
     $snapshots.Add((Save-InGameTestState $apiSettings (Join-Path $rollback 'api-settings') -Directory))
+    foreach ($file in Get-InGameTestLobbyFiles $documents) {
+        if (Test-InGameTestInside $output $file) { throw 'Evidence overlaps lobby preferences.' }
+        $snapshots.Add((Save-InGameTestState $file (Join-Path $rollback ([IO.Path]::GetFileName($file)))))
+    }
     $snapshots.Add((Save-InGameTestState $log (Join-Path $rollback 'previous-LogOutput.log')))
     if ($HiddenDesktop) { Prepare-TestDesktopFiles }
     $previousPlayerLog = if (-not $HiddenDesktop -and [IO.File]::Exists($playerLog)) { (Read-TestUnityLog).Hash }

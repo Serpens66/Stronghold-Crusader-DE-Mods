@@ -31,7 +31,7 @@ namespace APIShared {unsafe static class UnitAccess {
  public static bool IsReallyAlive(GameUnit* unit)=>unit!=null&&IsReallyAlive(in *unit);
  public static bool IsReallyAlive(in GameUnit unit)=>!unit.Defeated;
 }}
-namespace Shared {static class DebugLogHelper {public static void LogDebug(object log,string message){}public static void LogErrorLimited(object log,string key,string message){throw new Exception(message);}public static void LogWarningLimited(object log,string key,string message){throw new Exception(message);}}}
+namespace Shared {static class DebugLogHelper {public static int Infos;public static void LogInfo(object log,string message){Infos++;}public static void LogDebug(object log,string message){}public static void LogErrorLimited(object log,string key,string message){throw new Exception(message);}public static void LogWarningLimited(object log,string key,string message){throw new Exception(message);}}}
 namespace Pathfinding.UnitCommands {
     static class UnitCommandPathAPI {
         internal static readonly ClimbingOrders Runtime = new();
@@ -47,6 +47,7 @@ namespace Pathfinding {
  sealed class PathfindingViewModel {public bool EnableMod=true,EnableImprovedAssassinPathfinding=true;}
  static class TribeCommandDispatchBoundary {
   internal static bool IsAvailable=true;static Action<TribeIssueOrderWithTargetEventArgs> cancelClimb,cancelMovement,reconcileQueue,cancelMarchPace;
+  internal static void FireClimbOnly(TribeIssueOrderWithTargetEventArgs args)=>cancelClimb(args);
   internal static void BindClimb(Action<TribeIssueOrderWithTargetEventArgs> callback)=>cancelClimb=callback;
   internal static void BindMovement(Action<TribeIssueOrderWithTargetEventArgs> callback)=>cancelMovement=callback;
   internal static void BindQueue(Action<TribeIssueOrderWithTargetEventArgs> callback)=>reconcileQueue=callback;
@@ -74,6 +75,9 @@ namespace Pathfinding {
    foreach(ushort state in new ushort[]{126,127,128,129}){
     unit=default;unit.r_UnitChimp=eChimps.CHIMP_TYPE_ARAB_ASSASIN;unit.r_GlobalId=100;unit.r_AIState=state;unit.r_MovementSubstep=17;unit.r_AnimationTimer=18;unit.r_CurrentSpriteAnimationFrame=19;unit.N00000061=20;byte* raw=(byte*)&unit;raw[0x40f]=1;*(ushort*)(raw+0x414)=33;*(ushort*)(raw+0x416)=44;
     byte[] before=new byte[0x500];Marshal.Copy((IntPtr)raw,before,0,before.Length);
+    TribeCommandDispatchBoundary.FireClimbOnly(new TribeIssueOrderWithTargetEventArgs{TribeId=0});
+    byte[] untouched=new byte[before.Length];Marshal.Copy((IntPtr)raw,untouched,0,untouched.Length);
+    Check(Shared.DebugLogHelper.Infos==1&&System.Linq.Enumerable.SequenceEqual(before,untouched),"ungrouped Stop leaves climber untouched and reports once");
     engine.fastCommands.Enqueue(1,1,9,3,4,0,1,7,new[]{Selected,Other});engine.fastUnitDistributions[Selected]=new();engine.fastUnitDistributions[Other]=new();int sequence=engine.sequence;
     int climbs=UnitCommandPathAPI.Runtime.StopCalls;
     var args=new TribeIssueOrderWithTargetEventArgs{SkipOriginalFunction=true};TribeCommandDispatchBoundary.Fire(args);

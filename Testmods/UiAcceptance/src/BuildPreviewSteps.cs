@@ -66,16 +66,31 @@ namespace UiAcceptance
                     Runner.Require(viewport.x > .1f && viewport.x < .9f && viewport.y > .15f && viewport.y < .9f,
                         "preview fixture is outside the visible viewport: " + viewport);
                     lock (gate) InputSteps.HoverBuilding(site.X, site.Y, (int)Mapper, owner, synchronizeCursor: true);
-                    yield return new Delay(700);
-                    GameSteps.CaptureScreenshot(label);
-                    yield return new Delay(300);
-                    bool marked = tile.floatColour == GroundWarning;
-                    string line = FindCoverage();
+                    // The hidden desktop can reset the synthetic cursor between render passes.
+                    // Sample two distinct hover updates, one on each side of the capture.
+                    string line = "";
+                    for (int sample = 0; sample < 2; sample++)
+                    {
+                        int initialCalls = InputSteps.BuildingHoverCalls;
+                        for (int attempt = 0; attempt < 30; attempt++)
+                        {
+                            yield return new Delay(100);
+                            line = FindCoverage();
+                            if (InputSteps.BuildingHoverCalls > initialCalls && line.Contains("/100")) break;
+                        }
+                        Runner.Require(InputSteps.BuildingHoverCalls > initialCalls &&
+                            line.Contains(expected) && line.Contains(expectedGreen) &&
+                            (tile.floatColour == GroundWarning) == blocked &&
+                            (blocked || tile.constructionOrigImage != null),
+                            $"expected {label} {expected} and {expectedGreen}, got palette {tile.floatColour} and '{line}'");
+                        if (sample == 0)
+                        {
+                            GameSteps.CaptureScreenshot(label);
+                            yield return new Delay(300);
+                        }
+                    }
                     AcceptLog.Info($"BUILD_PREVIEW tile=({site.X},{site.Y}) blocked={blocked} calls={InputSteps.BuildingHoverCalls} " +
                         $"status={InputSteps.BuildingHoverStatus} palette={tile.floatColour} tooltip={line}");
-                    Runner.Require(InputSteps.BuildingHoverCalls > 0 && marked == blocked &&
-                        (blocked || tile.constructionOrigImage != null) && line.Contains(expected) && line.Contains(expectedGreen),
-                        $"expected {label} marker and {expected}, got palette {tile.floatColour} and '{line}'");
                     lock (gate) InputSteps.ClearHoverTile();
                 }
                 EditorDirector.instance.CancelPlacement();

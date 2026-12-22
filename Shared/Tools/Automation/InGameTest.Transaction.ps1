@@ -35,6 +35,17 @@ function Assert-InGameTestUnlinked([string]$Path) {
     }
 }
 
+# Lobby selections live beside APIShared. Only snapshot the two stores the lobby can update.
+function Get-InGameTestLobbyFiles([string]$Documents) {
+    if (![IO.Path]::IsPathRooted($Documents)) { throw 'Expected an absolute Documents path.' }
+    foreach ($name in 'AiAivSelectionMemory.json', 'LobbyMapSelectionMemory.json') {
+        $path = Join-Path $Documents "SHCDE/BugfixesAndQoL/$name"
+        Assert-InGameTestUnlinked $path
+        if ([IO.Directory]::Exists($path)) { throw "Expected a lobby settings file: $path" }
+        $path
+    }
+}
+
 function Get-InGameTestTree([string]$Path) {
     Assert-InGameTestUnlinked $Path
     if ([IO.File]::Exists($Path)) { throw "Expected a directory: $Path" }

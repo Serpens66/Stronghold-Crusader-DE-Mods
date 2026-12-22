@@ -38,7 +38,7 @@ namespace Pathfinding.UnitCommands
              IsFortificationRoofDestination(tile) || IsKeepMoveSurface(tile));
 
         // Keep the native enqueue order, but finish the connected deck before descending.
-        // A failed per-member proof never consumes another member's opportunity.
+        // A failed proof spends command budget but leaves the slot available to later members.
         private void PrepareWallSlots(ManualRegionAdmissionBatch batch,
             FormationUnit[] units, FormationRuntime.NativeDestination[] preferred)
         {
@@ -66,6 +66,7 @@ namespace Pathfinding.UnitCommands
                 for (var n = remaining.First; n != null; n = n.Next) byTile.Add(n.Value.TileId, n);
             LinkedList<FormationRuntime.NativeDestination> down = null;
             int repeat = 0;
+            int climbProofs = GroupCommandRules.MemberSlotClimbProofs;
             BeginNativeProbeBatch();
             try
             {
@@ -74,11 +75,11 @@ namespace Pathfinding.UnitCommands
                     var member = batch.Members[i];
                     if (member.Decision != ManualRegionAdmission.Reachable) continue;
                     int id = member.Id;
+                    bool assassin = batch.AssassinClimbers?.Contains(id) == true;
                     bool Take(LinkedListNode<FormationRuntime.NativeDestination> node)
                     {
                         var slot = node.Value;
-                        int proof = 1;
-                        if (!TryAcceptMemberSlot(batch, id, slot.X, slot.Y, suffixes, ref proof, out var plan)) return false;
+                        if (!TryAcceptMemberSlot(batch, id, slot.X, slot.Y, suffixes, ref climbProofs, out var plan)) return false;
                         if (!overflow.Assigned.Add(slot.TileId)) return false;
                         if (plan != null) rebound.Add(new KeyValuePair<int, PlanScope>(id, plan));
                         node.List.Remove(node);
@@ -91,13 +92,25 @@ namespace Pathfinding.UnitCommands
                     bool TakeFirst(LinkedList<FormationRuntime.NativeDestination> pool)
                     {
                         for (var node = pool.First; node != null; node = node.Next)
+                        {
+                            if (assassin && climbProofs == 0) break;
                             if (Take(node)) return true;
+                        }
                         return false;
                     }
                     bool assigned = wanted.TryGetValue(id, out int tile) && byTile.TryGetValue(tile, out var wish) && Take(wish);
                     if (!assigned) assigned = TakeFirst(remaining);
+                    // Admission already proved the click. When wall slots remain but the
+                    // command budget is spent, do not misclassify this as deck overflow.
+                    if (!assigned && assassin && climbProofs == 0 && remaining.Count != 0)
+                    {
+                        member.DestinationX = batch.X;
+                        member.DestinationY = batch.Y;
+                        member.HasDestination = true;
+                        batch.Members[i] = member;
+                        continue;
+                    }
                     bool ladder = batch.TryGetSlotlessRoute(id, member.GlobalId, out var approach);
-                    bool assassin = batch.AssassinClimbers?.Contains(id) == true;
                     // If the last ladder landed away from this deck, a later native
                     // ascent owns the nearest ground slots. Keep every earlier leg.
                     if (!assigned && !assassin && (!ladder || !deckTiles.Contains(approach.LastExitTile)))
@@ -127,8 +140,7 @@ namespace Pathfinding.UnitCommands
                     {
                         // No proven ground exit, e.g. a destroyed ladder. Retain a proven order.
                         var slot = deck[repeat++ % deck.Length];
-                        int proof = 1;
-                        bool legal = TryAcceptMemberSlot(batch, id, slot.X, slot.Y, suffixes, ref proof, out var repeatPlan);
+                        bool legal = TryAcceptMemberSlot(batch, id, slot.X, slot.Y, suffixes, ref climbProofs, out var repeatPlan);
                         if (legal && repeatPlan != null) rebound.Add(new KeyValuePair<int, PlanScope>(id, repeatPlan));
                         member.DestinationX = legal ? slot.X : batch.X;
                         member.DestinationY = legal ? slot.Y : batch.Y;

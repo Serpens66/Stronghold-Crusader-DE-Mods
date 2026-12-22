@@ -152,10 +152,11 @@ namespace UiAcceptance
             return active;
         }
 
-        // Samples the snapshot for N ms; owners listed in the arguments must never be continuously active.
+        // Samples the snapshot for N ms; monitor owners, allowing only exact expected=owner/id infrastructure registrations.
         private static IEnumerable<Wait> UiWorkExpectIdle(Step step)
         {
             var violations = new HashSet<string>(StringComparer.Ordinal);
+            var observed = new HashSet<string>(StringComparer.Ordinal);
             var clock = System.Diagnostics.Stopwatch.StartNew();
             int samples = 0;
             int duration = step.Int(0);
@@ -163,11 +164,23 @@ namespace UiAcceptance
             {
                 samples++;
                 foreach (string item in ActiveUiWork())
+                {
+                    if (!item.EndsWith("(continuous)", StringComparison.Ordinal)) continue;
+                    bool monitored = false, expected = false;
                     for (int i = 1; i < step.Args.Length; i++)
-                        if (item.StartsWith(step.Args[i] + "/", StringComparison.Ordinal) && item.EndsWith("(continuous)", StringComparison.Ordinal))
-                            violations.Add(item);
+                    {
+                        string arg = step.Args[i];
+                        if (arg.StartsWith("expected=", StringComparison.Ordinal))
+                            expected |= item == arg.Substring(9) + "(continuous)";
+                        else
+                            monitored |= item.StartsWith(arg + "/", StringComparison.Ordinal);
+                    }
+                    if (monitored && !expected) violations.Add(item);
+                    if (monitored && expected) observed.Add(item);
+                }
                 yield return NextFrame.Instance;
             }
+            AcceptLog.Info("UIWORK_EXPECTED " + string.Join(", ", observed));
             AcceptLog.Info("UIWORK_IDLE samples=" + samples + " violations=" + string.Join(", ", violations));
             Runner.Require(violations.Count == 0, "continuous UI work of inactive consumers: " + string.Join(", ", violations));
         }

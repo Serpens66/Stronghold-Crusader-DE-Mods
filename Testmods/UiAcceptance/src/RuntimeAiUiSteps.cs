@@ -266,8 +266,14 @@ namespace UiAcceptance
                     if (item is ComboBoxItem)
                         Runner.Require((string)container.Content == Read<string>(choice, "Name"), "explicit role row label differs");
                     if (!available && item is ComboBoxItem)
-                        Runner.Require(ToolTipService.GetToolTip(container) is ToolTip tip &&
-                            Equals(tip.Content, Read<string>(choice, "Help")), "disabled role row lacks its concrete reason tooltip");
+                    {
+                        string reason = Read<string>(choice, "Help");
+                        string text = (ToolTipService.GetToolTip(container) as ToolTip)?.Content as string;
+                        Runner.Require(!string.IsNullOrWhiteSpace(reason) && text != null &&
+                            text.EndsWith(" " + reason, StringComparison.Ordinal) &&
+                            !string.IsNullOrWhiteSpace(text.Substring(0, text.Length - reason.Length - 1)),
+                            $"disabled role {Read<string>(choice, "Role")} needs role help and its reason: '{text}', expected suffix '{reason}'");
+                    }
                     if (container.IsEnabled == available)
                     { if (!available) disabledBound++; continue; }
                     mismatches++;

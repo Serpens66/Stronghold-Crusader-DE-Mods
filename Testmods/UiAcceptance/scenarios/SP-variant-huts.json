@@ -12,6 +12,29 @@
       "allowErrors": true
     },
     {
+      "id": "sheep",
+      "do": "ExpectPlugin",
+      "args": [
+        "xcara.sheepandcloth",
+        "present"
+      ],
+      "stopOnFail": true
+    },
+    {
+      "id": "leather",
+      "do": "ExpectPlugin",
+      "args": [
+        "xcara.ensrick.livestockandleather",
+        "present"
+      ],
+      "stopOnFail": true
+    },
+    {
+      "id": "register-unit-variants",
+      "do": "PathfindingVariants.Register",
+      "stopOnFail": true
+    },
+    {
       "id": "defaults",
       "do": "ModSettingsDefaults",
       "args": [
@@ -27,6 +50,14 @@
       "id": "variants",
       "do": "Variants.Defaults",
       "stopOnFail": false
+    },
+    {
+      "id": "no-random",
+      "do": "RandomEvents",
+      "args": [
+        "off"
+      ],
+      "stopOnFail": true
     },
     {
       "id": "skirmish",
@@ -99,6 +130,15 @@
         "200"
       ],
       "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "live",
+      "do": "WaitTicks",
+      "args": [
+        "120"
+      ],
+      "timeoutMs": 60000,
       "stopOnFail": true
     },
     {

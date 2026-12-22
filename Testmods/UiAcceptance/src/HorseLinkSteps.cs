@@ -1,4 +1,6 @@
 using System;
+using R3;
+using SHCDESE.EventAPI;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
@@ -193,11 +195,18 @@ namespace UiAcceptance
             object button = Field(runtime, "buttonViewModel");
             yield return new Until("real ExtraFeatures mount command is enabled", () =>
                 (bool)Get(button, "WantsVisibility") && (bool)Get(button, "MountSelected") && (bool)Get(button, "Enabled"));
-            ((ICommand)Get(button, "TransformCommand")).Execute(null);
-            int issued = Volatile.Read(ref UiAcceptancePlugin.Ticks);
-            AcceptLog.Info($"HORSE_COMMAND control={control} unit={id} tick={issued}");
-            yield return new Until("simulation advances after the mount command",
-                () => Volatile.Read(ref UiAcceptancePlugin.Ticks) >= issued + 90);
+            using (TribeR3EventHooks.OnTribeIssueOrderWithTarget.Observable.Subscribe(args =>
+            {
+                if (args.TribeId == 0)
+                    AcceptLog.Info($"HORSE_GROUP_ZERO command={args.AICommand} phase={args.Phase} result={args.ReturnValue}");
+            }))
+            {
+                ((ICommand)Get(button, "TransformCommand")).Execute(null);
+                int issued = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                AcceptLog.Info($"HORSE_COMMAND control={control} unit={id} tick={issued}");
+                yield return new Until("simulation advances after the mount command",
+                    () => Volatile.Read(ref UiAcceptancePlugin.Ticks) >= issued + 90);
+            }
         }
 
         private static long savedProgress;

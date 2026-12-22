@@ -34,6 +34,32 @@ namespace UiAcceptance
             yield break;
         }
 
+        internal static void CheckOrderCapacity(int player, bool loaded)
+        {
+            if (loaded)
+            {
+                GameSteps.CheckOrders(player, "loaded");
+                return;
+            }
+            GameSteps.CheckOrders(player, "empty");
+            var door = GamePlayerManagerAPI.Instance.GetPlayerKeepDoorPosition(player);
+            for (int i = 1; i <= 20; i++)
+            {
+                var tile = (X: door.X + i, Y: door.Y + 1);
+                if (!IsFreeGround(tile.X, tile.Y)) continue;
+                int id = SpawnRegressionActor(player, tile, eChimps.CHIMP_TYPE_ARCHER);
+                uint global = ReadRegressionActorIdentity(id);
+                Runner.Require(groundedArcher.TryMark(id, global, out string why), why);
+                GameSteps.CheckOrders(player, "marked");
+                Runner.Require(groundedArcher.TryUnmark(id, global, out why), why);
+                GameSteps.CheckOrders(player, "empty");
+                Runner.Require(groundedArcher.TryMark(id, global, out why), why);
+                GameSteps.CheckOrders(player, "replaced");
+                return;
+            }
+            throw new InvalidOperationException("no free archer spawn by the keep");
+        }
+
         private static void MarkVariantActors(IEnumerable<GroupActor> members)
         {
             lock (HuntSteps.Engine())

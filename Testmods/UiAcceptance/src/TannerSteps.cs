@@ -527,7 +527,13 @@ namespace UiAcceptance
         private static IEnumerable<Wait> Save(Step step)
         {
             string directory = Path.GetFullPath(ConfigSettings.GetSavesPath());
-            string path = Path.Combine(directory, step.Arg(0, "TannerCheck.sav"));
+            string suffix = Guid.TryParseExact(AcceptLog.RunId, "N", out var run)
+                ? run.ToString("N") : Guid.NewGuid().ToString("N");
+            string name = step.Arg(0, "SerpAcceptance-" + suffix + ".sav");
+            Runner.Require(!string.IsNullOrWhiteSpace(name) && Path.GetFileName(name) == name &&
+                name.EndsWith(".sav", StringComparison.OrdinalIgnoreCase), "Expected a local save file name.");
+            string path = Path.Combine(directory, name);
+            Runner.Require(!File.Exists(path), "Refusing to overwrite an existing save: " + name);
             var location = CameraControls2D.instance.getScreenXYForSaveCentring(
                 (int)((float)(UnityEngine.Screen.width / 64) / PerfectPixelWithZoom.instance.getZoom()),
                 (int)((float)(UnityEngine.Screen.height / 16) / PerfectPixelWithZoom.instance.getZoom()));
@@ -543,7 +549,7 @@ namespace UiAcceptance
         private static IEnumerable<Wait> Reload(Step step)
         {
             Runner.Require(savePath != null, "no Tannery save");
-            foreach (Wait wait in GameSteps.LoadSave(new Step { Id = step.Id + "-native", Args = new[] { savePath } })) yield return wait;
+            foreach (Wait wait in GameSteps.LoadSave(new Step { Id = step.Id + "-native", Args = new[] { savePath, "", step.Arg(0, "") } })) yield return wait;
         }
     }
 }

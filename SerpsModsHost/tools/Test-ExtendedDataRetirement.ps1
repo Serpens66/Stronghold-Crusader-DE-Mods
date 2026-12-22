@@ -3,8 +3,28 @@ param([string]$GameDir = $env:SHCDE_GAME_DIR)
 $ErrorActionPreference = 'Stop'
 if (!$GameDir) { $GameDir = 'E:\ProgrammeE\Steam\steamapps\common\Stronghold Crusader Definitive Edition' }
 $dir = (Resolve-Path "$PSScriptRoot/../Tombstones/ExtendedData_Serp").Path
-$files = @(Get-ChildItem -LiteralPath $dir -Force)
-if (Compare-Object @('ExtendedData.dll','info.json') $files.Name -CaseSensitive) { throw 'Unexpected retirement assets.' }
+$patches = @(
+    'Patches/Assets/GUI/XAML/FrontendMenus.xaml',
+    'Patches/Assets/GUI/XAMLResources/FRONT_EditorSetup.xaml',
+    'Patches/Assets/GUI/XAMLResources/FRONT_ManageTrail.xaml',
+    'Patches/Assets/GUI/XAMLResources/FRONT_Multiplayer.xaml',
+    'Patches/Assets/GUI/XAMLResources/HUD_ConfirmationPopup.xaml',
+    'Patches/Assets/GUI/XAMLResources/HUD_LoadSaveRequester.xaml'
+)
+$files = @(Get-ChildItem -LiteralPath $dir -File -Recurse -Force | ForEach-Object {
+    $_.FullName.Substring($dir.Length + 1).Replace('\','/')
+})
+if (Compare-Object (@('ExtendedData.dll','info.json') + $patches) $files -CaseSensitive) { throw 'Unexpected retirement assets.' }
+# An overlay update must replace the old operations even if the old directory survives.
+& {
+    . "$PSScriptRoot/../../Shared/Tools/Steam/SteamPackPolicy.ps1"
+    if ((Assert-ScriptExtenderXamlPatchContract $dir) -ne $patches.Count) { throw 'Missing retirement patch.' }
+    foreach ($path in $patches) {
+        if ([IO.File]::ReadAllText((Join-Path $dir $path)) -cne (Get-SteamXamlTombstoneText)) {
+            throw "Expected an inert patch at $path"
+        }
+    }
+}
 $info = Get-Content -Raw -LiteralPath "$dir/info.json" | ConvertFrom-Json
 if ($info.GUID -cne 'ExtendedData_Serp' -or $info.Name -cne 'Extended Data (retired)' -or
     $info.Version -ne '1.0.33' -or $info.NetworkMode -ne 1 -or $info.Dependencies.Count -ne 1 -or

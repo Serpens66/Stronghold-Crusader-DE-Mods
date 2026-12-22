@@ -110,6 +110,8 @@ namespace Pathfinding.GateRouting {
         private enum EnemyGateSearchKind { BuildingApproach, BuildingConsumer }
         internal int Calls,Releases,LastPlayer;internal bool ThrowNative;
         private int ResolveTribePlayer(int t)=>5;
+        // Only the wrapper is under test here. The fixture has no live tribe manager.
+        private int ResolveAlternateOwner(IntPtr manager,int tribe)=>5;
         private int ResolveBuildingMovementPlayer(int p,int t)=>5;
         private void CaptureScopeSample(QueryKind k,int a,int b,int c,int d){}
         private QueryScope Enter(int p,QueryKind k,bool unmasked=false){LastPlayer=p;return default;}

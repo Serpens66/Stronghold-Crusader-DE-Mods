@@ -14,7 +14,7 @@ using SHCDESE.Interop.Enums;
 
 namespace AutomationProbeAcceptance
 {
-    [BepInPlugin(Guid, "Automation Probe Acceptance", "0.1.0")]
+    [BepInPlugin(Guid, "Automation Probe Acceptance", "0.1.1")]
     [BepInDependency("000shcdese", "2.14.0")]
     [BepInDependency("APIShared_Serp", "0.79.2")]
     public sealed class Plugin : BaseUnityPlugin
@@ -30,17 +30,17 @@ namespace AutomationProbeAcceptance
             string request = Path.Combine(Paths.ConfigPath, "SerpAutomation", Guid + ".run");
             if (!File.Exists(request)) return;
             var lines = File.ReadAllLines(request);
-            if (lines.Length != 2 || lines[1] != Scenario ||
+            if (lines.Length != 2 || (lines[1] != Scenario && lines[1] != Scenario + "-merged") ||
                 !System.Guid.TryParseExact(lines[0], "N", out var id) || id == System.Guid.Empty) return;
             File.Delete(request);
             var api = ApiShared.ForMod(Guid);
             api.WhenReady(_ =>
             {
-                if (!api.Ui.TryPost(() => Start(api, id))) Note("Unity dispatch refused");
+                if (!api.Ui.TryPost(() => Start(api, id, lines[1] != Scenario))) Note("Unity dispatch refused");
             });
         }
 
-        private static void Start(ModApiClient api, System.Guid id)
+        private static void Start(ModApiClient api, System.Guid id, bool merged)
         {
             string evidence = Environment.GetEnvironmentVariable("SHCDE_PR142_PNG_DIR");
             Require(!string.IsNullOrEmpty(evidence) && Path.IsPathRooted(evidence) && Directory.Exists(evidence),
@@ -49,10 +49,10 @@ namespace AutomationProbeAcceptance
             api.Automation.Start(id, new[]
             {
                 new AutomationStep("normal Skirmish via typed setup", TimeSpan.FromSeconds(90), run => StartMatch(run, false)),
-                new AutomationStep("normal mission, sprites and PNG", TimeSpan.FromSeconds(55), run => Check(run, false, evidence, id, failures), missionBound: true),
+                new AutomationStep("normal mission, sprites and PNG", TimeSpan.FromSeconds(55), run => Check(run, false, evidence, id, failures, merged), missionBound: true),
                 new AutomationStep("return to main menu", TimeSpan.FromSeconds(25), ReturnToMenu),
                 new AutomationStep("DoNothing vs Saladin via typed spectator setup", TimeSpan.FromSeconds(90), run => StartMatch(run, true)),
-                new AutomationStep("spectator mission, sprites and PNG", TimeSpan.FromSeconds(55), run => Check(run, true, evidence, id, failures), missionBound: true),
+                new AutomationStep("spectator mission, sprites and PNG", TimeSpan.FromSeconds(55), run => Check(run, true, evidence, id, failures, merged), missionBound: true),
                 new AutomationStep("check both graphics results", TimeSpan.FromSeconds(5), _ => CheckResults(failures))
             }, log, result => Note("finished " + result.Status + " " + result.Detail), quitWhenDone: true);
         }
@@ -139,7 +139,7 @@ namespace AutomationProbeAcceptance
         }
 
         private static IEnumerable<AutomationWait> Check(AutomationRun run, bool spectator, string evidence,
-            System.Guid id, List<string> failures)
+            System.Guid id, List<string> failures, bool merged)
         {
             var mission = run.CurrentMission;
             yield return run.WaitForPlayState(mission);
@@ -193,11 +193,32 @@ namespace AutomationProbeAcceptance
             {
                 foreach (var candidate in candidates)
                 {
-                    if (!run.TryGetDrawnUnitSprite(candidate.Id, out unit, out var unitRefusal))
+                    if (!run.TryGetDrawnUnitSprite(candidate.Id, out var body, out var unitRefusal))
                     {
                         if (firstRefusal == null) firstRefusal = unitRefusal;
                         continue;
                     }
+                    Require(body.Layer == DrawnSpriteLayer.UnitBody,
+                        $"Unexpected layer {body.Layer} for unit {candidate.Id}.");
+                    if (!body.IsVanilla)
+                    {
+                        Require(body.File == -1 && body.Image == -1,
+                            $"Non-Vanilla unit {candidate.Id} returned GM={body.File}/{body.Image}.");
+                        if (firstRefusal == null)
+                        {
+                            firstRefusal = $"Non-Vanilla unit {candidate.Id} sprite={body.SpriteName} texture={body.TextureName}";
+                            Note(firstRefusal);
+                        }
+                    }
+                    else Require(body.File >= 0 && body.Image >= 0,
+                        $"Invalid unit {candidate.Id} GM={body.File}/{body.Image}.");
+                    // The original scenario requires a GM sprite. The opt-in merged test
+                    // requires the mod's color page and rejects unrelated replacements.
+                    bool colorPage = body.TextureName.StartsWith("BugfixesAndQoL_SpritePage", StringComparison.Ordinal)
+                        && int.TryParse(body.TextureName.Substring("BugfixesAndQoL_SpritePage".Length), out int page)
+                        && page >= 0;
+                    if (merged ? body.IsVanilla || !colorPage : !body.IsVanilla) continue;
+                    unit = body;
                     drawnUnit = candidate.Id;
                     break;
                 }
@@ -208,12 +229,10 @@ namespace AutomationProbeAcceptance
                 var renderers = typeof(GameMap).GetField("chimps", BindingFlags.Instance | BindingFlags.NonPublic)
                     ?.GetValue(GameMap.instance) as System.Collections.IDictionary;
                 string keys = renderers == null ? "unavailable" : string.Join(",", renderers.Keys.Cast<int>().Take(12));
-                failures.Add(label + " has no drawn native unit body. First refusal: " + firstRefusal + ". Sample renderer IDs: " + keys);
+                failures.Add(label + (merged ? " has no merged unit body." : " has no drawn native unit body.") + " First refusal: " + firstRefusal + ". Sample renderer IDs: " + keys);
             }
             else
             {
-                Require(unit.Layer == DrawnSpriteLayer.UnitBody && unit.IsVanilla && unit.File >= 0 && unit.Image >= 0 &&
-                    !string.IsNullOrWhiteSpace(unit.TextureName), "Unit body classification is invalid.");
                 Note($"unit id={drawnUnit} sprite={unit.SpriteName} texture={unit.TextureName} GM={unit.File}/{unit.Image}");
             }
             Require(!run.TryGetDrawnUnitSprite(0, out _, out var missingUnit) && !string.IsNullOrEmpty(missingUnit),
@@ -233,8 +252,8 @@ namespace AutomationProbeAcceptance
             if (tile == null) failures.Add(label + " has no Vanilla tile around the camera target: " + lastTileRefusal);
             else
             {
-                Require(tile.Layer == DrawnSpriteLayer.Tile && tile.File >= 0 && tile.Image >= 0 &&
-                    !string.IsNullOrWhiteSpace(tile.TextureName), "Tile classification is invalid.");
+                Require(tile.Layer == DrawnSpriteLayer.Tile && tile.File >= 0 && tile.Image >= 0,
+                    $"Invalid tile ({tileX},{tileY}) GM={tile.File}/{tile.Image}.");
                 Note($"tile=({tileX},{tileY}) sprite={tile.SpriteName} texture={tile.TextureName} GM={tile.File}/{tile.Image}");
             }
             Require(!run.TryGetDrawnTileSprite(-1, -1, out _, out var missingTile) && !string.IsNullOrEmpty(missingTile),

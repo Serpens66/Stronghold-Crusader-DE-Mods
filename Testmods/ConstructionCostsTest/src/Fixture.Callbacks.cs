@@ -172,8 +172,14 @@ namespace ConstructionCostsTest
 
         private bool HasReceipt(ConstructionObjectIdentity identity)
         {
-            object ledger = typeof(HumanConstructionCostRegistration).GetField("Ledger", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(extras);
-            return (bool)ledger.GetType().GetMethod("Contains", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(ledger, new object[] { identity });
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            object ledger = typeof(HumanConstructionCostRegistration).InvokeMember("Ledger",
+                flags | BindingFlags.GetField | BindingFlags.GetProperty, null, extras, null);
+            Require(ledger != null, "Missing construction ledger for registered extra costs.");
+            var contains = ledger.GetType().GetMethod("Contains", flags, null,
+                new[] { typeof(ConstructionObjectIdentity) }, null);
+            Require(contains != null, "Missing ledger lookup by construction object identity.");
+            return (bool)contains.Invoke(ledger, new object[] { identity });
         }
     }
 }

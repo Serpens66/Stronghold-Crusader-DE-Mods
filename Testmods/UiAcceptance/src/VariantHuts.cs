@@ -20,7 +20,8 @@ namespace UiAcceptance
         {
             Runner.Require(!UiAcceptancePlugin.LastContext.Mode.IsRealMultiplayer, "local fixture only");
             int player = HuntSteps.Local();
-            if (step.Arg(0) == "create")
+            bool orders = step.Arg(0) == "orders" || step.Arg(0) == "loaded-orders";
+            if (step.Arg(0) == "create" || orders)
             {
                 bool done = false;
                 Exception failure = null;
@@ -28,7 +29,11 @@ namespace UiAcceptance
                 void PlaceOnce(int tick)
                 {
                     clock.OnTick -= PlaceOnce;
-                    try { Create(player); }
+                    try
+                    {
+                        if (orders) PathfindingHoverSteps.CheckOrderCapacity(player, step.Arg(0) == "loaded-orders");
+                        else Create(player);
+                    }
                     catch (Exception ex) { failure = ex; }
                     finally { Volatile.Write(ref done, true); }
                 }
@@ -36,6 +41,7 @@ namespace UiAcceptance
                 try { yield return new Until("place original and custom huts", () => Volatile.Read(ref done)); }
                 finally { clock.OnTick -= PlaceOnce; }
                 if (failure != null) throw failure;
+                if (orders) yield break;
             }
 
             var plugins = BepInEx.Bootstrap.Chainloader.PluginInfos;

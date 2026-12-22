@@ -1018,12 +1018,39 @@ namespace Pathfinding.GateRouting
                 Volatile.Write(ref tacticalEdgeSampleState[index], 0);
         }
 
+        // A wall order can follow Create/AssignUnit before ProcessTick publishes
+        // the new group. A reused slot may even have a different previous owner.
+        private int ResolveAlternateOwner(IntPtr manager, int tribeId)
+        {
+            try
+            {
+                var api = GameTribeManagerAPI.Instance;
+                if (manager == IntPtr.Zero || manager != new IntPtr(api.GetTribeManager().Pointer) ||
+                    !api.IsValidId(tribeId) || !api.TryGetTribeById(tribeId, out GameTribe* group) ||
+                    group == null || group->r_AliveState != AliveState.IsAlive)
+                    return 0;
+
+                uint identity = group->r_GlobalId;
+                int owner = group->r_PlayerIdOwner;
+                if (identity == 0 || !GamePlayerManagerAPI.Instance.IsPlayerIdValid(owner) ||
+                    group->r_AliveState != AliveState.IsAlive || group->r_PlayerIdOwner != owner ||
+                    group->r_GlobalId != identity)
+                    return 0;
+                return owner;
+            }
+            catch (Exception)
+            {
+                CountIntegrityError(ref exceptions);
+                return 0;
+            }
+        }
+
         private void FilterAlternateConsumer(IntPtr tribeManager, int tribe, int variant)
         {
             if (!GateRoutingFeature.IsActive) { originalAlternateConsumer(tribeManager,tribe,variant);return; }
             Interlocked.Increment(ref alternateBuildingConsumerQueries);
-            int player = ResolveTribePlayer(tribe);
-            CaptureScopeSample(QueryKind.AlternateBuildingApproach, tribe, -1, player, player);
+            int player = ResolveAlternateOwner(tribeManager, tribe);
+            CaptureScopeSample(QueryKind.AlternateBuildingApproach, tribe, -1, ResolveTribePlayer(tribe), player);
             QueryScope scope = Enter(player, QueryKind.AlternateBuildingApproach);
             bool completed = false;
             // TEMP_GATE_ROUTE_ACCEPTANCE: mirror shared diagnostic scopes without another native call.

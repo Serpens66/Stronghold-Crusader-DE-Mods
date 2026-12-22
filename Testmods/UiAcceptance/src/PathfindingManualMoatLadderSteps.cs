@@ -550,7 +550,7 @@ namespace UiAcceptance
             }
         }
 
-        private static IEnumerable<Wait> ExpectClimbingMarker(int id, (int X, int Y) target, Func<bool> climbing)
+        private static IEnumerable<Wait> ExpectClimbingMarker(int id, (int X, int Y) target, Func<bool> climbing, uint? formationIdentity = null)
         {
             object commands = GameSteps.ResolveStatic("Pathfinding.PathfindingRuntime::processUnitCommandPathRuntime");
             object renderer = Member(FormationRuntime(), "markerRenderer");
@@ -563,8 +563,19 @@ namespace UiAcceptance
                     Runner.Require(climbing(), $"unit {id} landed without a pending marker for {target}, staged={sawOrder}");
                     var orders = (System.Collections.IDictionary)Member(commands, "climbingMoveOrders");
                     object order = orders[id];
-                    if (order == null || (int)Member(order, "X") != target.X || (int)Member(order, "Y") != target.Y)
-                        return false;
+                    if (order == null) return false;
+                    int x = (int)Member(order, "X"), y = (int)Member(order, "Y");
+                    if (formationIdentity.HasValue)
+                    {
+                        // A block assigns individual destinations around the clicked anchor.
+                        if (Convert.ToUInt32(Member(order, "GlobalId")) != formationIdentity.Value ||
+                            (int)Member(order, "AnchorX") != target.X || (int)Member(order, "AnchorY") != target.Y)
+                            return false;
+                        Runner.Require(Chebyshev((x, y), target) <= 1, $"unexpected two-unit block target {x},{y} around {target}");
+                        tile = GameTileManagerAPI.Instance.GetTileId(x, y);
+                        if (!sawOrder) AcceptLog.Info($"CLIMB_SLOT actor={id}/{formationIdentity} anchor={target} slot={x},{y}");
+                    }
+                    else if (x != target.X || y != target.Y) return false;
                     sawOrder = true;
                     // OnVanillaDrawListReset clears the publication at the end of the render pass.
                     // Between frames the submitted records remain in the last staging buffer.
@@ -582,7 +593,7 @@ namespace UiAcceptance
                     }
                 }
             });
-            AcceptLog.Info($"CLIMB_MARKER actor={id} target={target} beforeLanding=True");
+            AcceptLog.Info($"CLIMB_MARKER actor={id} anchor={target} markerTile={tile} beforeLanding=True");
         }
 
         private static IEnumerable<Wait> EditorMoatClick(Step step)

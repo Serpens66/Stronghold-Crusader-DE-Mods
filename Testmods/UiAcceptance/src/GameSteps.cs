@@ -23,6 +23,7 @@ namespace UiAcceptance
             Runner.Register("Pause", Pause);
             Runner.Register("Variants.Huts", VariantHuts.Run);
             Runner.Register("ModSettings.CheckTableReplacement", _ => Do(CheckTableReplacement));
+            Runner.Register("Variants.ConfigureOrders", _ => Do(ConfigureOrders));
             Runner.Register("Variants.Defaults", _ => Do(CheckVariantDefaults));
             Runner.Register("Events.Calendar", ObserveCalendar);
             Runner.Register("Speed", s => Do(() => Director.instance.SetEngineFrameRate(s.Int(0))));
@@ -229,6 +230,15 @@ namespace UiAcceptance
             Runner.Require(File.Exists(path), "save not found: " + path);
             var header = MapFileManager.Instance.GetFileInfoFromFileName(path, path, 0, true);
             Runner.Require(header != null, "Vanilla rejected the save header: " + path);
+            string settings = step.Arg(2, "");
+            Runner.Require(settings == "" || settings == "saved", "unknown load settings source: " + settings);
+            if (settings == "saved")
+            {
+                var choice = APIShared.SavegameModSettings.GetLoadChoiceState(path);
+                Runner.Require(choice == APIShared.SavegameLoadChoiceState.Selectable ||
+                    choice == APIShared.SavegameLoadChoiceState.SavedOnly, "saved settings unavailable: " + choice);
+                APIShared.SavegameModSettings.PrepareLoad(path, false);
+            }
             long before = Interlocked.Read(ref UiAcceptancePlugin.StartedSession);
             var view = MainViewModel.Instance;
             Platform_Multiplayer.Instance.gameMembers = null;
@@ -259,7 +269,10 @@ namespace UiAcceptance
             if (FatControler.currentScene != Enums.SceneIDS.FrontEnd)
             {
                 // Vanilla otherwise reopens the skirmish lobby when restart info exists.
-                if (mainMenu && view.HUDIngameMenu.restartSkirmishMapInfo != null)
+                // FatControler.Update still reads customTrailLevel from this object until
+                // the front end opens. Let the normal menu navigation handle that return.
+                if (mainMenu && view.HUDIngameMenu.restartSkirmishMapInfo != null &&
+                    GameData.Instance?.SkirmishGameType != (int)Enums.eSkirmishGameMode.SKIRMISH_GAME_CUSTOM_TRAIL)
                 {
                     view.HUDIngameMenu.restartSkirmishMapInfo = null;
                     AcceptLog.Info("QUIT cleared skirmish restart info");

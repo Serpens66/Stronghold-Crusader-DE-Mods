@@ -974,6 +974,29 @@ namespace UiAcceptance
         // mixed: the Assassin climbs in, the Maceman neither climbs nor changes position or target (GRP-01).
         // ai: an AI-owned Assassin group gets a native move without a player frame and climbs in
         // (EnableImprovedAssassinPathfindingAI is logged with the human switch).
+        private static IEnumerable<Wait> SelectAssassinGroup(int[] actors)
+        {
+            // The Extender replays press, drag and release over separate frames.
+            // Pace only this setup gesture. The command itself runs at the requested speed.
+            var director = Director.instance;
+            int speed = director.EngineFrameRate;
+            bool pace = speed == 250 && !UiAcceptancePlugin.LastContext.Mode.IsRealMultiplayer;
+            try
+            {
+                if (pace) director.SetEngineFrameRate(60);
+                foreach (Wait wait in SelectRegressionActors(actors)) yield return wait;
+            }
+            finally
+            {
+                if (pace) director.SetEngineFrameRate(speed);
+            }
+            if (!pace) yield break;
+            Runner.Require(director.EngineFrameRate == speed, "assassin group speed not restored");
+            string unmet = RegressionSelectionUnmet(actors);
+            Runner.Require(unmet == null, "selection lost after speed restoration: " + unmet);
+            AcceptLog.Info($"ASSASSIN_SETUP members={actors.Length} selectionSpeed=60 commandSpeed={speed}");
+        }
+
         private static IEnumerable<Wait> ReqAssassinGroup(Step step)
         {
             string composition = step.Arg(0), climb = step.Arg(1, "allowed"), side = step.Arg(2, "human");
@@ -1031,7 +1054,10 @@ namespace UiAcceptance
             using (var watch = new ReqWatch(all.Select(a => a.Id).ToArray(), all.Select(a => a.Global).ToArray(), 0, (i, p) => ring.Inside(p)))
             {
                 if (side == "human")
-                    foreach (Wait wait in ReqClickMove(all.Select(a => a.Id).ToArray(), ring.Center, value => cursor = value)) yield return wait;
+                {
+                    foreach (Wait wait in SelectAssassinGroup(all.Select(a => a.Id).ToArray())) yield return wait;
+                    foreach (Wait wait in RegressionClick(ring.Center, () => true, value => cursor = value)) yield return wait;
+                }
                 else
                 {
                     int tribe = ReqTribe(player, all.Select(a => a.Id), hold: false);
@@ -1393,7 +1419,7 @@ namespace UiAcceptance
                             {
                                 foreach (Wait wait in EditorFormationClick(away, 0, climbing: true)) yield return wait;
                                 foreach (Wait wait in ExpectClimbingMarker(actor.Id, away, () =>
-                                    ReqUnitState(actor.Id) >= ReqClimbHook && ReqUnitState(actor.Id) <= ReqClimbLast)) yield return wait;
+                                    ReqUnitState(actor.Id) >= ReqClimbHook && ReqUnitState(actor.Id) <= ReqClimbLast, actor.Global)) yield return wait;
                             }
                             else
                                 foreach (Wait wait in RegressionClick(away, () => true, value => cursor = value)) yield return wait;

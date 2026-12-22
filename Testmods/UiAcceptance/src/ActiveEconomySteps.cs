@@ -74,9 +74,34 @@ namespace UiAcceptance
                 Runner.Require(issued > 0, $"No free exterior anchor among {anchors.Length}");
             }
             yield return new Until("wall attackers alive", () => attacks.All(a => WallUnitGlobalId(a.actor) != 0));
+            string timing = step.Arg(0, "immediate");
+            Runner.Require(timing == "published" || timing == "immediate", "unknown group timing");
+            bool immediate = timing == "immediate";
+            var groups = new Dictionary<int, int>();
+            int created;
             lock (HuntSteps.Engine())
+            {
+                created = System.Threading.Volatile.Read(ref UiAcceptancePlugin.Ticks);
                 foreach (var a in attacks)
-                    Runner.Require(GameTribeManagerAPI.Instance.AttackWall(EnsureRegressionTribe(1, a.actor), a.target), "attack wall failed");
+                {
+                    int group = EnsureRegressionTribe(1, a.actor);
+                    groups.Add(a.actor, group);
+                    if (immediate)
+                        Runner.Require(GameTribeManagerAPI.Instance.AttackWall(group, a.target), "attack wall failed");
+                }
+            }
+            if (!immediate)
+            {
+                yield return new Until("wall groups visible after a complete tick",
+                    () => System.Threading.Volatile.Read(ref UiAcceptancePlugin.Ticks) >= created + 2);
+                lock (HuntSteps.Engine())
+                    foreach (var a in attacks)
+                    {
+                        Runner.Require(RegressionTribe(a.actor) == groups[a.actor], "wall attacker changed groups");
+                        Runner.Require(GameTribeManagerAPI.Instance.AttackWall(groups[a.actor], a.target), "attack wall failed");
+                    }
+            }
+            AcceptLog.Info($"ECONOMY_GROUPS immediate={immediate} created={created} issued={UiAcceptancePlugin.Ticks} groups={string.Join(",", groups.Values)}");
         }
 
         private static int checkpointTick;
