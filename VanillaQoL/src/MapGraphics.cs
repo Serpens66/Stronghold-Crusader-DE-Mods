@@ -42,6 +42,13 @@ namespace VanillaQoL
                 {
                     int kind=sourceMap[p];
                     if(kind<0) break;
+                    // Short 7 of the 21-short ground record becomes GameMapTile.floatColour.
+                    // Dark construction cells alone may be replaced. Preserve Vanilla obstacle red.
+                    if(kind==0 && sourceMap[p+7]==62 && BuildingOrders.GroundWarning(sourceMap[p+1],sourceMap[p+2]))
+                    {
+                        __state=true;
+                        Change(sourceMap,p+7,60);
+                    }
                     if(kind==0 && sourceMap[p+3]==0x95 && sourceMap[p+11]==0 && sourceMap[p+13]==0)
                     {
                         if(!WorldView.Begin()) continue;

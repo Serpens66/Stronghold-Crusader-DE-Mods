@@ -78,6 +78,25 @@ namespace UiAcceptance
         }
 
         // The registered XAML catalog is stable across tab transitions. Never walk a retiring Noesis tree.
+        private static Noesis.CheckBox FindWeaponSetting(object entry)
+        {
+            foreach (var view in UnityEngine.Object.FindObjectsOfType<NoesisView>())
+            {
+                if (view == null || view.Content == null) continue;
+                var nodes = new Queue<Noesis.DependencyObject>();
+                nodes.Enqueue(view.Content);
+                while (nodes.Count > 0)
+                {
+                    var node = nodes.Dequeue();
+                    if (node is Noesis.CheckBox box && box.IsVisible && box.IsEnabled &&
+                        ReferenceEquals(box.DataContext, entry)) return box;
+                    for (int i = 0; i < Noesis.VisualTreeHelper.GetChildrenCount(node); ++i)
+                        nodes.Enqueue(Noesis.VisualTreeHelper.GetChild(node, i));
+                }
+            }
+            return null;
+        }
+
         private static IEnumerable<Wait> SearchCatalog(Step step)
         {
             string guid = step.Arg(0);
@@ -90,6 +109,17 @@ namespace UiAcceptance
             Runner.Require(entries.Select(e => e.Key).Distinct(StringComparer.OrdinalIgnoreCase).Count() == entries.Length,
                 "duplicate search key in " + guid);
             var hit = entries.FirstOrDefault(e => !string.IsNullOrWhiteSpace(e.ToolTip) && !string.IsNullOrWhiteSpace(e.Title));
+            object row = null;
+            PropertyInfo weapons = null;
+            bool original = false;
+            if (guid == "UnitCosts_Serp")
+            {
+                hit = entries.First(e => e.Key.EndsWith(".NoWeapons", StringComparison.Ordinal));
+                var rows = (System.Collections.IEnumerable)model.GetType().GetProperty("CostEntries").GetValue(model, null);
+                row = rows.Cast<object>().Single(r => (string)r.GetType().GetProperty("NoWeaponsSearchKey").GetValue(r, null) == hit.Key);
+                weapons = row.GetType().GetProperty("NoWeapons");
+                original = (bool)weapons.GetValue(row, null);
+            }
             Runner.Require(hit != null, "missing search result with tooltip for " + guid);
             Runner.Require(!ModSettingsSearch.HasMatches(model, "UiAcceptanceNonexistent925817", true, null), "unexpected search match");
             Runner.Require(ModSettingsSearch.HasMatches(model, hit.Title, false, null), "title not found");
@@ -101,10 +131,30 @@ namespace UiAcceptance
                 Runner.Require(model.System_ModSettingsSearchHasActiveFilter &&
                     ModSettingsSearch.HasMatches(model, model.System_ModSettingsSearchText, false, model.System_ModSettingsSearchExactKey),
                     "lost search target " + hit.Key);
+                if (row != null)
+                {
+                    Noesis.CheckBox box = null;
+                    yield return new Until("filtered equipment checkbox", () => (box = FindWeaponSetting(row)) != null);
+                    Runner.Require(box.IsChecked == original, "unexpected initial checkbox");
+                    box.IsChecked = !original;
+                    yield return new Delay(300);
+                    Runner.Require((bool)weapons.GetValue(row, null) != original, "filtered edit did not reach settings");
+                    model.System_ClearModSettingsSearchCommand.Execute(null);
+                    yield return new Delay(350);
+                    var normal = FindWeaponSetting(row);
+                    Runner.Require(!model.System_ModSettingsSearchHasActiveFilter && normal != null &&
+                        normal.IsChecked == !original && (bool)weapons.GetValue(row, null) != original, "edit lost after clearing filter");
+                    weapons.SetValue(row, original, null);
+                    yield return new Delay(200);
+                    Runner.Require(normal.IsChecked == original, "checkbox not restored");
+                    AcceptLog.Info("SEARCH_EDIT key=" + hit.Key + " restored=" + original);
+                }
                 AcceptLog.Info("SEARCH_CATALOG " + guid + " count=" + entries.Length + " key=" + hit.Key + " title=" + hit.Title);
             }
             finally
             {
+                if (weapons != null && (bool)weapons.GetValue(row, null) != original)
+                    weapons.SetValue(row, original, null);
                 model.System_ClearModSettingsSearchCommand.Execute(null);
             }
             Runner.Require(!model.System_ModSettingsSearchHasActiveFilter, "filter retained on " + guid);

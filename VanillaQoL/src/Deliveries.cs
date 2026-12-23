@@ -1,3 +1,4 @@
+using BugfixesAndQoL.AutoSend;
 using BepInEx.Configuration;
 using CrusaderDE;
 using HarmonyLib;
@@ -13,11 +14,12 @@ namespace VanillaQoL
         {
             internal int Player, Ally, Good, Amount;
             internal long Due;
-            internal bool Paused;
+            internal bool Managed,Paused;
+            internal int Maximum,Period;
         }
         private static readonly List<Rule> rules = new List<Rule>();
         private static int interval, reserve, last, recipientLimit;
-        private static int generation;
+        internal static int generation=1;
 
         internal static void Install(ConfigFile config)
         {
@@ -41,10 +43,11 @@ namespace VanillaQoL
             Plugin.Patches.Patch(AccessTools.Method(typeof(HUD_AlliesPanel), "UpdateGoods"),
                 postfix: new HarmonyMethod(typeof(Deliveries), nameof(Show)));
             Plugin.Patches.Patch(AccessTools.Method(typeof(HUD_AlliesPanel), "ButtonClicked"),
-                prefix: new HarmonyMethod(typeof(Deliveries), nameof(Click)));
+                prefix: new HarmonyMethod(typeof(Deliveries), nameof(Click)),
+                postfix: new HarmonyMethod(typeof(Deliveries), nameof(Clicked)));
         }
 
-        private static void Reset() { generation++; rules.Clear(); last = 0; }
+        private static void Reset() { generation++; rules.Clear(); last = 0; state=AutoSendGoods.NewState(); planner=null; }
 
         private static Rule Find(int ally, int good)
         {
@@ -58,7 +61,7 @@ namespace VanillaQoL
             if (rules.Count == 0 || !MainViewModel.viewModelLoaded || !MainViewModel.Instance.Allies_SendGoodsViewVis ||
                 ___curr_ally < 0 || ___curr_ally >= ___num_allies) return;
             var rule = Find(___ally[___curr_ally], ___selectedGoods);
-            if (rule != null) MainViewModel.Instance.AlliesGoods_Info += "  [Auto " + rule.Amount + "]";
+            if (rule != null && !rule.Managed) MainViewModel.Instance.AlliesGoods_Info += rule.Paused?"  [Auto II]":"  [Auto " + rule.Amount + "]";
         }
 
         private static bool Click(string __0, int ___curr_ally, int ___num_allies, int[] ___ally,
@@ -83,6 +86,26 @@ namespace VanillaQoL
                 var vm = MainViewModel.Instance;
                 var old = Find(ally, good);
                 bool german = FatControler.locale == "dede";
+                if(Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift))
+                {
+                    if(old==null)
+                    {
+                        templateGood.Value=good;templateAmount.Value=amount;
+                        vm.AlliesGoods_Info=(german?"Vorlage gespeichert ":"Template saved ")+amount;
+                    }
+                    else if(!old.Managed)
+                    {
+                        old.Paused=!old.Paused;
+                        old.Due=(long)GameData.Instance.lastGameState.game_time+interval;
+                        vm.AlliesGoods_Info=old.Paused?"Auto II":"Auto "+old.Amount;
+                    }
+                    return false;
+                }
+                if(Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl))
+                {
+                    if(old!=null || templateGood.Value!=good || templateAmount.Value<=0 || templateAmount.Value>amount)return false;
+                    amount=templateAmount.Value;
+                }
                 var text = old != null ? (german ? "Automatische Lieferung beenden?" : "Stop automatic delivery?") :
                     (german ? "Wiederholt senden? " : "Send repeatedly? ") + "P"+ally+" · "+amount+" × "+(Enums.Goods)good +
                     " / " + interval / TimerCountdownPolicy.TicksPerSecond + " s, Reserve " + reserve +
@@ -90,7 +113,7 @@ namespace VanillaQoL
                 HUD_ConfirmationPopup.ShowConfirmationMessage(german ? "Automatische Lieferung" : "Automatic delivery",
                     () => {
                         if (session != generation || !Director.instance.SimRunning || GameData.Instance.playerID != player) return;
-                        if (old != null) rules.Remove(old);
+                        if (old != null) Remove(old);
                         else if (Find(ally, good) == null)
                         {
                             int now = GameData.Instance.lastGameState.game_time;
@@ -127,27 +150,40 @@ namespace VanillaQoL
                 if (rules[0].Player!=GameData.Instance.playerID || now < last) { Reset(); return; }
                 if (now == last) return;
                 last = now;
+                if(planner!=null || rules.Exists(rule=>rule.Managed))
+                {
+                    if(!WorldView.Begin())return;
+                    try
+                    {
+                        if(planner==null)planner=new AutoSendPlanner(Deliveries.state);
+                        planner.Run(quote,now,1<<GameData.Instance.playerID);
+                    }
+                    finally{WorldView.End();}
+                }
                 for (int i = 0; i < rules.Count; i++)
                 {
                     var r = rules[i];
                     int me = GameData.Instance.playerID, to = r.Ally;
                     if (me != r.Player || me == to || me < 1 || to < 1 || me >= state.teams.Length ||
                         to >= state.teams.Length || state.teams[me] != state.teams[to] ||
-                        !(state.is_valid_player(to) || state.is_skirmish_player(to))) { rules.RemoveAt(i); return; }
-                    if (r.Paused || now < r.Due) continue;
-                    r.Due = (long)now + interval;
+                        !(state.is_valid_player(to) || state.is_skirmish_player(to))) { Remove(r); return; }
+                    if (r.Managed?r.Amount<=0:r.Paused || now<r.Due) continue;
+                    int keep=r.Managed ? Deliveries.state.GetReserve(me,r.Good) : reserve;
+                    int limit=r.Managed ? r.Maximum : recipientLimit;
+                    int amount=r.Amount;
+                    if(r.Managed)r.Amount=0;else r.Due=(long)now+interval;
                     int stockIndex=r.Good==(int)Enums.Goods.STORED_PITCH_REFINED ? (int)Enums.Goods.STORED_PITCH_RAW : r.Good;
-                    if (!StockAllows(r.Amount, state.resources[stockIndex], reserve)) continue;
+                    if (!StockAllows(amount, state.resources[stockIndex], keep)) continue;
                     var roster = EngineInterface.GetMeritData();
-                    if (roster[me,1] < 0 || roster[to,1] < 0) { rules.RemoveAt(i); return; }
+                    if (roster[me,1] < 0 || roster[to,1] < 0) { Remove(r); return; }
                     // 427 copies the native actor into the payload. Keep both identity and
                     // queue admission stable through submission, including the reentrant lock.
                     if(!WorldView.Begin()) return;
                     try
                     {
-                        if(!WorldView.CanDeliverLocked(me,to,r.Good,r.Amount,reserve,recipientLimit)) continue;
-                        if(EngineInterface.GameAction(Enums.GameActionCommand.Ally_SendGoods, to, r.Good, r.Amount)==0) return;
-                        rules.RemoveAt(i);
+                        if(!WorldView.CanDeliverLocked(me,to,r.Good,amount,keep,limit)) continue;
+                        if(EngineInterface.GameAction(Enums.GameActionCommand.Ally_SendGoods, to, r.Good, amount)==0) return;
+                        Remove(r);
                         Plugin.Log.LogWarning("Delivery rejected. Rule removed.");
                     }
                     finally { WorldView.End(); }

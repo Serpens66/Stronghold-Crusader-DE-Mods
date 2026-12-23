@@ -1,79 +1,201 @@
-using BepInEx.Configuration;
-using CrusaderDE;
-using HarmonyLib;
 using System;
-using static VanillaQoL.PartyMenu;
+using Noesis;
+using CrusaderDE;
+using APIShared.Presentation;
+using BugfixesAndQoL.AutoSend;
+using BepInEx.Configuration;
 
 namespace VanillaQoL
 {
+    internal static partial class WorldView
+    {
+        internal static int DeliveryStockLocked(int player,int good)=>
+            player>=1 && player<=8 && good>0 && good<(int)Enums.Goods.Count?StockLocked(player,good):-1;
+    }
+
     internal static partial class Deliveries
     {
-        private static ConfigEntry<int> seconds,keepStock,cap,templateGood,templateAmount;
-        private static int rulePage;
+        static ConfigEntry<int> seconds,keepStock,cap,templateGood,templateAmount;
 
-        internal static void Menu(HUD_AlliesPanel panel)
+        // The original planner quotes a fair share. Only Tick may submit an order.
+        sealed class QuoteWorld : IAutoSendWorld
         {
-            if(panel==null || !MainViewModel.Instance.Allies_SendGoodsViewVis) return;
-            int session=generation;
-            int Read(string key)=>(int)AccessTools.Field(typeof(HUD_AlliesPanel),key).GetValue(panel);
-            int[] Allies()=>(int[])AccessTools.Field(typeof(HUD_AlliesPanel),"ally").GetValue(panel);
-            void Draw()
+            public int GetStock(int player,int good)=>WorldView.DeliveryStockLocked(player,good);
+            public int GetFreeCapacity(int player,int good)
             {
-                if(session!=generation || !panel.IsVisible || !MainViewModel.Instance.Allies_SendGoodsViewVis) { Close(); return; }
-                int index=Read("curr_ally"),count=Read("num_allies"),good=Read("selectedGoods"),amount=Read("selectedGoodsAmount");
-                var list=Allies();
-                int ally=list!=null && index>=0 && index<count && index<list.Length?list[index]:0;
-                Title(T("Lieferungen","Deliveries"));
-                if(ally>0 && good>0 && good<(int)Enums.Goods.Count && amount>0)
-                {
-                    Title("P"+ally+" · "+amount+" × "+(Enums.Goods)good);
-                    if(Find(ally,good)==null)
-                        Item(T("Start bestätigen …","Confirm start …"),()=>Start(amount));
-                    Item(T("Als Vorlage speichern","Save as template"),()=>{
-                        templateGood.Value=good; templateAmount.Value=amount; Refresh();
-                    });
-                    if(templateGood.Value==good && templateAmount.Value>0 && templateAmount.Value<=amount && Find(ally,good)==null)
-                        Item(T("Vorlage starten … ","Start template … ")+templateAmount.Value,()=>Start(templateAmount.Value));
-                    void Start(int value)
-                    {
-                        Close();
-                        if(generation!=session || !panel.IsVisible || !MainViewModel.Instance.Allies_SendGoodsViewVis ||
-                            Read("curr_ally")!=index || Read("num_allies")<=index || Allies()[index]!=ally ||
-                            Read("selectedGoods")!=good || Read("selectedGoodsAmount")<value) return;
-                        Confirm(index,count,list,good,value);
-                    }
-                }
-                else Title(T("Zuerst Empfänger, Ware und Menge wählen.","Choose recipient, goods and amount first."));
-                if(templateAmount.Value>0) Title(T("Vorlage ","Template ")+templateAmount.Value+" × "+(Enums.Goods)templateGood.Value);
-                Title(T("Für alle Regeln","All rules"));
-                Item(T("Intervall ","Interval ")+seconds.Value+" s   +1 / Shift −1 / Ctrl ×10",()=>{
-                    seconds.Value=Adjust(seconds.Value,1,300);
-                    interval=seconds.Value*TimerCountdownPolicy.TicksPerSecond;
-                    foreach(var r in rules) r.Due=(long)GameData.Instance.lastGameState.game_time+interval;
-                    Refresh();
-                });
-                Item("Reserve "+reserve+"    + / Shift −",()=>{ reserve=keepStock.Value=Adjust(reserve,0,int.MaxValue); Refresh(); });
-                Item(T("Empfängerlimit ","Recipient limit ")+recipientLimit+"    + / Shift −",()=>{
-                    recipientLimit=cap.Value=Adjust(recipientLimit,0,int.MaxValue); Refresh();
-                });
-                if(rules.Count==0) return;
-                rulePage%=rules.Count;
-                var rule=rules[rulePage];
-                Item((rulePage+1)+"/"+rules.Count+"   P"+rule.Ally+"  "+rule.Amount+" × "+(Enums.Goods)rule.Good+"  ›",()=>{rulePage++;Refresh();});
-                Item(rule.Paused?T("Pausiert · Fortsetzen","Paused · Resume"):T("Aktiv · Pausieren","Active · Pause"),()=>{
-                    rule.Paused=!rule.Paused;
-                    rule.Due=(long)GameData.Instance.lastGameState.game_time+interval;
-                    Refresh();
-                });
-                Item(T("Diese Regel beenden","Stop this rule"),()=>{rules.Remove(rule);Refresh();});
+                var rule=Find(player,good);
+                if(rule==null || !rule.Managed)return 0;
+                int stock=GetStock(player,good);
+                return stock<0?0:Math.Max(0,rule.Maximum-stock);
             }
-            PartyMenu.Show(Draw);
+            public bool IsAlliedLiving(int sender,int recipient)
+            {
+                var game=GameData.Instance.lastGameState;
+                return sender==GameData.Instance.playerID && recipient!=sender && sender>0 && recipient>0 &&
+                    Math.Max(sender,recipient)<game.teams.Length && game.teams[sender]==game.teams[recipient] &&
+                    (game.is_valid_player(recipient) || game.is_skirmish_player(recipient));
+            }
+            public AutoSendTransferResult Transfer(int sender,int recipient,int good,int amount)
+            {
+                var r=Find(recipient,good);
+                if(r!=null && r.Managed && r.Player==sender)r.Amount=amount;
+                return new AutoSendTransferResult(0,0,true);
+            }
         }
-        private static int Adjust(int value,int min,int max)
+        static readonly QuoteWorld quote=new QuoteWorld();
+        static AutoSendPlanner planner;
+        static AutoSendView view;
+        static AutoSendState state=AutoSendGoods.NewState();
+        static HUD_AlliesPanel attached;
+        static bool showing, attempted;
+
+        static FrameworkElement CreateEditor(AllyGoodsSectionContext context)
         {
-            long change=UnityEngine.Input.GetKey(UnityEngine.KeyCode.LeftControl)?10L:1L;
-            if(UnityEngine.Input.GetKey(UnityEngine.KeyCode.LeftShift)) change=-change;
-            return (int)Math.Max(min,Math.Min(max,value+change));
+            var panel=(Border)view.Create(context);
+            foreach(var child in ((Grid)panel.Child).Children)
+                if(child is CheckBox box && box.Name=="AutoSendChatMessages") box.Visibility=Visibility.Collapsed;
+            return panel;
         }
+
+        internal static void RefreshView()=>view?.Refresh();
+        static void InstallUi()
+        {
+            APIShared.Internal.UnityMainThreadDispatch.thread=Environment.CurrentManagedThreadId;
+            view=new AutoSendView(new AutoSendRuntime());
+            if(!AllyGoodsPanelExtensions.TryRegisterSection(Plugin.PluginGuid,"auto-send",CreateEditor,
+                AllyGoodsSectionPlacement.GoodsDialogBottom,out var section,out string reason,100))
+                throw new InvalidOperationException(reason);
+            view.RegisterDisclosure(section);
+            if(!AllyGoodsPanelExtensions.TryRegisterGoodsAdornment(Plugin.PluginGuid,"auto-send-active-goods",view.CreateAdornment,
+                out _,out reason,100))throw new InvalidOperationException(reason);
+        }
+
+        static void Clicked(HUD_AlliesPanel __instance,string __0,bool __runOriginal)
+        {
+            if(!__runOriginal || view==null)return;
+            AllyPanelButtonEvents.completed?.Invoke(new AllyPanelButtonPostEventArgs{Panel=__instance,Button=__0});
+        }
+
+        static void AttachGoods(HUD_AlliesPanel panel)
+        {
+            var root=panel.FindName("LayoutRoot") as Grid;
+            if(root==null)return;
+            var frameStyle=root.TryFindResource("BDR_SH1DE60") as Style;
+            var footerStyle=root.TryFindResource("BDR_SH1DEe") as Style;
+            if(frameStyle==null || footerStyle==null)return;
+            foreach(var child in root.Children)
+                if(child is Button b && b.Style==frameStyle && b.Command==null &&
+                    BindingOperations.GetBinding(b,UIElement.VisibilityProperty)?.Path?.Path=="Allies_GoodsViewVis")
+                    AllyGoodsPanelAnchors.SetRole(b,AllyGoodsPanelAnchorRole.GoodsFrame);
+            MarkFooter(root,footerStyle);
+            var host=new Grid{Name="APISharedAllyGoodsExtensionsHost",Height=0,Visibility=Visibility.Collapsed,
+                HorizontalAlignment=HorizontalAlignment.Stretch,VerticalAlignment=VerticalAlignment.Top};
+            root.Children.Add(host);
+            SHCDESE.API.GameXAMLManagerAPI.Instance.goods.OnNoesisElementBound(host);
+            attached=panel;
+        }
+        static void MarkFooter(Panel parent,Style style)
+        {
+            bool confirm=false,cancel=false;
+            Button background=null;
+            foreach(var child in parent.Children)
+            {
+                if(child is Panel inner)MarkFooter(inner,style);
+                if(!(child is Button button))continue;
+                confirm|=button.CommandParameter as string=="ConfirmGoods";
+                cancel|=button.CommandParameter as string=="CancelGoods";
+                if(button.Command==null && button.Style==style)background=button;
+            }
+            if(!confirm || !cancel)return;
+            AllyGoodsPanelAnchors.SetRole(parent,AllyGoodsPanelAnchorRole.Footer);
+            if(background!=null) AllyGoodsPanelAnchors.SetRole(background,AllyGoodsPanelAnchorRole.FooterBackground);
+        }
+        internal static void Present()
+        {
+            var main=MainViewModel.viewModelLoaded?MainViewModel.Instance:null;
+            bool open=main!=null && main.AlliesPanelVisible && main.Allies_GoodsViewVis;
+            if(!open && !showing)return;
+            showing=open;
+            try
+            {
+                if(!attempted && open){attempted=true;InstallUi();}
+                if(view==null)return;
+                if(open && main.HUDAlliesPanel!=null && main.HUDAlliesPanel!=attached) AttachGoods(main.HUDAlliesPanel);
+                PresentationEvents.Gui();
+                view.Refresh();
+            }
+            catch(Exception e){Plugin.Log.LogError(e);Reset();view=null;}
+        }
+
+        static void Remove(Rule rule)
+        {
+            rules.Remove(rule);
+            if(rule.Managed)state.TryEditRule(rule.Player,rule.Ally,rule.Good,AutoSendEdit.Enabled,0,false,out _);
+        }
+
+        internal static AutoSendDisplay Display(AllyGoodsPanelContext c,bool[] active)
+        {
+            var data=new AutoSendDisplay{SessionId=generation,SenderPlayerId=c.LocalPlayerId,ChatMessages=true,ChatSuppressionUnavailable=true};
+            if(active!=null)Array.Clear(active,0,active.Length);
+            var game=GameData.Instance?.lastGameState;
+            int me=c.LocalPlayerId,to=c.RecipientPlayerId,good=(int)c.Good.GetValueOrDefault();
+            if(!c.IsSendMode || game==null || me<1 || me>8 || me!=GameData.Instance.playerID ||
+                game.spectatorMode!=0 || c.ViewedPlayerId!=me || !Ready(Director.instance))return data;
+            data.SenderReady=true;
+            if(to<1 || to>8 || me==to || game.teams.Length<=Math.Max(me,to) || game.teams[me]!=game.teams[to])
+            {data.RecipientReadiness=AutoSendRecipientReadiness.NotAllied;return data;}
+            if(!game.is_valid_player(to) && !game.is_skirmish_player(to))
+            {data.RecipientReadiness=AutoSendRecipientReadiness.NotLiving;return data;}
+            data.RecipientReadiness=AutoSendRecipientReadiness.AlliedLiving;
+            if(active!=null)for(int i=0;i<active.Length;i++)active[i]=Find(to,(int)AutoSendGoods.Values[i])!=null;
+            if(!state.ContainsGood(good))return data;
+            data.Selected=data.Ready=true;
+            data.Reserve=state.GetReserve(me,good);
+            var existing=Find(to,good);
+            data.Rule=existing!=null && !existing.Managed?new AutoSendRule(0,existing.Amount,true,seconds.Value):state.GetRule(me,to,good);
+            return data;
+        }
+
+        internal static void Edit(long session,AutoSendEdit operation,int recipient,int good,int amount,bool enabled)
+        {
+            if(session!=generation || !AllyGoodsPanelExtensions.TryGetContext(out var c) || c.RecipientPlayerId!=recipient ||
+                !c.Good.HasValue || (int)c.Good.Value!=good || !Display(c,null).Ready)return;
+            int me=c.LocalPlayerId;
+            if(operation==AutoSendEdit.Reserve){state.TrySetReserve(me,good,amount,out _);return;}
+            var r=Find(recipient,good);
+            if(r!=null && !r.Managed)
+            {
+                if(operation==AutoSendEdit.Enabled && !enabled) Remove(r);
+                return;
+            }
+            if(!state.TryEditRule(me,recipient,good,operation,amount,enabled,out _))return;
+            var next=state.GetRule(me,recipient,good);
+            if(!next.Enabled){if(r!=null)rules.Remove(r);return;}
+            int now=GameData.Instance.lastGameState.game_time;
+            if(r==null)
+            {
+                if(rules.Count==0) last=now;
+                r=new Rule{Player=me,Ally=recipient,Good=good,Managed=true};
+                rules.Add(r);
+            }
+            r.Amount=0;
+            if(r.Period!=next.IntervalTicks)
+                state.RestoreRuleClock(me,recipient,good,true,now);
+            r.Period=next.IntervalTicks;r.Maximum=next.Maximum;
+        }
+    }
+}
+
+namespace BugfixesAndQoL.AutoSend
+{
+    internal sealed partial class AutoSendRuntime
+    {
+        internal bool LocalFeatureEnabled=>true;
+        internal void EditCaptured(long session,AutoSendEdit operation,int recipient,int good,int amount,bool enabled)=>
+            VanillaQoL.Deliveries.Edit(session,operation,recipient,good,amount,enabled);
+        internal AutoSendDisplay ReadDisplay(AllyGoodsPanelContext context,bool[] activeGoods=null)=>
+            VanillaQoL.Deliveries.Display(context,activeGoods);
+        internal void RequestViewRefresh()=>AutoSendViewRefresh();
+        static void AutoSendViewRefresh()=>VanillaQoL.Deliveries.RefreshView();
     }
 }

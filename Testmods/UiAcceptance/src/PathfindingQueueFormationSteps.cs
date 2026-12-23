@@ -26,8 +26,47 @@ namespace UiAcceptance
     // own ladder of the group-rule fixtures.
     internal static partial class PathfindingHoverSteps
     {
+        private static List<GroupActor> replayGroup;
+        private static (int X, int Y) replayDestination;
+        private static (int Id, uint Global) replayTarget;
+
+        private static string AttackSave => System.IO.Path.Combine(ConfigSettings.GetSavesPath(),
+            "SerpAcceptance-" + AcceptLog.RunId + ".sav");
+
+        private static void SaveAttack()
+        {
+            string path = AttackSave;
+            Runner.Require(!System.IO.File.Exists(path), "unexpected queue save");
+            var location = CameraControls2D.instance.getScreenXYForSaveCentring(
+                (int)((float)(UnityEngine.Screen.width / 64) / PerfectPixelWithZoom.instance.getZoom()),
+                (int)((float)(UnityEngine.Screen.height / 16) / PerfectPixelWithZoom.instance.getZoom()));
+            int x = -1, y = -1;
+            GameMap.instance.getRotationCentre(ref x, ref y);
+            Runner.Require(EngineInterface.SaveSaveGame(path, location.x, location.y, x, y, false, false, false) &&
+                System.IO.File.Exists(path), "cannot save pending attack");
+        }
+
+        private static IEnumerable<Wait> ReplayAttack(Step step)
+        {
+            Runner.Require(replayGroup != null, "missing reference group");
+            foreach (var wait in GameSteps.LoadSave(new Step { Id = step.Id, Args = new[] { AttackSave } })) yield return wait;
+            Runner.Require(ReadRegressionActorIdentity(replayTarget.Id) == replayTarget.Global &&
+                replayGroup.All(a => ReadRegressionActorIdentity(a.Id) == a.Global), "actors changed on load");
+            var queues = QueueCohorts();
+            int count = QueueCohortCount(queues);
+            bool attacking = replayGroup.Any(a => ReadRegressionOrder(a.Id, a.Global).AIOrder == (int)TribeAICommand.AttackUnit);
+            RemoveRegressionActor(replayTarget.Id, replayTarget.Global);
+            int start = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+            yield return new Until("follow-up observation", () => AllNear(replayGroup, replayDestination) ||
+                Volatile.Read(ref UiAcceptancePlugin.Ticks) - start > 1200);
+            bool reached = AllNear(replayGroup, replayDestination);
+            AcceptLog.Info($"QUEUE_REPLAY cohorts={count} attack={attacking} reached={reached} remaining={QueueCohortCount(queues)}");
+            Runner.Require(attacking && reached && QueueCohortCount(queues) == 0, "queued destination not reproduced on load");
+        }
+
         private static void RegisterQueueFormationSteps()
         {
+            Runner.Register("PathfindingQueue.Replay", ReplayAttack);
             Runner.Register("PathfindingFormation.Input", FormationInputCase);
             Runner.Register("Economy.Breach", BreachEconomy);
             Runner.Register("Economy.Compare", CompareActiveEconomy);
@@ -684,7 +723,7 @@ namespace UiAcceptance
         private static IEnumerable<Wait> QueueLifecycleCase(Step step)
         {
             string kind = step.Arg(0);
-            Runner.Require(new[] { "stop", "replace", "death", "split-merge", "target-loss", "api-replace" }.Contains(kind), $"unknown queue case {kind}");
+            Runner.Require(new[] { "stop", "replace", "death", "split-merge", "target-loss", "active-loss", "split-loss", "api-replace" }.Contains(kind), $"unknown queue case {kind}");
             string label = $"{step.Id}:{kind}";
             List<(int X, int Y)> pool;
             (int X, int Y) w1, w2, w3, replacement, v1 = default, v2 = default, enemyTile = default;
@@ -715,7 +754,7 @@ namespace UiAcceptance
                     v2 = FindGroundNear(replacement, region, 12, 16, direction);
                 }
                 // Beside the second waypoint, on the side away from the first leg's straight line.
-                if (kind == "target-loss")
+                if (kind == "target-loss" || kind == "active-loss" || kind == "split-loss")
                     enemyTile = TryFindGroundNear(w2, region, 7, 10, (direction.Y, direction.X), out var side) ? side
                         : FindGroundNear(w2, region, 7, 10, (-direction.Y, -direction.X));
             }
@@ -733,7 +772,7 @@ namespace UiAcceptance
                 foreach (Wait wait in AwaitEmptyQueue(cohorts, label)) yield return wait;
                 watch = new QueueWatch(actors);
                 var entries = new List<((int X, int Y) Tile, int Unit)> { (w1, 0) };
-                if (kind == "target-loss")
+                if (kind == "target-loss" || kind == "active-loss" || kind == "split-loss")
                 {
                     enemyUnit = SpawnRegressionActor(enemy, enemyTile, eChimps.CHIMP_TYPE_SWORDSMAN);
                     enemyGlobal = ReadRegressionActorIdentity(enemyUnit);
@@ -922,14 +961,56 @@ namespace UiAcceptance
                         if (maxCohorts > 1) problems.Add($"the merged selection ran in {maxCohorts} cohorts");
                         break;
                     }
+                    case "split-loss":
+                    case "active-loss":
                     case "target-loss":
                     {
-                        // The attack entry is due only after the first waypoint; the target vanishes before that.
+                        if (kind == "active-loss" || kind == "split-loss")
+                        {
+                            yield return new Until("the middle attack is active before removing its target", () =>
+                            {
+                                Runner.Require(Volatile.Read(ref UiAcceptancePlugin.Ticks) < enqueued + 3000,
+                                    "no accepted attack on the fixture target");
+                                lock (watch.Targets)
+                                    if (!watch.Targets.Any(o => o.Command == TribeAICommand.AttackUnit &&
+                                        o.Target == enemyUnit && o.Result == 1 && o.Tick >= enqueued)) return false;
+                                return group.Any(actor => ReadRegressionOrder(actor.Id, actor.Global).AIOrder ==
+                                    (int)TribeAICommand.AttackUnit);
+                            });
+                            Runner.Require(ReadRegressionActorIdentity(enemyUnit) == enemyGlobal &&
+                                QueueCohortCount(cohorts) > 0, "target or follow-up disappeared before cancellation");
+                            if (kind == "split-loss")
+                            {
+                                foreach (var wait in SelectAcrossTribes(group.Take(2).Select(a => a.Id).ToArray())) yield return wait;
+                                var tribes = group.Select(a => RegressionTribe(a.Id)).ToArray();
+                                AcceptLog.Info($"QUEUE_SPLIT tribes={string.Join(",", tribes)} cohorts={QueueCohortCount(cohorts)}");
+                                Runner.Require(tribes.All(id => id > 0) && tribes[0] == tribes[1] && tribes[2] == tribes[3] &&
+                                    tribes[0] != tribes[2] && ReadRegressionActorIdentity(enemyUnit) == enemyGlobal, "split preconditions");
+                            }
+                            else
+                            {
+                                replayGroup = group.ToList();
+                                replayDestination = w3;
+                                replayTarget = (enemyUnit, enemyGlobal);
+                                SaveAttack();
+                                AcceptLog.Info($"QUEUE_ACTIVE_TARGET enemy={enemyUnit}/{enemyGlobal} tick={Volatile.Read(ref UiAcceptancePlugin.Ticks)}");
+                            }
+                        }
                         RemoveRegressionActor(enemyUnit, enemyGlobal);
                         eventTick = Volatile.Read(ref UiAcceptancePlugin.Ticks);
                         AcceptLog.Info($"PATHFINDING_QUEUE_EVENT case={label} event=target-removed tick={eventTick} cohorts={QueueCohortCount(cohorts)}");
                         yield return new Until("the group skipped the lost target and finished the queue", () =>
                             Progress("target-loss", () => AllNear(group, w3) && QueueCohortCount(cohorts) == 0, 6000));
+                        if (kind == "split-loss")
+                        {
+                            lock (watch.Moves)
+                            {
+                                var counts = group.Select(a => watch.Moves.Count(m => m.Tick >= eventTick &&
+                                    m.Unit == a.Id && m.Global == a.Global && NearGroupWaypoint(m.Tile, w3))).ToArray();
+                                AcceptLog.Info("QUEUE_FOLLOW_UP acceptedPerUnit=" + string.Join(",", counts));
+                                if (counts.Any(n => n != 1)) problems.Add("expected one accepted move per split member");
+                            }
+                        }
                         if (!AllNear(group, w3)) problems.Add("the move after the lost attack target did not run");
                         if (QueueCohortCount(cohorts) != 0) problems.Add("the queue did not finish after the lost target");
                         lock (watch.Targets)

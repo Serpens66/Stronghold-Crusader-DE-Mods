@@ -263,17 +263,8 @@ public sealed partial class Probe
                 AccessTools.Field(type,"end").SetValue(null,end);
                 AccessTools.Field(type,"sameType").SetValue(null,true);
                 Call("PlanLocked");
-                var list=(System.Collections.IList)Field("BuildingOrders","pending");
-                Note("live category="+k+" id="+id+" xy="+point+" count="+list.Count);
-                if(list.Count==0 || (int)AccessTools.Field(list[0].GetType(),"Id").GetValue(list[0])!=id)
-                { Call("Cancel"); roots[k]=0; }
-                else
-                {
-                    Check(list.Count==1,"unique target");
-                    Note("allow="+World("DeleteLocked",new object[]{list[0],0,0})+" near="+World("BlockedLocked",1,x,y)+" center="+World("BuildingAt",x+d/2,y+d/2)+" flat="+Read(0x60ad444));
-                    Call("Finish",end);Call("Pump");
-                    Note("native target="+Read(0x60ad4d0)+" blocked="+Read(0x60ad4ac)+" reason="+Read(0x60ad4b4)+" state="+(id>0?U(0x64ccc0c+0x32c*id+0xd0):0));
-                }
+                var center=point+new Vector2Int(d/2,d/2);
+                return AwaitPreview(center,center,end,1,tick,step+1,id);
             }
             else if(id!=0)
             {

@@ -71,6 +71,7 @@ namespace VanillaQoL
             Install("Save recovery", () => SavegameMissingMap.SavegameMissingMapFeature.Initialize(Log,
                 () => Director.instance == null || !Director.instance.MultiplayerGame));
             Install("AI preferences", () => LordChoices.Install(Config));
+            Install("Custom lords", () => Keep(new CustomLordListEnhancementHook(Log,options)));
             Install("Maps", () => Keep(new MapOriginSortHook(Log, options)));
             Install("Loading", () => LobbySaveLoadingFeature.Initialize(Log, options));
             Install("Workshop selection", () => Keep(new WorkshopUploadLordSelectionFix(Log, options)));

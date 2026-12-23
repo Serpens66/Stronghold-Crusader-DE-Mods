@@ -1,11 +1,50 @@
 using System;
 using System.Collections.Generic;
 using SHCDESE.API;
+using SHCDESE.EventAPI;
+using R3;
+using System.Threading;
 
 namespace UiAcceptance
 {
     internal static partial class GameSteps
     {
+        // Passive observers for a single bounded interval. Dispose on step timeout as well.
+        private static IEnumerable<Wait> WorkloadMinute(Step step)
+        {
+            Runner.Require(UiAcceptancePlugin.LastContext != null &&
+                !UiAcceptancePlugin.LastContext.Mode.IsRealMultiplayer, "expected local mission");
+            int goods = 0, melee = 0, shots = 0, production = 0;
+            int first = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+            // These production and death notifications only have a Pre phase. The store
+            // Post event reports the request, not the native result. Count them separately.
+            void Produced(EventHookPhase phase)
+            {
+                if (phase == EventHookPhase.Pre) Interlocked.Increment(ref production);
+            }
+            using (UnitR3EventHooks.OnBrewerProduceAle.Observable.Subscribe(e => Produced(e.Phase)))
+            using (UnitR3EventHooks.OnBlacksmithProduce.Observable.Subscribe(e => Produced(e.Phase)))
+            using (UnitR3EventHooks.OnArmourerProduce.Observable.Subscribe(e => Produced(e.Phase)))
+            using (UnitR3EventHooks.OnTannerProduce.Observable.Subscribe(e => Produced(e.Phase)))
+            using (BuildingR3EventHooks.OnGoodsyardAddGood.Observable.Subscribe(e =>
+            {
+                if (e.Phase == EventHookPhase.Post && e.Add && e.AddAmount > 0)
+                    Interlocked.Increment(ref goods);
+            }))
+            using (UnitR3EventHooks.OnUnitKilledByMelee.Observable.Subscribe(e =>
+            {
+                if (e.Phase == EventHookPhase.Pre) Interlocked.Increment(ref melee);
+            }))
+            using (UnitR3EventHooks.OnUnitKilledByProjectile.Observable.Subscribe(e =>
+            {
+                if (e.Phase == EventHookPhase.Pre) Interlocked.Increment(ref shots);
+            }))
+                yield return new Delay(60000);
+            int elapsed = Volatile.Read(ref UiAcceptancePlugin.Ticks) - first;
+            AcceptLog.Info($"WORKLOAD {step.Id} ticks={elapsed} storageCalls={goods} production={production} melee={melee} projectile={shots}");
+            Runner.Require(elapsed > 0, "simulation stalled");
+        }
+
         private static int originalMonth, savedDue;
         private static ulong savedRandom;
         private static int controlMonth, controlDue;

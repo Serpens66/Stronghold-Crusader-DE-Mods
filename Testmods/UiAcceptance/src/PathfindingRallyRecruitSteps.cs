@@ -99,6 +99,8 @@ namespace UiAcceptance
         private static void RegisterRallyRecruitSteps()
         {
             Runner.Register("PathfindingRally.Prepare", RallyPrepare);
+            Runner.Register("Budget.Observe", ObserveBudget);
+            Runner.Register("Recruit.Batch", RecruitBatch);
             Runner.Register("PathfindingRally.PlaceFlag", RallyPlaceFlag);
             Runner.Register("PathfindingRally.Control", RallyControl);
             Runner.Register("PathfindingRally.Recruit", RallyRecruit);
@@ -927,6 +929,92 @@ namespace UiAcceptance
         }
 
         // ---------- recruits ----------
+
+        private static unsafe int CountLiveArchers(int player)
+        {
+            int count = 0;
+            var units = GameUnitManagerAPI.Instance.GetUnitArray();
+            for (int i = 0; i < units.Length; i++)
+            {
+                GameUnit* unit = units.GetValuePointer(i);
+                if (unit->r_UnitChimp == eChimps.CHIMP_TYPE_ARCHER &&
+                    unit->r_ControllableForPlayerId == player && UnitAccess.IsReallyAlive(unit)) count++;
+            }
+            return count;
+        }
+
+        // Two independent limits on the same barracks order. No HUD key injection.
+        private static IEnumerable<Wait> ObserveBudget(Step step)
+        {
+            int player = HuntSteps.Local();
+            var players = GamePlayerManagerAPI.Instance;
+            Runner.Require(!UiAcceptancePlugin.LastContext.Mode.IsRealMultiplayer, "local budget check only");
+            for (int window = 0; window < 6; ++window)
+            {
+                int start, gold, wood, archers;
+                lock (HuntSteps.Engine())
+                {
+                    start = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                    gold = players.GetPlayerGold(player);
+                    wood = players.GetGoodAmount(player, eGoods.STORED_WOOD_PLANKS);
+                    archers = CountLiveArchers(player);
+                }
+                yield return new Until("budget control", () => Volatile.Read(ref UiAcceptancePlugin.Ticks) >= start + 180);
+                lock (HuntSteps.Engine())
+                {
+                    gold = players.GetPlayerGold(player) - gold;
+                    wood = players.GetGoodAmount(player, eGoods.STORED_WOOD_PLANKS) - wood;
+                    archers = CountLiveArchers(player) - archers;
+                    AcceptLog.Info($"BUDGET_CONTROL window={window} tick={start} gold={gold} wood={wood} archers={archers}");
+                    if (window > 0 && gold == 0 && wood == 0 && archers == 0) yield break;
+                    Runner.Require(window < 5, "unstable budget");
+                }
+            }
+        }
+
+        private static IEnumerable<Wait> RecruitBatch(Step step)
+        {
+            bool goldLimited = step.Arg(0) == "gold";
+            Runner.Require(goldLimited || step.Arg(0) == "bows", "unknown batch limit");
+            int player = HuntSteps.Local();
+            var players = GamePlayerManagerAPI.Instance;
+            int gold = goldLimited ? 25 : 5000;
+            int bows = goldLimited ? 5 : 2;
+            int initial;
+            lock (HuntSteps.Engine())
+            {
+                Runner.Require(!UiAcceptancePlugin.LastContext.Mode.IsRealMultiplayer &&
+                    player == owner && CountRallyPeasants(player) >= 3, "need three eligible peasants in a local match");
+                int stock = players.GetGoodAmount(player, eGoods.STORED_BOWS);
+                Runner.Require(stock >= bows, "not enough bows for the fixture");
+                players.RemoveGood(player, eGoods.STORED_BOWS, stock - bows);
+                Runner.Require(players.GetGoodAmount(player, eGoods.STORED_BOWS) == bows, "bow fixture failed");
+                Runner.Require(players.SetPlayerGold(player, gold) && players.GetPlayerGold(player) == gold, "gold fixture failed");
+                initial = CountLiveArchers(player);
+            }
+            var admitted = new List<int>();
+            using (UnitR3EventHooks.OnUnitTransition.Observable.Subscribe(args =>
+            {
+                if (args.Phase == EventHookPhase.Pre && args.Source == UnitTransitionSource.EuropeanBarracks &&
+                    args.PlayerOwnerId == player && args.NextUnitType == eChimps.CHIMP_TYPE_ARCHER)
+                    lock (admitted) admitted.Add(args.UnitId);
+            }))
+            {
+                EngineInterface.GameAction(Enums.GameActionCommand.MakeTroop, 5, (int)eChimps.CHIMP_TYPE_ARCHER, 0);
+                int start = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+                yield return new Until("batch settlement", () => Volatile.Read(ref UiAcceptancePlugin.Ticks) >= start + 80);
+                lock (HuntSteps.Engine())
+                lock (admitted)
+                {
+                    int units = CountLiveArchers(player) - initial;
+                    int paid = gold - players.GetPlayerGold(player);
+                    int consumed = bows - players.GetGoodAmount(player, eGoods.STORED_BOWS);
+                    AcceptLog.Info($"BATCH limit={step.Arg(0)} requested=5 admitted={admitted.Count} live={units} paid={paid} bows={consumed}");
+                    Runner.Require(admitted.Count == 2 && admitted.Distinct().Count() == 2 && units == 2 &&
+                        paid == 24 && consumed == 2, "unexpected recruits or payment");
+                }
+            }
+        }
 
         private static bool RallyArcherAvailableInHud() =>
             GameData.Instance?.lastGameState?.troop_types_available is byte[] available && available.Length > 0 && available[0] > 0;

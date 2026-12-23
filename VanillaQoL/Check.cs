@@ -68,7 +68,76 @@ class Check
         Expect(true,owner+"."+handler+" injection fields");
     }
 
+    static void SameMarkup(System.Xml.XmlNode model,System.Xml.XmlNode actual,int h) {
+        if(model.LocalName!=actual.LocalName)throw new Exception("Element changed "+model.Name);
+        Func<System.Xml.XmlNode,IEnumerable<System.Xml.XmlAttribute>> properties=
+            n=>n.Attributes.Cast<System.Xml.XmlAttribute>().Where(attribute=>attribute.NamespaceURI!="http://www.w3.org/2000/xmlns/");
+        if(properties(model).Count()!=properties(actual).Count())throw new Exception("Attributes changed "+model.Name);
+        foreach(var attr in properties(model)){
+            string ns=attr.NamespaceURI.Replace("assembly=APIShared","assembly=VanillaQoL").Replace("assembly=BugfixesAndQoL","assembly=VanillaQoL");
+            string expected=attr.Value;
+            if(expected.Contains(":ToolTipPresentation.AutomaticFontSize}"))expected=h==1080?"23":h==1440?"30":"45";
+            if(expected.Contains(":ToolTipPresentation.AutomaticMaximumWidth}"))expected=h==1080?"780":h==1440?"1020":"1380";
+            if(actual.Attributes[attr.LocalName,ns]==null || actual.Attributes[attr.LocalName,ns].Value!=expected)
+                throw new Exception("Attribute changed "+model.Name+"."+attr.Name+" "+expected);
+        }
+        var a=model.SelectNodes("*");var b=actual.SelectNodes("*");
+        if(a.Count!=b.Count || model.InnerText!=actual.InnerText)throw new Exception("Children changed "+model.Name);
+        for(int i=0;i<a.Count;i++)SameMarkup(a[i],b[i],h);
+    }
+    static void MarkupTests() {
+        var roots=new Dictionary<string,string[]> {
+            {"AI",new[]{"BugfixesAndQoLAivPresetButtonHost","BugfixesAndQoLAivPresetDialog","BugfixesAndQoLAicDropdownHost",
+                "BugfixesAndQoLAivHeaderPanel","BugfixesAndQoLAicHeaderPanel","BugfixesAndQoLAivSearchPanel","BugfixesAndQoLAicSearchPanel"}},
+            {"Planner",new[]{"CastlePlannerBlueprintHud"}},{"Side",new[]{"APISharedHudExtrasButtonsHost"}},
+            {"Lobby",new[]{"CustomLordHeaderPanel","CustomLordSearchPanel","CustomLordSortHelpPanel","CustomLordColumns"}},
+            {"Troops",new[]{"ForeignTroopHudPanel"}},{"Health",new[]{"BugfixesAndQoLSelectedUnitHealthHost"}}
+        };
+        foreach(var file in roots)foreach(var id in file.Value)foreach(int h in new[]{1080,1440,2160}) {
+            var xml=(string)Call("OriginalUi","Markup",file.Key,id,h,null);
+            var dom=new System.Xml.XmlDocument();
+            dom.LoadXml(xml);
+            var original=new System.Xml.XmlDocument();
+            using(var input=mod.GetManifestResourceStream("Original."+file.Key+".xaml"))original.Load(input);
+            var expected=original.SelectSingleNode(id=="CustomLordColumns"?"//GridView":"//*[@*[local-name()='Name' and .='"+id+"']]");
+            SameMarkup(expected,dom.DocumentElement,h);
+            if(dom.DocumentElement.NamespaceURI!="http://schemas.microsoft.com/winfx/2006/xaml/presentation" ||
+               xml.Contains("assembly=APIShared") || xml.Contains("assembly=BugfixesAndQoL") || xml.Contains("apiui:ToolTipPresentation.") ||
+               (id!="CustomLordColumns" && dom.DocumentElement.GetAttribute("Name","http://schemas.microsoft.com/winfx/2006/xaml")!=id))
+                throw new Exception("Invalid standalone root "+id);
+        }
+        var originalSort=Mod("MapOriginSortKey").GetConstructors(All).Single();
+        var built=originalSort.Invoke(new object[]{true,false,false,"z"});
+        var local=originalSort.Invoke(new object[]{false,true,false,"a"});
+        var workshop=originalSort.Invoke(new object[]{false,false,true,"b"});
+        var unknown=originalSort.Invoke(new object[]{false,false,false,"A"});
+        foreach(bool up in new[]{true,false}){
+            Func<object,object,int> cmp=(l,r)=>(int)Call("MapOriginSortPolicy","Compare",l,r,up);
+            Expect(cmp(built,local)*(up?1:-1)<0 && cmp(local,workshop)*(up?1:-1)<0 &&
+                cmp(workshop,unknown)<0 && cmp(unknown,built)>0,"map origin order "+up);
+        }
+        Expect(true,"standalone XAML at 1080/1440/2160");
+        try { Call("OriginalUi","Markup","Planner","MissingRoot",1080,null);throw new Exception("Missing root accepted"); }
+        catch(TargetInvocationException ex){if(!(ex.InnerException is InvalidOperationException))throw;}
+        Expect(true,"missing root rejected");
+        var normalize=mod.GetType("CastlePlanner.CastlePlannerSettingsViewModel",true).GetMethod("Normalize",All);
+        Func<double,bool,float> norm=(v,size)=>(float)normalize.Invoke(null,new object[]{v,size});
+        Expect(norm(.125,true)==.13f && norm(-1,true)==.05f && norm(-1,false)==0 && norm(3,false)==1 &&
+            norm(double.NaN,false)==.3f && norm(double.PositiveInfinity,true)==1,"blueprint slider limits and rounding");
+    }
+
     static void Run() {
+        MarkupTests();
+        Expect((bool)Call("BuildingOrders","MissingGround",81,81,49,1) &&
+            !(bool)Call("BuildingOrders","MissingGround",81,81,49,2) &&
+            (bool)Call("BuildingOrders","MissingGround",8,7,0,0) &&
+            !(bool)Call("BuildingOrders","MissingGround",4,4,0,0),"ground warning thresholds");
+        var render=new short[21];render[7]=62;
+        Call("MapGraphics","Change",render,7,(short)60);
+        Expect(render[7]==60,"brown ground token");
+        Call("MapGraphics","Restore",render,true);
+        Expect(render[7]==62,"render buffer restored");
+        Match("HUD_Main","BuildingOrders","UpdateTooltip");
         Match("SFXManager","RadarTools","AllowVideo");
         Match("MyAudioManager","RadarTools","FilterSpeech");
         var folders = new System.Collections.Generic.Dictionary<string,string> { {"abbot_angry.webm","Lords"}, {"intro.webm","Intro"} };
@@ -89,6 +158,13 @@ class Check
             .Select(a=>a.ConstructorArguments[0].Value.ToString()).ToArray();
         foreach(var name in new[]{"000shcdese","APIShared_Serp","SerpsMods_Serp"})
             Expect(blocked.Contains(name),"metadata conflict "+name);
+        var preset = Activator.CreateInstance(mod.GetType("BugfixesAndQoL.AivAicPresetDefinition",true),true);
+        var list = (System.Collections.IList)preset.GetType().GetProperty("Aivs").GetValue(preset,null);
+        for(int count=0;count<=10;count++) {
+            foreach(int limit in new[]{1,8})
+                Expect((bool)Call("LordChoices+Presets","Protected",preset,limit)==(count>limit),"protect "+count+"/"+limit);
+            list.Add(Activator.CreateInstance(mod.GetType("BugfixesAndQoL.AivAicAssetReference",true),true));
+        }
         Expect(!attributes.Any(a=>a.AttributeType.Name=="BepInDependency"),"no required plugins");
         Expect((int)Call("LocalControls","Adjust", -1, 25, false, false, true) == 5, "ctrl");
         Expect((int)Call("LocalControls","Adjust", 10, 100, false, true, false) == 510, "shift");
@@ -140,6 +216,110 @@ class Check
         Transform("HUD_Troops","SetupSelectedTroops","TroopPanelPageCountFix","TransformPageMarkers");
     }
 
+    static void PresetRoundTrip() {
+        var dir=Path.Combine(Path.GetTempPath(),"VQ-"+Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try {
+            var path=Path.Combine(dir,"AivAicPresets.json");
+            var type=mod.GetType("BugfixesAndQoL.AivAicPresetStore",true);
+            var log=Activator.CreateInstance(type.GetConstructors()[0].GetParameters()[0].ParameterType,"PresetCheck");
+            Func<object> read=()=>Activator.CreateInstance(type,new object[]{log,path,null});
+            var source=read();
+            var slot=game.GetType("CrusaderDE.FRONT_Multiplayer+MPAIVInfo",true);
+            var castle=game.GetType("CustomisationFileManager+CustomAIV",true);
+            var brain=game.GetType("CustomisationFileManager+CustomLordConfig",true);
+            var ai=Activator.CreateInstance(brain);
+            brain.GetField("name").SetValue(ai,"owner");
+            brain.GetField("checksum").SetValue(ai,250UL);
+            brain.GetField("path").SetValue(ai,dir);
+            var item=Activator.CreateInstance(slot);
+            slot.GetField("lordName").SetValue(item,"owner");
+            slot.GetField("lordType").SetValue(item,29);
+            slot.GetField("rotation").SetValue(item,2);
+            slot.GetField("builtInLord").SetValue(item,false);
+            slot.GetField("lordConfig").SetValue(item,ai);
+            var all=(System.Collections.IList)Activator.CreateInstance(slot.GetField("aivs").FieldType);
+            for(int i=1;i<=10;i++){
+                var a=Activator.CreateInstance(castle);
+                castle.GetField("AIVName").SetValue(a,"Keep "+i);
+                castle.GetField("path").SetValue(a,dir);
+                castle.GetField("checksum").SetValue(a,(ulong)i);
+                var data=castle.GetField("data");
+                data.SetValue(a,Array.CreateInstance(data.FieldType.GetElementType(),1));
+                all.Add(a);
+            }
+            slot.GetField("aivs").SetValue(item,all);
+            var key="custom:owner";
+            type.GetMethod("Save").Invoke(source,new object[]{key,"Wide",item});
+            foreach(var limit in new[]{1,8}){
+                object store=Call("LordChoices+Presets","ReadLibrary",log,path);
+                var wide=type.GetMethod("Find").Invoke(store,new object[]{key," wide "});
+                var dest=Activator.CreateInstance(slot);
+                slot.GetField("lordName").SetValue(dest,"owner");
+                slot.GetField("lordType").SetValue(dest,29);
+                slot.GetField("aivs").SetValue(dest,Activator.CreateInstance(all.GetType()));
+                type.GetMethod("Apply").Invoke(store,new object[]{wide,dest,all,TypedArray(brain,ai),limit});
+                var result=(System.Collections.IList)slot.GetField("aivs").GetValue(dest);
+                Expect(result.Count==limit && result[limit-1]==all[limit-1] && slot.GetField("lordConfig").GetValue(dest)==ai,"preset apply "+limit);
+                var missing=Activator.CreateInstance(slot);
+                slot.GetField("lordName").SetValue(missing,"owner");
+                slot.GetField("lordType").SetValue(missing,29);
+                slot.GetField("aivs").SetValue(missing,Activator.CreateInstance(all.GetType()));
+                var partial=(System.Collections.IList)Activator.CreateInstance(all.GetType());
+                for(int j=1;j<all.Count;j++)partial.Add(all[j]);
+                try{
+                    type.GetMethod("Apply").Invoke(store,new object[]{wide,dest,partial,Array.CreateInstance(brain,0),limit});
+                    throw new Exception("Invalid custom lord accepted without any AIC");
+                }catch(System.Reflection.TargetInvocationException ex){
+                    Expect(ex.InnerException is InvalidOperationException &&
+                        slot.GetField("lordConfig").GetValue(dest)==ai &&
+                        ((System.Collections.IList)slot.GetField("aivs").GetValue(dest))[0]==all[0],
+                        "no valid package AI leaves selection intact "+limit);
+                }
+                var replacement=Activator.CreateInstance(brain);
+                brain.GetField("name").SetValue(replacement,"otherAI");
+                brain.GetField("checksum").SetValue(replacement,251UL);
+                brain.GetField("path").SetValue(replacement,dir);
+                var report=type.GetMethod("Apply").Invoke(store,new object[]{wide,missing,partial,TypedArray(brain,replacement),limit});
+                var available=(System.Collections.IList)slot.GetField("aivs").GetValue(missing);
+                Expect(available.Count==limit && Enumerable.Range(0,limit).All(j=>available[j]==all[j+1]) &&
+                    (int)report.GetType().GetProperty("MissingAivs").GetValue(report,null)==1 &&
+                    (int)report.GetType().GetProperty("TruncatedAivs").GetValue(report,null)==9-limit &&
+                    (bool)report.GetType().GetProperty("MissingAic").GetValue(report,null) &&
+                    !(bool)slot.GetField("builtInLord").GetValue(missing) && slot.GetField("lordConfig").GetValue(missing)==replacement,
+                    "first available castles and package fallback for missing AI "+limit);
+                var before=File.ReadAllBytes(path);
+                Expect(!(bool)Call("LordChoices+Presets","SaveLimited",store,key,"WIDE",dest,limit,wide) &&
+                    before.SequenceEqual(File.ReadAllBytes(path)),"no overwrite even confirmed "+limit);
+                Expect((bool)Call("LordChoices+Presets","SaveLimited",store,key,"Copy "+limit,dest,limit,null),"save under new name "+limit);
+                var stale=type.GetMethod("Find").Invoke(read(),new object[]{key,"Copy "+limit});
+                stale.GetType().GetProperty("Rotation").SetValue(stale,99,null);
+                var saved=File.ReadAllBytes(path);
+                Expect(!(bool)Call("LordChoices+Presets","SaveLimited",read(),key,"Copy "+limit,dest,limit,stale) &&
+                    saved.SequenceEqual(File.ReadAllBytes(path)),"stale confirmation with same timestamp "+limit);
+                slot.GetField("lordName").SetValue(dest,"other");
+                Expect(!(bool)Call("LordChoices+Presets","SaveLimited",read(),key,"Wrong lord",dest,limit,null),"reject wrong lord "+limit);
+                wide=type.GetMethod("Find").Invoke(read(),new object[]{key,"Wide"});
+                var rows=(System.Collections.IList)wide.GetType().GetProperty("Aivs").GetValue(wide,null);
+                Expect(rows.Count==10 && Enumerable.Range(0,10).All(i=>(string)rows[i].GetType().GetProperty("Name").GetValue(rows[i],null)=="Keep "+(i+1)) &&
+                    (int)wide.GetType().GetProperty("Rotation").GetValue(wide,null)==2 && wide.GetType().GetProperty("Aic").GetValue(wide,null)!=null,"original intact "+limit);
+            }
+            var invalid=Path.Combine(dir,"invalid.json");
+            foreach(string contents in new[]{"{","{}", "{\"version\":2,\"lords\":{}}",
+                "{\"version\":1,\"lords\":{\"custom:owner\":[{\"aivs\":["+string.Join(",",Enumerable.Repeat("{}",51))+"]}]}}"}){
+                File.WriteAllText(invalid,contents);
+                try{Call("LordChoices+Presets","ReadLibrary",log,invalid);throw new Exception("Invalid library accepted");}
+                catch(TargetInvocationException ex){if(!(ex.InnerException is InvalidDataException || ex.InnerException is FormatException || ex.InnerException is ArgumentException))throw;}
+                Expect(File.ReadAllText(invalid)==contents,"invalid library untouched");
+            }
+        }finally{
+            foreach(var file in Directory.GetFiles(dir))File.Delete(file);
+            Directory.Delete(dir);
+        }
+    }
+    static Array TypedArray(Type element,object item) {
+        var array=Array.CreateInstance(element,1);array.SetValue(item,0);return array;
+    }
     static int Main(string[] args) {
         AppDomain.CurrentDomain.AssemblyResolve += (s,e) => {
             string name = new AssemblyName(e.Name).Name + ".dll";
@@ -153,6 +333,7 @@ class Check
             mod = Assembly.LoadFrom(args[0]);
             game = Assembly.LoadFrom(Path.Combine(args[1],"Assembly-CSharp.dll"));
             Run();
+            PresetRoundTrip();
             if (args.Length == 4) {
                 int count = 0;
                 foreach (var path in Directory.GetFiles(args[3],"*.aivjson", SearchOption.AllDirectories)) {

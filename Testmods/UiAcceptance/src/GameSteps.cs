@@ -49,6 +49,7 @@ namespace UiAcceptance
             Runner.Register("ModSettings.CheckTableReplacement", _ => Do(CheckTableReplacement));
             Runner.Register("Variants.ConfigureOrders", _ => Do(ConfigureOrders));
             Runner.Register("Variants.Defaults", _ => Do(CheckVariantDefaults));
+            Runner.Register("Workload.Minute", WorkloadMinute);
             Runner.Register("Events.Calendar", ObserveCalendar);
             Runner.Register("Speed", s => Do(() => Director.instance.SetEngineFrameRate(s.Int(0))));
             Runner.Register("Wait", s => new Wait[] { new Delay(s.Int(0)) });

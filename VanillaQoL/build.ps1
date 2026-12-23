@@ -1,4 +1,4 @@
-param([string]$GameDir='E:\ProgrammeE\Steam\steamapps\common\Stronghold Crusader Definitive Edition')
+param([string]$GameDir='E:\ProgrammeE\Steam\steamapps\common\Stronghold Crusader Definitive Edition',[switch]$Candidate)
 $ErrorActionPreference='Stop'
 Set-Location -LiteralPath $PSScriptRoot
 $g=$GameDir
@@ -26,7 +26,7 @@ $dll="$PWD\bin\Release\net481\VanillaQoL.dll"
 Add-Type -Path "$c/Mono.Cecil.dll"
 $mod=[Mono.Cecil.AssemblyDefinition]::ReadAssembly($dll)
 try {
-    $allowed=@('mscorlib','System','System.Core','BepInEx','MonoMod.RuntimeDetour','Assembly-CSharp',
+    $allowed=@('mscorlib','System','System.Core','System.Xml','System.Xml.Linq','UnityEngine.GridModule','UnityEngine.TilemapModule','UnityEngine.TextCoreFontEngineModule','BepInEx','MonoMod.RuntimeDetour','Assembly-CSharp',
         'Noesis.NoesisGUI','MonoMod.Utils','Mono.Cecil','0Harmony','UnityEngine.CoreModule',
         'com.rlabrecque.steamworks.net','UnityEngine.InputLegacyModule','UnityEngine.AudioModule','UnityEngine.ImageConversionModule','UnityEngine.IMGUIModule')
     foreach($ref in $mod.MainModule.AssemblyReferences){
@@ -44,6 +44,13 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 $folder='BepInEx/plugins/VanillaQoL_Serp'
 $entries["$folder/VanillaQoL.dll"]=$dll
 foreach($file in 'info.json','BepInEx-LICENSE.txt','Anleitung.txt'){$entries["$folder/$file"]="$PWD/$file"}
+$entries["$folder/APIShared-LICENSE.txt"]="$PWD/../APIShared/LICENSE"
+$images=(Resolve-Path '../CastlePlanner/BepInEx/plugins/CastlePlanner_Serp/BlueprintImages').Path
+foreach($image in Get-ChildItem -LiteralPath $images -File -Recurse){
+    if($image.Extension -notin '.tsv','.png'){continue}
+    $name=[IO.Path]::GetRelativePath($images,$image.FullName).Replace('\','/')
+    $entries["$folder/BlueprintImages/$name"]=$image.FullName
+}
 $temp="$PWD/obj/package.tmp"
 $stream=[IO.File]::Open($temp,'Create','ReadWrite','None')
 try {
@@ -64,6 +71,6 @@ try {
         } finally {$stream.Dispose()}
     }
 } finally {$zip.Dispose()}
-$destination="$PWD/VanillaQoL.zip"
+$destination=if($Candidate){"$PWD/obj/VanillaQoL.candidate.zip"}else{"$PWD/VanillaQoL.zip"}
 [IO.File]::Move($temp,$destination,$true)
 Get-FileHash $destination | Format-List

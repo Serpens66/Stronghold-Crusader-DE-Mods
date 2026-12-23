@@ -1,3 +1,4 @@
+using Grid=Noesis.Grid;
 using System;
 using System.Collections.Generic;
 using CrusaderDE;
@@ -15,7 +16,7 @@ namespace VanillaQoL
         private static int mode = -1;
         private static TextBox input;
         private static Grid overlay;
-        private static Button crown, plan, auto;
+        private static Button crown, plan;
         private static MainHUD owner;
 
         internal static void Install()
@@ -31,6 +32,7 @@ namespace VanillaQoL
         private static void Reset()
         {
             Close();
+            ControlGroupOverlay.Reset();
             HideButtons();
             PartyMenu.Close();
             if(mode>0) foreach(var pair in amounts) pair.Value.Text=pair.Key.ToString();
@@ -88,14 +90,8 @@ namespace VanillaQoL
 
         private static void Update()
         {
-            PartyMenu.Tick();
-            if(auto!=null)
-            {
-                bool show=plan!=null && plan.Visibility==Visibility.Visible && MainViewModel.viewModelLoaded &&
-                    MainViewModel.Instance.Allies_SendGoodsViewVis && current!=null && current.IsVisible &&
-                    GameData.Instance?.lastGameState?.spectatorMode==0;
-                if((auto.Visibility==Visibility.Visible)!=show) auto.Visibility=show?Visibility.Visible:Visibility.Collapsed;
-            }
+            Deliveries.Present();
+            ControlGroupOverlay.Tick();
             if(PartyMenu.Blocks) return;
             if(amounts.Count!=0 && current!=null && current.IsVisible)
             {
@@ -136,7 +132,7 @@ namespace VanillaQoL
                 Grid.SetRowSpan(grid,Math.Max(1,layout.RowDefinitions.Count));
             }
             root.Children.Add(grid);
-            crown=plan=auto=null;
+            crown=plan=null;
             owner=hud;
             return overlay=grid;
         }
@@ -153,9 +149,9 @@ namespace VanillaQoL
 
         internal static void HideButtons()
         {
-            if(auto!=null) auto.Visibility=Visibility.Collapsed;
             if(crown!=null) crown.Visibility=Visibility.Collapsed;
-            if(plan!=null) plan.Visibility=Visibility.Collapsed;
+            ControlGroupOverlay.Detach();
+            Blueprint.Hide();
         }
 
         internal static void Tools(MainViewModel vm,bool viewer)
@@ -165,15 +161,11 @@ namespace VanillaQoL
             if(crown==null) crown=AddTool(grid,"♛ L",72,ObserverPanel.Toggle);
             if(plan==null)
             {
-                plan=AddTool(grid,"AIV",12,Blueprint.Menu);
-                plan.VerticalAlignment=VerticalAlignment.Bottom;
-                plan.HorizontalAlignment=HorizontalAlignment.Left;
-                plan.Margin=new Thickness(10,0,0,185);
+                plan=Blueprint.Attach(grid,vm);
             }
-            if(auto==null) auto=AddTool(grid,"Auto",134,()=>Deliveries.Menu(current));
-            auto.Visibility=!viewer && vm.Allies_SendGoodsViewVis && current!=null && current.IsVisible ? Visibility.Visible : Visibility.Collapsed;
             crown.Visibility=viewer ? Visibility.Visible : Visibility.Collapsed;
-            plan.Visibility=Blueprint.Available ? Visibility.Visible : Visibility.Collapsed;
+            Blueprint.Visibility(Blueprint.Available);
+            ControlGroupOverlay.Refresh(vm);
         }
 
         private static void Open(MainViewModel vm)

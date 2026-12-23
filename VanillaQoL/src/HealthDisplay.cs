@@ -20,7 +20,6 @@ namespace VanillaQoL
         private int lastPlayer=-1;
         private bool keepMesh;
         private bool bars=true;
-        private string summary;
         private int readCount;
         private static bool failed;
 
@@ -41,10 +40,8 @@ namespace VanillaQoL
         {
             if(active==null) return;
             TroopCards.Hide();
-            Market.Hide();
             active.enabled=false;
             if(active.surface!=null) active.surface.enabled=false;
-            active.summary=null;
             active.troops.Clear();
             active.buildings.Clear();
             active.next=active.nextBuildings=active.expires=0;
@@ -74,11 +71,9 @@ namespace VanillaQoL
                 if(Time.unscaledTime<active.next) return;
                 active.next=Time.unscaledTime+.12f;
                 BuildingOrders.Attach(MainViewModel.Instance.HUDmain);
-                Market.Refresh(MainViewModel.Instance);
                 BuildingOrders.RefreshHammer(MainViewModel.Instance);
                 active.Sample();
                 active.Rebuild();
-                active.enabled=active.summary!=null || BuildingOrders.Visible;
             }
             catch(Exception e){ failed=true; Clear(); Plugin.Log.LogError(e); }
         }
@@ -89,7 +84,6 @@ namespace VanillaQoL
             var state=GameData.Instance.lastGameState;
             int player=state.spectatorMode==0 ? GameData.Instance.playerID : 0;
             int selected=Math.Min(state.numSelectedChimps,Math.Min(state.selectedChimps.Length,state.selectedChimpTypes.Length));
-            int filter=selected>0 ? Presentation.HoveredType() : 0;
             if(player!=lastPlayer)
             {
                 lastPlayer=player;
@@ -105,7 +99,7 @@ namespace VanillaQoL
                 if(visible!=null && Time.unscaledTime<expires)
                 {
                     keepMesh=true;
-                    if(selected==0) { summary=null; TroopCards.Hide(); }
+                    if(selected==0) { TroopCards.Hide(); }
                 }
                 else
                 {
@@ -113,13 +107,10 @@ namespace VanillaQoL
                     buildings.Clear();
                     nextBuildings=0;
                     TroopCards.Hide();
-                    summary=null;
                 }
                 next=Time.unscaledTime+.03f;
                 return;
             }
-            long hp=0,max=0,otherHp=0,otherMax=0;
-            int count=0,other=0,owner=0;
             try
             {
                 TroopCards.Clear();
@@ -129,9 +120,7 @@ namespace VanillaQoL
                 {
                     if(!WorldView.UnitLocked(state.selectedChimps[i],state.selectedChimpTypes[i],out var unit)
                         || player==0 || unit.Owner!=player) continue;
-                    TroopCards.Add(state.selectedChimpTypes[i],unit.Owner,unit.Hp,unit.Max);
-                    if(filter>0 && state.selectedChimpTypes[i]!=filter) continue;
-                    hp+=unit.Hp; max+=unit.Max; count++;
+                    TroopCards.Own(state.selectedChimpTypes[i],unit.Hp,unit.Max);
                 }
                 foreach(var pair in visible)
                 {
@@ -140,10 +129,7 @@ namespace VanillaQoL
                     readCount++;
                     if(unit.Hover && unit.Owner!=player && unit.Owner>=1 && unit.Owner<=8)
                     {
-                        TroopCards.Add(sprite.gameObjectType,unit.Owner,unit.Hp,unit.Max);
-                        if(other==0) owner=unit.Owner;
-                        else if(owner!=unit.Owner) owner=0;
-                        otherHp+=unit.Hp; otherMax+=unit.Max; other++;
+                        TroopCards.Add(sprite.gameObjectType,unit.Owner,unit.Hp,unit.Max,unit.Material);
                     }
                     if(bars && unit.Hp<unit.Max && !(sprite.gameObject5_enabled && sprite.image5>0))
                         troops.Add(new Bar { Sprite=sprite,Ratio=(float)unit.Hp/unit.Max });
@@ -161,15 +147,6 @@ namespace VanillaQoL
             TroopCards.Display();
             expires=Time.unscaledTime+.25f;
             if(structures) nextBuildings=Time.unscaledTime+.6f;
-            summary=count>0 ? (filter>0 ? (FatControler.locale=="dede" ? "Typ  " : "Type  ") : "")+count+" ×   HP "+hp+" / "+max : null;
-            if(other>0) summary+=(count>0 ? "     " : "")+(owner>0 ? "P"+owner+"   " : "")+other+" ×   HP "+otherHp+" / "+otherMax;
-        }
-
-        private void OnGUI()
-        {
-            if(Event.current.type!=EventType.Repaint || failed) return;
-            BuildingOrders.Preview();
-            if(summary!=null) GUI.Box(new Rect((Screen.width-390)/2,Blueprint.ShowingCaption ? 70 : 42,390,26),summary);
         }
 
         // All bars share one dynamic mesh. Movement of the camera uses the world transform.

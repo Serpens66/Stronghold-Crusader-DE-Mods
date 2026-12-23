@@ -61,6 +61,7 @@ namespace VanillaQoL
         {
             internal int Hp, Max, Owner, X, Y;
             internal bool Hover;
+            internal GM Material;
         }
 
         // All *Locked methods require a successful Begin on this thread.
@@ -72,7 +73,7 @@ namespace VanillaQoL
             if(U(p+0x88)!=Alive || U(p+0x8A)!=type) return false;
             int hp=I(p+0x3C4), max=I(p+0x3C8);
             if(hp<=0 || hp>max) return false;
-            value=new Unit { Hp=hp, Max=max, Owner=U(p+0x92), X=U(p+0xC0), Y=U(p+0xC2), Hover=U(p+0x30)!=0 };
+            value=new Unit { Hp=hp, Max=max, Material=(GM)U(p+8), Owner=U(p+0x92), X=U(p+0xC0), Y=U(p+0xC2), Hover=U(p+0x30)!=0 };
             return true;
         }
 
@@ -98,8 +99,9 @@ namespace VanillaQoL
             return x<LocalOptions.MapWidthLimit && y<LocalOptions.MapWidthLimit;
         }
 
-        internal static bool Keep(int player,out int x,out int y)
+        internal static bool Keep(int player,out int x,out int y,out int direction)
         {
+            direction=0;
             x=y=-1;
             if(player<1 || player>8 || !Begin()) return false;
             try
@@ -110,6 +112,7 @@ namespace VanillaQoL
                 int type=U(b+0xD2);
                 if(U(b+0xD0)!=Alive || U(b+0xD6)!=player ||
                     type<(int)Enums.eStructs.STRUCT_KEEP_ONE || type>(int)Enums.eStructs.STRUCT_KEEP_FIVE) return false;
+                if(!CastlePlanner.KeepRotationPolicy.TryNormalize(U(b+0x92),out direction))return false;
                 x=U(b+0xEE); y=U(b+0xF0);
                 return x<LocalOptions.MapWidthLimit && y<LocalOptions.MapWidthLimit;
             }

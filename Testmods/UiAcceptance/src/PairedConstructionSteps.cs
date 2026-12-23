@@ -36,6 +36,7 @@ namespace UiAcceptance
         private static void RegisterConstruction()
         {
             Runner.Register("Construction.SelectFixtures", SelectConstructionFixtures);
+            Runner.Register("Construction.LocalBudget", LocalBudget);
             Runner.Register("Construction.QuarryBaseline", QuarryBaseline);
             Runner.Register("Construction.SubmitQuarries", SubmitQuarries);
             Runner.Register("Construction.ExpectQuarries", ExpectQuarries);
@@ -96,6 +97,92 @@ namespace UiAcceptance
                 }
             });
             AcceptLog.Info($"ARCHIVED_CONSTRUCTION_REFUND slot={archivedRefundBuilding} global={archivedRefundGlobal} wood={delta}");
+        }
+
+        private static int HovelCount(int player)
+        {
+            var ids = new List<int>();
+            GameBuildingManagerAPI.Instance.GetAllBuildings(ids, AliveState.IsAlive, eStructs.STRUCT_HOVEL,
+                PlayerRelationship.Self, player);
+            return ids.Count;
+        }
+
+        // Exercise the post-preview commit with a reduced budget. No mouse or keyboard input.
+        private static IEnumerable<Wait> LocalBudget(Step step)
+        {
+            const eMappers mapper = eMappers.MAPPER_HOVEL;
+            const eGoods wood = eGoods.STORED_WOOD_PLANKS;
+            var players = GamePlayerManagerAPI.Instance;
+            int player = HuntSteps.Local();
+            Runner.Require(!UiAcceptancePlugin.LastContext.Mode.IsRealMultiplayer && player == ConstructionHost &&
+                EditorDirector.instance.ActivePlayerID == player, "local construction fixture only");
+            var runtime = ConstructionFeature("AreaConstruction.AreaConstructionFeature", "runtime");
+            int scale = BuildingScales.GetScale(mapper);
+            int before, budget;
+            EditorDirector.instance.placeBuildingInteraction(Enums.eMappers.MAPPER_HOVEL);
+            try
+            {
+                yield return new Until("hovel placement selected", () =>
+                    MainControls.instance.CurrentAction == 5 && MainControls.instance.CurrentSubAction == (int)mapper);
+                yield return new Delay(350);
+                lock (HuntSteps.Engine())
+                {
+                    Runner.Require((bool)InvokeConstruction(runtime, "ApplyLocalActivation"), "area placement disabled");
+                    object native = ReadConstruction(runtime, "native");
+                    object queue = ReadConstruction(runtime, "toBuild");
+                    Runner.Require(((ICollection)queue).Count == 0 && !(bool)ReadConstruction(runtime, "dragging"),
+                        "unexpected placement in progress");
+                    Runner.Require(ConstructionCosts.TryGetCurrent(ConstructionCostTarget.FromMapper(mapper),
+                        out var cost, out string reason), reason);
+                    int price = cost.GetAmount(wood);
+                    int stock = players.GetGoodAmount(player, wood);
+                    Runner.Require(price > 0 && stock >= price * 3, $"need three hovel prices, stock={stock}, price={price}");
+                    Runner.Require((bool)InvokeConstruction(native, "Begin", mapper, player, false), "quote rejected");
+                    var origin = players.GetPlayerKeepDoorPosition(player);
+                    var tiles = new List<object>();
+                    var tile = ConstructionType("AreaConstruction.Tile");
+                    for (int dy = -12; dy <= 12 && tiles.Count < 3; dy += scale)
+                    for (int dx = -12; dx <= 12 && tiles.Count < 3; dx += scale)
+                    {
+                        object cursor = NewConstruction(tile, origin.X + dx, origin.Y + dy);
+                        if ((bool)InvokeConstruction(native, "Reserve", mapper, player, false, cursor, scale, 0))
+                            tiles.Add(cursor);
+                    }
+                    Runner.Require(tiles.Count == 3, "need three legal hovel sites");
+                    before = HovelCount(player);
+                    budget = price * 2;
+                    players.RemoveGood(player, wood, stock - budget);
+                    Runner.Require(players.GetGoodAmount(player, wood) == budget, "could not set wood budget");
+                    var fields = new[] { "tool", "actor", "editor", "scale" }.Select(name =>
+                        runtime.GetType().GetField(name, ConstructionInstance)).ToArray();
+                    var saved = fields.Select(f => f.GetValue(runtime)).ToArray();
+                    try
+                    {
+                        object[] values = { mapper, player, false, scale };
+                        for (int i = 0; i < fields.Length; i++) fields[i].SetValue(runtime, values[i]);
+                        var item = queue.GetType().GetGenericArguments()[0];
+                        foreach (object cursor in tiles)
+                            InvokeConstruction(queue, "Enqueue", NewConstruction(item, cursor, mapper));
+                        InvokeConstruction(runtime, "Commit");
+                        Runner.Require(((ICollection)queue).Count == 0, "area queue did not drain");
+                    }
+                    finally
+                    {
+                        InvokeConstruction(queue, "Clear");
+                        for (int i = 0; i < fields.Length; i++) fields[i].SetValue(runtime, saved[i]);
+                    }
+                }
+            }
+            finally { MainControls.instance.StopAllPlacement(); }
+            int start = Volatile.Read(ref UiAcceptancePlugin.Ticks);
+            yield return new Until("settled area placement", () => Volatile.Read(ref UiAcceptancePlugin.Ticks) >= start + 120);
+            lock (HuntSteps.Engine())
+            {
+                int built = HovelCount(player) - before;
+                int left = players.GetGoodAmount(player, wood);
+                AcceptLog.Info($"AREA_BUDGET sites=3 wood={budget} built={built} remaining={left}");
+                Runner.Require(built == 2 && left == 0, "wrong construction count or charge");
+            }
         }
 
         private static IEnumerable<Wait> SelectConstructionFixtures(Step step)

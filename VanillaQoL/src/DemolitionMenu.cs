@@ -3,7 +3,7 @@ using BepInEx.Configuration;
 using Noesis;
 using CrusaderDE;
 using S=Enums.eStructs;
-using static VanillaQoL.PartyMenu;
+using BugfixesAndQoL.AreaDemolition;
 
 namespace VanillaQoL
 {
@@ -41,65 +41,47 @@ namespace VanillaQoL
         private static ConfigEntry<bool> rectangle;
         private static readonly ConfigEntry<bool>[] filters=new ConfigEntry<bool>[11];
         private static readonly string[] labels={"Buildings","PositiveFear","NegativeFear","DogCages","KillingPits","Storage","Fortifications","Walls","Pitch","DugMoats","Decorations"};
-        private static readonly string[] deutsch={"Gebäude","Positive Angstobjekte","Negative Angstobjekte","Hundezwinger","Fallgruben","Lager","Befestigungen und Treppen","Mauern","Pech","Ausgehobene Gräben","Einzelne Dekorationen"};
-        private static readonly string[] english={"Buildings","Positive fear objects","Negative fear objects","Dog cages","Killing pits","Storage","Fortifications and stairs","Walls","Pitch","Dug moats","Isolated decorations"};
-        private static Button deleteButton;
-        private static HUD_Main attached;
+        internal static DemolitionView demolition;
+        private static DemolitionView CreateView()=>new DemolitionView(
+            new DemolitionSettings(rectangle:()=>rectangle,filters:filters),Plugin.Log,
+            ()=>MainViewModel.viewModelLoaded && Player()!=0,()=>captured && dragging,()=>{});
         private static bool sameType, forwarding;
         private static int firstType;
         private static void Configure(ConfigFile file)
         {
+            demolition=CreateView();
+            InstallRenderer();
             rectangle=file.Bind("Area demolition","Rectangle",true,"Drag to select. Shift: only the starting type.");
             for(int i=0;i<filters.Length;i++)
                 filters[i]=file.Bind("Area demolition filters",labels[i],i==0,"Local rectangle selection");
         }
         internal static void Attach(HUD_Main hud)
         {
-            if(hud==null || ReferenceEquals(attached,hud)) return;
-            var button=hud.FindName("GameDeleteButton") as Button;
-            if(button==null) return;
-            if(deleteButton!=null)
-            {
-                deleteButton.PreviewMouseDown-=Down;
-                deleteButton.PreviewMouseUp-=Up;
-            }
-            attached=hud;
-            deleteButton=button;
-            button.PreviewMouseDown+=Down;
-            button.PreviewMouseUp+=Up;
+            if(hud!=null) demolition.RefreshHud();
         }
-        private static void Down(object sender,MouseButtonEventArgs e)
+    }
+}
+
+namespace BugfixesAndQoL.AreaDemolition
+{
+    // Match VanillaQoL's existing config order, independent of the display order.
+    internal enum TargetGroup:byte
+    {
+        Buildings,PositiveFear,NegativeFear,DogCages,KillingPits,Stockpiles,Fortifications,Walls,Pitch,DugMoats,Decorations
+    }
+    internal sealed class DemolitionSettings
+    {
+        readonly Func<ConfigEntry<bool>> rectangle;
+        readonly ConfigEntry<bool>[] filters;
+        internal DemolitionSettings(Func<ConfigEntry<bool>> rectangle,ConfigEntry<bool>[] filters)
         {
-            if(e.ChangedButton!=MouseButton.Right || Player()==0) return;
-            e.Handled=true;
-            if(PartyMenu.Open) Close();
-            else PartyMenu.Show(DemolitionOptions);
+            this.rectangle=rectangle;
+            this.filters=filters;
         }
-        private static void Up(object sender,MouseButtonEventArgs e)
-        {
-            if(e.ChangedButton==MouseButton.Right && PartyMenu.Blocks) e.Handled=true;
-        }
-        private static string Mark(bool value)=>value?"[X]  ":"[  ]  ";
-        private static void DemolitionOptions()
-        {
-            Title(T("Flächenabriss","Area demolition"));
-            Item(Mark(rectangle.Value)+T("Rechteckauswahl","Rectangle selection"),()=>{
-                rectangle.Value=!rectangle.Value; Refresh();
-            });
-            if(!rectangle.Value) return;
-            bool all=Array.TrueForAll(filters,f=>f.Value);
-            Item(Mark(all)+T("Alle verfügbaren","All available"),()=>{
-                foreach(var f in filters) f.Value=!all;
-                Refresh();
-            });
-            for(int i=0;i<filters.Length;i++)
-            {
-                int k=i;
-                Item(Mark(filters[k].Value)+T(deutsch[k],english[k]),()=>{
-                    filters[k].Value=!filters[k].Value; Refresh();
-                });
-            }
-            Title(T("Shift ziehen · nur Starttyp, unabhängig vom Filter","Shift drag · starting type only, ignoring filters"));
-        }
+        internal bool EnableRectangleSelection { get=>rectangle().Value;set=>rectangle().Value=value; }
+        internal bool Get(TargetGroup group)=>filters[(int)group].Value;
+        internal void Set(TargetGroup group,bool value)=>filters[(int)group].Value=value;
+        internal void SetAll(bool value){foreach(var entry in filters) entry.Value=value;}
+        internal bool AreAllEnabled=>Array.TrueForAll(filters,f=>f.Value);
     }
 }

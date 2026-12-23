@@ -1,4 +1,6 @@
 using System;
+using BugfixesAndQoL.AreaDemolition;
+using BugfixesAndQoL.AreaConstruction;
 using CrusaderDE;
 using UnityEngine;
 using M=Enums.eMappers;
@@ -7,9 +9,7 @@ namespace VanillaQoL
 {
     internal static partial class BuildingOrders
     {
-        private static bool moved;
         private static float nextPlan;
-        private static readonly byte[] quality=new byte[Limit];
         private static bool SameTool() => MainControls.instance.CurrentAction==action &&
             (action==Delete || MainControls.instance.CurrentSubAction==tool);
 
@@ -64,15 +64,32 @@ namespace VanillaQoL
                     if(dragging && __0==3 && !___overNoesisUI && Application.isFocused && SameTool() && Player()==actor && map==GameMap.instance && (action==Delete || Shift))
                     {
                         var tile=__instance.GetMapMousePos();
-                        if(action==Delete && !moved && tile==start)
+                        if(action==Delete)MovePointer();
+                        var releaseKind=action==Delete ? gesture.Release(false) : GestureRelease.None;
+                        if(action==Delete && releaseKind!=GestureRelease.Area)
                         {
+                            if(releaseKind!=GestureRelease.Single || tile!=start){Cancel();return false;}
                             Cancel();
                             forwarding=true;
                             try { __instance.updateLeftMouseStateForEngine(1); }
                             finally { forwarding=false; }
                             return true;
                         }
-                        if(action==Delete && sameType!=Shift) Cancel();
+                        if(action==Delete)
+                        {
+                            if(!gesture.IsViewCurrent(EngineInterface.FlattenedLandscape) || sameType!=Shift)
+                            {Cancel();return false;}
+                            end=tile;
+                            if(snapshot==null)
+                            {
+                                if(!WorldView.BeginInput()){Cancel();return false;}
+                                try{PlanLocked();}finally{WorldView.End();}
+                            }
+                            if(snapshot==null){Cancel();return false;}
+                            finalArea=gesture.Area;
+                            releaseDeadline=Time.unscaledTime+2;
+                            CommitArea();
+                        }
                         else Finish(tile);
                     }
                     else if(dragging) Cancel();
@@ -98,50 +115,60 @@ namespace VanillaQoL
                 scale=size;
                 map=GameMap.instance;
                 start=end=tile;
-                moved=false;
                 sameType=mode==Delete && Shift;
                 firstType=0;
                 if(mode==Delete)
                 {
+                    var mouse=Input.mousePosition;
+                    gesture.Begin(mouse.x,mouse.y,new SelectionSpec(0,sameType,null),EngineInterface.FlattenedLandscape);
                     if(WorldView.Terrain(tile.x,tile.y,p,~0,out var terrain)) firstType=terrain.Type;
                     else if(WorldView.SiteLocked(WorldView.BuildingAt(tile.x,tile.y),p,false,out var first))
                         firstType=first.Type;
                 }
                 dragging=true;
-                PlanLocked();
+                if(mode==Build)PlanLocked();
             }
             finally { WorldView.End(); }
         }
 
+        private static bool MatchesType(int type,int kind,int first)=>
+            type==first || ((kind==1 || kind==2) && WorldView.Category((Enums.eStructs)first)==kind);
         private static void PlanLocked()
         {
             pending.Clear();
+            if(action==Delete)ClearPreview();
             if(!WorldView.PlayableLocked(end.x,end.y)) return;
             if(action==Delete)
             {
-                if(start==end || (sameType && firstType==0)) return;
-                int left=Math.Min(start.x,end.x),top=Math.Min(start.y,end.y);
-                int right=Math.Max(start.x,end.x),bottom=Math.Max(start.y,end.y);
+                if(sameType && firstType==0) return;
+                const int left=0,top=0,right=799,bottom=799;
                 if(!sameType || firstType>0)
-                    for(int id=1;id<WorldView.BuildingLimit && pending.Count<Limit;id++)
+                    for(int id=1;id<WorldView.BuildingLimit;id++)
                     {
                         if(!WorldView.SiteLocked(id,actor,false,out var site) ||
                             site.Type==(int)Enums.eStructs.STRUCT_DRAWBRIDGE) continue;
-                        if(sameType ? site.Type!=firstType : !filters[site.Kind].Value) continue;
+                        if(sameType ? !MatchesType(site.Type,site.Kind,firstType) : !filters[site.Kind].Value) continue;
                         if(WorldView.Complete(ref site,actor,left,top,right,bottom)) pending.Add(site);
                     }
                 int mask=0;
                 for(int i=WorldView.Forts;i<filters.Length;i++)
                     if(sameType ? i==(firstType<=-100 ? WorldView.Decor : -firstType) : filters[i].Value) mask|=1<<i;
-                WorldView.TerrainPlan(left,top,right,bottom,actor,mask,sameType?firstType:0,pending,Limit);
+                WorldView.TerrainPlan(left,top,right,bottom,actor,mask,sameType?firstType:0,pending,int.MaxValue);
+                PreparePreviewLocked();
             }
             else
             {
-                int dx=end.x-start.x,dy=end.y-start.y;
-                for(int j=0;j<=Math.Abs(dy)/scale && pending.Count<Limit;j++)
-                    for(int i=0;i<=Math.Abs(dx)/scale && pending.Count<Limit;i++)
+                var from=new Tile(start.x,start.y);
+                var to=new Tile(end.x,end.y);
+                if(NativePlacement.IsFarm((M)tool))StorageGrid.Fill(grid,from,to,scale,scale,800);
+                else AreaGrid.Fill(grid,from,to,scale,scale,800);
+                ghosts.Clear();
+                dirty=true;
+                int frame=dragging?NativePlacement.Frame((M)tool,actor):0;
+                foreach(var tile in grid)
                     {
-                        int x=start.x+i*scale*Math.Sign(dx),y=start.y+j*scale*Math.Sign(dy);
+                        if(pending.Count>=Limit)break;
+                        int x=tile.X,y=tile.Y;
                         if(!Footprint(x,y,scale)) continue;
                         byte grade=0;
                         if(dragging && WorldView.GroundLocked((M)tool,x,y,scale,out int n,out int g,out int need))
@@ -150,7 +177,7 @@ namespace VanillaQoL
                             for(int a=x-scale/2;a<x-scale/2+scale && grade!=2;a++)
                                 for(int b=y-scale/2;b<y-scale/2+scale;b++)
                                     if(WorldView.BuildingAt(a,b)>0) { grade=2; break; }
-                        quality[pending.Count]=grade;
+                        if(dragging)ghosts.Add(new Site(tile,grade!=2,frame));
                         pending.Add(new WorldView.Site{X=x,Y=y,Size=scale});
                     }
             }
@@ -159,9 +186,12 @@ namespace VanillaQoL
         private static void Finish(Vector2Int tile)
         {
             if(!dragging || Player()!=actor || map!=GameMap.instance || !SameTool() ||
-               (action==Delete && tile!=end) || !WorldView.BeginInput()) { Cancel(); return; }
+               (action==Delete && (tile!=end || !ViewCurrent() || presented==null || !ReferenceEquals(preview,presented))) || !WorldView.BeginInput()) { Cancel(); return; }
             try
             {
+                finalArea=null;
+                ClearPreview();
+                ghostView.Hide();
                 dragging=false;
                 if(action==Build) { end=tile; PlanLocked(); }
                 if(pending.Count==0) Cancel();
@@ -171,7 +201,10 @@ namespace VanillaQoL
 
         private static void Update(EditorDirector __instance,bool ___overNoesisUI)
         {
-            if(PartyMenu.Blocks) { ground=null; if(dragging || Input.GetKeyDown(KeyCode.Escape) || Input.GetMouseButtonDown(1)) Cancel(); return; }
+            bool blocked=PartyMenu.Blocks;
+            if(demolition.IsMenuOpen && (Input.GetKeyDown(KeyCode.Escape) || !Application.isFocused)) demolition.CloseMenu();
+            demolition.AfterInputFrame();
+            if(blocked) { ground=false; if(dragging || Input.GetKeyDown(KeyCode.Escape) || Input.GetMouseButtonDown(1)) Cancel(); return; }
             Ground(__instance,___overNoesisUI);
             if(!dragging && pending.Count==0) return;
             try
@@ -182,56 +215,24 @@ namespace VanillaQoL
                 if(!dragging) { Pump(); return; }
                 if((action==Build && !Shift) || ___overNoesisUI) { Cancel(); return; }
                 var tile=__instance.GetMapMousePos();
-                moved|=tile!=start;
-                if((tile!=end || (action==Delete ? sameType!=Shift : Time.unscaledTime>=nextPlan)) && WorldView.Begin())
+                if(action==Delete)
+                {
+                    if(!gesture.IsViewCurrent(EngineInterface.FlattenedLandscape)){Cancel();return;}
+                    if(finalArea.HasValue){CommitArea();return;}
+                    MovePointer();
+                    if(gesture.Stage!=GestureStage.Dragging)return;
+                    end=tile;
+                }
+                if((action==Delete ? sameType!=Shift || (snapshot==null && (!Shift || firstType!=0)) : tile!=end || Time.unscaledTime>=nextPlan) && WorldView.Begin())
                 {
                     try { nextPlan=Time.unscaledTime+.2f; sameType=action==Delete && Shift; end=tile; PlanLocked(); }
                     finally { WorldView.End(); }
                 }
+                if(action==Build) BuildSprites(__instance);
+                else RefreshPreview();
             }
             catch(Exception e) { Cancel(); Plugin.Log.LogError(e); }
         }
 
-        private static void Outline(Camera camera)
-        {
-            int dx=end.x-start.x,dy=end.y-start.y;
-            int steps=Math.Max(1,Math.Min(100,Math.Max(Math.Abs(dx),Math.Abs(dy))));
-            for(int i=0;i<=steps;i++)
-            {
-                Dot(camera,map,start.x+i*dx/steps,start.y,Color.yellow);
-                Dot(camera,map,start.x+i*dx/steps,end.y,Color.yellow);
-                Dot(camera,map,start.x,start.y+i*dy/steps,Color.yellow);
-                Dot(camera,map,end.x,start.y+i*dy/steps,Color.yellow);
-            }
-        }
-
-        internal static void Preview()
-        {
-            if(Event.current.type!=EventType.Repaint) return;
-            if(ground!=null) DrawGround();
-            if(ground!=null) GUI.Box(new Rect((Screen.width-300)/2,128,300,26),ground);
-            if(map==null || (!dragging && pending.Count==0) || PartyMenu.Blocks) return;
-            bool de=FatControler.locale=="dede";
-            string title=action==Delete ? (de?"Abriss":"Remove") : action==Build ? (de?"Bauplätze":"Sites") : (de?"Reparatur":"Repair");
-            GUI.Box(new Rect((Screen.width-240)/2,100,240,26),title+"   "+(pending.Count-head)+"    ·    Esc");
-            if(!dragging || Camera.main==null) return;
-            var camera=Camera.main;
-            if(action==Delete) Outline(camera);
-            for(int i=0;i<pending.Count;i++)
-            {
-                var site=pending[i];
-                int d=action==Delete ? site.Size/2 : 0;
-                map.mapGameTileToTilemapCoord(site.X+d,site.Y+d,out int u,out int v);
-                if(map.getMapTile(u,v)==null) continue;
-                var position=MainControls.instance.getCellCentre(u,v);
-                position.y+=map.getLandHeight(u,v);
-                var p=camera.WorldToScreenPoint(position);
-                if(p.z<=0) continue;
-                var old=GUI.color;
-                GUI.color=action==Delete || quality[i]==2 ? Color.red : quality[i]==1 ? Color.green : Color.yellow;
-                GUI.Box(new Rect(p.x-12,Screen.height-p.y-12,24,24),action==Delete?"X":quality[i]==2?"×":quality[i]==1?"+":"?");
-                GUI.color=old;
-            }
-        }
     }
 }

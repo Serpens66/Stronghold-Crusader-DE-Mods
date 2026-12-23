@@ -1,4 +1,5 @@
 using CrusaderDE;
+using CastlePlanner;
 using BepInEx.Configuration;
 using HarmonyLib;
 using System;
@@ -13,44 +14,71 @@ namespace VanillaQoL
         private const int Size = 100;
         private static readonly List<string> catalog = new List<string>();
         private static Dictionary<int,AivMapperInfo> plan;
-        private static int selected, anchor, originX, originY, quarter;
+        private static int selected, originX, originY, quarter;
         private static Enums.Dircs camera;
-        private static MeshRenderer renderer;
-        private static Mesh mesh;
-        private static Material material;
+        private static BlueprintRenderer renderer;
+        private static BlueprintBuildingImageLibrary images;
+        private static BlueprintBuildingSizeCalibration calibration;
+        private static BlueprintRenderResult result;
+        private static CastlePlanner.AivJsonDocument document;
+        private static bool flat;
+        private static int processedFrame=-1;
         private static float scale, opacity;
         private static KeyCode toggle;
-        private static string caption, preferred;
+        private static string preferred;
+        private static bool retryTerrain;
         private static bool requested;
-        internal static bool ShowingCaption => plan!=null && Time.unscaledTime<until;
         internal static bool Available => true;
         internal static void Request() => requested=true;
-        private static float until;
+
 
         internal static void Install(ConfigFile config)
         {
-            scale = config.Bind("Blueprint","Scale",1f,new ConfigDescription("Tile marker scale",
-                new AcceptableValueRange<float>(0,2))).Value;
-            opacity = config.Bind("Blueprint","Opacity",.3f,new ConfigDescription("Tile marker opacity",
-                new AcceptableValueRange<float>(0,1))).Value;
+            var size = config.Bind("Blueprint","Scale",1f,new ConfigDescription("Tile marker scale",
+                new AcceptableValueRange<float>(.05f,1)));
+            var alpha = config.Bind("Blueprint","Opacity",.3f,new ConfigDescription("Tile marker opacity",
+                new AcceptableValueRange<float>(0,1)));
+            settings=new CastlePlanner.CastlePlannerSettingsViewModel(config,size,alpha,path=>{
+                selected=Math.Max(0,catalog.IndexOf(path));
+                if(plan!=null){chosen=path;Request();}
+            },Redraw);
+            hud=new CastlePlanner.BlueprintHudViewModel(Request,settings,new CastlePlanner.FreeCastlePreviewRuntime(),()=>true);
+            Redraw();
             toggle = config.Bind("Blueprint","ToggleWithAlt",KeyCode.B,"Key combined with Alt. None disables the shortcut.").Value;
             preferred=config.Bind("Blueprint","PreferredFile","","Optional initial AIV filename including .aivjson.").Value;
 
+            Plugin.Patches.Patch(AccessTools.Method(typeof(CameraControls2D),"Update"),
+                prefix: new HarmonyMethod(typeof(Blueprint), nameof(CameraUpdate)));
             Plugin.Patches.Patch(AccessTools.Method(typeof(GameMap),"newMapLoaded"),
-                prefix: new HarmonyMethod(typeof(Blueprint), nameof(Close)));
+                prefix: new HarmonyMethod(typeof(Blueprint), nameof(ResetMap)));
             Plugin.Patches.Patch(AccessTools.Method(typeof(Director),"stopSimThread"),
-                prefix: new HarmonyMethod(typeof(Blueprint), nameof(Close)));
+                prefix: new HarmonyMethod(typeof(Blueprint), nameof(ResetMap)));
             Plugin.Patches.Patch(AccessTools.Method(typeof(EditorDirector),"Update"),
                 postfix: new HarmonyMethod(typeof(Blueprint), nameof(InputStep)));
+        }
+
+        private static void CameraUpdate(CameraControls2D __instance)
+        {
+            if(hud?.SettingsPanelVisible==true && hud.ShouldSuppressMapZoom()) __instance.AllowZoom=false;
+        }
+
+        private static void ResetMap()
+        {
+            anchored=false;
+            Close();
+            hud?.ResetForMapLifecycle();
         }
 
         private static void Close()
         {
             requested=false;
             chosen=null;
-            until=0;
+            retryTerrain=false;
+            WorldView.InvalidateTerrain();
             plan = null;
-            if (renderer != null) renderer.enabled = false;
+            document=null;
+            renderer?.Clear();
+            Status();
         }
 
         private static void Discover()
@@ -89,11 +117,11 @@ namespace VanillaQoL
                 {
                     int keep;
                     if(!builtin.ContainsKey(path) && !IsPlanFile(path)) throw new IOException("Unsupported blueprint file");
-                    accents.Clear();
-                    var frames=builtin.TryGetValue(path,out var data) ? Decode(data) : AivJsonReader.Parse(File.ReadAllText(path)).frames;
-                    var parsed=ParseFrames(frames,out keep,accents);
-                    anchor=keep;
-                    plan=parsed;
+                    var source=builtin.TryGetValue(path,out var data) ? AivSpawnPlan.Decode(data) :
+                        ConvertDocument(AivJsonReader.Parse(File.ReadAllText(path)));
+                    var frames=source.frames.ConvertAll(f=>new AivJsonFrame{itemType=f.itemType,tilePositionOfsets=f.tilePositionOfsets});
+                    plan=ParseFrames(frames,out keep,null);
+                    document=source;
                     return true;
                 }
                 catch(Exception e) when(e is IOException || e is UnauthorizedAccessException || e is FormatException || e is OverflowException)
@@ -151,6 +179,17 @@ namespace VanillaQoL
 
         private static void InputStep()
         {
+            if(processedFrame!=Time.frameCount)
+            {
+                processedFrame=Time.frameCount;
+                try
+                {
+                    PanelInput();
+                    Shared.UnityMainThreadDispatch.Drain();
+                    if(images!=null && images.HasCompletedDepthRead && images.ProcessOnePendingDepthLoad()) Status();
+                }
+                catch(Exception ex){Plugin.Log.LogError(ex);}
+            }
             if(PartyMenu.Open) return;
             bool fromHud=requested;
             requested=false;
@@ -180,15 +219,18 @@ namespace VanillaQoL
                     }
                     quarter = 0;
                     originX = originY = -1;
-                    if(vm.IsMapEditorMode || GameData.Instance?.lastGameState?.spectatorMode!=0 ||
-                        !WorldView.Keep(GameData.Instance.playerID,out originX,out originY))
+                    if(vm.IsMapEditorMode || GameData.Instance?.lastGameState?.spectatorMode!=0)
                         map.getRotationCentre(ref originX, ref originY);
+                    else if(WorldView.Keep(GameData.Instance.playerID,out originX,out originY,out int keepDirection))quarter=keepDirection/2;
+                    else {anchored=false;Status();Plugin.Log.LogWarning("No verified castle anchor");return;}
+                    anchored=true;
                     if (originX < 0 || originY < 0) return;
                 }
                 bool next = alt && Input.GetKeyDown(KeyCode.N);
                 bool move = alt && Input.GetKeyDown(KeyCode.M);
                 bool turn = alt && Input.GetKeyDown(KeyCode.R);
-                if (!start && !next && !turn && !move && map.CurrentRotation() == camera) return;
+                if (!retryTerrain && !start && !next && !turn && !move && map.CurrentRotation() == camera &&
+                    flat==EngineInterface.FlattenedLandscape && !calibration.Tick()) return;
                 if(move)
                 {
                     int x=-1,y=-1;
@@ -205,8 +247,9 @@ namespace VanillaQoL
                     return;
                 }
                 string path=catalog[selected];
+                settings.Sync(path);
+                Status();
                 Render(map);
-                Inform(Path.GetFileNameWithoutExtension(path) + "   " + quarter*90 + "°    Alt+N / Alt+R / Alt+M");
             }
             catch (Exception ex)
             {
@@ -217,76 +260,40 @@ namespace VanillaQoL
             }
         }
 
-        private static void Inform(string value)
-        {
-            caption = value;
-            until = Time.unscaledTime + 4;
-            if (GameMap.instance.GetComponent<BlueprintLabel>() == null)
-                GameMap.instance.gameObject.AddComponent<BlueprintLabel>();
-        }
+        private static void Inform(string value)=>Plugin.Log.LogWarning(value);
 
-        internal static void Label()
-        {
-            if (Event.current.type == EventType.Repaint && Time.unscaledTime < until)
-                GUI.Box(new Rect(Screen.width/2-210,40,420,26),caption);
-        }
-
-        private static Color Shade(AivMapperInfo type)
-        {
-            if (!type.IsKnown) return Color.magenta;
-            if (type.Category == AivItemCategory.Keep) return Color.white;
-            if (type.Category == AivItemCategory.MoatPath || type.Category == AivItemCategory.PitchDitchPath ||
-                type.Category == AivItemCategory.Trap) return Color.red;
-            if (type.VisualGroup == AivVisualGroup.PositiveFear || type.VisualGroup == AivVisualGroup.NegativeFear) return Color.yellow;
-            return type.Category != AivItemCategory.Building || type.VisualGroup == AivVisualGroup.Defense ? Color.cyan : Color.green;
-        }
+        private static CastlePlanner.AivJsonDocument ConvertDocument(AivJsonDocument local) =>
+            new CastlePlanner.AivJsonDocument {
+                frames=local.frames.ConvertAll(f=>new CastlePlanner.AivJsonFrame{
+                    itemType=f.itemType,tilePositionOfsets=f.tilePositionOfsets,shouldPause=f.shouldPause}),
+                miscItems=local.miscItems?.ConvertAll(i=>new CastlePlanner.AivJsonMiscItem{
+                    itemType=i.itemType,positionOfset=i.positionOfset,number=i.number})??new List<CastlePlanner.AivJsonMiscItem>()
+            };
 
         private static void Render(GameMap map)
         {
-            camera = map.CurrentRotation();
-            if (renderer == null)
+            if(document==null) return;
+            retryTerrain=!WorldView.CaptureTerrain();
+            if(retryTerrain)return;
+            if(renderer==null)
             {
-                if (mesh == null) mesh = new Mesh { indexFormat=UnityEngine.Rendering.IndexFormat.UInt32 };
-                if (material == null) material = new Material(Shader.Find("Sprites/Default"));
-                var root = new GameObject("Vanilla QoL blueprint");
-                root.AddComponent<MeshFilter>().sharedMesh = mesh;
-                renderer = root.AddComponent<MeshRenderer>();
-                renderer.sharedMaterial = material;
-                renderer.sortingOrder = short.MaxValue;
+                calibration=new BlueprintBuildingSizeCalibration(Plugin.Log);
+                images=new BlueprintBuildingImageLibrary(Plugin.Log);
+                renderer=new BlueprintRenderer(Plugin.Log,calibration,images);
             }
-            var vertices = new List<Vector3>(4*plan.Count);
-            var colors = new List<Color>(4*plan.Count);
-            var indices = new List<int>(6*plan.Count);
-            foreach (var item in plan)
-            {
-                int dx = item.Key%Size - anchor%Size, dy = anchor/Size - item.Key/Size;
-                for (int i = 0; i < quarter; i++) { int temp = dx; dx = dy; dy = -temp; }
-                map.mapGameTileToTilemapCoord(originX+dx,originY+dy,out int x,out int y);
-                if (map.getMapTile(x,y) == null) continue;
-                Vector3 center = MainControls.instance.getCellCentre(x,y);
-                center.y += map.getLandHeight(x,y);
-                int start = vertices.Count;
-                vertices.Add(center + Vector3.up*.23f*scale);
-                vertices.Add(center + Vector3.right*.46f*scale);
-                vertices.Add(center + Vector3.down*.23f*scale);
-                vertices.Add(center + Vector3.left*.46f*scale);
-                Color color = Shade(item.Value);
-                color.a = opacity;
-                for (int i = 0; i < 4; i++) colors.Add(color);
-                indices.Add(start); indices.Add(start+1); indices.Add(start+2);
-                indices.Add(start); indices.Add(start+2); indices.Add(start+3);
-                if(accents.Contains(item.Key)) Symbol(center,item.Value,vertices,colors,indices);
-            }
-            mesh.Clear();
-            mesh.SetVertices(vertices);
-            mesh.SetColors(colors);
-            mesh.SetTriangles(indices,0);
-            renderer.enabled = true;
+            camera=map.CurrentRotation();
+            flat=EngineInterface.FlattenedLandscape;
+            var filtered=AivSpawnPlan.Filter(document,new AivSpawnOptions{
+                SpawnBuildings=settings.BlueprintShowBuildings,
+                SpawnFortifications=settings.BlueprintShowFortifications,
+                SpawnDefensiveGroundFeatures=settings.BlueprintShowDefensiveGroundFeatures,
+                SpawnFearFactorBuildings=settings.BlueprintShowFearFactorBuildings
+            });
+            var layout=BlueprintLayoutBuilder.Build(filtered,originX,originY,(AIVParser.Core.AivRotation)(90*quarter),
+                BlueprintProjectionMode.NativeFixedGridAlignedToKeep);
+            result=renderer.Render(layout,scale,opacity);
+            Status();
         }
     }
 
-    public sealed class BlueprintLabel : MonoBehaviour
-    {
-        private void OnGUI() => Blueprint.Label();
-    }
 }

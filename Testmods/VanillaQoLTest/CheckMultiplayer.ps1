@@ -1,14 +1,16 @@
-param([string]$GameDir='E:\ProgrammeE\Steam\steamapps\common\Stronghold Crusader Definitive Edition')
+param([string]$GameDir='E:\ProgrammeE\Steam\steamapps\common\Stronghold Crusader Definitive Edition',[string]$Package="$PSScriptRoot/../../VanillaQoL/VanillaQoL.zip")
 $ErrorActionPreference='Stop'
 Add-Type -Path "$GameDir/BepInEx/core/Mono.Cecil.dll"
 $game=[Mono.Cecil.AssemblyDefinition]::ReadAssembly("$GameDir/Stronghold Crusader Definitive Edition_Data/Managed/Assembly-CSharp.dll")
-$zip=[IO.Compression.ZipFile]::OpenRead((Resolve-Path "$PSScriptRoot/../../VanillaQoL/VanillaQoL.zip"))
+$zip=[IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $Package))
 $buffer=[IO.MemoryStream]::new()
 try {
     $stream=$zip.GetEntry('BepInEx/plugins/VanillaQoL_Serp/VanillaQoL.dll').Open()
     try {$stream.CopyTo($buffer)} finally {$stream.Dispose()}
     $buffer.Position=0
     $mod=[Mono.Cecil.AssemblyDefinition]::ReadAssembly($buffer)
+    $getter=$game.MainModule.GetType('EngineInterface').Methods.Where({$_.Name -eq 'get_FlattenedLandscape'})[0].Body.Instructions
+    if($getter.Count -ne 2 -or $getter[0].OpCode.Name -ne 'ldsfld' -or $getter[0].Operand.Name -ne 'flattenedLandscape' -or $getter[1].OpCode.Name -ne 'ret'){throw 'Review flattened landscape getter'}
     $guards=@('Autosave.Tick','LocalControls.ChangeSpeed','LocalControls.ShiftSpeed','LocalControls.ResetSpeed')
     # Inspect the packaged Release assembly, including the host-only lobby hooks.
     $roleChecks=@{
@@ -118,7 +120,19 @@ try {
                     $choice=$type.FullName -eq 'VanillaQoL.LordChoices' -and $method.Name -eq 'Restore' -and
                         $i.Operand.DeclaringType.FullName -eq 'CrusaderDE.FRONT_Multiplayer/MPAIVInfo' -and
                         $i.Operand.Name -in 'lordConfig','builtInLord','builtIn','community','historical','rotation'
-                    if(!$choice -and !$identity -and $field -notin 'KeyManager.RadarHeldX','KeyManager.RadarHeldY','RestartSkirmishMapInfo.customisedExtremeTrail','FileHeader.world_size'){
+                    $editor=$i.Operand.DeclaringType.FullName -eq 'CrusaderDE.FRONT_Multiplayer/MPAIVInfo' -and (
+                        ($key -eq 'AiSelectionRepair.Copy' -and $i.Operand.Name -in 'lordType','lordName') -or
+                        ($key -in 'AiSelectionRepair.CopySelection','AiSelectionRepair.TryRepair','AivAicPresetStore.Apply' -and
+                         $i.Operand.Name -in 'lordConfig','builtInLord','builtIn','community','historical','rotation'))
+                    $editor=$editor -or ($type.FullName -eq 'VanillaQoL.LordChoices/Presets' -and $key -eq 'Presets.ApplyAicDropdownSelection' -and $field -in 'MPAIVInfo.lordConfig','MPAIVInfo.builtInLord')
+                    $editor=$editor -or ($type.FullName -eq 'VanillaQoL.LordChoices/Presets' -and (
+                        ($key -eq 'Presets.BuildAivRows' -and $field -eq 'FileRow.aiv') -or
+                        ($key -eq 'Presets.BuildAicRows' -and $field -eq 'FileRow.lordConfig')))
+                    $editor=$editor -or ($key -eq 'CustomLordListEnhancementHook.RefreshRows' -and $field -eq 'FileRow.lord')
+                    $display=($key -eq 'AiSettingsHelpHover.ShowHelp' -and $field -eq 'FRONT_Multiplayer.hideToolTipTime') -or
+                        ($key -in 'DemolitionView.OnButtonMouseDown','DemolitionView.OnButtonMouseEnter' -and $field -eq 'HUD_Main.HoverString') -or
+                        ($key -eq 'Blueprint.CameraUpdate' -and $field -eq 'CameraControls2D.AllowZoom' -and $i.Previous.OpCode.Name -eq 'ldc.i4.0')
+                    if(!$editor -and !$display -and !$choice -and !$identity -and $field -notin 'KeyManager.RadarHeldX','KeyManager.RadarHeldY','RestartSkirmishMapInfo.customisedExtremeTrail','FileHeader.world_size'){
                         throw "Review game field write $field"
                     }
                 }
@@ -129,6 +143,9 @@ try {
                         $i.Previous.Previous.Previous.Operand -ne 0x67e8394){throw "Review repair selection write $i"}
                     continue
                 }
+                if($api -eq 'Marshal.Copy' -and $type.FullName -eq 'VanillaQoL.WorldView' -and $key -eq 'WorldView.CaptureTerrain' -and
+                    $i.Operand.Parameters[0].ParameterType.FullName -eq 'System.IntPtr' -and
+                    $i.Operand.Parameters[1].ParameterType.FullName -in 'System.Byte[]','System.Int32[]'){continue}
                 if($api -eq 'Marshal.Copy' -and $type.FullName -eq 'VanillaQoL.LocalInputSites' -and $key -eq 'LocalInputSites.Copy'){continue}
                 if($api -eq 'Marshal.WriteInt32' -and $type.FullName -eq 'VanillaQoL.WorldView/CursorScope' -and $key -eq 'CursorScope.Set'){
                     if($i.Previous.Previous.Operand -notin 0x3a11e0c,0x3a11e1c,0x3a11e04,0x3a11df0){throw "Unexpected selector $i"}
@@ -139,6 +156,7 @@ try {
                     Write-Host "PASS $key $api"
                     continue
                 }
+                if($api -eq 'EngineInterface.get_FlattenedLandscape' -and $key -in 'Blueprint.InputStep','Blueprint.Render','BlueprintBuildingSizeCalibration.CanMeasure','BlueprintRenderer.Render','BlueprintRenderer.TryShowExisting','SelectionRenderer.SetSelection','SelectionRenderer.BeforeCamera','ProjectionContext..ctor','ProjectionContext.get_IsMapCurrent','BuildingOrders.Mouse','BuildingOrders.Start','BuildingOrders.Update'){continue}
                 if($api -match '^SteamNetworking|^SteamMatchmaking\.(Set|Create)|^Platform_Multiplayer\.(Send|Broadcast)|^EngineInterface\.(?!GameAction$|GetMeritData$|GetMPScoreData$|getMultiplayerStartingData$|SaveSaveGame$|TutorialAction$)'){
                     throw "Review unexpected call $key to $api"
                 }

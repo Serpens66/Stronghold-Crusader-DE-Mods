@@ -136,12 +136,13 @@ namespace VanillaQoL
         private static int actor,action,tool,scale,head,lastTick=-1;
         private static GameMap map;
         private static bool captured,dragging;
-        internal static bool Visible => ground!=null || pending.Count>0;
         private static Vector2Int start,end;
         private static bool Shift => Input.GetKey(KeyCode.LeftShift)||Input.GetKey(KeyCode.RightShift);
         internal static void Install(BepInEx.Configuration.ConfigFile config)
         {
             Configure(config);
+            Plugin.Patches.Patch(AccessTools.Method(typeof(HUD_Main),"UpdateRollover"),
+                postfix:new HarmonyMethod(typeof(BuildingOrders),nameof(UpdateTooltip)));
             Plugin.Patches.Patch(AccessTools.Method(typeof(Director),"setCursor",new[]{typeof(int),typeof(bool)}),
                 prefix:new HarmonyMethod(typeof(BuildingOrders),nameof(Cursor)));
             Plugin.Patches.Patch(AccessTools.Method(typeof(MainViewModel),"ButtonRepairFunction"),
@@ -159,12 +160,17 @@ namespace VanillaQoL
         private static void Reset()
         {
             Cancel();
-            ground=null;
+            ground=false;
+            demolition?.Reset();
             captured=false;
             lastTick=-1;
         }
         private static void Cancel()
         {
+            gesture.Reset();
+            finalArea=null;
+            ghostView.Hide();
+            ClearPreview();
             dragging=false;
             pending.Clear();
             head=0;
@@ -288,8 +294,7 @@ namespace VanillaQoL
                     EngineInterface.PlaceMapperItem(tool,item.X,item.Y,0,actor,true,false,1);
                 }
                 else if((action==Repair ? WorldView.SiteLocked(item.Id,actor,true,out var live) :
-                    WorldView.Current(item,actor,Math.Min(start.x,end.x),Math.Min(start.y,end.y),
-                        Math.Max(start.x,end.x),Math.Max(start.y,end.y),out live)) &&
+                    WorldView.Current(item,actor,0,0,799,799,out live)) &&
                     live.Global==item.Global && live.Type==item.Type && live.X==item.X && live.Y==item.Y && live.Size==item.Size)
                 {
                     if(action==Repair && !WorldView.BlockedLocked(actor,live.X,live.Y) && live.Hp<live.Max && live.Wood<=item.Wood && live.Stone<=item.Stone)

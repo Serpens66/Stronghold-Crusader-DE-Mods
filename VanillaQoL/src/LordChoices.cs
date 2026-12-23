@@ -43,6 +43,9 @@ namespace VanillaQoL
                 AccessTools.Method(typeof(FRONT_Multiplayer),"UpdateHostInfo",new[]{typeof(bool)}));
             Plugin.Patches.Patch(AccessTools.Method(typeof(FRONT_Multiplayer_AISettings),"Show"),
                 postfix:new HarmonyMethod(typeof(LordChoices),nameof(Open)));
+            Plugin.Patches.Patch(AccessTools.Method(typeof(FRONT_Multiplayer_AISettings),"ButtonClicked",new[]{typeof(string)}),
+                prefix:new HarmonyMethod(typeof(LordChoices),nameof(BeforeAiButton)),
+                postfix:new HarmonyMethod(typeof(LordChoices),nameof(AfterAiButton)));
             foreach(string name in new[]{"ButtonClicked","SkirmishAIAddClick"})
                 Plugin.Patches.Patch(AccessTools.Method(typeof(FRONT_Multiplayer),name,new[]{typeof(string)}),
                     prefix:new HarmonyMethod(typeof(LordChoices),nameof(Before)),

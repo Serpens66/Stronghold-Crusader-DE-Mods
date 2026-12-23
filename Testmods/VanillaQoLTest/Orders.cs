@@ -23,7 +23,6 @@ public sealed partial class Probe
         var panel=vm.HUDAlliesPanel;
         var deliveries=AccessTools.TypeByName("VanillaQoL.Deliveries");
         var rules=(System.Collections.IList)Field("Deliveries","rules");
-        var menu=AccessTools.TypeByName("VanillaQoL.PartyMenu");
         Check(panel.IsVisible && vm.Allies_SendGoodsViewVis && rules.Count==0,"delivery panel ready");
         string[] fields={"curr_ally","num_allies","ally","selectedGoods","selectedGoodsAmount"};
         object[] old=Array.ConvertAll(fields,f=>AccessTools.Field(panel.GetType(),f).GetValue(panel));
@@ -35,45 +34,61 @@ public sealed partial class Probe
         try
         {
             Set(mock);
-            var button=(Noesis.Button)Field("LocalHud","auto");
-            Check(button!=null && button.IsVisible,"auto button visible");
-            button.RaiseEvent(new Noesis.RoutedEventArgs(Noesis.Button.ClickEvent,button));
-            var items=((Noesis.StackPanel)Field("PartyMenu","contents")).Children;
-            void Hit(int index)
-            {
-                var b=(Noesis.Button)items[index];
-                b.RaiseEvent(new Noesis.RoutedEventArgs(Noesis.Button.ClickEvent,b));
-            }
-            Check((bool)AccessTools.Property(menu,"Open").GetValue(null) && items.Count>=9,"auto panel built");
-            Hit(3);
-            var amount=Field("Deliveries","templateAmount");
-            Check((int)AccessTools.Property(amount.GetType(),"Value").GetValue(amount)==5 && rules.Count==0,"inactive template");
-            var ruleType=deliveries.GetNestedType("Rule",System.Reflection.BindingFlags.NonPublic);
-            var rule=Activator.CreateInstance(ruleType,true);
-            AccessTools.Field(ruleType,"Player").SetValue(rule,1);
-            AccessTools.Field(ruleType,"Ally").SetValue(rule,2);
-            AccessTools.Field(ruleType,"Good").SetValue(rule,15);
-            AccessTools.Field(ruleType,"Amount").SetValue(rule,5);
-            AccessTools.Field(ruleType,"Due").SetValue(rule,long.MaxValue);
-            rules.Add(rule);
-            AccessTools.Method(menu,"Refresh").Invoke(null,null);
-            Hit(items.Count-3);
-            Check((bool)AccessTools.Field(ruleType,"Paused").GetValue(rule),"delivery pause");
-            Hit(items.Count-3);
-            Check(!(bool)AccessTools.Field(ruleType,"Paused").GetValue(rule),"delivery resume");
-            Hit(items.Count-2);
-            Check(rules.Count==0,"delivery stop");
-            Note("UI template, pause, resume, stop with synthetic selection");
+            AccessTools.Method(deliveries,"Present").Invoke(null,null);
+            var view=Field("Deliveries","view");
+            var disclosure=(Noesis.Button)AccessTools.Field(view.GetType(),"disclosureButton").GetValue(view);
+            Check(disclosure!=null && disclosure.IsVisible && disclosure.Name=="AutoSendDisclosureButton","disclosure in vanilla footer");
+            if(disclosure.IsEnabled){
+                disclosure.RaiseEvent(new Noesis.RoutedEventArgs(Noesis.Button.ClickEvent,disclosure));
+                AccessTools.Method(deliveries,"Present").Invoke(null,null);
+                var toggle=(Noesis.Button)AccessTools.Field(view.GetType(),"enabled").GetValue(view);
+                Check(toggle!=null && toggle.Name=="AutoSendToggle" && toggle.Visibility==Noesis.Visibility.Visible,"delivery editor");
+                foreach(var name in new[]{"minimum","maximum","interval","reserve"})
+                    Check(AccessTools.Field(view.GetType(),name).GetValue(view)!=null,name);
+                disclosure.RaiseEvent(new Noesis.RoutedEventArgs(Noesis.Button.ClickEvent,disclosure));
+            }else Note("Recipient unavailable, editor interaction untested");
+            Check(rules.Count==0,"opening delivery controls did not activate an order");
         }
         finally
         {
             rules.Clear();
-            AccessTools.Method(menu,"Close").Invoke(null,null);
             Set(old);
             vm.Allies_SendGoodsViewVis=false;
             vm.Allies_GoodsViewVis=false;
             vm.AlliesPanelVisible=false;
         }
+    }
+
+    static object requestedArea;
+    static Vector2Int release;
+    static int expiry,expected,nextStep,expectedId;
+    static bool AllowAreaUpdate()=>requestedArea==null;
+    static Vector2Int previewFirst,previewLast;
+    static Vector3 TileCenter(Vector2Int p)
+    {
+        GameMap.instance.mapGameTileToTilemapCoord(p.x,p.y,out int x,out int y);
+        var position=MainControls.instance.getCellCentre(x,y);
+        position.y+=GameMap.instance.getLandHeight(x,y);
+        return position;
+    }
+    static bool AwaitPreview(Vector2Int first,Vector2Int last,Vector2Int end,int count,int tick,int after,int id=0)
+    {
+        previewFirst=first;previewLast=last;
+        CameraControls2D.instance.setNewPosition(TileCenter(first));
+        requestedArea=new object();
+        expectedId=id;release=end;expiry=tick+160;expected=count;nextStep=after;
+        until=tick+6;
+        return false;
+    }
+    static void ProjectPreview()
+    {
+        var a=Camera.main.WorldToScreenPoint(TileCenter(previewFirst));
+        var b=Camera.main.WorldToScreenPoint(TileCenter(previewLast));
+        Check(a.z>0 && b.z>0 && Camera.main.pixelRect.Contains(a) && Camera.main.pixelRect.Contains(b),"visible test targets");
+        Check((bool)World("CaptureTerrain"),"terrain snapshot");
+        var type=AccessTools.TypeByName("VanillaQoL.BuildingOrders").Assembly.GetType("BugfixesAndQoL.AreaDemolition.ScreenRect");
+        requestedArea=AccessTools.Constructor(type,new[]{typeof(float),typeof(float),typeof(float),typeof(float)})
+            .Invoke(new object[]{Math.Min(a.x,b.x)-2,Math.Min(a.y,b.y)-2,Math.Max(a.x,b.x)+2,Math.Max(a.y,b.y)+2});
     }
 
     // In-memory damage fixture, only in the isolated SP process on the hash-checked gerber save.
@@ -93,6 +108,26 @@ public sealed partial class Probe
             var c=MainControls.instance;
             Note("step="+step+" tick="+tick+" player="+Call("Player")+" actor="+Read(0x88E3D70)+" kind="+Read(0x3665F28)+" wood="+Stock()+" focus="+Application.isFocused+" mode="+c.CurrentAction+" native="+Read(0x60AD45C)+" scale="+Read(0x60AD460)+" pending="+Count());
             Check((int)Call("Player")==1,"local role");
+            if(requestedArea!=null)
+            {
+                Check(tick<expiry,"camera presentation deadline");
+                ProjectPreview();
+                Call("ShowArea",requestedArea);
+                var receipt=Field("BuildingOrders","presented");
+                if(receipt==null || !ReferenceEquals(receipt,Field("BuildingOrders","preview")))return false;
+                Check(Count()==expected,"projected selection");
+                if(expectedId!=0)
+                {
+                    var site=((System.Collections.IList)Field("BuildingOrders","pending"))[0];
+                    Check((int)AccessTools.Field(site.GetType(),"Id").GetValue(site)==expectedId,"projected identity");
+                }
+                Call("Finish",release);
+                requestedArea=null;
+                Check(Count()==expected,"same selection accepted");
+                Call("Pump");
+                step=nextStep;until=tick+16;
+                return false;
+            }
             if(step==0)
             {
                 InputCases(image);
@@ -102,41 +137,38 @@ public sealed partial class Probe
                 var cards=AccessTools.TypeByName("VanillaQoL.TroopCards");
                 void Card(string name,params object[] args)=>AccessTools.Method(cards,name).Invoke(null,args);
                 Card("Clear");
-                Card("Add",(int)Enums.eChimps.CHIMP_TYPE_LORD,1,100,100);
-                Card("Add",(int)Enums.eChimps.CHIMP_TYPE_SPEARMAN,2,6,12);
-                Card("Add",24,2,4,12);
+                void AddCard(int type,int owner,int hp,int max,Enums.GM material=0)=>Card("Add",type,owner,hp,max,material);
+                AddCard((int)Enums.eChimps.CHIMP_TYPE_LORD,1,100,100,Enums.GM.GM_BODY_LORD);
+                AddCard((int)Enums.eChimps.CHIMP_TYPE_SPEARMAN,2,6,12);
+                AddCard(24,2,4,12);
                 Card("Display");
-                Check((int)Field("TroopCards","shown")==2,"grouping");
-                var list=(System.Collections.IList)Field("TroopCards","cards");
-                foreach(var o in list)
-                {
-                    var icon=(Noesis.Image)AccessTools.Field(o.GetType(),"Icon").GetValue(o);
-                    var label=(Noesis.TextBlock)AccessTools.Field(o.GetType(),"Label").GetValue(o);
-                    Check(icon.Source!=null,"missing portrait");
-                    Note("card="+label.Text+" icon="+(icon.Source!=null));
-                }
-                for(int i=1;i<=70;i++) Card("Add",i,1,1,2);
+                var troopView=Field("TroopCards","view");
+                object Part(string name)=>AccessTools.Field(troopView.GetType(),name).GetValue(troopView);
+                Check(((System.Collections.IList)Part("visibleEntries")).Count==2,"grouping");
+                Check(((Noesis.Canvas[])Part("slots")).Length==8,"eight original slots");
+                for(int i=1;i<=9;i++) AddCard(i,1,1,2);
                 Card("Display");
-                var pager=(Noesis.Button)Field("TroopCards","pager");
+                var pager=(Noesis.Button)Part("next");
                 pager.RaiseEvent(new Noesis.RoutedEventArgs(Noesis.Button.ClickEvent,pager));
-                Check((int)Field("TroopCards","page")==1,"paging");
-                Card("Clear"); Card("Add",24,2,4,12); Card("Display");
-                Check((int)Field("TroopCards","page")==0 && (int)Field("TroopCards","shown")==1,"page reset");
+                Check((int)Part("page")==1,"paging");
+                Card("Clear");AddCard(24,2,4,12);Card("Display");
+                Check((int)Part("page")==0,"page reset");
                 Card("Hide");
-                Check(Field("BuildingOrders","deleteButton")!=null,"demolition HUD attachment");
-                var menu=AccessTools.TypeByName("VanillaQoL.PartyMenu");
-                var draw=AccessTools.Method(AccessTools.TypeByName("VanillaQoL.BuildingOrders"),"DemolitionOptions");
-                AccessTools.Method(menu,"Show").Invoke(null,new object[]{(Action)(()=>draw.Invoke(null,null))});
-                var items=((Noesis.StackPanel)Field("PartyMenu","contents")).Children;
-                Check(items.Count>=16,"demolition menu");
-                for(int pass=0;pass<2;pass++)
-                {
-                    var all=(Noesis.Button)items[2];
-                    all.RaiseEvent(new Noesis.RoutedEventArgs(Noesis.Button.ClickEvent,all));
-                }
-                var buildings=(Noesis.Button)items[3];
-                buildings.RaiseEvent(new Noesis.RoutedEventArgs(Noesis.Button.ClickEvent,buildings));
-                AccessTools.Method(menu,"Close").Invoke(null,null);
+                var view=Field("BuildingOrders","demolition");
+                object Control(string name)=>AccessTools.Field(view.GetType(),name).GetValue(view);
+                Check(Control("button") is Noesis.Button,"demolition HUD attachment");
+                AccessTools.Method(view.GetType(),"SyncFilters").Invoke(view,null);
+                var checks=(System.Collections.Generic.List<Noesis.CheckBox>)Control("filters");
+                var names="Buildings Stockpiles Fortifications Walls PositiveFear NegativeFear DogCages KillingPits Pitch DugMoats Decorations".Split(' ');
+                Check(checks.Count==names.Length,"demolition filter count");
+                var all=(Noesis.CheckBox)Control("allFilters");
+                for(int i=0;i<names.Length;i++) Check(checks[i].Tag.ToString()==names[i] && checks[i].IsChecked==(i==0),"initial filter "+names[i]);
+                try {
+                    all.IsChecked=true;
+                    Check(checks.TrueForAll(c=>c.IsChecked==true),"all categories");
+                    all.IsChecked=false;
+                    Check(checks.TrueForAll(c=>c.IsChecked==false),"no categories");
+                } finally {for(int i=0;i<checks.Count;i++) checks[i].IsChecked=i==0;}
                 int keep=Read(0x37A060C+0x94);
                 Note("keep="+H(keep,0xee)+","+H(keep,0xf0));
                 for(int id=1;id<4000;id++)
@@ -275,13 +307,9 @@ public sealed partial class Probe
                 Check(Count()==0,"no fallback on empty shift origin");
                 AccessTools.Field(type,"firstType").SetValue(null,initial);
                 Call("PlanLocked");
-                Check(Count()==2,"shift filter");
-                AccessTools.Field(type,"sameType").SetValue(null,false);
-                Call("PlanLocked");
-                Call("Finish",end);
-                Note("delete targets="+Count()+" cursor="+Read(0x3A11E0C)+","+Read(0x3A11E1C)+","+Read(0x3A11E04)+","+Read(0x3A11DF0));
-                Check(Count()==2 && !(bool)World("BlockedLocked",1,origin.x,origin.y),"demolition footprint");
-                Call("Pump");
+                Check(((Array)Field("BuildingOrders","snapshot")).Length>=2,"shift candidates");
+                Check(!(bool)World("BlockedLocked",1,origin.x,origin.y),"demolition footprint");
+                return AwaitPreview(origin,origin+new Vector2Int(4,0),end,2,tick,5);
             }
             if(step==5) { Check(targets.TrueForAll(id=>H(id,0xd0)!=2 || Read(B(id)+0xd8)!=hovelIdentities[id]),"two hovels removed");
                 Check((int)World("BuildingAt",origin.x,origin.y)==0 && (int)World("BuildingAt",origin.x+4,origin.y)==0,"both hovel centres cleared");
@@ -290,18 +318,21 @@ public sealed partial class Probe
             if(step==6) { EngineInterface.PlaceMapperItem((int)Enums.eMappers.MAPPER_TRADEPOST,origin.x,origin.y,0,1,true,false,1); }
             if(step==7) { editor.CancelPlacement(); EngineInterface.GameAction(Enums.GameActionCommand.SelectBuildingType,(int)Enums.eStructs.STRUCT_TRADEPOST,-1); }
             if(step==8) { Note("market="+GameData.Instance.lastGameState.in_structure_type+" app="+GameData.Instance.app_mode+" panel="+GameData.Instance.app_sub_mode);
-                var buttons=(System.Collections.IList)Field("Market","shortcuts");
-                Check(buttons.Count==20 && ((Noesis.Button)buttons[0]).IsEnabled,"trade row");
-                var badges=(System.Collections.IList)Field("Market","labels");
-                Check(badges.Count==20 && ((Noesis.TextBlock)badges[0]).Text.Contains("/"),"market prices");
-                var firstButton=(Noesis.Button)buttons[0];
-                int good=int.Parse((string)firstButton.CommandParameter);
-                var trade=GameData.Instance.lastGameState;
-                Check(((Noesis.TextBlock)badges[0]).Text==trade.resources[good]+"\n"+(trade.trade_buy_costs[good]/5)+" / "+trade.trade_sell_costs_fixed[good],"vanilla prices");
-                Check(((Noesis.Image)firstButton.Content).Source!=null,"trade icon");
-                firstButton.RaiseEvent(new Noesis.RoutedEventArgs(Noesis.Button.ClickEvent,firstButton));
+                var order=(int[])Field("Market","order");
+                Check(order.Length==20 && order[0]==(int)Enums.Goods.STORED_FOOD_MEAT,"HD order");
+                MainViewModel.Instance.ButtonExtendedFeaturesFunction(order[0].ToString());
             }
             if(step==9) {
+                var trade=GameData.Instance.lastGameState;
+                var type=AccessTools.TypeByName("VanillaQoL.Market");
+                foreach(var name in new[]{"Previous","Next"})
+                {
+                    int id=(short)AccessTools.Method(type,name).Invoke(null,new object[]{trade});
+                    var model=MainViewModel.Instance;
+                    int icon=(int)model.goodsSpriteEnumFromGoodsEnum((Enums.Goods)id);
+                    Check(trade.trade_buy_amounts[id]>=0 && model.GameSprites[icon]!=null &&
+                        Equals(name=="Previous"?model.TradePrevGoodsImage:model.TradeNextGoodsImage,model.GameSprites[icon]),"HD "+name);
+                }
                 Check(GameData.Instance.lastGameState.trading_current_goods==(int)Enums.Goods.STORED_FOOD_MEAT && GameData.Instance.app_sub_mode==57,"market choice");
                 Check(H(house,0xd0)==2 && H(house,0xd2)==(int)Enums.eStructs.STRUCT_HOVEL && H(house,0x10c)==100,"house preserved");
                 *(short*)(image+B(house)+0x10c)=99;
@@ -373,16 +404,7 @@ public sealed partial class Probe
                     AccessTools.Field(t,"end").SetValue(null,end);
                     AccessTools.Field(t,"sameType").SetValue(null,true);
                     Call("PlanLocked");
-                    Note("extra targets="+Count());
-                    Check(Count()==1,"single extra target "+mapper);
-                    {
-                        var sites=(System.Collections.IList)Field("BuildingOrders","pending");
-                        object[] del={sites[0],0,0};
-                        bool ok=(bool)World("DeleteLocked",del);
-                        Note("allowed="+ok+" xy="+del[1]+","+del[2]+" blocked="+World("BlockedLocked",1,point.x,point.y)+" cursor="+Read(0x3A11E0C)+","+Read(0x3A11E1C)+","+Read(0x3A11E04)+","+Read(0x3A11DF0));
-                    }
-                    Call("Finish",end);
-                    Call("Pump");
+                    return AwaitPreview(point,point,end,1,tick,i==extras.Length-1?100:step+1);
                 }
                 if(phase==0 && i>0 && extraId>0)
                     Check(H(extraId,0xd0)!=2 || Read(B(extraId)+0xd8)!=extraGlobal,"removed "+extras[i-1]);

@@ -118,6 +118,8 @@ public sealed partial class Probe : BaseUnityPlugin
             TimeFrames();
             if(mod){
                 var patch=new Harmony("Serp.VanillaProbe.DisplayTiming");
+                if(orders && battle=="test_gerber.sav")
+                    patch.Patch(AccessTools.Method(AccessTools.TypeByName("VanillaQoL.BuildingOrders"),"Update"),prefix:new HarmonyMethod(typeof(Probe),nameof(AllowAreaUpdate)));
                 if(battle=="test_gerber.sav")
                     patch.Patch(AccessTools.Method(AccessTools.TypeByName("VanillaQoL.WorldView"),"TannerLocked"),postfix:new HarmonyMethod(typeof(Probe),nameof(CheckAlpha)));
                 var display=AccessTools.TypeByName("VanillaQoL.HealthDisplay");
@@ -470,9 +472,13 @@ public sealed partial class Probe : BaseUnityPlugin
                 var bp=AccessTools.TypeByName("VanillaQoL.Blueprint");
                 AccessTools.Method(bp,"Request").Invoke(null,null);
                 AccessTools.Method(bp,"InputStep").Invoke(null,null);
-                var meshPlan=(Mesh)Field("Blueprint","mesh");
-                Check(meshPlan!=null && meshPlan.vertexCount>0,"blueprint");
-                Note("Blueprint vertices="+meshPlan.vertexCount);
+                int RenderedTiles()
+                {
+                    var render=Field("Blueprint","result");
+                    return (int)AccessTools.Property(render.GetType(),"RenderedTiles").GetValue(render);
+                }
+                Check(RenderedTiles()>0,"blueprint");
+                Note("Blueprint tiles="+RenderedTiles());
                 var catalog=(List<string>)Field("Blueprint","catalog");
                 int selected=(int)Field("Blueprint","selected");
                 catalog.Insert(selected,Path.Combine(Paths.GameRootPath,"missing.aivjson"));
@@ -480,17 +486,20 @@ public sealed partial class Probe : BaseUnityPlugin
                     (int)Field("Blueprint","selected")==selected+1,"missing plan skip");
                 Note("Missing plan skipped");
                 AccessTools.Method(bp,"Menu").Invoke(null,null);
-                var menu=AccessTools.TypeByName("VanillaQoL.PartyMenu");
-                var items=((Noesis.StackPanel)Field("PartyMenu","contents")).Children;
-                Check(items.Count>=10,"blueprint menu");
-                AccessTools.Method(menu,"Close").Invoke(null,null);
+                var plannerPanel=(Noesis.FrameworkElement)Field("Blueprint","panel");
+                var planner=Field("Blueprint","hud");
+                var visible=AccessTools.Property(planner.GetType(),"SettingsPanelVisible");
+                Check((bool)visible.GetValue(planner) && plannerPanel.FindName("CastlePlannerCastleSearchTextBox") is Noesis.TextBox &&
+                    plannerPanel.FindName("CastlePlannerBlueprintDragHandle") is Noesis.Border,"blueprint controls");
+                AccessTools.Method(bp,"Menu").Invoke(null,null);
+                Check(!(bool)visible.GetValue(planner),"close blueprint panel");
                 int builtin=catalog.FindIndex(f=>f.StartsWith("Vanilla Rat "));
                 Check(builtin>=0,"built-in list");
                 AccessTools.Field(bp,"chosen").SetValue(null,catalog[builtin]);
                 AccessTools.Method(bp,"Request").Invoke(null,null);
                 AccessTools.Method(bp,"InputStep").Invoke(null,null);
-                Check((int)Field("Blueprint","selected")==builtin && meshPlan.vertexCount>0,"built-in plan");
-                Note("Built-in "+catalog[builtin]+" vertices="+meshPlan.vertexCount+" plans="+catalog.Count);
+                Check((int)Field("Blueprint","selected")==builtin && RenderedTiles()>0,"built-in plan");
+                Note("Built-in "+catalog[builtin]+" tiles="+RenderedTiles()+" plans="+catalog.Count);
                 AccessTools.Method(bp,"Close").Invoke(null,null);
                 Check((int)Field("RadarRebindOptimization","skipLogged")==1,"radar did not skip");
                 Check(!(bool)Field("Trails","failed"),"trails fault");

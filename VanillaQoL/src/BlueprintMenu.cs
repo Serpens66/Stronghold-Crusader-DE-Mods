@@ -2,18 +2,20 @@ using System;
 using System.IO;
 using System.Collections.Generic;
 using UnityEngine;
-using static VanillaQoL.PartyMenu;
+using CastlePlanner;
+using CrusaderDE;
+using System.Linq;
+using System.Xml.Linq;
 
 namespace VanillaQoL
 {
     internal static partial class Blueprint
     {
         private static readonly Dictionary<string,short[]> builtin=new Dictionary<string,short[]>();
-        private static readonly HashSet<int> accents=new HashSet<int>();
         private static readonly string[] lords="Rat Snake Pig Wolf Saladin Caliph Sultan Richard Frederick Phillip Wazir Emir Nizar Sheriff Marshal Abbot Jewel Sentinel Nomad Kahinah Canary Trader Sergeant Lioness Croc Baldwin Bullseye Surgeon Baibars".Split(' ');
-        private static int page;
+
         private static string chosen;
-        private const int Rows=7;
+
 
         private static void AddBuiltin()
         {
@@ -34,85 +36,118 @@ namespace VanillaQoL
             }
         }
 
-        private static List<AivJsonFrame> Decode(short[] raw)
+        internal static Noesis.FrameworkElement panel;
+        private static BlueprintHudViewModel hud;
+        private static CastlePlannerSettingsViewModel settings;
+        private static Noesis.Button trigger;
+        private static Noesis.FrameworkElement panelHost;
+        private static bool occupied;
+        internal static Noesis.Grid side;
+        internal static void Visibility(bool show)
         {
-            int cursor=1;
-            int Next()
-            {
-                if((uint)cursor>=raw.Length) throw new FormatException("Incomplete AIV");
-                return raw[cursor++];
-            }
-            int pauses=Next();
-            if(pauses<0) throw new FormatException("Invalid pause count");
-            cursor+=pauses;
-            int count=Next();
-            var frames=new List<AivJsonFrame>();
-            for(int i=0;i<count;i++)
-            {
-                int type=Next(),n=type<0?Next():1;
-                if(n<0 || n>raw.Length-cursor) throw new FormatException("Invalid AIV length");
-                var positions=new List<int>(n);
-                for(int j=0;j<n;j++) positions.Add(Next());
-                frames.Add(new AivJsonFrame{itemType=Math.Abs(type),tilePositionOfsets=positions});
-            }
-            return frames;
+            if(side!=null)side.Visibility=show?Noesis.Visibility.Visible:Noesis.Visibility.Collapsed;
         }
 
+        internal static Noesis.Button Attach(Noesis.Grid layer,MainViewModel vm)
+        {
+            var root=vm.HUDRoot;
+            var button=new Noesis.Button { Width=36,Height=34,Style=root.TryFindResource("BTN_Building") as Noesis.Style,
+                HorizontalAlignment=Noesis.HorizontalAlignment.Left,VerticalAlignment=Noesis.VerticalAlignment.Bottom };
+            var normal=root.TryFindResource("UI-Buildings A001") as Noesis.ImageSource;
+            var highlight=root.TryFindResource("UI-Buildings A002") as Noesis.ImageSource;
+            if(normal==null || highlight==null || button.Style==null) throw new InvalidOperationException("Blueprint HUD resources");
+            PropEx.SetSprite1(button,normal); PropEx.SetSprite2(button,highlight);
+            PropEx.SetSprite3(button,highlight); PropEx.SetSprite4(button,normal);
+            var view=OriginalUi.Element("Planner","CastlePlannerBlueprintHud",root);
+            hud.ResetForMapLifecycle();
+            panel=view;
+            panel.DataContext=hud;
+            trigger=button;
+            trigger.Click+=(sender,args)=>{args.Handled=true;Menu();};
+            var extras=(Noesis.Grid)vm.IngameUI.FindName("HUD_ObjectivesPanel");
+            if(side?.Parent is Noesis.Panel previous)previous.Children.Remove(side);
+            if(panelHost!=null && panelHost.Parent is Noesis.Panel oldParent)oldParent.Children.Remove(panelHost);
+            side=(Noesis.Grid)OriginalUi.Element("Side","APISharedHudExtrasButtonsHost",root);
+            side.Height=APIShared.HudExtrasButtonLayout.Height;
+            var container=new Noesis.Grid{Width=36,Height=34,HorizontalAlignment=Noesis.HorizontalAlignment.Left,VerticalAlignment=Noesis.VerticalAlignment.Bottom};
+            container.Children.Add(trigger);
+            side.Children.Add(container);
+            extras.Children.Add(side);
+            var tip=new Noesis.ToolTip{Style=side.TryFindResource("APISharedHudExtrasTooltipStyle") as Noesis.Style,
+                Content="Blueprints",IsHitTestVisible=false};
+            APIShared.ModSettings.SharedToolTipSizing.SetEnabled(tip,true);
+            Noesis.ToolTipService.SetToolTip(trigger,tip);
+            Noesis.ToolTipService.SetShowDuration(trigger,60000);
+            ((Noesis.Grid)vm.IngameUI.Content).Children.Add(view);
+            panelHost=view;
+            Anchor(vm);
+            return button;
+        }
+
+        static void Anchor(MainViewModel vm)
+        {
+            occupied=vm.Show_HUD_Extras_Button_Objectves || vm.Show_HUD_Extras_Button_Freebuild;
+            side.Margin=new Noesis.Thickness(0,0,0,APIShared.HudExtrasButtonLayout.BaseBottom(occupied));
+            hud.UpdateVanillaPanelAnchor(occupied);
+        }
+        internal static void Hide()
+        {
+            Visibility(false);
+            if(hud!=null && hud.HudVisible) hud.Update(false,false,false,false,false,0,0);
+        }
+        static bool anchored;
+        static float nextAnchorCheck;
+        static void CheckAnchor()
+        {
+            nextAnchorCheck=Time.unscaledTime+0.5f;
+            var data=GameData.Instance;
+            anchored=MainViewModel.Instance.IsMapEditorMode || data?.lastGameState?.spectatorMode>0 ||
+                (data!=null && WorldView.Keep(data.playerID,out _,out _,out _));
+            Status();
+        }
+        static void Status()
+        {
+            if(panel!=null && side.Visibility==Noesis.Visibility.Visible)
+                hud.Update(true,true,anchored,anchored && catalog.Count>0,plan!=null,renderer?.CompletedDepthCaptureCount??0,renderer?.RequestedDepthCaptureCount??0);
+        }
         internal static void Menu()
         {
             try
             {
-                string previous=selected<catalog.Count?catalog[selected]:null;
-                Discover();
-                selected=Math.Max(0,catalog.IndexOf(previous));
-                page=selected/Rows;
-                PartyMenu.Show(Options);
+                if(panel==null) return;
+                if(!hud.SettingsPanelVisible)
+                {
+                    string previous=selected<catalog.Count?catalog[selected]:null;
+                    Discover();
+                    selected=Math.Max(0,catalog.IndexOf(previous));
+                    settings.Catalog(catalog,catalog.Count==0?"":catalog[selected]);
+                    CheckAnchor();
+                }
+                hud.ToggleSettingsPanelCommand.Execute(trigger);
             }
             catch(Exception e) { Plugin.Log.LogError(e); }
         }
-        private static void Options()
+        private static void PanelInput()
         {
-            int pages=Math.Max(1,(catalog.Count+Rows-1)/Rows);
-            Title(T("Baupläne","Blueprints")+"   "+(page+1)+" / "+pages);
-            Item("‹  "+T("Zurück","Previous"),()=>{page=(page+pages-1)%pages; Refresh();});
-            for(int i=page*Rows;i<Math.Min(catalog.Count,(page+1)*Rows);i++)
-            {
-                var path=catalog[i];
-                var label=builtin.ContainsKey(path)?path:T("Lokal ","Local ")+Path.GetFileName(Path.GetDirectoryName(path))+"/"+Path.GetFileNameWithoutExtension(path);
-                Item(label,()=>{chosen=path; PartyMenu.Close(); Request();});
-            }
-            Item(T("Weiter","Next")+"  ›",()=>{page=(page+1)%pages; Refresh();});
-            Item(T("Größe","Size")+"  "+Mathf.RoundToInt(scale*100)+" %  +",()=>{scale=scale>=1.99f?.25f:Math.Min(2,scale+.25f); Redraw();});
-            Item(T("Deckkraft","Opacity")+"  "+Mathf.RoundToInt(opacity*100)+" %  +",()=>{opacity=opacity>=.99f?.1f:Math.Min(1,opacity+.1f); Redraw();});
-            if(plan!=null) Item(T("Plan ausblenden","Hide plan"),()=>{Close();PartyMenu.Close();});
+            if(trigger==null || side.Visibility!=Noesis.Visibility.Visible || !MainViewModel.viewModelLoaded) return;
+            var vm=MainViewModel.Instance;
+            if(occupied!=(vm.Show_HUD_Extras_Button_Objectves || vm.Show_HUD_Extras_Button_Freebuild)) Anchor(vm);
+            if(hud.SettingsPanelVisible && !anchored && Time.unscaledTime>=nextAnchorCheck) CheckAnchor();
+            if(!hud.RequiresFrameInput) return;
+            if(!Application.isFocused) hud.CloseSearchPopupForApplicationFocusLoss();
+            hud.UpdateViewportSize(MainViewModel.iUIScaleValueWidth,MainViewModel.iUIScaleValueHeight);
+            hud.EnsureInteractiveElementsAttached();
+            hud.CompleteCastleSearchOpeningClick();
+            hud.ProcessOpenDropDownWheel();
         }
         private static void Redraw()
         {
-            if(plan!=null && GameMap.instance!=null) Render(GameMap.instance);
-            Refresh();
-        }
-
-        // Silhouettes share the tile mesh, without additional scene objects or UI hits.
-        private static void Symbol(Vector3 c,AivMapperInfo info,List<Vector3> vertices,List<Color> colors,List<int> indices)
-        {
-            bool keep=info.Category==AivItemCategory.Keep;
-            bool fort=info.VisualGroup==AivVisualGroup.Defense || keep;
-            float size=scale*(keep?.65f:.33f);
-            var tint=keep?Color.yellow:Color.white;
-            tint.a=opacity;
-            void Triangle(float x,float y,float a,float b,float u,float v)
-            {
-                int k=vertices.Count;
-                vertices.Add(c+new Vector3(x,y)*size);
-                vertices.Add(c+new Vector3(a,b)*size);
-                vertices.Add(c+new Vector3(u,v)*size);
-                for(int j=0;j<3;j++){colors.Add(tint);indices.Add(k+j);}
-            }
-            Triangle(-1,-.5f,-1,.4f,1,.4f);
-            Triangle(-1,-.5f,1,.4f,1,-.5f);
-            if(fort)
-                for(int j=-1;j<=1;j++) Triangle(j*.8f-.2f,.4f,j*.8f,1,j*.8f+.2f,.4f);
-            else Triangle(-1,.4f,0,1.3f,1,.4f);
+            bool visual=scale!=(float)settings.BlueprintIconScale || opacity!=(float)settings.BlueprintIconAlpha;
+            scale=(float)settings.BlueprintIconScale;
+            opacity=(float)settings.BlueprintIconAlpha;
+            if(plan==null || GameMap.instance==null) return;
+            if(visual) renderer?.UpdateVisualSettings(scale,opacity);
+            else Render(GameMap.instance);
         }
     }
 }
