@@ -26,7 +26,7 @@ $dll="$PWD\bin\Release\net481\VanillaQoL.dll"
 Add-Type -Path "$c/Mono.Cecil.dll"
 $mod=[Mono.Cecil.AssemblyDefinition]::ReadAssembly($dll)
 try {
-    $allowed=@('mscorlib','System','System.Core','System.Xml','System.Xml.Linq','UnityEngine.GridModule','UnityEngine.TilemapModule','UnityEngine.TextCoreFontEngineModule','BepInEx','MonoMod.RuntimeDetour','Assembly-CSharp',
+    $allowed=@('mscorlib','System','System.Core','System.Xml','UnityEngine.GridModule','UnityEngine.TilemapModule','UnityEngine.TextCoreFontEngineModule','BepInEx','MonoMod.RuntimeDetour','Assembly-CSharp',
         'Noesis.NoesisGUI','MonoMod.Utils','Mono.Cecil','0Harmony','UnityEngine.CoreModule',
         'com.rlabrecque.steamworks.net','UnityEngine.InputLegacyModule','UnityEngine.AudioModule','UnityEngine.ImageConversionModule','UnityEngine.IMGUIModule')
     foreach($ref in $mod.MainModule.AssemblyReferences){

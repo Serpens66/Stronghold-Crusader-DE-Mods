@@ -16,6 +16,10 @@ function Confirm-Bindings($node,$type){
     $properties=$mod.MainModule.GetType($type).Properties.Where({$_.GetMethod.IsPublic}).Name
     foreach($binding in [regex]::Matches($node.OuterXml,'\{Binding\s+([A-Za-z0-9_]+)(?=[, }])')){
         $name=$binding.Groups[1].Value
+        if($name -eq 'GlobalTextFlowAL2R' -and $node.OuterXml.Contains('{Binding GlobalTextFlowAL2R, Source={x:Static local:MainViewModel.Instance}}')){
+            if(!$game.MainModule.GetType('CrusaderDE.MainViewModel').Properties.Where({$_.Name -eq $name -and $_.GetMethod.IsPublic})){throw 'Invalid flow direction source'}
+            continue
+        }
         if($name -eq 'ActualWidth'){continue}
         if($name -in 'Name','Saved','DisplayText','Icon','OriginHelp'){
             $row=if($name -in 'Name','Saved'){'VanillaQoL.LordChoices/Row'}else{'VanillaQoL.AicDropdownEntry'}
@@ -30,6 +34,7 @@ try{
     $stream=$zip.GetEntry("$folder/VanillaQoL.dll").Open()
     try{$stream.CopyTo($buf)}finally{$stream.Dispose()}
     $buf.Position=0
+    $game=[Mono.Cecil.AssemblyDefinition]::ReadAssembly("$GameDir/Stronghold Crusader Definitive Edition_Data/Managed/Assembly-CSharp.dll")
     $mod=[Mono.Cecil.AssemblyDefinition]::ReadAssembly($buf)
     $resources=@{}
     foreach($r in $mod.MainModule.Resources){$resources[$r.Name]=$r}
@@ -37,6 +42,10 @@ try{
         'Original.Planner.xaml'="$cp/Patches/Assets/GUI/XAML/IngameUIScreens.xaml"}
     $files['Original.Lobby.xaml']="$qol/Patches/Assets/GUI/XAMLResources/FRONT_Multiplayer.xaml"
     $files['Original.Side.xaml']="$root/APIShared/Patches/Assets/GUI/XAML/IngameUIScreens.xaml"
+    $files['Original.Score.xaml']="$qol/Patches/Assets/GUI/XAMLResources/HUD_MissionOver.xaml"
+    $files['Original.Ping.xaml']="$qol/Patches/Assets/GUI/XAML/MainHUD.xaml"
+    $files['Original.Goods.xaml']="$root/APIShared/Patches/Assets/GUI/XAMLResources/HUD_AlliesPanel.xaml"
+    $files['Original.Categories.xaml']="$root/APIShared/Patches/Assets/GUI/XAMLResources/HUD_Troops.xaml"
     $files['Original.Health.xaml']="$qol/Patches/Assets/GUI/XAMLResources/HUD_Troops.xaml"
     $files['Original.Troops.xaml']="$qol/Patches/Assets/GUI/XAML/IngameUIScreens.xaml"
     $files['Original.Lords.png']="$qol/Override/Assets/GUI/Sprites/BugfixesAndQoL-Lord.png"
@@ -59,14 +68,15 @@ try{
         [xml]$doc=Get-Content -Raw -LiteralPath $files["Original.$key.xaml"]
         $ns=[Xml.XmlNamespaceManager]::new($doc.NameTable)
         $ns.AddNamespace('x','http://schemas.microsoft.com/winfx/2006/xaml')
-        $ids=if($key -eq 'Lobby'){'CustomLordHeaderPanel','CustomLordSearchPanel','CustomLordSortHelpPanel'}elseif($key -eq 'Planner'){'CastlePlannerBlueprintHud'}else{
+        $ids=if($key -eq 'Lobby'){'CustomLordHeaderPanel','CustomLordSearchPanel','CustomLordSortHelpPanel','RandomLordFiltersSimple','RandomLordFiltersAdvanced'}elseif($key -eq 'Planner'){'CastlePlannerBlueprintHud'}else{
             'AicDropdownHost','AivHeaderPanel','AicHeaderPanel','AivSearchPanel','AicSearchPanel','AivPresetDialog','AivPresetButtonHost' | ForEach-Object {"BugfixesAndQoL$_"}
         }
         $vm=if($key -eq 'Lobby'){'VanillaQoL.CustomLordListEnhancementHook'}elseif($key -eq 'Planner'){'CastlePlanner.BlueprintHudViewModel'}else{'VanillaQoL.LordChoices/Presets'}
         foreach($id in $ids){
             $nodes=$doc.SelectNodes("//*[@x:Name='$id']",$ns)
             if($nodes.Count -ne 1){throw "Missing or ambiguous $id"}
-            Confirm-Bindings $nodes[0] $vm
+            if($id -like 'RandomLordFilters*'){Confirm-Bindings $nodes[0] 'VanillaQoL.LordChoices/RandomFilters'}
+            else{Confirm-Bindings $nodes[0] $vm}
             Write-Host "PASS $id bindings"
         }
     }
@@ -94,4 +104,4 @@ try{
     try{Confirm-Bindings $bad.DocumentElement $vm;throw 'Negative control failed'}
     catch{if($_.Exception.Message -notlike 'Missing binding *MissingUiProperty'){throw}}
     Write-Host 'PASS invalid property rejected'
-}finally{if($mod){$mod.Dispose()};$buf.Dispose();$zip.Dispose()}
+}finally{if($game){$game.Dispose()};if($mod){$mod.Dispose()};$buf.Dispose();$zip.Dispose()}

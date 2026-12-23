@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param([string]$Workspace, [string]$ModDirectory, [switch]$IndependentRuntime, [switch]$ConsumerOnly)
 $ErrorActionPreference = 'Stop'
 $preflightWatch = [Diagnostics.Stopwatch]::StartNew()
@@ -32,7 +32,7 @@ $projects = @(Get-ChildItem -LiteralPath $discoveryRoots -Recurse -File -Filter 
 })
 # Historical analysis directories contain intentionally incomplete prototypes.
 # The maintained inventory explicitly includes the active analysis-hosted regressions.
-$activeProjects = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'source-check-projects.txt') | Where-Object { $_ -and -not $_.StartsWith('#') }
+$activeProjects = Get-Content -Encoding UTF8 -LiteralPath (Join-Path $PSScriptRoot 'source-check-projects.txt') | Where-Object { $_ -and -not $_.StartsWith('#') }
 if ($modRoot) {
     $activeProjects = @($activeProjects | Where-Object {
         $candidate = [IO.Path]::GetFullPath((Get-BoundaryInventoryPath $_))
@@ -175,7 +175,7 @@ foreach ($mod in $inventory) {
         Assert-SERuntimeModPreflight $mod $Workspace
     }
 }
-foreach ($project in $projects | Where-Object { $_.FullName -match '[\\/]Testmods[\\/]' -and  ('\' + (Get-BoundaryRelativePath $_.FullName)) -notmatch '[\\/](tests|[^\\/]*\.Tests)[\\/]|\.PolicyTests\.csproj$' }) {
+foreach ($project in $projects | Where-Object { $_.FullName -match '[\\/](Testmods|Entwürfe)[\\/]' -and  ('\' + (Get-BoundaryRelativePath $_.FullName)) -notmatch '[\\/](tests|[^\\/]*\.Tests)[\\/]|\.PolicyTests\.csproj$' }) {
     $plugin = @(Get-ChildItem -LiteralPath $project.Directory.FullName -Recurse -File -Filter '*.cs' | Where-Object FullName -NotMatch '[\\/](bin|obj|tests|BepInEx)[\\/]' |
         Select-String -Pattern '\bclass\s+\w+\s*:\s*(?:BepInEx\.)?BaseUnityPlugin\b' | Select-Object -First 1)
     if ($plugin) {

@@ -1,4 +1,4 @@
-param([switch]$TraceDirector,[switch]$UncachedProbe,[switch]$Baseline040,[switch]$Orders,[switch]$Reference,[switch]$RoundTrip,[switch]$Mute,[switch]$Long,[ValidateSet('dustyFPS2','stresstest5','dustyFPS','gerber','gates_vanilla')][string]$Battle,[switch]$NoTrails,[switch]$Volley)
+param([switch]$Candidate,[switch]$TraceDirector,[switch]$UncachedProbe,[switch]$Baseline040,[switch]$Orders,[switch]$Reference,[switch]$RoundTrip,[switch]$Mute,[switch]$Long,[ValidateSet('dustyFPS2','stresstest5','dustyFPS','gerber','gates_vanilla')][string]$Battle,[switch]$NoTrails,[switch]$Volley,[switch]$Planner)
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path "$PSScriptRoot/../..").Path
 . "$root/Shared/Tools/ApiSharedRepository/RepositoryProcess.Common.ps1"
@@ -38,6 +38,11 @@ try {
         $links+=$link
     }
     $package="$root/VanillaQoL/VanillaQoL.zip"
+    if($Candidate){
+        if($Reference -or $Baseline040){throw 'Select one test package'}
+        $package="$root/VanillaQoL/obj/VanillaQoL.candidate.zip"
+        & "$PSScriptRoot/CheckSources.ps1" -Package $package
+    }
     if($Baseline040){
         $package="$PSScriptRoot/bin/previous040.zip"
         if((Get-FileHash $package).Hash -ne '2C94280F4ADD16DF5AFC4571F7BED8F376E2F1195E83664EB9078E4B88C09477'){throw 'Wrong baseline'}
@@ -51,6 +56,10 @@ try {
             [void][IO.Directory]::CreateDirectory("$work/BepInEx/config")
             [IO.File]::WriteAllText("$work/BepInEx/config/VanillaQoL_Serp.cfg","[Display]`r`nTrailLength = 0`r`n")
         }
+    }
+    if($Planner){
+        if(!$Candidate -or !$Volley -or $Battle -ne 'dustyFPS2'){throw 'Use -Planner with -Candidate -Battle dustyFPS2 -Volley'}
+        [IO.File]::WriteAllText("$work/planner.enabled",'1')
     }
     if($TraceDirector){[IO.File]::WriteAllText("$work/trace-director.enabled",'1')}
     if($UncachedProbe){[IO.File]::WriteAllText("$work/uncached.enabled","1")}
@@ -81,7 +90,17 @@ try {
     [IO.File]::WriteAllText($settings,(Get-InGameTestDesktopSettings ([IO.File]::ReadAllText($settings))),[Text.UTF8Encoding]::new($false))
     $arguments='-screen-fullscreen 0 -screen-width 1280 -screen-height 720 -logFile "'+$temp+'\player.log"'
     $process=[InGameTestDesktopHost]::Start("$work/$name.exe",$arguments,$work,$id)
-    if(!$process.WaitForExit(115000)){throw 'Timed out'}
+    $watch=[Diagnostics.Stopwatch]::StartNew()
+    $nextRead=5
+    while(!$process.WaitForExit(100)){
+        if([InGameTestDesktopHost]::HasInputWindow($process.Id)){throw 'Unexpected foreground window'}
+        if($watch.Elapsed.TotalSeconds -ge $nextRead){
+            $nextRead+=5
+            if((Test-Path "$temp/player.log") -and @(Get-Content "$temp/player.log" -Tail 160|Select-String "TypeLoadException:").Count -gt 3){throw 'Repeated type load failure'}
+        }
+        if([InGameTestDesktopHost]::InputDesktop() -eq $id){throw 'Test desktop became visible'}
+        if($watch.Elapsed.TotalSeconds -ge 115){throw 'Timed out'}
+    }
     Get-Content "$work/probe.txt"
     if($process.ExitCode -ne 0 -or !(Select-String '^PASS ' "$work/probe.txt") -or
        (Select-String '^\[Error' "$work/BepInEx/LogOutput.log") -or

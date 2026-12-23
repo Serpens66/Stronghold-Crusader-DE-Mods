@@ -14,6 +14,7 @@ try {
     $guards=@('Autosave.Tick','LocalControls.ChangeSpeed','LocalControls.ShiftSpeed','LocalControls.ResetSpeed')
     # Inspect the packaged Release assembly, including the host-only lobby hooks.
     $roleChecks=@{
+        'RandomFilters.ReplaceOpponents'=@('LordChoices.Host','RandomFilters.Populate')
         'LordChoices.Before'=@('LordChoices.Host','LordChoices.Pick')
         'LordChoices.After'=@('LordChoices.Host','LordChoices.Restore')
         'ObserverPanel.ReadScores'=@('ObserverPanel.Viewer','WorldView.FearLocked','EngineInterface.GetMPScoreData')
@@ -129,6 +130,7 @@ try {
                         ($key -eq 'Presets.BuildAivRows' -and $field -eq 'FileRow.aiv') -or
                         ($key -eq 'Presets.BuildAicRows' -and $field -eq 'FileRow.lordConfig')))
                     $editor=$editor -or ($key -eq 'CustomLordListEnhancementHook.RefreshRows' -and $field -eq 'FileRow.lord')
+                    $editor=$editor -or ($type.FullName -eq 'VanillaQoL.LordChoices/RandomFilters' -and $key -eq 'RandomFilters.InitializeAivInfo' -and $field -in 'MPAIVInfo.lordConfig','MPAIVInfo.image','MPAIVInfo.imageData')
                     $display=($key -eq 'AiSettingsHelpHover.ShowHelp' -and $field -eq 'FRONT_Multiplayer.hideToolTipTime') -or
                         ($key -in 'DemolitionView.OnButtonMouseDown','DemolitionView.OnButtonMouseEnter' -and $field -eq 'HUD_Main.HoverString') -or
                         ($key -eq 'Blueprint.CameraUpdate' -and $field -eq 'CameraControls2D.AllowZoom' -and $i.Previous.OpCode.Name -eq 'ldc.i4.0')

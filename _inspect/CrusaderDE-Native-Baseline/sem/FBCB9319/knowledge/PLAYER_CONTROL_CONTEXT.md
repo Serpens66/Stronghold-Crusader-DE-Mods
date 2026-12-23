@@ -385,7 +385,7 @@ that all members moved or reached the requested destination.
 ## Relay experiment boundary (2026-11-04) [mod integration]
 
 The bounded experimental integration and its actual public API calls are recorded
-in `Testmods/PlayerControlRelayTest/UpdateToNewDLL.md`. Private selection does not
+in `Entwürfe/PlayerControlRelayTest/UpdateToNewDLL.md`. Private selection does not
 mutate native selection; ordinary consequences of a synchronized order remain
 simulation mutations. No new live-game or real-peer acceptance is claimed here.
 

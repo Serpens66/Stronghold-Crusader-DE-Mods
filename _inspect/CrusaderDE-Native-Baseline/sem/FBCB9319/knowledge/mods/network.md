@@ -53,7 +53,7 @@ Extended Shift command queue (`Pathfinding/src/CommandQueue/`; documented in [Fi
 
 - **Chore probe (historical, old native hash 17F8DD4A)**: opcode 111 no-op probe, 16-byte payload (`SCH1`, version 1, source, flags, request ID, sentinel `0xC011AB1E`), probe 1.2.0. Runtime accepted: smoke + 11-request normal two-peer test and 30-request 500 ms delay test, zero errors ([CHORE_SYSTEM.md](../CHORE_SYSTEM.md#accepted-runtime-evidence), [chore-observations.jsonl](../chore-observations.jsonl)). Evidence logs under `../evidence/`.
 - **DesyncTest** (`Testmods/DesyncTest/UpdateToNewDLL.md`): ten hash-bound spans, intentional no fallback for unknown images; `tools/Audit-Native.py` validates PE, xrefs, instruction boundaries and the three layout anchors. Inline generators for six dispatch/timeout blocks and the hash helper executed in Windows x64 fixtures (2026-10-30); Unity startup, live locking, co-installed hooks and MP correctness not proven. Evidence `.work/a/desync/001`. ([DESYNC_CAPTURE.md](../DESYNC_CAPTURE.md#desynctest-evidence-mod-integration))
-- **PlayerControlRelayTest** (`Testmods/PlayerControlRelayTest/UpdateToNewDLL.md`): bounded relay experiment; private selection without native selection mutation; synchronized orders still mutate simulation. `SP-relay.json` (2026-11-05) drives the managed mouse path and produced the AI tribe-absorption observation. No real-peer acceptance.
+- **PlayerControlRelayTest** (`Entwürfe/PlayerControlRelayTest/UpdateToNewDLL.md`): bounded relay experiment; private selection without native selection mutation; synchronized orders still mutate simulation. `SP-relay.json` (2026-11-05) drives the managed mouse path and produced the AI tribe-absorption observation. No real-peer acceptance.
 
 ## External components
 

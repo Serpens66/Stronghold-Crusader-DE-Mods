@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param([string]$Workspace, [string[]]$ModDirectories)
 $ErrorActionPreference = 'Stop'
 # Windows PowerShell 5.1 leaves $PSScriptRoot empty inside parameter defaults.
@@ -186,7 +186,7 @@ $directories = if ($ModDirectories) { @($ModDirectories | ForEach-Object { Get-I
     @(Get-ChildItem -LiteralPath $Workspace -Directory)
 }
 foreach ($directory in $directories) {
-    if ($directory.Name -match '^\.|^_|^(Shared|Testmods|shcde-script-extender)$') { continue }
+    if ($directory.Name -match '^\.|^_|^(Shared|Testmods|Entwürfe|shcde-script-extender)$') { continue }
     $apiOwned = $directory.Name -eq 'APIShared'
     $popupFiles = @(Get-MenuXamlFiles $directory)
     if (!$apiOwned) { $runtimeChecked += Test-RuntimePopups $directory }

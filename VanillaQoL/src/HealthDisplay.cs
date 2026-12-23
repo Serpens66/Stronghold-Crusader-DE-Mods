@@ -120,7 +120,7 @@ namespace VanillaQoL
                 {
                     if(!WorldView.UnitLocked(state.selectedChimps[i],state.selectedChimpTypes[i],out var unit)
                         || player==0 || unit.Owner!=player) continue;
-                    TroopCards.Own(state.selectedChimpTypes[i],unit.Hp,unit.Max);
+                    TroopCards.Own(state.selectedChimpTypes[i],unit.Hp,unit.Max,unit.Material);
                 }
                 foreach(var pair in visible)
                 {

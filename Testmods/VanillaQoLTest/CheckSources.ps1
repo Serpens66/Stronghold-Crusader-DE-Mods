@@ -7,6 +7,7 @@ $managed="$GameDir/Stronghold Crusader Definitive Edition_Data/Managed"
 $built="$root/VanillaQoL/bin/Release/net481/VanillaQoL"
 $zip=[IO.Compression.ZipFile]::OpenRead((Resolve-Path $Package))
 try{
+    $zipDlls=@($zip.Entries.FullName)
     $stream=$zip.GetEntry('BepInEx/plugins/VanillaQoL_Serp/VanillaQoL.dll').Open()
     try{if((Get-FileHash -InputStream $stream).Hash -ne (Get-FileHash "$built.dll").Hash){throw 'ZIP contains a different build'}}
     finally{$stream.Dispose()}
@@ -18,6 +19,9 @@ $parameters.AssemblyResolver=$resolver
 $parameters.ReadSymbols=$true
 $assembly=[Mono.Cecil.AssemblyDefinition]::ReadAssembly("$built.dll",$parameters)
 try{
+    foreach($reference in $assembly.MainModule.AssemblyReferences){
+        if(!(Test-Path -LiteralPath "$managed/$($reference.Name).dll") -and !$zipDlls.Contains("BepInEx/core/$($reference.Name).dll")){throw "Unavailable runtime assembly $reference"}
+    }
     $count=0
     foreach($reference in $assembly.MainModule.GetMemberReferences()){
         if($reference.DeclaringType.Scope.Name -ne 'Assembly-CSharp'){continue}

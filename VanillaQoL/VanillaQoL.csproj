@@ -2,7 +2,7 @@
   <PropertyGroup>
     <TargetFramework>net481</TargetFramework>
     <LangVersion>latest</LangVersion>
-    <Version>0.6.1</Version>
+    <Version>0.7.0</Version>
     <NuGetAudit>false</NuGetAudit>
     <GameDir Condition="'$(GameDir)'==''">E:\ProgrammeE\Steam\steamapps\common\Stronghold Crusader Definitive Edition</GameDir>
     <Core>$(GameDir)\BepInEx\core</Core>
@@ -29,6 +29,12 @@
     <Compile Include="..\BugfixesAndQoL\src\AreaConstruction\CrewPlacement.cs"/>
     <EmbeddedResource Include="Shields.png" LogicalName="VanillaQoL.Shields.png"/>
     <Reference Include="UnityEngine.ImageConversionModule"><HintPath>$(Managed)\UnityEngine.ImageConversionModule.dll</HintPath><Private>false</Private></Reference>
+    <Compile Include="../BugfixesAndQoL/src/MapPings/PingView.cs"/>
+    <Compile Include="../BugfixesAndQoL/src/MapPings/PingInput.cs"/>
+    <Compile Include="../BugfixesAndQoL/src/MapPings/ClickOwnership.cs"/>
+    <EmbeddedResource Include="../BugfixesAndQoL/Patches/Assets/GUI/XAMLResources/HUD_MissionOver.xaml" LogicalName="Original.Score.xaml"/>
+    <EmbeddedResource Include="../BugfixesAndQoL/Patches/Assets/GUI/XAML/MainHUD.xaml" LogicalName="Original.Ping.xaml"/>
+    <Compile Include="../BugfixesAndQoL/src/Lobby/RandomOpponentLobbyPolicy.cs" />
     <Compile Include="..\BugfixesAndQoL\src\Lobby\AivAicPresetStore.cs" />
     <Compile Include="..\BugfixesAndQoL\src\Lobby\AiSelectionRepair.cs" />
     <Compile Include="..\Shared\Runtime\UI\AiSettingsHelpHover.cs" />
@@ -88,6 +94,8 @@
     <Compile Include="..\BugfixesAndQoL\src\Hud\SelectedUnitHealthSummary.cs" />
     <EmbeddedResource Include="..\BugfixesAndQoL\Patches\Assets\GUI\XAML\IngameUIScreens.xaml" LogicalName="Original.Troops.xaml"/>
     <EmbeddedResource Include="..\BugfixesAndQoL\Patches\Assets\GUI\XAMLResources\HUD_Troops.xaml" LogicalName="Original.Health.xaml"/>
+    <EmbeddedResource Include="../APIShared/Patches/Assets/GUI/XAMLResources/HUD_AlliesPanel.xaml" LogicalName="Original.Goods.xaml"/>
+    <EmbeddedResource Include="../APIShared/Patches/Assets/GUI/XAMLResources/HUD_Troops.xaml" LogicalName="Original.Categories.xaml"/>
     <EmbeddedResource Include="..\BugfixesAndQoL\Override\Assets\GUI\Sprites\BugfixesAndQoL-Lord.png" LogicalName="Original.Lords.png"/>
     <EmbeddedResource Include="..\BugfixesAndQoL\Patches\Assets\GUI\XAMLResources\FRONT_Multiplayer.xaml" LogicalName="Original.Lobby.xaml"/>
     <EmbeddedResource Include="..\APIShared\Patches\Assets\GUI\XAML\IngameUIScreens.xaml" LogicalName="Original.Side.xaml"/>

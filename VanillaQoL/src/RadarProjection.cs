@@ -87,5 +87,19 @@ namespace VanillaQoL
 
         private static double Cross(PingPoint a, PingPoint b) => a.X * b.Y - a.Y * b.X;
 
+        internal static double EdgeOpacity(PingPoint center, double width, double height)
+        {
+            double distance = Math.Min(Math.Min(center.X, width - center.X), Math.Min(center.Y, height - center.Y));
+            double blend = Math.Max(0, Math.Min(1, (4 - distance) / 8));
+            return blend * blend * (3 - 2 * blend);
+        }
+
+        internal static PingPoint Edge(PingPoint center, double width, double height)
+        {
+            var middle = new PingPoint(width / 2, height / 2);
+            PingPoint direction = center - middle;
+            double scale = Math.Max(Math.Abs(direction.X) / middle.X, Math.Abs(direction.Y) / middle.Y);
+            return scale > 0 ? middle + direction * (1 / scale) : middle;
+        }
     }
 }

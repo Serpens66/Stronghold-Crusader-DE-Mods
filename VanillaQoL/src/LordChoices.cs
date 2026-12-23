@@ -25,6 +25,7 @@ namespace VanillaQoL
 
         internal static void Install(ConfigFile config)
         {
+            RandomFilters.Install();
             avoidDuplicates=config.Bind("Lobby","AvoidDuplicateRandomLords",false,
                 "For a single random opponent, prefer a different available built-in lord.").Value;
             profileSetting=config.Bind("Lobby","LordProfile","","Name of a separate set of castle, rotation and AI choices. Empty uses the original set.");

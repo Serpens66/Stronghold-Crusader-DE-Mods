@@ -42,7 +42,6 @@ namespace VanillaQoL
                 selected=Math.Max(0,catalog.IndexOf(path));
                 if(plan!=null){chosen=path;Request();}
             },Redraw);
-            hud=new CastlePlanner.BlueprintHudViewModel(Request,settings,new CastlePlanner.FreeCastlePreviewRuntime(),()=>true);
             Redraw();
             toggle = config.Bind("Blueprint","ToggleWithAlt",KeyCode.B,"Key combined with Alt. None disables the shortcut.").Value;
             preferred=config.Bind("Blueprint","PreferredFile","","Optional initial AIV filename including .aivjson.").Value;

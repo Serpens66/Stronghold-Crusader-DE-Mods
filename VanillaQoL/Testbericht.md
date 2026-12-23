@@ -1,3 +1,37 @@
+# Vanilla QoL 0.7.0 – Einzelspieler und Leistung
+
+Testfassung für SHCDE V2.8.2, develop bei 34e0c630083fdbeacecd6b0865f5d5e13e8e6a22 mit lokalen Änderungen. SHA-256 des Komplettpakets `16909084CDAE474D7C83767F95B8CD5D93EA1CE84832F4701F2F6B9DB109FB9A`. Gegenprobe mit 0.6.1 aus dem bisherigen Paket `772443B461B37BF235BBBA7B543D0A27E56D773947E69E4AF065AADC087A63E4`. Der Mod läuft ohne installierte APIShared-, Script-Extender- oder Modpack-DLLs.
+
+## Prüfung und Reichweite
+
+- [Codeabgleich](Codeabgleich.md) mit 109 Positionen. Der Build und die Prüfungen im Ordner [VanillaQoLTest](../Testmods/VanillaQoLTest) untersuchten unter anderem 194 Quellprüfsummen, 466 öffentliche Spielmember, 74 UI-Ressourcen, 162 Bilder und Kataloge, 67 Einfügepunkte und die XAML-Ausschnitte bei 1080, 1440 und 2160 Pixeln Höhe. 23 gleichnamige Dateien stimmen nach Normalisierung überein. Für die Adapter gelten die einzeln beschriebenen Unterschiede. Kein Pixelvergleich.
+- Testläufe über Run.ps1 auf einem separaten Win32-Desktop mit eigener Spielkopie und BepInEx. Kein Maus- oder Tastaturzugriff. Die Referenz lädt BepInEx mit dem Testmod und ohne VanillaQoL. Der erste Entwicklungslauf zeigte eine zu frühe Noesis-Initialisierung und die fehlende Bibliothek System.Xml.Linq. Der endgültige Build erzeugt die Ansicht beim Einbinden und verarbeitet die Ausschnitte mit System.Xml. CheckSources.ps1 kontrolliert die referenzierten Bibliotheken.
+- Mit `-Candidate` wurden Custom-Lord-Suche und Spalten, beide Zufallsfilter, AIC/AIV-Suchen, Dropdown, Vorlagenknopf und Dialog am realen, noch ausgeblendeten Frontend aufgebaut. Das Laden und Speichern der Vorlagen wurde separat mit temporären Daten für eine und acht Burgen einschließlich Überschreibschutz geprüft. Eine vollständige Interaktion in einer geöffneten Online-Lobby, Sprachwechsel, ungewöhnliche Namen und alle Bedienfolgen sind nicht belegt.
+- Im Spiel geprüft wurden unter anderem lokale Markierungen und Radarprojektion, sechs Statistikseiten, das Öffnen und Schließen des Bauplanfensters mit Suche und Ziehgriff, die Auswahl eines integrierten Plans mit 515 Kacheln aus 199 Einträgen, Ausfall einer Datei, Pause, Tempo und Autosave. Mit `-Reference -RoundTrip` und `-Candidate -RoundTrip` lief derselbe Spielstand ab Tick 214823 jeweils 2400 Bilder weiter. Auch ein unveränderter Testspielstand wurde mit dem Mod geladen.
+- `-Candidate -Battle gerber -Orders` prüft unter anderem die kostenpflichtige Reparatur, die Gegnerdistanz mit synthetischen Testeinträgen unter der Simulationssperre, Flächenbau und Abriss, fünf Kontrollgruppenfälle und den Angriffsmodus. CheckInput.py bestätigte 974 Pfade und ihre Schreibzugriffe anhand der in diesem Prozess erfassten Eingaberoutinen. Bei Warenlieferungen prüft der Test Bestände, die Befehlsreserve und die sichtbare Fußzeile. Die Testdaten müssen über Vanillas UpdateGoods auch das Warensymbol setzen, andernfalls schützt die Layoutprüfung die unvollständige Fußzeile vor Überlagerung. Der Testempfänger war nicht verfügbar. Das Bearbeiten und Zustellen an einen echten Verbündeten bleibt ungeprüft.
+- Der Netzwerkcheck untersucht bekannte Schreibzugriffe, Befehlswege und Rollenbedingungen im Paket. Ein Lauf mit einem Vanilla-Gegenüber als Host und Gast, einschließlich Wechsel, Laden und Wiederverbinden, steht aus. Die Tests erlauben keine Garantie gegen Desyncs.
+
+## Große Schlacht
+
+Run.ps1 mit `-Battle dustyFPS2 -Volley`, zusätzlich `-Reference` für die Referenz bzw. `-Candidate` für 0.7.0. Der Aufruf ohne beide Schalter benutzte vor Austausch der ZIP die oben genannte 0.6.1. Fixierter Spielstand, 1280 × 720, Kamera auf 442/386, Zoom 0,5, VSync aus, kein FPS-Limit. Nach 80 Schritten Vorlauf folgen 800 Spielschritte ab Tick 2385060. Die Spitze lag bei 1326 Einheiten und 672 Geschossen. Bildzeiten in ms. GC zählt die beobachteten Sammlungen der Generation 0.
+
+| Lauf | Variante | FPS | Median | P95 | P99 | Maximum | Schritte/s | GC |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| 2eb062 | Referenz | 268,51 | 3,1763 | 6,6209 | 8,2873 | 458,23 | 38,94 | 23 |
+| e3913f | 0.6.1 | 305,36 | 2,9629 | 5,2519 | 6,88 | 16,37 | 39,85 | 21 |
+| 685825 | Referenz | 293,30 | 2,9008 | 6,2981 | 7,9735 | 399,60 | 39,09 | 24 |
+| 5525fc | 0.7.0 | 313,33 | 2,903 | 5,1879 | 6,7356 | 15,99 | 39,84 | 20 |
+| 28cfb8 | 0.6.1 | 290,39 | 3,159 | 5,3604 | 7,2583 | 15,46 | 39,84 | 21 |
+| cd133e | 0.7.0 | 309,88 | 2,9404 | 5,1977 | 6,974 | 16,49 | 39,86 | 20 |
+| 670cd6 | Planner | 261,57 | 3,5393 | 5,7654 | 7,6454 | 16,12 | 39,84 | 19 |
+| 95e28f | Planner | 260,95 | 3,5111 | 5,8164 | 7,6283 | 16,94 | 39,87 | 19 |
+
+Beide Referenzläufe zeigten den längsten Frame bei Tick 2385380. Nur einer fiel mit einer Speicherbereinigung zusammen. Bei beiden Modversionen blieb die Spitze unter 17 ms. In dieser Szene gab es gegenüber 0.6.1 keinen wiederholbaren Verlust mit geschlossenem Planer. Die Messreihen reichen für keine allgemeine FPS-Prognose.
+
+Die Zusatzläufe mit `-Candidate -Battle dustyFPS2 -Volley -Planner` hielten die CastlePlanner-Ansicht und die Vorschau „Vanilla Rat 1“ mit 515 Kacheln am Schlachtzentrum offen. Geprüft wurden der Aufbau vor und die Sichtbarkeit nach dem Messintervall. Im Mittel 261,26 gegenüber 311,61 FPS bei geschlossenem Planer, rund 16,2 % weniger. Die kombinierte Zusatzlast betrifft die Darstellung. Die Messung trennt Fenster, Vorschau und Verdeckung nicht. Eine große manuell ausgewählte Truppengruppe, weitere Auflösungen und wechselnde Menüs unter Last sind nicht separat vermessen.
+
+## Frühere Prüfberichte
+
 # Vanilla QoL 0.6.1 – Unabhängige Nachprüfung
 
 Arbeitsstand auf develop bei 07bbcae9b1aefcf0dad4c82705792113e8e8fa20. SHA-256 des ursprünglich getesteten Pakets `0B90A9394432E7BC932BDEDC855CA06023971BFFB47F90A7B961CB1C79C4BFA0`, Mod-DLL `8DF53374AD62AE4DEBC0D30BE230FCF49C1D0EFF773AD40DE2DCC1F4E8DF6829`. Spielversion wie 0.6.0.

@@ -17,23 +17,33 @@ public sealed partial class Probe
     static object World(string method,params object[] args) => AccessTools.Method(AccessTools.TypeByName("VanillaQoL.WorldView"),method).Invoke(null,args);
 
     // Only the isolated in-game panel is populated. No gameplay or diplomacy data is changed.
-    static void CheckDeliveryPanel()
+    static object[] originalPanel;
+    static void CheckDeliveryPanel(bool prepare=false)
     {
         var vm=MainViewModel.Instance;
         var panel=vm.HUDAlliesPanel;
         var deliveries=AccessTools.TypeByName("VanillaQoL.Deliveries");
         var rules=(System.Collections.IList)Field("Deliveries","rules");
-        Check(panel.IsVisible && vm.Allies_SendGoodsViewVis && rules.Count==0,"delivery panel ready");
+        Check((prepare || panel.IsVisible) && vm.Allies_SendGoodsViewVis && rules.Count==0,"delivery panel ready");
         string[] fields={"curr_ally","num_allies","ally","selectedGoods","selectedGoodsAmount"};
-        object[] old=Array.ConvertAll(fields,f=>AccessTools.Field(panel.GetType(),f).GetValue(panel));
+        if(prepare) originalPanel=Array.ConvertAll(fields,f=>AccessTools.Field(panel.GetType(),f).GetValue(panel));
         object[] mock={0,1,new int[]{2,0,0,0,0,0},15,5};
         void Set(object[] values)
         {
             for(int i=0;i<fields.Length;i++) AccessTools.Field(panel.GetType(),fields[i]).SetValue(panel,values[i]);
         }
-        try
+        // The footer is hidden until Noesis measures its children during layout.
+        if(prepare)
         {
             Set(mock);
+            // Populate AlliesGoodsSelected and the confirm state just as Vanilla does.
+            AccessTools.Method(panel.GetType(),"UpdateGoods").Invoke(panel,null);
+            Check(vm.AlliesGoodsSelected!=null,"missing vanilla goods icon");
+            return;
+        }
+        try
+        {
+            Check(((int[])AccessTools.Field(panel.GetType(),"ally").GetValue(panel))[0]==2,"fixture ally");
             AccessTools.Method(deliveries,"Present").Invoke(null,null);
             var view=Field("Deliveries","view");
             var disclosure=(Noesis.Button)AccessTools.Field(view.GetType(),"disclosureButton").GetValue(view);
@@ -52,7 +62,8 @@ public sealed partial class Probe
         finally
         {
             rules.Clear();
-            Set(old);
+            Set(originalPanel);
+            AccessTools.Method(panel.GetType(),"UpdateGoods").Invoke(panel,null);
             vm.Allies_SendGoodsViewVis=false;
             vm.Allies_GoodsViewVis=false;
             vm.AlliesPanelVisible=false;
@@ -363,6 +374,7 @@ public sealed partial class Probe
                 vm.AlliesPanelVisible=true;
                 vm.Allies_GoodsViewVis=true;
                 vm.Allies_SendGoodsViewVis=true;
+                CheckDeliveryPanel(true);
                 step=101;
                 until=tick+16;
                 return false;

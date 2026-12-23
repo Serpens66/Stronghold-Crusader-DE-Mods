@@ -157,7 +157,7 @@ namespace VanillaQoL
         private static void BeforeSetupSelectedTroops(HUD_Troops __instance)
         {
             if (Volatile.Read(ref enabled) == 0) return;
-            try { pagesField(__instance) = 1; }
+            try { pagesField(__instance) = 1; TroopCards.BeforePage(__instance); }
             catch (Exception exception)
             {
                 // Never let the fix break Vanilla's HUD refresh; the original still runs with its own count.

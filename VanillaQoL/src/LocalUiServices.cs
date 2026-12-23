@@ -9,6 +9,7 @@ namespace APIShared.Input
 {
     internal static class InputState
     {
+        internal static bool PhysicalShiftHeld=>UnityEngine.Input.GetKey(UnityEngine.KeyCode.LeftShift) || UnityEngine.Input.GetKey(UnityEngine.KeyCode.RightShift);
         internal static bool IsMouseHeld(int index)=>UnityEngine.Input.GetMouseButton(index);
     }
 }

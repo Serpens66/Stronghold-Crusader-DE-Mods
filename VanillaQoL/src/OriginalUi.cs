@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Windows.Input;
-using System.Xml.Linq;
+using System.Xml;
 using Noesis;
 using CrusaderDE;
 
@@ -67,14 +67,14 @@ namespace VanillaQoL
             return map.TryGetValue(key,out string result)?result:key;
         }
 
-        internal static FrameworkElement Element(string file,string id,FrameworkElement host,Action<XElement> adapt=null)
+        internal static FrameworkElement Element(string file,string id,FrameworkElement host)
         {
-            return Parse(file,id,host,adapt) as FrameworkElement ?? throw new InvalidDataException(id);
+            return Parse(file,id,host) as FrameworkElement ?? throw new InvalidDataException(id);
         }
 
-        internal static object Parse(string file,string id,FrameworkElement host,Action<XElement> adapt=null)
+        internal static object Parse(string file,string id,FrameworkElement host)
         {
-            var markup=Markup(file,id,UnityEngine.Screen.height,adapt);
+            var markup=Markup(file,id,UnityEngine.Screen.height);
             // Detached XAML has no ancestor lookup during ParseXaml. Expose only
             // missing resources from this exact host for the synchronous parse.
             var resources=GUI.GetApplicationResources();
@@ -99,36 +99,28 @@ namespace VanillaQoL
             }
         }
 
-        internal static string Markup(string file,string id,int h,Action<XElement> adapt)
+        internal static string Markup(string file,string id,int h)
         {
-            XNamespace x="http://schemas.microsoft.com/winfx/2006/xaml";
-            XNamespace ui="http://schemas.microsoft.com/winfx/2006/xaml/presentation";
-            var doc=XDocument.Parse(Read("Original."+file+".xaml"));
-            var root=new XElement(id=="CustomLordColumns" ? doc.Descendants("GridView").Single() :
-                doc.Descendants().Single(e=>(string)e.Attribute(x+"Name")==id));
-            adapt?.Invoke(root);
-            root.SetAttributeValue(XNamespace.Xmlns+"x",x.NamespaceName);
-            root.SetAttributeValue(XNamespace.Xmlns+"local","clr-namespace:CrusaderDE");
-            root.SetAttributeValue(XNamespace.Xmlns+"shared","clr-namespace:Shared;assembly=VanillaQoL");
-            foreach(var e in root.DescendantsAndSelf())
+            const string x="http://schemas.microsoft.com/winfx/2006/xaml";
+            var doc=new XmlDocument();
+            doc.LoadXml(Read("Original."+file+".xaml"));
+            var root=doc.GetElementsByTagName(id=="CustomLordColumns"?"GridView":"*").Cast<XmlElement>()
+                .Single(e=>id=="CustomLordColumns" || e.GetAttribute("Name",x)==id);
+            root.SetAttribute("xmlns:x",x);
+            root.SetAttribute("xmlns:local","clr-namespace:CrusaderDE");
+            root.SetAttribute("xmlns:shared","clr-namespace:Shared;assembly=VanillaQoL");
+            foreach(var e in new[]{root}.Concat(root.GetElementsByTagName("*").Cast<XmlElement>()))
             {
-                foreach(var attr in e.Attributes().Where(a=>!a.IsNamespaceDeclaration).ToArray())
-                {
-                    if(attr.Name.NamespaceName.EndsWith("assembly=APIShared")){
-                        e.SetAttributeValue(XName.Get(attr.Name.LocalName,"clr-namespace:APIShared.ModSettings;assembly=VanillaQoL"),attr.Value);
-                        attr.Remove();
-                    }else if(attr.Value.Contains(":ToolTipPresentation.Automatic")){
+                foreach(XmlAttribute attr in e.Attributes)
+                    if(attr.Value.Contains(":ToolTipPresentation.Automatic"))
                         attr.Value=attr.Value.Contains("FontSize")?(h>=1800?"45":h>=1300?"30":"23"):(h>=1800?"1380":h>=1300?"1020":"780");
-                    }
-                }
-                if(e.Name.Namespace==XNamespace.None) e.Name=ui+e.Name.LocalName;
-                foreach(var a in e.Attributes().Where(a=>a.Name.NamespaceName.EndsWith("assembly=BugfixesAndQoL")).ToArray())
-                {
-                    e.SetAttributeValue(XName.Get(a.Name.LocalName,"clr-namespace:Shared;assembly=VanillaQoL"),a.Value);
-                    a.Remove();
-                }
             }
-            return root.ToString(SaveOptions.DisableFormatting);
+            // Detached patch elements have no default namespace. The original XML
+            // serializer retains declarations for attached properties used by the fragment.
+            var xml=root.OuterXml.Replace("assembly=APIShared","assembly=VanillaQoL")
+                .Replace("assembly=BugfixesAndQoL","assembly=VanillaQoL");
+            return root.NamespaceURI.Length==0
+                ? xml.Insert(root.Name.Length+1," xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\"") : xml;
         }
     }
 }

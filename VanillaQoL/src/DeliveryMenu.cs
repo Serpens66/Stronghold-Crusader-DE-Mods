@@ -88,8 +88,7 @@ namespace VanillaQoL
                     BindingOperations.GetBinding(b,UIElement.VisibilityProperty)?.Path?.Path=="Allies_GoodsViewVis")
                     AllyGoodsPanelAnchors.SetRole(b,AllyGoodsPanelAnchorRole.GoodsFrame);
             MarkFooter(root,footerStyle);
-            var host=new Grid{Name="APISharedAllyGoodsExtensionsHost",Height=0,Visibility=Visibility.Collapsed,
-                HorizontalAlignment=HorizontalAlignment.Stretch,VerticalAlignment=VerticalAlignment.Top};
+            var host=(Grid)OriginalUi.Element("Goods","APISharedAllyGoodsExtensionsHost",root);
             root.Children.Add(host);
             SHCDESE.API.GameXAMLManagerAPI.Instance.goods.OnNoesisElementBound(host);
             attached=panel;

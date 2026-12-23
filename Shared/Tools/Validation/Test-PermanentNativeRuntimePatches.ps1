@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param([string]$ModDirectory)
 
 $ErrorActionPreference = 'Stop'
@@ -23,7 +23,7 @@ $files = foreach ($relativeRoot in $roots) {
         (-not ($excludedSegments | Where-Object { $path.IndexOf($_, [StringComparison]::OrdinalIgnoreCase) -ge 0 })) -and
         # The offline Roslyn verifier compares source strings containing patch calls.
         (-not $path.StartsWith('\APIShared\tools\SourceContracts\', [StringComparison]::OrdinalIgnoreCase)) -and
-        (-not $path.Contains('\Testmods\'))
+        (-not $path.Contains('\Testmods\') -and -not $path.Contains('\Entwürfe\'))
     }
 }
 
@@ -160,7 +160,7 @@ function Get-FreshPageAllowance([string]$Path, [string[]]$Lines) {
             $installText -notmatch 'if \(!publishing\)\s*\{\s*candidate\.ReleaseUnpublished\(\);') { return $null }
         return @($bridge)
     }
-    if ($Path -eq (Join-Path $workspace 'Testmods\AICoarsePathComponentFixTest\src\WoodSiteGuardExperiment.cs')) {
+    if ($Path -eq (Join-Path $workspace 'Entwürfe\AICoarsePathComponentFixTest\src\WoodSiteGuardExperiment.cs')) {
         # Opt-in experiment: an 8-byte branch site that no RedBird hook type can replace. The
         # live site is written once; only an unpublished candidate is restored.
         $constructor = Get-SourceBlock $Lines 'internal WoodSiteGuardExperiment('
@@ -483,7 +483,7 @@ if (-not (Test-OutsideScopedMod $workshopPath)) {
 $guardProjects = foreach ($relativeRoot in $roots) {
     Get-ChildItem -LiteralPath (Join-Path $workspace $relativeRoot) -Recurse -File -Filter '*.csproj' -ErrorAction SilentlyContinue | Where-Object {
         $path = '\' + $_.FullName.Substring($workspace.Length).TrimStart('\')
-        -not ($excludedSegments | Where-Object { $path.Contains($_) }) -and -not $path.Contains('\Testmods\') -and -not $path.Contains('\APIShared\') -and
+        -not ($excludedSegments | Where-Object { $path.Contains($_) }) -and -not $path.Contains('\Testmods\') -and -not $path.Contains('\Entwürfe\') -and -not $path.Contains('\APIShared\') -and
         [IO.File]::ReadAllText($_.FullName).Contains('Shared\Runtime\Native\NativePatchGuard.cs')
     }
 }

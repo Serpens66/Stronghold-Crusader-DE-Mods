@@ -14,6 +14,37 @@ public sealed partial class Probe : BaseUnityPlugin
     static int stage, index, first, gc;
     static bool mod;
     static string battle;
+    static bool plannerLoad;
+    static void CheckPlannerLoad(bool open)
+    {
+        var bp=AccessTools.TypeByName("VanillaQoL.Blueprint");
+        if(open)
+        {
+            AccessTools.Method(bp,"Discover").Invoke(null,null);
+            var catalog=(List<string>)Field("Blueprint","catalog");
+            var name=catalog.Find(f=>f=="Vanilla Rat 1");
+            Check(name!=null,"missing fixed Rat blueprint");
+            AccessTools.Field(bp,"chosen").SetValue(null,name);
+            AccessTools.Method(bp,"Request").Invoke(null,null);
+            AccessTools.Method(bp,"InputStep").Invoke(null,null);
+            int x=-1,y=-1;
+            var map=GameMap.instance;
+            map.getRotationCentre(ref x,ref y);
+            Check(x>0 && y>0,"planner anchor");
+            AccessTools.Field(bp,"originX").SetValue(null,x);
+            AccessTools.Field(bp,"originY").SetValue(null,y);
+            AccessTools.Method(bp,"Render").Invoke(null,new object[]{map});
+            AccessTools.Method(bp,"Menu").Invoke(null,null);
+            Note("Rat preview at "+x+","+y);
+        }
+        var hud=Field("Blueprint","hud");
+        var result=Field("Blueprint","result");
+        var tiles=(int)AccessTools.Property(result.GetType(),"RenderedTiles").GetValue(result);
+        var visible=(bool)AccessTools.Property(hud.GetType(),"SettingsPanelVisible").GetValue(hud);
+        Note("Planner open="+visible+" tiles="+tiles);
+        Check(visible && tiles>=400,"planner load");
+        if(!open) Check(((Noesis.FrameworkElement)Field("Blueprint","panel")).IsVisible,"hidden planner");
+    }
     static bool volley,placed;
     static void PlaceForces()
     {
@@ -111,6 +142,7 @@ public sealed partial class Probe : BaseUnityPlugin
         samples=new float[File.Exists(Path.Combine(Paths.GameRootPath,"long.enabled")) ? 24000 : 2400];
         var file=Path.Combine(Paths.GameRootPath,"battle.txt");
         if(File.Exists(file)){
+            plannerLoad=File.Exists(Path.Combine(Paths.GameRootPath,"planner.enabled"));
             volley=File.Exists(Path.Combine(Paths.GameRootPath,"volley.enabled"));
             battle=File.ReadAllText(file);
             samples=new float[120000];
@@ -151,6 +183,38 @@ public sealed partial class Probe : BaseUnityPlugin
             else Inspect(child,level+1);
         }
     }
+    // Exercise the real frontend trees without creating a Steam lobby or changing any slots.
+    static void CheckLobbyElements(MainViewModel view)
+    {
+        var lobby=AccessTools.Field(typeof(MainViewModel),"FRONTMultiplayer").GetValue(view) as FRONT_Multiplayer;
+        Check(lobby!=null,"lobby view");
+        var custom=Field("CustomLordListEnhancementHook","instance");
+        AccessTools.Method(custom.GetType(),"Inject").Invoke(custom,new object[]{lobby});
+        Check(lobby.FindName("CustomLordSearchBox") is Noesis.TextBox,"custom lord search");
+        Note("Custom lord list and columns mounted");
+        var choices=AccessTools.TypeByName("VanillaQoL.LordChoices");
+        var add=AccessTools.Method(AccessTools.Inner(choices,"RandomFilters"),"Add");
+        foreach(var pair in new[]{new[]{"RandomAI7","RandomLordFiltersSimple"},new[]{"AIMax_Slider","RandomLordFiltersAdvanced"}})
+        {
+            var args=new object[]{lobby,pair[0],pair[1]};
+            add.Invoke(null,args);
+            add.Invoke(null,args);
+            var anchor=(Noesis.FrameworkElement)lobby.FindName(pair[0]);
+            var children=((Noesis.Panel)anchor.Parent).Children;
+            var filter=(Noesis.FrameworkElement)children[children.IndexOf(anchor)+1];
+            Check(filter.Name==pair[1] && filter.DataContext!=null,pair[1]);
+        }
+        Note("Both random lord filters mounted");
+        // Instance looks up the visible window. The lobby is still hidden at this point.
+        var ai=(FRONT_Multiplayer_AISettings)AccessTools.Field(typeof(FRONT_Multiplayer_AISettings),"instance1").GetValue(null);
+        Check(ai!=null,"AI settings view");
+        var type=AccessTools.Inner(choices,"Presets");
+        var presets=AccessTools.Constructor(type,new[]{typeof(FRONT_Multiplayer_AISettings)}).Invoke(new object[]{ai});
+        AccessTools.Method(type,"BuildLists").Invoke(presets,null);
+        foreach(var name in new[]{"aivSearchBox","aicSearchBox","aicDropdownPopup","button","dialog"})
+            Check(AccessTools.Field(type,name).GetValue(presets)!=null,name);
+        Note("AIC/AIV search, dropdown, preset button and dialog mounted");
+    }
     static void Run()
     {
         try
@@ -180,6 +244,7 @@ public sealed partial class Probe : BaseUnityPlugin
                     }
                     Check((bool)Field("Market","active"),"market inactive");
                     Note("Four atlas regions and market active");
+                    if(battle==null) CheckLobbyElements(view);
                 }
                 var path=Path.Combine(ConfigSettings.GetSavesPath(),battle ?? "test_dustynoattack2.sav");
                 if(File.Exists(Path.Combine(Paths.GameRootPath,"roundtrip.sav"))) path=Path.Combine(Paths.GameRootPath,"roundtrip.sav");
@@ -236,6 +301,7 @@ public sealed partial class Probe : BaseUnityPlugin
                     placed=true;
                     PerfectPixelWithZoom.instance.SetZoomImmediate(.5f);
                     PlaceForces();
+                    if(plannerLoad) CheckPlannerLoad(true);
                 }
                 if(state.game_time-first<80) return;
                 if(battle=="test_gates_vanilla.sav" && !CheckGates()){
@@ -264,16 +330,17 @@ public sealed partial class Probe : BaseUnityPlugin
                 AccessTools.Method(api,"Close").Invoke(null,null);
                 Check(!FatControler.instance.NoesisHasKeyboard,"chat focus leaked");
                 var layer=(Noesis.Grid)Field("LocalHud","overlay");
-                var markers=(System.Collections.IList)Field("RadarTools","markers");
+                var ping=AccessTools.Field(AccessTools.TypeByName("BugfixesAndQoL.MapPings.PingRuntime"),"Instance").GetValue(null);
+                object Get(object obj,string key)=>AccessTools.Field(obj.GetType(),key).GetValue(obj);
+                var markers=(System.Collections.IList)Get(Get(ping,"view"),"markers");
                 Check(markers.Count==1,"world marker");
-                var ring=(Noesis.Border)AccessTools.Field(markers[0].GetType(),"Ring").GetValue(markers[0]);
-                Note("marker="+ring.Margin.Left+","+ring.Margin.Top+" opacity="+ring.Opacity+" HUD="+layer.ActualWidth+"x"+layer.ActualHeight);
-                var screen=ring.PointToScreen(new Noesis.Point(9,9));
-                Note("marker screen="+screen.X+","+screen.Y+" root="+view.GlobalUIRoot.Content.GetType().Name);
-                Check(ring.Opacity>0 && Math.Abs(screen.X/Screen.width-.5)<.05 && Math.Abs(screen.Y/Screen.height-.5)<.05,"world marker projection");
-                var echo=(Noesis.Border)AccessTools.Field(markers[0].GetType(),"Echo").GetValue(markers[0]);
-                Note("radar fit="+Field("RadarFrame","Ready")+" echo="+echo?.Opacity);
-                Check(echo!=null && echo.Opacity>0,"world to radar projection");
+                var ring=(Noesis.Ellipse)Get(Get(markers[0],"World"),"Core");
+                var echo=(Noesis.Ellipse)Get(Get(markers[0],"Radar"),"Core");
+                var screen=ring.PointToScreen(new Noesis.Point(7,7));
+                Note("marker screen="+screen.X+","+screen.Y+" HUD="+layer.ActualWidth+"x"+layer.ActualHeight);
+                Check(ring.Opacity>0 && ring.Width==14 && Math.Abs(screen.X/Screen.width-.5)<.05 && Math.Abs(screen.Y/Screen.height-.5)<.05,"world marker projection");
+                Check(echo.Parent!=null && echo.Opacity>0 && echo.Width==6,"world to radar projection");
+                Check(view.HUDRoot.FindName("SerpSendMapPing") is Noesis.Button,"original map ping button");
                 var projection=Field("RadarFrame","Displayed");
                 int mx=-1,my=-1;
                 GameMap.instance.getRotationCentre(ref mx,ref my);
@@ -292,8 +359,8 @@ public sealed partial class Probe : BaseUnityPlugin
                 AccessTools.Method(api,"Open").Invoke(null,new object[]{view});
                 int x=-1,y=-1;
                 GameMap.instance.getRotationCentre(ref x,ref y);
-                AccessTools.Method(AccessTools.TypeByName("VanillaQoL.RadarTools"),"CreateMarker")
-                    .Invoke(null,new object[]{Field("LocalHud","overlay"),new Noesis.Point(-30,-30),true,x,y});
+                AccessTools.Method(AccessTools.TypeByName("VanillaQoL.RadarTools"),"ShowMarker")
+                    .Invoke(null,new object[]{x,y});
                 return;
             }
             if(volley) SampleTiming();
@@ -349,6 +416,7 @@ public sealed partial class Probe : BaseUnityPlugin
             else if(index<samples.Length) return;
             int collections=GC.CollectionCount(0)-gc;
             if(volley) ReportTiming();
+            if(plannerLoad) CheckPlannerLoad(false);
             Array.Sort(samples,0,index);
             Check(state.game_time>first && !view.Show_HUD_MissionOver && view.Show_InGame,"game not running");
             if(mod && battle==null)
@@ -368,7 +436,7 @@ public sealed partial class Probe : BaseUnityPlugin
                 Check(System.Threading.Monitor.TryEnter(sync,1000),"keep fixture lock");
                 try {
                 for(int player=1;player<=8;player++){
-                    object[] keep={player,-1,-1};
+                    object[] keep={player,-1,-1,0};
                     if((bool)AccessTools.Method(world,"Keep").Invoke(null,keep)){
                         Note("Keep "+player+" "+keep[1]+","+keep[2]);
                         keeps++;

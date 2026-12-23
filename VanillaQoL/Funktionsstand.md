@@ -1,4 +1,10 @@
-# Vanilla QoL 0.6.1 – Stand der Testfassung
+# Vanilla QoL 0.7.0 – Funktionsstand
+
+Das [aktuelle Verzeichnis aller 109 Positionen](Codeabgleich.md) enthält die Quellen im Modpack, die zugehörigen Einstiegspunkte im eigenständigen Mod und die Abweichungen für jede Position. Der [Testbericht](Testbericht.md) beschreibt den geprüften Umfang. Bei Unterschieden zur früheren Fassung gilt das aktuelle Verzeichnis.
+
+Neu gegenüber dem unten dokumentierten Stand sind insbesondere die CastlePlanner-Oberfläche, die KI- und Kartenauswahl mit den Modpack-Ansichten, gemeinsam genutzte AIC/AIV-Vorlagen mit Überschreibschutz bei überschrittener Burgzahl, Filter für Zufallsgegner, der eigene Lord im Auswahlfenster, lokale Marker und die eingebundenen Ansichten für Abriss und Lieferungen. Eine gemeinsame Vorlagendatei erfordert keine gemeinsame Installation der Mods.
+
+## Archiv der Testfassung 0.6.1
 
 Die [Bewertung nach Nutzen und Aufwand](Prioritaeten.md) erläutert die Auswahl. Der [Plan](../VanillaMultiplayer-Plan.md) ist teilweise umgesetzt. Von den 51 Client-Einträgen von BugfixesAndQoL sind 31 enthalten, 16 teilweise umgesetzt und 3 offen. Ein Eintrag setzt den bewusst ausgeschlossenen Fixes-Mod voraus. Die Zählung folgt den Optionen einschließlich der Einzelwerte für Geschossspuren. Alle 109 Tabellenzeilen des [Inventars](../VanillaMultiplayer-Inventar.md) sind unten einzeln zugeordnet. Überschneidungen zwischen Mods werden nicht addiert.
 

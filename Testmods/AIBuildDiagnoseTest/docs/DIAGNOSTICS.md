@@ -54,7 +54,7 @@ No saved counter is reset; missing or conflicting identities cannot authorize a 
 The regular death/removal/rebuild evidence and existing budgets remain in place.
 
 Detailed rules, configuration, native update contract and pending affected-save
-comparison: ../AIWoodSafetyTest/docs/DIAGNOSTICS.md (from the mod directory).
+comparison: ../../Entwürfe/AIWoodSafetyTest/docs/DIAGNOSTICS.md (from the mod directory).
 Builds of the pair do not install either mod by default. Existing historical
 installation/acceptance records below do not certify the new testfix.
 

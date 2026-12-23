@@ -5,7 +5,6 @@ using UnityEngine;
 using CastlePlanner;
 using CrusaderDE;
 using System.Linq;
-using System.Xml.Linq;
 
 namespace VanillaQoL
 {
@@ -59,6 +58,7 @@ namespace VanillaQoL
             PropEx.SetSprite1(button,normal); PropEx.SetSprite2(button,highlight);
             PropEx.SetSprite3(button,highlight); PropEx.SetSprite4(button,normal);
             var view=OriginalUi.Element("Planner","CastlePlannerBlueprintHud",root);
+            if(hud==null)hud=new BlueprintHudViewModel(Request,settings,new FreeCastlePreviewRuntime(),()=>true);
             hud.ResetForMapLifecycle();
             panel=view;
             panel.DataContext=hud;

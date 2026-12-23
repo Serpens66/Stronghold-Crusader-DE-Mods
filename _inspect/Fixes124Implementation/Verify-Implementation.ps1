@@ -1,8 +1,8 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param([string]$GameDir = $env:SHCDE_GAME_DIR)
 $ErrorActionPreference='Stop'
 $workspace=(Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
-$mods=@('APIShared','Testmods\AIAttackTest')
+$mods=@('APIShared','Entwürfe\AIAttackTest')
 $forbidden='System\.Web\.Extensions|JavaScriptSerializer|System\.Text\.Json|Newtonsoft\.Json|DataContractJsonSerializer|JsonUtility|System\.Runtime\.Serialization\.Json'
 foreach($relative in $mods) {
     $root=Join-Path $workspace $relative
@@ -29,7 +29,7 @@ foreach($relative in $mods) {
 }
 & (Join-Path $workspace 'Shared\Tools\Validation\Test-PermanentNativeRuntimePatches.ps1')
 if(-not $?) { throw 'Workspace permanent hook regression failed.' }
-$overrides=[IO.File]::ReadAllText((Join-Path $workspace 'Testmods\AIAttackTest\src\AIAttackPermanentNativeOverrides.cs'))
+$overrides=[IO.File]::ReadAllText((Join-Path $workspace 'Entwürfe\AIAttackTest\src\AIAttackPermanentNativeOverrides.cs'))
 if($overrides -notmatch 'if \(published\) return;' -or $overrides -notmatch 'recruitTransaction' -or $overrides -match '\b(CodePatch\.Write|VirtualProtect|Undo|Disable|Enable)\s*\(') { throw 'AIAttackTest permanent capability contract failed.' }
 & (Join-Path $workspace 'APIShared\tests\Trails\Test-RuntimePreflight.ps1') -GameDir $GameDir
 if(-not $?) { throw 'Real managed assembly contract verification failed.' }

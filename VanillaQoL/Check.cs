@@ -90,11 +90,11 @@ class Check
             {"AI",new[]{"BugfixesAndQoLAivPresetButtonHost","BugfixesAndQoLAivPresetDialog","BugfixesAndQoLAicDropdownHost",
                 "BugfixesAndQoLAivHeaderPanel","BugfixesAndQoLAicHeaderPanel","BugfixesAndQoLAivSearchPanel","BugfixesAndQoLAicSearchPanel"}},
             {"Planner",new[]{"CastlePlannerBlueprintHud"}},{"Side",new[]{"APISharedHudExtrasButtonsHost"}},
-            {"Lobby",new[]{"CustomLordHeaderPanel","CustomLordSearchPanel","CustomLordSortHelpPanel","CustomLordColumns"}},
-            {"Troops",new[]{"ForeignTroopHudPanel"}},{"Health",new[]{"BugfixesAndQoLSelectedUnitHealthHost"}}
+            {"Lobby",new[]{"CustomLordHeaderPanel","CustomLordSearchPanel","CustomLordSortHelpPanel","CustomLordColumns","RandomLordFiltersSimple","RandomLordFiltersAdvanced"}},
+            {"Score",Enumerable.Range(0,16).Select(i=>"BugfixesAndQoLTeamBadgePage"+(1+i/8)+"Row"+(1+i%8)).ToArray()},{"Ping",new[]{"SerpSendMapPing"}},{"Goods",new[]{"APISharedAllyGoodsExtensionsHost"}},{"Categories",new[]{"APISharedUnitHudCategoryHost"}},{"Troops",new[]{"ForeignTroopHudPanel"}},{"Health",new[]{"BugfixesAndQoLSelectedUnitHealthHost"}}
         };
         foreach(var file in roots)foreach(var id in file.Value)foreach(int h in new[]{1080,1440,2160}) {
-            var xml=(string)Call("OriginalUi","Markup",file.Key,id,h,null);
+            var xml=(string)Call("OriginalUi","Markup",file.Key,id,h);
             var dom=new System.Xml.XmlDocument();
             dom.LoadXml(xml);
             var original=new System.Xml.XmlDocument();
@@ -117,7 +117,7 @@ class Check
                 cmp(workshop,unknown)<0 && cmp(unknown,built)>0,"map origin order "+up);
         }
         Expect(true,"standalone XAML at 1080/1440/2160");
-        try { Call("OriginalUi","Markup","Planner","MissingRoot",1080,null);throw new Exception("Missing root accepted"); }
+        try { Call("OriginalUi","Markup","Planner","MissingRoot",1080);throw new Exception("Missing root accepted"); }
         catch(TargetInvocationException ex){if(!(ex.InnerException is InvalidOperationException))throw;}
         Expect(true,"missing root rejected");
         var normalize=mod.GetType("CastlePlanner.CastlePlannerSettingsViewModel",true).GetMethod("Normalize",All);
@@ -128,6 +128,19 @@ class Check
 
     static void Run() {
         MarkupTests();
+        var pingType=mod.GetType("BugfixesAndQoL.MapPings.PingInput",true);
+        var mouseCode=PatchProcessor.GetOriginalInstructions(Game("EditorDirector","Update"));
+        var rewritten=(IEnumerable<CodeInstruction>)pingType.GetMethod("Edit",All).Invoke(null,new object[]{mouseCode});
+        Expect(rewritten.Count(i=>i.operand is MethodInfo && ((MethodInfo)i.operand).DeclaringType==pingType)==10,"map ping mouse boundaries");
+        var policy=mod.GetType("BugfixesAndQoL.RandomOpponentLobbyPolicy",true);
+        var capacity=policy.GetMethod("TryGetMaximumAiCount",BindingFlags.Static|BindingFlags.NonPublic);
+        for(int humans=1;humans<=8;humans++)for(int size=1;size<=8;size++)foreach(bool solo in new[]{true,false}){
+            object[] args={8,8,size,false,solo,false,humans,0};
+            bool valid=(bool)capacity.Invoke(null,args);
+            if(valid!=(humans<=size) || valid && (int)args[7]!=Math.Max(0,size-humans-(!solo && humans==1?1:0)))
+                throw new Exception("Invalid host capacity");
+        }
+        Expect(true,"128 random lobby capacity cases");
         Expect((bool)Call("BuildingOrders","MissingGround",81,81,49,1) &&
             !(bool)Call("BuildingOrders","MissingGround",81,81,49,2) &&
             (bool)Call("BuildingOrders","MissingGround",8,7,0,0) &&

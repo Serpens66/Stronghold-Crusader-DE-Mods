@@ -66,7 +66,7 @@ the target each time. With peace time the AI did not take the spawned archers in
 For Move and Patrol, `RelayWorld.Execute` writes 0 to `N000000D8` for exactly the planned
 units after regrouping and before the public Extender group call, inside the authenticated
 Chore on every peer. This is `0x126020`'s effect restricted to the ordered units. Contract
-and update checks: `Testmods/PlayerControlRelayTest/UpdateToNewDLL.md`. Other workspace
+and update checks: `Entwürfe/PlayerControlRelayTest/UpdateToNewDLL.md`. Other workspace
 callers that order AI-owned groups through the public move API can meet the same mark.
 
 ## Spawn, deletion and slot reuse

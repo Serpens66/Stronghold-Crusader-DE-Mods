@@ -1,4 +1,4 @@
-# Build orchestration: explicit source selection wins; automated default is the working tree.
+﻿# Build orchestration: explicit source selection wins; automated default is the working tree.
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot '../Paths/WorkPaths.ps1')
 . (Join-Path $PSScriptRoot 'BuildRunLifecycle.ps1')
@@ -480,7 +480,7 @@ function Convert-BranchPowerShell([string]$Text, [string]$Relative, [string]$Suf
             $Text = $Text.Replace("-ne 'APIShared_Serp')", "-ne 'APIShared_Serp_dev')")
             $Text = $Text.Replace("Join-Path `$game 'BepInEx/tools/APISharedWorkshopPublisher'", "Join-Path `$game 'BepInEx/tools/APISharedWorkshopPublisher_dev'")
         }
-        'Testmods/OutpostTest/Build-OutpostTest.ps1' {
+        'Entwürfe/OutpostTest/Build-OutpostTest.ps1' {
             $Text = $Text.Replace("Join-Path `$game 'BepInEx\plugins\OutpostTest_Serp'", "Join-Path `$game 'BepInEx\plugins\OutpostTest_Serp_dev'")
         }
         'Pathfinding/tests/Install-Package.ps1' {
@@ -513,7 +513,7 @@ function Set-BranchBuildTools($Selection, [string]$ControllerRoot, [switch]$Api,
     $suffix = Get-BranchInstallSuffix $Selection.Branch $DriverArguments
     $overrides = @()
     $tracked = @(Invoke-BranchGit $Selection.Root @('-c','core.quotepath=false','ls-files'))
-    $installScripts = @('tools/Build.ps1','Testmods/OutpostTest/Build-OutpostTest.ps1','Pathfinding/tests/Install-Package.ps1',
+    $installScripts = @('tools/Build.ps1','Entwürfe/OutpostTest/Build-OutpostTest.ps1','Pathfinding/tests/Install-Package.ps1',
         'Testmods/DependencyBootstrapProbe/Build.ps1',
         'Testmods/PlagueHeightTest/verify-installed.ps1')
     foreach ($relative in $tracked) {

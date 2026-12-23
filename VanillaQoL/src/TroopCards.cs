@@ -8,7 +8,7 @@ using HarmonyLib;
 
 namespace VanillaQoL
 {
-    internal static class TroopCards
+    internal static partial class TroopCards
     {
         static readonly ForeignTroopHudView view=new ForeignTroopHudView{CenterOnGroup=Center};
         static readonly ForeignTroopPlayerColors colors=new ForeignTroopPlayerColors();
@@ -22,10 +22,11 @@ namespace VanillaQoL
         static MainViewModel owned;
         static bool selected;
         static TextureSource atlas;
-        internal static void Clear(){groups.Clear();Array.Clear(own,0,own.Length);selected=false;}
-        internal static void Own(int type,int hp,int max)
+        internal static void Clear(){groups.Clear();Array.Clear(own,0,own.Length);selected=hasLord=false;}
+        internal static void Own(int type,int hp,int max,GM material)
         {
             if((uint)type>=own.Length)return;
+            if(type==Lord){hasLord=true;lordMaterial=material;}
             own[type].Add(hp,max);selected=true;
         }
         internal static void Add(int type,int owner,int hp,int max,GM material)
@@ -55,6 +56,11 @@ namespace VanillaQoL
         static void Attach(IngameUIScreens screen)
         {
             if(screen.FindName("ForeignTroopHudPanel")!=null)return;
+            EnsureAtlas();
+            AttachPanel(screen);
+        }
+        static void EnsureAtlas()
+        {
             var resources=GUI.GetApplicationResources();
             if(!resources.Contains("BugfixesAndQoL-LordSource"))
             {
@@ -70,6 +76,9 @@ namespace VanillaQoL
                 }
                 resources.Add("BugfixesAndQoL-LordSource",atlas);
             }
+        }
+        static void AttachPanel(IngameUIScreens screen)
+        {
             var parent=(Grid)screen.FindName("MainHUD");
             var panel=OriginalUi.Element("Troops","ForeignTroopHudPanel",parent);
             parent.Children.Add(panel);
@@ -85,6 +94,7 @@ namespace VanillaQoL
         }
         internal static void Hide()
         {
+            HidePortrait();lastCounts=null;
             view.Hide();health.Hide();
             if(owned!=null && MainViewModel.viewModelLoaded && owned==MainViewModel.Instance &&
                 GameData.Instance?.lastGameState?.numSelectedChimps==0 && owned.Show_HUD_Troops)owned.Show_HUD_Troops=false;
@@ -107,7 +117,8 @@ namespace VanillaQoL
                     attached=troop;
                 }
                 var totals=(int[])counts.GetValue(troop);
-                int excluded=(int)number.GetValue(troop)!=SelectedUnitHealthPageLayout.CountVisibleTypes(totals)?(int)eChimps.CHIMP_TYPE_LORD:-1;
+                ShowLord(main,troop,totals);
+                int excluded=lastCounts==null && (int)number.GetValue(troop)!=SelectedUnitHealthPageLayout.CountVisibleTypes(totals)?(int)eChimps.CHIMP_TYPE_LORD:-1;
                 SelectedUnitHealthPageLayout.FillVisibleTypes(totals,(int)page.GetValue(troop),visible,excluded);
                 health.Show(own,visible);
                 return;

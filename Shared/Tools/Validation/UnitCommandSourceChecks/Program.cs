@@ -28,7 +28,9 @@ if (args.Contains("--update-plan"))
         .OrderBy(m => m.GetProperty("BuildOrder").GetInt32()).ThenBy(m => m.GetProperty("Name").GetString())
         .Select(m => m.GetProperty("Project").GetString()).ToList();
     foreach (var name in plan.RootElement.GetProperty("TestMods").EnumerateArray())
-        reviewed.Add(Path.GetRelativePath(root, Directory.GetFiles(Path.Combine(root, "Testmods", name.GetString()), "*.csproj")
+        reviewed.Add(Path.GetRelativePath(root, new[] { "Testmods", "Entwürfe" }
+            .Select(folder => Path.Combine(root, folder, name.GetString())).Where(Directory.Exists)
+            .SelectMany(folder => Directory.GetFiles(folder, "*.csproj"))
             .Single(p => !Path.GetFileName(p).Contains(".PolicyTests."))));
     projects = reviewed.ToArray();
 }
@@ -37,12 +39,12 @@ if (args.Contains("--really-alive"))
         "APIShared/APIShared.csproj", "BugfixesAndQoL/BugfixesAndQoL.csproj",
         "ExtraFeatures/ExtraFeatures.csproj", "ImprovedHunters/ImprovedHunters.csproj",
         "RandomEvents/RandomEvents.csproj", "StartConditions/StartConditions.csproj",
-        "Testmods/AIDefenseTest/AIDefenseTest.csproj",
+        "Entwürfe/AIDefenseTest/AIDefenseTest.csproj",
         "Testmods/EnemyGatePathfindingTest/EnemyGatePathfindingTest.csproj",
         "Pathfinding/Pathfinding.csproj",
-        "Testmods/OutpostTest/OutpostTest.csproj",
-        "Testmods/StockpileAccessFixTest/StockpileAccessFixTest.csproj",
-        "Testmods/VirtualUnitsPrototype/VirtualUnitsPrototype.csproj"
+        "Entwürfe/OutpostTest/OutpostTest.csproj",
+        "Entwürfe/StockpileAccessFixTest/StockpileAccessFixTest.csproj",
+        "Entwürfe/VirtualUnitsPrototype/VirtualUnitsPrototype.csproj"
     };
 if (args.Contains("--projects-file"))
     projects = File.ReadAllLines(Path.Combine(root, args[Array.IndexOf(args, "--projects-file") + 1])).Where(p => !string.IsNullOrWhiteSpace(p)).ToArray();

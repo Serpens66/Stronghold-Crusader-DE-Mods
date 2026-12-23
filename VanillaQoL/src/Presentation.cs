@@ -23,6 +23,8 @@ namespace VanillaQoL
                 buttons = Array.FindAll(typeof(HUD_Troops).GetFields(BindingFlags.Instance | BindingFlags.NonPublic),
                     f => f.FieldType == typeof(Button) && f.Name.StartsWith("RefSel", StringComparison.Ordinal));
                 if (buttons.Length == 0) throw new MissingFieldException("HUD_Troops.RefSel");
+                Plugin.Patches.Patch(AccessTools.Method(typeof(MainViewModel),"ButtonTroopPanelMouseEnter",new[]{typeof(object)}),
+                    prefix:new HarmonyMethod(typeof(Presentation),nameof(PatrolTooltip)));
                 Plugin.Patches.Patch(AccessTools.Constructor(typeof(HUD_Troops), Type.EmptyTypes),
                     postfix: new HarmonyMethod(typeof(Presentation), nameof(Attach)));
             });
@@ -67,6 +69,11 @@ namespace VanillaQoL
                 __0 += "  " + TimerCountdownPolicy.FormatTicks((long)end - current);
         }
 
+        private static void PatrolTooltip(ref object __0)
+        {
+            if(__0 as string=="UnitPatrolActive")__0="UnitPatrol";
+        }
+
         private static void Attach(HUD_Troops __instance)
         {
             hovered=null;
@@ -99,7 +106,7 @@ namespace VanillaQoL
 
         internal static Dictionary<int,Chimp> Sprites(GameMap map) => sprites?.GetValue(map) as Dictionary<int,Chimp>;
 
-        private static void Jump(object sender, MouseButtonEventArgs e)
+        internal static void Jump(object sender, MouseButtonEventArgs e)
         {
             if (e.ChangedButton != MouseButton.Middle || e.ClickCount != 1 || !(sender is Button button) ||
                 !(button.CommandParameter is string key) || !Enum.TryParse(key, out Enums.eChimps type) ||

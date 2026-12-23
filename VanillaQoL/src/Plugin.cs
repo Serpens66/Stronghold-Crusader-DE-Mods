@@ -8,7 +8,7 @@ using UnityEngine;
 
 namespace VanillaQoL
 {
-    [BepInPlugin(PluginGuid, "Vanilla QoL", "0.6.1")]
+    [BepInPlugin(PluginGuid, "Vanilla QoL", "0.7.0")]
     [BepInIncompatibility("000shcdese")]
     [BepInIncompatibility("APIShared_Serp")]
     [BepInIncompatibility("SerpsMods_Serp")]
@@ -44,7 +44,7 @@ namespace VanillaQoL
             Install("Trails", () => Trails.Install(Config));
             Install("Blueprint", () => Blueprint.Install(Config));
             Install("Spectator", () => ObserverPanel.Install(Config));
-            Install("Statistics", Statistics.Install);
+            Install("Statistics", () => Statistics.Install(Config));
             Install("Autosave", () => Autosave.Install(Config.Bind("Local", "AutosaveMinutes", 0,
                 new BepInEx.Configuration.ConfigDescription("Single player only. 0 disables autosave.",
                     new BepInEx.Configuration.AcceptableValueRange<int>(0,1440))).Value));

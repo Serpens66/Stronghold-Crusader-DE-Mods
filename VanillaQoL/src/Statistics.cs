@@ -8,12 +8,48 @@ namespace VanillaQoL
 {
     internal static class Statistics
     {
-        private static readonly ConditionalWeakTable<HUD_MissionOver, Image[,]> badges =
-            new ConditionalWeakTable<HUD_MissionOver, Image[,]>();
+        private static readonly ConditionalWeakTable<HUD_MissionOver, Badge[,]> badges =
+            new ConditionalWeakTable<HUD_MissionOver, Badge[,]>();
         private static bool failed;
 
-        internal static void Install()
+        private static bool easy;
+        private sealed class Badge
         {
+            readonly Grid host, simple;
+            readonly Image icon;
+            readonly Noesis.Path shield;
+            readonly TextBlock number;
+            internal Badge(Grid cell,int page,int row)
+            {
+                string key="BugfixesAndQoLTeamBadgePage"+(page+1)+"Row"+(row+1);
+                host=(Grid)OriginalUi.Element("Score",key,cell);
+                icon=(Image)host.FindName(key+"VanillaIcon");
+                simple=(Grid)host.FindName(key+"EasyReadIcon");
+                shield=(Noesis.Path)host.FindName(key+"Shield");
+                number=(TextBlock)host.FindName(key+"Number");
+                cell.Children.Add(host);
+            }
+            internal void Update(int id,ImageSource source)
+            {
+                bool valid=id>=1 && id<=4;
+                icon.Source=easy || !valid ? null : source;
+                icon.Visibility=icon.Source==null ? Visibility.Collapsed : Visibility.Visible;
+                simple.Visibility=easy && valid ? Visibility.Visible : Visibility.Collapsed;
+                if(easy && valid)
+                {
+                    var color=id==1 ? Color.FromArgb(255,204,80,80) : id==2 ? Color.FromArgb(255,204,204,80) :
+                        id==3 ? Color.FromArgb(255,80,140,204) : Color.FromArgb(255,80,204,80);
+                    shield.Fill=new SolidColorBrush(color);
+                    number.Text=id.ToString();
+                    number.Foreground=id==2 ? new SolidColorBrush(Color.FromArgb(255,20,16,10)) : Brushes.White;
+                }
+                host.Visibility=easy ? simple.Visibility : icon.Visibility;
+            }
+        }
+
+        internal static void Install(BepInEx.Configuration.ConfigFile config)
+        {
+            easy=config.Bind("Display","EasyReadTeamIcons",false,"Use numbered team shields on both score pages.").Value;
             Plugin.Patches.Patch(AccessTools.Method(typeof(HUD_MissionOver), "ShowMPScore"),
                 postfix: new HarmonyMethod(typeof(Statistics), nameof(Show)));
         }
@@ -34,29 +70,24 @@ namespace VanillaQoL
                     var source = id > 0 ? MainViewModel.Instance.getTeamAlliesShield(id, false) : null;
                     for (int page = 0; page < 2; page++)
                     {
-                        images[page,i].Source = source;
-                        images[page,i].Visibility = source == null ? Visibility.Collapsed : Visibility.Visible;
+                        images[page,i].Update(id,source);
                     }
                 }
             }
             catch (Exception ex) { failed = true; Plugin.Log.LogError(ex); }
         }
 
-        private static Image[,] Attach(HUD_MissionOver view)
+        private static Badge[,] Attach(HUD_MissionOver view)
         {
             var cells = new Grid[2,8];
             Find(view, cells);
             foreach (var cell in cells)
                 if (cell == null) throw new InvalidOperationException("Scoreboard shield grid changed");
-            var result = new Image[2,8];
+            var result = new Badge[2,8];
             for (int page = 0; page < 2; page++)
                 for (int i = 0; i < 8; i++)
                 {
-                    var icon = new Image { Width = 20, Height = 20, Stretch = Stretch.Uniform,
-                        IsHitTestVisible = false, Margin = new Thickness(-22,22,0,0),
-                        HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-                    cells[page,i].Children.Add(icon);
-                    result[page,i] = icon;
+                    result[page,i] = new Badge(cells[page,i],page,i);
                 }
             return result;
         }

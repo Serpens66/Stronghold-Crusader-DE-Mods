@@ -7,6 +7,8 @@ $files=@(
     @('APIShared','XAML/MainHUD'),
     @('APIShared','XAMLResources/HUD_AlliesPanel'),
     @('BugfixesAndQoL','XAML/IngameUIScreens'),
+    @('BugfixesAndQoL','XAML/MainHUD'),
+    @('BugfixesAndQoL','XAMLResources/HUD_MissionOver'),
     @('BugfixesAndQoL','XAMLResources/FRONT_Multiplayer'),
     @('BugfixesAndQoL','XAMLResources/FRONT_Multiplayer_AISettings'),
     @('BugfixesAndQoL','XAMLResources/HUD_Troops'))
