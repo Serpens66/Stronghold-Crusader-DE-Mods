@@ -14,10 +14,13 @@ namespace VanillaQoL
         private static readonly string[] lords="Rat Snake Pig Wolf Saladin Caliph Sultan Richard Frederick Phillip Wazir Emir Nizar Sheriff Marshal Abbot Jewel Sentinel Nomad Kahinah Canary Trader Sergeant Lioness Croc Baldwin Bullseye Surgeon Baibars".Split(' ');
 
         private static string chosen;
+        static bool redrawPending;
+        static readonly List<string> builtinKeys=new List<string>();
 
 
         private static void AddBuiltin()
         {
+            if(builtinKeys.Count>0){catalog.AddRange(builtinKeys);return;}
             builtin.Clear();
             for(int i=0;i<lords.Length;i++)
             {
@@ -30,6 +33,7 @@ namespace VanillaQoL
                     if(raw==null || raw.Length<6) continue;
                     string key="Vanilla "+lords[i]+" "+(slot+1);
                     builtin.Add(key,raw);
+                    builtinKeys.Add(key);
                     catalog.Add(key);
                 }
             }
@@ -117,9 +121,7 @@ namespace VanillaQoL
                 if(panel==null) return;
                 if(!hud.SettingsPanelVisible)
                 {
-                    string previous=selected<catalog.Count?catalog[selected]:null;
                     Discover();
-                    selected=Math.Max(0,catalog.IndexOf(previous));
                     settings.Catalog(catalog,catalog.Count==0?"":catalog[selected]);
                     CheckAnchor();
                 }
@@ -133,6 +135,7 @@ namespace VanillaQoL
             var vm=MainViewModel.Instance;
             if(occupied!=(vm.Show_HUD_Extras_Button_Objectves || vm.Show_HUD_Extras_Button_Freebuild)) Anchor(vm);
             if(hud.SettingsPanelVisible && !anchored && Time.unscaledTime>=nextAnchorCheck) CheckAnchor();
+            if(redrawPending){redrawPending=false;Redraw();}
             if(!hud.RequiresFrameInput) return;
             if(!Application.isFocused) hud.CloseSearchPopupForApplicationFocusLoss();
             hud.UpdateViewportSize(MainViewModel.iUIScaleValueWidth,MainViewModel.iUIScaleValueHeight);
@@ -140,14 +143,17 @@ namespace VanillaQoL
             hud.CompleteCastleSearchOpeningClick();
             hud.ProcessOpenDropDownWheel();
         }
+        static int filters;
+        static int Filters()=>(settings.BlueprintShowBuildings?1:0) | (settings.BlueprintShowFortifications?2:0) |
+            (settings.BlueprintShowDefensiveGroundFeatures?4:0) | (settings.BlueprintShowFearFactorBuildings?8:0);
         private static void Redraw()
         {
             bool visual=scale!=(float)settings.BlueprintIconScale || opacity!=(float)settings.BlueprintIconAlpha;
             scale=(float)settings.BlueprintIconScale;
             opacity=(float)settings.BlueprintIconAlpha;
             if(plan==null || GameMap.instance==null) return;
-            if(visual) renderer?.UpdateVisualSettings(scale,opacity);
-            else Render(GameMap.instance);
+            if(filters!=Filters())Render(GameMap.instance);
+            else if(visual)renderer?.UpdateVisualSettings(scale,opacity);
         }
     }
 }

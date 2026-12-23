@@ -39,9 +39,11 @@ namespace VanillaQoL
             var alpha = config.Bind("Blueprint","Opacity",.3f,new ConfigDescription("Tile marker opacity",
                 new AcceptableValueRange<float>(0,1)));
             settings=new CastlePlanner.CastlePlannerSettingsViewModel(config,size,alpha,path=>{
-                selected=Math.Max(0,catalog.IndexOf(path));
+                if(string.IsNullOrEmpty(path) || catalog.IndexOf(path)<0)return;
+                preferred=null;
+                selected=catalog.IndexOf(path);
                 if(plan!=null){chosen=path;Request();}
-            },Redraw);
+            },()=>redrawPending=true);
             Redraw();
             toggle = config.Bind("Blueprint","ToggleWithAlt",KeyCode.B,"Key combined with Alt. None disables the shortcut.").Value;
             preferred=config.Bind("Blueprint","PreferredFile","","Optional initial AIV filename including .aivjson.").Value;
@@ -64,6 +66,8 @@ namespace VanillaQoL
         private static void ResetMap()
         {
             anchored=false;
+            builtin.Clear();
+            builtinKeys.Clear();
             Close();
             hud?.ResetForMapLifecycle();
         }
@@ -71,6 +75,7 @@ namespace VanillaQoL
         private static void Close()
         {
             requested=false;
+            redrawPending=false;
             chosen=null;
             retryTerrain=false;
             WorldView.InvalidateTerrain();
@@ -80,20 +85,39 @@ namespace VanillaQoL
             Status();
         }
 
+        static void ScanFolder(string dir)
+        {
+            try
+            {
+                if((File.GetAttributes(dir)&FileAttributes.ReparsePoint)==0)
+                    catalog.AddRange(Directory.GetFiles(dir,"*.aivjson"));
+            }
+            catch(Exception e) when(e is IOException || e is UnauthorizedAccessException)
+            { Plugin.Log.LogWarning("Skipping AIV folder: "+e.Message); }
+        }
+
         private static void Discover()
         {
+            string previous=selected>=0 && selected<catalog.Count?catalog[selected]:null;
             catalog.Clear();
             string root = Path.Combine(Application.persistentDataPath, "CustomLords");
             if (Directory.Exists(root))
             {
-                foreach (string dir in Directory.GetDirectories(root))
-                    if ((File.GetAttributes(dir) & FileAttributes.ReparsePoint) == 0)
-                        catalog.AddRange(Directory.GetFiles(dir, "*.aivjson"));
-                catalog.AddRange(Directory.GetFiles(root, "*.aivjson"));
+                try
+                {
+                    if((File.GetAttributes(root)&FileAttributes.ReparsePoint)==0)
+                    {
+                        ScanFolder(root);
+                        foreach(string dir in Directory.GetDirectories(root))ScanFolder(dir);
+                    }
+                }
+                catch(Exception e) when(e is IOException || e is UnauthorizedAccessException)
+                { Plugin.Log.LogWarning("Skipping CustomLords: "+e.Message); }
                 catalog.RemoveAll(file => !Readable(file));
                 catalog.Sort(StringComparer.OrdinalIgnoreCase);
             }
             AddBuiltin();
+            selected=Math.Max(0,catalog.IndexOf(previous));
         }
 
         private static bool Readable(string path)
@@ -132,13 +156,7 @@ namespace VanillaQoL
             return false;
         }
 
-        internal static bool IsPlanFile(string path)
-        {
-            var file = new FileInfo(path);
-            if (!file.Exists || file.Length > 8*1024*1024 || (file.Attributes & FileAttributes.ReparsePoint) != 0) return false;
-            using (var stream = File.OpenRead(path))
-                return !(stream.ReadByte() == 'P' && stream.ReadByte() == 'K');
-        }
+        internal static bool IsPlanFile(string path)=>AIVParser.Core.AivJsonFileLoader.IsPlanFile(path);
 
         internal static Dictionary<int,AivMapperInfo> Parse(string json, out int keep)
         {
@@ -197,7 +215,8 @@ namespace VanillaQoL
             if (map == null || !MainViewModel.viewModelLoaded || MainViewModel.Instance == null || MainControls.instance == null) return;
             var vm = MainViewModel.Instance;
             if ((!vm.Show_InGame && !vm.IsMapEditorMode) || vm.Show_HUD_MissionOver) { if (plan != null) Close(); return; }
-            if (vm.Show_HUD_IngameMenu || vm.Show_HUD_Briefing || vm.Show_HUD_Options || vm.Show_HUD_LoadSaveRequester) return;
+            if (vm.Show_HUD_IngameMenu || vm.Show_HUD_Briefing || vm.Show_HUD_Options || vm.Show_HUD_LoadSaveRequester ||
+                vm.Show_HUD_LoadSaveRequesterMP || vm.Show_HUD_OptionsMP || vm.MPChatVisible || vm.Show_HUD_Confirmation) return;
             bool alt = !FatControler.instance.NoesisHasKeyboard && (Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt));
             bool start = fromHud || (alt && toggle!=KeyCode.None && Input.GetKeyDown(toggle));
             if (start && plan != null && chosen==null) { Close(); return; }
@@ -282,6 +301,9 @@ namespace VanillaQoL
             }
             camera=map.CurrentRotation();
             flat=EngineInterface.FlattenedLandscape;
+            filters=Filters();
+            scale=(float)settings.BlueprintIconScale;
+            opacity=(float)settings.BlueprintIconAlpha;
             var filtered=AivSpawnPlan.Filter(document,new AivSpawnOptions{
                 SpawnBuildings=settings.BlueprintShowBuildings,
                 SpawnFortifications=settings.BlueprintShowFortifications,

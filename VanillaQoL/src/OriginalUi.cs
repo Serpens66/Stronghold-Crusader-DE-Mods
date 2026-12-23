@@ -75,6 +75,9 @@ namespace VanillaQoL
         internal static object Parse(string file,string id,FrameworkElement host)
         {
             var markup=Markup(file,id,UnityEngine.Screen.height);
+            // The detached parser has no vanilla code-behind. ListTools attaches the same event.
+            if(file=="Saves" && id=="BugfixesAndQoLDeleteSaveHost")
+                markup=markup.Replace(" MouseEnter=\"CommonRedButtonEnter\"","");
             // Detached XAML has no ancestor lookup during ParseXaml. Expose only
             // missing resources from this exact host for the synchronous parse.
             var resources=GUI.GetApplicationResources();

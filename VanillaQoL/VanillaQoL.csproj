@@ -56,6 +56,13 @@
     <Compile Include="..\CastlePlanner\src\BlueprintSortingPolicy.cs" />
     <Compile Include="..\CastlePlanner\src\AivWorldCoordinateTransform.cs" />
     <Compile Include="..\CastlePlanner\src\AivJsonModels.cs" />
+    <EmbeddedResource Include="../BugfixesAndQoL/Patches/Assets/GUI/XAMLResources/HUD_LoadSaveRequester.xaml" LogicalName="Original.Saves.xaml" />
+    <Compile Include="../Helpers/AIVParser/AIVParser.Core/AivBlockedAreaCatalog.cs"/>
+    <Compile Include="../Helpers/AIVParser/AIVParser.Core/AivBlueprintParser.cs"/>
+    <Compile Include="../Helpers/MapParser/MapParser.Core/*.cs"/>
+    <Compile Include="../AIVPlacement/AIVPlacement.Core/*.cs"/>
+    <Compile Include="../CastlePlanner/AIVPlacement.Core/*.cs"/>
+    <Compile Include="../BugfixesAndQoL/src/Lobby/AivCandidateStatusApi.cs"/>
     <Compile Include="..\Helpers\AIVParser\AIVParser.Core\AivCatalogs.cs" />
     <Compile Include="..\Helpers\AIVParser\AIVParser.Core\AivGridTransform.cs" />
     <Compile Include="..\Helpers\AIVParser\AIVParser.Core\AivModels.cs" />
@@ -108,6 +115,10 @@
     <Compile Include="..\BugfixesAndQoL\src\AreaDemolition\ScreenSelection.cs"/>
     <Compile Include="..\BugfixesAndQoL\src\AreaDemolition\ScreenHitGeometry.cs"/>
     <Compile Include="src\**\*.cs"/>
+    <Compile Include="..\APIShared\src\Core\SystemMemory.cs"/>
+    <Compile Include="..\BugfixesAndQoL\src\VanillaPerformance\SpriteSheetD3D11.cs"/>
+    <Compile Include="..\BugfixesAndQoL\src\VanillaPerformance\SpriteSheetMemoryBudget.cs"/>
+    <Compile Include="..\BugfixesAndQoL\src\VanillaPerformance\SpriteSheetMergeOptimization.cs"/>
     <Compile Include="..\Shared\Runtime\Diagnostics\DebugLogHelper.cs"><Link>Shared\Runtime\Diagnostics\DebugLogHelper.cs</Link></Compile>
     <Compile Include="..\Shared\Runtime\Persistence\DependencyFreeJson.cs"><Link>Shared\Runtime\Persistence\DependencyFreeJson.cs</Link></Compile>
     <Compile Include="..\Shared\Runtime\Persistence\PersonalDataFile.cs"><Link>Shared\Runtime\Persistence\PersonalDataFile.cs</Link></Compile>

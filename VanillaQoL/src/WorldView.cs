@@ -65,6 +65,8 @@ namespace VanillaQoL
         }
 
         // All *Locked methods require a successful Begin on this thread.
+        internal static bool HoverLocked(int id)=>id>0 && id<10000 && U(Units+id*0x490+0x30)!=0;
+
         internal static bool UnitLocked(int id,int type,out Unit value)
         {
             value=default;
@@ -77,6 +79,16 @@ namespace VanillaQoL
             return true;
         }
 
+        // Only permanent, overt structures. Trap and temporary siege slots are never inferred for opponents.
+        internal static bool PublicStructure(Enums.eStructs kind) =>
+            Ordinary(kind) || kind==Enums.eStructs.STRUCT_BARRACKS_WOOD || kind==Enums.eStructs.STRUCT_BARRACKS_STONE ||
+            kind==Enums.eStructs.STRUCT_ENGINEERS_GUILD || kind==Enums.eStructs.STRUCT_TUNNELLERS_GUILD ||
+            kind==Enums.eStructs.STRUCT_TRADEPOST || kind==Enums.eStructs.STRUCT_OIL_SMELTER ||
+            kind==Enums.eStructs.STRUCT_GRANARY || kind==Enums.eStructs.STRUCT_ARMOURY ||
+            kind==Enums.eStructs.STRUCT_QUARRY ||
+            (kind>=Enums.eStructs.STRUCT_CHURCH1 && kind<=Enums.eStructs.STRUCT_CHURCH3) ||
+            (kind>=Enums.eStructs.STRUCT_KEEP_ONE && kind<=Enums.eStructs.STRUCT_KEEP_FIVE);
+
         internal static bool BuildingLocked(int id,int player,out int x,out int y,out float fraction)
         {
             x=y=0; fraction=0;
@@ -86,7 +98,7 @@ namespace VanillaQoL
             int owner=U(b+0xD6);
             if(owner<1 || owner>8) return false;
             var kind=(Enums.eStructs)U(b+0xD2);
-            if(owner!=player && !Ordinary(kind) &&
+            if(owner!=player && !PublicStructure(kind) &&
                 !(kind>=Enums.eStructs.STRUCT_GATE_MAIN && kind<=Enums.eStructs.STRUCT_GATE_POSTERN) &&
                 !(kind>=Enums.eStructs.STRUCT_TOWER1 && kind<=Enums.eStructs.STRUCT_TOWER5)) return false;
             int hp=(short)U(b+0x10C), max=U(b+0x10E);

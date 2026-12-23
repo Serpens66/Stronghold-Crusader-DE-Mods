@@ -24,8 +24,7 @@ namespace VanillaQoL
             Plugin.Install("Market", () => Patch(typeof(EngineInterface), "GameAction", null, nameof(ReturnToMarket),
                 new[] {typeof(Enums.KeyFunctions), typeof(int), typeof(int), typeof(int)}));
             Plugin.Install("Countdown", () => Patch(typeof(OnScreenText), "updateOST", null, nameof(Countdown)));
-            if (holdFrame) Plugin.Install("Video", () => Patch(typeof(MainHUD), "RadarME_Ended", null,
-                nameof(Hold), new[] { typeof(object), typeof(Noesis.RoutedEventArgs) }));
+            RadarTools.HoldFrame=holdFrame;
             Plugin.Install("Speed", () => {
                 Patch(typeof(Director), "StartMultiplayerGame", nameof(ResetSpeed));
                 Plugin.Patches.Patch(AccessTools.Method(typeof(Director), "SetEngineFrameRate"),
@@ -80,13 +79,6 @@ namespace VanillaQoL
             if (page < 53 || page > 57) return;
             EditorDirector.instance.directSetAppSubMode(MarketMain);
             MainViewModel.Instance.setUpInbuilding(MarketMain, Tradepost);
-        }
-
-        private static void Hold(MainHUD __instance, object __0)
-        {
-            if (ReferenceEquals(__instance.RefRadarME, __0) && SFXManager.instance != null &&
-                SFXManager.instance.requestBinkPlayState == 3 && SFXManager.instance.binkWaitForSpeech)
-                __instance.RefRadarME.Opacity = 1f;
         }
 
         private static void Countdown(OnScreenText __instance)

@@ -20,7 +20,30 @@ namespace VanillaQoL
             m==M.MAPPER_HUNTER || m==M.MAPPER_OXENBASE || m==M.MAPPER_IRON_MINE ||
             m==M.MAPPER_PITCH_WORKINGS || m==M.MAPPER_WELL || m==M.MAPPER_WATERPOT ||
             m==M.MAPPER_STABLES || m==M.MAPPER_INN || m==M.MAPPER_HEALER ||
+            (m>=M.MAPPER_CHURCH1 && m<=M.MAPPER_CHURCH3) ||
+            (m>=M.MAPPER_GARDEN1 && m<=M.MAPPER_GARDEN12) ||
+            (m>=M.MAPPER_STATUE1 && m<=M.MAPPER_STATUE5) ||
+            (m>=M.MAPPER_SHRINE1 && m<=M.MAPPER_SHRINE5) ||
+            (m>=M.MAPPER_CESS_PIT1 && m<=M.MAPPER_CESS_PIT4) ||
+            m==M.MAPPER_MAYPOLE || m==M.MAPPER_DOG_CAGE || m==M.MAPPER_DANCING_BEAR ||
+            m==M.MAPPER_GALLOWS || m==M.MAPPER_STOCKS || m==M.MAPPER_GIBBET ||
+            m==M.MAPPER_BURNING_STAKE || m==M.MAPPER_DUNGEON || m==M.MAPPER_DUNKING_STOOL ||
+            m==M.MAPPER_RACK_STRETCHING || m==M.MAPPER_CHOPPING_BLOCK ||
             (m>=M.MAPPER_WHEATFARM && m<=M.MAPPER_CATTLEFARM);
+
+        // Only reject known invalid footprints. Vanilla remains authoritative for
+        // cost exceptions, mission restrictions, collisions and final placement.
+        static bool ClearSite(M mapper,int x,int y,int size)
+        {
+            if(!Footprint(x,y,size))return false;
+            if(WorldView.GroundLocked(mapper,x,y,size,out int n,out int g,out int need) &&
+                (n<need || (need>=81 && g<50))) return false;
+            int left=x-size/2,top=y-size/2;
+            for(int row=top;row<top+size;row++)
+                for(int col=left;col<left+size;col++)
+                    if(WorldView.BuildingAt(col,row)!=0)return false;
+            return true;
+        }
 
         private static bool Footprint(int x,int y,int size)
         {
@@ -165,20 +188,14 @@ namespace VanillaQoL
                 ghosts.Clear();
                 dirty=true;
                 int frame=dragging?NativePlacement.Frame((M)tool,actor):0;
+                int visited=0;
                 foreach(var tile in grid)
                     {
-                        if(pending.Count>=Limit)break;
+                        if(visited++>=Limit)break;
                         int x=tile.X,y=tile.Y;
-                        if(!Footprint(x,y,scale)) continue;
-                        byte grade=0;
-                        if(dragging && WorldView.GroundLocked((M)tool,x,y,scale,out int n,out int g,out int need))
-                            grade=(byte)(n>=need && (need<81 || g>=50) ? 1 : 2);
-                        if(dragging)
-                            for(int a=x-scale/2;a<x-scale/2+scale && grade!=2;a++)
-                                for(int b=y-scale/2;b<y-scale/2+scale;b++)
-                                    if(WorldView.BuildingAt(a,b)>0) { grade=2; break; }
-                        if(dragging)ghosts.Add(new Site(tile,grade!=2,frame));
-                        pending.Add(new WorldView.Site{X=x,Y=y,Size=scale});
+                        bool allowed=ClearSite((M)tool,x,y,scale);
+                        if(dragging)ghosts.Add(new Site(tile,allowed,frame));
+                        if(allowed)pending.Add(new WorldView.Site{X=x,Y=y,Size=scale});
                     }
             }
         }
@@ -193,7 +210,7 @@ namespace VanillaQoL
                 ClearPreview();
                 ghostView.Hide();
                 dragging=false;
-                if(action==Build) { end=tile; PlanLocked(); }
+                if(action==Build && tile!=end) { end=tile; PlanLocked(); }
                 if(pending.Count==0) Cancel();
             }
             finally { WorldView.End(); }

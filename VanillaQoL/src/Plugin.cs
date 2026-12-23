@@ -32,13 +32,14 @@ namespace VanillaQoL
             Presentation.Install();
             Install("Local input",LocalInputSites.Install);
             Install("Ally indicator", AlliesPip.Install);
+            Install("Rankings", AlliesPip.InstallRanking);
             Install("Map graphics", MapGraphics.Install);
             Install("Gate markers", WorldView.Install);
             Install("Building orders",() => BuildingOrders.Install(Config));
             Install("Health", () => HealthDisplay.Install(Config));
             Install("Local HUD",LocalHud.Install);
             RadarTools.Install(Config.Bind("Local","SuppressMessages",false,
-                "Silence AI lord speech and non-looping lord videos during play. Text and simulation stay unchanged.").Value);
+                "Hide identified lord subtitles and silence AI lord speech and non-looping lord videos during play.").Value);
             Install("Deliveries", () => Deliveries.Install(Config));
             Install("HD Market", () => Market.Install(Config));
             Install("Trails", () => Trails.Install(Config));
@@ -76,6 +77,11 @@ namespace VanillaQoL
             Install("Loading", () => LobbySaveLoadingFeature.Initialize(Log, options));
             Install("Workshop selection", () => Keep(new WorkshopUploadLordSelectionFix(Log, options)));
             Install("Chat", () => { var chat = new CompactLobbyChatFeature(Log, options); Keep(chat); chat.ApplySetting(); });
+            Install("Sprite sheets",()=> {
+                var mode=Config.Bind("Display","SpriteSheetMerge",BugfixesAndQoL.SpriteSheetMergeMode.Automatic,
+                    "Automatic requires D3D11 and 8 GiB VRAM. Off retains the original textures. Restart required.");
+                BugfixesAndQoL.VanillaPerformance.SpriteSheetMergeOptimization.Arm(Log,()=>mode.Value);
+            });
             Install("Radar cache", () => { RadarRebindOptimization.Install(Log); RadarRebindOptimization.SetEnabled(true); });
             Install("Lobby contrast", () => { var contrast = new LobbyYellowContrastFeature(Log, options); Keep(contrast); contrast.ApplySetting(); });
             Install("Invites", () => {
@@ -122,12 +128,12 @@ namespace VanillaQoL
         }
     }
 
-    internal sealed class RenderWork
+    internal sealed class RenderWork : APIShared.Presentation.IUiFrameWorkRegistration
     {
         private readonly Action render;
         private bool scheduled;
         internal RenderWork(Action callback) => render = callback;
-        internal void SetContinuous(bool active)
+        public void SetContinuous(bool active)
         {
             if (scheduled == active) return;
             scheduled = active;

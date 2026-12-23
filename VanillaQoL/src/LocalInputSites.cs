@@ -59,11 +59,36 @@ namespace VanillaQoL
             }
         }
 
+        // Generated offline from Modpack TribeMemberLookupCode.EmitLookup (Iced 1.21).
+        // No runtime assembler or API dependency. CheckLookup.ps1 compares both bodies.
+        const int MemberLookup=0x119F90;
+        const string LookupHash="CD5DAE0B455BA6CBFC20D0193849591A8250C710C8B77BBDCFFF6908FBD1544F";
+        static readonly byte[] LookupCode={
+            0x48,0x63,0xC2,0x48,0x69,0xC0,0x88,0x06,0x00,0x00,0x48,0x01,0xC8,0x66,0x83,0x78,
+            0x40,0x02,0x75,0x52,0x44,0x0F,0xBF,0x48,0x5C,0x45,0x39,0xC8,0x7D,0x48,0x45,0x85,
+            0xC0,0x78,0x43,0x45,0x89,0xC1,0x4C,0x8D,0x50,0x60,0x45,0x31,0xDB,0x41,0x81,0xFB,
+            0x9C,0x00,0x00,0x00,0x74,0x06,0x4B,0x8B,0x04,0xDA,0xEB,0x08,0x41,0x0F,0xB7,0x82,
+            0xE0,0x04,0x00,0x00,0x48,0x85,0xC0,0x74,0x11,0x45,0x85,0xC9,0x74,0x1B,0x41,0xFF,
+            0xC9,0x48,0x8D,0x50,0xFF,0x48,0x21,0xD0,0x75,0xEF,0x41,0xFF,0xC3,0x41,0x81,0xFB,
+            0x9D,0x00,0x00,0x00,0x72,0xC7,0x31,0xC0,0xC3,0x48,0x0F,0xBC,0xC0,0x41,0xC1,0xE3,
+            0x06,0x44,0x01,0xD8,0xC3,
+        };
+        static bool OriginalLookup()
+        {
+            var body=new byte[0x8c];
+            for(int i=0;i<body.Length;i++) body[i]=Marshal.ReadByte(module,MemberLookup+i);
+            using(var sha=System.Security.Cryptography.SHA256.Create())
+                if(BitConverter.ToString(sha.ComputeHash(body)).Replace("-","")==LookupHash)return true;
+            Plugin.Log.LogError("Tribe lookup +119F90 modified. Keeping external code.");
+            return false;
+        }
+
         internal static byte[] Code(int site,int start)
         {
             var f=new Fragment(start);
             switch(site)
             {
+                case MemberLookup:return LookupCode;
                 case 0x186382:
                     // Same ID comparison as Vanilla. Both exits overwrite flags (inc/add).
                     f.Emit(0x39,0x8c,0x2a,0xf0,6,0,0);
@@ -130,7 +155,7 @@ namespace VanillaQoL
                     }
                 }
                 catch(Exception) {hint+=" unknown module";}
-                Plugin.Log.LogError($"{DateTime.Now:O} {(site==0x186382?"Groups":"Attack Here")} +{site:X} expected {BitConverter.ToString(expected)} found {BitConverter.ToString(bytes)}{hint}");
+                Plugin.Log.LogError($"{DateTime.Now:O} {(site==MemberLookup?"Tribe lookup":site==0x186382?"Groups":"Attack Here")} +{site:X} expected {BitConverter.ToString(expected)} found {BitConverter.ToString(bytes)}{hint}");
             }
             return false;
         }
@@ -160,6 +185,8 @@ namespace VanillaQoL
                 {0x8fa31,new byte[]{0x85,0xdb,0x74,12,0x66,0x42,0x83,0xbc,0x27,0x2e,1,0,0,0x44}},
                 {0x8fc08,new byte[]{0x8b,0x15,0x12,0x6b,0xc3,7}}
             };
+            if(OriginalLookup())
+                sites.Add(MemberLookup,new byte[]{0x48,0x89,0x5c,0x24,8,0x48,0x63,0xc2,0x45,0x33,0xc9,0x48,0x69,0xd0,0x88,6,0,0});
             for(int delta=0x10000000;delta<0x60000000 && page==IntPtr.Zero;delta+=0x10000)
                 page=VirtualAlloc(module+delta,(UIntPtr)4096,0x3000,4);
             if(page==IntPtr.Zero) throw new InvalidOperationException("No local input page");
@@ -181,7 +208,7 @@ namespace VanillaQoL
             foreach(var pair in sites)
             {
                 int site=pair.Key;
-                if(!Match(site,pair.Value)) continue;
+                if((site==MemberLookup && !OriginalLookup()) || !Match(site,pair.Value)) continue;
                 IntPtr at=image+site;
                 var patch=patches[site];
                 Protect(at,patch.Length,0x40,out uint old);
@@ -189,7 +216,8 @@ namespace VanillaQoL
                 finally { Protect(at,patch.Length,old,out _); }
                 Match(site,patch);
             }
-            Plugin.Log.LogInfo("Local input sites "+installed.Count+"/4");
+            bool fast=installed.ContainsKey(MemberLookup);
+            Plugin.Log.LogInfo("Local input sites "+(installed.Count-(fast?1:0))+"/4, tribe lookup="+fast);
         }
     }
 }

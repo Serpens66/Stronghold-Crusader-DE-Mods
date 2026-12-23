@@ -124,10 +124,11 @@ namespace VanillaQoL
                 }
                 foreach(var pair in visible)
                 {
+                    if(!bars && !WorldView.HoverLocked(pair.Key))continue;
                     var sprite=pair.Value;
                     if(sprite==null || !WorldView.UnitLocked(pair.Key,sprite.gameObjectType,out var unit)) continue;
                     readCount++;
-                    if(unit.Hover && unit.Owner!=player && unit.Owner>=1 && unit.Owner<=8)
+                    if(unit.Hover && (unit.Owner!=player || player==0) && unit.Owner<=8)
                     {
                         TroopCards.Add(sprite.gameObjectType,unit.Owner,unit.Hp,unit.Max,unit.Material);
                     }

@@ -36,6 +36,8 @@ namespace VanillaQoL
         internal void AfterButton(string action)
         {
             if(IsListMutation(action))RefreshEnhancedLists();
+            else if(action=="NoRot" || action=="North" || action=="East" || action=="South" || action=="West")
+                RefreshSelection(editing);
         }
         bool IsActive=>Allowed();
         bool PresentationEnabled=>Allowed();
@@ -126,6 +128,7 @@ namespace VanillaQoL
             aicDropdownSearchBox.IsKeyboardFocusedChanged += AicDropdownSearchFocusChanged;
             aicDropdownResults.SelectionChanged += AicDropdownResultSelected;
             aicListControl.SelectionChanged += AicListSelectionChanged;
+            AttachSelection();
             self.IsVisibleChanged += DialogVisibilityChanged;
             // Vanilla registered its handler in the control constructor, so this runs after a
             // double-click action and can safely restore the enhanced presentation.
@@ -212,7 +215,7 @@ namespace VanillaQoL
                 aivSearchText = normalized;
                 OnPropertyChanged(nameof(AivSearchText));
                 OnPropertyChanged(nameof(AivSearchPlaceholderVisibility));
-                RefreshEnhancedLists();
+                RefreshEnhancedLists(false);
             }
         }
 
@@ -227,7 +230,7 @@ namespace VanillaQoL
                 aicSearchText = normalized;
                 OnPropertyChanged(nameof(AicSearchText));
                 OnPropertyChanged(nameof(AicSearchPlaceholderVisibility));
-                RefreshEnhancedLists();
+                RefreshEnhancedLists(false);
             }
         }
 
@@ -310,7 +313,7 @@ namespace VanillaQoL
                 ChangeSort(ref aicSortField, ref aicSortAscending, requested);
             else
                 ChangeSort(ref aivSortField, ref aivSortAscending, requested);
-            RefreshEnhancedLists();
+            RefreshEnhancedLists(false);
         }
 
         private void AivListDoubleClicked(object sender, MouseButtonEventArgs e)
@@ -330,7 +333,7 @@ namespace VanillaQoL
             }
         }
 
-        private void RefreshEnhancedLists()
+        private void RefreshEnhancedLists(bool refreshSelection=true)
         {
             if (!IsActive || activeView == null ||
                 aivListControl == null || aicListControl == null)
@@ -340,6 +343,7 @@ namespace VanillaQoL
             ApplyAivFooterLayout();
 
             FRONT_Multiplayer.MPAIVInfo info = GetAivInfo(activeView);
+            if(refreshSelection)RefreshSelection(info);
             List<CustomisationFileManager.CustomAIV> canonicalAivs = GetCanonicalAivs(info);
             List<CustomisationFileManager.CustomLordConfig> canonicalAics = GetCanonicalAics(info);
             if (canonicalAivs == null || canonicalAics == null)
@@ -821,6 +825,7 @@ namespace VanillaQoL
         {
             if (e.NewValue is bool visible && !visible)
             {
+                CloseSelection();
                 ClearSortHeaderHelp();
                 Shared.AiSettingsHelpHover.ClearCurrentHelp();
                 CloseAicDropdown();

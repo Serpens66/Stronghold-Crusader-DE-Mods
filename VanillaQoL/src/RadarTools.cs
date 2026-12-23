@@ -17,6 +17,11 @@ namespace VanillaQoL
         private static int x, y, zoom, width, height;
         private static Enums.Dircs rotation;
         private static int speech, videoSpeech;
+        internal static bool HoldFrame;
+        static bool holding, waiting, holdReady;
+        static long started;
+        static MainHUD videoHud;
+        static MyAudioManager narrator;
         private static Uri video;
         private static AccessTools.FieldRef<MyAudioManager, AudioSource> source;
         private static AccessTools.FieldRef<MyAudioManager, bool> units;
@@ -28,11 +33,21 @@ namespace VanillaQoL
                 Plugin.Patches.Patch(AccessTools.Method(typeof(SFXManager),"playBink"),
                     prefix: new HarmonyMethod(typeof(RadarTools), nameof(AllowVideo)));
             });
+            if(suppressMessages) Plugin.Install("Lord subtitles",()=>Plugin.Patches.Patch(
+                AccessTools.PropertySetter(typeof(MainViewModel),"OST_Message_Bar_Text"),
+                postfix:new HarmonyMethod(typeof(RadarTools),nameof(FilterSubtitle))));
             Plugin.Install("Radar frames",RadarFrame.Install);
             Plugin.Install("Local map pings",BugfixesAndQoL.MapPings.PingRuntime.Install);
             Plugin.Install("Radar interval", () => {
                 Plugin.Patches.Patch(AccessTools.Method(typeof(GameMap),"ApplyRadarMap"),
                     prefix: new HarmonyMethod(typeof(RadarTools), nameof(Refresh)));
+            });
+            if(HoldFrame)Plugin.Install("Last video frame",()=>{
+                Plugin.Patches.Patch(AccessTools.Method(typeof(FatControler),"NoesisGUIUpdateChecksInGame"),
+                    postfix:new HarmonyMethod(typeof(RadarTools),nameof(CompleteVideo)));
+                Plugin.Patches.Patch(AccessTools.Method(typeof(MainHUD),"RadarME_Ended",new[]{typeof(object),typeof(RoutedEventArgs)}),
+                    prefix:new HarmonyMethod(typeof(RadarTools),nameof(Ended)));
+                holdReady=true;
             });
             Plugin.Install("Video skip", () => {
                 source = AccessTools.FieldRefAccess<MyAudioManager, AudioSource>("speechSource1");
@@ -40,6 +55,7 @@ namespace VanillaQoL
                 Plugin.Patches.Patch(AccessTools.Method(typeof(MyAudioManager),"PlaySpeech"),
                     prefix: new HarmonyMethod(typeof(RadarTools), suppressMessages ? nameof(FilterSpeech) : nameof(Speech)));
                 Plugin.Patches.Patch(AccessTools.Method(typeof(SFXManager),"playBink"),
+                    prefix: new HarmonyMethod(typeof(RadarTools), nameof(BeforeVideo)),
                     postfix: new HarmonyMethod(typeof(RadarTools), nameof(Video)));
             });
         }
@@ -74,6 +90,11 @@ namespace VanillaQoL
         {
             if (hud.RefRadarMapImage != null) hud.RefRadarMapImage.PreviewMouseDown += Mark;
             if (hud.RefRadarME != null) hud.RefRadarME.PreviewMouseDown += Skip;
+            if(hud.FindName("OST_Message_Bar") is TextBlock bar)
+            {
+                bar.PreviewMouseDown-=SkipText;
+                bar.PreviewMouseDown+=SkipText;
+            }
         }
 
         private static bool InGame() => Director.instance != null && Director.instance.SimRunning &&
@@ -86,6 +107,36 @@ namespace VanillaQoL
             if (name.IndexOf('*') >= 0) return name.IndexOf("*SK_", StringComparison.OrdinalIgnoreCase) >= 0;
             return folders != null && folders.TryGetValue(name.ToLowerInvariant().Replace(".bik",".webm"), out var folder)
                 && folder == "Lords";
+        }
+
+        // updateOST selects the custom lord branch for non-positive section IDs.
+        // Leave event texts, briefings, the engine queue and speech timers intact.
+        internal static bool LordSection(int section) =>
+            section<=0 || section==(int)Enums.eTextSections.TEXT_SKIRMISH_SPEECH;
+
+        static void FilterSubtitle(MainViewModel __instance)
+        {
+            if(!__instance.OST_Message_Bar_Vis || !InGame() || __instance.Show_HUD_MissionOver ||
+                !ReferenceEquals(__instance,MainViewModel.Instance))return;
+            DismissText(__instance,true);
+        }
+
+        static void SkipText(object sender,MouseButtonEventArgs e)
+        {
+            if(e.Handled || e.ChangedButton!=MouseButton.Right || e.ClickCount!=1 || !InGame())return;
+            var vm=MainViewModel.Instance;
+            if(vm.Show_HUD_MissionOver || !vm.OST_Message_Bar_Vis ||
+                !ReferenceEquals(vm.HUDRoot?.FindName("OST_Message_Bar"),sender))return;
+            if(DismissText(vm,false))e.Handled=true;
+        }
+
+        static bool DismissText(MainViewModel vm,bool onlyLords)
+        {
+            bool off=false,changed=false;
+            var message=OnScreenText.Instance?.getOST(Enums.eOnScreenText.OST_MESSAGE_BAR,ref off,ref changed,false);
+            if(message==null || off || (onlyLords && !LordSection(message.data1)))return false;
+            vm.OST_Message_Bar_Vis=false;
+            return true;
         }
 
         private static bool AllowVideo(string binkName, bool loop, Dictionary<string,string> ___binkFolders)
@@ -103,11 +154,71 @@ namespace VanillaQoL
             if (channel == 1 && (force || ___speechMode1 == 0)) speech++;
         }
 
-        private static void Video(SFXManager __instance, bool loop, bool waitForSpeech, bool __runOriginal)
+        static void BeforeVideo(SFXManager __instance,out Uri __state) => __state=__instance.requestBinkPlaybackURI;
+
+        internal static Uri NonLooping(Uri uri)
         {
-            if (!__runOriginal) return;
-            video = !loop && waitForSpeech && __instance.binkWaitForSpeech ? __instance.requestBinkPlaybackURI : null;
-            videoSpeech = speech;
+            string path=uri?.OriginalString;
+            if(string.IsNullOrEmpty(path) || path.EndsWith("*",StringComparison.Ordinal))return uri;
+            return new Uri(path+"**",uri.IsAbsoluteUri?UriKind.Absolute:UriKind.Relative);
+        }
+
+        static void ForgetVideo()
+        {
+            holding=waiting=false;
+            videoHud=null;
+            narrator=null;
+            video=null;
+        }
+
+        private static void Video(SFXManager __instance, bool loop, bool waitForSpeech, bool __runOriginal,Uri __state)
+        {
+            if(!__runOriginal || ReferenceEquals(__state,__instance.requestBinkPlaybackURI))return;
+            ForgetVideo();
+            if(loop || !waitForSpeech || !__instance.binkWaitForSpeech)return;
+            videoSpeech=speech;
+            video=__instance.requestBinkPlaybackURI;
+            if(!holdReady || video==null || !MainViewModel.viewModelLoaded)return;
+            var hud=MainViewModel.Instance?.HUDRoot;
+            if(hud?.RefRadarME==null)return;
+            var uri=NonLooping(video);
+            if(ReferenceEquals(uri,video))return;
+            video=__instance.requestBinkPlaybackURI=uri;
+            videoHud=hud;
+            narrator=MyAudioManager.Instance;
+            started=Stopwatch.GetTimestamp();
+            waiting=true;
+        }
+
+        static bool CurrentClip() => videoHud!=null && MainViewModel.viewModelLoaded &&
+            ReferenceEquals(MainViewModel.Instance?.HUDRoot,videoHud) && SFXManager.instance!=null &&
+            ReferenceEquals(video,SFXManager.instance.requestBinkPlaybackURI);
+        static bool Waiting() => waiting=waiting && speech==videoSpeech && narrator!=null &&
+            ReferenceEquals(narrator,MyAudioManager.Instance) && Stopwatch.GetTimestamp()-started<=20L*Stopwatch.Frequency &&
+            narrator.isSpeechPlaying(1);
+
+        static bool Ended(MainHUD __instance,object __0)
+        {
+            if(!CurrentClip() || !ReferenceEquals(__instance,videoHud))return true;
+            var media=__instance.RefRadarME;
+            if(media==null || !ReferenceEquals(media,__0) || !Equals(media.Source,video))return false;
+            if(SFXManager.instance.requestBinkPlayState!=1)return true;
+            if(Waiting()){holding=true;media.Pause();}
+            else {ForgetVideo();__instance.RadarME_Ended();}
+            return false;
+        }
+
+        static void CompleteVideo()
+        {
+            if(videoHud==null)return;
+            if(!CurrentClip() || SFXManager.instance.requestBinkPlayState==0){ForgetVideo();return;}
+            var hud=videoHud;
+            var media=hud.RefRadarME;
+            if(media==null || !Equals(media.Source,video))return;
+            bool active=Waiting();
+            if(!holding)return;
+            if(active)media.Pause();
+            else {ForgetVideo();hud.RadarME_Ended();}
         }
 
         private static void Skip(object sender, MouseButtonEventArgs e)
@@ -123,7 +234,7 @@ namespace VanillaQoL
                 !sound.binkIsPlaying || !Equals(video, hud.RefRadarME.Source) || !Equals(video, sound.requestBinkPlaybackURI)) return;
             var channel = source(audio);
             if (channel == null || !channel.isPlaying) return;
-            video = null;
+            ForgetVideo();
             e.Handled = true;
             channel.Stop(); // MonitorLoadedSounds owns clip cleanup.
             hud.RadarME_Ended();

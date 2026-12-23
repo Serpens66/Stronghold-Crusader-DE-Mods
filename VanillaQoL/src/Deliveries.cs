@@ -15,7 +15,7 @@ namespace VanillaQoL
             internal int Player, Ally, Good, Amount;
             internal long Due;
             internal bool Managed,Paused;
-            internal int Maximum,Period;
+            internal int Maximum,Period,Keep;
         }
         private static readonly List<Rule> rules = new List<Rule>();
         private static int interval, reserve, last, recipientLimit;
@@ -59,9 +59,9 @@ namespace VanillaQoL
         private static void Show(int ___curr_ally, int ___num_allies, int[] ___ally, int ___selectedGoods)
         {
             if (rules.Count == 0 || !MainViewModel.viewModelLoaded || !MainViewModel.Instance.Allies_SendGoodsViewVis ||
-                ___curr_ally < 0 || ___curr_ally >= ___num_allies) return;
+                ___curr_ally < 0 || ___curr_ally >= ___num_allies || ___ally==null || ___curr_ally>=___ally.Length) return;
             var rule = Find(___ally[___curr_ally], ___selectedGoods);
-            if (rule != null && !rule.Managed) MainViewModel.Instance.AlliesGoods_Info += rule.Paused?"  [Auto II]":"  [Auto " + rule.Amount + "]";
+            if (rule != null && (rule.Paused || !rule.Managed)) MainViewModel.Instance.AlliesGoods_Info += rule.Paused?"  [Auto II]":"  [Auto " + rule.Amount + "]";
         }
 
         private static bool Click(string __0, int ___curr_ally, int ___num_allies, int[] ___ally,
@@ -78,10 +78,11 @@ namespace VanillaQoL
         {
             try
             {
-                if (___curr_ally < 0 || ___curr_ally >= ___num_allies || ___selectedGoods < 1 ||
-                    ___selectedGoods >= (int)Enums.Goods.Count || ___selectedGoodsAmount <= 0 ||
+                if (___curr_ally < 0 || ___curr_ally >= ___num_allies || ___ally==null || ___curr_ally>=___ally.Length || ___selectedGoods < 1 ||
+                    ___selectedGoods >= (int)Enums.Goods.Count || ___selectedGoodsAmount <= 0 || ___selectedGoodsAmount>short.MaxValue ||
                     !Ready(Director.instance)) return false;
                 int player = GameData.Instance.playerID, ally = ___ally[___curr_ally];
+                if(!state.ContainsGood(___selectedGoods) || player<1 || player>8 || ally<1 || ally>8 || !quote.IsAlliedLiving(player,ally))return false;
                 int good = ___selectedGoods, amount = ___selectedGoodsAmount, session = generation;
                 var vm = MainViewModel.Instance;
                 var old = Find(ally, good);
@@ -93,11 +94,16 @@ namespace VanillaQoL
                         templateGood.Value=good;templateAmount.Value=amount;
                         vm.AlliesGoods_Info=(german?"Vorlage gespeichert ":"Template saved ")+amount;
                     }
-                    else if(!old.Managed)
+                    else
                     {
                         old.Paused=!old.Paused;
-                        old.Due=(long)GameData.Instance.lastGameState.game_time+interval;
-                        vm.AlliesGoods_Info=old.Paused?"Auto II":"Auto "+old.Amount;
+                        if(old.Managed)
+                        {
+                            old.Amount=0;
+                            state.RestoreRuleClock(player,ally,good,true,GameData.Instance.lastGameState.game_time);
+                        }
+                        old.Due=(long)GameData.Instance.lastGameState.game_time+old.Period;
+                        vm.AlliesGoods_Info=old.Paused?"Auto II":old.Managed?"Auto":"Auto "+old.Amount;
                     }
                     return false;
                 }
@@ -112,13 +118,15 @@ namespace VanillaQoL
                     (recipientLimit>0 ? (german ? ", Empfänger bis " : ", recipient up to ")+recipientLimit : "");
                 HUD_ConfirmationPopup.ShowConfirmationMessage(german ? "Automatische Lieferung" : "Automatic delivery",
                     () => {
-                        if (session != generation || !Director.instance.SimRunning || GameData.Instance.playerID != player) return;
+                        if (session != generation || !Director.instance.SimRunning || GameData.Instance.playerID != player ||
+                            GameData.Instance.lastGameState==null || GameData.Instance.lastGameState.spectatorMode!=0 ||
+                            !quote.IsAlliedLiving(player,ally)) return;
                         if (old != null) Remove(old);
                         else if (Find(ally, good) == null)
                         {
                             int now = GameData.Instance.lastGameState.game_time;
                             if (rules.Count == 0) last = now;
-                            rules.Add(new Rule { Player = player, Ally = ally, Good = good, Amount = amount, Due = (long)now + interval });
+                            rules.Add(new Rule { Player = player, Ally = ally, Good = good, Amount = amount, Keep=reserve, Period=interval, Due = (long)now + interval });
                         }
                         vm.AlliesGoods_Info = old == null ? "Auto " + amount : (german ? "Beendet" : "Stopped");
                     }, () => {}, text);
@@ -133,12 +141,12 @@ namespace VanillaQoL
             var vm = MainViewModel.Instance;
             var state = GameData.Instance?.lastGameState;
             return vm != null && !vm.IsMapEditorMode && !vm.Show_HUD_MissionOver && !vm.Show_HUD_Briefing &&
-                !vm.Show_HUD_IngameMenu && !vm.Show_HUD_Confirmation && state != null && state.game_paused == 0 &&
+                !vm.Show_HUD_IngameMenu && !vm.Show_HUD_LoadSaveRequesterMP && !vm.Show_HUD_OptionsMP && !vm.Show_HUD_Confirmation && state != null && state.game_paused == 0 &&
                 state.spectatorMode == 0;
         }
 
         internal static bool StockAllows(int amount, int stock, int keep) =>
-            amount > 0 && keep >= 0 && stock >= amount && stock - amount >= keep;
+            amount > 0 && amount<=short.MaxValue && keep >= 0 && stock >= amount && stock - amount >= keep;
 
         private static void Tick(Director __instance)
         {
@@ -167,11 +175,11 @@ namespace VanillaQoL
                     if (me != r.Player || me == to || me < 1 || to < 1 || me >= state.teams.Length ||
                         to >= state.teams.Length || state.teams[me] != state.teams[to] ||
                         !(state.is_valid_player(to) || state.is_skirmish_player(to))) { Remove(r); return; }
-                    if (r.Managed?r.Amount<=0:r.Paused || now<r.Due) continue;
-                    int keep=r.Managed ? Deliveries.state.GetReserve(me,r.Good) : reserve;
+                    if (r.Paused || (r.Managed?r.Amount<=0:now<r.Due)) continue;
+                    int keep=r.Managed ? Deliveries.state.GetReserve(me,r.Good) : r.Keep;
                     int limit=r.Managed ? r.Maximum : recipientLimit;
-                    int amount=r.Amount;
-                    if(r.Managed)r.Amount=0;else r.Due=(long)now+interval;
+                    int amount=Math.Min(r.Amount,short.MaxValue);
+                    if(r.Managed)r.Amount=0;else r.Due=(long)now+r.Period;
                     int stockIndex=r.Good==(int)Enums.Goods.STORED_PITCH_REFINED ? (int)Enums.Goods.STORED_PITCH_RAW : r.Good;
                     if (!StockAllows(amount, state.resources[stockIndex], keep)) continue;
                     var roster = EngineInterface.GetMeritData();

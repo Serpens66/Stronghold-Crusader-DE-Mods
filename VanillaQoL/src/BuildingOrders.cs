@@ -26,7 +26,8 @@ namespace VanillaQoL
         internal static bool RepairTypeLocked(S type)
         {
             if(!(Ordinary(type) || type==S.STRUCT_TRADEPOST || type==S.STRUCT_BARRACKS_STONE ||
-                type==S.STRUCT_BARRACKS_WOOD || type==S.STRUCT_QUARRY || type==S.STRUCT_GRANARY ||
+                type==S.STRUCT_BARRACKS_WOOD || type==S.STRUCT_QUARRY || type==S.STRUCT_ENGINEERS_GUILD || type==S.STRUCT_TUNNELLERS_GUILD ||
+                type==S.STRUCT_OIL_SMELTER || (type>=S.STRUCT_CHURCH1 && type<=S.STRUCT_CHURCH3) || type==S.STRUCT_GRANARY ||
                 type==S.STRUCT_ARMOURY || (type>=S.STRUCT_GATE_MAIN && type<=S.STRUCT_GATE_POSTERN) ||
                 (type>=S.STRUCT_TOWER1 && type<=S.STRUCT_TOWER5))) return false;
             int row=0x67E5B8C+20*(int)type;
@@ -55,6 +56,14 @@ namespace VanillaQoL
             return site.Wood+site.Stone>0;
         }
 
+        internal static bool ForeignBuildingLocked(int id,int actor)
+        {
+            if(id<=0 || id>=BuildingLimit)return false;
+            int b=Buildings+id*0x32C;
+            int owner=U(b+0xD6);
+            return U(b+0xD0)==Alive && owner>=1 && owner<=8 && owner!=actor &&
+                PublicStructure((S)U(b+0xD2));
+        }
         internal static bool PlayableLocked(int x,int y) => (uint)x<800 && (uint)y<800 &&
             Marshal.ReadByte(image,0x3A11EA4+y*800+x)!=0;
         internal static bool RoomLocked()
@@ -93,38 +102,77 @@ namespace VanillaQoL
         }
 
         // Mirror the read-only test in 0xEE640 with its zero final argument.
-        internal static bool BlockedLocked(int actor,int x,int y)
+        static bool InvalidOrigin(int actor,ref int x,ref int y)
         {
-            if(!PlayableLocked(x,y) || actor<1 || actor>8) return false;
+            if(!PlayableLocked(x,y) || actor<1 || actor>8)return true;
             int index=I(0x402FF2C+y*12)+x;
-            if((uint)index>=320800) return false;
+            if((uint)index>=320800)return true;
             int id=U(0x4B6AA50+2*index);
             if(id>0 && id<BuildingLimit)
             {
                 int b=Buildings+id*0x32C;
                 x=U(b+0xEE); y=U(b+0xF0);
             }
-            if(!PlayableLocked(x,y)) return false;
+            return !PlayableLocked(x,y);
+        }
+
+        static bool Enemy(int actor,int i,out int u)
+        {
+            int slot=U(0x38C19E8+actor*20000+2*i);
+            u=Units+slot*0x490;
+            return slot>0 && slot<10000 && U(u+0x29C)==0 && I(u+0x94)==I(0x38ED908+actor*40000+4*i);
+        }
+
+        static bool Threat(int u,bool reduced)
+        {
+            if(U(u+0x354)!=0 || U(u+0x90)==1 || Marshal.ReadByte(image,u+0x328)!=0 || U(u+0x92)==0)return false;
+            int type=U(u+0x8A);
+            if(type!=(int)Enums.eChimps.CHIMP_TYPE_ARAB_ASSASIN && type!=(int)Enums.eChimps.CHIMP_TYPE_BEDOUIN_AMBUSHER)return true;
+            if((uint)(U(u+0x2BC)-106)<2)return true;
+            int delay=I(u+0x434),timer=(short)U(u+0x440);
+            return type==(int)Enums.eChimps.CHIMP_TYPE_ARAB_ASSASIN ? delay<161 || (!reduced && timer>2400) : delay<81 || timer<121;
+        }
+
+        internal static bool Near(int dx,int dy,bool reduced) => dx*dx+dy*dy<(reduced?225:900);
+
+        internal static bool BlockedLocked(int actor,int x,int y)
+        {
+            if(InvalidOrigin(actor,ref x,ref y))return true;
             int count=I(0x379CE58+actor*0x583C);
-            if((uint)count>10000) return false;
+            if((uint)count>10000)return true;
             bool reduced=I(0x8574B90)!=0;
-            int range=reduced ? 15 : 30;
             for(int i=0;i<count;i++)
-            {
-                int slot=U(0x38C19E8+actor*20000+2*i);
-                if(slot<1 || slot>=10000) continue;
-                int u=Units+slot*0x490;
-                if(U(u+0x29C)!=0 || I(u+0x94)!=I(0x38ED908+actor*40000+4*i)) continue;
-                int dx=x-(short)U(u+0xC0),dy=y-(short)U(u+0xC2);
-                if(dx*dx+dy*dy>=range*range || U(u+0x354)!=0 || U(u+0x90)==1 ||
-                    Marshal.ReadByte(image,u+0x328)!=0 || U(u+0x92)==0) continue;
-                int type=U(u+0x8A);
-                if(type!=(int)Enums.eChimps.CHIMP_TYPE_ARAB_ASSASIN && type!=(int)Enums.eChimps.CHIMP_TYPE_BEDOUIN_AMBUSHER) return true;
-                if((uint)(U(u+0x2BC)-106)<2) return true;
-                int delay=I(u+0x434),timer=(short)U(u+0x440);
-                if(type==(int)Enums.eChimps.CHIMP_TYPE_ARAB_ASSASIN ? delay<161 || (!reduced && timer>2400) : delay<81 || timer<121) return true;
-            }
+                if(Enemy(actor,i,out int u) && Near(x-(short)U(u+0xC0),y-(short)U(u+0xC2),reduced) &&
+                    Threat(u,reduced))return true;
             return false;
+        }
+
+        // Scratch space scoped to one uninterrupted engine lock. Never reused by Pump.
+        internal sealed class RepairThreats
+        {
+            readonly Vector2Int[] positions=new Vector2Int[10000];
+            int length,player;
+            bool reduced;
+            internal void Read(int actor)
+            {
+                length=-1;
+                if(actor<1 || actor>8)return;
+                player=actor;
+                int count=I(0x379CE58+actor*0x583C);
+                if((uint)count>positions.Length)return;
+                reduced=I(0x8574B90)!=0;
+                length=0;
+                for(int i=0;i<count;i++)
+                    if(Enemy(actor,i,out int u) && Threat(u,reduced))
+                        positions[length++]=new Vector2Int((short)U(u+0xC0),(short)U(u+0xC2));
+            }
+            internal bool Blocked(int x,int y)
+            {
+                if(length<0 || InvalidOrigin(player,ref x,ref y))return true;
+                for(int i=0;i<length;i++)
+                    if(Near(x-positions[i].x,y-positions[i].y,reduced))return true;
+                return false;
+            }
         }
 
     }
@@ -161,6 +209,7 @@ namespace VanillaQoL
         {
             Cancel();
             ground=false;
+            quoteUntil=0;
             demolition?.Reset();
             captured=false;
             lastTick=-1;
@@ -198,7 +247,10 @@ namespace VanillaQoL
             try
             {
                 var point=EditorDirector.instance.GetMapMousePos();
-                if(WorldView.BlockedLocked(player,point.x,point.y)) __0=3;
+                if(!WorldView.PlayableLocked(point.x,point.y))return;
+                int id=WorldView.BuildingAt(point.x,point.y);
+                if(WorldView.BlockedLocked(player,point.x,point.y) ||
+                   (id>0 && WorldView.ForeignBuildingLocked(id,player))) __0=3;
             }
             finally { WorldView.End(); }
         }
@@ -215,8 +267,10 @@ namespace VanillaQoL
         {
             var data=GameData.Instance;
             var state=data?.lastGameState;
-            if(state==null || data.app_mode!=16 || state.in_structure<=0 || Fort((S)state.in_structure_type) ||
+            if(state==null || data.app_mode!=16 || state.in_structure<=0 ||
                 vm.HUDBuildingPanel?.RefShowRepairPanel==null || state.app_sub_mode!=data.app_sub_mode) return;
+            bool fort=Fort((S)state.in_structure_type);
+            if(fort && (!Shift || !vm.HUDBuildingPanel.RefButtonRepair.IsMouseOver))return;
             int panel=data.app_sub_mode;
             if((panel>=53 && panel<=57) || (panel>=66 && panel<=79) ||
                (state.in_structure_type==(int)S.STRUCT_TRADEPOST && panel!=25)) return;
@@ -230,6 +284,11 @@ namespace VanillaQoL
                 enabled=valid && site.Hp<site.Max && (Shift || !WorldView.BlockedLocked(player,site.X,site.Y));
             }
             finally { WorldView.End(); }
+            if(fort)
+            {
+                if(valid && site.Hp<site.Max)Tip(vm,site);
+                return;
+            }
             var holder=vm.HUDBuildingPanel.RefShowRepairPanel;
             var expected=valid ? Noesis.Visibility.Visible : Noesis.Visibility.Hidden;
             if(holder.Visibility!=expected) holder.Visibility=expected;
@@ -240,12 +299,52 @@ namespace VanillaQoL
             if(vm.HUDBuildingPanel.RefButtonRepair.IsMouseOver) Tip(vm,site);
         }
 
-        private static void Tip(MainViewModel vm,WorldView.Site site)
+        static readonly WorldView.RepairThreats threats=new WorldView.RepairThreats();
+        static float quoteUntil;
+        static int quoteId,quoteActor;
+        static bool quoteAll;
+        static string quoteText,quoteHelp;
+
+        // Selected building first, then the same slot order and cap as RepairRequest.
+        // Stock is a preview only. The game checks again when accepting each order.
+        static void Tip(MainViewModel vm,WorldView.Site site)
         {
-            string wood=FatControler.locale=="dede" ? " Holz, " : " wood, ";
-            string stone=FatControler.locale=="dede" ? " Stein" : " stone";
-            vm.HUDmain.SetRolloverOtherString(site.Wood+wood+site.Stone+stone,-1,-1,
-                FatControler.locale=="dede" ? "Shift für Sammelreparatur" : "Shift to repair all");
+            bool all=Shift;
+            int player=Player();
+            if(player==0)return;
+            if(quoteId!=site.Global || quoteActor!=player || quoteAll!=all || Time.unscaledTime>=quoteUntil)
+            {
+                if(!WorldView.Begin())return;
+                int wood=0,stone=0,targets=0,blocked=0,shortage=0;
+                try
+                {
+                    if(!WorldView.ActorLocked(player))return;
+                    if(all)threats.Read(player);
+                    int planks=WorldView.DeliveryStockLocked(player,(int)Enums.Goods.STORED_WOOD_PLANKS);
+                    int blocks=WorldView.DeliveryStockLocked(player,(int)Enums.Goods.STORED_STONE_BLOCKS);
+                    for(int i=0;i<(all?WorldView.BuildingLimit:1) && targets<Limit;i++)
+                    {
+                        if(i==site.Id)continue;
+                        var item=site;
+                        if(i!=0 && !WorldView.SiteLocked(i,player,true,out item))continue;
+                        if(item.Hp>=item.Max)continue;
+                        if(all?threats.Blocked(item.X,item.Y):WorldView.BlockedLocked(player,item.X,item.Y)){blocked++;continue;}
+                        targets++;
+                        wood+=item.Wood;
+                        stone+=item.Stone;
+                        if(item.Wood>planks || item.Stone>blocks){shortage++;continue;}
+                        planks-=item.Wood;
+                        blocks-=item.Stone;
+                    }
+                }
+                finally{WorldView.End();}
+                bool de=string.Equals(FatControler.locale?.Replace("-",""),"dede",StringComparison.OrdinalIgnoreCase);
+                quoteText=de?$"{targets} Gebäude · {wood} Holz, {stone} Stein":$"{targets} buildings · {wood} wood, {stone} stone";
+                quoteHelp=de?$"Feindnähe: {blocked} · Material fehlt: {shortage}":$"Enemies nearby: {blocked} · Insufficient supplies: {shortage}";
+                if(!all)quoteHelp+=(de?" · Shift für alle":" · Shift for all");
+                quoteId=site.Global;quoteActor=player;quoteAll=all;quoteUntil=Time.unscaledTime+.25f;
+            }
+            vm.HUDmain.SetRolloverOtherString(quoteText,-1,-1,quoteHelp);
         }
 
         private static bool Hammer()
@@ -268,10 +367,14 @@ namespace VanillaQoL
                 actor=player;
                 map=GameMap.instance;
                 action=Repair;
-                pending.Add(target);
+                if(all)threats.Read(player);
+                if(!(all?threats.Blocked(target.X,target.Y):WorldView.BlockedLocked(player,target.X,target.Y)))
+                    pending.Add(target);
                 if(all)
                     for(int i=1;i<WorldView.BuildingLimit && pending.Count<Limit;i++)
-                        if(i!=id && WorldView.SiteLocked(i,actor,true,out var item) && item.Hp<item.Max) pending.Add(item);
+                        if(i!=id && WorldView.SiteLocked(i,actor,true,out var item) && item.Hp<item.Max &&
+                            !threats.Blocked(item.X,item.Y))pending.Add(item);
+                if(pending.Count==0)map=null;
             }
             finally { WorldView.End(); }
             Pump();
@@ -291,6 +394,7 @@ namespace VanillaQoL
                 if(action==Build)
                 {
                     if(WorldView.ScaleLocked(tool)!=scale || !Footprint(item.X,item.Y,scale)) { Cancel(); return; }
+                    if(!ClearSite((Enums.eMappers)tool,item.X,item.Y,scale)){if(head>=pending.Count)Cancel();return;}
                     EngineInterface.PlaceMapperItem(tool,item.X,item.Y,0,actor,true,false,1);
                 }
                 else if((action==Repair ? WorldView.SiteLocked(item.Id,actor,true,out var live) :

@@ -24,7 +24,10 @@ namespace VanillaQoL
             View view=View.Instance;
             if(view==null) return;
             if(presets==null || !ReferenceEquals(presets.ViewInstance,view))
+            {
+                presets?.ReleaseSelection();
                 presets=new Presets(view);
+            }
             presets.Attach();
         }
 
@@ -155,6 +158,7 @@ namespace VanillaQoL
             {
                 session++;
                 Close();
+                CloseSelection();
                 if(Allowed()){
                     if(activeView==null) BuildLists();
                     CloseAicDropdown();

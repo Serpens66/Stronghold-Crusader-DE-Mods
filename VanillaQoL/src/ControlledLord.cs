@@ -19,7 +19,13 @@ namespace VanillaQoL
         static int requestedPage=-1;
         static GM lordMaterial;
         static bool hasLord;
-        static int[] lastCounts;
+        static int[] lastCounts, countBuffer;
+        static bool CountsMatch(int[] totals)
+        {
+            if(lastCounts==null || lastCounts.Length!=totals.Length)return false;
+            for(int i=0;i<totals.Length;i++)if(lastCounts[i]!=totals[i])return false;
+            return true;
+        }
         static int lastPage=-1;
         static ImageSource portrait;
         internal static void BeforePage(HUD_Troops panel)
@@ -49,12 +55,14 @@ namespace VanillaQoL
             parent.Children.Add(host);
             categoryHost=host;
             categoryOwner=panel;
+            lastCounts=null;
         }
         static void ShowLord(MainViewModel main,HUD_Troops panel,int[] totals)
         {
             if(!hasLord || totals==null || totals.Length<=Lord || totals[Lord]!=1 || !main.Show_HUD_Troops)
             {
                 HidePortrait();
+                requestedPage=-1;
                 lastCounts=null;
                 return;
             }
@@ -63,12 +71,12 @@ namespace VanillaQoL
             colors.Reset();
             LordSkins.TryGetFromMaterial(lordMaterial,out var skin);
             var icon=LordPortraits.Get(skin,colors.Get(GameData.Instance.playerID).PortraitColorId);
-            if(icon==null)return;
+            if(icon==null){HidePortrait();lastCounts=null;return;}
             int types=SelectedUnitHealthPageLayout.CountVisibleTypes(totals);
             int length=Math.Max(1,(types+7)/8);
             int current=Math.Max(0,Math.Min(requestedPage<0?(int)page.GetValue(panel):requestedPage,length-1));
             requestedPage=-1;
-            if(ReferenceEquals(lastCounts,totals) && current==lastPage && icon==portrait)return;
+            if(CountsMatch(totals) && current==lastPage && icon==portrait)return;
             var positions=(TranslateTransform[])transforms.GetValue(panel);
             if(positions==null || positions.Length<8)return;
             SelectedUnitHealthPageLayout.FillVisibleTypes(totals,current,visible);
@@ -100,7 +108,9 @@ namespace VanillaQoL
                 slot.Visibility=Visibility.Visible;
                 activePortrait=slot;
             }
-            lastCounts=totals;
+            if(countBuffer==null || countBuffer.Length!=totals.Length)countBuffer=new int[totals.Length];
+            Array.Copy(totals,countBuffer,totals.Length);
+            lastCounts=countBuffer;
             lastPage=current;
             portrait=icon;
         }

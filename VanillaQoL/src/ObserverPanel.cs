@@ -101,7 +101,8 @@ namespace VanillaQoL
             !vm.Show_BlackOut && !vm.Show_HUD_Briefing && !vm.Show_HUD_MissionOver &&
             !vm.Show_HUD_IngameMenu && !vm.Show_HUD_Options && !vm.Show_HUD_Help &&
             !vm.Show_HUD_FreebuildMenu && !vm.Show_HUD_WorkshopUploader &&
-            !vm.Show_HUD_Confirmation && !vm.Show_HUD_LoadSaveRequester && !vm.IsMapEditorMode;
+            !vm.Show_HUD_Confirmation && !vm.Show_HUD_LoadSaveRequester && !vm.Show_HUD_LoadSaveRequesterMP &&
+            !vm.Show_HUD_OptionsMP && !vm.IsMapEditorMode;
 
         private static bool Viewer() => GameData.Instance?.lastGameState != null &&
             GameData.Instance.lastGameState.spectatorMode != 0 && EditorDirector.instance != null &&

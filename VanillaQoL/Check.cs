@@ -88,8 +88,9 @@ class Check
     static void MarkupTests() {
         var roots=new Dictionary<string,string[]> {
             {"AI",new[]{"BugfixesAndQoLAivPresetButtonHost","BugfixesAndQoLAivPresetDialog","BugfixesAndQoLAicDropdownHost",
-                "BugfixesAndQoLAivHeaderPanel","BugfixesAndQoLAicHeaderPanel","BugfixesAndQoLAivSearchPanel","BugfixesAndQoLAicSearchPanel"}},
+                "BugfixesAndQoLAivSelectionListHost","BugfixesAndQoLAivHeaderPanel","BugfixesAndQoLAicHeaderPanel","BugfixesAndQoLAivSearchPanel","BugfixesAndQoLAicSearchPanel"}},
             {"Planner",new[]{"CastlePlannerBlueprintHud"}},{"Side",new[]{"APISharedHudExtrasButtonsHost"}},
+            {"Saves",new[]{"BugfixesAndQoLSaveMapName","BugfixesAndQoLDeleteSaveHost"}},
             {"Lobby",new[]{"CustomLordHeaderPanel","CustomLordSearchPanel","CustomLordSortHelpPanel","CustomLordColumns","RandomLordFiltersSimple","RandomLordFiltersAdvanced"}},
             {"Score",Enumerable.Range(0,16).Select(i=>"BugfixesAndQoLTeamBadgePage"+(1+i/8)+"Row"+(1+i%8)).ToArray()},{"Ping",new[]{"SerpSendMapPing"}},{"Goods",new[]{"APISharedAllyGoodsExtensionsHost"}},{"Categories",new[]{"APISharedUnitHudCategoryHost"}},{"Troops",new[]{"ForeignTroopHudPanel"}},{"Health",new[]{"BugfixesAndQoLSelectedUnitHealthHost"}}
         };
@@ -204,12 +205,51 @@ class Check
         Expect(!(bool)Call("TrailDeletionPolicy","TryResolve","..",root,false,root,null),"reject parent");
         Expect(!(bool)Call("SaveDeletionPolicy","TryResolveDeletableSavePath",Path.Combine(root,"a.sav"),
             Path.Combine(root,"other"),false,new Func<string,bool>(File.Exists),null),"reject foreign save");
+        Expect((bool)Call("Deliveries","StockAllows",32767,50000,0) &&
+            !(bool)Call("Deliveries","StockAllows",32768,50000,0),"gift text short boundary");
         Expect((bool)Call("Deliveries","StockAllows",50,80,30),"reserve threshold");
         Expect(!(bool)Call("Deliveries","StockAllows",50,79,30),"protect reserve");
         Expect(!(bool)Call("Deliveries","StockAllows",int.MaxValue,1,1),"stock limit");
         object[] plan = { "{\"frames\":[{\"itemType\":60,\"tilePositionOfsets\":[5050]},{\"itemType\":25,\"tilePositionOfsets\":[6070,6071]},{\"itemType\":0,\"tilePositionOfsets\":[6070]}]}",0 };
         var tiles = (System.Collections.IDictionary)Call("Blueprint","Parse",plan);
         Expect((int)plan[1] == 5050 && tiles.Contains(6071) && !tiles.Contains(6070),"blueprint origin and clear");
+        foreach(string name in new[]{"clip.webm","clip.webm*","clip.webm**","file:///D:/Video/clip.webm"})
+        {
+            var uri=new Uri(name,UriKind.RelativeOrAbsolute);
+            var fixedUri=(Uri)Call("RadarTools","NonLooping",uri);
+            Expect(fixedUri.IsAbsoluteUri==uri.IsAbsoluteUri && fixedUri.OriginalString==(name.EndsWith("*")?name:name+"**"),"movie "+name);
+        }
+        var append=mod.GetType("BugfixesAndQoL.MapPings.PingRuntime",true).GetMethod("AppendCoordinates",All);
+        Expect((string)append.Invoke(null,new object[]{"Here",15,799,0})=="Here [799, 0]","ping draft");
+        Expect((string)append.Invoke(null,new object[]{"Here",7,799,0})=="Here","do not truncate chat");
+        Expect((string)append.Invoke(null,new object[]{"Here",0,800,0})=="Here","invalid chat coordinate");
+        var rankingCode=PatchProcessor.GetOriginalInstructions(Game("HUD_MeritPanel","populateList"));
+        var emitter=new System.Reflection.Emit.DynamicMethod("ranking",typeof(void),Type.EmptyTypes).GetILGenerator();
+        var changedRanking=(IEnumerable<CodeInstruction>)Call("AlliesPip","Ranking",rankingCode,emitter);
+        Expect(changedRanking.Count(x=>x.Calls(Method("AlliesPip","ReadRanking")))==1,"one ranking sample");
+        try { Call("AlliesPip","Ranking",changedRanking,emitter); throw new Exception("accepted modified ranking"); }
+        catch(TargetInvocationException ex){Expect(ex.InnerException is InvalidOperationException,"ranking mismatch");}
+        foreach(bool reduced in new[]{true,false})
+        {
+            int radius=reduced?15:30;
+            var near=(Func<int,int,bool,bool>)Delegate.CreateDelegate(typeof(Func<int,int,bool,bool>),Method("WorldView","Near"));
+            for(int dx=-32;dx<=32;dx++)for(int dy=-32;dy<=32;dy++)
+                if(near(dx,dy,reduced)!=(Math.Sqrt(dx*dx+dy*dy)<radius))throw new Exception("enemy range");
+            Expect(true,"enemy radius "+radius);
+        }
+        var mapperType=game.GetType("Enums+eMappers",true);
+        var frame=mod.GetType("BugfixesAndQoL.AreaConstruction.NativePlacement",true).GetMethod("Frame",All);
+        var supported=new HashSet<int>();
+        foreach(object tool in Enum.GetValues(mapperType))
+            if((bool)Call("BuildingOrders","Supported",tool) && supported.Add(Convert.ToInt32(tool)) && tool.ToString()!="MAPPER_HOVEL")
+                Expect((int)frame.Invoke(null,new object[]{tool,1})>0,"ghost "+tool);
+        Console.WriteLine("Supported mappers "+supported.Count);
+        foreach(string value in new[]{"MAPPER_GARDEN12","MAPPER_CHURCH3","MAPPER_QUARRY"})
+            Expect((bool)Call("BuildingOrders","Supported",Enum.Parse(mapperType,value))==(value!="MAPPER_QUARRY"),value);
+        Expect((bool)Call("RadarTools","LordSection",221) && !(bool)Call("RadarTools","LordSection",222),"speech scope");
+        var refusal=mod.GetType("BugfixesAndQoL.SpriteSheetMergePolicy",true).GetMethod("Refusal");
+        foreach(int mb in new[]{8191,8192})
+            Expect((refusal.Invoke(null,new object[]{Enum.Parse(refusal.GetParameters()[0].ParameterType,"Automatic"),mb})==null)==(mb>=8192),"atlas threshold "+mb);
         int[] order = (int[])Call("MarketGoodsOrderDefinition","CreateHdOrder");
         Expect((bool)Call("MarketGoodsOrderDefinition","IsValid",order),"HD order");
         order[0] = order[1];
@@ -217,6 +257,7 @@ class Check
         Expect(Game("MainViewModel","set_TradeGoodsAmountText").IsPublic &&
             Game("MainViewModel","SetSpriteWidth3").IsPublic && Game("MainViewModel","SetSpriteWidth4").IsPublic,
             "market icons");
+        Transform("FatControler","NoesisGUIUpdateChecksInGame","Market","Icons");
         Transform("MainViewModel","ButtonCycleTradeGoodsType","Market","Clicks");
         Call("StartupUiReadinessGuardHook","ValidateUiMemberContracts");
         Call("StartupUiReadinessGuardIlContract","ValidateVulnerableRadarScrollMap",Call("StartupUiReadinessGuardHook","FindRadarScrollMapMethod"));

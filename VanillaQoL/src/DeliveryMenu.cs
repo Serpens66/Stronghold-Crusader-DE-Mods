@@ -1,4 +1,5 @@
 using System;
+using BugfixesAndQoL;
 using Noesis;
 using CrusaderDE;
 using APIShared.Presentation;
@@ -24,7 +25,7 @@ namespace VanillaQoL
             public int GetFreeCapacity(int player,int good)
             {
                 var rule=Find(player,good);
-                if(rule==null || !rule.Managed)return 0;
+                if(rule==null || rule.Paused || !rule.Managed)return 0;
                 int stock=GetStock(player,good);
                 return stock<0?0:Math.Max(0,rule.Maximum-stock);
             }
@@ -38,7 +39,7 @@ namespace VanillaQoL
             public AutoSendTransferResult Transfer(int sender,int recipient,int good,int amount)
             {
                 var r=Find(recipient,good);
-                if(r!=null && r.Managed && r.Player==sender)r.Amount=amount;
+                if(r!=null && !r.Paused && r.Managed && r.Player==sender)r.Amount=amount;
                 return new AutoSendTransferResult(0,0,true);
             }
         }
@@ -151,8 +152,51 @@ namespace VanillaQoL
             data.Selected=data.Ready=true;
             data.Reserve=state.GetReserve(me,good);
             var existing=Find(to,good);
-            data.Rule=existing!=null && !existing.Managed?new AutoSendRule(0,existing.Amount,true,seconds.Value):state.GetRule(me,to,good);
+            data.Paused=existing!=null && existing.Paused;
+            if(existing!=null && !existing.Managed)
+            {
+                data.Reserve=existing.Keep;
+                data.Rule=FixedDisplay(existing);
+            }
+            else data.Rule=state.GetRule(me,to,good);
             return data;
+        }
+
+        static AutoSendRule FixedDisplay(Rule r)=>new AutoSendRule(0,r.Amount,true,r.Period/TimerCountdownPolicy.TicksPerSecond);
+
+        static void EditFixed(Rule rule,AutoSendEdit operation,int amount,bool enabled)
+        {
+            if(operation==AutoSendEdit.Reserve){if(amount>=0)rule.Keep=amount;return;}
+            if(!AutoSendRuleEdits.TryApply(FixedDisplay(rule),operation,amount,enabled,out var next,out _))return;
+            if(!next.Enabled){Remove(rule);return;}
+            if(operation==AutoSendEdit.Interval)
+            {
+                rule.Period=next.IntervalTicks;
+                rule.Due=(long)GameData.Instance.lastGameState.game_time+rule.Period;
+                return;
+            }
+            // Fixed shipments and the Modpack editor use different meanings of "maximum".
+            // Only convert after the player confirms the new target stock and shared reserve.
+            if(operation!=AutoSendEdit.Minimum && operation!=AutoSendEdit.Maximum)return;
+            int session=generation,me=rule.Player,to=rule.Ally,good=rule.Good;
+            int keep=state.GetReserve(me,good);
+            bool de=FatControler.locale=="dede";
+            string text=(de?"Festmenge durch Zielbestand ersetzen? ":"Replace fixed shipment with stock targets? ")+
+                $"P{to} · {next.Minimum}–{next.Maximum} · {next.IntervalSeconds} s · Reserve {keep}";
+            HUD_ConfirmationPopup.ShowConfirmationMessage(de?"Automatische Lieferung":"Automatic delivery",()=>{
+                if(session!=generation || !ReferenceEquals(Find(to,good),rule) || rule.Managed ||
+                    Director.instance==null || !Director.instance.SimRunning || GameData.Instance?.lastGameState==null ||
+                    GameData.Instance.lastGameState.spectatorMode!=0 || !quote.IsAlliedLiving(me,to) ||
+                    state.GetReserve(me,good)!=keep)return;
+                int now=GameData.Instance.lastGameState.game_time;
+                if(!state.TrySetRule(me,to,good,next.Minimum,next.Maximum,true,next.IntervalSeconds,now,out _))return;
+                rule.Managed=true;
+                rule.Amount=0;
+                rule.Maximum=next.Maximum;
+                rule.Period=next.IntervalTicks;
+                state.RestoreRuleClock(me,to,good,true,now);
+                RefreshView();
+            },RefreshView,text);
         }
 
         internal static void Edit(long session,AutoSendEdit operation,int recipient,int good,int amount,bool enabled)
@@ -160,13 +204,13 @@ namespace VanillaQoL
             if(session!=generation || !AllyGoodsPanelExtensions.TryGetContext(out var c) || c.RecipientPlayerId!=recipient ||
                 !c.Good.HasValue || (int)c.Good.Value!=good || !Display(c,null).Ready)return;
             int me=c.LocalPlayerId;
-            if(operation==AutoSendEdit.Reserve){state.TrySetReserve(me,good,amount,out _);return;}
             var r=Find(recipient,good);
             if(r!=null && !r.Managed)
             {
-                if(operation==AutoSendEdit.Enabled && !enabled) Remove(r);
+                EditFixed(r,operation,amount,enabled);
                 return;
             }
+            if(operation==AutoSendEdit.Reserve){state.TrySetReserve(me,good,amount,out _);return;}
             if(!state.TryEditRule(me,recipient,good,operation,amount,enabled,out _))return;
             var next=state.GetRule(me,recipient,good);
             if(!next.Enabled){if(r!=null)rules.Remove(r);return;}

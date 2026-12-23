@@ -30,6 +30,7 @@ namespace BugfixesAndQoL.MapPings
         bool armed,localPanel,failed;
         int armedFrame,lastFrame=-1;
         MainHUD attached;
+        HUD_MPChatPanel draftPanel;
         internal bool Multiplayer=>Director.instance?.MultiplayerGame==true;
         static MainViewModel Main=>MainViewModel.viewModelLoaded?MainViewModel.Instance:null;
         internal bool Ready=>Director.instance?.SimRunning==true && GameMap.instance!=null &&
@@ -119,6 +120,7 @@ namespace BugfixesAndQoL.MapPings
             else if (main.MPChatVisible || (Multiplayer && !fromMinimap) ||
                 (fromMinimap && main.AlliesPanelVisible)) return;
 
+            draftPanel=fromChat && Multiplayer?main.HUDMPChatPanel:null;
             if (fromChat)
             {
                 main.HUDMPChatPanel.Keyboard.ClearFocus();
@@ -165,9 +167,29 @@ namespace BugfixesAndQoL.MapPings
             else if (!TryWorldPointer(pointer, out x, out y)) return;
             if (!TryTile(x, y, out _, out _, out _)) return;
 
-            if (!keepArmed) Cancel();
+            var panel=draftPanel;
+            if (!keepArmed || panel!=null) Cancel();
             int player = GameData.Instance.playerID;
             Show(x, y, player);
+            // Returning to the same panel preserves Vanilla's recipients. Only the player sends.
+            var main=Main;
+            if(panel==null || main==null || !ReferenceEquals(main.HUDMPChatPanel,panel) ||
+                main.MPChatVisible || Modal(main) || !Multiplayer)return;
+            main.MPChatVisible=true;
+            if(!(panel.FindName("MPChatMessageTextBox") is Noesis.TextBox input))return;
+            string draft=AppendCoordinates(input.Text,input.MaxLength,x,y);
+            if(draft!=input.Text)input.Text=draft;
+            input.Focus();
+            input.CaretIndex=draft.Length;
+        }
+
+        internal static string AppendCoordinates(string text,int limit,int x,int y)
+        {
+            text=text??"";
+            if((uint)x>=800 || (uint)y>=800)return text;
+            string suffix=string.Format(System.Globalization.CultureInfo.InvariantCulture,"[{0}, {1}]",x,y);
+            string next=text.Length==0?suffix:text+" "+suffix;
+            return limit>0 && next.Length>limit?text:next;
         }
 
         private static bool TryWorldPointer(Vector3 pointer, out int x, out int y)
@@ -187,6 +209,7 @@ namespace BugfixesAndQoL.MapPings
 
         internal void Cancel()
         {
+            draftPanel=null;
             armed = false;
         }
 

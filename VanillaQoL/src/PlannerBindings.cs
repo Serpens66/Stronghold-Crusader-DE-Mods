@@ -126,25 +126,25 @@ namespace CastlePlanner
         internal double BlueprintIconAlpha {get=>alpha.Value;set=>Set(alpha,Normalize(value,false));}
         internal string BlueprintIconScaleText=>BlueprintIconScale.ToString("0.00");
         internal string BlueprintIconAlphaText=>BlueprintIconAlpha.ToString("0.00");
-        internal readonly ObservableCollection<string> CastleOptions=new ObservableCollection<string>();
+        internal readonly BulkObservableCollection<string> CastleOptions=new BulkObservableCollection<string>();
         internal int AvailableFileCount=>CastleOptions.Count;
         internal string SelectedCastle
         {
             get=>current;
             set { if(value==current) return; Sync(value); select(value); }
         }
-        internal void Sync(string value) { current=value; Changed(nameof(SelectedCastle)); }
+        internal void Sync(string value) { if(current==value)return; current=value; Changed(nameof(SelectedCastle)); }
         readonly Dictionary<string,string> displayNames=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
         internal void Catalog(List<string> paths,string selected)
         {
+            if(CastleOptions.SequenceEqual(paths)){Sync(selected);return;}
             displayNames.Clear();
             var options=paths.Select(path=>System.IO.Path.IsPathRooted(path)?
                 "[CustomLords] "+System.IO.Path.GetDirectoryName(path)+"\\"+System.IO.Path.GetFileName(path):
                 "[Vanilla] "+path.Substring("Vanilla ".Length).Replace(" ","")+".aivjson").ToArray();
             var names=AivOptionDisplayNames.Build(options);
             for(int i=0;i<paths.Count;i++)displayNames[paths[i]]=names[options[i]];
-            CastleOptions.Clear();
-            foreach(string path in paths) CastleOptions.Add(path);
+            CastleOptions.ReplaceWith(paths);
             Sync(selected);
             Changed(nameof(AvailableFileCount));
         }

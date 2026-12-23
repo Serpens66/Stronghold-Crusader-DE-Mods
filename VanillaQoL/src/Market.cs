@@ -21,36 +21,51 @@ namespace VanillaQoL
             var parsed = preference.Split(',').Select(s => int.TryParse(s, out int n) ? n : -1).ToArray();
             if (MarketGoodsOrderDefinition.IsValid(parsed)) order = parsed;
             else Plugin.Log.LogWarning("Invalid MarketOrder, using HD order.");
-            var icons = AccessTools.PropertySetter(typeof(MainViewModel), nameof(MainViewModel.TradeGoodsAmountText));
-            var clicks = AccessTools.Method(typeof(MainViewModel), "ButtonCycleTradeGoodsType");
-            if (icons == null) throw new MissingMethodException("TradeGoodsAmountText setter");
-            Rewrite(PatchProcessor.GetOriginalInstructions(clicks), 2);
-            Plugin.Patches.Patch(icons, postfix: new HarmonyMethod(typeof(Market), nameof(Icons)));
-            Plugin.Patches.Patch(clicks, transpiler: new HarmonyMethod(typeof(Market), nameof(Clicks)));
-            active = true;
+            var icons=AccessTools.Method(typeof(FatControler),"NoesisGUIUpdateChecksInGame");
+            var clicks=AccessTools.Method(typeof(MainViewModel),"ButtonCycleTradeGoodsType");
+            Icons(PatchProcessor.GetOriginalInstructions(icons));
+            Rewrite(PatchProcessor.GetOriginalInstructions(clicks),2);
+            Plugin.Patches.Patch(icons,transpiler:new HarmonyMethod(typeof(Market),nameof(Icons)));
+            Plugin.Patches.Patch(clicks,transpiler:new HarmonyMethod(typeof(Market),nameof(Clicks)));
+            active=true;
         }
 
-        // The market sets the amount label immediately after both neighbour sprites.
-        // Refresh those two bindings only while this panel is being populated.
-        private static void Icons(MainViewModel __instance)
+        // Replace the two neighbour reads where Vanilla resolves V_59 and V_60.
+        // Only the four corresponding UI setters are eligible for deduplication.
+        private static IEnumerable<CodeInstruction> Icons(IEnumerable<CodeInstruction> source)
         {
-            if (!active) return;
-            try
-            {
-                var state = GameData.Instance?.lastGameState;
-                const int TradePanel = 57;
-                if (state == null || state.app_sub_mode != TradePanel) return;
-                int left = (int)__instance.goodsSpriteEnumFromGoodsEnum((Enums.Goods)Previous(state));
-                int right = (int)__instance.goodsSpriteEnumFromGoodsEnum((Enums.Goods)Next(state));
-                if (left < 0 || right < 0 || Math.Max(left,right) >= __instance.GameSprites.Count ||
-                    Math.Max(left,right) >= __instance.GameSpriteDims.GetLength(0))
-                    throw new InvalidOperationException("Missing trade sprite");
-                __instance.TradePrevGoodsImage = __instance.GameSprites[left];
-                __instance.SetSpriteWidth3(left,50);
-                __instance.TradeNextGoodsImage = __instance.GameSprites[right];
-                __instance.SetSpriteWidth4(right,50);
-            }
-            catch (Exception ex) { active = false; Plugin.Log.LogError(ex); }
+            var code=Rewrite(source,1);
+            Redirect(code,"set_TradePrevGoodsImage",nameof(LeftImage));
+            Redirect(code,"set_TradeNextGoodsImage",nameof(RightImage));
+            Redirect(code,"SetSpriteWidth3",nameof(LeftSize));
+            Redirect(code,"SetSpriteWidth4",nameof(RightSize));
+            return code;
+        }
+
+        static void Redirect(List<CodeInstruction> code,string setter,string replacement)
+        {
+            var original=AccessTools.Method(typeof(MainViewModel),setter);
+            var call=code.Single(i=>i.Calls(original));
+            call.opcode=OpCodes.Call;
+            call.operand=AccessTools.Method(typeof(Market),replacement);
+        }
+        static void LeftImage(MainViewModel view,Noesis.ImageSource image)
+        {
+            if(!active || !ReferenceEquals(view.TradePrevGoodsImage,image))view.TradePrevGoodsImage=image;
+        }
+        static void RightImage(MainViewModel view,Noesis.ImageSource image)
+        {
+            if(!active || !ReferenceEquals(view.TradeNextGoodsImage,image))view.TradeNextGoodsImage=image;
+        }
+        static void LeftSize(MainViewModel view,int sprite,int scale)
+        {
+            if(!active || view.SpriteWidth3!=view.GameSpriteDims[sprite,0]*scale/100 ||
+               view.SpriteHeight3!=view.GameSpriteDims[sprite,1]*scale/100)view.SetSpriteWidth3(sprite,scale);
+        }
+        static void RightSize(MainViewModel view,int sprite,int scale)
+        {
+            if(!active || view.SpriteWidth4!=view.GameSpriteDims[sprite,0]*scale/100 ||
+               view.SpriteHeight4!=view.GameSpriteDims[sprite,1]*scale/100)view.SetSpriteWidth4(sprite,scale);
         }
 
         private static IEnumerable<CodeInstruction> Clicks(IEnumerable<CodeInstruction> source) => Rewrite(source, 2);

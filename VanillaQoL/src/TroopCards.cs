@@ -22,7 +22,12 @@ namespace VanillaQoL
         static MainViewModel owned;
         static bool selected;
         static TextureSource atlas;
-        internal static void Clear(){groups.Clear();Array.Clear(own,0,own.Length);selected=hasLord=false;}
+        static readonly ForeignTroopEntry[,] byOwner=new ForeignTroopEntry[9,own.Length];
+        internal static void Clear()
+        {
+            foreach(var entry in groups)byOwner[entry.Owner,entry.Type]=null;
+            groups.Clear();Array.Clear(own,0,own.Length);selected=hasLord=false;
+        }
         internal static void Own(int type,int hp,int max,GM material)
         {
             if((uint)type>=own.Length)return;
@@ -31,13 +36,15 @@ namespace VanillaQoL
         }
         internal static void Add(int type,int owner,int hp,int max,GM material)
         {
-            if(type<=0 || type>=own.Length)return;
-            foreach(var item in groups)if(item.Type==type && item.Owner==owner)
+            if(type<=0 || type>=own.Length || (uint)owner>=9)return;
+            var item=byOwner[owner,type];
+            if(item!=null)
             {item.Count++;item.CurrentHealth+=(ulong)hp;item.MaxHealth+=(ulong)max;return;}
             if(groups.Count==pool.Count)pool.Add(new ForeignTroopEntry());
             var entry=pool[groups.Count];
             entry.Type=type;entry.Owner=owner;entry.Count=1;entry.Material=material;
             entry.CurrentHealth=(ulong)hp;entry.MaxHealth=(ulong)max;
+            byOwner[owner,type]=entry;
             groups.Add(entry);
         }
         static void Center(int owner,int type)
@@ -117,6 +124,7 @@ namespace VanillaQoL
                     attached=troop;
                 }
                 var totals=(int[])counts.GetValue(troop);
+                if(totals==null || totals.Length<=Lord){Hide();return;}
                 ShowLord(main,troop,totals);
                 int excluded=lastCounts==null && (int)number.GetValue(troop)!=SelectedUnitHealthPageLayout.CountVisibleTypes(totals)?(int)eChimps.CHIMP_TYPE_LORD:-1;
                 SelectedUnitHealthPageLayout.FillVisibleTypes(totals,(int)page.GetValue(troop),visible,excluded);
@@ -124,6 +132,7 @@ namespace VanillaQoL
                 return;
             }
             if(groups.Count==0 || main.Show_HUD_Troops && owned!=main || main.IngameUI==null){Hide();return;}
+            HidePortrait();lastCounts=null;
             health.Hide();
             Attach(main.IngameUI);
             colors.Reset();

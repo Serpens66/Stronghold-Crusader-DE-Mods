@@ -135,9 +135,12 @@ namespace APIShared.Events
         {completed+=after;reason=null;return true;}
     }
 }
-namespace BugfixesAndQoL.AutoSend
+namespace BugfixesAndQoL
 {
     internal static class BugfixesAndQoLPlugin{internal const string PluginGuid=Plugin.PluginGuid;}
+}
+namespace BugfixesAndQoL.AutoSend
+{
     internal sealed partial class AutoSendRuntime
     {
     }

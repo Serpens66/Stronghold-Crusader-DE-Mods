@@ -1,32 +1,74 @@
 using Noesis;
+using CrusaderDE;
 using System;
+using System.ComponentModel;
+using System.Collections.Generic;
 
 namespace VanillaQoL
 {
-    internal static class ListTools
+    internal sealed partial class VanillaMapEditorHook
     {
-        internal static StackPanel Add(ListView list)
+        readonly Dictionary<HUD_LoadSaveRequester,SaveControls> saveControls=new Dictionary<HUD_LoadSaveRequester,SaveControls>();
+
+        void AttachSaveControls(HUD_LoadSaveRequester requester,ListView list)
         {
-            if(!(list.Parent is Grid grid)) return null;
-            var margin=list.Margin;
-            var bar=new StackPanel { Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Bottom,
-                HorizontalAlignment=HorizontalAlignment.Center,Margin=new Thickness(margin.Left,0,margin.Right,margin.Bottom) };
-            Grid.SetRow(bar,Grid.GetRow(list));
-            Grid.SetColumn(bar,Grid.GetColumn(list));
-            Grid.SetRowSpan(bar,Grid.GetRowSpan(list));
-            Grid.SetColumnSpan(bar,Grid.GetColumnSpan(list));
-            list.Margin=new Thickness(margin.Left,margin.Top,margin.Right,margin.Bottom+30);
-            grid.Children.Add(bar);
-            list.IsVisibleChanged+=(s,e)=>bar.Visibility=list.IsVisible?Visibility.Visible:Visibility.Collapsed;
-            bar.Visibility=list.IsVisible?Visibility.Visible:Visibility.Collapsed;
-            return bar;
+            if(!(requester.FindName("RadarRequesterGrid") is Grid radar) ||
+                !(requester.FindName("HideQuicksaveCheck") is CheckBox hide) ||
+                !(hide.Parent is Grid grid) || !(requester.FindName("ButtonAction") is Button action) ||
+                !(requester.FindName("ButtonOpenFolder") is Button folder))return;
+            var controls=new SaveControls(this,requester,list);
+            var remove=(Grid)OriginalUi.Element("Saves","BugfixesAndQoLDeleteSaveHost",grid);
+            var name=OriginalUi.Element("Saves","BugfixesAndQoLSaveMapName",radar);
+            var button=(Button)remove.Children[0];
+            button.MouseEnter+=MainViewModel.Instance.CommonRedButtonEnter;
+            remove.DataContext=name.DataContext=controls;
+            grid.Children.Insert(grid.Children.IndexOf(hide),remove);
+            radar.Children.Add(name);
+            saveControls.Add(requester,controls);
+            var originalHide=hide.Margin;
+            var originalAction=action.Margin;
+            var originalFolder=folder.Margin;
+            controls.Layout=show=>{
+                hide.Margin=show?new Thickness(45,386,67,0):originalHide;
+                folder.Margin=show?new Thickness(45,420,0,0):originalFolder;
+                action.Margin=show?new Thickness(45,504,0,0):originalAction;
+            };
+            list.IsVisibleChanged+=(sender,args)=>{if(list.IsVisible){activeRequester=requester;RefreshUiState();}};
         }
-        internal static Button Action(StackPanel bar,string text,Action action)
+
+        sealed class SaveControls : INotifyPropertyChanged
         {
-            var b=new Button{Content=text,Height=27,FontSize=14,Margin=new Thickness(2,0,2,0)};
-            b.Click+=(s,e)=>{ e.Handled=true; try { action(); } catch(Exception ex){Plugin.Log.LogError(ex);} };
-            bar.Children.Add(b);
-            return b;
+            readonly VanillaMapEditorHook owner;
+            readonly HUD_LoadSaveRequester requester;
+            readonly ListView list;
+            internal Action<bool> Layout;
+            public event PropertyChangedEventHandler PropertyChanged;
+            public SaveControls(VanillaMapEditorHook owner,HUD_LoadSaveRequester requester,ListView list)
+            {
+                this.owner=owner;this.requester=requester;this.list=list;
+                DeleteSaveCommand=new UiCommand(()=>{
+                    if(Current && list.IsVisible && list.SelectedItem!=null && owner.CanDeleteSelectedSave())
+                        owner.DeleteSelectedSave();
+                });
+            }
+            bool Current=>ReferenceEquals(requester,owner.activeRequester) && owner.DialogControlsEnabled &&
+                IsLoadSaveRequester(owner.GetActiveRequesterType());
+            public UiCommand DeleteSaveCommand {get;}
+            public string DeleteSaveText=>OriginalUi.Text("QoL","BugfixesAndQoL.DeleteSave");
+            public string DeleteSaveHelpText=>OriginalUi.Text("QoL","BugfixesAndQoL.DeleteSaveHelp");
+            public Visibility DeleteSaveVisibility=>Current?Visibility.Visible:Visibility.Collapsed;
+            public bool DeleteSaveEnabled=>Current && list.SelectedItem!=null && owner.CanDeleteSelectedSave();
+            public string SelectedSaveMapName {get;private set;}="";
+            public Visibility SelectedSaveMapNameVisibility=>SelectedSaveMapName.Length==0?Visibility.Collapsed:Visibility.Visible;
+            internal void Refresh(string label)
+            {
+                Layout?.Invoke(Current);
+                SelectedSaveMapName=Current?label:"";
+                PropertyChanged?.Invoke(this,new PropertyChangedEventArgs(nameof(DeleteSaveVisibility)));
+                PropertyChanged?.Invoke(this,new PropertyChangedEventArgs(nameof(DeleteSaveEnabled)));
+                PropertyChanged?.Invoke(this,new PropertyChangedEventArgs(nameof(SelectedSaveMapName)));
+                PropertyChanged?.Invoke(this,new PropertyChangedEventArgs(nameof(SelectedSaveMapNameVisibility)));
+            }
         }
     }
 }

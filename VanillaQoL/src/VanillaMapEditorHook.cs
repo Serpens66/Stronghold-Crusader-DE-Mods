@@ -13,7 +13,7 @@ using UnityEngine;
 
 namespace VanillaQoL
 {
-    internal sealed class VanillaMapEditorHook
+    internal sealed partial class VanillaMapEditorHook
     {
         private delegate void PopulateListDelegate(HUD_LoadSaveRequester self);
         private delegate void FileListHeaderClickedDelegate(
@@ -294,25 +294,7 @@ namespace VanillaQoL
                     requesterByList.Add(list, requester);
                     list.SelectionChanged += RequesterSelectionChanged;
                     list.PreviewKeyDown += ListKey;
-                    var bar=ListTools.Add(list);
-                    if(bar!=null)
-                    {
-                        var removeButton=ListTools.Action(bar,PartyMenu.T("Auswahl löschen …","Delete selection …"),()=>HandleListCommand(list,Key.Delete));
-                        var info=new TextBlock{FontSize=14,Foreground=new SolidColorBrush(Colors.White),VerticalAlignment=VerticalAlignment.Center,MaxWidth=260};
-                        bar.Children.Add(info);
-                        void Sync()
-                        {
-                            if(!list.IsVisible) return;
-                            activeRequester=requester;
-                            bool mp=IsMultiplayerSaveRequester(GetRequesterType(requester));
-                            removeButton.Visibility=mp?Visibility.Visible:Visibility.Collapsed;
-                            removeButton.IsEnabled=mp && list.SelectedItem!=null && CanDeleteSelectedSave();
-                            info.Text=mp?ReadSelectedSaveMapName():"";
-                        }
-                        list.IsVisibleChanged+=(s,e)=>Sync();
-                        list.SelectionChanged+=(s,e)=>Sync();
-                        Sync();
-                    }
+                    AttachSaveControls(requester,list);
                     if(ContextMenuService.GetContextMenu(list)==null)
                     {
                         bool de=FatControler.locale=="dede";
@@ -780,6 +762,7 @@ namespace VanillaQoL
         {
             if (activeRequester == null || !(FileListField.GetValue(activeRequester) is ListView list)) return;
             string label = ReadSelectedSaveMapName();
+            if(saveControls.TryGetValue(activeRequester,out var controls))controls.Refresh(label);
             if (GetRequesterType(activeRequester) == Enums.RequesterTypes.LoadEditorMap && list.SelectedItem is FileRow row)
                 label = (FatControler.locale == "dede" ? "Spieler" : "Players") + " (F6) " + GetPlayerCount(row);
             list.ToolTip = string.IsNullOrEmpty(label) ? null : label;
