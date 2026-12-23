@@ -1,0 +1,14 @@
+{
+  "suite": "AIBuildDiagnoseTest",
+  "kind": "tool",
+  "tests": [
+    {
+      "id": "AIBuildDiagnoseTest",
+      "role": "tool",
+      "entry": [
+        "."
+      ],
+      "manual": "Specialist tool or fixture, no automatic verdict"
+    }
+  ]
+}

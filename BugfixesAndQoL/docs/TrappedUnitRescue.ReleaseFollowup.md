@@ -12,7 +12,7 @@ Einige Belege stammen aus erfolgreichen Teilprüfungen später abgebrochener Ser
 
 Nach der MP-Abnahme ergänzte Commit `2ed7e11ce` die Bindung an `EnableFixesModCorrections` und für lokale Sitzungen an die ursprüngliche Fixes-Option. Die Bodenrettung bleibt vom separaten Korrekturschalter unabhängig.
 
-Vorhandener Ausgangspunkt sind `MP-mounted-keep-readiness-host.json` und `MP-mounted-keep-readiness-client.json` unter `Testmods/UiAcceptance/scenarios/`. Deren Lauf109 ist bestanden. Diese Szenarien entziehen bewusst jeweils eine Bereitschaftsmeldung. Sie ersetzen deshalb keinen AN/AUS-Test des neuen Schalters.
+Vorhandener Ausgangspunkt sind `MP-mounted-keep-readiness-host.json` und `MP-mounted-keep-readiness-client.json` unter `Testmods/MultiplayerAcceptance/scenarios/`. Deren Lauf109 ist bestanden. Diese Szenarien entziehen bewusst jeweils eine Bereitschaftsmeldung. Sie ersetzen deshalb keinen AN/AUS-Test des neuen Schalters.
 
 Für das nächste zugeteilte Testfenster nur folgende Ergänzung vorbereiten:
 
@@ -35,7 +35,7 @@ Offline bestanden: Release-Kompilierung,359direkte Spielmember gegen die echte A
 
 Der vorbereitete aktuelle Kandidat liegt unter `.work/a/mounted-options/001/.local/mounted-package/`, einschließlich DLL, PDB, Manifest, `info.json` und beiden Szenarien. DLL-SHA-256: `8acebd3c39157cba443c20b72ed4ed0f056176c243b227389d026c1e9970f783`. Die alte getrackte Test-DLL im isolierten Checkout wurde nicht durch einen Binärcommit ersetzt; für den Lauf ausdrücklich den vorbereiteten Kandidaten verwenden.
 
-Nach zugeteiltem Testfenster den kanonischen Hauptarbeitsbaum-Runner `Testmods/UiAcceptance/tools/Run-Paired.ps1` mit absoluten `-HostScenario`-/`-ClientScenario`-Pfaden zu diesen Szenarien starten. Im gewählten `-PluginLayout` den vorbereiteten Kandidaten als Paket `UiAcceptance_Serp` einsetzen; das vollständige qualifizierte APIShared-Paket separat über die vorhandenen Runnerparameter wählen. Das Layout benötigt Fixes1.31.1 mit bereits beim Prozessstart aktiver Reiteroption sowie die unveränderten Cyclades-/DoNothing-Dateien aus der bisherigen Bereitschaftsabnahme. Die Szenarien prüfen diese Voraussetzungen. Der vorbereitete Lauf ändert keine private Clientdatei und endet nach der Host-zuerst-Verlassen-Sequenz.
+Nach zugeteiltem Testfenster den kanonischen Hauptarbeitsbaum-Runner `Testmods/InGameTestFramework/tools/Run-Paired.ps1` mit absoluten `-HostScenario`-/`-ClientScenario`-Pfaden zu diesen Szenarien starten. Im gewählten `-PluginLayout` den vorbereiteten Kandidaten als Paket `InGameTestFramework_Serp` einsetzen; das vollständige qualifizierte APIShared-Paket separat über die vorhandenen Runnerparameter wählen. Das Layout benötigt Fixes1.31.1 mit bereits beim Prozessstart aktiver Reiteroption sowie die unveränderten Cyclades-/DoNothing-Dateien aus der bisherigen Bereitschaftsabnahme. Die Szenarien prüfen diese Voraussetzungen. Der vorbereitete Lauf ändert keine private Clientdatei und endet nach der Host-zuerst-Verlassen-Sequenz.
 
 Der getrennte lokale Fall mit bereits beim Prozessstart ausgeschalteter Original-Fixes-Option ist durch dieses Szenariopaar nicht abgedeckt. Er bleibt die separat benannte Guard-Prüfung; daraus folgt keine Wiederholung der bestehenden Rettungs-/Resyncmatrix.
 
@@ -62,7 +62,7 @@ Momentaufnahme der vorhandenen lokalen Ausgaben; keine Behauptung, dass dies ber
 | Artefakt | SHA-256 |
 |---|---|
 | Aktuelle BQoL-DLL, `BugfixesAndQoL/BepInEx/plugins/BugfixesAndQoL_Serp/BugfixesAndQoL.dll` | `fb310d0646eade56aa7ff06ed80e393eb7c5f00088bd263bf1982e8497407dac` |
-| UiAcceptance-DLL, `Testmods/UiAcceptance/BepInEx/plugins/UiAcceptance_Serp/UiAcceptance.dll` | `970133336b6bbbd35b1477f618b47bd57428d17bcf26aa7aeccfb29df9200527` |
+| UiAcceptance-DLL, `Testmods/InGameTestFramework/BepInEx/plugins/InGameTestFramework_Serp/InGameTestFramework.dll` | `970133336b6bbbd35b1477f618b47bd57428d17bcf26aa7aeccfb29df9200527` |
 | Historische Gebäudezugangs-DLL, `.work/a/fixes-entrance/001/package/BugfixesAndQoL.dll` | `bd5ffa33d9c404a4ee6647eff5481b6e2f3717e2c7a5a8a01b6fed074705e747` |
 
 Der aktuelle BQoL-Quellstand verlangt APIShared mindestens0.87.4. Für das zugeteilte Testfenster das vollständige zusammengehörige SDK-Paket wählen; keine einzelne Laufzeit-DLL aus einem anderen Build ergänzen. Das vorhandene aktuelle UiAcceptance-Artefakt enthält noch keinen gesonderten neuen Einstellungsfall. Vorhandene Dateien, Testlayouts und Nutzerinstallation wurden nicht umgeschaltet.

@@ -1,0 +1,763 @@
+{
+  "suite": "MultiplayerAcceptance",
+  "kind": "framework",
+  "modules": [
+    "EconomyAcceptance"
+  ],
+  "actions": [
+    "AiWallIsolated.Arm",
+    "AiWallIsolated.Observe",
+    "AiWallIsolated.Prepare",
+    "AiWallQualify.Arm",
+    "AiWallQualify.Observe",
+    "AiWallQualify.Setup",
+    "AiWallRescue.Arm",
+    "AiWallRescue.ArmEmptyResync",
+    "AiWallRescue.ArmIsolated",
+    "AiWallRescue.ArmMoving",
+    "AiWallRescue.ArmMovingSiege",
+    "AiWallRescue.ArmParkedResync",
+    "AiWallRescue.ArmParkedSave",
+    "AiWallRescue.ArmStandingSiege",
+    "AiWallRescue.ArmVanillaControl",
+    "AiWallRescue.ExpectEmptyResync",
+    "AiWallRescue.ExpectParkedReload",
+    "AiWallRescue.ExpectParkedResync",
+    "AiWallRescue.ExpectParkedSave",
+    "AiWallRescue.Observe",
+    "AiWallRescue.ObserveIsolated",
+    "AiWallRescue.ObserveMoving",
+    "AiWallRescue.ObserveMovingSiege",
+    "AiWallRescue.ObserveStandingSiege",
+    "AiWallRescue.ObserveVanillaControl",
+    "AiWallRescue.ReadClientSetting",
+    "AiWallRescue.RegisterParkedResync",
+    "AutoSend.Baseline",
+    "AutoSend.Deliver",
+    "AutoSend.ExpectConfiguration",
+    "AutoSend.ExpectStableRoute",
+    "AutoSend.LobbyAllies",
+    "CastlePlanner.ArmRestartStall",
+    "CastlePlanner.ConfirmPreview",
+    "CastlePlanner.ExpectRestart",
+    "CastlePlanner.PreparePreview",
+    "Construction.ArchivedRefundBaseline",
+    "Construction.BuildHuts",
+    "Construction.ExpectArchivedRefund",
+    "Construction.ExpectDemolition",
+    "Construction.ExpectMoatLine",
+    "Construction.ExpectQuarries",
+    "Construction.HutBaseline",
+    "Construction.LocalBudget",
+    "Construction.MoatBaseline",
+    "Construction.QuarryBaseline",
+    "Construction.SelectFixtures",
+    "Construction.SubmitArchivedRefund",
+    "Construction.SubmitDemolition",
+    "Construction.SubmitMoatLine",
+    "Construction.SubmitQuarries",
+    "Coop.ArmContinuation",
+    "Coop.ArmExtendedDataRepeat",
+    "Coop.CancelConfirmation",
+    "Coop.ContinueAfterWin",
+    "Coop.DelayConfirmation",
+    "Coop.ExpectContinuedMission",
+    "Coop.ExpectExtendedDataMission",
+    "Coop.ExpectMission",
+    "Coop.ExpectReload",
+    "Coop.ExpectSetup",
+    "Coop.HostAndCustomize",
+    "Coop.HostExtendedData",
+    "Coop.ReleaseExtendedDataReceipt",
+    "Coop.RepeatExtendedDataPlay",
+    "Coop.ReturnLobby",
+    "Coop.SelectAivCandidates",
+    "Coop.StartSelectedMission",
+    "Coop.WaitPackageReady",
+    "Editor.Start",
+    "FastMovement.Arm",
+    "FastMovement.Expect",
+    "FastMovement.Ready",
+    "FixesWallOff.Arm",
+    "FixesWallOff.Observe",
+    "FixesWallOff.VerifyErrors",
+    "GateAdmission.Arm",
+    "GateAdmission.ExpectRejection",
+    "GateAdmission.Play",
+    "Lobby.AddAI",
+    "Lobby.AddCustomAi",
+    "Lobby.AllyHumans",
+    "Lobby.AutoTrade",
+    "Lobby.Button",
+    "Lobby.GameSpeed",
+    "Lobby.PeaceTime",
+    "Lobby.Play",
+    "Lobby.Prebuild",
+    "Lobby.SelectMap",
+    "Lobby.SixWolves",
+    "Lobby.StartPositions",
+    "MillerMoat.Arm",
+    "MillerMoat.Observe",
+    "MoatRescue.Arm",
+    "MoatRescue.ArmResync",
+    "MoatRescue.Observe",
+    "MountedKeep.Arm",
+    "MountedKeep.Observe",
+    "MountedKeep.Prepare",
+    "MountedKeep.RestoreReadiness",
+    "Mp.AwaitReload",
+    "Mp.AwaitSaveFile",
+    "Mp.CheckCompatibilityReports",
+    "Mp.Exit",
+    "Mp.ExpectRealMultiplayer",
+    "Mp.ExpectSpeed",
+    "Mp.Follow",
+    "Mp.Host",
+    "Mp.Join",
+    "Mp.Leave",
+    "Mp.LoadSave",
+    "Mp.Ready",
+    "Mp.Save",
+    "Mp.SaveConfirmed",
+    "Mp.SetSpeed",
+    "Mp.WaitMembers",
+    "Mp.WaitSaveVisible",
+    "Observe",
+    "Observe.Arm",
+    "Observe.Mission",
+    "PacketRoutes.ExpectRejectedStart",
+    "PacketRoutes.RegisterProbe",
+    "Paired.AddTradingAi",
+    "Paired.ArmRepair",
+    "Paired.AutoSendPause",
+    "Paired.Begin",
+    "Paired.BuildOwnPausePair",
+    "Paired.CheckBothPausePairs",
+    "Paired.CheckForeignPause",
+    "Paired.CheckPausedBuilding",
+    "Paired.ClientCheckpoint",
+    "Paired.ClientEsc",
+    "Paired.CreateMoat",
+    "Paired.EnablePause",
+    "Paired.ExpectClientLordDefeated",
+    "Paired.ExpectMarket",
+    "Paired.HostSettings",
+    "Paired.HostSetup",
+    "Paired.LargeRepair",
+    "Paired.MarketRest4Bought",
+    "Paired.MarketRest4Budget",
+    "Paired.MarketRest4Donor",
+    "Paired.MarketRest4Gift",
+    "Paired.MarketRest4Partial",
+    "Paired.MarketRest4VerifyAi",
+    "Paired.ModDrift",
+    "Paired.NativeWindow",
+    "Paired.NoPeaceTime",
+    "Paired.PauseBuildings",
+    "Paired.ReceiveFixture",
+    "Paired.RemoveMoat",
+    "Paired.Restart",
+    "Paired.RestartCount",
+    "Paired.SelectBothPausePairs",
+    "Paired.SelectFixture",
+    "Paired.SelectPauseFixture",
+    "Paired.ToggleOwnPausePair",
+    "Paired.TrackClientLord",
+    "Paired.VerifyTradingAi",
+    "Paired.WaitCheckpoint",
+    "Paired.WaitMoat",
+    "Paired.WaitSoil",
+    "PeasantMoat.Arm",
+    "PeasantMoat.Observe",
+    "PendingRescue.Arm",
+    "PendingRescue.ArmResync",
+    "PendingRescue.ExpectRepaired",
+    "PendingRescue.ExpectRestored",
+    "PendingRescue.ReadArchive",
+    "PendingRescue.WaitSaveWindow",
+    "PooledWorkshop.Build",
+    "PooledWorkshop.ExpectDelivery",
+    "PooledWorkshop.ExpectRestored",
+    "PooledWorkshop.ExpectRestoredDelivery",
+    "PooledWorkshop.Issue",
+    "PooledWorkshop.OpenArmory",
+    "Raid.Admission",
+    "Raid.BuildFarm",
+    "Raid.BuildTarget",
+    "Raid.Contribution",
+    "Raid.ExpectRecruit",
+    "Raid.FarmDamage",
+    "Raid.World",
+    "Savegame.SelectSingleplayer",
+    "SiegeDirection.Expect",
+    "SiegeDirection.Prepare",
+    "SiegeDirection.Restore",
+    "SiegeTent.Arm",
+    "SiegeTent.Observe",
+    "SiegeTent.Setup",
+    "Skirmish.Open",
+    "StableAccess.ArmFallback",
+    "StableAccess.Armed",
+    "StableAccess.ClientProfileOff",
+    "StableAccess.ExpectClientProfile",
+    "StableAccess.ExpectListRejection",
+    "StableAccess.ExtraWell",
+    "StableAccess.ReadinessFault",
+    "StableAccess.Setup",
+    "StableAccess.Verify",
+    "StableAccess.VerifyClientProfileFile",
+    "StableAccess.VerifyFallback",
+    "StableSave.Arm",
+    "StableSave.ExpectRebuilt",
+    "StableSave.ExpectRestored",
+    "StableSave.ExpectSource",
+    "StableSave.WaitRule",
+    "StableSaveFault.Arm",
+    "StableSaveFault.ArmLate",
+    "StableSaveFault.Clear",
+    "StableSaveFault.ExpectHostNativeWaiting",
+    "StableSaveFault.ExpectRejected",
+    "StableSaveFault.ExpectRetryToken",
+    "StableSaveFault.Load",
+    "StableSaveFault.RetryReady",
+    "TerrainBroker.MoatRoundTrip",
+    "TerrainBroker.Register",
+    "WallRepro.BuildReplay",
+    "WallRepro.Exercise",
+    "WallRepro.Observe",
+    "WallRepro.Ready",
+    "WallRepro.Replay"
+  ],
+  "tests": [
+    {
+      "id": "manual-observe-client",
+      "role": "client",
+      "manual": "Interactive observer"
+    },
+    {
+      "id": "manual-observe-host",
+      "role": "host",
+      "client": "manual-observe-client.json",
+      "manual": "Interactive observer"
+    },
+    {
+      "id": "MP-A-host",
+      "role": "host",
+      "client": "MP-client.json",
+      "manual": "Two host launches share one continuous client. Requires coordinated save handover."
+    },
+    {
+      "id": "MP-ai-stable-access-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-ai-stable-access-host",
+      "role": "host",
+      "client": "MP-ai-stable-access-client.json",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "MP-ai-stable-fault-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-ai-stable-fault-host",
+      "role": "host",
+      "client": "MP-ai-stable-fault-client.json",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "MP-ai-stable-late-confirmation-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-ai-stable-late-confirmation-host",
+      "role": "host",
+      "client": "MP-ai-stable-late-confirmation-client.json",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "MP-ai-stable-post-confirmation-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-ai-stable-post-confirmation-host",
+      "role": "host",
+      "client": "MP-ai-stable-post-confirmation-client.json",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "MP-ai-stable-rebuild-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-ai-stable-rebuild-host",
+      "role": "host",
+      "client": "MP-ai-stable-rebuild-client.json",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "MP-ai-stable-save-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-ai-stable-save-host",
+      "role": "host",
+      "client": "MP-ai-stable-save-client.json",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "MP-ai-wall-fixes-off-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-ai-wall-fixes-off-host",
+      "role": "host",
+      "client": "MP-ai-wall-fixes-off-client.json",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "MP-ai-wall-isolated-qualify-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-ai-wall-isolated-qualify-host",
+      "role": "host",
+      "client": "MP-ai-wall-isolated-qualify-client.json"
+    },
+    {
+      "id": "MP-ai-wall-isolated-rescue-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-ai-wall-isolated-rescue-host",
+      "role": "host",
+      "client": "MP-ai-wall-isolated-rescue-client.json",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "MP-ai-wall-moving-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-ai-wall-moving-host",
+      "role": "host",
+      "client": "MP-ai-wall-moving-client.json",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "MP-ai-wall-moving-siege-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-ai-wall-moving-siege-host",
+      "role": "host",
+      "client": "MP-ai-wall-moving-siege-client.json",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "MP-ai-wall-no-fixes-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-ai-wall-no-fixes-host",
+      "role": "host",
+      "client": "MP-ai-wall-no-fixes-client.json",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "MP-ai-wall-qualify-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-ai-wall-qualify-host",
+      "role": "host",
+      "client": "MP-ai-wall-qualify-client.json"
+    },
+    {
+      "id": "MP-ai-wall-rescue-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-ai-wall-rescue-host",
+      "role": "host",
+      "client": "MP-ai-wall-rescue-client.json",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "MP-ai-wall-standing-siege-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-ai-wall-standing-siege-host",
+      "role": "host",
+      "client": "MP-ai-wall-standing-siege-client.json",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "MP-arrival-shield-resync-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-arrival-shield-resync-host",
+      "role": "host",
+      "client": "MP-arrival-shield-resync-client.json",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "MP-arrival-shield-save-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-arrival-shield-save-host",
+      "role": "host",
+      "client": "MP-arrival-shield-save-client.json",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "MP-autosend-delivery-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-autosend-delivery-host",
+      "role": "host",
+      "client": "MP-autosend-delivery-client.json",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "MP-B-host",
+      "role": "host",
+      "client": "MP-client.json",
+      "manual": "Two host launches share one continuous client. Requires coordinated save handover."
+    },
+    {
+      "id": "MP-civilians-moat-removal-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-civilians-moat-removal-host",
+      "role": "host",
+      "client": "MP-civilians-moat-removal-client.json",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "MP-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-construction-channels-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-construction-channels-host",
+      "role": "host",
+      "client": "MP-construction-channels-client.json"
+    },
+    {
+      "id": "MP-fast-movement-repair-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-fast-movement-repair-host",
+      "role": "host",
+      "client": "MP-fast-movement-repair-client.json",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "MP-gate-native-admission-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-gate-native-admission-host",
+      "role": "host",
+      "client": "MP-gate-native-admission-client.json",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "MP-large-repair-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-large-repair-host",
+      "role": "host",
+      "client": "MP-large-repair-client.json"
+    },
+    {
+      "id": "MP-mixed-repair-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-mixed-repair-host",
+      "role": "host",
+      "client": "MP-mixed-repair-client.json"
+    },
+    {
+      "id": "MP-moat-escape-resync-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-moat-escape-resync-host",
+      "role": "host",
+      "client": "MP-moat-escape-resync-client.json",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "MP-mod-drift-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-mod-drift-host",
+      "role": "host",
+      "client": "MP-mod-drift-client.json"
+    },
+    {
+      "id": "MP-mounted-keep-readiness-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-mounted-keep-readiness-host",
+      "role": "host",
+      "client": "MP-mounted-keep-readiness-client.json",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "MP-packet-route-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-packet-route-host",
+      "role": "host",
+      "client": "MP-packet-route-client.json"
+    },
+    {
+      "id": "MP-pause-surrender-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-pause-surrender-host",
+      "role": "host",
+      "client": "MP-pause-surrender-client.json",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "MP-peasant-moat-removal-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-peasant-moat-removal-host",
+      "role": "host",
+      "client": "MP-peasant-moat-removal-client.json",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "MP-pending-rescue-and-moat-resync-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-pending-rescue-and-moat-resync-host",
+      "role": "host",
+      "client": "MP-pending-rescue-and-moat-resync-client.json",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "MP-pending-rescue-save-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-pending-rescue-save-host",
+      "role": "host",
+      "client": "MP-pending-rescue-save-client.json",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "MP-persisted-autosend-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-persisted-autosend-host",
+      "role": "host",
+      "client": "MP-persisted-autosend-client.json"
+    },
+    {
+      "id": "MP-pooled-workshop-repair-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-pooled-workshop-repair-host",
+      "role": "host",
+      "client": "MP-pooled-workshop-repair-client.json"
+    },
+    {
+      "id": "MP-pooled-workshop-save-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-pooled-workshop-save-host",
+      "role": "host",
+      "client": "MP-pooled-workshop-save-client.json"
+    },
+    {
+      "id": "MP-raid-observe-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-raid-observe-host",
+      "role": "host",
+      "client": "MP-raid-observe-client.json"
+    },
+    {
+      "id": "MP-resync-exit-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-resync-exit-host",
+      "role": "host",
+      "client": "MP-resync-exit-client.json"
+    },
+    {
+      "id": "MP-save-fixture-6.0-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-save-fixture-6.0-host",
+      "role": "host",
+      "client": "MP-save-fixture-6.0-client.json"
+    },
+    {
+      "id": "MP-save-fixture-7.1-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-save-fixture-7.1-host",
+      "role": "host",
+      "client": "MP-save-fixture-7.1-client.json"
+    },
+    {
+      "id": "MP-save-round-trip-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-save-round-trip-host",
+      "role": "host",
+      "client": "MP-save-round-trip-client.json",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "MP-save-six-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-save-six-host",
+      "role": "host",
+      "client": "MP-save-six-client.json",
+      "mods": [
+        "BugfixesAndQoL",
+        "CastlePlanner",
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "MP-siege-direction-readiness-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-siege-direction-readiness-host",
+      "role": "host",
+      "client": "MP-siege-direction-readiness-client.json",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "MP-siege-tent-qualification-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-siege-tent-qualification-host",
+      "role": "host",
+      "client": "MP-siege-tent-qualification-client.json"
+    },
+    {
+      "id": "MP-standing-moat-rescue-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-standing-moat-rescue-host",
+      "role": "host",
+      "client": "MP-standing-moat-rescue-client.json",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "paired-market-rest4-client",
+      "role": "client"
+    },
+    {
+      "id": "paired-market-rest4-host",
+      "role": "host",
+      "client": "paired-market-rest4-client.json"
+    },
+    {
+      "id": "paired-resync-client",
+      "role": "client"
+    },
+    {
+      "id": "paired-resync-host",
+      "role": "host",
+      "client": "paired-resync-client.json"
+    }
+  ]
+}

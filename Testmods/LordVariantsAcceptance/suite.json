@@ -1,0 +1,32 @@
+{
+  "suite": "LordVariantsAcceptance",
+  "kind": "framework",
+  "modules": [],
+  "actions": [
+    "LordVariants.Performance",
+    "LordVariants.Reload",
+    "LordVariants.Save",
+    "LordVariants.StockpileFacts",
+    "LordVariants.TeamColour",
+    "LordVariants.Verify",
+    "LordVariants.WallCorners"
+  ],
+  "tests": [
+    {
+      "id": "SP-lord-variant-overrides",
+      "role": "sp"
+    },
+    {
+      "id": "SP-lord-variant-performance",
+      "role": "sp"
+    },
+    {
+      "id": "SP-lord-variant-team-colour",
+      "role": "sp"
+    },
+    {
+      "id": "SP-lord-variant-world",
+      "role": "sp"
+    }
+  ]
+}

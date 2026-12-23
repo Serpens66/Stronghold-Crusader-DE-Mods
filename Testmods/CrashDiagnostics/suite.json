@@ -1,0 +1,22 @@
+{
+  "suite": "CrashDiagnostics",
+  "kind": "api",
+  "guid": "CrashDiagnostics_Serp",
+  "tests": [
+    {
+      "id": "CrashDiagnostics.load",
+      "scenario": "load",
+      "role": "sp"
+    },
+    {
+      "id": "CrashDiagnostics.smoke",
+      "scenario": "smoke",
+      "role": "sp"
+    },
+    {
+      "id": "CrashDiagnostics.startup",
+      "scenario": "startup",
+      "role": "sp"
+    }
+  ]
+}

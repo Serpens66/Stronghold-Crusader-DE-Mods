@@ -21,6 +21,8 @@ $links=@()
 try {
     try {$locked=$mutex.WaitOne(0)} catch [Threading.AbandonedMutexException] {$locked=$true}
     if(!$locked -or (Get-Process -Name $name -ErrorAction SilentlyContinue) -or !(Get-Process steam -ErrorAction SilentlyContinue)){throw 'Steam and idle game required'}
+    . (Join-Path $PSScriptRoot '../../Shared/Tools/Automation/Reservation.ps1')
+    Assert-TestReservation
     if($Battle){
         if($RoundTrip -or $Mute){throw 'Use separate runs'}
         if($Battle -in 'gerber','gates_vanilla' -and ($Volley -or $Reference)){throw 'Use unmodified visual fixture'}

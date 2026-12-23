@@ -11,7 +11,7 @@ using SHCDESE.ImMenu.MapEditor;
 using SHCDESE.Interop;
 using SHCDESE.Interop.Enums;
 
-namespace UiAcceptance
+namespace InGameTestFramework
 {
     internal static class EditorBrushSteps
     {
@@ -33,13 +33,13 @@ namespace UiAcceptance
 
         private static IEnumerable<Wait> VerifyMirror(Step step)
         {
-            var mission = UiAcceptancePlugin.Missions.Current;
+            var mission = FrameworkPlugin.Missions.Current;
             Runner.Require(Runner.Active.Role == "sp" && mission?.StartKind == APIShared.MissionStartKind.EditorCreated,
                 "mirror verification needs a local editor world");
             var field = typeof(DebugMenuManager).GetField("_mirrorTool", BindingFlags.Instance | BindingFlags.NonPublic);
             var mirror = field?.GetValue(DebugMenuManager.Instance) as MirrorTool;
             Runner.Require(mirror != null, "the Extender mirror tool is unavailable");
-            var gate = HuntSteps.Engine();
+            var gate = WorldActions.Engine();
             var tiles = GameTileManagerAPI.Instance;
             int width = tiles.GetCurrentMapSize();
             int firstX = CenterX - width / 2;
@@ -129,7 +129,7 @@ namespace UiAcceptance
 
         private static IEnumerable<Wait> Verify(Step step)
         {
-            var mission = UiAcceptancePlugin.Missions.Current;
+            var mission = FrameworkPlugin.Missions.Current;
             Runner.Require(Runner.Active.Role == "sp" && mission?.StartKind == APIShared.MissionStartKind.EditorCreated &&
                 !mission.Mode.IsRealMultiplayer,
                 "the height brush fixture needs a local editor world");
@@ -142,7 +142,7 @@ namespace UiAcceptance
             Runner.Require(field?.FieldType == typeof(object), "engine monitor contract differs");
             object gate = field.GetValue(null);
             Runner.Require(gate != null, "engine monitor is unavailable");
-            Runner.Require(WorldMutationEvents.TryRegister(UiAcceptancePlugin.Guid, "editor-height-brush", Observer,
+            Runner.Require(WorldMutationEvents.TryRegister(FrameworkPlugin.Guid, "editor-height-brush", Observer,
                 out string reason, sources: Source, enabled: () => Volatile.Read(ref active) != null), reason);
 
             var tiles = GameTileManagerAPI.Instance;

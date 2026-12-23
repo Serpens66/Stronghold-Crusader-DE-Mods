@@ -1,0 +1,117 @@
+{
+  "suite": "SlotlessLadder",
+  "kind": "api",
+  "guid": "SlotlessLadder_Serp",
+  "tests": [
+    {
+      "id": "SlotlessLadder.ladder-vanilla",
+      "scenario": "ladder-vanilla",
+      "role": "sp"
+    },
+    {
+      "id": "SlotlessLadder.ladder-slotless",
+      "scenario": "ladder-slotless",
+      "role": "sp"
+    },
+    {
+      "id": "SlotlessLadder.ladder-compare",
+      "scenario": "ladder-compare",
+      "role": "sp"
+    },
+    {
+      "id": "SlotlessLadder.ladder-pathfinding-mixed",
+      "scenario": "ladder-pathfinding-mixed",
+      "role": "sp"
+    },
+    {
+      "id": "SlotlessLadder.ladder-pathfinding-save",
+      "scenario": "ladder-pathfinding-save",
+      "role": "sp"
+    },
+    {
+      "id": "SlotlessLadder.ladder-pathfinding-save-approach",
+      "scenario": "ladder-pathfinding-save-approach",
+      "role": "sp"
+    },
+    {
+      "id": "SlotlessLadder.ladder-vanilla-save",
+      "scenario": "ladder-vanilla-save",
+      "role": "sp"
+    },
+    {
+      "id": "SlotlessLadder.ladder-pathfinding-load-vanilla",
+      "scenario": "ladder-pathfinding-load-vanilla",
+      "role": "sp"
+    },
+    {
+      "id": "SlotlessLadder.ladder-pathfinding-attack-unit",
+      "scenario": "ladder-pathfinding-attack-unit",
+      "role": "sp"
+    },
+    {
+      "id": "SlotlessLadder.ladder-pathfinding-waypoint-attack",
+      "scenario": "ladder-pathfinding-waypoint-attack",
+      "role": "sp"
+    },
+    {
+      "id": "SlotlessLadder.ladder-pathfinding-attack-moving",
+      "scenario": "ladder-pathfinding-attack-moving",
+      "role": "sp"
+    },
+    {
+      "id": "SlotlessLadder.ladder-pathfinding-attack-moving-group",
+      "scenario": "ladder-pathfinding-attack-moving-group",
+      "role": "sp"
+    },
+    {
+      "id": "SlotlessLadder.ladder-pathfinding-editor",
+      "scenario": "ladder-pathfinding-editor",
+      "role": "sp"
+    },
+    {
+      "id": "SlotlessLadder.ladder-pathfinding-editor-save",
+      "scenario": "ladder-pathfinding-editor-save",
+      "role": "sp"
+    },
+    {
+      "id": "SlotlessLadder.ladder-pathfinding-editor-play",
+      "scenario": "ladder-pathfinding-editor-play",
+      "role": "sp"
+    },
+    {
+      "id": "SlotlessLadder.ladder-vanilla-attack-moving",
+      "scenario": "ladder-vanilla-attack-moving",
+      "role": "sp"
+    },
+    {
+      "id": "SlotlessLadder.ladder-pathfinding-attack-building",
+      "scenario": "ladder-pathfinding-attack-building",
+      "role": "sp"
+    },
+    {
+      "id": "SlotlessLadder.ladder-pathfinding-attack-building-native",
+      "scenario": "ladder-pathfinding-attack-building-native",
+      "role": "sp"
+    },
+    {
+      "id": "SlotlessLadder.ladder-vanilla-ai-siege",
+      "scenario": "ladder-vanilla-ai-siege",
+      "role": "sp"
+    },
+    {
+      "id": "SlotlessLadder.ladder-pathfinding-ai-siege",
+      "scenario": "ladder-pathfinding-ai-siege",
+      "role": "sp"
+    },
+    {
+      "id": "SlotlessLadder.ladder-vanilla-ai-siege-cover",
+      "scenario": "ladder-vanilla-ai-siege-cover",
+      "role": "sp"
+    },
+    {
+      "id": "SlotlessLadder.ladder-pathfinding-ai-siege-cover",
+      "scenario": "ladder-pathfinding-ai-siege-cover",
+      "role": "sp"
+    }
+  ]
+}

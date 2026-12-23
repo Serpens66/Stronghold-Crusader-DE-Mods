@@ -1,0 +1,14 @@
+{
+  "suite": "CanarariWoodTest",
+  "kind": "tool",
+  "tests": [
+    {
+      "id": "CanarariWoodTest",
+      "role": "tool",
+      "entry": [
+        "."
+      ],
+      "manual": "Specialist tool or fixture, no automatic verdict"
+    }
+  ]
+}

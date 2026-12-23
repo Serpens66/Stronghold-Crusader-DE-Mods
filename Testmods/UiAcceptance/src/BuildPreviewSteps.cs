@@ -6,7 +6,7 @@ using SHCDESE.Interop;
 using SHCDESE.Interop.Enums;
 using UnityEngine;
 
-namespace UiAcceptance
+namespace InGameTestFramework
 {
     internal static class BuildPreviewSteps
     {
@@ -19,14 +19,14 @@ namespace UiAcceptance
 
         private static IEnumerable<Wait> Verify(Step step)
         {
-            Runner.Require(Runner.Active.Role == "sp" && UiAcceptancePlugin.Missions.Current?.IsEditor == false,
+            Runner.Require(Runner.Active.Role == "sp" && FrameworkPlugin.Missions.Current?.IsEditor == false,
                 "building preview needs a local skirmish");
             var players = GamePlayerManagerAPI.Instance;
             int owner = players.GetLocalPlayerId();
             Runner.Require(owner == EditorDirector.instance.ActivePlayerID && players.GetPlayerKeepId(owner) > 0,
                 "the local player does not have the active view and a keep");
             var origin = players.GetPlayerKeepDoorPosition(owner);
-            var gate = HuntSteps.Engine();
+            var gate = WorldActions.Engine();
             var tiles = GameTileManagerAPI.Instance;
             var camera = CameraControls2D.instance;
             bool cameraWasLocked = camera.isMapLocked(), cameraCouldMove = camera.AllowMove;

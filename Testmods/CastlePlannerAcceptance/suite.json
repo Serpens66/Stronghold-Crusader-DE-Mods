@@ -1,0 +1,40 @@
+{
+  "suite": "CastlePlannerAcceptance",
+  "kind": "framework",
+  "modules": [],
+  "actions": [],
+  "tests": [
+    {
+      "id": "SP-5-editor-castleplanner",
+      "role": "sp",
+      "mods": [
+        "Spectator"
+      ]
+    },
+    {
+      "id": "MP-castle-preview-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-castle-preview-cyclades-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-castle-preview-cyclades-host",
+      "role": "host",
+      "client": "MP-castle-preview-cyclades-client.json",
+      "mods": [
+        "BugfixesAndQoL",
+        "CastlePlanner"
+      ]
+    },
+    {
+      "id": "MP-castle-preview-host",
+      "role": "host",
+      "client": "MP-castle-preview-client.json",
+      "mods": [
+        "CastlePlanner"
+      ]
+    }
+  ]
+}

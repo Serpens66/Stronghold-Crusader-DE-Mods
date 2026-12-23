@@ -1,0 +1,44 @@
+{
+  "suite": "RelayAcceptance",
+  "kind": "framework",
+  "modules": [],
+  "actions": [
+    "Relay.BoxUnits",
+    "Relay.CheckGroups",
+    "Relay.CheckMotion",
+    "Relay.ClickLord",
+    "Relay.ClickUnit",
+    "Relay.ExpectHud",
+    "Relay.ExpectLog",
+    "Relay.ExpectNoOrder",
+    "Relay.Fixture",
+    "Relay.HudArm",
+    "Relay.HudAttack",
+    "Relay.HudDisband",
+    "Relay.HudFilter",
+    "Relay.HudPatrol",
+    "Relay.HudStance",
+    "Relay.HudStop",
+    "Relay.InjectMarks",
+    "Relay.LeftGround",
+    "Relay.LordMoved",
+    "Relay.LordOrder",
+    "Relay.MarkOwnerSelected",
+    "Relay.MoveExpect",
+    "Relay.PickCheck",
+    "Relay.PressStop",
+    "Relay.RightDown",
+    "Relay.RightUp"
+  ],
+  "tests": [
+    {
+      "id": "SP-relay",
+      "role": "sp",
+      "draft": "PlayerControlRelayTest",
+      "mods": [
+        "PlayerControlRelayTest",
+        "Spectator"
+      ]
+    }
+  ]
+}

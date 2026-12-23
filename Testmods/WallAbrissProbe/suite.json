@@ -1,0 +1,14 @@
+{
+  "suite": "WallAbrissProbe",
+  "kind": "tool",
+  "tests": [
+    {
+      "id": "WallAbrissProbe",
+      "role": "tool",
+      "entry": [
+        "."
+      ],
+      "manual": "Specialist tool or fixture, no automatic verdict"
+    }
+  ]
+}

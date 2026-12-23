@@ -1,0 +1,21 @@
+{
+  "suite": "DependencyBootstrapProbe",
+  "kind": "tool",
+  "tests": [
+    {
+      "id": "DependencyBootstrapProbe",
+      "role": "tool",
+      "entry": [
+        "Check-Run.ps1",
+        "Test-CorrectionControl.ps1",
+        "tests/Run-Tests.ps1",
+        "tests/Test-Continuation.ps1",
+        "tests/Test-ControlLifecycle.ps1",
+        "tests/Test-LogChecker.ps1",
+        "tests/Test-PackageLifecycle.ps1",
+        "tests/Test-UpdateStaging.ps1"
+      ],
+      "manual": "Specialist tool or fixture, no automatic verdict"
+    }
+  ]
+}

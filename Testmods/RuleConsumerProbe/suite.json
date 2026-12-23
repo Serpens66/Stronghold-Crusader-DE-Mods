@@ -1,0 +1,14 @@
+{
+  "suite": "RuleConsumerProbe",
+  "kind": "tool",
+  "tests": [
+    {
+      "id": "RuleConsumerProbe",
+      "role": "tool",
+      "entry": [
+        "."
+      ],
+      "manual": "Specialist tool or fixture, no automatic verdict"
+    }
+  ]
+}

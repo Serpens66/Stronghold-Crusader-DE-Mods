@@ -1,0 +1,47 @@
+{
+  "suite": "ConstructionCostsTest",
+  "kind": "api",
+  "guid": "ConstructionCostsTest_Serp",
+  "tests": [
+    {
+      "id": "ConstructionCostsTest.costs",
+      "scenario": "costs",
+      "role": "sp"
+    },
+    {
+      "id": "ConstructionCostsTest.costs-callbacks",
+      "scenario": "costs-callbacks",
+      "role": "sp"
+    },
+    {
+      "id": "ConstructionCostsTest.costs-extra-refund",
+      "scenario": "costs-extra-refund",
+      "role": "sp"
+    },
+    {
+      "id": "ConstructionCostsTest.costs-freebuild-undo",
+      "scenario": "costs-freebuild-undo",
+      "role": "sp"
+    },
+    {
+      "id": "ConstructionCostsTest.costs-refund70",
+      "scenario": "costs-refund70",
+      "role": "sp"
+    },
+    {
+      "id": "ConstructionCostsTest.costs-registered-base",
+      "scenario": "costs-registered-base",
+      "role": "sp"
+    },
+    {
+      "id": "ConstructionCostsTest.costs-stock-boundary",
+      "scenario": "costs-stock-boundary",
+      "role": "sp"
+    },
+    {
+      "id": "ConstructionCostsTest.costs-tooltip",
+      "scenario": "costs-tooltip",
+      "role": "sp"
+    }
+  ]
+}

@@ -17,7 +17,7 @@
       "args": [
         "000shcdese",
         "APIShared_Serp",
-        "UiAcceptance_Serp",
+        "InGameTestFramework_Serp",
         "fixes"
       ],
       "timeoutMs": 90000,

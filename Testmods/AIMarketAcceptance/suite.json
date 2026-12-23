@@ -1,0 +1,17 @@
+{
+  "suite": "AIMarketAcceptance",
+  "kind": "api",
+  "guid": "AIMarketAcceptance_Serp",
+  "tests": [
+    {
+      "id": "AIMarketAcceptance.market-gift-recruit",
+      "scenario": "market-gift-recruit",
+      "role": "sp"
+    },
+    {
+      "id": "AIMarketAcceptance.market-save-roundtrip",
+      "scenario": "market-save-roundtrip",
+      "role": "sp"
+    }
+  ]
+}

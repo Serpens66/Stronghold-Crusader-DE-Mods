@@ -1,0 +1,14 @@
+{
+  "suite": "VanillaQoLTest",
+  "kind": "tool",
+  "tests": [
+    {
+      "id": "VanillaQoLTest",
+      "role": "tool",
+      "entry": [
+        "Run.ps1"
+      ],
+      "manual": "Specialist tool or fixture, no automatic verdict"
+    }
+  ]
+}

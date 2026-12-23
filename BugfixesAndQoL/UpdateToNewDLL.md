@@ -486,7 +486,7 @@ for departure and target search. Both refer to its shared native player flags.
 The fallback disables those flags and the managed capture handler together, and
 masks writes from Fixes' map-load, unload and settings paths for that MP session.
 
-The paired scenarios under `Testmods/UiAcceptance/scenarios/MP-gate-capture-*.json`
+The paired scenarios under `Testmods/PathfindingAcceptance/scenarios/MP-gate-capture-*.json`
 use opposing human players. They compare owner, capturer and gate state on both
 peers for an empty roof, a living defender and a dead defender who still qualifies
 for Vanilla's candidate search. The scenarios trigger an APIShared repair using

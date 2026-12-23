@@ -24,7 +24,7 @@ Stand 9. Dezember 2026. Getesteter Produktivstand `1a86f2873`, Paket-DLL SHA-256
 
 ## Integrierter Einzelspieler- und Editorlauf
 
-`Testmods/UiAcceptance/scenarios/SP-ping-input-and-minimap.json` startet ein lokales Gefecht auf `4spielerkarte.map` und danach eine neue, ungespeicherte Editorkarte. Das Testlayout benötigt BugfixesAndQoL, APIShared, den Script Extender und UiAcceptance. Der eigenständige PingTest bleibt aus dem Testlayout entfernt.
+`Testmods/PingAcceptance/scenarios/SP-ping-input-and-minimap.json` startet ein lokales Gefecht auf `4spielerkarte.map` und danach eine neue, ungespeicherte Editorkarte. Das Testlayout benötigt BugfixesAndQoL, APIShared, den Script Extender und UiAcceptance. Der eigenständige PingTest bleibt aus dem Testlayout entfernt.
 
 - `PingTest.TargetInput` öffnet den Zielmodus über den echten Minimap-Button. Für beide Mausbelegungen liefert der Testmod gedrückte, gehaltene und losgelassene Tasten an das laufende `EditorDirector.Update`. Geprüft werden beide Abbruchwege, zwei Pings mit gedrücktem Shift und ein abschließender Ping ohne Shift auf Spielfeld und Minimap sowie die ausbleibende Weitergabe sämtlicher Maustastenphasen an die Engine. Im Editor ist dabei der Höhenpinsel ausgewählt. Sein Werkzeugzustand und die Geländehöhe müssen unverändert bleiben. Die physischen Windows-Eingaben und die Verarbeitung der Escape-Taste durch das Betriebssystem benötigen bei Bedarf eine separate manuelle Abnahme.
 - `PingTest.MinimapTransform` beobachtet einen einzelnen Marker bei zwei echten Radar-Zoomstufen, nach einer abgeschlossenen Kartenrotation, beim Übergang über die rechte Schnittkante und bei der Rückkehr ins Bild. Der Test prüft die Positionen der Noesis-Formen, den Clip des Minimap-Canvas, den Randhinweis und den unveränderten Animationsstart. Die Spielaufnahmen `ping-transform-centered`, `-rotated`, `-edge`, `-outside` und `-returned` liegen neben dem Log.
@@ -45,7 +45,7 @@ Beide PCs verwenden dasselbe BugfixesAndQoL- und APIShared-Paket. Die Karten-Pin
 
 Der Offline-Test deckt die Empfängerauswahl mit mehreren gleichzeitig verbundenen Teilnehmern bis zur echten Versandwarteschlange ab. Die gleichzeitige Zustellung an einen ausgewählten und der Ausschluss eines anderen verbundenen Steam-Empfängers bleiben mit zwei Personen im Live-Test unbeobachtbar.
 
-Der Nachlauf verwendet `Testmods/UiAcceptance/tools/Run-Paired.ps1`. Die beiden Szenariopaare liegen unter `Testmods/UiAcceptance/scenarios`.
+Der Nachlauf verwendet `Testmods/InGameTestFramework/tools/Run-Paired.ps1`. Die beiden Szenariopaare liegen unter `Testmods/PingAcceptance/scenarios`.
 
 - `MP-ping-allies-{host,client}.json` führt „Team“ mit Zustellung und „Gegner“ mit Ausschluss aus. Ein Vanilla-KI-Gegner ermöglicht das Gefecht mit beiden Menschen im selben Team. Der Client setzt die Logmarke vor dem Ausschluss-Ping, damit auch ein kurzzeitig angezeigter Marker erkannt wird.
 - `MP-ping-opponents-{host,client}.json` prüft „Gegner“ mit Zustellung. Beide Rechner bestätigen die tatsächlichen Teams und eine offene Chat-Verbindung vor dem Senden.

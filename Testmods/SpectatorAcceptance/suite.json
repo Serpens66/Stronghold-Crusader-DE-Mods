@@ -1,0 +1,117 @@
+{
+  "suite": "SpectatorAcceptance",
+  "kind": "framework",
+  "modules": [],
+  "actions": [
+    "ExpectGold",
+    "Hud",
+    "Power",
+    "Spectator.Amount",
+    "Spectator.Cmd",
+    "Spectator.ExpectNoToolbar",
+    "Spectator.ExpectStatus",
+    "Spectator.PowerCheck.Begin",
+    "Spectator.PowerCheck.Cancelled",
+    "Spectator.PowerCheck.Capture",
+    "Spectator.PowerCheck.Confirm",
+    "Spectator.PowerCheck.Executed",
+    "Spectator.PowerCheck.Pending",
+    "Spectator.PowerCheck.ReplacedMission",
+    "Spectator.PowerCheck.Select",
+    "Spectator.TooltipPixels",
+    "Spectator.View",
+    "Spectator.WaitToolbar",
+    "Spectator.OverviewRows"
+  ],
+  "tests": [
+    {
+      "id": "SP-10-spectator-clarity",
+      "role": "sp",
+      "mods": [
+        "Spectator"
+      ]
+    },
+    {
+      "id": "SP-11-tooltip-sizing",
+      "role": "sp",
+      "mods": [
+        "Spectator"
+      ]
+    },
+    {
+      "id": "SP-12-side-tooltip-sizing",
+      "role": "sp",
+      "mods": [
+        "Spectator"
+      ]
+    },
+    {
+      "id": "SP-2-spectator-special",
+      "role": "sp",
+      "mods": [
+        "Spectator"
+      ]
+    },
+    {
+      "id": "SP-3-lifecycle",
+      "role": "sp",
+      "mods": [
+        "Spectator"
+      ]
+    },
+    {
+      "id": "SP-4-production-mods",
+      "role": "sp"
+    },
+    {
+      "id": "SP-6-elimination",
+      "role": "sp"
+    },
+    {
+      "id": "SP-8-idle-consumers",
+      "role": "sp",
+      "mods": [
+        "Spectator"
+      ]
+    },
+    {
+      "id": "SP-overview-elimination",
+      "role": "sp"
+    },
+    {
+      "id": "SP-overview-tooltip-direct",
+      "role": "sp",
+      "mods": [
+        "Spectator"
+      ]
+    },
+    {
+      "id": "SP-overview-tooltip-resize",
+      "role": "sp",
+      "mods": [
+        "Spectator"
+      ]
+    },
+    {
+      "id": "SP-spectator-power-cancel",
+      "role": "sp",
+      "mods": [
+        "Spectator"
+      ]
+    },
+    {
+      "id": "SP-1-pause-inputs",
+      "role": "sp",
+      "mods": [
+        "Spectator"
+      ]
+    },
+    {
+      "id": "SP-9-resolution",
+      "role": "sp",
+      "mods": [
+        "Spectator"
+      ]
+    }
+  ]
+}

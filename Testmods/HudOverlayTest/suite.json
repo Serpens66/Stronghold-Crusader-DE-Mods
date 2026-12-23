@@ -1,0 +1,12 @@
+{
+  "suite": "HudOverlayTest",
+  "kind": "api",
+  "guid": "HudOverlayTest_Serp",
+  "tests": [
+    {
+      "id": "HudOverlayTest.hud-stack",
+      "scenario": "hud-stack",
+      "role": "sp"
+    }
+  ]
+}

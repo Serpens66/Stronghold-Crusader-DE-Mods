@@ -1,0 +1,17 @@
+{
+  "suite": "DrawbridgeEditorProbe",
+  "kind": "api",
+  "guid": "DrawbridgeEditorProbe_Serp",
+  "tests": [
+    {
+      "id": "DrawbridgeEditorProbe.editor-map",
+      "scenario": "editor-map",
+      "role": "sp"
+    },
+    {
+      "id": "DrawbridgeEditorProbe.editor-moat",
+      "scenario": "editor-moat",
+      "role": "sp"
+    }
+  ]
+}

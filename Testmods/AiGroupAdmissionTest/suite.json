@@ -1,0 +1,77 @@
+{
+  "suite": "AiGroupAdmissionTest",
+  "kind": "api",
+  "guid": "AiGroupAdmissionTest_Serp",
+  "tests": [
+    {
+      "id": "AiGroupAdmissionTest.ai-engage",
+      "scenario": "ai-engage",
+      "role": "sp"
+    },
+    {
+      "id": "AiGroupAdmissionTest.ai-engage-blocked",
+      "scenario": "ai-engage-blocked",
+      "role": "sp"
+    },
+    {
+      "id": "AiGroupAdmissionTest.ai-engage-fixed",
+      "scenario": "ai-engage-fixed",
+      "role": "sp"
+    },
+    {
+      "id": "AiGroupAdmissionTest.ai-engage-fixed-save",
+      "scenario": "ai-engage-fixed-save",
+      "role": "sp"
+    },
+    {
+      "id": "AiGroupAdmissionTest.ai-engage-melee",
+      "scenario": "ai-engage-melee",
+      "role": "sp"
+    },
+    {
+      "id": "AiGroupAdmissionTest.ai-engage-persistent",
+      "scenario": "ai-engage-persistent",
+      "role": "sp"
+    },
+    {
+      "id": "AiGroupAdmissionTest.ai-engage-wall-control",
+      "scenario": "ai-engage-wall-control",
+      "role": "sp"
+    },
+    {
+      "id": "AiGroupAdmissionTest.ai-engage-wall-fixed",
+      "scenario": "ai-engage-wall-fixed",
+      "role": "sp"
+    },
+    {
+      "id": "AiGroupAdmissionTest.ai-engage-wall-phase4",
+      "scenario": "ai-engage-wall-phase4",
+      "role": "sp"
+    },
+    {
+      "id": "AiGroupAdmissionTest.ai-groups",
+      "scenario": "ai-groups",
+      "role": "sp"
+    },
+    {
+      "id": "AiGroupAdmissionTest.ai-raid-migration",
+      "scenario": "ai-raid-migration",
+      "role": "sp"
+    },
+    {
+      "id": "AiGroupAdmissionTest.ai-siege",
+      "scenario": "ai-siege",
+      "role": "sp"
+    },
+    {
+      "id": "AiGroupAdmissionTest.ai-siege-lord",
+      "scenario": "ai-siege-lord",
+      "role": "sp"
+    },
+    {
+      "id": "AiGroupAdmissionTest.original-save",
+      "scenario": "original-save",
+      "role": "sp"
+    }
+  ]
+}

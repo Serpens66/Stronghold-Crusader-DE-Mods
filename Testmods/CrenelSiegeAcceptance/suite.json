@@ -1,0 +1,17 @@
+{
+  "suite": "CrenelSiegeAcceptance",
+  "kind": "api",
+  "guid": "CrenelSiegeAcceptance_Serp",
+  "tests": [
+    {
+      "id": "CrenelSiegeAcceptance.crenel-damage",
+      "scenario": "crenel-damage",
+      "role": "sp"
+    },
+    {
+      "id": "CrenelSiegeAcceptance.crenel-siege",
+      "scenario": "crenel-siege",
+      "role": "sp"
+    }
+  ]
+}

@@ -35,7 +35,7 @@ bis `1.1.66` und zu den Paketen E, F, D bleiben als Verlauf erhalten.
   `knowledge/HUNTER_PREY_RULES.md` der Baseline.
 
 Vanilla- und Hook-Details: `knowledge/HUNTER_PREY_RULES.md` und `knowledge/LINE_OF_SIGHT.md` der
-Baseline und `UpdateToNewDLL.md`. Spieltest: `Testmods/UiAcceptance/scenarios/SP-hunters*.json`.
+Baseline und `UpdateToNewDLL.md`. Spieltest: `Testmods/ImprovedHuntersAcceptance/scenarios/SP-hunters*.json`.
 
 ## Fachliches Ziel
 

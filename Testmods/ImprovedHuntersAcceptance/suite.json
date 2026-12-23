@@ -1,0 +1,683 @@
+{
+  "suite": "ImprovedHuntersAcceptance",
+  "kind": "framework",
+  "modules": [
+    "PathfindingAcceptance"
+  ],
+  "actions": [
+    "Hunt.ArmProjectileCorpse",
+    "Hunt.AttackRabbit",
+    "Hunt.AxisDeer",
+    "Hunt.BlockedOwnChicken",
+    "Hunt.BuildHutByHand",
+    "Hunt.ClearOtherAnimals",
+    "Hunt.ClearPrey",
+    "Hunt.CloseRing",
+    "Hunt.CloserSameRabbit",
+    "Hunt.Corpse",
+    "Hunt.Corridor",
+    "Hunt.Cycle",
+    "Hunt.Deer",
+    "Hunt.DeerCycle",
+    "Hunt.DeerNearHunter",
+    "Hunt.ExpectButcherRemoval",
+    "Hunt.ExpectCarries",
+    "Hunt.ExpectChickens",
+    "Hunt.ExpectCorpseIgnored",
+    "Hunt.ExpectCorpseTaken",
+    "Hunt.ExpectCorridorDelivery",
+    "Hunt.ExpectCorridorShot",
+    "Hunt.ExpectDeerTarget",
+    "Hunt.ExpectFarFromHunter",
+    "Hunt.ExpectFirstFiringPosition",
+    "Hunt.ExpectHerdBack",
+    "Hunt.ExpectHerdFlight",
+    "Hunt.ExpectHerdGrows",
+    "Hunt.ExpectHerdKept",
+    "Hunt.ExpectHunterCarries",
+    "Hunt.ExpectHutButtonDisabled",
+    "Hunt.ExpectLeaseReleased",
+    "Hunt.ExpectNewHerds",
+    "Hunt.ExpectNoDeerTarget",
+    "Hunt.ExpectNoReturn",
+    "Hunt.ExpectNoWildlife",
+    "Hunt.ExpectOneCollector",
+    "Hunt.ExpectOneSwitch",
+    "Hunt.ExpectOpenStart",
+    "Hunt.ExpectPeace",
+    "Hunt.ExpectPreyAlive",
+    "Hunt.ExpectProjectileCorpse",
+    "Hunt.ExpectRankedShotContinuation",
+    "Hunt.ExpectReturn",
+    "Hunt.ExpectSeparateTargets",
+    "Hunt.ExpectTargetDropped",
+    "Hunt.ExpectTargetType",
+    "Hunt.ExpectWildlife",
+    "Hunt.FadingCorpseIgnored",
+    "Hunt.FarRabbit",
+    "Hunt.ForeignHit",
+    "Hunt.GateRoute",
+    "Hunt.HoldForeignReservation",
+    "Hunt.KillHerd",
+    "Hunt.LoadNaturalGateSave",
+    "Hunt.LogAnimals",
+    "Hunt.LogHerds",
+    "Hunt.LogHunters",
+    "Hunt.MeasureStress800",
+    "Hunt.MoveSoldiers",
+    "Hunt.NaturalGateRoute",
+    "Hunt.OpenRing",
+    "Hunt.PickHerd",
+    "Hunt.PlaceHut",
+    "Hunt.PrepareStress800",
+    "Hunt.Prey",
+    "Hunt.PreyAt",
+    "Hunt.PreyBehindKeep",
+    "Hunt.PreyOwned",
+    "Hunt.ProjectileHooks",
+    "Hunt.RabbitDead",
+    "Hunt.Rabbits",
+    "Hunt.RabbitsAlive",
+    "Hunt.RankedCorpsePair",
+    "Hunt.RefusePreyType",
+    "Hunt.RegisterPrey",
+    "Hunt.RememberStarts",
+    "Hunt.Ring",
+    "Hunt.SecondHut",
+    "Hunt.SendHerdAway",
+    "Hunt.SightBuilding",
+    "Hunt.SightWall",
+    "Hunt.SpawnHerd",
+    "Hunt.SpeedBothWays",
+    "Hunt.Stance",
+    "Hunt.StopCorridorTrace",
+    "Hunt.Stress",
+    "Hunt.Supply",
+    "Hunt.TrackFlight",
+    "Hunt.TrackRange",
+    "Hunt.UnitInHerdSector",
+    "Hunt.WaitHunterFree",
+    "Hunt.WaitHuntersFree",
+    "Hunt.WaitSinceKill",
+    "Hunt.WalledUnitThenHerd",
+    "Hunt.WatchForeignHit",
+    "Hunt.WatchHerds",
+    "HuntAiCastles.Arm",
+    "HuntAiCastles.Begin",
+    "HuntAiCastles.End",
+    "HuntAiCastles.Snapshot",
+    "HuntAiCastles.SupplyHutCosts",
+    "HuntMp.Arm"
+  ],
+  "tests": [
+    {
+      "id": "MP-hunter-projectile-corpse-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-hunter-projectile-corpse-host",
+      "role": "host",
+      "client": "MP-hunter-projectile-corpse-client.json",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "MP-hunters-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-hunters-host",
+      "role": "host",
+      "client": "MP-hunters-client.json",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "MP-hunters-tanner-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-hunters-tanner-host",
+      "role": "host",
+      "client": "MP-hunters-tanner-client.json",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-hunters-ai-castles",
+      "role": "sp",
+      "mods": [
+        "CastlePlanner",
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-hunters-archer-rabbit-control",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-hunters-archer-start",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-hunters-blocked-own-chicken",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-hunters-blocked",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-hunters-building",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-hunters-chase",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-hunters-closer-same-prey",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-hunters-control",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-hunters-core",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-hunters-corpse-efficiency",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-hunters-corpse-hit",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-hunters-corpse-kinds",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-hunters-corpse-off",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-hunters-corpse-once",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-hunters-corpse",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-hunters-corridor",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-hunters-deer",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-hunters-editor",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-hunters-enemy-gate-aligned",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters",
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-hunters-enemy-gate-approach",
+      "role": "sp",
+      "mods": [
+        "HumanUnitInvulnerability",
+        "ImprovedHunters",
+        "Pathfinding"
+      ],
+      "requiresDraft": "HumanUnitInvulnerability"
+    },
+    {
+      "id": "SP-hunters-enemy-gate-disabled",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters",
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-hunters-enemy-gate-recruit",
+      "role": "sp",
+      "mods": [
+        "HumanUnitInvulnerability",
+        "ImprovedHunters",
+        "Pathfinding"
+      ],
+      "requiresDraft": "HumanUnitInvulnerability"
+    },
+    {
+      "id": "SP-hunters-enemy-gate-save-lord",
+      "role": "sp",
+      "mods": [
+        "HumanUnitInvulnerability",
+        "ImprovedHunters",
+        "Pathfinding"
+      ],
+      "requiresDraft": "HumanUnitInvulnerability"
+    },
+    {
+      "id": "SP-hunters-enemy-gate-save",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters",
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-hunters-enemy-gate",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters",
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-hunters-final-1",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-hunters-final-2",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-hunters-flee-all",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-hunters-flee-chain-ignore",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-hunters-flee-chain-off",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-hunters-flee-chain-sight",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-hunters-flee-chain",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-hunters-followup",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-hunters-herds-testanimals",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-hunters-hut-off",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-hunters-hut",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-hunters-matrix-camel",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-hunters-matrix-chicken",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-hunters-matrix-deer",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-hunters-matrix-goat",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-hunters-matrix-rabbit",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-hunters-mpfixture",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-hunters-owned",
+      "role": "sp"
+    },
+    {
+      "id": "SP-hunters-perf-800-500",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-hunters-perf-800",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-hunters-perf-small",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-hunters-perf",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-hunters-range-off",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-hunters-range-wild",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-hunters-range",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-hunters-registered",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-hunters-respawn-kind-off",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-hunters-respawn-none",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-hunters-respawn-save",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-hunters-respawn",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-hunters-rules",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-hunters-settings-ui",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-hunters-speed",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-hunters-start-all",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-hunters-start-always",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-hunters-start-empty",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-hunters-start-full",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-hunters-start-goats",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-hunters-start-hut",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-hunters-start-nokinds",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-hunters-start-off",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-hunters-start-places",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-hunters-start-save",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-hunters-switch",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-hunters-tanner-load",
+      "role": "sp"
+    },
+    {
+      "id": "SP-hunters-tanner-shift",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-hunters-tanner",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-hunters-two",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-hunters",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    }
+  ]
+}

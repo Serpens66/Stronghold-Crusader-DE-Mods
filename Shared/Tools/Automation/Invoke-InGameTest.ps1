@@ -7,16 +7,20 @@ param(
     [string]$ApiPatcherPackage,
     [string]$PluginLayout,
     [string]$SaveFixture,
+    [string]$FrameworkScenario,
+    [ValidateSet("de-DE","en-US")][string]$FrameworkLocale,
     [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9][A-Za-z0-9_.-]{0,95}$')][string]$Scenario,
     [Parameter(Mandatory)][string]$OutputDirectory,
     [ValidateRange(1,86400)][int]$TimeoutSeconds = 300,
     [switch]$HiddenDesktop,
+    [switch]$SeriesMember,
     [switch]$WithoutApiBootstrap
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot '../Paths/WorkPaths.ps1')
 . (Join-Path $PSScriptRoot '../ApiSharedRepository/RepositoryProcess.Common.ps1')
 . (Join-Path $PSScriptRoot 'InGameTest.Transaction.ps1')
+. (Join-Path $PSScriptRoot 'Reservation.ps1')
 
 if ([bool]$ApiPluginPackage -ne [bool]$ApiPatcherPackage -or $ModGuid -ieq 'APIShared_Serp') {
     throw 'Supply both APIShared package paths together. The test mod must be a separate plugin.'
@@ -90,6 +94,23 @@ if ($ApiPluginPackage) {
         throw 'Provide the APIShared pair from a prepared package outside the installed game tree.'
     }
     Assert-InGameTestApiPair $api $patcher
+}
+
+function Set-CfgValue([string]$text, [string]$section, [string]$key, [string]$value) {
+    $nl = if ($text.Contains("`r`n")) { "`r`n" } else { "`n" }
+    $line = $key + ' = ' + $value
+    $sectionMatch = [regex]::Match($text, '(?m)^\[' + [regex]::Escape($section) + '\][^\S\n]*(\n|$)')
+    if (-not $sectionMatch.Success) { return $text.TrimEnd() + $nl + $nl + '[' + $section + ']' + $nl + $line + $nl }
+    $headEnd = $sectionMatch.Index + $sectionMatch.Length
+    $rest = $text.Substring($headEnd)
+    $next = [regex]::Match($rest, '(?m)^\[')
+    $body = if ($next.Success) { $rest.Substring(0, $next.Index) } else { $rest }
+    $tail = if ($next.Success) { $rest.Substring($next.Index) } else { '' }
+    $existing = [regex]::Match($body, '(?m)^' + [regex]::Escape($key) + ' = [^\r\n]*')
+    if ($existing.Success) { $body = $body.Substring(0, $existing.Index) + $line + $body.Substring($existing.Index + $existing.Length) }
+    elseif ($sectionMatch.Groups[1].Value.Length -eq 0) { $body = $nl + $line + $nl + $body }
+    else { $body = $line + $nl + $body }
+    return $text.Substring(0, $headEnd) + $body + $tail
 }
 
 function Read-TestUnityLog {
@@ -245,6 +266,10 @@ try {
     try { $locked = $mutex.WaitOne(0) }
     catch [Threading.AbandonedMutexException] { $locked = $true }
     if (-not $locked) { throw 'Another in-game test is already running.' }
+    Assert-TestReservation
+    if ($SeriesMember) {
+        if (!$seriesReservation -or $seriesReservation -cne $env:SHCDE_TEST_JOB -or !$PluginLayout) { throw 'Missing series owner.' }
+    } elseif (Test-Path -LiteralPath (Join-Path $bep 'SerpSeriesRollback')) { throw 'Series recovery pending.' }
     if (Get-TestGame) { throw 'Close the game before starting an in-game test.' }
     Wait-TestCrashHandler
     if (Get-TestGame) { throw 'The game started while preparing the test.' }
@@ -277,10 +302,12 @@ try {
         if ($SaveFixture) {
             $null = Save-InGameTestState $fixture (Join-Path $rollback 'fixture.sav')
         }
-        $installedPlugins = Get-InGameTestTree $plugins
-        Set-InGameTestPluginLayout $layout $plugins (Join-Path $rollback 'plugin-layout') $swaps @($ModGuid, 'APIShared_Serp')
+        if (!$SeriesMember) {
+            $installedPlugins = Get-InGameTestTree $plugins
+            Set-InGameTestPluginLayout $layout $plugins (Join-Path $rollback 'plugin-layout') $swaps @($ModGuid, 'APIShared_Serp')
+        }
     }
-    if ($ApiPluginPackage) {
+    if ($ApiPluginPackage -and !$SeriesMember) {
         Set-InGameTestPackage $api $apiDestination (Join-Path $rollback 'api') $swaps -Directory
         Set-InGameTestPackage $patcher $patcherDestination (Join-Path $rollback 'bootstrap') $swaps
         Assert-InGameTestApiPair $apiDestination $patcherDestination
@@ -295,10 +322,42 @@ try {
     }
     Set-InGameTestPackage $mod $modDestination (Join-Path $rollback 'mod') $swaps -Directory
     if (Get-TestGame) { throw 'The game started before the test could be armed.' }
-    [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($request)) | Out-Null
-    $pending = Join-Path $rollback 'request'
-    [IO.File]::WriteAllLines($pending, [string[]]@($run, $Scenario), [Text.UTF8Encoding]::new($false))
-    [IO.File]::Move($pending, $request)
+    if ($FrameworkScenario) {
+        if ($ModGuid -cne 'InGameTestFramework_Serp') { throw 'Incorrect framework package.' }
+        $scenarioPath = (Resolve-Path -LiteralPath $FrameworkScenario).Path
+        $data = [IO.File]::ReadAllText($scenarioPath) | ConvertFrom-Json
+        if ($data.role -cne 'sp' -or $data.enabled -ne $true -or !$data.steps -or
+            ($data.PSObject.Properties['quitWhenDone'] -and !$data.quitWhenDone)) { throw 'Expected an enabled singleplayer scenario with automatic exit.' }
+        $folder = Join-Path $config 'InGameTestFramework'
+        [void][IO.Directory]::CreateDirectory($folder)
+    if ($Scenario -eq 'SP-trail-autosave-customize') {
+        # Customize otherwise opens an optional confirmation instead of the lobby.
+        # Only the test copy is changed. The finally block restores the settings snapshot.
+        $text = [IO.File]::ReadAllText($settings, [Text.Encoding]::UTF8)
+        $warning = '(?im)^ShowCustomisationWarning:(True|False)(?=\r?$)'
+        if ([regex]::Matches($text, $warning).Count -ne 1) { throw 'Expected one trail customization warning preference.' }
+        $text = [regex]::Replace($text, $warning, 'ShowCustomisationWarning:False')
+        [IO.File]::WriteAllText($settings, $text, (New-Object Text.UTF8Encoding($false)))
+    }
+        $targetScenario = Join-Path $folder "$run.json"
+        if ($FrameworkLocale) {
+            $extenderConfig = Join-Path $config '000shcdese.cfg'
+            $text = Set-CfgValue ([IO.File]::ReadAllText($extenderConfig)) 'Visual' 'LanguageProvider' $FrameworkLocale
+            [IO.File]::WriteAllText($extenderConfig, $text, [Text.UTF8Encoding]::new($false))
+            foreach ($item in $data.steps) {
+                if ($item.do -eq 'AiUi.Box') { $item.args = @($item.args[0], $FrameworkLocale) }
+            }
+            [IO.File]::WriteAllText($targetScenario, ($data | ConvertTo-Json -Depth 40), [Text.UTF8Encoding]::new($false))
+        } else { [IO.File]::Copy($scenarioPath, $targetScenario, $false) }
+        [IO.File]::WriteAllLines((Join-Path $config 'InGameTestFramework_Serp.cfg'),
+            [string[]]@('[Run]', 'Enabled = true', "Scenario = $run.json", "RunLabel = $run"), [Text.UTF8Encoding]::new($false))
+    } else {
+        [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($request)) | Out-Null
+        $pending = Join-Path $rollback 'request'
+        [IO.File]::WriteAllLines($pending, [string[]]@($run, $Scenario), [Text.UTF8Encoding]::new($false))
+        [IO.File]::Move($pending, $request)
+
+    }
 
     if ($HiddenDesktop) {
         $desktopName = 'SerpTest_' + $run.Substring(0, 12)
@@ -313,6 +372,7 @@ try {
         $hiddenPlayerLog = Join-Path $evidence 'Player.log'
         $arguments = '-screen-fullscreen 0 -screen-width 1280 -screen-height 720 -logFile "' + $hiddenPlayerLog + '"'
         Write-TestProgress "Starting the Steam game once on $desktopName."
+        if ($FrameworkLocale) { $arguments = $arguments.Replace('1280 -screen-height 720','1920 -screen-height 1080') }
         $instance = [InGameTestDesktopHost]::Start($gameExe, $arguments, $game, $desktopName)
         $desktopObservation.GamePid = $instance.Id
         Wait-TestDesktopRun $instance $desktop $desktopObservation
@@ -370,6 +430,17 @@ finally {
                 }
             }
             catch { $restorationErrors.Add("Cannot save Unity log: $($_.Exception.Message)") }
+            try {
+                if ($FrameworkScenario) {
+                    $shots = Join-Path $bep 'InGameTestFramework_shots'
+                    if ([IO.Directory]::Exists($shots)) {
+                        Assert-InGameTestUnlinked $shots
+                        foreach ($shot in [IO.Directory]::GetFiles($shots, "$($run)_*.png")) {
+                            [IO.File]::Copy($shot, (Join-Path $evidence ([IO.Path]::GetFileName($shot))), $false)
+                        }
+                    }
+                }
+            } catch { $restorationErrors.Add("Screenshot evidence: $($_.Exception.Message)") }
             if ($saveSnapshot) {
                 try { Complete-InGameTestSaves $saveSnapshot $run $evidence }
                 catch { $restorationErrors.Add($_.Exception.Message) }
@@ -411,7 +482,16 @@ if ($restorationErrors.Count) {
     throw "RESTORE_FAILED: $($restorationErrors -join ' | '). Original outcome: $failure. Recovery: $rollback. Evidence: $evidence"
 }
 if ($failure) { throw "$failure Evidence: $evidence" }
-try { $result = Get-InGameTestResult $savedLog $run }
+try {
+    if ($FrameworkScenario) {
+        $summary = @([IO.File]::ReadAllLines($savedLog) | Where-Object { $_ -match "ACCEPT run=$run step=SUMMARY " })
+        $expected = @($data.steps).Count
+        if ($summary.Count -ne 1 -or $summary[0] -cnotmatch "step=SUMMARY PASS .* passed=$expected failed=0 skipped=0$") {
+            throw "Missing or unsuccessful framework summary for $run. $summary"
+        }
+        $result = 'PASS'
+    } else { $result = Get-InGameTestResult $savedLog $run }
+}
 catch { throw "$($_.Exception.Message) Evidence: $evidence" }
 if ($result -cne 'PASS') { throw "TEST_FAILED: run=$run result=$result. Evidence: $evidence" }
 Write-TestProgress 'PASS. Plugin files and settings restored and verified.'

@@ -212,7 +212,7 @@ events. A new mission can reuse earlier tick values, so every field holding a ti
 `GameplayFeatureModePolicy` allows both Hunter features in real multiplayer. Older sections of this file
 that describe them as disabled there or as using `Stopwatch` are history. All hooks are announced to
 `NativeSiteRegistry` after installation. The multiplayer check is
-`Testmods/UiAcceptance/scenarios/MP-hunters-*.json`, compared with `tools/Compare-HuntHashes.py`.
+`Testmods/ImprovedHuntersAcceptance/scenarios/MP-hunters-*.json`, compared with `tools/Compare-HuntHashes.py`.
 
 ## Tanner meat path
 
@@ -364,7 +364,7 @@ reservation 2 and handles any prey type.
    `+0x39A`, `+0x39C` and `+0x448`.
 5. Confirm hunter/prey states, corpse flag, death timer, target IDs, coordinates,
    camel health and visual health refresh behavior.
-6. Run `Testmods/UiAcceptance/scenarios/SP-hunters.json`: chickens keep their owner
+6. Run `Testmods/ImprovedHuntersAcceptance/scenarios/SP-hunters.json`: chickens keep their owner
    and walk, the configured count holds, a Hunter completes the chain from target to
    delivered meat without a warning sound, soldiers ignore rabbits until ordered.
 7. Run `SP-hunters-matrix-chicken` and `SP-hunters-hut*`: the configured chicken count and the

@@ -1,0 +1,17 @@
+{
+  "suite": "AutomationProbeAcceptance",
+  "kind": "api",
+  "guid": "AutomationProbeAcceptance_Serp",
+  "tests": [
+    {
+      "id": "AutomationProbeAcceptance.skirmish-and-spectator",
+      "scenario": "skirmish-and-spectator",
+      "role": "sp"
+    },
+    {
+      "id": "AutomationProbeAcceptance.skirmish-and-spectator-merged",
+      "scenario": "skirmish-and-spectator-merged",
+      "role": "sp"
+    }
+  ]
+}

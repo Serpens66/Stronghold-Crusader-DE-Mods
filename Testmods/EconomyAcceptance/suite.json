@@ -1,0 +1,58 @@
+{
+  "suite": "EconomyAcceptance",
+  "kind": "framework",
+  "modules": [],
+  "actions": [
+    "Production.Configure",
+    "Production.Disable",
+    "Production.ExpectFresh",
+    "Production.MillerDelivery",
+    "Production.QuarterAndCrc",
+    "Production.Reload",
+    "Production.Restart",
+    "Production.Save",
+    "Production.SaveAlternate",
+    "Production.Setup",
+    "Tanner.AddWorkshop",
+    "Tanner.ArmMp",
+    "Tanner.Cycles",
+    "Tanner.DragRepeatedly",
+    "Tanner.DragSlider",
+    "Tanner.ExpectForeignGood",
+    "Tanner.ExpectHover",
+    "Tanner.ExpectMpRatios",
+    "Tanner.ExpectPanel",
+    "Tanner.LogBonusInputs",
+    "Tanner.Open",
+    "Tanner.Reload",
+    "Tanner.Save",
+    "Tanner.SetForeignGood",
+    "Tanner.SetSlider",
+    "Tanner.Setup",
+    "Tanner.StopEatingMeat",
+    "AiMarket.Start",
+    "AiMarket.Finish"
+  ],
+  "tests": [
+    {
+      "id": "SP-extra-features-production-save",
+      "role": "sp"
+    },
+    {
+      "id": "SP-worker-production-editor",
+      "role": "sp"
+    },
+    {
+      "id": "SP-worker-production",
+      "role": "sp"
+    },
+    {
+      "id": "SP-variant-huts",
+      "role": "sp"
+    },
+    {
+      "id": "SP-variant-orders",
+      "role": "sp"
+    }
+  ]
+}

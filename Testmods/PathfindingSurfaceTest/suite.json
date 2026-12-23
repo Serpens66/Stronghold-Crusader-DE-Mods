@@ -1,0 +1,27 @@
+{
+  "suite": "PathfindingSurfaceTest",
+  "kind": "api",
+  "guid": "PathfindingSurfaceTest_Serp",
+  "tests": [
+    {
+      "id": "PathfindingSurfaceTest.ground-route-shape",
+      "scenario": "ground-route-shape",
+      "role": "sp"
+    },
+    {
+      "id": "PathfindingSurfaceTest.natural-route-corridor",
+      "scenario": "natural-route-corridor",
+      "role": "sp"
+    },
+    {
+      "id": "PathfindingSurfaceTest.surface-groups-no-singles",
+      "scenario": "surface-groups-no-singles",
+      "role": "sp"
+    },
+    {
+      "id": "PathfindingSurfaceTest.surface-matrix",
+      "scenario": "surface-matrix",
+      "role": "sp"
+    }
+  ]
+}

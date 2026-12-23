@@ -74,6 +74,8 @@ function Backup([string]$path,[string]$label,[switch]$Directory) {
 try {
     try { $locked = $mutex.WaitOne(0) } catch [Threading.AbandonedMutexException] { $locked = $true }
     if (!$locked) { throw 'Another test owns the host mutex.' }
+    . (Join-Path $PSScriptRoot '../../Shared/Tools/Automation/Reservation.ps1')
+    Assert-TestReservation
     Assert-IdleHost
     if (!(Get-Process -Name steam -ErrorAction SilentlyContinue)) { throw 'Steam must already be running.' }
     foreach ($path in $editorSource,$editorOutput) {
