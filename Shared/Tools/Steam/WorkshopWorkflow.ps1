@@ -1,6 +1,13 @@
 param([ValidateSet('Prepare','Upload')][string]$Action,[Parameter(ValueFromRemainingArguments=$true)][string[]]$Options)
 $ErrorActionPreference='Stop'
 if($null -eq $Options){$Options=@()}
+if ($Options -contains '/localmain') {
+    if ($Action -ne 'Prepare' -or @($Options | Where-Object { $_ -notin @('/localmain','/nopause') }).Count -or $env:SHCDE_API_SHARED_MAIN_SELECTION) {
+        throw 'Use CreateSteamModPack.bat /localmain /nopause alone in the local workspace.'
+    }
+    & (Join-Path $PSScriptRoot 'Prepare-LocalMain.ps1')
+    exit 0
+}
 . (Join-Path $PSScriptRoot 'WorkshopConfiguration.ps1')
 . (Join-Path $PSScriptRoot 'WorkshopOptions.Common.ps1')
 . (Join-Path $PSScriptRoot '../ApiSharedRepository/MainSource.Common.ps1')
