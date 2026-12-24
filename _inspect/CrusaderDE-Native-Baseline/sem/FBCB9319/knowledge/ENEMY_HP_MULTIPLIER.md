@@ -116,8 +116,8 @@ multiplies current HP by positive wood/stone costs. A safe positive building
 maximum is at most 32,767 and Int32.MaxValue divided by each positive repair
 cost. These are arithmetic bounds, not evidence of a Vanilla scaling policy.
 
-Siege tower unit58 and its later building69 are linked by unit ID/global fields
-`0x334/0x364` and building `0x110/0x114`. Deployment `0x15ECE0` can occur later;
+Siege tower unit58 and its later building69 are linked by the unit's building slot
+`0x334` and building `0x110/0x114`. Deployment `0x15ECE0` can occur later;
 both damage directions (`0x7EB00`, `0x15ECE0`) use a signed Int32 product involving
 the unit maximum and building health. Scaling both independently can overflow
 even while their individual storage bounds are respected. The common coordinated
@@ -241,3 +241,21 @@ ECX the maximum HP. The 22-byte block at 0xE1FCE stores EDX and clips it
 to ECX when necessary. The successor at 0xE1FE4 computes the health
 percentage. The next recipient reloads its own current and maximum HP.
 Both write spans have no incoming branch into the overwritten instructions.
+
+## Siege deployment links and trap sources 2026-12-24 [Vanilla facts]
+
+Confirmed for the native hash above. After the call at 0x15FAF9 the successful
+deployment path stores the building slot at 0x15FB21 (unit manager + slot
+times 0x490 + 0x990, unit field +0x334). At 0x15FB38 it reads the unit
+global ID from +0x6F0, then writes the unit slot and global ID at 0x15FB40
+and 0x15FB49 (building manager + slot times 0x32C + 0x16C/0x170,
+building fields +0x110/0x114). The jump at 0x15FB51 exits without writing
+unit +0x364. That field may be zero. At 0x15FD05 the reverse projection
+uses the forward slot and checks building type 0x45 before projecting
+building maximum times unit current divided by unit maximum. In the other
+direction 0x7F67D and 0x7F699 use the building's unit slot and global ID.
+
+The killing pit check reads the victim's current tile at 0xC70DA and the
+building slot from the tile grid at 0xC70E2. R8 remains the unit byte
+offset throughout the HP debit. R9 becomes a building pointer by 0xC7146.
+The pit is marked used at 0xC724B independently of the remaining body HP.

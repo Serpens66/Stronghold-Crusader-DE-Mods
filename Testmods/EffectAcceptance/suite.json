@@ -3,6 +3,16 @@
   "kind": "api",
   "guid": "EffectAcceptance_Serp",
   "tests": [
+    { "id": "EffectAcceptance.baseline", "scenario": "baseline", "role": "sp" },
+    { "id": "EffectAcceptance.perf", "scenario": "perf", "role": "sp" },
+    { "id": "EffectAcceptance.blaze", "scenario": "blaze", "role": "sp" },
+    { "id": "EffectAcceptance.extreme", "scenario": "extreme", "role": "sp" },
+    { "id": "EffectAcceptance.area", "scenario": "area", "role": "sp" },
+    { "id": "EffectAcceptance.tower", "scenario": "tower", "role": "sp" },
+    { "id": "EffectAcceptance.cara", "scenario": "cara", "role": "sp" },
+    { "id": "EffectAcceptance.trap", "scenario": "trap", "role": "sp" },
+    { "id": "EffectAcceptance.absent", "scenario": "absent", "role": "sp" },
+    { "id": "EffectAcceptance.return", "scenario": "return", "role": "sp" },
     { "id": "EffectAcceptance.editor", "scenario": "editor", "role": "sp" },
     {
       "id": "EffectAcceptance.effects",
