@@ -15,7 +15,6 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Reflection;
-using System.Security.Cryptography;
 using System.Threading;
 
 namespace SerpsModsHost
@@ -103,24 +102,22 @@ namespace SerpsModsHost
             HashSet<string> paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (PackModRecord dependency in manifest.Infrastructure ?? new List<PackModRecord>())
             {
-                ValidateRecord(pluginsRoot, dependency, guids, paths);
+                ValidateRecord(dependency, guids, paths);
                 if (!string.Equals(dependency.State, "Infrastructure", StringComparison.OrdinalIgnoreCase) &&
                     !string.Equals(dependency.State, "External", StringComparison.OrdinalIgnoreCase))
                     throw new InvalidDataException($"H002: Invalid infrastructure state for {dependency.Guid}: {dependency.State}");
                 expectedLogSources.Add(dependency.Guid);
                 expectedLogSources.Add(dependency.Name);
-                validatedCount++;
             }
             foreach (PackModRecord mod in manifest.Mods ?? new List<PackModRecord>())
             {
-                ValidateRecord(pluginsRoot, mod, guids, paths);
+                ValidateRecord(mod, guids, paths);
                 if (string.Equals(mod.State, "Active", StringComparison.OrdinalIgnoreCase))
                 {
                     activeMods.Add(mod);
                     expectedLogSources.Add(mod.Guid);
                     expectedLogSources.Add(mod.Name);
                 }
-                validatedCount++;
             }
 
             CheckScriptExtenderCompatibility(root, manifest);
@@ -368,8 +365,7 @@ namespace SerpsModsHost
             throw new FileNotFoundException("The installed Script Extender assembly could not be found.", conventionalPath);
         }
 
-        private static void ValidateRecord(
-            string root,
+        private void ValidateRecord(
             PackModRecord mod,
             HashSet<string> guids,
             HashSet<string> paths)
@@ -379,6 +375,7 @@ namespace SerpsModsHost
                 if (string.IsNullOrWhiteSpace(mod.Guid) || !Version.TryParse(mod.Version, out _) ||
                     !guids.Add(mod.Guid) || !string.IsNullOrEmpty(mod.RelativePath) || (mod.Files?.Count ?? 0) != 0)
                     throw new InvalidDataException("H002: Invalid external dependency record.");
+                validatedCount++;
                 return;
             }
             if (mod == null || string.IsNullOrWhiteSpace(mod.Guid) || string.IsNullOrWhiteSpace(mod.RelativePath))
@@ -392,35 +389,19 @@ namespace SerpsModsHost
             if (!paths.Add(mod.RelativePath))
                 throw new InvalidDataException($"H002: Duplicate mod path: {mod.RelativePath}");
 
-            string directory = PackManifest.PluginDirectory(root, mod);
-            if (!Directory.Exists(directory))
-                throw new DirectoryNotFoundException($"H003: Missing mod directory for {mod.Guid}: {directory}");
-
-            foreach (PackFileRecord file in mod.Files ?? new List<PackFileRecord>())
+            // One damaged or replaced mod must not hide the others or stop the remaining startup checks.
+            switch (PackFileIntegrity.Check(PackManifest.PluginDirectory(pluginsRoot, mod), mod, out string detail))
             {
-                string path = ResolveContainedPath(directory, file.Path);
-                if (!File.Exists(path))
-                    throw new FileNotFoundException($"H003: Missing file for {mod.Guid}: {file.Path}", path);
-                FileInfo info = new FileInfo(path);
-                if (info.Length != file.Size)
-                    throw new InvalidDataException($"H003: Size mismatch for {mod.Guid}/{file.Path}.");
-                string hash = ComputeSha256(path);
-                if (!string.Equals(hash, file.Sha256, StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidDataException($"H003: SHA-256 mismatch for {mod.Guid}/{file.Path}.");
+                case PackFileState.Damaged:
+                    ReportError("H003", detail);
+                    return;
+                case PackFileState.NewerVersion:
+                    Shared.DebugLogHelper.LogInfo(
+                        Logger,
+                        $"[{PluginName}] {mod.Guid} {detail} is newer than the packed version {mod.Version}; its files are not compared with the pack.");
+                    break;
             }
-
-            string infoPath = Path.Combine(directory, "info.json");
-            PackManifestJson.ReadStringProperties(
-                File.ReadAllText(infoPath),
-                "GUID",
-                "Version",
-                out string actualGuid,
-                out string actualVersion);
-            if (!string.Equals(actualGuid, mod.Guid, StringComparison.Ordinal) ||
-                !string.Equals(actualVersion, mod.Version, StringComparison.Ordinal))
-            {
-                throw new InvalidDataException($"H003: info.json identity mismatch for {mod.Guid}.");
-            }
+            validatedCount++;
         }
 
         private void OnCrusaderLibraryLoaded(CrusaderLibraryLoadContext context)
@@ -512,7 +493,8 @@ namespace SerpsModsHost
                 }
 
                 string actualVersion = pluginInfo.Metadata.Version?.ToString() ?? string.Empty;
-                if (!string.Equals(actualVersion, mod.Version, StringComparison.Ordinal))
+                if (!string.Equals(actualVersion, mod.Version, StringComparison.Ordinal) &&
+                    !PackFileIntegrity.IsNewerVersion(actualVersion, mod.Version))
                     ReportError("H005", $"Loaded child version mismatch: {mod.Guid}, expected {mod.Version}, actual {actualVersion}.");
 
                 string expectedDirectory = PackManifest.PluginDirectory(pluginsRoot, mod);
@@ -646,24 +628,5 @@ namespace SerpsModsHost
             diagnostics?.RecordError(full);
             Shared.DebugLogHelper.LogErrorLimited(Logger, "SerpsModsHost/SerpsModsHostPlugin/SerpsModsHostRuntime.ReportError", full);
         }
-
-        private static string ResolveContainedPath(string parent, string relative)
-        {
-            if (string.IsNullOrWhiteSpace(relative) || Path.IsPathRooted(relative))
-                throw new InvalidDataException($"H002: Invalid relative path: {relative}");
-            string fullParent = Path.GetFullPath(parent).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-            string full = Path.GetFullPath(Path.Combine(parent, relative.Replace('/', Path.DirectorySeparatorChar)));
-            if (!full.StartsWith(fullParent, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException($"H002: Path leaves its package root: {relative}");
-            return full;
-        }
-
-        private static string ComputeSha256(string path)
-        {
-            using (SHA256 sha = SHA256.Create())
-            using (FileStream stream = File.OpenRead(path))
-                return BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", string.Empty).ToLowerInvariant();
-        }
-
     }
 }

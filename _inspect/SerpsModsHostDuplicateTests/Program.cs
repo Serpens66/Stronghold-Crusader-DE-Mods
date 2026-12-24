@@ -10,6 +10,45 @@ namespace SerpsModsHostDuplicateTests
 {
     internal static class Program
     {
+        private static void TestPackFileIntegrity()
+        {
+            string directory = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "runs", Guid.NewGuid().ToString("N"));
+            var mod = new PackModRecord { Guid = "Test_GUID", Version = "1.0.9" };
+            // SHA-256 of "abc".
+            mod.Files.Add(new PackFileRecord { Path = "Test.dll", Size = 3, Sha256 = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" });
+            void Expect(PackFileState expected, string text, string scenario)
+            {
+                PackFileState actual = PackFileIntegrity.Check(directory, mod, out string detail);
+                if (actual != expected || !detail.Contains(text))
+                    throw new InvalidOperationException($"Pack file check, {scenario}: {actual} '{detail}'.");
+            }
+            void Info(string guid, string version) => File.WriteAllText(
+                Path.Combine(directory, "info.json"), $"{{\"GUID\":\"{guid}\",\"Version\":\"{version}\"}}");
+            void Dll(string text) => File.WriteAllText(Path.Combine(directory, "Test.dll"), text);
+
+            Expect(PackFileState.Damaged, "Missing mod directory", "no directory");
+            Directory.CreateDirectory(directory);
+            Expect(PackFileState.Damaged, "info.json", "no info.json");
+            Info("Test_GUID", "1.0.9");
+            Expect(PackFileState.Damaged, "Missing file", "no DLL");
+            Dll("abc");
+            Expect(PackFileState.Matching, "", "unchanged");
+            Dll("abd");
+            Expect(PackFileState.Damaged, "SHA-256", "other content");
+            Dll("abcd");
+            Expect(PackFileState.Damaged, "Size", "other size");
+            Info("Test_GUID", "1.0.10");
+            Expect(PackFileState.NewerVersion, "1.0.10", "newer version");
+            Info("Test_GUID", "1.0.8");
+            Expect(PackFileState.Damaged, "Size", "older version");
+            Dll("abc");
+            Expect(PackFileState.Damaged, "identity", "older info.json alone");
+            Info("Other_GUID", "1.0.10");
+            Expect(PackFileState.Damaged, "identity", "foreign GUID");
+            File.WriteAllText(Path.Combine(directory, "info.json"), "{broken");
+            Expect(PackFileState.Damaged, "could not be checked", "unreadable info.json");
+        }
+
         private static int Main(string[] args)
         {
             if (args.Length == 4) return BootstrapProbe.Run(args[0], args[1], args[2], args[3]);
@@ -21,6 +60,7 @@ namespace SerpsModsHostDuplicateTests
             TestModInventoryCompatibility();
             TestLobbyChatMessageFormatting();
             TestPluginLoadDiagnostics();
+            TestPackFileIntegrity();
             string root = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "runs", Guid.NewGuid().ToString("N"));
             string pluginRoot = Path.Combine(root, "BepInEx", "plugins");
             string expected = Path.Combine(pluginRoot, "Test_GUID");
