@@ -1230,15 +1230,113 @@ namespace Pathfinding
         // does not answer keeps the full per-unit path unchanged.
         private const int GroupRouteMargin = 8;
 
+        // Move orders supply a tile. Target orders supply object ids, so share
+        // the search around the first valid contact, never the contact itself.
+        private static bool SupportsGroupSearch(AssassinCommandScope command)
+        {
+            if (command == null) return false;
+            if (command.EventKind == MoveCommandKind) return true;
+            return command.EventKind == TargetCommandKind &&
+                command.PreEvent is TribeIssueOrderWithTargetEventArgs order &&
+                UnitCommands.UnitCommandPathRuntime.IsAttackCommand(order.AICommand) &&
+                GameTribeManagerAPI.Instance.TryGetTribeById(command.TribeId, out var tribe) &&
+                tribe != null && tribe->r_UnitsInGroup > 1 && UnitCommands.ManualCommandOwner.Is(tribe->r_PlayerIdOwner);
+        }
+
+        private static void ResolveGroupAnchor(AssassinCommandScope command, int x, int y, out int ax, out int ay)
+        {
+            if (command.EventKind == MoveCommandKind)
+            {
+                ax = command.TargetValue1;
+                ay = command.TargetValue2;
+                return;
+            }
+            ax = command.AttackX ??= x;
+            ay = command.AttackY ??= y;
+        }
+
+        // A shared field is only a search aid. Always solve for this member's
+        // endpoints and profile. Callers must validate the live route before use.
+        private bool TrySearchGroupRoute(AssassinCommandScope command, RecentGroupField slotField, int tick,
+            int startX, int startY, int targetX, int targetY, int playerId, int speedDelay, bool requireClimb,
+            out SuffixCacheKey fieldKey, out RouteCacheKey cacheKey, out RouteSearchSummary summary)
+        {
+            fieldKey = default;
+            cacheKey = default;
+            summary = default;
+            if (!IsValidCoordinate(startX, startY) || !IsValidCoordinate(targetX, targetY) ||
+                !IsNativeTile(GetTileId(startX, startY)) || !IsNativeTile(GetTileId(targetX, targetY)) ||
+                !(command?.IsEnabledFor(IsAIPlayer(playerId)) ?? IsWeightedEnabledFor(IsAIPlayer(playerId))) ||
+                !EnsureCoordinateTileMappingValidated() || APIShared.Pathfinding.RouteTileRules.HasRules)
+                return false;
+            var provider = EnemyGatePathPolicyBridge.Current;
+            if (HasAssassinSearchObservers(provider) ||
+                !AssassinGateRoutePolicy.TryCapture(provider, playerId, out var gatePolicy)) return false;
+            int cardinalTicks = AssassinClimbCostPolicy.GetCardinalMovementTicks(speedDelay);
+            int diagonalTicks = AssassinClimbCostPolicy.GetDiagonalMovementTicks(speedDelay);
+            if (diagonalTicks > MaximumBucketStepTicks) return false;
+            bool allowClimbing = command?.GetClimbingAllowed(playerId, climbRuntime) ?? climbRuntime.IsClimbingAllowed(playerId);
+            if (requireClimb && !allowClimbing) return false;
+            bool allowReserved = reconstructionPatch?.IsApplied == true;
+            bool directClimbing = AssassinPathAPI.DirectGatehouseClimbingEnabled;
+            int anchorX, anchorY;
+            if (command != null)
+                ResolveGroupAnchor(command, targetX, targetY, out anchorX, out anchorY);
+            else
+            {
+                anchorX = slotField.Key.TargetX;
+                anchorY = slotField.Key.TargetY;
+            }
+            if (!IsValidCoordinate(anchorX, anchorY)) return false;
+            fieldKey = new SuffixCacheKey(anchorX, anchorY, speedDelay, allowClimbing, allowReserved, playerId, gatePolicy, directClimbing);
+            if (command == null && !fieldKey.Equals(slotField.Key)) return false;
+            long diagStage = 0;
+            Shared.DevDiag.Start(ref diagStage);
+            int status = RunGroupRoute(command, fieldKey, startX, startY, targetX, targetY, cardinalTicks, diagonalTicks,
+                allowClimbing, allowReserved, gatePolicy, tick, out AssassinNativeSearch.Result result);
+            Shared.DevDiag.Stop(ref diagStage, status == AssassinNativeSearch.StatusFound ? "bfqol.assassin.group.found" : "bfqol.assassin.group.status" + status);
+            if (status != AssassinNativeSearch.StatusFound ||
+                result.RouteLength < 2 || result.RouteLength > route.Length || (requireClimb && result.ClimbEdges == 0) ||
+                !AssassinGateRoutePolicy.IsCurrent(gatePolicy))
+                return false;
+            summary = new RouteSearchSummary(result.RouteLength, result.GroundEdges, result.ClimbEdges, result.TotalCost,
+                result.Expanded, 0, 0, 0, cacheHit: false);
+            cacheKey = new RouteCacheKey(startX, startY, targetX, targetY, TileCount, speedDelay,
+                playerId, allowClimbing, allowReserved, gatePolicy, directClimbing);
+            return true;
+        }
+
+        // Positive evidence only. A walking route still needs the ordinary
+        // probe to distinguish walking from native ladder travel.
+        internal bool TryProveGroupClimb(GameUnit* unit, int sx, int sy, int tx, int ty) =>
+            TryProveGroupClimb(unit, sx, sy, tx, ty, out _);
+
+        private bool TryProveGroupClimb(GameUnit* unit, int sx, int sy, int tx, int ty, out int length)
+        {
+            length = 0;
+            var command = CurrentCommand();
+            if (command == null || unit == null || unit->r_TribeId != command.TribeId ||
+                !IsInstalled || !nativeSearchBound || !SupportsGroupSearch(command) ||
+                !TrySearchGroupRoute(command, default, command.Tick, sx, sy, tx, ty,
+                    unit->r_ControllableForPlayerId, unit->r_CurrentSpeed, true, out _, out var key, out var summary))
+                return false;
+            var nodes = new int[summary.RouteLength];
+            Array.Copy(route, nodes, nodes.Length);
+            var candidate = new CachedRoute(nodes, summary, this, key, mapEpoch);
+            if (candidate.GetPackedDirections() == null || !ValidateCachedRoute(key, candidate)) return false;
+            length = nodes.Length;
+            return true;
+        }
+
         // F4930 request of the current single-unit frame: a staged group route, or false (the caller keeps
         // Vanilla's builder and the per-unit search). Simulation thread, inside UnitCommandPathRuntime's frame.
         internal bool TryStageGroupRoute(IntPtr context)
         {
             AssassinCommandScope command = CurrentCommand();
             // Outside a command scope (e.g. an Assassin resuming its move after a fight) only a recent field that
-            // answered the same slot is reused; other commands (targets) keep the per-unit path.
+            // answered the same slot is reused. Attacks use a contact as the anchor.
             Func<int> tickSource = MapTickSource;
-            if (!TribeCommandDispatchBoundary.IsAvailable || !IsInstalled || !nativeSearchBound || (command == null ? tickSource == null : command.EventKind != MoveCommandKind) ||
+            if (!TribeCommandDispatchBoundary.IsAvailable || !IsInstalled || !nativeSearchBound || (command == null ? tickSource == null : !SupportsGroupSearch(command)) ||
                 context != IntPtr.Add(libraryHandle, 0x60AD660))
                 return false;
             byte* manager = (byte*)context.ToPointer();
@@ -1256,45 +1354,17 @@ namespace Pathfinding
                     slotField.Epoch != mapEpoch || tick < slotField.Tick || tick - slotField.Tick > GroupFieldReuseTicks)
                     return false;
             }
-            int anchorX = command?.TargetValue1 ?? slotField.Key.TargetX, anchorY = command?.TargetValue2 ?? slotField.Key.TargetY;
-            if (!IsValidCoordinate(startX, startY) || !IsValidCoordinate(targetX, targetY) || !IsValidCoordinate(anchorX, anchorY) ||
-                !IsNativeTile(GetTileId(startX, startY)) || !IsNativeTile(GetTileId(targetX, targetY)))
-                return false;
-            IEnemyGatePathPolicy provider = EnemyGatePathPolicyBridge.Current;
-            if (HasAssassinSearchObservers(provider))
-                return false;
-            if (!AssassinPathAPI.TryGetCurrentWeightedRequest(PathfindingPlugin.PluginGuid, context,
+            if (!IsValidCoordinate(startX, startY) || !IsValidCoordinate(targetX, targetY) ||
+                !AssassinPathAPI.TryGetCurrentWeightedRequest(PathfindingPlugin.PluginGuid, context,
                     startX, startY, targetX, targetY, out _, out _) ||
                 !TryResolveAssassinRequest(command, context, startX, startY, targetX, targetY, out int playerId, out int speedDelay) ||
-                !(command?.IsEnabledFor(IsAIPlayer(playerId)) ?? IsWeightedEnabledFor(IsAIPlayer(playerId))) || !EnsureCoordinateTileMappingValidated() ||
-                !AssassinGateRoutePolicy.TryCapture(provider, playerId, out IEnemyGateRoutePolicySnapshot gatePolicy))
+                !TrySearchGroupRoute(command, slotField, tick, startX, startY, targetX, targetY, playerId, speedDelay,
+                    false, out var fieldKey, out var cacheKey, out var summary))
                 return false;
-            int cardinalTicks = AssassinClimbCostPolicy.GetCardinalMovementTicks(speedDelay);
-            int diagonalTicks = AssassinClimbCostPolicy.GetDiagonalMovementTicks(speedDelay);
-            if (diagonalTicks > MaximumBucketStepTicks)
-                return false;
-            bool allowClimbing = command?.GetClimbingAllowed(playerId, climbRuntime) ?? climbRuntime.IsClimbingAllowed(playerId);
-            bool allowReserved = reconstructionPatch?.IsApplied == true;
-            bool directClimbing = AssassinPathAPI.DirectGatehouseClimbingEnabled;
-            var fieldKey = new SuffixCacheKey(anchorX, anchorY, speedDelay, allowClimbing, allowReserved, playerId, gatePolicy, directClimbing);
-            if (command == null && !fieldKey.Equals(slotField.Key))
-                return false;
-
-            long diagStage = 0;
-            Shared.DevDiag.Start(ref diagStage);
-            int status = RunGroupRoute(command, fieldKey, startX, startY, targetX, targetY, cardinalTicks, diagonalTicks,
-                allowClimbing, allowReserved, gatePolicy, tick, out AssassinNativeSearch.Result result);
-            Shared.DevDiag.Stop(ref diagStage, status == AssassinNativeSearch.StatusFound ? "bfqol.assassin.group.found" : "bfqol.assassin.group.status" + status);
-            if (status != AssassinNativeSearch.StatusFound || !AssassinGateRoutePolicy.IsCurrent(gatePolicy))
-                return false;
-            var summary = new RouteSearchSummary(result.RouteLength, result.GroundEdges, result.ClimbEdges, result.TotalCost,
-                result.Expanded, 0, 0, 0, cacheHit: false);
-            var cacheKey = new RouteCacheKey(startX, startY, targetX, targetY, TileCount, speedDelay,
-                playerId, allowClimbing, allowReserved, gatePolicy, directClimbing);
             bool staged = TryStagePreparedRoute(context, cacheKey, summary, null, command, groupRoute: true);
             Shared.DevDiag.Count(staged ? (command == null ? "bfqol.assassin.group.stagedSingle" : "bfqol.assassin.group.staged") : "bfqol.assassin.group.stageRejected");
             // The slot this field answered: a later single request of the member (after a fight) can reuse the field.
-            if (staged && command != null && FindRecentGroupField(fieldKey, tick, out RecentGroupField used))
+            if (staged && command?.EventKind == MoveCommandKind && FindRecentGroupField(fieldKey, tick, out RecentGroupField used))
             {
                 if (slotGroupFields.Count >= MaximumSlotGroupFields) slotGroupFields.Clear();
                 slotGroupFields[GetCoordinateIndex(targetX, targetY)] = used;
@@ -1682,16 +1752,7 @@ namespace Pathfinding
             if (!IsWeightedEnabledFor(IsAIPlayer(player)) || !climbRuntime.IsClimbingAllowed(player) ||
                 !AssassinGateRoutePolicy.TryCapture(EnemyGatePathPolicyBridge.Current, player, out var gates)) return -1;
             bool reserved = reconstructionPatch?.IsApplied == true;
-            var command = CurrentCommand();
-            int length = 0;
-            if (command != null && command.EventKind == MoveCommandKind &&
-                AssassinClimbCostPolicy.GetDiagonalMovementTicks(delay) <= MaximumBucketStepTicks)
-            {
-                var key = new SuffixCacheKey(tx, ty, delay, true, reserved, player, gates, AssassinPathAPI.DirectGatehouseClimbingEnabled);
-                if (RunGroupRoute(command, key, sx, sy, tx, ty, AssassinClimbCostPolicy.GetCardinalMovementTicks(delay),
-                    AssassinClimbCostPolicy.GetDiagonalMovementTicks(delay), true, reserved, gates, command.Tick,
-                    out var result) == AssassinNativeSearch.StatusFound) length = result.RouteLength;
-            }
+            TryProveGroupClimb(unit, sx, sy, tx, ty, out int length);
             if (length == 0 && TryBuildWeightedRoute(sx, sy, tx, ty, TileCount, delay, true, reserved, null,
                 gates, out var summary)) length = summary.RouteLength;
             if (length < 2 || length > route.Length || !AssassinGateRoutePolicy.IsCurrent(gates) ||
@@ -2652,6 +2713,7 @@ private bool StagePreparedRouteWithDiagnostics(IntPtr context, RouteCacheKey key
             public int Tick { get; }
             public int TribeId { get; }
             public byte EventKind { get; }
+            internal int? AttackX, AttackY;
             public int TargetValue1 { get; }
             public int TargetValue2 { get; }
             public string Kind { get; }

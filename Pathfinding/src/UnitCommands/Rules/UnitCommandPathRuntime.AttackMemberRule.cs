@@ -27,7 +27,7 @@ namespace Pathfinding.UnitCommands
         // decided by ResolveManualUnitAttackPosition from its own movement start. Ranged and
         // siege members get their order directly in 11E960 and stay native.
         private void PrepareUnitAttackByRule(AttackCommandScope command, GameTribe* tribe, int[] units,
-            int targetTile, bool wallTarget, SlotlessLadderRuntime slotless)
+            int targetTile, bool wallTarget, int observedTargetTile)
         {
             // Named exception NativeLeaderUnavailable: the native flood has no source without a leader.
             if (!TryReadManualAttackLeader(command, tribe, out _, out int leaderRegion) || leaderRegion <= 0) return;
@@ -48,7 +48,7 @@ namespace Pathfinding.UnitCommands
                     member->r_UnitChimp != eChimps.CHIMP_TYPE_ARAB_ASSASIN) assassinsOnly = false;
             bool leaderFloodReaches = CanLeaderFloodReachTarget(command.TribeId, tribe->r_PlayerIdOwner,
                 leaderRegion, targetRegion, assassinsOnly);
-            int rotation = 0;
+            var planned = new MeleePlacement();
             // G17/G15: `units` follows 119F90's ordinals, the order of 11E960's member loops, so each
             // member's slotless ladder choice counts the members before it (DF720: distance + 8 * load).
             var ladders = new RouteLadderLoad();
@@ -60,10 +60,10 @@ namespace Pathfinding.UnitCommands
                     if (!TryReadManualAttackMember(id, command.TribeId, out GameUnit* unit)) continue;
                     UnitAttackMemberDecision decision = ResolveUnitAttackMember(id, unit, tribe->r_PlayerIdOwner,
                         leaderRegion, leaderFloodReaches, targetRegion, candidates.Slice(0, candidateCount), regions,
-                        moatPossible, wallTarget, assassinsOnly, ladders, ref rotation, out ManualUnitAttackRoute route);
+                        moatPossible, wallTarget, assassinsOnly, ladders, planned, out ManualUnitAttackRoute route);
                     // A contact over a slotless ladder (route graph stage of ResolveManualUnitAttackPosition)
                     // is published at the member's internal move (TryApplySlotlessAttackDestination).
-                    if (route.SlotlessRoute != null) command.SlotlessObservedTargetTile = targetTile;
+                    if (route.SlotlessRoute != null) command.SlotlessObservedTargetTile = observedTargetTile;
                     if (decision != UnitAttackMemberDecision.Native) routes.Add(id, route);
                 }
             }
@@ -92,7 +92,7 @@ namespace Pathfinding.UnitCommands
         private UnitAttackMemberDecision ResolveUnitAttackMember(int id, GameUnit* unit, int tribePlayer,
             int leaderRegion, bool leaderFloodReaches, int targetRegion, ReadOnlySpan<int> candidates,
             Dictionary<(int Player, int Source, int Mode), bool> regions, bool moatPossible, bool wallTarget,
-            bool assassinsOnly, RouteLadderLoad ladders, ref int rotation, out ManualUnitAttackRoute route)
+            bool assassinsOnly, RouteLadderLoad ladders, MeleePlacement planned, out ManualUnitAttackRoute route)
         {
             route = default;
             // 11E960 gives ranged and siege members their order directly, without a slot.
@@ -109,8 +109,12 @@ namespace Pathfinding.UnitCommands
                 route = new ManualUnitAttackRoute(unit->r_GlobalId, 0, false);
                 return UnitAttackMemberDecision.Excluded;
             }
-            route = ResolveManualUnitAttackPosition(id, unit, start, targetRegion, candidates, regions, moatPossible,
-                wallTarget, regionLevel: true, rotation: rotation++, ladders: ladders);
+            Span<int> ordered = stackalloc int[candidates.Length];
+            candidates.CopyTo(ordered);
+            planned.OrderByLoad(ordered, tile => tile);
+            route = ResolveManualUnitAttackPosition(id, unit, start, targetRegion, ordered, regions, moatPossible,
+                wallTarget, regionLevel: true, ladders: ladders);
+            if (route.Tile > 0) planned.Take(route.Tile);
             return route.Tile != 0 ? UnitAttackMemberDecision.OwnContact : UnitAttackMemberDecision.Excluded;
         }
 
@@ -213,19 +217,5 @@ namespace Pathfinding.UnitCommands
             return false;
         }
 
-        // A native-member slot once DBC60's list is exhausted: like a single unit, the member keeps
-        // attacking from a contact the same flood produced (user decision 11.12.2026: share slots,
-        // do not create new ones).
-        private int ShareExhaustedUnitAttackSlot(AttackCommandScope command)
-        {
-            if (nativePathManager == IntPtr.Zero) return 0;
-            byte* results = (byte*)nativePathManager + PathManagerFloodResultTileOffset;
-            int count = 0;
-            while (count < VanillaAttackFloodResultCapacity &&
-                IsValidTileId(*(int*)(results + count * PathManagerFloodResultStride))) count++;
-            if (count == 0) return 0;
-            int index = command.SharedUnitAttackSlots++ % count;
-            return *(int*)(results + index * PathManagerFloodResultStride);
-        }
     }
 }

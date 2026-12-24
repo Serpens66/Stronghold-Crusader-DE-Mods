@@ -187,10 +187,12 @@ namespace Pathfinding.UnitCommands
         }
 
         // surface (G18): optional native-tile filter; the search neither enters nor assigns a tile it
-        // rejects. The anchor is the proven target and is never filtered.
+        // rejects. The anchor is always the seed. acceptSlot only filters destinations,
+        // including the anchor, without limiting which tiles the search can cross.
         internal static NativeDestination[] CaptureGroundSlots(int anchorX, int anchorY, int requiredCount,
             int density, bool assassinOnly, byte* movementTargetAvailability, Func<int, bool> surface = null,
-            int inspectionLimit = int.MaxValue, Func<int, int, int, bool> edge = null)
+            int inspectionLimit = int.MaxValue, Func<int, int, int, bool> edge = null,
+            Func<int, int, int, bool> acceptSlot = null)
         {
             GameTileManagerView tileManager = GameTileManagerAPI.Instance.TileManager ??
                 throw new InvalidOperationException("Native tile manager is unavailable.");
@@ -242,7 +244,9 @@ namespace Pathfinding.UnitCommands
                             current.PathDistance,
                             logicFlags,
                             normalizedDensity,
-                            assassinOnly))
+                            assassinOnly) &&
+                        // Occupied tiles may still lead to a free destination.
+                        (acceptSlot == null || acceptSlot(current.TileId, current.X, current.Y)))
                     {
                         result.Add(new NativeDestination(
                             current.TileId, current.X, current.Y, FormationRole.Neutral));

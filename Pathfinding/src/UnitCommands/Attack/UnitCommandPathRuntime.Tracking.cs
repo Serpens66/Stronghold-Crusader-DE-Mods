@@ -571,7 +571,8 @@ namespace Pathfinding.UnitCommands
             internal Dictionary<int, ManualUnitAttackRoute> ManualUnitAttackRoutes;
             // GRP-01 decided every member of this AttackUnit order (PrepareUnitAttackByRule).
             internal bool UnitAttackByRule;
-            internal int SharedUnitAttackSlots;
+            internal MeleePlacement Placement;
+            internal bool SpreadAttack, BuildingPairsConsumed;
             internal HashSet<int> SlotlessUnitAttackChosen;
             internal int SlotlessObservedTargetTile;
             internal int SlotlessBuildingAttackMember;

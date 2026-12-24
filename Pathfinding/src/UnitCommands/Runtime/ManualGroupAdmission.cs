@@ -351,7 +351,7 @@ namespace Pathfinding.UnitCommands
             int tile = GameTileManagerAPI.Instance.GetTileId(batch.X, batch.Y);
             if (!MovementSurfacePolicy.Allows(ResolveMovementSurface(unit), ReadMovementSurfaceTile(tile)))
                 return ManualRegionAdmission.Excluded;
-            if (ProbeNativeManualPath(id, batch.X, batch.Y, out bool usedLadder, fromMovementStart: true))
+            if (ProbeManualAdmissionPath(id, batch.X, batch.Y, out bool usedLadder))
             {
                 if (!usedLadder && CanUseAssassinClimb(unit)) (batch.AssassinClimbers ??= new HashSet<int>()).Add(id);
                 return ManualRegionAdmission.Reachable;
@@ -542,14 +542,14 @@ namespace Pathfinding.UnitCommands
                     // (stairs, deck, ground behind); the unfiltered component BFS reaches every one of them.
                     suffixes = FormationRuntime.TraceGroundSlotSuffixes(batch.X, batch.Y, tiles, null);
             }
-            int climbProofs = GroupCommandRules.MemberSlotClimbProofs;
+            HashSet<int> climbSlots = null;
             BeginNativeProbeBatch();
             try
             {
                 for (int i = 0; i < units.Length; i++)
                 {
                     FormationRuntime.NativeDestination slot = destinations[i];
-                    bound[i] = TryAcceptMemberSlot(batch, units[i].UnitId, slot.X, slot.Y, suffixes, ref climbProofs, out PlanScope plan)
+                    bound[i] = TryAcceptMemberSlot(batch, units[i].UnitId, slot.X, slot.Y, suffixes, ref climbSlots, out PlanScope plan)
                         ? slot : new FormationRuntime.NativeDestination(anchor, batch.X, batch.Y, slot.Role);
                     if (plan != null) rebound.Add(new KeyValuePair<int, PlanScope>(units[i].UnitId, plan));
                 }
@@ -630,7 +630,7 @@ namespace Pathfinding.UnitCommands
                 Dictionary<int, byte[]> suffixes = batch.MoatRoutes is Dictionary<int, PlanScope> moat && moat.Count != 0
                     ? FormationRuntime.TraceGroundSlotSuffixes(batch.X, batch.Y, Array.ConvertAll(slots, slot => slot.TileId), surfaceFilter)
                     : null;
-                int climbProofs = GroupCommandRules.MemberSlotClimbProofs;
+                HashSet<int> climbSlots = null;
                 // E1D30 uses one cursor for the group, including when spacing changes. A slot
                 // search reaching the end returns the anchor and resumes after it for the next unit.
                 int next = 0;
@@ -644,7 +644,7 @@ namespace Pathfinding.UnitCommands
                         FormationRuntime.NativeDestination slot = slots[next++];
                         if (!FormationModel.PassesVanillaSlotSpacing(slot.X - batch.X, slot.Y - batch.Y, spacing[i]))
                             continue;
-                        if (TryAcceptMemberSlot(batch, member.Id, slot.X, slot.Y, suffixes, ref climbProofs, out PlanScope plan))
+                        if (TryAcceptMemberSlot(batch, member.Id, slot.X, slot.Y, suffixes, ref climbSlots, out PlanScope plan))
                         {
                             x = slot.X; y = slot.Y;
                             if (plan != null) rebound.Add(new KeyValuePair<int, PlanScope>(member.Id, plan));
@@ -700,10 +700,10 @@ namespace Pathfinding.UnitCommands
         // - moat route: its admitted route plus the slot's dry suffix, audited live (no new field, no probe);
         // - slotless ladder (route graph): the slot lies in the target's component; the landing replan routes
         //   from the ladder exit to the slot exactly as to the clicked tile;
-        // - climbing Assassin: no stored path to extend, only the exact native probe proves the slot. At most
-        //   MemberSlotClimbProofs per command, in dispatch order; later climbers keep the clicked tile.
+        // - climbing Assassin: the unit's own proof to the click followed by a directed dry walk.
+        // The set belongs to this allocation only. Preview never lends state to execution.
         private bool TryAcceptMemberSlot(ManualRegionAdmissionBatch batch, int id, int x, int y,
-            Dictionary<int, byte[]> suffixes, ref int climbProofs, out PlanScope plan)
+            Dictionary<int, byte[]> suffixes, ref HashSet<int> climbSlots, out PlanScope plan)
         {
             plan = null;
             if (x == batch.X && y == batch.Y) return true;
@@ -720,12 +720,26 @@ namespace Pathfinding.UnitCommands
             if (!IsRouteBoundMember(batch, id)) return true;
             if (batch.AssassinClimbers?.Contains(id) == true)
             {
-                // Execution query (Tribe > 0). moveMemberProbeAnswers is shared with the cursor and the
-                // preview; that is exact because its key binds unit record, tick, revision, rule version,
-                // diplomacy and ladder fingerprint, so equal keys mean equal native probe answers.
-                if (climbProofs <= 0 || !TryCreateMoveRuleQuery(batch.Tribe, batch.Player, x, y, null, out MoveRuleQuery query, out _))
+                // CaptureGroundSlots uses the live outward edge mask, not just component equality.
+                // Audit gates and corners once per edge. A foreign tile rule or a different surface
+                // needs the original per-unit probe. The movement builder still chooses the actual climb.
+                if (Traversal != null && !APIShared.Pathfinding.RouteTileRules.HasRules &&
+                    ResolveMovementSurface(unit) == RouteSurfaceClass.Any && unit->r_ControllableForPlayerId == batch.Player)
+                {
+                    if (climbSlots == null)
+                    {
+                        Traversal.RefreshPlacementGateAccess(batch.Player);
+                        climbSlots = new HashSet<int>();
+                        foreach (var destination in FormationRuntime.CaptureGroundSlots(batch.X, batch.Y,
+                            FormationSlotSearchLimit, 1, false, movementTargetAvailability, null,
+                            FormationSlotSearchLimit, (from, to, direction) =>
+                                Traversal.IsDryRallyEdge(batch.Player, from, to, direction)))
+                            climbSlots.Add(destination.TileId);
+                    }
+                    if (climbSlots.Contains(tile)) return true;
+                }
+                if (!TryCreateMoveRuleQuery(batch.Tribe, batch.Player, x, y, null, out MoveRuleQuery query, out _))
                     return false;
-                climbProofs--;
                 return ProbeMoveMemberNative(ref query, id, unit, out bool usedLadder) && !usedLadder;
             }
             if (!(batch.MoatRoutes is Dictionary<int, PlanScope> routes) || !routes.TryGetValue(id, out PlanScope admitted) ||

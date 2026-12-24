@@ -107,7 +107,9 @@ namespace Pathfinding.UnitCommands
                 activeDirectCursorMove == null && activeDirectFillCommand == null && activeMoatWorkSelection == null &&
                 CanUseVanillaRegionRejection() && !CanUseAssassinClimb(unit) && !IsCompletedMoatTile(startTile);
             command.ManualBuildingAttackPlan = null;
-            if (IsValidBuildingApproachPair(command.TargetValue1, building, nativeApproachTileId, nativeFootprintTileId) &&
+            var places = command.Placement ??= new MeleePlacement();
+            if ((!settings.EnableAllMeleeAttack || places.Load(nativeApproachTileId) == 0) &&
+                IsValidBuildingApproachPair(command.TargetValue1, building, nativeApproachTileId, nativeFootprintTileId) &&
                 TryRouteToManualBuildingAttackApproach(command, unit, unitId, startTile,
                     nativeApproachTileId, nativeFootprintTileId, canRejectDry, out assassinMode))
             {
@@ -119,10 +121,9 @@ namespace Pathfinding.UnitCommands
             // DA020 already certifies the native pair's original height checks. An
             // alternative must come from the same paired ring and pass those checks.
             command.ManualBuildingAttackApproaches ??= CaptureManualBuildingAttackApproaches(command.TargetValue1, building);
+            places.OrderByLoad(command.ManualBuildingAttackApproaches.AsSpan(), pair => pair.ApproachTileId);
             foreach (BuildingApproachCandidate candidate in command.ManualBuildingAttackApproaches)
             {
-                if (candidate.ApproachTileId == nativeApproachTileId && candidate.FootprintTileId == nativeFootprintTileId)
-                    continue;
                 if (!TryRouteToManualBuildingAttackApproach(command, unit, unitId, startTile,
                     candidate.ApproachTileId, candidate.FootprintTileId, canRejectDry, out assassinMode))
                     continue;
@@ -148,9 +149,8 @@ namespace Pathfinding.UnitCommands
                 pathRegionGrid[startTile] > 0 && pathRegionGrid[startTile] == pathRegionGrid[approach] &&
                 ((tileFlags[startTile] | tileFlags[approach]) & (CursorSpecialStructureTileFlagMask | CompletedMoatTileFlag)) == 0;
             if (plainGround) return true;
-
             if ((!canRejectDry || IsNativeBuildingRegionPairPossible(command, unit, startTile, approach)) &&
-                ProbeNativeManualPath(unitId, target.X, target.Y, out bool usedLadder, fromMovementStart: true))
+                ProbeManualAdmissionPath(unitId, target.X, target.Y, out bool usedLadder))
             {
                 assassinMode = CanUseAssassinClimb(unit) && !usedLadder;
                 return true;

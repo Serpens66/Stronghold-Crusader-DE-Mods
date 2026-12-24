@@ -95,8 +95,11 @@ namespace Pathfinding.UnitCommands
         private bool ProbeNativeManualPath(int unitId, int x, int y, out bool usedLadder, bool fromMovementStart = false) =>
             ProbeNativeManualPath(unitId, x, y, out usedLadder, fromMovementStart, -1, -1);
 
+        private bool ProbeManualAdmissionPath(int unitId, int x, int y, out bool usedLadder) =>
+            ProbeNativeManualPath(unitId, x, y, out usedLadder, true, -1, -1, groupAdmission: true);
+
         private bool ProbeNativeManualPath(int unitId, int x, int y, out bool usedLadder, bool fromMovementStart,
-            int simulatedStartX, int simulatedStartY)
+            int simulatedStartX, int simulatedStartY, bool groupAdmission = false)
         {
             usedLadder = false;
             if (nativeManualProbe || (uint)x >= MapWidth || (uint)y >= MapWidth ||
@@ -105,6 +108,14 @@ namespace Pathfinding.UnitCommands
                 nativePathManager == IntPtr.Zero || nativeProbeGrid == null ||
                 nativeProbeRectangle == null || originalCentralMovementPlan == null)
                 return false;
+            // Admission only. Speculative starts, cursor queries and probes that
+            // specifically need a ladder verdict must still run the native probe.
+            if (groupAdmission && fromMovementStart && simulatedStartX < 0 &&
+                AssassinCursorRuntime != null && CanUseAssassinClimb(unit))
+            {
+                GetNativeMovementStart(unit, out int sx, out int sy);
+                if (AssassinCursorRuntime.TryProveGroupClimb(unit, sx, sy, x, y)) return true;
+            }
             long measured = 0;
             Shared.DevDiag.Start(ref measured);
             byte* savedUnit = stackalloc byte[sizeof(GameUnit)];

@@ -17,7 +17,7 @@ var names=new HashSet<string> {"nativeManualProbe","manualCommandContexts","Manu
     "RejectOrdinaryBuildingCursorPair",
     "NativeProbeManagerBytes","NativeProbeGridBytes","nativeProbeGrid","nativeProbeRectangle",
     "nativeProbeManagerBackup","nativeProbeGridBackup","nativeProbeRectangleBackup","nativeProbeMemoryHelperBackup",
-    "PushManualCommandContext","RestoreManualCommandContext","ProbeNativeManualPath","CanUseAssassinClimb","AssassinClimbingAllowed","AssassinCursorRuntime",
+    "PushManualCommandContext","RestoreManualCommandContext","ProbeNativeManualPath","ProbeManualAdmissionPath","CanUseAssassinClimb","AssassinClimbingAllowed","AssassinCursorRuntime",
     "nativeProbeBatchDepth","nativeProbeBatchSnapshot","BeginNativeProbeBatch","EndNativeProbeBatch",
     "PrepareNativeManualGroup","IsNativeManualGroupFlood","CaptureTargetCommandContext",
     "moveEventObservers","moveEventDepths","targetCommandParents","targetEventObservers",

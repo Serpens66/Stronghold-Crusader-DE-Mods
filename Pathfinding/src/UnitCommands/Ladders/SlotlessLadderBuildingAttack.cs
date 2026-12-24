@@ -22,7 +22,6 @@ namespace Pathfinding.UnitCommands
             // ladders, with dry or wet stages in any order. A route without a ladder was decided by the
             // earlier stages (TryRouteToManualBuildingAttackApproach). The reverse fields are shared,
             // but their per-member lookup and first-stage cost must not exhaust the next member's budget.
-            var tiles = GameTileManagerAPI.Instance;
             var surface = ResolveMovementSurface(unit);
             int remaining = GroupCommandRules.MemberMoatRouteBudget;
             foreach (var candidate in command.ManualBuildingAttackApproaches)
@@ -31,10 +30,8 @@ namespace Pathfinding.UnitCommands
                 if (!IsAllowedBuildingAttackApproach(unit->r_ControllableForPlayerId, surface, candidate.ApproachTileId))
                     continue;
                 remaining--;
-                var target = tiles.GetTileVectorFromId(candidate.ApproachTileId);
-                if (ClassifyMemberRoute(unit, unitId, unit->r_ControllableForPlayerId, target.X, target.Y, cursor: false,
-                        fullField: false, ref remaining, ref command.BuildingLadderSearchRefreshed,
-                        null, out _, out SlotlessLadderApproach leg) != ManualRegionAdmission.Reachable || leg == null)
+                if (!TryContactLadder(unit, unitId, unit->r_ControllableForPlayerId, candidate.ApproachTileId,
+                        ref remaining, ref command.BuildingLadderSearchRefreshed, null, out var leg))
                     continue;
                 approach = candidate.ApproachTileId;
                 footprint = candidate.FootprintTileId;

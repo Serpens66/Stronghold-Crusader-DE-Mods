@@ -128,6 +128,7 @@
     "PathfindingManualAssassin.Compare",
     "PathfindingManualAssassin.KeepOrder",
     "PathfindingManualAssassin.ParkLord",
+    "PathfindingManualMass.Melee",
     "PathfindingManualMass.AttackBuilding",
     "PathfindingManualMass.ClimbGroup",
     "PathfindingManualMass.ClimberMoves",
@@ -300,6 +301,18 @@
       "client": "MP-large-formation-client.json",
       "mods": [
         "BugfixesAndQoL",
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "MP-pathfinding-assassins-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-pathfinding-assassins-host",
+      "role": "host",
+      "client": "MP-pathfinding-assassins-client.json",
+      "mods": [
         "Pathfinding"
       ]
     },
@@ -483,6 +496,9 @@
       ]
     },
     {
+      "id": "SP-pathfinding-climb-resave-placed", "role": "sp", "mods": ["Pathfinding"]
+    },
+    {
       "id": "SP-pathfinding-climb-resave",
       "role": "sp",
       "mods": [
@@ -547,6 +563,36 @@
       "mods": [
         "Pathfinding"
       ]
+    },
+    {
+      "id": "SP-pathfinding-assassin-slots", "role": "sp", "mods": ["Pathfinding"]
+    },
+    {
+      "id": "SP-pathfinding-melee-building-spread", "role": "sp", "mods": ["Pathfinding"]
+    },
+    {
+      "id": "SP-pathfinding-melee-direct-repeat", "role": "sp", "mods": ["Pathfinding"]
+    },
+    {
+      "id": "SP-pathfinding-melee-direct", "role": "sp", "mods": ["Pathfinding"]
+    },
+    {
+      "id": "SP-pathfinding-melee-spread-repeat", "role": "sp", "mods": ["Pathfinding"]
+    },
+    {
+      "id": "SP-pathfinding-melee-spread", "role": "sp", "mods": ["Pathfinding"]
+    },
+    {
+      "id": "SP-pathfinding-placement-perf-assassins", "role": "sp", "mods": ["Pathfinding"]
+    },
+    {
+      "id": "SP-pathfinding-assassin-unit-perf", "role": "sp", "mods": ["Pathfinding"]
+    },
+    {
+      "id": "SP-pathfinding-assassin-attack-perf", "role": "sp", "mods": ["Pathfinding"]
+    },
+    {
+      "id": "SP-pathfinding-placement-perf-building", "role": "sp", "mods": ["Pathfinding"]
     },
     {
       "id": "SP-pathfinding-editor-placement",

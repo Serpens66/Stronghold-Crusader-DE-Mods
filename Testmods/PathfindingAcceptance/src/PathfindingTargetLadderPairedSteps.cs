@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using APIShared;
+using R3;
+using SHCDESE.EventAPI;
 using APIShared.Simulation;
 using SHCDESE.API;
 using SHCDESE.Interop;
@@ -18,7 +20,7 @@ namespace InGameTestFramework
         {
             Runner.Require(FrameworkPlugin.Missions.Current == null && pairedTargetLadder == null,
                 "arm the ladder comparison once before the paired mission starts");
-            pairedTargetLadder = new PairedTargetLadder(step.Int(0), step.Arg(1, "attack") == "group-flood");
+            pairedTargetLadder = new PairedTargetLadder(step.Int(0), step.Arg(1, "attack"));
             Runner.Require(SimulationTickEvents.TryRegister(FrameworkPlugin.Guid, "paired-target-ladder",
                 pairedTargetLadder.Tick, out string reason, 900), reason);
             yield break;
@@ -35,7 +37,7 @@ namespace InGameTestFramework
         private sealed class PairedTargetLadder
         {
             private readonly int startTick;
-            private readonly bool groupFlood;
+            private readonly string mode;
             private long session;
             private IEnumerator<Wait> trial;
             private Until waiting;
@@ -43,11 +45,12 @@ namespace InGameTestFramework
             internal bool Finished => Volatile.Read(ref finished);
             internal string Failure { get; private set; }
 
-            internal PairedTargetLadder(int startTick, bool groupFlood)
+            internal PairedTargetLadder(int startTick, string mode)
             {
                 Runner.Require(startTick > 0, "the native fixture start tick must be positive");
                 this.startTick = startTick;
-                this.groupFlood = groupFlood;
+                Runner.Require(mode == "attack" || mode == "group-flood" || mode == "assassins", "unknown paired trial");
+                this.mode = mode;
             }
 
             internal void Tick(int tick)
@@ -98,8 +101,13 @@ namespace InGameTestFramework
                 PrepareRegressionWallReference(host);
                 int NativeTick() => GameTimeManagerAPI.Instance.GetElapsedMapTicks();
                 foreach (Wait wait in ClosedWallFixture(NativeTick)) yield return wait;
+                if (mode == "assassins")
+                {
+                    foreach (Wait wait in VerifyPairedAssassins(NativeTick)) yield return wait;
+                    yield break;
+                }
                 foreach (Wait wait in PrepareTargetLadder(NativeTick, suspendEnemyAi: false)) yield return wait;
-                if (groupFlood)
+                if (mode == "group-flood")
                 {
                     foreach (Wait wait in VerifyNativeGroupFlood(NativeTick)) yield return wait;
                     yield break;
@@ -107,6 +115,61 @@ namespace InGameTestFramework
                 foreach (Wait wait in RegressionAttackTargetChangingRegion(false, NativeTick, paired: true)) yield return wait;
                 foreach (Wait wait in RegressionAttackTargetChangingRegion(true, NativeTick, paired: true)) yield return wait;
                 foreach (Wait wait in RegressionDetachLadder(null)) yield return wait;
+            }
+
+            // Run on the same simulation tick on both peers. No local selection or camera input.
+            private static IEnumerable<Wait> VerifyPairedAssassins(Func<int> tick)
+            {
+                const int count = 200;
+                int ground = RegressionRegion((west - 1, wallCenter.Y));
+                int inside = RegressionRegion(wallCenter);
+                var starts = GroupSquare(wallCenter, 24)
+                    .Where(c => Chebyshev(c, wallCenter) >= 13 && IsFreeGround(c.X, c.Y) && RegressionRegion(c) == ground)
+                    .OrderBy(c => Chebyshev(c, wallCenter)).ThenBy(c => c.X).ThenBy(c => c.Y).Take(count).ToArray();
+                Runner.Require(starts.Length == count && ground != inside && IsFreeGround(wallCenter.X, wallCenter.Y),
+                    "need 200 outside starts and a separate enclosed target");
+                int victim = SpawnRegressionActor(enemy, wallCenter, eChimps.CHIMP_TYPE_SWORDSMAN);
+                uint identity = ReadRegressionActorIdentity(victim);
+                var actors = starts.Select(c => SpawnRegressionActor(owner, c, eChimps.CHIMP_TYPE_ARAB_ASSASIN)).ToArray();
+                var globals = actors.ToDictionary(id => id, ReadRegressionActorIdentity);
+                yield return new Until("all assassins and defender initialized", () => IsAlive(victim) && actors.All(IsAlive));
+                AssignTargetLadderFixtureTribe(enemy, victim);
+                SetGroupDefenderHealth(victim, identity, 10000000);
+                int tribe = AssignTargetLadderFixtureTribe(owner, actors);
+                Runner.Require(PathfindingShiftOrders.Tile(victim) == wallCenter &&
+                    actors.All(id => RegressionRegion(PathfindingShiftOrders.Tile(id)) == ground),
+                    "the target and every attacker must still be separated by the wall");
+                var strikes = new HashSet<int>();
+                using var damage = UnitR3EventHooks.OnUnitTakeMeleeDamage.Observable.Subscribe(e =>
+                {
+                    if (e.Phase == EventHookPhase.Post && e.DamagedUnitId == victim && globals.ContainsKey(e.AttackingUnitId))
+                        strikes.Add(e.AttackingUnitId);
+                });
+                int issued = tick();
+                GameTribeManagerAPI.Instance.IssueTargettedCommand(tribe, TribeAICommand.AttackUnit,
+                    victim, unchecked((int)identity));
+                var markers = new HashSet<(int X, int Y)>();
+                var assignments = new List<string>();
+                foreach (int id in actors)
+                {
+                    var order = ReadRegressionOrder(id, globals[id]);
+                    var marker = ReadMassMember(id, globals[id], default).Marker;
+                    Runner.Require(order.AIOrder == (int)TribeAICommand.AttackUnit && order.ContextTarget == identity &&
+                        RegressionRegion(marker) == inside, $"wrong order or contact for {id} at {marker}");
+                    markers.Add(marker);
+                    assignments.Add($"{id}/{globals[id]}:{marker.X},{marker.Y}");
+                }
+                Runner.Require(markers.Count > 1, "all 200 attackers share one contact");
+                AcceptLog.Info($"OBSERVE run={AcceptLog.RunId} session={FrameworkPlugin.Missions.Current.SessionId} tick={issued} " +
+                    $"label=assassin-contacts victim={victim}/{identity} unique={markers.Count} " + string.Join(" ", assignments));
+                yield return new Until("individual strikes behind the wall", () => strikes.Count == count || tick() - issued >= 1800);
+                Runner.Require(strikes.Count == count && IsRegressionActorAlive(victim, identity) &&
+                    actors.All(id => ReadRegressionActorIdentity(id) == globals[id]),
+                    $"only {strikes.Count}/{count} attackers hit the original target or actor identity changed");
+                int finish = tick();
+                AcceptLog.Info($"OBSERVE run={AcceptLog.RunId} session={FrameworkPlugin.Missions.Current.SessionId} tick={finish} " +
+                    $"label=assassin-strikes hits={strikes.Count} ids=" + string.Join(",", strikes.OrderBy(id => id)));
+                yield return new Until("checksum interval after the last strike", () => tick() >= finish + 210);
             }
 
             private static IEnumerable<Wait> VerifyNativeGroupFlood(Func<int> tickSource)

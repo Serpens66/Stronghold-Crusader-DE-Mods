@@ -52,6 +52,7 @@ namespace Pathfinding.UnitCommands
         {
             public int Id, Player, X, Y, Epoch, Tick;
             public int AppliedX, AppliedY, DryRegion;
+            public bool ClimbingGroundMove;
             public int Cell = -1;
             public uint Global;
             public ushort OldX, OldY;

@@ -67,6 +67,10 @@ namespace Pathfinding.UnitCommands
                 command = null;
             TribeAICommand nativeCommand = (TribeAICommand)unit->r_AI_LastIssuedTribeCommand;
 
+            // The score-zero branch clears LastIssuedTribeCommand. Confirm its actual
+            // native destination instead of confusing a rally with a rejected attack.
+            if (IsRallyReceipt(command, member.UnitId, unit))
+                return QueueTargetRecipient.Accepted;
             if (args.AICommand == TribeAICommand.AttackUnit)
             {
                 if (HasProvedAttackUnitExclusion(args, member.UnitId, member.GlobalId))

@@ -523,7 +523,7 @@ namespace InGameTestFramework
                 }
                 if (!climbing)
                     yield return new Until("formation preview planned", () => Member(formations, "drag") is object active &&
-                        (bool)Member(active, "HasPreviewPlan"));
+                        (bool)Member(active, "PreviewAdmissionCaptured") && !(bool)Member(active, "PreviewDirty"));
                 AcceptLog.Info($"EDITOR_FORMATION_PREVIEW shape={entry.BoxedValue} count={ReadFormationDrag(formations).Preview}");
                 for (int i = 0; i < hold; i++) yield return NextFrame.Instance;
                 formationKey = null;

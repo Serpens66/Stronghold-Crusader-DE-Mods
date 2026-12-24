@@ -1,0 +1,36 @@
+{
+  "enabled": true,
+  "series": "SP-pathfinding-climb-resave-placed",
+  "role": "sp",
+  "quitWhenDone": true,
+  "comment": "Re-save pending attacks at the archive tick, then verify the original building target after a second load.",
+  "steps": [
+    {"id":"menu","do":"WaitMainMenu","timeoutMs":60000,"allowErrors":true,"stopOnFail":true},
+    {"id":"pathfinding-present","do":"ExpectPlugin","args":["Pathfinding_Serp","present"],"stopOnFail":true},
+    {"id":"apishared-present","do":"ExpectPlugin","args":["APIShared_Serp","present"],"stopOnFail":true},
+    {"id":"defaults","do":"ModSettingsDefaults","args":["InGameTestFramework_Serp"],"stopOnFail":true},
+    {"id":"no-random-events","do":"RandomEvents","args":["off"],"stopOnFail":true},
+    {"id":"pathfinding-enable","do":"SetModSetting","args":["Pathfinding.PathfindingPlugin::processRoot.Settings","EnableMod","true"],"stopOnFail":true},
+    {"id":"pathfinding-core","do":"SetModSetting","args":["Pathfinding.PathfindingPlugin::processRoot.Settings","EnablePathfindingCore","true"],"stopOnFail":true},
+    {"id":"manual-commands","do":"SetModSetting","args":["Pathfinding.PathfindingPlugin::processRoot.Settings","EnableImprovedManualUnitCommands","true"],"stopOnFail":true},
+    {"id":"moat-crossing-off","do":"SetModSetting","args":["Pathfinding.PathfindingPlugin::processRoot.Settings","EnableFriendlyMoatTraversal","false"],"stopOnFail":true},
+    {"id":"formations-enabled","do":"SetModSetting","args":["Pathfinding.PathfindingPlugin::processRoot.Settings","EnableMoveFormationEnhancements","true"],"stopOnFail":true},
+
+    {"id":"lobby","do":"Skirmish.Open","timeoutMs":15000,"stopOnFail":true},
+    {"id":"map","do":"Lobby.SelectMap","args":["test_pathfinding.map"],"timeoutMs":15000,"stopOnFail":true},
+    {"id":"opponent","do":"Lobby.AddCustomAi","args":["DoNothing"],"timeoutMs":15000,"stopOnFail":true},
+    {"id":"human-place2-ai-place0","do":"Lobby.StartPositions","args":["2","0"],"timeoutMs":15000,"stopOnFail":true},
+    {"id":"peace","do":"Lobby.PeaceTime","args":["0"],"timeoutMs":15000,"stopOnFail":true},
+    {"id":"play","do":"Lobby.Play","timeoutMs":45000,"stopOnFail":true},
+    {"id":"briefing","do":"AiMilitary.ResumeBriefing","timeoutMs":15000,"stopOnFail":true},
+    {"id":"unpause","do":"Pause","args":["off"],"stopOnFail":true},
+    {"id":"speed","do":"Speed","args":["250"],"stopOnFail":true},
+    {"id":"ticks","do":"WaitTicks","args":["100"],"timeoutMs":15000,"stopOnFail":true},
+    {"id":"reset-skirmish","do":"PathfindingGroupRules.ResetFixture","stopOnFail":true},
+    {"id":"fixture-skirmish","do":"PathfindingManualMass.Fixture","args":["mode=mod","scan=332,336,409,431"],"timeoutMs":60000,"stopOnFail":true},
+    {"id":"mass-ladders-a","do":"PathfindingManualMass.Ladders","args":["crest=373,400","ladders=374,402>376,402;374,404>376,404"],"timeoutMs":60000,"stopOnFail":true},
+    {"id":"skirmish-slotless-climber-building","do":"PathfindingManualMass.ClimbGroup","args":["building","resave"],"timeoutMs":180000,"stopOnFail":true},
+    {"id":"back-skirmish","do":"QuitToMenu","timeoutMs":30000,"stopOnFail":true},
+    {"id":"restore-random-events","do":"RandomEvents","args":["on"]}
+  ]
+}

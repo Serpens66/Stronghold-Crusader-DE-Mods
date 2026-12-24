@@ -189,7 +189,8 @@ namespace EngineHarness
                 (asm, original) => EmitManualUnitAttackChoice(asm, original, callback, skipAttackChoice));
             Check(unitChoice.Any(i => i.IsJmpShortOrNear && i.NearBranchTarget == skipAttackChoice) &&
                 unitChoice.Any(i => i.IsJccShortOrNear && i.NearBranchTarget == library + 0x11EFE1) &&
-                unitChoice.Count(i => i.Mnemonic == Mnemonic.Sub && i.Op0Register == Register.EBP) == 2,
+                unitChoice.Any(i => i.IsJmpShortOrNear && i.NearBranchTarget == library + 0x11EFE1) &&
+                unitChoice.Count(i => i.Mnemonic == Mnemonic.Sub && i.Op0Register == Register.EBP) == 3,
                 "exact UnitAttack replacement and native path share coordinate conversion, with native score preserved when unclaimed");
             Check(unitChoice.Any(i => i.Mnemonic == Mnemonic.Mov && i.Op0Register == Register.R8 &&
                     i.Op1Register == Register.R15) &&

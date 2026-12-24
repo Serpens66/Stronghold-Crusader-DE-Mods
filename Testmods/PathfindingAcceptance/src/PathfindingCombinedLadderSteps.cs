@@ -145,7 +145,8 @@ namespace InGameTestFramework
             int range = buildings.KeepProximityOverride.GetValue();
             if (range <= 0) range = buildings.GetKeepProximityRange(tiles.GetCurrentMapSize());
             int radius = moat ? 6 : 12;
-            for (int distance = radius + 10; distance <= 52 + minimumFriendlyKeepDistance; distance++)
+            // Leave room for the native no-build margin around the ladder fortress.
+            for (int distance = radius + (moat ? 18 : 10); distance <= 52 + minimumFriendlyKeepDistance; distance++)
             foreach (var direction in new[] { (X: -1, Y: 0), (X: 0, Y: -1), (X: 0, Y: 1), (X: 1, Y: 0) })
             foreach (int side in new[] { 0, -6, 6, -12, 12 })
             {

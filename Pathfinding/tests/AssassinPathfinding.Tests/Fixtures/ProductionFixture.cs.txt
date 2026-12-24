@@ -13,14 +13,27 @@ using SHCDESE.EventAPI.Tribes;
 namespace SHCDESE.EventAPI { enum EventHookPhase {Pre,Post} class EventHookBase { public bool SkipOriginalFunction; public EventHookPhase Phase; } }
 namespace SHCDESE.EventAPI.Tribes {
  class TribeIssueOrderMoveHereEventArgs : EventHookBase {public int TribeId=1,TileX=5,TileY=5,MoveType,IsPatrolPath;public bool IsNewOrder=true;}
- class TribeIssueOrderWithTargetEventArgs : EventHookBase {public int TribeId=1,TargetValue1=6,TargetValue2=6,AICommand;}
+ class TribeIssueOrderWithTargetEventArgs : EventHookBase {public int TribeId=1,TargetValue1=6,TargetValue2=6; public TribeAICommand AICommand;}
 }
 static class GameTimeManagerAPI {public static Clock Instance=new();internal class Clock {public int GetElapsedMapTicks()=>7;}}
 
 namespace Pathfinding { static class TribeCommandDispatchBoundary { internal static bool IsAvailable=true;internal static bool IsDispatching=true; } }
 enum eChimps { CHIMP_TYPE_ARAB_ASSASIN=73 }
 enum AliveState { None,IsAlive,MarkedForDeletion }
+namespace APIShared.Pathfinding { static class RouteTileRules { public static bool HasRules; } }
+namespace Pathfinding.UnitCommands {
+ static class ManualCommandOwner { internal static bool Is(int player)=>!GamePlayerManagerAPI.Instance.IsAIPlayer(player); }
+ static class UnitCommandPathRuntime { internal static bool IsAttackCommand(TribeAICommand command)=> command==TribeAICommand.AttackUnit ||
+    command==TribeAICommand.AttackBuilding || command==TribeAICommand.ForceAttackBuilding; }
+}
+struct GameTribe { public int r_UnitsInGroup, r_PlayerIdOwner; }
+unsafe class GameTribeManagerAPI {
+ public static readonly GameTribeManagerAPI Instance=new();
+ public GameTribe* Tribe;
+ public bool TryGetTribeById(int id,out GameTribe* tribe){tribe=Tribe;return tribe!=null && id==1;}
+}
 struct GameUnit {
+ public int r_TribeId;
  public uint r_GlobalId,N0000019A; public eChimps r_UnitChimp; public AliveState r_AliveState;
  public byte r_ControllableForPlayerId,N00000569; public ushort r_CurrentSpeed;
  public int r_CurrentTilePositionX,r_CurrentTilePositionY;
@@ -366,7 +379,30 @@ internal ITemporaryAssassinGateObserver DetailedObserver;internal Dictionary<int
     outerArgs.SkipOriginalFunction=false;
     Assert(ReferenceEquals(r.CurrentCommand(),outer),"later subscriber may restore outer acceptance");
     parent=r.EnterCommandDispatch(out childEpoch);var accepted=new TribeIssueOrderWithTargetEventArgs();r.ObserveTargetCommand(accepted);
-    Assert(r.CurrentCommand()!=null,"actual target Pre creates current scope");accepted.Phase=EventHookPhase.Post;r.ObserveTargetCommand(accepted);
+    Assert(r.CurrentCommand()!=null,"actual target Pre creates current scope");
+    GameTribe group=new GameTribe { r_UnitsInGroup=2,r_PlayerIdOwner=1 };
+    GameTribeManagerAPI.Instance.Tribe=&group;
+    accepted.AICommand=TribeAICommand.AttackBuilding;
+    Assert(SupportsGroupSearch(r.CurrentCommand()),"building contact uses group field");
+    accepted.AICommand=TribeAICommand.AttackUnit;
+    Assert(SupportsGroupSearch(r.CurrentCommand()),"unit contact uses group field");
+    ResolveGroupAnchor(r.CurrentCommand(),17,19,out var cx,out var cy);
+    ResolveGroupAnchor(r.CurrentCommand(),18,20,out var nx,out var ny);
+    Assert(cx==17 && cy==19 && nx==17 && ny==19,"contacts share a field, never object ids");
+    accepted.AICommand=TribeAICommand.ForceAttackBuilding;
+    Assert(SupportsGroupSearch(r.CurrentCommand()),"forced building attack uses group field");
+    accepted.AICommand=(TribeAICommand)999;
+    Assert(!SupportsGroupSearch(r.CurrentCommand()),"unrelated target order cannot reuse contact field");
+    accepted.AICommand=TribeAICommand.AttackUnit;
+    var moveScope=new AssassinCommandScope(null,1,0,0,1,MoveCommandKind,42,45,"test",true,true);
+    ResolveGroupAnchor(moveScope,17,19,out nx,out ny);
+    Assert(SupportsGroupSearch(moveScope) && nx==42 && ny==45,"move shares command coordinates, not individual slot");
+    group.r_UnitsInGroup=1;
+    Assert(!SupportsGroupSearch(r.CurrentCommand()),"single attacker stays on individual route");
+    group.r_UnitsInGroup=2;GamePlayerManagerAPI.Instance.AI=true;
+    Assert(!SupportsGroupSearch(r.CurrentCommand()),"AI attack stays on individual route");
+    GamePlayerManagerAPI.Instance.AI=false;GameTribeManagerAPI.Instance.Tribe=null;
+    accepted.Phase=EventHookPhase.Post;r.ObserveTargetCommand(accepted);
     Assert(activeCommand==null,"actual target Post closes child scope");r.LeaveCommandDispatch(parent,childEpoch);
     Assert(ReferenceEquals(r.CurrentCommand(),outer),"wrapper restores parent after normal child Post");
     for(int i=0;i<10000;i++){
@@ -473,6 +509,27 @@ internal ITemporaryAssassinGateObserver DetailedObserver;internal Dictionary<int
      var fieldKey=new SuffixCacheKey(tx,1,4,true,true,0,null,AssassinPathAPI.DirectGatehouseClimbingEnabled);
      int status=r.RunGroupRoute(r.NewCommand(),fieldKey,sx,1,tx,1,40,57,true,true,null,0,out var group);
      Assert(status>=0&&(status==AssassinNativeSearch.StatusFound)==expected,"native group field shares stockpile wall eligibility");
+     var actor=new GameUnit{r_TribeId=1,r_CurrentSpeed=4,r_ControllableForPlayerId=1};
+     var tribe=new GameTribe{r_UnitsInGroup=2,r_PlayerIdOwner=1};
+     var savedTribe=GameTribeManagerAPI.Instance.Tribe;
+     var savedCommand=activeCommand;
+     try{
+      GameTribeManagerAPI.Instance.Tribe=&tribe;
+      foreach(var kind in new[]{MoveCommandKind,TargetCommandKind}){
+       var order=new TribeIssueOrderWithTargetEventArgs{AICommand=TribeAICommand.AttackUnit};
+       bool move=kind==MoveCommandKind;
+       activeCommand=new AssassinCommandScope(null,1,r.mapEpoch,0,1,kind,move?tx:12345,move?1:99999,"proof",true,true,move?null:order);
+       Assert(r.TryProveGroupClimb(&actor,sx,1,tx,1)==(scenario==2),"admission requires a real climb for move and attack in both directions");
+       Assert(!r.TryProveGroupClimb(&actor,sx,1,3,1),"a nearby invalid contact cannot borrow the route");
+       actor.r_TribeId=2;
+       Assert(!r.TryProveGroupClimb(&actor,sx,1,tx,1),"a foreign tribe cannot use the proof");
+       actor.r_TribeId=1;
+       if(!move){
+        order.SkipOriginalFunction=true;
+        Assert(!r.TryProveGroupClimb(&actor,sx,1,tx,1),"a vetoed order cannot reuse a proof");
+       }
+      }
+     }finally{activeCommand=savedCommand;GameTribeManagerAPI.Instance.Tribe=savedTribe;}
     }finally{r.Release();}
    }
   }

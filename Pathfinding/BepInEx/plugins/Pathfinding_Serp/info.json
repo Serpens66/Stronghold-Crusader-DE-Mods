@@ -3,7 +3,7 @@
   "Author": "Serpens66",
   "Name": "Pathfinding",
   "Description": "Faster and smarter unit movement: shared group routes, better commands, gate routing, Assassin climbing, formations, command queue and synchronized troop movement.",
-  "Version": "0.1.38",
+  "Version": "0.1.42",
   "Website": "https://github.com/Serpens66/Stronghold-Crusader-DE-Mods/tree/main",
   "MinimumScriptExtenderVersion": "2.14.3",
   "MaximumScriptExtenderVersion": "",
@@ -19,6 +19,31 @@
     "2.8.0.2"
   ],
   "SerpChangelog": [
+    {
+      "Version": "0.1.42",
+      "Changes": [
+        "Assassins gathering below a full wall stay on the ground when spreading out. Crowded rally groups can find free tiles beyond the nearest occupied positions. All multiplayer participants need the same version."
+      ]
+    },
+    {
+      "Version": "0.1.41",
+      "Changes": [
+        "Group moves and attacks now use the same approach checks. Assassins also validate the climb to each wall approach before sharing a route. All multiplayer participants need the same version."
+      ]
+    },
+    {
+      "Version": "0.1.40",
+      "Changes": [
+        "Assassins share route searches for group attacks on units and buildings behind walls. Each attacker still checks its own approach. All multiplayer participants need the same version."
+      ]
+    },
+    {
+      "Version": "0.1.39",
+      "Changes": [
+        "Direct player attacks, including queued attacks, can share melee contact positions. Disable All melee troops attack directly to spread large groups around the target instead.",
+        "Assassins share verified wall space across the group without the previous 32-search limit. All multiplayer participants need the same version."
+      ]
+    },
     {
       "Version": "0.1.38",
       "Changes": [

@@ -202,6 +202,7 @@ namespace EngineHarness
         private bool ProbeNativeManualPath(int id,int x,int y,bool fromMovementStart = false)=>nativeManualPathProbe?.Invoke(id,x,y)==true;
         private bool ProbeNativeManualPath(int id,int x,int y,out bool usedLadder,bool fromMovementStart = false)
         { usedLadder=false; return ProbeNativeManualPath(id,x,y,fromMovementStart); }
+        private bool ProbeManualAdmissionPath(int id,int x,int y,out bool ladder) => ProbeNativeManualPath(id,x,y,out ladder,true);
         private bool ProbeNativeCursorPath(int id,int x,int y,bool fromMovementStart = false) =>
             ProbeNativeManualPath(id,x,y,fromMovementStart);
         private bool ProbeNativeCursorConnectivity(int p,int a,int b,out RouteProbeSummary s) { s=default;return false; }

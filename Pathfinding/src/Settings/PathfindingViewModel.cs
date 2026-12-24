@@ -36,6 +36,7 @@ namespace Pathfinding
                 EnableMoveFormationEnhancements = true; EnableExtendedShiftCommandQueue = true;
                 EnableTroopMovementFix = true; EnableRallyTerrainSlowdownFix = true; EnableFastRecruitRallyMovement = true;
                 EnableMountedStockpileMovementFix = true; EnableAssemblyPointPlacementFix = true;
+                EnableAllMeleeAttack = true;
                 EnableDiagonalSiegeTowerDocking = false;
                 AvoidFire = false; EscapeFire = true; FireWaitIndefinitely = false; FireWaitSeconds = 60; FireReturnSeconds = 120; FireDetourPercent = 50; FireDetourMinTiles = 10;
                 AvoidPlague = false; EscapePlague = true; EscapePlagueRaised = false; PlagueWaitIndefinitely = false; PlagueWaitSeconds = 90; PlagueReturnSeconds = 180;
@@ -73,6 +74,7 @@ namespace Pathfinding
         private bool enableMoveFormationEnhancements = true, enableExtendedShiftCommandQueue = true;
         private bool enableTroopMovementFix = true, enableRallyTerrainSlowdownFix = true, enableFastRecruitRallyMovement = true;
         private bool enableMountedStockpileMovementFix = true, enableAssemblyPointPlacementFix = true;
+        private bool enableAllMeleeAttack = true;
         private bool enableDiagonalSiegeTowerDocking;
         private bool avoidFire, escapeFire = true, avoidPlague, escapePlague = true, escapePlagueRaised;
         private bool fireWaitIndefinitely, plagueWaitIndefinitely;
@@ -86,6 +88,7 @@ namespace Pathfinding
         [SyncHostOnly] public bool AnchorSingleMoves { get => anchorSingleMoves; set => Set(ref anchorSingleMoves, value, nameof(AnchorSingleMoves)); }
         [SyncHostOnly] public bool EnableFriendlyMoatTraversal { get => enableFriendlyMoatTraversal; set => Set(ref enableFriendlyMoatTraversal, value, nameof(EnableFriendlyMoatTraversal)); }
         [SyncHostOnly] public bool EnableImprovedManualUnitCommands { get => enableImprovedManualUnitCommands; set => Set(ref enableImprovedManualUnitCommands, value, nameof(EnableImprovedManualUnitCommands)); }
+        [SyncHostOnly] public bool EnableAllMeleeAttack { get => enableAllMeleeAttack; set => Set(ref enableAllMeleeAttack, value, nameof(EnableAllMeleeAttack)); }
         [SyncHostOnly] public bool EnableImprovedMoatFilling { get => enableImprovedMoatFilling; set => Set(ref enableImprovedMoatFilling, value, nameof(EnableImprovedMoatFilling)); }
         [SyncHostOnly] public bool EnableEnemyGatePathfindingFix { get => enableEnemyGatePathfindingFix; set => Set(ref enableEnemyGatePathfindingFix, value, nameof(EnableEnemyGatePathfindingFix)); }
         // Child of EnableEnemyGatePathfindingFix: the deck entry mask lives in the gate route policy.

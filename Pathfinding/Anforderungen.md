@@ -363,3 +363,12 @@ Kurzer Klick mit und ohne Formationssteuerung, Ziehen, Vanilla und alle eigenen 
 - Insel, eigener oder verbündeter Graben und erreichbares Umland sind mögliche Ziele. Ungeeignete Mitglieder blockieren die übrigen nicht und bestimmen ihr Tempo nicht.
 - Kletternde Assassinen und Leiterbenutzer behalten den letzten gültigen Move mit sofortigem grünem Marker bis zur sicheren Landung. Stop, Shift, Save/Load, Warteschlangen und höchstens 50 Reservierungen je Leiter gelten unabhängig vom Eingabeweg.
 - Abnahme auf test_pathfinding.map mit Einzel-, gemischter und 750er-Auswahl. Je kritischem Fall mindestens zehn Wiederholungen mit unterschiedlicher Auswahlreihenfolge und Klickdauer. Zulassung, Übergänge, Marker, Aufträge und Endpositionen je Mitglied vergleichen.
+
+## Gruppenbefehle für Nahkämpfer und Assassinen
+
+- Bei einem direkten Spielerangriff auf eine Einheit oder ein Gebäude einschließlich Shift gilt die Host-Einstellung `EnableAllMeleeAttack` (standardmäßig aktiv). Alle geeigneten Nahkämpfer greifen an. Erreichbare Kontaktplätze möglichst gleichmäßig nutzen und erst bei Bedarf mehrfach vergeben.
+- Bei ausgeschalteter Option gelten Vanillas Angriffs- und Annäherungsplätze. Auch Mitglieder jenseits der nativen Liste erhalten legale Plätze zur Annäherung. Automatische Angriffe, KI, Fernkampf und Belagerungsgeräte behalten ihre Regeln.
+- Die Regel gilt unabhängig von Anmarsch, Übergängen, Warteschlange und vorherigem Klettern. Ein Zielmarker allein beweist keinen Angriff. Treffer pro Angreifer und Zielidentität getrennt prüfen.
+- Assassinen teilen die Prüfung der erreichbaren Mauerfläche innerhalb eines Gruppenbefehls. Keine pauschale Grenze von 32 Platzprüfungen. Auch bei 100 und 200 Einheiten erst die erreichbare Mauer füllen, dann eindeutig am Aufgang verteilen.
+- Bewegung und direkte Angriffe auf Einheiten oder Gebäude verwenden dieselbe Prüfung für den tatsächlichen Anmarsch. Gruppen dürfen die Wegsuche teilen. Start, Ziel, Fähigkeiten und Übergänge sind für jedes Mitglied einzeln zu prüfen. Ein gescheiterter Gruppennachweis schließt keinen Weg aus. Cursor, simulierte Starts und reine Leiterprüfungen dürfen keinen Kletternachweis eines anderen Auftrags übernehmen.
+- Platzmangel auf der Mauer ist kein Fehler, wenn die erreichbare Mauer vollständig und eindeutig belegt ist. Die übrigen Einheiten erreichen ihren eigenen Sammelplatz am Aufgang. Beim anschließenden Ausweichen im Gedränge dürfen sie freie Bodenplätze derselben erreichbaren Fläche nutzen. Die Abnahme prüft die tatsächliche Endbelegung zusätzlich zu den Markern.

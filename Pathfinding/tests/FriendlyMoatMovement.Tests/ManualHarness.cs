@@ -8,6 +8,12 @@ namespace CommandFixture
     internal sealed unsafe class AssassinPathfindingRuntime
     {
         internal int FindWallApproach(GameUnit* unit,int sx,int sy,int tx,int ty) => -1;
+        internal int Calls;
+        internal bool TryProveGroupClimb(GameUnit* unit, int sx, int sy, int tx, int ty)
+        {
+            Calls++;
+            return sx == 11 && sy == 12 && tx == 20 && ty == 20;
+        }
         internal bool RejectUnreachableCursorClimb(GameUnit* unit, int x, int y, int tick, long revision) => false;
     }
     internal enum AliveState { IsAlive, Dead }
@@ -670,7 +676,25 @@ namespace CommandFixture
                     units[1].r_CurrentTilePositionY == standing.r_CurrentTilePositionY &&
                     units[1].r_CurrentPositionTileId == standing.r_CurrentPositionTileId,
                     "dispatch probe restores current position and packed tile ID");
+                units[1].r_UnitChimp = (int)SHCDESE.Interop.eChimps.CHIMP_TYPE_ARAB_ASSASIN;
+                AssassinCursorRuntime = new AssassinPathfindingRuntime();
+                AssassinClimbingAllowed = player => player == 1;
+                originalCentralMovementPlan = (_, _, _, _) => 0;
+                Check(ProbeManualAdmissionPath(1,20,20,out bool climbedLadder) && !climbedLadder &&
+                    AssassinCursorRuntime.Calls == 1, "group climb uses Next2 and needs no ladder");
+                Check(!ProbeManualAdmissionPath(1,21,20,out _) && AssassinCursorRuntime.Calls == 2,
+                    "an unproved contact falls back to native");
+                Check(!ProbeNativeManualPath(1,20,20,fromMovementStart:true) &&
+                    !ProbeNativeManualPath(1,20,20) && AssassinCursorRuntime.Calls == 2,
+                    "pure ladder and cursor probes cannot borrow admission");
+                AssassinClimbingAllowed = _ => false;
+                Check(!ProbeManualAdmissionPath(1,20,20,out _) && AssassinCursorRuntime.Calls == 2,
+                    "disabled climbing cannot borrow a proof");
                 units[1] = standing;
+                AssassinClimbingAllowed = _ => true;
+                Check(!ProbeManualAdmissionPath(1,20,20,out _) && AssassinCursorRuntime.Calls == 2,
+                    "non-climbers never consume a group climb");
+                AssassinCursorRuntime = null;
                 units[1].r_UnitChimp = (int)SHCDESE.Interop.eChimps.CHIMP_TYPE_ARAB_ASSASIN;
                 bool allowClimb = true;
                 AssassinClimbingAllowed = player => player == 1 && allowClimb;

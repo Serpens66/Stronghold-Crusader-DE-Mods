@@ -49,11 +49,15 @@ namespace Pathfinding {
   private bool manualBuildingAttackReady=true, nativeManualProbe, ManualCommandsEnabled;
   private int mapEpoch;
   private readonly AttackCommandScope activeAttackCommand=new();
+  private bool IsRallyReceipt(AttackCommandScope command,int id,GameUnit* unit)=>false;
+  private int* AdvanceBuildingPair(AttackCommandScope command,int* pair,int approach)=>throw new Exception("unexpected manual advancement");
+  private void AssignBuildingPlace(AttackCommandScope command,int unitId,GameUnit* unit,int nativeApproach,int nativeFootprint,
+      ref int approach,ref int footprint,ref SlotlessLadderApproach route)=>throw new Exception("unexpected manual placement");
   private sealed class AttackCommandScope {
    internal int MapEpoch;
    internal int TribeId=1;
    internal TribeAICommand Command=TribeAICommand.AttackBuilding;
-   internal bool QueueBuildingConsumerWasEmpty;
+   internal bool QueueBuildingConsumerWasEmpty, BuildingPairsConsumed;
    internal Dictionary<QueueUnitIdentity,int> QueueBuildingAssignments;
    internal int SlotlessBuildingAttackMember;
    internal SlotlessLadderApproach SlotlessBuildingAttackRoute;

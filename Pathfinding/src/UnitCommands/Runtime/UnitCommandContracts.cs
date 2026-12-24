@@ -9,6 +9,7 @@ namespace Pathfinding.UnitCommands
         bool EnableMod { get; }
         /// <summary>Improve human commands using existing native paths.</summary>
         bool EnableImprovedManualUnitCommands { get; }
+        bool EnableAllMeleeAttack { get; }
         /// <summary>Independent moat work policy.</summary>
         bool EnableImprovedMoatFilling { get; }
         /// <summary>Independent formation policy.</summary>

@@ -38,6 +38,20 @@ namespace Pathfinding.UnitCommands
             }
         }
 
+        private bool HasContinuingMeleeAttack(AttackCommandScope command, GameTribe* tribe)
+        {
+            if (tribe->r_AttackTargetUnitId != command.TargetValue1 ||
+                tribe->r_UnkRefGlobalId != unchecked((uint)command.TargetValue2)) return false;
+            for (int i = 0; i < tribe->r_UnitsInGroup; i++)
+            {
+                int id = getGroupUnitId(nativeTribeManager, command.TribeId, i);
+                if (TryReadManualAttackMember(id, command.TribeId, out var member) &&
+                    (TribeAICommand)member->r_AI_LastIssuedTribeCommand == TribeAICommand.AttackUnit &&
+                    MatchesAttackTargetContext(member, command.Command, command.TargetValue1, command.TargetValue2)) return true;
+            }
+            return false;
+        }
+
         private void PrepareManualUnitAttack(TribeIssueOrderWithTargetEventArgs args, AttackCommandScope command)
         {
             var players = GamePlayerManagerAPI.Instance;
@@ -52,6 +66,9 @@ namespace Pathfinding.UnitCommands
                 target->r_ControllableForPlayerId == tribe->r_PlayerIdOwner ||
                 players.IsPlayerAlliedTo(tribe->r_PlayerIdOwner, target->r_ControllableForPlayerId)) return;
 
+            // A reissue may also follow an automatic order. Only carry the manual
+            // policy over when a member still holds this exact direct target.
+            command.SpreadAttack = args.a6 != 1 || HasContinuingMeleeAttack(command, tribe);
             bool moving = target->r_PathPlanStateBitFlags == 2;
             // G17/GRP-01: a single unit is the group of one and takes the member rule for a
             // stationary target (11E960 case 4 runs the same member loop with itself as leader).
@@ -75,11 +92,11 @@ namespace Pathfinding.UnitCommands
             bool wallTarget = !keepTarget && (tileFlags[targetTile] & (uint)TilePropertyFlag.IsWall) != 0;
             if (!(wallTarget ? IsFortificationRoofDestination(targetTile) : IsWalkableBuildingApproachEndpoint(targetTile)) ||
                 !TryCaptureOrderedActiveGroupUnits(nativeTribeManager, args.TribeId, out int[] units)) return;
-            if (!moving && args.a6 != 1)
+            if ((!moving && args.a6 != 1) || (command.SpreadAttack && !args.SkipOriginalFunction &&
+                (!moving || (IsValidTileId(observedTargetTile) && pathRegionGrid[observedTargetTile] == pathRegionGrid[targetTile]))))
             {
                 // The slotless ladder is the last per-member stage of the rule on a wall target.
-                PrepareUnitAttackByRule(command, tribe, units, targetTile, wallTarget,
-                    wallTarget && !args.SkipOriginalFunction ? SlotlessLadderCandidate.Runtime : null);
+                PrepareUnitAttackByRule(command, tribe, units, targetTile, wallTarget, observedTargetTile);
                 return;
             }
             // Below: named exceptions MovingUnitTarget (moving target) and NonPlayerCommand
@@ -657,7 +674,7 @@ namespace Pathfinding.UnitCommands
 
         private ManualUnitAttackRoute ResolveManualUnitAttackPosition(int unitId, GameUnit* unit, int start, int targetRegion,
             ReadOnlySpan<int> candidates, Dictionary<(int Player, int Source, int Mode), bool> ordinaryRegions, bool moatPossible, bool wallTarget,
-            bool regionLevel = false, int rotation = 0, RouteLadderLoad ladders = null)
+            bool regionLevel = false, RouteLadderLoad ladders = null)
         {
             bool assassin = CanUseAssassinClimb(unit);
             bool dryPossible = true;
@@ -687,8 +704,7 @@ namespace Pathfinding.UnitCommands
             {
                 for (int i = 0; i < candidates.Length; i++)
                 {
-                    // Rotate the first contact so members spread before they share one.
-                    int approach = candidates[(i + rotation) % candidates.Length];
+                    int approach = candidates[i];
                     var position = tiles.GetTileVectorFromId(approach);
                     if (IsMovementSurfaceAllowed(surface, approach) && !IsForbiddenMoveDestination(player, position.X, position.Y))
                         return new ManualUnitAttackRoute(unit->r_GlobalId, approach, false);
@@ -704,7 +720,7 @@ namespace Pathfinding.UnitCommands
                 if (approach == start) return new ManualUnitAttackRoute(unit->r_GlobalId, approach, false);
                 if (wallTarget && source == targetRegion && HasDirectWallAttackRoute(start, position.X, position.Y, targetRegion, player, surface))
                     return new ManualUnitAttackRoute(unit->r_GlobalId, approach, false);
-                if (dryPossible && ProbeNativeManualPath(unitId, position.X, position.Y, out bool ladder, fromMovementStart: true))
+                if (dryPossible && ProbeManualAdmissionPath(unitId, position.X, position.Y, out bool ladder))
                     return new ManualUnitAttackRoute(unit->r_GlobalId, approach, assassin && !ladder && (!wallTarget || source != targetRegion));
                 if (wetPossible || graphPossible) legal[legalCount++] = approach;
             }
@@ -730,10 +746,8 @@ namespace Pathfinding.UnitCommands
                 {
                     if (graphBudget <= 0) break;
                     graphBudget--;
-                    var position = tiles.GetTileVectorFromId(approach);
-                    if (ClassifyMemberRoute(unit, unitId, player, position.X, position.Y, cursor: false, fullField: false,
-                            ref graphBudget, ref refreshed, ladders, out _, out SlotlessLadderApproach ladder) ==
-                            ManualRegionAdmission.Reachable && ladder != null)
+                    if (TryContactLadder(unit, unitId, player, approach, ref graphBudget, ref refreshed,
+                            ladders, out var ladder))
                         return new ManualUnitAttackRoute(unit->r_GlobalId, approach, ladder);
                 }
             }
