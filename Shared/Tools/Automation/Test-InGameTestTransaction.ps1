@@ -146,7 +146,21 @@ if (!$rejected -or ![IO.File]::Exists($testSave) -or
     throw 'An unexpected save change did not retain the evidence and recovery copy.'
 }
 [IO.File]::WriteAllText($personalSave, 'personal')
+$production = @("ProductionAcceptance-$run-12345678.sav", "ProductionAcceptance-$run-deadbeef.sav")
+foreach ($file in $production) { [IO.File]::WriteAllText((Join-Path $saves $file), $file) }
+$foreign = Join-Path $saves ("ProductionAcceptance-" + [guid]::NewGuid().ToString('N') + "-12345678.sav")
+[IO.File]::WriteAllText($foreign, 'different run')
+$rejected = $false
+try { Complete-InGameTestSaves $saveSnapshot $run $root }
+catch { if ($_.Exception.Message -notlike 'Unexpected save inventory*') { throw }; $rejected = $true }
+if (!$rejected -or ![IO.File]::Exists($foreign) -or ![IO.File]::Exists($testSave)) { throw 'Foreign run isolation failed.' }
+[IO.File]::Delete($foreign)
 Complete-InGameTestSaves $saveSnapshot $run $root
+foreach ($file in $production) {
+    if ([IO.File]::Exists((Join-Path $saves $file)) -or [IO.File]::ReadAllText((Join-Path $root $file)) -cne $file) {
+        throw 'Production save was not archived and removed.'
+    }
+}
 if ([IO.File]::Exists($testSave) -or [IO.File]::ReadAllText((Join-Path $root $testSaveName)) -cne 'test result') {
     throw 'The named test save was not archived and removed.'
 }

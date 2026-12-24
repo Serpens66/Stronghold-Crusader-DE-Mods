@@ -157,8 +157,15 @@ function Complete-InGameTestSaves($Snapshot, [string]$Run, [string]$Evidence) {
     if ($expected.Files.ContainsKey($name)) { throw "The test save was already present: $name" }
 
     $actual = Get-InGameTestTree $root
-    $digest = $actual.Files[$name]
-    $actual.Files.Remove($name)
+    # A production scenario can save several times. Only new files for this run qualify.
+    $generated = @{}
+    foreach ($candidate in @($actual.Files.Keys)) {
+        if ($expected.Files.ContainsKey($candidate)) { continue }
+        if ($candidate -ceq $name -or $candidate -cmatch ("^ProductionAcceptance-" + $Run + '-[0-9a-f]{8}\.sav$')) {
+            $generated[$candidate] = $actual.Files[$candidate]
+            $actual.Files.Remove($candidate)
+        }
+    }
     if ($actual.Files.Count -ne $expected.Files.Count -or -not $actual.Directories.SetEquals($expected.Directories)) {
         throw "Unexpected save inventory after the test. Backup retained: $($Snapshot.Backup)"
     }
@@ -168,7 +175,8 @@ function Complete-InGameTestSaves($Snapshot, [string]$Run, [string]$Evidence) {
         }
     }
 
-    if ($digest) {
+    foreach ($name in $generated.Keys) {
+        $digest = $generated[$name]
         $testSave = Join-Path $root $name
         $artifact = Join-Path $Evidence $name
         Assert-InGameTestUnlinked $artifact

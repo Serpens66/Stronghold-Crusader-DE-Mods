@@ -561,7 +561,7 @@ namespace InGameTestFramework
         {
             Director.instance.SetPausedState(true);
             savedPath = Path.Combine(editor ? ConfigSettings.GetUserMapsPath() : ConfigSettings.GetSavesPath(),
-                "ProductionAcceptance-" + Guid.NewGuid().ToString("N").Substring(0, 8) + (editor ? ".map" : ".sav"));
+                ("ProductionAcceptance-" + (editor ? "" : AcceptLog.RunId + "-")) + Guid.NewGuid().ToString("N").Substring(0, 8) + (editor ? ".map" : ".sav"));
             Runner.Require(!File.Exists(savedPath), "Acceptance will not overwrite an existing player file: " + savedPath);
             previousSession = FrameworkPlugin.LastContext.SessionId;
             var screen = CameraControls2D.instance.getScreenXYForSaveCentring(1, 1);
