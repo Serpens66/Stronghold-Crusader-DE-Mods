@@ -52,6 +52,7 @@ namespace APIShared.Pathfinding
     {
         internal static eChimps GetEffectivePathfindingType(uint globalId, int carrier) => (eChimps)carrier;
         internal static bool CanTypeUseConnection(eChimps type, PathConnectionClass connectionClass) => true;
+        internal static bool CanUnitUseConnection(uint globalId, int carrier, PathConnectionClass connectionClass) => true;
     }
 }
 

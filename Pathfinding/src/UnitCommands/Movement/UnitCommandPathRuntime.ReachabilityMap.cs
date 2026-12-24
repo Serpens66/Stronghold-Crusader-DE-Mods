@@ -104,6 +104,7 @@ cursorDecisionDetails.Clear();
             pendingAttackCursorPair = null;
             activeAttackCommand = null;
             wetWallAttack = null;
+            ladderPlacement = null;
             activeAttackApproachDiagnostic = null;
             activeBuildingApproachPerformance = null;
             activeBuildingConsumerPerformance = null;

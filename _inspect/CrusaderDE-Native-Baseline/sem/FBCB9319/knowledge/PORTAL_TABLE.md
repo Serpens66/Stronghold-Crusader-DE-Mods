@@ -544,3 +544,83 @@ model. A production repair was then checked on all slot counts through
 199, including repeated endpoints. The copied security-check callee was
 stubbed in this isolated test. Game crash reproduction and the repair's
 live validation belong to the separate mod acceptance evidence.
+
+## Climb presentation and fall state by unit type (2026-12-24) [Vanilla facts]
+
+Static findings for native hash `FBCB9319...`, from the pseudocode export, decoded jump tables
+and the installed sprites. Nothing here was observed in a running game.
+
+Per simulation step `0x182B00` calls the type handler (table `0x321CB0`), then `0x19AB10` if
+unit `+0x8F6` is not 0, then selects the image by `+0x688`. This is the only call of `0x19AB10`.
+
+- `0x19AB10` writes image `+0x65C = +0x6AC - 8 + +0x660 + frame * 8`. Frame is 1 to 12, read by
+  `+0x9B4 >> 3` from `0x32CB88` (up) or `0x32CBA0` (down). `+0x9B4` counts 0 to 95 per step and
+  `+0x9BC` ends the climb at 5. The written image survives only while `+0x688` is 0.
+- `+0x688 = 0x10` replaces it with the walking image `+0x6AC + +0x660 + +0x9D6 * 8`.
+  `+0x9D6` does not advance in the climbing branch, so that image is frozen.
+- `0x187110` clears `+0x8F6`, `+0x6BC` and `+0x6C0` when the climb ends. The dispatcher clears the
+  offset `+0x6B4` on every step outside a climb. Walking states write `+0x688` and `+0x660` themselves.
+
+| State `0x68` in the handler sets base `+0x660` | Types |
+|---|---|
+| `0x379` | 22, 70, 72, 76, 81, 82 |
+| `0x181` | 23, 24, 30, 71, 73, 79 |
+| `0x101` | 26, 37, 84, 85 |
+| no branch, `+0x688` stays `0x10` | 25, 27, 75, 80 |
+
+Only types 22, 24, 26 and 82 have climbing pictures at their base. The others show unrelated
+frames there, for example shooting (23), dying (72, 76, 81) or sitting (30). The sprite number in
+the game's `body_*` assets is the native image index minus 1. [confirmed by rendering the assets]
+
+Fall states, from the decoded handler jump tables [confirmed, disassembly]:
+
+- If the ladder record disappears during a climb, `0x19AB10` sets state `0x70` and `+0x8F8 = 1`
+  without a type check. If the record's state is 3 to 7 while the unit is in state `0x6C`, it sets `0x72`.
+- Types 70, 71 and 73 have no `0x70` branch. Their table sends it to the default exit (`0x169A7E`,
+  `0x16B133`, `0x16E34B`). They do have `0x72` (`0x16987A`, `0x16B01E`, `0x16E220`), shared with
+  `0x73` and `0x74`. Statically, such a unit stays dead in place after `0x70`.
+- Types 22 to 27, 30, 37, 72, 75, 76, 79 to 82, 84 and 85 have both states. They share one target in
+  23, 25, 27, 30, 37, 72, 75, 76, 80 and 81.
+- Tunneler (5, `0x12E400`) and Lord (55, `0x15A950`) dispatch by comparisons. No comparison with
+  `0x68` or `0x70` was found in either handler. The Lord dies through `0x6E`, which also triggers the
+  defeat. A Lord that fell from a ladder would stay in `0x70`, marked dead, without a defeat.
+
+Ladder permission has two native inputs. A type needs both. [confirmed, pseudocode]
+
+- Class 1 of the permission table `0x32BC48` (row `0x32BDB0`), read by `0x181E00`.
+- The ladder mode per type at `0x32B0C0`, an Int32 table in writable data. It is 1 only for types 22,
+  24, 26 and 82. `0x19A240` copies it to unit `+0x9B8` at type initialization, and the save migration
+  `0x19C130` does the same. `0xE2610` skips every ladder while the mode it receives is 0.
+- So a changed table does not reach units that already exist. Loaded units keep the saved mode.
+
+## Laddermen: movement rules and the ladder place search (2026-12-24) [Vanilla facts]
+
+Static findings for native hash `FBCB9319...`, from the pseudocode export.
+
+Type 29 (ladderman), handler `0x14A3F0` [confirmed]:
+
+- No branch for state `0x68`. `0x70` and `0x72` share one branch that ends in `0x6E`. State `0x67` walks to a
+  ladder place, state 3 is the installed ladder.
+- Search profile `0x322540` is 0 (Large, avoids walls), ladder mode `0x32B0C0` is 0 and class 1 is not permitted.
+- `0xDCD60` rejects each of its steps onto a wall, together with knights and siege equipment. A type that
+  shall use ladders and walls needs all four rules changed.
+
+Order `AttachLadderToWall` (24), `0x11E960` case `0x18` [confirmed]:
+
+- It counts the living laddermen of the tribe and calls `0xDC900(path manager, wall tile, count, PCL of the
+  leader's current tile, player)`. This is a search for places, not a route.
+- `0xDC900` floods from the wall tile up to depth 10. A tile joins if its PCL is the leader's or
+  `0xE2610(player, leader PCL, tile PCL, mode 0)` at `0xDCABB` (return `0xDCAC0`) is not 0. The result is tested
+  for zero only. Mode 0 leaves ladders out, so no place behind a ladder is found.
+- Results are triples (place, wall, unused) from path manager `+0x1B344`: first the flooded ground tiles with a
+  foreign wall beside them, nearest first, then the other flooded ground tiles with wall 0. The limit is twice the
+  number of laddermen, at least 50 and at most 500. A shorter list ends with place 0 and wall 0.
+- The flood is not stopped by walls. For a wall close behind another one it also lists places at the front wall.
+- `0x123090(tribe manager, tribe, 0)` then replaces the third value by the walking distance from the group, sorts the
+  places with a wall by it and removes every place that its ground search did not reach. The laddermen therefore take
+  the places nearest to them, not those nearest to the ordered tile.
+- The list is dealt out in member order. Each ladderman gets the place at unit `+0x934`/`+0x936` and state `0x67` with
+  a wall or `0x65` without, then his own route through `0x196280`. The wall tile follows at `+0xA00` and
+  `+0xA40`/`+0xA42`. These offsets count from the unit manager, like all unit offsets of the pseudocode.
+- The function writes only search state: the stamp `+4` with its two grids, the queue `+0x155F38` to
+  `+0x155F6C`, both coordinate rows and the result list. The next call builds it anew.

@@ -193,6 +193,7 @@ namespace Pathfinding.UnitCommands
                 {
                     BeginDirectFillCommand(args);
                     BeginWetWallAttack(args);
+                    BeginLadderPlacement(args);
                     RemoveTrackedAttacksForTribe(args.TribeId, "new-target-command");
                     RemoveTrackedPathfindingsForTribe(args.TribeId, "new-target-command");
                     if (IsAttackCommand(args.AICommand))

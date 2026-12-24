@@ -80,6 +80,7 @@ namespace InGameTestFramework
             Runner.Register("PathfindingVariants.Range", CheckVariantRange);
             Runner.Register("PathfindingVariants.Save", SaveMarkedVariant);
             Runner.Register("PathfindingVariants.Reload", ReloadMarkedVariant);
+            RegisterLadderInfantrySteps();
             Runner.Register("PathfindingQueue.Case", QueueLifecycleCase);
             Runner.Register("PathfindingGroupPatrol.Once", GroupPatrolOnce);
             Runner.Register("PathfindingGroupPatrol.Skipped", GroupPatrolSkipped);

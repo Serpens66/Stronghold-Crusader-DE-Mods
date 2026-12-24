@@ -40,6 +40,14 @@
     "GateCapture.Arm",
     "GateCapture.Expect",
     "GateCapture.ExpectReload",
+    "LadderInfantry.Climb",
+    "LadderInfantry.Fall",
+    "LadderInfantry.Refused",
+    "LadderInfantry.RegisterVariants",
+    "LadderInfantry.ReloadClimb",
+    "LadderInfantry.SaveClimb",
+    "LadderInfantry.SecondWall",
+    "LadderInfantry.Variants",
     "PathfindingAttackMatrix.BlockedGroundControl",
     "PathfindingAttackMatrix.FortificationPriority",
     "PathfindingAttackMatrix.PrepareEnemyMoatIsland",
@@ -290,6 +298,21 @@
       "id": "MP-gatehouse-automation-host",
       "role": "host",
       "client": "MP-gatehouse-automation-client.json"
+    },
+    {
+      "id": "MP-ladder-infantry-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-ladder-infantry-host",
+      "role": "host",
+      "client": "MP-ladder-infantry-client.json",
+      "mods": [
+        "Pathfinding"
+      ],
+      "testPlugins": [
+        "LadderInfantry"
+      ]
     },
     {
       "id": "MP-large-formation-client",
@@ -993,6 +1016,33 @@
     },
     {
       "id": "SP-unit-orders-modpack",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-ladder-infantry",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ],
+      "testPlugins": [
+        "LadderInfantry"
+      ]
+    },
+    {
+      "id": "SP-ladder-second-wall",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ],
+      "testPlugins": [
+        "LadderInfantry"
+      ]
+    },
+    {
+      "id": "SP-ladder-variants",
       "role": "sp",
       "mods": [
         "Pathfinding"

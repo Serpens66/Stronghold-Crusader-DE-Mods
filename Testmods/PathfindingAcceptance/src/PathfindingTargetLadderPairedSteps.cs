@@ -49,7 +49,7 @@ namespace InGameTestFramework
             {
                 Runner.Require(startTick > 0, "the native fixture start tick must be positive");
                 this.startTick = startTick;
-                Runner.Require(mode == "attack" || mode == "group-flood" || mode == "assassins", "unknown paired trial");
+                Runner.Require(mode == "attack" || mode == "group-flood" || mode == "assassins" || mode == "infantry", "unknown paired trial");
                 this.mode = mode;
             }
 
@@ -112,6 +112,11 @@ namespace InGameTestFramework
                     foreach (Wait wait in VerifyNativeGroupFlood(NativeTick)) yield return wait;
                     yield break;
                 }
+                if (mode == "infantry")
+                {
+                    foreach (Wait wait in VerifyPairedInfantry(NativeTick)) yield return wait;
+                    yield break;
+                }
                 foreach (Wait wait in RegressionAttackTargetChangingRegion(false, NativeTick, paired: true)) yield return wait;
                 foreach (Wait wait in RegressionAttackTargetChangingRegion(true, NativeTick, paired: true)) yield return wait;
                 foreach (Wait wait in RegressionDetachLadder(null)) yield return wait;
@@ -170,6 +175,75 @@ namespace InGameTestFramework
                 AcceptLog.Info($"OBSERVE run={AcceptLog.RunId} session={FrameworkPlugin.Missions.Current.SessionId} tick={finish} " +
                     $"label=assassin-strikes hits={strikes.Count} ids=" + string.Join(",", strikes.OrderBy(id => id)));
                 yield return new Until("checksum interval after the last strike", () => tick() >= finish + 210);
+            }
+
+            // The types of LadderInfantry climb up and down and fall with the ladder; both peers must agree on every sample.
+            private static IEnumerable<Wait> VerifyPairedInfantry(Func<int> tick)
+            {
+                var types = new[]
+                {
+                    eChimps.CHIMP_TYPE_SWORDSMAN, eChimps.CHIMP_TYPE_PIKEMAN, eChimps.CHIMP_TYPE_ARAB_SLAVE, eChimps.CHIMP_TYPE_ARAB_BOW,
+                    eChimps.CHIMP_TYPE_MONK, eChimps.CHIMP_TYPE_LADDERMAN
+                };
+                var wall = targetLadderWall;
+                int crest = RegressionRegion(wall), ground = RegressionRegion((wall.X - 2, wall.Y));
+                var starts = Enumerable.Range(5, 10).SelectMany(dx => Enumerable.Range(-4, 9).Select(dy => (X: wall.X - dx, Y: wall.Y + dy)))
+                    .Where(tile => IsFreeGround(tile.X, tile.Y) && RegressionRegion(tile) == ground).Take(types.Length).ToArray();
+                Runner.Require(starts.Length == types.Length && ground != crest, "the climbers need free ground below a detached wall");
+                var actors = types.Select((type, i) => SpawnRegressionActor(enemy, starts[i], type)).ToArray();
+                var globals = actors.Select(ReadRegressionActorIdentity).ToArray();
+                yield return new Until("all climbers initialized", () => actors.All(IsAlive));
+                for (int i = 0; i < types.Length; i++)
+                    Runner.Require(LadderPermitted(actors[i], globals[i], types[i]), types[i] + " has no ladder permission");
+                int tribe = AssignTargetLadderFixtureTribe(enemy, actors);
+                var climbed = new HashSet<int>();
+                var fell = new HashSet<int>();
+                int sampled = 0;
+                bool Sample(Func<bool> done)
+                {
+                    var states = actors.Select((id, i) => ReadClimber(id, globals[i])).ToArray();
+                    for (int i = 0; i < states.Length; i++)
+                    {
+                        if (states[i].State == ClimbState) climbed.Add(i);
+                        if (states[i].State == LadderFallState || states[i].State == FallState) fell.Add(i);
+                    }
+                    if (tick() >= sampled + 20)
+                    {
+                        sampled = tick();
+                        AcceptLog.Info($"OBSERVE run={AcceptLog.RunId} session={FrameworkPlugin.Missions.Current.SessionId} tick={sampled} " +
+                            "label=infantry-climb " + string.Join(" ", states.Select(state => state.Text)));
+                    }
+                    return done();
+                }
+                int limit = tick() + 1000;
+                Runner.Require(GameTribeManagerAPI.Instance.IssueMoveHereCommand(tribe, wall.X, wall.Y,
+                    tribeMoveType: TribeMoveType.DefaultInSync), "the group refused the ladder approach");
+                bool OnCrest(int i) => IsRegressionActorAlive(actors[i], globals[i]) && RegressionRegion(PathfindingShiftOrders.Tile(actors[i])) == crest;
+                yield return new Until("every climber stands on the wall", () => Sample(() =>
+                    tick() >= limit || Enumerable.Range(0, types.Length).All(OnCrest)));
+                var missing = Enumerable.Range(0, types.Length).Where(i => !OnCrest(i) || !climbed.Contains(i)).Select(i => types[i].ToString()).ToArray();
+                Runner.Require(missing.Length == 0, "not on the wall over the ladder: " + string.Join(", ", missing));
+                Runner.Require(GameTribeManagerAPI.Instance.IssueMoveHereCommand(tribe, starts[0].X, starts[0].Y,
+                    tribeMoveType: TribeMoveType.DefaultInSync), "the group refused the way down");
+                limit = tick() + 600;
+                yield return new Until("one climber is down and another one is on the ladder", () => Sample(() => tick() >= limit ||
+                    actors.Where((id, i) => IsRegressionActorAlive(id, globals[i])).Any(id => RegressionRegion(PathfindingShiftOrders.Tile(id)) == ground) &&
+                    actors.Select((id, i) => ReadClimber(id, globals[i])).Any(state => state.State == ClimbState && state.Progress > 10 && state.Progress < 80)));
+                Runner.Require(tick() < limit, "nobody came down the ladder");
+                foreach (Wait wait in RegressionDetachLadder(null)) yield return wait;
+                limit = tick() + 210;
+                yield return new Until("the fall and a later checksum tick elapsed", () => Sample(() => tick() >= limit));
+                Runner.Require(fell.Count > 0 && fell.All(i => !IsRegressionActorAlive(actors[i], globals[i])),
+                    "a climber did not fall and die with the ladder: " + string.Join(", ", fell.Select(i => types[i].ToString())));
+                AcceptLog.Info("LADDER_INFANTRY_PAIRED fell=" + string.Join(",", fell.Select(i => types[i].ToString())));
+            }
+
+            private static unsafe (int State, int Progress, string Text) ReadClimber(int id, uint global)
+            {
+                if (!UnitAccess.TryGetById(id, out GameUnit* unit, out _) || unit == null || unit->r_GlobalId != global) return (0, 0, id + ":gone");
+                int state = unit->r_AIState, progress = unchecked((short)unit->N000000BE);
+                return (state, progress, $"{id}/{global}:{state:X}@{unit->r_CurrentTilePositionX},{unit->r_CurrentTilePositionY}" +
+                    $"/{progress}/{unit->N000000FE:X}/{unit->r_SpriteAnimationGroup:X}:{unit->r_AnimationFrame}");
             }
 
             private static IEnumerable<Wait> VerifyNativeGroupFlood(Func<int> tickSource)

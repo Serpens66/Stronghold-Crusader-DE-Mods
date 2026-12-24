@@ -50,6 +50,8 @@ admissionNames.Add("IsNativePatrolLeg");
 admissionNames.Add("FormationSlotSearchLimit");
 admissionNames.Add("ladderLoad"); admissionNames.Add("ladderLoadGeneration");
 names.Add("moveAdmissionParents");
+names.Add("LadderPlacementScope"); names.Add("ladderPlacement"); names.Add("SelectLadderPlaces");
+var ladderPlacement=CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfinding/src/UnitCommands/Ladders/SlotlessLadderPlacement.cs")), options);
 names.Add("queueDefersMove");
 names.Add("CheckGroupFloodAgreement");
 // Frame of the 11B520 invocation in progress (Begin/EndManualGroupAdmission; SlotlessLadderGroupMove.cs).
@@ -58,7 +60,7 @@ var groupMoveNames=new HashSet<string>{"EnterTribeMoveFrame","LeaveTribeMoveFram
 var unitMovement=CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfinding/src/UnitCommands/Movement/UnitMovementContext.cs")), options);
 names.Add("ObserveFinalRegionPairReachability");
 names.Add("TransformScopedRegionPairReachability");
-var members=(diagnostic ? new[]{syntax,permanent,traversal,proof,proofDiag,region,ground,recovery,ladder,wallAttack,memberRule,routeGraph,groupMove} : new[]{syntax,permanent,traversal,proof,region,ground,recovery,ladder,wallAttack,memberRule,routeGraph,groupMove}).SelectMany(t=>t.GetRoot().DescendantNodes().OfType<ClassDeclarationSyntax>()
+var members=(diagnostic ? new[]{syntax,permanent,traversal,proof,proofDiag,region,ground,recovery,ladder,wallAttack,memberRule,routeGraph,groupMove,ladderPlacement} : new[]{syntax,permanent,traversal,proof,region,ground,recovery,ladder,wallAttack,memberRule,routeGraph,groupMove,ladderPlacement}).SelectMany(t=>t.GetRoot().DescendantNodes().OfType<ClassDeclarationSyntax>()
     .Single(c=>c.Identifier.Text=="UnitCommandPathRuntime").Members).Where(m=>m switch {
         _ when m.SyntaxTree==proof || m.SyntaxTree==proofDiag || m.SyntaxTree==ground || m.SyntaxTree==ladder || m.SyntaxTree==memberRule || m.SyntaxTree==routeGraph=>true,
         MethodDeclarationSyntax method when m.SyntaxTree==groupMove=>groupMoveNames.Contains(method.Identifier.Text),

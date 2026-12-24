@@ -358,6 +358,7 @@ namespace Pathfinding.UnitCommands
             // index 0 re-probed about 300 excluded members per frame (ProbeMoveMemberNative 71,917 calls, 4.5 s in
             // the click window). The live rule still decides each frame; a moved, dead or deselected witness
             // cannot authorize the target, and without an accepted member every member is still asked.
+            // Mode separates a variant with its own ladder rule from its carrier: APIShared writes it with the rule.
             int first = Math.Max(0, Array.IndexOf(ids, keepMove ? preferredKeepCursorWitness : preferredMoveCursorWitness));
             var classes = new HashSet<(int Start, int Type, int Mode, MoveMemberTraits Traits)>();
             // Classes differ by start tile, so many share one (source, mode) region question.

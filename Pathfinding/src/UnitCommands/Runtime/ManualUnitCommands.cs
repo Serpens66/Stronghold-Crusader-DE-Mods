@@ -49,6 +49,7 @@ namespace Pathfinding.UnitCommands
             AttackCommandScope attack = activeAttackCommand;
             DirectFillCommandScope fill = activeDirectFillCommand;
             WetWallAttackScope wall = wetWallAttack;
+            LadderPlacementScope placement = ladderPlacement;
             PlanScope plan = activePlan, pending = pendingPlan;
             UnitMoveFrame unit = unitMoveFrame;
             AttackApproachDiagnosticScope diagnostic = activeAttackApproachDiagnostic;
@@ -58,7 +59,7 @@ namespace Pathfinding.UnitCommands
             return () => {
                 ClearUnitMoveFrames();
                 activeAttackCommand = attack; activeDirectFillCommand = fill;
-                wetWallAttack = wall;
+                wetWallAttack = wall; ladderPlacement = placement;
                 activePlan = plan; pendingPlan = pending; unitMoveFrame = unit;
                 activeAttackApproachDiagnostic = diagnostic;
                 activeBuildingApproachPerformance = approach; activeBuildingConsumerPerformance = consumer;

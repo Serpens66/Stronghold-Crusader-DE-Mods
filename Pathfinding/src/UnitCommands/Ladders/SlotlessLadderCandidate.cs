@@ -54,6 +54,7 @@ namespace Pathfinding.UnitCommands
                 commands.TakeSlotlessGroupApproach);
             if (!commands.TryBindSlotlessLadderCursor(out var cursor, out string reason) ||
                 !commands.TryBindSlotlessLadderGroupMove(out var groupMove, out reason) ||
+                !commands.TryBindSlotlessLadderPlacement(context, out var placement, out reason) ||
                 !commands.TryBindSlotlessLadderAttackCursor(context, candidate.TryOfferCursor,
                     out var attackCursor, out reason) ||
                 !NativeLadderHooks.TryInstall(context, log, candidate, commands, out var hooks, out reason))
@@ -74,6 +75,7 @@ namespace Pathfinding.UnitCommands
                 cursor.SetEnabled(true);
                 attackCursor.SetEnabled(true);
                 groupMove.SetEnabled(true);
+                placement.SetEnabled(true);
             });
         }
     }

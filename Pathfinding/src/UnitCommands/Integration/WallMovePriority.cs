@@ -27,10 +27,8 @@ namespace Pathfinding.UnitCommands
         internal const int WallTypeGateResumeRva = 0x8E8B7;
         internal const int WallTypeGateNotMaskedRva = 0x8E8C7;
         internal const int WallMoveQueryAcceptedRva = 0x8EF78;
-        private const int LadderCapableTypeTableRva = 0x32BDB0;
         private const ulong WallTypeGateMask = 0x0C00018010000000UL;
         private const int WallTypeGateHighestMaskType = 0x3B;
-        private const int LadderCapableTypeCount = 0x100;
         // MOVSX RAX,[RSI+R12+6E6]; CMP AX,3B; JA 8E8C7. Only incoming edge 0x8E843 (and the fall-through
         // from 0x8E8A0); a byte-wise rel8/rel32 scan found no edge into the interior (12.12.2026).
         private static readonly byte[] WallTypeGateBytes =
@@ -44,7 +42,6 @@ namespace Pathfinding.UnitCommands
 
         private readonly HookHandle<X64InlineHook> wallMoveChoice = new HookHandle<X64InlineHook>();
         private WallMoveChoiceDelegate rootedWallMoveChoice;
-        private bool[] ladderCapableTypes;
         private bool wallMovePriorityReady;
 
         private void TryInstallWallMovePriority(ReadOnlySpan<byte> memory, ulong libraryBase)
@@ -58,7 +55,6 @@ namespace Pathfinding.UnitCommands
                 ValidateExactBytes(memory, WallTypeGateRva, WallTypeGateBytes, "wall hover representative type gate");
                 ValidateExactBytes(memory, WallTypeGateResumeRva, WallTypeGateMaskBytes, "wall hover type mask");
                 ValidateExactBytes(memory, WallMoveQueryAcceptedRva, WallMoveQueryAcceptedBytes, "wall hover accepted move query");
-                ladderCapableTypes = ReadLadderCapableTypes(memory);
                 rootedWallMoveChoice = TryChooseWallMove;
                 ulong callback = unchecked((ulong)Marshal.GetFunctionPointerForDelegate(rootedWallMoveChoice).ToInt64());
                 transaction = CreateOwnedHookTransaction();
@@ -82,15 +78,6 @@ namespace Pathfinding.UnitCommands
                 RollbackUnpublishedTransaction(transaction);
                 Shared.DebugLogHelper.LogError(log, $"PATHFINDING_WALL_MOVE_PRIORITY_UNAVAILABLE at 0x{WallTypeGateRva:X}: {exception.Message}");
             }
-        }
-
-        // 0x181E00 (via 0x182750) reads the DWORD table 0x32BDB0[type]; nonzero = ladder-capable type.
-        internal static bool[] ReadLadderCapableTypes(ReadOnlySpan<byte> memory)
-        {
-            var types = new bool[LadderCapableTypeCount];
-            for (int type = 0; type < types.Length; type++)
-                types[type] = BitConverter.ToInt32(memory.Slice(LadderCapableTypeTableRva + type * 4, 4).ToArray(), 0) != 0;
-            return types;
         }
 
         internal static void EmitWallMoveChoice(Assembler asm, ReadOnlySpan<Instruction> original, ulong callback, ulong movement)
@@ -130,16 +117,14 @@ namespace Pathfinding.UnitCommands
                 GameCursorManager* cursor = GamePlayerManagerAPI.Instance.GetCursorManager().Pointer;
                 if (cursor == null || cursor->r_HoverOverBuildingId != 0) return 0;
                 bool top = overTopHalf != 0, control = ctrl != 0;
-                bool[] ladderTypes = ladderCapableTypes;
                 // The move witness only for members Vanilla's gate admits as a single selection.
                 return TryChooseFortificationMove(0, representative, id =>
                 {
                     if (!APIShared.UnitAccess.TryGetById(id, out GameUnit* unit, out _)) return false;
-                    var donor = APIShared.Pathfinding.UnitPathTraits.GetEffectivePathfindingType(unit->r_GlobalId, unit->r_UnitChimp);
-                    int type = (int)donor;
-                    bool ladderCapable = donor == unit->r_UnitChimp
-                        ? (uint)type < (uint)ladderTypes.Length && ladderTypes[type]
-                        : APIShared.Pathfinding.UnitPathTraits.CanTypeUseConnection(donor, SHCDESE.Interop.Enums.PathConnectionClass.LadderClimb);
+                    int type = (int)APIShared.Pathfinding.UnitPathTraits.GetEffectivePathfindingType(unit->r_GlobalId, unit->r_UnitChimp);
+                    // Read live like 0x181E00 (via 0x182750): mods may permit further types or single variants.
+                    bool ladderCapable = APIShared.Pathfinding.UnitPathTraits.CanUnitUseConnection(unit->r_GlobalId, unit->r_UnitChimp,
+                        SHCDESE.Interop.Enums.PathConnectionClass.LadderClimb);
                     return PassesWallTypeGateAlone(type, ladderCapable, top, control);
                 });
             }

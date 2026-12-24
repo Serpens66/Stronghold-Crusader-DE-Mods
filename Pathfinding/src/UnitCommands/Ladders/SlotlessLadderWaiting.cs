@@ -59,7 +59,7 @@ namespace Pathfinding.UnitCommands
                     actor->r_GlobalId != route.ActorGlobalId || !StillFollowsApproach(actor, route))
                     Release(session, id, route);
                 else if (!TryReadLadder(session, route, out var geometry) ||
-                    !geometry.TryGetLeg(actor->r_ControllableForPlayerId, APIShared.Pathfinding.UnitPathTraits.GetEffectivePathfindingType(actor->r_GlobalId, actor->r_UnitChimp),
+                    !geometry.TryGetLeg(actor->r_ControllableForPlayerId, actor->r_GlobalId, actor->r_UnitChimp,
                         ReadComponent(GamePathingManagerAPI.Instance, route.EntryTile),
                         ReadComponent(GamePathingManagerAPI.Instance, route.ExitTile), out int entry, out int exit) ||
                     entry != route.EntryTile || exit != route.ExitTile)
@@ -151,7 +151,7 @@ namespace Pathfinding.UnitCommands
             return UnitAccess.TryGetById(id, out GameUnit* actor, out _) &&
                 UnitAccess.IsReallyAlive(actor) && actor->r_GlobalId == route.ActorGlobalId && StillFollowsApproach(actor, route) &&
                 TryReadLadder(session, route, out var geometry) &&
-                geometry.TryGetLeg(actor->r_ControllableForPlayerId, APIShared.Pathfinding.UnitPathTraits.GetEffectivePathfindingType(actor->r_GlobalId, actor->r_UnitChimp),
+                geometry.TryGetLeg(actor->r_ControllableForPlayerId, actor->r_GlobalId, actor->r_UnitChimp,
                     ReadComponent(pathing, route.EntryTile), ReadComponent(pathing, route.ExitTile), out int entry, out int exit) &&
                 entry == route.EntryTile && exit == route.ExitTile;
         }

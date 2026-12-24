@@ -98,7 +98,11 @@ namespace InGameTestFramework
             if (fixture.Gate != 0)
             {
                 yield return new Until("native small gatehouse endpoints are initialized", () => LadderBarrierGateGeometryReady(fixture));
-                lock (WorldActions.Engine()) WithLadderBarrierBuildRange(() => BuildLadderBarrierGateEnclosure(fixture, owner));
+                lock (WorldActions.Engine())
+                {
+                    WithLadderBarrierBuildRange(() => BuildLadderBarrierGateEnclosure(fixture, owner));
+                    KeepLadderGateOpen(fixture);
+                }
             }
             int tick = Volatile.Read(ref FrameworkPlugin.Ticks);
             yield return new Until("the separate gate or moat enclosure is published", () =>
@@ -224,6 +228,22 @@ namespace InGameTestFramework
                 return;
             }
             throw new StepFailure("gate fixture not placed on the verified vacant site");
+        }
+
+        private static IDisposable openLadderGate;
+
+        // In this skirmish the game closed the gate for a hostile chicken 24 tiles away, so strolling civilians would end
+        // the test. This gate must stay open.
+        private static unsafe void KeepLadderGateOpen(LadderBarrierFixture fixture)
+        {
+            openLadderGate?.Dispose();
+            int gateId = fixture.Gate;
+            uint global = fixture.GateGlobal;
+            openLadderGate = BuildingR3EventHooks.OnGatehouseQuery.Observable.Subscribe(args =>
+            {
+                if (args != null && args.BuildingId == gateId && BuildingAccess.TryGetById(gateId, out GameBuilding* gate, out _) &&
+                    gate != null && gate->r_GlobalId == global) args.ShouldClose = false;
+            });
         }
 
         internal static unsafe bool LadderBarrierGateGeometryReady(LadderBarrierFixture fixture)

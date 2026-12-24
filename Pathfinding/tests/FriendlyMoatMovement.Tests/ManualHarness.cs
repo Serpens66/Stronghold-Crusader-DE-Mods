@@ -484,8 +484,22 @@ namespace CommandFixture
                 "completion from a prior mission cannot pop a new mission's frame");
             CompleteTargetDispatch(currentCheckpoint);
         }
+        // Region = tile / 100: 1 outside, 2 courtyard and outer walkway, 3 the ordered second wall.
+        private static void LadderPlaceSelectionTests()
+        {
+            var scope = new LadderPlacementScope { WallRegion = 3 };
+            scope.Reachable.Add(2);
+            Func<int, int> region = tile => tile / 100;
+            var listed = new List<(int Place, int Wall)> { (210, 310), (110, 220), (211, 220), (212, 311), (120, 0), (213, 0) };
+            var kept = SelectLadderPlaces(listed, scope, region);
+            Check(kept.Count == 3 && kept[0] == (210, 310) && kept[1] == (212, 311) && kept[2] == (213, 0),
+                "ladder places stay at the ordered wall in flood order, waiting places behind the ladders last");
+            Check(SelectLadderPlaces(new List<(int Place, int Wall)> { (110, 220), (211, 220), (213, 0) }, scope, region).Count == 0,
+                "without a place at the ordered wall the game's own list stays");
+        }
         private void WetWallAttackDispatchCompletionTests()
         {
+            LadderPlaceSelectionTests();
             manualWallAttackReady = true;
             TraversalEnabled = true;
             var parentCheckpoint = CaptureTargetDispatch();
@@ -494,6 +508,7 @@ namespace CommandFixture
             DispatchTargetEvent(parent);
             WetWallAttackScope parentWall = wetWallAttack;
             pendingPlan = parentWall.PublishedPlan = new PlanScope();
+            var placement = ladderPlacement = new LadderPlacementScope { Player = 1, Source = 7 };
             var childCheckpoint = CaptureTargetDispatch();
             var child = new TribeIssueOrderWithTargetEventArgs {
                 TribeId = 3, TargetValue1 = 81, AICommand = TribeAICommand.Unknown35 };
@@ -501,12 +516,15 @@ namespace CommandFixture
             Check(ReferenceEquals(wetWallAttack.Parent, parentWall) && wetWallAttack.Matches(child),
                 "nested wet wall attack gets its own target scope");
             child.SkipOriginalFunction = true;
+            ladderPlacement = null;
             CompleteTargetDispatch(childCheckpoint);
+            Check(ReferenceEquals(ladderPlacement, placement), "a nested order returns the ladder order around it");
             Check(ReferenceEquals(wetWallAttack, parentWall) && ReferenceEquals(pendingPlan, parentWall.PublishedPlan),
                 "nested late veto restores the parent wet wall target and its live plan");
             parent.Phase = EventHookPhase.Post;
             DispatchTargetEvent(parent);
             CompleteTargetDispatch(parentCheckpoint);
+            Check(ladderPlacement == null, "a finished ladder order leaves no answers behind");
             Check(wetWallAttack == null, "normal outer Post releases the wet wall target exactly once");
             manualWallAttackReady = false;
             TraversalEnabled = false;

@@ -87,7 +87,7 @@ namespace Pathfinding.UnitCommands
                     out entryX, out entryY, out exitX, out exitY, out exitTile);
                 if (!ladder)
                 {
-                    if (!TryReadProbedGate(manager, records, UnitPathTraits.GetEffectivePathfindingType(unit->r_GlobalId, unit->r_UnitChimp), probe,
+                    if (!TryReadProbedGate(manager, records, unit, probe,
                         out index, out exitX, out exitY, out exitTile)) return false;
                     // The gate fallback chooses the far endpoint. The exact dry
                     // probe must cross to it using the original movement profile.
@@ -240,7 +240,7 @@ namespace Pathfinding.UnitCommands
                 Span<PathConnectionRecord> records = pathing.GetPathConnectionRecords();
                 int bound = Math.Min(*(int*)nativePathManager, records.Length);
                 if (HasEnabledLadder(records, bound) &&
-                    UnitPathTraits.CanTypeUseConnection(UnitPathTraits.GetEffectivePathfindingType(unit->r_GlobalId, unit->r_UnitChimp), PathConnectionClass.LadderClimb) &&
+                    UnitPathTraits.CanUnitUseConnection(unit->r_GlobalId, unit->r_UnitChimp, PathConnectionClass.LadderClimb) &&
                     (!CanUseVanillaRegionRejection() ||
                      QueryGroupRegionPreservingState(unit->r_ControllableForPlayerId, source, target, mode, out _) > 0 ||
                      HasMixedDryLadderRoute(unitId, unit, start, candidate)) &&
@@ -402,7 +402,7 @@ namespace Pathfinding.UnitCommands
                 false, out _, out _, out exitX, out exitY, out exitTile);
         }
 
-        private bool TryReadProbedGate(byte* manager, Span<PathConnectionRecord> records, eChimps unitType,
+        private bool TryReadProbedGate(byte* manager, Span<PathConnectionRecord> records, GameUnit* unit,
             NativeLadderProbe probe, out int index, out int exitX, out int exitY, out int exitTile)
         {
             index = exitTile = 0;
@@ -420,7 +420,7 @@ namespace Pathfinding.UnitCommands
                     (record.r_PathComponentA != probe.Next && record.r_PathComponentB != probe.Next)) continue;
                 if (record.r_ConnectionClass < PathConnectionClass.LadderClimb ||
                     record.r_ConnectionClass > PathConnectionClass.Connection6) return false;
-                if (!UnitPathTraits.CanTypeUseConnection(unitType, record.r_ConnectionClass)) continue;
+                if (!UnitPathTraits.CanUnitUseConnection(unit->r_GlobalId, unit->r_UnitChimp, record.r_ConnectionClass)) continue;
 
                 // DF720 takes the first eligible A/B match and prefers A within that
                 // record. A different eligible portal cannot prove this continuation.

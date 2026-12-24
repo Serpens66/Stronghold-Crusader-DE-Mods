@@ -387,6 +387,8 @@ The placed ladder's direction word indexes the eight zero-based tile offsets at 
 
 2026-12-12: A placed ladder adds no direction-byte edge. `0x1950B0` only sets the foot marker `0x800000`; `0xD86F0` exempts such a source from its classification but still applies the ordinary +-16 height window to the wall crest, in both directions, so foot and crest stay separate PCLs (record A != B) and climbing exists only through the type-1 portal. A siege tower (`0x10000000` plus `0xC07C0` height bonus) instead merges PCLs. [confirmed, pseudocode export + runtime component reads] ([Portal table](../PORTAL_TABLE.md#ladder-foot-marker-in-the-direction-byte-builder-2026-12-12))
 
+2026-12-24: Climbing pictures exist only for types 22, 24, 26 and 82; other foot types show unrelated or frozen walking frames. When a ladder disappears during a climb, `0x19AB10` sets state `0x70` for any type, but the handlers of 70, 71 and 73 have no such branch while `0x72` exists in all of them. [confirmed, disassembly for the states, rendered assets for the pictures] ([Portal table](../PORTAL_TABLE.md#climb-presentation-and-fall-state-by-unit-type-2026-12-24-vanilla-facts))
+
 ## Direction finalization and the owner-bit layer (2026-12-13)
 
 - `0xE04B0` consumes a counted tile prefix and clears its count, not the list bytes. `0xDE6A0` propagates each source bit into the opposite bit of every eligible neighbour, including cardinal directions, without a new tile-report call. It can set or clear those bits and does not establish universal graph symmetry. `0xDAA50` flushes after a full rebuild; `0xD90D0` alone does not flush, while `0xE0850` does. [confirmed static] ([finalization](../DIRECTION_FINALIZATION.md))

@@ -129,6 +129,7 @@ namespace Pathfinding.GateRouting {
         private void EndTemporaryAssassinScope(object t,bool c,int r){}
         private void ObserveEnemyGateAssassinBuilding(IEnemyGatePathPolicy p,int t,int b,int r,int m){}
         private void ObserveBuildingApproachBuilderWithMoat(IntPtr m,int t,int b,int n,int pcl,int p)=>originalBuilding(m,t,b,n,pcl,p);
+        private bool RunLadderPlaceConsumer(int tribeId)=>false;
         private void ObserveBuildingCandidateConsumerWithMoat(IntPtr m,int t,int v)=>originalConsumer(m,t,v);
         private int seeds;
         private void ObserveQueueBuildingCandidateGate(int tribe) {}

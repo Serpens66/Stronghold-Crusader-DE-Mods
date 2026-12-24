@@ -73,6 +73,7 @@ public partial class Fixture {
  void ObserveEnemyGateAssassinBuilding(IEnemyGatePathPolicy p,int t,int b,int r,int m){}
  void ObserveAttackApproachFloodBuilderWithMoat(IntPtr p,int t,int c,uint x,uint y,int n,int r,int m)=>Core();
  void ObserveBuildingApproachBuilderWithMoat(IntPtr p,int t,int b,int n,int r,int m)=>Core();
+ private bool RunLadderPlaceConsumer(int tribeId)=>false;
  void ObserveBuildingCandidateConsumerWithMoat(IntPtr p,int t,int v)=>Core();
  void TrySeedManualBuildingAttackApproach(int tribe) { Check(tribe==10); seeds++; }
  void ObserveQueueBuildingCandidateGate(int tribe) { Check(tribe==10); }
