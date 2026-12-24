@@ -167,7 +167,7 @@ namespace ExtraFeatures.Tests
                         p.PropertyType == typeof(int) || p.PropertyType == typeof(double))).ToArray();
                 var popularityNames = System.Text.RegularExpressions.Regex.Matches(
                     File.ReadAllText(Path.Combine(args[0], "src/ExtraFeaturesViewModel.Popularity.cs")),
-                    @"\[SyncHostOnly\]\s+public (?:bool|int) (\w+)")
+                    @"\[SyncHostOnly\]\s+public (?:bool|int|double) (\w+)")
                     .Cast<System.Text.RegularExpressions.Match>().Select(m => m.Groups[1].Value).ToArray();
                 modSettings = modSettings.Where(p => popularityNames.Contains(p.Name)).ToArray();
                 // Simulate a genuinely older ExtraFeatures payload: retain its real
@@ -199,6 +199,15 @@ namespace ExtraFeatures.Tests
                     "Absent Popularity fields acquire inactive defaults without resetting existing values");
                 Check(settings.SynchronizeElevatedMoatsInMultiplayer,
                     "An older settings profile acquires the enabled synchronization default");
+                Check(settings.ExtraFoodVarietyPerTypeHuman == 1 && settings.ExtraFoodVarietyPerTypeAI == 1,
+                    "Older settings use one point for each additional food type");
+                settings.ExtraFoodVarietyPerTypeHumanValueText = "1.7";
+                settings.ExtraFoodVarietyPerTypeAI = 6;
+                Check(settings.ExtraFoodVarietyPerTypeAI == 2, "Older values above the slider range clamp to two");
+                settings.ExtraFoodVarietyPerTypeAI = 0;
+                var savedFoodVariety = Prepare(plugin);
+                Check(savedFoodVariety.ExtraFoodVarietyPerTypeHuman == 1.7 && savedFoodVariety.ExtraFoodVarietyPerTypeAI == 0,
+                    "Fractional human and explicit zero AI food variety values persist independently");
                 Check(modSettings.Length > 0, "Mod-owned settings are present");
                 foreach (var property in modSettings)
                     Check(property.IsDefined(typeof(SHCDESE.API.Components.Network.SyncHostOnlyAttribute), true),
@@ -321,6 +330,7 @@ namespace ExtraFeatures.Tests
                 HealthMultiplierTests.Run(Check);
                 PeriodicGoldTests.Run(Check);
                 TreeRespawnTests.Run(Check);
+                KnightOrderTests.Run(Check);
                 WorkerProductionBonusTests.Run(Check);
                 PopularityLifecycleTests.Run(Check);
                 bool independent = false;

@@ -68,6 +68,8 @@
   <ItemGroup>
     <Compile Include="..\..\APIShared\src\ModSettings\Presets\DynamicPresetSettings.cs" />
     <Compile Include="..\..\APIShared\src\ModSettings\ModSettingsApplication.cs" />
+    <Compile Include="..\..\APIShared\src\ModSettings\Presets\ITrailRuleMigration.cs" />
+    <Compile Include="..\..\APIShared\Content\ModSettings\MissionModSettingsDocument.cs" />
     <Compile Include="..\..\APIShared\src\ModSettings\Presets\ModSettingsPresetContracts.cs">
       <Link>ModSettingsPresetContracts.cs</Link>
     </Compile>
@@ -153,6 +155,9 @@
     <Compile Include="../src/ExtraFeaturesViewModel.TreeRespawn.cs" />
     <Compile Include="../src/TreeRespawnState.cs" />
     <Compile Include="TreeRespawnTests.cs" />
+    <Compile Include="../src/KnightOrder.cs" />
+    <Compile Include="../src/KnightTransformationTooltipPolicy.cs" />
+    <Compile Include="KnightOrderTests.cs" />
     <Compile Include="../src/ExtraFeaturesViewModel.KillReward.cs" /><Compile Include="../src/ExtraFeaturesViewModel.EnemyProximity.cs" /><Compile Include="EnemyProximityTests.cs" /><Compile Include="HealthMultiplierTests.cs" />
     <Compile Include="../src/NoKillRewardPolicy.cs" />
     <Compile Include="KillRewardTests.cs" />

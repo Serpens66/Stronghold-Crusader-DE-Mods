@@ -2,6 +2,11 @@
 param([string]$SdkRoot,[Parameter(ValueFromRemainingArguments)][string[]]$DriverArguments)
 $ErrorActionPreference='Stop'
 $workspace=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
+# PowerShell binds the first unnamed switch to the optional SDK path.
+if($SdkRoot -ieq '/devdiag'){
+    $DriverArguments = @($SdkRoot) + @($DriverArguments)
+    $SdkRoot = $null
+}
 if(-not $SdkRoot){$SdkRoot=Join-Path $workspace 'APIShared'}
 $SdkRoot=[IO.Path]::GetFullPath($SdkRoot)
 . (Join-Path $SdkRoot 'tools/BuildProof.ps1')

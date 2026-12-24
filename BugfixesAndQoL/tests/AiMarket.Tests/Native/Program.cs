@@ -91,6 +91,7 @@ internal static class Program
             }
             WriterRelayTests.Run(dll, log, Check);
             AmmoDemandSourceTests.Run(dll, Check);
+            DemandTransitionTests.Run();
             Check(NativePatchGuard.Recheck() == 0, "published copies are not reported as overwritten");
         }
         catch (Exception error)

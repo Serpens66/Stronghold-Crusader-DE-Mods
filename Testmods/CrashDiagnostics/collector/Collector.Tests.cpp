@@ -53,6 +53,36 @@ int wmain(int argc, wchar_t** argv) {
         Require(ReadTail(largeOut).find("LATEST-CRASH-MARKER") != std::string::npos, "Log stopped capturing after 12 MiB");
         Require(rolling.outputRotations >= 2 && !rolling.capped, "Captured log did not rotate within budget");
 
+        Tail evidence{};
+        evidence.captureStartup = true;
+        const std::string start = "[Message:   BepInEx] BepInEx 5 - Stronghold Crusader Definitive Edition\r\n";
+        const std::string registration = "[Info   :  SHCDE-SE] [GameNetworkAPI] [GetPacketEventFor] Dynamically registered packet type 'Example' with ID: 1122\r\n";
+        const std::string plugin = "[Info   :   BepInEx] Loading [Fixture 1.0]\r\n";
+        const std::string first = start + "[Info   :   BepInEx] Loading [Old plug-in]\r\n" + start + plugin;
+        evidence.ObserveStartup(first.data(), first.size());
+        evidence.ObserveStartup(registration.data(), 31);
+        evidence.ObserveStartup(registration.data() + 31, registration.size() - 31);
+        evidence.SaveStartup(root);
+        const auto startup = ReadTail(Join(root, L"startup-network.log"), 4096);
+        Require(startup == start + plugin + registration, "Startup evidence lost a split record or captured an old process");
+
+        const auto recent = Join(root, L"trail.bin"), prior = Join(root, L"trail.previous.bin");
+        Journal trail(recent, "CDTRAIL1", sizeof(cd::TrailRecord), 24 + 4 * sizeof(cd::TrailRecord), false, prior);
+        cd::TrailRecord ticks[8]{};
+        for (LONG64 sequence = 1; sequence <= 11; ++sequence) {
+            auto& tick = ticks[(sequence - 1) % 8];
+            tick.commit = 0; tick.sequence = sequence; tick.value2 = sequence; tick.commit = sequence;
+            trail.Poll(root, ticks, sequence);
+        }
+        trail.Flush();
+        const auto latest = ReadTail(recent, sizeof(cd::TrailRecord));
+        cd::TrailRecord last{};
+        memcpy(&last, latest.data(), sizeof(last));
+        Require(trail.rotations == 2 && trail.records == 11 && !trail.capped && !trail.failed &&
+            last.sequence == 11 && last.value2 == 11 &&
+            ReadTail(prior, 4096).size() == 24 + 4 * sizeof(cd::TrailRecord),
+            "Trail did not keep accepting ticks within its rolling budget");
+
         const std::wstring journalPath = Join(root, L"code-maps.bin");
         Journal maps(journalPath, "CDMAPS2\0", sizeof(cd::CodeMap), 40 * MiB, true);
         cd::CodeMap slots[16]{};

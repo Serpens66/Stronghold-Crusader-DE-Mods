@@ -31,7 +31,8 @@ namespace BugfixesAndQoL
         private int lastRecoveryFrame = -1;
         private int manualApplyDepth;
         private bool settingsLoaded;
-        private bool focusRecoveryPending;
+        private bool focusRecoveryPending, startupPending, requested, matchedOnce, retried;
+        private Resolution requestDesktop;
         private bool interceptedSaveLogged;
         private bool failureLogged;
         private bool disposed;
@@ -102,8 +103,12 @@ namespace BugfixesAndQoL
                     state.OnFocusLost();
                 }
 
-                // The loaded values are authoritative before Unity finalizes its borderless window.
                 TryArmProtection();
+                if (state.IsArmed && Application.isFocused)
+                {
+                    startupPending = true;
+                    recoveryWork.SetContinuous(true);
+                }
             }
             catch (Exception ex)
             {
@@ -207,6 +212,7 @@ namespace BugfixesAndQoL
                 if (!focused)
                 {
                     StopRecoveryObservation();
+                    requested = false;
                     focusRecoveryPending = true;
                     state.OnFocusLost();
                     TryArmProtection();
@@ -246,7 +252,7 @@ namespace BugfixesAndQoL
 
         private void RecoverProtectedTarget(string reason)
         {
-            if (!state.IsArmed)
+            if (!state.IsArmed || requested || state.IsRecoveryActive)
                 return;
 
             if (!IsEnabled)
@@ -257,27 +263,39 @@ namespace BugfixesAndQoL
 
             DisplaySettingsSnapshot target = state.Snapshot;
             RestoreSettings(target);
+            startupPending = false;
+            if (Screen.fullScreenMode != FullScreenMode.FullScreenWindow)
+            {
+                StopRecoveryObservation();
+                return;
+            }
             bool matches = ResolutionMatches(target);
             DisplayRecoveryAction action = state.OnFocusGained(enabled: true, matches);
             if (action == DisplayRecoveryAction.Completed)
+            {
+                StopRecoveryObservation();
                 return;
+            }
 
             if (action != DisplayRecoveryAction.ApplyTarget)
                 return;
 
             // Screen.resolutions constrains ExclusiveFullScreen, not Borderless render dimensions.
             // Keep the loaded target even when the monitor's mode list omits it; verify the actual result below.
-            Screen.SetResolution(
-                target.FullscreenWidth,
-                target.FullscreenHeight,
-                FullScreenMode.FullScreenWindow,
-                target.FullscreenRefresh > 0 ? target.FullscreenRefresh : 0);
+            requested = true;
+            matchedOnce = retried = false;
+            requestDesktop = Screen.currentResolution;
             recoveryStartedTimestamp = Stopwatch.GetTimestamp();
+            RequestResolution(target);
             lastRecoveryFrame = -1;
             recoveryWork.SetContinuous(true);
             Shared.DebugLogHelper.LogWarningLimited(log, "BugfixesAndQoL/DisplayResolutionPersistenceHook/RecoverProtectedTarget", $"Bugfixes and QoL requested borderless resolution recovery ({reason}): " +
                 $"target={target}, observedAtRequest={DescribeActual()}; request issued, application not yet confirmed.");
         }
+
+        private static void RequestResolution(DisplaySettingsSnapshot target) =>
+            Screen.SetResolution(target.FullscreenWidth, target.FullscreenHeight,
+                FullScreenMode.FullScreenWindow, System.Math.Max(0, target.FullscreenRefresh));
 
         private void ObserveRecoveryBeforeRender()
         {
@@ -287,14 +305,38 @@ namespace BugfixesAndQoL
             lastRecoveryFrame = Time.frameCount;
             try
             {
+                if (startupPending)
+                {
+                    if (Application.isFocused) RecoverProtectedTarget("first render");
+                    else OnFocusChanged(false);
+                    return;
+                }
                 long elapsed = ElapsedMilliseconds(
                     recoveryStartedTimestamp,
                     Stopwatch.GetTimestamp());
                 bool focused = Application.isFocused;
+                bool matches = state.IsArmed && ResolutionMatches(state.Snapshot);
+                Resolution desktop = Screen.currentResolution;
+                if (Screen.fullScreenMode != FullScreenMode.FullScreenWindow ||
+                    desktop.width != requestDesktop.width || desktop.height != requestDesktop.height ||
+                    desktop.refreshRate != requestDesktop.refreshRate)
+                {
+                    state.OnFocusLost();
+                    StopRecoveryObservation();
+                    Shared.DebugLogHelper.LogWarningLimited(log, "BugfixesAndQoL/display-context",
+                        $"Display context changed, stopping recovery. target={state.Snapshot}, actual={DescribeActual()}, focused={focused}");
+                    return;
+                }
+                if (matchedOnce && !matches && !retried && IsEnabled && focused && elapsed < RecoveryTimeoutMilliseconds)
+                {
+                    retried = true;
+                    RequestResolution(state.Snapshot);
+                }
+                matchedOnce |= matches;
                 DisplayRecoveryAction action = state.ObserveRecovery(
                     IsEnabled,
                     focused,
-                    state.IsArmed && ResolutionMatches(state.Snapshot),
+                    matches,
                     elapsed >= RecoveryTimeoutMilliseconds);
 
                 if (!state.IsRecoveryActive)
@@ -322,12 +364,14 @@ namespace BugfixesAndQoL
         private void CancelProtection()
         {
             StopRecoveryObservation();
+            requested = false;
             focusRecoveryPending = false;
             state.Cancel();
         }
 
         private void StopRecoveryObservation()
         {
+            startupPending = false;
             recoveryWork?.SetContinuous(false);
             recoveryWork?.CancelPending();
             recoveryStartedTimestamp = 0;
@@ -388,7 +432,7 @@ namespace BugfixesAndQoL
         {
             return
                 $"{Screen.width}x{Screen.height}@{Screen.currentResolution.refreshRate}Hz/" +
-                Screen.fullScreenMode;
+                Screen.fullScreenMode + $", desktop={Screen.currentResolution.width}x{Screen.currentResolution.height}, focused={Application.isFocused}";
         }
 
         private void LogFailureOnce(string phase, Exception ex)

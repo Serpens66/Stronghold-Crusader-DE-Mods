@@ -52,7 +52,7 @@
       "Failure": "Feature/callback failures, external-capacity-notification"
     },
     {
-      "Mod": "ExtendedData_Serp",
+      "Mod": "APIShared_Serp",
       "Trigger": "Mission, save/restart, required Lord package selection",
       "Postcondition": "Existing round-trip/save checks retained; unreadable required package metadata reported",
       "Gap": "Creator permissions, Lord content and restart provenance need exercised load paths.",

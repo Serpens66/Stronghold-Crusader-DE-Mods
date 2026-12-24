@@ -1,0 +1,8 @@
+# Native contract for the AutoTrade acceptance test
+
+The test calls the public player-specific Script Extender setter and reads the resulting settings for the same player under the simulation monitor. It installs no hook. The native readback keeps the test independent of the active HUD panel.
+
+- Reference SHA-256 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`. Verify the loaded module's file hash, the public player-manager pointer at image RVA `0x366C210`, and the entire read extent before accessing the table.
+- The native Chore 109 receiver at `0x1A240` writes one byte at image RVA `0x3899BC5` and two 16-bit values at `0x3899CA6` and `0x3899E68`. The table element is `playerId * eGoods.Count + good`. Player IDs are one-based, goods values are zero-based, and `eGoods.Count` is 25 on this build. Receiver modes 0 and 1 update the separate player pause byte. Mode 2 writes these per-good settings.
+- The report exporter at `0x19D960` copies the enabled byte, buy word and sell word into the viewed player's trade HUD output at offsets `0x968`, `0x934`, and `0x900` for element zero. Managed conversion exposes these as `autotrade_onoff`, `autotrade_buy_amount` and `autotrade_sell_amount`. The exporter populates them only in trading HUD modes. The periodic executor at `0xD0380` applies additional pause, market and mission permission checks. This test checks stored settings, with no sale or purchase assertion.
+- On a changed DLL, rederive each layout from both the mode-2 receiver and the report exporter, verify the Script Extender setter and the enum against the new assembly, then update the reference hash and run the test. The reader has no pattern fallback.

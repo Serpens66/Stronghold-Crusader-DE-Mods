@@ -1,0 +1,339 @@
+{
+  "binaryHash": "FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2",
+  "method": "Read-only PE mapping, SHA-256 full-body comparison to CURRENT-selected Ghidra records, actual immutable cost table bytes, independent Capstone instruction checks. No native/game execution.",
+  "tools": {
+    "capstone": "5.0.7",
+    "pefile": "2023.2.7"
+  },
+  "functionSpans": [
+    {
+      "rva": "0x190CA0",
+      "bytes": 938,
+      "sha256": "8F397249E08A12338327322581CC17F0B9FE6507A426D2B2A29079A102471C6B",
+      "matchesSelectedGhidraBody": true
+    },
+    {
+      "rva": "0xCCF30",
+      "bytes": 165,
+      "sha256": "BAA4DC8898519E20601343DE0A1EDF48717F54F1375C6D530321E02DE38D00FE",
+      "matchesSelectedGhidraBody": true
+    },
+    {
+      "rva": "0xD4040",
+      "bytes": 331,
+      "sha256": "F670524DA9EC7E8A3D74AB58DF7D7EA6828E6D7E597351B5A9CF3B9A459BCC2B",
+      "matchesSelectedGhidraBody": true
+    },
+    {
+      "rva": "0xD69A0",
+      "bytes": 222,
+      "sha256": "CD2DF6CA0C602578E43F023388F9F9804CF363DB76474160F09332CD0EF27806",
+      "matchesSelectedGhidraBody": true
+    },
+    {
+      "rva": "0xC8D90",
+      "bytes": 337,
+      "sha256": "FE11151CAA006EEC8C2C35280E0EE5EE93BFCCC8ECA5EFD0D42A9FD8278E7DD6",
+      "matchesSelectedGhidraBody": true
+    },
+    {
+      "rva": "0xA49E0",
+      "bytes": 771,
+      "sha256": "00F64C215A39E80CA9F35D4B2E53B20C92E7114A38A0DDDEDDE75C10377D16D4",
+      "matchesSelectedGhidraBody": true
+    },
+    {
+      "rva": "0xC4110",
+      "bytes": 377,
+      "sha256": "9A9462F30DC5971B37460B567267817E0FA05BCE4695C2FABB4D8336BE9384D2",
+      "matchesSelectedGhidraBody": true
+    },
+    {
+      "rva": "0xCA480",
+      "bytes": 211,
+      "sha256": "6950C3269CECD60730E349C697340E97BD453B230E35638474B101B66EF85232",
+      "matchesSelectedGhidraBody": true
+    },
+    {
+      "rva": "0x186D10",
+      "bytes": 640,
+      "sha256": "7B80951F7F2AE072A7B428CFA02C97D501E2B74574F4721280C686A07AE53E9B",
+      "matchesSelectedGhidraBody": true
+    },
+    {
+      "rva": "0xD5250",
+      "bytes": 776,
+      "sha256": "55F35C3520FA7ABD061D1768E832323A1742AE0AC1BDA73795D185047BA847AB",
+      "matchesSelectedGhidraBody": true
+    },
+    {
+      "rva": "0xB7D80",
+      "bytes": 953,
+      "sha256": "BBB07AD502D6CFA89763F5F0BABA1BD0D8C23F53886DF4CD072DDFA7DD4B4068",
+      "matchesSelectedGhidraBody": true
+    }
+  ],
+  "tableRows": [
+    {
+      "type": 22,
+      "goldRva": "0x311cf0",
+      "gold": 12,
+      "goodsRva": "0x3219f0",
+      "goods": [
+        17,
+        0,
+        0,
+        0
+      ],
+      "goldBytes": "0C000000",
+      "goodsBytes": "11000000000000000000000000000000"
+    },
+    {
+      "type": 23,
+      "goldRva": "0x311cf4",
+      "gold": 20,
+      "goodsRva": "0x321a00",
+      "goods": [
+        18,
+        23,
+        0,
+        0
+      ],
+      "goldBytes": "14000000",
+      "goodsBytes": "12000000170000000000000000000000"
+    },
+    {
+      "type": 24,
+      "goldRva": "0x311cf8",
+      "gold": 8,
+      "goodsRva": "0x321a10",
+      "goods": [
+        19,
+        0,
+        0,
+        0
+      ],
+      "goldBytes": "08000000",
+      "goodsBytes": "13000000000000000000000000000000"
+    },
+    {
+      "type": 25,
+      "goldRva": "0x311cfc",
+      "gold": 20,
+      "goodsRva": "0x321a20",
+      "goods": [
+        20,
+        24,
+        0,
+        0
+      ],
+      "goldBytes": "14000000",
+      "goodsBytes": "14000000180000000000000000000000"
+    },
+    {
+      "type": 26,
+      "goldRva": "0x311d00",
+      "gold": 20,
+      "goodsRva": "0x321a30",
+      "goods": [
+        21,
+        23,
+        0,
+        0
+      ],
+      "goldBytes": "14000000",
+      "goodsBytes": "15000000170000000000000000000000"
+    },
+    {
+      "type": 27,
+      "goldRva": "0x311d04",
+      "gold": 40,
+      "goodsRva": "0x321a40",
+      "goods": [
+        22,
+        24,
+        0,
+        0
+      ],
+      "goldBytes": "28000000",
+      "goodsBytes": "16000000180000000000000000000000"
+    },
+    {
+      "type": 28,
+      "goldRva": "0x311d08",
+      "gold": 40,
+      "goodsRva": "0x321a50",
+      "goods": [
+        22,
+        24,
+        0,
+        -1
+      ],
+      "goldBytes": "28000000",
+      "goodsBytes": "160000001800000000000000FFFFFFFF"
+    }
+  ],
+  "criticalInstructions": [
+    {
+      "function": "0x190CA0",
+      "rva": "0x190cc4",
+      "bytes": "898B50060000",
+      "assembly": "mov dword ptr [rbx + 0x650], ecx"
+    },
+    {
+      "function": "0x190CA0",
+      "rva": "0x190cce",
+      "bytes": "458BB483F01C3100",
+      "assembly": "mov r14d, dword ptr [r11 + rax*4 + 0x311cf0]"
+    },
+    {
+      "function": "0x190CA0",
+      "rva": "0x190cdf",
+      "bytes": "496394C3F4193200",
+      "assembly": "movsxd rdx, dword ptr [r11 + rax*8 + 0x3219f4]"
+    },
+    {
+      "function": "0x190CA0",
+      "rva": "0x190ce7",
+      "bytes": "458B84C3FC193200",
+      "assembly": "mov r8d, dword ptr [r11 + rax*8 + 0x3219fc]"
+    },
+    {
+      "function": "0x190CA0",
+      "rva": "0x190cef",
+      "bytes": "4D63ACC3F0193200",
+      "assembly": "movsxd r13, dword ptr [r11 + rax*8 + 0x3219f0]"
+    },
+    {
+      "function": "0x190CA0",
+      "rva": "0x190cf7",
+      "bytes": "4D63A4C3F8193200",
+      "assembly": "movsxd r12, dword ptr [r11 + rax*8 + 0x3219f8]"
+    },
+    {
+      "function": "0x190CA0",
+      "rva": "0x190d41",
+      "bytes": "89B350060000",
+      "assembly": "mov dword ptr [rbx + 0x650], esi"
+    },
+    {
+      "function": "0x190CA0",
+      "rva": "0x190d67",
+      "bytes": "C7835006000002000000",
+      "assembly": "mov dword ptr [rbx + 0x650], 2"
+    },
+    {
+      "function": "0x190CA0",
+      "rva": "0x190d73",
+      "bytes": "4489AB54060000",
+      "assembly": "mov dword ptr [rbx + 0x654], r13d"
+    },
+    {
+      "function": "0x190CA0",
+      "rva": "0x190d92",
+      "bytes": "C7835006000002000000",
+      "assembly": "mov dword ptr [rbx + 0x650], 2"
+    },
+    {
+      "function": "0x190CA0",
+      "rva": "0x190d9e",
+      "bytes": "899354060000",
+      "assembly": "mov dword ptr [rbx + 0x654], edx"
+    },
+    {
+      "function": "0x190CA0",
+      "rva": "0x190dbd",
+      "bytes": "C7835006000002000000",
+      "assembly": "mov dword ptr [rbx + 0x650], 2"
+    },
+    {
+      "function": "0x190CA0",
+      "rva": "0x190dc9",
+      "bytes": "4489A354060000",
+      "assembly": "mov dword ptr [rbx + 0x654], r12d"
+    },
+    {
+      "function": "0x190CA0",
+      "rva": "0x190df6",
+      "bytes": "C7835006000002000000",
+      "assembly": "mov dword ptr [rbx + 0x650], 2"
+    },
+    {
+      "function": "0x190CA0",
+      "rva": "0x190e85",
+      "bytes": "C7835006000003000000",
+      "assembly": "mov dword ptr [rbx + 0x650], 3"
+    },
+    {
+      "function": "0x190CA0",
+      "rva": "0x191001",
+      "bytes": "6689832E0A0000",
+      "assembly": "mov word ptr [rbx + 0xa2e], ax"
+    },
+    {
+      "function": "0x190CA0",
+      "rva": "0x191019",
+      "bytes": "898B380A0000",
+      "assembly": "mov dword ptr [rbx + 0xa38], ecx"
+    },
+    {
+      "function": "0xD4040",
+      "rva": "0xd40c1",
+      "bytes": "4969CA3C580000",
+      "assembly": "imul rcx, r10, 0x583c"
+    },
+    {
+      "function": "0xD4040",
+      "rva": "0xd40c8",
+      "bytes": "48896C2430",
+      "assembly": "mov qword ptr [rsp + 0x30], rbp"
+    },
+    {
+      "function": "0xD4040",
+      "rva": "0xd40cd",
+      "bytes": "8BD3",
+      "assembly": "mov edx, ebx"
+    },
+    {
+      "function": "0xD4040",
+      "rva": "0xd40cf",
+      "bytes": "488D2DDA8A3F06",
+      "assembly": "lea rbp, [rip + 0x63f8ada]"
+    },
+    {
+      "function": "0xD4040",
+      "rva": "0xd40d6",
+      "bytes": "6642FF8C19120E1300",
+      "assembly": "dec word ptr [rcx + r11 + 0x130e12]"
+    },
+    {
+      "function": "0xD4040",
+      "rva": "0xd40df",
+      "bytes": "488BCD",
+      "assembly": "mov rcx, rbp"
+    },
+    {
+      "function": "0xD4040",
+      "rva": "0xd40e2",
+      "bytes": "E8A94CFFFF",
+      "assembly": "call 0xc8d90"
+    },
+    {
+      "function": "0xD69A0",
+      "rva": "0xd69aa",
+      "bytes": "418B8C93981C3100",
+      "assembly": "mov ecx, dword ptr [r11 + rdx*4 + 0x311c98]"
+    },
+    {
+      "function": "0xA49E0",
+      "rva": "0xa4a53",
+      "bytes": "B826020000",
+      "assembly": "mov eax, 0x226"
+    }
+  ],
+  "limits": [
+    "Table defaults are disk bytes, not runtime patched values.",
+    "No gameplay or hook validation.",
+    "Selected full-body hashes may include embedded data."
+  ]
+}

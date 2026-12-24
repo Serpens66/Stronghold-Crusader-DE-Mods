@@ -1,0 +1,47 @@
+{
+  "suite": "CastlePlannerRotationTest",
+  "kind": "api",
+  "guid": "CastlePlannerRotationTest_Serp",
+  "tests": [
+    {
+      "id": "CastlePlannerRotationTest.castle-0",
+      "scenario": "castle-0",
+      "role": "sp"
+    },
+    {
+      "id": "CastlePlannerRotationTest.castle-180",
+      "scenario": "castle-180",
+      "role": "sp"
+    },
+    {
+      "id": "CastlePlannerRotationTest.castle-270",
+      "scenario": "castle-270",
+      "role": "sp"
+    },
+    {
+      "id": "CastlePlannerRotationTest.castle-90",
+      "scenario": "castle-90",
+      "role": "sp"
+    },
+    {
+      "id": "CastlePlannerRotationTest.castle-90-save",
+      "scenario": "castle-90-save",
+      "role": "sp"
+    },
+    {
+      "id": "CastlePlannerRotationTest.editor-east",
+      "scenario": "editor-east",
+      "role": "sp"
+    },
+    {
+      "id": "CastlePlannerRotationTest.keep-90",
+      "scenario": "keep-90",
+      "role": "sp"
+    },
+    {
+      "id": "CastlePlannerRotationTest.unchanged-east",
+      "scenario": "unchanged-east",
+      "role": "sp"
+    }
+  ]
+}

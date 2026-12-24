@@ -221,7 +221,8 @@ namespace Pathfinding.UnitCommands
                 rejectionReason = "disposed";
                 return null;
             }
-            if (!settings.EnableMod || !settings.EnableLadderAttackPathfindingFix)
+            // Ladder attacks are a base capability (user decision 12.12.2026); only the whole mod switches them.
+            if (!settings.EnableMod)
             {
                 rejectionReason = "setting-disabled";
                 return null;
@@ -356,8 +357,7 @@ namespace Pathfinding.UnitCommands
             IntPtr tribeManager,
             BuildingApproachCandidate[] producerCandidates)
         {
-            if (disposed || !settings.EnableMod ||
-                !settings.EnableLadderAttackPathfindingFix || command == null ||
+            if (disposed || !settings.EnableMod || command == null ||
                 command != activeAttackCommand || command.MapEpoch != mapEpoch ||
                 !IsBuildingAttackCommand(command.Command) ||
                 tribeManager == IntPtr.Zero || tribeManager != nativeTribeManager ||
@@ -500,7 +500,7 @@ namespace Pathfinding.UnitCommands
             if (Shared.DebugLogHelper.DiagnosticsEnabled)
                     Shared.DebugLogHelper.LogDebugLimited(log, "Pathfinding/UnitCommandPathRuntime.LadderAttackFix/LogVanillaLadderProbeNotCreated", $"Pathfinding Vanilla ladder attack scope not created: " +
                 $"commandSeq={activeAttackCommand.Sequence}, kind={kind}, tribe={tribeId}, " +
-                $"reason={reason}, setting={settings.EnableLadderAttackPathfindingFix}.");
+                $"reason={reason}, enabled={settings.EnableMod}.");
 #endif
         }
     }

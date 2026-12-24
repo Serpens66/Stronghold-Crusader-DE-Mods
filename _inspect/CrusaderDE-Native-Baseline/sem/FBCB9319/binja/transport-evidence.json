@@ -1,0 +1,272 @@
+{
+  "capturedAt": "2026-12-13T19:15:35.010815+00:00",
+  "binaryHash": "FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2",
+  "server": {
+    "name": "binaryninja_session_gateway",
+    "version": "0.1.0"
+  },
+  "functions": {
+    "0x86480": {
+      "bn_function_info": {
+        "content": [
+          {
+            "type": "text",
+            "text": "---\ntool: \"bn_function_info\"\nfunction: \"0x180086480\"\narch: \"x86_64\"\nname: \"DLL_ReceiveChore\"\nplatform: \"windows-x86_64\"\n---\n\n## Function\n\n| Field | Value |\n| --- | --- |\n| Function | 0x180086480 (x86_64) |\n| Name | DLL_ReceiveChore |\n| Start | 0x180086480 |\n| Lowest Address | 0x180086480 |\n| Highest Address | 0x180086480 |\n| Architecture | x86_64 |\n| Platform | windows-x86_64 |\n| Definition | int64_t() |\n| Exported | true |\n| Auto Discovered | false |\n| Has User Annotations | false |\n| Needs Update | true |\n| Analysis Skipped | false |\n| Analysis Skip Reason | NoSkipReason |\n| Basic Blocks | 0 |\n| Ranges |  |\n\n## Basic Blocks\n\n| Index | Range | Incoming | Outgoing |\n| --- | --- | --- | --- |\n"
+          }
+        ],
+        "isError": false
+      },
+      "bn_function_decompile": {
+        "content": [
+          {
+            "type": "text",
+            "text": "---\ntool: \"bn_function_decompile\"\nfunction: \"0x180086480\"\narch: \"x86_64\"\nname: \"DLL_ReceiveChore\"\nplatform: \"windows-x86_64\"\nlanguage: \"Pseudo C\"\noffset: 0\nlimit: 1000\ncount: 16\ntotal: 16\nnextOffset: null\ntruncated: false\nneedsUpdate: false\n---\n\n````bn-pseudoc\n  int64_t DLL_ReceiveChore(int32_t arg1, int64_t arg2, int32_t arg3)\n\n{\n    if (arg1 != 0xffffffff || arg3 != arg1)\n        /* tailcall */\n        return sub_180023e70(&data_188574320, arg3, arg2, arg1);\n\n    if (!data_1885750cc)\n        return arg3;\n\n    data_1885750cc = 0;\n    data_188575124 = 0;\n    return 0;\n}\n````\n"
+          }
+        ],
+        "isError": false
+      },
+      "bn_function_disassembly": {
+        "content": [
+          {
+            "type": "text",
+            "text": "---\ntool: \"bn_function_disassembly\"\nfunction: \"0x180086480\"\narch: \"x86_64\"\nname: \"DLL_ReceiveChore\"\nplatform: \"windows-x86_64\"\noffset: 0\nlimit: 1000\ncount: 26\ntotal: 26\nnextOffset: null\ntruncated: false\n---\n\n````asm\n  int64_t DLL_ReceiveChore(int32_t arg1, int64_t arg2, int32_t arg3)\n\n0x180086480  mov     eax, r8d\n0x180086483  cmp     ecx, 0xffffffff\n0x180086486  jne     0x1800864a4\n\n0x180086488  cmp     eax, ecx\n0x18008648a  jne     0x1800864a4\n\n0x18008648c  cmp     dword [rel data_1885750cc], 0x0\n0x180086493  je      0x1800864b8\n\n0x180086495  xor     eax, eax  {0x0}\n0x180086497  mov     dword [rel data_1885750cc], eax  {0x0}\n0x18008649d  mov     dword [rel data_188575124], eax  {0x0}\n0x1800864a3  retn     {__return_addr}\n\n0x1800864a4  mov     r9d, ecx\n0x1800864a7  mov     r8, rdx\n0x1800864aa  mov     edx, eax\n0x1800864ac  lea     rcx, [rel data_188574320]\n0x1800864b3  jmp     sub_180023e70\n\n0x1800864b8  retn     {__return_addr}\n````\n"
+          }
+        ],
+        "isError": false
+      }
+    },
+    "0x23e70": {
+      "bn_function_info": {
+        "content": [
+          {
+            "type": "text",
+            "text": "---\ntool: \"bn_function_info\"\nfunction: \"0x180023e70\"\narch: \"x86_64\"\nname: \"sub_180023e70\"\nplatform: \"windows-x86_64\"\n---\n\n## Function\n\n| Field | Value |\n| --- | --- |\n| Function | 0x180023e70 (x86_64) |\n| Name | sub_180023e70 |\n| Start | 0x180023e70 |\n| Lowest Address | 0x180023e70 |\n| Highest Address | 0x180023e70 |\n| Architecture | x86_64 |\n| Platform | windows-x86_64 |\n| Definition | int64_t() |\n| Exported | false |\n| Auto Discovered | false |\n| Has User Annotations | false |\n| Needs Update | true |\n| Analysis Skipped | false |\n| Analysis Skip Reason | NoSkipReason |\n| Basic Blocks | 0 |\n| Ranges |  |\n\n## Basic Blocks\n\n| Index | Range | Incoming | Outgoing |\n| --- | --- | --- | --- |\n"
+          }
+        ],
+        "isError": false
+      },
+      "bn_function_decompile": {
+        "content": [
+          {
+            "type": "text",
+            "text": "---\ntool: \"bn_function_decompile\"\nfunction: \"0x180023e70\"\narch: \"x86_64\"\nname: \"sub_180023e70\"\nplatform: \"windows-x86_64\"\nlanguage: \"Pseudo C\"\noffset: 0\nlimit: 1000\ncount: 21\ntotal: 21\nnextOffset: null\ntruncated: false\nneedsUpdate: false\n---\n\n````bn-pseudoc\n  int64_t sub_180023e70(void* arg1, int32_t arg2, int64_t arg3, char arg4)\n\n{\n    int64_t rdi = arg2;\n    int64_t rcx = *(arg1 + 0x36fa44);\n\n    if (rcx > 0xf4236 - rdi)\n        /* tailcall */\n        return sub_1801a4a30(\"Chore Buffer Overflow\", rcx, rdi);\n\n    *(rcx + arg1 + 0x27b804) = rdi;\n    int64_t rcx_2 = *(arg1 + 0x36fa44);\n    *(arg1 + 0x36fa44) = rcx_2 + 4;\n    *(rcx_2 + arg1 + 0x27b808) = arg4;\n    *(arg1 + 0x36fa44) += 1;\n    int64_t result = sub_1801a8ee0(arg1 + 0x27b804 + *(arg1 + 0x36fa44), arg3, rdi);\n    *(arg1 + 0x36fa44) += rdi;\n    return result;\n}\n````\n"
+          }
+        ],
+        "isError": false
+      },
+      "bn_function_disassembly": {
+        "content": [
+          {
+            "type": "text",
+            "text": "---\ntool: \"bn_function_disassembly\"\nfunction: \"0x180023e70\"\narch: \"x86_64\"\nname: \"sub_180023e70\"\nplatform: \"windows-x86_64\"\noffset: 0\nlimit: 1000\ncount: 41\ntotal: 41\nnextOffset: null\ntruncated: false\n---\n\n````asm\n  int64_t sub_180023e70(void* arg1, int32_t arg2, int64_t arg3, char arg4)\n\n0x180023e70  mov     qword [rsp+0x8 {__saved_rbx}], rbx\n0x180023e75  push    rdi {__saved_rdi}\n0x180023e76  sub     rsp, 0x20\n0x180023e7a  movsxd  rdi, edx\n0x180023e7d  mov     eax, 0xf4236\n0x180023e82  mov     rbx, rcx\n0x180023e85  sub     eax, edi\n0x180023e87  movsxd  rcx, dword [rcx+0x36fa44]\n0x180023e8e  mov     r10, r8\n0x180023e91  cmp     ecx, eax\n0x180023e93  jle     0x180023eb0\n\n0x180023e95  mov     edx, ecx\n0x180023e97  mov     r8d, edi\n0x180023e9a  lea     rcx, [rel data_180210cc8]  {\"Chore Buffer Overflow\"}\n0x180023ea1  mov     rbx, qword [rsp+0x30 {__saved_rbx}]\n0x180023ea6  add     rsp, 0x20\n0x180023eaa  pop     rdi {__saved_rdi}\n0x180023eab  jmp     sub_1801a4a30\n\n0x180023eb0  mov     dword [rcx+rbx+0x27b804], edi\n0x180023eb7  mov     r8, rdi\n0x180023eba  movsxd  rcx, dword [rbx+0x36fa44]\n0x180023ec1  mov     rdx, r10\n0x180023ec4  lea     eax, [rcx+0x4]\n0x180023ec7  mov     dword [rbx+0x36fa44], eax\n0x180023ecd  mov     byte [rcx+rbx+0x27b808], r9b\n0x180023ed5  lea     rcx, [rbx+0x27b804]\n0x180023edc  inc     dword [rbx+0x36fa44]\n0x180023ee2  movsxd  rax, dword [rbx+0x36fa44]\n0x180023ee9  add     rcx, rax\n0x180023eec  call    sub_1801a8ee0\n0x180023ef1  add     dword [rbx+0x36fa44], edi\n0x180023ef7  mov     rbx, qword [rsp+0x30 {__saved_rbx}]\n0x180023efc  add     rsp, 0x20\n0x180023f00  pop     rdi {__saved_rdi}\n0x180023f01  retn     {__return_addr}\n````\n"
+          }
+        ],
+        "isError": false
+      }
+    },
+    "0x23c30": {
+      "bn_function_info": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"errorCode\":\"function_not_found\",\"errorMessage\":\"No matching function was found\"}"
+          }
+        ],
+        "isError": true,
+        "structuredContent": {
+          "errorCode": "function_not_found",
+          "errorMessage": "No matching function was found"
+        }
+      },
+      "bn_function_decompile": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"errorCode\":\"function_not_found\",\"errorMessage\":\"No matching function was found\"}"
+          }
+        ],
+        "isError": true,
+        "structuredContent": {
+          "errorCode": "function_not_found",
+          "errorMessage": "No matching function was found"
+        }
+      },
+      "bn_function_disassembly": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"errorCode\":\"function_not_found\",\"errorMessage\":\"No matching function was found\"}"
+          }
+        ],
+        "isError": true,
+        "structuredContent": {
+          "errorCode": "function_not_found",
+          "errorMessage": "No matching function was found"
+        }
+      }
+    },
+    "0x1a4a30": {
+      "bn_function_info": {
+        "content": [
+          {
+            "type": "text",
+            "text": "---\ntool: \"bn_function_info\"\nfunction: \"0x1801a4a30\"\narch: \"x86_64\"\nname: \"sub_1801a4a30\"\nplatform: \"windows-x86_64\"\n---\n\n## Function\n\n| Field | Value |\n| --- | --- |\n| Function | 0x1801a4a30 (x86_64) |\n| Name | sub_1801a4a30 |\n| Start | 0x1801a4a30 |\n| Lowest Address | 0x1801a4a30 |\n| Highest Address | 0x1801a4a30 |\n| Architecture | x86_64 |\n| Platform | windows-x86_64 |\n| Definition | int64_t() |\n| Exported | false |\n| Auto Discovered | true |\n| Has User Annotations | false |\n| Needs Update | true |\n| Analysis Skipped | false |\n| Analysis Skip Reason | NoSkipReason |\n| Basic Blocks | 0 |\n| Ranges |  |\n\n## Basic Blocks\n\n| Index | Range | Incoming | Outgoing |\n| --- | --- | --- | --- |\n"
+          }
+        ],
+        "isError": false
+      },
+      "bn_function_decompile": {
+        "content": [
+          {
+            "type": "text",
+            "text": "---\ntool: \"bn_function_decompile\"\nfunction: \"0x1801a4a30\"\narch: \"x86_64\"\nname: \"sub_1801a4a30\"\nplatform: \"windows-x86_64\"\nlanguage: \"Pseudo C\"\noffset: 0\nlimit: 1000\ncount: 7\ntotal: 7\nnextOffset: null\ntruncated: false\nneedsUpdate: false\n---\n\n````bn-pseudoc\n  int64_t sub_1801a4a30() __pure\n\n{\n    return;\n}\n````\n"
+          }
+        ],
+        "isError": false
+      },
+      "bn_function_disassembly": {
+        "content": [
+          {
+            "type": "text",
+            "text": "---\ntool: \"bn_function_disassembly\"\nfunction: \"0x1801a4a30\"\narch: \"x86_64\"\nname: \"sub_1801a4a30\"\nplatform: \"windows-x86_64\"\noffset: 0\nlimit: 1000\ncount: 5\ntotal: 5\nnextOffset: null\ntruncated: false\n---\n\n````asm\n  int64_t sub_1801a4a30() __pure\n\n0x1801a4a30  retn    0x0 {__return_addr}\n````\n"
+          }
+        ],
+        "isError": false
+      }
+    },
+    "0x19d3c0": {
+      "bn_function_info": {
+        "content": [
+          {
+            "type": "text",
+            "text": "---\ntool: \"bn_function_info\"\nfunction: \"0x18019d3c0\"\narch: \"x86_64\"\nname: \"sub_18019d3c0\"\nplatform: \"windows-x86_64\"\n---\n\n## Function\n\n| Field | Value |\n| --- | --- |\n| Function | 0x18019d3c0 (x86_64) |\n| Name | sub_18019d3c0 |\n| Start | 0x18019d3c0 |\n| Lowest Address | 0x18019d3c0 |\n| Highest Address | 0x18019d3c0 |\n| Architecture | x86_64 |\n| Platform | windows-x86_64 |\n| Definition | int64_t() |\n| Exported | false |\n| Auto Discovered | false |\n| Has User Annotations | false |\n| Needs Update | true |\n| Analysis Skipped | false |\n| Analysis Skip Reason | NoSkipReason |\n| Basic Blocks | 0 |\n| Ranges |  |\n\n## Basic Blocks\n\n| Index | Range | Incoming | Outgoing |\n| --- | --- | --- | --- |\n"
+          }
+        ],
+        "isError": false
+      },
+      "bn_function_decompile": {
+        "content": [
+          {
+            "type": "text",
+            "text": "---\ntool: \"bn_function_decompile\"\nfunction: \"0x18019d3c0\"\narch: \"x86_64\"\nname: \"sub_18019d3c0\"\nplatform: \"windows-x86_64\"\nlanguage: \"Pseudo C\"\noffset: 0\nlimit: 1000\ncount: 15\ntotal: 15\nnextOffset: null\ntruncated: false\nneedsUpdate: false\n---\n\n````bn-pseudoc\n  int64_t sub_18019d3c0(int64_t arg1, int32_t arg2, int64_t arg3, char arg4)\n\n{\n    int64_t rbx = data_180a98690;\n    int64_t rdi = arg2;\n    *(rbx - 4 + &data_1809a4450) = rdi;\n    *(rbx + &data_1809a4450) = arg4;\n    sub_1801a8ee0(rbx + 1 + &data_1809a4450, arg3, rdi);\n    int32_t rax_3 = rbx + 5 + rdi;\n    data_180a98690 = rax_3;\n    *(rax_3 - 4 + &data_1809a4450) = 0xffffffff;\n    return rax_3 - 4;\n}\n````\n"
+          }
+        ],
+        "isError": false
+      },
+      "bn_function_disassembly": {
+        "content": [
+          {
+            "type": "text",
+            "text": "---\ntool: \"bn_function_disassembly\"\nfunction: \"0x18019d3c0\"\narch: \"x86_64\"\nname: \"sub_18019d3c0\"\nplatform: \"windows-x86_64\"\noffset: 0\nlimit: 1000\ncount: 33\ntotal: 33\nnextOffset: null\ntruncated: false\n---\n\n````asm\n  int64_t sub_18019d3c0(int64_t arg1, int32_t arg2, int64_t arg3, char arg4)\n\n0x18019d3c0  mov     qword [rsp+0x8 {__saved_rbx}], rbx\n0x18019d3c5  mov     qword [rsp+0x10 {__saved_rsi}], rsi\n0x18019d3ca  push    rdi {__saved_rdi}\n0x18019d3cb  sub     rsp, 0x20\n0x18019d3cf  movsxd  rbx, dword [rel data_180a98690]\n0x18019d3d6  lea     rsi, [rel data_1809a4450]\n0x18019d3dd  movsxd  rdi, edx\n0x18019d3e0  mov     r10, r8\n0x18019d3e3  mov     r8, rdi\n0x18019d3e6  mov     rdx, r10\n0x18019d3e9  lea     eax, [rbx-0x4]\n0x18019d3ec  movsxd  rcx, eax\n0x18019d3ef  lea     eax, [rbx+0x1]\n0x18019d3f2  mov     dword [rcx+rsi], edi\n0x18019d3f5  movsxd  rcx, eax\n0x18019d3f8  add     rcx, rsi\n0x18019d3fb  mov     byte [rbx+rsi], r9b\n0x18019d3ff  call    sub_1801a8ee0\n0x18019d404  lea     eax, [rbx+0x5]\n0x18019d407  mov     rbx, qword [rsp+0x30 {__saved_rbx}]\n0x18019d40c  add     eax, edi\n0x18019d40e  mov     dword [rel data_180a98690], eax\n0x18019d414  add     eax, 0xfffffffc\n0x18019d417  movsxd  rcx, eax\n0x18019d41a  mov     dword [rcx+rsi], 0xffffffff  {0xffffffff}\n0x18019d421  mov     rsi, qword [rsp+0x38 {__saved_rsi}]\n0x18019d426  add     rsp, 0x20\n0x18019d42a  pop     rdi {__saved_rdi}\n0x18019d42b  retn     {__return_addr}\n````\n"
+          }
+        ],
+        "isError": false
+      }
+    }
+  },
+  "open": {
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"openItem\":{\"handle\":\"item_8\",\"kind\":\"file\",\"displayName\":\"CrusaderDE.dll\",\"path\":\"E:/ProgrammeE/Steam/steamapps/common/Stronghold Crusader Definitive Edition/Stronghold Crusader Definitive Edition_Data/Plugins/x86_64/CrusaderDE.dll\",\"projectPath\":\"\",\"sessionId\":5020182214522098382,\"modified\":false,\"analysisModified\":false,\"saveable\":true,\"databaseBacked\":false,\"validSavePath\":true},\"binaryViews\":[{\"handle\":\"view_15\",\"openItem\":\"item_8\",\"viewType\":\"PE\",\"longName\":\"PE\",\"created\":true,\"active\":true,\"available\":true,\"recommended\":true,\"architecture\":\"x86_64\",\"platform\":\"windows-x86_64\",\"addressSize\":8,\"start\":\"0x180000000\",\"end\":\"0x188903380\",\"entryPoint\":\"0x1801a7478\",\"modified\":false,\"analysisModified\":false},{\"handle\":\"view_16\",\"openItem\":\"item_8\",\"viewType\":\"Raw\",\"longName\":\"Raw\",\"created\":true,\"active\":false,\"available\":true,\"recommended\":false,\"architecture\":\"\",\"platform\":\"\",\"addressSize\":4,\"start\":\"0x0\",\"end\":\"0x34aa00\",\"entryPoint\":\"0x0\",\"modified\":false,\"analysisModified\":false}],\"activeBinaryView\":{\"handle\":\"view_15\",\"openItem\":\"item_8\",\"viewType\":\"PE\",\"longName\":\"PE\",\"created\":true,\"active\":true,\"available\":true,\"recommended\":false,\"architecture\":\"x86_64\",\"platform\":\"windows-x86_64\",\"addressSize\":8,\"start\":\"0x180000000\",\"end\":\"0x188903380\",\"entryPoint\":\"0x1801a7478\",\"modified\":false,\"analysisModified\":false},\"changed\":true,\"mutation\":{\"operation\":\"bn_open_item_open\",\"before\":null,\"after\":{\"handle\":\"item_8\",\"kind\":\"file\",\"displayName\":\"CrusaderDE.dll\",\"path\":\"E:/ProgrammeE/Steam/steamapps/common/Stronghold Crusader Definitive Edition/Stronghold Crusader Definitive Edition_Data/Plugins/x86_64/CrusaderDE.dll\",\"projectPath\":\"\",\"sessionId\":5020182214522098382,\"modified\":false,\"analysisModified\":false,\"saveable\":true,\"databaseBacked\":false,\"validSavePath\":true},\"undoable\":false},\"warnings\":[{\"code\":\"multiple_binary_views\",\"message\":\"Multiple binary views are available; use bn_binary_view_list and bn_binary_view_set_active if needed.\"}]}"
+      }
+    ],
+    "isError": false,
+    "structuredContent": {
+      "openItem": {
+        "handle": "item_8",
+        "kind": "file",
+        "displayName": "CrusaderDE.dll",
+        "path": "E:/ProgrammeE/Steam/steamapps/common/Stronghold Crusader Definitive Edition/Stronghold Crusader Definitive Edition_Data/Plugins/x86_64/CrusaderDE.dll",
+        "projectPath": "",
+        "sessionId": 5020182214522098382,
+        "modified": false,
+        "analysisModified": false,
+        "saveable": true,
+        "databaseBacked": false,
+        "validSavePath": true
+      },
+      "binaryViews": [
+        {
+          "handle": "view_15",
+          "openItem": "item_8",
+          "viewType": "PE",
+          "longName": "PE",
+          "created": true,
+          "active": true,
+          "available": true,
+          "recommended": true,
+          "architecture": "x86_64",
+          "platform": "windows-x86_64",
+          "addressSize": 8,
+          "start": "0x180000000",
+          "end": "0x188903380",
+          "entryPoint": "0x1801a7478",
+          "modified": false,
+          "analysisModified": false
+        },
+        {
+          "handle": "view_16",
+          "openItem": "item_8",
+          "viewType": "Raw",
+          "longName": "Raw",
+          "created": true,
+          "active": false,
+          "available": true,
+          "recommended": false,
+          "architecture": "",
+          "platform": "",
+          "addressSize": 4,
+          "start": "0x0",
+          "end": "0x34aa00",
+          "entryPoint": "0x0",
+          "modified": false,
+          "analysisModified": false
+        }
+      ],
+      "activeBinaryView": {
+        "handle": "view_15",
+        "openItem": "item_8",
+        "viewType": "PE",
+        "longName": "PE",
+        "created": true,
+        "active": true,
+        "available": true,
+        "recommended": false,
+        "architecture": "x86_64",
+        "platform": "windows-x86_64",
+        "addressSize": 8,
+        "start": "0x180000000",
+        "end": "0x188903380",
+        "entryPoint": "0x1801a7478",
+        "modified": false,
+        "analysisModified": false
+      },
+      "changed": true,
+      "mutation": {
+        "operation": "bn_open_item_open",
+        "before": null,
+        "after": {
+          "handle": "item_8",
+          "kind": "file",
+          "displayName": "CrusaderDE.dll",
+          "path": "E:/ProgrammeE/Steam/steamapps/common/Stronghold Crusader Definitive Edition/Stronghold Crusader Definitive Edition_Data/Plugins/x86_64/CrusaderDE.dll",
+          "projectPath": "",
+          "sessionId": 5020182214522098382,
+          "modified": false,
+          "analysisModified": false,
+          "saveable": true,
+          "databaseBacked": false,
+          "validSavePath": true
+        },
+        "undoable": false
+      },
+      "warnings": [
+        {
+          "code": "multiple_binary_views",
+          "message": "Multiple binary views are available; use bn_binary_view_list and bn_binary_view_set_active if needed."
+        }
+      ]
+    }
+  }
+}

@@ -50,9 +50,16 @@ namespace BugfixesAndQoL.Crenels
 
     // Keeps crenels crossable: every crenel the feature manages follows the map checkerboard (diagonal
     // pieces alternate along x), and low special pieces are drawn straight so Vanilla's renderer cannot
-    // raise them again (CrenelGraphicsHook). Manages newly built and optionally pre-existing crenels
-    // for the owner groups selected at session start. Heights are
-    // never stored; they follow from the synchronized map on every peer.
+    // raise them again (CrenelGraphicsHook). Two host rules, frozen at session start, decide per cell:
+    // - checkerboard (EnableCrenelCheckerboard/AI): newly built and optionally pre-existing crenels of the
+    //   selected owner groups;
+    // - diagonal fix (FixDiagonalCrenelHeights, a Vanilla bug fix): diagonal pieces of every owner in every
+    //   mode, the editor included, also those already on the map at every start (new map, save, editor).
+    // Heights are never stored; they follow from the synchronized map on every peer.
+    // Known limit of the diagonal fix: an unmanaged crenel that becomes a diagonal piece through a change
+    // without Extender event (projectile splash 0x7DF60, player removal 0x71E90, editor tile chores) is
+    // adopted only when a managed neighbour reports the redraw; otherwise it stays as Vanilla left it until
+    // the next start (save load, map or editor start) adopts it.
     // Rooted for the process lifetime by BugfixesAndQoLPlugin (static field) and its publishers.
     internal sealed class CrenelRuntime
     {
@@ -85,8 +92,13 @@ namespace BugfixesAndQoL.Crenels
         private int[][] pendingSave;
         private SortedDictionary<int, CrenelCell> repairedOrigins;
         // Host settings are frozen at the first notification of a session.
-        private bool settingsCaptured, requested, manageHuman, manageAI, alignInEditor, alignOnSave, alignOnMapStart;
+        private bool settingsCaptured, requested, manageHuman, manageAI, fixDiagonals, alignInEditor, alignOnSave, alignOnMapStart;
         private bool installed, resyncReady, active, ready, restorePending, repairing;
+        // The 3x3 edge update behind RecalculateTileAndNeighbours (0xD90D0) does not mark Vanilla's path-component
+        // grid dirty, and waiting does not repair an unmarked edit (EDITOR_REGION_REFRESH.md): after a height
+        // write the next tick republishes the regions, on every peer in the same tick. Without it a crenel lowered
+        // at a save load stayed outside its region and orders onto it were rejected (run diag-tower/004).
+        private bool componentRefreshPending, componentRefreshReported;
         private volatile bool agreed;
 
         private sealed class BuildScope
@@ -111,9 +123,9 @@ namespace BugfixesAndQoL.Crenels
         {
             if (installed) return;
             // The resync provider list stays the same when the option is off; inactive peers send a header.
-            resyncReady = MultiplayerResyncEvents.TryRegister(Owner, Feature, BeginRepair, CompleteRepair, out string reason) &&
-                MultiplayerResyncData.TryRegister<SortedDictionary<int, CrenelCell>>(Owner, Feature, 1,
-                    CrenelRepairRecord.MaximumBytes, CaptureRepair, PrepareRepair, replacement => repairedOrigins = replacement, out reason);
+            resyncReady = MultiplayerResync.TryRegister<SortedDictionary<int, CrenelCell>>(Owner, Feature, 1,
+                CrenelRepairRecord.MaximumBytes, CaptureRepair, PrepareRepair, replacement => repairedOrigins = replacement, out string reason,
+                BeginRepair, CompleteRepair);
             if (!resyncReady) DebugLogHelper.LogError(log, "Crenel checkerboard multiplayer resync registration failed: " + reason);
             // 0x5C2D0, its callers and the 0x65EF0 write are audited for this native hash only.
             if (!currentNative) throw new InvalidOperationException("The installed CrusaderDE.dll differs from the audited version.");
@@ -154,7 +166,10 @@ namespace BugfixesAndQoL.Crenels
                 // Also covers a save staged while the feature was not yet active at NativeLoaded.
                 if (restorePending || pendingSave != null) Restore();
                 AdoptPrebuilt();
-                AdoptExisting();
+                int existing = AdoptExisting();
+                if (active)
+                    DebugLogHelper.LogInfo(log, $"Crenel heights active for mission {sessionId} ({context.Mode.Kind}, editor={context.IsEditor}, save={context.IsSave}): " +
+                        $"checkerboard human={manageHuman} ai={manageAI}, diagonal fix={fixDiagonals}, existing crenels adopted at start={existing}, managed={managed.Count}.");
             }
         }
 
@@ -176,26 +191,27 @@ namespace BugfixesAndQoL.Crenels
                 requested = settings.EnableMod;
                 manageHuman = settings.EnableCrenelCheckerboard;
                 manageAI = settings.EnableCrenelCheckerboardAI;
+                fixDiagonals = settings.FixDiagonalCrenelHeights;
                 alignInEditor = settings.AlignExistingCrenelsInEditor;
                 alignOnSave = settings.AlignExistingCrenelsOnSaveLoad;
                 alignOnMapStart = settings.AlignExistingCrenelsOnMapStart;
                 settingsCaptured = true;
             }
             // Mode evidence may become known only later in the start; the settings stay frozen.
-            bool allowed = context != null && (context.IsEditor
-                ? manageAI
-                : (manageHuman || manageAI) && context.Mode.Kind != GameModeKind.Unknown);
+            bool allowed = context != null && CrenelPolicy.ActivationAllowed(context.IsEditor,
+                context.Mode.Kind != GameModeKind.Unknown, manageHuman, manageAI, fixDiagonals);
             bool intact = graphics.Intact;
             active = allowed && requested && intact && (!context.Mode.IsRealMultiplayer || agreed);
             if (allowed && requested && !intact && context.Mode.IsRealMultiplayer && agreed)
-                SimulationAgreement.ReportFault("Crenel checkerboard hook is no longer intact in the agreed world.");
+                SimulationAgreement.ReportFault(Owner, Feature, "hook-integrity-lost",
+                    "Crenel checkerboard hook is no longer intact in the agreed world.");
             if (!active) graphics.Clear();
         }
 
         private void Clear()
         {
-            settingsCaptured = requested = manageHuman = manageAI = alignInEditor = alignOnSave = alignOnMapStart = false;
-            active = ready = restorePending = repairing = false;
+            settingsCaptured = requested = manageHuman = manageAI = fixDiagonals = alignInEditor = alignOnSave = alignOnMapStart = false;
+            active = ready = restorePending = repairing = componentRefreshPending = false;
             aiBuilds.Clear(); damageWasCrenel.Clear(); builds.Clear();
             managed.Clear(); signatures.Clear();
             pendingSave = null; repairedOrigins = null;
@@ -219,16 +235,22 @@ namespace BugfixesAndQoL.Crenels
             finally { prebuilt.Clear(); }
         }
 
-        // Optional per start kind: adopts existing crenels for the selected owner groups after
-        // saved managed tiles were restored.
-        private void AdoptExisting()
+        // After saved managed tiles were restored: the align options adopt existing crenels of the selected
+        // owner groups per start kind; the diagonal fix adopts every existing diagonal piece at every start
+        // (old saves and maps included). Scans in id order (row-major), so every peer adopts the same set.
+        // Returns the number of existing crenels offered to the per-cell gate.
+        private int AdoptExisting()
         {
-            if (!active || !(context.IsEditor ? alignInEditor : context.IsSave ? alignOnSave : alignOnMapStart)) return;
+            bool align = context != null && (context.IsEditor ? alignInEditor : context.IsSave ? alignOnSave : alignOnMapStart);
+            if (!active || !(align || fixDiagonals)) return 0;
+            int offered = 0;
             try
             {
                 GameTileManagerAPI tiles = world.Tiles;
                 Span<int> logic = tiles.GetLogicLayer();
                 const TilePropertyFlag crenelBits = TilePropertyFlag.IsWall | TilePropertyFlag.CrenelatedLow;
+                // Uncached: a whole-map scan must not keep every neighbour read alive.
+                Func<int, int, CrenelCell> read = (x, y) => world.TryRead(x, y, out CrenelCell c) ? c : null;
                 var cells = new List<CrenelCell>();
                 for (int y = 0; y < GameTileManagerAPI.MAX_HEIGHT; y++)
                     for (int x = 0; x < GameTileManagerAPI.MAX_WIDTH; x++)
@@ -236,11 +258,14 @@ namespace BugfixesAndQoL.Crenels
                         if (!tiles.IsTileInsideMapBounds(x, y)) continue;
                         int id = tiles.GetTileId(x, y);
                         if (id < 0 || id >= logic.Length || ((TilePropertyFlag)logic[id] & crenelBits) != crenelBits || managed.ContainsKey(id)) continue;
-                        if (world.TryRead(x, y, out CrenelCell cell) && CrenelPolicy.Crenel(cell)) cells.Add(cell);
+                        if (world.TryRead(x, y, out CrenelCell cell) && CrenelPolicy.Crenel(cell) &&
+                            (align || CrenelPolicy.IsDiagonalPiece(read, cell))) cells.Add(cell);
                     }
+                offered = cells.Count;
                 if (cells.Count != 0) Adopt(cells);
             }
             catch (Exception ex) { Error("adopt-existing", ex); }
+            return offered;
         }
 
         private void BeginRepair()
@@ -301,7 +326,8 @@ namespace BugfixesAndQoL.Crenels
                     BuildScope scope = null;
                     try
                     {
-                        if (ready && active && e.WallType == eMappers.MAPPER_CRENAL && CanManageOwner(e.PlayerId))
+                        // With the diagonal fix every owner's command may create or join a diagonal.
+                        if (ready && active && e.WallType == eMappers.MAPPER_CRENAL && (fixDiagonals || CanManageOwner(e.PlayerId)))
                             scope = new BuildScope { Owner = e.PlayerId,
                                 Before = CrenelPolicy.Raster(world, e.TileXBegin, e.TileYBegin, e.TileXEnd, e.TileYEnd, e.BuildWallsMaximum) };
                     }
@@ -361,38 +387,53 @@ namespace BugfixesAndQoL.Crenels
             }
         }
 
-        // Registers new crenels and normalizes them with their managed neighbours, whose shape changes too.
+        // Registers new crenels that pass the per-cell gate and normalizes them with their neighbours: the
+        // shape of managed neighbours changes too, and an unmanaged neighbour may become a diagonal piece.
+        // Neighbours are collected for every new crenel, also one no rule manages.
         private void Adopt(List<CrenelCell> added)
         {
+            Func<int, int, CrenelCell> read = CrenelPolicy.Reader(world);
             var normalize = new SortedSet<int>();
+            var candidates = new List<CrenelCell>();
             foreach (CrenelCell cell in added)
             {
-                if (!CanManageOwner(cell.Owner)) continue;
-                managed[cell.Id] = cell.Identity();
-                normalize.Add(cell.Id);
-                AddManagedNeighbours(cell.X, cell.Y, normalize);
+                if (CanManage(read, cell))
+                {
+                    managed[cell.Id] = cell.Identity();
+                    normalize.Add(cell.Id);
+                }
+                CrenelPolicy.CollectNeighbours(read, cell.X, cell.Y, managed.ContainsKey, fixDiagonals, normalize, candidates);
             }
+            AdoptCandidates(candidates, normalize);
             if (normalize.Count != 0) Normalize(normalize);
+        }
+
+        // Unmanaged diagonal pieces found next to a change (CollectNeighbours, diagonal fix only).
+        private void AdoptCandidates(List<CrenelCell> candidates, SortedSet<int> normalize)
+        {
+            foreach (CrenelCell cell in candidates)
+            {
+                if (!managed.ContainsKey(cell.Id)) managed[cell.Id] = cell.Identity();
+                normalize.Add(cell.Id);
+            }
         }
 
         private bool CanManageOwner(int owner)
         {
-            if (context.IsEditor) return manageAI;
+            if (context.IsEditor) return CrenelPolicy.OwnerManaged(true, false, false, manageHuman, manageAI);
             var players = GamePlayerManagerAPI.Instance;
-            return players.IsPlayerIdValid(owner) && (players.IsAIPlayer(owner) ? manageAI : manageHuman);
+            bool valid = players.IsPlayerIdValid(owner);
+            return CrenelPolicy.OwnerManaged(false, valid, valid && players.IsAIPlayer(owner), manageHuman, manageAI);
         }
 
-        private void AddManagedNeighbours(int x, int y, SortedSet<int> into)
-        {
-            for (int d = 0; d < 8; d++)
-                if (world.TryRead(x + CrenelPolicy.DX[d], y + CrenelPolicy.DY[d], out CrenelCell next) && managed.ContainsKey(next.Id))
-                    into.Add(next.Id);
-        }
+        private bool CanManage(Func<int, int, CrenelCell> read, CrenelCell cell) =>
+            CrenelPolicy.Manageable(read, cell, cell != null && CanManageOwner(cell.Owner), fixDiagonals);
 
         // Writes managed, intact, structure-free crenels to their target height and publishes the
-        // straight drawing of the low ones first. Managed cells that are no longer the owner's crenel
-        // are forgotten. Callers pass only tiles whose shape may have changed, so the cost follows the
-        // change, never the number of managed crenels.
+        // straight drawing of the low ones first. Managed cells that are no longer the owner's crenel or
+        // no longer pass the per-cell gate are forgotten; a former diagonal piece only the fix managed is
+        // raised back to Vanilla's high (CrenelPolicy.ReleaseHigh). Callers pass only tiles whose shape may
+        // have changed, so the cost follows the change, never the number of managed crenels.
         private void Normalize(IEnumerable<int> ids)
         {
             Func<int, int, CrenelCell> read = CrenelPolicy.Reader(world);
@@ -402,10 +443,14 @@ namespace BugfixesAndQoL.Crenels
             {
                 if (!managed.TryGetValue(id, out CrenelCell entry)) continue;
                 CrenelCell cell = read(entry.X, entry.Y);
-                if (!CrenelPolicy.Crenel(cell) || cell.Id != id || cell.Owner != entry.Owner || !CanManageOwner(cell.Owner))
+                bool same = CrenelPolicy.Crenel(cell) && cell.Id == id && cell.Owner == entry.Owner;
+                bool ownerManaged = same && CanManageOwner(cell.Owner);
+                if (!same || !CrenelPolicy.Manageable(read, cell, ownerManaged, fixDiagonals))
                 {
+                    bool raise = same && signatures.TryGetValue(id, out int prior) && CrenelPolicy.ReleaseHigh(cell, ownerManaged, prior);
                     managed.Remove(id); signatures.Remove(id);
                     graphics.Watch(id, false); graphics.SetAssignment(id, null);
+                    if (raise) writes.Add(new KeyValuePair<CrenelCell, bool>(cell, true));
                     continue;
                 }
                 considered.Add(id); graphics.Watch(id, true);
@@ -431,6 +476,7 @@ namespace BugfixesAndQoL.Crenels
                         throw new InvalidOperationException("Path refresh unavailable at " + cell.Id);
                     world.Tiles.RefreshTileAreaVisuals(cell.X, cell.Y);
                 }
+                componentRefreshPending = true;
             }
             foreach (int id in considered) signatures[id] = Signature(managed[id]);
         }
@@ -446,8 +492,9 @@ namespace BugfixesAndQoL.Crenels
             Span<byte> damage = tiles.GetDamageLayer(); Span<ushort> structures = tiles.GetStructureLayer();
             if (id != at.Id || !tiles.IsValidTileId(id) || id >= logic.Length || id >= owners.Length || id >= damage.Length || id >= structures.Length) return -1;
             var flags = (TilePropertyFlag)logic[id];
+            // Bit layout shared with CrenelPolicy.WasDiagonalShape.
             int value = ((owners[id] & 7) + 1) | ((flags & TilePropertyFlag.IsWall) != 0 ? 16 : 0) | ((flags & TilePropertyFlag.CrenelatedLow) != 0 ? 32 : 0) |
-                ((flags & TilePropertyFlag.CrenelatedHigh) != 0 ? 64 : 0) | (damage[id] != 0 ? 128 : 0) | (structures[id] != 0 ? 256 : 0);
+                ((flags & TilePropertyFlag.CrenelatedHigh) != 0 ? 64 : 0) | (damage[id] != 0 ? 128 : 0) | (structures[id] != 0 ? CrenelPolicy.SignatureStructure : 0);
             for (int i = 0; i < 8; i++)
             {
                 int x = at.X + CrenelPolicy.DX[i], y = at.Y + CrenelPolicy.DY[i];
@@ -455,7 +502,7 @@ namespace BugfixesAndQoL.Crenels
                 int n = tiles.GetTileId(x, y);
                 if (!tiles.IsValidTileId(n) || n >= logic.Length) continue;
                 var nf = (TilePropertyFlag)logic[n];
-                if ((nf & TilePropertyFlag.IsWall) != 0 && (nf & TilePropertyFlag.CrenelatedLow) != 0) value |= 1 << (i + 9);
+                if ((nf & TilePropertyFlag.IsWall) != 0 && (nf & TilePropertyFlag.CrenelatedLow) != 0) value |= 1 << (i + CrenelPolicy.SignatureNeighbourShift);
             }
             return value;
         }
@@ -467,6 +514,7 @@ namespace BugfixesAndQoL.Crenels
                 if (!ready || !active || repairing) return;
                 try
                 {
+                    if (componentRefreshPending) RefreshComponents();
                     if (restorePending) Restore();
                     // Vanilla changes a managed crenel's height only while redrawing it (sticky high at
                     // 0x65EF0), and it redraws a crenel when the crenel or a neighbour changed. The hook
@@ -478,10 +526,35 @@ namespace BugfixesAndQoL.Crenels
                     foreach (int id in redrawn)
                         if (managed.TryGetValue(id, out CrenelCell entry) && (!signatures.TryGetValue(id, out int prior) || Signature(entry) != prior))
                             (changed ?? (changed = new SortedSet<int>())).Add(id);
-                    if (changed != null) Normalize(changed);
+                    if (changed == null) return;
+                    if (fixDiagonals)
+                    {
+                        // A changed shape may also have turned an unmanaged neighbour into a diagonal piece
+                        // (e.g. its axis neighbour was removed without an Extender event).
+                        Func<int, int, CrenelCell> read = CrenelPolicy.Reader(world);
+                        var neighbours = new SortedSet<int>(); var candidates = new List<CrenelCell>();
+                        foreach (int id in changed)
+                        {
+                            CrenelCell entry = managed[id];
+                            CrenelPolicy.CollectNeighbours(read, entry.X, entry.Y, managed.ContainsKey, true, neighbours, candidates);
+                        }
+                        AdoptCandidates(candidates, neighbours);
+                        changed.UnionWith(neighbours);
+                    }
+                    Normalize(changed);
                 }
                 catch (Exception ex) { Error("tick", ex); }
             }
+        }
+
+        // Under the engine monitor of the simulation tick (APIShared.Pathfinding.PathComponentRefresh contract).
+        private void RefreshComponents()
+        {
+            componentRefreshPending = false;
+            if (APIShared.Pathfinding.PathComponentRefresh.TryRefresh(force: true, out bool rebuilt, out string reason) && rebuilt) return;
+            if (componentRefreshReported) return;
+            componentRefreshReported = true;
+            DebugLogHelper.LogError(log, "Crenel heights changed but the path regions could not be refreshed: " + (string.IsNullOrEmpty(reason) ? "no rebuild" : reason));
         }
 
         private void Bulldozed(WallBulldozeEventArgs e)
@@ -518,9 +591,9 @@ namespace BugfixesAndQoL.Crenels
             return world.Tiles.IsValidTileId(id) && id < logic.Length && (logic[id] & bits) == bits;
         }
 
-        // Demolition or destruction changes the shape of the managed neighbours (e.g. a middle becomes an
-        // endpoint). Normalizing right in the event keeps the renderer from raising them first; redraw
-        // reports cover changes without an event.
+        // Demolition or destruction changes the shape of the neighbours (e.g. a middle becomes an endpoint,
+        // an axis piece becomes a diagonal piece). Normalizing right in the event keeps the renderer from
+        // raising them first; redraw reports cover changes without an event.
         private void ShapeChanged(int tileId, string phase)
         {
             lock (sync)
@@ -530,9 +603,10 @@ namespace BugfixesAndQoL.Crenels
                 {
                     CrenelCell at = ReadCellById(tileId);
                     if (at == null) return;
-                    var ids = new SortedSet<int>();
+                    var ids = new SortedSet<int>(); var candidates = new List<CrenelCell>();
                     if (managed.ContainsKey(tileId)) ids.Add(tileId);
-                    AddManagedNeighbours(at.X, at.Y, ids);
+                    CrenelPolicy.CollectNeighbours(CrenelPolicy.Reader(world), at.X, at.Y, managed.ContainsKey, fixDiagonals, ids, candidates);
+                    AdoptCandidates(candidates, ids);
                     if (ids.Count != 0) Normalize(ids);
                 }
                 catch (Exception ex) { Error(phase, ex); }
@@ -568,7 +642,8 @@ namespace BugfixesAndQoL.Crenels
         }
 
         // Only tiles the feature itself managed are restored; designer and pre-feature walls stay as
-        // loaded unless an align-existing option adopts them afterwards.
+        // loaded unless an align-existing option or the diagonal fix adopts them afterwards (Started).
+        // The record format is unchanged by the diagonal fix: it lists managed ids and owners only.
         private void Restore()
         {
             restorePending = false;

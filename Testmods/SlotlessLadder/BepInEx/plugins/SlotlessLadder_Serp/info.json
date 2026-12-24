@@ -1,0 +1,13 @@
+{
+  "GUID": "SlotlessLadder_Serp",
+  "Name": "Slotless Ladder Test",
+  "Author": "Serpens66",
+  "Description": "Explicit-request-only acceptance for ladder placement, native climbing and portal occupancy.",
+  "Version": "0.1.0",
+  "MinimumScriptExtenderVersion": "2.15.0",
+  "Dependencies": [
+    { "GUID": "APIShared_Serp", "MinimumVersion": "0.87.4" }
+  ],
+  "Manifest": 1,
+  "NetworkMode": 1
+}

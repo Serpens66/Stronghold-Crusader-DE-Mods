@@ -51,6 +51,17 @@ namespace Pathfinding.UnitCommands
             }
         }
 
+        private NativeDestination[] PlanFormation(TribeIssueOrderMoveHereEventArgs args, int tribeId,
+            int x, int y, FormationKind kind, int density, int direction, int rows,
+            RangedPlacementMode placement, FormationUnit[] units, bool explicitDirection,
+            out FormationDirectionIndicator indicator)
+        {
+            var preferred = BuildManagedDestinations(x, y, kind, density, direction, rows,
+                placement, units, explicitDirection, out indicator);
+            var result = commandRuntime.PlanFormationSlots(args, tribeId, x, y, units, preferred);
+            return result != null && result.Length == units.Length ? result : Array.Empty<NativeDestination>();
+        }
+
         private NativeDestination[] BuildManagedDestinations(
             int anchorX,
             int anchorY,
@@ -64,13 +75,19 @@ namespace Pathfinding.UnitCommands
             out FormationDirectionIndicator directionIndicator)
         {
             directionIndicator = FormationDirectionIndicator.Hidden;
-            bool assassinOnly = IsAssassinOnly(units);
+            // G18/FOR-01, option A (13.12.2026): slots of a structure target follow the target component like
+            // Vanilla (crest, stairs or deck, ground behind). Only an all-Assassin selection keeps the clicked
+            // surface class: its Assassin ground rule (no wall/elevated slot, E0970) would otherwise reject every
+            // slot including the admitted target. Preview and execution derive this from anchor and selection.
+            bool assassinGroup = IsAssassinOnly(units);
+            Func<int, bool> surface = assassinGroup ? commandRuntime.CreateTargetSurfaceFilter(anchorX, anchorY) : null;
+            bool assassinOnly = surface == null && assassinGroup;
             List<FormationPoint> slots;
             NativeDestination[] snapped;
             if (kind == FormationKind.Vanilla)
             {
                 snapped = CaptureVanillaDestinations(
-                    anchorX, anchorY, units.Length, density, assassinOnly);
+                    anchorX, anchorY, units.Length, density, assassinOnly, surface);
                 if (snapped.Length == 0) return Array.Empty<NativeDestination>();
                 if (snapped.Length < units.Length)
                 {
@@ -90,7 +107,7 @@ namespace Pathfinding.UnitCommands
                 // previous search budget for small groups; larger groups need slots too.
                 List<NativeDestination> candidates = CaptureReachableCandidates(
                     anchorX, anchorY, Math.Min(Math.Max(MaximumPreviewCandidates, units.Length + 1),
-                        Math.Max(256, units.Length * 16)), assassinOnly, slots);
+                        Math.Max(256, units.Length * 16)), assassinOnly, slots, surface);
                 if (candidates.Count == 0)
                     return Array.Empty<NativeDestination>();
                 snapped = SnapSlots(anchorX, anchorY, slots, candidates);
@@ -156,13 +173,24 @@ namespace Pathfinding.UnitCommands
             int anchorY,
             int requiredCount,
             int density,
-            bool assassinOnly)
+            bool assassinOnly,
+            Func<int, bool> surface)
         {
-            return CaptureGroundSlots(anchorX, anchorY, requiredCount, density, assassinOnly, movementTargetAvailability);
+            // Friendly water can be a valid order anchor without a native dry component.
+            // No geometry preference in that case. The common planner owns water slots.
+            if ((uint)anchorX >= MapWidth || (uint)anchorY >= MapWidth || movementTargetAvailability == null ||
+                movementTargetAvailability[anchorY * MapWidth + anchorX] == 0) return Array.Empty<NativeDestination>();
+            int tile = GameTileManagerAPI.Instance.GetTileId(anchorX, anchorY);
+            Span<ushort> components = GameTileManagerAPI.Instance.TileManager.PathConnectionGrid;
+            if ((uint)tile >= (uint)components.Length || components[tile] == 0) return Array.Empty<NativeDestination>();
+            return CaptureGroundSlots(anchorX, anchorY, requiredCount, density, assassinOnly, movementTargetAvailability, surface);
         }
 
+        // surface (G18): optional native-tile filter; the search neither enters nor assigns a tile it
+        // rejects. The anchor is the proven target and is never filtered.
         internal static NativeDestination[] CaptureGroundSlots(int anchorX, int anchorY, int requiredCount,
-            int density, bool assassinOnly, byte* movementTargetAvailability)
+            int density, bool assassinOnly, byte* movementTargetAvailability, Func<int, bool> surface = null,
+            int inspectionLimit = int.MaxValue, Func<int, int, int, bool> edge = null)
         {
             GameTileManagerView tileManager = GameTileManagerAPI.Instance.TileManager ??
                 throw new InvalidOperationException("Native tile manager is unavailable.");
@@ -198,7 +226,8 @@ namespace Pathfinding.UnitCommands
                 queue.Enqueue(new VanillaSearchNode(anchorTile, anchorX, anchorY, 1));
                 int inspected = 0;
                 while (queue.Count != 0 &&
-                       inspected < Math.Max(MaximumVanillaSelectorCandidates, Math.Min(requiredCount, MaximumUnitCount) + 1) &&
+                       inspected < Math.Min(inspectionLimit, Math.Max(MaximumVanillaSelectorCandidates,
+                           Math.Min(requiredCount, MaximumUnitCount) + 1)) &&
                        result.Count < requiredCount)
                 {
                     VanillaSearchNode current = queue.Dequeue();
@@ -206,7 +235,8 @@ namespace Pathfinding.UnitCommands
                     int logicFlags = (uint)current.TileId < (uint)logic.Length
                         ? logic[current.TileId]
                         : 0x10000100;
-                    if (FormationModel.IsNativeVanillaSlotCandidate(
+                    if (movementTargetAvailability[current.Y * MapWidth + current.X] != 0 &&
+                        FormationModel.IsNativeVanillaSlotCandidate(
                             current.X - anchorX,
                             current.Y - anchorY,
                             current.PathDistance,
@@ -220,21 +250,21 @@ namespace Pathfinding.UnitCommands
 
                     byte mask = edges[current.TileId];
                     TryEnqueueVanillaCandidate(current.X - 1, current.Y, 0x40, mask,
-                        current.PathDistance + 1, component, edges, components, visited, queue);
+                        current.PathDistance + 1, component, edges, components, visited, queue, surface, edge, current, 6);
                     TryEnqueueVanillaCandidate(current.X + 1, current.Y, 0x04, mask,
-                        current.PathDistance + 1, component, edges, components, visited, queue);
+                        current.PathDistance + 1, component, edges, components, visited, queue, surface, edge, current, 2);
                     TryEnqueueVanillaCandidate(current.X, current.Y - 1, 0x01, mask,
-                        current.PathDistance + 1, component, edges, components, visited, queue);
+                        current.PathDistance + 1, component, edges, components, visited, queue, surface, edge, current, 0);
                     TryEnqueueVanillaCandidate(current.X - 1, current.Y - 1, 0x80, mask,
-                        current.PathDistance + 2, component, edges, components, visited, queue);
+                        current.PathDistance + 2, component, edges, components, visited, queue, surface, edge, current, 7);
                     TryEnqueueVanillaCandidate(current.X + 1, current.Y - 1, 0x02, mask,
-                        current.PathDistance + 2, component, edges, components, visited, queue);
+                        current.PathDistance + 2, component, edges, components, visited, queue, surface, edge, current, 1);
                     TryEnqueueVanillaCandidate(current.X, current.Y + 1, 0x10, mask,
-                        current.PathDistance + 1, component, edges, components, visited, queue);
+                        current.PathDistance + 1, component, edges, components, visited, queue, surface, edge, current, 4);
                     TryEnqueueVanillaCandidate(current.X - 1, current.Y + 1, 0x20, mask,
-                        current.PathDistance + 2, component, edges, components, visited, queue);
+                        current.PathDistance + 2, component, edges, components, visited, queue, surface, edge, current, 5);
                     TryEnqueueVanillaCandidate(current.X + 1, current.Y + 1, 0x08, mask,
-                        current.PathDistance + 2, component, edges, components, visited, queue);
+                        current.PathDistance + 2, component, edges, components, visited, queue, surface, edge, current, 3);
                 }
                 Shared.DevDiag.Count("manual.slots.inspected", inspected);
                 Shared.DevDiag.Count("manual.slots.available", result.Count);
@@ -248,6 +278,64 @@ namespace Pathfinding.UnitCommands
         }
 
         [ThreadStatic] private static Queue<VanillaSearchNode> vanillaQueueScratch;
+
+        // Direction d of the native edge byte (bit 1 << d), as in CaptureGroundSlots and the packed routes.
+        private static readonly int[] SlotStepX = { 0, 1, 1, 1, 0, -1, -1, -1 }, SlotStepY = { -1, -1, 0, 1, 1, 1, 0, -1 };
+
+        // G18: dry suffixes anchor -> slot over the same native edges, component and surface filter as
+        // CaptureGroundSlots (FIFO, fewest steps). One search per command serves every route-bound
+        // member; each suffix is audited live before use (TryExtendManualMoatRoute). A slot outside the
+        // anchor's component or behind the filter is never reached and gets no suffix.
+        internal static Dictionary<int, byte[]> TraceGroundSlotSuffixes(int anchorX, int anchorY,
+            ICollection<int> slotTiles, Func<int, bool> surface = null)
+        {
+            var result = new Dictionary<int, byte[]>();
+            GameTileManagerView tileManager = GameTileManagerAPI.Instance.TileManager;
+            if (slotTiles == null || slotTiles.Count == 0 || tileManager == null ||
+                (uint)anchorX >= MapWidth || (uint)anchorY >= MapWidth) return result;
+            Span<byte> edges = tileManager.PathEdgeMaskGrid;
+            Span<ushort> components = tileManager.PathConnectionGrid;
+            int anchorTile = GameTileManagerAPI.Instance.GetTileId(anchorX, anchorY);
+            if (!APIShared.IndexBounds.IsValidIndex(anchorTile, components.Length) ||
+                !APIShared.IndexBounds.IsValidIndex(anchorTile, edges.Length) || components[anchorTile] == 0) return result;
+            ushort component = components[anchorTile];
+            var wanted = new HashSet<int>(slotTiles);
+            wanted.Remove(anchorTile);
+            // Parent -1: the anchor; -2: visited but rejected by the surface filter (never a slot).
+            var parents = new Dictionary<int, (int Parent, byte Direction)> { [anchorTile] = (-1, 0) };
+            var queue = new Queue<(int Tile, int X, int Y)>();
+            queue.Enqueue((anchorTile, anchorX, anchorY));
+            while (queue.Count != 0 && wanted.Count != 0)
+            {
+                (int tile, int x, int y) = queue.Dequeue();
+                byte mask = edges[tile];
+                for (int direction = 0; direction < 8; direction++)
+                {
+                    if ((mask & (1 << direction)) == 0) continue;
+                    int nx = x + SlotStepX[direction], ny = y + SlotStepY[direction];
+                    if ((uint)nx >= MapWidth || (uint)ny >= MapWidth) continue;
+                    int next = GameTileManagerAPI.Instance.GetTileId(nx, ny);
+                    if (!APIShared.IndexBounds.IsValidIndex(next, components.Length) ||
+                        !APIShared.IndexBounds.IsValidIndex(next, edges.Length) ||
+                        components[next] != component || parents.ContainsKey(next)) continue;
+                    if (surface != null && !surface(next)) { parents[next] = (-2, 0); continue; }
+                    parents[next] = (tile, (byte)direction);
+                    wanted.Remove(next);
+                    queue.Enqueue((next, nx, ny));
+                }
+            }
+            foreach (int slot in slotTiles)
+            {
+                if (result.ContainsKey(slot) || !parents.TryGetValue(slot, out var link) || link.Parent < -1) continue;
+                int length = 0;
+                for (int node = slot; parents[node].Parent >= 0; node = parents[node].Parent) length++;
+                var suffix = new byte[length];
+                for (int node = slot, at = length - 1; at >= 0; node = parents[node].Parent, at--)
+                    suffix[at] = parents[node].Direction;
+                result.Add(slot, suffix);
+            }
+            return result;
+        }
 
         private static List<FormationPoint> BuildVanillaSlotMetadata(
             int anchorX,
@@ -275,7 +363,11 @@ namespace Pathfinding.UnitCommands
             Span<byte> edges,
             Span<ushort> components,
             bool[] visited,
-            Queue<VanillaSearchNode> queue)
+            Queue<VanillaSearchNode> queue,
+            Func<int, bool> surface,
+            Func<int, int, int, bool> edge,
+            VanillaSearchNode source,
+            int direction)
         {
             if ((sourceMask & requiredMask) == 0 ||
                 (uint)x >= MapWidth || (uint)y >= MapWidth)
@@ -284,7 +376,9 @@ namespace Pathfinding.UnitCommands
             if (!APIShared.IndexBounds.IsValidIndex(tileId, visited.Length) || visited[tileId] ||
                 !APIShared.IndexBounds.IsValidIndex(tileId, edges.Length) || components[tileId] != component)
                 return;
-            visited[tileId] = true;
+            if (edge != null && !edge(source.Y * MapWidth + source.X, y * MapWidth + x, direction)) return;
+            visited[tileId] = true; // A tile filter applies to every incoming edge.
+            if (surface != null && !surface(tileId)) return;
             queue.Enqueue(new VanillaSearchNode(tileId, x, y, pathDistance));
         }
 
@@ -311,7 +405,7 @@ namespace Pathfinding.UnitCommands
             int anchorX,
             int anchorY,
             int requestedCount,
-            bool assassinOnly, IReadOnlyList<FormationPoint> desiredSlots)
+            bool assassinOnly, IReadOnlyList<FormationPoint> desiredSlots, Func<int, bool> surface = null)
         {
             GameTileManagerView tileManager = GameTileManagerAPI.Instance.TileManager ??
                 throw new InvalidOperationException("Native tile manager is unavailable.");
@@ -342,7 +436,8 @@ namespace Pathfinding.UnitCommands
                     int tile = GameTileManagerAPI.Instance.GetTileId(x, y);
                     if ((uint)tile < (uint)capacity && APIShared.IndexBounds.IsValidIndex(tile, edges.Length) &&
                         components[tile] == component && (!assassinOnly ||
-                        (APIShared.IndexBounds.IsValidIndex(tile, logic.Length) && (logic[tile] & 0x10000100) == 0)))
+                        (APIShared.IndexBounds.IsValidIndex(tile, logic.Length) && (logic[tile] & 0x10000100) == 0)) &&
+                        (surface == null || surface(tile)))
                         pending.Add(tile);
                 }
                 visited[anchorTile] = true;
@@ -363,21 +458,21 @@ namespace Pathfinding.UnitCommands
                         result.Add(current);
                     byte mask = edges[current.TileId];
                     TryEnqueueCandidate(current.X - 1, current.Y, 0x40, mask,
-                        component, edges, components, visited, queue);
+                        component, edges, components, visited, queue, surface);
                     TryEnqueueCandidate(current.X + 1, current.Y, 0x04, mask,
-                        component, edges, components, visited, queue);
+                        component, edges, components, visited, queue, surface);
                     TryEnqueueCandidate(current.X, current.Y - 1, 0x01, mask,
-                        component, edges, components, visited, queue);
+                        component, edges, components, visited, queue, surface);
                     TryEnqueueCandidate(current.X - 1, current.Y - 1, 0x80, mask,
-                        component, edges, components, visited, queue);
+                        component, edges, components, visited, queue, surface);
                     TryEnqueueCandidate(current.X + 1, current.Y - 1, 0x02, mask,
-                        component, edges, components, visited, queue);
+                        component, edges, components, visited, queue, surface);
                     TryEnqueueCandidate(current.X, current.Y + 1, 0x10, mask,
-                        component, edges, components, visited, queue);
+                        component, edges, components, visited, queue, surface);
                     TryEnqueueCandidate(current.X - 1, current.Y + 1, 0x20, mask,
-                        component, edges, components, visited, queue);
+                        component, edges, components, visited, queue, surface);
                     TryEnqueueCandidate(current.X + 1, current.Y + 1, 0x08, mask,
-                        component, edges, components, visited, queue);
+                        component, edges, components, visited, queue, surface);
                 }
                 return result;
             }
@@ -423,7 +518,8 @@ namespace Pathfinding.UnitCommands
             Span<byte> edges,
             Span<ushort> components,
             bool[] visited,
-            Queue<NativeDestination> queue)
+            Queue<NativeDestination> queue,
+            Func<int, bool> surface)
         {
             if ((sourceMask & requiredMask) == 0 ||
                 (uint)x >= MapWidth || (uint)y >= MapWidth)
@@ -433,7 +529,8 @@ namespace Pathfinding.UnitCommands
                 !APIShared.IndexBounds.IsValidIndex(tileId, edges.Length) ||
                 components[tileId] != component)
                 return;
-            visited[tileId] = true;
+            visited[tileId] = true; // Also for a filtered tile: the filter depends on the tile only.
+            if (surface != null && !surface(tileId)) return;
             queue.Enqueue(new NativeDestination(
                 tileId, x, y, FormationRole.Neutral));
         }
@@ -447,6 +544,8 @@ namespace Pathfinding.UnitCommands
             if (count <= 0 || count > MaximumUnitCount)
                 return Array.Empty<FormationUnit>();
 
+            int owner = ReadFormationTribe(tribeId).Player;
+            if (owner <= 0) return Array.Empty<FormationUnit>();
             var result = new List<FormationUnit>(count);
             for (int ordinal = 0; ordinal < count; ordinal++)
             {
@@ -456,6 +555,7 @@ namespace Pathfinding.UnitCommands
                     unit == null || !APIShared.UnitAccess.IsReallyAlive(unit) ||
                     unit->r_TribeId != tribeId)
                     continue;
+                if (unit->r_ControllableForPlayerId != owner) return Array.Empty<FormationUnit>();
                 int unitType = (int)unit->r_UnitChimp;
                 result.Add(new FormationUnit(
                     unitId, unit->r_GlobalId, unitType, Classify((eChimps)unitType)));

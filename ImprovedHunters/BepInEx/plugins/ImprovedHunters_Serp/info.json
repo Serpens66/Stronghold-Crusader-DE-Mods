@@ -3,7 +3,7 @@
   "Author": "Serpens66",
   "Name": "Improved Hunters",
   "Description": "Adds configurable hunter prey and meat yield, and lets AI Hunter's huts follow available prey.",
-  "Version": "1.2.6",
+  "Version": "1.2.11",
   "Website": "https://github.com/Serpens66/Stronghold-Crusader-DE-Mods/tree/main",
   "MinimumScriptExtenderVersion": "2.14.0",
   "MaximumScriptExtenderVersion": "",
@@ -11,7 +11,31 @@
   "NetworkMode": 1,
   "SerpChangelog": [
     {
-      "Version": "1.2.6",
+      "Version": "1.2.11",
+      "Changes": [
+        "Trail Maker locks Host/Player and Default inputs and restores Author values during editing. Requires APIShared 0.100.0."
+      ]
+    },
+    {
+      "Version": "1.2.10",
+      "Changes": [
+        "Choose Fixed, Host or Default for this mod or individual settings in the Trail Maker. Requires APIShared 0.99.0."
+      ]
+    },
+    {
+      "Version": "1.2.9",
+      "Changes": [
+        "Respect hunting restrictions from other mods when selecting prey and collecting carcasses. Exclude custom huts and workers from hunting, AI retirement and tanner controls."
+      ]
+    },
+    {
+      "Version": "1.2.8",
+      "Changes": [
+        "With APIShared 0.87.3 on supported Script Extender builds, Hunters can identify wildlife killed by their own stray arrows when collecting free carcasses."
+      ]
+    },
+    {
+      "Version": "1.2.7",
       "Changes": [
         "Automatic AI Hunter's hut construction is disabled by default."
       ]
@@ -715,7 +739,7 @@
   "Dependencies": [
     {
       "GUID": "APIShared_Serp",
-      "MinimumVersion": "0.69.0"
+      "MinimumVersion": "0.100.0"
     }
   ]
 }

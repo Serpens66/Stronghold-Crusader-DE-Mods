@@ -29,13 +29,14 @@ namespace Pathfinding
             if (CanEditHostSettings)
             {
                 EnableMod = true; EnablePathfindingCore = true; AnchorSingleMoves = true; EnableFriendlyMoatTraversal = false;
-                EnableImprovedManualUnitCommands = true; EnableImprovedMoatFilling = true; EnableLadderAttackPathfindingFix = true;
-                EnableEnemyGatePathfindingFix = true; EnableEnemyDrawbridgeClosure = true; RequireReachableEnemyForAutomaticGateClosing = true;
+                EnableImprovedManualUnitCommands = true; EnableImprovedMoatFilling = true;
+                EnableEnemyGatePathfindingFix = true; EnableEnemyDrawbridgeClosure = true; EnableDrawbridgeGroundPortals = true; RequireReachableEnemyForAutomaticGateClosing = true;
                 EnableImprovedAssassinPathfinding = true; EnableImprovedAssassinPathfindingAI = true;
                 EnableAssassinGatehouseClimbFix = true; EnableAssassinCombatResumeFix = true;
                 EnableMoveFormationEnhancements = true; EnableExtendedShiftCommandQueue = true;
                 EnableTroopMovementFix = true; EnableRallyTerrainSlowdownFix = true; EnableFastRecruitRallyMovement = true;
                 EnableMountedStockpileMovementFix = true; EnableAssemblyPointPlacementFix = true;
+                EnableDiagonalSiegeTowerDocking = false;
                 AvoidFire = false; EscapeFire = true; FireWaitIndefinitely = false; FireWaitSeconds = 60; FireReturnSeconds = 120; FireDetourPercent = 50; FireDetourMinTiles = 10;
                 AvoidPlague = false; EscapePlague = true; EscapePlagueRaised = false; PlagueWaitIndefinitely = false; PlagueWaitSeconds = 90; PlagueReturnSeconds = 180;
             }
@@ -48,6 +49,14 @@ namespace Pathfinding
 
         protected override string ResolveSettingsUiText(string key, string fallback) => SerpLocalization.Get(key);
 
+        // Removed settings: values in older personal files, presets and missions are ignored, not rejected.
+        protected override bool IsRetiredPresetProperty(string propertyName) =>
+            Array.IndexOf(LegacyBfqolSettings.RetiredKeys, propertyName) >= 0;
+
+        // Information entry for the fixed ladder base capability. Getter-only and without a sync attribute:
+        // the preset system neither persists nor synchronizes it, and the UI cannot change it.
+        public bool SlotlessLaddersAlwaysActive => true;
+
         protected override void ConfigurePerPlayerLobbySettings(PerPlayerLobbySettingsBuilder settings)
         {
             settings.ResetSlotsWith(nameof(EnableClientFeatures), () => true)
@@ -56,13 +65,15 @@ namespace Pathfinding
 
         private bool enableMod = true;
         private bool enablePathfindingCore = true, anchorSingleMoves = true, enableFriendlyMoatTraversal;
-        private bool enableImprovedManualUnitCommands = true, enableImprovedMoatFilling = true, enableLadderAttackPathfindingFix = true;
+        private bool enableImprovedManualUnitCommands = true, enableImprovedMoatFilling = true;
         private bool enableEnemyGatePathfindingFix = true, enableEnemyDrawbridgeClosure = true, requireReachableEnemyForAutomaticGateClosing = true;
+        private bool enableDrawbridgeGroundPortals = true;
         private bool enableImprovedAssassinPathfinding = true, enableImprovedAssassinPathfindingAI = true;
         private bool enableAssassinGatehouseClimbFix = true, enableAssassinCombatResumeFix = true;
         private bool enableMoveFormationEnhancements = true, enableExtendedShiftCommandQueue = true;
         private bool enableTroopMovementFix = true, enableRallyTerrainSlowdownFix = true, enableFastRecruitRallyMovement = true;
         private bool enableMountedStockpileMovementFix = true, enableAssemblyPointPlacementFix = true;
+        private bool enableDiagonalSiegeTowerDocking;
         private bool avoidFire, escapeFire = true, avoidPlague, escapePlague = true, escapePlagueRaised;
         private bool fireWaitIndefinitely, plagueWaitIndefinitely;
         private int fireWaitSeconds = 60, fireReturnSeconds = 120, fireDetourPercent = 50, fireDetourMinTiles = 10;
@@ -76,10 +87,10 @@ namespace Pathfinding
         [SyncHostOnly] public bool EnableFriendlyMoatTraversal { get => enableFriendlyMoatTraversal; set => Set(ref enableFriendlyMoatTraversal, value, nameof(EnableFriendlyMoatTraversal)); }
         [SyncHostOnly] public bool EnableImprovedManualUnitCommands { get => enableImprovedManualUnitCommands; set => Set(ref enableImprovedManualUnitCommands, value, nameof(EnableImprovedManualUnitCommands)); }
         [SyncHostOnly] public bool EnableImprovedMoatFilling { get => enableImprovedMoatFilling; set => Set(ref enableImprovedMoatFilling, value, nameof(EnableImprovedMoatFilling)); }
-        [SyncHostOnly] public bool EnableLadderAttackPathfindingFix { get => enableLadderAttackPathfindingFix; set => Set(ref enableLadderAttackPathfindingFix, value, nameof(EnableLadderAttackPathfindingFix)); }
         [SyncHostOnly] public bool EnableEnemyGatePathfindingFix { get => enableEnemyGatePathfindingFix; set => Set(ref enableEnemyGatePathfindingFix, value, nameof(EnableEnemyGatePathfindingFix)); }
         // Child of EnableEnemyGatePathfindingFix: the deck entry mask lives in the gate route policy.
         [SyncHostOnly] public bool EnableEnemyDrawbridgeClosure { get => enableEnemyDrawbridgeClosure; set => Set(ref enableEnemyDrawbridgeClosure, value, nameof(EnableEnemyDrawbridgeClosure)); }
+        [SyncHostOnly] public bool EnableDrawbridgeGroundPortals { get => enableDrawbridgeGroundPortals; set => Set(ref enableDrawbridgeGroundPortals, value, nameof(EnableDrawbridgeGroundPortals)); }
         [SyncHostOnly] public bool RequireReachableEnemyForAutomaticGateClosing { get => requireReachableEnemyForAutomaticGateClosing; set => Set(ref requireReachableEnemyForAutomaticGateClosing, value, nameof(RequireReachableEnemyForAutomaticGateClosing)); }
         [SyncHostOnly] public bool EnableImprovedAssassinPathfinding { get => enableImprovedAssassinPathfinding; set => Set(ref enableImprovedAssassinPathfinding, value, nameof(EnableImprovedAssassinPathfinding)); }
         [SyncHostOnly] public bool EnableImprovedAssassinPathfindingAI { get => enableImprovedAssassinPathfindingAI; set => Set(ref enableImprovedAssassinPathfindingAI, value, nameof(EnableImprovedAssassinPathfindingAI)); }
@@ -92,6 +103,8 @@ namespace Pathfinding
         [SyncHostOnly] public bool EnableFastRecruitRallyMovement { get => enableFastRecruitRallyMovement; set => Set(ref enableFastRecruitRallyMovement, value, nameof(EnableFastRecruitRallyMovement)); }
         [SyncHostOnly] public bool EnableMountedStockpileMovementFix { get => enableMountedStockpileMovementFix; set => Set(ref enableMountedStockpileMovementFix, value, nameof(EnableMountedStockpileMovementFix)); }
         [SyncHostOnly] public bool EnableAssemblyPointPlacementFix { get => enableAssemblyPointPlacementFix; set => Set(ref enableAssemblyPointPlacementFix, value, nameof(EnableAssemblyPointPlacementFix)); }
+        // Prototype (decision 11.12.2026): Vanilla has deploy art in four directions only.
+        [SyncHostOnly] public bool EnableDiagonalSiegeTowerDocking { get => enableDiagonalSiegeTowerDocking; set => Set(ref enableDiagonalSiegeTowerDocking, value, nameof(EnableDiagonalSiegeTowerDocking)); }
         [SyncHostOnly] public bool AvoidFire { get => avoidFire; set => Set(ref avoidFire, value, nameof(AvoidFire)); }
         [SyncHostOnly] public bool EscapeFire { get => escapeFire; set => Set(ref escapeFire, value, nameof(EscapeFire)); }
         [SyncHostOnly] public bool FireWaitIndefinitely { get => fireWaitIndefinitely; set => Set(ref fireWaitIndefinitely, value, nameof(FireWaitIndefinitely)); }

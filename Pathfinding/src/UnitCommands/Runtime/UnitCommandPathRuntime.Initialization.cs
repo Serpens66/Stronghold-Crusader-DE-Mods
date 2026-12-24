@@ -1,5 +1,7 @@
 using BepInEx.Logging;
 using APIShared;
+using APIShared.Pathfinding;
+using APIShared.Units;
 using RedBird.Backends.NativeX64;
 using RedBird.Abstractions.Hooks;
 using RedBird.Abstractions.Hooks.Transaction;
@@ -414,6 +416,12 @@ namespace Pathfinding.UnitCommands
             exactFloodMembership = floodResolution.Rva == TribeFloodMembership.MembershipRva && groupUnitResolution.Rva == TribeFloodMembership.GroupUnitRva &&
                 TribeFloodMembership.BodyMatches(memory, TribeFloodMembership.MembershipRva, TribeFloodMembership.MembershipBodyLength, TribeFloodMembership.MembershipBodySha256) &&
                 TribeFloodMembership.BodyMatches(memory, TribeFloodMembership.GroupUnitRva, TribeFloodMembership.GroupUnitBodyLength, TribeFloodMembership.GroupUnitBodySha256);
+            // Slotless-ladder group moves need the audited E1D30/flood contract (LadderFloodSlotBound);
+            // without it their flood admission stays off and 11B520 rejects them as in Vanilla.
+            ladderFloodSlotBound = LadderFloodSlotBound.ContractMatches(memory);
+            if (!ladderFloodSlotBound)
+                Shared.DebugLogHelper.LogErrorLimited(log, "Pathfinding/UnitCommandPathRuntime.Initialization/ladder-flood-slot-bound",
+                    "Slotless-ladder group admission disabled: E1D30/DA590/DAFD0/11B520 differ from the audited FBCB9319 bodies.");
             nativeTribeManager = (IntPtr)(libraryBase + NativeTribeManagerRva);
             nativeSpecialStructureContext =
                 (IntPtr)(libraryBase + NativeSpecialStructureContextRva);
@@ -457,8 +465,6 @@ namespace Pathfinding.UnitCommands
             }
             // Native callbacks enter through exception barriers (NativeDetourBarriers.cs).
             rootedCentralMovementPlan = CentralMovementPlanBarrier;
-            rootedPathBuilder = PathBuilderBarrier;
-            rootedPathReconstruction = PathReconstructionBarrier;
             Resolve(memory, "40 53 48 83 EC 30 44 8B 49 10 33 C0 44 8B 41 0C 48 8B D9 8B 51 08 89 44 24 28 89 81 68 5F 15 00 8B 41 14 89 44 24 20 E8 64 E3 FF FF 8B 83 68 5F 15 00 48 83 C4 30 5B C3", 0xE32B0, "unit field reconstruction");
             ValidateExactBytes(memory, 0xE32B0, new byte[] { 0x40, 0x53, 0x48, 0x83, 0xEC, 0x30, 0x44, 0x8B, 0x49, 0x10, 0x33, 0xC0, 0x44, 0x8B, 0x41, 0x0C, 0x48, 0x8B, 0xD9, 0x8B, 0x51, 0x08, 0x89, 0x44, 0x24, 0x28, 0x89, 0x81, 0x68, 0x5F, 0x15, 0x00, 0x8B, 0x41, 0x14, 0x89, 0x44, 0x24, 0x20, 0xE8, 0x64, 0xE3, 0xFF, 0xFF, 0x8B, 0x83, 0x68, 0x5F, 0x15, 0x00, 0x48, 0x83, 0xC4, 0x30, 0x5B, 0xC3 }, "complete E32B0 function");
             rootedTribeFloodFillMembership = TribeFloodFillBarrier;
@@ -470,14 +476,10 @@ namespace Pathfinding.UnitCommands
             rootedCursorTilePairReachability = CursorTilePairBarrier;
             rootedCursorRegionPrecheck = AllowCursorRegionThroughCompletedMoat;
             rootedCombatFinishResume = CombatFinishResumeBarrier;
-            rootedCursorMoveStager = CursorMoveStagerBarrier;
 
             HookTransaction pendingTransaction = CreateOwnedHookTransaction();
             RedBirdDetour<CentralMovementPlanDelegate> pendingPlanDetour = null;
             RedBirdDetour<CombatFinishResumeDelegate> pendingCombatFinishResume = null;
-            RedBirdDetour<CursorMoveStagerDelegate> pendingCursorMoveStager = null;
-            RedBirdDetour<PathBuilderDelegate> pendingBuilder = null;
-            RedBirdDetour<PathReconstructionDelegate> pendingReconstruction = null;
             RedBirdDetour<TribeFloodFillMembershipDelegate> pendingFlood = null;
             RedBirdDetour<FirstGroupUnitOnCompletedMoatDelegate> pendingGroupMoat = null;
             RedBirdDetour<UnitStandingOnCompletedMoatDelegate> pendingMode = null;
@@ -493,14 +495,7 @@ namespace Pathfinding.UnitCommands
                 pendingCombatFinishResume = AddDetour(pendingTransaction,
                     libraryBase + unchecked((ulong)combatFinishResumeResolution.Rva),
                     rootedCombatFinishResume);
-                pendingCursorMoveStager = AddDetour(pendingTransaction,
-                    libraryBase + unchecked((ulong)cursorMoveStagerResolution.Rva),
-                    rootedCursorMoveStager);
-                pendingBuilder = AddDetour(pendingTransaction,
-                    libraryBase + unchecked((ulong)builderResolution.Rva),
-                    rootedPathBuilder);
-                pendingReconstruction = AddDetour(
-                    pendingTransaction, libraryBase + 0xE32B0, rootedPathReconstruction);
+                PrepareSharedRouteCommands();
                 pendingFlood = AddDetour(
                     pendingTransaction,
                     libraryBase + unchecked((ulong)floodResolution.Rva),
@@ -533,9 +528,6 @@ namespace Pathfinding.UnitCommands
                 CommitResult commitResult = CommitPermanentHooks(pendingTransaction, "Unit command movement core");
                 originalCentralMovementPlan = pendingPlanDetour.Original;
                 originalCombatFinishResume = pendingCombatFinishResume.Original;
-                originalCursorMoveStager = pendingCursorMoveStager.Original;
-                originalPathBuilder = pendingBuilder.Original;
-                originalPathReconstruction = pendingReconstruction.Original;
                 originalTribeFloodFillMembership = pendingFlood.Original;
                 originalFirstGroupUnitOnCompletedMoat = pendingGroupMoat.Original;
                 originalUnitStandingOnCompletedMoat = pendingMode.Original;
@@ -549,8 +541,7 @@ namespace Pathfinding.UnitCommands
                 ValidateSelectionCallAdapters(libraryBase);
                 if (!commitResult.IsCompleteSuccess ||
                     !pendingPlanDetour.Committed || !pendingCombatFinishResume.Committed ||
-                    !pendingCursorMoveStager.Committed || !pendingBuilder.Committed ||
-                    !pendingReconstruction.Committed || !pendingFlood.Committed ||
+                    !pendingFlood.Committed ||
                     !pendingGroupMoat.Committed || !pendingMode.Committed || !pendingRegion.Committed ||
                     !pendingCursor.Committed ||
                     !pendingCursorTilePair.Committed || !pendingCursorRegion.Committed)
@@ -572,15 +563,12 @@ namespace Pathfinding.UnitCommands
                 }
                 catch (Exception exception)
                 {
-                    disposed = true;
+                    DisableSharedPathfindingCallbacks();
                     Shared.DebugLogHelper.LogErrorLimited(log, "Pathfinding/UnitCommandPathRuntime.Initialization/Constructor.friendly-moat-movement-disabled", "Friendly moat movement disabled after a committed mode-detour contract mismatch: " + exception);
                 }
 
                 centralMovementPlanDetour = pendingPlanDetour;
                 combatFinishResumeDetour = pendingCombatFinishResume;
-                cursorMoveStagerDetour = pendingCursorMoveStager;
-                pathBuilderDetour = pendingBuilder;
-                pathReconstructionDetour = pendingReconstruction;
                 tribeFloodFillMembershipDetour = pendingFlood;
                 firstGroupUnitOnCompletedMoatDetour = pendingGroupMoat;
                 unitStandingOnCompletedMoatDetour = pendingMode;
@@ -589,6 +577,12 @@ namespace Pathfinding.UnitCommands
                 cursorTilePairReachabilityDetour = pendingCursorTilePair;
                 cursorRegionPrecheckDetour = pendingCursorRegion;
                 mainHookTransaction = pendingTransaction;
+                if (!disposed)
+                {
+                    sharedCursorMove.SetEnabled(true);
+                    sharedPathBuilder.SetEnabled(true);
+                    sharedPathReconstruction.SetEnabled(true);
+                }
 
                 weightedMoatRoutePlanner.AllowAdditionalMoatEntry = () => TraversalEnabled;
                 tribeMoveSubscription = TribeR3EventHooks.OnTribeIssueOrderMoveHere.Observable.Subscribe(DispatchMoveEvent);
@@ -597,7 +591,13 @@ namespace Pathfinding.UnitCommands
                 mapLoadSubscription = Shared.MissionEvents.Loading.Subscribe(_ => ResetMapState());
                 // SaveLifecycle: ResetOnly - every save load also raises map unload.
                 mapStartSubscription = Shared.MissionEvents.NativeStart.Subscribe(_ => ResetMapState());
-                mapUnloadSubscription = Shared.MissionEvents.Ended.Subscribe(_ => ResetMapState());
+                mapUnloadSubscription = Shared.MissionEvents.Ended.Subscribe(note =>
+                {
+                    var batch = System.Threading.Volatile.Read(ref restoredClimbingMoveLoad);
+                    if (batch != null && batch.MissionId == note.Context.SessionId)
+                        System.Threading.Interlocked.CompareExchange(ref restoredClimbingMoveLoad, null, batch);
+                    ResetMapState();
+                });
                 GameTimeManagerAPI.Instance.OnTick += ObserveTrackedAttackStates;
                 attackTickSubscribed = true;
 
@@ -616,7 +616,7 @@ namespace Pathfinding.UnitCommands
                     $"0x{postCombatRepathResolution.Rva:X}->0x196280, " +
                     $"directCursorMove=0x{cursorMoveStagerResolution.Rva:X}, " +
                     $"selectionCanDigMoat=0x{selectionCanDigResolution.Rva:X}/call=0x{SelectionCanDigMoatCallRva:X}, " +
-                    $"tribeFloodFill=0x{floodResolution.Rva:X}/exact={exactFloodMembership}, moatLookup=0x{moatLookupResolution.Rva:X}; " +
+                    $"tribeFloodFill=0x{floodResolution.Rva:X}/exact={exactFloodMembership}/ladderSlotBound={ladderFloodSlotBound}, moatLookup=0x{moatLookupResolution.Rva:X}; " +
                     $"groupMoatMode=0x{groupMoatResolution.Rva:X}/iterator=0x{groupUnitResolution.Rva:X}/" +
                     $"call=0x{GroupMoatModeCallRva:X}; " +
                     "additionalMoatEntry=provider-only, " +
@@ -632,6 +632,17 @@ namespace Pathfinding.UnitCommands
                 TryInstallMoatWorkTargetSelection(memory, libraryBase);
                 InstallConnectivityAndRecovery(memory, libraryBase);
                 InstallManualGroupAdmission(memory, libraryBase);
+                ApiShared.ForMod(PathfindingPlugin.PluginGuid).WhenReady(_ => RegisterClimbingMoveSave());
+                TryInstallFortificationMovePriority(memory, libraryBase);
+                TryInstallWallMovePriority(memory, libraryBase);
+                TryInstallManualBuildingAttackDispatch(memory, libraryBase);
+                // G14: the cursor gate only acts while the building dispatch above is ready.
+                TryInstallHudBuildingAttackCursor(memory, libraryBase);
+                TryInstallManualUnitAttackDispatch(memory, libraryBase);
+                TryInstallManualWallAttackDispatch(memory, libraryBase);
+                TryInstallDiagonalSiegeTowerDock(memory, libraryBase);
+                TryInstallDiagonalSiegeTowerDeck(memory, libraryBase);
+                TryInstallDiagonalSiegeTowerAiTargets(memory, libraryBase);
 #if SERP_DEVDIAG
                 if (!APIShared.ApiShared.ForMod(PathfindingPlugin.PluginGuid).Ui.TryRegisterBeforeRender(
                     "cursor-performance-diagnostics", ObserveCursorPerformance,
@@ -644,7 +655,7 @@ namespace Pathfinding.UnitCommands
             {
                 if (IsPublished(pendingTransaction))
                 {
-                    disposed = true;
+                    DisableSharedPathfindingCallbacks();
                     TryLogDiagnosticFailure("published-command-initialization", new InvalidOperationException("Published hooks retained; command extensions disabled."));
                     return;
                 }
@@ -670,13 +681,58 @@ namespace Pathfinding.UnitCommands
             }
         }
 
+        private NativeCallRegistration<NativeGroupMove, NativeCommandResult> sharedCursorMove;
+        private NativeCallRegistration<NativeRouteBuild, int> sharedPathBuilder, sharedPathReconstruction;
+
+        internal bool SharedRouteCommandHooksReady =>
+            sharedCursorMove?.IsIntact == true && sharedPathBuilder?.IsIntact == true &&
+            sharedPathReconstruction?.IsIntact == true;
+
+        private void PrepareSharedRouteCommands()
+        {
+            const string id = "unit-command-paths";
+            if (!NativePlayerCommands.StageMove.TryRegister(PathfindingPlugin.PluginGuid, id,
+                    (value, registration) => {
+                        CursorMoveStagerBarrier(value.Manager, value.TribeId, value.X, value.Y, value.Context, value.Flags);
+                        return default;
+                    }, out sharedCursorMove, out string reason) ||
+                !NativeRouteBuilds.Build.TryRegister(PathfindingPlugin.PluginGuid, id,
+                    (value, registration) => PathBuilderBarrier(value.Manager, value.MovementClass, value.MovementProfile),
+                    out sharedPathBuilder, out reason) ||
+                !NativeRouteBuilds.Reconstruct.TryRegister(PathfindingPlugin.PluginGuid, id,
+                    (value, registration) => PathReconstructionBarrier(value.Manager),
+                    out sharedPathReconstruction, out reason))
+                throw new InvalidOperationException(reason);
+
+            originalCursorMoveStager = (manager, tribe, x, y, context, flags) =>
+                ResumeNative(sharedCursorMove, new NativeGroupMove(manager, tribe, x, y, context, flags));
+            originalPathBuilder = (manager, movementClass, movementProfile) =>
+                ResumeNative(sharedPathBuilder, new NativeRouteBuild(manager, movementClass, movementProfile));
+            originalPathReconstruction = manager =>
+                ResumeNative(sharedPathReconstruction, new NativeRouteBuild(manager, 0, 0));
+        }
+
+        private void DisableSharedPathfindingCallbacks()
+        {
+            disposed = true;
+            sharedCursorMove?.SetEnabled(false);
+            sharedPathBuilder?.SetEnabled(false);
+            sharedPathReconstruction?.SetEnabled(false);
+            regionPairReachabilityRegistration?.Dispose();
+            regionPairFinalObserver?.Dispose();
+            tileRefreshRegistration?.Dispose();
+            regionPairReachabilityRegistration = null;
+            regionPairFinalObserver = null;
+            tileRefreshRegistration = null;
+        }
+
         public void Dispose()
         {
             if (publishedCommandTransactions.Count != 0) throw new InvalidOperationException("Published command hooks are process-owned.");
             if (disposed)
                 return;
 
-            disposed = true;
+            DisableSharedPathfindingCallbacks();
             ClearUnitMoveFrames();
             activeMoveCommand = null;
             activePlan = null;

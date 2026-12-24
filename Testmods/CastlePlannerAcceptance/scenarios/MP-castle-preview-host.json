@@ -1,0 +1,32 @@
+{
+  "enabled": true,
+  "quitWhenDone": true,
+  "series": "MP-castle-preview",
+  "role": "host",
+  "relay": [
+    {"from": "client", "step": "preview", "checkpoint": "client-preview-ready"},
+    {"from": "client", "step": "restart", "checkpoint": "client-restart-complete"}
+  ],
+  "steps": [
+    {"id": "menu", "do": "WaitMainMenu", "timeoutMs": 180000, "stopOnFail": true},
+    {"id": "castle-planner", "do": "ExpectPlugin", "args": ["CastlePlanner_Serp"], "stopOnFail": true},
+    {"id": "set-EnableClientFeatures", "do": "SetModSetting", "args": ["CastlePlanner.CastlePlannerPlugin::processSettings", "EnableClientFeatures", "true"], "stopOnFail": true},
+    {"id": "set-Blueprints", "do": "SetModSetting", "args": ["CastlePlanner.CastlePlannerPlugin::processSettings", "Blueprints", "true"], "stopOnFail": true},
+    {"id": "set-EnableMod", "do": "SetModSetting", "args": ["CastlePlanner.CastlePlannerPlugin::processSettings", "EnableMod", "true"], "stopOnFail": true},
+    {"id": "set-SpawnCastle", "do": "SetModSetting", "args": ["CastlePlanner.CastlePlannerPlugin::processSettings", "SpawnCastle", "true"], "stopOnFail": true},
+    {"id": "set-SpawnBuildings", "do": "SetModSetting", "args": ["CastlePlanner.CastlePlannerPlugin::processSettings", "SpawnBuildings", "true"], "stopOnFail": true},
+    {"id": "set-AllowRotation", "do": "SetModSetting", "args": ["CastlePlanner.CastlePlannerPlugin::processSettings", "AllowRotation", "true"], "stopOnFail": true},
+    {"id": "host", "do": "Mp.Host", "args": ["DoHostDefault", "private"], "timeoutMs": 70000, "stopOnFail": true},
+    {"id": "map", "do": "Lobby.SelectMap", "args": ["4spielerkarte.map"], "stopOnFail": true},
+    {"id": "members", "do": "Mp.WaitMembers", "args": ["2"], "timeoutMs": 300000, "stopOnFail": true},
+    {"id": "ready", "do": "Mp.Ready", "args": ["after-peers"], "timeoutMs": 180000, "stopOnFail": true, "allowErrors": true},
+    {"id": "play", "do": "Lobby.Play", "timeoutMs": 240000, "stopOnFail": true},
+    {"id": "real-mp", "do": "Mp.ExpectRealMultiplayer", "stopOnFail": true},
+    {"id": "preview", "do": "CastlePlanner.PreparePreview", "args": ["4spielerkarte.map", "90"], "timeoutMs": 80000, "stopOnFail": true},
+    {"id": "client-preview-ready", "do": "Paired.WaitCheckpoint", "args": ["client-preview-ready"], "timeoutMs": 60000, "stopOnFail": true},
+    {"id": "confirm", "do": "CastlePlanner.ConfirmPreview", "timeoutMs": 20000, "stopOnFail": true},
+    {"id": "restart", "do": "CastlePlanner.ExpectRestart", "timeoutMs": 110000, "stopOnFail": true},
+    {"id": "client-restart-complete", "do": "Paired.WaitCheckpoint", "args": ["client-restart-complete"], "timeoutMs": 130000, "stopOnFail": true},
+    {"id": "leave", "do": "QuitToMenu", "timeoutMs": 50000, "stopOnFail": true}
+  ]
+}

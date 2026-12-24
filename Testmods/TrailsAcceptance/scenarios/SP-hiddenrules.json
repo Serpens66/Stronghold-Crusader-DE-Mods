@@ -1,0 +1,15 @@
+{
+  "enabled": true,
+  "series": "SP-hiddenrules",
+  "role": "sp",
+  "quitWhenDone": true,
+  "steps": [
+    {"id": "0-WaitMainMenu", "do": "WaitMainMenu", "timeoutMs": 80000, "stopOnFail": true, "allowErrors": true},
+    {"id": "1-Skirmish.Open", "do": "Skirmish.Open", "timeoutMs": 13000, "stopOnFail": true},
+    {"id": "2-InvokeCommand", "do": "InvokeCommand", "timeoutMs": 13000, "stopOnFail": true, "args": ["SHCDESE.BepInEx.Bootstrap.Plugin::ModSettingsHubViewModel.ToggleWindowCommand"]},
+    {"id": "3-ModSettings.SelectTab", "do": "ModSettings.SelectTab", "timeoutMs": 13000, "stopOnFail": true, "args": ["ImprovedHunters_Serp"]},
+    {"id": "4-Wait", "do": "Wait", "timeoutMs": 13000, "stopOnFail": true, "args": ["950"]},
+    {"id": "5-Screenshot", "do": "Screenshot", "timeoutMs": 13000, "stopOnFail": true, "args": ["normal"]},
+    {"id": "6-Trail.Selectors", "do": "Trail.Selectors", "timeoutMs": 13000, "stopOnFail": true, "args": ["hidden"]}
+  ]
+}

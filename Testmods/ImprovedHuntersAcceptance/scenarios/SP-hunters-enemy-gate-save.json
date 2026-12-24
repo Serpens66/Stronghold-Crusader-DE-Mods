@@ -1,0 +1,33 @@
+{
+  "enabled": true,
+  "series": "SP-hunters-enemy-gate-save",
+  "role": "sp",
+  "quitWhenDone": true,
+  "steps": [
+    {"id":"menu","do":"WaitMainMenu","timeoutMs":60000,"stopOnFail":true,"allowErrors":true},
+    {"id":"mod-defaults","do":"ModSettingsDefaults","timeoutMs":15000,"stopOnFail":true},
+    {"id":"quiet","do":"RandomEvents","args":["off"],"stopOnFail":true},
+    {"id":"pathfinding-EnableMod","do":"SetModSetting","args":["Pathfinding.PathfindingPlugin::processRoot.Settings","EnableMod","true"],"stopOnFail":true},
+    {"id":"pathfinding-EnablePathfindingCore","do":"SetModSetting","args":["Pathfinding.PathfindingPlugin::processRoot.Settings","EnablePathfindingCore","true"],"stopOnFail":true},
+    {"id":"pathfinding-EnableEnemyGatePathfindingFix","do":"SetModSetting","args":["Pathfinding.PathfindingPlugin::processRoot.Settings","EnableEnemyGatePathfindingFix","false"],"stopOnFail":true},
+    {"id":"hunters-EnableMod","do":"SetModSetting","args":["ImprovedHunters.ImprovedHuntersPlugin::persistentSettings","EnableMod","true"],"stopOnFail":true},
+    {"id":"hunters-ControlAivHunters","do":"SetModSetting","args":["ImprovedHunters.ImprovedHuntersPlugin::persistentSettings","ControlAivHunters","false"],"stopOnFail":true},
+    {"id":"hunters-ImprovedPathfinding","do":"SetModSetting","args":["ImprovedHunters.ImprovedHuntersPlugin::persistentSettings","ImprovedPathfinding","true"],"stopOnFail":true},
+    {"id":"hunters-ImprovedTargetSelection","do":"SetModSetting","args":["ImprovedHunters.ImprovedHuntersPlugin::persistentSettings","ImprovedTargetSelection","true"],"stopOnFail":true},
+    {"id":"hunters-CollectFreeCorpses","do":"SetModSetting","args":["ImprovedHunters.ImprovedHuntersPlugin::persistentSettings","CollectFreeCorpses","false"],"stopOnFail":true},
+    {"id":"hunters-HunterSearchRange","do":"SetModSetting","args":["ImprovedHunters.ImprovedHuntersPlugin::persistentSettings","HunterSearchRange","200"],"stopOnFail":true},
+    {"id":"hunters-StartHerdMode","do":"SetModSetting","args":["ImprovedHunters.ImprovedHuntersPlugin::persistentSettings","StartHerdMode","0"],"stopOnFail":true},
+    {"id":"hunters-HerdReturnSeconds","do":"SetModSetting","args":["ImprovedHunters.ImprovedHuntersPlugin::persistentSettings","HerdReturnSeconds","0"],"stopOnFail":true},
+    {"id":"hunters-HuntDeer","do":"SetModSetting","args":["ImprovedHunters.ImprovedHuntersPlugin::persistentSettings","HuntDeer","true"],"stopOnFail":true},
+    {"id":"hunters-HuntGoat","do":"SetModSetting","args":["ImprovedHunters.ImprovedHuntersPlugin::persistentSettings","HuntGoat","false"],"stopOnFail":true},
+    {"id":"hunters-HuntRabbit","do":"SetModSetting","args":["ImprovedHunters.ImprovedHuntersPlugin::persistentSettings","HuntRabbit","false"],"stopOnFail":true},
+    {"id":"hunters-HuntCamel","do":"SetModSetting","args":["ImprovedHunters.ImprovedHuntersPlugin::persistentSettings","HuntCamel","false"],"stopOnFail":true},
+    {"id":"hunters-HuntChicken","do":"SetModSetting","args":["ImprovedHunters.ImprovedHuntersPlugin::persistentSettings","HuntChicken","false"],"stopOnFail":true},
+    {"id":"load-original","do":"Hunt.LoadNaturalGateSave","timeoutMs":120000,"stopOnFail":true},
+    {"id":"loaded-rule-off","do":"ExpectModSetting","args":["Pathfinding.PathfindingPlugin::processRoot.Settings","EnableEnemyGatePathfindingFix","false"],"stopOnFail":true},
+    {"id":"unpause","do":"Pause","args":["off"],"stopOnFail":true},
+    {"id":"speed","do":"Speed","args":["80"],"stopOnFail":true},
+    {"id":"natural-aus","do":"Hunt.NaturalGateRoute","timeoutMs":180000,"stopOnFail":true},
+    {"id":"quit","do":"QuitToMenu","timeoutMs":30000,"stopOnFail":true}
+  ]
+}

@@ -1,27 +1,26 @@
 [CmdletBinding()]
 param([string]$ExtenderDir = $env:SHCDESE_EXTENDER_DIR)
 $ErrorActionPreference = 'Stop'
-# Native contract of the V13 minimap throttle detour (UpdateToNewDLL.md, baseline RADAR_PASS_F5A40.md):
-# the installed DLL still has the audited prologue at the RVA the runtime uses, 0x86B9B is the only
-# rel32 entry from outside, and no internal branch lands inside the six displaced bytes.
+# APIShared owns the shared minimap detour. Read the selected SDK source, then verify its
+# native prologue, only external entry, and lack of branches into the displaced bytes.
 $game = 'E:\ProgrammeE\Steam\steamapps\common\Stronghold Crusader Definitive Edition'
 if (-not $ExtenderDir) { $ExtenderDir = Join-Path $game 'BepInEx\plugins\000shcdese' }
 $native = Join-Path $game 'Stronghold Crusader Definitive Edition_Data\Plugins\x86_64\CrusaderDE.dll'
-$source = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'src\VanillaPerformance\MinimapRefreshThrottle.cs'))
-$rvaMatch = [regex]::Match($source, 'RadarPassRva = 0x([0-9A-Fa-f]+);')
-$lengthMatch = [regex]::Match($source, 'DisplacedLength = (\d+);')
-$prologueMatch = [regex]::Match($source, 'Prologue = \{ ([^}]+) \};')
-if (-not $rvaMatch.Success -or -not $lengthMatch.Success -or -not $prologueMatch.Success) { throw 'Minimap throttle constants not found in the runtime source.' }
-$entry = [Convert]::ToInt32($rvaMatch.Groups[1].Value, 16)
-$displaced = [int]$lengthMatch.Groups[1].Value
+$apiRoot = if ($env:SHCDE_BRANCH_API_ROOT) { $env:SHCDE_BRANCH_API_ROOT } else { Join-Path $PSScriptRoot '..\APIShared' }
+$source = [IO.File]::ReadAllText((Join-Path $apiRoot 'src\Presentation\Radar\RadarPresentation.cs'))
+$entryMatch = [regex]::Match($source, '\bRva = 0x([0-9A-Fa-f]+), CallRva = 0x([0-9A-Fa-f]+);')
+$prologueMatch = [regex]::Match($source, '\bEntry = \{ ([^}]+) \};')
+if (-not $entryMatch.Success -or -not $prologueMatch.Success) { throw 'Minimap detour contract not found in the selected APIShared sources.' }
+$entry = [Convert]::ToInt32($entryMatch.Groups[1].Value, 16)
+$caller = [Convert]::ToInt32($entryMatch.Groups[2].Value, 16)
 $prologue = @($prologueMatch.Groups[1].Value -split ',\s*' | ForEach-Object { [Convert]::ToByte($_.Trim().Substring(2), 16) })
+$displaced = $prologue.Count
 $end = 0xF6DDE # end of 0xF5A40 (.pdata / Rizin function bounds)
 $expected = 'FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2'
 $stream = [IO.File]::OpenRead($native)
 try { $sha = [Security.Cryptography.SHA256]::Create(); try { $actual = [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-', '') } finally { $sha.Dispose() } }
 finally { $stream.Dispose() }
 if ($actual -ne $expected) { throw 'Installed native DLL differs from the audited minimap contract.' }
-if ($prologue.Count -ne $displaced) { throw 'Prologue length differs from the displaced length.' }
 $bytes = [IO.File]::ReadAllBytes($native)
 $pe = [BitConverter]::ToInt32($bytes, 0x3c)
 $sections = [BitConverter]::ToUInt16($bytes, $pe + 6)
@@ -44,7 +43,7 @@ for ($o = $text.Raw; $o -lt $text.Raw + $text.Size - 5; $o++) {
         if ($target -ge $entry -and $target -lt $end -and ($site -lt $entry -or $site -ge $end)) { $callers += $site }
     }
 }
-if ($callers.Count -ne 1 -or $callers[0] -ne 0x86B9B) { throw ('Unexpected external rel32 references into the minimap pass: ' + (($callers | ForEach-Object { '0x{0:X}' -f $_ }) -join ',')) }
+if ($callers.Count -ne 1 -or $callers[0] -ne $caller) { throw ('Unexpected external rel32 references into the minimap pass: ' + (($callers | ForEach-Object { '0x{0:X}' -f $_ }) -join ',')) }
 Add-Type -Path (Join-Path $ExtenderDir 'Iced.dll')
 $code = New-Object byte[] ($end - $entry)
 [Array]::Copy($bytes, $entryOffset, $code, 0, $code.Length)
@@ -61,4 +60,4 @@ while ($decoder.IP -lt [uint64](0x180000000 + $end)) {
     }
 }
 if ($branches -lt 50) { throw "Implausibly few branches decoded in the minimap pass ($branches)." }
-Write-Output "PASS: minimap throttle native contract (hash, prologue, single caller 0x86B9B, $branches internal branches outside the displaced span)."
+Write-Output "PASS: minimap throttle native contract (hash, prologue, single caller $("0x{0:X}" -f $caller), $branches internal branches outside the displaced span)."

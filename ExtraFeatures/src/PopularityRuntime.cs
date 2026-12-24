@@ -19,6 +19,21 @@ namespace ExtraFeatures
         private FearPopularityRegistration fear;
         private string fearDiagnostic;
 
+        // The extra tier ships separately in APIShared. Resolve once so older installations can
+        // still use the existing two-to-four-type settings and leave these two controls disabled.
+        private delegate void ExtraFoodVarietySetter(PopularityOverrideRegistration registration,
+            IReadOnlyDictionary<PopularitySource, PopularityOverrideValues> values, decimal? human, decimal? ai);
+        private static readonly ExtraFoodVarietySetter SetExtraFoodVariety = FindExtraFoodVarietySetter();
+        internal static bool SupportsExtraFoodVariety => SetExtraFoodVariety != null;
+
+        private static ExtraFoodVarietySetter FindExtraFoodVarietySetter()
+        {
+            var method = typeof(PopularityOverrideRegistration).GetMethod(nameof(PopularityOverrideRegistration.SetContributions),
+                new[] { typeof(IReadOnlyDictionary<PopularitySource, PopularityOverrideValues>), typeof(decimal?), typeof(decimal?) });
+            if (method == null) return null;
+            return (ExtraFoodVarietySetter)Delegate.CreateDelegate(typeof(ExtraFoodVarietySetter), method);
+        }
+
         internal PopularityRuntime(ManualLogSource log, ExtraFeaturesViewModel settings)
         { this.log = log; this.settings = settings; }
 
@@ -80,7 +95,13 @@ namespace ExtraFeatures
             } catch (Exception ex) { Error("POPULARITY_FEAR_FAILED: " + ex); }
             try {
                 var values = active ? settings.CaptureOrdinaryContributions() : null;
-                if (ordinary != null) ordinary.SetContributions(values);
+                if (ordinary != null)
+                {
+                    if (SetExtraFoodVariety == null) ordinary.SetContributions(values);
+                    else SetExtraFoodVariety(ordinary, values,
+                        active && settings.VarietyHumanEnabled ? (decimal?)settings.ExtraFoodVarietyPerTypeHuman : null,
+                        active && settings.VarietyAIEnabled ? (decimal?)settings.ExtraFoodVarietyPerTypeAI : null);
+                }
                 else if (values?.Count > 0) Error("POPULARITY_SOURCES_UNAVAILABLE: " + ordinaryDiagnostic);
             } catch (Exception ex) { Error("POPULARITY_SOURCES_FAILED: " + ex); }
         }

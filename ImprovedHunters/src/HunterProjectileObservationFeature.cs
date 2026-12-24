@@ -79,7 +79,7 @@ namespace ImprovedHunters
             if (IsValidUnitId(sourceUnitId) &&
                 APIShared.UnitAccess.TryGetById(unitApi, sourceUnitId, out GameUnit* sourceUnit, out _) &&
                 sourceUnit != null &&
-                sourceUnit->r_UnitChimp == eChimps.CHIMP_TYPE_HUNTER)
+                sourceUnit->r_UnitChimp == eChimps.CHIMP_TYPE_HUNTER && IsOriginalHunter(sourceUnitId, sourceUnit))
             {
                 hunterUnitId = sourceUnitId;
                 hunterGlobalId = sourceUnit->r_GlobalId;
@@ -98,8 +98,8 @@ namespace ImprovedHunters
                 if (pair.Value.UnitId != targetUnitId ||
                     pair.Value.GlobalId != targetGlobalId ||
                     !APIShared.UnitAccess.TryGetById(unitApi, pair.Key, out GameUnit* hunter, out _) ||
-                    hunter == null ||
-                    hunter->r_UnitChimp != eChimps.CHIMP_TYPE_HUNTER)
+                    hunter == null || !hunterOwners.TryGetValue(pair.Key, out uint owner) || owner != hunter->r_GlobalId ||
+                    hunter->r_UnitChimp != eChimps.CHIMP_TYPE_HUNTER || !IsOriginalHunter(pair.Key, hunter))
                 {
                     continue;
                 }
@@ -130,7 +130,7 @@ namespace ImprovedHunters
             {
                 GameUnit* unit = units.GetValuePointer(index);
                 if (!APIShared.UnitAccess.IsReallyAlive(unit) ||
-                    unit->r_UnitChimp != eChimps.CHIMP_TYPE_HUNTER)
+                    unit->r_UnitChimp != eChimps.CHIMP_TYPE_HUNTER || !IsOriginalHunter(index + 1, unit))
                 {
                     continue;
                 }

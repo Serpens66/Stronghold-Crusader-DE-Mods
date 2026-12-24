@@ -1,0 +1,43 @@
+{
+  "enabled": true,
+  "quitWhenDone": false,
+  "series": "MP-raid-observe-client",
+  "role": "client",
+  "steps": [
+    {
+      "id": "menu",
+      "do": "WaitMainMenu",
+      "timeoutMs": 300000,
+      "allowErrors": true,
+      "stopOnFail": true
+    },
+    {
+      "id": "api-shared",
+      "do": "ExpectPlugin",
+      "args": [
+        "APIShared_Serp",
+        "0.87.4"
+      ],
+      "stopOnFail": true
+    },
+    {
+      "id": "bugfixes",
+      "do": "ExpectPlugin",
+      "args": [
+        "BugfixesAndQoL_Serp",
+        "1.0.257"
+      ],
+      "stopOnFail": true
+    },
+    {
+      "id": "observe",
+      "do": "Observe",
+      "args": [
+        "25",
+        "3"
+      ],
+      "timeoutMs": 86400000,
+      "allowErrors": true
+    }
+  ]
+}

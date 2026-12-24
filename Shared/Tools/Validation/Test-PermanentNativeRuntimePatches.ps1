@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param([string]$ModDirectory)
 
 $ErrorActionPreference = 'Stop'
@@ -21,7 +21,9 @@ $files = foreach ($relativeRoot in $roots) {
         $path = '\' + $_.FullName.Substring($workspace.Length).TrimStart('\')
         # Case-insensitive: offline test projects live in both 'tests' and 'Shared\Tests'.
         (-not ($excludedSegments | Where-Object { $path.IndexOf($_, [StringComparison]::OrdinalIgnoreCase) -ge 0 })) -and
-        (-not $path.Contains('\Testmods\'))
+        # The offline Roslyn verifier compares source strings containing patch calls.
+        (-not $path.StartsWith('\APIShared\tools\SourceContracts\', [StringComparison]::OrdinalIgnoreCase)) -and
+        (-not $path.Contains('\Testmods\') -and -not $path.Contains('\Entwürfe\'))
     }
 }
 
@@ -139,7 +141,26 @@ function Get-FreshPageAllowance([string]$Path, [string[]]$Lines) {
             $text -notmatch 'VirtualAlloc\(IntPtr\.Zero, \(UIntPtr\)4096, 0x3000, 0x04\)') { return $null }
         return @($constructor)
     }
-    if ($Path -eq (Join-Path $workspace 'Testmods\AICoarsePathComponentFixTest\src\WoodSiteGuardExperiment.cs')) {
+    if ($Path -eq (Join-Path $workspace 'Pathfinding\src\UnitCommands\Ladders\NativeLadderHooks.cs')) {
+        # Slotless ladder bridges (audited Win64 entries, Testmods/SlotlessLadder/UpdateToNewDLL.md): each is a
+        # fresh RW page, copied once, made RX and flushed in Prepare before any hook can reach it. Pages are
+        # freed only by ReleaseUnpublished, which TryInstall calls only before publication started.
+        $bridge = Get-SourceBlock $Lines 'private T CreateBridge<T>(byte[] bytes) where T : Delegate'
+        $install = Get-SourceBlock $Lines 'internal static bool TryInstall('
+        if (-not $bridge -or -not $install) { return $null }
+        $bridgeText = [string]::Join("`n", $Lines[$bridge.Start..$bridge.End])
+        $installText = [string]::Join("`n", $Lines[$install.Start..$install.End])
+        if ($bridgeText -notmatch 'IntPtr memory = VirtualAlloc\(IntPtr\.Zero, size, 0x3000, 0x04\)' -or
+            $bridgeText -notmatch 'VirtualProtect\(memory, size, 0x20, out _\)' -or
+            $bridgeText -notmatch 'FlushInstructionCache\(GetCurrentProcess\(\), memory, size\)' -or
+            [regex]::Matches($text, '\bVirtualProtect\s*\(').Count -ne 2 -or
+            [regex]::Matches($text, '\bFlushInstructionCache\s*\(').Count -ne 2 -or
+            [regex]::Matches($text, '\bVirtualFree\s*\(').Count -ne 2 -or
+            [regex]::Matches($text, '\bReleaseUnpublished\s*\(').Count -ne 2 -or
+            $installText -notmatch 'if \(!publishing\)\s*\{\s*candidate\.ReleaseUnpublished\(\);') { return $null }
+        return @($bridge)
+    }
+    if ($Path -eq (Join-Path $workspace 'Entwürfe\AICoarsePathComponentFixTest\src\WoodSiteGuardExperiment.cs')) {
         # Opt-in experiment: an 8-byte branch site that no RedBird hook type can replace. The
         # live site is written once; only an unpublished candidate is restored.
         $constructor = Get-SourceBlock $Lines 'internal WoodSiteGuardExperiment('
@@ -172,6 +193,10 @@ foreach ($file in $files) {
         }
     }
     $lines = [System.IO.File]::ReadAllLines($file.FullName)
+    # Standalone VanillaQoL publishes four permanent, fixed branches under the engine lock.
+    # Require renewed review on ANY edit, including all callers inside the publisher.
+    $localInput = $file.FullName -eq (Join-Path $workspace 'VanillaQoL\src\LocalInputSites.cs') -and
+        (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash -eq '4F2237AF7C509C7C67D3EC4E1930250AD28971597015099B5DF6B84D3EE42F9E'
     $freshPageBlocks = @(Get-FreshPageAllowance $file.FullName $lines | Where-Object { $_ })
     for ($index = 0; $index -lt $lines.Length; $index++) {
         $line = $lines[$index]
@@ -197,7 +222,7 @@ foreach ($file in $files) {
                 $startupPublications.Contains(($file.FullName + ':' + ($index + 1)))
             $rawCallPublication = $line -match '\bCodePatch\.Write\s*\(' -and
                 $rawCallPublications.Contains(($file.FullName + ':' + ($index + 1)))
-            if ($file.FullName -ne $wheatMemory -and -not $freshSpectatorStub -and -not $freshPage -and -not $startupPublication -and -not $rawCallPublication) {
+            if (-not $localInput -and $file.FullName -ne $wheatMemory -and -not $freshSpectatorStub -and -not $freshPage -and -not $startupPublication -and -not $rawCallPublication) {
                 $errors.Add("$($file.FullName):$($index + 1): runtime executable-memory mutation: $($line.Trim())")
             }
         }
@@ -235,7 +260,8 @@ $permanentManagedContracts = @(
     },
     @{
         Path = 'APIShared\src\Core\NativeSites\NativeIndirectEntry.cs'
-        Required = @('native.Scheme != DetourScheme.Indirect', 'native.TrampolineAddress', 'jump.NearBranchTarget')
+        # Relocation and the resume destination are exercised by APIShared's WorldMutationNativeTests.
+        Required = @('native.Scheme != DetourScheme.Indirect', 'native.TrampolineAddress')
         Forbidden = @('.Disable(', '.Undo(')
     },
     @{
@@ -457,7 +483,7 @@ if (-not (Test-OutsideScopedMod $workshopPath)) {
 $guardProjects = foreach ($relativeRoot in $roots) {
     Get-ChildItem -LiteralPath (Join-Path $workspace $relativeRoot) -Recurse -File -Filter '*.csproj' -ErrorAction SilentlyContinue | Where-Object {
         $path = '\' + $_.FullName.Substring($workspace.Length).TrimStart('\')
-        -not ($excludedSegments | Where-Object { $path.Contains($_) }) -and -not $path.Contains('\Testmods\') -and -not $path.Contains('\APIShared\') -and
+        -not ($excludedSegments | Where-Object { $path.Contains($_) }) -and -not $path.Contains('\Testmods\') -and -not $path.Contains('\Entwürfe\') -and -not $path.Contains('\APIShared\') -and
         [IO.File]::ReadAllText($_.FullName).Contains('Shared\Runtime\Native\NativePatchGuard.cs')
     }
 }

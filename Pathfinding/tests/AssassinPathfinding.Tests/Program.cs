@@ -49,6 +49,7 @@ internal static partial class Program
             TestExactRouteHandoff();
             TestRuntimeIntegration(args);
             TestActualPublication(args);
+            TestKeepUnitAttackContacts(args);
             TestActualRequestIndex(args);
             TestGatehouseActivation(args);
             TestSelectionCache(Path.GetFullPath(args[0]));

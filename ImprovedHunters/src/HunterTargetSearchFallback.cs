@@ -161,7 +161,7 @@ namespace ImprovedHunters
         private bool hookConfirmed;
         private bool stateOneNearRefreshHookConfirmed;
         private bool stateOneHookConfirmed;
-        private bool stateOneInvalidContextLogged;
+        private readonly System.Collections.Generic.HashSet<string> stateOneInvalidContextLogged = new System.Collections.Generic.HashSet<string>();
         private long nextAcceptedPathGeneration;
         private int diagnosticLogs;
         private int stateOneDiagnosticLogs;
@@ -495,7 +495,7 @@ namespace ImprovedHunters
             hookConfirmed = false;
             stateOneNearRefreshHookConfirmed = false;
             stateOneHookConfirmed = false;
-            stateOneInvalidContextLogged = false;
+            stateOneInvalidContextLogged.Clear();
             nextAcceptedPathGeneration = 0;
             ClearThreadState();
         }
@@ -868,7 +868,8 @@ namespace ImprovedHunters
                 prey->r_CurrentHealth == 0 ||
                 prey->r_GlobalId != candidate.PreyGlobalId ||
                 prey->r_UnitChimp != candidate.PreyType ||
-                !settings.IsHuntingEnabled(prey->r_UnitChimp))
+                !settings.IsHuntingEnabled(prey->r_UnitChimp) ||
+                !ImprovedHuntersRuntime.AllowsPrey(candidate.HunterUnitId, candidate.PreyUnitId, candidate.PreyType))
             {
                 return false;
             }
@@ -927,7 +928,8 @@ namespace ImprovedHunters
                 prey->r_CurrentHealth == 0 ||
                 prey->r_GlobalId != candidate.PreyGlobalId ||
                 prey->r_UnitChimp != candidate.PreyType ||
-                !settings.IsHuntingEnabled(prey->r_UnitChimp))
+                !settings.IsHuntingEnabled(prey->r_UnitChimp) ||
+                !ImprovedHuntersRuntime.AllowsPrey(candidate.HunterUnitId, candidate.PreyUnitId, candidate.PreyType))
             {
                 return false;
             }
@@ -950,7 +952,8 @@ namespace ImprovedHunters
                 !APIShared.UnitAccess.IsReallyAlive(hunter) ||
                 hunter->r_CurrentHealth == 0 ||
                 hunter->r_GlobalId == 0 ||
-                hunter->r_UnitChimp != eChimps.CHIMP_TYPE_HUNTER)
+                hunter->r_UnitChimp != eChimps.CHIMP_TYPE_HUNTER ||
+                !ImprovedHuntersRuntime.IsOriginalHunter(hunterUnitId, hunter))
             {
                 return false;
             }

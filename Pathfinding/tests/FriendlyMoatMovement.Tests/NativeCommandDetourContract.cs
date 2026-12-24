@@ -12,6 +12,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 internal static class NativeCommandDetourContract
 {
     [UnmanagedFunctionPointer(CallingConvention.Winapi)] private delegate int Probe(IntPtr manager,int id);
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)] private delegate void SelectGroup(IntPtr unitManager, int player, int tribe);
     private static readonly List<object> roots=new();
     internal static void Validate(string root)
     {
@@ -32,10 +33,13 @@ internal static class NativeCommandDetourContract
         // mode helper additionally has an executable EAX/ZF test in its own fixture.
         int[] targets={0x18E1E0,0x1853F0,0x195E30,0xF4930,0xE32B0,0x124740,0x117BC0,
             0x196840,0xE7C40,0xE9FF0,0xE2CA0,0xE9D90,0xB70C0,0xDBC60,0xDA020,0x123090,
-            0xE2610,0x69D60,0x6AF60,0x6C490,0xE1D30,0xE0970,0x118E00,0x181890,0xF03C0,
-            0xD90D0,0x59210,0x61E70,0xDAA50,0x196100,0x12BF0,0x11C3A0,0xE49D0,0xC3E50,0xDE6A0};
+            0x69D60,0x6AF60,0x6C490,0xE1D30,0xE0970,0xE0AC0,0x119EE0,0x118E00,0x181890,0xF03C0,
+            0x59210,0x61E70,0xDAA50,0x196100,0x12BF0,0x11C3A0,0xE49D0,0xC3E50,0xDE6A0,0x181E30,0x62F60};
+        // No thread suspension, as in MoatModeFlagContract: RedBird's suspended-peer patch window
+        // can deadlock on the process heap in this multi-threaded test process; the fixtures run
+        // only on this thread and the published patch is identical (startup install path).
         var backend=new NativeDetourBackend(new NativeDetourOptions {
-            AllowedSchemes=DetourScheme.Indirect,FollowJumps=false });
+            AllowedSchemes=DetourScheme.Indirect,FollowJumps=false,SuspendThreadsDuringPatch=false });
         foreach(int rva in targets)
         {
             Match entry=Regex.Match(table,@"\{ 0x"+rva.ToString("X")+@", ""([0-9A-F]+)"" \}");
@@ -64,7 +68,53 @@ internal static class NativeCommandDetourContract
                 throw new Exception("NativeX64 installed patch/slot/callback contract "+rva.ToString("X"));
         }
         Console.WriteLine($"PASS: {targets.Length} actual NativeX64 Indirect detours; displaced boundaries, trampoline continuations, slots and published callbacks.");
+        VerifyMarchSelection(pe, root, backend);
     }
+
+    private static void VerifyMarchSelection(PEReader pe, string root, NativeDetourBackend backend)
+    {
+        string source = File.ReadAllText(Path.Combine(root, "Pathfinding/src/TroopMovement/MarchSelection.cs"));
+        var address = Regex.Match(source, @"MarchSelectionRva = 0x([0-9A-F]+)");
+        var bytes = Regex.Match(source, @"MarchSelectionEntry\s*=\s*\{([^}]*)\}");
+        if (!address.Success || !bytes.Success)
+            throw new Exception("Missing march selection entry contract");
+        int rva = Convert.ToInt32(address.Groups[1].Value, 16);
+        byte[] prefix = Regex.Matches(bytes.Groups[1].Value, @"0x([0-9A-F]{2})")
+            .Select(match => Convert.ToByte(match.Groups[1].Value, 16)).ToArray();
+        if (prefix.Length != 10 || !pe.GetSectionData(rva).GetContent(0, prefix.Length).SequenceEqual(prefix))
+            throw new Exception("Installed native march selection prefix differs");
+
+        var target = ExecutableFunction.Create(asm => { asm.db(prefix); asm.ret(); });
+        SelectGroup original = null!;
+        int calls = 0;
+        (IntPtr Manager, int Player, int Tribe) observed = default;
+        SelectGroup callback = (manager, player, tribe) =>
+        {
+            original(manager, player, tribe);
+            observed = (manager, player, tribe);
+            calls++;
+        };
+        var request = new DetourRequest<SelectGroup>
+        {
+            Name = "march selection contract", TargetAddress = target.Address, Callback = callback
+        };
+        var candidate = backend.CreateDetour(in request) as NativeDetour<SelectGroup>;
+        if (candidate == null || candidate.Scheme != DetourScheme.Indirect ||
+            candidate.DisplacedByteCount != prefix.Length || candidate.IsInstalled)
+            throw new Exception("March selection detour displaced span differs");
+        original = candidate.Original;
+        VerifyContinuation(candidate, target.Address + (uint)prefix.Length);
+        roots.Add(target);
+        roots.Add(callback);
+        roots.Add(candidate);
+        candidate.Enable();
+        var expected = (Manager: new IntPtr(0x12345678), Player: 2, Tribe: 495);
+        target.GetDelegate<SelectGroup>()(expected.Manager, expected.Player, expected.Tribe);
+        if (observed != expected || calls != 1)
+            throw new Exception("March selection lost a synchronized argument or called back twice");
+        Console.WriteLine("PASS: actual NativeX64 march selection entry, three-argument callback and original trampoline.");
+    }
+
     private static void VerifyManualGroupRecovery(PEReader pe,string root)
     {
         // This entire machine body is the audited 12-byte scratch-write contract,
@@ -92,7 +142,7 @@ internal static class NativeCommandDetourContract
             throw new Exception("Admission must precede original queue/formation mutation");
         Console.WriteLine("PASS: complete native region/common machine contracts and admission-before-mutation integration.");
     }
-    private static void VerifyContinuation(NativeDetour<Probe> hook,ulong expected)
+    private static void VerifyContinuation<T>(NativeDetour<T> hook,ulong expected) where T : Delegate
     {
         byte[] bytes=new byte[256];Marshal.Copy(hook.TrampolineAddress,bytes,0,bytes.Length);
         var decoder=Decoder.Create(64,new ByteArrayCodeReader(bytes));

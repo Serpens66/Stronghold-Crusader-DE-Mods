@@ -5,7 +5,6 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using R3;
-using RedBird.X64.Hooks.Transaction;
 using SHCDESE.API;
 using SHCDESE.EventAPI;
 using SHCDESE.EventAPI.Tribes;
@@ -21,9 +20,7 @@ namespace Pathfinding.Engine
         private FastPlayerMoveDelegate originalFastPlayerMove;
         private FastChoreDelegate originalFastTargetChore;
         private FastAppendDelegate originalFastAppend;
-        private readonly FastCommandQueue fastCommands = new FastCommandQueue();
-        private readonly List<Delegate> fastCommandDelegates = new List<Delegate>();
-        private HookTransaction fastCommandHooks;
+        private FastCommandQueue fastCommands = new FastCommandQueue();
         private IDisposable fastLoadSubscription, anchorMoveSubscription, anchorUnitMoveSubscription;
         private bool fastSchedulerInitialized, fastDispatching, fastLoadReady, fastSaveLoading;
         private int fastPlayerActionDepth, fastRoundRobin;
@@ -41,21 +38,12 @@ namespace Pathfinding.Engine
             public void Dispose() { Ground?.Dispose(); Friendly?.Dispose(); Ground = Friendly = null; }
         }
 
-        private void InstallFastCommandRuntime(ReadOnlySpan<byte> memory, ulong libraryBase)
+        private void InstallFastCommandRuntime(ulong libraryBase)
         {
-            // 196100 is a real 89-byte function, not the E8 call at 10CAE.
-            // Entry span: sub rsp,48; movsxd rax,edx; lea r11,[TribeManager] (14 bytes).
-            // Original six Win64 arguments retain their signed int bits on replay.
-            ValidateExactBytes(memory, 0x196100, new byte[] {
-                0x48,0x83,0xEC,0x48,0x48,0x63,0xC2,0x4C,0x8D,0x1D,0x12,0x06,0xB3,0x07 }, "Fast player move entry");
-            originalFastPlayerMove = Marshal.GetDelegateForFunctionPointer<FastPlayerMoveDelegate>((IntPtr)(libraryBase + 0x196100));
-            // APIShared already validated and owns the waypoint entry.
-            originalFastAppend = runtime.ContinueQueueAppend;
-            HookTransaction pending = null;
             bool registered = false;
             try
             {
-                var originals = runtime.InstallTraversalCommandHooks(memory, libraryBase,
+                var originals = runtime.InstallTraversalCommandHooks(
                     CaptureFastPlayerMove, ObserveFastTargetChore, AppendAfterFastPendingMove);
                 originalFastPlayerMove = originals.Move;
                 originalFastTargetChore = originals.Target;
@@ -88,7 +76,6 @@ namespace Pathfinding.Engine
                     simulationTickRegistered = true;
                 }
                 RegisterMovementCaseSave();
-                fastCommandHooks = pending;
                 fastSchedulerInitialized = true;
             }
             catch
@@ -289,12 +276,15 @@ namespace Pathfinding.Engine
             return fastCommands.Save();
         }
 
-        private List<FastUnitIdentity> CaptureFastMembers(int tribeId)
+        private List<FastUnitIdentity> CaptureFastMembers(int tribeId, bool groundAttackOnly = false,
+            TribeIssueOrderWithTargetEventArgs attack = null)
         {
             var result = new List<FastUnitIdentity>();
             if (!runtime.TryCaptureOrderedActiveGroupUnits(runtime.nativeTribeManager, tribeId, out int[] ids)) return result;
             foreach (int id in ids)
-                if (APIShared.UnitAccess.TryGetById(id, out GameUnit* unit, out _) && unit != null && unit->r_GlobalId != 0)
+                if (APIShared.UnitAccess.TryGetById(id, out GameUnit* unit, out _) && unit != null && unit->r_GlobalId != 0 &&
+                    (!groundAttackOnly || NativeGroundAttackAdmission.CanReceive(in *unit)) &&
+                    (attack == null || !runtime.HasProvedAttackUnitExclusion(attack, id, unit->r_GlobalId)))
                     result.Add(new FastUnitIdentity(id, unit->r_GlobalId));
             result.Sort(); return result;
         }
@@ -386,7 +376,8 @@ namespace Pathfinding.Engine
             if (!fastSchedulerInitialized || fastDispatching || fastPlayerActionDepth == 0 || args.Phase != EventHookPhase.Pre) return;
             try
             {
-                var members = CaptureFastMembers(args.TribeId);
+                var members = CaptureFastMembers(args.TribeId, args.AICommand == TribeAICommand.AttackTilePosition,
+                    args.AICommand == TribeAICommand.AttackUnit ? args : null);
                 fastCommands.Supersede(members);
                 foreach (var member in members) fastUnitDistributions.Remove(member);
             }
@@ -420,7 +411,7 @@ namespace Pathfinding.Engine
 
         private void ProcessFastCommands(int tick)
         {
-            if (!fastSchedulerInitialized || fastDispatching || fastSaveLoading || tick == fastLastTick) return;
+            if (!fastSchedulerInitialized || fastDispatching || fastSaveLoading || movementRepairing || tick == fastLastTick) return;
             if (!TribeCommandDispatchBoundary.IsAvailable)
             {
                 // A later IL rebuild lost the acceptance boundary. Stop automatic
@@ -850,6 +841,7 @@ namespace Pathfinding.Engine
 
         private void ResetFastCommandMap()
         {
+            movementRepairing = false;
             fastCommands.Clear(); fastLastTick = null; fastRoundRobin = 0;
             fireRules?.Reset(); plagueRules?.Reset();
             ruleProbe?.ClearAll(); ruleProbeElapsed = 0; moatCostProbeElapsed = 0; moatCostProbeActive = false;

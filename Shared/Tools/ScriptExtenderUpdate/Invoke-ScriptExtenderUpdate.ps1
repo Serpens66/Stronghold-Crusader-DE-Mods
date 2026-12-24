@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$OldVersion,
     [Parameter(Mandatory)][string]$NewVersion,
@@ -105,8 +105,8 @@ function Set-PluginMetadata([string]$Text, [string]$PluginVersion, [string]$Mini
 Set-Location -LiteralPath $workspace
 if (-not (Test-Path -LiteralPath $inventoryPath -PathType Leaf)) { throw "Inventory missing: $inventoryPath" }
 $mods = @(Get-Content -Raw -LiteralPath $inventoryPath | ConvertFrom-Json)
-if (@($mods | Where-Object { $_.Project -match '^Testmods[\\/]' -or $_.Manifest -match '^Testmods[\\/]' -or $_.Package -match '^Testmods[\\/]' }).Count -ne 0) {
-    throw 'The stable Script Extender inventory must not contain Testmods projects.'
+if (@($mods | Where-Object { $_.Project -match '^(Testmods|Entwürfe)[\\/]' -or $_.Manifest -match '^(Testmods|Entwürfe)[\\/]' -or $_.Package -match '^(Testmods|Entwürfe)[\\/]' }).Count -ne 0) {
+    throw 'The stable Script Extender inventory must not contain Testmods or Entwürfe projects.'
 }
 $activeMods = @($mods | Where-Object { Test-ModActive $_ })
 $inactiveMods = @($mods | Where-Object { -not (Test-ModActive $_) })
@@ -141,7 +141,7 @@ foreach ($mod in $mods) {
 $candidateSources = @(& git -C $workspace ls-files -- '*.cs') +
     @(& git -C $workspace ls-files --others --exclude-standard -- '*.cs')
 $discoveredPlugins = @($candidateSources | ForEach-Object { $_.Replace('/', '\') } | Where-Object {
-    $_ -notmatch '^(shcde-script-extender|_inspect|\.inspect|\.native-analysis|Testmods)[\\/]' -and
+    $_ -notmatch '^(shcde-script-extender|_inspect|\.inspect|\.native-analysis|Testmods|Entwürfe)[\\/]' -and
     # APIShared ships compile-checked third-party examples, not inventory mods.
     $_ -notmatch '^APIShared[\\/]examples[\\/]' -and
     $_ -notmatch '[\\/](BepInEx[\\/]plugins|bin|obj)[\\/]' -and

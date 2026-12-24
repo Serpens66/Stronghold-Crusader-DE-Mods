@@ -9,6 +9,9 @@ namespace BugfixesAndQoL
     [MessagePackFormatter(typeof(SiegeAmmoRestockPacketFormatter))]
     internal sealed class SiegeAmmoRestockPacket
     {
+        internal const ushort CurrentProtocolVersion = 1;
+        internal const string RouteId = "siege-ammo-restock";
+
         [Key(0)] public int ProtocolVersion;
         [Key(1)] public int PlayerId;
         [Key(2)] public int OperationId;

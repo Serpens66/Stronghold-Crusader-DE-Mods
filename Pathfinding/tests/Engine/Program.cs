@@ -66,7 +66,7 @@ string GitSource(string path)
 
 if (args.Contains("--fast-model-only"))
 {
-    var modelSources = new[] { "IFastRouteField.cs", "FastRouteField.cs", "BuildingCursorSearch.cs", "FastCommandQueue.cs", "FastRoutePool.cs", "FastTraversalCache.cs" }
+    var modelSources = new[] { "IFastRouteField.cs", "FastRouteField.cs", "FastPortalEdges.cs", "BuildingCursorSearch.cs", "FastCommandQueue.cs", "FastRoutePool.cs", "FastTraversalCache.cs" }
         .Select(name => CSharpSyntaxTree.ParseText(RuntimeSource(name))).ToList();
     var edgeDeclaration = CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root, "Pathfinding/src/UnitCommands/Moat/MoatCandidateField.cs")))
         .GetRoot().DescendantNodes().OfType<DelegateDeclarationSyntax>().Single(d => d.Identifier.Text == "MoatSearchEdge");
@@ -100,9 +100,10 @@ if (!File.Exists(apiSharedPath))
     throw new FileNotFoundException("APIShared test reference is required; build and install APIShared first.", apiSharedPath);
 string[] runtimeSourceNames =
 {
-    "AssassinSelectionAdapters.cs",
-    "CursorConnectivity.cs", "CursorRegionGraph.cs", "DirectMoatCommandScopes.cs",
-    "AnchorRouting.cs", "MovementSurfaces.cs", "RouteReplanWatch.cs", "FireEscape.cs", "SoldierTribeMoves.cs", "MovementCaseSave.cs", "AnchorEdgeMemo.cs", "PlagueDamageModel.cs", "GroundFailureProofs.cs", "MoatFailureProofs.cs", "FastIntegration.cs", "DigWorkFallback.cs", "IFastRouteField.cs", "FastRouteField.cs", "BuildingCursorSearch.cs", "FastCommandQueue.cs", "FastRoutePool.cs", "FastTraversalCache.cs",
+    "AssassinSelectionAdapters.cs", "FortificationMovePriority.cs", "WallMovePriority.cs", "HudBuildingAttackCursor.cs", "ManualBuildingAttackDispatch.cs", "ManualBuildingAttackApproach.cs",
+    "ManualUnitAttackDispatch.cs", "ManualUnitAttackApproach.cs", "ManualWallAttackDispatch.cs", "ManualWallAttackApproach.cs", "UnitCommandPathRuntime.AttackMemberRule.cs", "SlotlessLadderBuildingAttack.cs", "NativeGroundAttackAdmission.cs", "ManualCommandOwner.cs",
+    "CursorConnectivity.cs", "CursorRegionGraph.cs", "DirectMoatCommandScopes.cs", "ForbiddenMoveTargets.cs",
+    "AnchorRouting.cs", "MovementSurfaces.cs", "RouteReplanWatch.cs", "FireEscape.cs", "SoldierTribeMoves.cs", "MovementCaseSave.cs", "MovementCaseResync.cs", "AnchorEdgeMemo.cs", "PlagueDamageModel.cs", "GroundFailureProofs.cs", "MoatFailureProofs.cs", "FastIntegration.cs", "DigWorkFallback.cs", "IFastRouteField.cs", "FastRouteField.cs", "FastPortalEdges.cs", "BuildingCursorSearch.cs", "FastCommandQueue.cs", "FastRoutePool.cs", "FastTraversalCache.cs",
     "FastMoatRouting.cs", "FastMovementScheduler.cs", "FastGroupDistribution.cs", "FillWeightedRoutes.cs",
     "FriendlyMoatMovementRuntime.cs",
     "MoatPlacement.cs", "MoatPlacementSearch.cs",
@@ -125,17 +126,28 @@ ValidateDetailedDiagnostics();
 SplitContracts.Validate(root);
 
 var methods = new HashSet<string>(new[] {
+    "TryPrepareKeepMoveCursor", "TryQualifyKeepMoveEndpoint", "TryReadKeepMoveTarget", "TryPublishKeepMoveCursor",
+    "TryReadLivingKeep", "IsKeepMoveSurface", "TryConsumeFortificationMove", "TryReadFortificationRoof", "IsFortificationBuilding",
+    "IsForbiddenMoveDestination", "IsForbiddenGroundCursorDestination", "IsManualBuildingMelee",
+    "IsAllowedBuildingAttackApproach", "CaptureManualBuildingAttackApproaches", "TryProbeBuildingApproachCursorRoute",
     "TryAllowDigWorkRegionPair", "TryAllowDigWorkRegionSearch",
-    "EmitSelectionCallAdapter",
-    "LogDetailedInfo",
-    "EnsureMoveCommandGroupSummary",
+    "EmitSelectionCallAdapter", "EmitFortificationChoice", "EmitWallMoveChoice", "PassesWallTypeGateAlone", "EmitSaveCommandChoiceRegisters", "EmitRestoreCommandChoiceRegisters",
+    "EmitManualUnitAttackFilter", "EmitManualUnitAttackChoice", "EmitManualUnitAttackMode", "EmitManualUnitAttackNextMember", "EmitCallBoundManualUnitAttackMember",
+    "EmitManualWallAttackCandidates", "EmitManualWallAttackChoice", "EmitWetWallAttackNextMember", "KeepExactWallAttackCandidates",
+    "EmitLeaveCommandChoiceFrame", "EmitManualBuildingAttackChoice", "EmitManualBuildingAttackMode", "EmitManualBuildingAttackNextMember",
+    "EmitAttackDeferredMoveSave", "EmitAttackDeferredMoveRestore",
+    "EmitHudBuildingAttackCursor", "ClassifyHudBuildingAttackMember", "IsHudRangedFortification",
+    "LogDetailedInfo", "ReleaseFastPendingSearch",
+    "FindRouteStagePlan", "GetLadderPortalExclusions", "SlotlessLadderEdgeCost", "IsCurrentSlotlessBuildingAttack",
+    "EnsureMoveCommandGroupSummary", "TryGetLivingControlledCursorUnit",
+    
     "TryApplyBuildingConsumerFallback", "IsLegalBuildingCandidate", "BuildingCandidateEdge", "TryCaptureOrderedActiveGroupUnits", "CaptureBuildingApproachCandidates", "CaptureBuildingApproachBuffer", "RestoreBuildingApproachBuffer", "WriteBuildingApproachCandidates", "WriteBuildingApproachCandidate", "PublishBuildingApproachPairs", "TryGetPublishedBuildingFootprint", "MatchesSynchronousAttackMovementContext", "TryGetUnitAttackMoveTile", "IsValidBuildingApproachPair", "IsWalkableBuildingApproachEndpoint", "IsExactBuildingContextTile", "TryValidateHostileBuildingTarget",
     "GetReusableQualifiedRoute", "TryCaptureAnchorMoveSpecs", "CaptureFastMembers", "TryGetFastMember", "ResolveMovementSurface", "ReadMovementSurfaceTile", "IsMovementSurfaceAllowed", "GetMovementSurfaceBuildingPolicyFingerprint", "FilterPublishedMovementSurface", "RejectPublishedMovementSurface", "PathBuilderBarrier", "PathReconstructionBarrier",
     "InvalidateMovementSearchData",
     "TryCaptureBuilderWeightedScope", "ObserveWeightedMoatShadowResult", "FindMoatWorkTargetWithOwnerRoute",
     "TryCreateMoatWorkSelectionScope", "TryCreatePendingDigMoatTarget", "ResolveMoatWorkTileWithOwnerRoute",
     "ValidatePendingDigTarget", "TryReadMoatRecordTile",
-    "TryAllowDirectCursorMoveRegionPair", "SelectOwnerSafeGroupMoatMode", "ObserveCursorTilePairFallbackSelection", "TryProbeUnitApproachCursorRoute", "TryResolveHostileLivingUnitFromRawCursor", "TryGetHostileLivingUnitAtTile", "TryGetSelectedVanillaDigger", "AllowAttackCursorTilePairThroughCompletedMoat", "TryQualifySelectedGroupCursorRoute", "CreateCursorScopeForSnapshot", "TryQualifyCursorScope", "TryProbeDirectCursorRoute", "TryCaptureSelectedGroup", "CursorStartMatchesBoundSelection", "CursorScopeMatchesTargetTile", "EmitRecoveryAdapter", "SelectMoatWorkTarget", "AllowFillMoatApproachThroughFriendlyMoat", "TryGetMoatRecord", "TryReadMoatRecord", "TryFindBestFillMoatApproach", "IsOccupiedByOtherLivingUnit", "RestoreFailedRecovery", "ObserveNativeModeEntry", "TryRecoverBeforeBuilder", "RejectPreBuilder", "ValidateRecoveryEdges", "IsValidMoatRecordId", "PrepareMovementSearch", "TryDeferToNativeGroundPlan", "TryBuildTerminalFillRoute", "IsTerminalFillEdgeValid", "TryAllowUnitMoveRegion", "AllowBuilderAfterFailedRegionSearch", "CallVanillaBuilder", "TryReplaceUnsafeFallbackPath", "BuildReconstructedUnitPath", "TryPublishSafelyFasterWeightedRoute",
+    "TryAllowDirectCursorMoveRegionPair", "SelectOwnerSafeGroupMoatMode", "ObserveCursorTilePairFallbackSelection", "TryProbeUnitApproachCursorRoute", "TryResolveHostileLivingUnitFromRawCursor", "TryGetHostileLivingUnitAtTile", "TryGetSelectedVanillaDigger", "AllowAttackCursorTilePairThroughCompletedMoat", "TryQualifySelectedGroupCursorRoute", "TryQualifyCapturedGroupCursorRoute", "CreateCursorScopeForSnapshot", "TryQualifyCursorScope", "TryProbeDirectCursorRoute", "TryCaptureSelectedGroup", "CursorStartMatchesBoundSelection", "CursorScopeMatchesTargetTile", "CanWitnessGroundMove", "TryGetFriendlyCursorUnit","IsFriendlyMoatGroundCursorTarget","IsAlliedGroundOccupant", "TryBindFriendlyGroundCursor", "EmitRecoveryAdapter", "SelectMoatWorkTarget", "AllowFillMoatApproachThroughFriendlyMoat", "TryGetMoatRecord", "TryReadMoatRecord", "TryFindBestFillMoatApproach", "IsOccupiedByOtherLivingUnit", "RestoreFailedRecovery", "ObserveNativeModeEntry", "TryRecoverBeforeBuilder", "RejectPreBuilder", "ValidateRecoveryEdges", "IsValidMoatRecordId", "PrepareMovementSearch", "TryDeferToNativeGroundPlan", "TryBuildTerminalFillRoute", "IsTerminalFillEdgeValid", "TryAllowUnitMoveRegion", "AllowBuilderAfterFailedRegionSearch", "CallVanillaBuilder", "TryReplaceUnsafeFallbackPath", "BuildReconstructedUnitPath", "TryPublishSafelyFasterWeightedRoute",
     "RentBuildingFallbackWorkBuffers", "ReturnBuildingFallbackWorkBuffers", "BuildPathWithCompletedMoatRouteVariantWithMoat", "ObserveUnitMoveOrder", "GetCurrentUnitMoveFrame", "AbandonUnitMoveFrame", "ClearUnitMoveFrames",
     "GetUnitMovePlan", "CopyMovementPlan", "GetNativeMovementStart", "TryAuditFallbackPath", "TryAuditFallbackPathCore", "IsCompletedEnemyMoatForPlayer",
     "DescribeFallbackContractFailure",
@@ -152,15 +164,19 @@ var methods = new HashSet<string>(new[] {
     "GetCachedRouteSummaryForTarget", "GetCachedRouteSummaryForRegion"
 });
 var types = new HashSet<string>(new[] {
-    "BuildingFallbackWorkBuffers", "RedBirdDetour",
+    "BuildingFallbackWorkBuffers", "RedBirdDetour", "HudBuildingAttackRole",
     "BuildingApproachCandidate", "BuildingConsumerFallbackResult", "BuildingConsumerPerformanceScope", "AttackApproachState",
     "AttackApproachKind", "LadderAttackProbeScope", "LadderRegionTransition", "LadderBuildingCandidateRestoreResult",
     "QualifiedMovementRoute", "RouteDecisionKey", "RequiredRouteMetrics", "RequiredRouteCache",
-    "PendingDigMoatTarget",
+    "PendingDigMoatTarget", "ManualUnitAttackRoute", "FastPendingSearch",
     "DirectCursorMoveScope", "BuildingCursorTarget", "BuildingHoverTileSource", "AttackCursorPairScope", "CursorPairFallbackKind", "CursorGroupRouteSummary", "SelectedCursorUnitSnapshot", "UnitMoveFrame", "PlanScope", "RouteProbeSummary", "TargetedRouteDecision", "MoatWorkSelectionScope", "MoatWorkApproach", "PendingFillMoatApproach"
 });
 var properties = new HashSet<string>(new[] { "CurrentOptions", "ExtensionsEnabled", "RequiredOnlyMode" });
 var constants = new HashSet<string>(new[] {
+    "SlotlessLadderCapacity", "SlotlessLadderParticipantCost", "ladderPortalClassLock", "ladderPortalExclusions", "pendingStagePlan",
+    "ForbiddenGroundCursorResult", "UnitTargetCursorSelectionRva", "WallTypeGateMask", "WallTypeGateHighestMaskType", "preferredKeepCursorWitness", "priorityFortificationWitness", "BuildingAttackRingTableRvas",
+    "NativeBuildingAttackPairFrameOffset", "CommandChoiceFrameSize", "MovingAttackReplacement", "MovingAttackIteratorOffset", "MovingAttackIteratorMarkerOffset", "WallOrderExactFrameOffset", "WetWallPairFrameOffset",
+    "AttackDeferredMoveRowOffset",
     "buildingFallbackWorkBuffers", "DetailedDiagnosticsEnabled", "assassinExactPublicationLogged",
     "movementSurfaceBuildingWhitelist", "movementSurfaceBuildingTypes", "movementSurfaceBuildingTypeCount",
     "VanillaUnreachableCandidateScore", "buildingCandidateFields", "BuildingContextBlockingTileFlagMask", "VanillaAttackFloodResultCapacity", "PathManagerFloodGenerationOffset", "PathManagerFloodDepthOffset", "PathManagerFloodQueueHeadOffset", "PathManagerFloodQueueTailOffset", "PathManagerFloodResultTileOffset", "PathManagerFloodResultStride", "BuildingCandidateApproachTileOffset", "BuildingCandidateFootprintTileOffset", "BuildingCandidateScoreOffset",
@@ -217,11 +233,13 @@ foreach (var method in tree.GetRoot().DescendantNodes().OfType<MethodDeclaration
 foreach (string name in methods)
     if (!selected.OfType<MethodDeclarationSyntax>().Any(m => m.Identifier.Text == name))
         throw new Exception("Missing runtime method: " + name);
-string extracted = "using APIShared; using Iced.Intel; using static Iced.Intel.AssemblerRegisters; using RedBird.Abstractions.Hooks; using RedBird.Abstractions.Hooks.Transaction; using RedBird.X64.Hooks.Transaction; using System; using System.Collections.Generic; using System.Diagnostics; " +
+string extracted = "using APIShared; using APIShared.Pathfinding; using Iced.Intel; using static Iced.Intel.AssemblerRegisters; using RedBird.Abstractions.Hooks; using RedBird.Abstractions.Hooks.Transaction; using RedBird.X64.Hooks.Transaction; using System; using System.Collections.Generic; using System.Diagnostics; " +
     "using System.Runtime.InteropServices; namespace EngineHarness { " +
     "internal sealed unsafe partial class FriendlyMoatMovementRuntime {\n" +
     string.Join("\n", selected.Select(m => BalancedDirectives(m.ToFullString()))) + "\n} }";
-string installedExtender = ExtenderEnumFixture.ExtenderDirectory;
+string installedExtender = Path.Combine(
+    @"E:\ProgrammeE\Steam\steamapps\common\Stronghold Crusader Definitive Edition",
+    "BepInEx", "plugins", "000shcdese");
 var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES"))
     .Split(Path.PathSeparator).Select(p => MetadataReference.CreateFromFile(p)).Concat(new[] {
         MetadataReference.CreateFromFile(Path.Combine(installedExtender,"Iced.dll")),
@@ -253,6 +271,10 @@ var comparisonPlannerClass = CSharpSyntaxTree.ParseText(GitSource("BugfixesAndQo
     .Replace("MoatSearchKernel", "ComparisonMoatSearchKernel");
 var comparisonPlannerTree = CSharpSyntaxTree.ParseText("using APIShared; using System; using System.Diagnostics; namespace EngineHarness {" + comparisonPlannerClass + "}");
 var compilation = CSharpCompilation.Create("Assembly-CSharp", new[] {
+    CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root, "APIShared/src/Pathfinding/Reachability/MovementSurfaceRules.cs"))
+        .Replace("using SHCDESE.Interop;", "using eChimps = EngineHarness.eChimps;")
+        .Replace("using SHCDESE.Interop.Enums;", "using PathfindingProfile = EngineHarness.PathfindingProfile;")),
+    CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root, "APIShared/src/Pathfinding/Routes/NativeRouteOutput.cs"))),
     CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root, "APIShared/src/Pathfinding/Routes/RouteSearchContracts.cs"))),
     CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root, "APIShared/src/Pathfinding/Routes/RouteSearchEvents.cs"))),
     CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root, "APIShared/src/Core/Events/OrderedRegistrations.cs"))),
@@ -293,9 +315,11 @@ var compilation = CSharpCompilation.Create("Assembly-CSharp", new[] {
     CSharpSyntaxTree.ParseText("namespace EngineHarness {" + CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root, "Pathfinding/src/UnitCommands/Runtime/UnitCommandContracts.cs"))).GetRoot().DescendantNodes().OfType<InterfaceDeclarationSyntax>().Single(n => n.Identifier.Text == "IMoatSearchKernel") + "}"),
     CSharpSyntaxTree.ParseText(RuntimeSource("IFastRouteField.cs")),
     CSharpSyntaxTree.ParseText(RuntimeSource("FastRouteField.cs")),
+    CSharpSyntaxTree.ParseText(RuntimeSource("FastPortalEdges.cs")),
     CSharpSyntaxTree.ParseText(RuntimeSource("BuildingCursorSearch.cs")),
     CSharpSyntaxTree.ParseText(RuntimeSource("BuildingCursorPreview.cs")),
     CSharpSyntaxTree.ParseText(RuntimeSource("FastCommandQueue.cs")),
+    CSharpSyntaxTree.ParseText(RuntimeSource("NativeGroundAttackAdmission.cs").Replace("using SHCDESE.Interop;", "")),
     CSharpSyntaxTree.ParseText(RuntimeSource("FastRoutePool.cs")),
     CSharpSyntaxTree.ParseText(RuntimeSource("FastTraversalCache.cs")),
     CSharpSyntaxTree.ParseText(RuntimeSource("FastMoatRouting.cs").Replace("using SHCDESE.API;", "").Replace("using SHCDESE.Interop;", "")),
@@ -306,12 +330,14 @@ var compilation = CSharpCompilation.Create("Assembly-CSharp", new[] {
     CSharpSyntaxTree.ParseText(RuntimeSource("FireEscape.cs")),
     CSharpSyntaxTree.ParseText(RuntimeSource("SoldierTribeMoves.cs")),
     CSharpSyntaxTree.ParseText(RuntimeSource("MovementCaseSave.cs")),
+    CSharpSyntaxTree.ParseText(RuntimeSource("MovementCaseResync.cs")),
     CSharpSyntaxTree.ParseText(RuntimeSource("AnchorEdgeMemo.cs")),
     CSharpSyntaxTree.ParseText(RuntimeSource("MovementSurfaces.cs")),
     CSharpSyntaxTree.ParseText(RuntimeSource("PlagueDamageModel.cs")),
     CSharpSyntaxTree.ParseText(RuntimeSource("GroundFailureProofs.cs")),
     CSharpSyntaxTree.ParseText(RuntimeSource("MoatFailureProofs.cs")),
     CSharpSyntaxTree.ParseText(RuntimeSource("TribeFloodMembership.cs")),
+    CSharpSyntaxTree.ParseText(RuntimeSource("LadderFloodSlotBound.cs")),
     CSharpSyntaxTree.ParseText(RuntimeSource("CursorGroundRejectProof.cs")),
     CSharpSyntaxTree.ParseText(RuntimeSource("TraversalCommandState.cs")),
     CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root, "APIShared/src/Pathfinding/GateRoutes/EnemyBridgeDiagnosticBridge.cs"))),
@@ -417,9 +443,34 @@ void ValidateDetailedDiagnostics()
 
 
 
+(string Minimum, string Maximum) ReadExtenderRange()
+{
+    string manifest = File.ReadAllText(Path.Combine(root, "Pathfinding", "info.json"));
+    string Read(string property)
+    {
+        string marker = "\"" + property + "\"";
+        int propertyIndex = manifest.IndexOf(marker, StringComparison.Ordinal);
+        if (propertyIndex < 0) return string.Empty;
+        int colon = manifest.IndexOf(':', propertyIndex + marker.Length);
+        int openingQuote = colon < 0 ? -1 : manifest.IndexOf('"', colon + 1);
+        int closingQuote = openingQuote < 0 ? -1 : manifest.IndexOf('"', openingQuote + 1);
+        return closingQuote < 0 ? string.Empty : manifest.Substring(openingQuote + 1, closingQuote - openingQuote - 1);
+    }
+    return (Read("MinimumScriptExtenderVersion"), Read("MaximumScriptExtenderVersion"));
+}
+
+bool IsExtenderVersionAllowed(string actual, string minimum, string maximum)
+{
+    if (minimum.Length == 0 && maximum.Length == 0) return true;
+    if (!Version.TryParse(actual, out Version parsed)) return false;
+    if (minimum.Length != 0 && (!Version.TryParse(minimum, out Version min) || parsed < min)) return false;
+    if (maximum.Length != 0 && (!Version.TryParse(maximum, out Version max) || parsed > max)) return false;
+    return true;
+}
+
 void ValidateSelectionMetadata()
 {
-    string file = Path.Combine(ExtenderEnumFixture.GameDirectory, "Stronghold Crusader Definitive Edition_Data", "Managed", "Assembly-CSharp.dll");
+    string file=@"E:\ProgrammeE\Steam\steamapps\common\Stronghold Crusader Definitive Edition\Stronghold Crusader Definitive Edition_Data\Managed\Assembly-CSharp.dll";
     using var stream=File.OpenRead(file);
     using var pe=new System.Reflection.PortableExecutable.PEReader(stream);
     var metadata=System.Reflection.Metadata.PEReaderExtensions.GetMetadataReader(pe);

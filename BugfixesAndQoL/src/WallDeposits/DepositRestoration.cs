@@ -63,8 +63,8 @@ namespace BugfixesAndQoL.WallDeposits
             attempted = true;
             // The provider list stays the same even when the option is off or a peer
             // cannot install the native hooks. Inactive participants capture an empty record.
-            resyncReady = MultiplayerResyncData.TryRegister<byte[]>(Owner, Entry, 1, RecordSize,
-                CaptureResync, PrepareResync, CommitResync, out string reason);
+            resyncReady = MultiplayerResync.TryRegister<byte[]>(Owner, Entry, 1, RecordSize,
+                CaptureResync, PrepareResync, CommitResync, out string reason, BeginRepair, CompleteRepair);
             if (!resyncReady)
                 DebugLogHelper.LogError(log, "Wall deposit multiplayer resync registration failed. " + reason);
 
@@ -77,7 +77,6 @@ namespace BugfixesAndQoL.WallDeposits
             if (!ApiShared.ForMod(Owner).TryGetMissionLifecycle(out var lifecycle, out var diagnostic))
                 throw new InvalidOperationException(diagnostic?.Reason);
             if (!EngineRunEvents.TryRegister(Owner, Feature + "-repair-writers", () => engineRunDepth++, EndEngineRun, out reason) ||
-                !MultiplayerResyncEvents.TryRegister(Owner, Feature, BeginRepair, CompleteRepair, out reason) ||
                 !NativeWorldRestoreEvents.TryRegister(Owner, Feature, RestoreWorld, out reason))
                 throw new InvalidOperationException(reason);
             if (!lifecycle.TryRegisterObserver(Feature, Start, End, Initialize, out diagnostic))
@@ -249,7 +248,8 @@ namespace BugfixesAndQoL.WallDeposits
                 var context = notification.Context;
                 // Editor creation can skip raw archive restoration.
                 if (!Activate(context) && context.Mode.IsRealMultiplayer && agreed)
-                    SimulationAgreement.ReportFault("Wall deposit restoration could not activate in the agreed world.");
+                    SimulationAgreement.ReportFault(Owner, Feature, "world-activation-failed",
+                        "Wall deposit restoration could not activate in the agreed world.");
             }
         }
 

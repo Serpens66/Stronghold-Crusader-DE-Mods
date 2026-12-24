@@ -83,13 +83,15 @@ namespace ImprovedHunters
             published = true;
         }
 
-        internal void SetEnabled(bool enabled)
+        internal void SetEnabled(bool enabled) => SetState(enabled ? 1 : 0);
+
+        internal void SetState(int state)
         {
             if (!IsInstalled)
                 return;
 
             Thread.MemoryBarrier();
-            Marshal.WriteInt32(enabledFlag, enabled ? 1 : 0);
+            Marshal.WriteInt32(enabledFlag, state);
             Thread.MemoryBarrier();
         }
 

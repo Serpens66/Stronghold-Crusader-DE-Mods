@@ -16,6 +16,9 @@ namespace Pathfinding.UnitCommands
             IntPtr selectionState, long originalResult, int callSiteRva, int nativeGroundPermission,
             int nativeRepresentative);
 
+        // Only the 8F325 adapter interprets this private result.
+        internal const long ForbiddenGroundCursorResult = long.MinValue;
+
         internal SelectionResultDelegate selectionResultCallback;
         internal readonly HookHandle<X64InlineHook>[] selectionCallHooks =
         {
@@ -24,9 +27,12 @@ namespace Pathfinding.UnitCommands
             new HookHandle<X64InlineHook>(), new HookHandle<X64InlineHook>()
         };
 
+        // The 0x196870 call inside Vanilla's unit-target cursor branch (0x8D6F9..0x8D75A).
+        internal const int UnitTargetCursorSelectionRva = 0x8D724;
+
         internal static readonly int[] SelectionCallRvas =
         {
-            0x8D724, 0x8E2B8, 0x8E550, 0x8F325, 0xB7161, 0xB7321
+            UnitTargetCursorSelectionRva, 0x8E2B8, 0x8E550, 0x8F325, 0xB7161, 0xB7321
         };
 
         internal static readonly string[] SelectionCallBytes =
@@ -146,6 +152,19 @@ namespace Pathfinding.UnitCommands
             }
             asm.mov(rax, callback);
             asm.call(rax);
+            if (callSiteRva == 0x8F325)
+            {
+                // The native rejection uses both EBX (PCL result) and R15D
+                // (permission). Clearing both reaches 8F3DA without staging a move.
+                var originalResult = asm.CreateLabel();
+                asm.mov(r10, unchecked((ulong)ForbiddenGroundCursorResult));
+                asm.cmp(rax, r10);
+                asm.jne(originalResult);
+                asm.xor(eax, eax);
+                asm.xor(ebx, ebx);
+                asm.xor(r15d, r15d);
+                asm.Label(ref originalResult);
+            }
             asm.mov(__qword_ptr[rsp + 0x20], rax);
             asm.movdqu(xmm0, __xmmword_ptr[rsp + 0x60]);
             asm.movdqu(xmm1, __xmmword_ptr[rsp + 0x70]);

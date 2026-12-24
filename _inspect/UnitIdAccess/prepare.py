@@ -9,7 +9,7 @@ paths+=list((Path(__file__).parent/'Tests').glob('*.*'))
 paths+=list(Path(__file__).parent.glob('*.py'))
 for p in paths: write(p,p.read_text(encoding='utf-8-sig'))
 # Assertions refer to the checked public API, not to the old raw SDK lookup spelling.
-for rel in ['BugfixesAndQoL/tests/Program.cs','Testmods/SkinTest/tests/Program.cs','Testmods/EnemyGatePathfindingTest/tests/Program.cs','_inspect/BugfixesAndQoLNativeTests/Program.cs']:
+for rel in ['BugfixesAndQoL/tests/Program.cs','Entwürfe/SkinTest/tests/Program.cs','Testmods/EnemyGatePathfindingTest/tests/Program.cs','_inspect/BugfixesAndQoLNativeTests/Program.cs']:
     p=ROOT/rel;text=p.read_text(encoding='utf-8-sig')
     text=text.replace('"TryGetUnitById', '"UnitAccess.TryGetById')
     write(p,text)
@@ -50,13 +50,13 @@ for rel in ['Helpers/HunterQueryTargetDiagnostic/build.bat','ImprovedHunters/bui
     assert marker in text,rel
     text=text.replace(marker,item+marker,1);write(p,text)
 
-p=ROOT/'Testmods/OutpostTest/Build-OutpostTest.ps1';text=p.read_text(encoding='utf-8-sig')
+p=ROOT/'Entwürfe/OutpostTest/Build-OutpostTest.ps1';text=p.read_text(encoding='utf-8-sig')
 text='param([switch]$NoInstall)\n'+text
 marker="    $destination = Join-Path $game 'BepInEx\\plugins\\OutpostTest_Serp'"
 assert marker in text
 text=text.replace(marker,"    if ($NoInstall) { Write-Output 'OutpostTest build/tests successful; installation skipped.'; exit 0 }\n"+marker)
 write(p,text)
-p=ROOT/'Testmods/OutpostTest/build.bat';text=p.read_text(encoding='utf-8-sig')
+p=ROOT/'Entwürfe/OutpostTest/build.bat';text=p.read_text(encoding='utf-8-sig')
 text=text.replace('set "NOPAUSE=0"','set "NOPAUSE=0"\nset "INSTALL_ARGUMENT="\nfor %%A in (%*) do if /I "%%~A"=="/noinstall" set "INSTALL_ARGUMENT=-NoInstall"')
 text=text.replace('"%OUTPOST_PROJECT%Build-OutpostTest.ps1"','"%OUTPOST_PROJECT%Build-OutpostTest.ps1" %INSTALL_ARGUMENT%');write(p,text)
 print('Prepared CRLF, contract assertions, driver regression and non-installing builds.')

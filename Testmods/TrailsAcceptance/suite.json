@@ -1,0 +1,284 @@
+{
+  "suite": "TrailsAcceptance",
+  "kind": "framework",
+  "modules": [],
+  "actions": [
+    "Map.AuthorRules",
+    "Map.MissingPlay",
+    "Map.SaveCopy",
+    "Trail.CoopLordRoundTrip",
+    "Trail.Existing",
+    "Trail.ExportImport",
+    "Trail.MakerCopy",
+    "Trail.MissingSave",
+    "Trail.SaveCopy",
+    "Trail.Selectors"
+  ],
+  "tests": [
+    {
+      "id": "MP-coop-late-ready-client",
+      "role": "client",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "MP-coop-late-ready-host",
+      "role": "host",
+      "mods": [
+        "BugfixesAndQoL"
+      ],
+      "client": "MP-coop-late-ready-client.json"
+    },
+    {
+      "id": "MP-coop-leave-ready-client",
+      "role": "client",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "MP-coop-leave-ready-host",
+      "role": "host",
+      "mods": [
+        "BugfixesAndQoL"
+      ],
+      "client": "MP-coop-leave-ready-client.json"
+    },
+    {
+      "id": "MP-coop-trail-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-coop-trail-host",
+      "role": "host",
+      "client": "MP-coop-trail-client.json",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "SP-hiddenrules",
+      "role": "sp"
+    },
+    {
+      "id": "SP-map99-broken",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-map99-cancel",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-map99-keep",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-map99-new",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-map99-off",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-map99-plain",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-map99-play-fixed",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-map99-play-kept",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-map99-play-plain",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-map99-play-warn",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-map99-remove",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-map99-replace",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-original-antler",
+      "role": "sp"
+    },
+    {
+      "id": "SP-original-poc",
+      "role": "sp"
+    },
+    {
+      "id": "SP-original-port1",
+      "role": "sp"
+    },
+    {
+      "id": "SP-original-port2",
+      "role": "sp"
+    },
+    {
+      "id": "SP-original-suffer",
+      "role": "sp"
+    },
+    {
+      "id": "SP-original-test",
+      "role": "sp"
+    },
+    {
+      "id": "SP-rules",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-trail-autosave-customize",
+      "role": "sp",
+      "mods": [
+        "CastlePlanner"
+      ]
+    },
+    {
+      "id": "SP-trail-coop-lords-script",
+      "role": "sp"
+    },
+    {
+      "id": "SP-trail-coop-lords",
+      "role": "sp"
+    },
+    {
+      "id": "SP-trail-export-import",
+      "role": "sp"
+    },
+    {
+      "id": "SP-trail99-cancel",
+      "role": "sp"
+    },
+    {
+      "id": "SP-trail99-help",
+      "role": "sp"
+    },
+    {
+      "id": "SP-trail99-keep",
+      "role": "sp"
+    },
+    {
+      "id": "SP-trail99-play",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-trail99-player",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-trail99-remove",
+      "role": "sp"
+    },
+    {
+      "id": "SP-trail99-standard",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "MP-coop-continuation-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-coop-continuation-host",
+      "role": "host",
+      "client": "MP-coop-continuation-client.json",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "MP-coop-extendeddata-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-coop-extendeddata-host",
+      "role": "host",
+      "client": "MP-coop-extendeddata-client.json",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "MP-coop-extendeddata-repeat-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-coop-extendeddata-repeat-host",
+      "role": "host",
+      "client": "MP-coop-extendeddata-repeat-client.json",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "MP-coop-save-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-coop-save-host",
+      "role": "host",
+      "client": "MP-coop-save-client.json",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    }
+  ]
+}

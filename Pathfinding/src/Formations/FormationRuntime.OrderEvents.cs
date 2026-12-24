@@ -28,7 +28,7 @@ namespace Pathfinding.UnitCommands
     {
         internal void OnTribeIssueOrderMoveHere(TribeIssueOrderMoveHereEventArgs args)
         {
-            if (!Enabled || args == null)
+            if (!Enabled || args == null || APIShared.Units.UnitOrders.IsProgrammaticOrder(args.TribeId))
                 return;
 
             if (args.Phase == EventHookPhase.Pre)
@@ -52,14 +52,6 @@ namespace Pathfinding.UnitCommands
                     int density = FormationModel.NormalizeDensity(packet.Density);
                     FormationUnit[] units = CaptureOrderedGroupUnits(packet.TribeId);
                     ulong actualSelectionHash = ComputeSelectionHash(units);
-                    if (units.Length != packet.UnitCount || actualSelectionHash != packet.SelectionHash)
-                    {
-                        RecordFormationSelectionMismatch(args, packet, units.Length, actualSelectionHash);
-                        RecordFormationVeto(args, "selection-mismatch");
-                        commandRuntime.RejectPreparedMove(args);
-                        lock (stateSync) if (ReferenceEquals(pendingCommand, pending)) pendingCommand = null;
-                        return;
-                    }
                     FormationUnit[] selected = units;
                     units = UnitCommandPathAPI.Runtime?.AdmitFormationMembers(units, packet.TribeId, packet.TargetX, packet.TargetY) ?? units;
                     if (units.Length == 0)
@@ -72,17 +64,9 @@ namespace Pathfinding.UnitCommands
                     int rows = FormationModel.ResolveGeometryRows(kind, units.Length,
                         FormationAspectRatio.Create(packet.AspectWidth, packet.AspectDepth));
 
-                    NativeDestination[] destinations = BuildManagedDestinations(
-                        packet.TargetX,
-                        packet.TargetY,
-                        kind,
-                        density,
-                        packet.DirectionSector,
-                        rows,
-                        FormationModel.NormalizePlacementMode(packet.PlacementMode),
-                        units,
-                        explicitDirection: false,
-                        out _);
+                    NativeDestination[] destinations = PlanFormation(args, packet.TribeId, packet.TargetX,
+                        packet.TargetY, kind, density, packet.DirectionSector, rows,
+                        FormationModel.NormalizePlacementMode(packet.PlacementMode), units, false, out _);
                     if (destinations.Length == 0)
                     {
                         // Ordinary slot failure can reject before mutations. Special moat,
@@ -98,7 +82,7 @@ namespace Pathfinding.UnitCommands
                         FormationModel.NormalizePlacementMode(packet.PlacementMode), rows);
                     ActiveFormationCommand active = new ActiveFormationCommand(
                         pending, kind, density, units, destinations);
-                    active.ExecutionPlanHash = CombineAdmissionPlanHash(actualPlanHash, packet.SelectionHash, selected, units);
+                    active.ExecutionPlanHash = CombineAdmissionPlanHash(actualPlanHash, actualSelectionHash, selected, units);
                     lock (stateSync)
                     {
                         if (!ReferenceEquals(pendingCommand, pending) || activeCommand != null)
@@ -257,8 +241,9 @@ namespace Pathfinding.UnitCommands
                 bool accepted = attempt.ReturnValue > 0 &&
                     TryGetMatchingUnit(
                         request.UnitId, request.GlobalId, out GameUnit* verifiedUnit) &&
-                    verifiedUnit->r_TargetTilePositionX == command.TargetX &&
-                    verifiedUnit->r_TargetTilePositionY == command.TargetY;
+                    // Final requested tile (X2/Y2), not the current leg: see OnUnitMoveHere.
+                    verifiedUnit->r_TargetTilePositionX2 == command.TargetX &&
+                    verifiedUnit->r_TargetTilePositionY2 == command.TargetY;
                 if (accepted)
                     succeeded++;
                 else

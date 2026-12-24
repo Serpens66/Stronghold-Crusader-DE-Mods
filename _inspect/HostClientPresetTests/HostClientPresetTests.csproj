@@ -91,6 +91,8 @@
     <Compile Include="..\..\BugfixesAndQoL\src\Settings\BugfixesAndQoLViewModel.AutoSend.cs" />
     <Compile Include="PeaceTimeProximityPresetTests.cs" />
     <Compile Include="..\..\BugfixesAndQoL\src\Settings\BugfixesAndQoLViewModel.PeaceTime.cs" />
+    <Compile Include="TrappedUnitRescuePresetTests.cs" />
+    <Compile Include="..\..\BugfixesAndQoL\src\Settings\BugfixesAndQoLViewModel.TrappedUnitRescue.cs" />
     <Compile Include="PitchStairsPresetTests.cs" />
     <Compile Include="..\..\BugfixesAndQoL\src\Settings\BugfixesAndQoLViewModel.PitchStairs.cs" />
     <Compile Include="CrenelOwnerPresetTests.cs" />
@@ -99,6 +101,7 @@
     <Compile Include="RandomEventsChatPresetTests.cs" />
     <Compile Include="..\..\RandomEvents\src\RandomEventsSettingsViewModel.cs" />
     <Compile Include="..\..\RandomEvents\src\RandomEventDefinitions.cs" />
+    <Compile Include="..\..\RandomEvents\src\RandomEventsCalendar.cs" />
     <Compile Include="..\..\Shared\Runtime\UI\NumericTextInput.cs" />
     <Compile Include="..\..\ExtremePowers\src\Settings\ExtremePowersSettings.cs" />
     <Compile Include="DynamicPresetTests.cs" />
@@ -223,6 +226,9 @@
     <Compile Include="..\..\BugfixesAndQoL\src\UnitOrders\SiegeAmmoRestockPacket.cs">
       <Link>SiegeAmmoRestockPacket.cs</Link>
     </Compile>
+    <Compile Include="..\..\APIShared\src\Networking\StablePacketEnvelope.cs"><Link>StablePacketEnvelope.cs</Link></Compile>
+    <Compile Include="..\..\APIShared\src\Networking\ChoreSendPolicy.cs"><Link>ChoreSendPolicy.cs</Link></Compile>
+    <Compile Include="..\..\APIShared\src\Networking\NetworkPacketContracts.cs"><Link>NetworkPacketContracts.cs</Link></Compile>
     <Compile Include="..\..\BugfixesAndQoL\src\UnitOrders\SiegeAmmoRestockPolicy.cs">
       <Link>SiegeAmmoRestockPolicy.cs</Link>
     </Compile>

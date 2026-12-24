@@ -1,0 +1,11 @@
+{
+  "GUID": "ExtendedData_Serp",
+  "Author": "Serpens66",
+  "Name": "Extended Data (retired)",
+  "Description": "Compatibility placeholder for upgrades. APIShared now provides Trail support.",
+  "Version": "1.0.33",
+  "MinimumScriptExtenderVersion": "2.4.0",
+  "Dependencies": [{ "GUID": "APIShared_Serp", "MinimumVersion": "0.101.0" }],
+  "Manifest": 1,
+  "NetworkMode": 1
+}

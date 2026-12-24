@@ -550,6 +550,7 @@ namespace BugfixesAndQoL
             if (!APIShared.BuildingAccess.TryGetById(pending.QuarryId, out GameBuilding* quarry, out _) ||
                 quarry == null ||
                 (int)quarry->r_GlobalId != quarryGlobalId ||
+                !APIShared.VariantIdentity.IsOriginalBuilding(pending.QuarryId, quarry->r_GlobalId) ||
                 quarry->r_BuildingType != eStructs.STRUCT_QUARRY ||
                 quarry->r_PlayerIdOwner != pending.PlayerId ||
                 quarry->r_AliveState == AliveState.MarkedForDeletion)
@@ -792,6 +793,12 @@ namespace BugfixesAndQoL
             GameBuilding* oldPile = null;
             bool pileFound = oldPileId > 0 &&
                 APIShared.BuildingAccess.TryGetById(oldPileId, out oldPile, out _) && oldPile != null;
+            if (!APIShared.VariantIdentity.IsOriginalBuilding(quarryId, quarry->r_GlobalId) ||
+                (pileFound && !APIShared.VariantIdentity.IsOriginalBuilding(oldPileId, oldPile->r_GlobalId)))
+            {
+                failure = "quarry-or-pile-not-original";
+                return false;
+            }
             int linkedGlobalId = pileFound ? (int)oldPile->r_GlobalId : 0;
             var receipts = viaChore ? System.Threading.Volatile.Read(ref committedRotations) : null;
             QuarryPileRotationReceipt receipt = default;
@@ -1135,7 +1142,8 @@ namespace BugfixesAndQoL
             if (!APIShared.BuildingAccess.TryGetById(oldPileId, out oldPile, out _))
                 return false;
 
-            if (!IsAliveBuilding(oldPile, eStructs.STRUCT_QUARRYPILE, ownerPlayerId))
+            if (!IsAliveBuilding(oldPile, eStructs.STRUCT_QUARRYPILE, ownerPlayerId) ||
+                !APIShared.VariantIdentity.IsOriginalBuilding(oldPileId, oldPile->r_GlobalId))
                 return false;
 
             return true;
@@ -1154,7 +1162,8 @@ namespace BugfixesAndQoL
             if (!APIShared.BuildingAccess.TryGetById(quarryId, out quarry, out _))
                 return false;
 
-            if (!IsAliveBuilding(quarry, eStructs.STRUCT_QUARRY, ownerPlayerId))
+            if (!IsAliveBuilding(quarry, eStructs.STRUCT_QUARRY, ownerPlayerId) ||
+                !APIShared.VariantIdentity.IsOriginalBuilding(quarryId, quarry->r_GlobalId))
                 return false;
 
             return true;

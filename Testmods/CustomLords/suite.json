@@ -1,0 +1,14 @@
+{
+  "suite": "CustomLords",
+  "kind": "tool",
+  "tests": [
+    {
+      "id": "CustomLords",
+      "role": "tool",
+      "entry": [
+        "."
+      ],
+      "manual": "Specialist tool or fixture, no automatic verdict"
+    }
+  ]
+}

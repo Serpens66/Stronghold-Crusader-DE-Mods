@@ -6,18 +6,34 @@ Der Nutzer arbeitet häufig während der Tests am PC weiter. Deshalb nach Mögli
 
 Für Start, Eingaben und Beobachtung ohne Hervorholen des Spiels gelten zusätzlich die [Hintergrundtest-Regeln](AGENTS/shell-windows.md#spieltests-im-hintergrund-ohne-störung-des-nutzers). Dort stehen der lokal geprüfte Win32-Desktop-Startweg und seine Grenzen; ein versteckter Steam-Start allein genügt nicht.
 
+Die Hintergrundrunner schalten vor dem Spielstart das Kartenrand-Scrollen ab. So kann die Kamera im Hintergrund nicht durch eine am Fensterrand gelesene Mausposition aus der Testszene wandern. Nach Ende des Spielprozesses stellen die Runner die ursprüngliche `settings.cfg` bytegenau wieder her, auch wenn der Lauf fehlschlägt. Bei Paartests gilt das für den im Hintergrund gestarteten Host.
+
 - Globale Maus- oder Tastatureingaben erst nach vorheriger Nachfrage und ausdrücklicher Freigabe auslösen. Das gilt auch, wenn ein Skript oder ein Automationswerkzeug die Eingaben für den Agenten ausführt. Ein Testauftrag allein ist keine Freigabe.
 - Ist die Übernahme nötig, vor Testbeginn fragen, wann der Nutzer die Kontrolle kurz abgeben kann und ob die Freigabe für den gesamten konkreten Testauftrag gelten soll oder ob vor jeder einzelnen Übernahme erneut gefragt werden soll.
 - Erst zum vereinbarten Zeitpunkt und im freigegebenen Umfang übernehmen. Bei Einzelfreigabe vor jeder Übernahme auf ein ausdrückliches Ja warten. Sobald die Eingaben erledigt sind oder der Nutzer die Kontrolle zurückverlangt, die Steuerung beenden. Ohne Freigabe nur Schritte ohne globale Eingaben ausführen.
 
+## Karten und Trails vor einem Spieltest prüfen
+
+Nach einem vollständigen lokalen APIShared-Build prüft [Test-Integration.ps1](Shared.Tests/TrailSettings/Test-Integration.ps1) ohne Spielstart Karten, Trails, Einstellungen, Koop, Lord-Daten, Workshop-Vorbereitung und die XAML-Zuordnungen des Modpacks. Den Spielordner über `-GameDir` oder `SHCDE_GAME_DIR` angeben. Im APIShared-Repository liegen die eigenständigen Tests unter `tests/Trails/Test-Integration.ps1` und die Beispiele unter `examples/Trails`. Das frühere eigenständige ExtendedData-Plugin darf beim Spieltest nicht geladen sein.
+
+### Speicherregeln im Spiel prüfen
+
+Ab APIShared 0.100.0 prüft `SP-map99-keep` den unveränderten Archiveintrag mit Wert 37. `SP-map99-replace` übernimmt 23 anstelle von 37 und prüft beim erneuten Speichern derselben Sitzung, dass die Karte bei 23 bleibt. `SP-rules` kontrolliert gesperrte Tabellen und die Wiederherstellung des Autorenwerts. `SP-trail99-player` und `SP-trail99-standard` starten die Mission im Trail Maker und prüfen den Wert nach der Rückkehr. Beim Standard-Test setzt der Autor das gesperrte Feld zusätzlich auf persönliche Einstellungen zurück. Der angezeigte Standardwert 1 muss erhalten bleiben, obwohl der persönliche Wert 11 beträgt. Nach dem Test muss der Wechsel auf Autor wieder 37 anzeigen. Für diese drei Trail-Tests eine Kopie ohne künstlich fehlende Mods verwenden.
+
+Die Szenarien unter `Testmods/<Fachsuite>/scenarios` benötigen beschreibbare Testkopien. Die Namen `UiMap99*.map` müssen vor dem Einrichten frei sein. Für den Test mit fehlenden Mods enthält `UiMap99Seed.map` unter `mods` die zusätzlichen Einträge `UiMissingA_Serp` (Override `Count=73`, Host-Einstellung `Level`) und `UiMissingB_Serp` (Override `Active=true`). Der feste Wert für `ImprovedHunters_Serp.ChickenMeat` ist 37. Für die Trail-Szenarien die zwei fehlenden Einträge in der kopierten `.modtrail.json` ergänzen und `SHCDE_TRAIL_ACCEPTANCE_FIXTURE` auf die zugehörige `Trail_Mission_1.trail` setzen.
+
+- `SP-map99-keep` vor `-remove` und `-play-kept` ausführen. `-cancel` prüft den Abbruch. `-new` und `-off` erzeugen die Karten für `-play-fixed` und `-play-plain`. `-play-warn` lädt die Ausgangskarte.
+- `SP-trail99-help` zeigt beide Tooltips und behält die Einträge. `-remove` entfernt einen Eintrag, `-cancel` prüft die Originalbytes der Kopie. `-play` startet eine reimportierte Mission.
+- Die Screenshots der Dialoge auf Lesbarkeit prüfen. Ein gesetztes Sichtbarkeitsflag allein reicht bei überlagerten Fenstern nicht aus. Nach dem Test nur die selbst angelegten Kopien entfernen.
+
 ## Neue modbezogene Spieltests
 
-Ein neuer Test gehört in einen **eigenen Testmod** unter `Testmods/`, nicht in
-den getesteten Hauptmod. Der Testmod hängt per `BepInDependency` von APIShared
-und den getesteten Mods ab, nutzt die öffentliche APIShared-Test-API und liest
-interne Zustände notfalls per Reflection. Grund: Szenarien in Hauptmods bleiben
-nach dem Auftrag oft liegen, sammeln sich als Müll an und können andere Tests
-blockieren (Beispiel: ein altes Szenario löschte jede fremde Anforderung).
+Beginne mit dem [Leitfaden für Spieltests](AGENTS/ingame-tests.md). Suche über
+Tests.ps1 nach Prüfziel und Fachsuite. Ergänze passende Szenarien lokal bei
+ihrem Fachbereich. Eine eigene Plugin-Laufzeit ist nur bei besonderen
+Startbedingungen nötig. Verwende dann die öffentliche APIShared-Test-API.
+Testcode bleibt außerhalb der Hauptmods. Interne Zustände bei Bedarf per
+Reflection lesen. Für gemeinsame Installationen die Warteschlange benutzen.
 
 Nur wenn ein Test nachweislich nicht außerhalb des Mods möglich ist, darf er
 temporär als `*.DevDiag.cs` im Mod liegen, eingebunden nur über
@@ -116,6 +132,30 @@ Scheitert ein Lauf, weil eine dieser Bedingungen zufällig anders war, ist das e
 dann neu laufen lassen. Wiederholen bis zum Erfolg ist kein Nachweis und keine Erklärung. Ausnahme: Ein Test, der
 gerade verschiedene Lagen abdecken soll, variiert sie ausdrücklich und loggt sie.
 
+Bei regulären Bauaufträgen die gesamte native Parzelle vorab prüfen. Klickkachel und Gebäudeanker getrennt
+protokollieren und das lebende Gebäude am Anker mit Gebäude-ID und globaler ID bestätigen.
+[Apfelhof als geprüftes Beispiel](_inspect/CrusaderDE-Native-Baseline/sem/FBCB9319/knowledge/FARM_BUILD_PREVIEW.md#apple-farm-click-and-building-anchor)
+
+Bei natürlicher KI-Rekrutierung den nativen Rekrutierer-Link auflösen und prüfen, ob er auf ein lebendes Gebäude
+des betreffenden KI-Spielers zeigt. Ein gleich aussehender Posten oder ein Eintrag im Burgplan reicht dafür nicht.
+[Vertrag für den Söldnerposten](_inspect/CrusaderDE-Native-Baseline/sem/FBCB9319/knowledge/OUTPOSTS.md#regular-mercenary-post-and-arabian-recruitment)
+
+### Tordurchgang bei Jagdtests
+
+Die Startkachel beim ersten Jagdauftrag und die Identität der Beute festhalten. Einen Tordurchgang über Eintritt von der Startseite und Austritt auf der Gegenseite belegen. Eine Position hinter dem Tor und Fleischaufnahme können auch durch einen Umweg zustande kommen. Im Vergleich vom 9. Dezember 2026 nahm der Jäger bei ausgeschalteter Torsperre einen solchen Umweg. Bei aktiver Sperre blieben unerreichbare lebende Beute und Kadaver in den Prüfungen je 300 Ticks lang ohne Jagdauftrag.
+
+### Zugbrückenquerung bei regulärer Friedenszeit
+
+Für eine Wegprobe nach Toreroberung zuerst die aktive reguläre Friedenszeit und die native Eroberung prüfen. Falls der Speerträger während der Wegprobe geschützt werden muss, `Entwürfe/HumanUnitInvulnerability` erst nach der Eroberung gezielt für seine Einheiten-ID und Global-ID aktivieren. Für beide Richtungen Deckkontakt mit derselben Brücke und tatsächliche Ankunft derselben Einheit erfassen. Nach dem Unity-Startup-Cleanup kann der Unity-Nullvergleich den verwalteten Plugin-Verweis als leer behandeln. Für den geprüften Aufruf von `BeginActorProtection` auf den langlebigen verwalteten Zustand `ReferenceEquals(instance, null)` verwenden und die wirksame Sitzung und Einheitenidentität kontrollieren.
+
+Einzelspielerlauf 035 vom 9. Dezember 2026 auf `3-No Rush` (`4spielerkarte.map`), 60 Minuten Frieden, Run-ID `3d8509552fd2494c8a8e6f3b34abf741`: Eroberung bei Tick 229, Deckkontakte bei Tick 300 und 352, Ankunft bei `(378,285)` und `(407,280)` in Tick 336 und 700. Der Nachweis gilt für die geschützte Wegprobe in diesem Gefecht. [Wiederherstellungsnachweis](.work/a/drawbridge-peace-host/004/restore.json)
+
+### Passiver Testgegner DoNothing
+
+In Gefechten mit einem KI-Gegner **DoNothing** wählen, wenn das Szenario kein KI-Verhalten prüft. Der Lord ist auf minimale Aktivität ausgelegt und hat keine AIC-Starttruppen. Seine einzige Burgvorlage enthält neben dem Keep fünf zusätzliche Vorratslager, einen Kornspeicher und eine Hütte. Das Spiel erzeugt das erste Vorratslager beim Start am Keep.
+
+Die beiden [Dateien für DoNothing](Testmods/CustomLords/DoNothing/) gehören in `CustomLords\DoNothing` im lokalen SHCDE-Spielprofil unter `%USERPROFILE%\AppData\LocalLow\Firefly Studios\Stronghold Crusader Definitive Edition`. In MultiplayerAcceptance den Schritt `Lobby.AddCustomAi` mit `"args": ["DoNothing"]` verwenden. Wenn der Test auf den Bauplan angewiesen ist, AIC, AIV und einen freien, ebenen Startplatz festlegen. Die Lager nach der Anlaufphase prüfen, da jede Erweiterung an ein bereits aktives Lager anschließen muss. Für einen Start mit vorgebauter Burg wurde der Aufbau mit dem Lager-Startfix von BugfixesAndQoL geprüft. Falls der Gebäudebestand Teil des Tests ist, den automatischen Hüttenbau von Improved Hunters vor der Partie abschalten.
+
 ## Was bereits möglich ist
 
 | Aufgabe | Aufrufweg | Nachweis / Grenze |
@@ -129,6 +169,28 @@ gerade verschiedene Lagen abdecken soll, variiert sie ausdrücklich und loggt si
 | Geskriptete Ereignisse im Messlauf (DEVDIAG-PerfProbe) | `Automation.Actions`, Einträge durch `\|` getrennt, Sekunden nach Beginn der Laufphase: `20:Attack:6:2:force` (KI 6 greift Spieler 2 an, über `0xD7580`), `15:IgnitePitch` (alle ruhenden Pechgräben zünden), `10:Spawn:3:600:CHIMP_TYPE_SPEARMAN` (600 Einheiten eines `eChimps`-Typs an der Keep-Tür von Spieler 3) | `Testmods/PerfProbe/src/PerfProbeAutomationActions.DevDiag.cs`; Angriff und Zündung am 29.10.2026 im Stress-Save geprüft, `Spawn` neu und noch ungeprüft. Ergebnisse stehen als `AUTOMATION action ...` im Log. |
 
 Für diese Aktionen ist keine Mausautomation erforderlich. Dieses Dokument fügt keine neue Runtime-Funktion hinzu. Insbesondere bleibt AutoLoadSave beim einmaligen Laden des konfigurierten Saves.
+
+### Karten im Hintergrundeditor erzeugen und wiederladen
+
+Die [Testserie `SP-worker-production-editor`](Testmods/EconomyAcceptance/scenarios/SP-worker-production-editor.json)
+erzeugt mit `Editor.Start` eine Karte ohne globale Eingaben. Der
+[Speicher- und Ladepfad](Testmods/EconomyAcceptance/src/WorkerProductionSteps.cs)
+wartet auf `Director.SafeToSave()`, speichert unter einem neuen `.map`-Namen
+per `EngineInterface.SaveSaveGame` im Kartenmodus und lädt die Datei aus
+dem Hauptmenü erneut in die Editor-Szene. Beim Öffnen einer vorhandenen
+Karte zuerst den editierbaren Header prüfen, dessen Missionstext übernehmen,
+die Editor-Szene initialisieren und dann `loadMapIntoEditor` aufrufen.
+Anschließend auf eine neue Editor-Missionssitzung warten. Der archivierte
+Lauf `api0793-164152-editor` belegte Speichern und Wiederladen mit
+`PRODUCTION_SAVED` und `PRODUCTION_RESTORED`.
+
+Der [Crenel-Editorlauf](Testmods/CrenelSiegeAcceptance/TESTING.md) zeigt
+zusätzlich das Laden einer bestehenden, hashgeprüften Vorlage und das
+Setzen von Mauern über Editor-Mapper. Für neue Kartengeometrie nach dem
+Wiederladen die tatsächlich veränderten Kacheln und die relevante
+Spielmechanik prüfen. Der [MapParser](Helpers/MapParser/README.md) kann die
+gespeicherten Kacheln offline gegenlesen. Laufzeit-Wegregionen und
+Wegkanten werden nach dem Kartenstart geprüft.
 
 ## Live-Zustand ohne Spezialcode abfragen
 
@@ -293,6 +355,17 @@ Der Pausehelfer verweigert vorsichtshalber jeden `Director.MultiplayerGame`-Kont
 
 ## Ablauf für künftige automatisierte Tests
 
+### Hängendes Stronghold beenden
+
+Hängt Stronghold, den eindeutig identifizierten Spielprozess auf dem betroffenen Rechner beenden. Wenn beide Instanzen hängen, beide stoppen.
+
+- **Host.** PID, vollständigen Pfad der installierten `Stronghold Crusader Definitive Edition.exe` und Prozessstartzeit prüfen. Den bestätigten Prozess bei Bedarf zwangsweise beenden. Bei einem ausdrücklichen Stoppauftrag gilt das auch für eine manuell oder über Steam gestartete Instanz. Automatische Testbereinigung beschränkt sich auf die dem Lauf zugeordneten Prozesse.
+- **Client.** Für einen zugeordneten Testprozess den laufgebundenen Stopp des Client-Wächters verwenden. Für einen ausdrücklichen Stopp unabhängig vom Startweg oder nach einem Wächterneustart `Request-ClientGameStop -ClientRoot <Client-Spielfreigabe> -Label <Anfrage-ID> -AnyInstance` verwenden. Der Wächter kann die bestätigte Spielinstanz zwangsweise beenden. Einzelheiten stehen unter [Client-Wächter im Mehrspieler](#echter-multiplayer).
+- **Rückgabe.** Prozessende und freies Spiel-Log prüfen. Auf dem Client zusätzlich einen bestätigten Stoppstatus des Wächters abwarten. Bei fortbestehender Sperre die Sicherungen und das Rollback-Journal erhalten und die Wiederherstellung erst nach bestätigtem Spielende fortsetzen.
+
+- **Autosaves.** Automatische Spielstände müssen nach einem automatisierten Ingame-Test nicht wiederhergestellt werden.
+- **Spieleinstellungen wiederherstellen.** Vor jedem automatisierten Ingame-Testlauf die Originalwerte aller Spieleinstellungen sichern, die der Lauf ändern kann. Dazu gehören etwa die Auflösung, der Anzeigemodus (Fenster oder Vollbild) und die Einstellungen zum Scrollen der Karte, etwa das Scrollen am Bildschirmrand.
+  Nach dem Lauf die geänderten Einstellungen auf ihre vorherigen Werte zurücksetzen und die Wiederherstellung prüfen. Das gilt auch bei Abbruch, Timeout oder Absturz und bei Mehrspieler-Tests auf jedem betroffenen Rechner. Vor dem Zurückschreiben gespeicherter Einstellungen das Ende der Testinstanz abwarten, damit sie die wiederhergestellten Werte nicht überschreibt.
 - Ingame-Tests nach Möglichkeit mit Spielgeschwindigkeit `250` ausführen, um die Laufzeit zu verkürzen. Erfordert der Test eine bestimmte Geschwindigkeit, diese verwenden.
 - Mehrere Testfälle im selben Spielprozess ausführen, wenn sich für jeden Fall ein verlässlicher Ausgangszustand herstellen lässt. So sind weniger Spielneustarts nötig.
 - Zustand während oder nach einem Lauf mit `GameMemReader` prüfen, statt dafür Logging nachzurüsten und das Spiel neu zu starten. Siehe [Live-Zustand ohne Spezialcode abfragen](#live-zustand-ohne-spezialcode-abfragen).
@@ -338,7 +411,7 @@ Stand 06.11.2026, DLL `FBCB9319…`, im Spiel geprüft mit `Testmods/UiAcceptanc
 - **Gebäude korrekt erzeugen:** `GameBuildingManagerAPI.CreatePrefab(player, x, y, mapper, BuildingScales.GetScale(mapper), 0x0F, true, bypass)`. Der sechste Wert (`a7`) ist die Grafikvariante: `0x0F` wählt wie Vanillas AIV-Bauweg die automatischen Sprites, `0` dagegen kamerabezogene Sprites und ergibt zerrissene Gebäudegrafiken. Für Hütte und Kornspeicher im Spiel bestätigt. Das ist nicht auf jeden Mapper übertragbar: Bei manchen Typen bedeutet der Wert Richtung oder Stil; die geprüfte Liste steht in `CastlePlanner/src/SupplementalPrefabVisualPolicy.cs`.
 - **Rückgabewert ist kein Erfolg:** `CreatePrefab` kann auch bei abgelehntem Bauplatz einen Wert ungleich 0 liefern, etwa auf dem Startlager. Das Gebäude deshalb danach in der Gebäudeliste suchen und sonst den nächsten Platz versuchen. Ein Gebäude erscheint dort sofort. Die Startposition wechselt zwischen den Läufen, feste Abstände zum Lord treffen also manchmal belegte Felder.
 - **Niederlage verhindern:** Auf hoher Spielgeschwindigkeit kann die KI den Lord schon nach wenigen Minuten töten. Danach steht das Spiel auf dem Defeat-Bildschirm, kein Schritt läuft mehr, und erst die Hängererkennung beendet den Prozess. Tests ohne Soldaten laufen deshalb mit Friedenszeit: Schritt `Lobby.PeaceTime` (Knopf `Setup`, Regler, `ApplySettings`) und danach `Hunt.ExpectPeace` als Nachweis. Friedenszeit bleibt aus, wenn Soldaten angreifen sollen. Im KI-Skirmish blendet Vanilla den Regler aus (`Show_MPPeacetime` false), und `ApplySettings` schreibt dann 0: dort `MPsetupData.peacetime` direkt vor dem Start setzen (Harmony-Prefix auf `FRONT_Multiplayer`) und den nativen Friedensstatus danach prüfen (Stand 24.11.2026).
-- **Testmod installiert?** Fehlt `BepInEx/plugins/UiAcceptance_Serp`, bleibt das Spiel im Hauptmenü stehen. Vorher `Testmods/UiAcceptance/build.bat /nopause` ausführen.
+- **Testpaket vorbereitet?** Über `.\Tests.ps1 build -Test <ID>` die benötigten Module bauen. Der Runner stellt das Paket pro Lauf zusammen.
 
 ### Tiere und Lager in Spieltests
 
@@ -360,6 +433,9 @@ Stand 06.11.2026, DLL `FBCB9319…`.
 
 - `Application.Quit()` direkt nach dem Ergebnis verliert die letzten Sekunden in `LogOutput.log`. BepInEx 5.4.23 schreibt das Disk-Log zeitgesteuert. Lösung: `DiskLogListener.LogWriter.Flush()` über `BepInEx.Logging.Logger.Listeners` aufrufen und ~2 s warten, dann beenden.
 - Bei `AppendLog=false` überschreibt jeder Start `LogOutput.log`. `Player.log` wird zu `Player-prev.log` verschoben. Beide müssen nach jedem Lauf gesichert werden, bevor das Spiel erneut startet.
+- Bei aneinandergehängten BepInEx-Protokollen Freigaben nur anhand des aktuellen Laufabschnitts auswerten. Vor dem Start den Dateistand erfassen und neue Zeilen begrenzt einlesen. Rotation und Lauf-ID prüfen. Der Engage-Save-Lauf `paired-f7bef628002d` (10.12.2026) speicherte auf beiden Peers, erreichte wegen eines Speicherfehlers beim Lesen der vollständigen Protokolle von über 1 GB aber den Ladeprüfpunkt nicht.
+
+- **Spielstände für Folgeläufe:** Wenn ein späterer Test denselben Spielstand benötigt, den verifizierten Testsave mit Lauf-ID und SHA-256 direkt nach der Erzeugung außerhalb des Test-Worktrees in der Arbeitsablage des Themas sichern. Der neue Starter prüft diesen Archivpfad und den Hash vor der Rechnerfreigabe. Ein kompakter Ergebnisbericht genügt für abgeschlossene Tests. Er kann die Save-Datei eines noch offenen Nachlaufs nicht ersetzen.
 
 ### Spiel erneut starten
 
@@ -594,6 +670,7 @@ Mehrere Tests waren zuerst grün, ohne etwas zu prüfen:
 - **Wartende Einheit ist nicht frei:** Ein Jäger mit Fleisch in der Hütte sucht kein neues Ziel. Bei großen Mengen braucht er viele Wege, bis er wieder jagt, deshalb vor dem nächsten Fall auf Leerlauf warten (Tragmenge 0 und Zustand 0, 6 oder 7), statt eine feste Zeit zu warten.
 - **Startpositionen und KI-Burgen gehören zur Testwelt:** Im Gefecht wechseln die Startpositionen von Partie zu Partie, und KI-Lords bringen je nach Lobby-Einstellung eine fertige Burg mit Mauern und Toren mit. Was von der Lage abhängt, tritt dann nur in manchen Läufen auf. Beispiel (08.11.2026): Ein Test-Reh auf `399,275` war für den Jäger nur unsichtbar, wenn die eigene Burg bei `403,278` stand; in anderen Partien stand dort keine Burg, und der Test bestand. Ebenso kann Beute innerhalb einer KI-Burg nur durch ein feindliches Tor erreichbar und damit für den Jäger unerreichbar sein. Startpositionen und KI-Lords (Lord, Burgplan, Start mit fertiger Burg) deshalb festlegen (siehe [Testwelt festlegen statt Zufall wegerklären](#testwelt-festlegen-statt-zufall-wegerklären)) und im Log festhalten.
 - **Vergleiche nur unter gleichen Bedingungen:** Bei A/B-Läufen, Vorher-/Nachher-Vergleichen und Messreihen müssen Startpositionen und KI-Burgen in allen Läufen identisch sein. Sonst ist der Unterschied nicht dem Code zuzuschreiben. `Lobby.StartPositions <Platz Mensch> <Platz KI 1> …` setzt nach `Lobby.AddAI` die Startplätze fest und loggt alle Plätze (`LOBBY_KEEP`). Testgebäude (`Hunt.PlaceHut`) richten sich nach der Burgtür, nicht nach dem herumlaufenden Lord; Vorrichtungen relativ zur Burg (`Hunt.PreyBehindKeep`) oder auf exakten Kacheln (`Hunt.PreyAt`) setzen. Ob zwei Läufe dieselbe Lage hatten, an den geloggten Positionen prüfen (Burg, Hütte, Beute); Läufe mit abweichender Lage nicht miteinander vergleichen. Ob ein KI-Lord seinen Burgplan zufällig wählt, ist noch ungeprüft; bis dahin die KI-Burg im Log festhalten.
+- **Tordurchgang bei Jagdtests** – Die Startkachel des ersten Jagdauftrags prüfen. Im Vergleich vom 09.12.2026 lief der Jäger nach dem Einsetzen der Beute zunächst seinen Leerlaufweg weiter. Für den Nachweis eines Durchgangs den Eintritt von der Startseite und den Austritt auf der Gegenseite bei gleicher Zielidentität beobachten. Wegveröffentlichung, Position auf der Gegenseite und Fleischaufnahme allein können auch durch einen Umweg zustande kommen. [Spielnachweis für AN und AUS](Testmods/InGameTestFramework/HunterGateAcceptance.md)
 - **Bei jeder Spielgeschwindigkeit:** Der Mod rechnet in Map-Ticks und muss bei jeder Geschwindigkeit gleich funktionieren. Tests warten deshalb auf Spielzustände (`Hunt.WaitHuntersFree`, Beute entfernt), nicht auf feste Echtzeit. Schlägt ein Test nur bei hoher Geschwindigkeit fehl, zuerst nach einer Echtzeit-Abhängigkeit im Test suchen und sie durch eine Zustandsprüfung ersetzen.
 - **Vorrichtungen erreichbar setzen:** `Hunt.Prey` verschiebt ein Test-Tier auf die nächste begehbare Kachel der Wegfläche des Jägers und loggt das (`HUNT_PREY_MOVED`); sonst ignoriert der Jäger es zu Recht. Ring-Tiere bleiben absichtlich im Ring.
 - **Persönliche Einstellungen festsetzen:** Der Runner startet mit den persönlichen Modsettings des Nutzers (z. B. Startherden immer an). Szenarien setzen deshalb alle Einstellungen, die das Ergebnis beeinflussen, selbst.
@@ -614,6 +691,14 @@ PowerShell, außerhalb des Spiels. Ablauf:
 
 Für Serien eine Schleife um das Skript, und bei einem Abbruch im Vorbereitungsschritt, der nur vom zufälligen Start abhängt (etwa „kein Platz“), automatisch neu starten. Ein Start braucht rund eine Minute, ein ganzer Lauf ein bis fünf Minuten.
 
+### Koop-Trails und Speicherregeln auf zwei Rechnern
+
+Für den Test mit `MP-coop-extendeddata-host.json` und `MP-coop-extendeddata-client.json` auf beiden Rechnern dasselbe unveränderte Paket „APIShared ExtendedData Portabilitaetstest“ installieren. Der Host prüft den Paketfingerabdruck und beide Seiten prüfen die tatsächlich gestartete Karte. Der Test wechselt unmittelbar nach dem Beitritt in die Anpassung. Der Host setzt die Spielgeschwindigkeitsgrenze vor dem Beitritt auf 100, prüft den Autorenwert 90 und ändert ihn in der Lobby auf 120. Beide Seiten müssen nach mindestens 180 Ticks den Wert 120 sehen.
+
+`Mp.Ready` allein bestätigt noch keine Übernahme des Missionspakets. Vor `Lobby.Play` prüft `Coop.WaitPackageReady` die Rückmeldungen beider menschlicher Teilnehmer für die aktuelle Mission. Beim absichtlichen Zurückhalten einer Rückmeldung im Repeat-Szenario darf diese Prüfung den Test nicht vorzeitig anhalten. Beide Seiten prüfen zusätzlich, dass Steam bis zur laufenden Mission keine Sendung wegen seines Sendelimits verworfen hat. Treten beim Öffnen der Anpassung `k_EResultLimitExceeded` und `coop-customize/send` auf, die Anzahl der `SETTINGS_CONTEXT`-Wechsel pro Mod und identischer Mission prüfen. Ein erneuter Aufruf für dieselbe schreibgeschützte Auswahl darf keine vollständige Wiederherstellung und erneute Übertragung auslösen.
+
+Für einen zusätzlichen Test aller drei Regeln eine eigene Paketkopie mit neuer ID und neuem Fingerabdruck verwenden. In Mission 1 bei Improved Hunters `ChickenMeat` unter `playerSettings` eintragen, `GoatMeat` aus beiden Listen weglassen und `RabbitMeat` unter `overrides` auf 37 setzen. Im Host-Szenario die persönlichen Werte vor dem Beitritt auf 23, 24 und 25 setzen. Die Lobby auf dem Host und die gestartete Mission auf beiden PCs müssen 23, 6 und 37 melden. Originalpakete unverändert lassen.
+
 ### Echter Multiplayer
 
 Zwei Rechner mit gleichem Mod-Stand. Beitritt, Kartenstart und zwei erzwungene Einheiten-Resyncs wurden mit zwei Steam-Konten bestätigt. Für die Proben zum Graben, zur Gebäudepause und zum Neustart gelten eigene Erfolgskriterien.
@@ -627,13 +712,46 @@ Platform_Multiplayer.Instance.SetInviteLobbyID(id);                 // Client
 Platform_Multiplayer.Instance.ResumeInvite();
 ```
 
-**Client-Spiel aus der Ferne starten.** Der Nutzer startet vor anstehenden Paartests auf dem Client `<Spielordner>\_Automation\Start-ClientStartWatcher.bat` und schließt das Fenster danach; nichts davon wird bei der Anmeldung automatisch eingerichtet. Der Wächter (`Shared/Tools/Automation/ClientStart`) startet ausschließlich das Spiel über `steam://rungameid/3024040`, wenn der Host eine Lauf-ID in `_Automation\start.request` legt, und antwortet in `start.result` mit `STARTED` oder `REFUSED <Grund>` (`mods-disabled`, `already-running`, `invalid-label`). `InGameTest.ClientStart.ps1` kopiert die Wächterdateien (`Install-ClientStartWatcher`) und fordert den Start an (`Request-ClientGameStart`); ein veralteter Herzschlag `watcher.alive` (älter als 20 s) gilt als „Wächter läuft nicht“. `Run-PairedResync.ps1` nutzt das an der Stelle `PRIVATE_LOBBY_READY` und fällt sonst auf den manuellen Clientstart zurück.
+**Client-Spiel aus der Ferne starten.** Der Nutzer startet vor anstehenden Paartests auf dem Client `<Spielordner>\_Automation\Start-ClientStartWatcher.bat` und schließt das Fenster danach. `Install-ClientStartWatcher` kopiert die Dateien. Nach einem Update muss der laufende Wächter einmal neu gestartet werden. Der Host wartet auf einen frischen Steam-Status `Stopped` in `watcher.steam-state`, bevor `Request-ClientGameStart` eine Lauf-ID mit Ablaufzeit in `start.request` schreibt. Der Wächter prüft den Steam-Status für App `3024040` und den Spielprozess unmittelbar vor dem Aufruf von `steam://rungameid/3024040`. `STARTED` in `start.result` bestätigt die Übergabe an Steam. Der Runner prüft danach den tatsächlichen Spielstart. Ein veralteter `watcher.alive`-Zeitstempel gilt als „Wächter läuft nicht“. `Run-PairedResync.ps1` nutzt dieselbe Startanforderung an der Stelle `PRIVATE_LOBBY_READY`. Bei fehlendem Wächter ist ein manueller Start möglich. Bei ungeklärtem Steam-Status bricht der Lauf ab.
 
-**Generischer Paarlauf `Testmods/UiAcceptance/tools/Run-Paired.ps1`** (Stand 24.11.2026, noch ohne echten Lauf): `-HostScenario`, `-ClientScenario`, `-PluginLayout` (Ordner mit genau den Plugin-Paketen für **beide** PCs, inklusive `000shcdese` und `UiAcceptance_Serp`; nicht enthaltene Mods wie `fixes` oder `RandomEvents_Serp` werden vorübergehend herausgenommen), `-ApiPluginPackage`, `-ApiPatcherPackage`, optional `-DryRun` (prüft alles und zeigt den Tauschplan, ändert nichts). Der Fernstart-Wächter ist Pflicht. Der Runner sichert und prüft Plugin-, Patcher- und Save-Inventare beider PCs, schreibt die Join-Datei bei jeder neuen Lobby-ID neu, leitet optionale `relay`-Checkpoints aus dem Szenario weiter und verlangt je Seite genau eine `SUMMARY PASS … failed=0 skipped=0`, keine `MOD_FAILURE` und keine Desync-Zeile. Tests dürfen in `Saves` nur `SerpAcceptance-<Lauf-ID>.msv` anlegen; der Runner archiviert und löscht sie auf beiden Seiten. Das Hashen der Client-Plugins über die Freigabe kostet je Durchgang etwa eine Minute.
+**Client-Spiel aus der Ferne stoppen.** Der Paarlauf stoppt über seine Lauf-ID nur den für diesen Lauf identifizierten Spielprozess. Ein ausdrücklich angeforderter Stopp mit `Request-ClientGameStop -AnyInstance` prüft den Pfad der installierten Spiel-EXE unabhängig vom Startweg. Wenn das Spiel-Log gesperrt bleibt oder Steam noch „Running“ meldet, ermittelt der Wächter zusätzlich die Benutzer der Spiel-EXE und des Logs mit Windows Restart Manager. Für deren Beendigung müssen EXE-Pfad und Prozessstartzeit am selben geöffneten Prozesshandle übereinstimmen. `ALREADY-EXITED`, `CLOSED` und `TERMINATED` setzen ein freigegebenes Spiel-Log und Steams Zustand `Stopped` voraus. Bei fehlender Bestätigung stehen Steam- und Log-Zustand in der Rückmeldung. Eine vorübergehend gesperrte Anforderung bleibt zur erneuten Lektüre liegen. Zwischen unmittelbar aufeinanderfolgenden Paarläufen kann das Spiel-Log bereits frei sein, während der Client-Wächter noch `Running` meldet (beobachtet nach Lauf 197). Vor dem nächsten Layoutwechsel auf das bestätigte Stoppergebnis und einen frischen Steam-Status `Stopped` warten.
+
+**Client-Spiel nach Testfehler beenden.** Der Host sendet die Lauf-ID per `_Automation\stop.request` und liest das Ergebnis aus `stop.result`. `Request-ClientGameStop -ClientRoot <Client-Spielfreigabe> -Label <Lauf-ID>` steht nach dem Dot-Sourcing von `InGameTest.ClientStart.ps1` auch separat zur Verfügung. Der Wächter ordnet nach dem Steam-Aufruf den neuen Spielprozess anhand von Installationspfad und Startzeit zu. Er fordert zunächst das Schließen des Fensters an und beendet den zugeordneten Prozess nötigenfalls zwangsweise. Nach einem Wächterneustart ist die Zuordnung verloren. Bei unbestätigtem Spielende verschieben die Runner die Wiederherstellung auf dem Client.
+
+**Intro und Workshop-Meldungen.** Der Host-Paarlauf startet mit `-skipvid`. Auf `LENOVO_SERP` ist `SkipIntro:True` in der Spieleinstellung `settings.cfg` gesetzt. Beim Testen eines festen Layouts liest der Script Extender für jeden abonnierten Workshop-Archivnamen die Version aus `_SE/<Archivname>.json`. Am 06.12.2026 wurden auf `LENOVO_SERP` die Marker für APIShared (0.84.0), Fixes (1.31.1) und SerpsMods (1.0.42) an die im Clientlog ausgewiesenen Workshop-Versionen angeglichen. Die Marker steuern den Updatevergleich. Installierte Testpakete verwaltet weiterhin der Paarlauf. Wenn ein Workshop-Update später eine neue Meldung auslöst, den Archivnamen und die gemeldete Version erneut abgleichen.
+
+**Client-Spiel ausdrücklich beenden.** `Request-ClientGameStop -ClientRoot <Client-Spielfreigabe> -Label <Anfrage-ID> -AnyInstance` schreibt einen separaten Auftrag in `_Automation\close.request` und liest `close.result`. Die Anfrage-ID ordnet nur die Antwort zu. Der Wächter prüft den vollständigen Pfad der laufenden EXE gegen seine Spielinstallation und schließt alle bestätigten Treffer, auch bei manuellem Start, Steam-Neustart oder nach einem Wächterneustart. Bei Bedarf beendet er den Prozess zwangsweise. Schreibrechte für die Wächterfreigabe gehören ausschließlich zu autorisierten Bedienern. Die Paarlauf-Runner verwenden weiterhin den laufgebundenen Stopp.
+
+**Generischer Paarlauf `Testmods/InGameTestFramework/tools/Run-Paired.ps1`**: `-HostScenario`, `-ClientScenario`, `-PluginLayout` (Ordner mit genau den Plugin-Paketen für **beide** PCs, inklusive `000shcdese` und `InGameTestFramework_Serp`; nicht enthaltene Mods wie `fixes` oder `RandomEvents_Serp` werden vorübergehend herausgenommen), `-ApiPluginPackage`, `-ApiPatcherPackage`, optional `-DryRun` (prüft alles und zeigt den Tauschplan, ändert nichts). Der Fernstart-Wächter ist Pflicht. Der Runner sichert und prüft Plugin-, Patcher- und Save-Inventare beider PCs, schreibt die Join-Datei bei jeder neuen Lobby-ID neu, leitet optionale `relay`-Checkpoints aus dem Szenario weiter und verlangt je Seite genau eine `SUMMARY PASS … failed=0 skipped=0`, keine unerwartete `MOD_FAILURE` und keine Desync-Zeile. Tests dürfen in `Saves` nur `SerpAcceptance-<Lauf-ID>.msv` anlegen; der Runner archiviert und löscht sie auf beiden Seiten. Das Hashen der Client-Plugins über die Freigabe kostet je Durchgang etwa eine Minute.
 
 Neue Schritte für Paarläufe: `Lobby.GameSpeed <10..80>` (Startgeschwindigkeit; der Vanilla-Lobbyregler endet bei 80), `Mp.SetSpeed <n>` (Host, im Spiel über BugfixesAndQoLs synchronisierten Zeit-Chore; in echtem MP begrenzt durch die Host-Einstellung `MultiplayerGameSpeedMaximum`, höchstens 200, darüber hinaus durch `MaxGameSpeed` des Script Extenders) und `Mp.ExpectSpeed <n>` (jeder Peer), `Lobby.AddCustomAi <Lordname>`, `Mp.SaveConfirmed` / `Mp.AwaitSaveFile` (wartet auf die tatsächliche `.msv`), `Mp.Follow lobby|mission fresh` (ignoriert die Lobby der vorigen Mission), `ExpectPlugin <guid> absent|present|<Mindestversion>`, `WaitSince`, `Observe <Tickabstand>` (passiver Beobachter, ändert nichts, läuft bis zum Spielende über alle Missionen; loggt `OBSERVE … label=…` mit peerunabhängigem Inhalt nach `label=`, damit Host und Client je Tick verglichen werden können, und einmal je Mission `OBSERVE_MISSION`). Szenarien für manuelle Paartests: `scenarios/manual-observe-{host,client}.json`. Den Gebäudezähler pro Spieler (`0x64CCBB4`) berechnet das Spiel jeden Tick aus den vorhandenen Gebäuden neu; ein Schreibzugriff darauf eignet sich nicht als Testvorbereitung, die Grenze `quota − count ≥ 2` braucht echte Gebäude (24.11.2026 gemessen). APIShared loggt `SAVE_SETTINGS_CONFIRMED` nur mit `[Diagnostics] Enabled=true` in `BepInEx\config\APIShared_Serp.cfg` (das Debug-Level allein reicht nicht); Szenarien werten deshalb den erfolgreichen Ladeschritt und das Fehlen der Fehlermarker aus. Fernverwaltung von Aufgaben (RPC) ist auf dem Client gesperrt (Stand 24.11.2026); der Weg über die Freigabe braucht keine Firewalländerung.
 
 Steam gibt private Lobbys über den Freundesstatus nicht preis, daher der Weg über die Datei. Beide Rechner treffen sich ohne eigenes Netzwerk über den Tickzähler seit Missionsbeginn, der ist auf allen Peers gleich. Ob es echter Multiplayer ist, im Modus der Mission prüfen: `realMultiplayer=True` und mindestens zwei `realNetworkGameMembers`. Ein Client muss mitspielen; ein solo gestartetes MP-Spiel beweist keine Synchronisation.
+
+Im Drawbridge-Paarlauf 187 schrieb BepInEx mit dem anderen Pathfinding-Paket
+den Versionskopf von `Pathfinding_Serp.cfg` auf beiden Rechnern neu.
+Der Paar-Runner stellte Layout und APIShared-Einstellungen wieder her.
+Die Datei aus `BepInEx/config` musste zusätzlich aus der verifizierten
+Kopie zurückkopiert werden. Bei einem Paketwechsel gehören deshalb auch
+die betroffenen BepInEx-Konfigurationsdateien in die Hashprüfung der
+Rückgabe.
+
+#### Bestehenden Koop-Trail-Spielstand auf zwei PCs laden
+
+1. Die zusammengehörenden Host- und Client-Kopien unter demselben Dateinamen in den jeweiligen `Saves`-Ordnern bereitstellen. Jede Kopie gegen ihren eigenen erwarteten Hash prüfen. Die beiden Dateien können verschiedene Hashes haben und trotzdem denselben Multiplayer-Spielstand bilden.
+2. Der Host öffnet mit `Mp.Host coop-trail` den Menüpfad `Coops` → `Coop` und veröffentlicht die ID der privaten Lobby. Der Client tritt mit `Mp.Join` über die Join-Datei bei. Erst nach dem Beitritt verwendet der Host **Laden** aus der Koop-Trail-Ansicht. Beim Laden aus der Einladungsansicht vor dem Beitritt kann Vanilla den Einzelspieler-Ladepfad wählen.
+3. Beide Seiten melden sich mit `Mp.Ready` bereit. Der Host wartet mit `Mp.Ready after-peers` auf die Bereitmeldung des Clients. Die erste Meldung kann während des Abgleichs der Produktionsregeln oder des Koop-Pakets blockiert werden. Der Schritt wiederholt den Klick und verlangt den tatsächlichen Ready-Zustand. `allowErrors: true` für diesen Schritt lässt die vorübergehende Blockademeldung zu.
+4. Der Host verwendet z. B. `Mp.LoadSave 6.0 saved-settings`. Der Schritt öffnet das Koop-Ladefenster und wählt den Namen aus der von Vanilla geprüften Dateiliste. `SavedOnly` erzwingt die gespeicherten Modsettings und sperrt den Umschalter. Bei `Selectable` wählt der Schritt die gespeicherten Einstellungen über den Umschalter. Der Client wartet mit `Mp.Follow mission` auf den Start. Auf beiden Seiten den geladenen Koop-Trail, genau zwei echte Netzwerkspieler und denselben gespeicherten Starttick bestätigen.
+
+Am 8. Dezember 2026 mit `6.0.msv` und den gespeicherten Einstellungen auf Host und `LENOVO_SERP` bestätigt. Der Host meldete `MP_LOAD fileName=6.0 settings=saved requester=true choice=SavedOnly`. Beide Seiten meldeten Starttick `212864`. [Host-Log](.work/a/wall-repro/002/host/LogOutput.log) · [Client-Log](.work/a/wall-repro/002/client/LogOutput.log)
+
+#### Geladenen Koop-Trail regulär bis zum Hauptmenü verlassen
+
+Bei positivem `coopTrailId` führt „Partie verlassen“ nach dem Szenenwechsel über `FrontendMenus.ButtonClicked("Coop")` in eine neue Koop-Lobby. Der sichtbare Lobby-Zurück-Button sendet `MultiplayerMenuCommand` mit `Back`. Die Bestätigung schließt die Lobby und öffnet die Koop-Auswahl (`Coops`). Dort führt `CoopMenu_BackButton` über `Skirmish` zur Gefechtsauswahl. Deren Zurück-Button sendet `BackMain`.
+
+Für die Automation die sichtbare Multiplayer-Ansicht anhand von `Show_MultiplayerSetup`, der aktiven `Show_CoopTrail*`-Ansicht und Noesis-Sichtbarkeit prüfen. Den Bestätigungsdialog und danach `Show_Frontend_Coop`, `Show_Frontend_Skirmish` und das Hauptmenü getrennt beobachten. `panelActive` und `Show_MPGameCreation` können den zuvor aktiven Lobbyzustand weiter anzeigen, obwohl der Setup-Bereich ausgeblendet ist. Vor und nach jedem Schritt Lobby-ID und sichtbare Ansicht erfassen. Der Nachweis einer geschlossenen Lobby umfasst den Wechsel der Lobby-ID auf 0.
+
+Am 9. Dezember 2026 in Lauf `paired-dcc68f8067cf` auf beiden Rechnern mit Extender, APIShared 0.84.1 und dem Testhelfer `ba91fd78f` bestätigt. Die früheren Läufe 160 und 177 protokollierten nur die alten Flags und die wiederholten Befehle. Ihr jeweiliger sichtbarer Zustand bleibt offen. Lauf `paired-378c50b793e9` bestätigte den Rückweg am 10. Dezember 2026 auch im vollständigen eigenen Hotfix-Layout 1.0.43 mit APIShared 0.84.1 und ohne externes Fixes. Ein reiner Vanilla-Kontrolllauf steht aus. [Hotfix-Nachlauf](.work/a/paired/192/result.json) ·  [Testergebnis](.work/a/paired/182/result.json)
 
 #### Erkenntnisse aus dem kombinierten Lauf vom 23. November 2026
 
@@ -643,6 +761,24 @@ Steam gibt private Lobbys über den Freundesstatus nicht preis, daher der Weg ü
 - Ermittle die für einen Geländetest nötige Fläche auf der geladenen Karte. Prüfe Geländeart, Fläche und Belegung, teile die ausgewählten Koordinaten mit dem Client und platziere Testobjekte über die synchronisierten Spielbefehle. Prüfe die tatsächlich entstandenen Objekte. Die vom Host angelegte Grabenfläche hat keinen Bezug zur KI-Burg.
 - Für einen KI-Verhaltenstest die konkrete AIV- und AIC-Datei festlegen. Prüfe im Spiel die übertragene Variante für den tatsächlichen KI-Spielerslot und vergleiche sie auf Host und Client. Für den Teilauftrag reicht weder ein passender Lordname noch ein Kaufauftrag über fünf Waffen. Der Resync muss den verlangten Zwischenstand mit Teilgutschrift tatsächlich treffen.
 - Behandle Lobby-Einstellungen und Bereitmeldung als eigene Schritte. Der Host wurde zu früh vom Abgleich der Produktionsregeln blockiert. Der anschließende Lauf konnte starten, als der Host erst nach der Bereitmeldung des Clients selbst bereit meldete. Sichere beim Abbruch beide Logs und stelle die temporäre Startkonfiguration nach dem Prozessende zurück.
+
+#### Multiplayer-Abnahme vom 06.–07. Dezember 2026
+
+Auf dem Windows-Host und auf `LENOVO_SERP` bestanden **19 von 19 durchführbaren Prüfpunkten**. Die Abschlussläufe verwendeten APIShared 0.87.1, BugfixesAndQoL 1.0.255, Fixes 1.31.1 und zuletzt UiAcceptance 0.1.46.
+
+- **Koop-Start und Paketabgleich.** Vanilla-Koop-Trails und in APIShared integrierte Koop-Pakete übernahmen die Hostwerte. Bei fehlender Bestätigung blieben Starts aus, gültige Wiederholungen und die automatische Folgemission starteten je einmal. Abweichende Paketregistrierungen blockierten den Start, unterschiedliche private Voreinstellungen bei identischen Mods waren zulässig. [Koop-Start](.work/a/paired/084/result.json) · [Paketabweichung](.work/a/paired/018/result.json) · [Private Voreinstellungen](.work/a/paired/041/result.json)
+- **Laden und KI-Ställe.** Gespeicherte Einstellungen und beide Kompatibilitätsberichte lagen beim Laden vor. Neuversuche nach Abbruch funktionierten auch bei verspäteter Abbruchmeldung. Der Host bestimmte die Stallregel, einschließlich verweigerter Freigabe. Sofortbau, Wiederaufbau nach dem Laden und Direktneustart ergaben auf beiden PCs denselben Zustand. [Laden](.work/a/paired/028/result.json) · [Neuversuch](.work/a/paired/081/result.json) · [Wiederaufbau](.work/a/paired/089/result.json) · [Hostwert](.work/a/paired/102/result.json) · [Direktneustart](.work/a/paired/058/result.json)
+- **Spielaktionen.** Pingmarker, Radarwellen, Horn und Stummschaltung funktionierten beidseitig. Belagerungsmunition, Gebäudepause, AutoSend, Flächenbau und -abriss, Grabenlinie, Torhaus-Automatik, Assassinen-Klettern, Burgvorschau und Aufgeben wurden im Spiel bestätigt. [Ping](.work/a/paired/109/result.json) · [Spielaktionen und Laufnummern](#spielaktionen-der-multiplayer-abnahme)
+- **Einheitenrettung und Resync.** Stehende und bewegte Soldaten sowie bemannte Geschütze, zivile Entfernung und Grabenbefreiung bestanden. Reguläres Laden und echter Resync erhielten offene Aufträge. Ein leeres Hostarchiv verwarf alte Client-Belege. Boden- und Reiterkorrektur wurden unabhängig freigegeben. Der ursprüngliche Fixes-Belegungsfehler war bei ausgeschalteter BQoL-Rettung reproduzierbar. [Rettungsabnahme](BugfixesAndQoL/docs/TrappedUnitRescue.Acceptance.md#windows-mehrspielerabnahme-vom-07-dezember-2026)
+- **KI-Belagerungszelte.** Bei ausgeschaltetem Host-Schalter akzeptierten beide PCs den vorgeschobenen Kandidaten `(466,386)`. Mit aktiver Richtungskorrektur wiesen beide denselben Kandidaten ab und bestätigten Bau und Besatzung des Ausweichzelts bei `(477,373)`. Bei einseitig fehlender Bereitschaft griff die ursprüngliche Standortwahl. Alle 31 Zeltmesspunkte des Abschlusslaufs stimmten überein. [Gegenproben](.work/a/paired/119/result.json) · [Standortvergleich](.work/a/paired/121/result.json)
+
+Der ursprüngliche Koop-Absturz unter Linux/Proton und seine Crash-Diagnose bleiben ungeprüft. Für eigene Tests steht kein Linux-/Proton-Client zur Verfügung. Die Windows-Läufe bestimmen die Ursache des ursprünglichen Absturzes nicht. [Crash-Diagnostics-Installation](Testmods/CrashDiagnostics/Installation.txt)
+
+Beide Spiele wurden beendet. Einstellungen, Spielstände, Plugins und Patchers wurden auf beiden PCs wiederhergestellt und geprüft. Die ausführliche ehemalige Checkliste ist im Git-Stand `60c653fe8` erhalten. [Rücksicherung](.work/a/paired/121/final-restoration.txt)
+
+##### Spielaktionen der Multiplayer-Abnahme
+
+Belagerungsmunition [049](.work/a/paired/049/Player.log), Gebäudepause und Torhaus-Automatik [052](.work/a/paired/052/result.json), AutoSend [041](.work/a/paired/041/result.json), Flächenabriss und Grabenlinie [040](.work/a/paired/040/result.json), Steinbruch-Flächenbau [047](.work/a/paired/047/result.json), Assassinen-Klettern [071](.work/a/paired/071/result.json), Burgvorschau [077](.work/a/paired/077/result.json) und Aufgeben [031](.work/a/paired/031/result.json).
 
 ### Native Stellen vor dem Einbau prüfen
 

@@ -98,3 +98,17 @@ after a completed 64-update fade; the following phase-6 call resumes Vanilla.
 The user confirmed the bridge works in-game after the next build on 2026-09-24.
 The final testmod kept the native updater detour, 64-update fade and one-frame
 bridge, with only initialization, first native callback and errors logged.
+
+## Managed animation packet identity (2026-12-21) [Vanilla facts]
+
+Static dataflow on the hash above and Assembly-CSharp BC8B6A395F01D48557DB413600C8DD8D1FDFD3ABDF97BFBBB68A3C56B04FD789.
+In the final structure-type switch of 0x488B0, type 16 follows the default
+path via 0x4ACEE and 0x4ACF3 to 0x4AD04 and 0x4AD31 when animation output
+is enabled and the image is nonzero. It supplies layer 19 to 0x19D110.
+The kind-4 writer splits the positive composite ID into a remainder in
+short column 10 and a quotient in column 19 (base 10000). Column 5 is
+the layer, column 11 the transparency. Column indices start at zero.
+GameMap.processTestMap case 4 recombines the halves before dispatching
+to deleteBuildingAnim for file zero or addUpdateBuildingAnim otherwise.
+The native cache can omit unchanged packets. A delivered frame count
+does not by itself establish the number of simulation updates.

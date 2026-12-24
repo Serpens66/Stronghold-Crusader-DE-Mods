@@ -205,6 +205,7 @@ namespace ImprovedHunters
             }
             private static bool Current(in AIHunterHutRecord hut, out GameBuilding* building) =>
                 BuildingAccess.TryGetById(hut.Id, out building, out _) && building->r_GlobalId == hut.GlobalId &&
+                APIShared.VariantIdentity.IsOriginalBuilding(hut.Id, hut.GlobalId) &&
                 building->r_PlayerIdOwner == hut.Owner && HunterHutPolicy.IsHut(in *building, hut.Owner);
             private int CountHuts(int player)
             {
@@ -245,6 +246,7 @@ namespace ImprovedHunters
             private void ValidatePlacement(BuildingPlacementValidationEventArgs args)
             {
                 if (!initialized || !active || faulted || mission == null || args.Mappers != eMappers.MAPPER_HUNTER ||
+                    APIShared.Buildings.Variants.BuildingVariants.IsPlannedVariant(args.PlayerId, eStructs.STRUCT_HUNTERS_HUT) ||
                     (!controlAiv && !automaticCall) || args.PlayerId < 1 || args.PlayerId >= AIHunterWorldIndex.PlayerSlots ||
                     !GamePlayerManagerAPI.Instance.IsAIPlayer(args.PlayerId)) return;
                 try

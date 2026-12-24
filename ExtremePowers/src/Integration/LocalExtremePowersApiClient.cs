@@ -20,7 +20,9 @@ namespace ExtremePowers.Integration
                 Diagnostic = diagnostic,
                 RequiresRegenerationRepair = () => Shared.GameplayModActivationGate.Snapshot.IsRealMultiplayer,
                 NativeLoadContext = context,
-                NativeLog = log
+                NativeLog = log,
+                // Create is called only from ExtremePowersPlugin.OnLibraryLoaded (synchronous startup run).
+                InstallDuringLibraryLoaded = true
             };
             return new LocalExtremePowersApiClient(ExtremePowersBootstrap.Initialize(dllPath, context.ModuleHandle, context.Memory, options), diagnostic);
         }

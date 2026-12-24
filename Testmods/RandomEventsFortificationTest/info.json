@@ -1,0 +1,12 @@
+{
+  "GUID": "RandomEventsFortificationTest_Serp",
+  "Name": "Random Events Fortification Test",
+  "Author": "Serpens66",
+  "Version": "0.1.0",
+  "Description": "Verifies Random Events spawn and arrival at a closed wall.",
+  "NetworkMode": 1,
+  "Dependencies": [
+    { "GUID": "APIShared_Serp", "MinimumVersion": "0.89.0" },
+    { "GUID": "RandomEvents_Serp" }
+  ]
+}

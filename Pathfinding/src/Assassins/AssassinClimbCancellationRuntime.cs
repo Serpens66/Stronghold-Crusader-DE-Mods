@@ -25,6 +25,7 @@ namespace Pathfinding
         private bool acceptedTargetRegistered;
         private bool fixedUnitLayoutValidated;
         private bool invalidTribeLogged;
+        private bool ungroupedStopLogged;
 
         public AssassinClimbCancellationRuntime(ManualLogSource log, PathfindingViewModel settings)
         {
@@ -74,6 +75,18 @@ namespace Pathfinding
 
         private void CancelClimbingAssassins(int tribeId)
         {
+            // Troops_Stop can arrive without a group (e.g. while mounting).
+            // Slot zero is reserved. Never substitute the local selection here.
+            if (tribeId == 0)
+            {
+                if (!ungroupedStopLogged)
+                {
+                    ungroupedStopLogged = true;
+                    Shared.DebugLogHelper.LogInfo(log, "Stop without a group (tribe 0). Leaving it to Vanilla.");
+                }
+                return;
+            }
+
             GameTribeManagerAPI tribeApi = GameTribeManagerAPI.Instance;
             if (!tribeApi.IsValidId(tribeId) ||
                 !tribeApi.TryGetTribeById(tribeId, out GameTribe* tribe) || tribe == null)

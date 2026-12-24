@@ -13,7 +13,7 @@ This guide is for players who want to save and reuse mod settings, and for mod a
 3. Adjust the settings if you want. Your changes do not alter the preset file.
 4. Choose **Save preset** to create a personal preset. Select an existing personal preset only if you intend to replace it; replacement requires confirmation.
 
-For settings that should travel with a Map or Trail, use [Mod settings in Maps and Custom Trails](Custom%20Trail%20Mod%20Settings.md#english). A normal preset only needs a compatible mod and APIShared; ExtendedData is optional.
+For settings that should travel with a Map or Trail, use [Mod settings in Maps and Custom Trails](Custom%20Trail%20Mod%20Settings.md#english). A normal preset only needs a compatible mod and APIShared.
 
 ### For advanced users and mod authors
 
@@ -27,9 +27,9 @@ The reference below explains mod integration, preset files and modes, and how mi
 4. Register through `LobbyModSettingsPresetRegistration.Register`.
 5. Import `clr-namespace:APIShared.ModSettings;assembly=APIShared` in XAML. Use the [plugin registration example](https://github.com/SHCDE-APIShared/APIShared/blob/main/examples/ThirdPartyMod/ExamplePlugin.cs), [settings example](https://github.com/SHCDE-APIShared/APIShared/blob/main/examples/ThirdPartyMod/ExampleSettings.cs) and [XAML example](https://github.com/SHCDE-APIShared/APIShared/blob/main/examples/ThirdPartyMod/Override/ScriptExtenderUI/APISharedExample.xaml). Retain the model for the process lifetime; registration and UI operations run on Unity.
 
-No Shared source links, preset compile symbols, or ExtendedData reference are required.
+Use APIShared 0.99.0 or later for Trail Maker integration. Register on the Unity thread and retain the settings model for the lifetime of the game.
 
-APIShared provides preset storage, settings roles, participant diagnostics and temporary mission-settings application. ExtendedData provides Map/Trail content and their optional working sources. Consumers that read or create schema-3 mission documents also reference `APIShared.Content.dll` with `Private=false`; see [mission settings integration](https://github.com/SHCDE-APIShared/APIShared/blob/main/docs/MOD_SETTINGS.md#mission-settings-preparation). Personal presets use schema 1 and remain distinct from schema-3 mission documents.
+APIShared provides preset storage, settings roles, participant diagnostics and temporary mission-settings application. APIShared provides Map/Trail content and their optional working sources. Consumers that read or create schema-3 mission documents also reference `APIShared.Content.dll` with `Private=false`; see [mission settings integration](https://github.com/SHCDE-APIShared/APIShared/blob/main/docs/MOD_SETTINGS.md#mission-settings-preparation). Personal presets use schema 1 and remain distinct from schema-3 mission documents.
 
 If a persisted property's code default can only be known after dynamic discovery, the derived ViewModel may call `SetModDefaultValue(propertyName, value)` after registration. This updates only APIShared's typed default snapshot; it does not modify the current working value. Optional working-source providers mark the source for their current context with `ModSettingsWorkingSource.IsPreferred`; clients then select it when the context changes without applying it automatically.
 
@@ -124,13 +124,13 @@ Descriptions support line breaks and up to 8192 characters. The standard editor 
 
 Every compatible mod has one **Reset settings to** selector. **Mod defaults** is always available; **Trail settings** and **Map settings** appear only when a valid source exists. On entering a context, the selector prefers Trail, then Map, then Mod defaults. A manual selection remains selected while that context stays unchanged. Selecting an entry changes nothing until **Reset** is pressed. Resetting replaces only the working copy: it never writes a Trail sidecar or Map archive, and it never changes personal presets.
 
-Direct Map/Trail starts are read-only. Customize and Trail Maker use a freely editable temporary working copy, just like a normal Custom Game. For a Trail, Trail settings have initial precedence and embedded Map settings are ignored until the author explicitly loads **Map settings**. Only the visible **Include modsettings** options on the normal Trail Maker and Map Editor save paths may write or remove a sidecar or the ExtendedData archive entry. Saving a personal preset never modifies these mission sources. Leaving Customize restores the previous mission-dependent Host values; personal changes remain saved.
+Direct Map/Trail starts are read-only. Customize and Trail Maker use a freely editable temporary working copy, just like a normal Custom Game. For a Trail, Trail settings have initial precedence and embedded Map settings are ignored until the author explicitly loads **Map settings**. Only the visible **Include modsettings** options on the normal Trail Maker and Map Editor save paths may write or remove a sidecar or the APIShared archive entry. Saving a personal preset never modifies these mission sources. Leaving Customize restores the previous mission-dependent Host values; personal changes remain saved.
 
 ### Personal values and mission rules
 
 Maps, Trails and saves prescribe only mission-dependent Host settings. Player and Local settings remain personal, editable where their normal permissions allow, and saved across mission start, restart and exit. Loading a normal preset or explicitly resetting to Mod defaults can change personal values too.
 
-A mod author can mark a Host setting `[MissionIndependent]`. It remains controlled and synchronized by the host, but Map, Trail and savegame settings cannot prescribe or restore it. Such settings do not appear in ExtendedData’s mission-setting selectors. On leaving Customize, only the previous mission-dependent Host values are restored; personal edits remain saved.
+A mod author can mark a Host setting `[MissionIndependent]`. It remains controlled and synchronized by the host, but Map, Trail and savegame settings cannot prescribe or restore it. Such settings do not appear in APIShared’s mission-setting selectors. On leaving Customize, only the previous mission-dependent Host values are restored; personal edits remain saved.
 
 For integration details, see [personal values and mission-independent Host settings](https://github.com/SHCDE-APIShared/APIShared/blob/main/docs/MOD_SETTINGS.md#personal-values-and-mission-independent-host-settings).
 
@@ -147,7 +147,7 @@ Dieser Guide richtet sich an Spieler, die Mod-Einstellungen speichern und erneut
 3. Passe die Einstellungen bei Bedarf an. Deine Änderungen verändern die Preset-Datei nicht.
 4. Wähle **Preset speichern**, um ein persönliches Preset anzulegen. Wähle ein vorhandenes persönliches Preset nur aus, wenn du es ersetzen möchtest; dafür ist eine Bestätigung nötig.
 
-Für Einstellungen, die mit einer Map oder einem Trail weitergegeben werden sollen, nutze [Mod-Einstellungen in Maps und Custom Trails](Custom%20Trail%20Mod%20Settings.md#deutsch). Ein normales Preset benötigt nur einen kompatiblen Mod und APIShared; ExtendedData ist optional.
+Für Einstellungen, die mit einer Map oder einem Trail weitergegeben werden sollen, nutze [Mod-Einstellungen in Maps und Custom Trails](Custom%20Trail%20Mod%20Settings.md#deutsch). Ein normales Preset benötigt nur einen kompatiblen Mod und APIShared.
 
 ### Für Fortgeschrittene und Modentwickler
 
@@ -161,11 +161,11 @@ Die Referenz unten erklärt die Mod-Integration, Preset-Dateien und Modi sowie d
 4. Mit `LobbyModSettingsPresetRegistration.Register` registrieren.
 5. Im XAML `clr-namespace:APIShared.ModSettings;assembly=APIShared` importieren. Das [Plugin-Beispiel](https://github.com/SHCDE-APIShared/APIShared/blob/main/examples/ThirdPartyMod/ExamplePlugin.cs), [Settings-Beispiel](https://github.com/SHCDE-APIShared/APIShared/blob/main/examples/ThirdPartyMod/ExampleSettings.cs) und [XAML-Beispiel](https://github.com/SHCDE-APIShared/APIShared/blob/main/examples/ThirdPartyMod/Override/ScriptExtenderUI/APISharedExample.xaml) zeigen Registrierung und Bindings. Das Modell für die Prozesslebensdauer verwurzeln; Registrierung und UI-Operationen laufen auf Unity.
 
-APIShared stellt Presetspeicher, Einstellungsrollen, Teilnehmerdiagnose sowie die Anwendung temporärer Missionseinstellungen bereit. ExtendedData liefert Map-/Trail-Inhalte und deren optionale Arbeitsquellen. Verbraucher, die Schema-3-Missionsdokumente lesen oder erstellen, referenzieren zusätzlich `APIShared.Content.dll` mit `Private=false`; siehe [Missionssettings-Integration](https://github.com/SHCDE-APIShared/APIShared/blob/main/docs/MOD_SETTINGS.md#mission-settings-preparation). Persönliche Presets verwenden Schema 1 und sind von Schema-3-Missionsdokumenten getrennt.
+APIShared stellt Presetspeicher, Einstellungsrollen, Teilnehmerdiagnose sowie die Anwendung temporärer Missionseinstellungen bereit. APIShared liefert Map-/Trail-Inhalte und deren optionale Arbeitsquellen. Verbraucher, die Schema-3-Missionsdokumente lesen oder erstellen, referenzieren zusätzlich `APIShared.Content.dll` mit `Private=false`; siehe [Missionssettings-Integration](https://github.com/SHCDE-APIShared/APIShared/blob/main/docs/MOD_SETTINGS.md#mission-settings-preparation). Persönliche Presets verwenden Schema 1 und sind von Schema-3-Missionsdokumenten getrennt.
 
 Kann der Code-Standard einer persistenten Property erst nach einer dynamischen Erkennung bestimmt werden, darf das abgeleitete ViewModel anschließend `SetModDefaultValue(propertyName, value)` aufrufen. Dadurch wird nur der typisierte APIShared-Default-Snapshot aktualisiert, nicht der aktuelle Arbeitswert. Optionale Quellenprovider kennzeichnen die Quelle ihres aktuellen Kontexts mit `ModSettingsWorkingSource.IsPreferred`; beim Kontextwechsel wird sie vorausgewählt, aber nicht automatisch angewendet.
 
-Shared-Quelllinks, Preset-Compile-Symbole und eine ExtendedData-Referenz sind nicht nötig. Das minimale XAML-Beispiel im englischen Abschnitt sowie die vollständigen Blöcke der vorhandenen Mods zeigen alle Bindings einschließlich des ausschließlich für eigene Presets sichtbaren Löschbefehls sowie der Inline-Bestätigung. Erfolgreiches Laden, Zurücksetzen, Speichern, Überschreiben und Löschen zeigt kein zusätzliches Ergebnisbanner; Fehler bleiben sichtbar und schließbar. Der ModSettings-Hub bleibt dabei sichtbar. Ein erneuter Klick auf den bereits geöffneten Laden- oder Speichern-Button schließt sein Panel wieder.
+Shared-Quelllinks, Preset-Compile-Symbole und eine APIShared-Referenz sind nicht nötig. Das minimale XAML-Beispiel im englischen Abschnitt sowie die vollständigen Blöcke der vorhandenen Mods zeigen alle Bindings einschließlich des ausschließlich für eigene Presets sichtbaren Löschbefehls sowie der Inline-Bestätigung. Erfolgreiches Laden, Zurücksetzen, Speichern, Überschreiben und Löschen zeigt kein zusätzliches Ergebnisbanner; Fehler bleiben sichtbar und schließbar. Der ModSettings-Hub bleibt dabei sichtbar. Ein erneuter Klick auf den bereits geöffneten Laden- oder Speichern-Button schließt sein Panel wieder.
 
 #### Quellen und Ablageorte
 
@@ -211,7 +211,7 @@ Beschreibungen unterstützen Zeilenumbrüche und bis zu 8192 Zeichen. Der Standa
 
 Jeder kompatible Mod besitzt einen einheitlichen Wähler **Einstellungen zurücksetzen auf**. **Mod-Standards** ist immer verfügbar; **Trail-Einstellungen** und **Map-Einstellungen** erscheinen nur bei einer gültigen Quelle. Beim Eintritt in einen Kontext wird Trail vor Map und Map vor Mod-Standards vorausgewählt. Eine manuelle Auswahl bleibt erhalten, solange derselbe Kontext aktiv bleibt. Die Auswahl allein ändert nichts, erst **Zurücksetzen** ersetzt die Arbeitskopie. Dabei werden weder persönliche Presets noch Trail-Sidecar oder Maparchiv verändert.
 
-Direkt gestartete Maps und Trails sind schreibgeschützt. Customize und Trail Maker verwenden dagegen eine vollständig editierbare temporäre Arbeitskopie wie ein normales Custom Game. Bei einem Trail haben zunächst ausschließlich die Trail-Einstellungen Vorrang; Map-Einstellungen werden erst übernommen, wenn der Autor sie ausdrücklich lädt. Nur die sichtbaren Optionen **Modsettings einschließen** an den normalen Speicherpfaden von Trail Maker und Map Editor dürfen ein Sidecar beziehungsweise den ExtendedData-Archiveintrag schreiben oder entfernen. Persönliches Preset-Speichern verändert diese Missionsquellen nie. Beim Verlassen werden die vorherigen missionsabhängigen Hostwerte wiederhergestellt; persönliche Änderungen bleiben gespeichert.
+Direkt gestartete Maps und Trails sind schreibgeschützt. Customize und Trail Maker verwenden dagegen eine vollständig editierbare temporäre Arbeitskopie wie ein normales Custom Game. Bei einem Trail haben zunächst ausschließlich die Trail-Einstellungen Vorrang; Map-Einstellungen werden erst übernommen, wenn der Autor sie ausdrücklich lädt. Nur die sichtbaren Optionen **Modsettings einschließen** an den normalen Speicherpfaden von Trail Maker und Map Editor dürfen ein Sidecar beziehungsweise den APIShared-Archiveintrag schreiben oder entfernen. Persönliches Preset-Speichern verändert diese Missionsquellen nie. Beim Verlassen werden die vorherigen missionsabhängigen Hostwerte wiederhergestellt; persönliche Änderungen bleiben gespeichert.
 
 ### Persönliche Werte und Missionsvorgaben
 
@@ -222,7 +222,7 @@ zurück. Das bewusste Laden eines normalen Presets in Customize oder Zurücksetz
 Mod-Standards darf persönliche Werte ändern; normale Hostwerte bleiben dabei temporär.
 Mit `[MissionIndependent]` gekennzeichnete Hostwerte bleiben ebenfalls persönlich beim
 Host. Sie werden weiterhin synchronisiert, aber weder durch Map, Trail noch Savegame
-vorgegeben oder wiederhergestellt und erscheinen nicht in ExtendedDatas Einstufung oder
+vorgegeben oder wiederhergestellt und erscheinen nicht in APIShareds Einstufung oder
 Missionsdateien. Welche Hostwerte so gekennzeichnet sind, legt der jeweilige Mod fest.
 Die normale Host-/Client-Autorität, bestehende Preset-Ladesperren und `RequiresRestart`
 bleiben bestehen. Für Modentwickler: [Personal values and mission-independent Host settings](https://github.com/SHCDE-APIShared/APIShared/blob/main/docs/MOD_SETTINGS.md#personal-values-and-mission-independent-host-settings).

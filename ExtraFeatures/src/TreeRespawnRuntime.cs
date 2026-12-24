@@ -66,15 +66,16 @@ namespace ExtraFeatures
                 throw new InvalidOperationException(reason);
             var save = new VersionedSaveDataRegistration(ExtraFeaturesPlugin.PluginGuid, "ExtraFeatures.TreeRespawn",
                 1, 1, new[] { SaveEntry }, Save, ArchiveLoaded) { SimulationRelevant = true };
-            if (!VersionedSaveData.TryRegister(save, out _, out reason))
+            if (!VersionedSaveData.TryRegister(save, out var saveHandle, out reason))
                 throw new InvalidOperationException(reason);
             resyncReady = EngineRunEvents.TryRegister(ExtraFeaturesPlugin.PluginGuid, ResyncRecord, () => { },
                 SuspendDeletionDuringRepair, out reason) &&
-                MultiplayerResyncEvents.TryRegister(ExtraFeaturesPlugin.PluginGuid, ResyncRecord,
-                BeginRepair, CompleteRepair, out reason) &&
-                MultiplayerResyncData.TryRegister<TreeRespawnState>(
+                MultiplayerResync.TryRegister<TreeRespawnState>(
                     ExtraFeaturesPlugin.PluginGuid, ResyncRecord, 1, TreeRespawnState.MaximumEncodedBytes,
-                    CaptureResync, PrepareResync, CommitResync, out reason);
+                    CaptureResync, PrepareResync, CommitResync, out var repair, out reason,
+                    BeginRepair, CompleteRepair,
+                    checkpoint: CaptureTreeCheckpoint, automatic: true) &&
+                repair.TryAssociateSaveRecord(saveHandle);
             if (!resyncReady)
                 Shared.DebugLogHelper.LogError(log, "Tree Respawn multiplayer repair is unavailable: " + reason);
 
@@ -178,7 +179,9 @@ namespace ExtraFeatures
 
         private void CompleteRepair() => repairing = deletionSuspended = false;
 
-        private byte[] CaptureResync() => repairing && captured != null ? captured.Encode() : Array.Empty<byte>();
+        private byte[] CaptureResync() => repairing ? CaptureTreeCheckpoint() : Array.Empty<byte>();
+
+        private byte[] CaptureTreeCheckpoint() => captured?.Encode() ?? Array.Empty<byte>();
 
         private TreeRespawnState PrepareResync(ReadOnlyMemory<byte> bytes)
         {

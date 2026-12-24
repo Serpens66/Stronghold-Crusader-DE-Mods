@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 
@@ -124,6 +126,17 @@ namespace EngineHarness
                     Check(activeMoveCommand.UnitMovePositive==count && activeMoveCommand.UnitMoveWithoutBuilder==0,
                         "every native formation member completes its actual Unit/region/builder chain");
                 }
+                available=28;tick++;activeMoveCommand=new MoveCommandScope{TribeId=1,TargetX=60,TargetY=10};
+                *(int*)(tribes+0x14)=0;
+                var validSequence=new List<int>();
+                for(int member=0;member<5;member++)
+                {
+                    ChooseOwnerSafeFormationSlot(nativePathManager,1,60,10);
+                    validSequence.Add(*(int*)(tribes+0x0C));
+                    *(int*)(tribes+0x14)+=1;
+                }
+                Check(validSequence.SequenceEqual(new[]{60,61,62,60,61}),
+                    "after a shortage the selector restarts the legal sequence and never returns a skipped hostile slot");
                 available=26;tick++;activeMoveCommand=new MoveCommandScope{TribeId=1,TargetX=60,TargetY=10};
                 *(int*)(tribes+0x14)=1;calls=0;
                 ChooseOwnerSafeFormationSlot(nativePathManager,1,60,10);
@@ -251,12 +264,14 @@ namespace EngineHarness
             public TribeAICommand Command;
             public long NativeBuilderTicks, AuditTicks, WeightedPhaseTicks, WeightedAuditTicks;
             public int NativeBuilderCalls, AuditCalls;
+            internal PlanScope ManualBuildingAttackPlan;
+            internal System.Collections.Generic.Dictionary<int, ManualUnitAttackRoute> ManualUnitAttackRoutes;
             public System.Collections.Generic.Dictionary<int,System.Collections.Generic.HashSet<int>> PublishedBuildingApproaches = new System.Collections.Generic.Dictionary<int,System.Collections.Generic.HashSet<int>>();
         }
         private sealed class AttackApproachDiagnosticScope
         { public AttackCommandScope OwnerCommand; public int TribeId; }
-        private static bool IsBuildingAttackCommand(TribeAICommand command) => command == TribeAICommand.AttackBuilding;
-        private static bool IsWallStairOrRampStructure(int type) => type==99;
+        private static bool IsBuildingAttackCommand(TribeAICommand command) => command == TribeAICommand.AttackBuilding || command == TribeAICommand.ForceAttackBuilding;
+        private static bool IsWallStairOrRampStructure(eStructs type) => (int)type==99;
         private bool MatchesAttackTargetContext(GameUnit* unit,TribeAICommand command,int id,int global) => false;
 
         private void BuildingCandidateTests()

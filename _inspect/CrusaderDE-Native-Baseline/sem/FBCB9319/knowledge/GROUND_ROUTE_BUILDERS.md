@@ -10,8 +10,8 @@ Native DLL SHA-256: `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2
   1. with `param_3 == 0`, `0xF32B0` (direct attempt);
   2. on failure, `0xDAAC0` with budget `2·(d+4)²`, where `d` comes from `0x79C0` (written to `0x34A9F5C`);
   3. on failure, `0xDA590` with budget 400,000.
-- `+0x80 != 0` goes directly to `0xDA590`. Moat mode (`+0x84`) uses `0xDAFD0` with 400,000. Assassin mode (`+0x88`) uses `0xD9C40`.
-- After a found route `0xE1640` builds the final route (mode argument 1, 2 or 3). Optional `0xDB650` refinement follows when `+0x94 != 0`. The result is stored at `+0x155F68`; failure returns 0 and leaves `+0x7C = 0`.
+- After a skipped or failed straight attempt, `+0x80 != 0` goes directly to `0xDA590` (400,000). With `+0x80 == 0`, moat mode (`+0x84 != 0`, `+0x88 == 0`) tries `0xDAAC0` before `0xDAFD0` (400,000). Assassin mode (`+0x88 != 0`) tries `0xDA590` with budget `10·(d+4)²` when the region IDs match and calls `0xD9C40` if that search fails or the regions differ. Source for the Assassin branch: complete current `0xF4930` semantic body (queried 2026-11-25, candidate function name, explicit branch flow).
+- After a found search route `0xE1640` reconstructs it (mode argument 1, 2 or 3). For profile `param_3 == 0` with `+0x94 != 0`, the builder resets the result, tries `0xDB650` (400,000), runs `0xDA590` (400,000) if needed, then calls `0xE1640` in mode 1. The result is stored at `+0x155F68`; search failure returns 0 after clearing `+0x7C`.
 
 ## 0xDAAC0 and 0xDA590: breadth-first ground searches
 
@@ -87,3 +87,84 @@ The installed DLL was rehashed and matched the complete reference hash above. St
 - 196280 publishes a positive route into the unit-owned packed buffer. 1855A0 consumes those direction nibbles without a later straightening pass. Direction 3 changes both fine coordinates positively; direction 5 decreases x and increases y; direction 4 changes only y. Every direction advances to the next tile after eight fine steps.
 - The ordinary movement cadence in 182B00 and terrain-delay calculation in 19B260 do not apply a square-root-of-two diagonal factor. The additional crowd delay can be written by 1802A0 through 180230 and later decays in 1855A0; it depends on co-located units and their delays, not the geometric direction. On otherwise identical free terrain an isolated unit therefore needs the same number of native fine steps for twenty direction-4 steps as for ten direction-3 plus ten direction-5 steps. This does not assert identical arrival times under crowding, terrain changes or rejected transitions.
 - Consequently, a visually longer right-angle screen path is not by itself evidence of a proportional native travel-time penalty. Mod-side geometric cost approximations are not evidence of the native movement cadence.
+
+## 2026-11-27 — direction codes and fine XY [Vanilla facts]
+
+Rechecked the installed DLL against the hash above. In ordinary routed movement,
+`0x1855A0` reads the packed direction and uses it for the connection and surface
+checks in `0xDCE60` / `0xDCD60`. It computes the neighbouring tile from the
+row's eight offsets at `0x405EDB0` and resets fine XY to the current tile centre
+(`tile * 8 + 4`) when starting the step. The same direction then controls each
+fine XY update. The machine code at `0x185B5C` compares the direction against 7;
+`0x185B5F` takes the no-coordinate-update branch for out-of-range values. The
+switch at `0x185B6C` has only the eight movement deltas; codes 2, 3 and 1 give
+`(+1,0)`, `(+1,+1)`, and `(+1,-1)` respectively. The range check in the fine
+switch does not validate an out-of-range route code for earlier table reads.
+`0x180230` commits the selected neighbour for occupancy. `0x18BE50` and
+`0x18BC00` update view offsets and supply no extra physical direction.
+
+## 2026-12-13: per-type profile and the `+0x94` second pass [Vanilla facts]
+
+Installed DLL SHA-256 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2` (rechecked). Sources: `query.ps1 function 0xF4930`
+(complete pseudocode), `query.ps1 instructions 0x196280` and the file bytes of the `.data` table.
+
+- `0x196280` loads `[0x322540 + type*4]` at `0x1962BC`, stores it at `[rsp+0x80]` (`0x1962C3`) and passes it as `R8D`
+  (`0x196671`) to `0xF4930` at `0x196679`. The `0x11F08A` caller of case 4 (AttackUnit) passes five arguments; the
+  profile is never a caller argument. [confirmed, disassembly]
+- `0xF4930` runs its `0xDB650`/`0xDA590` second pass and the mode-1 `0xE1640` only when `param_3 == 0` and `+0x94 != 0`
+  after the first `0xE1640`. With any other profile, `+0x94` does not change the output. [confirmed, pseudocode]
+- Initial table values in the file: profile 1 (Default) for every type except types 28, 29, 39, 40, 41, 58, 59, 60, 74,
+  77, 78, 83 and 89 (profile 0, Large). The Assassin (type 73) has profile 1. The table is writable `.data`; the
+  Script Extender's type profile APIs can change it at runtime. [confirmed, file bytes]
+
+### Weighted Assassin publication [mod integration]
+
+Pathfinding's single-unit publication guard rejected a staged weighted route whenever `+0x94 != 0`. Only `0xE1110`/`0xE1640`
+write `+0x94`, so during `0xD9C40` it still holds an earlier route's count, and after the builder it counts the native route's
+wall tiles. For the Assassin (profile 1) no second pass exists, so both readings were false rejections: per-unit routes of
+attack orders kept Vanilla's step-shortest `0xD9C40` route over walls (user report 13.12.2026), while group moves publish
+through the group route without this guard. Since 2026-12-13 the guard applies only to profile 0
+(`Pathfinding/src/UnitCommands/Movement/MovementPathPublication.cs`).
+
+## Producer meaning and direction follow-up closed, 2026-12-13 [Vanilla facts]
+
+The formerly unidentified `0x51D75F0` layer is a pass-built union of cached unit-owner/footprint bits and active fire-owner bits. Its associated `0x2F7A690` value is the active type-9 fire count, not overall occupancy or a general configuration mode. Exact producers, timing, differing reader predicates and transfer scope are in [PATH_OWNER_GRID.md](PATH_OWNER_GRID.md).
+
+The formerly unaudited `0xE04B0` drains a counted pending tile prefix through `0xDE6A0`, which sets or clears reverse direction bits in eligible neighbours in all eight directions. No zero sentinel or list-byte clear is performed. Full and local flush boundaries and the direct-write closure are in [DIRECTION_FINALIZATION.md](DIRECTION_FINALIZATION.md). These findings supersede the earlier uncertainty without rewriting its historical lines; the particular old unreported gate-side byte change is still not causally attributed.
+
+## Route-mode priority reconciled, 2026-12-13 [Vanilla facts]
+
+Fresh canonical DLL SHA-256 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2` matches CURRENT and the selected dataset. Complete static Binary Ninja evidence: [route/approach capture](../binja/approach-route-modes-evidence.json), function `0xF4930`. Independent PE/Ghidra body hash and complete 195-instruction Capstone decode: [789-byte crosscheck](../binja/route-mode-crosscheck.json). No native/game execution or mod change. This resolves the older summary's conflicting Assassin branch descriptions; the full mode priority matters.
+
+Let `F = DWORD M+0x80`, `B = DWORD M+0x84`, `A = DWORD M+0x88`, and `q = (d+4)^2`, with `d` from the existing max-axis helper. Tested conditions use zero/nonzero; no arbitrary non-Boolean mode values are certified safe.
+
+1. Region admission: equal source/target PCLs admit directly, including equal zero PCLs. Unequal PCLs admit without `0xE2F60` when B or A is nonzero; otherwise the target PCL must be nonzero and the canonical-manager `0xE2F60` query must succeed. F does not bypass this gate.
+2. Direct attempt: when B and A are both zero, try `0xF32B0` for profile 0 or `0xF3060` otherwise, **independently of F** (`0xF49E4/0xF49EC`). A successful direct attempt returns the published direction count immediately, skipping reconstruction and refinement. Calling F a switch that always disables direct attempts is inaccurate.
+3. After a skipped/failed direct attempt, fallback selection is:
+
+| Condition | First search | Fallback on zero |
+|---|---|---|
+| F != 0, any B/A | `0xDA590`, budget 400000 | Return 0; no specialized retry |
+| F == 0, A != 0, equal PCLs | `0xDA590`, budget 10*q | `0xD9C40`, budget 400000 |
+| F == 0, A != 0, unequal PCLs | `0xD9C40`, budget 400000 | Return 0 |
+| F == 0, A == 0 | `0xDAAC0`, budget 2*q | B != 0: `0xDAFD0`; B == 0: `0xDA590`; both budget 400000 |
+
+F is tested first at `0xF4A4F`; its nonzero branch calls `0xDA590` at `0xF4A78`, before the specialized A/B choice. A with equal PCLs reaches the preliminary ground call at `0xF4ACF`; failed ground search or unequal PCLs reaches `0xD9C40` at `0xF4B27`. Thus an Assassin-context request does not necessarily execute an Assassin flood.
+
+A successful fallback search enters reconstruction: A != 0 selects mode 3, otherwise `SETNE` on B plus 1 selects mode 1 or 2 (`0xF4B5A..0xF4B74`). Search algorithm and reconstruction mode are therefore separate decisions: F can select a ground search while A still selects reconstruction mode 3. This is native control flow, not a recommendation to manufacture mixed mode states.
+
+After that reconstruction, only profile 0 with M+0x94 != 0 enters refinement (`0xF4B94/0xF4B9C`): try `0xDB650` at budget 400000, on failure call `0xDA590` at the same budget, then reconstruct in mode 1 in either case. All other profiles return the current output count; profile 1 Assassins have no such second pass. These conditions do not establish that every reconstruction succeeded or that every published route is physically executable. Existing reconstruction/physical-step audits retain those limits.
+
+## Historical unreported-write observer recovered, 2026-12-13 [Vanilla facts]
+
+Git commit `af1c76ef4bd648a9a0ddc8a7ee6e05eb7bcb4ce3` retains the response to the historical gate-adjacent byte-change observation: `Testmods/MoatMove/src/AnchorRouting.cs`, blob `d1a6bfb8cd1c3e77f61abf0c138bed732c0949d8`. The original `WatchNativeDirections` compares a fixed40000-coordinate chunk with cached bytes, marks changed tiles and increments the aggregate `nativeByteChanges` count. Its source records no native store instruction, writer stack or exact store timestamp. It also cannot see a byte changing and returning between visits. Exact recovered anchors and source-body hash are in [historical-pathing-recovery.json](../binja/historical-pathing-recovery.json).
+
+The later historical roadmap at commit `e70efe8c4` preserves the pf-iter-10 result and describes stale gate words without tile reports. That report and the observer source strengthen what was observed and why the watcher was introduced; neither names the native writer of the earlier F1→F5 transition. The watcher added in response must not be silently equated with the earlier run's byte-identical diagnostic binary. Current byte-confirmed `D8CE0` and `DE6A0` contracts both permit direction-bit changes without that tile report; the old byte pair alone cannot uniquely choose an executing call. No first-write trace was recovered in these inspected sources. A future writer-correlated observation is PF-T01 in [the future test list](../../../PATHFINDING_INGAME_TESTS.md), and would establish its own run rather than retroactively prove the old execution.
+
+## Tribe pace refresh and movement consumer, 2026-12-13 [Vanilla facts]
+
+Static evidence from the installed FBCB9319 DLL, matched to CURRENT and the selected semantic database, with Capstone 5.0.7 decode and complete semantic function bodies. The ordinary pass `0xCDE60` calls unit update `0x182B00` before tribe dispatch `0x117520`. The latter visits live records (state raw `+0x40 == 2`), and its `0x1175AC` call to `0x11A700` is gated by equal low five bits of the tribe ID and native map tick at RVA `0x3665F58`. The call precedes the tribe-owner and type dispatch and reads no active-selection state.
+
+At `0x11A778`, `0x11A700` seeds tribe raw `+0x578` from the leader's unit base delay `+0x9A4`. Its scan reads members through `0x11A020`, requires alive state 2 and a clear death marker, and removes members rejected by `0x194AA0` through `0x123EA0`. It raises `+0x578` to the signed maximum at `0x11A8F5..0x11A90D` with no condition on receiving or executing the group's last movement order. This refresh writes no `+0x576` word. Selection chore 16 instead calls `0x191250` → `0x11D510`, which seeds both words with a signed minimum for the new group.
+
+In `0x19B260`, raw unit `+0xA64` is cleared at `0x19B2BF`. Flat-height movement with the native group guards satisfied (`+0x8FC != 0`, positive tribe ID `+0x930`, tribe `+0x5A4/+0x56C` both zero) uses `MAX(group delay, unit base delay)` at `0x19B4E8..0x19B506`. It sets the marker at `0x19B4F4`. At the shared pre-terrain boundary `0x19B506`, the flat group case still has flags from the signed comparison at `0x19B4F1`. Uphill and downhill branches can also set the marker at `0x19B49D`, but only after the equality test against tribe `+0x56C == 0` at `0x19B492`, with ZF still set at `0x19B506`. The marker plus signed-greater incoming flags therefore witnesses a flat group clamp greater than unit base delay. Swamp and ford adjustments follow that boundary.

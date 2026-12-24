@@ -52,6 +52,9 @@ namespace Pathfinding.UnitCommands
         internal void ResetMapState()
         {
             ResetManualGroupAdmission();
+            climbingMoveOrders.Clear();
+            stagedClimbingMoves = null;
+            publishingClimbingMove = null;
             // TEMP_GATE_ROUTE_ACCEPTANCE: maps never retain an unfinished order association.
 #if SERP_DEVDIAG
             if (temporaryAssassinScope != null)
@@ -60,6 +63,8 @@ namespace Pathfinding.UnitCommands
 #endif
             manualCommandContexts?.Clear(); targetCommandParents?.Clear();
             moveEventObservers?.Clear(); moveEventDepths?.Clear(); targetEventObservers?.Clear();
+            pendingQueueMove = null;
+            pendingQueueTarget = null;
             nativeCursorAnswers.Clear(); nativeCursorAnswerTick = int.MinValue;
             ResetMapStep("fast-moat-metrics", LogAndResetFastMoatMetrics);
             ResetMapStep("unit-move-frames", ClearUnitMoveFrames);
@@ -98,6 +103,7 @@ cursorDecisionDetails.Clear();
             pendingPlan = null;
             pendingAttackCursorPair = null;
             activeAttackCommand = null;
+            wetWallAttack = null;
             activeAttackApproachDiagnostic = null;
             activeBuildingApproachPerformance = null;
             activeBuildingConsumerPerformance = null;

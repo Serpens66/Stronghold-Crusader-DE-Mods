@@ -1,5 +1,7 @@
 # Multiplayer-Desyncs untersuchen
 
+Allgemeine Richtlinie: [Diagnose und Messungen](<D:/CDesktopLink/Unterlagen/AI Agent Tools/Richtlinien/diagnose-und-messungen.md>). Die SHCDE-Ergänzungen dieser Datei bleiben maßgeblich.
+
 **Lesen, wenn:** ein Desync oder Resync untersucht, ein divergierender Simulationszustand eingegrenzt oder eine entsprechende Diagnose gebaut wird. Zusätzlich gelten [multiplayer-network.md](multiplayer-network.md) und bei nativen Daten [native-analysis.md](native-analysis.md).
 
 ## Aufnahmen vergleichen

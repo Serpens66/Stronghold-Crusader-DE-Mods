@@ -175,8 +175,7 @@ namespace Pathfinding.UnitCommands
                     int frame = Time.frameCount;
                     // Persist proportions only from a coherent admitted preview, never
                     // from the full selection while its island filter is still pending.
-                    bool admitted = state.PreviewAdmissionCaptured &&
-                        state.PreviewAdmissionRevision == commandRuntime.placementRevision &&
+                    bool admitted = HasCurrentPreviewAdmission(state) &&
                         state.PreviewUnits != null && state.PreviewUnits.Length != 0;
                     float wheel = state.Authorization.IsConfirmed && admitted ? Input.mouseScrollDelta.y : 0f;
                     if (wheel != 0f && lastWheelFrame != frame)
@@ -270,16 +269,11 @@ namespace Pathfinding.UnitCommands
                 start.RememberedAspect);
             state.MapEpoch = start.MapEpoch;
             state.PlayerId = start.PlayerId;
-            var previewUnits = new FormationUnit[selection.Length];
-            for (int i = 0; i < previewUnits.Length; i++)
-                previewUnits[i] = new FormationUnit(selection[i].UnitId, selection[i].GlobalId,
-                    selection[i].UnitType, Classify((eChimps)selection[i].UnitType));
-            state.PreviewUnits = previewUnits;
             state.Authorization = new FormationMoveAuthorization(
                 state.PlayerId, tribeId, selection.Length,
                 start.Target.NativeX, start.Target.NativeY, System.Threading.Interlocked.Read(ref nativeFeedbackGeneration));
             Shared.UnityMainThreadDispatch.TryRunInlineOrEnqueue(() => menuViewModel.SetPreviewAuthorization(false));
-            state.PreviewAuthorization = () => state.Authorization.IsConfirmed;
+            state.PreviewAuthorization = () => HasCurrentPreviewAdmission(state) && state.Authorization.IsConfirmed;
             ResolveDirectionAndWidth(state, out int direction, out int width);
             state.DirectionSector = direction;
             state.Width = width;

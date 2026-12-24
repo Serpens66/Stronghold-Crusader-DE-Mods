@@ -99,7 +99,14 @@ namespace PathfindingSurfaceTest
             Set(settings, "EnableFriendlyMoatTraversal", false);
             Set(settings, "AvoidFire", false); Set(settings, "AvoidPlague", false);
             Set(settings, "EnableMoveFormationEnhancements", false);
-            foreach (var wait in run.StartSkirmish(map, new[] { AILords.SK_RAT }, peaceTimeMinutes: 60)) yield return wait;
+            var opponent = new SkirmishAiSlot(AILords.SK_RAT) { Placement = new SkirmishSlotPlacement(1, 2) };
+            var lobby = new SkirmishStartOptions(map, new[] { opponent })
+            {
+                Human = new SkirmishSlotPlacement(0, 1),
+                PeaceTimeMinutes = 60,
+                AutosaveMinutes = 0
+            };
+            foreach (var wait in run.StartSkirmish(lobby)) yield return wait;
         }
         private IEnumerable<AutomationWait> Prepare(AutomationRun run)
         {

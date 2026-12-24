@@ -18,6 +18,24 @@ namespace BugfixesAndQoL.AI.Market
     {
         internal const int MaximumRows = 184, MaximumBytes = 32768;
         private const int Magic = 0x31444D41, RowBytes = 92;
+        internal const int MaximumEncodedBytes = 8 + MaximumRows * RowBytes;
+        internal delegate bool TryRebindRow<T>(MarketDemandSaveRow row, out T request);
+
+        // Rows already passed the codec's identity, order and uniqueness checks. Rebind
+        // every row before returning a candidate which the owner can publish as one unit.
+        internal static bool TryPrepare<T>(MarketDemandSaveRow[] rows, int goods, int capacity,
+            TryRebindRow<T> rebind, out T[] replacement)
+        {
+            var candidate = new T[capacity];
+            foreach (var row in rows)
+                if (!rebind(row, out candidate[row.Player * goods + row.Good]))
+                {
+                    replacement = null;
+                    return false;
+                }
+            replacement = candidate;
+            return true;
+        }
         internal static byte[] Encode(MarketDemandSaveRow[] rows)
         {
             Validate(rows);
@@ -70,17 +88,36 @@ namespace BugfixesAndQoL.AI.Market
             {
                 var t = r.Target;
                 int key = r.Player * 25 + r.Good;
-                if (r.Player < 1 || r.Player > 8 || r.Good < 1 || r.Good >= 25 || r.Good == 15 || key <= previous ||
-                    r.SourceRva <= 0 || r.PolicySourceRva <= 0 || r.SourceStock < 0 || r.GoalAmount <= 0 || !t.Active || t.ExpectedPending <= 0 || t.OriginalPackage <= 0 ||
-                    t.LastObservedStock < 0 || t.AicId <= 0 || t.Goal < 0 || t.Credited < 0 || t.Credited > t.OriginalPackage ||
-                    (uint)t.Policy > (uint)MarketDemandPolicy.AutoAmmo || (uint)t.Family > (uint)MarketDemandSourceFamily.Fixes)
-                    throw new InvalidDataException("Invalid demand ledger row.");
-                if (t.Policy == MarketDemandPolicy.FixedBatch && (t.MaterialCost != 0 || t.MaterialPadding != 0 || t.ExpectedPending > t.OriginalPackage) ||
-                    t.Policy == MarketDemandPolicy.MaterialStockGoal && (t.MaterialCost <= 0 || t.Credited != 0 || t.MaterialPadding != 0 && t.MaterialPadding != 2) ||
-                    t.Policy == MarketDemandPolicy.AutoAmmo && (t.Family != MarketDemandSourceFamily.Ammo || t.MaterialCost != 10 || t.OriginalPackage != 10 || t.ExpectedPending > 10 ||
-                        t.MaterialPadding != 0 || t.Credited != 0 || t.Goal != 10 || r.Good != 4 || r.SourceStock >= 10 || r.GoalAmount != 10 || r.UnitId <= 0 || r.UnitOwner != r.Player) ||
-                    t.Policy != MarketDemandPolicy.AutoAmmo && (r.UnitId != 0 || r.UnitOwner != 0 || r.UnitGlobalId != 0 || r.UnitCreationTick != 0))
-                    throw new InvalidDataException("Invalid source-specific demand state.");
+                InvalidDataException Invalid(string condition) => new InvalidDataException(
+                    $"Invalid demand ledger row: {condition}, player={r.Player}, good={r.Good}, policy={t.Policy}, family={t.Family}, " +
+                    $"source={r.SourceRva}/{r.PolicySourceRva}, stock={r.SourceStock}/{t.LastObservedStock}, goal={r.GoalAmount}/{t.Goal}, " +
+                    $"pending={t.ExpectedPending}, package={t.OriginalPackage}, credited={t.Credited}, cost={t.MaterialCost}, padding={t.MaterialPadding}, " +
+                    $"unit={r.UnitId}/{r.UnitOwner}/{r.UnitGlobalId}/{r.UnitCreationTick}, aic={t.AicId}, active={t.Active}, previous={previous}");
+                if (r.Player < 1) throw Invalid("r.Player < 1");
+                if (r.Player > 8) throw Invalid("r.Player > 8");
+                if (r.Good < 1) throw Invalid("r.Good < 1");
+                if (r.Good >= 25) throw Invalid("r.Good >= 25");
+                if (r.Good == 15) throw Invalid("r.Good == 15");
+                if (key <= previous) throw Invalid("key <= previous");
+                if (r.SourceRva <= 0) throw Invalid("r.SourceRva <= 0");
+                if (r.PolicySourceRva <= 0) throw Invalid("r.PolicySourceRva <= 0");
+                if (r.SourceStock < 0) throw Invalid("r.SourceStock < 0");
+                if (r.GoalAmount <= 0) throw Invalid("r.GoalAmount <= 0");
+                if (!t.Active) throw Invalid("!t.Active");
+                if (t.ExpectedPending <= 0) throw Invalid("t.ExpectedPending <= 0");
+                if (t.OriginalPackage <= 0) throw Invalid("t.OriginalPackage <= 0");
+                if (t.LastObservedStock < 0) throw Invalid("t.LastObservedStock < 0");
+                if (t.AicId <= 0) throw Invalid("t.AicId <= 0");
+                if (t.Goal < 0) throw Invalid("t.Goal < 0");
+                if (t.Credited < 0) throw Invalid("t.Credited < 0");
+                if (t.Credited > t.OriginalPackage) throw Invalid("t.Credited > t.OriginalPackage");
+                if ((uint)t.Policy > (uint)MarketDemandPolicy.AutoAmmo) throw Invalid("(uint)t.Policy > (uint)MarketDemandPolicy.AutoAmmo");
+                if ((uint)t.Family > (uint)MarketDemandSourceFamily.Fixes) throw Invalid("(uint)t.Family > (uint)MarketDemandSourceFamily.Fixes");
+                if (t.Policy == MarketDemandPolicy.FixedBatch && (t.MaterialCost != 0 || t.MaterialPadding != 0 || t.ExpectedPending > t.OriginalPackage)) throw Invalid("fixed batch");
+                if (t.Policy == MarketDemandPolicy.MaterialStockGoal && (t.MaterialCost <= 0 || t.Credited != 0 || t.MaterialPadding != 0 && t.MaterialPadding != 2)) throw Invalid("material goal");
+                if (t.Policy == MarketDemandPolicy.AutoAmmo && (t.Family != MarketDemandSourceFamily.Ammo || t.MaterialCost != 10 || t.OriginalPackage != 10 || t.ExpectedPending > 10 ||
+                        t.MaterialPadding != 0 || t.Credited != 0 || t.Goal != 10 || r.Good != 4 || r.SourceStock >= 10 || r.GoalAmount != 10 || r.UnitId <= 0 || r.UnitOwner != r.Player)) throw Invalid("ammo origin or amounts");
+                if (t.Policy != MarketDemandPolicy.AutoAmmo && (r.UnitId != 0 || r.UnitOwner != 0 || r.UnitGlobalId != 0 || r.UnitCreationTick != 0)) throw Invalid("unexpected ammo origin");
                 previous = key;
             }
         }

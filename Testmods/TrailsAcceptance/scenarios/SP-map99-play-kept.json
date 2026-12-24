@@ -1,0 +1,26 @@
+{
+  "enabled": true,
+  "series": "SP-map99-play-kept",
+  "role": "sp",
+  "quitWhenDone": true,
+  "steps": [
+    {"id": "0-WaitMainMenu", "do": "WaitMainMenu", "timeoutMs": 80000, "stopOnFail": true, "allowErrors": true},
+    {"id": "1-SetModSetting", "do": "SetModSetting", "timeoutMs": 29000, "stopOnFail": true, "args": ["ImprovedHunters.ImprovedHuntersPlugin::persistentSettings", "ChickenMeat", "11"]},
+    {"id": "2-SetModSetting", "do": "SetModSetting", "timeoutMs": 29000, "stopOnFail": true, "args": ["ImprovedHunters.ImprovedHuntersPlugin::persistentSettings", "ImprovedPathfinding", "false"]},
+    {"id": "3-SetModSetting", "do": "SetModSetting", "timeoutMs": 29000, "stopOnFail": true, "args": ["ImprovedHunters.ImprovedHuntersPlugin::persistentSettings", "ImprovedTargetSelection", "false"]},
+    {"id": "4-Skirmish.Open", "do": "Skirmish.Open", "timeoutMs": 29000, "stopOnFail": true},
+    {"id": "4b-Map.MissingPlay", "do": "Map.MissingPlay", "args": ["initial"], "timeoutMs": 29000, "stopOnFail": true},
+    {"id": "5-Lobby.SelectMap", "do": "Lobby.SelectMap", "timeoutMs": 29000, "stopOnFail": true, "args": ["UiMap99keep.map"]},
+    {"id": "6-Map.MissingPlay", "do": "Map.MissingPlay", "timeoutMs": 29000, "stopOnFail": true},
+    {"id": "7-ExpectModSetting", "do": "ExpectModSetting", "timeoutMs": 29000, "stopOnFail": true, "args": ["ImprovedHunters.ImprovedHuntersPlugin::persistentSettings", "ChickenMeat", "37"]},
+    {"id": "8-Lobby.AddCustomAi", "do": "Lobby.AddCustomAi", "timeoutMs": 29000, "stopOnFail": true, "args": ["DoNothing"]},
+    {"id": "9-Lobby.StartPositions", "do": "Lobby.StartPositions", "timeoutMs": 29000, "stopOnFail": true, "args": ["2", "0"]},
+    {"id": "10-Lobby.Play", "do": "Lobby.Play", "timeoutMs": 29000, "stopOnFail": true},
+    {"id": "11-AiMilitary.ResumeBriefing", "do": "AiMilitary.ResumeBriefing", "timeoutMs": 29000, "stopOnFail": true},
+    {"id": "12-Pause", "do": "Pause", "timeoutMs": 29000, "stopOnFail": true, "args": ["off"]},
+    {"id": "13-WaitTicks", "do": "WaitTicks", "timeoutMs": 29000, "stopOnFail": true, "args": ["50"]},
+    {"id": "14-ExpectModSetting", "do": "ExpectModSetting", "timeoutMs": 29000, "stopOnFail": true, "args": ["ImprovedHunters.ImprovedHuntersPlugin::persistentSettings", "ChickenMeat", "37"]},
+    {"id": "15-ExpectModSetting", "do": "ExpectModSetting", "timeoutMs": 29000, "stopOnFail": true, "args": ["ImprovedHunters.ImprovedHuntersPlugin::persistentSettings", "ImprovedTargetSelection", "false"]},
+    {"id": "16-ExpectModSetting", "do": "ExpectModSetting", "timeoutMs": 29000, "stopOnFail": true, "args": ["ImprovedHunters.ImprovedHuntersPlugin::persistentSettings", "ImprovedPathfinding", "true"]}
+  ]
+}

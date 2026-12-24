@@ -54,21 +54,25 @@ namespace Spectator.LordOverview {
  }
 
  // OnTick only counts. All clock/cadence decisions belong to the GUI/main thread.
- internal sealed class HybridRefreshGate {
-  private long ticks,served,attemptTicks;
+ internal sealed class OverviewRefreshGate {
+  private const double RefreshSeconds=3;
+  private long ticks,lastReadTick;
   private int requested,attemptRequest;
-  private bool retry,tried,working;
-  private double lastAttempt,lastSuccess;
+  private bool retry,working;
+  private double nextAttempt=double.NegativeInfinity;
+  internal long TickVersion=>Interlocked.Read(ref ticks);
   internal void Tick(bool visible){if(visible)Interlocked.Increment(ref ticks);}
   internal void Request(){requested++;}
-  internal void Reset(double now){Interlocked.Exchange(ref ticks,0);served=attemptTicks=0;requested=attemptRequest=0;retry=tried=working=false;lastAttempt=lastSuccess=now;}
-  internal void Cancel(){served=Interlocked.Read(ref ticks);attemptRequest=requested;retry=false;}
+  internal void Reset(){working=false;Cancel();}
+  internal void Cancel(){lastReadTick=TickVersion;attemptRequest=requested;retry=false;nextAttempt=double.NegativeInfinity;}
   internal bool TryBegin(double now){
-   if(working || tried && now-lastAttempt<2)return false;
-   long current=Interlocked.Read(ref ticks);
-   if(requested==attemptRequest && !retry && current-served<200 && (current==served || now-lastSuccess<5))return false;
-   tried=working=true;lastAttempt=now;attemptTicks=current;attemptRequest=requested;return true;
+   if(working || now<nextAttempt)return false;
+   if(requested==attemptRequest && !retry && TickVersion==lastReadTick)return false;
+   working=true;nextAttempt=now+RefreshSeconds;attemptRequest=requested;return true;
   }
-  internal void End(double now,bool success){working=false;retry=!success;if(success){served=attemptTicks;lastAttempt=lastSuccess=now;}}
+  internal void End(double now,bool success,long readTick=0){
+   working=false;retry=!success;
+   if(success){lastReadTick=readTick;nextAttempt=now+RefreshSeconds;}
+  }
  }
 }

@@ -78,7 +78,7 @@ namespace BuildingLimit
                 return;
             }
             towerSiegeCacheAvailable = TryInitializeFeature("tower-siege unit cache", towerSiegeUnitCache.SubscribeHooks);
-            resyncRegistered = MultiplayerResyncEvents.TryRegister(
+            resyncRegistered = MultiplayerResync.TryRegisterRebuild(
                 BuildingLimitPlugin.PluginGuid, "limit-caches", () => { }, RebuildRepairedCaches, out string resyncReason);
             if (!resyncRegistered)
                 Shared.DebugLogHelper.LogError(log, "BuildingLimit multiplayer repair support unavailable: " + resyncReason);
@@ -123,8 +123,21 @@ namespace BuildingLimit
             hooksSubscribed = true;
         }
 
+        private volatile Dictionary<string, int> variantLimits = new Dictionary<string, int>();
+
+        private int VariantLimit(string key) => variantLimits.TryGetValue(key, out int limit) ? limit : -1;
+
+        private void QuoteVariant(APIShared.VariantOrder order, int player, APIShared.VariantQuote quote)
+        {
+            if (!order.IsBuilding || !EffectsEnabled || !IsBuildingLimitModeAllowed() || GamePlayerManagerAPI.Instance.IsAIPlayer(player)) return;
+            int limit = VariantLimit(order.Key);
+            if (limit >= 0)
+                quote.LimitTo(limit - activeBuildingCache.CountVariants(player, (eStructs)order.NativeType, order));
+        }
+
         public void InitializeAfterLibraryLoaded()
         {
+            APIShared.VariantOrders.TryRegister(BuildingLimitPlugin.PluginGuid, QuoteVariant);
             if (libraryInitialized)
                 return;
 

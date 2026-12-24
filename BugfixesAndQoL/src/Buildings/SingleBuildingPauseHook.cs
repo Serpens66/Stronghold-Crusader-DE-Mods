@@ -1,5 +1,6 @@
 using APIShared.Input;
 using APIShared.GameModes;
+using APIShared.Networking;
 // Feature: Ctrl-click to pause only the selected production building.
 using BepInEx.Logging;
 using CrusaderDE;
@@ -7,10 +8,8 @@ using MonoMod.RuntimeDetour;
 using Noesis;
 using R3;
 using SHCDESE.API;
-using SHCDESE.API.Components.Network;
 using SHCDESE.EventAPI;
 using SHCDESE.EventAPI.Buildings;
-using SHCDESE.EventAPI.Network;
 using SHCDESE.Interop;
 using SHCDESE.Interop.Enums;
 using System;
@@ -27,7 +26,8 @@ namespace BugfixesAndQoL
         private delegate void ButtonToggleZzzModeDelegate(MainViewModel self, object parameter);
 
         private const long DuplicateToggleSuppressMilliseconds = 750;
-        private const int ChoreProtocolVersion = 2;
+        private const ushort ChoreProtocolVersion = 2;
+        private const string RouteId = "single-building-pause";
         private const int SetSingleBuildingAction = 1;
         private const int ResetBuildingTypeAction = 2;
         private const string SaveDataIdentifier = "BugfixesAndQoL-SingleBuildingPause";
@@ -50,8 +50,7 @@ namespace BugfixesAndQoL
         private bool uiRefreshFailureLogged;
         private bool networkInitialized;
         private int nextOperationId;
-        private R3PacketEventHook<SingleBuildingPausePacket> pausePacketHook;
-        private IDisposable pausePacketSubscription;
+        private StableAuthenticatedChoreChannel<SingleBuildingPausePacket> pauseChannel;
         private IDisposable buildingDeleteSubscription;
         private SessionSaveRecordSlot<SingleBuildingPauseSaveState> saveSlot;
 
@@ -124,14 +123,14 @@ namespace BugfixesAndQoL
             if (networkInitialized)
                 return;
 
-            pausePacketHook = GameNetworkAPI.Instance.GetPacketEventFor<SingleBuildingPausePacket>();
-            pausePacketSubscription = pausePacketHook.GetBaseHook().Observable.Subscribe(OnPausePacketReceived);
+            pauseChannel = pauseChannel ?? APIShared.ApiShared.ForMod(BugfixesAndQoLPlugin.PluginGuid).Network
+                .RegisterStableAuthenticatedChore<SingleBuildingPausePacket>(RouteId, ChoreProtocolVersion, OnPausePacketReceived);
             buildingDeleteSubscription = BuildingR3EventHooks.OnBuildingDelete.Observable
                 .Where(args => args.Phase == EventHookPhase.Pre)
                 .Subscribe(OnBuildingDeleting);
             networkInitialized = true;
             if (Shared.DebugLogHelper.DiagnosticsEnabled)
-                LogInfo($"Chore packet registered eagerly: packetId={pausePacketHook.GetPacketId()}, protocolVersion={ChoreProtocolVersion}.");
+                LogInfo($"Chore registered eagerly: route={RouteId}, protocolVersion={ChoreProtocolVersion}.");
         }
 
         public void ClearOverrides(string reason)
@@ -448,11 +447,7 @@ namespace BugfixesAndQoL
             return multiplayerFeatureGate.BlocksLocalStateChanges;
         }
 
-        private bool IsChoreTransportReady()
-        {
-            return APIShared.Networking.ChoreTransport.IsAvailable(
-                networkInitialized && pausePacketHook != null);
-        }
+        private bool IsChoreTransportReady() => networkInitialized && pauseChannel?.IsAvailable == true;
 
         private unsafe void ToggleSelectedBuildingTypeMultiplayer(MainViewModel self, object parameter)
         {
@@ -518,34 +513,29 @@ namespace BugfixesAndQoL
                 Action = action,
                 SynchronizeAfterReset = synchronizeAfterReset
             };
-            short packetId = pausePacketHook?.GetPacketId() ?? (short)0;
-            if (!APIShared.Networking.ChoreTransport.TrySend(
-                    packet,
-                    packetId,
-                    networkInitialized && pausePacketHook != null,
-                    out byte[] body,
-                    out string rejectionReason))
+            NetworkSendResult result = pauseChannel.Send(packet);
+            if (!result.Submitted)
             {
-                LogError($"single-building pause Chore was not queued; no local action was applied: operationId={operationId}, reason={rejectionReason}.");
+                LogError($"single-building pause Chore was not queued; no local action was applied: operationId={operationId}, reason={result.Reason}.");
                 return false;
             }
 
             if (Shared.DebugLogHelper.DiagnosticsEnabled)
-                LogInfo($"single-building pause Chore queued: operationId={operationId}, action={action}, buildingGlobalId={buildingGlobalId}, targetSleeping={targetSleeping}, synchronizeAfterReset={synchronizeAfterReset}, payloadBytes={sizeof(short) + body.Length}.");
+                LogInfo($"single-building pause Chore queued: operationId={operationId}, action={action}, buildingGlobalId={buildingGlobalId}, targetSleeping={targetSleeping}, synchronizeAfterReset={synchronizeAfterReset}, bodyBytes={result.BodyBytes}.");
             return true;
         }
 
-        private unsafe void OnPausePacketReceived(ReceiveCustomPacketEventArgs<SingleBuildingPausePacket> args)
+        private unsafe void OnPausePacketReceived(AuthenticatedChoreMessage<SingleBuildingPausePacket> message)
         {
-            if (!APIShared.Networking.ChoreTransport.IsChoreDelivery(args))
+            if (!networkInitialized)
                 return;
 
-            SingleBuildingPausePacket packet = args?.Packet;
+            SingleBuildingPausePacket packet = message.Packet;
             if (packet == null || packet.ProtocolVersion != ChoreProtocolVersion ||
                 (packet.Action != SetSingleBuildingAction && packet.Action != ResetBuildingTypeAction) ||
-                packet.PlayerId <= 0 || packet.BuildingGlobalId <= 0)
+                packet.PlayerId != message.SenderPlayerId || packet.BuildingGlobalId <= 0)
             {
-                LogError("rejected a single-building pause Chore with an invalid payload.");
+                LogError("rejected a single-building pause Chore with an invalid payload or issuer.");
                 return;
             }
 

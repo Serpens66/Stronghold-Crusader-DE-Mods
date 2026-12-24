@@ -16,9 +16,9 @@ internal static class Program
         {
             string workspace = Path.GetFullPath(args.Length == 0 ? Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "..") : args[0]);
             string game = args.Length > 1 ? args[1] : @"E:\ProgrammeE\Steam\steamapps\common\Stronghold Crusader Definitive Edition";
-            string api = args.Length > 2 ? args[2] :
+            string api = args.Length > 3 ? args[3] :
                 Path.Combine(workspace, "APIShared", "BepInEx", "plugins", "APIShared_Serp");
-            string extender = args.Length > 3 ? args[3] : Path.Combine(game, "BepInEx", "plugins", "000shcdese");
+            string extender = args.Length > 4 ? args[4] : Path.Combine(game, "BepInEx", "plugins", "000shcdese");
             string[] paths = { api,
                 extender, Path.Combine(game, "BepInEx", "core"),
                 Path.Combine(game, "Stronghold Crusader Definitive Edition_Data", "Managed") };
@@ -27,8 +27,26 @@ internal static class Program
                 foreach (var path in paths) if (File.Exists(Path.Combine(path, file))) return Assembly.LoadFrom(Path.Combine(path, file));
                 return null;
             };
-            var assembly = Assembly.LoadFrom(Path.Combine(workspace, "BuildingCosts", "BepInEx", "plugins", "BuildingCosts_Serp", "BuildingCosts.dll"));
+            var assembly = Assembly.LoadFrom(args.Length > 2 ? args[2] :
+                Path.Combine(workspace, "BuildingCosts", "BepInEx", "plugins", "BuildingCosts_Serp", "BuildingCosts.dll"));
             var type = assembly.GetType("BuildingCosts.BuildingCostsLobbyViewModel", true);
+            var cellType = type.GetNestedType("HumanCostCellViewModel");
+            var good = Enum.Parse(cellType.GetProperty("Good").PropertyType, "STORED_GOLD");
+            int changes = 0;
+            bool editable = true;
+            object cell = Activator.CreateInstance(cellType, BindingFlags.Instance | BindingFlags.NonPublic, null,
+                new object[] { "MAPPER_HOVEL", good, new Func<bool>(() => editable), new Action(() => changes++) }, null);
+            var text = cellType.GetProperty("AmountText");
+            var slider = cellType.GetProperty("SliderAmount");
+            text.SetValue(cell, "-15");
+            Check(changes == 1 && (int)slider.GetValue(cell) == 0 && (string)text.GetValue(cell) == "-15",
+                "negative gold survives slider saturation and updates the owner once");
+            slider.SetValue(cell, 17);
+            Check(changes == 2 && (string)text.GetValue(cell) == "17", "slider edits update the same cost");
+            editable = false;
+            slider.SetValue(cell, 19);
+            text.SetValue(cell, "20");
+            Check(changes == 2 && (int)slider.GetValue(cell) == 17, "both editors respect read-only access");
             var parse = type.GetMethod("ParseHumanCosts", BindingFlags.Static | BindingFlags.NonPublic);
             var serialize = type.GetMethod("SerializeHumanCosts", BindingFlags.Static | BindingFlags.NonPublic);
             string input = "MAPPER_HOVEL=STORED_GOLD:-12345,STORED_WOOD_PLANKS:1000,STORED_STONE_BLOCKS:-10,STORED_NULL:1\nMAPPER_UNKNOWN=STORED_GOLD:100\nMAPPER_BRAZIER=STORED_GOLD:57";
@@ -38,6 +56,14 @@ internal static class Program
             Check(!normalized.Contains("STORED_NULL") && !normalized.Contains("MAPPER_UNKNOWN") && !normalized.Contains("STORED_STONE_BLOCKS:-"), "unknown targets, goods and negative material costs rejected");
             Check(normalized.Contains("MAPPER_BRAZIER=STORED_GOLD:57"), "Human-only target survives serialization");
             Check((string)serialize.Invoke(null, new[] { parse.Invoke(null, new object[] { normalized }) }) == normalized, "Human settings round trip preserves normalized values");
+            const string variant = "bv.746573743A696E6E";
+            string extra = variant + "=STORED_GOLD:99,STORED_WOOD_PLANKS:8";
+            string withVariant = (string)serialize.Invoke(null, new[] { parse.Invoke(null, new object[] { input + "\n" + extra }) });
+            Check(withVariant.Contains(extra) && withVariant.Contains("MAPPER_BRAZIER=STORED_GOLD:57"),
+                "an absent variant keeps its independent costs when editing an ordinary row");
+            Check(!normalized.Contains(variant), "no variant costs inferred from original settings");
+            Check((string)serialize.Invoke(null, new[] { parse.Invoke(null, new object[] { withVariant }) }) == withVariant,
+                "variant settings round trip");
             // Run the actual pure pre-default converter without constructing Unity/Noesis UI.
             object model = FormatterServices.GetUninitializedObject(type);
             type.GetField("buildingCosts", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(model,

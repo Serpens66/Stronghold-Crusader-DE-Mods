@@ -66,6 +66,9 @@ namespace APIShared.Internal
 
     internal static class GroundMovePreviewEligibility
     {
+        // HUD patrol also stays in mode 1: Troops_Patrol (0x3FB) -> DLL_StartMapAction(34) -> 0x8BD60
+        // only toggles the tribe manager's r_TroopsPatrolMode (0x7CC673C); no writer of 0x67E8410 runs.
+        // Gates on this mode therefore already cover the patrol cursor and click.
         internal const int OrdinaryMoveCommandMode = 1;
 
         internal static GroundMovePreviewRejection EvaluateCommandMode(
@@ -127,6 +130,7 @@ namespace APIShared.Internal
 
     internal sealed class NativeTroopCommandModeReader
     {
+        internal const int AttackHereCommandMode = 5;
         internal const int CommandModeRva = 0x67E8410;
         internal const int AttackHereSetupRva = 0x90729;
         internal const int CommandDispatcherReadRva = 0x8D323;

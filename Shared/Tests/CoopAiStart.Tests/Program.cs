@@ -6,8 +6,8 @@ using Shared;
 using System.Linq;
 using SHCDESE.Interop;
 
-// Plans that BugfixesAndQoL and ExtendedData hand to APIShared's Coop AI start import. Both mods compile this
-// one factory, so equal selections must produce equal plans; Vanilla selections must stay unplanned.
+// Coop AI start plans for APIShared and BugfixesAndQoL.
+// Equal selections must produce equal plans and Vanilla selections must stay unplanned.
 internal static class Program
 {
     private static int failures;

@@ -1,0 +1,36 @@
+{
+  "enabled": true,
+  "quitWhenDone": true,
+  "series": "MP-construction-channels",
+  "role": "client",
+  "relay": [
+    {"from":"host","step":"send-quarry","checkpoint":"host-quarry-dispatched","result":"ANY"},
+    {"from":"host","step":"send-demolition","checkpoint":"host-demolition-dispatched","result":"ANY"},
+    {"from":"host","step":"send-moat","checkpoint":"host-moat-dispatched","result":"ANY"},
+    {"from":"host","step":"leave","checkpoint":"host-left"}
+  ],
+  "steps": [
+    {"id":"menu","do":"WaitMainMenu","timeoutMs":180000,"stopOnFail":true},
+    {"id":"EnableClientFeatures","do":"ExpectModSetting","args":["BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings","EnableClientFeatures","true"],"stopOnFail":true},
+    {"id":"EnableAreaConstruction","do":"ExpectModSetting","args":["BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings","EnableAreaConstruction","true"],"stopOnFail":true},
+    {"id":"EnableAreaDemolition","do":"ExpectModSetting","args":["BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings","EnableAreaDemolition","true"],"stopOnFail":true},
+    {"id":"EnablePitchMoatLines","do":"ExpectModSetting","args":["BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings","EnablePitchMoatLines","true"],"stopOnFail":true},
+    {"id":"join","do":"Mp.Follow","args":["lobby"],"timeoutMs":300000,"stopOnFail":true},
+    {"id":"ready","do":"Mp.Ready","timeoutMs":180000,"stopOnFail":true,"allowErrors":true},
+    {"id":"play","do":"Mp.Follow","args":["mission"],"timeoutMs":240000,"stopOnFail":true},
+    {"id":"real-mp","do":"Mp.ExpectRealMultiplayer","stopOnFail":true},
+    {"id":"ticks","do":"WaitTicks","args":["180"],"timeoutMs":60000,"stopOnFail":true},
+    {"id":"fixture","do":"Paired.ReceiveFixture","timeoutMs":60000,"stopOnFail":true},
+    {"id":"quarry-baseline","do":"Construction.QuarryBaseline","timeoutMs":20000,"stopOnFail":false},
+    {"id":"host-quarry-dispatched","do":"Paired.WaitCheckpoint","args":["host-quarry-dispatched"],"timeoutMs":60000,"stopOnFail":false},
+    {"id":"quarry-result","do":"Construction.ExpectQuarries","timeoutMs":17000,"stopOnFail":false},
+    {"id":"hut-baseline","do":"Construction.HutBaseline","timeoutMs":60000,"stopOnFail":false},
+    {"id":"host-demolition-dispatched","do":"Paired.WaitCheckpoint","args":["host-demolition-dispatched"],"timeoutMs":60000,"stopOnFail":false},
+    {"id":"demolition-result","do":"Construction.ExpectDemolition","timeoutMs":17000,"stopOnFail":false},
+    {"id":"moat-baseline","do":"Construction.MoatBaseline","timeoutMs":12000,"stopOnFail":false},
+    {"id":"host-moat-dispatched","do":"Paired.WaitCheckpoint","args":["host-moat-dispatched"],"timeoutMs":60000,"stopOnFail":false},
+    {"id":"moat-result","do":"Construction.ExpectMoatLine","timeoutMs":17000,"stopOnFail":false},
+    {"id":"host-left","do":"Paired.WaitCheckpoint","args":["host-left"],"timeoutMs":60000,"stopOnFail":true},
+    {"id":"leave","do":"QuitToMenu","timeoutMs":50000,"stopOnFail":true}
+  ]
+}

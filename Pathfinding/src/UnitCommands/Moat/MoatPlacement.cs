@@ -51,7 +51,7 @@ namespace Pathfinding.UnitCommands
         internal sealed class PlacementUnit
         {
             public int Id, Player, X, Y, Epoch, Tick;
-            public int AppliedX, AppliedY;
+            public int AppliedX, AppliedY, DryRegion;
             public int Cell = -1;
             public uint Global;
             public ushort OldX, OldY;
@@ -125,8 +125,17 @@ namespace Pathfinding.UnitCommands
             PlacementBatch previous = placementBatch;
             PlacementBatch batch = null;
             IntPtr previousAdmission = manualAdmissionSlot == IntPtr.Zero ? IntPtr.Zero : Marshal.ReadIntPtr(manualAdmissionSlot);
-            bool admit = manager == nativeTribeManager && IsMixedManualGroup(tribe, x, y);
-            if (admit) manualAdmission.CommonEntered = true;
+            bool admit = manager == nativeTribeManager && RequiresManualMemberDispatch(tribe, x, y);
+            bool changesAssassinMode = admit && manualAdmission.AssassinClimbers?.Count > 0;
+            int previousAssassinMode = changesAssassinMode ? *(int*)((byte*)nativePathManager + 0x88) : 0;
+            if (admit)
+            {
+                manualAdmission.CommonEntered = true;
+                // 118E00 runs next without a further veto (see PrepareCombatMembersForCommonMove).
+                // Not inside DevDiag.Count: its [Conditional] call would drop the argument evaluation.
+                int combatMembers = manualAdmission.PrepareCombatMembersForCommonMove((IntPtr)nativeUnitManager);
+                Shared.DevDiag.Count("manual.admission.combatMembers", combatMembers);
+            }
             if (manualAdmissionSlot != IntPtr.Zero)
                 Marshal.WriteIntPtr(manualAdmissionSlot, admit ? manualAdmission.NativeState : IntPtr.Zero);
             long started = (DetailedDiagnosticsEnabled ? Stopwatch.GetTimestamp() : 0L);
@@ -136,7 +145,7 @@ namespace Pathfinding.UnitCommands
                 {
                     // Clear even for irrelevant nested calls: never borrow a parent's slots.
                     placementBatch = null;
-                    if (manager == nativeTribeManager && activeMoveCommand != null &&
+                    if (!(admit && manualAdmission.MoatSlotsPrepared) && manager == nativeTribeManager && activeMoveCommand != null &&
                         (TraversalEnabled || (ManualCommandsEnabled && activeMoveCommand.NativeCommonFallback)) &&
                         activeMoveCommand.TribeId == tribe && activeAttackCommand == null && activeMoatWorkSelection == null &&
                         (uint)x < MapWidth && (uint)y < MapWidth &&
@@ -175,6 +184,7 @@ namespace Pathfinding.UnitCommands
             }
             finally
             {
+                if (changesAssassinMode) *(int*)((byte*)nativePathManager + 0x88) = previousAssassinMode;
                 if (manualAdmissionSlot != IntPtr.Zero)
                     Marshal.WriteIntPtr(manualAdmissionSlot, CanRestoreManualAdmission(previousAdmission) ? previousAdmission : IntPtr.Zero);
                 if (batch != null)
@@ -368,13 +378,18 @@ namespace Pathfinding.UnitCommands
                     }
                     if (TraversalEnabled)
                         unstackUnit = Traversal.CreateFriendlyMoatUnstackUnitTraversal(manager, id);
+                    if (unstackUnit == null && ManualCommandsEnabled && Traversal != null)
+                        unstackUnit = CreateDryRallyUnstackUnit(manager, id);
                 }
                 catch (Exception ex) { unstackUnit = null; TryLogDiagnosticFailure("unstack-context", ex); }
                 if (unstackUnit != null) unstackCalls++;
                 long result = originalUnstack(manager, id);
                 if (unstackUnit != null && result != 0) unstackMoves++;
-                else if (unstackUnit?.Search != null)
-                { unstackUnit.Search.Release(id, unstackUnit.Cell); idleReservedCells.Remove(unstackUnit.Cell); }
+                else if (unstackUnit?.Cell >= 0)
+                {
+                    unstackUnit.Search?.Release(id, unstackUnit.Cell);
+                    idleReservedCells.Remove(unstackUnit.Cell);
+                }
                 return result;
             }
             finally { unstackUnit = previous; }
@@ -386,6 +401,14 @@ namespace Pathfinding.UnitCommands
             if (scope == null || scope.FreeSearchConsumed || manager != nativePathManager || ignoredUnit != -1 ||
                 x != scope.X || y != scope.Y || !PlacementIdentity(scope, out GameUnit* unit))
             { originalFreePlace(manager, ignoredUnit, x, y); return; }
+            if (scope.DryRegion > 0)
+            {
+                scope.FreeSearchConsumed = true;
+                originalFreePlace(manager, ignoredUnit, x, y);
+                try { KeepDryRallyUnstackOnGround(scope, manager, x, y); }
+                catch (Exception ex) { TryLogDiagnosticFailure("dry-rally-unstack", ex); }
+                return;
+            }
             // An unstack scope exists only with the friendly-moat provider (Pathfinding).
             Traversal.FindUnstackPlaceTraversal(scope, manager, x, y);
         }

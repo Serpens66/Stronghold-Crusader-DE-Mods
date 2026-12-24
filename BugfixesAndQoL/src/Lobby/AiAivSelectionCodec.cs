@@ -111,7 +111,8 @@ namespace BugfixesAndQoL
             var candidate = new FRONT_Multiplayer.MPAIVInfo {
                 lordType = target.lordType, lordName = target.lordName,
                 builtIn = snapshot.BuiltIn, community = snapshot.Community,
-                historical = snapshot.Historical, rotation = snapshot.Rotation
+                historical = snapshot.Historical,
+                rotation = AiSelectionRepair.IsLobbyRotation(snapshot.Rotation) ? snapshot.Rotation : 0
             };
 
             int missingAivs = 0;

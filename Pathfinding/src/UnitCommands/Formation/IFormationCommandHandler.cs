@@ -13,11 +13,13 @@ namespace Pathfinding.UnitCommands
     internal interface IFormationCommandHandler
     {
         bool IsDispatching { get; }
+        bool HasPendingFormation(TribeIssueOrderMoveHereEventArgs args);
         bool HasPreparedFormation(TribeIssueOrderMoveHereEventArgs args);
         bool TryChooseStandardFormationSlot(IntPtr manager, int spacing, int x, int y);
         bool TryChooseAssassinFormationSlot(IntPtr manager, int spacing, int x, int y, out int tileId);
         long CommonGroupMoveHook(IntPtr manager, int tribeId, short x, short y,
             short patrol, int newOrder, Func<long> original);
+        void CompleteDeferredFormation(TribeIssueOrderMoveHereEventArgs args, int count);
         void OnTribeIssueOrderMoveHere(TribeIssueOrderMoveHereEventArgs args);
         void OnUnitMoveHere(UnitMoveHereEventArgs args);
         void ResetTransientState();

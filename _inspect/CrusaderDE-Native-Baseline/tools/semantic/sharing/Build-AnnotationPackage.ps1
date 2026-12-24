@@ -37,8 +37,12 @@ Copy-Item -LiteralPath (Join-Path $workspace 'shcde-script-extender\LICENSE.txt'
 foreach ($name in @('native-field-ghidra.json', 'native-field-catalog.json')) {
     Copy-Item -LiteralPath (Join-Path $semantic ('knowledge\' + $name)) -Destination $data
 }
-$env:JAVA_HOME = Join-Path $workspace '.tools\temurin-jdk-21.0.12.1+1\jdk-21.0.12.1+1'
-$headless = Join-Path $workspace '.tools\ghidra-12.1.3\ghidra_12.1.3_PUBLIC\support\analyzeHeadless.bat'
+$env:JAVA_HOME = Join-Path 'D:\CDesktopLink\Unterlagen\AI Agent Tools\Programme' 'java-current'
+$headless = Join-Path 'D:\CDesktopLink\Unterlagen\AI Agent Tools\Programme' 'ghidra-current\support\analyzeHeadless.bat'
+$properties = Join-Path 'D:\CDesktopLink\Unterlagen\AI Agent Tools\Programme' 'ghidra-current\Ghidra\application.properties'
+$versionProperty = Get-Content -LiteralPath $properties -Encoding UTF8 | Select-String -Pattern '^application\.version=(.+)$' | Select-Object -First 1
+if (-not $versionProperty) { throw "Ghidra version metadata is missing: $properties" }
+$ghidraVersion = $versionProperty.Matches[0].Groups[1].Value.Trim()
 $report = Join-Path $RunDirectory 'package-export.json'
 if (Test-Path -LiteralPath $report) { throw 'Run directory already contains a package export.' }
 & $headless (Join-Path $semantic 'ghidra') 'CrusaderDE-Semantic' -process 'CrusaderDE.dll' -readOnly -noanalysis -scriptPath $scripts -postScript TransferAnnotations.java export $data $report -log (Join-Path $RunDirectory 'package-export.log') *> (Join-Path $RunDirectory 'package-export-console.log')
@@ -56,7 +60,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Git source identity unavailable.' }
 $branch = & git -C $workspace branch --show-current
 $manifest = [ordered]@{
     schemaVersion=1; createdUtc=[DateTime]::UtcNow.ToString('o'); kind='ghidra-annotations'; nativeHash=$current.currentNativeHash
-    ghidraVersion='12.1.3'; repository='https://github.com/Serpens66/Stronghold-Crusader-DE-Mods'; sourceCommit=$head; sourceBranch=$branch
+    ghidraVersion=$ghidraVersion; repository='https://github.com/Serpens66/Stronghold-Crusader-DE-Mods'; sourceCommit=$head; sourceBranch=$branch
     sourceState='Exported from the maintained semantic Ghidra project; file hashes identify the actual snapshot independently of the Git commit.'
     functions=@($snapshot.snapshot.functions.PSObject.Properties).Count; typeDefinitions=@($snapshot.snapshot.types.PSObject.Properties).Count
     nativeKnowledgeFields=@($knowledge.fieldIds).Count; nativeKnowledgeFunctions=@($knowledge.functions).Count

@@ -17,18 +17,18 @@ namespace BugfixesAndQoL.VanillaPerformance
 {
     // V7: about 60 % of the draw calls at far zoom come from neighbouring units of different
     // TeamColour sheets, because every sheet owns its material set (the _TeamMask texture). The 13
-    // sheets and their identical-layout masks are copied once on the GPU onto 16384² pages with one
+    // sheets and their identical-layout masks are copied once on the GPU onto fitted pages with one
     // material set per page. Every sprite is recreated on its page with the same rect size, pivot, PPU
     // and original mesh (sprite data access API), so the drawn pixels stay the same and only the
     // texture/material identity changes. Sprites and materials are always replaced together.
     // Runs once after Vanilla's SpriteLoad, which also contains the Script Extender's synchronous
     // sprite/atlas overrides; GM files changed by asset mods (more than one texture) stay unchanged.
-    // The original sheets stay loaded (row tilemaps keep using them): about +1.6 GB texture memory.
+    // The original sheets stay loaded (row tilemaps keep using them).
     // All checks and the complete page build happen before the first spriteLoader write; a failure
     // destroys the unpublished objects and leaves Vanilla unchanged. Changes need a restart.
     internal static class SpriteSheetMergeOptimization
     {
-        private const int Page = 16384, Slot = 8192, CutoffStages = 7, SheetsPerPage = 4;
+        private const int Slot = 8192, CutoffStages = 7, SheetsPerPage = 4;
         private const string TeamColourShader = "Unlit/TeamColour", MaskProperty = "_TeamMask";
         private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
         // Sheets that usually follow each other in the sort order share a page (draw-call census).
@@ -44,6 +44,11 @@ namespace BugfixesAndQoL.VanillaPerformance
         private static Func<SpriteSheetMergeMode> selectedMode;
         private static int armed, decided, applied, loadCalls;
         private static APIShared.Presentation.IUiFrameWorkRegistration spriteWaitWork;
+        private static readonly List<NativePage> publishedNativePages = new List<NativePage>();
+        private static readonly List<NativePage> pendingNativeRelease = new List<NativePage>();
+        private delegate bool RegisterSpriteRepack(string ownerGuid, IReadOnlyDictionary<Sprite, Sprite> replacements,
+            out string reason);
+        private delegate bool ReadSystemMemory(out ulong physicalBytes, out ulong? commitBytes);
 
         private sealed class Sheet
         {
@@ -61,6 +66,19 @@ namespace BugfixesAndQoL.VanillaPerformance
             public Dictionary<string, Sprite> All;
         }
 
+        private sealed class PagePlan
+        {
+            public List<Sheet> Sheets;
+            public int Width, Height;
+            public ulong TextureBytes, SpriteBytes;
+        }
+
+        private sealed class NativePage
+        {
+            public Texture2D Texture;
+            public IntPtr Resource;
+        }
+
         // Unpublished build result; Discard destroys everything it created.
         private sealed class Build
         {
@@ -68,13 +86,17 @@ namespace BugfixesAndQoL.VanillaPerformance
             public readonly Dictionary<Sprite, Sprite> Sprites = new Dictionary<Sprite, Sprite>();
             public readonly Dictionary<Material, Material> Materials = new Dictionary<Material, Material>();
             public readonly Dictionary<int, Material[]> FileMaterials = new Dictionary<int, Material[]>();
-            public readonly List<List<Sheet>> Pages = new List<List<Sheet>>();
+            public readonly List<NativePage> NativePages = new List<NativePage>();
 
             public void Discard()
             {
-                foreach (UnityEngine.Object created in Created)
-                    if (created != null) UnityEngine.Object.Destroy(created);
+                for (int i = Created.Count - 1; i >= 0; i--)
+                    if (Created[i] != null) UnityEngine.Object.Destroy(Created[i]);
                 Created.Clear();
+                // Unity destroys the wrappers at the end of the frame. Keep the underlying COM
+                // resources alive until that has happened, including when abandoning half an atlas.
+                pendingNativeRelease.AddRange(NativePages);
+                NativePages.Clear();
             }
         }
 
@@ -117,16 +139,29 @@ namespace BugfixesAndQoL.VanillaPerformance
 
         private static void WaitForSprites()
         {
-            if (Volatile.Read(ref decided) != 0) return;
+            if (Volatile.Read(ref decided) != 0)
+            {
+                for (int i = pendingNativeRelease.Count - 1; i >= 0; i--)
+                {
+                    if (pendingNativeRelease[i].Texture != null) continue;
+                    SpriteSheetD3D11.Release(pendingNativeRelease[i].Resource);
+                    pendingNativeRelease.RemoveAt(i);
+                }
+                if (pendingNativeRelease.Count == 0) spriteWaitWork.SetContinuous(false);
+                return;
+            }
             spriteLoader loader = spriteLoader.instance;
             if (loader == null || !loader.spritesLoaded) return;
             Volatile.Write(ref decided, 1);
-            spriteWaitWork.SetContinuous(false);
             try { Decide(loader); }
             catch (Exception exception)
             {
                 Shared.DebugLogHelper.LogErrorLimited(log, "BugfixesAndQoL/SpriteSheetMergeOptimization/WaitForSprites",
                     "SPRITE_SHEET_MERGE_FAILED: Vanilla sprites retained; " + exception);
+            }
+            finally
+            {
+                if (pendingNativeRelease.Count == 0) spriteWaitWork.SetContinuous(false);
             }
         }
 
@@ -154,20 +189,57 @@ namespace BugfixesAndQoL.VanillaPerformance
             ulong memoryBefore = Texture.currentTextureMemory;
             LoaderFields fields = ReadLoaderFields(loader);
             List<Sheet> sheets = PlanSheets(fields, out int skippedFiles, out refusal);
-            if (refusal == null) refusal = ValidateFormats(sheets);
+            List<PagePlan> pages = refusal == null ? PlanPages(fields, sheets, out refusal) : null;
             if (refusal != null)
             {
                 Shared.DebugLogHelper.LogWarning(log, "SPRITE_SHEET_MERGE_SKIPPED: " + refusal + "; Vanilla sprites retained.");
                 return;
             }
+            ReadSystemMemory readSystemMemory = ResolveSystemMemory();
+            if (readSystemMemory == null)
+            {
+                Shared.DebugLogHelper.LogWarning(log, "SPRITE_SHEET_MERGE_SKIPPED: APIShared system memory query unavailable; Vanilla sprites retained.");
+                return;
+            }
+            List<string> spriteKeys = fields.All.Keys.ToList();
             var build = new Build();
-            try { BuildPages(fields, sheets, build); }
+            string copyError = null;
+            Application.LogCallback observeCopy = (condition, _, __) =>
+            {
+                if (condition.StartsWith("Graphics.CopyTexture", StringComparison.Ordinal))
+                    Interlocked.CompareExchange(ref copyError, condition, null);
+            };
+            Application.logMessageReceivedThreaded += observeCopy;
+            try
+            {
+                using (SpriteSheetD3D11 device = SpriteSheetD3D11.Open(sheets[0].Color))
+                {
+                    if (!BuildPages(fields, pages, build, device, readSystemMemory))
+                    {
+                        build.Discard();
+                        return;
+                    }
+                }
+                // Synchronize Unity's queued render work before inspecting its copy diagnostics.
+                if (build.NativePages[build.NativePages.Count - 1].Texture.GetNativeTexturePtr() == IntPtr.Zero)
+                    throw new InvalidOperationException("Unity did not retain the last atlas texture.");
+                if (Volatile.Read(ref copyError) != null)
+                    throw new InvalidOperationException(copyError);
+                // The repacked sprites (including registered origins) are process-lifetime.
+                // Keep each external COM reference for the same lifetime instead of depending on
+                // when Unity's render thread acquires the underlying texture.
+                publishedNativePages.AddRange(build.NativePages);
+            }
             catch
             {
                 build.Discard();
                 throw;
             }
-            Commit(fields, build);
+            finally
+            {
+                Application.logMessageReceivedThreaded -= observeCopy;
+            }
+            Commit(fields, build, spriteKeys);
             Volatile.Write(ref applied, 1);
             int renderers = -1;
             try { renderers = SwapLiveRenderers(build); }
@@ -177,19 +249,51 @@ namespace BugfixesAndQoL.VanillaPerformance
                 Shared.DebugLogHelper.LogErrorLimited(log, "BugfixesAndQoL/SpriteSheetMergeOptimization/Decide",
                     "SPRITE_SHEET_MERGE_LIVE_RENDERERS_FAILED: " + exception);
             }
+            ReportSpriteRepack(build.Sprites);
             double ms = (Stopwatch.GetTimestamp() - started) * 1000.0 / Stopwatch.Frequency;
                 Shared.DebugLogHelper.LogInfo(log, string.Format(Invariant,
                     "SPRITE_SHEET_MERGE_APPLIED: pages={0} sheets={1} sprites={2} skippedAssetModFiles={3} liveRenderers={4} " +
                     "buildMs={5:0} textureMemoryMB={6:0}->{7:0}; {8}",
-                    build.Pages.Count, sheets.Count, build.Sprites.Count, skippedFiles, renderers, ms,
+                    pages.Count, sheets.Count, build.Sprites.Count, skippedFiles, renderers, ms,
                     memoryBefore / 1048576.0, Texture.currentTextureMemory / 1048576.0,
-                    string.Join(" | ", build.Pages.Select(page => string.Join("+", page.Select(sheet => sheet.Color.name))))));
+                    string.Join(" | ", pages.Select(page => page.Width + "x" + page.Height + " " +
+                        string.Join("+", page.Sheets.Select(sheet => sheet.Color.name))))));
+        }
+
+        private static ReadSystemMemory ResolveSystemMemory()
+        {
+            // Older supported APIShared packages can still load the other BugfixesAndQoL features.
+            var service = typeof(APIShared.ApiShared).Assembly.GetType("APIShared.SystemMemory");
+            var method = service?.GetMethod("TryGetAvailableBytes", BindingFlags.Public | BindingFlags.Static,
+                null, new[] { typeof(ulong).MakeByRefType(), typeof(ulong?).MakeByRefType() }, null);
+            return method == null ? null : (ReadSystemMemory)method.CreateDelegate(typeof(ReadSystemMemory));
+        }
+
+        private static void ReportSpriteRepack(IReadOnlyDictionary<Sprite, Sprite> sprites)
+        {
+            try
+            {
+                // Older supported APIShared packages predate this optional startup notification.
+                var service = typeof(APIShared.ApiShared).Assembly.GetType("APIShared.Presentation.LordGraphicVariants");
+                var method = service?.GetMethod("TryRegisterSpriteRepack", BindingFlags.Public | BindingFlags.Static,
+                    null, new[] { typeof(string), typeof(IReadOnlyDictionary<Sprite, Sprite>), typeof(string).MakeByRefType() }, null);
+                if (method == null) return;
+                var register = (RegisterSpriteRepack)method.CreateDelegate(typeof(RegisterSpriteRepack));
+                if (register(BugfixesAndQoLPlugin.PluginGuid, sprites, out string reason))
+                    Shared.DebugLogHelper.LogInfo(log, "SPRITE_SHEET_MERGE_ORIGINS_REGISTERED: sprites=" + sprites.Count);
+                else
+                    Shared.DebugLogHelper.LogWarning(log, "SPRITE_SHEET_MERGE_ORIGINS_UNAVAILABLE: " + reason);
+            }
+            catch (Exception exception)
+            {
+                Shared.DebugLogHelper.LogWarning(log, "SPRITE_SHEET_MERGE_ORIGINS_UNAVAILABLE: " + exception.Message);
+            }
         }
 
         private static string DeviceRefusal()
         {
-            if (SystemInfo.maxTextureSize < Page)
-                return "maximum texture size " + SystemInfo.maxTextureSize + " < " + Page;
+            if (SystemInfo.graphicsDeviceType != GraphicsDeviceType.Direct3D11)
+                return "the graphics backend is " + SystemInfo.graphicsDeviceType + "; D3D11 is required";
             if ((SystemInfo.copyTextureSupport & CopyTextureSupport.Basic) == 0)
                 return "GPU texture copies are not supported";
             // The graphics-memory floor is part of SpriteSheetMergePolicy (checked in Decide).
@@ -287,43 +391,79 @@ namespace BugfixesAndQoL.VanillaPerformance
             return pages;
         }
 
-        private static string ValidateFormats(List<Sheet> sheets)
+        private static List<PagePlan> PlanPages(LoaderFields fields, List<Sheet> sheets, out string refusal)
         {
+            var plans = new List<PagePlan>();
             foreach (List<Sheet> page in AssignPages(sheets))
             {
                 Sheet first = page[0];
+                refusal = null;
                 if (page.Any(s => s.Color.graphicsFormat != first.Color.graphicsFormat || s.Mask.graphicsFormat != first.Mask.graphicsFormat))
-                    return "sheet formats differ on the page of " + first.Color.name;
-                if (page.Any(s => s.Color.mipmapCount != 1 || s.Mask.mipmapCount != 1))
-                    return "a TeamColour sheet or mask has mipmaps";
-                if (!SystemInfo.IsFormatSupported(first.Color.graphicsFormat, FormatUsage.Sample) ||
-                    !SystemInfo.IsFormatSupported(first.Mask.graphicsFormat, FormatUsage.Sample))
-                    return "page texture format is not supported";
+                    refusal = "sheet formats differ on the page of " + first.Color.name;
+                else if (page.Any(s => s.Color.mipmapCount != 1 || !(s.Mask is Texture2D) || s.Mask.mipmapCount != 1))
+                    refusal = "a TeamColour sheet or mask is not a single-mip texture";
+                else if (!CanAllocate(first.Color.graphicsFormat) || !CanAllocate(first.Mask.graphicsFormat))
+                    refusal = "unsupported atlas format " + first.Color.graphicsFormat + "/" + first.Mask.graphicsFormat;
+                if (refusal != null) return null;
+
+                int width = page.Max(s => s.OffsetX + s.Color.width);
+                int height = page.Max(s => s.OffsetY + s.Color.height);
+                if (width > SystemInfo.maxTextureSize || height > SystemInfo.maxTextureSize)
+                {
+                    refusal = "atlas dimensions exceed device maximum: " + width + "x" + height;
+                    return null;
+                }
+                ulong slots = 0;
+                foreach (int file in page.SelectMany(sheet => sheet.Files))
+                {
+                    slots += (ulong)(fields.Main[file]?.Length ?? 0);
+                    if (file < fields.Alt.Length) slots += (ulong)(fields.Alt[file]?.Length ?? 0);
+                }
+                plans.Add(new PagePlan
+                {
+                    Sheets = page, Width = width, Height = height,
+                    TextureBytes = checked(TextureBytes(first.Color.graphicsFormat, width, height) +
+                        TextureBytes(first.Mask.graphicsFormat, width, height)),
+                    SpriteBytes = checked(slots * SpriteSheetMemoryBudget.BytesPerSprite),
+                });
             }
-            return null;
+            refusal = null;
+            return plans;
         }
 
-        private static void BuildPages(LoaderFields fields, List<Sheet> sheets, Build build)
+        private static bool CanAllocate(GraphicsFormat format) =>
+            SpriteSheetD3D11.DxgiFormat(format) != 0 &&
+            SystemInfo.IsFormatSupported(format, FormatUsage.Sample) &&
+            GraphicsFormatUtility.GetGraphicsFormat(GraphicsFormatUtility.GetTextureFormat(format),
+                GraphicsFormatUtility.IsSRGBFormat(format)) == format;
+
+        private static ulong TextureBytes(GraphicsFormat format, int width, int height)
         {
-            build.Pages.AddRange(AssignPages(sheets));
-            for (int p = 0; p < build.Pages.Count; p++)
+            ulong blockWidth = GraphicsFormatUtility.GetBlockWidth(format);
+            ulong blockHeight = GraphicsFormatUtility.GetBlockHeight(format);
+            return checked((((ulong)width + blockWidth - 1) / blockWidth) *
+                (((ulong)height + blockHeight - 1) / blockHeight) * GraphicsFormatUtility.GetBlockSize(format));
+        }
+
+        private static bool BuildPages(LoaderFields fields, List<PagePlan> pages, Build build, SpriteSheetD3D11 device,
+            ReadSystemMemory readSystemMemory)
+        {
+            ulong textures = 0, sprites = 0;
+            foreach (PagePlan page in pages)
             {
-                List<Sheet> page = build.Pages[p];
-                Sheet first = page[0];
-                var colorPage = new Texture2D(Page, Page, first.Color.graphicsFormat, TextureCreationFlags.None)
-                {
-                    name = "BugfixesAndQoL_SpritePage" + p, filterMode = first.Color.filterMode,
-                    wrapMode = first.Color.wrapMode, anisoLevel = first.Color.anisoLevel
-                };
-                build.Created.Add(colorPage);
-                var maskPage = new Texture2D(Page, Page, first.Mask.graphicsFormat, TextureCreationFlags.None)
-                {
-                    name = "BugfixesAndQoL_SpritePageMask" + p, filterMode = first.Mask.filterMode,
-                    wrapMode = first.Mask.wrapMode, anisoLevel = first.Mask.anisoLevel
-                };
-                build.Created.Add(maskPage);
-                maskPage.Apply(false, true);
-                // One material per cutoff stage, cloned from the first sheet (same shader and cutoff values).
+                textures = checked(textures + page.TextureBytes);
+                sprites = checked(sprites + page.SpriteBytes);
+            }
+            for (int p = 0; p < pages.Count; p++)
+            {
+                PagePlan page = pages[p];
+                if (!CheckMemory(p, textures, sprites, device, readSystemMemory)) return false;
+                Sheet first = page.Sheets[0];
+                Texture2D colorPage = CreatePage(build, device, page, first.Color, "BugfixesAndQoL_SpritePage" + p);
+                Texture2D maskPage = CreatePage(build, device, page, first.Mask, "BugfixesAndQoL_SpritePageMask" + p);
+                if (colorPage.GetNativeTexturePtr() == IntPtr.Zero || maskPage.GetNativeTexturePtr() == IntPtr.Zero)
+                    throw new InvalidOperationException("Unity did not bind the external textures for sprite page " + p);
+                // One material per cutoff stage, with the original shader and cutoff values.
                 var set = new Material[CutoffStages];
                 for (int stage = 0; stage < CutoffStages; stage++)
                 {
@@ -331,7 +471,7 @@ namespace BugfixesAndQoL.VanillaPerformance
                     build.Created.Add(set[stage]);
                     set[stage].SetTexture(MaskProperty, maskPage);
                 }
-                foreach (Sheet sheet in page)
+                foreach (Sheet sheet in page.Sheets)
                 {
                     for (int stage = 0; stage < CutoffStages; stage++) build.Materials[sheet.Materials[stage]] = set[stage];
                     foreach (int file in sheet.Files)
@@ -341,15 +481,63 @@ namespace BugfixesAndQoL.VanillaPerformance
                         if (file < fields.Alt.Length) CreatePageSprites(fields.Alt[file], sheet, colorPage, build);
                     }
                 }
-                // Order verified in-game: the sprites are created while the page is still CPU-readable
-                // (its content is irrelevant), then the page is uploaded without a CPU copy and the
-                // sheets are copied on the GPU.
-                colorPage.Apply(false, true);
-                foreach (Sheet sheet in page)
+                foreach (Sheet sheet in page.Sheets)
                 {
                     Graphics.CopyTexture(sheet.Color, 0, 0, 0, 0, sheet.Color.width, sheet.Color.height, colorPage, 0, 0, sheet.OffsetX, sheet.OffsetY);
                     Graphics.CopyTexture(sheet.Mask, 0, 0, 0, 0, sheet.Mask.width, sheet.Mask.height, maskPage, 0, 0, sheet.OffsetX, sheet.OffsetY);
                 }
+                textures -= page.TextureBytes;
+                sprites -= page.SpriteBytes;
+            }
+            return true;
+        }
+
+        private static bool CheckMemory(int page, ulong textures, ulong sprites, SpriteSheetD3D11 device,
+            ReadSystemMemory readSystemMemory)
+        {
+            if (!readSystemMemory(out ulong physical, out ulong? commit) || !commit.HasValue)
+            {
+                Shared.DebugLogHelper.LogWarning(log, "SPRITE_SHEET_MERGE_SKIPPED: Windows commit query unavailable; Vanilla sprites retained.");
+                return false;
+            }
+            ulong gpu = device.GetGraphicsMemoryAvailable();
+            string refusal = SpriteSheetMemoryBudget.Refusal(commit.Value, physical, gpu, textures, sprites);
+            if (page == 0 || refusal != null)
+            {
+                const double MiB = 1048576.0;
+                Shared.DebugLogHelper.LogInfo(log, string.Format(Invariant,
+                    "SPRITE_SHEET_MERGE_BUDGET: page={0}, commitMiB={1:0}, ramMiB={2:0}, graphicsMiB={3:0}, " +
+                    "remainingTextureMiB={4:0}, remainingSpriteMiB={5:0}, result={6}.",
+                    page + 1, commit.Value / MiB, physical / MiB, gpu / MiB, textures / MiB, sprites / MiB, refusal ?? "ready"));
+            }
+            if (refusal == null) return true;
+            Shared.DebugLogHelper.LogWarning(log, "SPRITE_SHEET_MERGE_SKIPPED: " + refusal + "; Vanilla sprites retained.");
+            return false;
+        }
+
+        private static Texture2D CreatePage(Build build, SpriteSheetD3D11 device, PagePlan page, Texture source, string name)
+        {
+            GraphicsFormat format = source.graphicsFormat;
+            IntPtr resource = device.Allocate(format, page.Width, page.Height);
+            try
+            {
+                Texture2D texture = Texture2D.CreateExternalTexture(page.Width, page.Height,
+                    GraphicsFormatUtility.GetTextureFormat(format), false, !GraphicsFormatUtility.IsSRGBFormat(format), resource);
+                if (texture == null) throw new InvalidOperationException("Unity rejected external sprite page " + name);
+                build.Created.Add(texture);
+                build.NativePages.Add(new NativePage { Texture = texture, Resource = resource });
+                resource = IntPtr.Zero;
+                if (texture.graphicsFormat != format)
+                    throw new InvalidOperationException("External sprite page format differs from the source: " + texture.graphicsFormat);
+                texture.name = name;
+                texture.filterMode = source.filterMode;
+                texture.wrapMode = source.wrapMode;
+                texture.anisoLevel = source.anisoLevel;
+                return texture;
+            }
+            finally
+            {
+                SpriteSheetD3D11.Release(resource);
             }
         }
 
@@ -364,6 +552,7 @@ namespace BugfixesAndQoL.VanillaPerformance
                 Sprite moved = Sprite.Create(page, new Rect(rect.x + sheet.OffsetX, rect.y + sheet.OffsetY, rect.width, rect.height),
                     new Vector2(pivot.x / rect.width, pivot.y / rect.height), original.pixelsPerUnit, 0,
                     SpriteMeshType.FullRect, original.border, false);
+                if (moved == null) throw new InvalidOperationException("Unity could not create sprite " + original.name);
                 build.Created.Add(moved);
                 moved.name = original.name;
                 // Sprite.OverrideGeometry is refused at runtime for these sprites, so the original tight
@@ -381,7 +570,8 @@ namespace BugfixesAndQoL.VanillaPerformance
                     for (int v = 0; v < vertices.Length; v++)
                     {
                         positions[v] = vertices[v];
-                        pageUvs[v] = new Vector2((uvs[v].x * sheetWidth + sheet.OffsetX) / Page, (uvs[v].y * sheetHeight + sheet.OffsetY) / Page);
+                        pageUvs[v] = new Vector2((uvs[v].x * sheetWidth + sheet.OffsetX) / page.width,
+                            (uvs[v].y * sheetHeight + sheet.OffsetY) / page.height);
                     }
                     moved.SetVertexCount(vertices.Length);
                     moved.SetVertexAttribute(VertexAttribute.Position, positions);
@@ -401,7 +591,7 @@ namespace BugfixesAndQoL.VanillaPerformance
         }
 
         // Plain reference assignments only; everything that can fail happened in BuildPages.
-        private static void Commit(LoaderFields fields, Build build)
+        private static void Commit(LoaderFields fields, Build build, List<string> keys)
         {
             foreach (KeyValuePair<int, Material[]> entry in build.FileMaterials)
             {
@@ -409,7 +599,7 @@ namespace BugfixesAndQoL.VanillaPerformance
                 Replace(fields.Main[entry.Key], build);
                 if (entry.Key < fields.Alt.Length) Replace(fields.Alt[entry.Key], build);
             }
-            foreach (string key in fields.All.Keys.ToList())
+            foreach (string key in keys)
                 if (fields.All[key] != null && build.Sprites.TryGetValue(fields.All[key], out Sprite moved))
                     fields.All[key] = moved;
         }

@@ -1,0 +1,27 @@
+{
+  "suite": "PrebuiltAiStorageTest",
+  "kind": "api",
+  "guid": "PrebuiltAiStorageTest_Serp",
+  "tests": [
+    {
+      "id": "PrebuiltAiStorageTest.close-snake2",
+      "scenario": "close-snake2",
+      "role": "sp"
+    },
+    {
+      "id": "PrebuiltAiStorageTest.skirmish-snake2",
+      "scenario": "skirmish-snake2",
+      "role": "sp"
+    },
+    {
+      "id": "PrebuiltAiStorageTest.skirmish-snake2-speed200",
+      "scenario": "skirmish-snake2-speed200",
+      "role": "sp"
+    },
+    {
+      "id": "PrebuiltAiStorageTest.snake2-aiv-toggle",
+      "scenario": "snake2-aiv-toggle",
+      "role": "sp"
+    }
+  ]
+}

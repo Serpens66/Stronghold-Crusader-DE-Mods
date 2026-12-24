@@ -296,6 +296,18 @@ fields to the tribe row (`187CC6720 + id*0x688`), unit fields to the Extender `G
   target lord (`11B520`). Other groups keep a live cached building target (`30E90`, tribe `+0x64C`)
   without any new order, else get a building attack via chore `199C00` (cmd 9), else a staging move
   only when the leader is at least 5 tiles away.
+- The phase-5 stair/ladder access decision at 3C7B1 and the phase-6 fallback at 3C839 are the
+  only direct callers of CF400 in this native build. CF400 asks E2610 in mode 1 for the
+  current keep-to-keep component pair and consumes the result as boolean.
+- The phase-6 dispatcher calls 3B450 at 3C805. The first-move logic
+  compares the whole Cover window's base 186 at 3B5F8. All three member slots 186–188
+  skip the direct Lord move. Their building/staging branch can continue to the later
+  Shock window without using the first Lord move. The native Lord call uses 11B520
+  at 3B634 with the normal NoChange move type, no new-order flag and no patrol. Failure
+  aborts this assault pass. The later call at 3B766 is the fallback staging move.
+  Fixes 1.31.1 can replace the call at 3B634 and issue a preliminary move to the ground
+  near the keep before the original move to the living Lord. Consumers of the Extender
+  order receipt can distinguish them by target coordinates and tribe identity.
 - State 7: wait counter `+0x3854` up to AIC `-0x3D4`, no orders. ->9 (from 7, 8, or 1-3 lord dead):
   `2B5F0`, `304B0`, `30550`, `3BA10`, then `3D3E0` moves every window group to the retreat tile;
   on route failure `11B2B0` writes `+0x88 = 3` for every member. State 9: at most 20 passes, then 0.
@@ -371,3 +383,13 @@ lord group, a dead cached target or a far leader yields an order; d = nothing un
 - `GameUnit+0xAC` (recruit rally field, `11DD10`/`1245B0` mark trigger) was 0 on all 236 admitted probes at 600 and
   3000 ticks and on all live siege probes; marks `+0x428` appeared only after arrival (137 moved and marked,
   3 unmoved and marked). A placed recruit is not excluded by `+0xAC`.
+
+
+## Native unit type indexes and AIC recruitment capacities, 2026-12-14 [Vanilla facts]
+
+Installed DLL and managed assembly hashes match the identities above. Evidence is static, including the semantic instruction facts verified by Iced and the managed decompile for BC8B6A39.
+
+- The managed `eChimps` declaration (Enums.cs 629–720) enumerates 0–88 inclusive (0 Null, 88 Crocodile), followed by `CHIMP_NUM_TYPES = 89`. This includes workers, animals and other non-soldiers. Native 181E16 uses a row stride of 0x5A in a 32-bit unit-type lookup, and 19917B independently uses that stride for the default attack/target type lookup in 199110. Neither stride establishes that index 89 is registered or usable. Native 19A240 writes the type at 19A27B and uses the input to index separate initialization tables. Native 17FEF0 allocates an instance by scanning for a free record and is a separate limit.
+- At 40740, the one-based player AIC identity selects a record of stride 0x5E4. The defender and harassment cursors advance independently through eight 32-bit type entries each (409BB/409EF at record +0x188 and 40AA3/40AD7 at +0x1B0), wrapping at the bound or on zero. For siege mode 2CE40 evaluates role-specific troop counts against AIC targets. 2D120 returns hardcoded types for some roles and AIC types for others. Role 20 rotates through its 24-entry wall list (+0x288, 2D20A/2D215/2D22C); zero or an index at/above 24 resets the cursor. The managed NewAIC declaration agrees and has three separate fixed 28-cell starting troop profiles. None of these lists is an AIC-wide registry of unit types.
+- 40740 selects the recruitment building by the selected numeric type (special engineer/ladder/tunneler/monk cases, then the European/Arabian/Bedouin ranges). Calls at 40C13 and 40C7E enter 1819D0 and 190CA0, respectively. Their returned slot is passed to the chosen classifier for moat, defense, patrol, raid or siege; a zero result takes the failure path. 292F0 calls 2B780 for raids. 2B780 compares the current or pending unit type against 28 entries (2B7CD) that map onto six group slots 180–185; it does not allocate a group for a type that misses the table.
+- The Extender unit transition signatures from the baseline-pinned source (40cf03c117abe9f89b07afb2d9040fd5c365b522) each have one match in the installed .text. The mercenary and European notification sites are 181CE0 and 190EBB, respectively, in those same purchase routines. They precede the pending-type stores at 181CFB and 190ED1. The event provides a candidate unit slot, player and requested type. Verify the resulting transition separately. The purchase and same-slot transformation chain is documented in [Recruit Transformation](RECRUIT_TRANSFORMATION.md#recruitment-entry-points).

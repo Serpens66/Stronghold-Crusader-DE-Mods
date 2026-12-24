@@ -17,9 +17,17 @@ namespace Pathfinding.UnitCommands
             HoveredBuilding = hoveredBuilding; Wall = wall;
         }
         // Terminal ordinary-Move proof remains authoritative over unit hover.
-        internal bool FormationMoveAllowed => Mode == 1 && Kind == 3 && File == 0x6B &&
+        internal bool FormationMoveAllowed => Mode == 1 && (Kind == 3 && File == 0x6B &&
             ((Image == 0 && Command == 1) || (Image == 0x20 && Command == 9)) &&
-            CommandDetail == 0;
+            CommandDetail == 0 || FormationClimbMoveAllowed);
+        // Move/climb cursor on a wall, tower or roof surface (G18, FOR-01). FBCB9319: the accepted ground/structure
+        // movement branch (0x8F360/0x8F367, after 0x196870 and the 0xE2CA0 tile pair) reaches 0x8F419; with the
+        // wall-hover value 1 (0x3A11E34) it writes detail -1, image 0xB5, file 0xAC, command 1 and R13D = 4,
+        // which the kind table at 0x90088 maps to 0x90054 (kind 5). 0x8F432 is the only writer of image 0xB5;
+        // every other R13D = 4 site (0x8CEBB, 0x8DC7B, 0x8E7FB, 0x8F3E4, 0x8D8AE) writes the reject image 0x41,
+        // so kind 5 with image 0xB5 is always this pass's climb decision. The click releases an ordinary Move.
+        internal bool FormationClimbMoveAllowed => Mode == 1 && Kind == 5 && File == 0xAC && Image == 0xB5 &&
+            Command == 1 && CommandDetail == -1 && Wall == 1;
         // 8F3DA..8F45E: ordinary failed ground route. The reject sprite alone
         // also occurs for object interactions, so require the complete ground result.
         internal bool FormationGroundRejected => Mode == 1 && Kind == 5 && File == 0xAC &&

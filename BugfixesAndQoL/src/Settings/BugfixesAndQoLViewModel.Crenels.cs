@@ -6,6 +6,7 @@ namespace BugfixesAndQoL
     {
         private bool enableCrenelCheckerboard = true;
         private bool enableCrenelCheckerboardAI;
+        private bool fixDiagonalCrenelHeights = true;
 
         public string EnableCrenelCheckerboardText => SerpLocalization.Get("BugfixesAndQoL.EnableCrenelCheckerboard");
         public string CrenelHumanText => SerpLocalization.Get("BugfixesAndQoL.CrenelHuman");
@@ -15,7 +16,19 @@ namespace BugfixesAndQoL
         public string EnableCrenelCheckerboardHelpText => SerpLocalization.Get("BugfixesAndQoL.EnableCrenelCheckerboardHelp");
         public string EnableCrenelCheckerboardAIHelpText => SerpLocalization.Get("BugfixesAndQoL.EnableCrenelCheckerboardAIHelp");
 
+        public string FixDiagonalCrenelHeightsText => SerpLocalization.Get("BugfixesAndQoL.FixDiagonalCrenelHeights");
+        public string FixDiagonalCrenelHeightsHelpText => SerpLocalization.Get("BugfixesAndQoL.FixDiagonalCrenelHeightsHelp");
+
         public bool HasCrenelCheckerboardOwners => EnableCrenelCheckerboard || EnableCrenelCheckerboardAI;
+
+        // Vanilla bug fix, independent of the checkerboard owner groups: diagonal crenel rows alternate
+        // high/low for every player and mode as they look on screen (Crenels/CrenelRuntime).
+        [SyncHostOnly]
+        public bool FixDiagonalCrenelHeights
+        {
+            get => fixDiagonalCrenelHeights;
+            set => SetSetting(ref fixDiagonalCrenelHeights, value, nameof(FixDiagonalCrenelHeights));
+        }
 
         // Keep the original preset key for the Human checkbox.
         [SyncHostOnly]

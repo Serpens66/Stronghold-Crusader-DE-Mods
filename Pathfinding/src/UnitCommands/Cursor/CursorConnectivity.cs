@@ -80,13 +80,49 @@ namespace Pathfinding.UnitCommands
             var scope = activeBuildingCursorConnectivity;
             // B70C0 passes E2CA0 arguments in the opposite order to the direct cursor.
             // Its footprint enumeration and strict native height test run unchanged.
-            if ((!ManualCommandsEnabled && !TraversalEnabled) || scope == null || useCache != 0 || nativeStart != scope.StartTile) return false;
+            if ((!ManualCommandsEnabled && !TraversalEnabled && SlotlessLadderCandidate.Runtime?.HasActiveLadders != true) || scope == null || useCache != 0 || nativeStart != scope.StartTile) return false;
             if (!APIShared.UnitAccess.TryGetById(scope.UnitId, out GameUnit* unit, out _) || unit == null ||
                 unit->r_GlobalId != scope.UnitGlobalId || unit->r_ControllableForPlayerId != scope.PlayerId ||
                 !APIShared.BuildingAccess.TryGetById(scope.BuildingId, out GameBuilding* building, out _) || building == null ||
                 building->r_GlobalId != scope.BuildingGlobalId) return true;
-            if (ProbeCursorConnectivity(scope.PlayerId, nativeStart, candidate, out RouteProbeSummary summary))
-                result = summary.RouteFound ? 1 : 0;
+            // The building caller selected its Assassin approach. Its native tile-pair
+            // query includes climbing and reuses the native cache across footprint tiles.
+            if (unit->r_UnitChimp == eChimps.CHIMP_TYPE_ARAB_ASSASIN) return false;
+            int routeStart = nativeStart;
+            bool melee = IsManualBuildingMelee(unit);
+            RouteSurfaceClass surface = RouteSurfaceClass.Any;
+            if (melee)
+            {
+                // Native cursor arguments still bind to Current. The attack's movement
+                // can start from Next2, so only the managed route proof uses that tile.
+                GetNativeMovementStart(unit, out int x, out int y);
+                if ((uint)x >= MapWidth || (uint)y >= MapWidth || !IsValidTileId(candidate)) return true;
+                routeStart = GameTileManagerAPI.Instance.GetTileId(x, y);
+                if (!IsValidTileId(routeStart)) return true;
+                if (routeStart == candidate)
+                {
+                    result = 1;
+                    return true;
+                }
+                surface = ResolveMovementSurface(unit);
+                if (!IsAllowedBuildingAttackApproach(scope.PlayerId, surface, candidate)) return true;
+            }
+            if (melee && (surface != RouteSurfaceClass.Any || !TraversalEnabled && routeStart != nativeStart))
+            {
+                var target = GameTileManagerAPI.Instance.GetTileVectorFromId(candidate);
+                result = ProbeNativeCursorPath(scope.UnitId, target.X, target.Y, fromMovementStart: true) ? 1 : 0;
+            }
+            else if (melee && TraversalEnabled && APIShared.Pathfinding.RouteTileRules.HasRules
+                ? Traversal.TryProbeFastCursorRoute(scope.PlayerId, routeStart, candidate, out RouteProbeSummary summary)
+                : ProbeCursorConnectivity(scope.PlayerId, routeStart, candidate, out summary))
+                result = summary.ReachedWithoutMoat ||
+                    (TraversalEnabled && CanDigMoat(unit) && summary.ReachedWithMoat) ? 1 : 0;
+            if (result == 0 && (TraversalEnabled || CanClimbSlotlessLadders(unit) ||
+                HasMixedDryLadderRoute(scope.UnitId, unit, routeStart, candidate)) &&
+                TryProbeBuildingCursorLadder(scope.UnitId, unit, routeStart, candidate, melee))
+                result = 1;
+            if (result == 0 && melee && TryOfferSlotlessBuildingAttackCursor(scope, unit, routeStart, candidate))
+                result = 1;
             return true;
         }
         internal int[] selectedCursorIds = Array.Empty<int>();

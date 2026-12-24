@@ -1,0 +1,374 @@
+{
+  "enabled": true,
+  "quitWhenDone": true,
+  "series": "MP-mounted-keep-settings",
+  "role": "host",
+  "relay": [
+    {
+      "from": "client",
+      "step": "observe-setting-on",
+      "checkpoint": "client-mounted-setting-on"
+    },
+    {
+      "from": "client",
+      "step": "observe-setting-off",
+      "checkpoint": "client-mounted-setting-off"
+    },
+    {
+      "from": "client",
+      "step": "observe-setting-restored",
+      "checkpoint": "client-mounted-setting-restored"
+    }
+  ],
+  "steps": [
+    {
+      "id": "menu",
+      "do": "WaitMainMenu",
+      "stopOnFail": true,
+      "timeoutMs": 180000
+    },
+    {
+      "id": "api-version",
+      "do": "ExpectPlugin",
+      "stopOnFail": true,
+      "args": [
+        "APIShared_Serp",
+        "0.87.4"
+      ]
+    },
+    {
+      "id": "bqol-version",
+      "do": "ExpectPlugin",
+      "stopOnFail": true,
+      "args": [
+        "BugfixesAndQoL_Serp",
+        "1.0.257"
+      ]
+    },
+    {
+      "id": "defaults",
+      "do": "ModSettingsDefaults",
+      "stopOnFail": true
+    },
+    {
+      "id": "master-on",
+      "do": "SetModSetting",
+      "stopOnFail": true,
+      "args": [
+        "BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings",
+        "EnableMod",
+        "true"
+      ]
+    },
+    {
+      "id": "rescue-on",
+      "do": "SetModSetting",
+      "stopOnFail": true,
+      "args": [
+        "BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings",
+        "EnableTrappedUnitRescue",
+        "true"
+      ]
+    },
+    {
+      "id": "corrections-setting-on",
+      "do": "SetModSetting",
+      "stopOnFail": true,
+      "args": [
+        "BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings",
+        "EnableFixesModCorrections",
+        "true"
+      ]
+    },
+    {
+      "id": "prepare-setting-on",
+      "do": "MountedKeep.Prepare",
+      "stopOnFail": true,
+      "args": [
+        "setting-on"
+      ]
+    },
+    {
+      "id": "lobby-setting-on",
+      "do": "Mp.Host",
+      "stopOnFail": true,
+      "args": [
+        "DoHostDefault",
+        "private"
+      ],
+      "timeoutMs": 70000
+    },
+    {
+      "id": "map-setting-on",
+      "do": "Lobby.SelectMap",
+      "stopOnFail": true,
+      "args": [
+        "Cyclades.map"
+      ]
+    },
+    {
+      "id": "setup-setting-on",
+      "do": "StableAccess.Setup",
+      "stopOnFail": true,
+      "timeoutMs": 300000
+    },
+    {
+      "id": "plan-setting-on",
+      "do": "AiWallIsolated.Prepare",
+      "stopOnFail": true,
+      "timeoutMs": 60000
+    },
+    {
+      "id": "arm-setting-on",
+      "do": "MountedKeep.Arm",
+      "stopOnFail": true,
+      "timeoutMs": 300000
+    },
+    {
+      "id": "ready-setting-on",
+      "do": "Mp.Ready",
+      "stopOnFail": true,
+      "args": [
+        "after-peers"
+      ],
+      "timeoutMs": 180000,
+      "allowErrors": true
+    },
+    {
+      "id": "play-setting-on",
+      "do": "Lobby.Play",
+      "stopOnFail": true,
+      "timeoutMs": 240000
+    },
+    {
+      "id": "mp-setting-on",
+      "do": "Mp.ExpectRealMultiplayer",
+      "stopOnFail": true
+    },
+    {
+      "id": "observe-setting-on",
+      "do": "MountedKeep.Observe",
+      "stopOnFail": true,
+      "timeoutMs": 90000
+    },
+    {
+      "id": "client-done-setting-on",
+      "do": "Paired.WaitCheckpoint",
+      "stopOnFail": true,
+      "args": [
+        "client-mounted-setting-on"
+      ],
+      "timeoutMs": 90000
+    },
+    {
+      "id": "leave-setting-on",
+      "do": "QuitToMenu",
+      "stopOnFail": true,
+      "timeoutMs": 50000
+    },
+    {
+      "id": "corrections-setting-off",
+      "do": "SetModSetting",
+      "stopOnFail": true,
+      "args": [
+        "BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings",
+        "EnableFixesModCorrections",
+        "false"
+      ]
+    },
+    {
+      "id": "prepare-setting-off",
+      "do": "MountedKeep.Prepare",
+      "stopOnFail": true,
+      "args": [
+        "setting-off"
+      ]
+    },
+    {
+      "id": "lobby-setting-off",
+      "do": "Mp.Host",
+      "stopOnFail": true,
+      "args": [
+        "DoHostDefault",
+        "private"
+      ],
+      "timeoutMs": 70000
+    },
+    {
+      "id": "map-setting-off",
+      "do": "Lobby.SelectMap",
+      "stopOnFail": true,
+      "args": [
+        "Cyclades.map"
+      ]
+    },
+    {
+      "id": "setup-setting-off",
+      "do": "StableAccess.Setup",
+      "stopOnFail": true,
+      "timeoutMs": 300000
+    },
+    {
+      "id": "plan-setting-off",
+      "do": "AiWallIsolated.Prepare",
+      "stopOnFail": true,
+      "timeoutMs": 60000
+    },
+    {
+      "id": "arm-ground-setting-off",
+      "do": "AiWallRescue.ArmIsolated",
+      "timeoutMs": 300000,
+      "stopOnFail": true
+    },
+    {
+      "id": "arm-setting-off",
+      "do": "MountedKeep.Arm",
+      "stopOnFail": true,
+      "timeoutMs": 300000
+    },
+    {
+      "id": "ready-setting-off",
+      "do": "Mp.Ready",
+      "stopOnFail": true,
+      "args": [
+        "after-peers"
+      ],
+      "timeoutMs": 180000,
+      "allowErrors": true
+    },
+    {
+      "id": "play-setting-off",
+      "do": "Lobby.Play",
+      "stopOnFail": true,
+      "timeoutMs": 240000
+    },
+    {
+      "id": "mp-setting-off",
+      "do": "Mp.ExpectRealMultiplayer",
+      "stopOnFail": true
+    },
+    {
+      "id": "observe-ground-setting-off",
+      "do": "AiWallRescue.ObserveIsolated",
+      "timeoutMs": 90000,
+      "stopOnFail": true
+    },
+    {
+      "id": "observe-setting-off",
+      "do": "MountedKeep.Observe",
+      "stopOnFail": true,
+      "timeoutMs": 90000
+    },
+    {
+      "id": "client-done-setting-off",
+      "do": "Paired.WaitCheckpoint",
+      "stopOnFail": true,
+      "args": [
+        "client-mounted-setting-off"
+      ],
+      "timeoutMs": 90000
+    },
+    {
+      "id": "leave-setting-off",
+      "do": "QuitToMenu",
+      "stopOnFail": true,
+      "timeoutMs": 50000
+    },
+    {
+      "id": "corrections-setting-restored",
+      "do": "SetModSetting",
+      "stopOnFail": true,
+      "args": [
+        "BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings",
+        "EnableFixesModCorrections",
+        "true"
+      ]
+    },
+    {
+      "id": "prepare-setting-restored",
+      "do": "MountedKeep.Prepare",
+      "stopOnFail": true,
+      "args": [
+        "setting-restored"
+      ]
+    },
+    {
+      "id": "lobby-setting-restored",
+      "do": "Mp.Host",
+      "stopOnFail": true,
+      "args": [
+        "DoHostDefault",
+        "private"
+      ],
+      "timeoutMs": 70000
+    },
+    {
+      "id": "map-setting-restored",
+      "do": "Lobby.SelectMap",
+      "stopOnFail": true,
+      "args": [
+        "Cyclades.map"
+      ]
+    },
+    {
+      "id": "setup-setting-restored",
+      "do": "StableAccess.Setup",
+      "stopOnFail": true,
+      "timeoutMs": 300000
+    },
+    {
+      "id": "plan-setting-restored",
+      "do": "AiWallIsolated.Prepare",
+      "stopOnFail": true,
+      "timeoutMs": 60000
+    },
+    {
+      "id": "arm-setting-restored",
+      "do": "MountedKeep.Arm",
+      "stopOnFail": true,
+      "timeoutMs": 300000
+    },
+    {
+      "id": "ready-setting-restored",
+      "do": "Mp.Ready",
+      "stopOnFail": true,
+      "args": [
+        "after-peers"
+      ],
+      "timeoutMs": 180000,
+      "allowErrors": true
+    },
+    {
+      "id": "play-setting-restored",
+      "do": "Lobby.Play",
+      "stopOnFail": true,
+      "timeoutMs": 240000
+    },
+    {
+      "id": "mp-setting-restored",
+      "do": "Mp.ExpectRealMultiplayer",
+      "stopOnFail": true
+    },
+    {
+      "id": "observe-setting-restored",
+      "do": "MountedKeep.Observe",
+      "stopOnFail": true,
+      "timeoutMs": 90000
+    },
+    {
+      "id": "client-done-setting-restored",
+      "do": "Paired.WaitCheckpoint",
+      "stopOnFail": true,
+      "args": [
+        "client-mounted-setting-restored"
+      ],
+      "timeoutMs": 90000
+    },
+    {
+      "id": "leave-setting-restored",
+      "do": "QuitToMenu",
+      "stopOnFail": true,
+      "timeoutMs": 50000
+    }
+  ]
+}

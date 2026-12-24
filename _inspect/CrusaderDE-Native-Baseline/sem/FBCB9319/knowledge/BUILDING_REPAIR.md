@@ -36,3 +36,28 @@ selected market's button only in the overview. It reuses its hidden/disabled
 hover cleanup and leaves APIShared repair quotes and execution unchanged.
 Production visibility tests run against the mapped installed image, including
 live table overrides, invalid bounds and all market panel enum values.
+
+## Repair target handoff [Vanilla facts]
+
+Confirmed static data flow on the above hash. EngineInterface.GameAction
+forwards structureID as the second argument of DLL_GameAction (0x81870).
+Case 0x3EA stores it at RVA 0x67E8394 before calling 0xD4EE0. The latter
+uses this ID for the quote, proximity query and Chore 68 payload including
+the global building identity. The export returns zero even if no chore was
+queued. The managed GetBuildingShowRepair type branch allows types 45..48
+and 74..78 after panel exclusions. The native producer does not repeat that
+type list. This does not establish runtime eligibility for every building.
+
+## 2026-12-21 Ordinary building repair in single player [Vanilla facts]
+
+On the above native hash and Assembly-CSharp BC8B6A39, an isolated game
+loaded test_gerber.sav (SHA-256 0F55BF859669E6D535C4B79726341131D479418AD45FE9BA0B519BBA46E93EA0).
+The fixture set current HP in memory before issuing ordinary RepairBuilding
+actions, with no change to the cost table or the native repair routines.
+The selected hovel (slot 194, type 1, panel 5, 50/100 HP) had snapshot
+repair_wood_needed=0 and can_do_repairs=0. Two calls with distinct target
+IDs 194 and 159 (type 33, 50/100 HP) restored both to 100/100. Wood fell
+from 69 to 61, matching base costs 6 and 10. A separate hovel repair from
+99/100 restored 100/100 and reduced wood from 55 to 54. Snapshot fields
+for this panel are insufficient to predict 0xD4EE0 eligibility. No conclusion
+about remote execution, queues under load, or other structure types.

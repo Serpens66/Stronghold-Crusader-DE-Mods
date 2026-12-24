@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using APIShared;
 using APIShared.Automation;
 using APIShared.Units;
+using SHCDESE.API;
 using SHCDESE.Interop;
 
 namespace PathfindingSurfaceTest
@@ -20,15 +21,7 @@ namespace PathfindingSurfaceTest
             Execute(run, () => {
                 Require(AttackTargetRules.IsAvailable && !run.CurrentMission.Mode.IsRealMultiplayer,
                     "Temporary test truce requires the published public API and an offline mission");
-                var rules = new List<AttackTargetRule>();
-                for (int player = 1; player <= 8; player++)
-                    if (player != NaturalOwner)
-                        rules.Add(new AttackTargetRule(new AttackTargetSelector(playerId: NaturalOwner),
-                            new AttackTargetSelector(playerId: player), bidirectional: true, condition: AttackTargetCondition.Always));
-                Require(corridorTruce.TryReplaceRules(run.CurrentMission, ++corridorTruceRevision, rules, out string reason),
-                    "Public temporary test-truce publication failed: " + reason);
-                log("corridor-truce published=true available=true owner=" + NaturalOwner + " pairs=" + rules.Count +
-                    " revision=" + corridorTruceRevision + " condition=Always alliancesChanged=false");
+                PublishCorridorTruce(run.CurrentMission, NaturalOwner);
             });
             foreach (var wait in run.SetPause(run.CurrentMission, false)) yield return wait;
             // Existing projectiles may already be in flight when exclusions publish.
@@ -39,6 +32,20 @@ namespace PathfindingSurfaceTest
                     "Public test truce or its mission was lost during the settling interval");
                 log("corridor-truce settledTicks=256 available=true session=" + session);
             });
+        }
+
+        private void PublishCorridorTruce(MissionContext mission, int forcedOwner)
+        {
+            var rules = new List<AttackTargetRule>();
+            for (int first = 1; first <= GamePlayerManagerAPI.MAX_PLAYERS; first++)
+            for (int second = first + 1; second <= GamePlayerManagerAPI.MAX_PLAYERS; second++)
+                if (first == NaturalOwner || second == NaturalOwner || first == forcedOwner || second == forcedOwner)
+                    rules.Add(new AttackTargetRule(new AttackTargetSelector(playerId: first),
+                        new AttackTargetSelector(playerId: second), bidirectional: true, condition: AttackTargetCondition.Always));
+            Require(corridorTruce.TryReplaceRules(mission, ++corridorTruceRevision, rules, out string reason),
+                "Public temporary test-truce publication failed: " + reason);
+            log($"corridor-truce published=true naturalOwner={NaturalOwner} forcedOwner={forcedOwner} " +
+                $"pairs={rules.Count} revision={corridorTruceRevision} condition=Always alliancesChanged=false");
         }
 
         private void ClearCorridorTruce()

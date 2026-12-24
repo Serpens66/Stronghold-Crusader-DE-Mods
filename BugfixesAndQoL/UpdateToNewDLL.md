@@ -3,6 +3,57 @@
 Native contracts of commands, routes, formations, the Shift queue, troop movement, gate routing and Assassin
 routes moved with their code to `Pathfinding/UpdateToNewDLL.md` (2026-11-07).
 
+## Korrekturen für den externen Fixes-Mod
+
+Der Host-Schalter `EnableFixesModCorrections` ist standardmäßig aktiv. Alle hier gelisteten Simulationskorrekturen benötigen den Hauptschalter und ihre jeweilige Option im externen Fixes-Mod. Die lokale Lobby-Routingkorrektur für `SuppressMessages` bleibt eine separate Zuständigkeit.
+
+| Korrektur | Implementierung | Option im Fixes-Mod |
+|---|---|---|
+| Gebäudezugänge, Arbeiterzuweisung und Ochsen | [FixesBuildingEntranceCorrection](src/FixesCompatibility/FixesBuildingEntranceCorrection.cs) | `EnableWorkersKeepPCLDependencyOriginFix` oder `EnableStuckOxGruntsFix` |
+| Ausrichtung von KI-Belagerungszelten | [FixesSiegeTentDirectionCorrection](src/SiegeCrew/FixesSiegeTentDirectionCorrection.cs) | `AIBuildDistancedSiegeTents.Enabled` |
+| Störangriffe von KI-Belagerungszelten | [FixesHarassmentOrderCorrection](src/SiegeCrew/FixesHarassmentOrderCorrection.cs) | `HarassingTentIdleEngineersFix.Enabled` |
+| Falscher Extender-Error `TryGetTribeById [0/…]` nach einer Torhaus-Eroberung ohne Tribe (Fixes' Zielwahl liefe ohne Wirkung; der Prefix überspringt nur diesen Fall) | [FixesCaptureTribeCorrection](src/FixesCompatibility/FixesCaptureTribeCorrection.cs) | `SmarterSiegeAssassins.Enabled` |
+| Beim KI-Mauerbau überspringt `BuildSafePositionMap` die Abfrage eines noch fehlenden Bergfrieds (ID 0). Der Lagerfeuerplatz bleibt erhalten. Bei Updates die einzelne Abfrage von `r_KeepId` und das Verhalten bei fehlendem Gebäude prüfen. | [FixesKeepLookupCorrection](src/FixesCompatibility/FixesKeepLookupCorrection.cs) | `UnstuckUnitsOnAIBuiltWall.Enabled` |
+| Rettung berittener Einheiten am Bergfried | [MountedScannerEarlyProvider](src/TrappedUnitRescue/FixesMountedScannerCorrection.cs) | `EnableMountedUnitsKeepRecovery`, zusätzlich `EnableTrappedUnitRescue` in BugfixesAndQoL |
+
+### Gebäudezugänge in Fixes 1.31.1
+
+On native SHA-256 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`,
+the gate at `0xBB3DF..0xBB3EF` is after the argument home stores and before the
+first stack-changing instruction in `0xBB3D0`. It operates before the two Fixes
+hooks at `0xBB44D` and `0xBB9A7`. A handled search returns through Win64 to the
+original caller. Pass-through replays the eight register pushes and `sub rsp,0x78`.
+The DesyncTest entry span `0xBB3D0..0xBB3DF` is adjacent, and its constructor
+and recheck probes remain at `0xB4D08` and `0xC92BD`.
+
+`0xBAD50` uses the same three-pass entrance search with explicit origin X/Y in arguments
+five and six. It omits the first-pass type bypass after failed connectivity. The audited
+bypass table at `0x2E4FE0` contains zero for all 25 positive employment entries
+in `0x2E4E20` through `STRUCT_WATERPOT`. Those types receive the correction.
+The ox tether handler `0xAD180`, worker assignment `0x190B30`, building
+constructor `0xB47E0`, and reachability recheck `0xC90E0` consequently use
+the same stock reference. To supply it, read the building type and owner from
+`0x64CCBB0+0x5C+slot*0x32C` at record offsets `+0xD2/+0xD6`; read the
+Keep entry tile at `0x379AFB0+owner*0x583C`, use the packed-tile inverse Y table at
+`0x3AAE2A4`, and subtract the row base at `0x402FF2C+y*12` to obtain X.
+The complete explicit search body and the two type tables are checked against
+the pristine image before publication and at the mission boundary. Agreement
+`building-entrance-fixes-v2` prevents one-sided activation in multiplayer.
+Fixes 1.31.1 is identified by its audited
+assembly module ID.
+
+In Koop 6.0, the first Fixes hook made ox respawn and worker assignment depend
+on the region of a peer-local context unit. The second could veto the vanilla
+fallback for a farm entrance because it also tested a route from that unit,
+even if its slot had no live unit. The host and client could therefore write
+different worker assignments or entrance coordinates for the same building.
+See the [capture analysis and validation](../_inspect/CrusaderDE-Native-Baseline/sem/FBCB9319/knowledge/FIXES_COMPATIBILITY.md#ox-tether-entrance-context-in-fixes-1311-2026-12-08)
+and the separate [demolition overlap](../_inspect/CrusaderDE-Native-Baseline/sem/FBCB9319/knowledge/AREA_DEMOLITION.md#multiplayer-capture-of-2026-12-08-mod-integration).
+
+## Trapped-unit rescue integration (2026-11-27)
+
+Native ownership, layouts, call-only entries and the removable Fixes mounted-Keep correction are documented in [src/TrappedUnitRescue/UpdateToNewDLL.md](src/TrappedUnitRescue/UpdateToNewDLL.md). The rescue consumer uses APIShared.UnitRelocationService at19BA40; the separate mounted correction calls the audited two-argument187110 helper. They share one default-enabled Host option under the Host master, with SP/editor-only activation. Production integration tests are pending; earlier prototype passes are historical evidence.
+
 ## Building pause state and presentation (2026-11-15)
 
 The normal-click decision reads `GamePlayerResources.r_BuildingSleep` through the
@@ -71,14 +122,11 @@ The underlying GetMeritData/SetAchValues/save behavior was audited against
 native hash `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`;
 see [ENGINE_PRESENTATION_BRIDGE.md](../_inspect/CrusaderDE-Native-Baseline/sem/FBCB9319/knowledge/ENGINE_PRESENTATION_BRIDGE.md).
 
-## Minimap refresh throttle V13 (2026-10-23)
+## Minimap refresh throttle V13
 
-- Owner: `src/VanillaPerformance/MinimapRefreshThrottle.cs` (host setting `EnableMinimapRefreshThrottle`).
-- Reference: hash `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`, RVA `0xF5A40` (minimap pass), prologue `48 89 5C 24 10 55`; NativeX64 `Indirect` detour with exactly 6 displaced bytes (pointer-slot patch validated after commit).
-- ABI: single direct caller `0x86B9B` in `DLL_RunTick`; `rcx`, `rdx`, `r8` (`radarMap`), `r9d` and seven stack dwords `[rsp+0x20..0x50]`; return value unused. No internal branch targets `0xF5A41..0xF5A45`.
-- Managed contract: `GameMap.processTestMap(short[], int, EngineInterface.PlayState, byte[])` stores the private `lastRadarMap`; `GameMap.ApplyRadarMap` uploads it once per frame; `MemoryBuffers` keeps a ring of 6 buffers.
-- Fallback: none (hash-bound). Another hash, prologue or member layout leaves Vanilla unchanged and logs `VANILLA_PERF_MINIMAP_THROTTLE_DISABLED`.
-- Update checks: find the pass again (only writer of `radarMap` and `*(radar+0x70)`, no simulation writes), re-check the call ABI, the displaced span and the managed buffer ring; audit: [RADAR_PASS_F5A40.md](../_inspect/CrusaderDE-Native-Baseline/sem/FBCB9319/knowledge/RADAR_PASS_F5A40.md).
+- The host setting `EnableMinimapRefreshThrottle` requests a 100 ms interval from APIShared `RadarPresentation`. APIShared owns the entry at `0xF5A40` and verifies the caller at `0x86B9B`.
+- MapPings consumes the uploaded radar projection from the same API. A missing capability reports `VANILLA_PERF_MINIMAP_THROTTLE_UNAVAILABLE` or `PING_RADAR_UNAVAILABLE`.
+- After an update, verify the shared service and the minimap transform acceptance scenario. [Native ABI and buffer lifetime audit](../_inspect/CrusaderDE-Native-Baseline/sem/FBCB9319/knowledge/RADAR_PASS_F5A40.md)
 
 ## Tribe member lookup V14 (2026-11-02)
 
@@ -159,6 +207,40 @@ The stub saves RFLAGS, RAX, RCX, RDX, R8-R11; RBX/R12 and the completion registe
 Runtime validates installed interop sizes and field offsets and logs manager allocation samples at the first game tick. Existing Extender worker events occur after material selection or on state writes and cannot correct this idle exit. Local Fixes has no hook at these sites; the existing building-level tanner fade fix owns a separate function at 0xB10D0.
 
 Automated tests execute the emitted stub in private buffers, check both paths, both resource sources, signed bounds, pauses, invalid/recycled workshops, registers, TEST flags and read-only game memory. They also decode the same installed X64InlineHook backend and compare unique signatures with the canonical DLL. In-game first arrival, return from a fear-factor break and host/client synchronization remain manual acceptance tests.
+
+## AI melee raid retarget fix and the shared observer
+
+The current raid consumer registers with APIShared's read-only `MeleeAttackPointEvents`. APIShared owns `[0x11FFA7,0x11FFB8)`, the live `0x123090` call and the actual command invocation boundary. The observer validates the audited image and the effective native order before supplying a result. Historical native and backend evidence for this range remains in the sections below.
+
+BugfixesAndQoL checks the configured host feature, gameplay session, raid storage role and group Global-ID, current target Global-ID and melee composition. Command 9 is the actionable path. A failed native search for the exact order queues a retry for a simulation tick. A missing, ambiguous or unmatched result leaves the current order in place. While issuing a replacement, the same session, raid group and building identities must match exactly one effective command. Disable and mission retirement clear pending retries and rejections, and invalidate a retry already in progress. No local native observation hook or raw attack scratch reads remain in this consumer.
+
+The raid candidate list, original rank/tie policy, four-attack per-tick retry cap and 300-tick rejection were carried forward. The current raw access and layout inventory in the historical section still applies to those fields and tables. Shared native execution tests belong to APIShared. The consumer build tests the actual runtime against the selected APIShared assembly and the installed Extender layout.
+
+In real multiplayer, the optional Raid agreement requires a ready consumer and the common repair boundaries on every peer. Repair start clears pending local evidence and fences Raid retries until native repair completes.
+
+The BugfixesAndQoL manifest and BepInEx dependency both require APIShared 0.79.6, the first version on this branch to expose the observer.
+
+## AI Engage Units building retargeting
+
+The feature applies to the final siege phase and the live SiegeShock storage group. It defaults on in supported play modes, including an editor simulation if the same native siege state is present. Multiplayer requires the peers to agree that the matching native and transport features are available. The native command counter and sender in 0x23990 are local. The admitted host validates the original local Chore receipt, then its authenticated stable Chore publishes the failed target on all peers, including the host. Each peer uses the rejection at native selection after the shared receipt. A later host migration does not transfer the original admission authority.
+
+The semantic target ledger is bounded and versioned. For a single-player save, a settled unique failure for the same cached target is saved even if the next selector has not run yet. Multiplayer persists only common rejections. Save and resync verify group and building identities and the native failure tick. Raw restore applies saved evidence before the first native selection. Multiplayer repair drops unpublished local evidence, imports the host's common ledger and rejects reports from before the repair cutoff.
+
+The host defers publication within the evidence lifetime if Unity cannot queue the callback or the transport explicitly rejects submission before native enqueue. An ambiguous transmission failure is reported once through the normal log limiter and is not resubmitted. Before the final multiplayer roster is bound, incoming reports cannot modify the restored target ledger. Vanilla discards its pending Chore queue on save load. An original attack or a multiplayer failure report that had not executed before the save does not supply shared rejection evidence on restore.
+
+The audited image is FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2. The native entry at 0x30E90 binds only a queued Chore 36 with the exact tribe, target, queue sequence and scheduled tick written by the original. The shared effective-order observer must attest to one matching result and find no melee attack point. Multiple matching originals in the same Chore are ambiguous. A missing or unknown result leaves selection unchanged. The group identity includes its owner, Global-ID, siege attempt and victim.
+
+A rejection is applied during a later native producer call. The branch at 0x30F0C can bypass the still-valid cached-target return for the rejected exact building. The filters at 0x2C673 and 0x2C7A0 use the original return addresses 0x30F63 and 0x30F7F to restrict suppression to the current phase-6 selector call. The scope exists only while the producer's original runs. Native ordering, random draws, staging and command submission remain in the original functions. At most eight targets per group are retained for up to 600 map ticks. Live building identity, ownership, health and fire state are rechecked before applying a rejection.
+
+On an update, audit the full producer, both native candidate loops and their call sites, queue layout and Chore 36's payload before updating the bound image. Keep the partial-publication fallback dormant and check all live spans for competing patches. The known Fixes Engage preference modifies unit-task generation, which is separate from the four building-selector sites. Phase 4 and 5 group wall fallback is a separate native path.
+
+In the isolated live comparison, the native fast path kept the blocked farm in the target cache for the next review at tick 122108. With the fix, the same group and siege attempt submitted a native Chore for 1809/1381538 on that review while the same farm remained alive with health 99 and no fire. The new target yielded an attack point and three successful native movement returns. See the testmod's TESTING-ENGAGE.md for the separate Vanilla and fixed scenarios.
+
+## AI Engage Units wall fallback
+
+In native siege phases 4 and 5, a zero return from the actual 0x111AF0 call for a SiegeShock member can start one fallback move. The 14-byte relay at 0x122DEA preserves the original call and its result. APIShared's strategic dispatch observation at 0x122B40 scopes the work and limits it to four effective route attempts per original group pass. The fallback preserves native wall scoring and reservations, checks the current wall owner and reachable stand, and uses the real effective movement broker. The exact requested and published destination and the packed route endpoint must agree before the wall target is committed.
+
+This path uses a read-only proof of an ordinary straight ground route through the effective direction masks and path policies. The proof keeps the extra movement call on the audited straight route path instead of allowing a speculative global reconstruction. The move observer restores its native journal if the effective route is refused. Direct native callsites and layouts to audit after a game update are documented in the matching AI_ENGAGE_TARGET_SELECTION baseline. Multiplayer uses the same native dispatch on both peers under the wall feature agreement and stays inactive during repair.
 
 ## AI melee raid retarget fix (1.0.174 integration)
 
@@ -394,6 +476,31 @@ against the [native Peace Time baseline](../_inspect/CrusaderDE-Native-Baseline/
 The November 2026 single-player runs observed natural predator contact before
 and after expiry, with and without Fixes.
 
+## Multiplayer gatehouse admission
+
+APIShared checks the gatehouse capture decision before native multiplayer map loading.
+At `0xB7540`, an agreed fallback requires either the intact, logically disabled hook
+or the audited Vanilla bytes. The original branch at `0xB7552` must also match.
+On the same game hash, Fixes 1.31.1 uses `0xEACC3` (23 bytes) and `0xEAD8C` (30 bytes)
+for departure and target search. Both refer to its shared native player flags.
+The fallback disables those flags and the managed capture handler together, and
+masks writes from Fixes' map-load, unload and settings paths for that MP session.
+
+The paired scenarios under `Testmods/PathfindingAcceptance/scenarios/MP-gate-capture-*.json`
+use opposing human players. They compare owner, capturer and gate state on both
+peers for an empty roof, a living defender and a dead defender who still qualifies
+for Vanilla's candidate search. The scenarios trigger an APIShared repair using
+a test-owned record, check the captured gate for another 400 ticks, and check its
+state and the admitted filter after a confirmed save is loaded in a new lobby.
+
+For the capture-only fallback check, use copies with `GateCapture.Arm` arguments
+`["240","2","fallback","fixes-fallback"]`. End the scenarios after the synchronized
+capture check and omit the save/reload steps and save evidence setting. In the
+isolated test layout, start Fixes 1.31.1 with `SmarterSiegeAssassins.Enabled=true`
+on the host and `false` on the client. The fixture withholds capture readiness on
+the client and checks that every host siege search flag stays clear. It expects
+Vanilla to block capture while either defender is still a native candidate.
+
 ## Gatehouse living capture integration
 
 Host setting EnableGatehouseLivingCaptureFix (default true), gated by EnableMod. Permanent X64InlineHook at B7540..B7552; native/layout/byte/backend contracts and tests in tests/GatehouseLivingCapture.Tests/UpdateToNewDLL.md. Test-GatehouseLivingCapturePreflight.ps1 -RunTests validates installed public APIs and runs the actual-backend suite. Setting changes are atomic data writes; no published teardown. Keep Fixes soft dependency and test gatehouse capture alongside existing gate controls.
@@ -571,22 +678,44 @@ Procedure: [AGENTS/native-analysis.md](../AGENTS/native-analysis.md), section â
 - The shared cache is `src/Core/Native/BfqolNativeCache.cs` over `Shared/Runtime/Native/NativeResolutionCache.cs`, saved once at the end of LibraryLoaded.
 - The CrusaderDE.dll hash itself is cached across starts by path, size and write time (`Serp.file-hashes.tsv`).
 
-**Notification queue (`src/Notifications/NotificationQueueNativeContract.cs`)**
+**Notification skip age gate (`src/Notifications/NotificationQueueNativeContract.cs`)**
 
-The eight patterns previously had no reference RVA and were scanned on every start. The references below come from the installed FBCB9319 DLL; each pattern matched exactly once, and the fixed distances in the contract hold:
+Skip uses the reference native SHA-256
+`FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`
+and a validated APIShared presentation ticket. An unknown image or missing
+observation leaves the ordinary click and update paths available.
 
-| Pattern | Reference RVA |
+| RVA | Instruction or contract |
 |---|---|
-| DLL_RunTick entry | `0x86680` |
-| DLL_RunTick notification call | `0x86A91` (= entry + 0x411) |
-| Queue update entry | `0xFE570` |
-| Completion tail | `0xFE5C9` (= update + 0x59) |
-| Queue finalizer | `0x102A70` |
-| Queue promotion | `0x102AB5` |
-| Presentation entry | `0xFEE50` |
-| Presentation pending-flag set | `0xFEEB1` (= entry + 0x61) |
+| `0x86680` | `DLL_RunTick` serializes native update with the engine call |
+| `0xFE570` | Enter notification update and load the manager into `RBX` |
+| `0xFE5C9` | `sub edi,[rbx+0xD8]`, `cmp edi,10000`, `ja 0xFE5DD`; displace 6, 6, and 2 bytes |
+| `0xFE5D7` | Ordinary zero-selector branch when age does not exceed the bound |
+| `0xFE5DD` | First media guard for native video and audio eligibility |
 
-Another build scans the unique patterns once and caches them. All call-target and distance checks of the contract still run.
+The incoming conditional jumps at `0xFE5A8` and `0xFE5BD` target the start
+of the displaced span. The remaining path into the span is fallthrough
+from `0xFE5BF`. The verified span has no interior incoming target. The
+callback runs before the displaced instructions. For a pending click
+that still identifies the live presentation, it sets the sampled time
+in `EDI` to the 32-bit unsigned start time at manager `+0xD8` plus
+10001, including wraparound. The original SUB/CMP/JA computes the age and
+flags. Later instructions in the update do not read EDI before the
+epilogue restores RDI. Keep input selection, application eligibility,
+audio readiness, video idleness, stop-record output, and promotion in
+their original owners. The UI does not write native message fields.
+The skip patch has no native pattern fallback because the identity and
+render transport have a hash-bound contract.
+
+At startup check reference and live bytes and actual displaced length
+before enabling. Recheck the published patch at mission starts via the
+standard native guard. Verify the exact installed RedBird context
+backend relocates the taken and fallthrough branches and that ordinary
+age checks, media guards, expired and duplicate ticket rejection, and
+timer wraparound behave as expected. On an updated game version audit
+the entry, all predecessor and successor edges, EDI/flags, manager start
+time, APIShared presentation transport, and foreign patches before
+publishing any replacement span.
 
 **Reference-first uniqueness checks**
 
@@ -632,10 +761,8 @@ it has not been independently derived for an unknown binary.
 | BridgeRemoved | `0x622D0` | `0x6240E..0x6241F` | 17 |
 | BridgePurged | `0x6CA30` | `0x6CADD..0x6CAED` | 16 |
 | AreaRemoved | `0xED2E0` | `0xEDA8C..0xEDA9B` | 15 |
-| Paint | `0x6FE90` | `0x7082E..0x7083F` | 17 |
 | BuildingPrepare | `0x6D580` | `0x6D8DF..0x6D8F3` | 20 |
 | Replaced | `0x5D740` | `0x5D76F..0x5D783` | 20 |
-| Erased | `0x7AE50` | `0x7AFAF..0x7AFC0` | 17 |
 | Vegetation | `0x108320` | `0x1085D0..0x1085E2` | 18 |
 | VegetationUpdate | `0x109930` | `0x109A05..0x109A16` | 17 |
 
@@ -648,6 +775,14 @@ The installed RedBird X64 inline backend must displace exactly the recorded leng
 All original instructions execute once at the original RSP, including external
 calls and conditional branches. Full GPRs used by our operations and original flags
 are saved/restored; our native operations use no XMM instructions or managed calls.
+
+APIShared's `TerrainCellEditBroker` owns the Paint span at `0x7082E`. MoatTerrain
+clears the accepted tile's history through `beforeWrite`, before the logic flags
+change. The observer follows the native history buffer's activation, including
+repair suspension. The clear operation `0x7AE50` (editor eraser and brush preparation)
+arrives the same way as the broker's `Clear` event at `0x7AFF0`, which every accepted cell
+reaches directly after the soil-zero write at `0x7AFAF`; BugfixesAndQoL no longer hooks
+`0x7AFAF` (2026-12-11).
 
 Data anchors: module+`0x405EDB0` tile manager; manager+`0x898400` uint logic flags,
 +`0x9D2500` byte soil, +`0xB0BCA0` ushort building IDs; physical capacity 320800.
@@ -813,99 +948,18 @@ inside MissionOver, and the MissionOverEvents preview-exit contract. The Spectat
 placement freeze exemption is scoped to active placement; report access independently
 requires its enabled spectator perspective. BFQ retains no spectator report hook.
 
-## Human Lord return teleport guard (2026-10-28)
+## Human Lord return teleport policy (shared service migration, 2026-11-27)
 
-Reference SHA-256 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`.
+Reference image remains SHA-256 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`.
+APIShared0.79 owns the common unit-relocation entry and its sixteen displaced bytes at19BA40, resume19BA50. BQoL registers an exact-Lord policy through `APIShared.Units.UnitRelocationService`; it no longer claims `Lord.HomeTeleportGuard`, installs an entry hook, inspects a private stub prefix or calls a trampoline directly. The shared service retains the original native caller category before any managed wrapper, and bypasses managed policies for uninterested unit types.
 
-### Ownership and activation
+The BQoL rule is unchanged: veto a live human-controlled Lord whose requested X and Y both equal its stored home, except the explicitly preserved Vanilla invalid-standing-terrain recovery. The shared service maps the audited original183014 return to `InvalidStandingTerrainRecovery`; raw caller addresses remain private. The failed-home-route call15ABD1 is an ordinary native origin and remains subject to the rule. Explicit API requests also respect active policies.
 
-This feature owns only the permanent inline entry `[0x19BA40,0x19BA50)`.
-APIShared.NativeSites group `Lord.HomeTeleportGuard` claims it exclusively before installation.
-The unit-manager and lineup anchors and the standing-rescue CALL are registered as Observe. No APIShared/SE/Fixes source is changed.
-Installed RedBird.X64 1.5.0 X64InlineHook decodes at least 14 bytes, emits the supplied generator,
-then appends `FF 25 00000000` and the eight-byte continuation address. Here its actual displacement
-is exactly 16 bytes. The prepared backend stub and installed patch are compared byte-for-byte.
+BQoL validates its own public GameUnit layout (life/type/owner/GID/homeX336/homeY338) and the AI lineup binding before registration. `LordTeleportPolicy.ValidateAiLineUpAnchor` verifies the independent28A7D RIP-relative anchor and the Extender's resolved native lineup; public `IsAIPlayer` reads that same native player table. Human/AI classification does not depend on UI selection or the local player. The pure production predicate and typed-identity tests remain under `tests/LordTeleportGuard.Tests`; generic prologue, register/flags/XMM/stack, original provenance and hook-health machine tests belong to APIShared.
 
-Original instructions and lengths: `mov [rsp+18h],rbp` (5), `push rsi` (1), `push rdi` (1),
-`push r14` (2), `sub rsp,20h` (4), `movsxd rsi,r8d` (3). Resume at `0x19BA50` is `mov r14,rcx`.
-Direct-flow scan of all installed PE `.pdata` functions and existing semantic Xrefs found no target
-inside the span; raw absolute-pointer scan found no pointer to an interior byte.
-No neighboring foreign hook is bypassed: the normal branch resumes at the live continuation.
+`EnableMod && EnableLordReturnTeleportFix` updates the process-lived registration handle. No executable bytes are restored for settings changes, mission end or Unity startup cleanup. The API service is installed on explicit startup demand and owns the lifetime/integrity of its hook. Loss remains unavailable; new errors and actual availability are separate contracts. A normal SDK update with no relocation-service demand installs no competing hook against an older BQoL owner. Unsupported legacy owner/new-service combinations are refused rather than adopted through private machine-code assumptions.
 
-The hook is installed in LibraryLoaded even with the option disabled. Its logical flag is published as
-installed && EnableMod && EnableLordReturnTeleportFix and is refreshed through ApplySettings.
-Its runtime, hook and activation flag are process-rooted. There is no OnDestroy/OnDisable,
-map-change disposal, live unpatch or delayed installation. Settings change only the atomic data flag. Only unpublished failure candidates
-can roll back. A failed rollback retains storage and ownership with flag zero.
-
-### Function and state flow
-
-`0x19BA40(manager, oneBasedUnitId, signedTileX, signedTileY, height)` is a void relocation helper
-(Windows x64 ABI: RCX/EDX/R8D/R9D, fifth argument on caller stack). It removes old occupancy through
-`0x186AD0`, resets movement fields, writes next/current tile coordinates and fine coordinates `tile*8+4`,
-height and compact tile ID, then adds occupancy through `0x180230` and refreshes view offsets `0x18BE50`.
-
-Lord update `0x15A950`, CALL `0x15ABD1`, invokes it after `0x196280` returns zero in state 1 with
-the new-route flag set. Return address `0x15ABD6`; Vanilla then clears the route flag and normally enters
-state `0x6D`, resume state 2. Unit dispatcher `0x182B00`, CALL `0x18300F`, is the second rescue:
-the current compact tile has component zero, lacks tile bit `0x40000000`, passes its building/special-unit
-gates, is not state `0x6E`, and the unit age is at least 1000 ticks. It checks one of sixteen unit-ID buckets
-per pass. It relocates Lords home and then sets state 1/new-route flag zero. Return address `0x183014`.
-
-Important trigger correction: closing a gate and waiting is insufficient. In native nonzero game mode,
-a human Lord finishing an ordinary move goes to state 13 and its normal idle handler does not automatically
-leave that state. The building-attack state `0x6B` has target-loss/completion branches returning to state 0
-(or state 1 for native zero mode), which reaches the return-path attempt. The user confirmed the video
-shows a teleport after destruction of a building. Full user gameplay reproduction remains separate.
-
-The standing-tile rescue is deliberately preserved for all players. The native stub compares the original
-return address with image+0x183014 before inspecting unit data and runs Vanilla for this caller. Four
-saved stack slots (flags/RAX/R10/R11) put that address at [rsp+32]. The five-byte CALL at 0x18300F is
-validated against the captured image and registered as Observe. No caller or terrain code is patched.
-
-For all other callers the patch suppresses only a live Lord with controlling player 1..8, lineup entry zero (SK_NULL), and both
-requested coordinates equal to its stored home coordinates. It does not use local selection, local-player
-identity, a managed roster, AI portrait or wall/tile searches. It changes no caller state or route result.
-The blocked exit restores scratch registers and incoming flags before RET; the pass-through exit restores
-them before replaying the original prologue and its normal flag effects. No XMM instruction or managed call
-exists in the production predicate. Completed trace buffers, counters and per-teleport diagnostics have been removed.
-
-### Address and layout map
-
-| Contract | Reference RVA / offset | Evidence and update policy |
-|---|---|---|
-| Relocation entry | `0x19BA40`, resume `0x19BA50` | 31-byte exact semantic entry signature; executable PE sections only. Known hash checks reference bytes first, then unique signature fallback. A moved entry is refused because the rest of this prototype is hash-bound. |
-| Standing rescue exemption | CALL `0x18300F`, return `0x183014` | Decode the five-byte direct CALL in captured memory, require relocation entry as target and the exact continuation; derive native comparison from validated image base. A changed contract refuses installation. |
-| Unit manager | `0x67E8400` | RIP-relative LEA RBP at `0x15AB83`; independently CDE60 caller and native relocation member accesses. Runtime decodes the seven-byte anchor. |
-| AI lineup | `0x8574C44` | RIP-relative LEA RAX at `0x28A7D`; same table as SE GamePlayerManagerAPI.GetAILord/IsAIPlayer. Int32 slots 0..8; zero is human/non-AI. Runtime decodes the anchor. |
-| Unit addressing | `manager + id*0x490 + 0x65C` | Reserved slot zero, live IDs 1..9999; native loop bounds and installed GameUnitManager constants/layout. No `id-1` for this manager-relative formula. |
-| Life/type/control/global | GameUnit `+0x88/+0x8A/+0x92/+0x94` | Manager working offsets `0x6E4/0x6E6/0x6EE/0x6F0`; layout checked against installed SHCDESE.dll. |
-| Home X/Y | GameUnit `+0x336/+0x338` | Working offsets `0x992/0x994`; periodically written by `0xC23C0` from Keep position (Y-1 except Keep type `0x28`). |
-| Current X/Y/height | GameUnit `+0xC0/+0xC2/+0xB6` | Working offsets `0x71C/0x71E/0x712`; actual native relocation writer and installed layout. |
-| AI state | GameUnit `+0x2BC` | Working offset `0x918`; layout validation and test fixture only; caller writes checked by executed fixture. |
-
-All current direct/derived RVAs used by runtime code are listed above. The standing-rescue CALL/return
-is a validated gameplay exemption; other CALL/return addresses describe audited call flow and are not hook targets. Test-only native fixture references are the documented callees and caller blocks,
-map validity `0x3A11EA4`, row-offset table `0x402FF2C`, tile height `0x4DDD350`, current-unit context `0x9302C4`,
-route builder `0x196280`, completion query `0x188340`, Lord exit `0x15D3C5` and dispatcher continuation `0x183041`.
-These fixture addresses never address the game process and are bound to the full reference file hash.
-
-No data/layout fallback is claimed on a new hash: interop compatibility does not prove native storage or
-player-table semantics. Unsupported hash, anchor, bytes, span or ownership disables only this feature with
-LORD_TELEPORT_GUARD_UNAVAILABLE; no partial patch is published. Re-audit all writers/readers and both callers
-before changing the hash, including zero/nonzero mode and human idle behavior. Do not merely update a pin.
-
-
-Migrated production sources: src/LordTeleportGuard; native execution suite: tests/LordTeleportGuard.Tests.
-NativeSiteRegistry owner is BugfixesAndQoL_Serp, registration Lord.HomeTeleportGuard.
-The host-only EnableLordReturnTeleportFix defaults and resets to true; the client UI switch is unrelated.
-No managed call or setting lookup is introduced in the native stub. The static feature root retains
-its published hook independently of Unity cleanup; no tick observer is required. BepInIncompatibility
-rejects LordTeleportGuardTest_Serp. Runtime logging keeps the shared once-only native address resolution
-and the single LORD_TELEPORT_GUARD_UNAVAILABLE initialization failure; there is no success dump,
-heartbeat, teleport trace, trace allocation or counter, including in /devdiag builds.
-The user confirmed the integrated fix works on 2026-10-28. This is user-reported gameplay acceptance;
-no additional editor, save/load or real host/client acceptance is inferred. Historical records remain unchanged.
+The complete original native Lord/caller audit is retained in the current baseline `LORD_HOME_TELEPORT.md`; the earlier private-owner implementation is available in Git history. This ownership migration does not expand existing gameplay/editor/multiplayer qualification by itself.
 
 ## Peace-time civilian building proximity (2026-11-02)
 
@@ -1281,8 +1335,6 @@ On native SHA-256 FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831
 - Recheck the two full callers, all inbound edges, original byte arrays, loaded view-global addresses, Extender/other hook overlap, keep direction and flag allocator pre-event ordering on a DLL/Extender update. See the [native flag audit](../_inspect/CrusaderDE-Native-Baseline/sem/FBCB9319/knowledge/KEEP_FLAG_ROTATION.md).
 
 
-The multiplayer moat land-bit patch is owned by [ExtraFeatures](../ExtraFeatures/UpdateToNewDLL.md#multiplayer-moat-land-bit-at-the-terrain-loop-tail).
-
 ## Multiplayer autosave during pause
 
 Native reference SHA-256:
@@ -1394,7 +1446,7 @@ checked. A foreign patch or unsupported layout disables this feature. The
 known Fixes AI stair hook at 0x6CCC8 and the moat replacement hook ending at
 0x5D783 lie outside the deposit spans. Check the whole span and its incoming
 branches when auditing an update. See the native baseline's
-[wall deposit audit](../_inspect/CrusaderDE-Native-Baseline/CURRENT.md#vanilla-behavior-audits).
+[wall deposit audit](../_inspect/CrusaderDE-Native-Baseline/sem/FBCB9319/knowledge/WALL_DEPOSIT_RESTORATION.md).
 
 ## AI market pending-demand correction
 
@@ -1418,7 +1470,6 @@ and remaps humans, and owns the final synchronized simulation start. The mapped
 save header selects cooperative refresh. See the current native baseline's
 LOBBY_SAVE_LOADING audit, the production-linked tests/MultiplayerSaveLoading.Tests
 fixtures and docs/MultiplayerSaveLoadingTesting.md. No new direct RVA access exists.
-
 ## Attack Here target mode (2026-11-29)
 
 Reference SHA-256 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`.
@@ -1448,51 +1499,10 @@ gate and has no simulation or archive contract. The span and field
 layout are hash-bound. A different hash or foreign live bytes leave the
 hook inactive and emit a feature-local error.
 
-## Gebäudezugänge in Fixes 1.31.1
+## Map ping radar lookup
 
-On native SHA-256 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`,
-the gate at `0xBB3DF..0xBB3EF` is after the argument home stores and before the
-first stack-changing instruction in `0xBB3D0`. It operates before the two Fixes
-hooks at `0xBB44D` and `0xBB9A7`. A handled search returns through Win64 to the
-original caller. Pass-through replays the eight register pushes and `sub rsp,0x78`.
-The DesyncTest entry span `0xBB3D0..0xBB3DF` is adjacent, and its constructor
-and recheck probes remain at `0xB4D08` and `0xC92BD`.
+The map-ping feature reads radar state for SHA-256 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`. The radar object is at RVA `0x3496220`. `DLL_RunTick` calls the radar pass at `0x86B9B` with that object. The pass at `0xF5A40` writes packed tile IDs to `*(radar + 0x70)[row * width + pairColumn]` and writes the image with an inverted texture row and two pixels per pair. `0xF6F80` initializes the width at `+0x44` and allocates 0x271000 bytes. `0xF6F20` confirms the row/column lookup with X divided by two.
 
-`0xBAD50` uses the same three-pass entrance search with explicit origin X/Y in arguments
-five and six. It omits the first-pass type bypass after failed connectivity. The audited
-bypass table at `0x2E4FE0` contains zero for all 25 positive employment entries
-in `0x2E4E20` through `STRUCT_WATERPOT`. Those types receive the correction.
-The ox tether handler `0xAD180`, worker assignment `0x190B30`, building
-constructor `0xB47E0`, and reachability recheck `0xC90E0` consequently use
-the same stock reference. To supply it, read the building type and owner from
-`0x64CCBB0+0x5C+slot*0x32C` at record offsets `+0xD2/+0xD6`; read the
-Keep entry tile at `0x379AFB0+owner*0x583C`, use the packed-tile inverse Y table at
-`0x3AAE2A4`, and subtract the row base at `0x402FF2C+y*12` to obtain X.
-The complete explicit search body and the two type tables are checked against
-the pristine image before publication and at the mission boundary. Agreement
-`building-entrance-fixes-v2` prevents one-sided activation in multiplayer.
-Fixes 1.31.1 is identified by its audited
-assembly module ID.
+The managed capture runs after `DLL_RunTick` before the engine monitor is released and joins the exact buffer projected by `GameMap.ApplyRadarMap`. The capture validates dimensions, packed tile ID decoding, and independent projection samples. The mod does not call RadarClicked or patch the native pass. Unsupported hashes, invalid samples and incompatible managed code leave the world marker available and omit the affected radar projection. There is no pattern fallback for the read-only structure.
 
-In Koop 6.0, the first Fixes hook made ox respawn and worker assignment depend
-on the region of a peer-local context unit. The second could veto the vanilla
-fallback for a farm entrance because it also tested a route from that unit,
-even if its slot had no live unit. The host and client could therefore write
-different worker assignments or entrance coordinates for the same building.
-See the [capture analysis and validation](../_inspect/CrusaderDE-Native-Baseline/sem/FBCB9319/knowledge/FIXES_COMPATIBILITY.md#ox-tether-entrance-context-in-fixes-1311-2026-12-08)
-and the separate [demolition overlap](../_inspect/CrusaderDE-Native-Baseline/sem/FBCB9319/knowledge/AREA_DEMOLITION.md#multiplayer-capture-of-2026-12-08-mod-integration).
-
-
-## Fixes 1.31.1 siege-tent direction
-
-The correction applies to the audited Fixes assembly MVID
-335354dd-f147-4b9c-947f-477ec936e480 and SHA-256
-56C006DC4FDBBACE99C1082DD745141FC0E7D29DECDFE7E3B152E8E519671DA4.
-It patches the managed Fixes callback (metadata token 0x060001C1) before
-the Extender publishes the pointer used by native tent search 0xEA760.
-The second target-validity branch had returned early for valid enemies.
-The corrected path bounds-checks the packed coordinates before reading
-the candidate's neighbourhood. The original path is retained when the fix
-is inactive. Lobby agreement fixes-siege-tent-direction-v1 requires
-both peers to be ready before either uses the correction. A lost
-managed patch after agreement reports a simulation fault.
+For a new DLL, re-audit the radar pass and lookup allocation, the packed tile ID contract, both colouring branches, texture orientation, camera rotation, zoom and the managed buffer handoff. Compare world and radar points on a fixed map before accepting a new hash.

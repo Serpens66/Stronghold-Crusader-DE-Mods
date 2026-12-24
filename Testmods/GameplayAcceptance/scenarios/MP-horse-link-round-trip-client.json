@@ -1,0 +1,37 @@
+{
+  "enabled": true,
+  "series": "MP-horse-link-round-trip",
+  "role": "client",
+  "relay": [
+    {"from":"host","step":"blocked","checkpoint":"host-blocked"},
+    {"from":"host","step":"leave-first","checkpoint":"host-left-first"},
+    {"from":"host","step":"leave-final","checkpoint":"host-left-final"}
+  ],
+  "steps": [
+    {"id":"menu","do":"WaitMainMenu","timeoutMs":180000,"stopOnFail":true,"allowErrors":true},
+    {"id":"api","do":"ExpectPlugin","args":["APIShared_Serp","0.88.0"],"timeoutMs":90000,"stopOnFail":true},
+    {"id":"costs","do":"ExpectPlugin","args":["UnitCosts_Serp","1.0.42"],"timeoutMs":90000,"stopOnFail":true},
+    {"id":"extra","do":"ExpectPlugin","args":["ExtraFeatures_Serp","1.0.142"],"timeoutMs":90000,"stopOnFail":true},
+    {"id":"join","do":"Mp.Follow","args":["lobby"],"timeoutMs":300000,"stopOnFail":true},
+    {"id":"ready","do":"Mp.Ready","timeoutMs":180000,"stopOnFail":true,"allowErrors":true},
+    {"id":"play","do":"Mp.Follow","args":["mission"],"timeoutMs":140000,"stopOnFail":true},
+    {"id":"real-mp","do":"Mp.ExpectRealMultiplayer","timeoutMs":90000,"stopOnFail":true},
+    {"id":"arm","do":"HorseLink.Arm","args":["900"],"timeoutMs":90000,"stopOnFail":true},
+    {"id":"fixture","do":"HorseLink.Fixture","timeoutMs":140000,"stopOnFail":true},
+    {"id":"before","do":"HorseLink.Before","timeoutMs":45000,"stopOnFail":true},
+    {"id":"host-blocked","do":"Paired.WaitCheckpoint","args":["host-blocked"],"timeoutMs":90000,"stopOnFail":true},
+    {"id":"blocked","do":"HorseLink.Expect","args":["blocked"],"timeoutMs":90000,"stopOnFail":true},
+    {"id":"save-file","do":"Mp.AwaitSaveFile","timeoutMs":150000,"stopOnFail":true},
+    {"id":"host-left-first","do":"Paired.WaitCheckpoint","args":["host-left-first"],"timeoutMs":90000,"stopOnFail":true},
+    {"id":"leave-first","do":"QuitToMenu","timeoutMs":90000,"stopOnFail":true},
+    {"id":"join-again","do":"Mp.Follow","args":["lobby","fresh"],"timeoutMs":300000,"stopOnFail":true},
+    {"id":"reload-ready","do":"Mp.Ready","timeoutMs":180000,"stopOnFail":true,"allowErrors":true},
+    {"id":"load","do":"Mp.Follow","args":["mission","fresh"],"timeoutMs":240000,"stopOnFail":true},
+    {"id":"reload-mp","do":"Mp.ExpectRealMultiplayer","timeoutMs":90000,"stopOnFail":true},
+    {"id":"after-load","do":"WaitTicks","args":["120"],"timeoutMs":90000,"stopOnFail":true},
+    {"id":"loaded","do":"HorseLink.Expect","args":["loaded"],"timeoutMs":90000,"stopOnFail":true},
+    {"id":"control","do":"HorseLink.Control","timeoutMs":90000,"stopOnFail":true},
+    {"id":"host-left-final","do":"Paired.WaitCheckpoint","args":["host-left-final"],"timeoutMs":90000,"stopOnFail":true},
+    {"id":"leave-final","do":"QuitToMenu","timeoutMs":90000,"stopOnFail":true}
+  ]
+}

@@ -1,0 +1,47 @@
+{
+  "suite": "PathfindingHazardTest",
+  "kind": "api",
+  "guid": "PathfindingHazardTest_Serp",
+  "tests": [
+    {
+      "id": "PathfindingHazardTest.hazard-matrix",
+      "scenario": "hazard-matrix",
+      "role": "sp"
+    },
+    {
+      "id": "PathfindingHazardTest.fire-escape",
+      "scenario": "fire-escape",
+      "role": "sp"
+    },
+    {
+      "id": "PathfindingHazardTest.plague-escape",
+      "scenario": "plague-escape",
+      "role": "sp"
+    },
+    {
+      "id": "PathfindingHazardTest.fire-wait-bounded",
+      "scenario": "fire-wait-bounded",
+      "role": "sp"
+    },
+    {
+      "id": "PathfindingHazardTest.fire-wait-unlimited",
+      "scenario": "fire-wait-unlimited",
+      "role": "sp"
+    },
+    {
+      "id": "PathfindingHazardTest.plague-wait-bounded",
+      "scenario": "plague-wait-bounded",
+      "role": "sp"
+    },
+    {
+      "id": "PathfindingHazardTest.plague-wait-unlimited",
+      "scenario": "plague-wait-unlimited",
+      "role": "sp"
+    },
+    {
+      "id": "PathfindingHazardTest.plague-immune-crossing",
+      "scenario": "plague-immune-crossing",
+      "role": "sp"
+    }
+  ]
+}

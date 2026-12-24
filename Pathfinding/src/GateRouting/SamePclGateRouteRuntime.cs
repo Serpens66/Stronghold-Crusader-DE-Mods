@@ -37,7 +37,7 @@ namespace Pathfinding.GateRouting
             long cursorReachable, long cursorRejectedEdges, long cursorUnitPending,
             long cursorValidationTicks,
             long cursorValidationMaxTicks,
-            long missingContexts, long invalidPlayers, long scopeMismatches,
+            long missingContexts, long invalidPlayers, long unownedCandidates, long scopeMismatches,
             long slotConflicts, long poolExhaustions, long exceptions,
             long aiQueries, long aiNegativeWithRejectedEdges, long attackQueries,
             long buildingApproachQueries, long buildingConsumerQueries,
@@ -73,7 +73,7 @@ namespace Pathfinding.GateRouting
             CursorRejectedEdges = cursorRejectedEdges;
             CursorUnitPending = cursorUnitPending; CursorValidationTicks = cursorValidationTicks;
             CursorValidationMaxTicks = cursorValidationMaxTicks;
-            MissingContexts = missingContexts; InvalidPlayers = invalidPlayers;
+            MissingContexts = missingContexts; InvalidPlayers = invalidPlayers; UnownedCandidates = unownedCandidates;
             ScopeMismatches = scopeMismatches; SlotConflicts = slotConflicts;
             PoolExhaustions = poolExhaustions; Exceptions = exceptions;
             AiQueries = aiQueries; AiNegativeWithRejectedEdges = aiNegativeWithRejectedEdges;
@@ -129,6 +129,7 @@ namespace Pathfinding.GateRouting
         internal long CursorValidationMaxTicks { get; }
         internal long MissingContexts { get; }
         internal long InvalidPlayers { get; }
+        internal long UnownedCandidates { get; }
         internal long ScopeMismatches { get; }
         internal long SlotConflicts { get; }
         internal long PoolExhaustions { get; }
@@ -259,7 +260,6 @@ namespace Pathfinding.GateRouting
         private CandidateSearchDelegate originalCandidateSearch => nativeHooks.OriginalCandidateSearch;
         private AiTacticalTargetDelegate originalAiTacticalTarget => nativeHooks.OriginalAiTacticalTarget;
         private readonly DirectTileSearchDelegate originalDirectTileSearch;
-        private readonly PclReachabilityDelegate originalPclReachability;
         private long queries, preserved, rejectedEdges, successWithRejectedEdges, negativeWithRejectedEdges;
         private long negativeWithoutRejectedEdges, aiNegativeWithoutRejectedEdges, incompleteSearches;
         private long humanSuccessWithRejectedEdges, aiSuccessWithRejectedEdges, attackEdges, buildingEdges, candidateEdges;
@@ -272,7 +272,7 @@ namespace Pathfinding.GateRouting
         private long cursorValidationDeferrals, cursorPolicyBlocked, cursorReachable,
             cursorRejectedEdges;
         private long cursorUnitPending, cursorValidationTicks, cursorValidationMaxTicks;
-        private long missingContexts, invalidPlayers, scopeMismatches;
+        private long missingContexts, invalidPlayers, unownedCandidates, scopeMismatches;
         private string invalidPlayerContext;
         internal string InvalidPlayerContext => Volatile.Read(ref invalidPlayerContext) ?? "none";
         private long slotConflicts, poolExhaustions, exceptions;
@@ -302,7 +302,7 @@ namespace Pathfinding.GateRouting
             cursorSampleElapsedTicks;
         private int cursorDecisionSampleState, cursorDecisionSamplePlayer,
             cursorDecisionSampleUnit, cursorDecisionSampleTargetPcl,
-            cursorDecisionSampleSourcePcl, cursorDecisionSampleVanillaResult,
+            cursorDecisionSampleSourcePcl, cursorDecisionSampleBrokerResult,
             cursorDecisionSampleFinalResult;
         private long nextPlayerRefresh;
         private int installAttempted;
@@ -335,16 +335,13 @@ namespace Pathfinding.GateRouting
             originalDirectTileSearch = Marshal.GetDelegateForFunctionPointer<DirectTileSearchDelegate>(
                 new IntPtr(unchecked((long)(libraryBase +
                     (ulong)GateRoutingNativeLayout.DirectTileSearchRva))));
-            originalPclReachability = Marshal.GetDelegateForFunctionPointer<PclReachabilityDelegate>(
-                new IntPtr(unchecked((long)(libraryBase +
-                    (ulong)GateRoutingNativeLayout.PclReachabilityRva))));
             threadSlots = GateNativeSearchScopes.Allocate(GateNativeSearchScopes.GenericSlotCount * ThreadSlotStride);
             tacticalThreadSlots = GateNativeSearchScopes.Allocate(GateNativeSearchScopes.TacticalSlotCount * GateNativeSearchScopes.TacticalSlotStride);
         }
 
         private void InstallHooks()
         {
-            nativeHooks.InstallMovement(threadSlots,tacticalThreadSlots,FilterAlternateConsumer,
+            nativeHooks.InstallMovementWithEffectivePcl(threadSlots,tacticalThreadSlots,FilterAlternateConsumer,
                 FilterCandidateSearch,FilterAiTacticalTarget,FilterDirectCursorSearch,FilterCursorPclDecision);
             hooksInstalled=true;
         }
@@ -653,19 +650,18 @@ namespace Pathfinding.GateRouting
         }
 
         private int FilterCursorPclDecision(IntPtr manager, int player,
-            int targetPcl, int sourcePcl, int mode, int unitId)
+            int targetPcl, int sourcePcl, int mode, int unitId, int effectiveResult)
         {
-            int vanillaResult = originalPclReachability(
-                manager, player, targetPcl, sourcePcl, mode);
-            if (!GateRoutingFeature.IsActive) return vanillaResult;
-            int finalResult = vanillaResult;
+            if (!GateRoutingFeature.IsActive) return effectiveResult;
+            int finalResult = effectiveResult;
             Interlocked.Increment(ref cursorPclWrapperCalls);
             try
             {
                 bool samePcl = targetPcl == sourcePcl;
                 if (targetPcl != sourcePcl)
                     Interlocked.Increment(ref cursorDifferentPcl);
-                if (vanillaResult > 0)
+                // The native dispatcher tests EAX for zero, including after a broker transform.
+                if (effectiveResult != 0)
                 {
                     Interlocked.Increment(ref cursorPclChecks);
                     if (samePcl) Interlocked.Increment(ref cursorSamePclEligible);
@@ -696,8 +692,8 @@ namespace Pathfinding.GateRouting
                                 out allowed))
                         {
                             finalResult = EnemyGatePathfindingPolicy.ApplyCursorPreviewResult(
-                                vanillaResult, true, allowed);
-                            if (finalResult == 0 && vanillaResult != 0)
+                                effectiveResult, true, allowed);
+                            if (finalResult == 0 && effectiveResult != 0)
                             {
                                 Interlocked.Increment(ref cursorPolicyBlocked);
                                 Interlocked.Increment(ref cursorResultForcedZero);
@@ -713,10 +709,10 @@ namespace Pathfinding.GateRouting
             catch
             {
                 CountIntegrityError(ref exceptions);
-                finalResult = vanillaResult;
+                finalResult = effectiveResult;
             }
             CaptureCursorDecisionSample(player, unitId, targetPcl, sourcePcl,
-                vanillaResult, finalResult);
+                effectiveResult, finalResult);
             return finalResult;
         }
 
@@ -885,7 +881,7 @@ namespace Pathfinding.GateRouting
             Volatile.Read(ref policyGeneration) == generation;
 
         private void CaptureCursorDecisionSample(int player, int unitId,
-            int targetPcl, int sourcePcl, int vanillaResult, int finalResult)
+            int targetPcl, int sourcePcl, int brokerResult, int finalResult)
         {
             if (!DetailedDiagnostics) return;
             if (Interlocked.CompareExchange(ref cursorDecisionSampleState, 1, 0) != 0)
@@ -894,7 +890,7 @@ namespace Pathfinding.GateRouting
             cursorDecisionSampleUnit = unitId;
             cursorDecisionSampleTargetPcl = targetPcl;
             cursorDecisionSampleSourcePcl = sourcePcl;
-            cursorDecisionSampleVanillaResult = vanillaResult;
+            cursorDecisionSampleBrokerResult = brokerResult;
             cursorDecisionSampleFinalResult = finalResult;
             Volatile.Write(ref cursorDecisionSampleState, 2);
         }
@@ -970,7 +966,7 @@ namespace Pathfinding.GateRouting
                 Read(ref cursorRejectedEdges), Read(ref cursorUnitPending),
                 Read(ref cursorValidationTicks),
                 Read(ref cursorValidationMaxTicks),
-                Read(ref missingContexts), Read(ref invalidPlayers), Read(ref scopeMismatches),
+                Read(ref missingContexts), Read(ref invalidPlayers), Read(ref unownedCandidates), Read(ref scopeMismatches),
                 Read(ref slotConflicts), Read(ref poolExhaustions), Read(ref exceptions),
                 Read(ref aiQueries), Read(ref aiNegativeWithRejectedEdges), Read(ref attackQueries),
                 Read(ref buildingApproachQueries), Read(ref buildingConsumerQueries),
@@ -1000,7 +996,7 @@ namespace Pathfinding.GateRouting
             Reset(ref cursorReachable); Reset(ref cursorRejectedEdges);
             Reset(ref cursorUnitPending);
             Reset(ref cursorValidationTicks); Reset(ref cursorValidationMaxTicks);
-            Reset(ref missingContexts); Reset(ref invalidPlayers);
+            Reset(ref missingContexts); Reset(ref invalidPlayers); Reset(ref unownedCandidates);
             Volatile.Write(ref invalidPlayerContext, null);
             Reset(ref scopeMismatches); Reset(ref slotConflicts); Reset(ref poolExhaustions);
             Reset(ref exceptions);
@@ -1022,12 +1018,39 @@ namespace Pathfinding.GateRouting
                 Volatile.Write(ref tacticalEdgeSampleState[index], 0);
         }
 
+        // A wall order can follow Create/AssignUnit before ProcessTick publishes
+        // the new group. A reused slot may even have a different previous owner.
+        private int ResolveAlternateOwner(IntPtr manager, int tribeId)
+        {
+            try
+            {
+                var api = GameTribeManagerAPI.Instance;
+                if (manager == IntPtr.Zero || manager != new IntPtr(api.GetTribeManager().Pointer) ||
+                    !api.IsValidId(tribeId) || !api.TryGetTribeById(tribeId, out GameTribe* group) ||
+                    group == null || group->r_AliveState != AliveState.IsAlive)
+                    return 0;
+
+                uint identity = group->r_GlobalId;
+                int owner = group->r_PlayerIdOwner;
+                if (identity == 0 || !GamePlayerManagerAPI.Instance.IsPlayerIdValid(owner) ||
+                    group->r_AliveState != AliveState.IsAlive || group->r_PlayerIdOwner != owner ||
+                    group->r_GlobalId != identity)
+                    return 0;
+                return owner;
+            }
+            catch (Exception)
+            {
+                CountIntegrityError(ref exceptions);
+                return 0;
+            }
+        }
+
         private void FilterAlternateConsumer(IntPtr tribeManager, int tribe, int variant)
         {
             if (!GateRoutingFeature.IsActive) { originalAlternateConsumer(tribeManager,tribe,variant);return; }
             Interlocked.Increment(ref alternateBuildingConsumerQueries);
-            int player = ResolveTribePlayer(tribe);
-            CaptureScopeSample(QueryKind.AlternateBuildingApproach, tribe, -1, player, player);
+            int player = ResolveAlternateOwner(tribeManager, tribe);
+            CaptureScopeSample(QueryKind.AlternateBuildingApproach, tribe, -1, ResolveTribePlayer(tribe), player);
             QueryScope scope = Enter(player, QueryKind.AlternateBuildingApproach);
             bool completed = false;
             // TEMP_GATE_ROUTE_ACCEPTANCE: mirror shared diagnostic scopes without another native call.
@@ -1172,7 +1195,7 @@ namespace Pathfinding.GateRouting
                 ",unit=" + cursorDecisionSampleUnit +
                 ",targetPcl=" + cursorDecisionSampleTargetPcl +
                 ",sourcePcl=" + cursorDecisionSampleSourcePcl +
-                ",vanillaResult=" + cursorDecisionSampleVanillaResult +
+                ",brokerResult=" + cursorDecisionSampleBrokerResult +
                 ",finalResult=" + cursorDecisionSampleFinalResult;
         }
 
@@ -1206,7 +1229,10 @@ namespace Pathfinding.GateRouting
                 mask = routePublication.RulesVersion == APIShared.GateAccessRules.Version && !unmasked && player > 0 && player < snapshot.PlayerMasks.Length
                     ? snapshot.PlayerMasks[player] : IntPtr.Zero;
             }
-            if (player <= 0 || player >= snapshot.PlayerMasks.Length)
+            // Wall action 35 passes zero deliberately. Other callers cannot be distinguished here.
+            if (player == 0 && diagnosticKind == QueryKind.CandidateSearch)
+                Interlocked.Increment(ref unownedCandidates);
+            else if (player <= 0 || player >= snapshot.PlayerMasks.Length)
             {
                 Volatile.Write(ref invalidPlayerContext, "kind=" + diagnosticKind + ",player=" + player +
                     ",maskSlots=" + snapshot.PlayerMasks.Length + ",unmasked=" + unmasked +

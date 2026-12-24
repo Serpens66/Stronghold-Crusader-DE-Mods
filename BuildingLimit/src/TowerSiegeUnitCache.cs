@@ -74,7 +74,8 @@ namespace BuildingLimit
                         !IsActive(unit->r_AliveState))
                         continue;
 
-                    if (unit->r_UnitChimp == unitType && unit->r_ControllableForPlayerId == playerId)
+                    if (unit->r_UnitChimp == unitType && unit->r_ControllableForPlayerId == playerId &&
+                        APIShared.VariantIdentity.Unit(unitId, unit->r_GlobalId, out _) == APIShared.VariantKind.Original)
                         count++;
                 }
             }

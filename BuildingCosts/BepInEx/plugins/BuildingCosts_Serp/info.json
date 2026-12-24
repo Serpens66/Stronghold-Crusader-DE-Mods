@@ -3,7 +3,7 @@
   "Author": "Serpens66",
   "Name": "Building Costs",
   "Description": "Lets you change construction costs for buildings in Stronghold Crusader Definitive Edition.",
-  "Version": "1.0.122",
+  "Version": "1.0.126",
   "Website": "https://github.com/Serpens66/Stronghold-Crusader-DE-Mods/tree/main",
   "MinimumScriptExtenderVersion": "2.3.0",
   "MaximumScriptExtenderVersion": "",
@@ -11,7 +11,25 @@
   "NetworkMode": 1,
   "SerpChangelog": [
     {
-      "Version": "1.0.122",
+      "Version": "1.0.126",
+      "Changes": [
+        "Trail Maker locks Host/Player and Default inputs and restores Author values during editing. Requires APIShared 0.100.0."
+      ]
+    },
+    {
+      "Version": "1.0.125",
+      "Changes": [
+        "Choose Fixed, Host or Default for this mod or individual settings in the Trail Maker. Requires APIShared 0.99.0."
+      ]
+    },
+    {
+      "Version": "1.0.124",
+      "Changes": [
+        "Give registered building variants separate cost settings. Leave their construction costs unchanged by default."
+      ]
+    },
+    {
+      "Version": "1.0.123",
       "Changes": [
         "Remove the unbuildable Large Wooden Gatehouse from both cost tables."
       ]
@@ -256,7 +274,7 @@
   "Dependencies": [
     {
       "GUID": "APIShared_Serp",
-      "MinimumVersion": "0.56.0"
+      "MinimumVersion": "0.100.0"
     }
   ]
 }

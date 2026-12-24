@@ -1,0 +1,9 @@
+{
+  "GUID": "WindowsMemoryDiagnostics_Serp",
+  "Author": "Serpens66",
+  "Name": "Windows Memory Diagnostics",
+  "Description": "Temporary local Unity Mono heap and garbage collection diagnostics.",
+  "Version": "0.1.0",
+  "Manifest": 1,
+  "NetworkMode": 0
+}

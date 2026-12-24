@@ -1,0 +1,137 @@
+{
+  "enabled": true,
+  "series": "SP-events-recovery",
+  "role": "sp",
+  "quitWhenDone": true,
+  "steps": [
+    {
+      "id": "menu",
+      "do": "WaitMainMenu",
+      "timeoutMs": 180000,
+      "stopOnFail": true,
+      "allowErrors": true
+    },
+    {
+      "id": "defaults",
+      "do": "ModSettingsDefaults",
+      "args": [
+        "000shcdese",
+        "APIShared_Serp",
+        "InGameTestFramework_Serp",
+        "fixes"
+      ],
+      "timeoutMs": 90000,
+      "stopOnFail": true
+    },
+    {
+      "id": "legacy-LoadSave",
+      "do": "LoadSave",
+      "args": [
+        "test_stresstest5.sav"
+      ],
+      "timeoutMs": 180000,
+      "stopOnFail": true
+    },
+    {
+      "id": "legacy-Pause",
+      "do": "Pause",
+      "args": [
+        "off"
+      ],
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "legacy-Speed",
+      "do": "Speed",
+      "args": [
+        "200"
+      ],
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "legacy-observer",
+      "do": "ExpectGameState",
+      "args": [
+        "spectatorMode",
+        "1"
+      ],
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "legacy-Events.Calendar",
+      "do": "Events.Calendar",
+      "args": [
+        "4",
+        "legacy",
+        "14223",
+        "14331"
+      ],
+      "timeoutMs": 360000,
+      "stopOnFail": false
+    },
+    {
+      "id": "legacy-QuitToMenu",
+      "do": "QuitToMenu",
+      "args": [],
+      "timeoutMs": 90000,
+      "stopOnFail": true
+    },
+    {
+      "id": "spectator-LoadSave",
+      "do": "LoadSave",
+      "args": [
+        "test_dustynoattack.sav"
+      ],
+      "timeoutMs": 180000,
+      "stopOnFail": true
+    },
+    {
+      "id": "spectator-Pause",
+      "do": "Pause",
+      "args": [
+        "off"
+      ],
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "spectator-Speed",
+      "do": "Speed",
+      "args": [
+        "200"
+      ],
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "spectator-observer",
+      "do": "ExpectGameState",
+      "args": [
+        "spectatorMode",
+        "1"
+      ],
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "spectator-Events.Calendar",
+      "do": "Events.Calendar",
+      "args": [
+        "9",
+        "spectator"
+      ],
+      "timeoutMs": 180000,
+      "stopOnFail": false
+    },
+    {
+      "id": "spectator-QuitToMenu",
+      "do": "QuitToMenu",
+      "args": [],
+      "timeoutMs": 90000,
+      "stopOnFail": true
+    }
+  ]
+}

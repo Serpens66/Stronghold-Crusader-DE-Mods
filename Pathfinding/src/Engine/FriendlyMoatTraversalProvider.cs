@@ -1,3 +1,4 @@
+using APIShared.Multiplayer;
 using System;
 using BepInEx.Logging;
 using Pathfinding.UnitCommands;
@@ -30,7 +31,7 @@ namespace Pathfinding.Engine
             try
             {
                 enabled = true;
-                InstallFastCommandRuntime(context.Memory, unchecked((ulong)context.ModuleHandle.ToInt64()));
+                InstallFastCommandRuntime(unchecked((ulong)context.ModuleHandle.ToInt64()));
                 InitializeAnchor();
                 InstallGroundFailureProofs(context.Memory, unchecked((ulong)context.ModuleHandle.ToInt64()));
                 InstallMoatFailureProofs(context.Memory, unchecked((ulong)context.ModuleHandle.ToInt64()));
@@ -38,8 +39,18 @@ namespace Pathfinding.Engine
                 RegisterFireRouteRules(context.Memory, unchecked((ulong)context.ModuleHandle.ToInt64()));
                 RegisterPlagueRouteRules(context.Memory, unchecked((ulong)context.ModuleHandle.ToInt64()));
                 ApplyHazardOptions();
+                RegisterMovementRepair();
             }
             catch { enabled = false; throw; }
+        }
+
+        private void RegisterMovementRepair()
+        {
+            movementRepairRegistered = MultiplayerResync.TryRegister<MovementRepairState>(EngineHost.PluginGuid, MovementRepairRecord,
+                1, MaximumMovementRepairBytes, CaptureMovementRepair, PrepareMovementRepair, CommitMovementRepair, out string reason,
+                BeginMovementRepair, CompleteMovementRepair);
+            if (!movementRepairRegistered)
+                Shared.DebugLogHelper.LogError(log, "Pathfinding movement state repair is unavailable: " + reason);
         }
 
         // GroundFailureProofs replays F4930's ground failure path; these instruction bytes pin exactly the

@@ -17,7 +17,7 @@ namespace BugfixesAndQoL.PitchMoatLines
         {
             string nativeFile = Path.Combine(Paths.GameRootPath,
                 "Stronghold Crusader Definitive Edition_Data", "Plugins", "x86_64", "CrusaderDE.dll");
-            // The overlap detour checks the active backend's span, generated code and published jump.
+            // InstallPitchMoatHook validates the actual backend span and generated code.
             if (Shared.DebugLogHelper.GetFileSha256(nativeFile) != NativeHash)
                 throw new InvalidOperationException("Unreviewed native game image.");
             if (context.ModuleHandle == IntPtr.Zero || context.Memory.Length <= 0x88E3D7C ||
@@ -59,6 +59,7 @@ namespace BugfixesAndQoL.PitchMoatLines
                 new NativeSiteSpan(0xCC420, 1, NativeSiteMode.CallOnly),
                 new NativeSiteSpan(0x6D580, 1, NativeSiteMode.CallOnly),
                 new NativeSiteSpan(0x6FE90, 1, NativeSiteMode.CallOnly),
+                new NativeSiteSpan(RemoveMoatTaskRva, 1, NativeSiteMode.CallOnly),
                 new NativeSiteSpan(0xE3B90, 1, NativeSiteMode.CallOnly),
                 new NativeSiteSpan(FindPitchSlotRva, 1, NativeSiteMode.CallOnly),
                 new NativeSiteSpan(0x107160, 1, NativeSiteMode.CallOnly)

@@ -367,8 +367,8 @@
       "calls": 3
     },
     {
-      "path": "Testmods\\AIDefenseTest\\src\\AIDefenseTestRuntime.cs",
-      "project": "Testmods\\AIDefenseTest\\AIDefenseTest.csproj",
+      "path": "Entwürfe\\AIDefenseTest\\src\\AIDefenseTestRuntime.cs",
+      "project": "Entwürfe\\AIDefenseTest\\AIDefenseTest.csproj",
       "sha256": "dacf6bc1b31817a804afc23a2b3b3c7ad5848fa714ef9b1fb4f210ad518c4112",
       "calls": 9
     },
@@ -499,20 +499,20 @@
       "calls": 4
     },
     {
-      "path": "Testmods\\OutpostTest\\src\\OutpostRallyRuntime.cs",
-      "project": "Testmods\\OutpostTest\\OutpostTest.csproj",
+      "path": "Entwürfe\\OutpostTest\\src\\OutpostRallyRuntime.cs",
+      "project": "Entwürfe\\OutpostTest\\OutpostTest.csproj",
       "sha256": "54d6e82ed9ea9b4495e7dd8cd414d80690523705f723619837c40b0a2ce72694",
       "calls": 2
     },
     {
-      "path": "Testmods\\OutpostTest\\src\\OutpostRuntime.cs",
-      "project": "Testmods\\OutpostTest\\OutpostTest.csproj",
+      "path": "Entwürfe\\OutpostTest\\src\\OutpostRuntime.cs",
+      "project": "Entwürfe\\OutpostTest\\OutpostTest.csproj",
       "sha256": "d59154461ab1dd98a2a809e3ca3cc938969694f746e0415b89dcca4767178a8b",
       "calls": 1
     },
     {
-      "path": "Testmods\\SkinTest\\src\\SwordsmanSkinRuntime.cs",
-      "project": "Testmods\\SkinTest\\SkinTest.csproj",
+      "path": "Entwürfe\\SkinTest\\src\\SwordsmanSkinRuntime.cs",
+      "project": "Entwürfe\\SkinTest\\SkinTest.csproj",
       "sha256": "1c0c455e1a5f63d3a4fce33283024450fa12fdaa53b8893a6f3b0ebbd855ca76",
       "calls": 2
     },
@@ -523,14 +523,14 @@
       "calls": 2
     },
     {
-      "path": "Testmods\\StockpileAccessFixTest\\src\\StockpileAccessFixTestRuntime.cs",
-      "project": "Testmods\\StockpileAccessFixTest\\StockpileAccessFixTest.csproj",
+      "path": "Entwürfe\\StockpileAccessFixTest\\src\\StockpileAccessFixTestRuntime.cs",
+      "project": "Entwürfe\\StockpileAccessFixTest\\StockpileAccessFixTest.csproj",
       "sha256": "65fb85cdebdf35a0b8853b0fb6e94b50876cf6813c7fd69a3008026aef883cc6",
       "calls": 9
     },
     {
-      "path": "Testmods\\VirtualUnitsPrototype\\src\\VirtualEntityRuntime.cs",
-      "project": "Testmods\\VirtualUnitsPrototype\\VirtualUnitsPrototype.csproj",
+      "path": "Entwürfe\\VirtualUnitsPrototype\\src\\VirtualEntityRuntime.cs",
+      "project": "Entwürfe\\VirtualUnitsPrototype\\VirtualUnitsPrototype.csproj",
       "sha256": "50a2f075098ddd84a091794dba4c731d45173087c1815f070d59c22107b1e81a",
       "calls": 8
     },
@@ -684,13 +684,13 @@
       "lifecycle": [],
       "callbacks": []
     },
-    "Testmods\\AIDefenseTest\\AIDefenseTest.csproj": {
+    "Entwürfe\\AIDefenseTest\\AIDefenseTest.csproj": {
       "files": [
-        "Testmods\\AIDefenseTest\\src\\AIDefenseTestRuntime.cs"
+        "Entwürfe\\AIDefenseTest\\src\\AIDefenseTestRuntime.cs"
       ],
       "json": [],
       "lifecycle": [
-        "Testmods\\AIDefenseTest\\src\\AIDefenseTestPlugin.cs:34: OnDestroy()"
+        "Entwürfe\\AIDefenseTest\\src\\AIDefenseTestPlugin.cs:34: OnDestroy()"
       ],
       "callbacks": []
     },
@@ -745,18 +745,18 @@
       "lifecycle": [],
       "callbacks": []
     },
-    "Testmods\\OutpostTest\\OutpostTest.csproj": {
+    "Entwürfe\\OutpostTest\\OutpostTest.csproj": {
       "files": [
-        "Testmods\\OutpostTest\\src\\OutpostRallyRuntime.cs",
-        "Testmods\\OutpostTest\\src\\OutpostRuntime.cs"
+        "Entwürfe\\OutpostTest\\src\\OutpostRallyRuntime.cs",
+        "Entwürfe\\OutpostTest\\src\\OutpostRuntime.cs"
       ],
       "json": [],
       "lifecycle": [],
       "callbacks": []
     },
-    "Testmods\\SkinTest\\SkinTest.csproj": {
+    "Entwürfe\\SkinTest\\SkinTest.csproj": {
       "files": [
-        "Testmods\\SkinTest\\src\\SwordsmanSkinRuntime.cs"
+        "Entwürfe\\SkinTest\\src\\SwordsmanSkinRuntime.cs"
       ],
       "json": [],
       "lifecycle": [],
@@ -770,17 +770,17 @@
       "lifecycle": [],
       "callbacks": []
     },
-    "Testmods\\StockpileAccessFixTest\\StockpileAccessFixTest.csproj": {
+    "Entwürfe\\StockpileAccessFixTest\\StockpileAccessFixTest.csproj": {
       "files": [
-        "Testmods\\StockpileAccessFixTest\\src\\StockpileAccessFixTestRuntime.cs"
+        "Entwürfe\\StockpileAccessFixTest\\src\\StockpileAccessFixTestRuntime.cs"
       ],
       "json": [],
       "lifecycle": [],
       "callbacks": []
     },
-    "Testmods\\VirtualUnitsPrototype\\VirtualUnitsPrototype.csproj": {
+    "Entwürfe\\VirtualUnitsPrototype\\VirtualUnitsPrototype.csproj": {
       "files": [
-        "Testmods\\VirtualUnitsPrototype\\src\\VirtualEntityRuntime.cs"
+        "Entwürfe\\VirtualUnitsPrototype\\src\\VirtualEntityRuntime.cs"
       ],
       "json": [],
       "lifecycle": [],

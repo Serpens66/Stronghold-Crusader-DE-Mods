@@ -21,7 +21,7 @@ using System.Runtime.InteropServices;
 
 namespace BugfixesAndQoL
 {
-    internal sealed unsafe class AIPreplacedBuildingFixRuntime
+    internal sealed unsafe partial class AIPreplacedBuildingFixRuntime
     {
         private const int MaxPlayablePlayerId = 8;
         private const int PlayerRuntimeStateStride = 0x583C;
@@ -122,7 +122,7 @@ namespace BugfixesAndQoL
         private readonly LegacyRuinTimerFix legacyRuinTimerFix = new LegacyRuinTimerFix();
         private readonly PreplacedEconomyAccessFix economyAccessFix = new PreplacedEconomyAccessFix();
         private readonly List<IDisposable> subscriptions = new List<IDisposable>();
-        private readonly Dictionary<int, PlayerSession> players = new Dictionary<int, PlayerSession>();
+        private Dictionary<int, PlayerSession> players = new Dictionary<int, PlayerSession>();
         private readonly Stack<DamageContext> pendingDamage = new Stack<DamageContext>(8);
 
         private readonly DetourHandle<AllocateSpecDelegate> allocateHook =
@@ -171,9 +171,9 @@ namespace BugfixesAndQoL
         private bool preAivBaselineCaptured;
         private bool preAivBaselineCaptureClosed;
         private bool preAivBaselineMissingLogged;
-        private readonly Dictionary<int, PreplacedIdentity> preplacedBuildings =
+        private Dictionary<int, PreplacedIdentity> preplacedBuildings =
             new Dictionary<int, PreplacedIdentity>();
-        private readonly Dictionary<int, WallTileBaseline> wallBaselines =
+        private Dictionary<int, WallTileBaseline> wallBaselines =
             new Dictionary<int, WallTileBaseline>();
 
         private int lastLegacyCopyMapVersion = -1;
@@ -184,7 +184,7 @@ namespace BugfixesAndQoL
         private List<BuildingSnapshot> legacyCopyBuildings = new List<BuildingSnapshot>();
         private readonly HashSet<int> damageActivatedTimerOwners = new HashSet<int>();
 
-        private readonly HashSet<int> dirtyBreachPlayers = new HashSet<int>();
+        private HashSet<int> dirtyBreachPlayers = new HashSet<int>();
         private readonly Dictionary<int, int> pendingRelevantRemovals =
             new Dictionary<int, int>();
         private readonly HashSet<int> economyFixEligiblePlayers = new HashSet<int>();
@@ -211,6 +211,7 @@ namespace BugfixesAndQoL
 
         public void InstallEventHandlers()
         {
+            RegisterEconomy();
             subscriptions.Add(Shared.MissionEvents.Loading.Subscribe(a => OnMapLoad(a)));
             subscriptions.Add(Shared.MissionEvents.NativeStart.Subscribe(a => OnMapStart(a)));
             subscriptions.Add(Shared.MissionEvents.Ended.Subscribe(a => OnMapUnload(a)));
@@ -894,7 +895,7 @@ namespace BugfixesAndQoL
         {
             if (!sessionEnabled || !IsExpectedAivState(state) || !economyFixEnabled ||
                 reconcilingEconomyAvailability || !economyProfileResolved ||
-                !economyMapRelevant || currentMapIsSave || state == 0 || !IsAi(playerId))
+                !economyMapRelevant || economyRepair || (economyMultiplayer && !economyAgreed) || state == 0 || !IsAi(playerId))
                 return;
             long measured = 0;
             Shared.DevDiag.Start(ref measured);
@@ -916,6 +917,7 @@ namespace BugfixesAndQoL
                     if (stillValid)
                     {
                         session.EconomyFixValidatedRevision = economyTopologyRevision;
+                        economyFixEligiblePlayers.Add(playerId);
                         return;
                     }
                     economyFixEligiblePlayers.Remove(playerId);
@@ -983,7 +985,7 @@ namespace BugfixesAndQoL
 
             session.ConfirmedWallBreach = true;
             economyFixEligiblePlayers.Remove(playerId);
-            session.EconomyFixState = currentMapIsSave
+            session.EconomyFixState = currentMapIsSave && staticGeometry == null
                 ? EconomyFixActivationState.None
                 : EconomyFixActivationState.PendingBreach;
             session.EconomyFixValidatedRevision = -1;
@@ -1075,7 +1077,7 @@ namespace BugfixesAndQoL
         private EconomyGridOverlayScope TryApplyEconomyGridOverlay(ulong state, int playerId, string helper,
             bool allowPendingActivation)
         {
-            if (!sessionEnabled || !economyFixEnabled || !IsExpectedAivState(state) ||
+            if (!sessionEnabled || economyRepair || (economyMultiplayer && !economyAgreed) || !economyFixEnabled || !IsExpectedAivState(state) ||
                 !mapActive || !IsAi(playerId))
                 return null;
             if (!economyMapRelevant || (!allowPendingActivation && !economyFixEligiblePlayers.Contains(playerId)))
@@ -1393,6 +1395,8 @@ namespace BugfixesAndQoL
                 sessionEnabled = nativeReady && isEnabled();
                 mapActive = sessionEnabled;
                 currentMapIsSave = args.Context.IsSave;
+                economySession = args.Context.SessionId;
+                economyMultiplayer = args.Context.Mode.IsRealMultiplayer;
             }
         }
 
@@ -1405,6 +1409,12 @@ namespace BugfixesAndQoL
             if (!args.IsBeforeInitialization)
             {
                 preAivBaselineCaptureClosed = true;
+                if (currentMapIsSave)
+                {
+                    if (!economyMapRelevant && HasAnyAiPlayer())
+                        Shared.DebugLogHelper.LogInfo(log, "PREPLACED_BASELINE_UNAVAILABLE: no active economy record for this save.");
+                    return;
+                }
                 ApplyLegacyRuinTimerFix();
                 if (!preAivBaselineCaptured)
                 {
@@ -1430,6 +1440,23 @@ namespace BugfixesAndQoL
                     if (hasBaselinePortal || mapLoadWallTiles.Count != 0)
                         ResolveWallAccessRoles();
                     ResolveEconomyProfile();
+                    if (economyMapRelevant)
+                    {
+                        if (!EconomyAllowed)
+                        {
+                            economyMapRelevant = false;
+                            Shared.DebugLogHelper.LogInfo(log, "PREPLACED_ECONOMY_DISABLED: storage or simulation agreement unavailable.");
+                            return;
+                        }
+                        try { CacheGeometry(); }
+                        catch (Exception ex)
+                        {
+                            economyMapRelevant = false;
+                            economyFixEnabled = false;
+                            Shared.DebugLogHelper.LogError(log, "PREPLACED_ECONOMY_GEOMETRY: " + ex);
+                            return;
+                        }
+                    }
                     SynchronizePreplacedPortalOwnersAndActivate();
                 }
             }
@@ -1524,8 +1551,7 @@ namespace BugfixesAndQoL
 
         private void ProcessMapUnload(APIShared.MissionLifecycleNotification args)
         {
-            mapActive = false;
-            sessionEnabled = false;
+            ResetMap();
         }
 
         private void OnBuildingDamage(BuildingTileTakeDamageEventArgs args)
@@ -1943,6 +1969,13 @@ namespace BugfixesAndQoL
 
         private void ResetMap()
         {
+            staticGeometry = null;
+            baselinePlayers = null;
+            baselineWalls = null;
+            economySession = preparedFor = 0;
+            boundInvocation = -1;
+            preparedEconomy = null;
+            economyRepair = economyMultiplayer = false;
             players.Clear();
             activeEconomyOverlayScopes?.Clear();
             pendingDamage.Clear();

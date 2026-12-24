@@ -63,6 +63,7 @@ namespace BuildingLimit
             {
                 if (EffectsEnabled && IsBuildingLimitModeAllowed() && towerSiegeCacheAvailable &&
                     inGameNotEditor && !constructingOnly && mouseState == 1 &&
+                    APIShared.VariantOrders.Current(player)?.IsBuilding != false &&
                     activeBuildingLimitRules.TryGetValue((eMappers)item, out BuildingLimitRule rule) &&
                     rule.Definition.CountedUnitType.HasValue && rule.Limit >= 0 &&
                     GamePlayerManagerAPI.Instance.IsPlayerIdValid(player) &&

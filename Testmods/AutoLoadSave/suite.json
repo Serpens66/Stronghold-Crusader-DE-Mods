@@ -1,0 +1,14 @@
+{
+  "suite": "AutoLoadSave",
+  "kind": "tool",
+  "tests": [
+    {
+      "id": "AutoLoadSave",
+      "role": "tool",
+      "entry": [
+        "."
+      ],
+      "manual": "Specialist tool or fixture, no automatic verdict"
+    }
+  ]
+}

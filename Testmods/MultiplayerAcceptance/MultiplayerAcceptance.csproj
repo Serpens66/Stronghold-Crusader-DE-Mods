@@ -1,0 +1,11 @@
+<Project ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <AssemblyName>MultiplayerAcceptance</AssemblyName>
+    <OutputPath>obj/module/</OutputPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="InGameTestFramework"><HintPath>../InGameTestFramework/BepInEx/plugins/InGameTestFramework_Serp/InGameTestFramework.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="EconomyAcceptance"><HintPath>../EconomyAcceptance/obj/module/EconomyAcceptance.dll</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
+  <Import Project="../InGameTestFramework/Module.targets" />
+</Project>

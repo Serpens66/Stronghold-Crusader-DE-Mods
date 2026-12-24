@@ -84,6 +84,7 @@ internal static unsafe class ManualAdmissionMachineTests
                 int result=run((IntPtr)units,id,77);
                 bool blocked=id<=count/2;
                 Check(result==(blocked?0:1),"gate follows per-member regional admission");
+                Check(batch.WasRejectedByGate(id,(uint)(500+id))==blocked,"only the native reject exit records an applied exclusion");
                 Check(new ReadOnlySpan<byte>(units+id*0x490+0x658,0x490).SequenceEqual(state)==blocked,
                     "blocked running unit retains all native target, movement and order bytes");
                 Check(new ReadOnlySpan<byte>(paths+id*1000,1000).SequenceEqual(path)==blocked,
@@ -91,7 +92,14 @@ internal static unsafe class ManualAdmissionMachineTests
             }
             Check(batch.Queries==1,"one native graph query for the entire split selection");
         }
+        batch.Publish(token,(IntPtr)units);
+        Check(run((IntPtr)units,1,77)==0,"first excluded member reaches the gate before invalidation");
+        batch.Supported=false;*slot=IntPtr.Zero;
+        Check(run((IntPtr)units,2,77)==1,"second planned exclusion reaches native after invalidation");
+        Check(batch.WasRejectedByGate(1,501) && !batch.WasRejectedByGate(1,502) && !batch.WasRejectedByGate(2,502),
+            "invalidation preserves only the exact exclusion already executed");
         // Wrong tribe/thread, stale generation and recycled IDs must not apply a foreign mask.
+        batch.Supported=true;
         *slot=batch.NativeState;
         Check(run((IntPtr)units,1,78)==1,"other tribe cannot inherit mask");
         *(IntPtr*)batch.NativeState=(IntPtr)123;
@@ -101,6 +109,7 @@ internal static unsafe class ManualAdmissionMachineTests
         *(uint*)(units+0x490+0x6F0)=501;
         batch.Reset(++generation);batch.Publish(token,(IntPtr)units);
         Check(run((IntPtr)units,1,77)==1,"stale generation cannot inherit mask");
+        Check(!batch.WasRejectedByGate(1,501),"pooled generation cannot inherit an applied exclusion");
         *slot=IntPtr.Zero;
         Check(run((IntPtr)units,1,77)==1,"inactive gate replays original writes");
 

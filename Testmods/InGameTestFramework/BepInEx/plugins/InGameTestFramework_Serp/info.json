@@ -1,0 +1,143 @@
+{
+  "GUID": "InGameTestFramework_Serp",
+  "Author": "Serpens66",
+  "Name": "InGameTestFramework",
+  "Description": "Scripted in-game acceptance runs (singleplayer and multiplayer host/client) with logged PASS/FAIL results. Test utility; does nothing without an enabled scenario.",
+  "Version": "0.1.67",
+  "MinimumScriptExtenderVersion": "2.14.0",
+  "Dependencies": [{ "GUID": "APIShared_Serp", "MinimumVersion": "0.100.0" }],
+  "Manifest": 1,
+  "NetworkMode": 0,
+  "SerpChangelog": [
+    {
+      "Version": "0.1.67",
+      "Changes": [
+        "Count simulation ticks, storage calls, production events and combat deaths in each minute of a local endurance run.",
+        "Check actual recruits, equipment and pay with limited bows or gold, and count houses and wood after a partial area order.",
+        "Exercise queued attacks during target loss and compare the last waypoint before and after a save and reload.",
+        "Verify an equipment setting edited in filtered results on the original UnitCosts page and restore its value."
+      ]
+    },
+    {
+      "Version": "0.1.66",
+      "Changes": [
+        "Check the last horse before the game recounts occupied slots, then verify the normal mount and reload sequence.",
+        "Check personal activation presets in separate processes and verify search entries, tooltips and navigation on each selected settings tab.",
+        "Resolve settings by plugin ID and compare simultaneous scheduled events with an uninterrupted control run.",
+        "Exercise the singleplayer load dialog with missing providers, verify spectator rows across elimination and reload, and check tooltip pixels across repeated resolution changes and crown clicks."
+      ]
+    },
+    {
+      "Version": "0.1.65",
+      "Changes": [
+        "Check paired AI market observations across two reloads and verify late mission registration, pause, load cancellation and session changes.",
+        "Check decoded trail restart records, saved settings choices and repeat two immediate production saves without losing the worker's progress.",
+        "Exercise exact and insufficient variant budgets, nested and interrupted purchases, limits, demolition and replacement."
+      ]
+    },
+    {
+      "Version": "0.1.64",
+      "Changes": [
+        "Check spectator healing and cancellation through the power controls and verify the exact target and action count.",
+        "Check farm ground coverage and its placement marker on separate hover updates before and after the screenshot.",
+        "Check the AI placement panel with fixed starts and verify the viewport again when switching from 4K to the editor."
+      ]
+    },
+    {
+      "Version": "0.1.63",
+      "Changes": [
+        "Use a separate save per Tanner.Save test run and refuse to overwrite existing saves."
+      ]
+    },
+    {
+      "Version": "0.1.62",
+      "Changes": [
+        "Check variant prices, remaining capacity and rejected orders before and after a save round trip.",
+        "Slow only the simulated single-player assassin selection at maximum speed and restore the original speed before issuing the command."
+      ]
+    },
+    {
+      "Version": "0.1.61",
+      "Changes": [
+        "Check the sheep and leather providers and register four unit variants before checking variant costs and limits.",
+        "Keep custom trail restart data available while returning to the main menu.",
+        "LoadSave accepts saved as its third argument and Tanner.Reload as its first to test the stored settings explicitly. Reject unavailable saved settings before launching."
+      ]
+    },
+    {
+      "Version": "0.1.60",
+      "Changes": [
+        "Start the climbing save case on a fresh map and restore lobby AI and map selections after local tests.",
+        "Check newly created wall attack groups immediately or after publication. Trace group-free stops during mounting.",
+        "Distinguish named UI infrastructure from inactive consumers, reset hunter settings and track queued units by identity. Check individual formation markers and the role description plus disabled reason in AI tooltips."
+      ]
+    },
+    {
+      "Version": "0.1.59",
+      "Changes": [
+        "Check locked Trail Maker values after personal reset and wait for both Coop package reports before Play."
+      ]
+    },
+    {
+      "Version": "0.1.58",
+      "Changes": [
+        "Verify saving and reloading a two-player Coop Trail mission and record the client lobby state during loading."
+      ]
+    },
+    {
+      "Version": "0.1.57",
+      "Changes": [
+        "Check Stop on a loaded mount and re-save climbing attacks before the first simulation tick.",
+        "Exercise multiplayer saving, reloading and resynchronization with six AI lords."
+      ]
+    },
+    {
+      "Version": "0.1.56",
+      "Changes": [
+        "Test a paused save during mounting, then verify the horse reservation, elapsed time and gold after loading."
+      ]
+    },
+    {
+      "Version": "0.1.55",
+      "Changes": ["Verify map preservation, editable author values and live Trail Maker test sessions."]
+    },
+    {
+      "Version": "0.1.54",
+      "Changes": [
+        "Use the integrated APIShared Trail services for diagnostics and Coop checks."
+      ]
+    },
+    { "Version": "0.1.53", "Changes": ["Compare climbing and grounded orders on test_pathfinding.map. Check individual markers, arrivals, blocked destinations and attack targets on native and slotless ladders."] },
+    {
+      "Version": "0.1.52",
+      "Changes": [
+        "Verify default limits and extra costs for registered variants. Check staffing and counts for a hunter, shepherd and butcher before and after loading. Check event dates and random state through saves and reloads at speed 200 in single player, in spectator games and on two multiplayer peers at lobby speed."
+      ]
+    },
+    { "Version": "0.1.51", "Changes": ["Compare Assassin attack travel times with a blocked swordsman and verify 750 destinations and arrivals on the second wall and its approaches. Check rerouting after ladder loss after reopening the saved test map."] },
+    { "Version": "0.1.50", "Changes": ["Measure the isolated wall independently and check target positions below, at and above capacity, including the ladder entrance."] },
+    { "Version": "0.1.49", "Changes": ["Verify formation clicks and drags on friendly moat tiles and the final distribution of 750 Macemen at a short ladder wall in the map editor.", "Check pending markers during ladder and mixed Assassin moves and verify arrival on connected surfaces beyond stairs."] },
+    {
+      "Version": "0.1.48",
+      "Changes": [
+        "Test a second terrain mod alongside moat restoration in the editor. Verify that every grass tile is restored after the moat is removed."
+      ]
+    },
+    {
+      "Version": "0.1.47",
+      "Changes": [
+        "Compare native group movement targets and sort values on both players when more archers are sent up a ladder than there are wall positions."
+      ]
+    },
+    {
+      "Version": "0.1.46",
+      "Changes": [
+        "Use separate host and client copies for paired save tests. Check the original save tick, saved and live player slots, the connection screen, and whether the client used the host's AI record.",
+        "Check that both players saw the same partly fulfilled AI market order at the start and end of a resync.",
+        "Add paired repair scenarios for a queued FastMovement order and the AI's outstanding four-spear purchase. Compare the exact outcomes on both PCs.",
+        "Check interpolation data lifetime and unit removal independently of custom skin rendering on Script Extender 2.15.",
+        "Add passing two-PC scenarios for private workshop output after a native resync and a multiplayer save round trip. Check shared state publication, one Armory receipt and unchanged spare iron on both peers."
+      ]
+    }
+  ]
+}

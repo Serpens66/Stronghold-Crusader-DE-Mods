@@ -33,7 +33,7 @@ namespace RandomEvents
         private const int ScaledStrengthMonthsPerPeriod = 3;
         private static int EventKindCount => RandomEventDefinitions.All.Length;
         private const int BanditGroupActivationDelayTicks = 20;
-        private const int ChoreProtocolVersion = 2;
+        private const int ChoreProtocolVersion = 4;
         private const int MultiplayerStartupDelayMilliseconds = 5000;
         private const int MultiplayerStartupMinimumTicks = 30;
         private const int PeaceTimeActiveFlagRva = 0x38722DC;
@@ -357,8 +357,7 @@ namespace RandomEvents
 
                     if (currentAbsoluteMonth >= state.NextDueAbsoluteMonth)
                     {
-                        if (!state.BatchPrepared && !PrepareBatch())
-                            return;
+                        if (!state.BatchPrepared) PrepareBatch();
                         TryQueueBatchChore();
                     }
                     return;
@@ -367,8 +366,7 @@ namespace RandomEvents
                 RetrySignpostInitialization(tick);
                 if (currentAbsoluteMonth < state.NextDueAbsoluteMonth)
                     return;
-                if (!state.BatchPrepared && !PrepareBatch())
-                    return;
+                if (!state.BatchPrepared) PrepareBatch();
                 ExecuteDueBatch();
             }
             catch (Exception ex)
@@ -530,17 +528,18 @@ namespace RandomEvents
 
             // The native calendar has no elapsed-month counter, so persist this absolute baseline with the map.
             int startAbsoluteMonth = GetCurrentAbsoluteMonth();
+            RandomEventsSchedule schedule = configuration.ScheduleForStart(startState.IsLoadedSave);
             var result = new RandomEventsRuntimeState
             {
                 PrngState0 = BitConverter.ToUInt64(seed, 0),
                 PrngState1 = BitConverter.ToUInt64(seed, 8),
-                NextDueAbsoluteMonth = checked(startAbsoluteMonth + configuration.IntervalMonths),
+                NextDueAbsoluteMonth = schedule.FirstDue(startAbsoluteMonth),
                 StartAbsoluteMonth = startAbsoluteMonth,
                 SharedCooldownUntilAbsoluteMonths = new int[EventKindCount],
                 IndividualCooldownUntilAbsoluteMonths = new int[(GamePlayerManagerAPI.MAX_PLAYERS + 1) * EventKindCount],
                 SignpostsInitialized = !RandomEventDefinitions.RequiresSignposts(configuration.Chances)
             };
-            configuration.ApplyTo(result);
+            configuration.ApplyTo(result, schedule);
             return result;
         }
 
@@ -557,7 +556,12 @@ namespace RandomEvents
             return new RandomEventsConfigurationSnapshot
             {
                 Enabled = Shared.GameplayModActivationGate.IsEnabled(settings.EnableMod),
-                IntervalMonths = Math.Max(1, Math.Min(90, settings.IntervalMonths)),
+                Schedule = new RandomEventsSchedule(settings.IntervalMonths, settings.SeparateIntervals,
+                    settings.PositiveIntervalMonths, settings.NegativeIntervalMonths),
+                StartDelayMonths = settings.StartDelayMonths,
+                PositiveStartDelayMonths = settings.PositiveStartDelayMonths,
+                NegativeStartDelayMonths = settings.NegativeStartDelayMonths,
+                LimitMode = (RandomEventLimitMode)settings.EventLimitModeIndex,
                 CooldownMonths = Math.Max(0, Math.Min(90, settings.CooldownMonths)),
                 MultiplayerMode = Math.Max(0, Math.Min(1, settings.MultiplayerEventModeIndex)),
                 IncludeAIPlayers = settings.IncludeAIPlayers,
@@ -567,72 +571,11 @@ namespace RandomEvents
             };
         }
 
-        private bool PrepareBatch()
+        private void PrepareBatch()
         {
             int[] targetPlayerIds = GetLivingEventTargetPlayerIds();
-            if (targetPlayerIds.Length == 0)
-                return false;
-
             string prngBefore = RandomEventsDiagnostics.FormatPrng(state.PrngState0, state.PrngState1);
-            SavedPrng prng = new SavedPrng(state.PrngState0, state.PrngState1);
-            List<int> directKinds = new List<int>();
-            List<int> directStrengths = new List<int>();
-            List<int> directTargetPlayerIds = new List<int>();
-            bool suppressPeaceTimeEvents = IsPeaceTimeActiveOrUnknown();
-
-            if (state.MultiplayerMode == (int)MultiplayerEventMode.SharedEvents)
-            {
-                // One roll and one strength are shared by every eligible living player.
-                foreach (RandomEventDefinition definition in RandomEventDefinitions.All)
-                {
-                    if (suppressPeaceTimeEvents && RandomEventDefinitions.IsPeaceTimeRestricted(definition.Kind))
-                        continue;
-                    if (!IsEventOffCooldown(definition.Kind, -1, state.NextDueAbsoluteMonth))
-                        continue;
-
-                    int roll = prng.Next(100);
-                    if (roll >= state.Chances[(int)definition.Kind])
-                        continue;
-
-                    int strength = RollStrength(definition.StrengthKind, ref prng);
-                    foreach (int targetPlayerId in targetPlayerIds)
-                    {
-                        directKinds.Add((int)definition.Kind);
-                        directStrengths.Add(strength);
-                        directTargetPlayerIds.Add(targetPlayerId);
-                    }
-                }
-            }
-            else
-            {
-                // Every player consumes a separate chance and strength roll, but the host records
-                // the resulting global action order so no peer may advance either PRNG differently.
-                foreach (int targetPlayerId in targetPlayerIds)
-                {
-                    foreach (RandomEventDefinition definition in RandomEventDefinitions.All)
-                    {
-                        if (suppressPeaceTimeEvents && RandomEventDefinitions.IsPeaceTimeRestricted(definition.Kind))
-                            continue;
-                        if (!IsEventOffCooldown(definition.Kind, targetPlayerId, state.NextDueAbsoluteMonth))
-                            continue;
-
-                        int roll = prng.Next(100);
-                        if (roll >= state.Chances[(int)definition.Kind])
-                            continue;
-
-                        directKinds.Add((int)definition.Kind);
-                        directStrengths.Add(RollStrength(definition.StrengthKind, ref prng));
-                        directTargetPlayerIds.Add(targetPlayerId);
-                    }
-                }
-            }
-
-            state.PrngState0 = prng.State0;
-            state.PrngState1 = prng.State1;
-            state.PreparedDirectKinds = directKinds.ToArray();
-            state.PreparedDirectStrengths = directStrengths.ToArray();
-            state.PreparedDirectTargetPlayerIds = directTargetPlayerIds.ToArray();
-            state.BatchPrepared = true;
+            RandomEventsBatchRoll.Prepare(state, targetPlayerIds, IsPeaceTimeActiveOrUnknown(), signpostRegistry.CanSelectSignposts);
             string actionDigest = RandomEventsDiagnostics.GetActionDigest(
                 state.PreparedDirectKinds,
                 state.PreparedDirectStrengths,
@@ -641,19 +584,10 @@ namespace RandomEvents
                 LogDebug(
                     $"Random Events batch prepared: mode={(MultiplayerEventMode)state.MultiplayerMode}, " +
                     $"includeAIPlayers={state.IncludeAIPlayers}, dueAbsoluteMonth={state.NextDueAbsoluteMonth}, " +
-                    $"actions={directKinds.Count}, targetPlayers=[{string.Join(",", targetPlayerIds)}], " +
+                    $"actions={state.PreparedDirectKinds.Length}, targetPlayers=[{string.Join(",", targetPlayerIds)}], " +
                     $"prngBefore={prngBefore}, prngAfter={RandomEventsDiagnostics.FormatPrng(state.PrngState0, state.PrngState1)}, " +
                     $"actionDigest={actionDigest}, actionOrder={RandomEventsDiagnostics.DescribeActions(state.PreparedDirectKinds, state.PreparedDirectStrengths, state.PreparedDirectTargetPlayerIds)}, " +
                     $"stateDigest={RandomEventsDiagnostics.GetStateDigest(state)}.");
-            return true;
-        }
-
-        private int RollStrength(RandomEventStrengthKind kind, ref SavedPrng prng)
-        {
-            if (kind == RandomEventStrengthKind.None)
-                return 0;
-            int index = (int)kind - 1;
-            return prng.NextInclusive(state.StrengthMinimums[index], state.StrengthMaximums[index]);
         }
 
         private bool IsPeaceTimeActiveOrUnknown()
@@ -757,6 +691,8 @@ namespace RandomEvents
                     ConfigurationDigest = (byte[])state.ConfigurationDigest.Clone(),
                     PrngState0 = state.PrngState0, PrngState1 = state.PrngState1,
                     NextDueAbsoluteMonth = state.NextDueAbsoluteMonth, StartAbsoluteMonth = state.StartAbsoluteMonth,
+                    PositiveStartDelayMonths = state.Schedule.PositiveStartDelay,
+                    NegativeStartDelayMonths = state.Schedule.NegativeStartDelay,
                     CooldownEncoding = (int)cooldown.Encoding, CooldownData = (int[])cooldown.Data.Clone()
                 };
                 byte[] body = RandomEventsDiagnostics.SerializeAndVerify(packet);
@@ -998,11 +934,21 @@ namespace RandomEvents
             RandomEventsConfigurationSnapshot configuration = CaptureConfiguration();
             byte[] localConfigurationDigest = configuration.GetDigest();
             if (packet == null || packet.OperationId <= 0 || (packet.PrngState0 | packet.PrngState1) == 0 ||
-                packet.NextDueAbsoluteMonth < packet.StartAbsoluteMonth ||
+                !RandomEventsSchedule.IsValidStartDelay(packet.PositiveStartDelayMonths) ||
+                !RandomEventsSchedule.IsValidStartDelay(packet.NegativeStartDelayMonths) ||
                 !RandomEventsDiagnostics.BytesEqual(packet.ConfigurationDigest, localConfigurationDigest))
             {
                 mapActive = false;
                 LogError($"Random Events rejected initialization: operationId={packet?.OperationId}, hostConfigurationDigest={RandomEventsDiagnostics.ToHex(packet?.ConfigurationDigest)}, localConfigurationDigest={RandomEventsDiagnostics.ToHex(localConfigurationDigest)}.");
+                return;
+            }
+
+            RandomEventsSchedule schedule = configuration.Schedule.WithStartDelays(
+                packet.PositiveStartDelayMonths, packet.NegativeStartDelayMonths);
+            if (!schedule.IsScheduledMonth(packet.StartAbsoluteMonth, packet.NextDueAbsoluteMonth))
+            {
+                mapActive = false;
+                LogError($"Random Events rejected an initialization date outside the event schedule: operationId={packet.OperationId}.");
                 return;
             }
 
@@ -1037,7 +983,7 @@ namespace RandomEvents
                     SignpostsInitialized = !RandomEventDefinitions.RequiresSignposts(configuration.Chances),
                     SignpostBuildingIds = new[] { -1, -1, -1, -1 }
                 };
-                configuration.ApplyTo(state);
+                configuration.ApplyTo(state, schedule);
             }
             mapActive = state.EffectiveEnabled;
             isRealMultiplayer = true;
@@ -1179,10 +1125,7 @@ namespace RandomEvents
                 PreparedDirectStrengths = (int[])state.PreparedDirectStrengths.Clone(),
                 PreparedDirectTargetPlayerIds = (int[])state.PreparedDirectTargetPlayerIds.Clone()
             };
-            state.BatchPrepared = false;
-            state.PreparedDirectKinds = Array.Empty<int>();
-            state.PreparedDirectStrengths = Array.Empty<int>();
-            state.PreparedDirectTargetPlayerIds = Array.Empty<int>();
+            state.ClearPreparedBatch();
         }
 
         private void RestoreDeferredPreparedBatch()
@@ -1297,12 +1240,9 @@ namespace RandomEvents
             bool suppressPeaceTimeEvents = IsPeaceTimeActiveOrUnknown();
 
             // Clear first so a save callback during a Vanilla action cannot persist an executable duplicate.
-            state.BatchPrepared = false;
-            state.PreparedDirectKinds = Array.Empty<int>();
-            state.PreparedDirectStrengths = Array.Empty<int>();
-            state.PreparedDirectTargetPlayerIds = Array.Empty<int>();
+            state.ClearPreparedBatch();
             // Advance before dispatch so a failing action cannot execute the whole batch again.
-            state.NextDueAbsoluteMonth = checked(due + state.IntervalMonths);
+            state.NextDueAbsoluteMonth = state.Schedule.NextAfter(state.StartAbsoluteMonth, due);
 
             for (int index = 0; index < directKinds.Length; index++)
             {
@@ -1386,25 +1326,6 @@ namespace RandomEvents
             viewModel.HUDMPChatMessages.recieveIngameChat(
                 playerName + ": ", announcement.TargetPlayerId, "Event: " + eventName);
             return true;
-        }
-
-        private bool IsEventOffCooldown(
-            RandomEventKind kind,
-            int targetPlayerId,
-            int scheduledAbsoluteMonth)
-        {
-            if (state.CooldownMonths == 0)
-                return true;
-
-            int kindIndex = (int)kind;
-            if (state.MultiplayerMode == (int)MultiplayerEventMode.SharedEvents)
-                return scheduledAbsoluteMonth >= state.SharedCooldownUntilAbsoluteMonths[kindIndex];
-
-            if (targetPlayerId < 1 || targetPlayerId > GamePlayerManagerAPI.MAX_PLAYERS)
-                return false;
-
-            int playerEventIndex = targetPlayerId * EventKindCount + kindIndex;
-            return scheduledAbsoluteMonth >= state.IndividualCooldownUntilAbsoluteMonths[playerEventIndex];
         }
 
         private void StartEventCooldown(
@@ -1500,10 +1421,15 @@ namespace RandomEvents
                 return false;
             }
 
+            RandomEventsSchedule schedule = configuration.Schedule.WithStartDelays(
+                loaded.PositiveStartDelayMonths, loaded.NegativeStartDelayMonths);
+            int nextDue = schedule.ResumeAt(loaded.StartAbsoluteMonth, loaded.NextDueAbsoluteMonth, currentAbsoluteMonth);
+            if (loaded.NextDueAbsoluteMonth < currentAbsoluteMonth)
+                LogWarning($"Random Events recovered overdue schedule: saved={loaded.NextDueAbsoluteMonth}, current={currentAbsoluteMonth}, next={nextDue}.");
             restored = new RandomEventsRuntimeState
             {
                 PrngState0 = loaded.PrngState0, PrngState1 = loaded.PrngState1,
-                NextDueAbsoluteMonth = loaded.NextDueAbsoluteMonth, StartAbsoluteMonth = loaded.StartAbsoluteMonth,
+                NextDueAbsoluteMonth = nextDue, StartAbsoluteMonth = loaded.StartAbsoluteMonth,
                 SharedCooldownUntilAbsoluteMonths = (int[])loaded.SharedCooldownUntilAbsoluteMonths.Clone(),
                 IndividualCooldownUntilAbsoluteMonths = (int[])loaded.IndividualCooldownUntilAbsoluteMonths.Clone(),
                 BatchPrepared = loaded.BatchPrepared,
@@ -1513,15 +1439,11 @@ namespace RandomEvents
                 SignpostsInitialized = loaded.SignpostsInitialized,
                 SignpostBuildingIds = (int[])loaded.SignpostBuildingIds.Clone()
             };
-            configuration.ApplyTo(restored);
-            // A loaded batch must still be valid under the selected settings.
-            if (restored.BatchPrepared && !RandomEventsBatchValidator.CanRestorePreparedBatch(restored))
-            {
-                restored.BatchPrepared = false;
-                restored.PreparedDirectKinds = Array.Empty<int>();
-                restored.PreparedDirectStrengths = Array.Empty<int>();
-                restored.PreparedDirectTargetPlayerIds = Array.Empty<int>();
-            }
+            configuration.ApplyTo(restored, schedule);
+            // Current settings can be selected when loading. A prepared batch belongs to its
+            // original month and can only be replayed if it fits the effective settings.
+            if (restored.BatchPrepared && !RandomEventsBatchValidator.CanRestorePreparedBatch(restored, loaded.NextDueAbsoluteMonth))
+                restored.ClearPreparedBatch();
             if (configuration.MultiplayerMode == (int)MultiplayerEventMode.SharedEvents)
                 restored.IndividualCooldownUntilAbsoluteMonths = new int[(GamePlayerManagerAPI.MAX_PLAYERS + 1) * EventKindCount];
             else
@@ -1534,6 +1456,8 @@ namespace RandomEvents
         {
             PrngState0 = source.PrngState0, PrngState1 = source.PrngState1,
             NextDueAbsoluteMonth = source.NextDueAbsoluteMonth, StartAbsoluteMonth = source.StartAbsoluteMonth,
+            PositiveStartDelayMonths = source.Schedule.PositiveStartDelay,
+            NegativeStartDelayMonths = source.Schedule.NegativeStartDelay,
             SharedCooldownUntilAbsoluteMonths = (int[])source.SharedCooldownUntilAbsoluteMonths.Clone(),
             IndividualCooldownUntilAbsoluteMonths = (int[])source.IndividualCooldownUntilAbsoluteMonths.Clone(),
             BatchPrepared = source.BatchPrepared,
@@ -1723,6 +1647,7 @@ namespace RandomEvents
             int originalLocalPlayerId = APIShared.PlayerPerspectiveAPI.GetRawNativeViewPlayerId();
             if (originalLocalPlayerId < 1 || originalLocalPlayerId > GamePlayerManagerAPI.MAX_PLAYERS)
             {
+                signpostScope?.Dispose();
                 LogError($"Vanilla direct event skipped: event={definition.Name}, targetPlayerId={targetPlayerId}, " +
                     $"reason=native view player ID {originalLocalPlayerId} is unavailable.");
                 return false;
@@ -1757,7 +1682,16 @@ namespace RandomEvents
                     }
                 }
 
-                EngineInterface.GameAction(Enums.GameActionCommand.FreeBuild_Event, definition.TextId, strength);
+                if (definition.Kind == RandomEventKind.Archers)
+                {
+                    var march = new ArcherEventMarch(targetPlayerId);
+                    march.Observe(() => EngineInterface.GameAction(Enums.GameActionCommand.FreeBuild_Event, definition.TextId, strength));
+                    march.RetryFailedOrders();
+                }
+                else
+                {
+                    EngineInterface.GameAction(Enums.GameActionCommand.FreeBuild_Event, definition.TextId, strength);
+                }
                 if (!diagnostics)
                     return true;
 
@@ -1866,6 +1800,7 @@ namespace RandomEvents
                         out int spawnTileY,
                         out int spawnTileId,
                         out ushort sourcePathComponent,
+                        out BanditMoveTarget? fortificationTarget,
                         out string spawnFailure))
                 {
                     LogError(
@@ -1879,7 +1814,9 @@ namespace RandomEvents
                 GameUnitManagerAPI unitApi = GameUnitManagerAPI.Instance;
                 int requestedUnits = strength;
                 int spawnHeight = tiles.GetTileHeight(spawnTileId);
-                List<BanditMoveTarget> moveTargets = FindBanditMoveTargets(targetPlayerId, sourcePathComponent);
+                List<BanditMoveTarget> moveTargets = fortificationTarget.HasValue
+                    ? new List<BanditMoveTarget> { fortificationTarget.Value }
+                    : FindBanditMoveTargets(targetPlayerId, sourcePathComponent);
                 if (moveTargets.Count == 0)
                 {
                     if (Shared.DebugLogHelper.DiagnosticsEnabled)
@@ -2023,7 +1960,7 @@ namespace RandomEvents
             banditTeam = -1;
             failure = string.Empty;
             GamePlayerManagerAPI players = GamePlayerManagerAPI.Instance;
-            int[] activePlayerIds = Shared.ActivePlayerHelper.GetActivePlayerIds();
+            int[] activePlayerIds = RandomEventsParticipantResolver.Participants(!isRealMultiplayer);
             if (activePlayerIds.Length == 0)
             {
                 participantPlayerIds = Array.Empty<int>();
@@ -2032,7 +1969,7 @@ namespace RandomEvents
             }
 
             HashSet<int> activePlayers = new HashSet<int>(activePlayerIds);
-            participantPlayerIds = RandomEventsParticipantResolver.GetLivingEventParticipantIds(state.IncludeAIPlayers);
+            participantPlayerIds = RandomEventsParticipantResolver.GetLivingEventParticipantIds(state.IncludeAIPlayers, !isRealMultiplayer);
             if (Array.IndexOf(participantPlayerIds, targetPlayerId) < 0)
             {
                 failure = $"target player {targetPlayerId} is not an active event participant in gameMembers=[{string.Join(",", activePlayerIds)}]";
@@ -2157,13 +2094,15 @@ namespace RandomEvents
 
             BanditMoveTarget target = pending.Target;
             GameBuildingManagerAPI buildings = GameBuildingManagerAPI.Instance;
-            bool targetFound = global::APIShared.BuildingAccess.TryGetById(buildings, target.BuildingId, out GameBuilding* building, out _) && building != null;
+            GameBuilding* building = null;
+            bool targetFound = !target.IsFortification &&
+                global::APIShared.BuildingAccess.TryGetById(buildings, target.BuildingId, out building, out _) && building != null;
             uint actualTargetGlobal = targetFound ? building->r_GlobalId : 0;
             bool targetIdentityMatches = targetFound && actualTargetGlobal == target.BuildingGlobalId;
             AliveState? targetLife = targetIdentityMatches ? building->r_AliveState : (AliveState?)null;
             int? targetOwner = targetLife == AliveState.IsAlive ? building->r_PlayerIdOwner : (int?)null;
             eStructs? targetType = targetOwner == pending.TargetPlayerId ? building->r_BuildingType : (eStructs?)null;
-            if (!targetType.HasValue || !BanditTargetEligibility.IsEligibleStructureType(targetType.Value))
+            if (!target.IsFortification && (!targetType.HasValue || !BanditTargetEligibility.IsEligibleStructureType(targetType.Value)))
             {
                 string reason = !targetFound ? "target-lookup-failed" : !targetIdentityMatches ? "target-identity-changed" :
                     targetLife != AliveState.IsAlive ? "target-not-alive" : targetOwner != pending.TargetPlayerId ? "target-owner-changed" : "target-type-excluded";
@@ -2178,6 +2117,7 @@ namespace RandomEvents
 
             GameUnitManagerAPI units = GameUnitManagerAPI.Instance;
             List<int> livingUnitIds = new List<int>(pending.Units.Length);
+            ushort sourceComponent = 0;
             System.Text.StringBuilder omittedDetails = null;
             int omittedCount = 0, lookupFailures = 0;
             bool reportOmissions = false;
@@ -2215,6 +2155,8 @@ namespace RandomEvents
                         $"owner={unit->r_ControllableForPlayerId}, tribeId={unit->r_TribeId}, " +
                         $"tribeLeaderUnitId={unit->r_TribeLeaderUnitId}.");
                 }
+                if (target.IsFortification && livingUnitIds.Count == 0)
+                    sourceComponent = FortificationApproach.ComponentAt(unit->r_CurrentTilePositionX, unit->r_CurrentTilePositionY);
                 livingUnitIds.Add(unitReference.UnitId);
             }
             if (reportOmissions)
@@ -2231,6 +2173,14 @@ namespace RandomEvents
             {
                 return;
             }
+
+            int moveX = target.TileX;
+            int moveY = target.TileY;
+            // A wall has no stable building identity. Check the planned approach against the
+            // current topology, and find another one if the player changed the perimeter.
+            if (target.IsFortification && !FortificationApproach.IsUsable(pending.TargetPlayerId, sourceComponent, moveX, moveY) &&
+                !FortificationApproach.TryFind(pending.TargetPlayerId, sourceComponent, out moveX, out moveY))
+                return;
 
             GameTribeManagerAPI tribes = GameTribeManagerAPI.Instance;
             int tribeId = checked((int)tribes.Create(pending.OwnerPlayerId));
@@ -2264,12 +2214,17 @@ namespace RandomEvents
             }
             if (!tribes.IssueMoveHereCommand(
                     tribeId,
-                    target.TileX,
-                    target.TileY,
+                    moveX,
+                    moveY,
                     isPatrolPath: false,
                     bIsNewOrder: 1,
                     tribeMoveType: TribeMoveType.DefaultInSync))
             {
+                if (target.IsFortification)
+                {
+                    LogWarning($"Bandit tribe {tribeId} could not march to the fortification at ({moveX},{moveY}).");
+                    return;
+                }
                 throw new InvalidOperationException(
                     $"Vanilla rejected MoveHere for bandit tribe {tribeId}.");
             }
@@ -2277,8 +2232,8 @@ namespace RandomEvents
             if (Shared.DebugLogHelper.DiagnosticsEnabled)
                 LogDebug(
                     $"Bandit group activated: ownerPlayerId={pending.OwnerPlayerId}, targetPlayerId={pending.TargetPlayerId}, " +
-                    $"tribeId={tribeId}, targetBuildingId={target.BuildingId}, targetBuildingType={building->r_BuildingType}, " +
-                    $"targetTile=({target.TileX},{target.TileY}), command=MoveHerePosition.");
+                    $"tribeId={tribeId}, targetBuildingId={target.BuildingId}, targetBuildingType={targetType}, " +
+                    $"targetTile=({moveX},{moveY}), command=MoveHerePosition.");
         }
 
         private static unsafe List<BanditMoveTarget> FindBanditMoveTargets(
@@ -2398,12 +2353,14 @@ namespace RandomEvents
             out int spawnTileY,
             out int spawnTileId,
             out ushort sourcePathComponent,
+            out BanditMoveTarget? fortificationTarget,
             out string failure)
         {
             spawnTileX = 0;
             spawnTileY = 0;
             spawnTileId = -1;
             sourcePathComponent = 0;
+            fortificationTarget = null;
             failure = string.Empty;
 
             if (signpostBuildingId <= 0 ||
@@ -2420,6 +2377,8 @@ namespace RandomEvents
             GameTileManagerAPI tiles = GameTileManagerAPI.Instance;
             Span<ushort> pathConnections = GamePathingManagerAPI.Instance.GetPathComponentGrid();
             Dictionary<ushort, bool> reachableComponents = new Dictionary<ushort, bool>();
+            var wallApproaches = new Dictionary<ushort, BanditMoveTarget?>();
+            bool selectedRegular = false;
             long bestDistanceSquared = long.MaxValue;
             if (!GameBuildingFootprint.TryGetBounds(signpost, out GameBuildingFootprintBounds footprint))
             {
@@ -2454,19 +2413,35 @@ namespace RandomEvents
                         reachesTarget = HasAnyBanditTargetInComponent(targetPlayerId, candidateComponent);
                         reachableComponents.Add(candidateComponent, reachesTarget);
                     }
-                    if (!reachesTarget)
+                    if (selectedRegular && !reachesTarget)
                         continue;
 
                     long deltaX = x - preferredTileX;
                     long deltaY = y - preferredTileY;
                     long distanceSquared = deltaX * deltaX + deltaY * deltaY;
-                    if (distanceSquared > bestDistanceSquared ||
-                        (distanceSquared == bestDistanceSquared && candidateTileId >= spawnTileId))
+                    if (reachesTarget == selectedRegular &&
+                        (distanceSquared > bestDistanceSquared ||
+                         distanceSquared == bestDistanceSquared && candidateTileId >= spawnTileId))
                     {
                         continue;
                     }
+                    BanditMoveTarget? wallTarget = null;
+                    if (!reachesTarget)
+                    {
+                        if (!wallApproaches.TryGetValue(candidateComponent, out wallTarget))
+                        {
+                            wallTarget = FortificationApproach.TryFind(targetPlayerId, candidateComponent, out int wallX, out int wallY)
+                                ? new BanditMoveTarget(0, 0, wallX, wallY)
+                                : (BanditMoveTarget?)null;
+                            wallApproaches.Add(candidateComponent, wallTarget);
+                        }
+                        if (!wallTarget.HasValue)
+                            continue;
+                    }
 
                     bestDistanceSquared = distanceSquared;
+                    selectedRegular = reachesTarget;
+                    fortificationTarget = wallTarget;
                     spawnTileX = x;
                     spawnTileY = y;
                     spawnTileId = candidateTileId;
@@ -2512,7 +2487,7 @@ namespace RandomEvents
 
         private int[] GetLivingEventTargetPlayerIds()
         {
-            return RandomEventsParticipantResolver.GetLivingEventParticipantIds(state != null && state.IncludeAIPlayers);
+            return RandomEventsParticipantResolver.GetLivingEventParticipantIds(state != null && state.IncludeAIPlayers, !isRealMultiplayer);
         }
 
         private bool SpawnRabbitInfestation(int targetPlayerId)
@@ -2834,6 +2809,7 @@ namespace RandomEvents
 
             public int BuildingId { get; }
             public uint BuildingGlobalId { get; }
+            public bool IsFortification => BuildingId == 0 && BuildingGlobalId == 0;
             public int TileX { get; }
             public int TileY { get; }
         }

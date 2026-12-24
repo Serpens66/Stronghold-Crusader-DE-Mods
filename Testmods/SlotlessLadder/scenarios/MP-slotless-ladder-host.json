@@ -1,0 +1,39 @@
+{
+  "enabled": true,
+  "quitWhenDone": true,
+  "series": "MP-slotless-ladder",
+  "role": "host",
+  "relay": [
+    {"from":"client","step":"installed","checkpoint":"client-installed"},
+    {"from":"client","step":"verified","checkpoint":"client-verified"}
+  ],
+  "steps": [
+    {"id":"menu","do":"WaitMainMenu","timeoutMs":180000,"stopOnFail":true},
+    {"id":"pathfinding","do":"ExpectPlugin","args":["Pathfinding_Serp"],"stopOnFail":true},
+    {"id":"fixture","do":"ExpectPlugin","args":["SlotlessLadder_Serp"],"stopOnFail":true},
+    {"id":"enable-mod","do":"SetModSetting","args":["Pathfinding.PathfindingPlugin::processRoot.Settings","EnableMod","true"],"stopOnFail":true},
+    {"id":"manual-commands","do":"SetModSetting","args":["Pathfinding.PathfindingPlugin::processRoot.Settings","EnableImprovedManualUnitCommands","true"],"stopOnFail":true},
+    {"id":"pathfinding-core","do":"SetModSetting","args":["Pathfinding.PathfindingPlugin::processRoot.Settings","EnablePathfindingCore","true"],"stopOnFail":true},
+    {"id":"disable-moat","do":"SetModSetting","args":["Pathfinding.PathfindingPlugin::processRoot.Settings","EnableFriendlyMoatTraversal","false"],"stopOnFail":true},
+    {"id":"host","do":"Mp.Host","args":["DoHostDefault","private"],"timeoutMs":70000,"stopOnFail":true},
+    {"id":"map","do":"Lobby.SelectMap","args":["Back to Back.map"],"stopOnFail":true},
+    {"id":"members","do":"Mp.WaitMembers","args":["2"],"timeoutMs":300000,"stopOnFail":true},
+    {"id":"enemy-teams","do":"AssassinClimb.EnemyTeams","timeoutMs":20000,"stopOnFail":true},
+    {"id":"places","do":"Lobby.StartPositions","args":["0","1"],"stopOnFail":true},
+    {"id":"no-peace-time","do":"Paired.NoPeaceTime","stopOnFail":true},
+    {"id":"arm","do":"InvokeCommand","args":["SlotlessLadder.Plugin::Paired.Arm","host"],"stopOnFail":true},
+    {"id":"ready","do":"Mp.Ready","args":["after-peers"],"timeoutMs":180000,"allowErrors":true,"stopOnFail":true},
+    {"id":"play","do":"Lobby.Play","timeoutMs":240000,"stopOnFail":true},
+    {"id":"real-mp","do":"Mp.ExpectRealMultiplayer","stopOnFail":true},
+    {"id":"installed","do":"WaitModSetting","args":["SlotlessLadder.Plugin::Paired","Ready","true"],"timeoutMs":60000,"stopOnFail":true},
+    {"id":"client-installed","do":"Paired.WaitCheckpoint","args":["client-installed"],"timeoutMs":60000,"stopOnFail":true},
+    {"id":"move","do":"InvokeCommand","args":["SlotlessLadder.Plugin::Paired.Move"],"stopOnFail":true},
+    {"id":"retired","do":"WaitModSetting","args":["SlotlessLadder.Plugin::Paired","Retired","true"],"timeoutMs":120000,"stopOnFail":true},
+    {"id":"blocked-click","do":"InvokeCommand","args":["SlotlessLadder.Plugin::Paired.TryAfterRetirement"],"stopOnFail":true},
+    {"id":"blocked-click-consumed","do":"WaitModSetting","args":["SlotlessLadder.Plugin::Paired","BlockedClickConsumed","true"],"timeoutMs":25000,"stopOnFail":true},
+    {"id":"observe-blocked","do":"InvokeCommand","args":["SlotlessLadder.Plugin::Paired.ObserveBlocked"],"stopOnFail":true},
+    {"id":"verified","do":"WaitModSetting","args":["SlotlessLadder.Plugin::Paired","Passed","true"],"timeoutMs":60000,"stopOnFail":true},
+    {"id":"client-verified","do":"Paired.WaitCheckpoint","args":["client-verified"],"timeoutMs":60000,"stopOnFail":true},
+    {"id":"leave","do":"QuitToMenu","timeoutMs":50000,"stopOnFail":true}
+  ]
+}

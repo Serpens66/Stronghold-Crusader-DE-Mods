@@ -31,7 +31,32 @@ std::string Utf8(const wchar_t* value) {
     int n=WideCharToMultiByte(CP_UTF8,0,value,-1,nullptr,0,nullptr,nullptr);
     std::string result(n,0);WideCharToMultiByte(CP_UTF8,0,value,-1,&result[0],n,nullptr,nullptr);return result;
 }
-int MonoHost(HMODULE dll,const wchar_t* monoPath,const wchar_t* managedPath,const wchar_t* assemblyPath) {
+bool WaitForMonoCheckpoint(const std::wstring& path,bool expectActivity) {
+    const uint64_t deadline=GetTickCount64()+6000;
+    do {
+        HANDLE file=CreateFileW(path.c_str(),GENERIC_READ,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,
+            nullptr,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr);
+        if(file==INVALID_HANDLE_VALUE)return false;
+        BYTE bytes[64+2*256]{};
+        DWORD read=0;
+        bool ok=ReadFile(file,bytes,sizeof(bytes),&read,nullptr) && read==sizeof(bytes);
+        CloseHandle(file);
+        if(!ok)return false;
+        // Schema CDMONO1 publishes alternating checksummed 256-byte headers.
+        // Read a committed generation with both the allocation and the GC counters.
+        for(size_t at : {size_t(64),size_t(64+256)}) {
+            uint64_t hash=14695981039346656037ULL;
+            for(size_t i=at+8;i<at+256;++i){hash^=bytes[i];hash*=1099511628211ULL;}
+            uint64_t recorded=0,sequence=0,allocations=0,collections=0;
+            memcpy(&recorded,bytes+at,8);memcpy(&sequence,bytes+at+8,8);
+            memcpy(&allocations,bytes+at+32,8);memcpy(&collections,bytes+at+40,8);
+            if(recorded==hash && sequence && (!expectActivity || (allocations && collections)))return true;
+        }
+        Sleep(25);
+    } while(GetTickCount64()<deadline);
+    return false;
+}
+int MonoHost(HMODULE dll,const wchar_t* monoPath,const wchar_t* managedPath,const wchar_t* assemblyPath,const wchar_t* session) {
     HMODULE mono=LoadLibraryW(monoPath);if(!mono)return 80;
     auto dirs=reinterpret_cast<void(__cdecl*)(const char*,const char*)>(GetProcAddress(mono,"mono_set_dirs"));
     auto assembliesPath=reinterpret_cast<void(__cdecl*)(const char*)>(GetProcAddress(mono,"mono_set_assemblies_path"));
@@ -55,7 +80,43 @@ int MonoHost(HMODULE dll,const wchar_t* monoPath,const wchar_t* managedPath,cons
     void* m=method(c,"Compute",1);if(!m)return 86;
     int input=21;void* args[]={&input};void* exception=nullptr;void* result=invoke(m,nullptr,args,&exception);
     if(exception||!result||*static_cast<int*>(unbox(result))!=42)return 87;
-    bootstrap(1000);record(2,7,42,0);return 0;
+    bootstrap(1000);record(2,7,42,0);
+    auto allocate=method(c,"Allocate",0);
+    auto start=reinterpret_cast<decltype(&CD_StartMonoMemory)>(GetProcAddress(dll,"CD_StartMonoMemory"));
+    auto sample=reinterpret_cast<decltype(&CD_ObserveMonoMemory)>(GetProcAddress(dll,"CD_ObserveMonoMemory"));
+    auto stop=reinterpret_cast<decltype(&CD_StopMonoMemory)>(GetProcAddress(dll,"CD_StopMonoMemory"));
+    auto collect=reinterpret_cast<void(__cdecl*)(int)>(GetProcAddress(mono,"mono_gc_collect"));
+    if(!allocate||!start||!sample||!stop||!collect)return 88;
+    // Warm up the exact managed allocation method before enabling Mono's profiler.
+    invoke(allocate,nullptr,nullptr,&exception);
+    if(exception)return 89;
+    std::wstring log=std::wstring(session)+L"\\allocations-test.bin";
+    if(start(log.c_str(),L"0123456789abcdef0123456789abcdef"))return 108;
+    if(!WaitForMonoCheckpoint(log,false))return 112;
+    for(int i=0;i<3;++i){
+        if(!invoke(allocate,nullptr,nullptr,&exception)||exception)return 109;
+        Sleep(40);
+    }
+    collect(0);
+    // No managed observation was made: the native writer survives lack of rendering.
+    if(!WaitForMonoCheckpoint(log,true))return 113;
+    sample(0,0);
+    for(int i=0;i<5;++i){
+        if(!invoke(allocate,nullptr,nullptr,&exception)||exception)return 109;
+        Sleep(40);
+    }
+    // Drive the real trigger and journal with a synthetic footprint. The runtime
+    // allocations above prove stack fidelity without stressing the test machine.
+    sample(300LL*1024*1024,0);
+    Sleep(60);
+    if(!invoke(allocate,nullptr,nullptr,&exception)||exception)return 110;
+    collect(0);
+    sample(0,1);
+    Sleep(60);
+    if(!invoke(allocate,nullptr,nullptr,&exception)||exception)return 111;
+    sample(600LL*1024*1024,1);
+    stop();
+    return 0;
 }
 int CollectorLoss(HMODULE dll,const wchar_t* collectorPath,const wchar_t* session) {
     std::wstring file=std::wstring(session)+L"\\emergency.bin";
@@ -130,7 +191,7 @@ int wmain(int argc,wchar_t** argv) {
         if(CaughtRead(nullptr)!=-1)return 99;record(2,7,-5,0);shutdown();return 0;
     }
     if(mode==L"mono") {
-        if(argc!=8)return 78;int result=MonoHost(dll,argv[5],argv[6],argv[7]);if(result)return result;
+        if(argc!=8)return 78;int result=MonoHost(dll,argv[5],argv[6],argv[7],argv[3]);if(result)return result;
         shutdown();Sleep(50);return 0;
     }
     if(mode==L"collectorloss") {

@@ -42,6 +42,7 @@ internal static class Program
             ("waits for current mission and final castle-preview identity", FreeCastleIdentityReadinessTests.Run),
             ("keep range boundaries, allies, prepared raster and settings", KeepRangeTests.Run),
             ("maps player to keep slot", MapsPlayerToKeepSlot),
+            ("skips missing or ambiguous lobby keep slots on either peer", SkipsUnassignedPracticeSlots),
             ("maps lobby rotation values to native degrees", MapsLobbyRotationValues),
             ("counts elevated moat exposure independently of fit", CountsElevatedMoatExposure),
             ("gates map-height notices on patch state and projected rotations", GatesBuildNotices),
@@ -123,7 +124,6 @@ internal static class Program
             ("aligns native rotation to the live Keep footprint", AlignsNativeRotationToLiveKeepFootprint),
             ("resolves rotated BuildStructure origins", ResolvesRotatedBuildStructureOrigins),
             ("preserves compound storage placement order", PreservesCompoundStoragePlacementOrder),
-            ("coalesces synchronization-context packet dispatch in FIFO order", CoalescesSynchronizationContextPacketDispatch),
             ("invalidates stale multiplayer loading warnings", InvalidatesStaleMultiplayerLoadingWarnings),
             ("verifies the audited native Keep hook site", VerifiesAuditedKeepHookSite),
             ("preserves native Keep arguments and rejects unknown directions", PreservesNativeKeepArguments),
@@ -260,6 +260,32 @@ internal static class Program
         {
             Console.Error.WriteLine($"FAIL local integration: {ex}");
             return 1;
+        }
+    }
+
+    private static void SkipsUnassignedPracticeSlots()
+    {
+        using Fixture fixture = new();
+        string map = Path.Combine(FindCastlePlannerRoot(), "..", "Findings", "AIVPlacement",
+            "AivSeries-20260924", "NaturalLinkEightResults", "Assets", "CrusadesCrossing.map");
+        foreach (bool host in new[] { false, true })
+        foreach (bool duplicate in new[] { false, true })
+        {
+            int[] order = Enumerable.Repeat(-1, MapKeepAnchors.SlotCount).ToArray();
+            if (duplicate) order[0] = order[1] = 1;
+            var batch = new LobbyRequestBuilder().Build(1,
+                fixture.Capture(isHost: host, mapPath: map, keepOrder: order), fixture.VanillaDirectory);
+            var request = batch.Requests.Single();
+            Equal(-1, request.KeepSlotIndex);
+            Assert(request.Candidates.Count > 0, "missing AI candidates");
+            var service = new AivPlacementEvaluationService(new SequentialStateWorker(), 32, 2);
+            var native = service.EvaluateBatchAsync(batch).GetAwaiter().GetResult();
+            var practice = AivGeometricPractice.Evaluate(batch, new Dictionary<string, string>(),
+                native, CancellationToken.None);
+            var candidates = practice.Players[request.PlayerId];
+            Equal(request.Candidates.Count, candidates.Count);
+            foreach (var candidate in candidates.Values)
+                Equal(AivPlacementStatus.NotEvaluable, candidate.Status);
         }
     }
 
@@ -976,37 +1002,6 @@ internal static class Program
             "the replacement loading generation was rejected");
     }
 
-    private static void CoalescesSynchronizationContextPacketDispatch()
-    {
-        var context = new ManualSynchronizationContext();
-        var received = new List<int>();
-        CoalescedSynchronizationContextQueue<int> queue = null;
-        queue = new CoalescedSynchronizationContextQueue<int>(
-            context,
-            value =>
-            {
-                received.Add(value);
-                if (value == 1)
-                    queue.Enqueue(3);
-            });
-
-        queue.Enqueue(1);
-        queue.Enqueue(2);
-        Equal(1, context.PendingCount);
-        Equal(0, received.Count);
-
-        context.RunOne();
-        Assert(received.SequenceEqual([1, 2, 3]),
-            "queued packet dispatch was not deferred and FIFO");
-        Equal(0, context.PendingCount);
-
-        queue.Enqueue(4);
-        Equal(1, context.PendingCount);
-        context.RunOne();
-        Assert(received.SequenceEqual([1, 2, 3, 4]),
-            "queue did not schedule a new drain after becoming idle");
-    }
-
     private static void PreservesNativeKeepArguments()
     {
         foreach (int original in new[] { 0, 2, 4, 6, 15 })
@@ -1275,24 +1270,6 @@ internal static class Program
             "misaligned AIV table address was accepted");
         Assert(!AivImportCompatibilityPolicy.IsTableRangeInsideModule(table, module, requiredLength - 1),
             "truncated AIV table range was accepted");
-    }
-
-    private sealed class ManualSynchronizationContext : SynchronizationContext
-    {
-        private readonly Queue<(SendOrPostCallback Callback, object State)> callbacks = new();
-
-        public int PendingCount => callbacks.Count;
-
-        public override void Post(SendOrPostCallback callback, object state)
-        {
-            callbacks.Enqueue((callback, state));
-        }
-
-        public void RunOne()
-        {
-            (SendOrPostCallback callback, object state) = callbacks.Dequeue();
-            callback(state);
-        }
     }
 
     private static int RvaToRawOffset(byte[] image, int rva)

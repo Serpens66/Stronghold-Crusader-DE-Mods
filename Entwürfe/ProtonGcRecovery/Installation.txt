@@ -1,0 +1,13 @@
+Proton GC Recovery 0.1.2
+
+1. Spiel schließen. Den Ordner BepInEx aus dem ZIP ins Spielverzeichnis
+   kopieren und beim Update die beiden Dateien im Modordner ersetzen.
+   In Steam findest du das Spielverzeichnis unter Verwalten → Lokale Dateien durchsuchen.
+2. Normal über Steam starten. Das Modpack und die Proton-Einstellung kannst du
+   für diesen Test so lassen. Der alte Diagnosestarter ist für diesen Test überflüssig.
+3. Nach der Partie bitte BepInEx/LogOutput.log schicken, auch wenn alles
+   funktioniert hat. Sichere die Datei vor dem nächsten Spielstart.
+
+Falls im Spiel eine Warnung erscheint, beende es bitte normal.
+Der Mod ist für Linux mit Proton gedacht. Zum Entfernen den Ordner
+BepInEx/plugins/ProtonGcRecovery_Serp löschen.

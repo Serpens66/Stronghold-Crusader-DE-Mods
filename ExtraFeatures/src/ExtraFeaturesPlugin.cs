@@ -6,10 +6,13 @@ using SHCDESE.API;
 using SHCDESE.API.LowLevel;
 using System;
 
+[assembly: System.Reflection.AssemblyVersion(ExtraFeatures.ExtraFeaturesPlugin.PluginVersion + ".0")]
+[assembly: System.Reflection.AssemblyFileVersion(ExtraFeatures.ExtraFeaturesPlugin.PluginVersion + ".0")]
+
 namespace ExtraFeatures
 {
     [BepInDependency(ScriptExtenderGuid, "2.14.0")]
-    [BepInDependency(ApiSharedGuid, "0.73.0")]
+    [BepInDependency(ApiSharedGuid, "0.100.0")]
     [BepInDependency(LegacySomeSettingsGuid, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency("SerpsMods_Serp", BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency("FearFactorNeutralizationTest_Serp", BepInDependency.DependencyFlags.SoftDependency)]
@@ -25,7 +28,7 @@ namespace ExtraFeatures
 
         public const string PluginGuid = "ExtraFeatures_Serp";
         public const string PluginName = "Extra Features";
-        public const string PluginVersion = "1.0.141";
+        public const string PluginVersion = "1.0.147";
 
         private ExtraFeaturesRuntime runtime;
         private bool marketGoodPriceVisualRefreshFailureLogged;

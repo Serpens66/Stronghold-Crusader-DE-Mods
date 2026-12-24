@@ -1,0 +1,15 @@
+{
+  "suite": "WorkshopLoadProbe",
+  "kind": "tool",
+  "tests": [
+    {
+      "id": "WorkshopLoadProbe",
+      "role": "tool",
+      "entry": [
+        "tools/Check-Run.ps1",
+        "tools/Invoke-ProbeRun.ps1"
+      ],
+      "manual": "Specialist tool or fixture, no automatic verdict"
+    }
+  ]
+}

@@ -44,6 +44,24 @@ namespace BuildingLimit
                 return;
             }
 
+            var order = APIShared.VariantOrders.Current(args.PlayerId);
+            // Local selection is a preview only. Never infer a remote order from this client's cursor.
+            if (order == null && APIShared.Buildings.Variants.BuildingVariants.LocalPlacement != null &&
+                !Shared.GameplayModActivationGate.Snapshot.IsRealMultiplayer && IsLocalPlayer(args.PlayerId))
+                order = APIShared.Buildings.Variants.BuildingVariants.LocalPlacement?.Order;
+            if (order?.IsBuilding == true && Array.IndexOf(rule.Definition.Structures, (eStructs)order.NativeType) >= 0)
+            {
+                int limit = VariantLimit(order.Key);
+                if (limit >= 0 && activeBuildingCache.CountVariants(args.PlayerId, (eStructs)order.NativeType, order) >= limit)
+                {
+                    args.CustomValidationRules = true;
+                    args.ForceBlockPlacementState = true;
+                    if (IsLocalPlayer(args.PlayerId))
+                        ShowBuildingLimitMessage(args.Mappers, SerpLocalization.Get(SerpLocalization.Max) + " " + limit + " " + order);
+                }
+                return;
+            }
+
             if (rule.Limit < 0)
             {
                 return;
@@ -144,15 +162,22 @@ namespace BuildingLimit
                 }
 
                 if (!TryResolveActiveBuildingLimitRule(tooltipStruct, out BuildingLimitRule rule) ||
-                    rule.Limit < 0 ||
                     (rule.Definition.CountedUnitType.HasValue && !towerSiegeCacheAvailable))
                 {
                     ClearBuildingLimitTooltip();
                     return Array.Empty<BuildingTooltipLine>();
                 }
 
-                int count = GetDisplayBuildingCount(rule, CountAliveBuildings(localPlayerId, rule.Definition));
-                int limit = rule.DisplayLimit;
+                var placement = APIShared.Buildings.Variants.BuildingVariants.LocalPlacement;
+                bool variant = placement != null && Array.IndexOf(rule.Definition.Structures, placement.BuildingType) >= 0;
+                int limit = variant ? VariantLimit(placement.Order.Key) : rule.DisplayLimit;
+                if (limit < 0)
+                {
+                    ClearBuildingLimitTooltip();
+                    return Array.Empty<BuildingTooltipLine>();
+                }
+                int count = variant ? activeBuildingCache.CountVariants(localPlayerId, placement.BuildingType, placement.Order)
+                    : GetDisplayBuildingCount(rule, CountAliveBuildings(localPlayerId, rule.Definition));
                 // Compare the localized prefix instead of rebuilding the full text every frame.
                 string label = SerpLocalization.Get(SerpLocalization.Limit);
                 if (!buildingLimitTooltipIsClear &&
@@ -287,6 +312,7 @@ namespace BuildingLimit
 
         private void ApplyBuildingLimits()
         {
+            variantLimits = BuildingLimitLobbyViewModel.ParseSerializedLimits(settings.BuildingLimits);
             activeBuildingLimitRules.Clear();
             activeBuildingLimitRulesByStructure.Clear();
             Dictionary<eMappers, int> parsedLimits = ParseEnumAmounts<eMappers>(settings.BuildingLimits);

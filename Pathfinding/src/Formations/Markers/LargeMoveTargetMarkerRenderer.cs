@@ -278,6 +278,12 @@ namespace Pathfinding
             }
         }
 
+        internal void AddPendingMoveMarker(int tileId)
+        {
+            if (overlayPassActive && !failed && (uint)tileId < LargeMoveTargetOverflowModel.NativeTileCount)
+                stagingBuffer?.Add(0x6B, 0x52, 0xC, 6, tileId, 2);
+        }
+
         public bool TryAddOverflowMarker(
             IntPtr drawManager,
             int category, int spriteId, int layer, int verticalOffset, int tileId, int flags)

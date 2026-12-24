@@ -1,0 +1,1123 @@
+{
+  "binaryHash": "FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2",
+  "method": "Full paginated Binary Ninja capture plus selected Ghidra records and independent canonical PE/Capstone. No native execution.",
+  "functions": {
+    "0xcde60": {
+      "selectedGhidraBodyByteCount": 1217,
+      "canonicalContiguousSha256": "0A40C606DA2622A8E7BC5E34409E81B19E3BACB0A1B4F58185B51A9F219FFC54",
+      "exportRawBodySha256": "0A40C606DA2622A8E7BC5E34409E81B19E3BACB0A1B4F58185B51A9F219FFC54",
+      "selectedInstructions": [
+        {
+          "rva": "0xcdfc7",
+          "bytes": "FF1583D31300",
+          "assembly": "call qword ptr [rip + 0x13d383]",
+          "ripTargetRvas": [
+            "0x20b350"
+          ]
+        },
+        {
+          "rva": "0xcdfed",
+          "bytes": "E89E59F5FF",
+          "assembly": "call 0x180023990",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xcdffc",
+          "bytes": "E84F9EF3FF",
+          "assembly": "call 0x180007e50",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xce015",
+          "bytes": "E8869EF3FF",
+          "assembly": "call 0x180007ea0",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xce02a",
+          "bytes": "E80195F3FF",
+          "assembly": "call 0x180007530",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xce036",
+          "bytes": "E82595F3FF",
+          "assembly": "call 0x180007560",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xce048",
+          "bytes": "E8833A0000",
+          "assembly": "call 0x1800d1ad0",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xce072",
+          "bytes": "E8F9C2FAFF",
+          "assembly": "call 0x18007a370",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xce07e",
+          "bytes": "E82DDAFAFF",
+          "assembly": "call 0x18007bab0",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xce08a",
+          "bytes": "E8C1DBFAFF",
+          "assembly": "call 0x18007bc50",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xce0af",
+          "bytes": "E88C6FFFFF",
+          "assembly": "call 0x1800c5040",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xce0bd",
+          "bytes": "E80E690100",
+          "assembly": "call 0x1800e49d0",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xce0c9",
+          "bytes": "E8D2DFFAFF",
+          "assembly": "call 0x18007c0a0",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xce0d5",
+          "bytes": "E896F0FAFF",
+          "assembly": "call 0x18007d170",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xce0e1",
+          "bytes": "E84A77F9FF",
+          "assembly": "call 0x180065830",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xce0ed",
+          "bytes": "E8CE6FF9FF",
+          "assembly": "call 0x1800650c0",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xce0fb",
+          "bytes": "E8607D0100",
+          "assembly": "call 0x1800e5e60",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xce107",
+          "bytes": "E814A6FFFF",
+          "assembly": "call 0x1800c8720",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xce113",
+          "bytes": "E8F8900200",
+          "assembly": "call 0x1800f7210",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xce138",
+          "bytes": "E8639DF3FF",
+          "assembly": "call 0x180007ea0",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xce16e",
+          "bytes": "E8DD9CF3FF",
+          "assembly": "call 0x180007e50",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xce17e",
+          "bytes": "E84DE6FFFF",
+          "assembly": "call 0x1800cc7d0",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xce186",
+          "bytes": "E885E5FFFF",
+          "assembly": "call 0x1800cc710",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xce192",
+          "bytes": "E8F9B40300",
+          "assembly": "call 0x180109690",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xce19e",
+          "bytes": "C70548F5FD0500000000",
+          "assembly": "mov dword ptr [rip + 0x5fdf548], 0",
+          "ripTargetRvas": [
+            "0x60ad6f0"
+          ]
+        },
+        {
+          "rva": "0xce1a8",
+          "bytes": "E893630200",
+          "assembly": "call 0x1800f4540",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xce1b4",
+          "bytes": "E8377FFFFF",
+          "assembly": "call 0x1800c60f0",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xce1c0",
+          "bytes": "E8BBF0FAFF",
+          "assembly": "call 0x18007d280",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xce1cc",
+          "bytes": "E82FA60300",
+          "assembly": "call 0x180108800",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xce1e8",
+          "bytes": "E8C3A50300",
+          "assembly": "call 0x1801087b0",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xce1f4",
+          "bytes": "E8B7A00200",
+          "assembly": "call 0x1800f82b0",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xce200",
+          "bytes": "E85BEFF4FF",
+          "assembly": "call 0x18001d160",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xce20c",
+          "bytes": "E81F91F8FF",
+          "assembly": "call 0x180057330",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xce221",
+          "bytes": "E8EA23F6FF",
+          "assembly": "call 0x180030610",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xce22d",
+          "bytes": "E80EE10300",
+          "assembly": "call 0x18010c340",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xce239",
+          "bytes": "E8C2480B00",
+          "assembly": "call 0x180182b00",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xce245",
+          "bytes": "E81617FDFF",
+          "assembly": "call 0x18009f960",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xce251",
+          "bytes": "E8DA980B00",
+          "assembly": "call 0x180187b30",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xce259",
+          "bytes": "E892090000",
+          "assembly": "call 0x1800cebf0",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xce261",
+          "bytes": "E8BAF8FFFF",
+          "assembly": "call 0x1800cdb20",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xce26d",
+          "bytes": "E87E7F0500",
+          "assembly": "call 0x1801261f0",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xce279",
+          "bytes": "E8A2920400",
+          "assembly": "call 0x180117520",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xce285",
+          "bytes": "E8C6AD0400",
+          "assembly": "call 0x180119050",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xce291",
+          "bytes": "E8DA530500",
+          "assembly": "call 0x180123670",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xce29d",
+          "bytes": "E80E27FAFF",
+          "assembly": "call 0x1800709b0",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xce2a9",
+          "bytes": "E82246FAFF",
+          "assembly": "call 0x1800728d0",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xce2b5",
+          "bytes": "E8A6EEFAFF",
+          "assembly": "call 0x18007d160",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xce2c1",
+          "bytes": "E82AD5FAFF",
+          "assembly": "call 0x18007b7f0",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xce2cd",
+          "bytes": "E8FED2FAFF",
+          "assembly": "call 0x18007b5d0",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xce2d5",
+          "bytes": "E8B6DAFFFF",
+          "assembly": "call 0x1800cbd90",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xce2f8",
+          "bytes": "E8533B0000",
+          "assembly": "call 0x1800d1e50",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xce309",
+          "bytes": "E862C5FFFF",
+          "assembly": "call 0x1800ca870",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xce311",
+          "bytes": "E8EA130000",
+          "assembly": "call 0x1800cf700",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xce320",
+          "bytes": "C3",
+          "assembly": "ret ",
+          "ripTargetRvas": []
+        }
+      ]
+    },
+    "0xe2ca0": {
+      "selectedGhidraBodyByteCount": 689,
+      "canonicalContiguousSha256": "BF14084BD21F682AB7C6E66CFF191C62A5D443DCFA84ED02C32916F4AF84C1F7",
+      "exportRawBodySha256": "BF14084BD21F682AB7C6E66CFF191C62A5D443DCFA84ED02C32916F4AF84C1F7",
+      "selectedInstructions": [
+        {
+          "rva": "0xe2d10",
+          "bytes": "39B990000000",
+          "assembly": "cmp dword ptr [rcx + 0x90], edi",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xe2d1c",
+          "bytes": "C7819000000001000000",
+          "assembly": "mov dword ptr [rcx + 0x90], 1",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xe2eb5",
+          "bytes": "E8866DFFFF",
+          "assembly": "call 0x1800d9c40",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xe2f01",
+          "bytes": "C3",
+          "assembly": "ret ",
+          "ripTargetRvas": []
+        }
+      ]
+    },
+    "0xd84a0": {
+      "selectedGhidraBodyByteCount": 87,
+      "canonicalContiguousSha256": "E68A6A80AEA68DA2AFACCEB9EE546A7DFCD2FC8588CB93B1AD4371DE45FA930D",
+      "exportRawBodySha256": "E68A6A80AEA68DA2AFACCEB9EE546A7DFCD2FC8588CB93B1AD4371DE45FA930D",
+      "selectedInstructions": [
+        {
+          "rva": "0xd84a0",
+          "bytes": "4053",
+          "assembly": "push rbx",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xd84a2",
+          "bytes": "4883EC20",
+          "assembly": "sub rsp, 0x20",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xd84a6",
+          "bytes": "33C0",
+          "assembly": "xor eax, eax",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xd84a8",
+          "bytes": "488BD9",
+          "assembly": "mov rbx, rcx",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xd84ab",
+          "bytes": "48894170",
+          "assembly": "mov qword ptr [rcx + 0x70], rax",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xd84af",
+          "bytes": "894178",
+          "assembly": "mov dword ptr [rcx + 0x78], eax",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xd84b2",
+          "bytes": "898180000000",
+          "assembly": "mov dword ptr [rcx + 0x80], eax",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xd84b8",
+          "bytes": "488981A8000000",
+          "assembly": "mov qword ptr [rcx + 0xa8], rax",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xd84bf",
+          "bytes": "488981C4000000",
+          "assembly": "mov qword ptr [rcx + 0xc4], rax",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xd84c6",
+          "bytes": "488981B0000000",
+          "assembly": "mov qword ptr [rcx + 0xb0], rax",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xd84cd",
+          "bytes": "8981BC000000",
+          "assembly": "mov dword ptr [rcx + 0xbc], eax",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xd84d3",
+          "bytes": "488981A0000000",
+          "assembly": "mov qword ptr [rcx + 0xa0], rax",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xd84da",
+          "bytes": "E871DD0000",
+          "assembly": "call 0x1800e6250",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xd84df",
+          "bytes": "488BCB",
+          "assembly": "mov rcx, rbx",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xd84e2",
+          "bytes": "E809DE0000",
+          "assembly": "call 0x1800e62f0",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xd84e7",
+          "bytes": "488BC3",
+          "assembly": "mov rax, rbx",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xd84ea",
+          "bytes": "C7430401000000",
+          "assembly": "mov dword ptr [rbx + 4], 1",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xd84f1",
+          "bytes": "4883C420",
+          "assembly": "add rsp, 0x20",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xd84f5",
+          "bytes": "5B",
+          "assembly": "pop rbx",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xd84f6",
+          "bytes": "C3",
+          "assembly": "ret ",
+          "ripTargetRvas": []
+        }
+      ]
+    },
+    "0xe49d0": {
+      "selectedGhidraBodyByteCount": 1208,
+      "canonicalContiguousSha256": "42ED5D6BF3A87D25C42530296F515D57B4684265DFCE29626D413CB1B27D1454",
+      "exportRawBodySha256": "42ED5D6BF3A87D25C42530296F515D57B4684265DFCE29626D413CB1B27D1454",
+      "selectedInstructions": [
+        {
+          "rva": "0xe4a4d",
+          "bytes": "E8EE05FEFF",
+          "assembly": "call 0x1800c5040",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xe4a88",
+          "bytes": "E8032AF2FF",
+          "assembly": "call 0x180007490",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xe4aa3",
+          "bytes": "E8E829F2FF",
+          "assembly": "call 0x180007490",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xe4ab2",
+          "bytes": "E83901FEFF",
+          "assembly": "call 0x1800c4bf0",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xe4b26",
+          "bytes": "E835260200",
+          "assembly": "call 0x180107160",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xe4e6c",
+          "bytes": "E87FFDFDFF",
+          "assembly": "call 0x1800c4bf0",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xe4e7d",
+          "bytes": "C3",
+          "assembly": "ret ",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xe4e87",
+          "bytes": "C3",
+          "assembly": "ret ",
+          "ripTargetRvas": []
+        }
+      ]
+    },
+    "0xc0270": {
+      "selectedGhidraBodyByteCount": 590,
+      "canonicalContiguousSha256": "8C851D48BC5579727AD53C1C1CC3A835E95C57CE8E68DBFD8B23C43BDBFEF97F",
+      "exportRawBodySha256": "8C851D48BC5579727AD53C1C1CC3A835E95C57CE8E68DBFD8B23C43BDBFEF97F",
+      "selectedInstructions": [
+        {
+          "rva": "0xc02a9",
+          "bytes": "41898AD0B73100",
+          "assembly": "mov dword ptr [r10 + 0x31b7d0], ecx",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xc02c7",
+          "bytes": "41898AD0B73100",
+          "assembly": "mov dword ptr [r10 + 0x31b7d0], ecx",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xc02e5",
+          "bytes": "41898AD0B73100",
+          "assembly": "mov dword ptr [r10 + 0x31b7d0], ecx",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xc0303",
+          "bytes": "41898AD0B73100",
+          "assembly": "mov dword ptr [r10 + 0x31b7d0], ecx",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xc0321",
+          "bytes": "41898AD0B73100",
+          "assembly": "mov dword ptr [r10 + 0x31b7d0], ecx",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xc033f",
+          "bytes": "41898AD0B73100",
+          "assembly": "mov dword ptr [r10 + 0x31b7d0], ecx",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xc035d",
+          "bytes": "41898AD0B73100",
+          "assembly": "mov dword ptr [r10 + 0x31b7d0], ecx",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xc037b",
+          "bytes": "41898AD0B73100",
+          "assembly": "mov dword ptr [r10 + 0x31b7d0], ecx",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xc0399",
+          "bytes": "41898AD0B73100",
+          "assembly": "mov dword ptr [r10 + 0x31b7d0], ecx",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xc03b4",
+          "bytes": "41898AD0B73100",
+          "assembly": "mov dword ptr [r10 + 0x31b7d0], ecx",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xc03cf",
+          "bytes": "41898AD0B73100",
+          "assembly": "mov dword ptr [r10 + 0x31b7d0], ecx",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xc03ea",
+          "bytes": "41898AD0B73100",
+          "assembly": "mov dword ptr [r10 + 0x31b7d0], ecx",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xc0405",
+          "bytes": "41898AD0B73100",
+          "assembly": "mov dword ptr [r10 + 0x31b7d0], ecx",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xc0419",
+          "bytes": "448981D0B73100",
+          "assembly": "mov dword ptr [rcx + 0x31b7d0], r8d",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xc0426",
+          "bytes": "458982D4B73100",
+          "assembly": "mov dword ptr [r10 + 0x31b7d4], r8d",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xc0448",
+          "bytes": "41898AD0B73100",
+          "assembly": "mov dword ptr [r10 + 0x31b7d0], ecx",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xc0458",
+          "bytes": "41898AD4B73100",
+          "assembly": "mov dword ptr [r10 + 0x31b7d4], ecx",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xc0465",
+          "bytes": "41898AD0B73100",
+          "assembly": "mov dword ptr [r10 + 0x31b7d0], ecx",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xc0473",
+          "bytes": "458982D4B73100",
+          "assembly": "mov dword ptr [r10 + 0x31b7d4], r8d",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xc047a",
+          "bytes": "418B8AD0B73100",
+          "assembly": "mov ecx, dword ptr [r10 + 0x31b7d0]",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xc0486",
+          "bytes": "418B82D4B73100",
+          "assembly": "mov eax, dword ptr [r10 + 0x31b7d4]",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xc049b",
+          "bytes": "41898AD0B73100",
+          "assembly": "mov dword ptr [r10 + 0x31b7d0], ecx",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xc04a7",
+          "bytes": "C3",
+          "assembly": "ret ",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xc04b1",
+          "bytes": "418982D4B73100",
+          "assembly": "mov dword ptr [r10 + 0x31b7d4], eax",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xc04bd",
+          "bytes": "C3",
+          "assembly": "ret ",
+          "ripTargetRvas": []
+        }
+      ]
+    },
+    "0xda020": {
+      "selectedGhidraBodyByteCount": 1392,
+      "canonicalContiguousSha256": "3914CE45FCD16723C8EAABA84C5929D14115B769BFEC4EAFF26C0EBA17528DD7",
+      "exportRawBodySha256": "3914CE45FCD16723C8EAABA84C5929D14115B769BFEC4EAFF26C0EBA17528DD7",
+      "selectedInstructions": [
+        {
+          "rva": "0xda0b8",
+          "bytes": "E863D70300",
+          "assembly": "call 0x180117820",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xda177",
+          "bytes": "E8F460FEFF",
+          "assembly": "call 0x1800c0270",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xda17c",
+          "bytes": "8B0502E27006",
+          "assembly": "mov eax, dword ptr [rip + 0x670e202]",
+          "ripTargetRvas": [
+            "0x67e8384"
+          ]
+        },
+        {
+          "rva": "0xda1ab",
+          "bytes": "031DCFE17006",
+          "assembly": "add ebx, dword ptr [rip + 0x670e1cf]",
+          "ripTargetRvas": [
+            "0x67e8380"
+          ]
+        },
+        {
+          "rva": "0xda1f9",
+          "bytes": "E812840000",
+          "assembly": "call 0x1800e2610",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xda232",
+          "bytes": "E8698A0000",
+          "assembly": "call 0x1800e2ca0",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xda28c",
+          "bytes": "448B0DF1E07006",
+          "assembly": "mov r9d, dword ptr [rip + 0x670e0f1]",
+          "ripTargetRvas": [
+            "0x67e8384"
+          ]
+        },
+        {
+          "rva": "0xda293",
+          "bytes": "448B15E6E07006",
+          "assembly": "mov r10d, dword ptr [rip + 0x670e0e6]",
+          "ripTargetRvas": [
+            "0x67e8380"
+          ]
+        },
+        {
+          "rva": "0xda3b7",
+          "bytes": "E8B45EFEFF",
+          "assembly": "call 0x1800c0270",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xda3bc",
+          "bytes": "448B05BDDF7006",
+          "assembly": "mov r8d, dword ptr [rip + 0x670dfbd]",
+          "ripTargetRvas": [
+            "0x67e8380"
+          ]
+        },
+        {
+          "rva": "0xda3d2",
+          "bytes": "030DACDF7006",
+          "assembly": "add ecx, dword ptr [rip + 0x670dfac]",
+          "ripTargetRvas": [
+            "0x67e8384"
+          ]
+        },
+        {
+          "rva": "0xda47c",
+          "bytes": "E88F810000",
+          "assembly": "call 0x1800e2610",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xda4b1",
+          "bytes": "E8EA870000",
+          "assembly": "call 0x1800e2ca0",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xda58f",
+          "bytes": "C3",
+          "assembly": "ret ",
+          "ripTargetRvas": []
+        }
+      ]
+    },
+    "0xe3b90": {
+      "selectedGhidraBodyByteCount": 1909,
+      "canonicalContiguousSha256": "DCCB5CADA56096BA116A6D8A3DFA02F2A45E5CD59933A81CDC59F218B47CAF11",
+      "exportRawBodySha256": "DCCB5CADA56096BA116A6D8A3DFA02F2A45E5CD59933A81CDC59F218B47CAF11",
+      "selectedInstructions": [
+        {
+          "rva": "0xe3c1c",
+          "bytes": "E86F38F2FF",
+          "assembly": "call 0x180007490",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xe4304",
+          "bytes": "C3",
+          "assembly": "ret ",
+          "ripTargetRvas": []
+        }
+      ]
+    },
+    "0xe62f0": {
+      "selectedGhidraBodyByteCount": 52,
+      "canonicalContiguousSha256": "2F152CB9D860EB88DA93E4B396E2A6E17EBEC615A7AA989AE47EF31CF3282EA5",
+      "exportRawBodySha256": "2F152CB9D860EB88DA93E4B396E2A6E17EBEC615A7AA989AE47EF31CF3282EA5",
+      "selectedInstructions": [
+        {
+          "rva": "0xe630a",
+          "bytes": "E8817DFFFF",
+          "assembly": "call 0x1800de090",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xe6323",
+          "bytes": "C3",
+          "assembly": "ret ",
+          "ripTargetRvas": []
+        }
+      ]
+    },
+    "0xe6250": {
+      "selectedGhidraBodyByteCount": 116,
+      "canonicalContiguousSha256": "E65EFFEE31270518A830FFC51A7D7FF90E9DE48830E35A3FB1DADFA5C49801C2",
+      "exportRawBodySha256": "E65EFFEE31270518A830FFC51A7D7FF90E9DE48830E35A3FB1DADFA5C49801C2",
+      "selectedInstructions": [
+        {
+          "rva": "0xe626a",
+          "bytes": "E82112F2FF",
+          "assembly": "call 0x180007490",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xe6285",
+          "bytes": "E80612F2FF",
+          "assembly": "call 0x180007490",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xe62a0",
+          "bytes": "E8EB11F2FF",
+          "assembly": "call 0x180007490",
+          "ripTargetRvas": []
+        }
+      ]
+    },
+    "0x188340": {
+      "selectedGhidraBodyByteCount": 77,
+      "canonicalContiguousSha256": "45B565F3BE29063DF9656E8E9EDDE0ADEB6AA11DC7E482043A0184CE5DF2EC50",
+      "exportRawBodySha256": "45B565F3BE29063DF9656E8E9EDDE0ADEB6AA11DC7E482043A0184CE5DF2EC50",
+      "selectedInstructions": [
+        {
+          "rva": "0x188340",
+          "bytes": "4863C2",
+          "assembly": "movsxd rax, edx",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0x188343",
+          "bytes": "4869D090040000",
+          "assembly": "imul rdx, rax, 0x490",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0x18834a",
+          "bytes": "6683BC0A4E07000000",
+          "assembly": "cmp word ptr [rdx + rcx + 0x74e], 0",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0x188353",
+          "bytes": "7535",
+          "assembly": "jne 0x18018838a",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0x188355",
+          "bytes": "6683BC0AEC08000000",
+          "assembly": "cmp word ptr [rdx + rcx + 0x8ec], 0",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0x18835e",
+          "bytes": "7424",
+          "assembly": "je 0x180188384",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0x188360",
+          "bytes": "0FB7840A1C070000",
+          "assembly": "movzx eax, word ptr [rdx + rcx + 0x71c]",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0x188368",
+          "bytes": "6639840A44070000",
+          "assembly": "cmp word ptr [rdx + rcx + 0x744], ax",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0x188370",
+          "bytes": "7518",
+          "assembly": "jne 0x18018838a",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0x188372",
+          "bytes": "0FB7840A1E070000",
+          "assembly": "movzx eax, word ptr [rdx + rcx + 0x71e]",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0x18837a",
+          "bytes": "6639840A46070000",
+          "assembly": "cmp word ptr [rdx + rcx + 0x746], ax",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0x188382",
+          "bytes": "7506",
+          "assembly": "jne 0x18018838a",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0x188384",
+          "bytes": "B801000000",
+          "assembly": "mov eax, 1",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0x188389",
+          "bytes": "C3",
+          "assembly": "ret ",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0x18838a",
+          "bytes": "33C0",
+          "assembly": "xor eax, eax",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0x18838c",
+          "bytes": "C3",
+          "assembly": "ret ",
+          "ripTargetRvas": []
+        }
+      ]
+    },
+    "0xd9c40": {
+      "selectedGhidraBodyByteCount": 990,
+      "canonicalContiguousSha256": "5596B8DBF622F8C44085BAE06C5E318A61B84BE6F4D9A0F2A73113C616B3A65E",
+      "exportRawBodySha256": "5596B8DBF622F8C44085BAE06C5E318A61B84BE6F4D9A0F2A73113C616B3A65E",
+      "selectedInstructions": [
+        {
+          "rva": "0xd9ce9",
+          "bytes": "C3",
+          "assembly": "ret ",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xd9cf6",
+          "bytes": "4439AC2490000000",
+          "assembly": "cmp dword ptr [rsp + 0x90], r13d",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xd9d26",
+          "bytes": "E865D7F2FF",
+          "assembly": "call 0x180007490",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xd9d50",
+          "bytes": "FF83BC000000",
+          "assembly": "inc dword ptr [rbx + 0xbc]",
+          "ripTargetRvas": []
+        },
+        {
+          "rva": "0xd9ee1",
+          "bytes": "E87AD20200",
+          "assembly": "call 0x180107160",
+          "ripTargetRvas": []
+        }
+      ]
+    }
+  },
+  "indexedDirectReferences": {
+    "0x60ad6f0": [
+      {
+        "fromRva": "0xCE19E",
+        "toRva": "0x60AD6F0",
+        "type": "WRITE",
+        "sourceFunction": "FUN_1800cde60"
+      }
+    ],
+    "0x60ad71c": [],
+    "0x64c43ec": [],
+    "0x64c443c": []
+  },
+  "ringCounts": [
+    0,
+    4,
+    8,
+    12,
+    16,
+    20,
+    24,
+    28,
+    32,
+    36,
+    40,
+    44,
+    48,
+    52,
+    56
+  ],
+  "counterSearchCandidates": [
+    {
+      "rva": "0x100530",
+      "size": 8251,
+      "matchingLines": [
+        "      uVar11 = *(undefined4 *)(param_1 + 0xbc);",
+        "      *(undefined4 *)(param_1 + 0xbc) = 0;",
+        "        *(undefined4 *)(param_1 + 0xbc) = 0x3c;",
+        "        *(undefined4 *)(param_1 + 0xbc) = uVar11;",
+        "    _DAT_1837ed814 = *(undefined4 *)(param_1 + 0xbc);"
+      ]
+    },
+    {
+      "rva": "0x1E9374",
+      "size": 197,
+      "matchingLines": [
+        "  *(undefined2 *)((longlong)param_1 + 0xbc) = 0x43;"
+      ]
+    },
+    {
+      "rva": "0x1E943C",
+      "size": 205,
+      "matchingLines": [
+        "  *(undefined2 *)(param_1 + 0xbc) = 0x43;"
+      ]
+    },
+    {
+      "rva": "0x41D60",
+      "size": 14826,
+      "matchingLines": [
+        "  *(int *)(param_1 + 0xbc) ="
+      ]
+    },
+    {
+      "rva": "0x4760",
+      "size": 233,
+      "matchingLines": [
+        "  *(undefined4 *)(param_1 + 0xbc) = 1;"
+      ]
+    },
+    {
+      "rva": "0xB520",
+      "size": 6022,
+      "matchingLines": [
+        "  *(undefined4 *)(param_1 + 0xbc) = *(undefined4 *)(param_1 + 0x107c);"
+      ]
+    },
+    {
+      "rva": "0xD84A0",
+      "size": 87,
+      "matchingLines": [
+        "  *(undefined4 *)(param_1 + 0xbc) = 0;"
+      ]
+    },
+    {
+      "rva": "0xD9C40",
+      "size": 990,
+      "matchingLines": [
+        "    *(int *)(param_1 + 0xbc) = *(int *)(param_1 + 0xbc) + 1;"
+      ]
+    },
+    {
+      "rva": "0xFF1B0",
+      "size": 2326,
+      "matchingLines": [
+        "  param_2[0x588] = *(undefined4 *)(param_1 + 0xbc);"
+      ]
+    }
+  ],
+  "arrivalRawCaptureMatchesCanonical": true,
+  "limits": [
+    "Xref absence does not exclude computed/external aliases.",
+    "Context+BC is not automatically path-manager+BC; unrelated candidate contexts are retained for review.",
+    "Contiguous span hashes and Ghidra body-byte hashes differ when switch data/gaps are present; neither repins the other.",
+    "Observed historical causality is outside these static contracts."
+  ]
+}

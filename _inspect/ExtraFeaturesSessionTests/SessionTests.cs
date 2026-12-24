@@ -17,11 +17,13 @@ namespace Shared
     public enum GameplayFeatureId { LordHealthMultipliers }
     public static class DebugLogHelper
     {
+        public static void LogError(BepInEx.Logging.ManualLogSource log, string text) => throw new Exception(text);
         public static int Errors;
         public static void LogErrorLimited(object log, string key, string text) { Errors++; }
     }
     public static class GameplayModActivationGate
     {
+        public static class Snapshot { public static bool IsRealMultiplayer => false; }
         public static bool Allowed = true;
         public static bool IsEnabled(bool enabled) => Allowed && enabled;
         public static bool IsFeatureAllowed(string owner, GameplayFeatureId feature) => Allowed;
@@ -113,6 +115,7 @@ namespace APIShared.Health
     }
     public static class HealthModifiers
     {
+        public static bool TryEnableMultiplayerResync(out string reason) { reason = null; return true; }
         public static Func<HealthModifierContext, ValueModifierContribution> Provider;
         public static Func<HealthLegacyBasis[]> Legacy;
         public static HealthModifierHandle Handle;

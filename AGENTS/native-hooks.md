@@ -4,10 +4,10 @@
 
 ## Permanente Hooklebensdauer (Hard-Gate)
 
-- **Zweck:** Die Regel verhindert Probleme beim Ändern laufenden Codes: ein Thread führt gerade die Spanne oder das Trampolin aus oder kehrt später dorthin zurück, Rücksprungadressen zeigen in freigegebene Callbacks/Delegates, fremde Hooks (Script Extender, Fixes-Mod, andere Mods) bauen auf dem gepatchten Zustand auf, nicht atomare Schreibvorgänge treffen auf laufende Ausführung.
-- **Standard:** Nach Veröffentlichung eines nativen oder verwalteten Laufzeithooks werden ausführbare Speicherbereiche bis Prozessende nicht mehr zurück- oder umgepatcht. Das betrifft insbesondere laufzeitveränderliche `CodePatch.Write`-/`Marshal.Write*`-Stellen, `VirtualProtect`-Codeänderungen, RedBird-`Enable()`/`Disable()` und MonoMod-/`NativeDetour`-`Apply()`/`Undo()`/`Dispose()`.
-- Einstellungswechsel, Kartenwechsel, Fail-open und normale Runtime-/Plugin-Teardownpfade laufen über einen einmal installierten, dauerhaft verwurzelten Hook mit atomar veröffentlichtem logischem Aktivierungszustand; der deaktivierte Callback erhält Vanillas vollständige Semantik.
-- Ein noch nicht veröffentlichter Initialisierungskandidat darf bei fehlgeschlagener Installation vollständig zurückgerollt und freigegeben werden.
+Allgemeine Richtlinie: [Fremdpatches und Lebensdauer](<D:/CDesktopLink/Unterlagen/AI Agent Tools/Richtlinien/native-eingriffe.md>). Die SHCDE-Ergänzungen dieser Datei bleiben maßgeblich.
+
+SHCDE-Standard bleibt ein dauerhaft verwurzelter Hook mit logischem Aktivierungszustand. Normale Plugin-/Kartenwechselpfade dürfen veröffentlichte Hooks nicht zurückpatchen oder freigeben. Die folgenden konkreten SDK- und Backendverträge gelten zusätzlich.
+
 - **Verwaltete IL-Patches und Transpiler:**
   - **Grund:** MonoMod baut eine Methode bei jeder Patchänderung (neuer IL-Hook, Harmony-Patch oder -Unpatch) aus dem Original neu und führt dabei alle Manipulatoren und Transpiler erneut aus, ohne Fehlerbehandlung. Wirft einer, verliert die Methode alle IL-Edits und Harmony-Patches, auch fremde. Der werfende Hook bleibt angemeldet und lässt jede spätere Änderung erneut scheitern.
   - **IL-Hooks:** nur über `APIShared.Patching.SafeIlHook` (`TryInstall`, bei eigenem Installer `Wrap`).
@@ -20,11 +20,7 @@
 
 ## Überschreibspanne und Kontrollfluss
 
-- Vor jedem Inline-/Context-Hook die **tatsächliche** Überschreibspanne des verwendeten Hooktyps bestimmen: minimale Detourgröße aus der konkreten Implementierung ableiten und ab Hookadresse vollständige Instruktionen dekodieren, bis sie erreicht ist. Start, Ende, Einzelinstruktionslängen und erste Folgeinstruktion vor Installation fail-closed validieren und im Initialisierungslog ausgeben.
-- Kein ursprünglicher Kontrollfluss darf ins Innere der Spanne zeigen: für die gesamte umgebende Funktion alle direkten Sprünge und Calls sowie Xrefs, Sprungtabellen und funktionsfremde Einstiege prüfen. Jedes Ziel mit `hookStart < target < hookEnd` macht die Platzierung unzulässig, auch wenn es selten erreicht wird → Hook an eine Basic-Block-Grenze verschieben.
-- **Fremde Hooks (Script Extender, Fixes-Mod, APIShared, andere Mods)** werden nach [Fremde Patches erkennen](#fremde-patches-erkennen) behandelt.
-- Alle Spannen einer Transaktion inkl. RIP-relativer Operanden, ausgehender Branchziele, Callback-Platzierung und benötigter Register/Flags vollständig validieren, bevor der erste Patch committed wird. Bei Abweichung die gesamte optionale Funktion unverändert lassen; keine teilweise installierten Hookverbunde, keine überlappenden Hooks, kein Einstieg in eine bereits ersetzte Spanne.
-- Tests führen alle bekannten Vorgänger und beide Seiten umgebender Branches aus, nicht nur den Erfolgsfall. Ein Installationslog beweist nur, dass der Detour geschrieben wurde. Ein harter Prozessabbruch ohne Managed-Exception vor dem ersten Callbackmarker gilt als möglicher Kontrollfluss-/Spannenfehler → zuerst Spanne, eingehende Ziele und relocierte Instruktionen prüfen.
+Allgemeine Richtlinie: [Überschreibspanne und Kontrollfluss](<D:/CDesktopLink/Unterlagen/AI Agent Tools/Richtlinien/native-eingriffe.md>). Die SHCDE-Ergänzungen dieser Datei bleiben maßgeblich. SHCDE: Tatsächliche DisplacedByteCount und Fortsetzung mit dem eingesetzten Backend vor Veröffentlichung prüfen; Konflikte nach [Fremde Patches erkennen](#fremde-patches-erkennen) behandeln.
 
 ## Fremde Patches erkennen
 
@@ -45,8 +41,7 @@ Der Native-Hash belegt nur die Datei auf der Platte. Script Extender, Fixes-Mod,
 
 ## In-place-Patches, Trampoline, Ersatzblöcke
 
-- Register-Liveness und Datenfluss über den gesamten überschriebenen Bereich und alle Ein-/Ausgangspfade dokumentieren. Ein Register erst als Scratch verwenden, wenn sein letzter benötigter Lesezugriff (auch in effektiven Adressen) abgeschlossen ist; implizite Zugriffe (`cdq`, `mul`/`div`, `push`/`pop`, Calls) mitprüfen. Stack, benötigte Flags, ABI-erhaltene Register und Übergabewert am Rücksprung entsprechen dem Originalvertrag.
-- Maschinenverträge statisch absichern: exakte Blocklänge und Endadresse, vollständige Ersatzbytes bzw. disassemblierte Instruktionen, Reihenfolge aller Reads vor clobbernden Writes. Reine Ergebnis-/Formeltests genügen nicht, wenn ein Register zugleich Pointer, Index oder Zwischenspeicher ist.
+Allgemeine Richtlinie: [Register, Flags und ABI](<D:/CDesktopLink/Unterlagen/AI Agent Tools/Richtlinien/native-eingriffe.md>). Die SHCDE-Ergänzungen dieser Datei bleiben maßgeblich. Die folgenden RedBird-spezifischen Wrapper-/Flagverträge gelten zusätzlich.
 
 ## Funktionsziel vs. Call-Site (`HookTransaction.AddDetour`)
 
@@ -60,6 +55,7 @@ Der Native-Hash belegt nur die Datei auf der Platte. Script Extender, Fixes-Mod,
 - **Keine Live-Proben:** Backend-Verträge nicht beim Spielstart an kopierten Puffern prüfen (Heap-, Stub- oder sonstige Kopien eines Einstiegs, auf denen ein Probe-Hook erzeugt, aktiviert oder generiert wird). Grund: Im November 2026 schalteten solche Proben Features sporadisch ab, ohne dass am echten Hook etwas falsch war. RedBird las über eine kurze Kopie hinaus, und um eine Heap-Kopie war kein naher Speicher für Pointer-Slot oder Stub reservierbar. Stattdessen:
   - zur Laufzeit den echten Kandidaten vor `Enable()`/Commit prüfen (Schema, `DisplacedByteCount`, Ziel, nicht installiert) und nach `Enable()`/Commit die echte Patchform, Pointer-Slot, Hook-Entry bzw. den erzeugten Stub; bei Abweichung den noch unveröffentlichten Kandidaten zurückrollen;
   - offline im Build dasselbe installierte Backend auf den echten Bytes laufen lassen. Die Kopie umfasst das ganze `NativeDetourOptions.FunctionScanLimit` plus 16 Byte und endet direkt vor einer `PAGE_NOACCESS`-Seite, damit ein Lesen darüber hinaus den Test scheitern lässt.
+- **Thread-Suspendierung (`SuspendThreadsDuringPatch`, Standard):** RedBird bindet die P/Invokes von `ThreadPatchScope` erst nach dem Suspendieren aller anderen Threads. Hält ein suspendierter Thread dabei die Heap-Sperre, hängt das erste suspendierende `Enable()` des Prozesses für immer (in Tests nachgewiesen, im Spiel nicht ausgeschlossen). Tests mit suspendierendem Backend binden die Importe vorher (`Shared/Tests/TestSupport/RedBirdPatchBinding.cs`) oder patchen ohne Suspendierung, wenn nur der eigene Thread das Ziel ausführt. Befund, Laufzeitbewertung und Gegenmaßnahmen: [RedBird-ThreadPatchScope-Deadlock.md](../Findings/RedBird-ThreadPatchScope-Deadlock.md).
 - **Script Extender und RedBird nicht an Datei-Hash oder exakte Version binden:** Kompatibilität über die geprüften Verträge oben und höchstens eine Mindestversion herstellen. Eine exakte RedBird-Version darf nur ein Build-Gate im Preflight festhalten (z. B. `Spectator/tests/Test-CopiedProbe.ps1`), damit ein ungeprüftes Backend vor dem Release neu auditiert wird; nie eine Laufzeitsperre, die Spieler nach einem harmlosen Extender-Update aussperrt.
 - **Keine unbegrenzten Lesezugriffe auf RedBird-Speicher:** RedBird legt Stubs ohne öffentliche Größe in 64-KiB-Slabs ab. Ein Stub-Dekoder liest höchstens bis zum Ende der per `VirtualQuery` ermittelten Region.
 - **`X64InlineHook`/Context-Hooks:** `HookSize` ist eine Mindestlänge. Die geprüfte Implementierung dekodiert mindestens `Math.Max(minHookSize, 14)` Byte und rundet auf ganze Instruktionen auf (auch bei angeforderten 7 Byte ≥ 14 verdrängt). Nicht auf andere Backends übertragen. Den tatsächlichen Bereich inkl. Rücksprung validieren und `DisplacedByteCount` vor Freigabe der Transaktion gegen die analysierte Länge prüfen; bei Abweichung vollständig zurückrollen.

@@ -509,6 +509,16 @@ namespace Pathfinding
                 SetOutcome("native-flood-field");
                 return vanillaResult;
             }
+            bool existenceOnly = activeObservation == null && AssassinPathAPI.HasSingleUnitRoutePublication &&
+                !AssassinPathAPI.TryGetCurrentWeightedRequest(PathfindingPlugin.PluginGuid, context,
+                    startX, startY, targetX, targetY, out _, out _);
+            if (existenceOnly && vanillaResult == 0)
+            {
+                // Without a publication consumer, a weighted search can only narrow a
+                // positive native result. It cannot turn a failed native search into a route.
+                SetOutcome("native-no-route-without-publication");
+                return vanillaResult;
+            }
 
             try
             {
@@ -563,7 +573,7 @@ namespace Pathfinding
                     TryLoadCachedRoute(command, cacheKey, out routeSummary, out preparedRoute);
                 if (PerformanceDiagnosticsEnabled) command?.RecordCacheLookup((PerformanceDiagnosticsEnabled ? Stopwatch.GetTimestamp() : 0) - cacheStarted);
                 if (routeReady) Shared.DevDiag.Count("bfqol.assassin.cacheHit");
-                if (!routeReady && UsesRouteExistenceOnly(context, startX, startY, targetX, targetY, maximumNodes))
+                if (!routeReady && existenceOnly && maximumNodes >= TileCount)
                 {
                     // Without an exact single-unit frame the weighted route is never published:
                     // this request returns Vanilla's result when a valid weighted route exists and
@@ -881,15 +891,6 @@ namespace Pathfinding
 
         private enum RouteExistence { Undecided, Exists, None }
 
-        // Existence-only requests (group/field callers): no exact frame can consume a weighted
-        // route, so SearchAndPublishWeightedPath would return Vanilla's result or 0. Diagnostic
-        // observers keep the full search (they record its edges). A budget below the tile count
-        // could stop A* and a different search order at different points, so it stays exact A*.
-        private bool UsesRouteExistenceOnly(IntPtr context, int startX, int startY, int targetX, int targetY, int maximumNodes) =>
-            activeObservation == null && maximumNodes >= TileCount && AssassinPathAPI.HasSingleUnitRoutePublication &&
-            !AssassinPathAPI.TryGetCurrentWeightedRequest(PathfindingPlugin.PluginGuid, context,
-                startX, startY, targetX, targetY, out _, out _);
-
         // Greedy best-first search over exactly the edges of TryBuildWeightedRoute (same ground,
         // climb, reserved-endpoint and gate rules). Without a node budget it is complete: None means
         // the reachable region is exhausted, as A* would. A* additionally rejects optimal routes over
@@ -981,6 +982,32 @@ namespace Pathfinding
         // almost certainly reachable and the proof would only cost its budget. Skipping never changes a
         // result (the normal search runs); every unreachable request on the stress save had native 0.
         private bool backwardProofUseful = true;
+
+        private (int Epoch, int Tick, long Revision, int X, int Y, bool Reserved, bool DirectGatehouse) cursorField;
+
+        internal bool RejectUnreachableCursorClimb(GameUnit* unit, int x, int y, int tick, long revision)
+        {
+            if (!IsInstalled || !nativeSearchBound || !IsWeightedEnabledFor(aiPlayer: false) ||
+                !EnsureCoordinateTileMappingValidated()) return false;
+
+            bool directGatehouse = AssassinPathAPI.DirectGatehouseClimbingEnabled;
+            bool reserved = reconstructionPatch?.IsApplied == true;
+            var key = (mapEpoch, tick, revision, x, y, reserved, directGatehouse);
+            AssassinNativeSearch.Tables tables = nativeSearchTables;
+            tables.DirectGatehouseEndpoint = directGatehouse ? NativeDirectGatehousePointer : IntPtr.Zero;
+            // The unfiltered weighted graph includes the possible gate-policy routes.
+            // A positive answer still needs an exact probe with the unit's live policy.
+            var request = new AssassinNativeSearch.Request
+            {
+                StartX = unit->r_CurrentTilePositionX, StartY = unit->r_CurrentTilePositionY,
+                TargetX = x, TargetY = y, AllowClimbing = 1, AllowReserved = reserved ? 1 : 0,
+                CardinalTicks = 1, DiagonalTicks = 1
+            };
+            int result = AssassinNativeSearch.bfq_assassin_cursor_reaches(&tables, &request,
+                tick < 0 || !cursorField.Equals(key) ? 1 : 0);
+            if (result >= 0) cursorField = key;
+            return result == 0;
+        }
 
         private bool ProvesTargetUnreachable(int startX, int startY, int targetX, int targetY, bool allowClimbing,
             bool allowWalkableReservedClimbEndpoints, IEnemyGateRoutePolicySnapshot gatePolicy)
@@ -1644,6 +1671,43 @@ namespace Pathfinding
         private bool HasOrdinaryConnection(int from, int to, int direction) =>
             AssassinGateTransitionPolicy.HasOrdinaryConnection(occupancyLayer[from], occupancyLayer[to],
                 directionMasks[direction], directionMasks[direction ^ 4]);
+
+        // A reachability probe may stop before reconstructing any path. Ask the same
+        // weighted planner for the approach without publishing a route to the unit.
+        internal int FindWallApproach(GameUnit* unit, int sx, int sy, int tx, int ty)
+        {
+            if (!IsInstalled || !nativeSearchBound || !EnsureCoordinateTileMappingValidated() ||
+                !IsValidCoordinate(sx, sy) || !IsValidCoordinate(tx, ty)) return -1;
+            int player = unit->r_ControllableForPlayerId, delay = unit->r_CurrentSpeed;
+            if (!IsWeightedEnabledFor(IsAIPlayer(player)) || !climbRuntime.IsClimbingAllowed(player) ||
+                !AssassinGateRoutePolicy.TryCapture(EnemyGatePathPolicyBridge.Current, player, out var gates)) return -1;
+            bool reserved = reconstructionPatch?.IsApplied == true;
+            var command = CurrentCommand();
+            int length = 0;
+            if (command != null && command.EventKind == MoveCommandKind &&
+                AssassinClimbCostPolicy.GetDiagonalMovementTicks(delay) <= MaximumBucketStepTicks)
+            {
+                var key = new SuffixCacheKey(tx, ty, delay, true, reserved, player, gates, AssassinPathAPI.DirectGatehouseClimbingEnabled);
+                if (RunGroupRoute(command, key, sx, sy, tx, ty, AssassinClimbCostPolicy.GetCardinalMovementTicks(delay),
+                    AssassinClimbCostPolicy.GetDiagonalMovementTicks(delay), true, reserved, gates, command.Tick,
+                    out var result) == AssassinNativeSearch.StatusFound) length = result.RouteLength;
+            }
+            if (length == 0 && TryBuildWeightedRoute(sx, sy, tx, ty, TileCount, delay, true, reserved, null,
+                gates, out var summary)) length = summary.RouteLength;
+            if (length < 2 || length > route.Length || !AssassinGateRoutePolicy.IsCurrent(gates) ||
+                route[0] != ty * MapWidth + tx || route[length - 1] != sy * MapWidth + sx) return -1;
+            for (int i = 1; i < length; i++)
+            {
+                int from = route[i], to = route[i - 1];
+                int dx = to % MapWidth - from % MapWidth, dy = to / MapWidth - from / MapWidth;
+                int d = 0;
+                while (d < 8 && (DirectionX[d] != dx || DirectionY[d] != dy)) d++;
+                if (d == 8) return -1;
+                if (!HasOrdinaryConnection(GetTileId(from % MapWidth, from / MapWidth),
+                    GetTileId(to % MapWidth, to / MapWidth), d)) return from;
+            }
+            return -1;
+        }
 
         private bool TryStagePreparedRoute(IntPtr context, RouteCacheKey key, RouteSearchSummary summary,
             CachedRoute prepared, AssassinCommandScope command, bool groupRoute = false)

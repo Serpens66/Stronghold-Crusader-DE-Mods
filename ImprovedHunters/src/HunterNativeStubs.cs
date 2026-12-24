@@ -6,9 +6,8 @@ namespace ImprovedHunters
 {
     /// <summary>
     /// Machine-code bodies of the permanent native gates. They run in the simulation's
-    /// hottest unit loops, read only native simulation state and one logical flag, and
-    /// never enter managed code, so they stay deterministic and cheap. Register and flag
-    /// liveness of every site is documented in UpdateToNewDLL.md.
+    /// unit loops and use logical flags to select behavior. Register and flag liveness
+    /// of every site is documented in UpdateToNewDLL.md.
     /// </summary>
     internal static class HunterNativeStubs
     {
@@ -149,6 +148,8 @@ namespace ImprovedHunters
         internal const int CorpseEntrySize = 8;
         internal const int CorpseEntryGlobalId = 0;
         internal const int CorpseEntryUnitId = 4;
+        internal const int RankedCorpseChoice = 2;
+        internal const int ContinueToRankedSearch = 2;
         private const int ManagerUnitGlobalId = 0x6F0;
         private const int ManagerUnitAliveState = 0x6E4;
         private const short UnitAliveValue = 2;
@@ -187,11 +188,31 @@ namespace ImprovedHunters
         /// points the Hunter at a corpse and walks there, otherwise Vanilla goes on with what it found in EAX.
         /// EBP is zero there, as that code needs. RCX and RDX are dead here; R8 still holds the found prey.
         /// </summary>
-        internal static void EmitCorpseChoiceInSearch(Assembler a, ReadOnlySpan<Instruction> instructions, ulong flag, ulong table, ulong currentHunter, ulong noPrey, ulong walkToCorpse)
+        internal static void EmitCorpseChoiceInSearch(Assembler a, ReadOnlySpan<Instruction> instructions, ulong flag, ulong table, ulong currentHunter, ulong noPrey, ulong walkToCorpse, ulong compareRankedChoice)
         {
             Require(instructions, 3, "Hunter target search");
+            Label take = a.CreateLabel("corpseSearchTake");
             Label none = a.CreateLabel("corpseSearchNone");
             Label found = a.CreateLabel("corpseSearchFound");
+            a.test(eax, eax);
+            a.je(take);
+            a.mov(r10, flag);
+            a.cmp(__dword_ptr[r10], RankedCorpseChoice);
+            a.jne(take);
+            a.mov(r10, table);
+            a.cmp(__word_ptr[r10 + rbx * CorpseEntrySize + CorpseEntryUnitId], 0);
+            a.je(take);
+            // Preserve the live result and allocate shadow space without touching HunterUpdate's locals.
+            a.sub(rsp, 0x30);
+            a.mov(__qword_ptr[rsp + 0x20], rax);
+            a.mov(__qword_ptr[rsp + 0x28], r8);
+            a.mov(ecx, ebx);
+            a.mov(edx, r8d);
+            CallAbsolute(a, compareRankedChoice);
+            a.mov(rax, __qword_ptr[rsp + 0x20]);
+            a.mov(r8, __qword_ptr[rsp + 0x28]);
+            a.add(rsp, 0x30);
+            a.Label(ref take);
             a.mov(edx, eax);
             TakeCorpseChoice(a, flag, table, none);
             a.mov(r10, walkToCorpse);
@@ -206,23 +227,47 @@ namespace ImprovedHunters
             a.movsxd(rdx, __dword_ptr[rdx]);
         }
 
-        /// <summary>After a shot that left the target alive: the chosen corpse comes before Vanilla's own search.</summary>
-        internal static void EmitCorpseChoiceAfterShot(Assembler a, ReadOnlySpan<Instruction> instructions, ulong flag, ulong table, ulong corpseSearch, ulong noCorpse)
+        /// <summary>After a nonlethal shot, the ranked mode refreshes the choice and skips the unranked search.</summary>
+        internal static void EmitCorpseChoiceAfterShot(Assembler a, ReadOnlySpan<Instruction> instructions, ulong flag, ulong table, ulong corpseSearch, ulong noCorpse, ulong refreshRankedChoice, ulong stateZero)
         {
             Require(instructions, 5, "Hunter corpse search");
+            Label take = a.CreateLabel("corpseShotTake");
             Label none = a.CreateLabel("corpseShotNone");
+            Label continueHunting = a.CreateLabel("corpseShotContinueHunting");
+            Label newSearch = a.CreateLabel("corpseShotNewSearch");
             Label check = a.CreateLabel("corpseShotCheck");
             Label found = a.CreateLabel("corpseShotFound");
+            a.mov(rax, flag);
+            a.cmp(__dword_ptr[rax], RankedCorpseChoice);
+            a.jne(take);
+            // This replaces a native call at the same stack alignment and with the same shadow space.
+            a.mov(ecx, ebx);
+            a.xor(edx, edx);
+            CallAbsolute(a, refreshRankedChoice);
+            a.cmp(eax, ContinueToRankedSearch);
+            a.je(newSearch);
+            a.test(eax, eax);
+            a.je(continueHunting);
+            a.Label(ref take);
             TakeCorpseChoice(a, flag, table, none);
             a.jmp(check);
             a.Label(ref none);
+            a.mov(rax, flag);
+            a.cmp(__dword_ptr[rax], RankedCorpseChoice);
+            a.je(continueHunting);
             a.AddInstruction(instructions[0]);
             a.AddInstruction(instructions[1]);
             CallAbsolute(a, corpseSearch);
             a.Label(ref check);
             a.test(eax, eax);
             a.jne(found);
+            a.Label(ref continueHunting);
             JumpAbsolute(a, noCorpse);
+            a.Label(ref newSearch);
+            // Vanilla's State-0 transition consumes RAX as the sign-extended Hunter ID.
+            a.movsxd(rax, ebx);
+            a.mov(r10, stateZero);
+            a.jmp(r10);
             a.Label(ref found);
             a.nop();
         }

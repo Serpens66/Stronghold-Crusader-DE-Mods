@@ -1,0 +1,144 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net481</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Version>0.7.0</Version>
+    <NuGetAudit>false</NuGetAudit>
+    <GameDir Condition="'$(GameDir)'==''">E:\ProgrammeE\Steam\steamapps\common\Stronghold Crusader Definitive Edition</GameDir>
+    <Core>$(GameDir)\BepInEx\core</Core>
+    <Managed>$(GameDir)\Stronghold Crusader Definitive Edition_Data\Managed</Managed>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../BugfixesAndQoL/src/AreaDemolition/SelectionGesture.cs"/>
+    <Reference Include="UnityEngine.TextCoreFontEngineModule"><HintPath>$(Managed)\UnityEngine.TextCoreFontEngineModule.dll</HintPath><Private>false</Private></Reference>
+    <Compile Include="../APIShared/src/ModSettings/UI/SharedToolTipSizing.cs"/>
+    <Compile Include="../APIShared/src/ModSettings/UI/ToolTipPresentation.cs"/>
+    <Compile Include="../APIShared/src/ModSettings/UI/Internal/ToolTipPresentation.cs"/>
+    <Compile Include="../APIShared/src/Presentation/Tooltips/TooltipAnchor.cs"/>
+    <Compile Include="../APIShared/src/Presentation/Tooltips/TooltipLayout.cs"/>
+    <Compile Include="../APIShared/src/Presentation/Tooltips/TooltipContracts.cs"/>
+    <Compile Include="../APIShared/src/Presentation/BuildingTooltip/BuildingTooltipSelection.cs"/>
+    <Compile Include="../BugfixesAndQoL/src/BuildPreview/GroundTooltipModel.cs"/>
+    <Compile Include="..\BugfixesAndQoL\src\AreaConstruction\NativePlacement.Catalog.cs"/>
+    <Compile Include="..\BugfixesAndQoL\src\AreaConstruction\AreaGrid.cs"/>
+    <Compile Include="..\BugfixesAndQoL\src\AreaConstruction\StorageGrid.cs"/>
+    <Compile Include="..\BugfixesAndQoL\src\AreaConstruction\GhostView.cs"/>
+    <Compile Include="..\BugfixesAndQoL\src\AreaConstruction\QuarryLayout.cs"/>
+    <Compile Include="..\BugfixesAndQoL\src\AreaConstruction\CrewPlacement.cs"/>
+    <EmbeddedResource Include="Shields.png" LogicalName="VanillaQoL.Shields.png"/>
+    <Reference Include="UnityEngine.ImageConversionModule"><HintPath>$(Managed)\UnityEngine.ImageConversionModule.dll</HintPath><Private>false</Private></Reference>
+    <Compile Include="../BugfixesAndQoL/src/MapPings/PingView.cs"/>
+    <Compile Include="../BugfixesAndQoL/src/MapPings/PingInput.cs"/>
+    <Compile Include="../BugfixesAndQoL/src/MapPings/ClickOwnership.cs"/>
+    <EmbeddedResource Include="../BugfixesAndQoL/Patches/Assets/GUI/XAMLResources/HUD_MissionOver.xaml" LogicalName="Original.Score.xaml"/>
+    <EmbeddedResource Include="../BugfixesAndQoL/Patches/Assets/GUI/XAML/MainHUD.xaml" LogicalName="Original.Ping.xaml"/>
+    <Compile Include="../BugfixesAndQoL/src/Lobby/RandomOpponentLobbyPolicy.cs" />
+    <Compile Include="..\BugfixesAndQoL\src\Lobby\AivAicPresetStore.cs" />
+    <Compile Include="..\BugfixesAndQoL\src\Lobby\AiSelectionRepair.cs" />
+    <Compile Include="..\Shared\Runtime\UI\AiSettingsHelpHover.cs" />
+    <EmbeddedResource Include="..\BugfixesAndQoL\Patches\Assets\GUI\XAMLResources\FRONT_Multiplayer_AISettings.xaml" LogicalName="Original.AI.xaml" />
+    <EmbeddedResource Include="..\CastlePlanner\BepInEx\plugins\CastlePlanner_Serp\Patches\Assets\GUI\XAML\IngameUIScreens.xaml" LogicalName="Original.Planner.xaml" />
+    <EmbeddedResource Include="..\BugfixesAndQoL\Locales\*.txt" LogicalName="Original.QoL.%(Filename).txt" WithCulture="false"/>
+    <EmbeddedResource Include="..\CastlePlanner\BepInEx\plugins\CastlePlanner_Serp\Locales\*.txt" LogicalName="Original.Planner.%(Filename).txt" WithCulture="false"/>
+    <Compile Include="..\BugfixesAndQoL\src\Lobby\AivCandidateSelectionPolicy.cs" />
+    <Compile Include="..\CastlePlanner\src\BlueprintHudViewModel.cs" />
+    <Compile Include="..\CastlePlanner\src\BlueprintHudPolicy.cs" />
+    <Compile Include="..\CastlePlanner\src\BlueprintBuildingCaptureCatalog.cs" />
+    <Compile Include="..\CastlePlanner\src\BlueprintDepthAtlasCatalog.cs" />
+    <Compile Include="..\CastlePlanner\src\BlueprintBuildingIconCatalog.cs" />
+    <Compile Include="..\CastlePlanner\src\BlueprintBuildingImageLibrary.cs" />
+    <Compile Include="..\CastlePlanner\src\BlueprintBuildingSizeCalibration.cs" />
+    <Compile Include="..\CastlePlanner\src\BlueprintLayout.cs" />
+    <Compile Include="..\CastlePlanner\src\BlueprintMarkerVisibilityPolicy.cs" />
+    <Compile Include="..\CastlePlanner\src\BlueprintRenderer.cs" />
+    <Compile Include="..\CastlePlanner\src\BlueprintSortingPolicy.cs" />
+    <Compile Include="..\CastlePlanner\src\AivWorldCoordinateTransform.cs" />
+    <Compile Include="..\CastlePlanner\src\AivJsonModels.cs" />
+    <EmbeddedResource Include="../BugfixesAndQoL/Patches/Assets/GUI/XAMLResources/HUD_LoadSaveRequester.xaml" LogicalName="Original.Saves.xaml" />
+    <Compile Include="../Helpers/AIVParser/AIVParser.Core/AivBlockedAreaCatalog.cs"/>
+    <Compile Include="../Helpers/AIVParser/AIVParser.Core/AivBlueprintParser.cs"/>
+    <Compile Include="../Helpers/MapParser/MapParser.Core/*.cs"/>
+    <Compile Include="../AIVPlacement/AIVPlacement.Core/*.cs"/>
+    <Compile Include="../CastlePlanner/AIVPlacement.Core/*.cs"/>
+    <Compile Include="../BugfixesAndQoL/src/Lobby/AivCandidateStatusApi.cs"/>
+    <Compile Include="..\Helpers\AIVParser\AIVParser.Core\AivCatalogs.cs" />
+    <Compile Include="..\Helpers\AIVParser\AIVParser.Core\AivGridTransform.cs" />
+    <Compile Include="..\Helpers\AIVParser\AIVParser.Core\AivModels.cs" />
+    <Compile Include="..\Helpers\AIVParser\AIVParser.Core\AivWorldTransform.cs" />
+    <Reference Include="UnityEngine.GridModule"><HintPath>$(Managed)\UnityEngine.GridModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.TilemapModule"><HintPath>$(Managed)\UnityEngine.TilemapModule.dll</HintPath><Private>false</Private></Reference>
+    <Compile Include="..\CastlePlanner\src\AivSpawnPlan.cs" />
+    <Compile Include="..\Helpers\AIVParser\AIVParser.Core\AivRawDataDecoder.cs" />
+    <Compile Include="..\Helpers\AIVParser\AIVParser.Core\AivJsonModels.cs" />
+    <Compile Include="..\BugfixesAndQoL\src\AreaDemolition\DemolitionView.cs" />
+    <Compile Include="..\BugfixesAndQoL\src\AreaDemolition\PointerUiPolicy.cs" />
+    <Compile Include="..\BugfixesAndQoL\src\AreaDemolition\Text.cs" />
+    <Compile Include="..\BugfixesAndQoL\src\AreaDemolition\ScreenRect.cs" />
+    <Compile Include="..\Shared\Adapters\APIShared\MenuToolTip.cs" />
+    <Compile Include="..\BugfixesAndQoL\src\Lobby\AicDropdownPolicy.cs" />
+    <EmbeddedResource Include="..\APIShared\Locales\*.txt" LogicalName="Original.UI.%(Filename).txt" WithCulture="false"/>
+    <Compile Include="..\APIShared\src\Presentation\AllyGoods\*.cs" />
+    <Compile Include="..\APIShared\src\Presentation\Tooltips\PopupPixelScale.cs" />
+    <Compile Include="..\APIShared\src\Core\Events\OrderedRegistrations.cs" />
+    <Compile Include="..\BugfixesAndQoL\src\AutoSend\AutoSendView.cs" />
+    <Compile Include="..\BugfixesAndQoL\src\AutoSend\AutoSendView.Disclosure.cs" />
+    <Compile Include="..\BugfixesAndQoL\src\AutoSend\AutoSendView.Frame.cs" />
+    <Compile Include="..\BugfixesAndQoL\src\AutoSend\AutoSendText.cs" />
+    <Compile Include="..\BugfixesAndQoL\src\AutoSend\AutoSendDisplay.cs" />
+    <Compile Include="..\BugfixesAndQoL\src\AutoSend\AutoSendDisclosureState.cs" />
+    <Compile Include="..\BugfixesAndQoL\src\AutoSend\AutoSendGoods.cs" />
+    <Compile Include="..\BugfixesAndQoL\src\AutoSend\AutoSendPolicy.cs" />
+    <Compile Include="..\BugfixesAndQoL\src\AutoSend\AutoSendNumberEditor.cs" />
+    <Compile Include="..\BugfixesAndQoL\src\AutoSend\AutoSendSliderGesture.cs" />
+    <Compile Include="..\BugfixesAndQoL\src\AutoSend\AutoSendEdits.cs" />
+    <Compile Include="..\BugfixesAndQoL\src\AutoSend\AutoSendKeyboardCapture.cs" />
+    <Compile Include="..\BugfixesAndQoL\src\Hud\ForeignTroopHudView.cs" />
+    <Compile Include="..\BugfixesAndQoL\src\Hud\ForeignTroopPlayerColors.cs" />
+    <Compile Include="..\BugfixesAndQoL\src\Hud\ForeignTroopPortraits.cs" />
+    <Compile Include="..\BugfixesAndQoL\src\Hud\LordPortraits.cs" />
+    <Compile Include="..\BugfixesAndQoL\src\Hud\SelectedUnitHealthSummary.cs" />
+    <EmbeddedResource Include="..\BugfixesAndQoL\Patches\Assets\GUI\XAML\IngameUIScreens.xaml" LogicalName="Original.Troops.xaml"/>
+    <EmbeddedResource Include="..\BugfixesAndQoL\Patches\Assets\GUI\XAMLResources\HUD_Troops.xaml" LogicalName="Original.Health.xaml"/>
+    <EmbeddedResource Include="../APIShared/Patches/Assets/GUI/XAMLResources/HUD_AlliesPanel.xaml" LogicalName="Original.Goods.xaml"/>
+    <EmbeddedResource Include="../APIShared/Patches/Assets/GUI/XAMLResources/HUD_Troops.xaml" LogicalName="Original.Categories.xaml"/>
+    <EmbeddedResource Include="..\BugfixesAndQoL\Override\Assets\GUI\Sprites\BugfixesAndQoL-Lord.png" LogicalName="Original.Lords.png"/>
+    <EmbeddedResource Include="..\BugfixesAndQoL\Patches\Assets\GUI\XAMLResources\FRONT_Multiplayer.xaml" LogicalName="Original.Lobby.xaml"/>
+    <EmbeddedResource Include="..\APIShared\Patches\Assets\GUI\XAML\IngameUIScreens.xaml" LogicalName="Original.Side.xaml"/>
+    <Compile Include="..\APIShared\src\Presentation\HudExtras\HudStackLayout.cs"/>
+    <Compile Include="..\APIShared\src\Presentation\HudExtras\HudExtrasButtonLayout.cs"/>
+    <Compile Include="..\CastlePlanner\src\AivOptionDisplayNames.cs"/>
+    <Compile Include="..\CastlePlanner\src\CastleRotationOptions.cs"/>
+    <Compile Include="..\BugfixesAndQoL\src\AreaDemolition\SelectionRenderer.cs"/>
+    <Compile Include="..\BugfixesAndQoL\src\AreaDemolition\RenderSelectionGeometry.cs"/>
+    <Compile Include="..\BugfixesAndQoL\src\AreaDemolition\ScreenSelection.cs"/>
+    <Compile Include="..\BugfixesAndQoL\src\AreaDemolition\ScreenHitGeometry.cs"/>
+    <Compile Include="src\**\*.cs"/>
+    <Compile Include="..\APIShared\src\Core\SystemMemory.cs"/>
+    <Compile Include="..\BugfixesAndQoL\src\VanillaPerformance\SpriteSheetD3D11.cs"/>
+    <Compile Include="..\BugfixesAndQoL\src\VanillaPerformance\SpriteSheetMemoryBudget.cs"/>
+    <Compile Include="..\BugfixesAndQoL\src\VanillaPerformance\SpriteSheetMergeOptimization.cs"/>
+    <Compile Include="..\Shared\Runtime\Diagnostics\DebugLogHelper.cs"><Link>Shared\Runtime\Diagnostics\DebugLogHelper.cs</Link></Compile>
+    <Compile Include="..\Shared\Runtime\Persistence\DependencyFreeJson.cs"><Link>Shared\Runtime\Persistence\DependencyFreeJson.cs</Link></Compile>
+    <Compile Include="..\Shared\Runtime\Persistence\PersonalDataFile.cs"><Link>Shared\Runtime\Persistence\PersonalDataFile.cs</Link></Compile>
+    <Compile Include="..\Shared\Runtime\Persistence\PersonalDataIO.cs"><Link>Shared\Runtime\Persistence\PersonalDataIO.cs</Link></Compile>
+    <Compile Include="..\Shared\Runtime\Persistence\AtomicFileReplacement.cs"><Link>Shared\Runtime\Persistence\AtomicFileReplacement.cs</Link></Compile>
+    <Reference Include="BepInEx"><HintPath>$(Core)\BepInEx.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="0Harmony"><HintPath>$(Core)\0Harmony.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Mono.Cecil"><HintPath>$(Core)\Mono.Cecil.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="MonoMod.RuntimeDetour"><HintPath>$(Core)\MonoMod.RuntimeDetour.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="MonoMod.Utils"><HintPath>$(Core)\MonoMod.Utils.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Assembly-CSharp"><HintPath>$(Managed)\Assembly-CSharp.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Noesis.NoesisGUI"><HintPath>$(Managed)\Noesis.NoesisGUI.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="com.rlabrecque.steamworks.net"><HintPath>$(Managed)\com.rlabrecque.steamworks.net.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine"><HintPath>$(Managed)\UnityEngine.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.CoreModule"><HintPath>$(Managed)\UnityEngine.CoreModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.InputLegacyModule"><HintPath>$(Managed)\UnityEngine.InputLegacyModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.UIModule"><HintPath>$(Managed)\UnityEngine.UIModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.IMGUIModule"><HintPath>$(Managed)\UnityEngine.IMGUIModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.AudioModule"><HintPath>$(Managed)\UnityEngine.AudioModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.TextRenderingModule"><HintPath>$(Managed)\UnityEngine.TextRenderingModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.UI"><HintPath>$(Managed)\UnityEngine.UI.dll</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
+</Project>

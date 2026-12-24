@@ -125,15 +125,8 @@ for ($i = 0; $i -lt $expectedWoodDirections.Count; $i++) {
         throw 'Native wood-search direction order differs from the read-only replay.'
     }
 }
-$rizinRelative = '.tools\Cutter-v2.4.1-Windows-x86_64\Cutter-v2.4.1-Windows-x86_64\rizin.exe'
-$rizin = Join-Path $workspace $rizinRelative
-if (-not (Test-Path -LiteralPath $rizin -PathType Leaf)) {
-    # Ignored machine tools exist only in the primary checkout; branch build copies and other
-    # Git worktrees share its Git directory, so resolve the tool from there.
-    $commonGit = @(& git -C $workspace rev-parse --path-format=absolute --git-common-dir 2>$null)
-    if ($LASTEXITCODE -eq 0 -and $commonGit.Count -eq 1) { $rizin = Join-Path (Split-Path -Parent ([IO.Path]::GetFullPath($commonGit[0].Trim()))) $rizinRelative }
-}
-if (-not (Test-Path -LiteralPath $rizin -PathType Leaf)) { throw "rizin.exe is required for the native edge audit: $rizinRelative" }
+$rizin = 'D:\CDesktopLink\Unterlagen\AI Agent Tools\Programme\Cutter-v2.4.1-Windows-x86_64\Cutter-v2.4.1-Windows-x86_64\rizin.exe'
+if (-not (Test-Path -LiteralPath $rizin -PathType Leaf)) { throw "rizin.exe is required for the native edge audit: $rizin" }
 $routeEntry = (& $rizin -q -e scr.color=false -c 's 0x1800c3bf0; p8 7; q' $native) -join ''
 if ($routeEntry.Trim().ToLowerInvariant() -ne '4883ec384963c0') {
     throw 'Route hook displaced instruction bytes differ from the audited seven bytes.'

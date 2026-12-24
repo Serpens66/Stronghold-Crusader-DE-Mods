@@ -153,7 +153,9 @@ namespace ActiveAIVDetector
                 {
                     FailureMode = TransactionFailureMode.RollbackAndThrow,
                     // These passive hooks remain installed for the process lifetime.
-                    OwnsHooks = false
+                    OwnsHooks = false,
+                    // Default detour options; inside the LibraryLoaded startup window without thread suspension.
+                    Backend = Shared.StartupPatchWindow.Backend()
                 });
 
             bool installFinalSelection = Shared.FixesStartupGate.CanInstall("Active AIV final-selection capture",

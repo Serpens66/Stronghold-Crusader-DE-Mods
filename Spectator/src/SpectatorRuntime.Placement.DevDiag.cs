@@ -47,7 +47,7 @@ namespace Spectator
         private static int storageValidationLines;
         private static IDisposable storageValidationSubscription;
         [ThreadStatic] private static StoragePlacementInput storageInput;
-        [ThreadStatic] private static BuildingPlacementValidationEventArgs storageValidationPre;
+        [ThreadStatic] private static bool storageValidationPending;
         [ThreadStatic] private static StoragePlacementInput storageValidationInput;
         [ThreadStatic] private static int storageValidationDepth, storageValidationRawPre;
 
@@ -136,7 +136,7 @@ namespace Spectator
         static partial void DiagPlacementInputEnd()
         {
             storageInput = default;
-            storageValidationPre = null;
+            storageValidationPending = false;
             storageValidationInput = default;
             storageValidationDepth = 0;
         }
@@ -155,9 +155,9 @@ namespace Spectator
             {
                 if (args.Phase == EventHookPhase.Pre)
                 {
-                    if (storageValidationPre != null && !IsCurrentSession(storageValidationInput.Session))
+                    if (storageValidationPending && !IsCurrentSession(storageValidationInput.Session))
                         DiagPlacementInputEnd();
-                    if (storageValidationPre != null) { storageValidationDepth++; return; }
+                    if (storageValidationPending) { storageValidationDepth++; return; }
                     StoragePlacementInput input = storageInput;
                     BuildingRequest request = pendingBuilding;
                     bool matchingRequest = MatchStorageRequest(request, args);
@@ -174,17 +174,22 @@ namespace Spectator
                     }
                     else if (matchingRequest && !input.Preview) request.TraceInput = input;
                     if (!IsCurrentSession(input.Session) || StorageMapperSlot(input.Mapper) < 0) return;
-                    storageValidationPre = args;
+                    storageValidationPending = true;
                     storageValidationInput = input;
                     storageValidationDepth = 1;
                     storageValidationRawPre = APIShared.PlayerPerspectiveAPI.GetRawNativeViewPlayerId();
                     return;
                 }
-                if (args.Phase != EventHookPhase.Post || storageValidationPre == null || --storageValidationDepth > 0) return;
-                BuildingPlacementValidationEventArgs before = storageValidationPre;
+                if (args.Phase != EventHookPhase.Post || !storageValidationPending || --storageValidationDepth > 0) return;
                 StoragePlacementInput captured = storageValidationInput;
-                storageValidationPre = null;
+                storageValidationPending = false;
                 storageValidationInput = default;
+                if (!APIShared.Buildings.PlacementValidation.TryGetPlacement(args, out var before))
+                {
+                    DiagLimited("storage-validation-effective-unavailable", 4,
+                        () => "SPECTATOR_STORAGE_VALIDATION effective=unavailable");
+                    return;
+                }
                 var tiles = GameTileManagerAPI.Instance.TileManager;
                 bool blocked = tiles.IsPlacementBlocked, overridden = tiles.UsePlacementBlockedOverride;
                 bool overrideValue = tiles.PlacementBlockedOverrideValue;
@@ -221,8 +226,7 @@ namespace Spectator
                     };
                     storageValidationLines++;
                 }
-                // The retained Pre object now holds the final mutable fields that the wrapper
-                // passed to Original. The separate Post args deliberately carry ORIGINAL inputs.
+                // Post carries the original inputs. The effective copy tracks the inputs passed to Original.
                 Shared.DevDiag.Log(() => "SPECTATOR_STORAGE_VALIDATION session=" + captured.Session +
                     " selectedOwnerAtInput=" + captured.Owner + " inputKnown=" + captured.Known +
                     " insideInput=" + captured.Active + " mapper=" + captured.Mapper +
@@ -241,13 +245,13 @@ namespace Spectator
             }
             catch (Exception error)
             {
-                storageValidationPre = null; storageValidationDepth = 0;
+                storageValidationPending = false; storageValidationDepth = 0;
                 DiagLimited("storage-validation-error", 4, () => "SPECTATOR_STORAGE_VALIDATION_ERROR: " + error);
             }
         }
 
         private static void DiagStorageClickSnapshot(StoragePlacementInput input,
-            BuildingPlacementValidationEventArgs effective)
+            APIShared.Buildings.BuildingPlacementSnapshot effective)
         {
             if (NextDiagnostic("storage-click") >= 12) return;
             try

@@ -17,11 +17,12 @@ using static Iced.Intel.AssemblerRegisters;
 
 namespace DesyncTest
 {
-    internal sealed unsafe class NativeHooks
+    internal sealed unsafe partial class NativeHooks
     {
         internal const string NativeHash="FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2";
-        internal const string BackendHash="0843DD4C381A3E77DD6D8B51D5CCF95465B3FB49BFDF2980F39A212D774AADB0";
-        internal const string InlineBackendHash="E085B83B2B87B5D2142C980090D8D9EC616A90A443BD125C17B41E0BB47A44EB";
+        // Offline build provenance. Runtime publication checks the actual hook spans and patch shape.
+        internal const string BackendHash="9A29E3E87C8EF60D26D3B5039C15C14B222D9AFBBD77247F53502EC0E86B30B4";
+        internal const string InlineBackendHash="415D256BC79A1A8394775D0A8A4086A723487937A35FB47AEB709D6EC2BF0169";
         internal const string AssemblerHash="CC915D1C2E7BE60933C5B129842CA3D08D1FE3CDA6C6D6ADE8824DCDDE16191F";
         [UnmanagedFunctionPointer(CallingConvention.Winapi)] private delegate void Dispatch(IntPtr target);
         [UnmanagedFunctionPointer(CallingConvention.Winapi)] private delegate void V1(IntPtr p);
@@ -31,14 +32,16 @@ namespace DesyncTest
         [UnmanagedFunctionPointer(CallingConvention.Winapi)] private delegate void Forced(IntPtr text,int tick,int expected,int started,int now);
         [UnmanagedFunctionPointer(CallingConvention.Winapi)] private delegate int Worker(IntPtr manager,ushort role,int building,int player,int ordinal);
         [UnmanagedFunctionPointer(CallingConvention.Winapi)] private delegate int Entrance(IntPtr manager,int building,int ordinal,int expansion);
+        [UnmanagedFunctionPointer(CallingConvention.Winapi)] private delegate void Candidate(int tile,int effectiveHeight,int referenceHeight,int keepRegion,int pass);
+        [UnmanagedFunctionPointer(CallingConvention.Winapi)] private delegate void CandidateResult(int result,int kind);
         private readonly NativeCapture capture;
         private readonly List<IHook> roots=new List<IHook>();
         private readonly List<Delegate> delegates=new List<Delegate>();
         private HookTransaction inline;
         private bool published;
         private ulong module;
-        private readonly byte[][] observationPatches=new byte[3][];
-        private bool observationFailureReported;
+        private readonly byte[][] observationPatches=new byte[Sites.Length][];
+        private readonly bool[] observationFailureReported=new bool[Sites.Length];
         private readonly Action<string> report;
         internal NativeHooks(NativeCapture capture,Action<string> report=null) { this.capture=capture;this.report=report; }
         internal sealed class Site
@@ -59,17 +62,26 @@ namespace DesyncTest
             new Site("local-immediate",0x23B85,"4c89bb0cd01400480fbe87000c0b0041ff14c4"),
             new Site("measure",0x2400F,"41ff14c6488d0d2e9608068b93d44c0800"),
             new Site("remote-immediate",0x24084,"41ff14c6418bd4488bcbe81d9dffff"),
-            new Site("forced",0x1BFAD,"e89e8a18004c8b1def3f32008b1d999f6403")};
+            new Site("forced",0x1BFAD,"e89e8a18004c8b1def3f32008b1d999f6403"),
+            new Site("ox-candidate-main",0xBB56A,"428b84aab0718f04a9811450507428"),
+            new Site("ox-candidate-corners",0xBB784,"8b8482b0718f04a9811450507424"),
+            new Site("ox-candidate-fallback",0xBB967,"438b84a0b0718f04a981145050741f"),
+            new Site("ox-vegetation-main",0xBB583,"418bd7488d0db32e2203e8cebb0400"),
+            new Site("ox-vegetation-corners",0xBB79C,"418bd7488d0d9a2c2203e8b5b90400"),
+            new Site("ox-vegetation-fallback",0xBB97C,"8bd5488d0dbb2a2203e8d6b70400"),
+            new Site("ox-region-main",0xBB5D2,"488d0d8720ff0533c0448bc589442420e829700200"),
+            new Site("ox-region-corners",0xBB7E1,"488d0d781eff0533c0448bc589442420e81a6e0200"),
+            new Site("farm-constructor-access",0xB4D08,"4533c9448bc68bd7498bcee8b8660000"),
+            new Site("farm-recheck-access",0xC92BD,"448b8424800000004533c98bd5498bcfe8fe20ffff")};
         internal const int EntrySiteCount=7;
         internal void Install(CrusaderLibraryLoadContext context)
         {
             module=unchecked((ulong)context.ModuleHandle.ToInt64());
-            if(HashFile(typeof(NativeDetourBackend).Assembly.Location)!=BackendHash)throw new InvalidOperationException("NativeX64 backend needs re-audit.");
-            if(HashFile(typeof(X64InlineHook).Assembly.Location)!=InlineBackendHash||HashFile(typeof(Assembler).Assembly.Location)!=AssemblerHash)
-                throw new InvalidOperationException("Inline backend or assembler needs re-audit.");
             var claims=new List<Site>();
             try
             {
+              oxDemand=Marshal.AllocHGlobal(sizeof(int));
+              *(int*)oxDemand=0;
               foreach(var s in Sites)
               {
                 if(s.Rva<0||s.Rva+s.Bytes.Length>context.Memory.Length)throw new InvalidOperationException("Site outside image: "+s.Name);
@@ -119,6 +131,20 @@ namespace DesyncTest
                 }));
                 NativeDetour<Entrance> entrance=null;
                 entrance=Prepare(Sites[5],(Entrance)((p,building,ordinal,expansion)=>{
+                    byte* ox=null;
+                    int* oxDetails=stackalloc int[29];
+                    try
+                    {
+                        ox=capture.ObserveOxEntrance(p,building);
+                        if(ox!=null)
+                        {
+                            NativeCapture.CopyOxEntrance(ox,oxDetails);
+                            for(int i=19;i<29;i++)oxDetails[i]=0;
+                            oxDetails[26]=*(int*)(ox+0xF8);
+                            oxDetails[27]=*(short*)(ox+0xEC);
+                        }
+                    }
+                    catch{ox=null;Interlocked.Increment(ref capture.Recorder.CallbackFailures);}
                     bool selected=workerScope.Owner==this&&workerScope.Building==building;
                     bool first=selected&&workerScope.EntranceCalls==0;
                     if(first)try
@@ -133,7 +159,27 @@ namespace DesyncTest
                         workerScope.FirstView=capture.ReadView();
                     }
                     catch{Interlocked.Increment(ref capture.Recorder.CallbackFailures);}
-                    int result=entrance.Original(p,building,ordinal,expansion);
+                    var previousOx=capture.BeginOxSearch(ox,building,ordinal,expansion);
+                    var previousAccessOwner=workerAccessOwner;
+                    var previousAccess=workerAccess;
+                    bool observingWorker=selected&&capture.CandidateSitesAvailable;
+                    workerAccessOwner=observingWorker?this:null;
+                    workerAccess=observingWorker?capture.BeginWorkerAccess():default;
+                    WorkerAccessTrace observedAccess=default;
+                    bool observingCandidates=capture.OxSearchActive||observingWorker;
+                    if(observingCandidates)Interlocked.Increment(ref *(int*)oxDemand);
+                    int result;
+                    try{result=entrance.Original(p,building,ordinal,expansion);}
+                    finally
+                    {
+                        if(observingCandidates)Interlocked.Decrement(ref *(int*)oxDemand);
+                        observedAccess=workerAccess;
+                        workerAccessOwner=previousAccessOwner;
+                        workerAccess=previousAccess;
+                        try{capture.EndOxSearch(previousOx,oxDetails);}catch{Interlocked.Increment(ref capture.Recorder.CallbackFailures);}
+                    }
+                    if(ox!=null)try{capture.OxEntrance(ox,building,ordinal,expansion,result,oxDetails);}
+                    catch{Interlocked.Increment(ref capture.Recorder.CallbackFailures);}
                     if(selected)
                     {
                         int call=++workerScope.EntranceCalls;
@@ -144,7 +190,8 @@ namespace DesyncTest
                                 workerScope.FirstResult=result;
                                 capture.ReadEntrance(building,out workerScope.FirstX,out workerScope.FirstY);
                             }
-                            capture.WorkerEntrance(building,workerScope.Player,workerScope.Role,workerScope.Ordinal,call,ordinal,expansion,result);
+                            capture.WorkerEntrance(building,workerScope.Player,workerScope.Role,workerScope.Ordinal,call,ordinal,expansion,result,
+                                observingWorker?observedAccess:(WorkerAccessTrace?)null);
                         }
                         catch{Interlocked.Increment(ref capture.Recorder.CallbackFailures);}
                     }
@@ -169,13 +216,38 @@ namespace DesyncTest
                     dummy(text,tick,expected,started,now);
                 };delegates.Add(forced);
                 ulong forcedAddress=unchecked((ulong)Marshal.GetFunctionPointerForDelegate(forced).ToInt64());
+                Candidate candidate=(tile,height,reference,keep,pass)=>{
+                    try
+                    {
+                        if(workerAccessOwner==this)
+                            workerAccess.Visit(tile,capture.WorkerTileRegion(tile),height,reference,keep,pass);
+                        if(farmAccessOwner==this)
+                            VisitFarmCandidate(tile,height,reference,keep,pass);
+                        capture.OxCandidateStep(tile,height,reference,keep,pass);
+                    }
+                    catch{Interlocked.Increment(ref capture.Recorder.CallbackFailures);}
+                };
+                CandidateResult candidateResult=(value,kind)=>{
+                    if(workerAccessOwner==this)workerAccess.Result(value,kind);
+                    if(farmAccessOwner==this)RecordFarmCandidateResult(value,kind);
+                    capture.OxCandidateResult(value,kind);
+                };
+                delegates.Add(candidate);
+                delegates.Add(candidateResult);
+                ulong candidateAddress=unchecked((ulong)Marshal.GetFunctionPointerForDelegate(candidate).ToInt64());
+                ulong candidateResultAddress=unchecked((ulong)Marshal.GetFunctionPointerForDelegate(candidateResult).ToInt64());
+                var farmEntrances=PrepareFarmEntrances();
                 inline=new HookTransaction(context.Region,SHCDESE.BepInEx.Bootstrap.Plugin.Instance.LoggerFactory,
                     new HookTransactionOptions{FailureMode=TransactionFailureMode.RollbackAndThrow,InstallOnCommit=false,OwnsHooks=true});
                 var handles=new List<HookHandle<X64InlineHook>>();
                 for(int i=EntrySiteCount;i<Sites.Length;i++)
                 {
                     var site=Sites[i];var handle=new HookHandle<X64InlineHook>();handles.Add(handle);
-                    inline.AddInline(handle,HookTarget.FromAddress(module+(uint)site.Rva),(a,ins,ret)=>EmitInline(a,ins,site,dispatchAddress,forcedAddress),hookSize:site.Bytes.Length);
+                    inline.AddInline(handle,HookTarget.FromAddress(module+(uint)site.Rva),(a,ins,ret)=>{
+                        if(IsOxCandidateSite(site))EmitOxInline(a,ins,site,(ulong)oxDemand.ToInt64(),candidateAddress,candidateResultAddress);
+                        else if(IsFarmEntranceSite(site))EmitFarmEntrance(a,ins,module+0xBB3D0,farmEntrances[site.Rva]);
+                        else EmitInline(a,ins,site,dispatchAddress,forcedAddress);
+                    },hookSize:site.Bytes.Length);
                 }
                 var result=inline.Commit();if(!result.IsCompleteSuccess)throw new InvalidOperationException("Inline transaction incomplete.");
                 for(int i=0;i<handles.Count;i++)if(!handles[i].Success||handles[i].IsInstalled||handles[i].Hook.DisplacedByteCount!=Sites[i+EntrySiteCount].Bytes.Length)
@@ -196,33 +268,41 @@ namespace DesyncTest
                 foreach(var h in handles)h.Hook.Enable();
                 // Validate the exact backend-generated entry shape after publication too.
                 foreach(var check in checks)check();
-                for(int i=0;i<observationPatches.Length;i++)observationPatches[i]=ReadLive(Sites[i+4]);
+                for(int i=0;i<observationPatches.Length;i++)observationPatches[i]=ReadLive(Sites[i]);
             }
             catch
             {
-                if(!published){foreach(var h in roots)((IDisposable)h).Dispose();inline?.Dispose();foreach(var s in claims)NativeSiteRegistry.Unregister(DesyncTestPlugin.Guid,"DesyncTest."+s.Name);}
+                if(!published){foreach(var h in roots)((IDisposable)h).Dispose();inline?.Dispose();foreach(var s in claims)NativeSiteRegistry.Unregister(DesyncTestPlugin.Guid,"DesyncTest."+s.Name);if(oxDemand!=IntPtr.Zero)Marshal.FreeHGlobal(oxDemand);}
                 throw;
             }
         }
-        internal void RecheckObservationSites(Action<string> error)
+        internal bool RecheckObservationSites(Action<string> error)
         {
-            if(observationFailureReported)return;
+            bool coreValid=true;
             for(int i=0;i<observationPatches.Length;i++)
             {
                 var expected=observationPatches[i];
-                if(expected==null)return;
-                var site=Sites[i+4];
+                if(expected==null)return false;
+                var site=Sites[i];
                 var live=ReadLive(site);
                 for(int j=0;j<expected.Length;j++)
                 {
                     if(expected[j]==live[j])continue;
-                    if(i==2)capture.DisableTerrain();
-                    else capture.DisableWorkerDecisions();
-                    observationFailureReported=true;
-                    error(PatchMismatch(site,expected,live));
-                    return;
+                    if(IsOxCandidateSite(site))capture.DisableOxCandidates();
+                    else if(IsFarmEntranceSite(site))farmAccessDisabled=true;
+                    else if(i==6)capture.DisableTerrain();
+                    else if(i==4||i==5)
+                    {
+                        capture.DisableWorkerDecisions();
+                        if(i==5)capture.DisableOxEntrance();
+                    }
+                    else coreValid=false;
+                    if(!observationFailureReported[i])error(PatchMismatch(site,expected,live));
+                    observationFailureReported[i]=true;
+                    break;
                 }
             }
+            return coreValid;
         }
         private byte[] ReadLive(Site site)
         {
@@ -234,6 +314,8 @@ namespace DesyncTest
             "DesyncTest "+site.Name+" RVA=0x"+site.Rva.ToString("X")+" expected="+Hex(expected)+" live="+Hex(live);
         private readonly List<Action> checks=new List<Action>();
         [ThreadStatic] private static WorkerScope workerScope;
+        [ThreadStatic] private static NativeHooks workerAccessOwner;
+        [ThreadStatic] private static WorkerAccessTrace workerAccess;
         private struct WorkerScope
         {
             internal NativeHooks Owner;

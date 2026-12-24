@@ -1,0 +1,17 @@
+{
+  "suite": "SharedDetourAcceptance",
+  "kind": "api",
+  "guid": "SharedDetourAcceptance_Serp",
+  "tests": [
+    {
+      "id": "SharedDetourAcceptance.compatibility",
+      "scenario": "compatibility",
+      "role": "sp"
+    },
+    {
+      "id": "SharedDetourAcceptance.shared",
+      "scenario": "shared",
+      "role": "sp"
+    }
+  ]
+}

@@ -28,7 +28,7 @@ comes from the payload. Authenticated native execution supplies the issuer.
 
 The channel is registered on all peers regardless of personal options. Local
 missions require native readiness; real multiplayer additionally requires the
-frozen peer agreement `pitch-moat-lines-batch-v2`. Receive never reads the local
+frozen peer agreement `pitch-moat-lines-batch-v3`. Receive never reads the local
 tool, key, selected player, personal input option or host's general EnableMod.
 The sender does not mutate simulation in advance. Local execution can complete
 inside Send; no separate acknowledgement is required to admit another line.
@@ -81,13 +81,25 @@ After each call reproduce21's0xE3B90(PathContext*, radius, X, Y).
 Radius is max(9,width+3)=9;0x1C0A0 is max (3BCA0F4FD18BC2C3).
 These are live calls, not calls into a Chore handler with incompatible staging bytes.
 
-Before execution check active-map bounds, empty moat/task occupancy, reserve50
+Before execution check active-map bounds, absence of both moat flags, reserve50
 through0x6C990, keep-path exclusion0xEC130 and geometry. Do not reuse0x5CA40 in
 receive: it reads local player0x88E3D70 and the local pending-preview grid.
 Its geometry mask can be checked independently; proximity and the planned height
 gate remain with live0x6FE90 and the explicit issuer. In particular, do not duplicate
 height<13 for planned batches: ExtraFeatures can allow elevated human moats at
 both0x5CC1E and0x704CC. The existing completed-preview rules remain unchanged.
+
+After terrain admission, execution clears a stale task lookup for a free or
+recycled slot. If an orphaned dig or fill task still belongs to the now-unmarked
+tile, execution retires it by slot via `0x61E70` before `0x59210` can reuse it.
+That native function clears the slot and lookup and decrements the active count.
+The preview only classifies the lookup. Both paths preserve marked moats and
+reject records with conflicting coordinates or an unknown owner or work type.
+
+The editor region refresh option also corrects the native remove-by-coordinate
+wrapper at `0x61ED0` during editor sessions. The hook translates the packed
+tile to a verified task slot before tail-calling `0x61E70`. The ExtraFeatures
+height hooks still own their brush call sites and reach the same live wrapper.
 
 0x59210 allocates a16-byte task with packed tile, XY and owner. Planned variant
 creates DigPlannedMoat/type1,progress0 plus PlannedMoat. Completed variant creates

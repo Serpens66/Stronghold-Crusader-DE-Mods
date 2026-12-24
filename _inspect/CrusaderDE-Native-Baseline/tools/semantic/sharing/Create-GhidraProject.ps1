@@ -20,18 +20,21 @@ function Read-PathValue([string]$Value, [string]$Prompt) {
 $packageRoot = [IO.Path]::GetFullPath($PSScriptRoot)
 $manifest = [IO.File]::ReadAllText((Join-Path $packageRoot 'PACKAGE.json')) | ConvertFrom-Json
 if ($manifest.schemaVersion -ne 1) { throw 'Unsupported annotation package schema.' }
+$expectedGhidraVersion = [string]$manifest.ghidraVersion
+if ([string]::IsNullOrWhiteSpace($expectedGhidraVersion)) { throw 'Annotation package Ghidra version is missing.' }
 foreach ($entry in $manifest.files) {
     $file = [IO.Path]::GetFullPath((Join-Path $packageRoot $entry.path))
     if (-not $file.StartsWith($packageRoot + '\', [StringComparison]::OrdinalIgnoreCase)) { throw 'Invalid manifest path.' }
     if ((Get-PackageSha256 $file) -cne $entry.sha256) { throw "Package checksum mismatch: $($entry.path)" }
 }
-$GhidraDirectory = Read-PathValue $GhidraDirectory 'Ghidra installation directory (tested: 12.1.3)'
+$GhidraDirectory = Read-PathValue $GhidraDirectory "Ghidra installation directory (package version: $expectedGhidraVersion)"
 $NativeDll = Read-PathValue $NativeDll 'Path to your own installed CrusaderDE.dll'
 $OutputDirectory = Read-PathValue $OutputDirectory 'New project directory (short path, e.g. D:\Ghidra\CrusaderDE-Knowledge)'
 $headless = Join-Path $GhidraDirectory 'support\analyzeHeadless.bat'
 if (-not [IO.File]::Exists($headless)) { throw 'Ghidra analyzeHeadless.bat was not found.' }
 $properties = [IO.File]::ReadAllText((Join-Path $GhidraDirectory 'Ghidra\application.properties'))
-if ($properties -notmatch '(?m)^application.version=12\.1\.3\s*$') { throw 'Use Ghidra 12.1.3, the version verified for this package.' }
+$versionPattern = '(?m)^application\.version=' + [regex]::Escape($expectedGhidraVersion) + '\s*$'
+if ($properties -notmatch $versionPattern) { throw "Use Ghidra $expectedGhidraVersion, the version verified for this package." }
 if ((Get-PackageSha256 $NativeDll) -cne $manifest.nativeHash) { throw 'Native DLL SHA-256 does not match this package. No project was created.' }
 if (Test-Path -LiteralPath $OutputDirectory) { throw 'Output directory already exists. Choose a new directory; existing projects are preserved.' }
 if (($OutputDirectory -split '[\\/]') | Where-Object { $_.StartsWith('.') }) { throw 'Ghidra project paths cannot contain directory components starting with a dot.' }

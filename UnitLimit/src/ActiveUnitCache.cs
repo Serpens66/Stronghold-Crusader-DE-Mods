@@ -80,12 +80,38 @@ namespace UnitLimit
             Clear();
         }
 
+        // Match only the small published mark list against the existing cache. A reused
+        // slot or a late mark must never subtract an unrelated object from its template.
+        internal int CountVariants(int playerId, eChimps unitType, APIShared.VariantOrder order = null)
+        {
+            lock (syncRoot)
+            {
+                var catalog = APIShared.Units.UnitCatalog.Entries;
+                int count = 0;
+                for (int i = 0; i < catalog.Count; i++)
+                {
+                    var entry = catalog[i];
+                    if (entry.NativeType != (int)unitType || (order != null && entry.Order != order)) continue;
+                    var members = entry.Members;
+                    for (int j = 0; j < members.Count; j++)
+                    {
+                        var mark = members[j];
+                        if (snapshotsById.TryGetValue(mark.UnitId, out var item) &&
+                            item.GlobalId == mark.GlobalId && item.OwnerId == playerId &&
+                            IsActiveUnitState(item.AliveState) &&
+                            (item.UnitType == unitType || (order != null && mark.IsPendingRecruitment))) count++;
+                    }
+                }
+                return count;
+            }
+        }
+
         public int GetActiveUnitCount(int playerId, eChimps unitType)
         {
             lock (syncRoot)
             {
                 return countsByOwnerAndType.TryGetValue(new UnitCountKey(playerId, unitType), out int count)
-                    ? count
+                    ? Math.Max(0, count - CountVariants(playerId, unitType))
                     : 0;
             }
         }
@@ -263,7 +289,7 @@ namespace UnitLimit
                 snapshot.AliveState,
                 args.NextUnitType,
                 snapshot.TransformIntoUnitOfType,
-                snapshot.OwnerId);
+                snapshot.OwnerId, snapshot.GlobalId);
 
             ActiveUnitChangeReason reason = args.Source == UnitTransitionSource.Disband
                 ? ActiveUnitChangeReason.Disbanded
@@ -699,9 +725,11 @@ namespace UnitLimit
             public readonly eChimps UnitType;
             public readonly eChimps TransformIntoUnitOfType;
             public readonly int OwnerId;
+            public readonly uint GlobalId;
 
-            public UnitSnapshot(AliveState aliveState, eChimps unitType, eChimps transformIntoUnitOfType, int ownerId)
+            public UnitSnapshot(AliveState aliveState, eChimps unitType, eChimps transformIntoUnitOfType, int ownerId, uint globalId = 0)
             {
+                GlobalId = globalId;
                 AliveState = aliveState;
                 UnitType = unitType;
                 TransformIntoUnitOfType = transformIntoUnitOfType;
@@ -715,7 +743,7 @@ namespace UnitLimit
                     unit.r_AliveState,
                     unit.r_UnitChimp,
                     unit.r_TransformIntoUnitOfType,
-                    unit.r_ControllableForPlayerId);
+                    unit.r_ControllableForPlayerId, unit.r_GlobalId);
             }
         }
 

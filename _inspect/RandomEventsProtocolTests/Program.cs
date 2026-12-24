@@ -19,6 +19,9 @@ namespace RandomEvents
             TestPackets();
 
             TestCalendar();
+            TestEventSchedule();
+            TestStartDelays();
+            TestBatchRollLimits();
             TestSaveState();
             TestSaveRestoreLifecycle();
             TestPresentationTargeting();
@@ -44,6 +47,15 @@ namespace RandomEvents
             Assert(first.GetDigest().SequenceEqual(second.GetDigest()), "equal configurations must have equal digests");
             second.Chances[14]++;
             Assert(!first.GetDigest().SequenceEqual(second.GetDigest()), "a changed setting must change the digest");
+            second = CreateConfiguration();
+            second.Schedule = new RandomEventsSchedule(3, true, 6, 12);
+            Assert(!first.GetDigest().SequenceEqual(second.GetDigest()), "interval mode must enter the multiplayer digest");
+            second.Schedule = first.Schedule;
+            second.LimitMode = RandomEventLimitMode.All;
+            Assert(!first.GetDigest().SequenceEqual(second.GetDigest()), "limit mode must enter the multiplayer digest");
+            second = CreateConfiguration();
+            second.StartDelayMonths = 12;
+            Assert(!first.GetDigest().SequenceEqual(second.GetDigest()), "new-game delays must enter the multiplayer configuration digest");
         }
 
         private static void TestCooldowns()
@@ -157,6 +169,265 @@ namespace RandomEvents
                 unprepared.NextDueAbsoluteMonth == 22 && unprepared.PrngState0 == 11 &&
                 unprepared.PrngState1 == 12, "unprepared first batch preserves due date and seed");
         }
+
+        private static void TestEventSchedule()
+        {
+            const int start = 100;
+            var schedule = new RandomEventsSchedule(3, true, 6, 12);
+            int due = start;
+            foreach (int elapsed in new[] { 6, 12, 18, 24 })
+            {
+                due = schedule.NextAfter(start, due);
+                Assert(due == start + elapsed && schedule.IsDue(true, start, due) &&
+                    schedule.IsDue(false, start, due) == (elapsed % 12 == 0),
+                    $"wrong category or date for elapsed month {elapsed}");
+            }
+
+            var staggered = new RandomEventsSchedule(3, true, 5, 7);
+            due = start;
+            foreach (int elapsed in new[] { 5, 7, 10, 14, 15, 20, 21, 25, 28, 30, 35, 40, 42 })
+            {
+                due = staggered.NextAfter(start, due);
+                Assert(due == start + elapsed, $"staggered schedule skipped or duplicated month {elapsed}");
+            }
+            Assert(!schedule.IsScheduledMonth(start, 111) && schedule.ResumeAt(start, 111, 110) == 112,
+                "loading with different intervals aligns an off-grid cursor");
+            Assert(schedule.ResumeAt(start, 118, 106) == 112 && schedule.ResumeAt(start, 106, 106) == 106,
+                "changed intervals use the earliest future round and only preserve a pending round today");
+            var shared = new RandomEventsSchedule(5, false, 6, 12);
+            Assert(shared.ResumeAt(start, 107, 105) == 107 && shared.NextAfter(start, 107) == 112,
+                "legacy combined saves retain their next roll and their cadence");
+
+            var saved = new RandomEventsSaveState
+            {
+                PrngState0 = 11, PrngState1 = 12, StartAbsoluteMonth = start, NextDueAbsoluteMonth = 112
+            };
+            var loaded = MessagePackSerializer.Deserialize<RandomEventsSaveState>(MessagePackSerializer.Serialize(saved));
+            int next = schedule.ResumeAt(loaded.StartAbsoluteMonth, loaded.NextDueAbsoluteMonth, 111);
+            Assert(next == 112 && schedule.IsScheduledMonth(loaded.StartAbsoluteMonth, next) &&
+                schedule.IsDue(true, start, next) && schedule.IsDue(false, start, next),
+                "save cursor and resync schedule validation retain the overlapping round");
+            Assert(schedule.NextAfter(start, next) == 118, "restored overlap is followed by one positive-only round");
+        }
+
+        private static void TestStartDelays()
+        {
+            const int start = 100;
+            var current = CreateConfiguration();
+            current.StartDelayMonths = 12;
+            var combined = current.ScheduleForStart(isLoadedSave: false);
+            Assert(combined.FirstDue(start) == 115 && combined.NextAfter(start, 115) == 118 &&
+                combined.NextAfter(start, 118) == 121 && !combined.IsScheduledMonth(start, 112),
+                "combined start delay shifts only the first round and rejects dates during the delay");
+            Assert(current.ScheduleForStart(isLoadedSave: true).FirstDue(start) == 103,
+                "a loaded game without a RandomEvents record must not start a new delay");
+
+            current.Schedule = new RandomEventsSchedule(3, true, 3, 6);
+            current.PositiveStartDelayMonths = 12;
+            current.NegativeStartDelayMonths = 9;
+            var split = current.ScheduleForStart(isLoadedSave: false);
+            Assert(split.FirstDue(start) == 115 && !split.IsScheduledMonth(start, 112) &&
+                split.IsDue(true, start, 115) && split.IsDue(false, start, 115), "both delayed schedules first meet in month 15");
+            Assert(split.NextAfter(start, 115) == 118 && !split.IsDue(false, start, 118) &&
+                split.NextAfter(start, 118) == 121 && split.IsDue(false, start, 121), "split schedules advance independently after a shared round");
+
+            var saved = new RandomEventsSaveState
+            {
+                StartAbsoluteMonth = start, NextDueAbsoluteMonth = 115, PrngState0 = 11, PrngState1 = 12,
+                SharedCooldownUntilAbsoluteMonths = new int[15], IndividualCooldownUntilAbsoluteMonths = new int[135],
+                PositiveStartDelayMonths = split.PositiveStartDelay, NegativeStartDelayMonths = split.NegativeStartDelay
+            };
+            var loaded = MessagePackSerializer.Deserialize<RandomEventsSaveState>(MessagePackSerializer.Serialize(saved));
+            current.PositiveStartDelayMonths = 61;
+            current.NegativeStartDelayMonths = 70;
+            var restored = current.Schedule.WithStartDelays(loaded.PositiveStartDelayMonths, loaded.NegativeStartDelayMonths);
+            Assert(restored.ResumeAt(start, loaded.NextDueAbsoluteMonth, 106) == 115 &&
+                restored.ResumeAt(start, 115, 115) == 115 &&
+                restored.ResumeAt(start, 118, 115) == 118, "load before, at and after the first round retains the original delays");
+            var changedInterval = new RandomEventsSchedule(3, true, 2, 6).WithStartDelays(
+                loaded.PositiveStartDelayMonths, loaded.NegativeStartDelayMonths);
+            Assert(changedInterval.ResumeAt(start, loaded.NextDueAbsoluteMonth, 106) == 114,
+                "current intervals take effect on the saved delay basis");
+
+            var init = new RandomEventsInitializationChorePacket
+            {
+                ProtocolVersion = 3, OperationId = 1, StartAbsoluteMonth = start, NextDueAbsoluteMonth = 115,
+                ConfigurationDigest = current.GetDigest(),
+                PositiveStartDelayMonths = split.PositiveStartDelay, NegativeStartDelayMonths = split.NegativeStartDelay
+            };
+            var received = MessagePackSerializer.Deserialize<RandomEventsInitializationChorePacket>(MessagePackSerializer.Serialize(init));
+            var peer = current.Schedule.WithStartDelays(received.PositiveStartDelayMonths, received.NegativeStartDelayMonths);
+            Assert(peer.IsScheduledMonth(received.StartAbsoluteMonth, received.NextDueAbsoluteMonth) &&
+                !peer.IsScheduledMonth(start, 112) && peer.NextAfter(start, 115) == split.NextAfter(start, 115),
+                "peer and repair-date validation use offsets from the init packet");
+
+            saved.StartAbsoluteMonth = 14223;
+            saved.NextDueAbsoluteMonth = 14229;
+            saved.PositiveStartDelayMonths = saved.NegativeStartDelayMonths = 0;
+            Assert(RandomEventsSaveStateValidation.CheckDate(saved, 14329) == null &&
+                new RandomEventsSchedule(6, false, 6, 12).ResumeAt(14223, 14229, 14329) == 14331 &&
+                new RandomEventsSchedule(6, false, 6, 12).ResumeAt(14256, 14262, 14352) == 14358 &&
+                new RandomEventsSchedule(6, true, 6, 12).ResumeAt(14256, 14262, 14352) == 14358,
+                "recover overdue dates without replaying missed rounds");
+            saved.StartAbsoluteMonth = start;
+            saved.NextDueAbsoluteMonth = start + 180;
+            saved.PositiveStartDelayMonths = 90;
+            saved.NegativeStartDelayMonths = 90;
+            Assert(RandomEventsSaveStateValidation.CheckDate(saved, start) == null &&
+                new RandomEventsSchedule(90, false, 90, 90, 90, 90).FirstDue(start) == start + 180,
+                "a save during the longest delay must keep a valid first date");
+            saved.NextDueAbsoluteMonth++;
+            Assert(RandomEventsSaveStateValidation.CheckDate(saved, start) == "event-date", "a date beyond the maximum delay and interval is invalid");
+            saved.PositiveStartDelayMonths++;
+            Assert(RandomEventsSaveStateValidation.CheckStructure(saved, 15, 8) == "start-delay", "an out-of-range stored delay is invalid");
+
+            saved.SchemaVersion = RandomEventsSaveState.LegacySchemaVersion;
+            saved.NextDueAbsoluteMonth = start + 3;
+            var legacy = MessagePackSerializer.Deserialize<RandomEventsSaveState>(MessagePackSerializer.Serialize(saved));
+            Assert(RandomEventsSaveStateValidation.CheckStructure(legacy, 15, 8) == null &&
+                legacy.PositiveStartDelayMonths == 0 && legacy.NegativeStartDelayMonths == 0 &&
+                legacy.NextDueAbsoluteMonth == start + 3, "legacy saves retain their next date and have zero applied delay");
+        }
+
+        private static void TestBatchRollLimits()
+        {
+            const int positiveCount = 4;
+            int negativeCount = RandomEventDefinitions.All.Length - positiveCount;
+            int[] targets = { 1, 2 };
+            foreach (MultiplayerEventMode mode in Enum.GetValues(typeof(MultiplayerEventMode)))
+            {
+                foreach (RandomEventLimitMode limit in Enum.GetValues(typeof(RandomEventLimitMode)))
+                {
+                    var empty = CreateRollState(mode, limit, 112, 11);
+                    ulong firstSeed = empty.PrngState0, secondSeed = empty.PrngState1;
+                    RandomEventsBatchRoll.Prepare(empty, Array.Empty<int>(), false, canSelectSignposts: true);
+                    Assert(empty.BatchPrepared && empty.PreparedDirectKinds.Length == 0 &&
+                        empty.PrngState0 == firstSeed && empty.PrngState1 == secondSeed &&
+                        RandomEventsBatchValidator.Validate(CreateRollPacket(empty), 2, empty, out _),
+                        $"{mode}/{limit} must commit an empty round without advancing the random generator");
+                    var state = CreateRollState(mode, limit, 112, 11);
+                    RandomEventsBatchRoll.Prepare(state, targets, false, canSelectSignposts: true);
+                    var batch = CreateRollPacket(state);
+                    Assert(RandomEventsBatchValidator.Validate(batch, 2, state, out string error), "valid prepared batch rejected: " + error);
+                    foreach (int player in targets)
+                    {
+                        int[] kinds = batch.EventKinds.Where((_, index) => batch.TargetPlayerIds[index] == player).ToArray();
+                        int positives = kinds.Count(kind => RandomEventDefinitions.All[kind].IsPositive);
+                        int negatives = kinds.Length - positives;
+                        if (limit == RandomEventLimitMode.All)
+                            Assert(kinds.Length == 1, $"{mode} must select one event per player or shared roll");
+                        else
+                            Assert(positives == (limit == RandomEventLimitMode.Positive ? 1 : positiveCount) &&
+                                negatives == (limit == RandomEventLimitMode.Negative ? 1 : negativeCount),
+                                $"{mode}/{limit} must cap only the selected category");
+                    }
+                    if (mode == MultiplayerEventMode.SharedEvents)
+                        Assert(batch.EventKinds.Where((_, i) => batch.TargetPlayerIds[i] == 1)
+                            .SequenceEqual(batch.EventKinds.Where((_, i) => batch.TargetPlayerIds[i] == 2)),
+                            "shared winners must apply to both recipients");
+                }
+            }
+
+            var winners = new HashSet<int>();
+            bool differentIndividualWinners = false;
+            for (ulong seed = 1; seed <= 32; seed++)
+            {
+                var first = CreateRollState(MultiplayerEventMode.IndividualRolls, RandomEventLimitMode.All, 112, seed);
+                var second = CreateRollState(MultiplayerEventMode.IndividualRolls, RandomEventLimitMode.All, 112, seed);
+                RandomEventsBatchRoll.Prepare(first, targets, false, canSelectSignposts: true);
+                RandomEventsBatchRoll.Prepare(second, targets, false, canSelectSignposts: true);
+                Assert(first.PreparedDirectKinds.SequenceEqual(second.PreparedDirectKinds) &&
+                    first.PreparedDirectStrengths.SequenceEqual(second.PreparedDirectStrengths) &&
+                    first.PrngState0 == second.PrngState0 && first.PrngState1 == second.PrngState1,
+                    "same saved seed must reproduce the shuffled round");
+                winners.Add(first.PreparedDirectKinds[0]);
+                differentIndividualWinners |= first.PreparedDirectKinds[0] != first.PreparedDirectKinds[1];
+            }
+            Assert(winners.Count > 1 && differentIndividualWinners, "100% chances must not fix the winner by list order or share individual rolls");
+
+            var invalid = CreateRollState(MultiplayerEventMode.SharedEvents, RandomEventLimitMode.None, 112, 11);
+            RandomEventsBatchRoll.Prepare(invalid, targets, false, canSelectSignposts: true);
+            var unlimited = CreateRollPacket(invalid);
+            invalid.LimitMode = RandomEventLimitMode.All;
+            Assert(!RandomEventsBatchValidator.Validate(unlimited, 2, invalid, out _) &&
+                !RandomEventsBatchValidator.CanRestorePreparedBatch(invalid, 112),
+                "a shared batch and a saved batch must respect the active cap");
+            invalid.MultiplayerMode = (int)MultiplayerEventMode.IndividualRolls;
+            Assert(!RandomEventsBatchValidator.Validate(unlimited, 2, invalid, out _), "limit must be checked per individual recipient");
+            invalid.LimitMode = RandomEventLimitMode.None;
+            unlimited.DueAbsoluteMonth = 106;
+            Assert(!RandomEventsBatchValidator.Validate(unlimited, 2, invalid, out _), "negative event admitted on a positive-only round");
+            unlimited.DueAbsoluteMonth = 107;
+            Assert(!RandomEventsBatchValidator.Validate(unlimited, 2, invalid, out _), "off-grid batch admitted");
+
+            var eligible = CreateRollState(MultiplayerEventMode.SharedEvents, RandomEventLimitMode.All, 106, 11);
+            eligible.SharedCooldownUntilAbsoluteMonths[(int)RandomEventKind.Fair] = 107;
+            eligible.Chances[(int)RandomEventKind.Marriage] = 0;
+            RandomEventsBatchRoll.Prepare(eligible, targets, true, canSelectSignposts: true);
+            Assert(eligible.PreparedDirectKinds.SequenceEqual(new[] { (int)RandomEventKind.Bard, (int)RandomEventKind.Bard }),
+                "date, cooldown, peace time and zero chance must leave the eligible event");
+            Assert(RandomEventsBatchValidator.CanRestorePreparedBatch(eligible, 106) &&
+                !RandomEventsBatchValidator.CanRestorePreparedBatch(eligible, 112), "prepared save batch must belong to the restored date");
+            eligible.Chances[(int)RandomEventKind.Bard] = 0;
+            Assert(!RandomEventsBatchValidator.CanRestorePreparedBatch(eligible, 106),
+                "loading with current settings must discard a prepared event that is now disabled");
+
+            var missingSignposts = CreateRollState(MultiplayerEventMode.SharedEvents, RandomEventLimitMode.All, 106, 1);
+            missingSignposts.SignpostsInitialized = false;
+            missingSignposts.Chances = new int[RandomEventDefinitions.All.Length];
+            missingSignposts.Chances[(int)RandomEventKind.Fair] = 100;
+            missingSignposts.Chances[(int)RandomEventKind.Archers] = 100;
+            RandomEventsBatchRoll.Prepare(missingSignposts, targets, false, canSelectSignposts: true);
+            Assert(missingSignposts.PreparedDirectKinds.SequenceEqual(new[] { (int)RandomEventKind.Fair, (int)RandomEventKind.Fair }),
+                "an event blocked by uninitialized signposts must not take the only slot from the fair");
+            var noEligibleSignposts = CreateRollState(MultiplayerEventMode.SharedEvents, RandomEventLimitMode.All, 106, 1);
+            noEligibleSignposts.Chances = missingSignposts.Chances;
+            RandomEventsBatchRoll.Prepare(noEligibleSignposts, targets, false, canSelectSignposts: false);
+            Assert(noEligibleSignposts.PreparedDirectKinds.SequenceEqual(missingSignposts.PreparedDirectKinds),
+                "a completed initialization without selectable signposts must keep the available event");
+
+            var legacy = CreateRollState(MultiplayerEventMode.SharedEvents, RandomEventLimitMode.None, 106, 11);
+            legacy.Schedule = new RandomEventsSchedule(6, false, 6, 12);
+            legacy.Chances = new int[RandomEventDefinitions.All.Length];
+            legacy.Chances[(int)RandomEventKind.Fair] = 100;
+            legacy.Chances[(int)RandomEventKind.Bard] = 100;
+            var expectedPrng = new SavedPrng(legacy.PrngState0, legacy.PrngState1);
+            foreach (RandomEventDefinition definition in RandomEventDefinitions.All)
+                expectedPrng.Next(100);
+            RandomEventsBatchRoll.Prepare(legacy, targets, false, canSelectSignposts: true);
+            Assert(legacy.PrngState0 == expectedPrng.State0 && legacy.PrngState1 == expectedPrng.State1 &&
+                legacy.PreparedDirectKinds.SequenceEqual(new[]
+                {
+                    (int)RandomEventKind.Fair, (int)RandomEventKind.Fair,
+                    (int)RandomEventKind.Bard, (int)RandomEventKind.Bard
+                }), "legacy mode changed roll order or PRNG consumption");
+        }
+
+        private static RandomEventsRuntimeState CreateRollState(MultiplayerEventMode mode, RandomEventLimitMode limit, int due, ulong seed)
+        {
+            var state = CreateState((int)mode);
+            state.Schedule = new RandomEventsSchedule(3, true, 6, 12);
+            state.LimitMode = limit;
+            state.StartAbsoluteMonth = 100;
+            state.NextDueAbsoluteMonth = due;
+            state.SignpostsInitialized = true;
+            state.Chances = Enumerable.Repeat(100, RandomEventDefinitions.All.Length).ToArray();
+            state.PrngState0 = seed;
+            state.PrngState1 = 0x9E3779B97F4A7C15UL;
+            for (int index = 0; index < state.StrengthMinimums.Length; index++)
+                RandomEventDefinitions.GetEncodedStrengthLimits((RandomEventStrengthKind)(index + 1),
+                    out state.StrengthMinimums[index], out state.StrengthMaximums[index]);
+            return state;
+        }
+
+        private static RandomEventsBatchChorePacket CreateRollPacket(RandomEventsRuntimeState state) =>
+            new RandomEventsBatchChorePacket
+            {
+                ProtocolVersion = 2, OperationId = 1, DueAbsoluteMonth = state.NextDueAbsoluteMonth,
+                PrngState0 = state.PrngState0, PrngState1 = state.PrngState1,
+                EventKinds = state.PreparedDirectKinds, EventStrengths = state.PreparedDirectStrengths,
+                TargetPlayerIds = state.PreparedDirectTargetPlayerIds
+            };
 
         private static void TestSaveRestoreLifecycle()
         {
@@ -550,7 +821,7 @@ namespace RandomEvents
 
         private static RandomEventsConfigurationSnapshot CreateConfiguration() => new RandomEventsConfigurationSnapshot
         {
-            Enabled = true, IntervalMonths = 3, CooldownMonths = 6, MultiplayerMode = 0,
+            Enabled = true, Schedule = new RandomEventsSchedule(3, false, 6, 12), CooldownMonths = 6, MultiplayerMode = 0,
             Chances = Enumerable.Range(0, 15).ToArray(), StrengthMinimums = Enumerable.Range(1, 6).ToArray(), StrengthMaximums = Enumerable.Range(11, 6).ToArray()
         };
         private static RandomEventsRuntimeState CreateState(int mode)

@@ -12,22 +12,13 @@ Buildbezogene Abläufe und Prüfungslisten in diesen Anweisungen sind Empfehlung
 
 ## Auswahl der Prüfungen
 
-- Für alle Mods nur Prüfungen ausführen, die für den zu bauenden Mod, seine betroffenen Funktionen und den tatsächlichen Änderungsumfang relevant sind. Das Lesen einer Themendatei allein verpflichtet nicht zu sämtlichen dort genannten Tests; deren konkrete Auslöser beachten.
-- Prüfungen möglichst auf das Modprojekt und seine relevanten Abhängigkeiten bzw. Quelllinks begrenzen (z. B. `Test-SharedBoundaries.ps1 -ModDirectory <Modpfad>`). Bei Änderungen an gemeinsam genutztem Code empfehlen sich zusätzlich die einschlägigen Prüfungen der dadurch betroffenen Verbraucher. Bietet ein Prüfer keine passende Eingrenzung, die relevanten Fälle separat prüfen; keine fachfremde Gesamtsuite allein wegen dieser technischen Einschränkung verlangen.
-- Eine unveränderte APIShared-Referenz oder die gemeinsame Installation anderer Mods begründet allein keinen Gesamttest. Die fachlichen Auslöser für Preset- und UI-Prüfungen stehen in [modsettings-ui.md](modsettings-ui.md#pflichttests-vor-dem-build).
-- Fachfremde Fehler blockieren den Build nicht und lösen keine ungefragten Reparaturen aus. Bei ausdrücklich angeforderten Gesamttests fachfremde Befunde separat ausweisen; Fehler im relevanten Prüfbereich sollten vor dem Build geklärt oder als bewusste Einschränkung ausgewiesen werden.
-- Vor dem Build kurz festhalten, welche Prüfungen vorgesehen sind und warum.
+Allgemeine Richtlinie: [Auswahl der Prüfungen](<D:/CDesktopLink/Unterlagen/AI Agent Tools/Richtlinien/reviews-und-pruefungen.md>). Die SHCDE-Ergänzungen dieser Datei bleiben maßgeblich.
+
+SHCDE: `Test-SharedBoundaries.ps1` mit `-ModDirectory <Modpfad>` begrenzen. Eine unveränderte APIShared-Referenz oder gemeinsame Installation allein begründet keinen Gesamttest. Die konkreten Auslöser der Modsettings-/UI-, Runtime- und Release-Themendateien bleiben maßgeblich.
 
 ## Belastbare Tests und Zustandsnachweise
 
-- Neue Tests oder Prüfscripte sind kein automatischer Bestandteil jeder Änderung. Vor ihrer Erstellung den konkreten zusätzlichen Nutzen bestimmen: Welche relevante Regression oder welcher verbindliche Vertrag ist durch bestehende Prüfungen noch nicht ausreichend abgesichert? Aufwand, Komplexität und spätere Wartung müssen zum Risiko passen. Vorhandene sinnvolle Tests bevorzugt ergänzen statt eine weitere Prüfdatei oder Testsuite einzuführen.
-- Bei reiner Bereinigung, insbesondere dem Entfernen erledigter Entwicklungsdiagnose, zugehörige überflüssige Tests, Fixtures und Buildaufrufe mit entfernen. Nicht eigens neue Tests erstellen, die nur das Entfernen oder die Abwesenheit des alten Codes bestätigen. Ein zusätzlicher Test ist erst sinnvoll, wenn eine konkrete weiterhin relevante Fehlerklasse oder eigenständige Sicherheitsgrenze ihn begründet; bestehende allgemeine Sicherheitsprüfungen bleiben erhalten.
-- Die Grundregel zu Verträgen und Momentaufnahmen aus der Root-AGENTS.md gilt auch für Tests, Buildtreiber, Konfigurationen und technische Markdown-Dateien. Verhalten, Ergebnisse und relevante Sicherheitsinvarianten prüfen; gleichwertige Umstrukturierungen sollen Tests nicht brechen.
-- Exakte Quelltextfragmente, private Membernamen, Methodenaufteilungen oder interne Ordnerstrukturen nur als Prüfbedingung verwenden, wenn deren konkrete Form für den nachzuweisenden Vertrag erforderlich ist. Den Grund und die Grenzen der Prüfung am Test festhalten. Andernfalls geeignete Verhaltenstests, Metadaten oder strukturelle Prüfungen verwenden; keine bloßen Wortlautprüfungen als Sicherheitsnachweis ausgeben.
-- Tests künftig nur für eine konkrete relevante Fehlerklasse schreiben: Eingaben, beobachtbares Ergebnis und eine plausible Regression benennen. Keine Tests auf Kommentare, beliebige Logformulierungen, frühere Versionsnummern oder selbst nachgerechnete Konstantenausdrücke. Testdoubles ersetzen externe Grenzen; eine nachgeschriebene Implementierung beweist nicht die Produktion. Quelltext-Heuristiken nur als ausdrücklich begrenzte Guardrails verwenden, niemals als Verhaltens- oder Laufzeitnachweis. Bei ihrer Ablösung muss die relevante Sicherheitsabdeckung erhalten bleiben.
-- Buildprüfungen verwenden die tatsächlich ausgewählten SDK-/Spielreferenzen. Keine Abhängigkeit von unbeteiligten Modausgaben, pauschalen Workspace-Scans oder der Gesamtzahl vorhandener Features. Identische Prüfungen nicht mehrfach pro Build ausführen; unterschiedliche Backend-, Fehler- oder Prozesskontexte sind eigenständige Fälle und bleiben erhalten.
-- Fixtures übernehmen relevante Eingaben und Abhängigkeiten aus der maßgeblichen Quelle bzw. einer bewusst festgelegten Testspezifikation. Eine exakte Pfadlänge ist beispielsweise im expliziten Grenzfalltest zulässig; andere Tests benötigen nur die für ihr Verhalten relevanten Eigenschaften. Ein absichtlicher Kompatibilitätsbruch oder eine reale Sicherheitsregression darf weiterhin fehlschlagen.
-- Branch, HEAD, Dirty-Status, Verfügbarkeit und Buildfehler vor einer darauf beruhenden Entscheidung erneut feststellen. Zustandsberichte nennen Zeitpunkt, geprüften Quellstand und Nachweis/Prüfbefehl. Ein Commit nach einer früheren „uncommitted“-Beobachtung oder ein später erfolgreicher Build widerlegt keine historische Beobachtung und darf nicht durch diese blockiert werden.
+Allgemeine Richtlinie: [Tests und Zustandsnachweise](<D:/CDesktopLink/Unterlagen/AI Agent Tools/Richtlinien/reviews-und-pruefungen.md>). Die SHCDE-Ergänzungen dieser Datei bleiben maßgeblich. SHCDE-SDK-, Spiel- und Compilerreferenzen richten sich nach dem gewählten Buildstand. Für reine Diagnosebereinigung vorhandene relevante Tests nutzen und überflüssige Testaufrufe mit entfernen.
 
 ## Build-Ablauf
 
@@ -44,10 +35,7 @@ Buildbezogene Abläufe und Prüfungslisten in diesen Anweisungen sind Empfehlung
 
 ## CRLF
 
-- Textdateien verwenden CRLF (Ausnahme: ausdrücklich für Linux gedachte Dateien). Vor einem Mod-Build alle betroffenen Textdateien prüfen.
-- Nie Git-/MSYS-Perl oder shellübergreifend gequotete Aufrufe wie `perl -pi -e 's/\r?\n/\r\n/g'` verwenden (fehlerhafte Argumentübergabe kann normale `n`-Zeichen beschädigen).
-- In .NET/PowerShell `"\r\n"` nie als Ersatzzeichenfolge an `Regex.Replace` übergeben (PowerShell schreibt sonst die vier sichtbaren Zeichen `\r\n`). Zeilenumbrüche nur über `[Environment]::NewLine`, ``"`r`n"`` oder `[char]13`/`[char]10` bilden und danach prüfen, dass keine wörtlichen `\r\n`-Sequenzen zurückbleiben.
-- CRLF nur mit einer eng begrenzten .NET-Dateioperation mit expliziten Zielpfaden herstellen: erwarteten Text im Speicher bilden, schreiben, ordinal vergleichen; danach je Datei CRLF-Anzahl, verbleibende nackte LF und repräsentativen Inhalt kontrollieren.
+Allgemeine Richtlinie: [Pfade und Textdateien](<D:/CDesktopLink/Unterlagen/AI Agent Tools/Richtlinien/dateien-und-arbeitsstaende.md>). Die SHCDE-Ergänzungen dieser Datei bleiben maßgeblich. und [sichere Windows-Textbearbeitung](<D:/CDesktopLink/Unterlagen/AI Agent Tools/Programmhinweise/powershell-cmd.md>) beachten. In diesem Workspace verwenden betroffene Windows-Textdateien CRLF, außer ein konkreter Linux-/Formatvertrag verlangt LF. Vor relevanten Builds gezielt prüfen.
 
 ## Entwicklungsdiagnose (DEVDIAG)
 
@@ -77,9 +65,7 @@ Buildbezogene Abläufe und Prüfungslisten in diesen Anweisungen sind Empfehlung
 
 ## Versionen
 
-- Während Tests/Debugging die Version nicht ändern, außer für einen Test wirklich sinnvoll oder ausdrücklich angefordert. Erst wenn ein Feature fertig oder ein Bug final behoben ist erhöhen; im Zweifel fragen, ob der Stand final ist.
-- Versionsänderungen modweit atomar und einheitlich: vorher mit modweit begrenzter Suche alle Stellen der aktuellen Version als aktive Mod-, Assembly-, Paket-, Manifest-, Host- oder Buildversion ermitteln; dann Plugin-Konstanten, `info.json`, Manifeste und Build-/Releasekonfigurationen gemeinsam anpassen. Generierte/installierte Ausgaben sind kein Ersatz für Quelldateien; sie entstehen durch den Build neu.
-- Danach vor dem Build erneut modweit nach alter und neuer Version suchen; verbleibende alte Vorkommen einzeln auf bewusste Historie (z. B. Changelog) prüfen, Rest korrigieren. Aktive Versionsangaben dürfen nicht abweichen. Ergebnis in der Abschlussmeldung nennen.
+Allgemeine Richtlinie: [Versionen und Prüfwerte](<D:/CDesktopLink/Unterlagen/AI Agent Tools/Richtlinien/dateien-und-arbeitsstaende.md>). Die SHCDE-Ergänzungen dieser Datei bleiben maßgeblich. SHCDE: Mod-/Assemblyversion, Plugin-Konstanten, `info.json`, Manifeste und Build-/Releasekonfiguration gemeinsam aktualisieren und konsistent prüfen. Generierte/installierte Ausgaben ersetzen keine Quelländerungen.
 
 ## Steam-Modpack „Serps Mods“
 

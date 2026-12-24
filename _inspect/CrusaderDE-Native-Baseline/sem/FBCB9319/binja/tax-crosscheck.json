@@ -1,0 +1,247 @@
+{
+  "binaryHash": "FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2",
+  "tools": {
+    "capstone": "5.0.7",
+    "pefile": "2023.2.7"
+  },
+  "method": "Read-only canonical PE byte hashes and Capstone disassembly; no native/game execution. Function hashes identify bytes, not a claim that unrelated behavior was audited.",
+  "nativeFunctionSpans": [
+    {
+      "rva": "0xcb9a0",
+      "bytes": 46,
+      "sha256": "1CDA545FEE53F4DEA53E8923BEDB0898D00A72D9BD6054FE08D564F5218102BA"
+    },
+    {
+      "rva": "0xcbcd0",
+      "bytes": 182,
+      "sha256": "4F6373AD0123CEA23A1ABE473945DEFC3D242A430151E0F48C277748CCBBC0A3"
+    },
+    {
+      "rva": "0xccbb0",
+      "bytes": 359,
+      "sha256": "112AC2597B0064C9A692873381855DF2CE64E82AD67A90AE87F51AD35E5A30DE"
+    },
+    {
+      "rva": "0xcd560",
+      "bytes": 150,
+      "sha256": "C45A6478FD69573223D836892791038ED50D189F9A59D06AF06E2A127FC053A0"
+    },
+    {
+      "rva": "0xcd600",
+      "bytes": 48,
+      "sha256": "9C5C2F4FD6DE2D1D09F96EA6B141F6D93169F2AEFA84CB3EC895D7E59B8EE4ED"
+    },
+    {
+      "rva": "0xce330",
+      "bytes": 206,
+      "sha256": "1D2682BA3F6235FE9CF20E9DEC04D66160752A6A03C552706DBBA56B1D3BDAA9"
+    },
+    {
+      "rva": "0xd1ad0",
+      "bytes": 895,
+      "sha256": "1F53EEFC74941A886876FBF3CD70E4DF88354FE80E761652EDDEDFFFA8E87920"
+    },
+    {
+      "rva": "0x159c30",
+      "bytes": 2623,
+      "sha256": "2BB30BF75A339DDEF002DA468B270598AFF1A20F2CCC1C15DF4E93332AB4B8E4"
+    }
+  ],
+  "setupPrefix": {
+    "rva": "0x26370",
+    "bytes": 11,
+    "sha256": "DCC814FB582B5873072766F62719BA299EBDEB2C0C92FC364852723BEE1FF9E7",
+    "instructions": [
+      {
+        "rva": "0x26370",
+        "bytes": "8b02",
+        "instruction": "mov eax, dword ptr [rdx]"
+      },
+      {
+        "rva": "0x26372",
+        "bytes": "4533c0",
+        "instruction": "xor r8d, r8d"
+      },
+      {
+        "rva": "0x26375",
+        "bytes": "8981b0872700",
+        "instruction": "mov dword ptr [rcx + 0x2787b0], eax"
+      }
+    ],
+    "scope": "First three complete instructions (11 bytes), through the fairness store at RVA 0x26375. The semantic export body-size/hash is not used as a contiguous function-span contract here."
+  },
+  "resourceRecord": "manager 0x366C210 + 0x12EBC0 + playerId*0x583C; playerId1..8",
+  "counterResetPrefix": {
+    "rva": "0x182B00",
+    "scope": "Valid entry/reset prefix only, not a full9137-byte unit-pass audit. EBP zeroed at182B50.",
+    "stores": [
+      {
+        "slot": 0,
+        "instructionRva": "0x182b64",
+        "targetRva": "0x379d0d4",
+        "bytes": "892d6aa56103",
+        "instruction": "mov dword ptr [rip + 0x361a56a], ebp"
+      },
+      {
+        "slot": 1,
+        "instructionRva": "0x182b94",
+        "targetRva": "0x37a2910",
+        "bytes": "892d76fd6103",
+        "instruction": "mov dword ptr [rip + 0x361fd76], ebp"
+      },
+      {
+        "slot": 2,
+        "instructionRva": "0x182bb3",
+        "targetRva": "0x37a814c",
+        "bytes": "892d93556203",
+        "instruction": "mov dword ptr [rip + 0x3625593], ebp"
+      },
+      {
+        "slot": 3,
+        "instructionRva": "0x182bd2",
+        "targetRva": "0x37ad988",
+        "bytes": "892db0ad6203",
+        "instruction": "mov dword ptr [rip + 0x362adb0], ebp"
+      },
+      {
+        "slot": 4,
+        "instructionRva": "0x182bf1",
+        "targetRva": "0x37b31c4",
+        "bytes": "892dcd056303",
+        "instruction": "mov dword ptr [rip + 0x36305cd], ebp"
+      },
+      {
+        "slot": 5,
+        "instructionRva": "0x182c10",
+        "targetRva": "0x37b8a00",
+        "bytes": "892dea5d6303",
+        "instruction": "mov dword ptr [rip + 0x3635dea], ebp"
+      },
+      {
+        "slot": 6,
+        "instructionRva": "0x182c2f",
+        "targetRva": "0x37be23c",
+        "bytes": "892d07b66303",
+        "instruction": "mov dword ptr [rip + 0x363b607], ebp"
+      },
+      {
+        "slot": 7,
+        "instructionRva": "0x182c4e",
+        "targetRva": "0x37c3a78",
+        "bytes": "892d240e6403",
+        "instruction": "mov dword ptr [rip + 0x3640e24], ebp"
+      },
+      {
+        "slot": 8,
+        "instructionRva": "0x182c6d",
+        "targetRva": "0x37c92b4",
+        "bytes": "892d41666403",
+        "instruction": "mov dword ptr [rip + 0x3646641], ebp"
+      }
+    ]
+  },
+  "knownCounterProducer": {
+    "functionRva": "0x159C30",
+    "incrementRva": "0x159C9F",
+    "condition": "owner popularity at resource+0x60 <5000",
+    "handlerTableRva": "0x321CB0",
+    "handlerIndex": 53,
+    "pointerRva": "0x321E58",
+    "pointerValue": "0x180159c30",
+    "meaningLimit": "Known Fireman producer; all alias/bulk writers and general counter population meaning not exhaustively established."
+  },
+  "previewCaller": {
+    "functionRva": "0x19D960",
+    "scope": "Call setup/result writes only, not a full PlayState export audit.",
+    "registers": "RSI player manager (LEA19E8F9); R14 cached local player; R15=R14*583C at19EA61; R9Dpopulation at19EA71 beforedonationbranch; taxsubtractscounter19EA7E.",
+    "instructions": [
+      {
+        "rva": "0x19ea5e",
+        "bytes": "448bc7",
+        "instruction": "mov r8d, edi"
+      },
+      {
+        "rva": "0x19ea61",
+        "bytes": "4d69fe3c580000",
+        "instruction": "imul r15, r14, 0x583c"
+      },
+      {
+        "rva": "0x19ea68",
+        "bytes": "89bb74030000",
+        "instruction": "mov dword ptr [rbx + 0x374], edi"
+      },
+      {
+        "rva": "0x19ea6e",
+        "bytes": "488bce",
+        "instruction": "mov rcx, rsi"
+      },
+      {
+        "rva": "0x19ea71",
+        "bytes": "458b8c37400d1300",
+        "instruction": "mov r9d, dword ptr [r15 + rsi + 0x130d40]"
+      },
+      {
+        "rva": "0x19ea79",
+        "bytes": "83ff03",
+        "instruction": "cmp edi, 3"
+      },
+      {
+        "rva": "0x19ea7c",
+        "bytes": "7c15",
+        "instruction": "jl 0x18019ea93"
+      },
+      {
+        "rva": "0x19ea7e",
+        "bytes": "452b8c37c40e1300",
+        "instruction": "sub r9d, dword ptr [r15 + rsi + 0x130ec4]"
+      },
+      {
+        "rva": "0x19ea86",
+        "bytes": "8b15e4527408",
+        "instruction": "mov edx, dword ptr [rip + 0x87452e4]"
+      },
+      {
+        "rva": "0x19ea8c",
+        "bytes": "e86febf2ff",
+        "instruction": "call 0x1800cd600"
+      },
+      {
+        "rva": "0x19ea91",
+        "bytes": "eb0b",
+        "instruction": "jmp 0x18019ea9e"
+      },
+      {
+        "rva": "0x19ea93",
+        "bytes": "418bd2",
+        "instruction": "mov edx, r10d"
+      },
+      {
+        "rva": "0x19ea96",
+        "bytes": "e8c5eaf2ff",
+        "instruction": "call 0x1800cd560"
+      },
+      {
+        "rva": "0x19ea9b",
+        "bytes": "66f7d8",
+        "instruction": "neg ax"
+      }
+    ]
+  },
+  "fairness": {
+    "globalRva": "0x87ECAD0",
+    "choreManagerOffset": "0x2787B0",
+    "setupWriterRva": "0x26370",
+    "transferDwordIndex": 0,
+    "managedTransferField": "EngineInterface.MultiplayerSetupTransferData.fairness",
+    "externalVocabulary": {
+      "path": "shcde-script-extender\\src\\SHCDESE.BepInEx\\Interop\\Enums\\AIAdvantage.cs",
+      "sha256": "0111C2E94C5CE0D202D30E8F25A3DD51CDCB1FC76A0B73AE71C1B9B05C700E9E",
+      "notAnOriginalManagedGameEnum": true
+    }
+  },
+  "limitations": [
+    "Static audit only; no runtime gold, multiplayer or save/load acceptance.",
+    "Normal-range formulas require nonwrapping Int32 operations.",
+    "0x87EED98+playerId*4 is shared with other gold-income/reward paths, not exclusive tax income."
+  ]
+}

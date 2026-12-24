@@ -163,7 +163,7 @@ namespace BugfixesAndQoL
                 requester = ResolveLivingFiremanIdentity(nativeUnitId);
                 requesterUnit = ResolveLivingFireman(requester);
                 requesterPlayerId = requesterUnit->r_ControllableForPlayerId;
-                if (!IsOptimizedForPlayer(requesterPlayerId))
+                if (!IsOptimizedForPlayer(requesterPlayerId) || !IsOriginalFireman(nativeUnitId, requesterUnit))
                     return targetSearchHook.Original(buildingManager, nativeUnitId);
                 PruneInvalidReservations(nativeTick);
             }
@@ -338,7 +338,7 @@ namespace BugfixesAndQoL
             {
                 if (!APIShared.UnitAccess.TryGetById(unitId, out GameUnit* unit, out _) ||
                     unit == null || !APIShared.UnitAccess.IsReallyAlive(unit) ||
-                    unit->r_UnitChimp != eChimps.CHIMP_TYPE_FIREMAN ||
+                    unit->r_UnitChimp != eChimps.CHIMP_TYPE_FIREMAN || !IsOriginalFireman(unitId, unit) ||
                     unit->r_ControllableForPlayerId != playerId ||
                     (unit->r_AIState != ReservationLedger.WalkingState &&
                      unit->r_AIState != ReservationLedger.ExtinguishingState))
@@ -362,7 +362,8 @@ namespace BugfixesAndQoL
             ledger.CopyReservationsTo(reservationScratch);
             foreach (FireReservation reservation in reservationScratch)
             {
-                bool ownerValid = TryResolveLivingFireman(reservation.Owner, out GameUnit* owner);
+                bool ownerValid = TryResolveLivingFireman(reservation.Owner, out GameUnit* owner) &&
+                    IsOriginalFireman(reservation.Owner.Slot, owner);
                 int ownerState = ownerValid ? owner->r_AIState : 0;
                 int ownerPlayerId = ownerValid ? owner->r_ControllableForPlayerId : 0;
                 NativeIdentity currentTarget = ownerValid ? ReadTargetIdentity(owner) : default;
@@ -437,6 +438,7 @@ namespace BugfixesAndQoL
         private void InvalidateDisplacedOwner(FireReservation displaced)
         {
             if (!TryResolveLivingFireman(displaced.Owner, out GameUnit* owner) ||
+                !IsOriginalFireman(displaced.Owner.Slot, owner) ||
                 owner->r_AIState != ReservationLedger.WalkingState ||
                 !ReadTargetIdentity(owner).Equals(displaced.Target))
                 return;
@@ -461,6 +463,14 @@ namespace BugfixesAndQoL
         private bool IsOptimizedForPlayer(int playerId)
         {
             return WaterboyModePolicy.Resolve(true, optimizationEnabled, playerId);
+        }
+
+        private static bool IsOriginalFireman(int id, GameUnit* unit)
+        {
+            if (!APIShared.VariantIdentity.IsOriginalUnit(id, unit->r_GlobalId)) return false;
+            int home = unit->r_LinkedProductionBuildingId;
+            return home == 0 || (APIShared.BuildingAccess.TryGetById(home, out GameBuilding* building, out _) &&
+                building != null && APIShared.VariantIdentity.IsOriginalBuilding(home, building->r_GlobalId));
         }
 
         private NativeIdentity ResolveLivingFiremanIdentity(int unitId)

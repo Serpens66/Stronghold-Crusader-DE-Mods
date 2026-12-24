@@ -20,4 +20,34 @@
              XPath="//n:Image[@Name='RadarMapImage']"
              AttributeName="bugfixes:MinimapInputBehavior.IsEnabled"
              Value="True" />
+  <Operation Type="InsertAfter" XPath="//n:Button[@CommandParameter='2' and @Command='{Binding ButtonRadarZoomCommand}']">
+    <Content>
+      <Button x:Name="SerpSendMapPing"
+                Width="10" Height="10" Margin="{Binding RadarMinusMargin}"
+                HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                Visibility="Collapsed" Focusable="False">
+        <Button.RenderTransform>
+          <TranslateTransform Y="12" />
+        </Button.RenderTransform>
+        <Button.Template>
+          <ControlTemplate TargetType="{x:Type Button}">
+            <Grid Background="Transparent">
+              <Ellipse x:Name="BackgroundDisk" Fill="#F43B3934" Stroke="#FF261E12" StrokeThickness="0.5" />
+              <Ellipse Width="6.8" Height="6.8" Stroke="#FFFFF0C3" StrokeThickness="0.6" IsHitTestVisible="False" />
+              <Ellipse Width="4.3" Height="4.3" Stroke="#FFFFF0C3" StrokeThickness="0.6" IsHitTestVisible="False" />
+              <Ellipse Width="1.45" Height="1.45" Fill="#FFFFF0C3" IsHitTestVisible="False" />
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="BackgroundDisk" Property="Fill" Value="#FF675540" />
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="BackgroundDisk" Property="Fill" Value="#FF83633F" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Button.Template>
+      </Button>
+    </Content>
+  </Operation>
 </Patch>

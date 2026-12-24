@@ -1,0 +1,73 @@
+{
+  "suite": "PingAcceptance",
+  "kind": "framework",
+  "modules": [],
+  "actions": [
+    "PingHorn.Expect",
+    "PingHorn.Finish",
+    "PingHorn.Open",
+    "PingHorn.Start",
+    "PingTest.Center",
+    "PingTest.Expect",
+    "PingTest.ExpectAbsent",
+    "PingTest.ExpectTeams",
+    "PingTest.ExpectUnaddressed",
+    "PingTest.MinimapTransform",
+    "PingTest.Mute",
+    "PingTest.Place",
+    "PingTest.SetupTeams",
+    "PingTest.TargetInput",
+    "PingTest.WaitClear"
+  ],
+  "tests": [
+    {
+      "id": "MP-ping-allies-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-ping-allies-host",
+      "role": "host",
+      "client": "MP-ping-allies-client.json",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "MP-ping-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-ping-horn-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-ping-horn-host",
+      "role": "host",
+      "client": "MP-ping-horn-client.json"
+    },
+    {
+      "id": "MP-ping-host",
+      "role": "host",
+      "client": "MP-ping-client.json"
+    },
+    {
+      "id": "MP-ping-opponents-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-ping-opponents-host",
+      "role": "host",
+      "client": "MP-ping-opponents-client.json",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "SP-ping-input-and-minimap",
+      "role": "sp",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    }
+  ]
+}

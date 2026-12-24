@@ -1,0 +1,77 @@
+{
+  "suite": "UiAcceptance",
+  "kind": "framework",
+  "modules": [],
+  "actions": [
+    "BuildPreview.VerifyGround",
+    "Editor.VerifyHeightBrush",
+    "Editor.VerifyHeightMirror",
+    "ModKeybinds.Options",
+    "Input.VerifyKeyReleaseVeto",
+    "ModSettings.CheckTableReplacement"
+  ],
+  "tests": [
+    {
+      "id": "MP-mounted-keep-settings-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-mounted-keep-settings-host",
+      "role": "host",
+      "client": "MP-mounted-keep-settings-client.json",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "SP-0-discovery",
+      "role": "sp",
+      "mods": [
+        "Pathfinding",
+        "Spectator"
+      ]
+    },
+    {
+      "id": "SP-mod-keybind-options",
+      "role": "sp"
+    },
+    {
+      "id": "SP-SE215-editor-height-brush",
+      "role": "sp"
+    },
+    {
+      "id": "SP-SE215-input-veto",
+      "role": "sp"
+    },
+    {
+      "id": "SP-settings-quit",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-settings-search-catalog",
+      "role": "sp"
+    },
+    {
+      "id": "SP-settings-timer",
+      "role": "sp",
+      "mods": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "SP-shared-presentation-performance",
+      "role": "sp"
+    },
+    {
+      "id": "SP-SE215-build-preview",
+      "role": "sp"
+    },
+    {
+      "id": "SP-table-replacement",
+      "role": "sp"
+    }
+  ]
+}

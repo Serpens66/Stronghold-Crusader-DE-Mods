@@ -1,0 +1,16 @@
+{
+  "enabled": true,
+  "series": "SP-pathfinding-spearman-provenance",
+  "role": "sp",
+  "quitWhenDone": true,
+  "comment": "PF-T02 capture control in a new blank editor map. Does not manufacture AI110, alter native state or prove the old Run013 cause. A completed capture with NOT_REPRODUCED leaves PF-T02 open. Exact native writer is not available from existing Extender events.",
+  "steps": [
+    {"id":"menu","do":"WaitMainMenu","timeoutMs":60000,"allowErrors":true,"stopOnFail":true},
+    {"id":"defaults","do":"ModSettingsDefaults","args":["InGameTestFramework_Serp"],"stopOnFail":true},
+    {"id":"no-random-events","do":"RandomEvents","args":["off"],"stopOnFail":true},
+    {"id":"editor","do":"Editor.Start","timeoutMs":90000,"stopOnFail":true},
+    {"id":"editor-ticks","do":"WaitTicks","args":["20"],"timeoutMs":15000,"stopOnFail":true},
+    {"id":"capture-control","do":"PathfindingBaseline.SpearmanProvenance","args":["1600","false"],"timeoutMs":180000,"stopOnFail":true},
+    {"id":"back","do":"QuitToMenu","timeoutMs":30000,"stopOnFail":true}
+  ]
+}

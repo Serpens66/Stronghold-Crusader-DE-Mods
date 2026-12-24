@@ -16,3 +16,8 @@ FocusUnitIds =
 [WorkerTrace]
 # -1 traces all players, 0 disables the trace, 1..8 traces a single player.
 PlayerId = 0
+
+[LightTrace]
+# Optional extra trace of up to 16 native unit slots. RNG and dependency observations are always captured.
+FocusUnitIds =
+IntervalTicks = 1

@@ -11,10 +11,14 @@ namespace Pathfinding
         public bool DetourSettingsEnabled => CoreOptionsEnabled && (AvoidFire || AvoidPlague);
         public bool DrawbridgeClosureOptionEnabled => EnableEnemyGatePathfindingFix;
 
+        public bool DrawbridgeGroundPortalsOptionEnabled => DrawbridgeClosureOptionEnabled && EnableEnemyDrawbridgeClosure;
+
         private void NotifyDependentSettingsChanged(string name)
         {
             if (name == nameof(EnablePathfindingCore)) OnPropertyChanged(nameof(CoreOptionsEnabled));
             if (name == nameof(EnableEnemyGatePathfindingFix)) OnPropertyChanged(nameof(DrawbridgeClosureOptionEnabled));
+            if (name == nameof(EnableEnemyGatePathfindingFix) || name == nameof(EnableEnemyDrawbridgeClosure))
+                OnPropertyChanged(nameof(DrawbridgeGroundPortalsOptionEnabled));
             if (name == nameof(EnablePathfindingCore) || name == nameof(AvoidFire)) OnPropertyChanged(nameof(FireOptionsEnabled));
             if (name == nameof(EnablePathfindingCore) || name == nameof(AvoidPlague)) OnPropertyChanged(nameof(PlagueOptionsEnabled));
             if (name == nameof(EnablePathfindingCore) || name == nameof(AvoidPlague) || name == nameof(EscapePlague))

@@ -30,7 +30,7 @@ namespace Pathfinding
         {
             this.log = log ?? throw new ArgumentNullException(nameof(log));
             this.settings = settings ?? throw new ArgumentNullException(nameof(settings));
-            renderer = GetRenderer(log, () => FeatureEnabled);
+            renderer = GetRenderer(log, () => settings.EnableMod);
         }
 
         private bool FeatureEnabled =>
@@ -71,8 +71,10 @@ namespace Pathfinding
 
         public void BeginOverlayPass(int tribeId)
         {
-            overlayPassActive = FeatureEnabled && tribeId > 0;
+            overlayPassActive = settings.EnableMod && tribeId > 0;
             renderer.BeginOverlayPass(overlayPassActive);
+            if (overlayPassActive)
+                UnitCommands.UnitCommandPathAPI.Runtime?.CollectClimbingMoveMarkers(tribeId, renderer.AddPendingMoveMarker);
         }
 
         public void EndOverlayPass(bool completed)

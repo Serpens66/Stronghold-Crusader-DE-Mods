@@ -46,6 +46,14 @@ namespace RandomEvents
         IndividualRolls = 1
     }
 
+    internal enum RandomEventLimitMode
+    {
+        None,
+        All,
+        Negative,
+        Positive
+    }
+
     internal sealed class RandomEventDefinition
     {
         public RandomEventDefinition(
@@ -67,6 +75,9 @@ namespace RandomEvents
         }
 
         public RandomEventKind Kind { get; }
+        // Keep this classification aligned with the positive/negative settings sections.
+        public bool IsPositive => Kind == RandomEventKind.Fair || Kind == RandomEventKind.Archers ||
+            Kind == RandomEventKind.Marriage || Kind == RandomEventKind.Bard;
         public string Name { get; }
         public int TextId { get; }
         public RandomEventDispatchKind DispatchKind { get; }

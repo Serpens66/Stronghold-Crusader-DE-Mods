@@ -1,0 +1,31 @@
+{
+  "enabled": true,
+  "series": "MP-ai-wall-no-fixes",
+  "role": "client",
+  "relay": [
+    { "from": "host", "step": "leave-on", "checkpoint": "host-left-wall-on" },
+    { "from": "host", "step": "leave-off", "checkpoint": "host-left-wall-off" }
+  ],
+  "steps": [
+    { "id": "menu", "do": "WaitMainMenu", "timeoutMs": 180000, "stopOnFail": true },
+    { "id": "read-local-rescue", "do": "AiWallRescue.ReadClientSetting", "stopOnFail": true },
+    { "id": "lobby-on", "do": "Mp.Follow", "args": ["lobby"], "timeoutMs": 300000, "stopOnFail": true },
+    { "id": "arm-on", "do": "AiWallRescue.ArmIsolated", "args": ["without-fixes"], "timeoutMs": 300000, "stopOnFail": true },
+    { "id": "ready-on", "do": "Mp.Ready", "timeoutMs": 180000, "allowErrors": true, "stopOnFail": true },
+    { "id": "play-on", "do": "Mp.Follow", "args": ["mission"], "timeoutMs": 240000, "stopOnFail": true },
+    { "id": "mp-on", "do": "Mp.ExpectRealMultiplayer", "stopOnFail": true },
+    { "id": "rule-on", "do": "ExpectModSetting", "args": ["BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings", "EnableTrappedUnitRescue", "true"], "stopOnFail": true },
+    { "id": "observe-on", "do": "AiWallRescue.ObserveIsolated", "timeoutMs": 90000, "stopOnFail": true },
+    { "id": "host-left-on", "do": "Paired.WaitCheckpoint", "args": ["host-left-wall-on"], "timeoutMs": 90000, "stopOnFail": true },
+    { "id": "leave-on", "do": "QuitToMenu", "timeoutMs": 50000, "stopOnFail": true },
+    { "id": "lobby-off", "do": "Mp.Follow", "args": ["lobby", "fresh"], "timeoutMs": 300000, "stopOnFail": true },
+    { "id": "arm-off", "do": "AiWallRescue.ArmVanillaControl", "timeoutMs": 300000, "stopOnFail": true },
+    { "id": "ready-off", "do": "Mp.Ready", "timeoutMs": 180000, "allowErrors": true, "stopOnFail": true },
+    { "id": "play-off", "do": "Mp.Follow", "args": ["mission", "fresh"], "timeoutMs": 240000, "stopOnFail": true },
+    { "id": "mp-off", "do": "Mp.ExpectRealMultiplayer", "stopOnFail": true },
+    { "id": "rule-off", "do": "ExpectModSetting", "args": ["BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings", "EnableTrappedUnitRescue", "false"], "stopOnFail": true },
+    { "id": "observe-off", "do": "AiWallRescue.ObserveVanillaControl", "timeoutMs": 90000, "stopOnFail": true },
+    { "id": "host-left-off", "do": "Paired.WaitCheckpoint", "args": ["host-left-wall-off"], "timeoutMs": 90000, "stopOnFail": true },
+    { "id": "leave-off", "do": "QuitToMenu", "timeoutMs": 50000, "stopOnFail": true }
+  ]
+}

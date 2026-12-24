@@ -32,13 +32,14 @@ class Program {
  }
  if(fixOff)
  {
-  // Fix off and no foreign rules: no native hooks at library load; enabling later installs lazily.
-  Check(EnemyGatePathfindingRuntime.Created==0,"library load without wanted gate routing installs nothing");
+  // Fix off and no foreign rules: the hooks still install in the library-load window (no thread
+  // suspension, never during a game); the map stays Vanilla and enabling later only activates them.
+  Check(EnemyGatePathfindingRuntime.Created==1&&EnemyGatePathfindingRuntime.Begin==0&&!GateRoutingFeature.IsActive,"library load installs the gate hooks although gate routing is not wanted");
   Shared.GameplaySessionLifecycle.Start.Fire(new Shared.Session());
-  Check(!GateRoutingFeature.IsActive&&EnemyGatePathfindingRuntime.Created==0,"map without wanted gate routing stays Vanilla");
+  Check(!GateRoutingFeature.IsActive&&EnemyGatePathfindingRuntime.Begin==0,"map without wanted gate routing stays Vanilla");
   vm.EnableEnemyGatePathfindingFix=true;vm.Changed(nameof(vm.EnableEnemyGatePathfindingFix));
-  Check(GateRoutingFeature.IsActive&&EnemyGatePathfindingRuntime.Created==1&&EnemyGatePathfindingRuntime.Begin==1,"later enabling uses the lazy path once");
-  Console.WriteLine("PASS: "+checks+" fix-off orchestration checks (no eager install).");
+  Check(GateRoutingFeature.IsActive&&EnemyGatePathfindingRuntime.Created==1&&EnemyGatePathfindingRuntime.Begin==1,"later enabling activates the startup hooks without a second installation");
+  Console.WriteLine("PASS: "+checks+" fix-off orchestration checks (startup install, logical activation).");
   return;
  }
  // Native hooks install at library load (user decision 2026-10-20: longer start instead of a
@@ -87,8 +88,8 @@ namespace SHCDESE.API{class GameTimeManagerAPI{internal static GameTimeManagerAP
 namespace UnityEngine{static class Time{internal static int frameCount;}static class Application{internal static event Action onBeforeRender;internal static void Render(){Time.frameCount++;APIShared.UiWorkBoundary.Pump(Time.frameCount);onBeforeRender?.Invoke();}}}
 namespace Shared{class Session{internal bool IsEditor;}static class GameplaySessionLifecycle{internal static Stream<Session> Start=new Stream<Session>();internal static IDisposable SubscribeStarted(object l,Action<Session> a)=>Start.Subscribe(a);}static class MissionEvents{internal static Stream<int> Ended=new Stream<int>();}static class DebugLogHelper{internal static bool DiagnosticsEnabled => false;internal static int Errors;internal static void LogError(object l,string s){if(BepInEx.Configuration.ConfigFile.Fail&&s.Contains("diagnostic config")){Errors++;return;}throw new Exception(s);}internal static void LogInfo(object l,string s){}}}
 namespace Pathfinding{class PathfindingViewModel{internal bool EnableMod=true,EnableEnemyGatePathfindingFix=true;internal event Action<string> SettingChanged;internal void Changed(string n)=>SettingChanged?.Invoke(n);}}
-namespace Pathfinding.UnitCommands{class Hook{internal bool Committed=true;}class Owner{internal bool disposed=false;internal Hook pathBuilderDetour=new Hook(),attackApproachFloodBuilderDetour=new Hook(),buildingApproachBuilderDetour=new Hook(),buildingCandidateConsumerDetour=new Hook(),cursorMoveStagerDetour=new Hook(),regionPairReachabilityDetour=new Hook();}static class UnitCommandPathAPI{internal static Owner Runtime=new Owner();}}
-namespace Pathfinding.GateRouting{class EnemyGatePathfindingRuntime{internal static int Created,Begin,End,Ticks;internal EnemyGatePathfindingRuntime(object l,bool d,bool m){Created++;}internal void InitializeNative(object c,bool v){}internal void BeginMap(bool e){Begin++;}internal void EndMap(string s){End++;}internal void OnGameTick(){Ticks++;}internal void ProcessGatePolicies(long now){}internal void ProcessDeferredDiagnostics(){}internal void ObserveBuildingCapture(int a){}internal void ObserveTargetOrder(int a){}internal void ObserveTribeMove(int a){}internal void ObserveUnitMove(int a){}}}
+namespace Pathfinding.UnitCommands{class Hook{internal bool Committed=true;}class Owner{internal bool disposed=false;internal bool SharedRouteCommandHooksReady=true;internal Hook attackApproachFloodBuilderDetour=new Hook(),buildingApproachBuilderDetour=new Hook(),buildingCandidateConsumerDetour=new Hook();internal bool SharedRegionPairReachabilityReady=true;}static class UnitCommandPathAPI{internal static Owner Runtime=new Owner();}}
+namespace Pathfinding.GateRouting{class EnemyGatePathfindingRuntime{internal static int Created,Begin,End,Ticks;internal EnemyGatePathfindingRuntime(object l,bool d,bool m){Created++;}internal void InitializeNative(object c,bool v){}internal void BeginMap(bool e){Begin++;}internal void EndMap(string s){End++;}internal void OnGameTick(){Ticks++;}internal void ProcessGatePolicies(long now){}internal void ProcessDeferredDiagnostics(){}internal ReadOnlySpan<int> SlotlessBridgeGateIds=>ReadOnlySpan<int>.Empty;internal bool TryGetGroundPortalPlayers(int gate,uint global,int owner,int capturer,out ushort allowed,bool requireRouteMask){allowed=0;return false;}internal void ObserveBuildingCapture(int a){}internal void ObserveTargetOrder(int a){}internal void ObserveTribeMove(int a){}internal void ObserveUnitMove(int a){}}}
 // The feature registers its map tick through APIShared's native simulation ticks; the fixture drives
 // that callback through its GameTimeManagerAPI.Tick() calls.
 namespace APIShared.Simulation{static class SimulationTickEvents{internal static bool TryRegister(string owner,string id,Action<int> tick,out string reason,int order){reason=null;SHCDESE.API.GameTimeManagerAPI.Instance.OnTick+=tick;return true;}}}

@@ -32,7 +32,7 @@ namespace Pathfinding
     [MessagePackFormatter(typeof(TroopMovementSyncSaveStateFormatter))]
     public sealed class TroopMovementSyncSaveState
     {
-        public const int CurrentVersion = 1;
+        public const int CurrentVersion = 5;
 
         [Key(0)] public int Version = CurrentVersion;
         [Key(1)] public TroopMovementSyncSaveEntry[] Entries = Array.Empty<TroopMovementSyncSaveEntry>();
@@ -43,9 +43,33 @@ namespace Pathfinding
         public int TribeId;
         public uint TribeGlobalId;
         public bool Running;
+        public bool NativeCadence;
+        public TroopMarchPaceMember[] Members;
         public ushort RunningSpeedBonus;
         public ushort PreviousMovementSpeed;
         public ushort AppliedMovementSpeed;
+    }
+
+    public readonly struct TroopMarchPaceMember
+    {
+        public readonly ushort UnitId, Delay, Bonus;
+        // Local to the tribe. Zero denotes a legacy receipt without order identity.
+        public readonly ushort OrderGroup;
+        public readonly uint GlobalId;
+        public readonly byte Cadence;
+
+        public TroopMarchPaceMember(ushort unitId, uint globalId, ushort delay, byte cadence, ushort bonus, ushort orderGroup = 0)
+        {
+            OrderGroup = orderGroup;
+            UnitId = unitId;
+            GlobalId = globalId;
+            Delay = delay;
+            Cadence = cadence;
+            Bonus = bonus;
+        }
+
+        internal bool IsValid => UnitId > 0 && UnitId <= FeatureSaveLimits.MaximumEntries &&
+            GlobalId != 0 && Cadence <= 2 && (Cadence == 1 || Bonus == 0);
     }
 
     internal static class FeatureSaveCodec
@@ -120,42 +144,86 @@ namespace Pathfinding
     {
         private const int FieldCount = 2;
         private const int EntryFieldCount = 6;
+        private const int NativeCadenceVersion = 2;
 
         public void Serialize(ref MessagePackWriter writer, TroopMovementSyncSaveState value, MessagePackSerializerOptions options)
         {
             Validate(value);
             writer.WriteArrayHeader(FieldCount);
-            writer.Write(value.Version);
+            bool cohortFormat = Array.Exists(value.Entries, entry => entry.Members != null || entry.NativeCadence);
+            writer.Write(cohortFormat ? TroopMovementSyncSaveState.CurrentVersion : 1);
             writer.WriteArrayHeader(value.Entries.Length);
             foreach (TroopMovementSyncSaveEntry entry in value.Entries)
             {
-                writer.WriteArrayHeader(EntryFieldCount);
+                writer.WriteArrayHeader(EntryFieldCount + (cohortFormat ? 2 : 0));
                 writer.Write(entry.TribeId);
                 writer.Write(entry.TribeGlobalId);
                 writer.Write(entry.Running);
                 writer.Write(entry.RunningSpeedBonus);
                 writer.Write(entry.PreviousMovementSpeed);
                 writer.Write(entry.AppliedMovementSpeed);
+                if (!cohortFormat) continue;
+                writer.Write(entry.NativeCadence);
+                var members = entry.Members;
+                writer.WriteArrayHeader(members?.Length ?? 0);
+                if (members == null) continue;
+                foreach (var member in members)
+                {
+                    writer.WriteArrayHeader(6);
+                    writer.Write(member.UnitId);
+                    writer.Write(member.GlobalId);
+                    writer.Write(member.Delay);
+                    writer.Write(member.Cadence);
+                    writer.Write(member.Bonus);
+                    writer.Write(member.OrderGroup);
+                }
             }
         }
 
         public TroopMovementSyncSaveState Deserialize(ref MessagePackReader reader, MessagePackSerializerOptions options)
         {
-            FeatureSaveCodec.RequireHeader(ref reader, FieldCount, TroopMovementSyncSaveState.CurrentVersion, "Troop movement record");
+            FeatureSaveCodec.Require(reader.ReadArrayHeader() == FieldCount, "Troop movement record has an invalid field count.");
+            int version = reader.ReadInt32();
+            FeatureSaveCodec.Require(version is >= 1 and <= TroopMovementSyncSaveState.CurrentVersion,
+                "Troop movement record version is not supported.");
             int length = FeatureSaveCodec.ReadLength(ref reader, FeatureSaveLimits.MaximumTribeId, "Troop movement entry array");
             var entries = new TroopMovementSyncSaveEntry[length];
+            int remainingMembers = FeatureSaveLimits.MaximumEntries;
             for (int index = 0; index < length; index++)
             {
-                FeatureSaveCodec.Require(reader.ReadArrayHeader() == EntryFieldCount, "Troop movement entry has an invalid field count.");
-                entries[index] = new TroopMovementSyncSaveEntry
+                FeatureSaveCodec.Require(reader.ReadArrayHeader() == EntryFieldCount + Math.Min(version - 1, 2),
+                    "Troop movement entry has an invalid field count.");
+                var entry = new TroopMovementSyncSaveEntry
                 {
                     TribeId = reader.ReadInt32(),
                     TribeGlobalId = reader.ReadUInt32(),
                     Running = reader.ReadBoolean(),
                     RunningSpeedBonus = reader.ReadUInt16(),
                     PreviousMovementSpeed = reader.ReadUInt16(),
-                    AppliedMovementSpeed = reader.ReadUInt16()
+                    AppliedMovementSpeed = reader.ReadUInt16(),
+                    NativeCadence = version >= NativeCadenceVersion && reader.ReadBoolean()
                 };
+                if (version == 3 && reader.ReadBoolean())
+                {
+                    FeatureSaveCodec.Require((!entry.NativeCadence || !entry.Running) &&
+                        (entry.Running || entry.RunningSpeedBonus == 0), "Conflicting legacy troop cadence.");
+                    entry.NativeCadence = true;
+                    entry.Running = false;
+                    entry.RunningSpeedBonus = 0;
+                }
+                if (version >= 4)
+                {
+                    int count = FeatureSaveCodec.ReadLength(ref reader, remainingMembers, "Troop movement cohort");
+                    remainingMembers -= count;
+                    if (count > 0) entry.Members = new TroopMarchPaceMember[count];
+                    for (int member = 0; member < count; member++)
+                    {
+                        FeatureSaveCodec.Require(reader.ReadArrayHeader() == (version >= 5 ? 6 : 5), "Invalid troop movement member.");
+                        entry.Members[member] = new TroopMarchPaceMember(reader.ReadUInt16(), reader.ReadUInt32(),
+                            reader.ReadUInt16(), reader.ReadByte(), reader.ReadUInt16(), version >= 5 ? reader.ReadUInt16() : (ushort)0);
+                    }
+                }
+                entries[index] = entry;
             }
 
             var value = new TroopMovementSyncSaveState { Entries = entries };
@@ -169,12 +237,22 @@ namespace Pathfinding
                 value.Entries != null && value.Entries.Length <= FeatureSaveLimits.MaximumTribeId,
                 "Troop movement record header is invalid.");
             var tribeIds = new HashSet<int>();
+            var unitIds = new HashSet<int>();
             foreach (TroopMovementSyncSaveEntry entry in value.Entries)
             {
                 FeatureSaveCodec.Require(entry.TribeId > 0 && entry.TribeId <= FeatureSaveLimits.MaximumTribeId &&
                     entry.TribeGlobalId != 0 && (entry.Running || entry.RunningSpeedBonus == 0) &&
-                    tribeIds.Add(entry.TribeId),
+                    (!entry.NativeCadence || !entry.Running) && tribeIds.Add(entry.TribeId) &&
+                    (entry.Members == null || entry.NativeCadence && entry.Members.Length > 0),
                     "Troop movement record contains an invalid or duplicate tribe.");
+                if (entry.Members == null) continue;
+                int previousId = 0;
+                foreach (var member in entry.Members)
+                {
+                    FeatureSaveCodec.Require(member.IsValid && member.UnitId > previousId && unitIds.Add(member.UnitId),
+                        "Troop movement record contains an invalid or duplicate unit.");
+                    previousId = member.UnitId;
+                }
             }
         }
     }

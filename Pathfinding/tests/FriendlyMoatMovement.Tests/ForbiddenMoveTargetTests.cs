@@ -13,7 +13,8 @@ internal static class ForbiddenMoveTargetTests
             "Pathfinding/src/UnitCommands/Runtime/ForbiddenMoveTargets.cs"))).GetRoot();
         string members = string.Join("\n", dispatch.DescendantNodes().OfType<MethodDeclarationSyntax>()
             .Where(m => m.Identifier.Text is "DispatchPlayerMove" or "DispatchMoveEvent" or "DispatchAppend")
-            .Concat(guard.DescendantNodes().OfType<MethodDeclarationSyntax>()).Select(m => m.ToFullString()));
+            .Concat(guard.DescendantNodes().OfType<MethodDeclarationSyntax>()
+                .Where(m => m.Identifier.Text is "IsForbiddenMoveTarget" or "IsForbiddenMoveDestination")).Select(m => m.ToFullString()));
         var frame = CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,
             "Pathfinding/src/UnitCommands/Runtime/ManualGroupAdmission.cs"))).GetRoot();
         members += frame.DescendantNodes().OfType<StructDeclarationSyntax>().Single(m => m.Identifier.Text == "ManualPlayerMoveFrame").ToFullString();
@@ -63,6 +64,10 @@ namespace Pathfinding.UnitCommands {
         }
         private void EndManualGroupAdmission(ManualRegionAdmissionBatch p){ends++;}
         private void PrepareDefaultGroupDestinations(TribeIssueOrderMoveHereEventArgs args){destinations++;}
+        private void CheckGroupFloodAgreement(TribeIssueOrderMoveHereEventArgs args){}
+        private void ReconcileMarchPaceAfterMove(TribeIssueOrderMoveHereEventArgs args){}
+        private void StageClimbingMoves(TribeIssueOrderMoveHereEventArgs args,bool vetoed){}
+        private void TryLogDiagnosticFailure(string site,Exception error)=>throw new Exception(site,error);
         private void ObserveTribeMoveOrder(TribeIssueOrderMoveHereEventArgs args){observations++;}
         private void RestoreManualCommandContext(){manualCommandContexts.RemoveAt(manualCommandContexts.Count-1);}
         private void ReportNativeDetourBarrier(string site,Exception error){errors++;}

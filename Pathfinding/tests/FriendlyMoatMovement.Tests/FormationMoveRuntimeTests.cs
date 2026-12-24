@@ -12,7 +12,7 @@ internal static class FormationMoveRuntimeTests
             .Single(c => c.Identifier.Text == "FormationRuntime");
         string[] methods = { "TryStartDrag", "CompleteDragStart", "TryCompletePendingStart", "TryCaptureCommandTarget", "TryCaptureTarget",
             "EvaluateFormationTargetBounds", "IsTargetInsideNativeMap", "EvaluateCommandMode",
-            "ValidateActiveDrag", "RefreshGestureSelection", "RefreshGestureSelectionLocked", "AuthorizePreview", "ObserveNativeGroundFeedback", "CapturePreviewAdmission", "EngineRunHook",
+            "ValidateActiveDrag", "RefreshGestureSelection", "RefreshGestureSelectionLocked", "AuthorizePreview", "DiagUnconfirmedGestureCore", "ObserveNativeGroundFeedback", "CapturePreviewAdmission", "HasCurrentPreviewAdmission", "EngineRunHook",
             "RunOriginalOnce", "RunOriginalAfterReleaseConsumed", "DiscardDeferredRelease", "AbortDrag", "AbortCommandMode", "LogCommandHandoff", "EmitCommandHandoff", "LogDispatchRejected", "OnKeyDown", "TryGetMouseButton", "PrepareFormationRelease", "RunOriginalWithDeferredRelease", "ConsumeGestureRelease", "UpdateGesture",
             "OnKeyHeld", "OnKeyUp", "PublishPreview", "PublishPreviewLocked", "ResolveDirectionAndWidth",
             "HasExplicitDirection", "ClearPreview", "FailOpen", "TryCreatePacket", "ValidatePacket", "ComputeSelectionHash" };
@@ -76,6 +76,7 @@ namespace APIShared {
         public static bool TryCapture(int p,out LocalSelectionSnapshot s){s=Ready?snapshot:null;return Ready;}
     }
 }
+namespace APIShared.Pathfinding { internal static class RouteTileRules { internal static long Version; } }
 namespace SHCDESE.API {
     public unsafe class GameTribeManagerAPI {
         public static GameTribeManagerAPI Instance=new();public bool Ready=true;
@@ -138,7 +139,11 @@ namespace Pathfinding.UnitCommands {
     }
     internal sealed class Entry<T> {internal T Value;internal Entry(T value) {Value=value;}}
     internal sealed class FrameObserver {internal bool Active;internal void SetActive(bool active)=>Active=active;}
-    internal sealed class Commands {internal int mapEpoch;internal long placementRevision;internal int Reads,Allowed=-1;
+    // Route graph seam of FormationRuntime's per-unit Post (WEG-05): no ladder redirect unless a test sets one.
+    internal delegate bool LadderStageProbe(object args,int x,int y,out int entryX,out int entryY);
+    internal sealed class Commands {internal int mapEpoch;internal long placementRevision;internal int Reads,Allowed=-1;internal bool Forbidden; internal bool IsLadderStageOf(object args,int x,int y,out int entryX,out int entryY){entryX=entryY=-1;return LadderStage!=null&&LadderStage(args,x,y,out entryX,out entryY);} internal LadderStageProbe LadderStage;
+        internal bool IsForbiddenMoveDestination(int player,int x,int y)=>Forbidden;
+        internal T[] PlanFormationSlots<T>(object args,int tribe,int x,int y,FormationUnit[] units,T[] slots)=>slots;
         internal FormationUnit[] CapturePreviewFormationAdmission(FormationUnit[] units,int tribe,int x,int y,out long revision) {
             Reads++;revision=placementRevision;return Allowed<0?units:units.Take(Allowed).ToArray();
         }}
@@ -193,6 +198,7 @@ namespace Pathfinding.UnitCommands {
         private FormationMouseState CaptureMouseState(EditorDirector d)=>new FormationMouseState(d.Left,d.RightDown,d.RightUp,d.StateRead,d.UpPending);
         private void ApplyMouseState(EditorDirector d,FormationMouseState s) {d.Left=s.LeftState;d.RightDown=s.RightDown;d.RightUp=s.RightUp;d.StateRead=s.StateRead;d.UpPending=s.UpPending;}
         private int engineRunOriginal(bool skip) {Originals++;if(BecomeReadyInsideOriginal){BecomeReadyInsideOriginal=false;APIShared.LocalSelectionAPI.Ready=true;Kill(1);}if(FormationReleaseStateModel.HasCommandRelease(CaptureMouseState(EditorDirector.instance),button)){VanillaReleases++;MutateNativeOrder(GameMap.instance.X,GameMap.instance.Y);if(ConsumeVanillaRelease)ApplyMouseState(EditorDirector.instance,FormationReleaseStateModel.Consume());}if(OriginalResult>0&&groundFrameObserver.Active)lock(speechEngineLock)ObserveNativeGroundFeedback();if(RenderInsideOriginal&&OriginalResult>0)Render();if(AbortInOriginal)AbortDrag("fixture-mid-run");if(PatrolInOriginal){PatrolInOriginal=false;GameTribeManagerAPI.Instance.Manager->r_TroopsPatrolMode=1;OnKeyUp(new UnityInputEventArgs{Key=ToKeyCode(button)});if(NewPressAfterPatrol){NewPressAfterPatrol=false;if(button==0)EditorDirector.instance.Left=1;else EditorDirector.instance.RightDown=true;OnKeyDown(new UnityInputEventArgs{Key=ToKeyCode(button)});ApplyMouseState(EditorDirector.instance,FormationReleaseStateModel.Consume());}if(MapChangeAfterPatrol){MapChangeAfterPatrol=false;commandRuntime.mapEpoch++;}}return OriginalResult;}
+        private bool ConfirmReleaseGroup(ActiveDrag state,FormationOrderPacket packet){packet.GroupGlobalId=99;return true;}
         private DispatchDisposition TryDispatch(FormationOrderPacket p,out string rejection) {
             Check(ValidatePacket(p,out rejection),"Actual packet rejected: "+rejection);
             if(RejectPacket)return DispatchDisposition.Rejected;
@@ -206,7 +212,7 @@ namespace Pathfinding.UnitCommands {
         }
         private FormationRole Classify(eChimps type)=>FormationRole.Neutral;
         private ulong ComputePlanHash(FormationUnit[] units,NativeDestination[] slots,RangedPlacementMode placement,int rows)=>1;
-        private NativeDestination[] BuildManagedDestinations(int x,int y,FormationKind kind,int density,int direction,int rows,RangedPlacementMode placement,
+        private NativeDestination[] PlanFormation(object args,int tribe,int x,int y,FormationKind kind,int density,int direction,int rows,RangedPlacementMode placement,
             FormationUnit[] units,bool explicitDirection,out FormationDirectionIndicator indicator) {
             if(PreviewFails)throw new InvalidOperationException("fixture slot shortage");indicator=FormationDirectionIndicator.Hidden;return units.Select((u,i)=>new NativeDestination(y*MapWidth+x+i,x+i,y,u.Role)).ToArray();
         }
@@ -316,6 +322,17 @@ namespace Pathfinding.UnitCommands {
             Check(admitted.commandRuntime.Reads==1,"Preview repeated regional classification per frame");
             admitted.commandRuntime.placementRevision++;admitted.PublishPreview(admitted.drag,false);
             Check(admitted.markerRenderer.Tiles==null&&admitted.commandRuntime.Reads==1,"Invalidated preview reused or re-queried admission");
+            admitted.commandRuntime.Allowed=800;admitted.Tick();
+            Check(admitted.commandRuntime.Reads==2&&admitted.menuViewModel.Allowed&&admitted.menuViewModel.Points.Length==800,
+                "An opened route must restore formerly excluded survivors and their preview authorization");
+            admitted.Tick();Check(admitted.commandRuntime.Reads==2,"Refreshed terrain repeated regional classification per frame");
+            APIShared.Pathfinding.RouteTileRules.Version++;admitted.Tick();
+            Check(admitted.commandRuntime.Reads==2&&admitted.menuViewModel.Points.Length==800,
+                "A route rule change elsewhere must not re-query the held formation");
+            admitted.commandRuntime.Forbidden=true;APIShared.Pathfinding.RouteTileRules.Version++;admitted.Tick();
+            Check(admitted.markerRenderer.Tiles==null&&admitted.commandRuntime.Reads==2,"A newly forbidden anchor retained the preview");
+            admitted.commandRuntime.Forbidden=false;APIShared.Pathfinding.RouteTileRules.Version++;admitted.Tick();
+            Check(admitted.commandRuntime.Reads==3&&admitted.menuViewModel.Points.Length==800,"Removing the rule must restore the fixed-anchor preview");
             admitted.Release();Check(admitted.Dispatched==1,"Preview invalidation blocked authoritative dispatch");
             var deferred=Fresh(count:1000);deferred.commandRuntime.Allowed=500;
             deferred.TryStartDrag(1);deferred.drag.Geometry.UpdateDirection(20,0,2);deferred.drag.Geometry.ApplyWheel(-2,54321);
@@ -417,7 +434,7 @@ namespace Pathfinding.UnitCommands {
                     if(scenario!="at-release")f.Tick();
                     GameMap.instance.X=20;f.Release();
                     Check(f.Dispatched==1&&f.VanillaReleases==0&&f.LastPacket.TargetX==10&&f.LastPacket.TargetY==20,"Death lost or retargeted order: "+scenario);
-                    Check(f.LastPacket.UnitCount==(scenario=="single"?1:5),"Dead members still in packet: "+scenario);
+                    Check(f.LastPacket.GroupGlobalId==99,"Dead members still in packet: "+scenario);
                     Check(selection.Where(member=>APIShared.UnitAccess.IsReallyAlive(APIShared.UnitAccess.Units+member.UnitId)&&!APIShared.UnitAccess.Missing[member.UnitId])
                         .All(member=>APIShared.UnitAccess.Units[member.UnitId].TargetX==10&&APIShared.UnitAccess.Units[member.UnitId].TargetY==20&&
                             APIShared.UnitAccess.Units[member.UnitId].PackedPath==0&&APIShared.UnitAccess.Units[member.UnitId].MovementState==2),"Survivor order state not applied at anchor");
@@ -434,12 +451,12 @@ namespace Pathfinding.UnitCommands {
                 APIShared.LocalSelectionAPI.Ready=false;GameMap.instance.X=20;unavailable.Release();
                 Check(unavailable.Dispatched==0&&unavailable.VanillaReleases==0&&unavailable.drag!=null,"Temporary snapshot gap lost or retargeted release");
                 APIShared.LocalSelectionAPI.Ready=true;Kill(1);unavailable.Tick();
-                Check(unavailable.Dispatched==1&&unavailable.VanillaReleases==0&&unavailable.LastPacket.UnitCount==5&&unavailable.LastPacket.TargetX==10,"Deferred release not resumed at original anchor");
+                Check(unavailable.Dispatched==1&&unavailable.VanillaReleases==0&&unavailable.LastPacket.TargetX==10,"Deferred release not resumed at original anchor");
                 var delayedPreview=Fresh(commandButton,6);delayedPreview.TryStartDrag(commandButton);delayedPreview.Tick();
                 APIShared.LocalSelectionAPI.Ready=false;delayedPreview.BecomeReadyInsideOriginal=true;delayedPreview.Release();
                 Check(delayedPreview.Dispatched==0&&delayedPreview.drag!=null&&delayedPreview.menuViewModel.Points==null&&delayedPreview.markerRenderer.Tiles==null,
                     "Native survivor refresh republished a released preview");
-                delayedPreview.Tick();Check(delayedPreview.Dispatched==1&&delayedPreview.LastPacket.UnitCount==5,"In-frame ready snapshot lost deferred command");
+                delayedPreview.Tick();Check(delayedPreview.Dispatched==1&&delayedPreview.LastPacket.GroupGlobalId==99,"In-frame ready snapshot lost deferred command");
                 var interrupted=Fresh(commandButton,6);interrupted.TryStartDrag(commandButton);interrupted.Tick();
                 APIShared.LocalSelectionAPI.Ready=false;interrupted.AbortInOriginal=true;interrupted.Release();interrupted.Tick();
                 Check(interrupted.drag==null&&interrupted.Dispatched==0&&interrupted.VanillaReleases==0,"Mid-run abort revived deferred release in finally");
@@ -479,9 +496,7 @@ namespace Pathfinding.UnitCommands {
             var fatal=Fresh();fatal.FailOpen("native",new FormationNativeContractException("invalid contract"));
             Check(!fatal.LocalInputEnabled,"Critical native contract failure stops immediately");
             var limits=Fresh();limits.TryStartDrag(1);limits.Tick();limits.TryCreatePacket(limits.drag,out var largePacket);
-            foreach(ushort size in new ushort[]{4000,4001,10000}){largePacket.UnitCount=size;Check(ValidatePacket(largePacket,out _),"Large selection rejected by marker budget");}
-            largePacket.UnitCount=10001;Check(!ValidatePacket(largePacket,out _),"Selection beyond native unit capacity accepted");
-            largePacket.UnitCount=2;largePacket.Formation=(byte)FormationKind.Line;
+            largePacket.GroupGlobalId=99;largePacket.Formation=(byte)FormationKind.Line;
             foreach(var ratio in new[]{(0,0,true),(1,10000,true),(10000,1,true),(0,1,false),(1,0,false),(10001,1,false),(1,10001,false)}) {
                 largePacket.AspectWidth=(ushort)ratio.Item1;largePacket.AspectDepth=(ushort)ratio.Item2;
                 Check(ValidatePacket(largePacket,out _)==ratio.Item3,"Ratio validation must preserve large desired proportions for a small group");
@@ -516,6 +531,23 @@ namespace Pathfinding.UnitCommands {
                 var proof=new FormationMoveAuthorization(1,2,31,10,20,0);
                 var feedback=new GroundMoveFeedback(1,2,31,1,10,20,kind,0x6B,0,1,detail,42);
                 Check(proof.Observe(feedback,1,true)==(kind==3&&detail==0),"Move classifier accepted other command");
+            }
+            // G18/FOR-01: the move/climb cursor on a structure surface (0x8F419: kind 5, 0xAC/0xB5, command 1,
+            // detail -1, wall hover 1) confirms the formation; the reject tuple, other kinds and the queue do not.
+            foreach(int kind in new[]{-1,0,1,2,3,4,5}) foreach(int wall in new[]{0,1,2}) foreach(int detail in new[]{-10,-1,0}) {
+                var proof=new FormationMoveAuthorization(1,2,31,10,20,0);
+                var climb=new GroundMoveFeedback(1,2,31,1,10,20,kind,0xAC,0xB5,1,detail,42,0,wall);
+                Check(proof.Observe(climb,1,true)==(kind==5&&wall==1&&detail==-1),"Climb classifier accepted another cursor");
+                Check(!legacy.Observe(climb),"Queue policy accepted the climb cursor");
+            }
+            foreach(int image in new[]{0x41,0xB4,0xB6}) foreach(int command in new[]{1,0x11}) {
+                var proof=new FormationMoveAuthorization(1,2,31,10,20,0);
+                Check(!proof.Observe(new GroundMoveFeedback(1,2,31,1,10,20,5,0xAC,image,command,-1,0,0,1),1,true),"Reject sprite confirmed a formation");
+            }
+            {
+                var proof=new FormationMoveAuthorization(1,2,31,10,20,0);
+                Check(!proof.Observe(new GroundMoveFeedback(1,2,31,1,10,20,5,0xAC,0xB5,0x11,-1,0,0,1),1,true),"Climb sprite with another command confirmed a formation");
+                Check(!new FormationMoveAuthorization(1,2,31,10,20,0).Observe(new GroundMoveFeedback(1,2,31,2,10,20,5,0xAC,0xB5,1,-1,0,0,1),1,true),"Climb cursor outside troop mode confirmed a formation");
             }
             Console.WriteLine("PASS anchored release/survivors: "+checks+" production assertions, both controls, 100/200/550/1000/1300, zero allocations in unchanged survivor passes.");
         }

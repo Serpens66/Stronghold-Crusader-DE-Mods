@@ -588,11 +588,7 @@ namespace BugfixesAndQoL.AreaConstruction
                 !QuarryLayout.IsBlock(reserved) ||
                 !reserved.All(tile => (uint)tile.X < GameTileManagerAPI.MAX_WIDTH && (uint)tile.Y < GameTileManagerAPI.MAX_HEIGHT))
                 return false;
-            int index = 0;
-            foreach (Tile site in reserved)
-                if (site.Equals(candidates[index]) && ++index == candidates.Length)
-                    return true;
-            return false;
+            return QuarryLayout.IsOrderedSubset(reserved, candidates);
         }
     }
 }

@@ -1,0 +1,22 @@
+{
+  "enabled": true,
+  "quitWhenDone": true,
+  "series": "projectile-corpse-live",
+  "role": "client",
+  "relay": [
+    {"from":"host","step":"leave-mp","checkpoint":"host-left"}
+  ],
+  "steps": [
+    {"id":"menu","do":"WaitMainMenu","timeoutMs":180000,"stopOnFail":true,"allowErrors":true},
+    {"id":"hooks","do":"Hunt.ProjectileHooks","timeoutMs":30000,"stopOnFail":true},
+    {"id":"join","do":"Mp.Follow","args":["lobby"],"timeoutMs":540000,"stopOnFail":true,"allowErrors":true},
+    {"id":"ready","do":"Mp.Ready","timeoutMs":180000,"stopOnFail":true,"allowErrors":true},
+    {"id":"play","do":"Mp.Follow","args":["mission"],"timeoutMs":180000,"stopOnFail":true,"allowErrors":true},
+    {"id":"mp-real","do":"Mp.ExpectRealMultiplayer","timeoutMs":30000,"stopOnFail":true},
+    {"args":["ImprovedHunters.ImprovedHuntersPlugin::persistentSettings","CollectFreeCorpses","true"],"do":"ExpectModSetting","stopOnFail":true,"id":"arm-mp-collect-enabled","timeoutMs":15000},
+    {"args":["ImprovedHunters.ImprovedHuntersPlugin::persistentSettings","ImprovedPathfinding","false"],"do":"ExpectModSetting","stopOnFail":true,"id":"arm-mp-legacy","timeoutMs":15000},
+    {"id":"arm-mp","do":"Hunt.ArmProjectileCorpse","args":["1000","1"],"timeoutMs":30000,"stopOnFail":true},
+    {"id":"verify-mp","do":"Hunt.ExpectProjectileCorpse","timeoutMs":200000,"stopOnFail":true},
+    {"id":"host-left","do":"Paired.WaitCheckpoint","args":["host-left"],"timeoutMs":90000,"stopOnFail":true}
+  ]
+}

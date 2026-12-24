@@ -60,6 +60,8 @@ namespace Pathfinding
         internal DetourHandle<RenderTribeOverlayDelegate> TribeOverlayRenderHook => tribeOverlayRenderHook;
         internal DetourHandle<DrawSubmissionDelegate> DrawSubmissionHook => drawSubmissionHook;
         internal bool DrawFilterInstalled { get; set; }
+        // Local display filter for Vanilla's target marker after Stop (set once by the queue runtime before hooks publish).
+        internal StopMarkerSuppression StopMarkers { get; set; }
         internal bool TargetMarkerProjectionAvailable { get; set; }
 
         internal void InvokeOriginalTribeOverlay(IntPtr tribeManager, int tribeId)
@@ -68,11 +70,15 @@ namespace Pathfinding
             largeMoveTargets.BeginOverlayPass(tribeId);
             try
             {
+                // A filter failure must never prevent Vanilla's overlay.
+                try { StopMarkers?.BeginPass(tribeId); }
+                catch (Exception exception) { LogDrawFilterFailure(exception); }
                 tribeOverlayRenderHook.Original(tribeManager, tribeId);
                 completed = true;
             }
             finally
             {
+                StopMarkers?.EndPass();
                 largeMoveTargets.EndOverlayPass(completed);
             }
         }
@@ -280,6 +286,13 @@ namespace Pathfinding
             }
         }
 
+        private void LogDrawFilterFailure(Exception exception)
+        {
+            if (drawFilterFailureLogged) return;
+            drawFilterFailureLogged = true;
+            Shared.DebugLogHelper.LogWarningLimited(log, "Pathfinding/ExtendedShiftCommandQueueRuntime/SubmitOverlayMarker", $"VISUAL_FLAG_FILTER_FAIL_OPEN: {exception.Message}");
+        }
+
         internal void SubmitOverlayMarker(
             IntPtr drawManager,
             int category,
@@ -291,6 +304,8 @@ namespace Pathfinding
         {
             try
             {
+                if (StopMarkers?.ShouldSuppress(category, spriteId, layer, verticalOffset, tileId, flags) == true)
+                    return;
                 largeMoveTargets.TryCaptureOverflowCandidate(
                     drawManager,
                     category,
@@ -336,14 +351,7 @@ namespace Pathfinding
                     }
                 }
             }
-            catch (Exception exception)
-            {
-                if (!drawFilterFailureLogged)
-                {
-                    drawFilterFailureLogged = true;
-                    Shared.DebugLogHelper.LogWarningLimited(log, "Pathfinding/ExtendedShiftCommandQueueRuntime/SubmitOverlayMarker", $"VISUAL_FLAG_FILTER_FAIL_OPEN: {exception.Message}");
-                }
-            }
+            catch (Exception exception) { LogDrawFilterFailure(exception); }
 
             drawSubmissionHook.Original(
                 drawManager,

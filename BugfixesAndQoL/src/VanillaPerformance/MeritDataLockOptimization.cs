@@ -1,5 +1,6 @@
 using BepInEx.Logging;
 using HarmonyLib;
+using CrusaderDE;
 using System;
 using System.Diagnostics;
 using System.Reflection;
@@ -47,6 +48,9 @@ namespace BugfixesAndQoL.VanillaPerformance
                     prefix: new HarmonyMethod(typeof(MeritDataLockOptimization), nameof(BeforeGetMeritData)),
                     postfix: new HarmonyMethod(typeof(MeritDataLockOptimization), nameof(AfterGetMeritData)),
                     finalizer: new HarmonyMethod(typeof(MeritDataLockOptimization), nameof(FinishGetMeritData)));
+                harmony.Patch(AccessTools.Method(typeof(HUD_AlliesPanel), nameof(HUD_AlliesPanel.ShowAlliesPip), Type.EmptyTypes),
+                    prefix: new HarmonyMethod(typeof(MeritDataLockOptimization), nameof(BeforePip)),
+                    finalizer: new HarmonyMethod(typeof(MeritDataLockOptimization), nameof(FinishPip)));
                 Shared.DebugLogHelper.LogInfo(log, "VANILLA_PERF_MERIT_INSTALLED: nonblocking session snapshots, held TryEnter and finalizer.");
             }
             catch (Exception exception) { FailOpen(exception); }
@@ -59,6 +63,40 @@ namespace BugfixesAndQoL.VanillaPerformance
         static partial void DiagBegin(ref MeritReadState state);
         static partial void DiagDecision(ref MeritReadState state, string reason, long age);
         static partial void DiagEnd(ref MeritReadState state);
+        // Only the closed-panel lamp may defer a cold read. Other callers still
+        // get the synchronous original when no snapshot is available.
+        private static bool BeforePip(bool ___lastAlliesPip, DateTime ___lastAlliesPipTime,
+            ref bool __result, out bool __state)
+        {
+            __state = false;
+            if (Volatile.Read(ref enabled) == 0 || !EnginePresentationBridge.Active ||
+                !EnginePresentationBridge.IsMainThread) return true;
+            var session = EnginePresentationBridge.Current;
+            if (session == null || Volatile.Read(ref session.MeritCache) != null) return true;
+            var view = MainViewModel.Instance;
+            if (!view.SkirmishModeVisAlly || view.AlliesPanelVisible) return true;
+            // Do not advance Vanilla's one-second deadline on contention. Avoid a
+            // second clock check racing past the deadline on the idle path.
+            if (DateTime.UtcNow > ___lastAlliesPipTime)
+            {
+                if (Monitor.TryEnter(threadLock))
+                {
+                    __state = true;
+                    return true;
+                }
+                Interlocked.Exchange(ref session.MeritRequested, 1);
+            }
+            __result = ___lastAlliesPip;
+            return false;
+        }
+
+        private static void FinishPip(ref bool __state)
+        {
+            if (!__state) return;
+            __state = false;
+            Monitor.Exit(threadLock);
+        }
+
         private static bool BeforeGetMeritData(ref int[,] __result, out MeritReadState __state)
         {
             __state = default; DiagBegin(ref __state);

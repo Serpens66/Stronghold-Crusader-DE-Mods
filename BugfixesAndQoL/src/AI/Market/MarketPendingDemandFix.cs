@@ -19,7 +19,7 @@ namespace BugfixesAndQoL.AI.Market
         private const int Players = GamePlayerManagerAPI.MAX_PLAYERS, Goods = (int)eGoods.Count;
         private const int PlayerStride = 0x583C, PendingRootRva = 0x379D840, TotalGoodsRootRva = 0x379B2A0, AicRootRva = 0x404C950;
         private static readonly object gate = new object();
-        private static readonly Request[] requests = new Request[(Players + 1) * Goods];
+        private static Request[] requests = new Request[(Players + 1) * Goods];
         private static readonly int[] decisionDepth = new int[Players + 1];
         private static MarketDemandWriterHooks.WriterHook[] hooks;
         private static MarketDemandWriterHooks.Observer observerRoot;
@@ -36,15 +36,6 @@ namespace BugfixesAndQoL.AI.Market
         private static Exception firstFailure;
         private static int failureLogQueued;
         private static readonly Action failureReporter = ReportFirstFailure;
-
-        private struct Request
-        {
-            internal MarketDemandTarget Target;
-            internal MarketAmmoDemandSource.Origin AmmoOrigin;
-            internal int SourceRva, SourceStock, GoalAmount, PolicySourceRva, WriteRva, WriteAmount;
-            internal long Sequence, GoalSession, WriteSession, WriteSequence;
-            internal bool WaitingAfter;
-        }
 
         internal static bool Ready => Volatile.Read(ref installed) != 0;
         // Functional activation status, also observed by external acceptance tools.
@@ -296,28 +287,8 @@ namespace BugfixesAndQoL.AI.Market
             { requests[index] = default; return; } // Manual/unknown replaces old provenance but remains Vanilla.
             Request request = requests[index];
             if (request.GoalSession != session) request = default;
-            MarketDemandTarget target = request.Target;
-            bool keepOrigin;
-            if (autoAmmo)
-            {
-                bool same = request.GoalSession == session && request.AmmoOrigin.SameIdentity(ammoOrigin);
-                if (!target.ObserveAutoAmmoStore(stock, before, amount, MarketAmmoDemandSource.RequiredStone,
-                    aicId, policy, same, out keepOrigin))
-                { requests[index] = default; return; }
-                request.AmmoOrigin = ammoOrigin;
-            }
-            else if (material)
-            {
-                int oldCost = target.MaterialCost;
-                if (!target.ObserveMaterialStore(stock, before, amount, padding, aicId, policy, out bool merged))
-                { requests[index] = default; return; }
-                keepOrigin = merged && target.MaterialCost == oldCost;
-            }
-            else
-            {
-                if (!target.ObserveFixedStore(stock, before, amount, aicId, policy, family, out keepOrigin))
-                { requests[index] = default; return; }
-            }
+            if (!request.ObserveDemand(stock, before, amount, aicId, policy, family, material, padding, ammoOrigin, out bool keepOrigin))
+            { requests[index] = default; return; }
             long sourceSequence = ++sequence;
             if (!keepOrigin)
             {
@@ -325,7 +296,6 @@ namespace BugfixesAndQoL.AI.Market
                 request.SourceStock = stock; request.GoalAmount = amount;
                 request.GoalSession = session;
             }
-            request.Target = target;
             request.PolicySourceRva = sourceRva;
             request.WriteRva = sourceRva; request.WriteAmount = amount;
             request.WriteSession = session; request.WriteSequence = sourceSequence; request.WaitingAfter = paired;
@@ -548,7 +518,9 @@ namespace BugfixesAndQoL.AI.Market
                 ClearPrivateLedger();
                 RecordFailure(failure);
             }
-            if (wasActive) APIShared.Multiplayer.SimulationAgreement.ReportFault("AI market pending correction failed: " + failure.Message);
+            if (wasActive)
+                APIShared.Multiplayer.SimulationAgreement.ReportFault(Owner, AgreementFeature, "pending-demand-correction-failed",
+                    "AI market pending correction failed: " + failure.Message, failure);
         }
         private static void RecordFailure(Exception failure)
         {

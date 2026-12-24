@@ -1,0 +1,20 @@
+{
+  "enabled": true,
+  "quitWhenDone": true,
+  "quitDelayMs": 6000,
+  "series": "MP-pooled-workshop-repair",
+  "role": "client",
+  "steps": [
+    { "id": "menu", "do": "WaitMainMenu", "timeoutMs": 180000, "stopOnFail": true, "allowErrors": true },
+    { "id": "lobby", "do": "Mp.Follow", "args": ["lobby"], "timeoutMs": 300000, "stopOnFail": true },
+    { "id": "ready", "do": "Mp.Ready", "timeoutMs": 180000, "stopOnFail": true, "allowErrors": true },
+    { "id": "play", "do": "Mp.Follow", "args": ["mission"], "timeoutMs": 240000, "stopOnFail": true },
+    { "id": "real-mp", "do": "Mp.ExpectRealMultiplayer", "stopOnFail": true },
+    { "id": "build", "do": "PooledWorkshop.Build", "timeoutMs": 75000, "stopOnFail": true },
+    { "id": "issued", "do": "PooledWorkshop.Issue", "timeoutMs": 150000, "stopOnFail": true },
+    { "id": "host-cargo", "do": "Paired.WaitCheckpoint", "args": ["host-pooled-cargo"], "timeoutMs": 30000, "stopOnFail": true },
+    { "id": "repair", "do": "Paired.ArmRepair", "args": ["units"], "timeoutMs": 100000, "stopOnFail": true },
+    { "id": "armory", "do": "PooledWorkshop.OpenArmory", "timeoutMs": 30000, "stopOnFail": true },
+    { "id": "delivery", "do": "PooledWorkshop.ExpectDelivery", "timeoutMs": 90000, "stopOnFail": true }
+  ]
+}

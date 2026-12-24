@@ -1,0 +1,13 @@
+<Project ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <AssemblyName>PathfindingAcceptance</AssemblyName>
+    <OutputPath>obj/module/</OutputPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="InGameTestFramework"><HintPath>../InGameTestFramework/BepInEx/plugins/InGameTestFramework_Serp/InGameTestFramework.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="SpectatorAcceptance"><HintPath>../SpectatorAcceptance/obj/module/SpectatorAcceptance.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="AttackHereAcceptance"><HintPath>../AttackHereAcceptance/obj/module/AttackHereAcceptance.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="MultiplayerAcceptance"><HintPath>../MultiplayerAcceptance/obj/module/MultiplayerAcceptance.dll</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
+  <Import Project="../InGameTestFramework/Module.targets" />
+</Project>

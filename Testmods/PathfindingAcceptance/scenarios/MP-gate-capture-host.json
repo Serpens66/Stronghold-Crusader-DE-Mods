@@ -1,0 +1,257 @@
+{
+  "enabled": true,
+  "quitWhenDone": true,
+  "series": "MP-gate-capture",
+  "role": "host",
+  "relay": [
+    {
+      "from": "client",
+      "step": "compare-capture",
+      "checkpoint": "client-complete"
+    },
+    {
+      "from": "client",
+      "step": "save-file",
+      "checkpoint": "client-file"
+    },
+    {
+      "from": "client",
+      "step": "verify-reload",
+      "checkpoint": "client-reload"
+    }
+  ],
+  "steps": [
+    {
+      "id": "menu",
+      "do": "WaitMainMenu",
+      "timeoutMs": 180000,
+      "stopOnFail": true
+    },
+    {
+      "id": "enable-bqol",
+      "do": "SetModSetting",
+      "args": [
+        "BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings",
+        "EnableMod",
+        "true"
+      ],
+      "stopOnFail": true
+    },
+    {
+      "id": "enable-capture",
+      "do": "SetModSetting",
+      "args": [
+        "BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings",
+        "EnableGatehouseLivingCaptureFix",
+        "true"
+      ],
+      "stopOnFail": true
+    },
+    {
+      "id": "disable-connection-recovery-save",
+      "do": "SetModSetting",
+      "args": [
+        "BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings",
+        "EnableConnectionRecoverySave",
+        "false"
+      ],
+      "stopOnFail": true
+    },
+    {
+      "id": "options",
+      "do": "GateCapture.Arm",
+      "args": [
+        "240",
+        "1",
+        "",
+        "",
+        "repair"
+      ],
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "host",
+      "do": "Mp.Host",
+      "args": [
+        "DoHostDefault",
+        "private"
+      ],
+      "timeoutMs": 70000,
+      "stopOnFail": true
+    },
+    {
+      "id": "map",
+      "do": "Lobby.SelectMap",
+      "args": [
+        "4spielerkarte.map"
+      ],
+      "timeoutMs": 30000,
+      "stopOnFail": true
+    },
+    {
+      "id": "members",
+      "do": "Mp.WaitMembers",
+      "args": [
+        "2"
+      ],
+      "timeoutMs": 300000,
+      "stopOnFail": true
+    },
+    {
+      "id": "enemy-teams",
+      "do": "AssassinClimb.EnemyTeams",
+      "timeoutMs": 20000,
+      "stopOnFail": true
+    },
+    {
+      "id": "places",
+      "do": "Lobby.StartPositions",
+      "args": [
+        "0",
+        "1"
+      ],
+      "timeoutMs": 20000,
+      "stopOnFail": true
+    },
+    {
+      "id": "no-peace-time",
+      "do": "Paired.NoPeaceTime",
+      "timeoutMs": 20000,
+      "stopOnFail": true
+    },
+    {
+      "id": "ready",
+      "do": "Mp.Ready",
+      "args": [
+        "after-peers"
+      ],
+      "timeoutMs": 180000,
+      "stopOnFail": true,
+      "allowErrors": true
+    },
+    {
+      "id": "play",
+      "do": "Lobby.Play",
+      "timeoutMs": 240000,
+      "stopOnFail": true
+    },
+    {
+      "id": "real-mp",
+      "do": "Mp.ExpectRealMultiplayer",
+      "timeoutMs": 20000,
+      "stopOnFail": true
+    },
+    {
+      "id": "compare-capture",
+      "do": "GateCapture.Expect",
+      "timeoutMs": 130000,
+      "stopOnFail": true
+    },
+    {
+      "id": "client-complete",
+      "do": "Paired.WaitCheckpoint",
+      "args": [
+        "client-complete"
+      ],
+      "timeoutMs": 90000,
+      "stopOnFail": true
+    },
+    {
+      "id": "save-file",
+      "do": "Mp.SaveConfirmed",
+      "timeoutMs": 90000,
+      "stopOnFail": true
+    },
+    {
+      "id": "client-file",
+      "do": "Paired.WaitCheckpoint",
+      "args": [
+        "client-file"
+      ],
+      "timeoutMs": 90000,
+      "stopOnFail": true
+    },
+    {
+      "id": "leave-first",
+      "do": "QuitToMenu",
+      "timeoutMs": 90000,
+      "stopOnFail": true
+    },
+    {
+      "id": "host-reload",
+      "do": "Mp.Host",
+      "args": [
+        "DoHostDefault",
+        "private"
+      ],
+      "timeoutMs": 90000,
+      "stopOnFail": true
+    },
+    {
+      "id": "reload-members",
+      "do": "Mp.WaitMembers",
+      "args": [
+        "2"
+      ],
+      "timeoutMs": 300000,
+      "stopOnFail": true
+    },
+    {
+      "id": "reload-ready",
+      "do": "Mp.Ready",
+      "args": [
+        "after-peers"
+      ],
+      "timeoutMs": 180000,
+      "stopOnFail": true,
+      "allowErrors": true
+    },
+    {
+      "id": "load",
+      "do": "Mp.LoadSave",
+      "args": [
+        "saved-settings"
+      ],
+      "timeoutMs": 120000,
+      "stopOnFail": true
+    },
+    {
+      "id": "reload-mp",
+      "do": "Mp.ExpectRealMultiplayer",
+      "timeoutMs": 90000,
+      "stopOnFail": true
+    },
+    {
+      "id": "after-load",
+      "do": "WaitTicks",
+      "args": [
+        "200"
+      ],
+      "timeoutMs": 90000,
+      "stopOnFail": true
+    },
+    {
+      "id": "verify-reload",
+      "do": "GateCapture.ExpectReload",
+      "timeoutMs": 90000,
+      "stopOnFail": true
+    },
+    {
+      "id": "client-reload",
+      "do": "Paired.WaitCheckpoint",
+      "args": [
+        "client-reload"
+      ],
+      "timeoutMs": 90000,
+      "stopOnFail": true
+    },
+    {
+      "id": "leave-final",
+      "do": "QuitToMenu",
+      "timeoutMs": 90000,
+      "stopOnFail": true
+    }
+  ],
+  "saveEvidence": "round-trip"
+}

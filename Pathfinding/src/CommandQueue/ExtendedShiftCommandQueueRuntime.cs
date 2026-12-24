@@ -24,21 +24,38 @@ namespace Pathfinding
     internal sealed unsafe class ExtendedShiftCommandQueueRuntime
     {
         // Old peers retain pending commands after repair, so they cannot share this agreement.
-        internal const string AdmissionId = "shift-command-queue-v2";
+        // Peers must agree on which existing members keep their queues after a move or attack.
+        internal const string AdmissionId = "shift-command-queue-v5";
         private static volatile bool MultiplayerQueueAdmitted;
         private static readonly object VetoedSynchronizedTarget = new object();
+        private static readonly object ConsumedQueuedTarget = new object();
         internal static void ApplyMultiplayerAdmission(bool admitted) => MultiplayerQueueAdmitted = admitted;
 
         private bool simulationTickRegistered;
         private bool commandBoundaryFailed;
         private ConditionalWeakTable<TribeIssueOrderWithTargetEventArgs, object> previouslyVetoedTargets =
             new ConditionalWeakTable<TribeIssueOrderWithTargetEventArgs, object>();
-        private const int ReferenceWaypointAppendRva = 0x11C3A0;
-        private const int ReferenceMovementCompleteRva = 0x1178D0;
+        private readonly ConditionalWeakTable<TribeIssueOrderWithTargetEventArgs, WallQueueCandidates> wallQueueCandidates =
+            new ConditionalWeakTable<TribeIssueOrderWithTargetEventArgs, WallQueueCandidates>();
+        private sealed class WallQueueCandidates
+        {
+            internal readonly int Tribe, Tile;
+            internal readonly TribeAICommand Command;
+            internal readonly HashSet<QueueUnitIdentity> Members = new HashSet<QueueUnitIdentity>();
+
+            internal WallQueueCandidates(TribeIssueOrderWithTargetEventArgs args)
+            { Tribe = args.TribeId; Tile = args.TargetValue1; Command = args.AICommand; }
+        }
+        private QueueCommand dispatchingAttack;
+        private int dispatchingAttackTribe;
+        private bool dispatchingAttackExcluded;
+        private enum QueuedDispatchResult { UnconfirmedOrAccepted, Refused, Excluded }
         private const int ReferenceTribeOverlayRenderRva = 0x1222A0;
         private const int ReferenceDrawSubmissionRva = 0x417A0;
         private const int GameTribeSize = 0x688;
         private const int MaximumNativeMovementWaypoints = 10;
+        private const string NativeMoveChoreSource = "vanilla-chore-17";
+        private const ushort SettledMovementSubstep = 8;
         // Native movement code addresses these as manager + tribeId * 0x688 +
         // 0x5DC/0x5DE. A public GameTribe* starts 0x2A bytes later.
         private const int MovementWaypointIndexOffset = QueueNativeContract.GameTribeWaypointIndexOffset;
@@ -57,17 +74,6 @@ namespace Pathfinding
             "0F 85 A3 00 00 00 33 DB 44 8D 40 01 44 8B C8 89 5C 24 20 48 8D 15 09 E7 6A 08 " +
             "48 8D 0D F6 16 56 08 E8 C1 C9 00 00";
 
-        // Complete 71-byte body of FUN_18011C3A0 for FBCB...31E2. Unlike a loose prologue
-        // signature this also proves all writes and the exact RET boundary used by the detour.
-        private const string WaypointAppendPattern =
-            "4C 63 5C 24 28 4C 63 D2 49 69 C2 88 06 00 00 49 69 D2 A2 01 00 00 " +
-            "49 03 D3 66 41 FF C3 66 44 89 84 91 B4 05 00 00 66 44 89 8C 91 B6 05 00 00 " +
-            "48 03 C8 0F B7 44 24 30 66 44 89 99 DE 05 00 00 66 89 81 82 05 00 00 C3";
-
-        private const string MovementCompletePattern =
-            "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 48 89 7C 24 20 41 56 48 83 EC 20 " +
-            "48 63 F2 33 DB 48 69 FE 88 06 00 00 48 8B E9 66 3B 5C 0F 5C 7D 58";
-
         private const string TribeOverlayRenderPattern =
             "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 41 54 41 55 41 56 41 57 " +
             "48 83 EC 40 4C 63 E2 4C 8D 2D FA FA 8E 03 4D 69 F4 88 06 00 00 4C 8B F9";
@@ -75,9 +81,6 @@ namespace Pathfinding
         private const string DrawSubmissionPattern =
             "48 89 5C 24 08 48 89 74 24 10 48 89 7C 24 18 48 63 5C 24 30 41 8B F1 48 63 B9 " +
             "48 22 62 00 44 8B DA 4C 8B D1 85 DB 0F 88 AC 00 00 00 81 FF FA 00";
-
-        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-        private delegate long IsTribeMovementCompleteDelegate(IntPtr tribeManager, int tribeId);
 
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         private delegate void ChoreHandlerDelegate();
@@ -113,7 +116,6 @@ namespace Pathfinding
         private readonly DetourHandle<ChoreHandlerDelegate> moveChoreHandlerHook =
             new DetourHandle<ChoreHandlerDelegate>();
 
-        private IsTribeMovementCompleteDelegate isTribeMovementComplete;
         private IntPtr tribeManagerPointer;
         private IntPtr choreModePointer;
         private IntPtr choreTribeIdPointer;
@@ -140,7 +142,11 @@ namespace Pathfinding
             this.log = log ?? throw new ArgumentNullException(nameof(log));
             this.settings = settings ?? throw new ArgumentNullException(nameof(settings));
             largeMoveTargets = new LargeMoveTargetMarkerRuntime(log, settings);
-            overlayRenderer = new ExtendedShiftOverlayRenderer(log, largeMoveTargets);
+            overlayRenderer = new ExtendedShiftOverlayRenderer(log, largeMoveTargets)
+            {
+                // Display only, independent of the queue setting: every Pathfinding user sees Stop markers filtered.
+                StopMarkers = new StopMarkerSuppression(() => settings.EnableMod)
+            };
 
         }
 
@@ -226,33 +232,6 @@ namespace Pathfinding
                     $"0x{actualMovementModeOffset:X}.");
             }
 
-            Shared.NativeResolution resolution = Shared.NativePatternResolver.ResolveUnique(
-                memory,
-                WaypointAppendPattern,
-                ReferenceWaypointAppendRva,
-                referenceHashMatches,
-                name: "Vanilla movement-waypoint append helper",
-                log: null);
-            if (resolution.Rva != ReferenceWaypointAppendRva)
-            {
-                throw new InvalidOperationException(
-                    $"Waypoint helper resolved at unexpected RVA 0x{resolution.Rva:X}.");
-            }
-
-            Shared.NativeResolution movementCompleteResolution = Shared.NativePatternResolver.ResolveUnique(
-                memory,
-                MovementCompletePattern,
-                ReferenceMovementCompleteRva,
-                referenceHashMatches,
-                name: "Vanilla tribe-movement completion predicate",
-                log: null);
-            if (movementCompleteResolution.Rva != ReferenceMovementCompleteRva)
-            {
-                throw new InvalidOperationException(
-                    $"Movement completion predicate resolved at unexpected RVA " +
-                    $"0x{movementCompleteResolution.Rva:X}.");
-            }
-
             Shared.NativeResolution overlayRenderResolution = Shared.NativePatternResolver.ResolveUnique(
                 memory,
                 TribeOverlayRenderPattern,
@@ -266,9 +245,6 @@ namespace Pathfinding
                     $"Tribe overlay renderer resolved at unexpected RVA 0x{overlayRenderResolution.Rva:X}.");
             }
 
-            isTribeMovementComplete = (IsTribeMovementCompleteDelegate)Marshal.GetDelegateForFunctionPointer(
-                libraryHandle + ReferenceMovementCompleteRva,
-                typeof(IsTribeMovementCompleteDelegate));
             tribeManagerPointer = new IntPtr(GameTribeManagerAPI.Instance.GetTribeManager().Pointer);
 
             nativeTransaction = new HookTransaction(
@@ -277,8 +253,7 @@ namespace Pathfinding
                 CreateTransactionOptions());
             originalSharedAppend = sharedCommands.ContinueQueueAppend;
             originalSharedTarget = sharedCommands.ContinueQueueTarget;
-            queueCommandHooksIntact = sharedCommands.InstallQueueCommandHooks(memory, libraryBase,
-                AppendMovementWaypoint, HandleTargetOrderChore);
+            queueCommandHooksIntact = sharedCommands.InstallQueueCommandHooks(AppendMovementWaypoint, HandleTargetOrderChore);
             nativeTransaction.AddDetour(
                 overlayRenderer.TribeOverlayRenderHook,
                 HookTarget.FromAddress(libraryBase + ReferenceTribeOverlayRenderRva),
@@ -296,9 +271,19 @@ namespace Pathfinding
                 context,
                 referenceHashMatches);
             sharedCommands.queueTargetEvent = OnTargetOrder;
+            sharedCommands.queueTargetAppliedEvent = OnTargetApplied;
             TribeCommandDispatchBoundary.BindQueue(OnFinalAcceptedTarget);
             sharedCommands.queueMoveEvent = OnMoveOrder;
+            sharedCommands.dispatchLandedAttack = DispatchLandedAttack;
+            sharedCommands.retireClimberQueue = (id, global) =>
+            {
+                if (installed && !internalDispatch) RetireQueueMember(new QueueUnitIdentity(id, global));
+            };
             sharedCommands.queueDefersMove = DefersMoveOrder;
+            subscriptions.Add(TribeR3EventHooks.OnTribeIssueOrderWithTarget.Observable
+                .Subscribe(overlayRenderer.StopMarkers.OnTargetOrder));
+            subscriptions.Add(TribeR3EventHooks.OnTribeIssueOrderMoveHere.Observable
+                .Subscribe(overlayRenderer.StopMarkers.OnMoveOrder));
             subscriptions.Add(TribeR3EventHooks.OnTribeAssignUnit.Observable
                 .Subscribe(OnTribeAssignUnit));
             subscriptions.Add(TribeR3EventHooks.OnTribeCreate.Observable
@@ -322,8 +307,7 @@ namespace Pathfinding
             if (Shared.DebugLogHelper.DiagnosticsEnabled)
                 Shared.DebugLogHelper.LogDebug(
                     log,
-                    $"INITIALIZED: waypointRva=0x{resolution.Rva:X}, functionSize=71, " +
-                    $"movementCompleteRva=0x{movementCompleteResolution.Rva:X}, " +
+                    "INITIALIZED: shared waypoint append, " +
                     $"overlayRenderRva=0x{overlayRenderResolution.Rva:X}, " +
                     "tribeUnassign=SHCDESE-2.3.0-wrapper, " +
                     $"drawFilterInstalled={overlayRenderer.DrawFilterInstalled}, " +
@@ -510,7 +494,7 @@ namespace Pathfinding
                 moveChoreHandlerHook.Original();
                 return;
             }
-            using (new FormationMoveSupport.SourceScope("vanilla-chore-17"))
+            using (new FormationMoveSupport.SourceScope(NativeMoveChoreSource))
                 moveChoreHandlerHook.Original();
         }
 
@@ -707,6 +691,10 @@ namespace Pathfinding
                 return;
             }
 
+            // Only native recipients of a ground attack supersede their earlier work.
+            // Resolve this after the last mutable Pre handler has accepted the order.
+            if (args.AICommand == TribeAICommand.AttackTilePosition) return;
+
             // AI orders can never originate from Shift input and must not touch queue state.
             bool aiOwned = IsAiOwnedAliveTribe(args.TribeId);
             if (realMultiplayer)
@@ -719,6 +707,7 @@ namespace Pathfinding
                     // A late hook failure must never turn a marked Chore into an immediate order.
                     args.SkipOriginalFunction = true;
                     args.ReturnValue = 1;
+                    previouslyVetoedTargets.Add(args, ConsumedQueuedTarget);
                     if (!MaintainMultiplayerQueue() || aiOwned) return;
 
                     if (TryGetAliveTribe(args.TribeId, out GameTribe* synchronizedTribe) &&
@@ -737,26 +726,10 @@ namespace Pathfinding
                     return;
                 }
 
-                if (!MultiplayerQueueAdmitted || aiOwned) return;
-
-                // Every unmarked synchronized target order retains Vanilla behavior and
-                // deterministically replaces any managed queue work on all peers.
-                CancelQueuesForTribeUnits(args.TribeId);
-                if (TryGetAliveTribe(args.TribeId, out GameTribe* vanillaTribe) &&
-                    QueueCommandClassifier.TryClassifyTarget(commandValue, out QueueCommandKind vanillaKind))
-                {
-                    observedAttacks[args.TribeId] = new ObservedAttack(
-                        vanillaTribe->r_GlobalId,
-                        new QueueCommand(vanillaKind, args.TargetValue1, args.TargetValue2, args.a6));
-                }
-                else
-                {
-                    observedAttacks.Remove(args.TribeId);
-                }
                 return;
             }
 
-            if (!FeatureEnabled || aiOwned)
+            if (!FeatureEnabled || aiOwned || APIShared.Units.UnitOrders.IsProgrammaticOrder(args.TribeId))
                 return;
 
             if (!IsLocalSelectedTribe(args.TribeId, out GameTribe* tribe))
@@ -765,26 +738,10 @@ namespace Pathfinding
             bool supported = QueueCommandClassifier.TryClassifyTarget(commandValue, out QueueCommandKind kind);
             bool shiftPressed = IsShiftPressed();
 
-            if (!shiftPressed)
-            {
-                CancelQueuesForTribeUnits(args.TribeId);
-                if (supported)
-                {
-                    observedAttacks[args.TribeId] = new ObservedAttack(
-                        tribe->r_GlobalId,
-                        new QueueCommand(kind, args.TargetValue1, args.TargetValue2, args.a6));
-                }
-                else
-                {
-                    observedAttacks.Remove(args.TribeId);
-                }
-                return;
-            }
+            if (!shiftPressed) return;
 
             if (!supported)
             {
-                CancelQueuesForTribeUnits(args.TribeId);
-                observedAttacks.Remove(args.TribeId);
                 if (loggedUnsupportedCommands.Add(commandValue))
                 {
                     Shared.DebugLogHelper.LogWarningLimited(log, "Pathfinding/ExtendedShiftCommandQueueRuntime/OnTargetOrderCore", $"UNSUPPORTED_SHIFT_COMMAND: command={args.AICommand}/{commandValue}, " +
@@ -794,6 +751,7 @@ namespace Pathfinding
             }
 
             QueueCommand command = new QueueCommand(kind, args.TargetValue1, args.TargetValue2, args.a6);
+            previouslyVetoedTargets.Add(args, ConsumedQueuedTarget);
             if (!TryApplyQueuedCommand(args.TribeId, tribe, command))
             {
                 args.SkipOriginalFunction = true;
@@ -808,26 +766,224 @@ namespace Pathfinding
 
         private void OnFinalAcceptedTarget(TribeIssueOrderWithTargetEventArgs args)
         {
-            if (!previouslyVetoedTargets.TryGetValue(args, out object veto)) return;
-            previouslyVetoedTargets.Remove(args);
-            if (!installed || internalDispatch ||
-                args.SkipOriginalFunction || args.Phase != EventHookPhase.Pre) return;
-            // The queue subscriber saw a veto, but a later subscriber restored native
-            // execution. This is now an immediate order: retire preceding queue work,
-            // without sampling Shift again or turning this dispatch into an enqueue.
+            if (!installed || args.SkipOriginalFunction || args.Phase != EventHookPhase.Pre) return;
+            if (previouslyVetoedTargets.TryGetValue(args, out object veto))
+                previouslyVetoedTargets.Remove(args);
+            if (internalDispatch)
+            {
+                if (MatchesDispatchingAttack(args)) UnitCommandPathAPI.Runtime?.StageQueueTarget(args);
+                return;
+            }
+
             bool multiplayer = IsRealMultiplayer();
-            if (multiplayer && ReferenceEquals(veto, VetoedSynchronizedTarget) && !MaintainMultiplayerQueue())
+            if (ReferenceEquals(veto, ConsumedQueuedTarget) ||
+                (multiplayer && ReferenceEquals(veto, VetoedSynchronizedTarget) && !MaintainMultiplayerQueue()))
             {
                 args.SkipOriginalFunction = true;
                 args.ReturnValue = 1;
                 return;
             }
             if (IsAiOwnedAliveTribe(args.TribeId) || (multiplayer && !MultiplayerQueueAdmitted)) return;
-            GameTribe* tribe;
-            if (!multiplayer && (!FeatureEnabled || !IsLocalSelectedTribe(args.TribeId, out tribe))) return;
-            CancelQueuesForTribeUnits(args.TribeId);
-            if (TryGetAliveTribe(args.TribeId, out tribe) &&
-                QueueCommandClassifier.TryClassifyTarget((int)args.AICommand, out QueueCommandKind kind))
+            if (!multiplayer && !FeatureEnabled && args.a6 != 1 &&
+                QueueCommandClassifier.TryClassifyTarget((int)args.AICommand, out _) &&
+                IsLocalSelectedTribe(args.TribeId, out _))
+                UnitCommandPathAPI.Runtime?.StageQueueTarget(args);
+            // Before the local-selection gate: the decision uses synchronized fields only.
+            if (args.AICommand == TribeAICommand.UnitStop && (multiplayer || FeatureEnabled))
+                GatherSelectionForStop(args);
+            if (!multiplayer && (!FeatureEnabled ||
+                (!APIShared.Units.UnitOrders.IsProgrammaticOrder(args.TribeId) && !IsLocalSelectedTribe(args.TribeId, out _)))) return;
+            if (IsWallQueueCommand(args.AICommand) && unitToCohort.Count != 0)
+                CaptureWallQueueCandidates(args);
+            UnitCommandPathAPI.Runtime?.StageQueueTarget(args);
+        }
+
+        // HUD Stop to the owner's selection tribe: queue members the queue isolated out of that selection rejoin
+        // it before Vanilla's Stop, and their queues end. Runs on every peer at the same accepted dispatch.
+        private void GatherSelectionForStop(TribeIssueOrderWithTargetEventArgs args)
+        {
+            if (unitToCohort.Count == 0 || !TryGetAliveTribe(args.TribeId, out GameTribe* target))
+                return;
+            int targetTribeId = args.TribeId;
+            int owner = target->r_PlayerIdOwner;
+            QueueWorkBuffers buffers = RentWorkBuffers();
+            try
+            {
+                List<QueueStopUnit> views = buffers.StopUnits;
+                Span<GameUnit> units = GameUnitManagerAPI.Instance.GetUnitsAsSpan();
+                for (int spanIndex = 0; spanIndex < units.Length; spanIndex++)
+                {
+                    ref GameUnit unit = ref units[spanIndex];
+                    if (unit.r_TribeId != targetTribeId && unit.r_UnitSelected != owner)
+                        continue;
+                    views.Add(new QueueStopUnit(spanIndex + 1, unit.r_GlobalId, unit.r_TribeId,
+                        unit.r_ControllableForPlayerId, unit.r_UnitSelected, APIShared.UnitAccess.IsReallyAlive(in unit)));
+                }
+                List<QueueStopMove> plan = buffers.StopMoves;
+                if (!QueueStopSelectionGathering.TryPlan(targetTribeId, owner, views, unitToCohort.ContainsKey, plan))
+                    return;
+
+                List<(QueueStopMove Move, uint SourceGlobal)> moved = buffers.StopMoved;
+                foreach (QueueStopMove move in plan)
+                {
+                    uint sourceGlobal = TryGetAliveTribe(move.SourceTribeId, out GameTribe* source) ? source->r_GlobalId : 0;
+                    if (sourceGlobal == 0 || !TryUnassignUnit(move.Identity, move.SourceTribeId) ||
+                        !GameTribeManagerAPI.Instance.AssignUnit(targetTribeId, move.Identity.UnitId) ||
+                        !TryGetLivingUnit(move.Identity, out GameUnit* joined) || joined->r_TribeId != targetTribeId)
+                    {
+                        moved.Add((move, sourceGlobal));
+                        bool restored = RollBackStopGathering(moved, targetTribeId);
+                        Shared.CrashBreadcrumbDiagnostics.Record("ShiftQueueStopGatherFailure", targetTribeId,
+                            move.Identity.UnitId, currentTick, outcome: -1);
+                        Shared.DebugLogHelper.LogErrorLimited(log, "Pathfinding/ExtendedShiftCommandQueueRuntime/GatherSelectionForStop",
+                            $"STOP_GATHER_FAILED: tribeId={targetTribeId}, unitId={move.Identity.UnitId}, sourceTribeId={move.SourceTribeId}, " +
+                            $"rolledBack={restored}; Vanilla Stop reaches only the current tribe members, the other queues continue.");
+                        return;
+                    }
+                    moved.Add((move, sourceGlobal));
+                }
+
+                foreach (var entry in moved)
+                    RetireQueueMember(entry.Move.Identity);
+                Shared.CrashBreadcrumbDiagnostics.Record("ShiftQueueStopGather", targetTribeId, moved.Count, currentTick);
+            }
+            catch (Exception exception)
+            {
+                if (IsRealMultiplayer() && MultiplayerQueueAdmitted)
+                    SimulationAgreement.ReportFault(PathfindingPlugin.PluginGuid, AdmissionId, "stop-gather-failed",
+                        "Pathfinding Shift queue Stop gathering failed: " + exception.Message, exception, currentTick);
+                Shared.DebugLogHelper.LogErrorLimited(log, "Pathfinding/ExtendedShiftCommandQueueRuntime/GatherSelectionForStop",
+                    $"STOP_GATHER_EXCEPTION: tribeId={targetTribeId}, error={exception}");
+            }
+            finally
+            {
+                buffers.Clear();
+                workBufferPool.Push(buffers);
+            }
+        }
+
+        // Every attempted member (the last one may have failed midway) returns to its source tribe,
+        // newest first. A source tribe that emptied meanwhile is gone; such a member stays in the
+        // selection tribe, where its queue ends like the others.
+        private bool RollBackStopGathering(List<(QueueStopMove Move, uint SourceGlobal)> attempted, int targetTribeId)
+        {
+            bool restored = true;
+            for (int index = attempted.Count - 1; index >= 0; index--)
+            {
+                (QueueStopMove move, uint sourceGlobal) = attempted[index];
+                if (!TryGetLivingUnit(move.Identity, out GameUnit* unit))
+                    continue;
+                if (unit->r_TribeId == move.SourceTribeId)
+                    continue;
+                bool sourceAlive = TryGetAliveTribe(move.SourceTribeId, out GameTribe* source) && source->r_GlobalId == sourceGlobal;
+                if (!sourceAlive)
+                {
+                    restored = false;
+                    if (unit->r_TribeId == 0)
+                        GameTribeManagerAPI.Instance.AssignUnit(targetTribeId, move.Identity.UnitId);
+                    RetireQueueMember(move.Identity);
+                    continue;
+                }
+                if (unit->r_TribeId == targetTribeId && !TryUnassignUnit(move.Identity, targetTribeId))
+                {
+                    restored = false;
+                    RetireQueueMember(move.Identity);
+                    continue;
+                }
+                if (!TryGetLivingUnit(move.Identity, out unit) || unit->r_TribeId != 0 ||
+                    !GameTribeManagerAPI.Instance.AssignUnit(move.SourceTribeId, move.Identity.UnitId))
+                    restored = false;
+            }
+            return restored;
+        }
+
+        private void RetireQueueMember(QueueUnitIdentity member)
+        {
+            if (!unitToCohort.TryGetValue(member, out long cohortId))
+                return;
+            unitToCohort.Remove(member);
+            if (!cohorts.TryGetValue(cohortId, out TribeQueueState state))
+                return;
+            state.RemoveMember(member);
+            if (state.Members.Count == 0)
+                RemoveCohort(cohortId);
+        }
+
+        private static bool IsWallQueueCommand(TribeAICommand command) =>
+            command == TribeAICommand.AttackWallTileId || command == TribeAICommand.Unknown35;
+
+        private void CaptureWallQueueCandidates(TribeIssueOrderWithTargetEventArgs args)
+        {
+            QueueWorkBuffers buffers = RentWorkBuffers();
+            try
+            {
+                CaptureTribeMembers(args.TribeId, buffers.Members);
+                WallQueueCandidates candidates = null;
+                foreach (QueueUnitIdentity member in buffers.Members)
+                    if (unitToCohort.ContainsKey(member) && TryGetLivingUnit(member, out GameUnit* unit) &&
+                        !MatchesWallTargetPayload(unit, args.TargetValue1))
+                        (candidates ??= new WallQueueCandidates(args)).Members.Add(member);
+                if (candidates != null) wallQueueCandidates.Add(args, candidates);
+            }
+            finally
+            {
+                buffers.Clear();
+                workBufferPool.Push(buffers);
+            }
+        }
+
+        private static bool MatchesWallTargetPayload(GameUnit* unit, int tile)
+        {
+            // 120832/120854 use command 23. Both melee branches (120A14/120A75,
+            // 120AE5/120B96) clear the command. An AI state change alone does not publish a target.
+            return tile > 0 && unit->r_AI_ContextTargetBuildingTileId == (uint)tile &&
+                (TribeAICommand)unit->r_AI_LastIssuedTribeCommand is TribeAICommand.Unknown0 or TribeAICommand.AttackWallTileId;
+        }
+
+        private static bool HasPublishedWallTarget(GameUnit* unit, int tile)
+        {
+            const ushort WallApproachAiState = 101; // 12083F, 120A59 and 120B30.
+            return unit->r_AIState == WallApproachAiState && MatchesWallTargetPayload(unit, tile);
+        }
+
+        private bool MatchesDispatchingAttack(TribeIssueOrderWithTargetEventArgs args) =>
+            dispatchingAttack != null && args.TribeId == dispatchingAttackTribe &&
+            args.TargetValue1 == dispatchingAttack.Argument1 && args.TargetValue2 == dispatchingAttack.Argument2 &&
+            QueueCommandClassifier.TryClassifyTarget((int)args.AICommand, out QueueCommandKind kind) &&
+            kind == dispatchingAttack.Kind;
+
+        private void OnTargetApplied(TribeIssueOrderWithTargetEventArgs args, long result)
+        {
+            if (IsWallQueueCommand(args.AICommand))
+            {
+                if (wallQueueCandidates.TryGetValue(args, out WallQueueCandidates wall))
+                {
+                    wallQueueCandidates.Remove(args);
+                    if (result > 0 && wall.Tribe == args.TribeId && wall.Tile == args.TargetValue1 && wall.Command == args.AICommand)
+                        CancelQueuesForTribeUnits(args.TribeId, targetOrder: args, wallCandidates: wall.Members);
+                }
+                if (result > 0 && !internalDispatch) observedAttacks.Remove(args.TribeId);
+                return;
+            }
+
+            if (!internalDispatch && args.a6 != 1 &&
+                QueueCommandClassifier.TryClassifyTarget((int)args.AICommand, out QueueCommandKind requested) &&
+                TryGetAliveTribe(args.TribeId, out GameTribe* group))
+                UnitCommandPathAPI.Runtime?.RememberClimbingAttacks(args, group, requested);
+            if (result <= 0 || (!internalDispatch && !FeatureEnabled && !MultiplayerQueueAdmitted)) return;
+            if (internalDispatch)
+            {
+                if (MatchesDispatchingAttack(args))
+                    dispatchingAttackExcluded = CancelQueuesForTribeUnits(args.TribeId, targetOrder: args, observeOnly: true);
+                return;
+            }
+
+            bool groundAttack = args.AICommand == TribeAICommand.AttackTilePosition;
+            bool recognizedAttack = QueueCommandClassifier.TryClassifyTarget((int)args.AICommand, out QueueCommandKind kind);
+            bool noRecipient = CancelQueuesForTribeUnits(args.TribeId, groundAttack,
+                targetOrder: recognizedAttack ? args : null);
+            if (noRecipient) return;
+            if (recognizedAttack && TryGetAliveTribe(args.TribeId, out GameTribe* tribe))
                 observedAttacks[args.TribeId] = new ObservedAttack(tribe->r_GlobalId,
                     new QueueCommand(kind, args.TargetValue1, args.TargetValue2, args.a6));
             else observedAttacks.Remove(args.TribeId);
@@ -844,13 +1000,23 @@ namespace Pathfinding
         // waypoint is checked when executed, not against its insertion-time start.
         private bool DefersMoveOrder(TribeIssueOrderMoveHereEventArgs args)
         {
-            if (!installed || internalDispatch || args.IsPatrolPath != 0 ||
+            if (!installed || internalDispatch || args.IsPatrolPath == (short)TribePatrolMode.PatrolInfinite ||
                 IsAiOwnedAliveTribe(args.TribeId)) return false;
             if (IsRealMultiplayer())
                 return QueueNativeContract.TryDecodeQueuedMoveType((int)args.MoveType, out _);
-            return FeatureEnabled && IsShiftPressed() && !UnitCommandPathAPI.FormationDispatchActive &&
+            return FeatureEnabled && IsSinglePlayerShiftMove(args, FormationMoveSupport.Source == NativeMoveChoreSource) &&
                 IsLocalSelectedTribe(args.TribeId, out _);
         }
+
+        // Only a new order can be a Shift insertion. The native patrol legs of 11A980 (11B520(point,
+        // patrol 0, newOrder 0)) are continuations of the running order, whatever key the player holds.
+        private bool IsSinglePlayerShiftMove(TribeIssueOrderMoveHereEventArgs args, bool fromNativeMoveChore) =>
+            !UnitCommandPathAPI.FormationDispatchActive && !APIShared.Units.UnitOrders.IsProgrammaticOrder(args.TribeId) &&
+            args.IsNewOrder &&
+            // Chore 17 preserves Shift at click time, even if execution happens after key-up.
+            (fromNativeMoveChore
+                ? args.IsPatrolPath == (short)TribePatrolMode.PatrolOnce
+                : IsShiftPressed());
 
         private void OnTribeAssignUnit(TribeAssignUnitEventArgs args)
         {
@@ -909,8 +1075,13 @@ namespace Pathfinding
 
         private void OnTribeCreate(TribeCreateEventArgs args)
         {
+            // The patrol split's tribe has no selection source. In real multiplayer the selection
+            // (tribe manager +0) is local to each peer while simulation-side creates (fast scheduler,
+            // soldier isolation, dedicated queue tribes) run on all peers: mirroring state from it
+            // would diverge (analysis 12.12.2026), so the heuristic is single-player only.
             if (!installed || !FeatureEnabled || args.Phase != EventHookPhase.Post ||
-                args.ReturnValue <= 0 || args.ReturnValue > int.MaxValue)
+                args.ReturnValue <= 0 || args.ReturnValue > int.MaxValue ||
+                UnitCommandPathRuntime.CreatingPatrolSplitTribe || IsRealMultiplayer())
             {
                 return;
             }
@@ -1025,6 +1196,15 @@ namespace Pathfinding
 
             if (args.Phase == EventHookPhase.Post)
             {
+                var accepted = UnitCommandPathAPI.Runtime?.ConsumeQueueMove();
+                if (accepted == null || accepted.SkipOriginalFunction || args.ReturnValue <= 0) return;
+                if (accepted.IsPatrolPath == (short)TribePatrolMode.PatrolInfinite)
+                    CancelQueueForPatrol(accepted.TribeId);
+                else
+                {
+                    observedAttacks.Remove(accepted.TribeId);
+                    CancelQueuesForMove(accepted);
+                }
                 return;
             }
             if (args.Phase != EventHookPhase.Pre)
@@ -1052,7 +1232,7 @@ namespace Pathfinding
             // and retire old queue work before it can redispatch over the new patrol.
             if (args.IsPatrolPath == (short)TribePatrolMode.PatrolInfinite)
             {
-                if (realMultiplayer || FeatureEnabled) CancelQueueForPatrol(args.TribeId);
+                if (realMultiplayer || FeatureEnabled) UnitCommandPathAPI.Runtime?.StageQueueMove(args);
                 return;
             }
 
@@ -1076,21 +1256,26 @@ namespace Pathfinding
                     return;
                 }
 
-                observedAttacks.Remove(args.TribeId);
-                CancelQueuesForTribeUnits(args.TribeId);
+                UnitCommandPathAPI.Runtime?.StageQueueMove(args);
                 return;
             }
 
             if (!FeatureEnabled)
                 return;
 
+            if (APIShared.Units.UnitOrders.IsProgrammaticOrder(args.TribeId))
+            {
+                UnitCommandPathAPI.Runtime?.StageQueueMove(args);
+                return;
+            }
+
             if (!IsLocalSelectedTribe(args.TribeId, out GameTribe* tribe))
                 return;
 
-            if (!IsShiftPressed() || UnitCommandPathAPI.FormationDispatchActive)
+            bool fromNativeMoveChore = FormationMoveSupport.Source == NativeMoveChoreSource;
+            if (!IsSinglePlayerShiftMove(args, fromNativeMoveChore))
             {
-                observedAttacks.Remove(args.TribeId);
-                CancelQueuesForTribeUnits(args.TribeId);
+                UnitCommandPathAPI.Runtime?.StageQueueMove(args);
                 return;
             }
 
@@ -1101,7 +1286,7 @@ namespace Pathfinding
                 args.TileX,
                 args.TileY,
                 (int)args.MoveType);
-            bool duplicateEvent = TryConsumeExpectedMoveSignal(
+            bool duplicateEvent = !fromNativeMoveChore && TryConsumeExpectedMoveSignal(
                 expectedMoveEvents, args.TribeId, command);
             if (!duplicateEvent)
             {
@@ -1109,10 +1294,10 @@ namespace Pathfinding
                 {
                     RecordQueueFull(args.TribeId, command);
                 }
-                else
+                else if (!fromNativeMoveChore)
                 {
-                    // The already-created input chore can still reach the native append helper
-                    // even though this order callback is skipped. Match it there and suppress it.
+                    // The native first click emits only Chore 17. Other move sources can
+                    // pair with the append event and still need duplicate suppression.
                     expectedMoveChores.Add(new RuntimeExpectedMove(
                         args.TribeId, command, unchecked(currentTick + ExpectedMoveChoreLifetimeTicks)));
                 }
@@ -1163,6 +1348,7 @@ namespace Pathfinding
             short moveMode)
         {
             bool multiplayer = installed && !internalDispatch && IsRealMultiplayer();
+            bool hasTick = false;
             try
             {
                 int tribeId = QueueNativeContract.WaypointChoreValueToTribeId(serializedTribeId);
@@ -1186,10 +1372,12 @@ namespace Pathfinding
                         goto Vanilla;
                     }
 
-                    if (!Shared.MissionEvents.TryGetCurrentMapTick(out currentTick))
+                    hasTick = Shared.MissionEvents.TryGetCurrentMapTick(out currentTick);
+                    if (!hasTick)
                     {
                         if (!multiplayer) goto Vanilla;
-                        SimulationAgreement.ReportFault("Pathfinding Shift queue could not read the simulation tick for an admitted waypoint.");
+                        SimulationAgreement.ReportFault(PathfindingPlugin.PluginGuid, AdmissionId, "waypoint-tick-unavailable",
+                            $"Pathfinding Shift queue could not read the simulation tick for an admitted waypoint (tribe={serializedTribeId}, waypoint={waypointIndex}, tile={tileX},{tileY}, mode={moveMode}).");
                         return;
                     }
 
@@ -1212,7 +1400,9 @@ namespace Pathfinding
                     if (TryConsumeExpectedMoveSignal(expectedMoveChores, tribeId, command))
                         return;
 
-                    if ((HasQueuedUnitInTribe(tribeId) || IsShiftPressed()) &&
+                    // A normal Shift append carries the native one-pass sentinel.
+                    // Its Chore can execute after the Shift key has been released.
+                    if ((moveMode == (short)TribePatrolMode.PatrolOnce || HasQueuedUnitInTribe(tribeId) || IsShiftPressed()) &&
                         IsLocalSelectedTribe(tribeId, out GameTribe* selectedTribe))
                     {
                         if (TryApplyQueuedCommand(tribeId, selectedTribe, command))
@@ -1234,7 +1424,9 @@ namespace Pathfinding
             {
                 if (multiplayer && MultiplayerQueueAdmitted)
                 {
-                    SimulationAgreement.ReportFault("Pathfinding Shift queue waypoint failed: " + exception.Message);
+                    SimulationAgreement.ReportFault(PathfindingPlugin.PluginGuid, AdmissionId, "waypoint-failed",
+                        $"Pathfinding Shift queue waypoint failed (tribe={serializedTribeId}, waypoint={waypointIndex}, tile={tileX},{tileY}, mode={moveMode}): {exception.Message}",
+                        exception, hasTick ? (long?)currentTick : null);
                     return;
                 }
                 Shared.CrashBreadcrumbDiagnostics.Record("ShiftQueueWaypointFailure", outcome: -1);
@@ -1344,26 +1536,31 @@ namespace Pathfinding
             catch (Exception exception)
             {
                 if (MultiplayerQueueAdmitted && IsRealMultiplayer())
-                    SimulationAgreement.ReportFault("Pathfinding Shift queue simulation tick failed: " + exception.Message);
+                    SimulationAgreement.ReportFault(PathfindingPlugin.PluginGuid, AdmissionId, "simulation-tick-failed",
+                        "Pathfinding Shift queue simulation tick failed: " + exception.Message, exception, tick);
                 try { Shared.DebugLogHelper.LogErrorLimited(log, "Pathfinding/ExtendedShiftCommandQueueRuntime/OnTick", $"Extended Shift command queue tick failed: tick={tick}, error={exception}"); }
                 catch { }
             }
         }
 
-        private bool MaintainCommandBoundary()
+        private bool MaintainCommandBoundary(int? tick = null)
         {
-            if (MultiplayerQueueAdmitted && IsRealMultiplayer()) return MaintainMultiplayerQueue();
+            if (MultiplayerQueueAdmitted && IsRealMultiplayer()) return MaintainMultiplayerQueue(tick);
             if (TribeCommandDispatchBoundary.IsAvailable) return true;
             if (!commandBoundaryFailed) { commandBoundaryFailed = true; ResetMapState(); }
             return false;
         }
 
-        private bool MaintainMultiplayerQueue()
+        private bool MaintainMultiplayerQueue(int? tick = null)
         {
-            if (MultiplayerQueueAdmitted && IsMultiplayerReady) return true;
-            SimulationAgreement.ReportFault(MultiplayerQueueAdmitted
-                ? "Pathfinding Shift queue lost a required command hook during the multiplayer session."
-                : "Pathfinding received a marked Shift order without a multiplayer agreement.");
+            bool admitted = MultiplayerQueueAdmitted;
+            if (admitted && IsMultiplayerReady) return true;
+            if (admitted)
+                SimulationAgreement.ReportFault(PathfindingPlugin.PluginGuid, AdmissionId, "required-command-hook-lost",
+                    "Pathfinding Shift queue lost a required command hook during the multiplayer session.", tick: tick);
+            else
+                SimulationAgreement.ReportFault(PathfindingPlugin.PluginGuid, AdmissionId, "marked-order-without-agreement",
+                    "Pathfinding received a marked Shift order without a multiplayer agreement.", tick: tick);
             return false;
         }
 
@@ -1375,7 +1572,7 @@ namespace Pathfinding
             currentTick = tick;
             bool multiplayer = IsRealMultiplayer();
             if (multiplayer && !MultiplayerQueueAdmitted) return;
-            if (!MaintainCommandBoundary()) return;
+            if (!MaintainCommandBoundary(tick)) return;
             if (!multiplayer && !FeatureEnabled)
                 return;
             if (!runtimeTickLogged)
@@ -1420,6 +1617,10 @@ namespace Pathfinding
                     out GameTribe* tribe))
                 return;
             int tribeId = state.BoundTribeId;
+            // Do not dequeue an order while a member is still in a non-interruptible transition.
+            foreach (var member in state.Members)
+                if (TryGetLivingUnit(member, out GameUnit* actor) &&
+                    UnitCommandPathAPI.Runtime?.IsClimbingForQueue(actor) == true) return;
 
             if (state.ExternalAttack != null)
             {
@@ -1431,7 +1632,8 @@ namespace Pathfinding
                 {
                     if (!EnsureDedicatedTribe(state, ref tribeId, ref tribe))
                         return;
-                    if (!Dispatch(tribeId, state.ExternalAttack))
+                    QueuedDispatchResult outcome = Dispatch(tribeId, state.ExternalAttack);
+                    if (outcome == QueuedDispatchResult.Refused)
                     {
                         Shared.CrashBreadcrumbDiagnostics.Record(
                             "ShiftQueuePredecessorRedispatchFailure",
@@ -1448,8 +1650,13 @@ namespace Pathfinding
                         return;
                     }
                     loggedPredecessorRedispatchFailures.Remove(cohortId);
-                    state.MarkExternalAttackRedispatched();
-                    return;
+                    if (outcome == QueuedDispatchResult.Excluded)
+                        state.CompleteExternalAttack();
+                    else
+                    {
+                        state.MarkExternalAttackRedispatched();
+                        return;
+                    }
                 }
                 else
                 {
@@ -1460,7 +1667,7 @@ namespace Pathfinding
             if (state.WaitForVanillaMovement)
             {
                 state.UpdateVanillaVisualProgress(ReadMovementWaypointIndex(tribe));
-                if (!HasCompletedMovementSequence(tribeId, tribe))
+                if (!HasCompletedMovementSequence(state, tribe))
                     return;
 
                 state.WaitForVanillaMovement = false;
@@ -1481,7 +1688,7 @@ namespace Pathfinding
                 {
                     if (state.Active.IsAttack && !IsTargetAlive(state.Active))
                         state.CompleteActive();
-                    else if (Dispatch(tribeId, state.Active))
+                    else if (Dispatch(tribeId, state.Active) == QueuedDispatchResult.UnconfirmedOrAccepted)
                     {
                         state.MarkActiveRedispatched();
                         return;
@@ -1501,7 +1708,7 @@ namespace Pathfinding
                 if (state.Active != null)
                 {
                     bool complete = state.Active.Kind == QueueCommandKind.Move
-                        ? HasCompletedMovementSequence(tribeId, tribe)
+                        ? HasCompletedMovementSequence(state, tribe)
                         : !IsTargetAlive(state.Active);
                     if (!complete)
                         return;
@@ -1521,8 +1728,7 @@ namespace Pathfinding
                     continue;
                 }
 
-                bool issued = Dispatch(tribeId, command);
-                if (issued)
+                if (Dispatch(tribeId, command) == QueuedDispatchResult.UnconfirmedOrAccepted)
                     return;
 
                 LogCommandFailureOnce(
@@ -1538,43 +1744,81 @@ namespace Pathfinding
                 RemoveCohort(cohortId);
         }
 
-        private bool HasCompletedMovementSequence(int tribeId, GameTribe* tribe)
+        private static bool HasCompletedMovementSequence(TribeQueueState state, GameTribe* tribe)
         {
-            UnitCommandTraversalProvider traversal = UnitCommandPathAPI.Traversal;
-            if (traversal != null)
-            {
-                // Per tick and waiting cohort: test members during the scan instead of collecting
-                // them first (HasPendingUnit is a pure query, so stopping early is equivalent).
-                Span<GameUnit> units = GameUnitManagerAPI.Instance.GetUnitsAsSpan();
-                for (int spanIndex = 0; spanIndex < units.Length; spanIndex++)
-                {
-                    ref GameUnit unit = ref units[spanIndex];
-                    if (APIShared.UnitAccess.IsReallyAlive(in unit) && unit.r_TribeId == tribeId &&
-                        traversal.HasPendingUnit(spanIndex + 1, unit.r_GlobalId))
-                        return false;
-                }
-            }
-            return ReadMovementMode(tribe) == 0 &&
-                isTribeMovementComplete(tribeManagerPointer, tribeId) == 1;
+            // Vanilla advances recorded waypoints only while its patrol mode is active.
+            // An individually dispatched move may leave unused slots in the tribe.
+            return (ReadMovementMode(tribe) == (short)TribePatrolMode.None || ReadMovementWaypointCount(tribe) == 0) &&
+                !HasIndividualMovement(state);
         }
 
-        private bool Dispatch(int tribeId, QueueCommand command)
+        private static bool HasIndividualMovement(TribeQueueState state)
+        {
+            UnitCommandTraversalProvider traversal = UnitCommandPathAPI.Traversal;
+            // The common group mover (118E00) starts per-unit paths without
+            // publishing native tribe waypoint bookkeeping. Check our own members.
+            var members = state.Members;
+            for (int i = 0; i < members.Count; i++)
+            {
+                QueueUnitIdentity member = members[i];
+                if (!TryGetLivingUnit(member, out GameUnit* unit) || unit->r_TribeId != state.BoundTribeId) continue;
+                if (UnitCommandPathAPI.Runtime?.IsClimbingForQueue(unit) == true ||
+                    traversal?.HasPendingUnit(member.UnitId, member.GlobalId) == true || IsNativeMoveInProgress(in *unit))
+                    return true;
+            }
+            return false;
+        }
+
+        private static bool IsNativeMoveInProgress(in GameUnit unit)
+        {
+            if (unit.r_AI_LastIssuedTribeCommand != (ushort)TribeAICommand.MoveHerePosition) return false;
+            if (unit.r_PathPlanStateBitFlags != 0 && unit.r_CurrentPathPlanIndex < unit.r_PathPlanLength) return true;
+
+            // 1855A0 consumes the last direction before moving to its tile. Only the
+            // live walking states (2 and 4) continue processing that step.
+            if (unit.r_PathPlanStateBitFlags is 2 or 4 &&
+                (unit.r_MovementSubstep < SettledMovementSubstep ||
+                 unit.r_NextTilePositionX2 != unit.r_CurrentTilePositionX ||
+                 unit.r_NextTilePositionY2 != unit.r_CurrentTilePositionY)) return true;
+
+            // The Assassin state machine suspends ordinary stepping until the climb ends.
+            return unit.r_UnitChimp == eChimps.CHIMP_TYPE_ARAB_ASSASIN &&
+                AssassinClimbCancellationPolicy.IsClimbingState(unit.r_AIState);
+        }
+
+        // A direct order may arrive with Shift disabled. Reuse the native command
+        // executor and its verified subset split without appending a Shift waypoint.
+        private void DispatchLandedAttack(int tribeId, QueueCommand command, List<QueueUnitIdentity> members)
+        {
+            if (!installed || internalDispatch || !TryGetAliveTribe(tribeId, out GameTribe* tribe) ||
+                !IsTargetAlive(command)) return;
+            var subset = new TribeQueueState(tribe->r_GlobalId, MaximumPendingCommands, members,
+                tribe->r_PlayerIdOwner, 0, tribeId);
+            if (!EnsureDedicatedTribe(subset, ref tribeId, ref tribe)) return;
+            if (Dispatch(tribeId, command, landed: true) != QueuedDispatchResult.UnconfirmedOrAccepted) return;
+            foreach (var member in members)
+                if (unitToCohort.TryGetValue(member, out long key) && cohorts.TryGetValue(key, out var state))
+                {
+                    state.WaitForVanillaMovement = false;
+                    state.ExternalAttack = command;
+                }
+        }
+
+        private QueuedDispatchResult Dispatch(int tribeId, QueueCommand command, bool landed = false)
         {
             bool issued;
             internalDispatch = true;
+            dispatchingAttack = command.IsAttack ? command : null;
+            dispatchingAttackTribe = tribeId;
+            dispatchingAttackExcluded = false;
             try
             {
                 switch (command.Kind)
                 {
                     case QueueCommandKind.Move:
                         using (new FormationMoveSupport.SourceScope("shift-queue"))
-                            issued = GameTribeManagerAPI.Instance.IssueMoveHereCommand(
-                                tribeId,
-                                command.Argument1,
-                                command.Argument2,
-                                isPatrolPath: false,
-                                bIsNewOrder: 1,
-                                tribeMoveType: (TribeMoveType)command.Argument3);
+                            issued = UnitCommandPathAPI.Runtime.IssueQueuedMove(
+                                tribeId, command.Argument1, command.Argument2, (TribeMoveType)command.Argument3);
                         break;
                     case QueueCommandKind.AttackUnit:
                         issued = GameTribeManagerAPI.Instance.AttackUnitEx(
@@ -1583,10 +1827,11 @@ namespace Pathfinding
                             command.Argument2);
                         break;
                     case QueueCommandKind.AttackBuilding:
-                        issued = GameTribeManagerAPI.Instance.AttackBuildingEx(
-                            tribeId,
-                            command.Argument1,
-                            command.Argument2);
+                        // Chore 16 can send a signed building modifier even for a normal attack.
+                        issued = landed
+                            ? GameTribeManagerAPI.Instance.IssueTargettedCommand(tribeId, TribeAICommand.AttackBuilding,
+                                command.Argument1, command.Argument2, command.Argument3)
+                            : GameTribeManagerAPI.Instance.AttackBuildingEx(tribeId, command.Argument1, command.Argument2);
                         break;
                     case QueueCommandKind.ForceAttackBuilding:
                         issued = GameTribeManagerAPI.Instance.ForceAttackBuildingEx(
@@ -1602,8 +1847,11 @@ namespace Pathfinding
             finally
             {
                 internalDispatch = false;
+                dispatchingAttack = null;
             }
 
+            if (dispatchingAttackExcluded)
+                return QueuedDispatchResult.Excluded;
             if (issued)
             {
                 Shared.CrashBreadcrumbDiagnostics.Record(
@@ -1612,7 +1860,7 @@ namespace Pathfinding
                     (int)command.Kind,
                     currentTick);
             }
-            return issued;
+            return issued ? QueuedDispatchResult.UnconfirmedOrAccepted : QueuedDispatchResult.Refused;
         }
 
         private bool TryApplyQueuedCommand(int tribeId, GameTribe* tribe, QueueCommand command)
@@ -1697,9 +1945,8 @@ namespace Pathfinding
             ushort nativeWaypointCount = ReadMovementWaypointCount(tribe);
             bool hasExternalAttack = observedAttacks.TryGetValue(tribeId, out ObservedAttack observed) &&
                 observed.TribeGlobalId == tribe->r_GlobalId && IsTargetAlive(observed.Command);
-            state.WaitForVanillaMovement = !hasExternalAttack && nativeWaypointCount != 0 &&
-                !HasCompletedMovementSequence(tribeId, tribe);
-            if (state.WaitForVanillaMovement)
+            state.WaitForVanillaMovement = !hasExternalAttack && !HasCompletedMovementSequence(state, tribe);
+            if (state.WaitForVanillaMovement && ReadMovementMode(tribe) != (short)TribePatrolMode.None)
                 CaptureVanillaVisualSlots(state, tribe, nativeWaypointCount);
             if (hasExternalAttack)
                 state.ExternalAttack = observed.Command;
@@ -1740,17 +1987,42 @@ namespace Pathfinding
             expectedMoveEvents.RemoveAll(signal => signal.TribeId == tribeId);
         }
 
-        private void CancelQueuesForTribeUnits(int tribeId)
+        private void CancelQueuesForMove(TribeIssueOrderMoveHereEventArgs args) =>
+            CancelQueuesForTribeUnits(args.TribeId,
+                moveExclusions: UnitCommandPathAPI.Runtime?.GetMoveQueueExclusions(args));
+
+        // A true result requires a complete, nonempty group with explicit exclusion
+        // for every member. A native success code or unobserved member cannot do that.
+        private bool CancelQueuesForTribeUnits(int tribeId, bool groundAttackOnly = false,
+            ManualRegionAdmissionBatch moveExclusions = null,
+            TribeIssueOrderWithTargetEventArgs targetOrder = null, bool observeOnly = false,
+            HashSet<QueueUnitIdentity> wallCandidates = null)
         {
             QueueWorkBuffers buffers = RentWorkBuffers();
             try
             {
                 List<QueueUnitIdentity> affected = buffers.Members;
-                CaptureTribeMembers(tribeId, affected);
+                CaptureTribeMembers(tribeId, affected, groundAttackOnly);
                 int removedMembers = 0;
                 int removedCohorts = 0;
+                bool allExcluded = targetOrder != null && affected.Count != 0;
                 foreach (QueueUnitIdentity member in affected)
                 {
+                    if (moveExclusions?.KeepsPreviousOrder(member.UnitId, member.GlobalId) == true)
+                        continue;
+                    if (wallCandidates != null)
+                    {
+                        if (!wallCandidates.Contains(member) || !TryGetLivingUnit(member, out GameUnit* unit) ||
+                            !HasPublishedWallTarget(unit, targetOrder.TargetValue1)) continue;
+                    }
+                    else if (targetOrder != null)
+                    {
+                        QueueTargetRecipient recipient = UnitCommandPathAPI.Runtime?.GetQueueTargetRecipient(targetOrder, member) ??
+                            QueueTargetRecipient.Unobserved;
+                        allExcluded &= recipient == QueueTargetRecipient.Excluded;
+                        if (observeOnly && !allExcluded) return false;
+                        if (observeOnly || recipient != QueueTargetRecipient.Accepted) continue;
+                    }
                     if (!unitToCohort.TryGetValue(member, out long cohortId) ||
                         !cohorts.TryGetValue(cohortId, out TribeQueueState state))
                         continue;
@@ -1774,6 +2046,7 @@ namespace Pathfinding
                         removedCohorts,
                         currentTick);
                 }
+                return allExcluded;
             }
             finally
             {
@@ -2058,6 +2331,10 @@ namespace Pathfinding
             internal readonly List<TribeQueueState> States = new List<TribeQueueState>();
             internal readonly HashSet<long> SeenCohorts = new HashSet<long>();
             internal readonly HashSet<QueueUnitIdentity> SeenMembers = new HashSet<QueueUnitIdentity>();
+            internal readonly List<QueueStopUnit> StopUnits = new List<QueueStopUnit>();
+            internal readonly List<QueueStopMove> StopMoves = new List<QueueStopMove>();
+            internal readonly List<(QueueStopMove Move, uint SourceGlobal)> StopMoved =
+                new List<(QueueStopMove Move, uint SourceGlobal)>();
             internal readonly SortedDictionary<int, List<QueueUnitIdentity>> Branches =
                 new SortedDictionary<int, List<QueueUnitIdentity>>();
             internal readonly Dictionary<int, List<TribeQueueState>> ByTribe =
@@ -2096,6 +2373,9 @@ namespace Pathfinding
                 States.Clear();
                 SeenCohorts.Clear();
                 SeenMembers.Clear();
+                StopUnits.Clear();
+                StopMoves.Clear();
+                StopMoved.Clear();
             }
         }
 
@@ -2253,13 +2533,15 @@ namespace Pathfinding
             return global != 0 ? global : left.CohortId.CompareTo(right.CohortId);
         }
 
-        private static void CaptureTribeMembers(int tribeId, List<QueueUnitIdentity> members)
+        private static void CaptureTribeMembers(int tribeId, List<QueueUnitIdentity> members, bool groundAttackOnly = false)
         {
             Span<GameUnit> units = GameUnitManagerAPI.Instance.GetUnitsAsSpan();
             for (int spanIndex = 0; spanIndex < units.Length; spanIndex++)
             {
                 ref GameUnit unit = ref units[spanIndex];
-                if (!APIShared.UnitAccess.IsReallyAlive(in unit) || unit.r_TribeId != tribeId)
+                if (unit.r_TribeId != tribeId || !(groundAttackOnly
+                    ? NativeGroundAttackAdmission.CanReceive(in unit)
+                    : APIShared.UnitAccess.IsReallyAlive(in unit)))
                     continue;
                 int unitId = spanIndex + 1;
                 members.Add(new QueueUnitIdentity(unitId, unit.r_GlobalId));
@@ -2272,7 +2554,7 @@ namespace Pathfinding
             if (!GameTribeManagerAPI.Instance.IsValidId(tribeId) ||
                 !GameTribeManagerAPI.Instance.TryGetTribeById(tribeId, out tribe) ||
                 tribe == null || tribe->r_AliveState != AliveState.IsAlive ||
-                GamePlayerManagerAPI.Instance.IsAIPlayer(tribe->r_PlayerIdOwner) ||
+                !ManualCommandOwner.Is(tribe->r_PlayerIdOwner) ||
                 tribe->r_PlayerIdOwner != GamePlayerManagerAPI.Instance.GetLocalPlayerId())
             {
                 return false;
@@ -2319,9 +2601,12 @@ namespace Pathfinding
                 tribe->r_AliveState == AliveState.IsAlive;
         }
 
+        // AI-controlled: a valid owner whose orders are not player-issued. In the map editor the user
+        // commands AI-owned players as well (ManualCommandOwner), so their Shift orders use the queue.
         private static bool IsAiOwnedAliveTribe(int tribeId) =>
             TryGetAliveTribe(tribeId, out GameTribe* tribe) &&
-            GamePlayerManagerAPI.Instance.IsAIPlayer(tribe->r_PlayerIdOwner);
+            GamePlayerManagerAPI.Instance.IsPlayerIdValid(tribe->r_PlayerIdOwner) &&
+            !ManualCommandOwner.Is(tribe->r_PlayerIdOwner);
 
         private static bool TryGetMatchingAliveTribe(
             int tribeId,

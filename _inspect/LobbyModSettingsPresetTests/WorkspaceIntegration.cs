@@ -28,32 +28,17 @@ namespace LobbyModSettingsPresetTests
 
             foreach (var release in releases)
             {
-                string provenance = Path.Combine(
-                    workspace,
-                    ".release-output",
-                    release.Mod,
-                    "v" + release.Version,
-                    release.Mod + "-v" + release.Version + ".provenance.json");
-                Assert(File.Exists(provenance), $"Published provenance is missing for {release.Mod} {release.Version}.");
-                string stagePluginDirectory = Path.Combine(
-                    workspace,
-                    ".release-output",
-                    release.Mod,
-                    "v" + release.Version,
-                    "stage",
-                    release.Mod + "_Serp");
-                Assert(
-                    File.Exists(Path.Combine(stagePluginDirectory, release.Mod + ".dll")) &&
-                    File.Exists(Path.Combine(stagePluginDirectory, "info.json")),
-                    $"Published stage baseline is incomplete for {release.Mod} {release.Version}.");
-                string provenanceText = File.ReadAllText(provenance);
-                Assert(provenanceText.Contains(release.Commit),
-                    $"Published provenance commit changed for {release.Mod} {release.Version}.");
+                // Local staging is pruned after publication. Check the immutable release
+                // input (tag, commit, version and identity) independently of retained caches.
+                string tag = release.Mod + "/v" + release.Version;
+                string revision = ReadGit(workspace, "rev-parse --verify " + tag + "^{commit}").Trim();
+                Assert(revision.StartsWith(release.Commit, StringComparison.Ordinal),
+                    $"Unexpected release commit for {tag}: {revision}");
+                string info = ReadGit(workspace, "show " + revision + ":" + release.Mod + "/BepInEx/plugins/" + release.Mod + "_Serp/info.json");
+                Assert(info.Contains("\"Version\": \"" + release.Version + "\"") &&
+                       info.Contains("\"GUID\": \"" + release.Mod + "_Serp\""), "Unexpected manifest for " + tag);
 
-                string source = ReadGitFile(
-                    workspace,
-                    release.Commit,
-                    "Shared/PresetLobbyModSettingsViewModel.cs");
+                string source = ReadGit(workspace, "show " + revision + ":Shared/PresetLobbyModSettingsViewModel.cs");
                 Assert(source.Contains("private const int SchemaVersion = 1;") &&
                         source.Contains("__SerpActivePreset") &&
                         source.Contains("__SerpPreset1") &&
@@ -61,7 +46,7 @@ namespace LobbyModSettingsPresetTests
                     $"Published preset contract changed for {release.Mod} {release.Version} ({release.Commit}).");
             }
 
-            Console.WriteLine($"Validated {releases.Length} published schema-1 preset contracts from release stage provenance.");
+            Console.WriteLine($"Validated {releases.Length} published schema-1 preset contracts from published Git tags.");
         }
 
         private static string FindWorkspaceRoot()
@@ -77,12 +62,12 @@ namespace LobbyModSettingsPresetTests
             throw new DirectoryNotFoundException("Could not locate the repository root and .release-output baseline.");
         }
 
-        private static string ReadGitFile(string workspace, string commit, string path)
+        private static string ReadGit(string workspace, string arguments)
         {
             var start = new ProcessStartInfo
             {
                 FileName = "git",
-                Arguments = "show " + commit + ":" + path,
+                Arguments = arguments,
                 WorkingDirectory = workspace,
                 UseShellExecute = false,
                 RedirectStandardOutput = true,
@@ -95,7 +80,7 @@ namespace LobbyModSettingsPresetTests
                 string error = process.StandardError.ReadToEnd();
                 process.WaitForExit();
                 if (process.ExitCode != 0)
-                    throw new InvalidOperationException($"Could not read release source {commit}:{path}: {error}");
+                    throw new InvalidOperationException($"Could not read release source {arguments}: {error}");
                 return output;
             }
         }

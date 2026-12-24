@@ -24,11 +24,29 @@ Reproducible hash-checked evidence extraction: [audit.py](../../../../OutpostAud
 - `0x196100` processes low-byte bit 7 of its sixth argument, sets tribe manager/slot field `+0x56C`, clears that bit before `0x11B520`. `0x19B260` reads the field when applying formation speed limits; `0x11DD10` can clear it later. The direct public IssueMoveHereCommand target lacks this wrapper step. Enum Fast=-255 alone is not a proven reproduction of the normal player fast-move command.
 - Delete `0xC4290` marks state 3; terminal cleanup `0xB8310` clears the record. The latter explicitly hands off a matching unfinished tribe for types 106/107, but not type 2. This difference must not be generalized into a claim that all Bedouin troops are deleted or orphaned without observing subsequent updates.
 
+## Regular Mercenary Post and Arabian recruitment
+
+The regular AIV Mercenary Post uses mapper 86 and native building type 8
+(`STRUCT_BARRACKS_WOOD`). When placement succeeds, `0xB47E0` registers it
+through category 11 in `0xD0630`. The latter writes
+`GamePlayerResources.r_ArabMercPostId` (offset `0x24C`), which `0x40740`
+reads for Arabian Swordsman recruitment. The type 107 Arabian Outpost uses
+the outpost dispatcher above and does not populate that link at construction.
+
+For a recruitment fixture, resolve the resource field to the same owner's
+live building and record its building ID and global ID. The Script Extender
+2.15.2 spawn callback can report a starting AIV building while it still has
+`NeedsInit` status. The native dispatcher `0xC60F0` promotes it separately.
+The 2026-12-09 MP run confirmed the live link and natural Arabian Swordsman
+assignment to a raid slot with no Guild. The first active tick during map
+startup was outside the available public observation window.
+[Archive cross-check and paired run](../../../../../Testmods/UiAcceptance/TESTING-RAID-MP.md#nachtest-in-der-gesicherten-paarserie)
+
 ## Confidence and remaining work
 
 ### Macemen-only production replacement audit (2026-09-17)
 
-The narrower test contract is documented in [OutpostTest native contract](../../../../../Testmods/OutpostTest/UpdateToNewDLL.md). Installed Native hash and Extender commit/tree remain unchanged; installed RedBird.X64 1.1.0.0 was inspected. Gate `0xABC78..0xABC88` contains CMP(7), JE(6), TEST(3); incoming jump `0xABC6E` targets its start, no baseline xref or direct function branch targets its interior. `0xACDDB` is the early epilogue before the later RBP/RDI/R14 spills. Skipping this section also skips vicinity initialization and production counters, while keeping the registration/animation prefix.
+The narrower test contract is documented in [OutpostTest native contract](../../../../../Entwürfe/OutpostTest/UpdateToNewDLL.md). Installed Native hash and Extender commit/tree remain unchanged; installed RedBird.X64 1.1.0.0 was inspected. Gate `0xABC78..0xABC88` contains CMP(7), JE(6), TEST(3); incoming jump `0xABC6E` targets its start, no baseline xref or direct function branch targets its interior. `0xACDDB` is the early epilogue before the later RBP/RDI/R14 spills. Skipping this section also skips vicinity initialization and production counters, while keeping the registration/animation prefix.
 
 Maceman type 26 dispatches to `0x146A70`. Its normal state 101 uses the native movement continuation and returns to idle/special states as other native Macemen do. Unit field manager-relative `+0xA82` / GameUnit `+0x426` is exposed by the current Extender as `r_AITribeRole`; the outpost writes value 50. The unit recruitment-rally field `+0x708` / GameUnit `+0xAC` is cleared. The dedicated allocator at `0x119D60` initializes tribe Alive=2, not NeedsInit=1; units created by `0x17FEF0` start NeedsInit=1. The exact completion ABI at `0x2E2B0` is `(AI manager, tribe ID, tribe global ID) -> void`; the third argument is required for queue identity.
 

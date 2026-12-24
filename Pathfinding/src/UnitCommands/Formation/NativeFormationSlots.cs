@@ -20,7 +20,7 @@ namespace Pathfinding.UnitCommands
         internal MoveCommandScope formationOwner;
         internal int formationEpoch, formationTick, formationStamp, formationPlayer, formationSpacing;
         internal long formationRevision;
-        internal bool formationExhausted;
+        internal bool formationExhausted, formationHasAlternative;
         internal long formationRejected, formationReplaced, formationFallbacks;
         internal IFormationCommandHandler formationRuntime;
         internal bool FormationHooksAvailable => formationSlotDetour != null && formationSlotDetour.Committed &&
@@ -122,8 +122,14 @@ namespace Pathfinding.UnitCommands
                 { formationOutput[0] = beforeX; formationOutput[1] = beforeY; formationOutput[2] = beforeIndex; }
                 formationRuntime.DisableForProcess("assassin-selector", ex);
             }
-            return originalAssassinGroundFormationSlot(manager, spacing, x, y);
+            int result = 0;
+            bool handled = false;
+            ChooseCheckedAssassinSlot(originalAssassinGroundFormationSlot, manager, spacing, x, y, ref result, ref handled);
+            return handled ? result : originalAssassinGroundFormationSlot(manager, spacing, x, y);
         }
+
+        partial void ChooseCheckedAssassinSlot(AssassinGroundFormationSlotDelegate original, IntPtr manager,
+            int spacing, int x, int y, ref int result, ref bool handled);
 
         internal void InvokeOriginalFormationSlot(IntPtr manager, int spacing, int x, int y)
         {
@@ -135,7 +141,11 @@ namespace Pathfinding.UnitCommands
             {
                 throw new OriginalFormationSlotException(ex);
             }
+            BoundCurrentGroupFloodSlot(manager, x, y);
         }
+
+        // Map stale entries beyond the current group flood tail to E1D30's end-of-list output.
+        partial void BoundCurrentGroupFloodSlot(IntPtr manager, int x, int y);
 
         internal bool IsScopedPureMoveFormationCall(
             IntPtr manager, int x, int y, MoveCommandScope command)
@@ -150,7 +160,9 @@ namespace Pathfinding.UnitCommands
         internal void ChooseOwnerSafeFormationSlotCore(IntPtr manager, int spacing, int x, int y)
         {
             MoveCommandScope command = activeMoveCommand;
-            if (TryChooseFastFormation(manager, x, y, out _)) return;
+            // A successful original flood already provides Vanilla's slot order. Use the
+            // traversal provider's distribution only for a move admitted by its flood bypass.
+            if (command?.FloodFillBypasses > 0 && TryChooseFastFormation(manager, x, y, out _)) return;
             if (disposed || !ExtensionsEnabled || manager == IntPtr.Zero || manager != nativePathManager || nativeTribeManager == IntPtr.Zero ||
                 command == null || command.TargetX != x || command.TargetY != y ||
                 command.TribeId < 0 || command.TribeId >= MaximumTribeCount || spacing <= 0 ||
@@ -171,13 +183,13 @@ namespace Pathfinding.UnitCommands
                 formationOwner = command; formationEpoch = mapEpoch; formationTick = tick;
                 formationStamp = stamp; formationPlayer = player; formationRevision = placementRevision;
                 formationSpacing = spacing;
-                formationExhausted = false;
+                formationExhausted = formationHasAlternative = false;
             }
             bool rejected = false;
-            if (*slot < 0 || *slot >= 3999) formationExhausted = true;
-            // E1D30 returns index zero when no further candidate exists. Never retry
-            // that reset as a fresh list: it would cycle through the same enemy tiles.
-            if (!formationExhausted)
+            bool canScan = !formationExhausted && *slot >= 0 && *slot < 3999;
+            // A wrapped selector assigns the anchor now. The next member may reuse the valid sequence.
+            // Skip repeat scans only when the sequence contains no valid candidate beyond the anchor.
+            if (canScan)
             {
                 for (int attempts = 0; attempts <= 4000; attempts++)
                 {
@@ -186,8 +198,10 @@ namespace Pathfinding.UnitCommands
                     // The caller increments the same index and aborts at 4000 before
                     // assigning the unit. Use the native common-target fallback there.
                     if (*slot < requested || *slot < 0 || *slot >= 3999) break;
-                    if (!IsForbiddenFormationMoat(player, *outputX, *outputY))
+                    if (!IsForbiddenFormationMoat(player, *outputX, *outputY) &&
+                        !IsForbiddenMoveDestination(player, *outputX, *outputY))
                     {
+                        formationHasAlternative |= *slot > 0;
                         if (rejected) formationReplaced++;
                         return;
                     }
@@ -195,11 +209,11 @@ namespace Pathfinding.UnitCommands
                     command.MoatRelevant = true;
                     *slot = *slot + 1;
                 }
-                formationExhausted = true;
+                formationExhausted = !formationHasAlternative;
             }
             bool validClick = (uint)x < MapWidth && (uint)y < MapWidth &&
                 movementTargetAvailability[y * MapWidth + x] != 0 &&
-                !IsForbiddenFormationMoat(player, x, y) &&
+                !IsForbiddenFormationMoat(player, x, y) && !IsForbiddenMoveDestination(player, x, y) &&
                 (tileFlags[GameTileManagerAPI.Instance.GetTileId(x, y)] & MovementBlockedLowTileFlagMask) == 0;
             // Keep Vanilla's common-click fallback. An invalid click uses its reserved
             // (0,0) failure endpoint; it cannot publish a movement path.

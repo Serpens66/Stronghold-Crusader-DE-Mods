@@ -1,3 +1,4 @@
+using APIShared.Pathfinding;
 using BepInEx.Logging;
 using R3;
 using SHCDESE.API;
@@ -408,8 +409,7 @@ namespace Pathfinding.UnitCommands
                 Marshal.Copy((IntPtr)nativePath, backup, 0, count);
                 try
                 {
-                    for (int i = 0; i < count; i++) nativePath[i] = i < route.Bytes.Length ? route.Bytes[i] : (byte)0;
-                    *(int*)(manager + PathManagerOutputLengthOffset) = route.DirectionCount;
+                    NativeRouteOutput.WriteVerified(pathManager, (IntPtr)nativePath, route.Bytes, route.DirectionCount, count);
                     // One live edge/owner audit after writing, independent of profile count.
                     if (!DescribeWeightedRoute(shadow, nativePath, route.DirectionCount,
                         out WeightedMoatRouteSummary verified) ||
@@ -420,8 +420,7 @@ namespace Pathfinding.UnitCommands
                 }
                 catch
                 {
-                    Marshal.Copy(backup, 0, (IntPtr)nativePath, count);
-                    *(int*)(manager + PathManagerOutputLengthOffset) = nativeLength;
+                    NativeRouteOutput.RestoreVerified(pathManager, (IntPtr)nativePath, backup, nativeLength);
                     throw;
                 }
                 shadow.PublishedBuilderResult = route.DirectionCount;

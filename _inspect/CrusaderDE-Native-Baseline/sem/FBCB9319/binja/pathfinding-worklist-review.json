@@ -1,0 +1,101 @@
+[
+  {
+    "artifact": "approach-nested-search-crosscheck.json",
+    "canonicalSpanOrInstructionComparisons": 1285
+  },
+  {
+    "artifact": "building-attack-order-overlap-crosscheck.json",
+    "canonicalSpanOrInstructionComparisons": 347
+  },
+  {
+    "artifact": "target-cache-lifecycle-crosscheck.json",
+    "canonicalSpanOrInstructionComparisons": 180
+  },
+  {
+    "artifact": "pathing-lifetimes-crosscheck.json",
+    "canonicalSpanOrInstructionComparisons": 164
+  },
+  {
+    "artifact": "tribe-order-identity-crosscheck.json",
+    "canonicalSpanOrInstructionComparisons": 722
+  },
+  {
+    "artifact": "building-cursor-radii-fallback-crosscheck.json",
+    "canonicalSpanOrInstructionComparisons": 272
+  },
+  {
+    "artifact": "wall-contact-geometry-crosscheck.json",
+    "canonicalSpanOrInstructionComparisons": 56
+  },
+  {
+    "capture": "approach-nested-search-evidence.json",
+    "pages": 14,
+    "finalPages": 14,
+    "rawCanonicalComparisons": 0,
+    "discoveryExceptionsCoveredByRawCanonicalBytes": []
+  },
+  {
+    "capture": "building-attack-order-overlap-evidence.json",
+    "pages": 24,
+    "finalPages": 20,
+    "rawCanonicalComparisons": 8,
+    "discoveryExceptionsCoveredByRawCanonicalBytes": []
+  },
+  {
+    "capture": "target-cache-lifecycle-evidence.json",
+    "pages": 30,
+    "finalPages": 30,
+    "rawCanonicalComparisons": 0,
+    "discoveryExceptionsCoveredByRawCanonicalBytes": []
+  },
+  {
+    "capture": "pathing-lifetimes-evidence.json",
+    "pages": 20,
+    "finalPages": 20,
+    "rawCanonicalComparisons": 1,
+    "discoveryExceptionsCoveredByRawCanonicalBytes": [
+      "function_not_found"
+    ]
+  },
+  {
+    "capture": "tribe-order-identity-evidence.json",
+    "pages": 14,
+    "finalPages": 14,
+    "rawCanonicalComparisons": 1,
+    "discoveryExceptionsCoveredByRawCanonicalBytes": [
+      "function_not_found"
+    ]
+  },
+  {
+    "capture": "building-cursor-radii-fallback-evidence.json",
+    "pages": 0,
+    "finalPages": 0,
+    "rawCanonicalComparisons": 12,
+    "discoveryExceptionsCoveredByRawCanonicalBytes": [
+      "function_not_found",
+      "function_not_found",
+      "function_not_found"
+    ]
+  },
+  {
+    "capture": "wall-contact-geometry-evidence.json",
+    "pages": 12,
+    "finalPages": 12,
+    "rawCanonicalComparisons": 0,
+    "discoveryExceptionsCoveredByRawCanonicalBytes": []
+  },
+  {
+    "capture": "cursor-selection-helper-evidence.json",
+    "pages": 0,
+    "finalPages": 0,
+    "rawCanonicalComparisons": 1,
+    "discoveryExceptionsCoveredByRawCanonicalBytes": [
+      "function_not_found"
+    ]
+  },
+  {
+    "method": "Parent independent canonical PE comparison, capture error/pending/page review and owned-item closure. No native execution.",
+    "geometryIndependentSecondReview": "Separate agent verified D86F0 height/classification/diagonal branches, E49D0 seed, DC3C0 mode/contact predicates, 77CF0 proximity helper conditions and 884/880 parity count.",
+    "cursorHelperDiscoveryClosure": "Original three function_not_found responses are retained; separate complete130-byte raw BN read independently matches canonical PE and fully decodes."
+  }
+]

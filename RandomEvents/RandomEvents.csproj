@@ -40,6 +40,7 @@
     <Compile Include="..\Shared\Runtime\Threading\UnityMainThreadDispatch.cs"><Link>Shared\Runtime\Threading\UnityMainThreadDispatch.cs</Link></Compile>
     <Compile Include="..\Shared\Runtime\Native\NativePatternResolver.cs"><Link>Shared\Runtime\Native\NativePatternResolver.cs</Link></Compile>
     <Compile Include="..\Shared\Runtime\Native\AuditedEntryDetour.cs"><Link>Shared\Runtime\Native\AuditedEntryDetour.cs</Link></Compile>
+    <Compile Include="..\Shared\Runtime\Native\StartupPatchWindow.cs"><Link>Shared\Runtime\Native\StartupPatchWindow.cs</Link></Compile>
     <Compile Include="..\Shared\Runtime\Native\NativePatchGuard.cs"><Link>Shared\Runtime\Native\NativePatchGuard.cs</Link></Compile>
     <Compile Include="..\Shared\Runtime\Native\CommittedMemory.cs"><Link>Shared\Runtime\Native\CommittedMemory.cs</Link></Compile>
     <Compile Include="..\Shared\Adapters\APIShared\PlayerIdentityHelper.cs"><Link>Shared\Adapters\APIShared\PlayerIdentityHelper.cs</Link></Compile>
@@ -53,6 +54,8 @@
     <Compile Include="src\RandomEventDefinitions.cs" />
     <Compile Include="src\ArcherSourceNativeLayout.cs" />
     <Compile Include="src\BanditTargetEligibility.cs" />
+    <Compile Include="src\FortificationApproach.cs" />
+    <Compile Include="src\ArcherEventMarch.cs" />
     <Compile Include="src\NativeBanditEventSupport.cs" />
     <Compile Include="src\NativeVanillaEventDispatcher.cs" />
     <Compile Include="src\RandomEventSoundNativeLayout.cs" />
@@ -61,6 +64,7 @@
     <Compile Include="src\RandomEventsChorePacket.cs" />
 
     <Compile Include="src\RandomEventsCalendar.cs" />
+    <Compile Include="src\RandomEventsBatchRoll.cs" />
     <Compile Include="src\RandomEventsBatchValidator.cs" />
     <Compile Include="src\RandomEventsCooldownCodec.cs" />
     <Compile Include="src\RandomEventsDiagnostics.cs" />

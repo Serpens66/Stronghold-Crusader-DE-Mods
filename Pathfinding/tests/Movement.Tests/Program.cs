@@ -24,6 +24,8 @@ namespace Pathfinding.Movement.Tests
         private static int Main()
         {
             TestMountedStockpilePermanentLifecycle();
+            TestMountedStockpileProbePolicy();
+            MountedStockpileProbeGateTests.Run(Check, FindProjectDirectory());
             TestFriendlyMoatCursorIdGuard();
             TestMovementLoggingState();
             TestFriendlyMoatMovementPolicy();
@@ -37,6 +39,7 @@ namespace Pathfinding.Movement.Tests
             Traversal();
             SaveRecordTests();
             LegacySettingsMigrationTests.Run(Check, FindProjectDirectory());
+            DiagonalSiegeDockTests.Run(Check, FindProjectDirectory());
             TestRunMarkerIndependentOfOptions();
             TestCadenceSpriteAnimationOffset();
             Console.WriteLine("Movement checks: failures=" + failures);
@@ -56,6 +59,20 @@ namespace Pathfinding.Movement.Tests
                     patch.Contains("Volatile.Read(ref enabled) == 0") &&
                     !patch.Contains("class MountedStockpileMovementPatch : IDisposable"),
                 "mounted-stockpile hooks remain rooted and use only an atomic logical activation gate");
+        }
+        // TRP-02: the probe exception (0x18E1E0) needs every condition of the 196280 one plus rule R.
+        private static void TestMountedStockpileProbePolicy()
+        {
+            const uint goodsyardWall = 0x102, wallOnly = 0x100;
+            Check(MountedStockpileMovementPolicy.ShouldBypassMountedProbeEndpointWallGate(true, true, true, goodsyardWall, true, true),
+                "mounted probe bypass for a mounted unit on an R-permitted Goodsyard wall tile");
+            Check(!MountedStockpileMovementPolicy.ShouldBypassMountedProbeEndpointWallGate(true, true, true, goodsyardWall, false, true) &&
+                    !MountedStockpileMovementPolicy.ShouldBypassMountedProbeEndpointWallGate(true, true, true, wallOnly, true, true) &&
+                    !MountedStockpileMovementPolicy.ShouldBypassMountedProbeEndpointWallGate(true, true, true, goodsyardWall, true, false) &&
+                    !MountedStockpileMovementPolicy.ShouldBypassMountedProbeEndpointWallGate(true, true, false, goodsyardWall, true, true) &&
+                    !MountedStockpileMovementPolicy.ShouldBypassMountedProbeEndpointWallGate(true, false, true, goodsyardWall, true, true) &&
+                    !MountedStockpileMovementPolicy.ShouldBypassMountedProbeEndpointWallGate(false, true, true, goodsyardWall, true, true),
+                "mounted probe bypass refuses rule-R violations, plain walls, non-mounted units, unavailable or unresolved targets and an open gate");
         }
         private static void TestFriendlyMoatCursorIdGuard()
         {
@@ -291,10 +308,10 @@ namespace Pathfinding.Movement.Tests
                       "RemoveSynchronization(args.TribeId, restoreSpeed: true)") &&
                     !assignHandler.Contains("restoreSpeed: false") &&
                     assignHandler.IndexOf(
-                      "activeMoveOrderTribeIds.Contains(previousTribeId)",
+                      "TribeCommandDispatchBoundary.IsMovingTribe(previousTribeId)",
                       StringComparison.Ordinal) >= 0 &&
                     assignHandler.IndexOf(
-                      "activeMoveOrderTribeIds.Contains(args.TribeId)",
+                      "TribeCommandDispatchBoundary.IsMovingTribe(args.TribeId)",
                       StringComparison.Ordinal) >= 0 &&
                     troopMovement.Contains("OnTribeCreate.Observable") &&
                     assignHandler.Contains("pendingTribeSourcesByTargetId.TryGetValue(") &&
@@ -702,6 +719,26 @@ namespace Pathfinding.Movement.Tests
                 movementCopy.Entries[0].PreviousMovementSpeed == 30 && movementCopy.Entries[0].AppliedMovementSpeed == 18 &&
                 movementCopy.Entries[1].TribeGlobalId == uint.MaxValue && !movementCopy.Entries[1].Running &&
                 movementCopy.Entries[1].PreviousMovementSpeed == ushort.MaxValue, "troop movement record round-trips every field");
+            movement.Entries[1].NativeCadence = true;
+            movement.Entries[1].Members = new[] { new TroopMarchPaceMember(44, 71, 1, 2, 0), new TroopMarchPaceMember(45, 99, 4, 1, 1, 17) };
+            movementCopy = MessagePackSerializer.Deserialize<TroopMovementSyncSaveState>(MessagePackSerializer.Serialize(movement));
+            Check(movementCopy.Entries[1].NativeCadence && !movementCopy.Entries[0].NativeCadence && movementCopy.Entries[0].Running &&
+                movementCopy.Entries[0].Members == null && movementCopy.Entries[1].Members[0].UnitId == 44 &&
+                movementCopy.Entries[1].Members[1].GlobalId == 99 && movementCopy.Entries[1].Members[1].Delay == 4 &&
+                movementCopy.Entries[1].Members[1].Cadence == 1 && movementCopy.Entries[1].Members[1].Bonus == 1 &&
+                movementCopy.Entries[1].Members[1].OrderGroup == 17,
+                "v5 restores march recipients, delay, cadence and order group");
+            var v4 = MessagePackSerializer.Deserialize<TroopMovementSyncSaveState>(
+                Raw(4, new object[] { new object[] { 5, 1u, false, 0, 10, 4, true,
+                    new object[] { new object[] { 44, 71u, 1, 2, 0 } } } }));
+            Check(v4.Entries[0].Members[0].OrderGroup == 0 && v4.Entries[0].Members[0].Delay == 1,
+                "v4 retains individual pace without inventing order membership");
+            var legacy = MessagePackSerializer.Deserialize<TroopMovementSyncSaveState>(
+                Raw(3, new object[] { new object[] { 5, 1u, true, 3, 10, 4, false, true } }));
+            Check(legacy.Entries[0].NativeCadence && legacy.Entries[0].Members == null && !legacy.Entries[0].Running,
+                "legacy partial synchronization has no evidence of member identity and publishes no cap");
+            Check(Rejects<TroopMovementSyncSaveState>(Raw(2, new object[] { new object[] { 5, 1u, true, 0, 1, 1, true } })),
+                "native cadence and forced running cannot be restored for the same tribe");
             Check(Rejects<TroopMovementSyncSaveState>(Raw(1, new object[] { new object[] { 4501, 1u, false, 0, 1, 1 } })), "tribe beyond the cadence table is rejected");
             Check(Rejects<TroopMovementSyncSaveState>(Raw(1, new object[] { new object[] { 5, 1u, false, 3, 1, 1 } })), "walking cadence with a running bonus is rejected");
             Check(Rejects<TroopMovementSyncSaveState>(Raw(1, new object[] { new object[] { 5, 1u, false, 0, 1, 1 }, new object[] { 5, 2u, false, 0, 1, 1 } })),

@@ -5,6 +5,7 @@ using BepInEx.Logging;
 using HarmonyLib;
 using R3;
 using SHCDESE.API;
+using SHCDESE.API.LowLevel;
 using SHCDESE.EventAPI;
 using System;
 using System.Collections.Generic;
@@ -18,6 +19,7 @@ namespace BugfixesAndQoL.EditorRegions
     {
         private static EditorRegionRefreshRuntime instance;
         private readonly RefreshState state = new RefreshState();
+        private readonly EditorMoatTaskRemoval moatRemoval = new EditorMoatTaskRemoval();
         private readonly List<IDisposable> subscriptions = new List<IDisposable>();
         private readonly Harmony harmony = new Harmony("BugfixesAndQoL_Serp.EditorRegions");
         private readonly ManualLogSource log;
@@ -33,7 +35,7 @@ namespace BugfixesAndQoL.EditorRegions
             this.pathing = pathing;
         }
 
-        internal static void Install(ManualLogSource log, BugfixesAndQoLViewModel settings)
+        internal static void Install(CrusaderLibraryLoadContext context, ManualLogSource log, BugfixesAndQoLViewModel settings)
         {
             if (instance != null) return;
             var before = EngineBoundary.ValidateManagedBoundary(out var gateField);
@@ -59,6 +61,7 @@ namespace BugfixesAndQoL.EditorRegions
                 runtime.Subscribe(MapEditorR3EventHooks.OnEvenTileHeight);
                 runtime.Subscribe(MapEditorR3EventHooks.OnDelete);
                 runtime.Subscribe(MapEditorR3EventHooks.OnVegetationPlace);
+                runtime.moatRemoval.Install(context, log);
                 runtime.SubscribeLifecycle();
                 settings.SettingChanged += runtime.SettingChanged;
                 Shared.DevDiag.Attach(log);
@@ -81,12 +84,19 @@ namespace BugfixesAndQoL.EditorRegions
             lock (engineGate)
             {
                 state.Start(notification.Context.SessionId, notification.Context.IsEditor, IsEnabled);
+                moatRemoval.SetEnabled(state.Active);
                 executionReported = false;
             }
         }
 
         private void Ended(MissionLifecycleNotification notification)
-        { lock (engineGate) state.End(notification.Context.SessionId); }
+        {
+            lock (engineGate)
+            {
+                state.End(notification.Context.SessionId);
+                moatRemoval.SetEnabled(state.Active);
+            }
+        }
 
         private bool IsEnabled => settings.EnableMod && settings.EnableEditorRegionRefresh && !failed;
 
@@ -94,7 +104,11 @@ namespace BugfixesAndQoL.EditorRegions
         {
             if (name == nameof(BugfixesAndQoLViewModel.EnableMod) ||
                 name == nameof(BugfixesAndQoLViewModel.EnableEditorRegionRefresh))
-                lock (engineGate) state.SetEnabled(IsEnabled);
+                lock (engineGate)
+                {
+                    state.SetEnabled(IsEnabled);
+                    moatRemoval.SetEnabled(state.Active);
+                }
         }
 
         private void Edited(EventHookBase args)
@@ -177,7 +191,13 @@ namespace BugfixesAndQoL.EditorRegions
 
         private void Fail(Exception error)
         {
-            lock (engineGate) { if (failed) return; failed = true; state.SetEnabled(false); }
+            lock (engineGate)
+            {
+                if (failed) return;
+                failed = true;
+                state.SetEnabled(false);
+                moatRemoval.SetEnabled(false);
+            }
             Shared.DebugLogHelper.LogError(log, "EDITOR_REGIONS_DISABLED: editor region correction unavailable; Vanilla continues: " + error);
         }
     }

@@ -38,9 +38,11 @@ internal static class SplitContracts
             foreach (string file in XDocument.Load(Path.Combine(root, relative)).Descendants().Where(e => e.Name.LocalName == "Compile" && e.Attribute("Include") != null).SelectMany(e => ExpandSources(directory, e.Attribute("Include")!.Value)))
             {
                 string source = File.ReadAllText(file);
-                Check(!source.Contains("System.Text.Json") && !source.Contains("Newtonsoft.Json") &&
-                    !source.Contains("JavaScriptSerializer") && !source.Contains("JsonUtility"), "Forbidden runtime JSON: " + file);
                 var tree = CSharpSyntaxTree.ParseText(source);
+                // Inspect code tokens only. Comments describing the game's JSON reader are not dependencies.
+                string code = string.Concat(tree.GetRoot().DescendantTokens().Where(token => !token.IsKind(SyntaxKind.StringLiteralToken)).Select(token => token.Text));
+                Check(!code.Contains("System.Text.Json") && !code.Contains("Newtonsoft.Json") &&
+                    !code.Contains("JavaScriptSerializer") && !code.Contains("JsonUtility"), "Forbidden runtime JSON: " + file);
                 foreach (var method in tree.GetRoot().DescendantNodes().OfType<MethodDeclarationSyntax>())
                     Check(method.Identifier.Text is not ("OnDestroy" or "OnDisable" or "OnApplicationQuit"), "Runtime teardown: " + file);
                 foreach (var type in tree.GetRoot().DescendantNodes().OfType<ClassDeclarationSyntax>().Where(c => c.BaseList?.ToString().Contains("BaseUnityPlugin") == true))

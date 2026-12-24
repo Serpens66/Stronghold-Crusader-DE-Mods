@@ -1,0 +1,379 @@
+{
+  "capturedAt": "2026-12-13T22:15:25.609828+00:00",
+  "binaryHash": "FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2",
+  "open": {
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"openItem\":{\"handle\":\"item_26\",\"kind\":\"file\",\"displayName\":\"CrusaderDE.dll\",\"path\":\"E:/ProgrammeE/Steam/steamapps/common/Stronghold Crusader Definitive Edition/Stronghold Crusader Definitive Edition_Data/Plugins/x86_64/CrusaderDE.dll\",\"projectPath\":\"\",\"sessionId\":13459876873197724010,\"modified\":false,\"analysisModified\":false,\"saveable\":true,\"databaseBacked\":false,\"validSavePath\":true},\"binaryViews\":[{\"handle\":\"view_51\",\"openItem\":\"item_26\",\"viewType\":\"PE\",\"longName\":\"PE\",\"created\":true,\"active\":true,\"available\":true,\"recommended\":true,\"architecture\":\"x86_64\",\"platform\":\"windows-x86_64\",\"addressSize\":8,\"start\":\"0x180000000\",\"end\":\"0x188903380\",\"entryPoint\":\"0x1801a7478\",\"modified\":false,\"analysisModified\":false},{\"handle\":\"view_52\",\"openItem\":\"item_26\",\"viewType\":\"Raw\",\"longName\":\"Raw\",\"created\":true,\"active\":false,\"available\":true,\"recommended\":false,\"architecture\":\"\",\"platform\":\"\",\"addressSize\":4,\"start\":\"0x0\",\"end\":\"0x34aa00\",\"entryPoint\":\"0x0\",\"modified\":false,\"analysisModified\":false}],\"activeBinaryView\":{\"handle\":\"view_51\",\"openItem\":\"item_26\",\"viewType\":\"PE\",\"longName\":\"PE\",\"created\":true,\"active\":true,\"available\":true,\"recommended\":false,\"architecture\":\"x86_64\",\"platform\":\"windows-x86_64\",\"addressSize\":8,\"start\":\"0x180000000\",\"end\":\"0x188903380\",\"entryPoint\":\"0x1801a7478\",\"modified\":false,\"analysisModified\":false},\"changed\":true,\"mutation\":{\"operation\":\"bn_open_item_open\",\"before\":null,\"after\":{\"handle\":\"item_26\",\"kind\":\"file\",\"displayName\":\"CrusaderDE.dll\",\"path\":\"E:/ProgrammeE/Steam/steamapps/common/Stronghold Crusader Definitive Edition/Stronghold Crusader Definitive Edition_Data/Plugins/x86_64/CrusaderDE.dll\",\"projectPath\":\"\",\"sessionId\":13459876873197724010,\"modified\":false,\"analysisModified\":false,\"saveable\":true,\"databaseBacked\":false,\"validSavePath\":true},\"undoable\":false},\"warnings\":[{\"code\":\"multiple_binary_views\",\"message\":\"Multiple binary views are available; use bn_binary_view_list and bn_binary_view_set_active if needed.\"}]}"
+      }
+    ],
+    "isError": false,
+    "structuredContent": {
+      "openItem": {
+        "handle": "item_26",
+        "kind": "file",
+        "displayName": "CrusaderDE.dll",
+        "path": "E:/ProgrammeE/Steam/steamapps/common/Stronghold Crusader Definitive Edition/Stronghold Crusader Definitive Edition_Data/Plugins/x86_64/CrusaderDE.dll",
+        "projectPath": "",
+        "sessionId": 13459876873197724010,
+        "modified": false,
+        "analysisModified": false,
+        "saveable": true,
+        "databaseBacked": false,
+        "validSavePath": true
+      },
+      "binaryViews": [
+        {
+          "handle": "view_51",
+          "openItem": "item_26",
+          "viewType": "PE",
+          "longName": "PE",
+          "created": true,
+          "active": true,
+          "available": true,
+          "recommended": true,
+          "architecture": "x86_64",
+          "platform": "windows-x86_64",
+          "addressSize": 8,
+          "start": "0x180000000",
+          "end": "0x188903380",
+          "entryPoint": "0x1801a7478",
+          "modified": false,
+          "analysisModified": false
+        },
+        {
+          "handle": "view_52",
+          "openItem": "item_26",
+          "viewType": "Raw",
+          "longName": "Raw",
+          "created": true,
+          "active": false,
+          "available": true,
+          "recommended": false,
+          "architecture": "",
+          "platform": "",
+          "addressSize": 4,
+          "start": "0x0",
+          "end": "0x34aa00",
+          "entryPoint": "0x0",
+          "modified": false,
+          "analysisModified": false
+        }
+      ],
+      "activeBinaryView": {
+        "handle": "view_51",
+        "openItem": "item_26",
+        "viewType": "PE",
+        "longName": "PE",
+        "created": true,
+        "active": true,
+        "available": true,
+        "recommended": false,
+        "architecture": "x86_64",
+        "platform": "windows-x86_64",
+        "addressSize": 8,
+        "start": "0x180000000",
+        "end": "0x188903380",
+        "entryPoint": "0x1801a7478",
+        "modified": false,
+        "analysisModified": false
+      },
+      "changed": true,
+      "mutation": {
+        "operation": "bn_open_item_open",
+        "before": null,
+        "after": {
+          "handle": "item_26",
+          "kind": "file",
+          "displayName": "CrusaderDE.dll",
+          "path": "E:/ProgrammeE/Steam/steamapps/common/Stronghold Crusader Definitive Edition/Stronghold Crusader Definitive Edition_Data/Plugins/x86_64/CrusaderDE.dll",
+          "projectPath": "",
+          "sessionId": 13459876873197724010,
+          "modified": false,
+          "analysisModified": false,
+          "saveable": true,
+          "databaseBacked": false,
+          "validSavePath": true
+        },
+        "undoable": false
+      },
+      "warnings": [
+        {
+          "code": "multiple_binary_views",
+          "message": "Multiple binary views are available; use bn_binary_view_list and bn_binary_view_set_active if needed."
+        }
+      ]
+    }
+  },
+  "functions": {
+    "0x12bf0": {
+      "bn_function_info": {
+        "content": [
+          {
+            "type": "text",
+            "text": "---\ntool: \"bn_function_info\"\nfunction: \"0x180012bf0\"\narch: \"x86_64\"\nname: \"sub_180012bf0\"\nplatform: \"windows-x86_64\"\n---\n\n## Function\n\n| Field | Value |\n| --- | --- |\n| Function | 0x180012bf0 (x86_64) |\n| Name | sub_180012bf0 |\n| Start | 0x180012bf0 |\n| Lowest Address | 0x180012bf0 |\n| Highest Address | 0x180012bf0 |\n| Architecture | x86_64 |\n| Platform | windows-x86_64 |\n| Definition | int64_t() |\n| Exported | false |\n| Auto Discovered | false |\n| Has User Annotations | false |\n| Needs Update | true |\n| Analysis Skipped | false |\n| Analysis Skip Reason | NoSkipReason |\n| Basic Blocks | 0 |\n| Ranges |  |\n\n## Basic Blocks\n\n| Index | Range | Incoming | Outgoing |\n| --- | --- | --- | --- |\n"
+          }
+        ],
+        "isError": false
+      },
+      "bn_function_decompile": {
+        "content": [
+          {
+            "type": "text",
+            "text": "---\ntool: \"bn_function_decompile\"\nfunction: \"0x180012bf0\"\narch: \"x86_64\"\nname: \"sub_180012bf0\"\nplatform: \"windows-x86_64\"\nlanguage: \"Pseudo C\"\noffset: 0\nlimit: 1000\ncount: 30\ntotal: 30\nnextOffset: null\ntruncated: false\nneedsUpdate: false\n---\n\n````bn-pseudoc\n  int64_t sub_180012bf0()\n\n{\n    int32_t result = data_1885f8fec;\n    data_1885f8ff4 = 0xf;\n\n    if (result == 1)\n    {\n        sub_18001f5f0(&data_188574320, &data_1886c132c, result + 1, result, 0);\n        sub_18001f5f0(&data_188574320, &data_1886c1330, 1, 1, 0);\n        sub_18001f5f0(&data_188574320, &data_1886c1334, 4, 1, 0);\n        sub_18001f5f0(&data_188574320, &data_1886c1338, 4, 1, 0);\n        return sub_18001f5f0(&data_188574320, &data_1886c133c, 4, 1, 0);\n    }\n\n    if (result)\n        return result;\n\n    data_1886c132c = 0;\n    sub_18001f5f0(&data_188574320, &data_1886c132c, result + 2, result + 1, 1);\n    data_1886c1330 = 0;\n    sub_18001f5f0(&data_188574320, &data_1886c1330, 1, 1, 1);\n    sub_18001f5f0(&data_188574320, &data_1886c1334, 4, 1, 1);\n    sub_18001f5f0(&data_188574320, &data_1886c1338, 4, 1, 1);\n    sub_18001f5f0(&data_188574320, &data_1886c133c, 4, 1, 1);\n    return sub_180199c70(&data_1867e8400, data_1886c132c, data_1886c1330, data_1886c1334,\n        data_1886c1338, data_1886c133c);\n}\n````\n"
+          }
+        ],
+        "isError": false
+      },
+      "bn_function_disassembly": {
+        "content": [
+          {
+            "type": "text",
+            "text": "---\ntool: \"bn_function_disassembly\"\nfunction: \"0x180012bf0\"\narch: \"x86_64\"\nname: \"sub_180012bf0\"\nplatform: \"windows-x86_64\"\noffset: 0\nlimit: 1000\ncount: 95\ntotal: 95\nnextOffset: null\ntruncated: false\n---\n\n````asm\n  int64_t sub_180012bf0()\n\n0x180012bf0  push    rbx {__saved_rbx}\n0x180012bf2  sub     rsp, 0x30\n0x180012bf6  mov     eax, dword [rel data_1885f8fec]\n0x180012bfc  mov     dword [rel data_1885f8ff4], 0xf\n0x180012c06  cmp     eax, 0x1\n0x180012c09  jne     0x180012cb2\n\n0x180012c0f  xor     ebx, ebx  {0x0}\n0x180012c11  lea     r8d, [rax+0x1]\n0x180012c15  mov     r9d, eax\n0x180012c18  mov     dword [rsp+0x20 {var_18}], ebx  {0x0}\n0x180012c1c  lea     rdx, [rel data_1886c132c]\n0x180012c23  lea     rcx, [rel data_188574320]\n0x180012c2a  call    sub_18001f5f0\n0x180012c2f  mov     r9d, 0x1\n0x180012c35  mov     dword [rsp+0x20 {var_18}], ebx  {0x0}\n0x180012c39  mov     r8d, r9d  {0x1}\n0x180012c3c  lea     rdx, [rel data_1886c1330]\n0x180012c43  lea     rcx, [rel data_188574320]\n0x180012c4a  call    sub_18001f5f0\n0x180012c4f  lea     r9d, [rbx+0x1]\n0x180012c53  mov     dword [rsp+0x20 {var_18}], ebx  {0x0}\n0x180012c57  lea     r8d, [rbx+0x4]\n0x180012c5b  lea     rdx, [rel data_1886c1334]\n0x180012c62  lea     rcx, [rel data_188574320]\n0x180012c69  call    sub_18001f5f0\n0x180012c6e  lea     r9d, [rbx+0x1]\n0x180012c72  mov     dword [rsp+0x20 {var_18}], ebx  {0x0}\n0x180012c76  lea     r8d, [rbx+0x4]\n0x180012c7a  lea     rdx, [rel data_1886c1338]\n0x180012c81  lea     rcx, [rel data_188574320]\n0x180012c88  call    sub_18001f5f0\n0x180012c8d  lea     r9d, [rbx+0x1]\n0x180012c91  mov     dword [rsp+0x20 {var_18}], ebx  {0x0}\n0x180012c95  lea     r8d, [rbx+0x4]\n0x180012c99  lea     rdx, [rel data_1886c133c]\n0x180012ca0  lea     rcx, [rel data_188574320]\n0x180012ca7  call    sub_18001f5f0\n0x180012cac  add     rsp, 0x30\n0x180012cb0  pop     rbx {__saved_rbx}\n0x180012cb1  retn     {__return_addr}\n\n0x180012cb2  test    eax, eax\n0x180012cb4  jne     0x180012dac\n\n0x180012cba  xor     ebx, ebx  {0x0}\n0x180012cbc  mov     dword [rsp+0x20 {var_18}], 0x1\n0x180012cc4  lea     r9d, [rax+0x1]\n0x180012cc8  mov     dword [rel data_1886c132c], ebx  {0x0}\n0x180012cce  lea     r8d, [rax+0x2]\n0x180012cd2  lea     rdx, [rel data_1886c132c]\n0x180012cd9  lea     rcx, [rel data_188574320]\n0x180012ce0  call    sub_18001f5f0\n0x180012ce5  mov     r9d, 0x1\n0x180012ceb  mov     dword [rel data_1886c1330], ebx  {0x0}\n0x180012cf1  mov     r8d, r9d  {0x1}\n0x180012cf4  mov     dword [rsp+0x20 {var_18}], 0x1\n0x180012cfc  lea     rdx, [rel data_1886c1330]\n0x180012d03  lea     rcx, [rel data_188574320]\n0x180012d0a  call    sub_18001f5f0\n0x180012d0f  lea     r9d, [rbx+0x1]\n0x180012d13  mov     dword [rsp+0x20 {var_18}], 0x1\n0x180012d1b  lea     r8d, [rbx+0x4]\n0x180012d1f  lea     rdx, [rel data_1886c1334]\n0x180012d26  lea     rcx, [rel data_188574320]\n0x180012d2d  call    sub_18001f5f0\n0x180012d32  lea     r9d, [rbx+0x1]\n0x180012d36  mov     dword [rsp+0x20 {var_18}], 0x1\n0x180012d3e  lea     r8d, [rbx+0x4]\n0x180012d42  lea     rdx, [rel data_1886c1338]\n0x180012d49  lea     rcx, [rel data_188574320]\n0x180012d50  call    sub_18001f5f0\n0x180012d55  lea     r9d, [rbx+0x1]\n0x180012d59  mov     dword [rsp+0x20 {var_18}], 0x1\n0x180012d61  lea     r8d, [rbx+0x4]\n0x180012d65  lea     rdx, [rel data_1886c133c]\n0x180012d6c  lea     rcx, [rel data_188574320]\n0x180012d73  call    sub_18001f5f0\n0x180012d78  mov     eax, dword [rel data_1886c133c]\n0x180012d7e  lea     rcx, [rel data_1867e8400]\n0x180012d85  mov     r9d, dword [rel data_1886c1334]\n0x180012d8c  mov     r8d, dword [rel data_1886c1330]\n0x180012d93  mov     edx, dword [rel data_1886c132c]\n0x180012d99  mov     dword [rsp+0x28 {var_10_1}], eax\n0x180012d9d  mov     eax, dword [rel data_1886c1338]\n0x180012da3  mov     dword [rsp+0x20 {var_18_1}], eax\n0x180012da7  call    sub_180199c70\n\n0x180012dac  add     rsp, 0x30\n0x180012db0  pop     rbx {__saved_rbx}\n0x180012db1  retn     {__return_addr}\n````\n"
+          }
+        ],
+        "isError": false
+      }
+    },
+    "0x199c70": {
+      "bn_function_info": {
+        "content": [
+          {
+            "type": "text",
+            "text": "---\ntool: \"bn_function_info\"\nfunction: \"0x180199c70\"\narch: \"x86_64\"\nname: \"sub_180199c70\"\nplatform: \"windows-x86_64\"\n---\n\n## Function\n\n| Field | Value |\n| --- | --- |\n| Function | 0x180199c70 (x86_64) |\n| Name | sub_180199c70 |\n| Start | 0x180199c70 |\n| Lowest Address | 0x180199c70 |\n| Highest Address | 0x180199c70 |\n| Architecture | x86_64 |\n| Platform | windows-x86_64 |\n| Definition | int64_t() |\n| Exported | false |\n| Auto Discovered | true |\n| Has User Annotations | false |\n| Needs Update | true |\n| Analysis Skipped | false |\n| Analysis Skip Reason | NoSkipReason |\n| Basic Blocks | 0 |\n| Ranges |  |\n\n## Basic Blocks\n\n| Index | Range | Incoming | Outgoing |\n| --- | --- | --- | --- |\n"
+          }
+        ],
+        "isError": false
+      },
+      "bn_function_decompile": {
+        "content": [
+          {
+            "type": "text",
+            "text": "---\ntool: \"bn_function_decompile\"\nfunction: \"0x180199c70\"\narch: \"x86_64\"\nname: \"sub_180199c70\"\nplatform: \"windows-x86_64\"\nlanguage: \"Pseudo C\"\noffset: 0\nlimit: 1000\ncount: 8\ntotal: 8\nnextOffset: null\ntruncated: false\nneedsUpdate: false\n---\n\n````bn-pseudoc\n  int64_t sub_180199c70()\n\n{\n    /* tailcall */\n    return sub_18011e960(&data_187cc6720);\n}\n````\n"
+          }
+        ],
+        "isError": false
+      },
+      "bn_function_disassembly": {
+        "content": [
+          {
+            "type": "text",
+            "text": "---\ntool: \"bn_function_disassembly\"\nfunction: \"0x180199c70\"\narch: \"x86_64\"\nname: \"sub_180199c70\"\nplatform: \"windows-x86_64\"\noffset: 0\nlimit: 1000\ncount: 6\ntotal: 6\nnextOffset: null\ntruncated: false\n---\n\n````asm\n  int64_t sub_180199c70()\n\n0x180199c70  lea     rcx, [rel data_187cc6720]\n0x180199c77  jmp     sub_18011e960\n````\n"
+          }
+        ],
+        "isError": false
+      }
+    },
+    "0x119c00": {
+      "bn_function_info": {
+        "content": [
+          {
+            "type": "text",
+            "text": "---\ntool: \"bn_function_info\"\nfunction: \"0x180119c00\"\narch: \"x86_64\"\nname: \"sub_180119c00\"\nplatform: \"windows-x86_64\"\n---\n\n## Function\n\n| Field | Value |\n| --- | --- |\n| Function | 0x180119c00 (x86_64) |\n| Name | sub_180119c00 |\n| Start | 0x180119c00 |\n| Lowest Address | 0x180119c00 |\n| Highest Address | 0x180119c00 |\n| Architecture | x86_64 |\n| Platform | windows-x86_64 |\n| Definition | int64_t() |\n| Exported | false |\n| Auto Discovered | false |\n| Has User Annotations | false |\n| Needs Update | true |\n| Analysis Skipped | false |\n| Analysis Skip Reason | NoSkipReason |\n| Basic Blocks | 0 |\n| Ranges |  |\n\n## Basic Blocks\n\n| Index | Range | Incoming | Outgoing |\n| --- | --- | --- | --- |\n"
+          }
+        ],
+        "isError": false
+      },
+      "bn_function_decompile": {
+        "content": [
+          {
+            "type": "text",
+            "text": "---\ntool: \"bn_function_decompile\"\nfunction: \"0x180119c00\"\narch: \"x86_64\"\nname: \"sub_180119c00\"\nplatform: \"windows-x86_64\"\nlanguage: \"Pseudo C\"\noffset: 0\nlimit: 1000\ncount: 43\ntotal: 43\nnextOffset: null\ntruncated: false\nneedsUpdate: false\n---\n\n````bn-pseudoc\n  uint64_t sub_180119c00(int32_t* arg1, int32_t arg2, int32_t arg3)\n\n{\n    int32_t rbx = 1;\n    data_1809302b0 = 1;\n    int64_t r9_1;\n\n    while (true)\n    {\n        r9_1 = rbx;\n\n        if (!arg1[r9_1 * 0x1a2 + 0x10])\n            break;\n\n        rbx += 1;\n        data_1809302b0 = rbx;\n\n        if (rbx >= 0x1194)\n            return 0;\n    }\n\n    void* rsi_2 = r9_1 * 0x688 + arg1;\n    sub_180007490(&data_1860ad648, 0x688, 0, rsi_2 + 0x28);\n\n    if (rbx <= 0)\n        return 0;\n\n    if (arg2 == data_1888e3d70 && arg3)\n        *arg1 = rbx;\n\n    *(rsi_2 + 0x2c) = arg2;\n    *(rsi_2 + 0x40) = 2;\n    *(rsi_2 + 0x34) = data_183665f84;\n    data_183665f84 += 1;\n    *(rsi_2 + 0x42) = 0;\n    *(rsi_2 + 0x46) = 0;\n    *(rsi_2 + 0x50) = 0;\n    *(rsi_2 + 0x58) = 0;\n    *(rsi_2 + 0x5c) = 0;\n    return rbx;\n}\n````\n"
+          }
+        ],
+        "isError": false
+      },
+      "bn_function_disassembly": {
+        "content": [
+          {
+            "type": "text",
+            "text": "---\ntool: \"bn_function_disassembly\"\nfunction: \"0x180119c00\"\narch: \"x86_64\"\nname: \"sub_180119c00\"\nplatform: \"windows-x86_64\"\noffset: 0\nlimit: 1000\ncount: 72\ntotal: 72\nnextOffset: null\ntruncated: false\n---\n\n````asm\n  uint64_t sub_180119c00(int32_t* arg1, int32_t arg2, int32_t arg3)\n\n0x180119c00  mov     qword [rsp+0x10 {__saved_rbx}], rbx\n0x180119c05  mov     qword [rsp+0x18 {__saved_rbp}], rbp\n0x180119c0a  mov     qword [rsp+0x20 {__saved_rdi}], rdi\n0x180119c0f  push    r14 {__saved_r14}\n0x180119c11  sub     rsp, 0x20\n0x180119c15  mov     ebx, 0x1\n0x180119c1a  mov     qword [rsp+0x30 {__saved_rsi}], rsi\n0x180119c1f  mov     dword [rel data_1809302b0], ebx  {0x1}\n0x180119c25  mov     r14d, r8d\n0x180119c28  mov     ebp, edx\n0x180119c2a  mov     rdi, rcx\n0x180119c2d  nop     dword [rax]\n\n0x180119c30  movsxd  r9, ebx\n0x180119c33  imul    rax, r9, 0x688\n0x180119c3a  cmp     word [rax+rcx+0x40], 0x0\n0x180119c40  je      0x180119c56\n\n0x180119c42  inc     ebx\n0x180119c44  mov     dword [rel data_1809302b0], ebx\n0x180119c4a  cmp     ebx, 0x1194\n0x180119c50  jl      0x180119c30\n\n0x180119c52  xor     eax, eax  {0x0}\n0x180119c54  jmp     0x180119cc0\n\n0x180119c56  imul    rsi, r9, 0x688\n0x180119c5d  xor     r8d, r8d  {0x0}\n0x180119c60  lea     rcx, [rel data_1860ad648]\n0x180119c67  add     rsi, rdi\n0x180119c6a  mov     edx, 0x688\n0x180119c6f  lea     r9, [rsi+0x28]\n0x180119c73  call    sub_180007490\n0x180119c78  test    ebx, ebx\n0x180119c7a  jg      0x180119c80\n\n0x180119c7c  xor     eax, eax  {0x0}\n0x180119c7e  jmp     0x180119cc0\n\n0x180119c80  cmp     ebp, dword [rel data_1888e3d70]\n0x180119c86  jne     0x180119c8f\n\n0x180119c88  test    r14d, r14d\n0x180119c8b  je      0x180119c8f\n\n0x180119c8d  mov     dword [rdi], ebx\n\n0x180119c8f  mov     eax, 0x2\n0x180119c94  mov     dword [rsi+0x2c], ebp\n0x180119c97  mov     word [rsi+0x40], ax  {0x2}\n0x180119c9b  mov     eax, dword [rel data_183665f84]\n0x180119ca1  mov     dword [rsi+0x34], eax\n0x180119ca4  inc     dword [rel data_183665f84]\n0x180119caa  xor     eax, eax  {0x0}\n0x180119cac  mov     dword [rsi+0x42], eax  {0x0}\n0x180119caf  mov     word [rsi+0x46], ax  {0x0}\n0x180119cb3  mov     word [rsi+0x50], ax  {0x0}\n0x180119cb7  mov     dword [rsi+0x58], eax  {0x0}\n0x180119cba  mov     word [rsi+0x5c], ax  {0x0}\n0x180119cbe  mov     eax, ebx\n\n0x180119cc0  mov     rsi, qword [rsp+0x30 {__saved_rsi}]\n0x180119cc5  mov     rbx, qword [rsp+0x38 {__saved_rbx}]\n0x180119cca  mov     rbp, qword [rsp+0x40 {__saved_rbp}]\n0x180119ccf  mov     rdi, qword [rsp+0x48 {__saved_rdi}]\n0x180119cd4  add     rsp, 0x20\n0x180119cd8  pop     r14 {__saved_r14}\n0x180119cda  retn     {__return_addr}\n````\n"
+          }
+        ],
+        "isError": false
+      }
+    },
+    "0x118c70": {
+      "bn_function_info": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"errorCode\":\"function_not_found\",\"errorMessage\":\"No matching function was found\"}"
+          }
+        ],
+        "isError": true,
+        "structuredContent": {
+          "errorCode": "function_not_found",
+          "errorMessage": "No matching function was found"
+        }
+      },
+      "bn_memory_read": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"address\":\"0x180118c70\",\"requestedLength\":\"0x80\",\"bytesRead\":128,\"hex\":\"4863c24c8d49284869d0880600004533c0488d0dc049f9054c03caba88060000e9fbe7eeffcccccccccccccccccccccc48895c241048896c241856574154415541564883ec5048639c24a0000000458bf1458be0448bea488be94585c97f0485db7e508bb424a80000004c8d145b448b8424b0000000488d053f72f103468b0c\",\"base64\":\"SGPCTI1JKEhp0IgGAABFM8BIjQ3ASfkFTAPKuogGAADp++fu/8zMzMzMzMzMzMzMSIlcJBBIiWwk\\nGFZXQVRBVUFWSIPsUEhjnCSgAAAARYvxRYvgRIvqSIvpRYXJfwSF235Qi7QkqAAAAEyNFFtEi4Qk\\nsAAAAEiNBT9y8QNGiww=\\n\",\"warnings\":[]}"
+          }
+        ],
+        "isError": false,
+        "structuredContent": {
+          "address": "0x180118c70",
+          "requestedLength": "0x80",
+          "bytesRead": 128,
+          "hex": "4863c24c8d49284869d0880600004533c0488d0dc049f9054c03caba88060000e9fbe7eeffcccccccccccccccccccccc48895c241048896c241856574154415541564883ec5048639c24a0000000458bf1458be0448bea488be94585c97f0485db7e508bb424a80000004c8d145b448b8424b0000000488d053f72f103468b0c",
+          "base64": "SGPCTI1JKEhp0IgGAABFM8BIjQ3ASfkFTAPKuogGAADp++fu/8zMzMzMzMzMzMzMSIlcJBBIiWwk\nGFZXQVRBVUFWSIPsUEhjnCSgAAAARYvxRYvgRIvqSIvpRYXJfwSF235Qi7QkqAAAAEyNFFtEi4Qk\nsAAAAEiNBT9y8QNGiww=\n",
+          "warnings": []
+        }
+      }
+    },
+    "0x1261f0": {
+      "bn_function_info": {
+        "content": [
+          {
+            "type": "text",
+            "text": "---\ntool: \"bn_function_info\"\nfunction: \"0x1801261f0\"\narch: \"x86_64\"\nname: \"sub_1801261f0\"\nplatform: \"windows-x86_64\"\n---\n\n## Function\n\n| Field | Value |\n| --- | --- |\n| Function | 0x1801261f0 (x86_64) |\n| Name | sub_1801261f0 |\n| Start | 0x1801261f0 |\n| Lowest Address | 0x1801261f0 |\n| Highest Address | 0x1801261f0 |\n| Architecture | x86_64 |\n| Platform | windows-x86_64 |\n| Definition | int64_t() |\n| Exported | false |\n| Auto Discovered | false |\n| Has User Annotations | false |\n| Needs Update | true |\n| Analysis Skipped | false |\n| Analysis Skip Reason | NoSkipReason |\n| Basic Blocks | 0 |\n| Ranges |  |\n\n## Basic Blocks\n\n| Index | Range | Incoming | Outgoing |\n| --- | --- | --- | --- |\n"
+          }
+        ],
+        "isError": false
+      },
+      "bn_function_decompile": {
+        "content": [
+          {
+            "type": "text",
+            "text": "---\ntool: \"bn_function_decompile\"\nfunction: \"0x1801261f0\"\narch: \"x86_64\"\nname: \"sub_1801261f0\"\nplatform: \"windows-x86_64\"\nlanguage: \"Pseudo C\"\noffset: 0\nlimit: 1000\ncount: 100\ntotal: 100\nnextOffset: null\ntruncated: false\nneedsUpdate: false\n---\n\n````bn-pseudoc\n  int64_t sub_1801261f0(void* arg1)\n\n{\n    int32_t i = 1;\n    *(arg1 + 4) = 0;\n    *(arg1 + 8) = 1;\n    data_1809302b0 = 1;\n    int32_t i_1 = 1;\n    int32_t result = 1;\n\n    do\n    {\n        int16_t rax_1 = *(result * 0x688 + arg1 + 0x40);\n\n        if (rax_1)\n        {\n            if (rax_1 == 3)\n            {\n                sub_180118c70(arg1, i);\n                i = data_1809302b0;\n            }\n            else\n            {\n                int64_t rcx_1 = i_1 * 0x688;\n                int32_t rax_2 = *(rcx_1 + arg1 + 0x5c);\n\n                if (rax_2 <= 0)\n                {\n                    int32_t rax_7 = *(rcx_1 + arg1 + 0x2a);\n\n                    if (!rax_7 || rax_7 < data_183665f58)\n                    {\n                        sub_180118c70(arg1, i);\n                        i = data_1809302b0;\n                    }\n                }\n                else\n                {\n                    int32_t rsi_1 = 0;\n                    int32_t rbp_1 = 0;\n\n                    if (rax_2 <= 0)\n                    {\n                        sub_180118c70(arg1, i);\n                        i = data_1809302b0;\n                    }\n                    else\n                    {\n                        do\n                        {\n                            int64_t r9_1 = sub_18011a020(arg1, i, rbp_1);\n                            rbp_1 += 1;\n                            int64_t rax_4 = r9_1 * 0x490;\n                            int32_t rdx_3 = *(rax_4 + 0x1867e8ae4);\n\n                            if (rdx_3 != 1 && rdx_3 != 2 && rdx_3 != 4)\n                            {\n                                sub_180123ea0(arg1, r9_1, i);\n                                i = data_1809302b0;\n                            }\n                            else if (*(rax_4 + 0x1867e8cf8))\n                            {\n                                sub_180123ea0(arg1, r9_1, i);\n                                i = data_1809302b0;\n                            }\n                            else if (*(rax_4 + 0x1867e8d30) == i)\n                                rsi_1 += 1;\n                            else\n                            {\n                                sub_180123ea0(arg1, r9_1, i);\n                                i = data_1809302b0;\n                            }\n                        } while (rbp_1 < rax_2);\n\n                        if (!rsi_1)\n                        {\n                            sub_180118c70(arg1, i);\n                            i = data_1809302b0;\n                        }\n                        else\n                        {\n                            *(arg1 + 4) += 1;\n                            *(arg1 + 8) = data_1809302b0;\n                            i = data_1809302b0;\n                        }\n                    }\n                }\n            }\n        }\n\n        i += 1;\n        data_1809302b0 = i;\n        result = i;\n        i_1 = i;\n    } while (i < 0x1194);\n\n    return result;\n}\n````\n"
+          }
+        ],
+        "isError": false
+      },
+      "bn_function_disassembly": {
+        "content": [
+          {
+            "type": "text",
+            "text": "---\ntool: \"bn_function_disassembly\"\nfunction: \"0x1801261f0\"\narch: \"x86_64\"\nname: \"sub_1801261f0\"\nplatform: \"windows-x86_64\"\noffset: 0\nlimit: 1000\ncount: 130\ntotal: 130\nnextOffset: null\ntruncated: false\n---\n\n````asm\n  int64_t sub_1801261f0(void* arg1)\n\n0x1801261f0  mov     qword [rsp+0x8 {__saved_rbx}], rbx\n0x1801261f5  mov     qword [rsp+0x10 {__saved_rbp}], rbp\n0x1801261fa  mov     qword [rsp+0x18 {__saved_rsi}], rsi\n0x1801261ff  push    rdi {__saved_rdi}\n0x180126200  push    r14 {__saved_r14}\n0x180126202  push    r15 {__saved_r15}\n0x180126204  sub     rsp, 0x20\n0x180126208  mov     ebx, 0x1\n0x18012620d  mov     dword [rcx+0x4], 0x0\n0x180126214  mov     dword [rcx+0x8], ebx  {0x1}\n0x180126217  lea     r15, [rel data_1867e8400]\n0x18012621e  mov     rdi, rcx\n0x180126221  mov     dword [rel data_1809302b0], ebx  {0x1}\n0x180126227  mov     ecx, ebx  {0x1}\n0x180126229  mov     eax, ebx  {0x1}\n0x18012622b  nop     dword [rax+rax]\n\n0x180126230  cdqe\n0x180126232  movsxd  rdx, ecx\n0x180126235  imul    rcx, rax, 0x688\n0x18012623c  movzx   eax, word [rcx+rdi+0x40]\n0x180126241  test    ax, ax\n0x180126244  je      0x18012634b\n\n0x18012624a  cmp     ax, 0x3\n0x18012624e  je      0x18012633b\n\n0x180126254  imul    rcx, rdx, 0x688\n0x18012625b  movsx   eax, word [rcx+rdi+0x5c]\n0x180126260  test    ax, ax\n0x180126263  jle     0x180126329\n\n0x180126269  xor     esi, esi  {0x0}\n0x18012626b  xor     ebp, ebp  {0x0}\n0x18012626d  mov     r14d, eax\n0x180126270  test    eax, eax\n0x180126272  jle     0x18012633b\n\n0x180126278  nop     dword [rax+rax]\n\n0x180126280  mov     r8d, ebp\n0x180126283  mov     edx, ebx\n0x180126285  mov     rcx, rdi\n0x180126288  call    sub_18011a020\n0x18012628d  movsxd  r9, eax\n0x180126290  inc     ebp\n0x180126292  imul    rax, r9, 0x490\n0x180126299  movsx   edx, word [rax+r15+0x6e4]\n0x1801262a2  sub     edx, 0x1\n0x1801262a5  je      0x1801262c7\n\n0x1801262a7  sub     edx, 0x1\n0x1801262aa  je      0x1801262c7\n\n0x1801262ac  cmp     edx, 0x2\n0x1801262af  je      0x1801262c7\n\n0x1801262b1  mov     r8d, ebx\n0x1801262b4  mov     edx, r9d\n0x1801262b7  mov     rcx, rdi\n0x1801262ba  call    sub_180123ea0\n0x1801262bf  mov     ebx, dword [rel data_1809302b0]\n0x1801262c5  jmp     0x18012630e\n\n0x1801262c7  cmp     word [rax+r15+0x8f8], 0x0\n0x1801262d1  je      0x1801262e9\n\n0x1801262d3  mov     r8d, ebx\n0x1801262d6  mov     edx, r9d\n0x1801262d9  mov     rcx, rdi\n0x1801262dc  call    sub_180123ea0\n0x1801262e1  mov     ebx, dword [rel data_1809302b0]\n0x1801262e7  jmp     0x18012630e\n\n0x1801262e9  movsx   eax, word [rax+r15+0x930]\n0x1801262f2  cmp     eax, ebx\n0x1801262f4  je      0x18012630c\n\n0x1801262f6  mov     r8d, ebx\n0x1801262f9  mov     edx, r9d\n0x1801262fc  mov     rcx, rdi\n0x1801262ff  call    sub_180123ea0\n0x180126304  mov     ebx, dword [rel data_1809302b0]\n0x18012630a  jmp     0x18012630e\n\n0x18012630c  inc     esi\n\n0x18012630e  cmp     ebp, r14d\n0x180126311  jl      0x180126280\n\n0x180126317  test    esi, esi\n0x180126319  je      0x18012633b\n\n0x18012631b  inc     dword [rdi+0x4]\n0x18012631e  mov     eax, dword [rel data_1809302b0]\n0x180126324  mov     dword [rdi+0x8], eax\n0x180126327  jmp     0x180126345\n\n0x180126329  movsx   eax, word [rcx+rdi+0x2a]\n0x18012632e  test    ax, ax\n0x180126331  je      0x18012633b\n\n0x180126333  cmp     eax, dword [rel data_183665f58]\n0x180126339  jge     0x18012634b\n\n0x18012633b  mov     edx, ebx\n0x18012633d  mov     rcx, rdi\n0x180126340  call    sub_180118c70\n\n0x180126345  mov     ebx, dword [rel data_1809302b0]\n\n0x18012634b  inc     ebx\n0x18012634d  mov     dword [rel data_1809302b0], ebx\n0x180126353  mov     eax, ebx\n0x180126355  mov     ecx, ebx\n0x180126357  cmp     ebx, 0x1194\n0x18012635d  jl      0x180126230\n\n0x180126363  mov     rbx, qword [rsp+0x40 {__saved_rbx}]\n0x180126368  mov     rbp, qword [rsp+0x48 {__saved_rbp}]\n0x18012636d  mov     rsi, qword [rsp+0x50 {__saved_rsi}]\n0x180126372  add     rsp, 0x20\n0x180126376  pop     r15 {__saved_r15}\n0x180126378  pop     r14 {__saved_r14}\n0x18012637a  pop     rdi {__saved_rdi}\n0x18012637b  retn     {__return_addr}\n````\n"
+          }
+        ],
+        "isError": false
+      }
+    },
+    "0x119f90": {
+      "bn_function_info": {
+        "content": [
+          {
+            "type": "text",
+            "text": "---\ntool: \"bn_function_info\"\nfunction: \"0x180119f90\"\narch: \"x86_64\"\nname: \"sub_180119f90\"\nplatform: \"windows-x86_64\"\n---\n\n## Function\n\n| Field | Value |\n| --- | --- |\n| Function | 0x180119f90 (x86_64) |\n| Name | sub_180119f90 |\n| Start | 0x180119f90 |\n| Lowest Address | 0x180119f90 |\n| Highest Address | 0x180119f90 |\n| Architecture | x86_64 |\n| Platform | windows-x86_64 |\n| Definition | int64_t() |\n| Exported | false |\n| Auto Discovered | false |\n| Has User Annotations | false |\n| Needs Update | true |\n| Analysis Skipped | false |\n| Analysis Skip Reason | NoSkipReason |\n| Basic Blocks | 0 |\n| Ranges |  |\n\n## Basic Blocks\n\n| Index | Range | Incoming | Outgoing |\n| --- | --- | --- | --- |\n"
+          }
+        ],
+        "isError": false
+      },
+      "bn_function_decompile": {
+        "content": [
+          {
+            "type": "text",
+            "text": "---\ntool: \"bn_function_decompile\"\nfunction: \"0x180119f90\"\narch: \"x86_64\"\nname: \"sub_180119f90\"\nplatform: \"windows-x86_64\"\nlanguage: \"Pseudo C\"\noffset: 0\nlimit: 1000\ncount: 39\ntotal: 39\nnextOffset: null\ntruncated: false\nneedsUpdate: false\n---\n\n````bn-pseudoc\n  uint64_t sub_180119f90(void* arg1, int32_t arg2, int32_t arg3)\n\n{\n    int32_t r9 = 0;\n    int64_t rdx = arg2 * 0x688;\n\n    if (*(rdx + arg1 + 0x40) == 2 && arg3 < *(rdx + arg1 + 0x5c) && arg3 >= 0)\n    {\n        int32_t r10_1 = 0;\n        int16_t* rcx_1 = arg1 + 0x60 + rdx;\n        int64_t i = 0;\n        void* r11_1 = arg1 + rdx - rcx_1;\n\n        do\n        {\n            if (*(r11_1 + rcx_1 + 0x60))\n            {\n                for (int32_t j = 0; j < 0x10; j += 1)\n                {\n                    if (TEST_BITD(*rcx_1, j))\n                    {\n                        if (r9 == arg3)\n                            return j + (r10_1 << 4);\n\n                        r9 += 1;\n                    }\n                }\n            }\n\n            r10_1 += 1;\n            i += 1;\n            rcx_1 = &rcx_1[1];\n        } while (i < 0x271);\n    }\n\n    return 0;\n}\n````\n"
+          }
+        ],
+        "isError": false
+      },
+      "bn_function_disassembly": {
+        "content": [
+          {
+            "type": "text",
+            "text": "---\ntool: \"bn_function_disassembly\"\nfunction: \"0x180119f90\"\narch: \"x86_64\"\nname: \"sub_180119f90\"\nplatform: \"windows-x86_64\"\noffset: 0\nlimit: 1000\ncount: 60\ntotal: 60\nnextOffset: null\ntruncated: false\n---\n\n````asm\n  uint64_t sub_180119f90(void* arg1, int32_t arg2, int32_t arg3)\n\n0x180119f90  mov     qword [rsp+0x8 {__saved_rbx}], rbx\n0x180119f95  movsxd  rax, edx\n0x180119f98  xor     r9d, r9d  {0x0}\n0x180119f9b  imul    rdx, rax, 0x688\n0x180119fa2  mov     r11, rcx\n0x180119fa5  cmp     word [rdx+rcx+0x40], 0x2\n0x180119fab  jne     0x18011a007\n\n0x180119fad  movsx   eax, word [rdx+rcx+0x5c]\n0x180119fb2  cmp     r8d, eax\n0x180119fb5  jge     0x18011a007\n\n0x180119fb7  test    r8d, r8d\n0x180119fba  js      0x18011a007\n\n0x180119fbc  add     rcx, 0x60\n0x180119fc0  xor     r10d, r10d  {0x0}\n0x180119fc3  add     rcx, rdx\n0x180119fc6  xor     ebx, ebx  {0x0}\n0x180119fc8  sub     rdx, rcx\n0x180119fcb  add     r11, rdx\n0x180119fce  nop\n\n0x180119fd0  cmp     word [r11+rcx+0x60], 0x0\n0x180119fd7  je      0x180119ff4\n\n0x180119fd9  movsx   edx, word [rcx]\n0x180119fdc  xor     eax, eax  {0x0}\n0x180119fde  nop\n\n0x180119fe0  bt      edx, eax\n0x180119fe3  jae     0x180119fed\n\n0x180119fe5  cmp     r9d, r8d\n0x180119fe8  je      0x18011a00f\n\n0x180119fea  inc     r9d\n\n0x180119fed  inc     eax\n0x180119fef  cmp     eax, 0x10\n0x180119ff2  jl      0x180119fe0\n\n0x180119ff4  inc     r10d\n0x180119ff7  inc     rbx\n0x180119ffa  add     rcx, 0x2\n0x180119ffe  cmp     rbx, 0x271\n0x18011a005  jl      0x180119fd0\n\n0x18011a007  xor     eax, eax  {0x0}\n0x18011a009  mov     rbx, qword [rsp+0x8 {__saved_rbx}]\n0x18011a00e  retn     {__return_addr}\n\n0x18011a00f  mov     rbx, qword [rsp+0x8 {__saved_rbx}]\n0x18011a014  shl     r10d, 0x4\n0x18011a018  add     eax, r10d\n0x18011a01b  retn     {__return_addr}\n````\n"
+          }
+        ],
+        "isError": false
+      }
+    },
+    "0x11d370": {
+      "bn_function_info": {
+        "content": [
+          {
+            "type": "text",
+            "text": "---\ntool: \"bn_function_info\"\nfunction: \"0x18011d370\"\narch: \"x86_64\"\nname: \"sub_18011d370\"\nplatform: \"windows-x86_64\"\n---\n\n## Function\n\n| Field | Value |\n| --- | --- |\n| Function | 0x18011d370 (x86_64) |\n| Name | sub_18011d370 |\n| Start | 0x18011d370 |\n| Lowest Address | 0x18011d370 |\n| Highest Address | 0x18011d370 |\n| Architecture | x86_64 |\n| Platform | windows-x86_64 |\n| Definition | int64_t() |\n| Exported | false |\n| Auto Discovered | false |\n| Has User Annotations | false |\n| Needs Update | true |\n| Analysis Skipped | false |\n| Analysis Skip Reason | NoSkipReason |\n| Basic Blocks | 0 |\n| Ranges |  |\n\n## Basic Blocks\n\n| Index | Range | Incoming | Outgoing |\n| --- | --- | --- | --- |\n"
+          }
+        ],
+        "isError": false
+      },
+      "bn_function_decompile": {
+        "content": [
+          {
+            "type": "text",
+            "text": "---\ntool: \"bn_function_decompile\"\nfunction: \"0x18011d370\"\narch: \"x86_64\"\nname: \"sub_18011d370\"\nplatform: \"windows-x86_64\"\nlanguage: \"Pseudo C\"\noffset: 0\nlimit: 1000\ncount: 33\ntotal: 33\nnextOffset: null\ntruncated: false\nneedsUpdate: false\n---\n\n````bn-pseudoc\n  int64_t sub_18011d370(int64_t arg1, int32_t arg2, int32_t arg3, int512_t arg4 @ zmm2)\n\n{\n    int64_t rbx = arg2;\n    int64_t r10 = arg3;\n    int32_t temp0;\n    int32_t temp1;\n    temp0 = HIGHD(rbx);\n    temp1 = LOWD(rbx);\n    int32_t rdx_1 = temp0 & 0xf;\n    int32_t rax_2 = temp1 + rdx_1;\n    void* r11_1 = r10 * 0x688 + arg1;\n    *(r11_1 + 0x5c) += 1;\n    int64_t rdx_3 = r10 * 0x344 + (rax_2 >> 4);\n    *(arg1 + (rdx_3 << 1) + 0x60) |= *((((rax_2 & 0xf) - rdx_1) << 1) + 0x1803202a0);\n    int16_t rdx_4 = *(r11_1 + 0x5a);\n\n    if (!rdx_4)\n    {\n        rdx_4 = rbx;\n        *(r11_1 + 0x5a) = rbx;\n    }\n\n    int64_t rcx_1 = rbx * 0x490;\n    *(rcx_1 + 0x1867e8d2e) = rdx_4;\n    *(rcx_1 + 0x1867e8d30) = arg3;\n    *(rcx_1 + 0x1867e8d3c) = *(r11_1 + 0x34);\n    *(rcx_1 + 0x1867e8d32) = *(r11_1 + 0x5c);\n    /* tailcall */\n    return sub_18011e820(arg1, arg3, arg4, &__dos_header);\n}\n````\n"
+          }
+        ],
+        "isError": false
+      },
+      "bn_function_disassembly": {
+        "content": [
+          {
+            "type": "text",
+            "text": "---\ntool: \"bn_function_disassembly\"\nfunction: \"0x18011d370\"\narch: \"x86_64\"\nname: \"sub_18011d370\"\nplatform: \"windows-x86_64\"\noffset: 0\nlimit: 1000\ncount: 46\ntotal: 46\nnextOffset: null\ntruncated: false\n---\n\n````asm\n  int64_t sub_18011d370(int64_t arg1, int32_t arg2, int32_t arg3, int512_t arg4 @ zmm2)\n\n0x18011d370  mov     qword [rsp+0x8 {__saved_rbx}], rbx\n0x18011d375  push    rdi {__saved_rdi}\n0x18011d376  movsxd  rbx, edx\n0x18011d379  mov     rdi, rcx\n0x18011d37c  mov     eax, ebx\n0x18011d37e  movsxd  r10, r8d\n0x18011d381  cdq\n0x18011d382  and     edx, 0xf\n0x18011d385  add     eax, edx\n0x18011d387  mov     r9d, eax\n0x18011d38a  and     eax, 0xf\n0x18011d38d  sub     eax, edx\n0x18011d38f  sar     r9d, 0x4\n0x18011d393  imul    r11, r10, 0x688\n0x18011d39a  imul    rdx, r10, 0x344\n0x18011d3a1  add     r11, rcx\n0x18011d3a4  cdqe\n0x18011d3a6  movsxd  rcx, r9d\n0x18011d3a9  lea     r9, [rel __dos_header]\n0x18011d3b0  inc     word [r11+0x5c]\n0x18011d3b5  movzx   eax, word [r9+rax*2+0x3202a0]\n0x18011d3be  add     rdx, rcx\n0x18011d3c1  or      word [rdi+rdx*2+0x60], ax\n0x18011d3c6  movzx   edx, word [r11+0x5a]\n0x18011d3cb  test    dx, dx\n0x18011d3ce  jne     0x18011d3d8\n\n0x18011d3d0  movzx   edx, bx\n0x18011d3d3  mov     word [r11+0x5a], bx\n\n0x18011d3d8  imul    rcx, rbx, 0x490\n0x18011d3df  mov     word [rcx+r9+0x67e8d2e], dx\n0x18011d3e8  mov     edx, r8d\n0x18011d3eb  mov     word [rcx+r9+0x67e8d30], r8w\n0x18011d3f4  mov     eax, dword [r11+0x34]\n0x18011d3f8  mov     dword [rcx+r9+0x67e8d3c], eax\n0x18011d400  movzx   eax, word [r11+0x5c]\n0x18011d405  mov     word [rcx+r9+0x67e8d32], ax\n0x18011d40e  mov     rcx, rdi\n0x18011d411  mov     rbx, qword [rsp+0x10 {__saved_rbx}]\n0x18011d416  pop     rdi {__saved_rdi}\n0x18011d417  jmp     sub_18011e820\n````\n"
+          }
+        ],
+        "isError": false
+      }
+    },
+    "0x123ea0": {
+      "bn_function_info": {
+        "content": [
+          {
+            "type": "text",
+            "text": "---\ntool: \"bn_function_info\"\nfunction: \"0x180123ea0\"\narch: \"x86_64\"\nname: \"sub_180123ea0\"\nplatform: \"windows-x86_64\"\n---\n\n## Function\n\n| Field | Value |\n| --- | --- |\n| Function | 0x180123ea0 (x86_64) |\n| Name | sub_180123ea0 |\n| Start | 0x180123ea0 |\n| Lowest Address | 0x180123ea0 |\n| Highest Address | 0x180123ea0 |\n| Architecture | x86_64 |\n| Platform | windows-x86_64 |\n| Definition | int64_t() |\n| Exported | false |\n| Auto Discovered | false |\n| Has User Annotations | false |\n| Needs Update | true |\n| Analysis Skipped | false |\n| Analysis Skip Reason | NoSkipReason |\n| Basic Blocks | 0 |\n| Ranges |  |\n\n## Basic Blocks\n\n| Index | Range | Incoming | Outgoing |\n| --- | --- | --- | --- |\n"
+          }
+        ],
+        "isError": false
+      },
+      "bn_function_decompile": {
+        "content": [
+          {
+            "type": "text",
+            "text": "---\ntool: \"bn_function_decompile\"\nfunction: \"0x180123ea0\"\narch: \"x86_64\"\nname: \"sub_180123ea0\"\nplatform: \"windows-x86_64\"\nlanguage: \"Pseudo C\"\noffset: 0\nlimit: 1000\ncount: 62\ntotal: 62\nnextOffset: null\ntruncated: false\nneedsUpdate: false\n---\n\n````bn-pseudoc\n  int64_t sub_180123ea0(int64_t arg1, int32_t arg2, int32_t arg3)\n\n{\n    int64_t r9 = arg2;\n    int64_t rdi = arg3;\n    int64_t rsi = r9 * 0x490;\n    int32_t temp0;\n    int32_t temp1;\n    temp0 = HIGHD(r9);\n    temp1 = LOWD(r9);\n    int32_t rdx_1 = temp0 & 0xf;\n    int32_t r8 = r9;\n    int32_t r8_1;\n    int64_t r10;\n\n    if (*(rsi + 0x1867e8d30))\n    {\n        r10 = (rdx_1 + temp1) >> 4;\n        r8_1 = r8 & 0x8000000f;\n\n        if (r8_1 < 0)\n            r8_1 = ((r8_1 - 1) | 0xfffffff0) + 1;\n\n        goto label_180123f47;\n    }\n\n    r10 = (temp1 + rdx_1) >> 4;\n    r8_1 = r8 & 0x8000000f;\n\n    if (r8_1 < 0)\n        r8_1 = ((r8_1 - 1) | 0xfffffff0) + 1;\n\n    if (*((r8_1 << 1) + 0x1803202a0) & *(arg1 + ((rdi * 0x344 + r10) << 1) + 0x60))\n    {\n    label_180123f47:\n        void* rdx_4 = rdi * 0x688 + arg1;\n        int16_t rax_6 = *(rdx_4 + 0x5c);\n\n        if (rax_6 > 0)\n            *(rdx_4 + 0x5c) = rax_6 - 1;\n\n        if (rax_6 <= 0 || rax_6 - 1 <= 0)\n            *(rdx_4 + 0x40) = 3;\n\n        int64_t rcx_3 = rdi * 0x344 + r10;\n        *(arg1 + (rcx_3 << 1) + 0x60) &= *((r8_1 << 1) + 0x1803202c0);\n\n        if (*(rsi + 0x1867e8d30) == rdi)\n        {\n            *(rsi + 0x1867e8d2e) = 0;\n            *(rsi + 0x1867e8d32) = 0;\n        }\n\n        if (*(rdx_4 + 0x5a) == r9)\n            sub_18011a2b0(arg1, rdi);\n    }\n\n    /* tailcall */\n    return sub_18011e820(arg1, rdi);\n}\n````\n"
+          }
+        ],
+        "isError": false
+      },
+      "bn_function_disassembly": {
+        "content": [
+          {
+            "type": "text",
+            "text": "---\ntool: \"bn_function_disassembly\"\nfunction: \"0x180123ea0\"\narch: \"x86_64\"\nname: \"sub_180123ea0\"\nplatform: \"windows-x86_64\"\noffset: 0\nlimit: 1000\ncount: 95\ntotal: 95\nnextOffset: null\ntruncated: false\n---\n\n````asm\n  int64_t sub_180123ea0(int64_t arg1, int32_t arg2, int32_t arg3)\n\n0x180123ea0  mov     qword [rsp+0x8 {__saved_rbx}], rbx\n0x180123ea5  mov     qword [rsp+0x10 {__saved_rsi}], rsi\n0x180123eaa  mov     qword [rsp+0x18 {__saved_rdi}], rdi\n0x180123eaf  push    r14 {__saved_r14}\n0x180123eb1  sub     rsp, 0x20\n0x180123eb5  movsxd  r9, edx\n0x180123eb8  lea     r14, [rel __dos_header]\n0x180123ebf  movsxd  rdi, r8d\n0x180123ec2  mov     eax, r9d\n0x180123ec5  imul    rsi, r9, 0x490\n0x180123ecc  cdq\n0x180123ecd  mov     rbx, rcx\n0x180123ed0  and     edx, 0xf\n0x180123ed3  mov     r11, rdi\n0x180123ed6  mov     r8d, r9d\n0x180123ed9  cmp     word [rsi+r14+0x67e8d30], 0x0\n0x180123ee3  jne     0x180123f25\n\n0x180123ee5  add     eax, edx\n0x180123ee7  sar     eax, 0x4\n0x180123eea  movsxd  r10, eax\n0x180123eed  and     r8d, 0x8000000f\n0x180123ef4  jge     0x180123f00\n\n0x180123ef6  dec     r8d\n0x180123ef9  or      r8d, 0xfffffff0\n0x180123efd  inc     r8d\n\n0x180123f00  imul    rcx, r11, 0x344\n0x180123f07  movsxd  rax, r8d\n0x180123f0a  add     rcx, r10\n0x180123f0d  movzx   eax, word [r14+rax*2+0x3202a0]\n0x180123f16  movsx   edx, word [rbx+rcx*2+0x60]\n0x180123f1b  test    eax, edx\n0x180123f1d  je      0x180123fb9\n\n0x180123f23  jmp     0x180123f40\n\n0x180123f25  lea     r10d, [rdx+rax]\n0x180123f29  sar     r10d, 0x4\n0x180123f2d  and     r8d, 0x8000000f\n0x180123f34  jge     0x180123f40\n\n0x180123f36  dec     r8d\n0x180123f39  or      r8d, 0xfffffff0\n0x180123f3d  inc     r8d\n\n0x180123f40  imul    rdx, r11, 0x688\n0x180123f47  add     rdx, rbx\n0x180123f4a  movzx   eax, word [rdx+0x5c]\n0x180123f4e  test    ax, ax\n0x180123f51  jle     0x180123f5f\n\n0x180123f53  dec     ax\n0x180123f56  mov     word [rdx+0x5c], ax\n0x180123f5a  test    ax, ax\n0x180123f5d  jg      0x180123f68\n\n0x180123f5f  mov     eax, 0x3\n0x180123f64  mov     word [rdx+0x40], ax  {0x3}\n\n0x180123f68  imul    rcx, r11, 0x344\n0x180123f6f  movsxd  rax, r10d\n0x180123f72  add     rcx, rax\n0x180123f75  movsxd  rax, r8d\n0x180123f78  movzx   eax, word [r14+rax*2+0x3202c0]\n0x180123f81  and     word [rbx+rcx*2+0x60], ax\n0x180123f86  movsx   eax, word [rsi+r14+0x67e8d30]\n0x180123f8f  cmp     eax, edi\n0x180123f91  jne     0x180123fa6\n\n0x180123f93  xor     eax, eax  {0x0}\n0x180123f95  mov     dword [rsi+r14+0x67e8d2e], eax  {0x0}\n0x180123f9d  mov     word [rsi+r14+0x67e8d32], ax  {0x0}\n\n0x180123fa6  movsx   eax, word [rdx+0x5a]\n0x180123faa  cmp     eax, r9d\n0x180123fad  jne     0x180123fb9\n\n0x180123faf  mov     edx, edi\n0x180123fb1  mov     rcx, rbx\n0x180123fb4  call    sub_18011a2b0\n\n0x180123fb9  mov     edx, edi\n0x180123fbb  mov     rcx, rbx\n0x180123fbe  mov     rbx, qword [rsp+0x30 {__saved_rbx}]\n0x180123fc3  mov     rsi, qword [rsp+0x38 {__saved_rsi}]\n0x180123fc8  mov     rdi, qword [rsp+0x40 {__saved_rdi}]\n0x180123fcd  add     rsp, 0x20\n0x180123fd1  pop     r14 {__saved_r14}\n0x180123fd3  jmp     sub_18011e820\n````\n"
+          }
+        ],
+        "isError": false
+      }
+    }
+  },
+  "close": {
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"closed\":true,\"openItem\":null,\"changed\":true,\"mutation\":{\"operation\":\"bn_open_item_close\",\"before\":{\"handle\":\"item_26\",\"kind\":\"file\",\"displayName\":\"CrusaderDE.dll\",\"path\":\"E:/ProgrammeE/Steam/steamapps/common/Stronghold Crusader Definitive Edition/Stronghold Crusader Definitive Edition_Data/Plugins/x86_64/CrusaderDE.dll\",\"projectPath\":\"\",\"sessionId\":13459876873197724010,\"modified\":false,\"analysisModified\":false,\"saveable\":true,\"databaseBacked\":false,\"validSavePath\":true},\"after\":null,\"undoable\":false},\"warnings\":[]}"
+      }
+    ],
+    "isError": false,
+    "structuredContent": {
+      "closed": true,
+      "openItem": null,
+      "changed": true,
+      "mutation": {
+        "operation": "bn_open_item_close",
+        "before": {
+          "handle": "item_26",
+          "kind": "file",
+          "displayName": "CrusaderDE.dll",
+          "path": "E:/ProgrammeE/Steam/steamapps/common/Stronghold Crusader Definitive Edition/Stronghold Crusader Definitive Edition_Data/Plugins/x86_64/CrusaderDE.dll",
+          "projectPath": "",
+          "sessionId": 13459876873197724010,
+          "modified": false,
+          "analysisModified": false,
+          "saveable": true,
+          "databaseBacked": false,
+          "validSavePath": true
+        },
+        "after": null,
+        "undoable": false
+      },
+      "warnings": []
+    }
+  }
+}

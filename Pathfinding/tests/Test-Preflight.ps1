@@ -9,9 +9,9 @@ if ($VerifyPackage) {
     . (Join-Path $workspaceRoot 'Shared/Tools/ApiSharedRepository/RepositoryProcess.Common.ps1')
     $packageRoot = Join-Path $modDir 'BepInEx/plugins/Pathfinding_Serp'
     $assets = @(Get-Item -LiteralPath (Join-Path $modDir 'info.json'))
-    foreach ($directory in @('Locales', 'Patches', 'Override')) {
+    foreach ($directory in @('Locales', 'Patches', 'Override', 'Assets')) {
         $assets += @(Get-ChildItem -LiteralPath (Join-Path $modDir $directory) -Recurse -File |
-            Where-Object { $_.Extension -in @('.txt', '.xaml', '.png') })
+            Where-Object { $_.Extension -in @('.txt', '.xaml', '.png', '.dds', '.json') })
     }
     foreach ($asset in $assets) {
         $relative = $asset.FullName.Substring($modDir.Length).TrimStart('\', '/')

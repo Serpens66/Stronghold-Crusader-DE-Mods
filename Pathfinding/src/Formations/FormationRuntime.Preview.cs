@@ -47,9 +47,8 @@ namespace Pathfinding.UnitCommands
                 ClearPreview();
                 return;
             }
-            if (!state.PreviewAdmissionCaptured || state.PreviewAdmissionRevision != commandRuntime.placementRevision)
+            if (!HasCurrentPreviewAdmission(state))
             {
-                state.HasPreviewPlan = false;
                 ClearPreview();
                 return;
             }
@@ -57,7 +56,6 @@ namespace Pathfinding.UnitCommands
                 EvaluateCommandMode();
             if (modeRejection != APIShared.Internal.GroundMovePreviewRejection.None)
             {
-                state.HasPreviewPlan = false;
                 ClearPreview();
                 return;
             }
@@ -65,7 +63,6 @@ namespace Pathfinding.UnitCommands
                 EvaluateFormationTargetBounds(state.Target);
             if (targetRejection != APIShared.Internal.GroundMovePreviewRejection.None)
             {
-                state.HasPreviewPlan = false;
                 ClearPreview();
                 return;
             }
@@ -87,10 +84,9 @@ namespace Pathfinding.UnitCommands
                 return;
             state.LastPreviewKey = previewKey;
             state.HasLastPreviewKey = true;
-            state.HasPreviewPlan = false;
 
             FormationUnit[] units = state.PreviewUnits;
-            if (units == null || units.Length == 0 || state.PreviewAdmissionRevision != commandRuntime.placementRevision)
+            if (units == null || units.Length == 0)
             {
                 ClearPreview();
                 return;
@@ -98,7 +94,7 @@ namespace Pathfinding.UnitCommands
 
             try
             {
-                NativeDestination[] destinations = BuildManagedDestinations(
+                NativeDestination[] destinations = PlanFormation(null, state.TribeId,
                     state.Target.NativeX,
                     state.Target.NativeY,
                     state.Kind,
@@ -118,7 +114,6 @@ namespace Pathfinding.UnitCommands
                         destinations[index].Y,
                         destinations[index].Role);
                 }
-                state.HasPreviewPlan = destinations.Length == units.Length;
                 var markerTiles = new int[destinations.Length];
                 for (int index = 0; index < destinations.Length; index++)
                     markerTiles[index] = destinations[index].TileId;
@@ -152,6 +147,23 @@ namespace Pathfinding.UnitCommands
 
         private static bool HasExplicitDirection(ActiveDrag state) => state.Geometry.ExplicitDirection;
 
+        // DEVDIAG only (remove once the G18 crest gesture is explained): the complete native feedback of an
+        // unconfirmed formation gesture, logged when it changes. Release builds drop the call.
+        [System.Diagnostics.Conditional("SERP_DEVDIAG")]
+        private static void DiagUnconfirmedGestureCore(ActiveDrag state, GroundMoveFeedback feedback, bool coherent)
+        {
+#if SERP_DEVDIAG
+            string signature = $"anchor=({state.Target.NativeX},{state.Target.NativeY}) feedback=({feedback.X},{feedback.Y}) " +
+                $"mode={feedback.Mode} kind={feedback.Kind} file=0x{feedback.File:X} image=0x{feedback.Image:X} " +
+                $"command={feedback.Command} detail={feedback.CommandDetail} wall={feedback.Wall} hoverUnit={feedback.HoveredUnit} " +
+                $"hoverBuilding={feedback.HoveredBuilding} player={feedback.Player}/{state.PlayerId} tribe={feedback.Tribe}/{state.TribeId} " +
+                $"count={feedback.Count} coherent={coherent}";
+            if (signature == state.DiagLastFeedback) return;
+            state.DiagLastFeedback = signature;
+            Shared.DevDiag.Log(() => "FORMATION_GESTURE_UNCONFIRMED " + signature);
+#endif
+        }
+
         private bool AuthorizePreview(ActiveDrag state)
         {
             if (!nativeFeedbackRunActive || speechEngineLock == null ||
@@ -179,6 +191,7 @@ namespace Pathfinding.UnitCommands
                     allowed = state.Authorization.Observe(feedback, nativeFeedbackRunGeneration, coherent);
                     if (!wasConfirmed && allowed) Shared.DevDiag.Count("manual.gesture.confirmed");
                     if (!allowed) Shared.DevDiag.Count("manual.gesture.unconfirmed");
+                    if (!allowed) DiagUnconfirmedGestureCore(state, feedback, coherent);
                 }
             }
             if (state.DisplayedAuthorization != allowed)
@@ -212,14 +225,34 @@ namespace Pathfinding.UnitCommands
 
         private bool CapturePreviewAdmission(ActiveDrag state)
         {
-            if (state.PreviewAdmissionCaptured || speechEngineLock == null ||
+            if (speechEngineLock == null ||
                 !System.Threading.Monitor.IsEntered(speechEngineLock)) return false;
+            bool sameTerrain = state.PreviewAdmissionCaptured && state.PreviewAdmissionRevision == commandRuntime.placementRevision;
+            long rules = APIShared.Pathfinding.RouteTileRules.Version;
+            if (sameTerrain && state.PreviewRuleVersion == rules) return false;
+            bool forbidden = commandRuntime.IsForbiddenMoveDestination(state.PlayerId, state.Target.NativeX, state.Target.NativeY);
+            state.PreviewRuleVersion = rules;
+            // Only the rule on the fixed anchor affects this regional admission.
+            if (sameTerrain && forbidden == state.PreviewAnchorForbidden) return false;
+            state.PreviewAdmissionCaptured = true;
+            state.PreviewAdmissionRevision = commandRuntime.placementRevision;
+            state.PreviewAnchorForbidden = forbidden;
             try
             {
-                // Exactly once at native render entry, already under the engine lock.
-                state.PreviewAdmissionCaptured = true;
-                state.PreviewUnits = commandRuntime.CapturePreviewFormationAdmission(state.PreviewUnits,
-                    state.TribeId, state.Target.NativeX, state.Target.NativeY, out state.PreviewAdmissionRevision);
+                // Requalify from survivors, including those excluded by the previous terrain.
+                if (forbidden)
+                    state.PreviewUnits = Array.Empty<FormationUnit>();
+                else
+                {
+                    var units = new FormationUnit[state.Selection.Length];
+                    for (int i = 0; i < units.Length; i++)
+                    {
+                        SelectionIdentity member = state.Selection[i];
+                        units[i] = new FormationUnit(member.UnitId, member.GlobalId, member.UnitType, Classify((eChimps)member.UnitType));
+                    }
+                    state.PreviewUnits = commandRuntime.CapturePreviewFormationAdmission(units, state.TribeId,
+                        state.Target.NativeX, state.Target.NativeY, out state.PreviewAdmissionRevision);
+                }
                 state.Geometry = state.Geometry.WithCount(state.PreviewUnits.Length);
                 return true;
             }
@@ -231,6 +264,11 @@ namespace Pathfinding.UnitCommands
             }
         }
 
+        private bool HasCurrentPreviewAdmission(ActiveDrag state) =>
+            state.PreviewAdmissionCaptured && state.PreviewAdmissionRevision == commandRuntime.placementRevision &&
+            (state.PreviewRuleVersion == APIShared.Pathfinding.RouteTileRules.Version ||
+                state.PreviewAnchorForbidden == commandRuntime.IsForbiddenMoveDestination(state.PlayerId, state.Target.NativeX, state.Target.NativeY));
+
         private sealed class ActiveDrag
         {
             internal FormationMoveAuthorization Authorization;
@@ -240,6 +278,9 @@ namespace Pathfinding.UnitCommands
             internal bool DisplayedAuthorization;
             internal FormationUnit[] PreviewUnits;
             internal long PreviewAdmissionRevision;
+            internal long PreviewRuleVersion;
+            internal bool PreviewAnchorForbidden;
+            internal string DiagLastFeedback; // DEVDIAG only (DiagUnconfirmedGestureCore)
             internal bool PreviewAdmissionCaptured;
             internal bool PreviewDirty;
             internal bool UseVanillaFallback;
@@ -308,7 +349,6 @@ namespace Pathfinding.UnitCommands
             internal int Width { get; set; }
             internal bool HasLastPreviewKey { get; set; }
             internal FormationPreviewKey LastPreviewKey { get; set; }
-            internal bool HasPreviewPlan { get; set; }
         }
 
         private enum DispatchDisposition

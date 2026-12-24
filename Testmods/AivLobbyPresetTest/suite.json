@@ -1,0 +1,14 @@
+{
+  "suite": "AivLobbyPresetTest",
+  "kind": "tool",
+  "tests": [
+    {
+      "id": "AivLobbyPresetTest",
+      "role": "tool",
+      "entry": [
+        "tests/Test-Preflight.ps1"
+      ],
+      "manual": "Specialist tool or fixture, no automatic verdict"
+    }
+  ]
+}

@@ -121,7 +121,6 @@ namespace BugfixesAndQoL
             {
                 TestNotificationSkipPolicy();
                 TestNotificationManagedContracts();
-                TestNotificationQueueNearCallResolver();
                 TestNotificationSkipIntegration();
                 Console.WriteLine("Notification policy and integration checks: failures=" + failures);
                 return failures == 0 ? 0 : 1;
@@ -163,7 +162,6 @@ namespace BugfixesAndQoL
             TestTroopPanelPageCountFixIntegration();
             TestNotificationSkipPolicy();
             TestNotificationManagedContracts();
-            TestNotificationQueueNearCallResolver();
             TestNotificationSkipIntegration();
             TestAllyGoodsTransferPolicy();
             TestAllyGoodsTransferIntegration();
@@ -589,11 +587,11 @@ namespace BugfixesAndQoL
             string siegeAmmo = File.ReadAllText(Path.Combine("src", "UnitOrders/SiegeAmmoRestockFeature.cs"));
             string project = File.ReadAllText("BugfixesAndQoL.csproj");
 
-            Check(aiv.Contains("new MultiplayerAivSyncPacket") &&
-                    aiv.Contains("UnityMainThreadDispatch.TryEnqueue(() => ProcessPacket(packet, sender))") &&
-                    aiv.IndexOf("private void ProcessPacket(", StringComparison.Ordinal) >
-                    aiv.IndexOf("private void OnPacketReceived(", StringComparison.Ordinal),
-                "AIV Steam packets are copied and deferred before lobby/runtime access");
+            Check(aiv.Contains("RegisterStableMessage<MultiplayerAivSyncPacket>") &&
+                    aiv.Contains("ProcessPacket(message.Packet, message.SenderSteamId)") &&
+                    aiv.Contains("channel.SendToSteamPeer(packet, target.m_SteamID)") &&
+                    !aiv.Contains("GetPacketEventFor<MultiplayerAivSyncPacket>"),
+                "AIV uses the verified sender and Unity-thread dispatch of the stable Steam channel");
             Check(gameSpeed.Contains("bool directDelivery = args.SenderSteamId.HasValue") &&
                     gameSpeed.Contains("mismatched transport") &&
                     gameSpeed.Contains("MultiplayerTimeControlRosterPolicy.IsActiveHumanSender(") &&
@@ -606,10 +604,10 @@ namespace BugfixesAndQoL
                     surrender.Contains("request.SessionGeneration == Interlocked.Read(ref presentationGeneration)") &&
                     surrender.Contains("ProcessRequest(request, new CSteamID(message.SenderSteamId))"),
                 "surrender requests are deferred with copied payload and session validation");
-            Check(trail.Contains("TryRunInlineOrEnqueue") &&
-                    trail.Contains("new TrailCustomizationPacket") &&
-                    trail.Contains("ProcessPacket(packet, new CSteamID(senderSteamId))"),
-                "Trail lobby packets preserve main-thread ordering with copied payloads");
+            Check(trail.Contains("RegisterStableMessage<TrailCustomizationPacket>") &&
+                    trail.Contains("ProcessPacket(message.Packet, new CSteamID(message.SenderSteamId))") &&
+                    trail.Contains("packet.IsValidForLobby(activeLobby?.id.m_SteamID ?? 0)"),
+                "Trail lobby packets dispatch on Unity with the Steam sender and recheck the active lobby");
             Check(singlePause.Contains("RefreshSelectedBuildingTypeVisibility") &&
                     singlePause.Contains("selectedSleepingSnapshot") &&
                     singlePause.Contains("UnityMainThreadDispatch.TryEnqueue"),
@@ -1429,66 +1427,18 @@ namespace BugfixesAndQoL
 
         private static void TestNotificationSkipPolicy()
         {
-            Check(NotificationSkipPolicy.ShouldArmVideo(true, true, true, true, true, false),
-                "active visible queued video notification arms complete skip");
-            Check(!NotificationSkipPolicy.ShouldArmVideo(false, true, true, true, true, false) &&
-                  !NotificationSkipPolicy.ShouldArmVideo(true, false, true, true, true, false) &&
-                  !NotificationSkipPolicy.ShouldArmVideo(true, true, false, true, true, false) &&
-                  !NotificationSkipPolicy.ShouldArmVideo(true, true, true, false, true, false) &&
-                  !NotificationSkipPolicy.ShouldArmVideo(true, true, true, true, false, false) &&
-                  !NotificationSkipPolicy.ShouldArmVideo(true, true, true, true, true, true),
-                "disabled, idle, videoless, hidden, stopped, and briefing video notifications remain untouched");
-            Check(NotificationSkipPolicy.ShouldArmMinimap(true, true, false, false),
-                "active videoless notification arms complete skip from the minimap");
-            Check(!NotificationSkipPolicy.ShouldArmMinimap(false, true, false, false) &&
-                  !NotificationSkipPolicy.ShouldArmMinimap(true, false, false, false) &&
-                  !NotificationSkipPolicy.ShouldArmMinimap(true, true, true, false) &&
-                  !NotificationSkipPolicy.ShouldArmMinimap(true, true, false, true),
-                "disabled, idle, video, and briefing notifications do not arm minimap skip");
-            Check(NotificationSkipPolicy.ShouldCompleteOnRightClick(true, true, true),
-                "single right-click event on an armed notification surface completes it");
-            Check(!NotificationSkipPolicy.ShouldCompleteOnRightClick(false, true, true) &&
-                  !NotificationSkipPolicy.ShouldCompleteOnRightClick(true, false, true) &&
-                  !NotificationSkipPolicy.ShouldCompleteOnRightClick(true, true, false),
-                "unarmed, left-click, and non-single-click events do not complete notifications");
-            Check(NotificationSkipPolicy.AudioPathMatches(
-                      "fx\\speech\\Random_Events14.wav", "random_events14.wav") &&
-                  NotificationSkipPolicy.AudioPathMatches(
-                      "folder/Random_Events14.wav", "C:\\audio\\random_events14.wav") &&
-                  !NotificationSkipPolicy.AudioPathMatches(
-                      "Random_Events14.wav", "unrelated.wav") &&
-                  !NotificationSkipPolicy.AudioPathMatches(string.Empty, "Random_Events14.wav"),
-                "notification audio loads are matched by portable case-insensitive filename");
-        }
-
-        private static void TestNotificationQueueNearCallResolver()
-        {
-            byte[] validCall = { 0x90, 0xE8, 0x04, 0x00, 0x00, 0x00, 0x90, 0x90, 0x90, 0x90, 0xC3 };
-            Check(NotificationQueueNativeContract.ResolveNearCallTarget(validCall, 1) == 10,
-                "production near-call resolver reads rel32 after E8 and uses the five-byte return address");
-
-            bool wrongOpcodeRejected = false;
-            try
+            const uint threshold = NotificationQueueNativeContract.AgeThresholdMs;
+            foreach (uint start in new[] { 0u, 55u, uint.MaxValue - 2, uint.MaxValue })
             {
-                NotificationQueueNativeContract.ResolveNearCallTarget(new byte[] { 0xE9, 0, 0, 0, 0 }, 0);
-            }
-            catch (InvalidOperationException)
-            {
-                wrongOpcodeRejected = true;
+                uint now = NotificationSkipPolicy.TimestampPastAgeGate(start);
+                Check(unchecked(now - start) == threshold + 1,
+                    "skip crosses the original unsigned age threshold, including timeGetTime wraparound");
             }
 
-            bool truncatedCallRejected = false;
-            try
-            {
-                NotificationQueueNativeContract.ResolveNearCallTarget(new byte[] { 0xE8, 0, 0, 0 }, 0);
-            }
-            catch (InvalidOperationException)
-            {
-                truncatedCallRejected = true;
-            }
-
-            Check(wrongOpcodeRejected && truncatedCallRejected,
-                "production near-call resolver rejects wrong opcodes and truncated calls");
+            bool truncated = false;
+            try { NotificationQueueNativeContract.ValidateAgeBranch(new byte[16]); }
+            catch (InvalidOperationException) { truncated = true; }
+            Check(truncated, "the Skip age branch rejects an incomplete native image");
         }
 
         private static void TestAllyGoodsTransferPolicy()
@@ -1819,13 +1769,13 @@ namespace BugfixesAndQoL
                 "Patches", "Assets", "GUI", "XAML", "MainHUD.xaml");
             string mainHudPatch = File.ReadAllText(mainHudPatchPath);
 
-            Check(feature.Contains("MainViewModel.Instance.HUDRoot.RadarME_Ended();") &&
-                  feature.Contains("speech.StopSpeechChannel1(MyAudioManager.Instance);") &&
+            Check(feature.Contains("hud.RadarME_Ended") &&
+                  feature.Contains("speech.TryStopNotification(MyAudioManager.Instance, id)") &&
+                  feature.Contains("NotificationPresentations.IsRenderedText(id)") &&
                   feature.Contains("Enums.eOnScreenText.OST_MESSAGE_BAR") &&
-                  feature.Contains("MainViewModel.Instance.OST_Message_Bar_Vis = false;") &&
-                  feature.Contains("ImmediateCommandIdOffset") &&
+                  feature.Contains("main.OST_Message_Bar_Vis = false;") &&
                   !feature.Contains("StopAllGameSounds"),
-                "notification right-click closes video, stops only channel 1, hides only the message bar, and marks queue state");
+                "notification right-click affects only media and message text owned by the clicked presentation");
             Check(behavior.Contains("element.PreviewMouseDown += OnPreviewMouseDown") &&
                   behavior.Contains("using NoesisApp;") &&
                   behavior.Contains("sender is MediaElement") &&
@@ -1839,58 +1789,44 @@ namespace BugfixesAndQoL
                   !behavior.Contains(".MouseDown") &&
                   !behavior.Contains("MouseLeftButton") &&
                   !behavior.Contains("void Update("),
-                "complete notification skip uses only notification-surface right-click UI events and no polling or HUD hook");
+                "skip uses only notification-surface right-click UI events");
             Check(behavior.IndexOf("args.ChangedButton != MouseButton.Right", StringComparison.Ordinal) <
-                      behavior.IndexOf("CompleteFromNotificationSurfaceRightClick(surface, args)", StringComparison.Ordinal) &&
+                      behavior.IndexOf("CompleteFromNotificationSurfaceRightClick(surface, sender, args)", StringComparison.Ordinal) &&
                   behavior.Contains("private static NotificationSkipFeature feature;") &&
                   feature.Contains("NotificationSkipBehavior.Configure(this);") &&
                   speechPlayback.Contains("source?.Stop();"),
-                "left-click exits in the static behavior before feature inspection and paused channel 1 stops");
-            Check(feature.Contains("surface == NotificationSkipSurface.Minimap") &&
-                  feature.Contains("NotificationSkipPolicy.ShouldArmMinimap") &&
-                  feature.Contains("if (!hasVideo)") &&
-                  feature.Contains("if (hasVideo)") &&
-                  feature.Contains("if (hasAudio)") &&
-                  feature.Contains("ImmediateAudioPathOffset") &&
-                  feature.Contains("NotificationSkipPolicy.AudioPathMatches") &&
-                  feature.Contains("The immediate notification audio path is not null-terminated"),
-                "video and videoless minimap clicks are classified separately, including a transparent RadarME overlay, and only matching notification audio is stopped");
+                "left-click exits in the static behavior before feature inspection and paused channel 1 can stop");
+            Check(feature.Contains("ReferenceEquals(sender, hud.RefRadarME)") &&
+                  feature.Contains("ReferenceEquals(sender, hud.RefRadarMapImage)") &&
+                  feature.Contains("sfx.requestBinkPlayState > 0") &&
+                  feature.Contains("ReferenceEquals(sfx.requestBinkPlaybackURI, uri)") &&
+                  feature.Contains("NotificationPresentations.TryGetRendered(out NotificationPresentationId id, out bool hasVideo)"),
+                "video and videoless clicks verify the exact HUD surface and accepted rendered request");
             Check(feature.Contains("speech = NotificationSpeechPlayback.Get(log);") &&
-                  feature.Contains("speech.SetNotificationClassifier(IsActiveNotificationAudioLoad);") &&
-                  feature.Contains("RollbackFailedInitialization(pendingNativeTransaction)") &&
+                  feature.Contains("speech.SetNotificationSkipEnabled(() => Enabled);") &&
+                  speechPlayback.Contains("NotificationPresentations.TryGetDispatchingSpeech") &&
                   !feature.Contains("new Hook("),
-                "native skip reuses the independent managed speech owner and publishes its classifier only after initialization");
-            int updateCallback = feature.IndexOf(
-                "private void UpdateNotificationQueue(IntPtr manager)", StringComparison.Ordinal);
-            int messageBarHelper = feature.IndexOf(
-                "private static void HideMessageBar()", StringComparison.Ordinal);
-            Check(updateCallback >= 0 && messageBarHelper > updateCallback &&
-                  feature.IndexOf("finalizeNotification(manager)", StringComparison.Ordinal) > updateCallback &&
-                  feature.IndexOf("finalizeNotification(manager)", StringComparison.Ordinal) < messageBarHelper &&
-                  feature.IndexOf("finalizeNotification(manager)",
-                      feature.IndexOf("finalizeNotification(manager)", StringComparison.Ordinal) + 1,
-                      StringComparison.Ordinal) < 0 &&
-                  feature.Contains("notificationUpdateHook.Original(manager);") &&
-                  !feature.Contains("0x102C30"),
-                "central single-message finalizer is called only from the validated native update callback");
-            Check(feature.Contains("PendingSkipRequest") && feature.Contains("expectedPresentationId") &&
-                  feature.Contains("discarded notification completion for an unexpected manager") &&
-                  feature.Contains("discarded stale notification completion") &&
-                  feature.Contains("complete notification skip failed after activation") &&
-                  feature.Contains("native notification completion failed"),
-                "notification requests remain identity-bound and expose rejected or failed completion");
+                "skip reuses the managed speech owner and only scopes loads to actual notification dispatch");
+            int ageCallback = feature.IndexOf("private void ApplyAgeBypass(", StringComparison.Ordinal);
+            int ageWrite = feature.IndexOf("state->RDI = NotificationSkipPolicy.TimestampPastAgeGate(startedAt);", StringComparison.Ordinal);
+            Check(ageCallback >= 0 && ageWrite > ageCallback &&
+                  feature.IndexOf("NotificationPresentations.IsNativeCurrent(request.Id)", ageCallback, StringComparison.Ordinal) < ageWrite &&
+                  feature.Contains("OverwrittenInstructionPlacement.AfterCallback") &&
+                  !feature.Contains("finalizeNotification") &&
+                  !feature.Contains("Marshal.Write"),
+                "skip changes only the timestamp register at the original age gate for the exact native ticket");
             Check(speechPlayback.Contains("speechChannel1Generation") &&
                   speechPlayback.Contains("loadedClip?.UnloadAudioData();") &&
                   speechPlayback.Contains("!IsCurrent(audio, generation)"),
                 "superseded channel-1 loads cannot replay skipped notification audio");
-            Check(feature.Contains("RollbackFailedInitialization") &&
+            Check(feature.Contains("candidate?.Dispose();") &&
+                  feature.Contains("Shared.NativePatchGuard.Watch(candidate, Feature)") &&
                   !feature.Contains("public void Dispose()"),
                 "notification hooks are process-lifetime rooted with initialization-only rollback");
             Check(runtime.Contains("private NotificationSkipFeature notificationSkipFeature;") &&
                   runtime.Contains("new NotificationSkipFeature(") &&
-                  runtime.Contains("nativeRegion,") &&
-                  runtime.Contains("newLibraryHandle)"),
-                "notification feature is retained by the process-lifetime runtime");
+                  runtime.Contains("notificationSkipFeature?.ResetMapState();"),
+                "the runtime keeps the native hook while mission end invalidates pending identity");
             Check(!feature.Contains("GameSoundManagerAPI") &&
                   !feature.Contains("SetSuppressMessages") &&
                   !feature.Contains("0x1031B0"),
@@ -1906,7 +1842,12 @@ namespace BugfixesAndQoL
             var patchDocument = new XmlDocument();
             patchDocument.LoadXml(mainHudPatch);
             XmlNodeList patchOperations = patchDocument.SelectNodes("/Patch/Operation");
-            Check(patchOperations.Count == 5 &&
+            // Operation 6 inserts the map-ping button next to the radar zoom buttons (MapPings/PingView.cs).
+            Check(patchOperations.Count == 6 &&
+                  patchOperations[5].Attributes?["Type"]?.Value == "InsertAfter" &&
+                  patchOperations[5].Attributes?["XPath"]?.Value ==
+                      "//n:Button[@CommandParameter='2' and @Command='{Binding ButtonRadarZoomCommand}']" &&
+                  patchOperations[5].InnerXml.Contains("x:Name=\"SerpSendMapPing\"") &&
                   mainHudPatch.Contains(
                       "xmlns:bugfixes=\"clr-namespace:BugfixesAndQoL;assembly=BugfixesAndQoL\"") &&
                   patchOperations[0].Attributes?["Type"]?.Value == "AddNamespace" &&
@@ -3163,6 +3104,39 @@ namespace BugfixesAndQoL
 
         private static void TestCustomCoopAivSyncPolicy()
         {
+            const ulong owner = 2001;
+            const ulong peer = 2002;
+            Check(MultiplayerAivSyncPolicy.CanAcceptHostPacket(false, owner, owner) &&
+                  !MultiplayerAivSyncPolicy.CanAcceptHostPacket(false, peer, owner) &&
+                  !MultiplayerAivSyncPolicy.CanAcceptHostPacket(true, owner, owner),
+                "only the current lobby owner's Steam message opens an AIV transfer on a client");
+            Check(MultiplayerAivSyncPolicy.IsCurrentResponse(true, true, true, 9, 9, "hash", "hash", "roster", "roster") &&
+                  !MultiplayerAivSyncPolicy.IsCurrentResponse(true, true, false, 9, 9, "hash", "hash", "roster", "roster") &&
+                  !MultiplayerAivSyncPolicy.IsCurrentResponse(true, true, true, 8, 9, "hash", "hash", "roster", "roster"),
+                "AIV acknowledgements need an expected peer and the current transfer generation");
+
+            byte[] chunk = new byte[MultiplayerAivSyncProtocol.MaximumChunkBytes];
+            chunk[0] = 42;
+            chunk[chunk.Length - 1] = 81;
+            var packet = new MultiplayerAivSyncPacket
+            {
+                ProtocolVersion = MultiplayerAivSyncProtocol.ProtocolVersion,
+                Kind = (int)MultiplayerAivSyncPacketKind.Chunk,
+                LobbyId = ulong.MaxValue,
+                Generation = int.MaxValue,
+                ManifestHash = new string('a', 64),
+                ChunkIndex = 1,
+                ChunkCount = 2,
+                DataBase64 = Convert.ToBase64String(chunk)
+            };
+            byte[] body = MessagePack.MessagePackSerializer.Serialize(packet);
+            var decoded = MessagePack.MessagePackSerializer.Deserialize<MultiplayerAivSyncPacket>(body);
+            Check(body.Length <= MultiplayerAivSyncProtocol.MaximumPacketBodyBytes &&
+                  decoded.LobbyId == packet.LobbyId && decoded.Generation == packet.Generation &&
+                  decoded.ManifestHash == packet.ManifestHash && decoded.ChunkIndex == packet.ChunkIndex &&
+                  decoded.ChunkCount == packet.ChunkCount && Convert.FromBase64String(decoded.DataBase64).SequenceEqual(chunk),
+                "full-size AIV chunks and transfer metadata survive MessagePack within the stable channel budget");
+
             Check(
                 MultiplayerAivSyncPolicy.CanUseConfirmedManifest(true, 1, true, true, 17, 17) &&
                 MultiplayerAivSyncPolicy.CanUseConfirmedManifest(true, 1, false, true, 17, 17) &&
@@ -4032,6 +4006,57 @@ namespace BugfixesAndQoL
 
         private static void TestTrailCustomizationOwnership()
         {
+            const ulong coopLobby = 109775241024298811UL;
+            foreach (bool launch in new[] { false, true })
+            {
+                var packet = new TrailCustomizationPacket
+                {
+                    ProtocolVersion = TrailCustomizationPacket.CurrentProtocolVersion,
+                    LobbyId = coopLobby,
+                    TrailId = 3,
+                    MissionId = 10,
+                    Launch = launch,
+                    LaunchAttempt = launch ? uint.MaxValue : 0,
+                };
+                var bytes = MessagePack.MessagePackSerializer.Serialize(packet);
+                var received = MessagePack.MessagePackSerializer.Deserialize<TrailCustomizationPacket>(bytes);
+                Check(bytes.Length <= 64 && received.IsValidForLobby(coopLobby) && received.Launch == launch &&
+                    received.TrailId == 3 && received.MissionId == 10,
+                    "Coop setup and launch keep their full Steam lobby identity and mission through the formatter");
+                Check(!received.IsValidForLobby(coopLobby + 1) && !received.IsValidForLobby(0),
+                    "a different lobby or a closed lobby cannot consume the queued Coop packet");
+                if (launch)
+                {
+                    Check(!received.Acknowledges(packet), "a launch request does not acknowledge itself");
+                    received.LaunchAck = true;
+                    byte[] ackBytes = MessagePack.MessagePackSerializer.Serialize(received);
+                    var acknowledgement = MessagePack.MessagePackSerializer.Deserialize<TrailCustomizationPacket>(ackBytes);
+                    Check(ackBytes.Length <= 64 && acknowledgement.Acknowledges(packet),
+                        "only a matching Coop launch acknowledgement can continue the pending start");
+                    const ulong partner = 51;
+                    var pending = new CoopTrailLaunchAttempt(packet, partner, 3, 10, "COOP_START", 1000);
+                    Check(pending.MatchesSelection(coopLobby, partner, 3, 10, 3, 10) &&
+                        !pending.MatchesSelection(coopLobby + 1, partner, 3, 10, 3, 10) &&
+                        !pending.MatchesSelection(coopLobby, partner + 1, 3, 10, 3, 10) &&
+                        !pending.MatchesSelection(coopLobby, partner, 3, 9, 3, 10) &&
+                        !pending.MatchesSelection(coopLobby, partner, 3, 10, 3, 9),
+                        "the same launch is reused only for the current lobby, partner and mission");
+                    Check(!pending.TryConfirm(null, partner, 999) && !pending.TryConfirm(acknowledgement, partner + 1, 999) &&
+                        !pending.HasExpired(999) && pending.HasExpired(1000) &&
+                        !pending.TryConfirm(acknowledgement, partner, 1000),
+                        "a missing, foreign or late confirmation cannot continue the start");
+                    Check(pending.TryConfirm(acknowledgement, partner, 999) && pending.Command == "COOP_START" &&
+                        !pending.TryConfirm(acknowledgement, partner, 999),
+                        "a timely matching confirmation releases the original command exactly once");
+                    acknowledgement.LaunchAttempt--;
+                    Check(!acknowledgement.Acknowledges(packet), "an older acknowledgement cannot continue a newer Coop start");
+                    acknowledgement.LaunchAttempt = packet.LaunchAttempt;
+                    acknowledgement.MissionId--;
+                    Check(!acknowledgement.Acknowledges(packet), "a confirmation for another Trail mission cannot continue the start");
+                }
+                received.ProtocolVersion--;
+                Check(!received.IsValidForLobby(coopLobby), "a legacy Coop packet cannot designate an active lobby");
+            }
             int refreshCalls = 0;
             Check(!TrailCustomizationProviderHostApi.RegisterProvider(
                     "ExtendedData_Serp",
@@ -4101,8 +4126,8 @@ namespace BugfixesAndQoL
                     feature.Contains("foreach (UIElement child in host.Children)") &&
                     feature.Contains("TryCustomizeCustomTrail(out bool providerActive)") &&
                     feature.Contains("TryCustomizeCoopTrail(out bool providerActive)") &&
-                    feature.Contains("senderSteamId != host.Value") &&
-                    feature.Contains("ProcessPacket(packet, new CSteamID(senderSteamId))") &&
+                    feature.Contains("senderSteamId != host") &&
+                    feature.Contains("ProcessPacket(message.Packet, new CSteamID(message.SenderSteamId))") &&
                     feature.Contains("TrailCustomizationLaunchOriginApi.Clear();") &&
                     feature.Contains("throw;"),
                 "Trail customization owns idempotent buttons and authenticated provider-aware transitions");
@@ -4596,6 +4621,9 @@ namespace BugfixesAndQoL
                         "AIPreplacedBuildingFixRuntime.cs",
                         "AiStoneReserveFix.cs",
                         "MultiplayerAivSyncRuntime.cs",
+                        // The audited rescue footprint reader checks manager/player/frame identity,
+                        // copies only the bounded typed tile view and never imports or mutates AIV.
+                        "NativeMutationFootprints.cs",
                         // Typed, bounds-checked village/build-step accessors only; every call runs
                         // inside the capture or tick try/catch, so failures leave Vanilla active.
                         "PrebuiltAiStorageFixRuntime.cs"
@@ -5090,35 +5118,30 @@ namespace BugfixesAndQoL
         {
             const int improved = TemporaryGateBlockagePolicy.ImprovedReachabilityMode;
             Check(TemporaryGateBlockagePolicy.ResolveAccessibilityResult(
-                    TemporaryGateBlockagePolicy.VanillaMode, true, eStructs.STRUCT_STABLES,
+                    TemporaryGateBlockagePolicy.VanillaMode, true,
                     0, true, true) == 0 &&
                 TemporaryGateBlockagePolicy.ResolveAccessibilityResult(
-                    improved, true, eStructs.STRUCT_WOODCUTTERS_HUT,
+                    improved, true,
                     1, true, true) == 1,
                 "AI accessibility policy preserves Vanilla mode and accessible results");
             Check(TemporaryGateBlockagePolicy.ResolveAccessibilityResult(
-                    improved, true, eStructs.STRUCT_STABLES, 0, false, false) == 1 &&
+                    improved, true, 2, true, true) == 1 &&
                 TemporaryGateBlockagePolicy.ResolveAccessibilityResult(
-                    improved, true, eStructs.STRUCT_STABLES, 2, false, false) == 1,
-                "AI accessibility policy exempts stables for both inaccessible results");
-            Check(TemporaryGateBlockagePolicy.ResolveAccessibilityResult(
-                    improved, true, eStructs.STRUCT_WOODCUTTERS_HUT, 2, true, true) == 1 &&
+                    improved, true, 2, true, false) == 2 &&
                 TemporaryGateBlockagePolicy.ResolveAccessibilityResult(
-                    improved, true, eStructs.STRUCT_WOODCUTTERS_HUT, 2, true, false) == 2 &&
+                    improved, true, 2, false, true) == 2 &&
                 TemporaryGateBlockagePolicy.ResolveAccessibilityResult(
-                    improved, true, eStructs.STRUCT_WOODCUTTERS_HUT, 2, false, true) == 2 &&
-                TemporaryGateBlockagePolicy.ResolveAccessibilityResult(
-                    improved, true, eStructs.STRUCT_WOODCUTTERS_HUT, 0, true, true) == 0,
+                    improved, true, 0, true, true) == 0,
                 "improved AI accessibility only relaxes result 2 with a proven friendly portal route");
             Check(TemporaryGateBlockagePolicy.ResolveAccessibilityResult(
                     TemporaryGateBlockagePolicy.AlwaysPreventMode, true,
-                    eStructs.STRUCT_WOODCUTTERS_HUT, 0, false, false) == 1 &&
+                    0, false, false) == 1 &&
                 TemporaryGateBlockagePolicy.ResolveAccessibilityResult(
                     TemporaryGateBlockagePolicy.AlwaysPreventMode, true,
-                    eStructs.STRUCT_WOODCUTTERS_HUT, 2, false, false) == 1 &&
+                    2, false, false) == 1 &&
                 TemporaryGateBlockagePolicy.ResolveAccessibilityResult(
                     TemporaryGateBlockagePolicy.AlwaysPreventMode, false,
-                    eStructs.STRUCT_STABLES, 2, true, true) == 2,
+                    2, true, true) == 2,
                 "always-prevent remains scoped to living AI buildings and results 0/2");
 
             var portals = new List<PclPortalConnection>
@@ -5278,20 +5301,18 @@ namespace BugfixesAndQoL
             }
             try
             {
-                NotificationQueueNativeResolution notification =
-                    NotificationQueueNativeContract.Validate(mappedImage);
-                Check(notification.RunTickRva == 0x86680 &&
-                      notification.UpdateRva == 0xFE570 &&
-                      notification.FinalizerRva == 0x102A70 &&
-                      notification.StartRva == 0xFEE50 &&
-                      notification.PendingFlagRva == 0x8EBA90 &&
-                      NotificationQueueNativeContract.ImmediateCommandIdOffset == 0x04 &&
-                      NotificationQueueNativeContract.ImmediatePresentationIdOffset == 0x08 &&
-                      NotificationQueueNativeContract.ImmediateVideoPathOffset == 0x0C &&
-                      NotificationQueueNativeContract.ImmediateAudioPathOffset == 0x70 &&
-                      NotificationQueueNativeContract.ImmediateAudioPathCapacity == 100 &&
-                      NotificationQueueNativeContract.QueuedCountOffset == 0x94C,
-                    "notification DLL_RunTick update, single finalizer, presentation start, and manager offsets match the audited contract");
+                int age = NotificationQueueNativeContract.ValidateAgeBranch(mappedImage);
+                Check(age == 0xFE5C9 &&
+                      NotificationQueueNativeContract.AgeBranchLength == 14 &&
+                      NotificationQueueNativeContract.StartTimeOffset == 0xD8 &&
+                      NotificationQueueNativeContract.AgeThresholdMs == 10000,
+                    "notification age hook matches its only audited insertion point and three-instruction span");
+                byte[] changedBranch = mappedImage.ToArray();
+                changedBranch[age + 13] ^= 1;
+                bool branchRejected = false;
+                try { NotificationQueueNativeContract.ValidateAgeBranch(changedBranch); }
+                catch (InvalidOperationException) { branchRejected = true; }
+                Check(branchRejected, "notification age hook rejects a changed continuation target");
             }
             catch (Exception exception)
             {
@@ -5415,7 +5436,8 @@ namespace BugfixesAndQoL
                 (0x5471F, 17, 17, "AIV defender-position rejection"),
                 (0x8F20E, 18, 18, "mounted-stockpile cursor classification"),
                 (0x195F63, 18, 18, "mounted-stockpile feedback classification"),
-                (0x19648D, 17, 17, "mounted-stockpile endpoint wall gate")
+                (0x19648D, 17, 17, "mounted-stockpile endpoint wall gate"),
+                (0x18E2FE, 16, 16, "mounted-stockpile probe endpoint wall gate")
             };
             foreach (var span in hookSpans)
             {

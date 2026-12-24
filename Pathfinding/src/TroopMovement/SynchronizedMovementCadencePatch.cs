@@ -23,7 +23,8 @@ namespace Pathfinding
     internal enum SynchronizedMovementCadence : byte
     {
         Walking,
-        Running
+        Running,
+        Native
     }
 
     /// <summary>
@@ -51,6 +52,10 @@ namespace Pathfinding
         private const int SynchronizationActiveOffset = 0;
         private const int SynchronizationCadenceOffset = 1;
         private const int SynchronizationBonusOffset = 2;
+        private const int UnitPaceEntrySize = 16;
+        private const int UnitPaceGlobalIdOffset = 4;
+        private const int UnitPaceTribeGlobalIdOffset = 8;
+        private const int UnitPaceDelayOffset = 12;
 
         private const int MaximumNativeTransitionMappings = 16;
         private const int NativeProfileRunningCountOffset = 0;
@@ -81,8 +86,10 @@ namespace Pathfinding
         private const int UnitAiStateManagerOffset = 0x918;
         private const int UnitTransformTypeManagerOffset = 0x922;
         private const int UnitTribeIdManagerOffset = 0x930;
+        private const int UnitTribeGlobalIdManagerOffset = 0x93C;
         private const int UnitCurrentSpeed2ManagerOffset = 0x9A2;
         private const int UnitCurrentSpeedManagerOffset = 0x9A4;
+        private const int UnitUsesGroupPaceManagerOffset = 0xA64;
 
         private const ushort UnitInitializationAiState = 109;
         internal const int UnitSpeedBonusOffset = 0x916;
@@ -115,6 +122,11 @@ namespace Pathfinding
         private const int CalculateMovementSpeedFunctionLength = 0x3C6;
         private const int PreTerrainSpeedAdjustmentRva = 0x19B506;
         private const int PreTerrainSpeedAdjustmentHookLength = 14;
+        private const int FlatGroupSpeedRva = 0x19B4DD;
+        private const int FlatGroupSpeedLength = 20;
+        private static readonly byte[] FlatGroupSpeedBytes = {
+            0x66, 0x46, 0x39, 0xBC, 0x31, 0x8C, 0x6C, 0xCC, 0x07, 0x75, 0x1E,
+            0x42, 0x0F, 0xB7, 0x84, 0x31, 0x98, 0x6C, 0xCC, 0x07 };
         private const int UnitTypeUpdateDispatchRva = 0x18410C;
         private const int MovementCadenceRva = 0x184203;
         private const int TerrainSnapshotSize = 16;
@@ -127,6 +139,7 @@ namespace Pathfinding
 
         private HookTransaction transaction;
         private HookTransaction terrainTransaction;
+        private HookTransaction unitPaceTransaction;
         private readonly HookHandle<X64InlineHook> terrainCaptureHook = new HookHandle<X64InlineHook>();
         private byte* terrainSnapshots;
         // Low bit enables the fix; the remaining bits invalidate snapshots across toggles.
@@ -136,6 +149,7 @@ namespace Pathfinding
             animationTransitionsByType;
         private byte* rallyEntries;
         private byte* synchronizationEntries;
+        private byte* unitPaceEntries;
         private byte* nativeProfiles;
         private int* rallyEnabledFlag;
         private int* synchronizationEnabledFlag;
@@ -143,6 +157,8 @@ namespace Pathfinding
         private readonly ulong improvedSpearmanFlagAddress;
         private readonly HookHandle<X64InlineHook> movementSpeedAdjustmentHook = new HookHandle<X64InlineHook>();
         private readonly HookHandle<X64InlineHook> movementCadenceHook = new HookHandle<X64InlineHook>();
+        private readonly HookHandle<X64InlineHook> flatGroupSpeedHook = new HookHandle<X64InlineHook>();
+        internal bool HasFlatMarchPace { get; private set; }
         private bool published;
         private bool disposed;
 
@@ -236,6 +252,7 @@ namespace Pathfinding
                 synchronizationEntries = AllocateZeroed(
                     checked((MaximumTrackedTribeId + 1) *
                             SynchronizationEntrySize));
+                unitPaceEntries = AllocateZeroed((MaximumTrackedUnitId + 1) * UnitPaceEntrySize);
                 nativeProfiles = AllocateZeroed(
                     checked((int)eChimps.CHIMP_NUM_TYPES * NativeProfileSize));
                 rallyEnabledFlag = (int*)AllocateZeroed(sizeof(int));
@@ -289,6 +306,26 @@ namespace Pathfinding
                 transaction?.Dispose();
                 FreeUnpublishedTables();
                 throw;
+            }
+
+            if (referenceHashMatches)
+            {
+                try
+                {
+                    if (!memory.Slice(FlatGroupSpeedRva, FlatGroupSpeedLength).SequenceEqual(FlatGroupSpeedBytes))
+                        throw new InvalidOperationException("The live flat group-speed span differs from the native reference.");
+                    unitPaceTransaction = PathfindingHookInfrastructure.CreateOwnedTransaction(region);
+                    unitPaceTransaction.AddInline(flatGroupSpeedHook, HookTarget.FromAddress(libraryBase + FlatGroupSpeedRva),
+                        GenerateFlatGroupSpeedFastPath, hookSize: FlatGroupSpeedLength);
+                    CommitResult result = Shared.NativePatchGuard.Commit(unitPaceTransaction, "Accepted flat march pace");
+                    HasFlatMarchPace = result.IsCompleteSuccess && flatGroupSpeedHook.Success &&
+                        flatGroupSpeedHook.Hook.DisplacedByteCount == FlatGroupSpeedLength;
+                    if (!HasFlatMarchPace) throw new InvalidOperationException("The flat group-speed hook did not publish.");
+                }
+                catch (Exception ex)
+                {
+                    log.LogError($"[{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}] Accepted flat march pace unavailable: {ex}");
+                }
             }
 
             // The optional capture hook has its own transaction. Failure leaves the
@@ -563,7 +600,30 @@ namespace Pathfinding
             byte* entry =
                 synchronizationEntries +
                 tribeId * SynchronizationEntrySize;
+            WriteCadence(entry, cadence, runningSpeedBonus);
+        }
+
+        internal void SetUnitPace(uint tribeGlobalId, TroopMarchPaceMember member)
+        {
+            byte* entry = unitPaceEntries + member.UnitId * UnitPaceEntrySize;
+            *(ushort*)(entry + UnitPaceDelayOffset) = member.Delay;
+            *(uint*)(entry + UnitPaceTribeGlobalIdOffset) = tribeGlobalId;
+            *(uint*)(entry + UnitPaceGlobalIdOffset) = member.GlobalId;
+            WriteCadence(entry, (SynchronizedMovementCadence)member.Cadence, member.Bonus);
+        }
+
+        internal void ClearUnitPace(int unitId, uint tribeGlobalId)
+        {
+            byte* entry = unitPaceEntries + unitId * UnitPaceEntrySize;
+            if (*(uint*)(entry + UnitPaceTribeGlobalIdOffset) == tribeGlobalId)
+                *(uint*)(entry + UnitPaceGlobalIdOffset) = 0;
+        }
+
+        private static void WriteCadence(byte* entry, SynchronizedMovementCadence cadence, ushort runningSpeedBonus)
+        {
             entry[SynchronizationActiveOffset] = 0;
+            if (cadence == SynchronizedMovementCadence.Native)
+                return;
             entry[SynchronizationCadenceOffset] =
                 cadence == SynchronizedMovementCadence.Running
                     ? (byte)2
@@ -598,9 +658,8 @@ namespace Pathfinding
         {
             if (tribeId > 0 && tribeId <= MaximumTrackedTribeId)
             {
-                synchronizationEntries[
-                    tribeId * SynchronizationEntrySize +
-                    SynchronizationActiveOffset] = 0;
+                byte* entry = synchronizationEntries + tribeId * SynchronizationEntrySize;
+                entry[SynchronizationActiveOffset] = 0;
             }
         }
 
@@ -610,6 +669,7 @@ namespace Pathfinding
                 synchronizationEntries,
                 checked((MaximumTrackedTribeId + 1) *
                         SynchronizationEntrySize));
+            ZeroMemory(unitPaceEntries, (MaximumTrackedUnitId + 1) * UnitPaceEntrySize);
         }
 
         public bool SupportsSynchronizedRunning(eChimps unitType)
@@ -798,6 +858,65 @@ namespace Pathfinding
                 assembler.AddInstruction(instruction);
         }
 
+        private void GenerateFlatGroupSpeedFastPath(Assembler assembler, ReadOnlySpan<Instruction> original, ulong returnAddress)
+        {
+            if (original.Length != 3 || returnAddress == 0 || original[1].Mnemonic != Mnemonic.Jne ||
+                original[1].NearBranchTarget != returnAddress + (PreTerrainSpeedAdjustmentRva - FlatGroupSpeedRva - FlatGroupSpeedLength))
+                throw new InvalidOperationException("Unexpected flat group-speed hook boundary.");
+
+            Label vanilla = assembler.CreateLabel("flatMarchVanilla");
+            assembler.pushfq();
+            assembler.push(rax);
+            assembler.push(rcx);
+            assembler.mov(rax, unchecked((ulong)synchronizationEnabledFlag));
+            assembler.cmp(__dword_ptr[rax], 0);
+            assembler.je(vanilla);
+            assembler.cmp(__word_ptr[rbx + UnitAliveStateManagerOffset], (int)AliveState.IsAlive);
+            assembler.jne(vanilla);
+            assembler.cmp(__word_ptr[rbx + UnitDeathMarkerManagerOffset], 0);
+            assembler.jne(vanilla);
+            EmitUnitPaceEntry(assembler, rbx, vanilla);
+            assembler.movsx(eax, __word_ptr[rax + UnitPaceDelayOffset]);
+            assembler.movsx(ecx, __word_ptr[rbx + UnitCurrentSpeedManagerOffset]);
+            assembler.cmp(eax, ecx);
+            assembler.cmovl(eax, ecx);
+            assembler.mov(__word_ptr[rbx + UnitCurrentSpeed2ManagerOffset], ax);
+            assembler.mov(__byte_ptr[rbx + UnitUsesGroupPaceManagerOffset], 1);
+            assembler.pop(rcx);
+            assembler.pop(rax);
+            assembler.popfq();
+            // The audited native code has already taken the flat branch and checked
+            // group eligibility. Skip only the tribe-wide mode/delay for this recipient.
+            assembler.jmp(original[1].NearBranchTarget);
+
+            assembler.Label(ref vanilla);
+            assembler.pop(rcx);
+            assembler.pop(rax);
+            assembler.popfq();
+            foreach (Instruction instruction in original) assembler.AddInstruction(instruction);
+        }
+
+        private void EmitUnitPaceEntry(Assembler assembler, AssemblerRegister64 unit, Label missing)
+        {
+            assembler.mov(rax, currentUnitIdAddress);
+            assembler.mov(eax, __dword_ptr[rax]);
+            assembler.cmp(eax, 1);
+            assembler.jl(missing);
+            assembler.cmp(eax, MaximumTrackedUnitId);
+            assembler.jg(missing);
+            assembler.imul(rax, rax, UnitPaceEntrySize);
+            assembler.mov(rcx, unchecked((ulong)unitPaceEntries));
+            assembler.add(rax, rcx);
+            assembler.mov(ecx, __dword_ptr[rax + UnitPaceGlobalIdOffset]);
+            assembler.test(ecx, ecx);
+            assembler.je(missing);
+            assembler.cmp(__dword_ptr[unit + UnitGlobalIdManagerOffset], ecx);
+            assembler.jne(missing);
+            assembler.mov(ecx, __dword_ptr[rax + UnitPaceTribeGlobalIdOffset]);
+            assembler.cmp(__dword_ptr[unit + UnitTribeGlobalIdManagerOffset], ecx);
+            assembler.jne(missing);
+        }
+
         private void GenerateCadenceFastPath(
             Assembler assembler,
             ReadOnlySpan<Instruction> overwrittenInstructions,
@@ -947,6 +1066,11 @@ namespace Pathfinding
             assembler.mov(rax, unchecked((ulong)synchronizationEnabledFlag));
             assembler.cmp(__dword_ptr[rax], 0);
             assembler.je(replayVanilla);
+            Label tryTribeCadence = assembler.CreateLabel("tryTribeCadence");
+            Label useCadence = assembler.CreateLabel("useCadence");
+            EmitUnitPaceEntry(assembler, r8, tryTribeCadence);
+            assembler.jmp(useCadence);
+            assembler.Label(ref tryTribeCadence);
             assembler.movzx(eax, __word_ptr[r8 + UnitTribeIdManagerOffset]);
             assembler.cmp(eax, 1);
             assembler.jl(replayVanilla);
@@ -955,6 +1079,7 @@ namespace Pathfinding
             assembler.imul(rax, rax, SynchronizationEntrySize);
             assembler.mov(rcx, unchecked((ulong)synchronizationEntries));
             assembler.add(rax, rcx);
+            assembler.Label(ref useCadence);
             assembler.cmp(
                 __byte_ptr[rax + SynchronizationActiveOffset],
                 0);
@@ -1310,6 +1435,8 @@ namespace Pathfinding
                 Marshal.FreeHGlobal(new IntPtr(rallyEntries));
             if (synchronizationEntries != null)
                 Marshal.FreeHGlobal(new IntPtr(synchronizationEntries));
+            if (unitPaceEntries != null)
+                Marshal.FreeHGlobal(new IntPtr(unitPaceEntries));
             if (nativeProfiles != null)
                 Marshal.FreeHGlobal(new IntPtr(nativeProfiles));
             if (rallyEnabledFlag != null)

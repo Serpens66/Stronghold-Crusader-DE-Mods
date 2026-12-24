@@ -7,7 +7,11 @@ namespace RandomEvents
     internal sealed class RandomEventsConfigurationSnapshot
     {
         public bool Enabled;
-        public int IntervalMonths;
+        public RandomEventsSchedule Schedule;
+        public int StartDelayMonths;
+        public int PositiveStartDelayMonths;
+        public int NegativeStartDelayMonths;
+        public RandomEventLimitMode LimitMode;
         public int CooldownMonths;
         public int MultiplayerMode;
         public bool IncludeAIPlayers;
@@ -22,7 +26,14 @@ namespace RandomEvents
             using (SHA256 sha256 = SHA256.Create())
             {
                 writer.Write(Enabled);
-                writer.Write(IntervalMonths);
+                writer.Write(Schedule.IntervalMonths);
+                writer.Write(Schedule.SeparateIntervals);
+                writer.Write(Schedule.PositiveMonths);
+                writer.Write(Schedule.NegativeMonths);
+                writer.Write(StartDelayMonths);
+                writer.Write(PositiveStartDelayMonths);
+                writer.Write(NegativeStartDelayMonths);
+                writer.Write((int)LimitMode);
                 writer.Write(CooldownMonths);
                 writer.Write(MultiplayerMode);
                 writer.Write(IncludeAIPlayers);
@@ -34,10 +45,19 @@ namespace RandomEvents
             }
         }
 
-        public void ApplyTo(RandomEventsRuntimeState state)
+        internal RandomEventsSchedule ScheduleForStart(bool isLoadedSave)
+        {
+            if (isLoadedSave) return Schedule;
+            return Schedule.SeparateIntervals
+                ? Schedule.WithStartDelays(PositiveStartDelayMonths, NegativeStartDelayMonths)
+                : Schedule.WithStartDelays(StartDelayMonths, StartDelayMonths);
+        }
+
+        public void ApplyTo(RandomEventsRuntimeState state, RandomEventsSchedule? appliedSchedule = null)
         {
             state.EffectiveEnabled = Enabled;
-            state.IntervalMonths = IntervalMonths;
+            state.Schedule = appliedSchedule ?? Schedule;
+            state.LimitMode = LimitMode;
             state.CooldownMonths = CooldownMonths;
             state.MultiplayerMode = MultiplayerMode;
             state.IncludeAIPlayers = IncludeAIPlayers;
@@ -59,7 +79,8 @@ namespace RandomEvents
     internal sealed class RandomEventsRuntimeState
     {
         public bool EffectiveEnabled;
-        public int IntervalMonths;
+        public RandomEventsSchedule Schedule;
+        public RandomEventLimitMode LimitMode;
         public int CooldownMonths;
         public int MultiplayerMode;
         public bool IncludeAIPlayers;
@@ -79,6 +100,14 @@ namespace RandomEvents
         public int[] PreparedDirectTargetPlayerIds = Array.Empty<int>();
         public bool SignpostsInitialized;
         public int[] SignpostBuildingIds = new[] { -1, -1, -1, -1 };
+
+        internal void ClearPreparedBatch()
+        {
+            BatchPrepared = false;
+            PreparedDirectKinds = Array.Empty<int>();
+            PreparedDirectStrengths = Array.Empty<int>();
+            PreparedDirectTargetPlayerIds = Array.Empty<int>();
+        }
     }
 
     internal struct SavedPrng

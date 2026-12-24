@@ -30,6 +30,7 @@ namespace BugfixesAndQoL
         public SettingsOptionPresentation SpriteSheetMergeModeIndex => options["SpriteSheetMergeModeIndex"];
         public SettingsOptionPresentation EnableCompleteNotificationSkipOnClick => options["EnableCompleteNotificationSkipOnClick"];
         public SettingsOptionPresentation ShowSelectedUnitHealth => options["ShowSelectedUnitHealth"];
+        public SettingsOptionPresentation EnableControlGroupOverlay => options["EnableControlGroupOverlay"];
         public SettingsOptionPresentation ShowForeignTroopHud => options["ShowForeignTroopHud"];
         public SettingsOptionPresentation EnableDamagedHealthBars => options["EnableDamagedHealthBars"];
         public SettingsOptionPresentation ShowCountdownTimers => options["ShowCountdownTimers"];
@@ -47,6 +48,7 @@ namespace BugfixesAndQoL
         public SettingsOptionPresentation EnableAreaConstruction => options["EnableAreaConstruction"];
         public SettingsOptionPresentation EnableTroopHudMiddleClickCameraJump => options["EnableTroopHudMiddleClickCameraJump"];
         public SettingsOptionPresentation AllowMinimapWhilePlacingBuilding => options["AllowMinimapWhilePlacingBuilding"];
+        public SettingsOptionPresentation EnableMapPings => options["EnableMapPings"];
         public SettingsOptionPresentation PreventMoveOrderOnPlacementCancel => options["PreventMoveOrderOnPlacementCancel"];
         public SettingsOptionPresentation AllowCameraMovementWithModifiers => options["AllowCameraMovementWithModifiers"];
         public SettingsOptionPresentation EnableResolutionAwareExtendedZoom => options["EnableResolutionAwareExtendedZoom"];
@@ -90,9 +92,11 @@ namespace BugfixesAndQoL
         public SettingsOptionPresentation EnableRandomOpponentSelectionEnhancements => options["EnableRandomOpponentSelectionEnhancements"];
         public SettingsOptionPresentation EnableAiMarketOverbuyFix => options["EnableAiMarketOverbuyFix"];
         public SettingsOptionPresentation EnableAiSelectionRepair => options["EnableAiSelectionRepair"];
+        public SettingsOptionPresentation EnableAiRaidTunnelers => options["EnableAiRaidTunnelers"];
         public SettingsOptionPresentation EnableAiStoneReserveFix => options["EnableAiStoneReserveFix"];
         public SettingsOptionPresentation EnableAiDefensePatrolFix => options["EnableAiDefensePatrolFix"];
         public SettingsOptionPresentation EnableAiOutpostRetargetFix => options["EnableAiOutpostRetargetFix"];
+        public SettingsOptionPresentation EnableAiEngageTargetFix => options["EnableAiEngageTargetFix"];
         public SettingsOptionPresentation EnableAiWallTargetingFix => options["EnableAiWallTargetingFix"];
         public SettingsOptionPresentation EnablePrebuiltAiWorkshopBothFix => options["EnablePrebuiltAiWorkshopBothFix"];
         public SettingsOptionPresentation EnablePrebuiltAiStorageFix => options["EnablePrebuiltAiStorageFix"];
@@ -104,12 +108,14 @@ namespace BugfixesAndQoL
         public SettingsOptionPresentation PreventAIPause => options["PreventAIPause"];
         public SettingsOptionPresentation PreventEmergencyDemolition => options["PreventEmergencyDemolition"];
         public SettingsOptionPresentation PreventHovelDeletion => options["PreventHovelDeletion"];
+        public SettingsOptionPresentation AllowAiStablesWithoutAccess => options["AllowAiStablesWithoutAccess"];
         public SettingsOptionPresentation InaccessibleAIBuildingDemolitionProtection => options["InaccessibleAIBuildingDemolitionProtection"];
         public SettingsOptionPresentation RememberAiAivSettings => options["RememberAiAivSettings"];
         public SettingsOptionPresentation EnableAIQuarryPileTowardsKeep => options["EnableAIQuarryPileTowardsKeep"];
         public SettingsOptionPresentation RemoveAIKeepRangeLimit => options["RemoveAIKeepRangeLimit"];
         public SettingsOptionPresentation EnableAiSellThresholdFix => options["EnableAiSellThresholdFix"];
         public SettingsOptionPresentation EnableHealerAttackCommandFix => options["EnableHealerAttackCommandFix"];
+        public SettingsOptionPresentation EnableTrappedUnitRescue => options["EnableTrappedUnitRescue"];
         public SettingsOptionPresentation EnableLordReturnTeleportFix => options["EnableLordReturnTeleportFix"];
         public SettingsOptionPresentation EnableLordUnitControls => options["EnableLordUnitControls"];
         public SettingsOptionPresentation EnableKeepFlagRotationFix => options["EnableKeepFlagRotationFix"];
@@ -129,6 +135,7 @@ namespace BugfixesAndQoL
         public SettingsOptionPresentation EnableGatehouseLivingCaptureFix => options["EnableGatehouseLivingCaptureFix"];
         public SettingsOptionPresentation EnableMoatTerrainRestoration => options["EnableMoatTerrainRestoration"];
         public SettingsOptionPresentation EnableWallDepositRestoration => options["EnableWallDepositRestoration"];
+        public SettingsOptionPresentation FixDiagonalCrenelHeights => options["FixDiagonalCrenelHeights"];
         public SettingsOptionPresentation EnableCrenelCheckerboard => options["EnableCrenelCheckerboard"];
         public SettingsOptionPresentation EnableCrenelCheckerboardAI => options["EnableCrenelCheckerboardAI"];
         public SettingsOptionPresentation AlignExistingCrenelsInEditor => options["AlignExistingCrenelsInEditor"];
@@ -163,6 +170,7 @@ namespace BugfixesAndQoL
             AddOption("EnableProjectileTrails", "bugfixes.projectile-trails", SettingsCategory.Qol, ClientDisplay);
             AddOption("ProjectileTrailLength", "bugfixes.projectile-trail-length", SettingsCategory.Qol, ClientDisplay);
             AddOption("ProjectileTrailMaximum", "bugfixes.projectile-trail-maximum", SettingsCategory.Qol, ClientDisplay);
+            AddOption("EnableControlGroupOverlay", "bugfixes.control-group-overlay", SettingsCategory.Qol, ClientDisplay);
             AddOption("ShowForeignTroopHud", "bugfixes.show-foreign-troop-hud", SettingsCategory.Qol, ClientDisplay);
             AddOption("EnableDamagedHealthBars", "bugfixes.damaged-health-bars", SettingsCategory.Qol, ClientDisplay);
             AddOption("ShowCountdownTimers", "bugfixes.show-countdown-timers", SettingsCategory.Qol, ClientDisplay);
@@ -181,6 +189,7 @@ namespace BugfixesAndQoL
             AddOption("EnableAreaConstruction", "bugfixes.area-construction", SettingsCategory.Qol, ClientControls);
             AddOption("EnableTroopHudMiddleClickCameraJump", "bugfixes.troop-hud-middle-click-camera-jump", SettingsCategory.Qol, ClientControls);
             AddOption("AllowMinimapWhilePlacingBuilding", "bugfixes.allow-minimap-while-placing-building", SettingsCategory.Qol, ClientControls);
+            AddOption("EnableMapPings", "bugfixes.map-pings", SettingsCategory.Qol, ClientControls);
             AddOption("PreventMoveOrderOnPlacementCancel", "bugfixes.prevent-move-order-on-placement-cancel", SettingsCategory.Qol, ClientControls);
             AddOption("AllowCameraMovementWithModifiers", "bugfixes.allow-camera-movement-with-modifiers", SettingsCategory.Qol, ClientControls);
             AddOption("EnableResolutionAwareExtendedZoom", "bugfixes.resolution-aware-extended-zoom", SettingsCategory.Qol, ClientControls);
@@ -229,9 +238,11 @@ namespace BugfixesAndQoL
             HostAi = AddTopic("HostAi", "bugfixes.topic.host-ai", true);
             AddOption("EnableAiMarketOverbuyFix", "bugfixes.enable-ai-market-overbuy-fix", SettingsCategory.Fixes, HostAi);
             AddOption("EnableAiSelectionRepair", "bugfixes.enable-ai-selection-repair", SettingsCategory.Fixes, HostAi);
+            AddOption("EnableAiRaidTunnelers", "bugfixes.enable-ai-raid-tunnelers", SettingsCategory.Fixes, HostAi);
             AddOption("EnableAiStoneReserveFix", "bugfixes.enable-ai-stone-reserve-fix", SettingsCategory.Fixes, HostAi);
             AddOption("EnableAiDefensePatrolFix", "bugfixes.enable-ai-defense-patrol-fix", SettingsCategory.Fixes, HostAi);
             AddOption("EnableAiOutpostRetargetFix", "bugfixes.enable-ai-outpost-retarget-fix", SettingsCategory.Fixes, HostAi);
+            AddOption("EnableAiEngageTargetFix", "bugfixes.enable-ai-engage-target-fix", SettingsCategory.Fixes, HostAi);
             AddOption("EnableAiWallTargetingFix", "bugfixes.enable-ai-wall-targeting-fix", SettingsCategory.Fixes, HostAi);
             AddOption("EnablePrebuiltAiWorkshopBothFix", "bugfixes.enable-prebuilt-ai-workshop-both-fix", SettingsCategory.Fixes, HostAi);
             AddOption("EnablePrebuiltAiStorageFix", "bugfixes.enable-prebuilt-ai-storage-fix", SettingsCategory.Fixes, HostAi);
@@ -242,6 +253,7 @@ namespace BugfixesAndQoL
             AddOption("PreventAIPause", "bugfixes.prevent-ai-pause", SettingsCategory.Fixes, HostAi);
             AddOption("PreventEmergencyDemolition", "bugfixes.prevent-emergency-demolition", SettingsCategory.Fixes, HostAi);
             AddOption("PreventHovelDeletion", "bugfixes.prevent-hovel-deletion", SettingsCategory.Fixes, HostAi);
+            AddOption("AllowAiStablesWithoutAccess", "bugfixes.allow-ai-stables-without-access", SettingsCategory.Fixes, HostAi);
             AddOption("InaccessibleAIBuildingDemolitionProtection", "bugfixes.inaccessible-ai-building-protection", SettingsCategory.Fixes, HostAi);
             AddOption("RemoveAIKeepRangeLimit", "bugfixes.remove-ai-keep-range-limit", SettingsCategory.Fixes, HostAi);
             AddOption("RememberAiAivSettings", "bugfixes.remember-ai-aiv-settings", SettingsCategory.Qol, HostAi);
@@ -252,6 +264,7 @@ namespace BugfixesAndQoL
             HostTroops = AddTopic("HostTroops", "bugfixes.topic.host-troops", true);
             AddOption("EnableHealerAttackCommandFix", "bugfixes.enable-healer-attack-command-fix", SettingsCategory.Fixes, HostTroops);
             AddOption("EnableLordReturnTeleportFix", "bugfixes.lord-return-teleport-fix", SettingsCategory.Fixes, HostTroops);
+            AddOption("EnableTrappedUnitRescue", "bugfixes.trapped-unit-rescue", SettingsCategory.Fixes, HostTroops);
             AddOption("EnableLordUnitControls", "bugfixes.enable-lord-unit-controls", SettingsCategory.Qol, HostTroops);
             AddOption("ReplaceStandardProjectileAfterimages", "bugfixes.replace-standard-projectile-afterimages", SettingsCategory.Qol, HostTroops);
             HostEconomy = AddTopic("HostEconomy", "bugfixes.topic.host-economy", true);
@@ -281,6 +294,7 @@ namespace BugfixesAndQoL
             AddOption("EnableMoatTerrainRestoration", "bugfixes.moat-terrain-restoration", SettingsCategory.Fixes, HostSiege);
             AddOption("EnableWallDepositRestoration", "bugfixes.wall-deposit-restoration", SettingsCategory.Fixes, HostSiege);
             AddOption("EnablePitchStairsFix", "bugfixes.pitch-stairs-fix", SettingsCategory.Fixes, HostSiege);
+            AddOption("FixDiagonalCrenelHeights", "bugfixes.diagonal-crenel-heights", SettingsCategory.Fixes, HostSiege);
             AddOption("EnableCrenelCheckerboard", "bugfixes.crenel-checkerboard", SettingsCategory.Fixes, HostSiege);
             AddOption("EnableCrenelCheckerboardAI", "bugfixes.crenel-checkerboard-ai", SettingsCategory.Fixes, HostSiege);
             AddOption("AlignExistingCrenelsInEditor", "bugfixes.align-existing-crenels-in-editor", SettingsCategory.Fixes, HostSiege);

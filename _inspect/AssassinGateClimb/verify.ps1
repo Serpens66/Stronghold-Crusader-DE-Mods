@@ -2,6 +2,7 @@
 param([switch]$SkipCommonChecks, [switch]$CheckTestApi, [switch]$SkipPermanentHooks)
 $ErrorActionPreference = 'Stop'
 $workspace = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+. (Join-Path $workspace 'Shared/Tools/Validation/RuntimeJson.ps1')
 $roots = @('APIShared', 'Pathfinding')
 if (-not $SkipCommonChecks) {
 foreach ($relative in $roots) {
@@ -17,8 +18,8 @@ foreach ($relative in $roots) {
     foreach ($file in $files) {
         $text = [IO.File]::ReadAllText($file.FullName)
         if ($text -match '(?<!\r)\n') { throw "Non-CRLF: $($file.FullName)" }
-        if ($file.Extension -in @('.cs','.csproj') -and $text -match 'System\.Web\.Extensions|JavaScriptSerializer|System\.Text\.Json|Newtonsoft\.Json|DataContractJsonSerializer|JsonUtility|System\.Runtime\.Serialization\.Json') {
-            throw "Forbidden runtime JSON dependency: $($file.FullName)"
+        if ($file.Extension -in @('.cs','.csproj')) {
+            Assert-RuntimeJsonSource $file.FullName $text (Join-Path $workspace 'APIShared')
         }
         if ($file.Extension -eq '.cs' -and $text -match '\b(OnDestroy|OnDisable|OnApplicationQuit|StartCoroutine|LateUpdate|FixedUpdate)\s*\(') {
             throw "Runtime lifecycle callback: $($file.FullName)"

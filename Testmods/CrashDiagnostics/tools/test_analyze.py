@@ -4,6 +4,7 @@ import pathlib
 import struct
 import tempfile
 import unittest
+import zipfile
 
 import analyze
 
@@ -52,6 +53,22 @@ def compact_journal(records):
 
 
 class AnalyzerTests(unittest.TestCase):
+    def test_linux_zip_distinguishes_unreadable_allocation_trace_from_process_exit(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = pathlib.Path(directory) / "Diagnose.zip"
+            with zipfile.ZipFile(path, "w") as archive:
+                archive.writestr("linux-observation.json", json.dumps({
+                    "SchemaVersion": 2, "State": "process-ended", "RunID": "0" * 32,
+                }))
+                archive.writestr("linux-oomd.txt", "matching cgroup killed")
+                archive.writestr("windows/Mono-Allokationen.bin", b"incomplete")
+                archive.writestr("paketrouten.log", "Dynamically registered packet type 'LoadWire' with ID: 1123\n")
+            result, = analyze.analyze_path(path)
+            self.assertTrue(result["linuxOOMDEvidencePresent"])
+            self.assertNotIn("monoAllocations", result)
+            self.assertIn("Mono allocation evidence rejected", " ".join(result["limitations"]))
+            self.assertEqual(result["packetRegistrations"], [{"id": 1123, "type": "LoadWire"}])
+
     def test_empty_minidump_does_not_invent_exception(self):
         data = struct.pack("<4sIIIIIQ", b"MDMP", 0xa793, 0, 32, 0, 0, 0)
         result = analyze.minidump(analyze.Blob(data))
@@ -224,6 +241,51 @@ class AnalyzerTests(unittest.TestCase):
             self.assertTrue(result["events"][0]["faultCodeCaptured"])
             self.assertEqual(result["events"][0]["addressMappings"][0]["name"], map_record()["name"])
             self.assertTrue(any("inconsistency rejected" in item for item in result["limitations"]))
+
+    def test_linux_process_end_does_not_imply_windows_exit_or_exception(self):
+        with tempfile.TemporaryDirectory(prefix="cd-analyzer-") as work:
+            path = pathlib.Path(work)
+            (path / "linux-observation.json").write_text(
+                '{"SchemaVersion":1,"State":"process-ended","PID":21}', encoding="utf-8")
+            session = path / "session"
+            session.mkdir()
+            (session / "emergency.bin").write_bytes(native_blob())
+            (session / "startup-network.log").write_text(
+                "Dynamically registered packet type 'Example' with ID: 1122\n", encoding="utf-8")
+            results = {row["kind"]: row for row in analyze.analyze_path(path)}
+            self.assertEqual(results["linux-observation"]["processObservation"]["State"], "process-ended")
+            self.assertFalse(results["linux-observation"]["linuxCrashMetadataPresent"])
+            self.assertIsNone(results["emergency"]["terminationEvidence"]["collectorExitObserved"])
+            self.assertEqual(results["emergency"]["terminationEvidence"]["nativeExceptionCount"], 0)
+            self.assertEqual(results["emergency"]["packetRegistrations"], [{"id": 1122, "type": "Example"}])
+
+    def test_incomplete_game_snapshot_preserves_linux_observation(self):
+        with tempfile.TemporaryDirectory(prefix="cd-analyzer-") as work:
+            path = pathlib.Path(work)
+            (path / "linux-observation.json").write_text(
+                '{"SchemaVersion":1,"State":"process-ended","PID":21}', encoding="utf-8")
+            session = path / "session"
+            session.mkdir()
+            (session / "emergency.bin").write_bytes(b"partly copied capture")
+            results = {row["kind"]: row for row in analyze.analyze_path(path)}
+            self.assertIn("unreadable-evidence", results)
+            self.assertEqual(results["linux-observation"]["processObservation"]["PID"], 21)
+
+    def test_linux_oomd_evidence_is_reported_independently(self):
+        with tempfile.TemporaryDirectory(prefix="cd-analyzer-") as work:
+            path = pathlib.Path(work)
+            status = path / "linux-observation.json"
+            status.write_text('{"SchemaVersion":1,"State":"process-ended","PID":21}', encoding="utf-8")
+            oomd = path / "linux-oomd.txt"
+            self.assertFalse(analyze.analyze_file(status)["linuxOOMDEvidencePresent"])
+            oomd.touch()
+            self.assertFalse(analyze.analyze_file(status)["linuxOOMDEvidencePresent"])
+            oomd.write_text("systemd-oomd: Killed /user.slice/app-steam-app3024040-21.scope\n", encoding="utf-8")
+            result = analyze.analyze_file(status)
+            self.assertTrue(result["linuxOOMDEvidencePresent"])
+            self.assertFalse(result["linuxCrashMetadataPresent"])
+            self.assertFalse(result["linuxKernelEvidencePresent"])
+            self.assertIn("linuxOOMDEvidencePresent=true", analyze.text_report([result]))
 
     def test_conflicting_ring_archive_identity_rejected(self):
         one, two = map_record(), map_record(qpc=301)

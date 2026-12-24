@@ -562,3 +562,20 @@ determinism and behavior under ownership/diplomacy/terrain changes remain separa
 future verification tasks. Unknown dynamic cases must not be silently classified
 as accepted by this static audit.
 
+## 2026-12-07 – Player-relative moat classification [mod integration]
+
+The completed moat record provides its owner's ID. Pathfinding classifies the
+same tile separately for each querying player using that ID and the current
+alliance. Its weighted planner's scratch cache stores the querying player with
+the relationship. Existing terrain and diplomacy invalidations clear the
+classification. An offline regression alternates friendly and enemy players on
+the same tile in both read orders and verifies that the tile is tracked once for
+reset. [WeightedMoatRoutePlanner.cs](../../../../../Pathfinding/src/UnitCommands/Movement/WeightedMoatRoutePlanner.cs)
+
+In `SP-pathfinding-moat-cohorts`, a lone Maceman received the move cursor for the
+return across an owner-built moat, but the cached path failed its live edge audit
+and no unit order was issued. With the player-qualified cache, the path passed
+the first audit on each of three crossings. The native group and unit commands
+returned success and the Maceman reached the exact target each time. This is a
+single-player fixture on `4spielerkarte.map` using the native hash above.
+

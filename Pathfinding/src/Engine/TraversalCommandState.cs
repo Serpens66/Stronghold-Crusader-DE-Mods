@@ -45,6 +45,9 @@ namespace Pathfinding.Engine
 
         private void ResetFastTraversalCaches()
         {
+            // Pending commands survive native repair, but their fields describe the old map.
+            foreach (FastPendingCommand command in fastCommands.Commands)
+                ReleaseFastPendingSearch(command);
             fastSimulationRouting?.Pool.Clear();
             fastCursorRouting?.Pool.Clear();
             fastSimulationRouting = fastCursorRouting = null;

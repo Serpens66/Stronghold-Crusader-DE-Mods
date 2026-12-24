@@ -1,0 +1,14 @@
+{
+  "suite": "MakeDesync",
+  "kind": "tool",
+  "tests": [
+    {
+      "id": "MakeDesync",
+      "role": "tool",
+      "entry": [
+        "."
+      ],
+      "manual": "Specialist tool or fixture, no automatic verdict"
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "enabled": true,
+  "quitWhenDone": true,
+  "quitDelayMs": 6000,
+  "series": "paired-market-rest4-host",
+  "role": "host",
+  "relay": [
+    {"from":"host","step":"partial","checkpoint":"host-rest4-partial"}
+  ],
+  "steps": [
+    {"id":"menu","do":"WaitMainMenu","timeoutMs":180000,"allowErrors":true,"stopOnFail":true},
+    {"id":"begin","do":"Paired.Begin"},
+    {"id":"settings","do":"Paired.HostSettings","args":["market"],"stopOnFail":true},
+    {"id":"lobby","do":"Mp.Host","args":["DoHostDefault","private"],"timeoutMs":70000,"stopOnFail":true},
+    {"id":"map","do":"Lobby.SelectMap","args":["TheJordanValley.map"],"stopOnFail":true},
+    {"id":"client","do":"Mp.WaitMembers","args":["2"],"timeoutMs":900000,"stopOnFail":true},
+    {"id":"ai","do":"Paired.AddTradingAi","args":["SerpMarketRest4"],"stopOnFail":true},
+    {"id":"start-settings","do":"Lobby.Prebuild","args":["mp"],"timeoutMs":12000,"stopOnFail":true},
+    {"id":"ai-profile","do":"Paired.MarketRest4VerifyAi","timeoutMs":12000,"stopOnFail":true},
+    {"id":"ready","do":"Mp.Ready","args":["after-peers"],"timeoutMs":180000,"allowErrors":true,"stopOnFail":true},
+    {"id":"play","do":"Lobby.Play","timeoutMs":240000,"stopOnFail":true},
+    {"id":"real-mp","do":"Mp.ExpectRealMultiplayer","stopOnFail":true},
+    {"id":"donor","do":"Paired.MarketRest4Donor","timeoutMs":20000,"stopOnFail":true},
+    {"id":"hold-budget","do":"Paired.MarketRest4Budget","args":["1"],"timeoutMs":90000,"stopOnFail":true},
+    {"id":"gift","do":"Paired.MarketRest4Gift","timeoutMs":90000,"stopOnFail":true},
+    {"id":"partial","do":"Paired.MarketRest4Partial","timeoutMs":150000,"stopOnFail":true},
+    {"id":"repair","do":"Paired.ExpectMarket","args":["1","partial"],"timeoutMs":100000,"stopOnFail":true},
+    {"id":"fund-four","do":"Paired.MarketRest4Budget","args":["2"],"timeoutMs":20000,"stopOnFail":true},
+    {"id":"bought-four","do":"Paired.MarketRest4Bought","timeoutMs":120000,"stopOnFail":true}
+  ]
+}

@@ -34,6 +34,7 @@ namespace BugfixesAndQoL
         private IDisposable mapStartSubscription;
         private IDisposable mapUnloadSubscription;
         private MinimapInputFeature minimapInputFeature;
+        private readonly MapPings.PingRuntime mapPings;
         private SkirmishAiSelectionMemoryHook skirmishAiSelectionMemoryHook;
         private CustomLordListEnhancementHook customLordListEnhancementHook;
         private AiCastleSettingsListEnhancementHook aiCastleSettingsListEnhancementHook;
@@ -75,6 +76,9 @@ namespace BugfixesAndQoL
         private static AIPreplacedBuildingFixRuntime processAIPreplacedBuildingFixRuntime;
         private static AIKeepRangeRuntime processAIKeepRangeRuntime;
 
+        internal static short[] GetBuiltInAivCorrection(int lord, int variant) =>
+            processSnake2StockpileAivFix?.GetCorrection(lord, variant);
+
         internal static bool TryGetLobbyAIKeepRangeBypass(out bool bypass)
         {
             bypass = processAIKeepRangeRuntime?.LobbyBypass == true;
@@ -92,7 +96,21 @@ namespace BugfixesAndQoL
         private static bool drawbridgeDestructionFixInitializationAttempted;
         private static GatehouseLivingCapture.CaptureRuntime processGatehouseLivingCaptureRuntime;
         private static bool gatehouseLivingCaptureInitializationAttempted;
+
+        internal static void RegisterGatehouseCaptureAgreement() =>
+            APIShared.Multiplayer.SimulationAgreement.RegisterWithNativeAdmission(BugfixesAndQoLPlugin.PluginGuid,
+                "gatehouse-living-capture-v1", () => processGatehouseLivingCaptureRuntime?.IsReady == true,
+                selected => processGatehouseLivingCaptureRuntime == null ? "Gatehouse capture code was not inspected." :
+                    processGatehouseLivingCaptureRuntime.ValidateAdmission(selected),
+                selected => processGatehouseLivingCaptureRuntime?.Admit(selected),
+                () => processGatehouseLivingCaptureRuntime?.Retire());
         private static AiRaidRetargetFixRuntime processAiRaidRetargetFixRuntime;
+        private static AiEngagePhaseSixFixRuntime processAiEngageFixRuntime;
+        private static AiEngageWallFixRuntime processAiEngageWall;
+        private const string EngageWallAgreementFeature = "engage-walls-v1";
+        private static volatile bool engageWallAgreed;
+        private static bool engageWallWorldAllowed;
+        private static IDisposable engageWallLifecycle;
         private static AiOutpostRetargetFix processAiOutpostRetargetFix;
         private static APIShared.Economy.AiMarketSellRegistration processAiSellThresholdPolicy;
         private static bool aiRaidRetargetInitializationAttempted;
@@ -146,6 +164,7 @@ namespace BugfixesAndQoL
             this.log = log ?? throw new ArgumentNullException(nameof(log));
             this.settings = settings ?? throw new ArgumentNullException(nameof(settings));
             multiplayerFeatureGate = new MultiplayerFeatureGate(log);
+            mapPings = new MapPings.PingRuntime(log, settings);
             assassinCapturedGateProtectionRuntime = new AssassinCapturedGateProtectionRuntime(log, settings);
             multiplayerGameSpeedRuntime = new MultiplayerGameSpeedRuntime(log, settings, multiplayerFeatureGate);
             multiplayerAivSyncRuntime = new MultiplayerAivSyncRuntime(log, settings);
@@ -154,7 +173,7 @@ namespace BugfixesAndQoL
             lordUnitHudRegistration = new LordUnitHudRegistration(log, settings, troopHudMiddleClickCameraFeature);
             gatehouseDistanceOriginRegistration = new GatehouseDistanceOriginRegistration(log, settings);
             tunnelPlacementDistanceFeature = new TunnelPlacementDistanceFeature(log, settings);
-            trailCustomizationFeature = new TrailCustomizationFeature(log, settings);
+            trailCustomizationFeature = new TrailCustomizationFeature(log, settings, multiplayerAivSyncRuntime);
             coopCustomLordSelectionFeature = new CoopCustomLordSelectionFeature(log, settings);
             EnsureBriefingNoStartingGoldFixRegistration();
             InitializeBuildingAndEconomyFeatures();
@@ -166,6 +185,10 @@ namespace BugfixesAndQoL
         public object MultiplayerAivSyncUi => multiplayerAivSyncRuntime;
 
         private bool MissingMapRecoveryEnabled => settings.EnableClientFeatures && settings.EnableMissingMapSaveRecovery;
+
+        internal void InitializeMapPings(SHCDESE.API.LowLevel.CrusaderLibraryLoadContext context) =>
+            TryInitializePersistentFeature("map pings",
+                () => mapPings.Initialize(APIShared.ApiShared.ForMod(BugfixesAndQoLPlugin.PluginGuid), context));
 
         public void InitializeNetwork()
         {
@@ -239,24 +262,27 @@ namespace BugfixesAndQoL
 
         private void EndGameplaySession()
         {
-            FixesCompatibility.FixesBuildingEntranceCorrection.SetMission(null, false);
             SiegeCrew.FixesSiegeTentDirectionCorrection.SetMission(null, false);
+            FixesCompatibility.FixesBuildingEntranceCorrection.SetMission(null, false);
             processNotificationSpeechPlayback?.Invalidate();
             processNotificationLastFrameFeature?.ResetMapState();
+            notificationSkipFeature?.ResetMapState();
             ClearSingleBuildingPauseOverrides();
             multiplayerGameSpeedRuntime.ResetMapState();
             abruptHostMigrationFix?.ResetMapState();
             assassinCapturedGateProtectionRuntime.EndMap();
             plagueTargetReservationFix?.ResetForMap();
             siegeAmmoRestockFeature.ResetForMap();
+            TryApplyFeature("trapped-unit rescue session end", () => trappedUnitRescueFeature?.EndSession());
             multiplayerFeatureGate.Reset();
         }
 
         private void BeginGameplaySession(Shared.GameplaySessionStartedContext context)
         {
-            var mission = context.Notification?.Context;
-            FixesCompatibility.FixesBuildingEntranceCorrection.SetMission(mission, settings.FixesModCorrectionsEnabled);
-            SiegeCrew.FixesSiegeTentDirectionCorrection.SetMission(mission, settings.FixesModCorrectionsEnabled);
+            ApplyWorkerBreakSetting();
+            SiegeCrew.FixesSiegeTentDirectionCorrection.SetMission(context.Notification?.Context, settings.FixesModCorrectionsEnabled);
+            FixesCompatibility.FixesBuildingEntranceCorrection.SetMission(context.Notification?.Context, settings.FixesModCorrectionsEnabled);
+            SiegeCrew.FixesHarassmentOrderCorrection.SetEnabled(settings.FixesModCorrectionsEnabled);
             abruptHostMigrationFix?.ResetMapState();
             multiplayerFeatureGate.CaptureMapMode(
                 context.Notification != null && context.Notification.Context.IsSave && context.Mode.IsRealMultiplayer);
@@ -264,6 +290,8 @@ namespace BugfixesAndQoL
             if (!context.IsEditor)
                 TrailCustomizationLaunchOriginApi.MarkMapStarted();
             assassinCapturedGateProtectionRuntime.BeginMap();
+            TryApplyFeature("trapped-unit rescue session start", () =>
+                EnsureTrappedUnitRescueFeature().BeginSession(context.Notification.Context));
             TryApplyFeature("single-building pause save restore", () => RestoreSingleBuildingPauseSaveState(context));
             multiplayerGameSpeedRuntime.ApplySetting();
             APIShared.Presentation.TroopActionHud.RefreshCurrentPanel();
@@ -305,6 +333,10 @@ namespace BugfixesAndQoL
             }
         }
 
+        internal static void RegisterEngageWallAgreement() =>
+            APIShared.Multiplayer.SimulationAgreement.Register(BugfixesAndQoLPlugin.PluginGuid, EngageWallAgreementFeature, false,
+                () => processAiEngageWall?.CheckIntegrity() == true, enabled => engageWallAgreed = enabled);
+
         public void InitializeNative(CrusaderLibraryLoadContext context, bool isFixedLayoutHashValidated)
         {
             if (context == null)
@@ -324,12 +356,8 @@ namespace BugfixesAndQoL
             nativeLibraryAvailable = true;
             TryInitializePersistentFeature("Fixes building entrance correction",
                 () => FixesCompatibility.FixesBuildingEntranceCorrection.Install(context, isFixedLayoutHashValidated, log));
-            TryInitializePersistentFeature("Attack Here command mode", () =>
-            {
-                AttackHereModeFix.Install(context, isFixedLayoutHashValidated, log);
-                AttackHereModeFix.SetEnabled(settings.EnableMod && settings.EnableClientFeatures &&
-                    settings.EnableAttackHereModeFix);
-            });
+            TryInitializePersistentFeature("Attack Here command mode",
+                () => AttackHereModeFix.Install(context, isFixedLayoutHashValidated, log));
             TryInitializePersistentFeature(
                 "Keep-flag rotation fix",
                 () => EnsureKeepFlagRotationRuntime(context, isFixedLayoutHashValidated));
@@ -369,7 +397,8 @@ namespace BugfixesAndQoL
                     log,
                     settings,
                     nativeRegion,
-                    newLibraryHandle));
+                    newLibraryHandle,
+                    isFixedLayoutHashValidated));
             TryInitializePersistentFeature(
                 "notification last frame",
                 () => processNotificationLastFrameFeature =
@@ -412,6 +441,7 @@ namespace BugfixesAndQoL
                     settings.EnableRuinTerrainSideFix);
             });
             TryInitializePersistentFeature("human Lord return teleport guard", () => InitializeLordTeleportGuard(context));
+            TryInitializePersistentFeature("trapped-unit rescue", () => InitializeTrappedUnitRescue(context));
             TryInitializePersistentFeature("pitch/stairs height fix", () => InitializePitchStairs(context, isFixedLayoutHashValidated));
             TryInitializePersistentFeature("tree-blight decay fix", () =>
             {
@@ -458,7 +488,35 @@ namespace BugfixesAndQoL
                     return;
                 }
                 processAiRaidRetargetFixRuntime = new AiRaidRetargetFixRuntime(log);
-                processAiRaidRetargetFixRuntime.Initialize(context, settings.EnableMod && settings.EnableAiRaidRetargetFix);
+                processAiRaidRetargetFixRuntime.Initialize(settings.EnableMod && settings.EnableAiRaidRetargetFix);
+            });
+            TryInitializePersistentFeature("AI engage target fix", () =>
+            {
+                if (processAiEngageFixRuntime != null) return;
+                processAiEngageFixRuntime = new AiEngagePhaseSixFixRuntime(log);
+                processAiEngageFixRuntime.Initialize(context, settings.EnableMod && settings.EnableAiEngageTargetFix);
+            });
+            TryInitializePersistentFeature("AI engage wall fallback", () =>
+            {
+                if (processAiEngageWall != null || !isFixedLayoutHashValidated) return;
+                var wall = new AiEngageWallFixRuntime(log);
+                processAiEngageWall = wall;
+                wall.Initialize(context);
+                engageWallLifecycle = Shared.GameplaySessionLifecycle.SubscribeStarted(log, mission =>
+                {
+                    bool ready = wall.CheckIntegrity();
+                    bool multiplayer = mission.Mode.IsRealMultiplayer;
+                    engageWallWorldAllowed = ready && mission.Mode.Kind != APIShared.GameModes.GameModeKind.Unknown &&
+                        !mission.Mode.HasConflictingCustomizedOrigin && (!multiplayer || engageWallAgreed);
+                    if (multiplayer && engageWallAgreed && !engageWallWorldAllowed)
+                        APIShared.Multiplayer.SimulationAgreement.ReportFault(BugfixesAndQoLPlugin.PluginGuid,
+                            EngageWallAgreementFeature, "world-activation-failed", "The agreed AI Engage wall fallback could not start.");
+                    wall.SetEnabled(engageWallWorldAllowed && settings.EnableMod && settings.EnableAiEngageTargetFix);
+                }, () =>
+                {
+                    engageWallWorldAllowed = false;
+                    wall.SetEnabled(false);
+                });
             });
             TryInitializePersistentFeature("AI market pending demand", () =>
                 AI.Market.MarketDemandFeature.Initialize(context, log, settings));
@@ -511,22 +569,24 @@ namespace BugfixesAndQoL
         private void ApplyAiSellThresholdFix() => processAiSellThresholdPolicy?.SetEnabled(
             settings.EnableMod && settings.EnableAiSellThresholdFix);
 
-        internal static short[] GetBuiltInAivCorrection(int lord, int variant) =>
-            processSnake2StockpileAivFix?.GetCorrection(lord, variant);
-
         public void ApplySettings()
         {
-            Multiplayer.MultiplayerAutosavePausePatch.SetEnabled(settings.EnableMultiplayerAutosaveDeferral);
             AttackHereModeFix.SetEnabled(settings.EnableMod && settings.EnableClientFeatures &&
-                    settings.EnableAttackHereModeFix);
+                settings.EnableAttackHereModeFix);
             RuinTerrainSidePatch.SetEnabled(settings.EnableMod && settings.EnableClientFeatures &&
-                    settings.EnableRuinTerrainSideFix);
+                settings.EnableRuinTerrainSideFix);
+            // The native scheduler already limits this fix to multiplayer hosts.
+            Multiplayer.MultiplayerAutosavePausePatch.SetEnabled(settings.EnableMultiplayerAutosaveDeferral);
+            TryApplyFeature("trapped-unit rescue", () => EnsureTrappedUnitRescueFeature().ApplySettings());
             TryApplyFeature("AI market pending demand", () => AI.Market.MarketDemandFeature.ApplySettings(settings));
             TryApplyFeature("AI sell threshold safety", ApplyAiSellThresholdFix);
             processGatehouseLivingCaptureRuntime?.SetEnabled(settings.EnableMod, settings.EnableGatehouseLivingCaptureFix);
             processDrawbridgeDestructionFixRuntime?.SetEnabled(settings.EnableMod, settings.EnableDrawbridgeDestructionFix);
             processSiegeCrewFixRuntime?.SetEnabled(settings.EnableMod,
                 settings.EnableSiegeCrewDuplicationFix, settings.EnableSiegeCrewFireLossFix);
+            SiegeCrew.FixesHarassmentOrderCorrection.SetEnabled(settings.FixesModCorrectionsEnabled);
+            FixesCompatibility.FixesCaptureTribeCorrection.SetEnabled(settings.FixesModCorrectionsEnabled);
+            FixesCompatibility.FixesKeepLookupCorrection.SetEnabled(settings.FixesModCorrectionsEnabled);
             processTreeBlightDecayRuntime?.SetEnabled(settings.EnableMod, settings.EnableTreeBlightDecayFix);
             processLordTeleportGuard?.SetEnabled(settings.EnableMod, settings.EnableLordReturnTeleportFix);
             TryApplyFeature("moat terrain restoration", () => processMoatTerrainRuntime?.Refresh());
@@ -534,6 +594,10 @@ namespace BugfixesAndQoL
             processAiOutpostRetargetFix?.SetEnabled(settings.EnableMod && settings.EnableAiOutpostRetargetFix);
             TryApplyFeature("AI melee raid retarget fix", () => processAiRaidRetargetFixRuntime?.SetEnabled(
                 settings.EnableMod && settings.EnableAiRaidRetargetFix));
+            TryApplyFeature("AI engage target fix", () => processAiEngageFixRuntime?.SetEnabled(
+                settings.EnableMod && settings.EnableAiEngageTargetFix));
+            TryApplyFeature("AI engage wall fallback", () => processAiEngageWall?.SetEnabled(
+                engageWallWorldAllowed && settings.EnableMod && settings.EnableAiEngageTargetFix));
             processNativeTannerFade?.SetEnabled(
                 settings.EnableMod && settings.EnableTanneryAnimationFix);
             TryApplyFeature(
@@ -1128,8 +1192,21 @@ namespace BugfixesAndQoL
                 GameTimeManagerAPI.Instance.OnTick += OnWorkerBreakTick;
                 workerBreakTickSubscribed = true;
             }
-            processWorkerBreakPauseHook?.SetEnabled(
-                settings.EnableMod && settings.EnableBakerMillerBreaks);
+            ApplyWorkerBreakSetting();
+        }
+
+        private void ApplyWorkerBreakSetting()
+        {
+            if (processWorkerBreakPauseHook == null) return;
+            bool enabled = settings.EnableMod && settings.EnableBakerMillerBreaks;
+            // Both native transitions share one process switch. Recheck after late registrations.
+            foreach (var item in APIShared.Units.UnitCatalog.Entries)
+                if (item.NativeType == (int)SHCDESE.Interop.eChimps.CHIMP_TYPE_BAKER ||
+                    item.NativeType == (int)SHCDESE.Interop.eChimps.CHIMP_TYPE_MILLER) enabled = false;
+            foreach (var item in APIShared.Buildings.Variants.BuildingVariants.Entries)
+                if (item.BuildingType == SHCDESE.Interop.eStructs.STRUCT_BAKERS_WORKSHOP ||
+                    item.BuildingType == SHCDESE.Interop.eStructs.STRUCT_MILL) enabled = false;
+            processWorkerBreakPauseHook.SetEnabled(enabled);
         }
 
         private static void OnWorkerBreakTick(int tick)

@@ -15,11 +15,13 @@ namespace Pathfinding.GateRouting
             ulong topologyFingerprint,
             int maskedDirectedEdges = 0,
             int ambiguousPassages = 0,
-            string directionMaskDiagnostics = null, GateEdgeOwnership[] edgeOwners = null, Dictionary<int, GateIdentity> gateIdentities = null, GateEdgeOwnership diagnosticGateEdges = null, int[] missingRequiredGateMasks = null, HashSet<int> maskedGates = null)
+            string directionMaskDiagnostics = null, GateEdgeOwnership[] edgeOwners = null, Dictionary<int, GateIdentity> gateIdentities = null, GateEdgeOwnership diagnosticGateEdges = null, int[] missingRequiredGateMasks = null, HashSet<int> maskedGates = null,
+            HashSet<int> coveredSlotlessGates = null)
         {
             RulesVersion = APIShared.GateAccessRules.Version;
             MissingRequiredGateMasks = missingRequiredGateMasks == null ? Array.Empty<int>() : (int[])missingRequiredGateMasks.Clone();
             MaskedGates = maskedGates == null ? new HashSet<int>() : new HashSet<int>(maskedGates);
+            CoveredSlotlessGates = coveredSlotlessGates == null ? new HashSet<int>() : new HashSet<int>(coveredSlotlessGates);
             DirectionMasks = directionMasks ?? new byte[9][];
             EdgeOwners = edgeOwners;
             DiagnosticGateEdges = diagnosticGateEdges;
@@ -73,13 +75,21 @@ namespace Pathfinding.GateRouting
         internal readonly Dictionary<int, GateIdentity> GateIdentities;
         internal readonly struct GateIdentity
         {
-            internal GateIdentity(uint global, int owner, int capturer) { Global = global; Owner = owner; Capturer = capturer; }
+            internal GateIdentity(uint global, int owner, int capturer, ushort blockedPlayers = 0)
+            { Global = global; Owner = owner; Capturer = capturer; BlockedPlayers = blockedPlayers; }
             internal readonly uint Global;
             internal readonly int Owner, Capturer;
+            internal readonly ushort BlockedPlayers;
         }
         internal long RulesVersion { get; }
         internal int[] MissingRequiredGateMasks { get; }
         private readonly HashSet<int> MaskedGates;
+        private readonly HashSet<int> CoveredSlotlessGates;
+        internal bool HasSlotlessCoverage(int gateId, uint globalId, int owner, int capturer, ushort blockedPlayers) =>
+            GateIdentities.TryGetValue(gateId, out GateIdentity identity) && identity.Global == globalId &&
+            identity.Owner == owner && identity.Capturer == capturer && identity.BlockedPlayers == blockedPlayers &&
+            CoveredSlotlessGates.Contains(gateId);
+
         internal string DescribeGateMask(int gateId, uint globalId, int owner, int capturer)
         {
             if (!GateIdentities.TryGetValue(gateId, out GateIdentity identity) || identity.Global != globalId || identity.Owner != owner || identity.Capturer != capturer)

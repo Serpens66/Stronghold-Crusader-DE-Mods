@@ -10,12 +10,13 @@ namespace DesyncTest
 {
     internal static class CaptureRetention
     {
-        private const long ClosedBudget=512L*1024*1024;
+        private const long ClosedBudget=2*CaptureOptions.MaximumSessionBytes;
         private static readonly Regex SessionName=new Regex(
             @"\A(?<stamp>\d{8}-\d{6}-\d{3})-p(?<pid>\d+)-s(?<session>\d+)\z",RegexOptions.CultureInvariant);
         private static readonly HashSet<string> Names=new HashSet<string>(StringComparer.Ordinal)
         {
-            "events.bin","snapshots.bin","checkpoints.bin","checkpoints.previous.bin","markers.bin","evidence.bin","manifest.json","manifest.json.tmp","summary.txt"
+            "events.bin","events.previous.bin","snapshots.bin","snapshots.previous.bin","checkpoints.bin","checkpoints.previous.bin",
+            "buildings.bin","buildings.previous.bin","incidents.bin","incidents.previous.bin","markers.bin","evidence.bin","manifest.json","manifest.json.tmp","summary.txt"
         };
 
         internal static void Prune(string root,DateTime now,Action<string> report)

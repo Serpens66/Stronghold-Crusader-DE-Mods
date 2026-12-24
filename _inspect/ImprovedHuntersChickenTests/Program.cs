@@ -32,8 +32,22 @@ static class Program
         TestPopulationClamp();
         TestMigrationContracts();
         TestNativePatterns();
+        TestHunterEfficiency();
         NativeStubExecutionTests.Run(MapPeImage(File.ReadAllBytes(CanonicalNativePath), out _));
         Console.WriteLine($"ImprovedHunters chicken policy tests passed: assertions={assertions}.");
+    }
+
+    private static void TestHunterEfficiency()
+    {
+        const int hut = 600, delivery = 180, meat = 6;
+        int live = HunterEfficiency.EstimateCycleCost(hut, delivery, 200, 100);
+        int nearerCorpse = HunterEfficiency.EstimateCycleCost(hut, delivery, 240, 0);
+        int equalCorpse = HunterEfficiency.EstimateCycleCost(hut, delivery, 250, 0);
+        int fartherCorpse = HunterEfficiency.EstimateCycleCost(hut, delivery, 260, 0);
+        Assert(HunterEfficiency.Compare(meat, nearerCorpse, meat, live) > 0, "Skipping the hunt offsets the shorter detour.");
+        Assert(HunterEfficiency.Compare(meat, fartherCorpse, meat, live) < 0, "A long detour loses to live prey.");
+        Assert(HunterEfficiency.Compare(meat, equalCorpse, meat, live) == 0, "Equal time per meat is a tie.");
+        Assert(HunterEfficiency.Compare(2, nearerCorpse, meat, live) < 0, "Less time does not outweigh a much smaller meat yield.");
     }
 
     private static void TestInactivePreyCatalog()

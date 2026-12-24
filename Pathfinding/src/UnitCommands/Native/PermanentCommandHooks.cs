@@ -1,4 +1,6 @@
 using System;
+using APIShared;
+using APIShared.Units;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using RedBird.Abstractions.Hooks.Transaction;
@@ -40,15 +42,16 @@ namespace Pathfinding.UnitCommands
             internal FastAppendDelegate Append;
         }
         private TraversalCommandHooks traversalCommandHooks;
-        // Player move wrapper (Chore 17 consumer 10AE0): writes tribe+56C, then calls 11B520.
-        private const int PlayerMoveRva = 0x196100;
-        private const string PlayerMoveEntryBytes = "48 83 EC 48 48 63 C2 4C 8D 1D 12 06 B3 07";
+        private NativeCallRegistration<NativeGroupMove, NativeCommandResult> sharedPlayerMove;
+        private NativeCallRegistration<NativeWaypoint, NativeCommandResult> sharedAppend;
+        private NativeCallRegistration<NativeTargetOrderChore, NativeCommandResult> sharedTarget;
 
         internal FastAppendDelegate queueAppendProvider;
         internal FastChoreDelegate queueTargetProvider;
         internal Action<SHCDESE.EventAPI.Tribes.TribeIssueOrderMoveHereEventArgs> queueMoveEvent;
         internal Func<SHCDESE.EventAPI.Tribes.TribeIssueOrderMoveHereEventArgs, bool> queueDefersMove;
         internal Action<SHCDESE.EventAPI.Tribes.TribeIssueOrderWithTargetEventArgs> queueTargetEvent;
+        internal Action<SHCDESE.EventAPI.Tribes.TribeIssueOrderWithTargetEventArgs, long> queueTargetAppliedEvent;
         private FastAppendDelegate traversalAppendProvider;
         private FastChoreDelegate traversalTargetProvider;
         private FastPlayerMoveDelegate nativePlayerMove, traversalMoveProvider;
@@ -103,10 +106,102 @@ namespace Pathfinding.UnitCommands
         [ThreadStatic] private static Stack<ManualRegionAdmissionBatch> moveAdmissionParents;
         [ThreadStatic] private static Stack<Action> targetCommandParents;
         [ThreadStatic] private static Stack<bool> targetEventObservers;
+        [ThreadStatic] private static SHCDESE.EventAPI.Tribes.TribeIssueOrderMoveHereEventArgs pendingQueueMove;
+        [ThreadStatic] private static SHCDESE.EventAPI.Tribes.TribeIssueOrderWithTargetEventArgs pendingQueueTarget;
+
+        internal readonly struct MoveDispatchCheckpoint
+        {
+            internal readonly int Epoch, ObserverDepth, EventDepth, AdmissionDepth, ContextDepth;
+            internal readonly object PlayerMoveArguments;
+            private readonly ClimbingMoveBatch parentClimbingMoves;
+            internal void RestoreClimbingMoves() => stagedClimbingMoves = parentClimbingMoves;
+            internal readonly SHCDESE.EventAPI.Tribes.TribeIssueOrderMoveHereEventArgs ParentQueueMove;
+
+            internal MoveDispatchCheckpoint(UnitCommandPathRuntime runtime)
+            {
+                Epoch = runtime.mapEpoch;
+                ObserverDepth = moveEventObservers?.Count ?? 0;
+                EventDepth = moveEventDepths?.Count ?? 0;
+                AdmissionDepth = moveAdmissionParents?.Count ?? 0;
+                ContextDepth = manualCommandContexts?.Count ?? 0;
+                PlayerMoveArguments = manualPlayerMove.GroupArguments;
+                parentClimbingMoves = stagedClimbingMoves;
+                stagedClimbingMoves = null;
+                ParentQueueMove = pendingQueueMove;
+                pendingQueueMove = null;
+            }
+        }
+
+        internal readonly struct TargetDispatchCheckpoint
+        {
+            internal readonly int Epoch, ObserverDepth, ParentDepth;
+            internal readonly SHCDESE.EventAPI.Tribes.TribeIssueOrderWithTargetEventArgs ParentQueueTarget;
+
+            internal TargetDispatchCheckpoint(UnitCommandPathRuntime runtime)
+            {
+                Epoch = runtime.mapEpoch;
+                ObserverDepth = targetEventObservers?.Count ?? 0;
+                ParentDepth = targetCommandParents?.Count ?? 0;
+                ParentQueueTarget = pendingQueueTarget;
+                pendingQueueTarget = null;
+            }
+        }
+
+        internal MoveDispatchCheckpoint CaptureMoveDispatch() => new MoveDispatchCheckpoint(this);
+        internal TargetDispatchCheckpoint CaptureTargetDispatch() => new TargetDispatchCheckpoint(this);
+
+        internal void StageQueueMove(SHCDESE.EventAPI.Tribes.TribeIssueOrderMoveHereEventArgs args) =>
+            pendingQueueMove = args;
+
+        internal SHCDESE.EventAPI.Tribes.TribeIssueOrderMoveHereEventArgs ConsumeQueueMove()
+        {
+            var args = pendingQueueMove;
+            pendingQueueMove = null;
+            return args;
+        }
+
+        internal void StageQueueTarget(SHCDESE.EventAPI.Tribes.TribeIssueOrderWithTargetEventArgs args) =>
+            pendingQueueTarget = args;
+
+        internal void CompleteMoveDispatch(MoveDispatchCheckpoint checkpoint)
+        {
+            if (checkpoint.Epoch != mapEpoch) return;
+            pendingQueueMove = checkpoint.ParentQueueMove;
+            checkpoint.RestoreClimbingMoves();
+            // Normal Post already closed this call. A later Pre veto or an exception can
+            // leave frames behind. Unwind only this call's frames without simulating Post.
+            if ((moveAdmissionParents?.Count ?? 0) > checkpoint.AdmissionDepth &&
+                manualPlayerMove.GroupArguments is SHCDESE.EventAPI.Tribes.TribeIssueOrderMoveHereEventArgs args &&
+                !ReferenceEquals(args, checkpoint.PlayerMoveArguments) && args.SkipOriginalFunction)
+                manualPlayerMove.Rejected = true;
+
+            while ((moveEventObservers?.Count ?? 0) > checkpoint.ObserverDepth) moveEventObservers.Pop();
+            while ((moveEventDepths?.Count ?? 0) > checkpoint.EventDepth) moveEventDepths.Pop();
+            try
+            {
+                while ((manualCommandContexts?.Count ?? 0) > checkpoint.ContextDepth) RestoreManualCommandContext();
+            }
+            finally
+            {
+                while ((moveAdmissionParents?.Count ?? 0) > checkpoint.AdmissionDepth)
+                    EndManualGroupAdmission(moveAdmissionParents.Pop());
+            }
+        }
+
+        internal void CompleteTargetDispatch(TargetDispatchCheckpoint checkpoint)
+        {
+            if (checkpoint.Epoch != mapEpoch) return;
+            pendingQueueTarget = checkpoint.ParentQueueTarget;
+            while ((targetEventObservers?.Count ?? 0) > checkpoint.ObserverDepth) targetEventObservers.Pop();
+            while ((targetCommandParents?.Count ?? 0) > checkpoint.ParentDepth)
+                targetCommandParents.Pop().Invoke();
+        }
+
         internal void DispatchMoveEvent(SHCDESE.EventAPI.Tribes.TribeIssueOrderMoveHereEventArgs args)
         {
             if (args.Phase == SHCDESE.EventAPI.EventHookPhase.Pre)
             {
+                CheckGroupFloodAgreement(args);
                 if (!args.SkipOriginalFunction && IsForbiddenMoveTarget(args.TribeId, args.TileX, args.TileY))
                 {
                     args.SkipOriginalFunction = true; args.ReturnValue = 0;
@@ -119,6 +214,7 @@ namespace Pathfinding.UnitCommands
                     // The Extender emits no Post for a skipped Pre; no scope stack was entered.
                     return;
                 }
+                bool alreadyVetoed = args.SkipOriginalFunction;
                 ManualRegionAdmissionBatch admissionParent = BeginManualGroupAdmission(args);
                 if (moveAdmissionParents == null) moveAdmissionParents = new Stack<ManualRegionAdmissionBatch>();
                 moveAdmissionParents.Push(admissionParent);
@@ -130,6 +226,8 @@ namespace Pathfinding.UnitCommands
                 {
                     formationRuntime?.OnTribeIssueOrderMoveHere(args);
                     PrepareDefaultGroupDestinations(args);
+                    try { StageClimbingMoves(args, alreadyVetoed); }
+                    catch (Exception exception) { TryLogDiagnosticFailure("climbing-move-stage", exception); }
                     if (args.SkipOriginalFunction)
                     {
                         moveEventObservers.Pop(); moveEventDepths.Pop();
@@ -167,11 +265,17 @@ namespace Pathfinding.UnitCommands
                 finally
                 {
                     while ((manualCommandContexts?.Count ?? 0) > depth) RestoreManualCommandContext();
-                    try { formationRuntime?.OnTribeIssueOrderMoveHere(args); }
+                    try
+                    {
+                        formationRuntime?.OnTribeIssueOrderMoveHere(args);
+                        try { ReconcileMarchPaceAfterMove(args); }
+                        catch (Exception exception) { TryLogDiagnosticFailure("march-pace", exception); }
+                    }
                     finally { if (moveAdmissionParents?.Count > 0) EndManualGroupAdmission(moveAdmissionParents.Pop()); }
                 }
             }
         }
+        partial void CheckGroupFloodAgreement(SHCDESE.EventAPI.Tribes.TribeIssueOrderMoveHereEventArgs args);
         internal void DispatchTargetEvent(SHCDESE.EventAPI.Tribes.TribeIssueOrderWithTargetEventArgs args)
         {
             if (args.Phase == SHCDESE.EventAPI.EventHookPhase.Pre)
@@ -183,6 +287,7 @@ namespace Pathfinding.UnitCommands
                 try
                 {
                     queueTargetEvent?.Invoke(args);
+                    DeferSlotlessAttackReissue(args);
                     if (args.SkipOriginalFunction)
                     {
                         targetEventObservers.Pop(); targetCommandParents.Pop().Invoke();
@@ -201,7 +306,17 @@ namespace Pathfinding.UnitCommands
             else
             {
                 bool observe = targetEventObservers?.Count > 0 && targetEventObservers.Pop();
-                try { if (observe) ObserveTribeTargetOrder(args); }
+                try
+                {
+                    var accepted = pendingQueueTarget;
+                    pendingQueueTarget = null;
+                    if (accepted != null && !accepted.SkipOriginalFunction)
+                    {
+                        try { queueTargetAppliedEvent?.Invoke(accepted, args.ReturnValue); }
+                        catch (Exception exception) { TryLogDiagnosticFailure("target-queue-execution", exception); }
+                    }
+                    if (observe) ObserveTribeTargetOrder(args);
+                }
                 finally { if (targetCommandParents?.Count > 0) targetCommandParents.Pop()?.Invoke(); }
             }
         }
@@ -249,66 +364,62 @@ namespace Pathfinding.UnitCommands
             if (queueTargetProvider != null) queueTargetProvider();
             else nativeTarget();
         }
-        internal Func<bool> InstallQueueCommandHooks(ReadOnlySpan<byte> memory, ulong libraryBase,
-            FastAppendDelegate append, FastChoreDelegate target)
+        internal Func<bool> InstallQueueCommandHooks(FastAppendDelegate append, FastChoreDelegate target)
         {
             if (nativeAppend != null) throw new InvalidOperationException("Queue command hooks already installed.");
-            HookTransaction candidate = CreateOwnedHookTransaction();
-            try
-            {
-                var targetHook = InstallConnectivityObserver(candidate, memory, libraryBase, 0x12BF0,
-                    "40 53 48 83 EC 30 8B 05 F0 63 5E 08 C7 05 EE 63 5E 08 0F 00 00 00", (FastChoreDelegate)DispatchTarget);
-                var appendHook = InstallConnectivityObserver(candidate, memory, libraryBase, 0x11C3A0,
-                    "4C 63 5C 24 28 4C 63 D2 49 69 C2 88 06 00 00 49 69 D2 A2 01 00 00", (FastAppendDelegate)DispatchAppend);
-                CommitResult result = CommitPermanentHooks(candidate, "Command queue hooks");
-                nativeTarget = CountTarget(targetHook.Original);
-                nativeAppend = CountAppend(appendHook.Original);
-                ValidatePublishedCommandHooks(candidate);
-                if (!result.IsCompleteSuccess || !targetHook.Committed || !appendHook.Committed)
-                    throw new InvalidOperationException("Shared queue hooks failed their publication contract.");
-                queueAppendProvider = append;
-                queueTargetProvider = target;
-                return Shared.NativePatchGuard.CaptureIntegrity(result.Installed, "Command queue hooks");
-            }
-            catch { RollbackUnpublishedTransaction(candidate); throw; }
+            const string id = "command-queue";
+            if (!NativePlayerCommands.ExecuteTargetChore.TryRegister(PathfindingPlugin.PluginGuid, id,
+                    (_, registration) => { DispatchTarget(); return default; }, out sharedTarget, out string reason) ||
+                !NativePlayerCommands.AppendWaypoint.TryRegister(PathfindingPlugin.PluginGuid, id,
+                    (value, registration) => {
+                        DispatchAppend(value.Manager, value.TribeId, value.X, value.Y, value.Index, value.Mode);
+                        return default;
+                    }, out sharedAppend, out reason))
+                throw new InvalidOperationException(reason);
+
+            nativeTarget = CountTarget(() => ResumeNative(sharedTarget, default));
+            nativeAppend = CountAppend((manager, tribe, x, y, index, mode) =>
+                ResumeNative(sharedAppend, new NativeWaypoint(manager, tribe, x, y, index, mode)));
+            queueAppendProvider = append;
+            queueTargetProvider = target;
+            sharedTarget.SetEnabled(true);
+            sharedAppend.SetEnabled(true);
+            return () => sharedTarget.IsIntact && sharedAppend.IsIntact;
         }
+
+        private void PrepareSharedPlayerMove()
+        {
+            if (sharedPlayerMove != null) return;
+            if (!NativePlayerCommands.ExecuteMove.TryRegister(PathfindingPlugin.PluginGuid, "player-move",
+                    (value, registration) => {
+                        DispatchPlayerMove(value.Manager, value.TribeId, value.X, value.Y, value.Context, value.Flags);
+                        return default;
+                    }, out sharedPlayerMove, out string reason))
+                throw new InvalidOperationException(reason);
+            nativePlayerMove = CountPlayerMove((manager, tribe, x, y, context, flags) =>
+                ResumeNative(sharedPlayerMove, new NativeGroupMove(manager, tribe, x, y, context, flags)));
+        }
+
+        // Calls inside a native interception compose with other mods. Scheduled commands and
+        // scratch probes intentionally replay the native original as separate operations.
+        private static TResult ResumeNative<TRequest, TResult>(NativeCallRegistration<TRequest, TResult> registration,
+            TRequest request) => registration.IsInvoking ? registration.Continue(request) : registration.ReplayOriginal(request);
+
         internal void ContinueQueueTarget() => nativeTarget();
 
-        internal TraversalCommandHooks InstallTraversalCommandHooks(ReadOnlySpan<byte> memory, ulong libraryBase,
+        internal TraversalCommandHooks InstallTraversalCommandHooks(
             FastPlayerMoveDelegate move, FastChoreDelegate target, FastAppendDelegate append)
         {
             if (traversalCommandHooks != null) throw new InvalidOperationException("Traversal command hooks already registered with Pathfinding.");
             if (nativeAppend == null || nativeTarget == null) throw new InvalidOperationException("Main queue hook infrastructure unavailable.");
-            // Manual group admission normally owns the published 196100 wrapper already; the
-            // provider then only becomes its logical target.
-            if (nativePlayerMove != null)
-            {
-                traversalCommandHooks = new TraversalCommandHooks {
-                    Move = nativePlayerMove, Target = ContinueTraversalTarget, Append = nativeAppend };
-                traversalMoveProvider = move;
-                traversalTargetProvider = target;
-                traversalAppendProvider = append;
-                return traversalCommandHooks;
-            }
-            HookTransaction candidate = CreateOwnedHookTransaction();
-            try
-            {
-                var moveHook = InstallConnectivityObserver(candidate, memory, libraryBase, PlayerMoveRva,
-                    PlayerMoveEntryBytes, (FastPlayerMoveDelegate)DispatchPlayerMove);
-                CommitResult result = CommitPermanentHooks(candidate, "Traversal command hook");
-                nativePlayerMove = CountPlayerMove(moveHook.Original);
-                var originals = new TraversalCommandHooks {
-                    Move = nativePlayerMove, Target = ContinueTraversalTarget, Append = nativeAppend };
-                traversalCommandHooks = originals;
-                ValidatePublishedCommandHooks(candidate);
-                if (!result.IsCompleteSuccess || !moveHook.Committed)
-                    throw new InvalidOperationException("Traversal command hook failed its publication contract.");
-                traversalMoveProvider = move;
-                traversalTargetProvider = target;
-                traversalAppendProvider = append;
-                return originals;
-            }
-            catch { RollbackUnpublishedTransaction(candidate); throw; }
+            PrepareSharedPlayerMove();
+            traversalCommandHooks = new TraversalCommandHooks {
+                Move = nativePlayerMove, Target = ContinueTraversalTarget, Append = nativeAppend };
+            traversalMoveProvider = move;
+            traversalTargetProvider = target;
+            traversalAppendProvider = append;
+            sharedPlayerMove.SetEnabled(true);
+            return traversalCommandHooks;
         }
     }
 }

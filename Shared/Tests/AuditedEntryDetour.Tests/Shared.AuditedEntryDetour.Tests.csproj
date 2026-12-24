@@ -11,11 +11,13 @@
   <PropertyGroup Condition="'$(ExtenderDir)' == ''"><ExtenderDir>$(GameDir)\BepInEx\plugins\000shcdese</ExtenderDir></PropertyGroup>
   <ItemGroup>
     <Compile Include="..\..\Runtime\Native\AuditedEntryDetour.cs" Link="AuditedEntryDetour.cs" />
+    <Compile Include="..\..\Runtime\Native\StartupPatchWindow.cs" Link="StartupPatchWindow.cs" />
     <Compile Include="..\..\Runtime\Native\NativePatchGuard.cs" Link="NativePatchGuard.cs" />
     <Compile Include="..\..\Runtime\Native\CommittedMemory.cs" Link="CommittedMemory.cs" />
     <Compile Include="..\..\Runtime\Diagnostics\DebugLogHelper.cs" Link="DebugLogHelper.cs" />
     <Compile Include="..\..\Runtime\Diagnostics\CrashBreadcrumbDiagnostics.cs" Link="CrashBreadcrumbDiagnostics.cs" />
     <Compile Include="..\..\Runtime\Diagnostics\CrashBreadcrumbRecorder.cs" Link="CrashBreadcrumbRecorder.cs" />
+    <Compile Include="..\TestSupport\RedBirdPatchBinding.cs" Link="RedBirdPatchBinding.cs" />
     <Reference Include="BepInEx"><HintPath>$(GameDir)\BepInEx\core\BepInEx.dll</HintPath><Private>true</Private></Reference>
     <Reference Include="UnityEngine.CoreModule"><HintPath>$(GameDir)\Stronghold Crusader Definitive Edition_Data\Managed\UnityEngine.CoreModule.dll</HintPath><Private>true</Private></Reference>
     <Reference Include="SHCDESE"><HintPath>$(ExtenderDir)\SHCDESE.dll</HintPath><Private>true</Private></Reference>

@@ -1,0 +1,21 @@
+{
+  "enabled": true,
+  "series": "MP-ai-wall-isolated-rescue-client",
+  "role": "client",
+  "relay": [
+    { "from": "host", "step": "leave", "checkpoint": "host-left-isolated-wall-rescue" }
+  ],
+  "steps": [
+    { "id": "menu", "do": "WaitMainMenu", "timeoutMs": 180000, "stopOnFail": true, "allowErrors": true },
+    { "id": "read-local-rescue", "do": "AiWallRescue.ReadClientSetting", "stopOnFail": true },
+    { "id": "lobby", "do": "Mp.Follow", "args": ["lobby"], "timeoutMs": 300000, "stopOnFail": true },
+    { "id": "arm", "do": "AiWallRescue.ArmIsolated", "timeoutMs": 300000, "stopOnFail": true },
+    { "id": "ready", "do": "Mp.Ready", "timeoutMs": 180000, "stopOnFail": true, "allowErrors": true },
+    { "id": "play", "do": "Mp.Follow", "args": ["mission"], "timeoutMs": 240000, "stopOnFail": true },
+    { "id": "real-mp", "do": "Mp.ExpectRealMultiplayer", "stopOnFail": true },
+    { "id": "rescue-applied", "do": "ExpectModSetting", "args": ["BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings", "EnableTrappedUnitRescue", "true"], "stopOnFail": true },
+    { "id": "observe", "do": "AiWallRescue.ObserveIsolated", "timeoutMs": 90000, "stopOnFail": true },
+    { "id": "host-left", "do": "Paired.WaitCheckpoint", "args": ["host-left-isolated-wall-rescue"], "timeoutMs": 60000, "stopOnFail": true },
+    { "id": "leave", "do": "QuitToMenu", "timeoutMs": 50000, "stopOnFail": true }
+  ]
+}

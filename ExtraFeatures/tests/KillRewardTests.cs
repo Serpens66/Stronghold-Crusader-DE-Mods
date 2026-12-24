@@ -14,6 +14,25 @@ internal static class KillRewardTests
 {
     internal static void Run(Action<bool, string> check)
     {
+        var rules = new MissionModSettingsEntry
+        {
+            PlayerSettings = new[] { "AIEnemyProximityMultiplayer", "KillRewardGoldHuman" },
+            Overrides = new Dictionary<string, object>
+            {
+                ["NoKillRewardHuman"] = true, ["NoKillRewardAI"] = false,
+                ["KillRewardGoodsHuman"] = 91, ["KillRewardGoodsAI"] = 37,
+                ["HumanEnemyProximitySingleplayer"] = 7, ["HumanCivilianEnemyProximitySingleplayer"] = -1
+            }
+        };
+        var converter = new ExtraFeaturesViewModel(false);
+        converter.System_MigrateTrailRules(rules);
+        converter.System_MigrateTrailRules(rules);
+        check(rules.PlayerSettings.SequenceEqual(new[] { "AICivilianEnemyProximityMultiplayer", "AIMilitaryEnemyProximityMultiplayer" }),
+            "Host rule expands to both radii and suppression replaces Host gold");
+        check(rules.Overrides.Count == 5 && Equals(rules.Overrides["HumanCivilianEnemyProximitySingleplayer"], -1) &&
+            Equals(rules.Overrides["HumanMilitaryEnemyProximitySingleplayer"], 7) &&
+            Equals(rules.Overrides["KillRewardGoldHuman"], 0) && Equals(rules.Overrides["KillRewardGoodsHuman"], 0) &&
+            Equals(rules.Overrides["KillRewardGoodsAI"], 37), "Legacy author rules are idempotent and preserve explicit modern values");
         foreach (int total in new[] { 0, 3, 103, 1999, 2000, 10000, 400000, int.MaxValue })
         foreach (int percent in new[] { 0, 1, 25, 100 })
         {

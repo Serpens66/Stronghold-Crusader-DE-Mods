@@ -1,0 +1,145 @@
+{
+  "suite": "GameplayAcceptance",
+  "kind": "framework",
+  "modules": [],
+  "actions": [
+    "ArcherStart.Arm",
+    "ArcherStart.End",
+    "ArcherStart.Move",
+    "ArcherStart.RabbitAttack",
+    "ArcherStart.RabbitCheck",
+    "ArcherStart.RabbitFixture",
+    "AssassinClimb.Arm",
+    "AssassinClimb.EnemyTeams",
+    "AssassinClimb.ExpectArrival",
+    "AssassinClimb.ExpectToggle",
+    "AssassinClimb.Fixture",
+    "AssassinClimb.Monitor",
+    "AssassinClimb.Move",
+    "AssassinClimb.Toggle",
+    "Autosave.ExpectInterval",
+    "Autosave.Input",
+    "Autosave.Layout",
+    "Autosave.Surface",
+    "HorseLink.Arm",
+    "HorseLink.Before",
+    "HorseLink.Control",
+    "HorseLink.Disband",
+    "HorseLink.Discharged",
+    "HorseLink.Expect",
+    "HorseLink.Fixture",
+    "HorseLink.LoadPaused",
+    "HorseLink.LoadSingle",
+    "HorseLink.Mount",
+    "HorseLink.Pending",
+    "HorseLink.SaveSingle",
+    "HorseLink.Settings",
+    "HorseLink.StopRestored",
+    "LongMap.AssertLoaded",
+    "LongMap.EnableRadarZoom",
+    "LongMap.RejectDeepPath",
+    "LongMap.Restart",
+    "Market.Prepare",
+    "Market.RegisterBeforeHd",
+    "Market.Selection",
+    "MissionReadiness.Arm",
+    "MissionReadiness.ExpectHold",
+    "MissionReadiness.ExpectRetired",
+    "MissionReadiness.Reports",
+    "SiegeAmmo.Arm",
+    "SiegeAmmo.Expect",
+    "SiegeAmmo.Refill",
+    "Workload.Minute",
+    "Events.Calendar"
+  ],
+  "tests": [
+    {
+      "id": "MP-assassin-climb-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-assassin-climb-host",
+      "role": "host",
+      "client": "MP-assassin-climb-client.json",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "MP-horse-link-round-trip-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-horse-link-round-trip-host",
+      "role": "host",
+      "client": "MP-horse-link-round-trip-client.json"
+    },
+    {
+      "id": "MP-siege-ammo-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-siege-ammo-host",
+      "role": "host",
+      "client": "MP-siege-ammo-client.json",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "SP-horse-link-round-trip",
+      "role": "sp"
+    },
+    {
+      "id": "SP-horse-pending-save",
+      "role": "sp"
+    },
+    {
+      "id": "SP-horse-stop-restored",
+      "role": "sp"
+    },
+    {
+      "id": "SP-local-autosave-ui",
+      "role": "sp",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "SP-long-map-filename",
+      "role": "sp"
+    },
+    {
+      "id": "SP-market-lease-shared-first",
+      "role": "sp",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "SP-market-lease",
+      "role": "sp",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "SP-mission-readiness",
+      "role": "sp",
+      "mods": [
+        "Spectator"
+      ]
+    },
+    {
+      "id": "SP-shared-presentation-pipeline",
+      "role": "sp",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "SP-tick-lifecycle",
+      "role": "sp"
+    }
+  ]
+}

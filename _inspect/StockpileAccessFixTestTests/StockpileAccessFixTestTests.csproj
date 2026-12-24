@@ -34,10 +34,10 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Program.cs" />
-    <Compile Include="..\..\Testmods\StockpileAccessFixTest\src\StockpileAccessEpisodePolicy.cs"><Link>StockpileAccessEpisodePolicy.cs</Link></Compile>
-    <Compile Include="..\..\Testmods\StockpileAccessFixTest\src\StockpileAccessFixNativeDefinition.cs"><Link>StockpileAccessFixNativeDefinition.cs</Link></Compile>
-    <Compile Include="..\..\Testmods\StockpileAccessFixTest\src\StockpileAccessFixTestPlugin.cs"><Link>StockpileAccessFixTestPlugin.cs</Link></Compile>
-    <Compile Include="..\..\Testmods\StockpileAccessFixTest\src\StockpileAccessFixTestRuntime.cs"><Link>StockpileAccessFixTestRuntime.cs</Link></Compile>
+    <Compile Include="..\..\Entwürfe\StockpileAccessFixTest\src\StockpileAccessEpisodePolicy.cs"><Link>StockpileAccessEpisodePolicy.cs</Link></Compile>
+    <Compile Include="..\..\Entwürfe\StockpileAccessFixTest\src\StockpileAccessFixNativeDefinition.cs"><Link>StockpileAccessFixNativeDefinition.cs</Link></Compile>
+    <Compile Include="..\..\Entwürfe\StockpileAccessFixTest\src\StockpileAccessFixTestPlugin.cs"><Link>StockpileAccessFixTestPlugin.cs</Link></Compile>
+    <Compile Include="..\..\Entwürfe\StockpileAccessFixTest\src\StockpileAccessFixTestRuntime.cs"><Link>StockpileAccessFixTestRuntime.cs</Link></Compile>
     <Compile Include="..\..\Shared\Runtime\Diagnostics\DebugLogHelper.cs"><Link>Shared\Runtime\Diagnostics\DebugLogHelper.cs</Link></Compile>
     <Compile Include="..\..\Shared\Runtime\Native\NativePatternResolver.cs"><Link>Shared\Runtime\Native\NativePatternResolver.cs</Link></Compile>
   </ItemGroup>

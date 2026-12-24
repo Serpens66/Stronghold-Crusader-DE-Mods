@@ -35,24 +35,27 @@ namespace Pathfinding.UnitCommands
         internal long? PostReturn;
         internal string Veto;
         internal int? Assigned;
-        internal int? ExpectedSelectionCount, ActualSelectionCount;
-        internal ulong? ExpectedSelectionHash, ActualSelectionHash;
         internal bool ExecutionSummaryObserved;
         internal string AssignmentPath;
         internal int ExpectedMembers, SelectorAssigned, TerminalAttempts, TerminalObserved,
             TerminalNotAttempted, FormationSucceeded, FallbackSucceeded, FallbackFailed, FallbackTechnicalErrors;
-        internal bool ShouldWarn => PostReturn != 1 || Assigned == 0 || Veto != null;
+        internal bool FullyDeferred;
+        internal string Outcome => Veto != null ? "veto-" + Veto :
+            FullyDeferred ? "deferred" : !PostReturn.HasValue ? "no-post" :
+            PostReturn != 1 ? "native-rejected" :
+            FallbackTechnicalErrors > 0 || FallbackFailed > 0 ? "fallback-failed" :
+            ExecutionSummaryObserved && ExpectedMembers > 0 && TerminalAttempts == 0 ? "no-individual-call" :
+            Assigned == 0 || ExecutionSummaryObserved &&
+                (TerminalAttempts != TerminalObserved || FormationSucceeded + FallbackSucceeded < ExpectedMembers)
+                ? "target-unconfirmed" : "group-accepted";
+        internal bool ShouldWarn => Outcome != "group-accepted" && Outcome != "deferred";
         internal bool Matches(TribeIssueOrderMoveHereEventArgs args) =>
             args.TribeId == Tribe && args.TileX == X && args.TileY == Y;
 
         internal string Describe() =>
-            $"preSkip={PreSkip?.ToString() ?? "unobserved"}, veto={Veto ?? "unobserved"}, " +
-            $"execution={(PostReturn.HasValue ? "observed" : "unobserved")}, " +
+            $"outcome={Outcome}, preSkip={PreSkip?.ToString() ?? "unobserved"}, veto={Veto ?? "unobserved"}, " +
+            $"execution={(FullyDeferred ? "deferred" : PostReturn.HasValue ? "observed" : "unobserved")}, " +
             $"postReturn={PostReturn?.ToString() ?? "unobserved"}, assignedTargets={Assigned?.ToString() ?? "unknown"}" +
-            (ExpectedSelectionCount.HasValue
-                ? $", expectedSelectionCount={ExpectedSelectionCount}, actualSelectionCount={ActualSelectionCount}, " +
-                    $"expectedSelectionHash={ExpectedSelectionHash:X16}, actualSelectionHash={ActualSelectionHash:X16}"
-                : "") +
             (ExecutionSummaryObserved
                 ? $", path={AssignmentPath}, expected={ExpectedMembers}, selectorAssigned={SelectorAssigned}, " +
                     $"terminalAttempts={TerminalAttempts}, terminalObserved={TerminalObserved}, " +

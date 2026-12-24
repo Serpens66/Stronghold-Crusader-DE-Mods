@@ -1,0 +1,132 @@
+{
+  "suite": "AssassinKeepTest",
+  "kind": "api",
+  "guid": "AssassinKeepTest_Serp",
+  "tests": [
+    {
+      "id": "AssassinKeepTest.climb-controls-improved",
+      "scenario": "climb-controls-improved",
+      "role": "sp"
+    },
+    {
+      "id": "AssassinKeepTest.climb-controls-vanilla",
+      "scenario": "climb-controls-vanilla",
+      "role": "sp"
+    },
+    {
+      "id": "AssassinKeepTest.exact-accept-improved",
+      "scenario": "exact-accept-improved",
+      "role": "sp"
+    },
+    {
+      "id": "AssassinKeepTest.exact-editor-accept-improved",
+      "scenario": "exact-editor-accept-improved",
+      "role": "sp"
+    },
+    {
+      "id": "AssassinKeepTest.exact-improved",
+      "scenario": "exact-improved",
+      "role": "sp"
+    },
+    {
+      "id": "AssassinKeepTest.exact-single-accept-improved",
+      "scenario": "exact-single-accept-improved",
+      "role": "sp"
+    },
+    {
+      "id": "AssassinKeepTest.exact-vanilla",
+      "scenario": "exact-vanilla",
+      "role": "sp"
+    },
+    {
+      "id": "AssassinKeepTest.gate-inner-improved",
+      "scenario": "gate-inner-improved",
+      "role": "sp"
+    },
+    {
+      "id": "AssassinKeepTest.gate-inner-vanilla",
+      "scenario": "gate-inner-vanilla",
+      "role": "sp"
+    },
+    {
+      "id": "AssassinKeepTest.gate-main-improved",
+      "scenario": "gate-main-improved",
+      "role": "sp"
+    },
+    {
+      "id": "AssassinKeepTest.gate-main-vanilla",
+      "scenario": "gate-main-vanilla",
+      "role": "sp"
+    },
+    {
+      "id": "AssassinKeepTest.keep-coreoff-improved",
+      "scenario": "keep-coreoff-improved",
+      "role": "sp"
+    },
+    {
+      "id": "AssassinKeepTest.keep-coreoff-vanilla",
+      "scenario": "keep-coreoff-vanilla",
+      "role": "sp"
+    },
+    {
+      "id": "AssassinKeepTest.keep-enemy-attack-coreoff-improved",
+      "scenario": "keep-enemy-attack-coreoff-improved",
+      "role": "sp"
+    },
+    {
+      "id": "AssassinKeepTest.keep-enemy-attack-coreoff-vanilla",
+      "scenario": "keep-enemy-attack-coreoff-vanilla",
+      "role": "sp"
+    },
+    {
+      "id": "AssassinKeepTest.keep-enemy-attack-improved",
+      "scenario": "keep-enemy-attack-improved",
+      "role": "sp"
+    },
+    {
+      "id": "AssassinKeepTest.keep-enemy-attack-vanilla",
+      "scenario": "keep-enemy-attack-vanilla",
+      "role": "sp"
+    },
+    {
+      "id": "AssassinKeepTest.keep-enemy-coreoff-improved",
+      "scenario": "keep-enemy-coreoff-improved",
+      "role": "sp"
+    },
+    {
+      "id": "AssassinKeepTest.keep-enemy-coreoff-vanilla",
+      "scenario": "keep-enemy-coreoff-vanilla",
+      "role": "sp"
+    },
+    {
+      "id": "AssassinKeepTest.keep-enemy-improved",
+      "scenario": "keep-enemy-improved",
+      "role": "sp"
+    },
+    {
+      "id": "AssassinKeepTest.keep-enemy-vanilla",
+      "scenario": "keep-enemy-vanilla",
+      "role": "sp"
+    },
+    {
+      "id": "AssassinKeepTest.keep-improved",
+      "scenario": "keep-improved",
+      "role": "sp"
+    },
+    {
+      "id": "AssassinKeepTest.keep-vanilla",
+      "scenario": "keep-vanilla",
+      "role": "sp"
+    },
+    {
+      "id": "AssassinKeepTest.wall-keep-improved",
+      "scenario": "wall-keep-improved",
+      "role": "sp"
+    },
+    {
+      "id": "AssassinKeepTest.wall-keep-vanilla",
+      "scenario": "wall-keep-vanilla",
+      "role": "sp"
+    }
+  ]
+}

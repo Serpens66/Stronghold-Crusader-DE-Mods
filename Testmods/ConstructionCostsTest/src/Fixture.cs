@@ -33,9 +33,14 @@ namespace ConstructionCostsTest
         private ConstructionCostTarget tower = ConstructionCostTarget.FromMapper(eMappers.MAPPER_TOWER4);
         private static readonly eGoods[] NativeGoods = { eGoods.STORED_WOOD_PLANKS, eGoods.STORED_STONE_BLOCKS, eGoods.STORED_IRON_INGOTS, eGoods.STORED_PITCH_RAW, eGoods.STORED_GOLD };
         internal Fixture(string map, string scenario, Guid runId, Action<string> log) { this.map = map; this.scenario = scenario; this.runId = runId; this.log = log; }
-        internal static bool Owns(string value) => value == "costs" || value == "costs-extra-refund" || value == "costs-tooltip" || value == "costs-freebuild-undo" || value == "costs-refund70" || value == "costs-callbacks";
+        internal static bool Owns(string value) => value == "costs" || value == "costs-extra-refund" || value == "costs-tooltip" || value == "costs-freebuild-undo" || value == "costs-refund70" || value == "costs-callbacks" || value == "costs-stock-boundary" || value == "costs-registered-base";
         internal IEnumerable<AutomationStep> Steps()
         {
+            if (scenario == "costs-registered-base")
+            {
+                foreach (var step in RegisteredBaseSteps()) yield return step;
+                yield break;
+            }
             yield return new AutomationStep("typed-contract-and-registration", TimeSpan.FromSeconds(30), Register);
             if (scenario == "costs-freebuild-undo")
             {
@@ -43,6 +48,14 @@ namespace ConstructionCostsTest
                 yield break;
             }
             yield return new AutomationStep("skirmish", TimeSpan.FromSeconds(240), Start);
+            if (scenario == "costs-stock-boundary")
+            {
+                yield return new AutomationStep("exact-gold-balance", TimeSpan.FromSeconds(60), ExactGoldBalance, true);
+                yield return new AutomationStep("ordinary-human-refund", TimeSpan.FromSeconds(45), Refund, true);
+                yield return new AutomationStep("exact-bread-and-late-vetoes", TimeSpan.FromSeconds(60), ExactBreadAndLateVetoes, true);
+                yield return new AutomationStep("restore-native-costs", TimeSpan.FromSeconds(20), Restore, true);
+                yield break;
+            }
             if (scenario == "costs-refund70")
             {
                 yield return new AutomationStep("precision70-paid-well", TimeSpan.FromSeconds(60), PrecisionWell, true);
@@ -127,6 +140,10 @@ namespace ConstructionCostsTest
         private IEnumerable<AutomationWait> Start(AutomationRun run)
         {
             foreach (var wait in run.StartSkirmish(map, new[] { AILords.SK_RAT })) yield return wait;
+            foreach (var wait in WaitForPlayableSkirmish(run)) yield return wait;
+        }
+        private static IEnumerable<AutomationWait> WaitForPlayableSkirmish(AutomationRun run)
+        {
             yield return run.WaitForPlayState(run.CurrentMission);
             if (MainViewModel.Instance.Show_HUD_Briefing) MainViewModel.Instance.ButtonBriefingResumeCommand.Execute(null);
             yield return AutomationWait.Until("briefing closed", () => !MainViewModel.Instance.Show_HUD_Briefing);
@@ -445,7 +462,11 @@ namespace ConstructionCostsTest
         }
         private int ReceiptCount()
         {
-            object ledger = typeof(HumanConstructionCostRegistration).GetField("Ledger", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(extras);
+            // Resolve the current ledger every time: a restore can replace it.
+            var property = typeof(HumanConstructionCostRegistration).GetProperty("Ledger", BindingFlags.Instance | BindingFlags.NonPublic);
+            Require(property != null && extras != null, "active construction ledger access unavailable");
+            object ledger = property.GetValue(extras);
+            Require(ledger != null, "active construction ledger unavailable");
             return (int)ledger.GetType().GetProperty("Count", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public).GetValue(ledger);
         }
         private int RefundPercent(ConstructionCostTarget target, int nativePercent = 50) => (int)typeof(ConstructionRefundPolicies).GetMethod("Evaluate", BindingFlags.NonPublic | BindingFlags.Static).Invoke(null, new object[] { target, owner, nativePercent });

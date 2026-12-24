@@ -71,13 +71,17 @@ namespace Pathfinding.Settings.Tests
                     { "EscapeFire", "FireOptionsEnabled" }, { "EscapePlague", "PlagueOptionsEnabled" },
                     { "EscapePlagueRaised", "PlagueRaisedOptionsEnabled" },
                     { "FireWaitIndefinitely", "FireOptionsEnabled" }, { "PlagueWaitIndefinitely", "PlagueOptionsEnabled" },
-                    { "EnableEnemyDrawbridgeClosure", "DrawbridgeClosureOptionEnabled" }
+                    { "EnableEnemyDrawbridgeClosure", "DrawbridgeClosureOptionEnabled" },
+                    { "EnableDrawbridgeGroundPortals", "DrawbridgeGroundPortalsOptionEnabled" }
                 };
                 foreach (var pair in dependentControls)
                 {
                     check((string)Control(pair.Key).Attribute("IsEnabled") == "{Binding " + pair.Value + "}",
                         "child checkbox uses its complete dependency: " + pair.Key);
-                    check((string)Control(pair.Key).Parent.Attribute("Style") == "{StaticResource DependentGrid}",
+                    // TrailRule.Input wraps the control inside a DockPanel. The dimming
+                    // grid must still belong to this exact dependency.
+                    check(Control(pair.Key).Ancestors().Any(a => (string)a.Attribute("Style") == "{StaticResource DependentGrid}" &&
+                        (string)a.Attribute("IsEnabled") == "{Binding " + pair.Value + "}"),
                         "child dimming preserves the checkbox's existing template: " + pair.Key);
                 }
                 var dependentEditors = new Dictionary<string, string> {
@@ -88,8 +92,8 @@ namespace Pathfinding.Settings.Tests
                 foreach (var pair in dependentEditors)
                 {
                     XElement editor = document.Descendants().Single(e => (string)e.Attribute("Value") == "{Binding " + pair.Key + ", Mode=TwoWay}");
-                    check((string)editor.Parent.Attribute("IsEnabled") == "{Binding " + pair.Value + "}" &&
-                        (string)editor.Parent.Attribute("Style") == "{StaticResource DependentGrid}",
+                    check(editor.Ancestors().Any(a => (string)a.Attribute("IsEnabled") == "{Binding " + pair.Value + "}" &&
+                        (string)a.Attribute("Style") == "{StaticResource DependentGrid}"),
                         "hazard value editor shares its complete dependency and dimming: " + pair.Key);
                 }
                 check(!(bool)Captured("FireWaitIndefinitely") && !(bool)Captured("PlagueWaitIndefinitely"),
@@ -130,19 +134,29 @@ namespace Pathfinding.Settings.Tests
                     check(Read("DrawbridgeClosureOptionEnabled") == gateFix && EffectiveEnabled(Control("EnableEnemyDrawbridgeClosure")) == gateFix,
                         "drawbridge option follows the gate fix " + gateFix);
                     check(Read("EnableEnemyDrawbridgeClosure"), "a disabled gate fix preserves the stored drawbridge value");
+                    foreach (bool closure in new[] { true, false })
+                    {
+                        Set("EnableEnemyDrawbridgeClosure", closure);
+                        check(Read("DrawbridgeGroundPortalsOptionEnabled") == (gateFix && closure) &&
+                            EffectiveEnabled(Control("EnableDrawbridgeGroundPortals")) == (gateFix && closure),
+                            "drawbridge ground portals follow both parent options");
+                    }
+                    Set("EnableEnemyDrawbridgeClosure", true);
                 }
                 Set("EnableEnemyGatePathfindingFix", true);
                 Set("EnableMod", false);
                 check(!(bool)Captured("EnablePathfindingCore"), "release capture respects disabled mod");
                 Set("EnableMod", true);
-                foreach (string parent in new[] { "EnablePathfindingCore", "AvoidFire", "AvoidPlague", "EscapePlague", "EnableEnemyGatePathfindingFix" })
+                foreach (string parent in new[] { "EnablePathfindingCore", "AvoidFire", "AvoidPlague", "EscapePlague",
+                    "EnableEnemyGatePathfindingFix", "EnableEnemyDrawbridgeClosure" })
                 {
                     var changes = (List<string>)type.GetField("Changes").GetValue(model); changes.Clear();
                     type.GetMethod("Changed").Invoke(model, new object[] { parent });
                     string[] expected = parent == "EnablePathfindingCore" ? new[] { "CoreOptionsEnabled", "FireOptionsEnabled", "PlagueOptionsEnabled", "PlagueRaisedOptionsEnabled", "DetourSettingsEnabled" }
                         : parent == "AvoidFire" ? new[] { "FireOptionsEnabled", "DetourSettingsEnabled" }
                         : parent == "AvoidPlague" ? new[] { "PlagueOptionsEnabled", "PlagueRaisedOptionsEnabled", "DetourSettingsEnabled" }
-                        : parent == "EnableEnemyGatePathfindingFix" ? new[] { "DrawbridgeClosureOptionEnabled" }
+                        : parent == "EnableEnemyGatePathfindingFix" ? new[] { "DrawbridgeClosureOptionEnabled", "DrawbridgeGroundPortalsOptionEnabled" }
+                        : parent == "EnableEnemyDrawbridgeClosure" ? new[] { "DrawbridgeGroundPortalsOptionEnabled" }
                         : new[] { "PlagueRaisedOptionsEnabled" };
                     check(changes.OrderBy(n => n).SequenceEqual(expected.OrderBy(n => n)), "dependent binding notifications: " + parent);
                 }
@@ -160,7 +174,9 @@ namespace Pathfinding.Settings.Tests
                         "child opacity matches host without double dimming: " + target);
                 }
                 XElement human = Control("EnableImprovedAssassinPathfinding"), ai = Control("EnableImprovedAssassinPathfindingAI");
-                check(human.Parent == ai.Parent && (string)human.Attribute("Grid.Column") != (string)ai.Attribute("Grid.Column") &&
+                XElement Column(XElement control) => control.AncestorsAndSelf().First(e => e.Attribute("Grid.Column") != null);
+                check(Column(human).Parent == Column(ai).Parent &&
+                    (string)Column(human).Attribute("Grid.Column") != (string)Column(ai).Attribute("Grid.Column") &&
                     human.Attribute(shared + "ModSettingsSearch.Title") != null && ai.Attribute(shared + "ModSettingsSearch.Title") != null,
                     "Human and AI Assassin controls are side by side with distinct search titles");
             }

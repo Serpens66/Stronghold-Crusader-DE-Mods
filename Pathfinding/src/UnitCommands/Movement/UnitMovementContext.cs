@@ -20,16 +20,66 @@ namespace Pathfinding.UnitCommands
         {
             if (args.Phase == EventHookPhase.Pre)
             {
+                try { RedirectClimbingLanding(args); }
+                catch (Exception exception) { TryLogDiagnosticFailure("climbing-landing", exception); }
                 ApplyDefaultGroupDestination(args);
                 formationRuntime?.OnUnitMoveHere(args);
-                ObserveUnitMoveOrder(args);
+                SlotlessLadderApproach route = null;
+                PlanScope stagePlan = null;
+                Func<bool> scope = null;
+                if (SlotlessLadderCandidate.Runtime != null)
+                {
+                    if (TryApplySlotlessGroupDestination(args, out var batch, out route))
+                    {
+                        long generation = batch.Generation;
+                        scope = () => batch.Generation == generation && IsCurrentSlotlessGroupBatch(batch);
+                    }
+                    else if (TryApplySlotlessAttackDestination(args, out var attack, out route))
+                        scope = () => IsCurrentSlotlessUnitAttack(attack);
+                    else if (TryApplySlotlessBuildingAttackDestination(args, out attack, out route))
+                        scope = () => IsCurrentSlotlessBuildingAttack(attack);
+                    else if (TryApplyRouteGraphReplan(args, out route, out stagePlan))
+                    {
+                        long tick = CaptureCurrentGameTick(), epoch = mapEpoch;
+                        if (route != null) scope = () => CaptureCurrentGameTick() == tick && mapEpoch == epoch;
+                    }
+                    // Route graph (WEG-05): a wet first stage to the ladder entry rides on the approach.
+                    if (route != null) stagePlan = route.Stage as PlanScope;
+                }
+                // Bound at frame creation (ObserveUnitMoveOrder), before any callback can build frame.Plan.
+                pendingStagePlan = stagePlan;
+                try { ObserveUnitMoveOrder(args); }
+                finally { pendingStagePlan = null; }
+                UnitMoveFrame frame = unitMoveFrame;
+                if (frame != null && ReferenceEquals(frame.Args, args))
+                {
+                    if (scope != null)
+                    {
+                        RecordLadderRedirect(args, route);
+                        int unitId = args.UnitId;
+                        frame.LadderApproach = route;
+                        frame.LadderScopeCurrent = () => ReferenceEquals(unitMoveFrame, frame) && scope() &&
+                            !args.SkipOriginalFunction && args.UnitId == unitId &&
+                            args.TileX == route.EntryX && args.TileY == route.EntryY;
+                    }
+                }
             }
             else
             {
-                try { ObserveUnitMoveOrder(args); }
+                try
+                {
+                    if (GetCurrentUnitMoveFrame() is { Parent: null } frame && frame.Args.UnitId == args.UnitId &&
+                        activeAttackCommand == null)
+                        manualAdmission?.RecordMarchMoveResult(args.UnitId, args.ReturnValue);
+                    ObserveUnitMoveOrder(args);
+                    ObserveClimbingMovePublication(args);
+                }
                 finally { formationRuntime?.OnUnitMoveHere(args); }
             }
         }
+
+        // Route graph first stage of the UnitMoveHere being opened (DispatchUnitMoveEvent), consumed once.
+        private PlanScope pendingStagePlan;
 
         internal void ObserveUnitMoveOrder(UnitMoveHereEventArgs args)
         {
@@ -45,7 +95,8 @@ namespace Pathfinding.UnitCommands
                 }
                 unitMoveFrame = new UnitMoveFrame(args, parent, mapEpoch,
                     CaptureCurrentGameTick(), activeMoveCommand,
-                    MovementOptionsSnapshot.Capture(settings));
+                    MovementOptionsSnapshot.Capture(settings)) { StagePlan = pendingStagePlan };
+                pendingStagePlan = null;
                 try { PreparePlacement(unitMoveFrame); }
                 catch (Exception ex) { TryLogDiagnosticFailure("placement-pre", ex); }
                 if (activeMoveCommand != null)
@@ -140,8 +191,9 @@ namespace Pathfinding.UnitCommands
                 if (inherited != null && !liveWorkHandoff && (inherited.TargetX != frame.Args.TileX ||
                     inherited.TargetY != frame.Args.TileY))
                     inherited = null;
-                PlanScope admitted = FindManualMoatPlan(unitId, frame.Args.TileX, frame.Args.TileY);
-                bool useAdmittedRoute = admitted != null && GetReusableQualifiedRoute(admitted, unit) != null;
+                PlanScope admitted = FindManualMoatPlan(unitId, frame.Args.TileX, frame.Args.TileY) ??
+                    FindRouteStagePlan(frame, unitId, frame.Args.TileX, frame.Args.TileY);
+                bool useAdmittedRoute = GetReusableQualifiedRoute(admitted, unit) != null;
                 if (useAdmittedRoute) inherited = admitted;
                 frame.InheritedPlan = inherited;
                 frame.Plan = CopyMovementPlan(inherited, unitId, frame.Args.TileX, frame.Args.TileY);
@@ -178,7 +230,9 @@ namespace Pathfinding.UnitCommands
             result.MoatWorkSearch = source.MoatWorkSearch;
             result.MoatWorkTargetTileId = source.MoatWorkTargetTileId;
             if (source.TargetX == targetX && source.TargetY == targetY)
+            {
                 result.QualifiedRoute = source.QualifiedRoute;
+            }
             return result;
         }
 
@@ -206,6 +260,10 @@ namespace Pathfinding.UnitCommands
         {
             if (nativeManualProbe) return vanillaResult;
             UnitMoveFrame moveFrame = GetCurrentUnitMoveFrame();
+            if (vanillaResult == 0 && moveFrame != null && unitManager == (IntPtr)nativeUnitManager &&
+                (IsAdmittedAssassinClimber(unitId, moveFrame.Args.TileX, moveFrame.Args.TileY) ||
+                 CanPublishAssassinClimbMove(unitId, moveFrame.Args)))
+                *(int*)((byte*)nativePathManager + 0x88) = 1;
             SynchronizePlacement(moveFrame);
             if (!TraversalEnabled) return vanillaResult;
             return Traversal.ResolveScopedCompletedMoatModeTraversal(unitManager, unitId, vanillaResult, moveFrame);

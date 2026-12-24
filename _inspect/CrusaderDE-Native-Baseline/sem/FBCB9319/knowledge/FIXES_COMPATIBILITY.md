@@ -294,3 +294,273 @@ Installed Fixes remains1.30.0.0, SHA256
 No confirmed incompatibility introduced by1.31.0 was found. Static source,
 PE-byte and backend checks do not establish joint in-game/editor/save/MP
 acceptance of1.31.0; no game test or installation was performed.
+
+## Fixes 1.31.1 compatibility review, 2026-12-03
+
+The clean canonical source tag is `407d53f`. The diff from v1.31.0
+`fca8dcf` changes the expanded defender order and the AI wall Pre handler.
+BuildingDetours.cs changes only whitespace. Preference, configuration, save and
+UI contracts are unchanged in the diff. The installed Fixes assembly was
+1.31.1.0, SHA-256 `56C006DC4FDBBACE99C1082DD745141FC0E7D29DECDFE7E3B152E8E519671DA4`.
+The native image matched CURRENT.json. Installed Extender was 2.15.0.0.
+
+The signature uniquely resolves at 0x3E9EA in the executable section to the
+filtered group order at 0x11DD10. Vanilla's 0x3E850 selects a populated position
+and either calls that helper with the native tribe manager, tribe ID, tile X/Y
+and flag zero, or retreats via 0x3E940. The filtered helper recomputes member
+exclusion and calls 0x11B520 only when a member qualifies. The downstream group
+move still reads the exclusion mark. Fixes uses this same call for the extra
+positions after its existing destination and reachability checks. No new patch
+site is added by this call. Pathfinding and APIShared still receive the
+downstream group-move path when a move is issued. BugfixesAndQoL's AIV exclusion
+and recruitment decisions are at 0x5471F and 0x40C97, respectively. The
+existing ActiveAIVDetector gate for Fixes' 0x53D00 ownership still applies.
+
+Fixes now checks the owner before the wall destination lookup and skips missing
+entries. With a live Keep it routes a covered ordinary Default-profile unit to
+the Keep origin. Its installed Extender setter writes position fields only.
+The old terrain height and old occupancy chain are not updated by this call.
+A ground unit sent to an elevated roof therefore has inconsistent placement
+immediately after the call. The native relocation baseline describes the
+separate height and unlink/relink operations in TRAPPED_UNIT_RESCUE_AUDIT.md.
+The previous setter had the occupancy limitation at ground destinations too.
+The fallback search can return the original entrance when it finds no free
+tile within 15 tiles. Subsequent in-game consequences were not reproduced.
+
+The existing startup at 13:45 with Fixes 1.31.1.0 and BugfixesAndQoL 1.0.251
+registered expanded guarding spots (LogOutput.log line 32617). At
+13:45:14.211 it logged FIXES_INTEGRATION_INACTIVE and TRAPPED_UNIT_RESCUE
+UNAVAILABLE (lines 34106 and 34110). The actual wall closure fingerprint was
+`87D50AD2CD3F06816614A91B834D595122C43982BEDFB1E8E9DDBA7BC86A9642`;
+BugfixesAndQoL accepts `33E2D9BCABB08CA26049001C6CC6AD68DE2DFF35B053EF9ED035B947159AB582`.
+The guard rejects the updated handler before registering wall suppression and
+the moat-worker guard. TrappedUnitRescueFeature aborts before registering
+recovery and switches off its mounted-Keep correction. The recorded 13:44
+startup with 1.31.0.0 reported the integration ready (line 31407). No runtime
+source, installed package or settings were changed and no new game test ran.
+
+### BugfixesAndQoL compatibility and gameplay verification, 2026-12-03
+
+The two audited wall closures are accepted individually. Fixes raises
+`OnAIBuildWall.Pre` before the native wall original observed by APIShared.
+BugfixesAndQoL now suppresses that Pre handler when active in the identified
+local world with the AI-wall source available. Wall Post still runs; the native
+worker guard stays scoped to recovery calls. The independently qualified
+mounted correction retains its own mission gate. No APIShared source changes
+were needed.
+
+On the same Rat Default1 layout, the unmodified Fixes 1.31.1 Pre handler moved
+the archer (ID/GID 11/387) from tile 172026 to the elevated Keep origin 165001
+before the wall original. The old tile still linked the archer and the Keep
+tile did not. The mismatch persisted through the cumulative 80 observed ticks.
+A move command made the original archer walk, but the stale source link
+persisted through the 120-tick command observation. Both tile-height samples
+were 8, so this run proves the occupancy mismatch rather than a numeric
+height mismatch. An uncrewed catapult was moved to the camp tile, also with
+the stale source link and no destination link.
+
+With rescue active, the same archer stayed on the source until construction;
+Fixes Post produced the configured 47 plus terrain height 8. Production
+recovery moved the original to adjacent ground 622,413, with source membership
+zero and destination membership one. Its new movement order reached the target.
+A controlled Knight on a separate elevated Keep2 roof reached the verified
+camp exit with the same identity and tribe and coherent occupancy. The four
+published Fixes rider stubs contained the corrected 0x187110 call. The same
+series also confirmed an independent AIV drawbridge rescue. Test evidence is
+under `.work/a/fixes-1311/001`, run `346defcddaba466f85a0645097eb20a3`.
+The original plugin layout and settings were restored.
+
+The same production wall and AIV drawbridge trials also passed with Fixes
+1.31.0 (including custom wall height Post) and with Fixes absent. The offline
+fixture passed against both real Fixes assemblies. No new editor or multiplayer
+run was performed.
+
+### Older compatibility findings rechecked against 1.31.1, 2026-12-03
+
+The shared Fixes source fixture passed 122 assertions against the canonical
+1.31.1 clone. The wheat emitter still requires the existing APIShared repair.
+The installed combination reported `Fixes wheat CORRECTED` during startup at
+20:46:42.135 local time. The existing AIV-selection, WoodSiteGuard and defensive
+recruitment exclusions still protect the optional diagnostic hooks. Fixes'
+extended PCL capacity is published to the Extender and consumed by the mods'
+existing PCL API path.
+
+The siege direction check still has an unreachable branch. A resulting
+gameplay failure remains unverified. The delayed harassment wrapper at
+`0x2EFCB` still reads the wrong stack slots. For order `0xF` in
+`0x11E960`, the native tent branch overwrites argument five with required
+crew before using it, does not consume argument six, and reads the current
+building's global ID directly. This particular discrepancy does not explain
+the separately reproduced crew alias. The Extender clears the shared
+deterministic timers on map unload.
+
+### Delayed harassment-order correction in BugfixesAndQoL, 2026-12-03
+
+The canonical native span at `0x2EFCB` is 24 bytes (instruction lengths
+8, 7, 4 and 5). The original store at `0x2EFDA` places EAX in caller
+`[RSP+0x20]`, the earlier store at `0x2EFAE` puts EDI in `[RSP+0x28]`,
+and the direct call targets `0x11E960`. The basic block continues at
+`0x2EFE3`. There is no branch into the overwritten instructions. The
+continuation reinitializes its volatile inputs and compares values before
+its next conditional branch.
+
+BugfixesAndQoL changes the reviewed Fixes managed emitter before the existing
+inline hook is published. With the host master setting active, it emits the
+missing store and temporarily bases RedBird's normal stack-argument copy one
+slot earlier. The two words now come from the original caller's `+0x20` and
+`+0x28`. The same delayed callback, configuration, register preservation and
+original fix option still apply. The master-off path emits the original
+Fixes call. The native regression fixture executes both emitted branches and
+verifies all six input arguments, RAX preservation and callee stack alignment.
+
+The corrected emitter ran during both Fixes 1.31.1 gameplay starts in
+`.work/a/siege-dir/001`, before Fixes published the existing native hook. The
+published stub continued using the same delayed callback.
+
+### Singleplayer siege-tent direction comparison, 2026-12-03
+
+A controlled singleplayer fixture executed the actual native search at
+`0xEA760` with the installed Fixes inline callback and a real existing
+siege tent at (612,402). The same search origin (605,407) and enemy keep
+(236,429) were used in both starts. With the BugfixesAndQoL master switch
+off, the search selected (605,402) toward the enemy, inside the existing
+tent's eight-tile neighborhood. With the correction active, an enemy
+target caused it to choose (602,402), outside that neighborhood. An invalid
+or own-player target retained (605,402) in both cases. This confirms the
+site-selection effect in the running singleplayer simulation. The fixture
+invoked the search directly and did not wait for a natural AI build order.
+The installed layout and user data were restored after both starts.
+
+The final mission gate also requires common multiplayer capability readiness.
+The singleplayer repeat with this gate passed in both settings
+(`f018da6ace8d4088b60378a17ad0e8f2` and
+`c10eef38a7474b87a63cd1876582df25`). Both started with the same package and
+terrain. The multiplayer readiness and fallback cases remain on the two-peer
+acceptance list.
+
+### Full AI-wall recovery in SP and multiplayer, 2026-12-03
+
+The temporary direct-MP/local-only ownership boundary was superseded at the user's request. BQoL now uses the same complete rescue in every identified mode and owns Fixes OnAIBuildWall Pre in an agreed full multiplayer world too. Active orders, civilian removal and idle moat escapes are included; custom wall-height Post remains unchanged. Its new full-rescue-v2 agreement is distinct from the former ground-v1 subset. Native actions run once per peer at the same map tick without an extra host command.
+
+A complete early-captured resync record retains all causal proofs and exact private ownership/scheduler/clock state; private preparation precedes reference publication and local-world rebinding. APIShared0.86.0 carries declared records up to16MiB (64MiB aggregate) using the existing bounded chunks and repair protocol. The shared capacity increase is additive, not a payload-schema change. Existing small consumers and their own limits remain unchanged. The separate original Fixes occupancy issue remains applicable to original Fixes behavior; it is not claimed fixed here. At the time this note was written, two-PC runtime and resync testing was still pending. See the [subsequent Windows acceptance](../../../../../BugfixesAndQoL/docs/TrappedUnitRescue.Acceptance.md#windows-mehrspielerabnahme-vom-07-dezember-2026).
+
+### Ox tether entrance context in Fixes 1.31.1, 2026-12-08
+
+The Fixes 1.31.1 package with SHA-256 `56C006DC4FDBBACE99C1082DD745141FC0E7D29DECDFE7E3B152E8E519671DA4`
+uses two independent options to patch `0xBB3D0`. `EnableWorkersKeepPCLDependencyOriginFix`
+at `0xBB44D` replaces the Keep's region with that of the current-context unit, allowing
+whitelisted worker types without checking their workplace. `EnableStuckOxGruntsFix`
+at `0xBB9A7` adds a route test from the current-context unit to the Vanilla fallback pass.
+The context is shared scratch at `0x9302C4`; the selection export also writes it through
+`0x19A7E0`. It is therefore an unsuitable origin for the building-owned ox respawn search.
+
+The 16:36 Koop `6.0` recording showed five host-only ox spawns followed by RNG divergence
+and resync. At the first search (tick 212976, ox tether 519), candidate (516,384) had the
+same tile inputs and region 1. The effective source regions were 80 and 174, yielding
+native route results 1 and 0 respectively. HumanUnitInvulnerability 0.1.1 remained active
+when both Fixes options were disabled for a 215000-tick control without a resync.
+A no-input control with both options enabled was also clean, so the controls alone did
+not reproduce the triggering difference in ambient unit context.
+
+**[Vanilla facts]** The ox tether handler `0xAD180` calls `0xBB3D0` at
+`0xAD373` to find the spawn entrance and at `0xAD475` to restore the normal entrance.
+`0xBAD50` preserves the ox search with an explicit reference coordinate pointing to the
+same Keep tile. It omits the first-pass type bypass after failed connectivity, which
+is zero for the audited ox type. On the FBCB9319 image, 112 private machine comparisons
+with controlled route responses verified equivalent results 0/1/2 and identical written
+coordinates for both expansions with the canonical ox table entry.
+
+### Koop 6.0 with the ox-spawn correction and worker tracing, 2026-12-08 22:47 CET
+
+The eight paired resyncs secured during the session fall into two groups:
+
+- At simulation ticks 214760 and 231560, the ordinary worker-assignment path
+  `0x190B30 -> 0xBB3D0` evaluated ox tether 545 (global ID 14026) for a quarry
+  grunt. Both peers chose the same peasant in each event (863 and 3111
+  respectively). The host used the region 113 of its ambient unit. The client
+  used region 80, distinct from its ambient region. On entrance candidate
+  (512,375), both peers had identical flags, height and destination region 1.
+  Their first route tests returned 0 and 1, respectively. Only the client
+  completed the assignment. The dedicated ox-spawn correction does not cover
+  this caller. The resyncs at 214808 and 231612 repaired the recorded category,
+  building and unit discrepancies. At 231600 a pitch rig (slot 535, AI 5)
+  also showed a client-only worker, without a corresponding decision trace.
+- At 224212, 228816, 232012, 236612, 267612 and 275412 the first divergent
+  regular checkpoint showed a new cattle or apple farm at (430,542).
+  Hosts and clients agreed on the farm identity and owner (AI 4, 6 or 7
+  across occurrences), and both worker slots were empty. The observed difference
+  was the stored entrance: (0,0) on host and (431,545) on client. Only the building
+  category differed at those regular checkpoints. The divergence persisted in
+  the post-repair checkpoints. The traces do not identify the exact call that
+  first wrote the coordinates. The initial construction search is a candidate.
+
+**[Vanilla facts]** The ordinary building constructor `0xB47E0` initializes the
+entrance cursor through `0xBACC0` and calls `0xBB3D0` with ordinal 1 and expansion 0
+before its type switch. That search writes the same coordinate pair sampled
+at building record offsets `+0xFE/+0x100`. The reachability recheck `0xC90E0`
+can also write the pair through `0xBB3D0` when its cached-entrance check fails.
+Worker-only tracing cannot distinguish those writers for an unstaffed farm.
+
+The completed manual session contained 13 resyncs. The five further resyncs
+repeated the same farm-entrance split at (430,542). In a controlled replay
+from `6.0`, the apple farm of AI 7 at that position was constructed at tick
+216371 and rechecked at 216464. With both Fixes hooks active, the host and client
+recorded 28 rejected regular routes and a failed fallback. With only
+`EnableStuckOxGruntsFix` disabled on both machines, the host recorded the
+same observed route inputs and regular results, followed by successful fallback
+result 2 at (431,545), exactly the manual client's earlier coordinate. Both search
+callsites showed the change. The fallback hook uses the ambient unit position
+even when the captured slot is within bounds but has no live identity. In the
+control the ambient slot was 4306, identity 0, tile 0, region 0. Vanilla's route
+query `0xE2610` returns 0 with source region 0 and nonzero destination. The vanilla
+fallback does not require that route. The historical manual capture did not
+record the ambient unit at the farm calls, and the controlled setting change
+did not reproduce a peer split.
+
+
+### Shared worker and farm correction, 2026-12-08
+
+The hash-bound BugfixesAndQoL correction for Fixes MVID
+335354dd-f147-4b9c-947f-477ec936e480 covers the ordinary worker, ox spawn, farm
+constructor and reachability recheck callers of 0xBB3D0. It uses 0xBAD50 with
+the owner's original Keep-door reference for the 25 building types with positive
+employment-role rows through STRUCT_WATERPOT. Their first-pass bypass entries at
+0x2E4FE0 are all zero. In 5,600 differential comparisons against the pristine
+0xBB3D0, every audited combination matched the route argument sequence, result,
+written coordinates, scratch and cursor. The explicit path avoids both Fixes
+changes at 0xBB44D and 0xBB9A7 for covered calls. Other building types continue
+through the existing function. The publication span [0xBB3DF,0xBB3EF) starts
+after DesyncTest's entry displacement and has no incoming interior references
+in the native baseline export.
+
+In paired Koop 6.0 run paired-0583ef55dbeb, with both external Fixes options
+still on, the worker call at tick 214760 assigned worker 2271 to ox tether
+545 and returned entrance (512,375) on both sides. Apple farm 674 at
+(430,542) stored entrance (431,545) with result 2 at construction tick
+216371 and kept it with result 2 at recheck tick 216464 on both sides.
+DesyncTest recorded the caller and result, with no route events inside
+the bypassed body of 0xBB3D0.
+
+
+### Farm construction versus tick sampling, 2026-12-09
+
+At the same tick, an observer of the structure layer and a native constructor hook can see different phases of building creation. Qualify construction using the recorded callsite, owner, origin, global building ID, return value and written entrance. Compare the subsequent reachability call and the structure-layer sample as separate observations.
+
+Hotfix 1.0.43 candidate run `paired-5691bb9aedc0` with Fixes 1.31.1 demonstrated this on both peers. UiAcceptance read an empty origin (430,542) at tick 216371. The constructor callsite `0xB4D08` recorded the same tick, AI owner 7, apple farm slot 674 and global ID 694578. The call returned 2 and wrote (431,545). At tick 216464 the reachability callsite `0xC92BD` returned 2 with the same coordinates, and the structure layer contained that farm. A missing building in an earlier tick sample is insufficient evidence of an absent or later constructor call.
+
+Evidence in workspace paths `.work/a/paired/183` and `.work/t/hotfix-fixes-Farm/001`, including `farm-comparison.json` and the capture hashes recorded before the raw captures were removed. The native pair comparison passed. The archived runner result marked the two recorder lifecycle info messages on each peer as desync lines. Each capture manifest reported zero incidents. The historical runner result is preserved.
+
+### Manual Koop 6.0 follow-up, 2026-12-09
+
+The installed BugfixesAndQoL build
+BD5FFA33D9C404A4EE6647EFF5481B6E2F3717E2C7A5A8A01B6FED074705E747
+was verified on both PCs. Both recorders reported zero incidents through
+tick 263936. In the manual follow-up with wall and tower demolition, the
+client closed its capture at tick 279124 with zero resync attempts.
+The host recorder discarded its control capture after the run. The final
+interval is covered by the client record.
+
+The earlier, direct [wall-demolition overlap](AREA_DEMOLITION.md#multiplayer-capture-of-2026-12-08-mod-integration)
+was a different mechanism: a local pending flag changed batch eligibility.
+For the delayed ox and farm cases documented above, no direct causal chain
+from a demolition command to the later access search was established.

@@ -132,6 +132,16 @@ internal static partial class Program
         {
             XmlNode group = editor.Node.ParentNode;
             XmlNode flow = group.ParentNode;
+            // Host-only controls share a DockPanel with the collapsed Trail rule selector.
+            if (flow.LocalName == "DockPanel" && group.Attributes?["apiui:TrailRule.Input"]?.Value ==
+                "BugfixesAndQoL_Serp|" + editor.Property)
+            {
+                var selector = flow.SelectSingleNode("./*[local-name()='ComboBox']");
+                Check(selector?.Attributes?["Visibility"]?.Value == "Collapsed" &&
+                    selector.Attributes?["apiui:TrailRule.Key"]?.Value == "BugfixesAndQoL_Serp|" + editor.Property,
+                    "paired Trail rule selector: " + editor.Property);
+                flow = flow.ParentNode;
+            }
             XmlNode row = Ancestors(editor.Node).First(a => SearchAttribute(a, "Key") != null);
             XmlNode label = flow.SelectSingleNode("./*[local-name()='TextBlock']");
             Check(group.LocalName == "WrapPanel" && flow.LocalName == "WrapPanel" &&
@@ -253,6 +263,23 @@ internal static partial class Program
             marketRow.ParentNode.Attributes?["Visibility"]?.Value == "{Binding SettingsPresentation.HostAi.FixesVisibility}" &&
             SearchAttribute(marketRow, "Key") == "bugfixes.enable-ai-market-overbuy-fix",
             "AI overbuy correction is discoverable as a recommended AI fix");
+        const string raidTunnelersOption = "EnableAiRaidTunnelers";
+        object raidTunnelersFix = options.Single(o => (string)Get(o, "PropertyName") == raidTunnelersOption);
+        var raidTunnelersEditor = editors.Single(e => e.Property == raidTunnelersOption);
+        XmlNode raidTunnelersRow = Ancestors(raidTunnelersEditor.Node).First(a => SearchAttribute(a, "Key") != null);
+        Check(Get(raidTunnelersFix, "Category").ToString() == "Fixes" && (string)Get(raidTunnelersFix, "Symbol") == "★" &&
+            raidTunnelersRow.ParentNode.Attributes?["Visibility"]?.Value == "{Binding SettingsPresentation.HostAi.FixesVisibility}" &&
+            SearchAttribute(raidTunnelersRow, "Key") == "bugfixes.enable-ai-raid-tunnelers" &&
+            raidTunnelersEditor.Node.SelectSingleNode("ancestor::*[@IsEnabled='{Binding CanEditHostSettings}']") != null,
+            "AI raid tunnelers are a recommended host AI fix with a unique search identity");
+        PropertyInfo raidTunnelersProperty = modelType.GetProperty(raidTunnelersOption);
+        Check(raidTunnelersProperty.GetCustomAttributesData().Any(a => a.AttributeType.Name == "SyncHostOnlyAttribute"),
+            "AI raid tunnelers are host synchronized");
+        var raidTunnelersReset = Instructions(modelType.GetMethod("ResetToDefault", All));
+        Check(raidTunnelersReset.Select((instruction, index) => new { instruction, index }).Any(item =>
+            Equals(item.instruction.Item2, raidTunnelersProperty.GetSetMethod()) && item.index > 0 &&
+            raidTunnelersReset[item.index - 1].Item1 == OpCodes.Ldc_I4_1),
+            "compiled reset enables AI raid tunnelers through the synchronized setter");
         const string outpostOption = "EnableAiOutpostRetargetFix";
         object outpostFix = options.Single(o => (string)Get(o, "PropertyName") == outpostOption);
         var outpostEditor = editors.Single(e => e.Property == outpostOption);
@@ -295,10 +322,31 @@ internal static partial class Program
             .Any(a => a.AttributeType.Name == "SyncHostOnlyAttribute"), "moat terrain is synchronized by the host");
         XmlNode humanCrenels = editors.Single(e => e.Property == "EnableCrenelCheckerboard").Node;
         XmlNode aiCrenels = editors.Single(e => e.Property == "EnableCrenelCheckerboardAI").Node;
-        Check(humanCrenels.ParentNode.ParentNode == aiCrenels.ParentNode.ParentNode &&
-            SearchAttribute(humanCrenels.ParentNode, "Title") != SearchAttribute(aiCrenels.ParentNode, "Title") &&
+        XmlNode humanRow = Ancestors(humanCrenels).First(n => SearchAttribute(n, "Key") != null);
+        XmlNode aiRow = Ancestors(aiCrenels).First(n => SearchAttribute(n, "Key") != null);
+        Check(humanRow.ParentNode == aiRow.ParentNode && humanRow.ParentNode.LocalName == "WrapPanel" &&
+            SearchAttribute(humanRow, "Title") != SearchAttribute(aiRow, "Title") &&
             humanCrenels.Attributes["Content"].Value != aiCrenels.Attributes["Content"].Value,
             "crenel owner checkboxes share a row with distinct labels and search titles");
+        object diagonalFix = options.Single(o => (string)Get(o, "PropertyName") == "FixDiagonalCrenelHeights");
+        var diagonalEditor = editors.Single(e => e.Property == "FixDiagonalCrenelHeights");
+        XmlNode diagonalRow = Ancestors(diagonalEditor.Node).First(n => SearchAttribute(n, "Key") != null);
+        var diagonalProperty = modelType.GetProperty("FixDiagonalCrenelHeights");
+        var diagonalReset = Instructions(modelType.GetMethod("ResetToDefault", All));
+        XmlNode afterDiagonal = diagonalRow.NextSibling;
+        while (afterDiagonal != null && afterDiagonal.NodeType != XmlNodeType.Element) afterDiagonal = afterDiagonal.NextSibling;
+        Check(Get(diagonalFix, "Category").ToString() == "Fixes" && (string)Get(diagonalFix, "Symbol") == "★" &&
+            !(bool)Get(diagonalFix, "IsPreference") &&
+            SearchAttribute(diagonalRow, "Key") == "bugfixes.diagonal-crenel-heights" &&
+            diagonalRow.ParentNode == humanRow.ParentNode.ParentNode && afterDiagonal == humanRow.ParentNode &&
+            diagonalRow.ParentNode.Attributes?["Visibility"]?.Value == "{Binding SettingsPresentation.HostSiege.FixesVisibility}" &&
+            diagonalEditor.Node.Attributes?["IsEnabled"] == null &&
+            diagonalEditor.Node.SelectSingleNode("ancestor::*[@IsEnabled='{Binding CanEditHostSettings}']") != null &&
+            diagonalProperty.GetCustomAttributesData().Any(a => a.AttributeType.Name == "SyncHostOnlyAttribute") &&
+            diagonalReset.Select((instruction, index) => new { instruction, index }).Any(item =>
+                item.instruction.Item2 is MethodBase method && method.Name == "set_FixDiagonalCrenelHeights" &&
+                item.index > 0 && diagonalReset[item.index - 1].Item1 == OpCodes.Ldc_I4_1),
+            "diagonal crenel fix is a recommended, host-synchronized siege fix directly before the checkerboard options, independent of its owner groups, reset to on");
         foreach (var editor in editors.Where(e => e.Property.StartsWith("AlignExistingCrenels", StringComparison.Ordinal)))
         {
             string required = editor.Property == "AlignExistingCrenelsInEditor"

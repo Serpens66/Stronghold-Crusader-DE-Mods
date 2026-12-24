@@ -5,15 +5,12 @@ using System.Reflection;
 using System.Threading;
 using BepInEx.Logging;
 using BugfixesAndQoL;
-using SHCDESE.EventAPI;
-using SHCDESE.EventAPI.Tribes;
 using SHCDESE.Interop.Enums;
-using static BugfixesAndQoL.RaidAttackFieldEvaluation;
+using APIShared.Units.AiMilitary;
 
 internal static class HardeningTests
 {
     private const BindingFlags Instance = BindingFlags.NonPublic | BindingFlags.Instance;
-    private const BindingFlags Static = BindingFlags.NonPublic | BindingFlags.Static;
     private static readonly Type Runtime = typeof(AiRaidRetargetFixRuntime);
     private static int assertions;
     private static void Check(bool value, string name) { if (!value) throw new Exception(name); assertions++; }
@@ -21,7 +18,6 @@ internal static class HardeningTests
     private static void Set(object runtime, string name, object value) => Runtime.GetField(name, Instance).SetValue(runtime, value);
     private static object Call(object runtime, string name, params object[] args) =>
         Runtime.GetMethod(name, Instance).Invoke(runtime, args);
-    private static object CallStatic(string name, object stack) => Runtime.GetMethod(name, Static).Invoke(null, new[] { stack });
     private static AiRaidRetargetFixRuntime Create(out List<string> lines)
     {
         var logger = new ManualLogSource("Raid hardening tests");
@@ -34,21 +30,18 @@ internal static class HardeningTests
     }
     private static void Start(AiRaidRetargetFixRuntime runtime) =>
         runtime.OnSessionStarted(new Shared.GameplaySessionStartedContext { SessionId = 100, IsReplay = true });
-    private static void Complete(AiRaidRetargetFixRuntime runtime) => Call(runtime, "CompleteInitialization", null, null);
-    private static TribeIssueOrderWithTargetEventArgs Pre(int tribe = 1, int target = 119) =>
-        new TribeIssueOrderWithTargetEventArgs(EventHookPhase.Pre, tribe, TribeAICommand.AttackBuilding, target, 6450, 0);
-    private static void Push(AiRaidRetargetFixRuntime runtime, TribeIssueOrderWithTargetEventArgs args)
+    private static void Complete(AiRaidRetargetFixRuntime runtime) =>
+        Call(runtime, "CompleteInitialization", new object[] { null });
+
+    private static MeleeAttackPointObservation Observation(long session = 100, int tribe = 10,
+        uint tribeGlobal = 7, int building = 119, uint buildingGlobal = 6450,
+        TribeAICommand command = TribeAICommand.AttackBuilding, MeleeAttackPointResult result = MeleeAttackPointResult.NoAttackPoint)
     {
-        bool neutral = args.TribeId <= 0;
-        Call(runtime, "PushCommandFrame", 10, args, neutral ? 0u : 7u,
-            new AttackCandidateSnapshot(!neutral, neutral ? -1 : 0, Array.Empty<CandidateRecord>()),
-            neutral ? IntPtr.Zero : new IntPtr(123), neutral ? 0 : 1, neutral ? -1 : 0);
+        var constructor = typeof(MeleeAttackPointObservation).GetConstructors(Instance)[0];
+        return (MeleeAttackPointObservation)constructor.Invoke(new object[] {
+            1L, session, command, tribe, tribeGlobal, building, buildingGlobal, result, null });
     }
-    private static object Stack(AiRaidRetargetFixRuntime runtime) => ((IDictionary)Get(runtime, "pendingAttackCandidates"))[10];
-    private static object Peek(AiRaidRetargetFixRuntime runtime) => CallStatic("PeekSearchFrame", Stack(runtime));
-    private static object Pop(AiRaidRetargetFixRuntime runtime) => CallStatic("TakePostFrame", Stack(runtime));
-    private static object Member(object frame, string field) => frame.GetType().GetField(field, Instance).GetValue(frame);
-    private static int Depth(AiRaidRetargetFixRuntime runtime) => (int)Stack(runtime).GetType().GetProperty("Count").GetValue(Stack(runtime));
+
     private static object GroupKey(int player, int role, uint global = 7) =>
         Activator.CreateInstance(Runtime.GetNestedType("RaidGroupKey", BindingFlags.NonPublic), Instance, null,
             new object[] { player, role, player * 10 + role, global }, null);
@@ -56,11 +49,10 @@ internal static class HardeningTests
     internal static void Run()
     {
         TestInitialization();
-        TestFrames();
-        TestExpiredFrames();
+        TestFallbackOutcome();
         TestExpiry();
         TestWaitingCallbacks();
-        Console.WriteLine("PASS: " + assertions + " raid hardening assertions (publication, actual frame helpers, expiration and waiting callbacks).");
+        Console.WriteLine("PASS: " + assertions + " raid hardening assertions (publication, shared observations, expiration and waiting callbacks).");
     }
     private static void TestInitialization()
     {
@@ -77,54 +69,41 @@ internal static class HardeningTests
         disabled.SetEnabled(true); Check((bool)Get(disabled, "active"), "Reenable after commit works");
         disabled.OnSessionEnded(); Check(!(bool)Get(disabled, "active"), "End gates published runtime");
     }
-    private static void TestFrames()
+    private static void TestFallbackOutcome()
     {
-        var runtime = Create(out _); Start(runtime); Complete(runtime); Set(runtime, "lastTick", 10);
-        var outer = Pre(); Push(runtime, outer);
-        var inner = Pre(target: 808); Push(runtime, inner);
-        inner.SkipOriginalFunction = true; // Set by a subscriber AFTER this mod's Pre capture.
-        Check(Object.ReferenceEquals(Member(Peek(runtime), "PreEvent"), outer) && Depth(runtime) == 1, "Skipped inner frame cannot steal outer search");
-        Check(Object.ReferenceEquals(Member(Pop(runtime), "PreEvent"), outer) && Depth(runtime) == 0, "Outer Post consumes outer frame after skipped inner");
-        var sameOuter = Pre(); Push(runtime, sameOuter); var sameInner = Pre(); Push(runtime, sameInner); sameInner.SkipOriginalFunction = true;
-        Check(Object.ReferenceEquals(Member(Pop(runtime), "PreEvent"), sameOuter), "Identical canceled inner inputs still preserve outer sequence");
-        var temporaryOuter = Pre(); temporaryOuter.SkipOriginalFunction = true; Push(runtime, temporaryOuter);
-        var child = Pre(target: 5); Push(runtime, child);
-        Check(Depth(runtime) == 2, "New Pre cannot discard temporarily skipped outer subscriber frame");
-        Check(Object.ReferenceEquals(Member(Pop(runtime), "PreEvent"), child), "Child Post leaves outer publisher frame in place");
-        temporaryOuter.SkipOriginalFunction = false;
-        Check(Object.ReferenceEquals(Member(Peek(runtime), "PreEvent"), temporaryOuter), "Later subscriber can restore outer original execution");
-        Pop(runtime);
-        var invalidOuter = Pre(); Push(runtime, invalidOuter); var invalid = Pre(tribe: 0); Push(runtime, invalid);
-        var invalidFrame = Pop(runtime);
-        Check(Object.ReferenceEquals(Member(invalidFrame, "PreEvent"), invalid) && !(bool)((AttackCandidateSnapshot)Member(invalidFrame, "Snapshot")).Available,
-            "Invalid tribe gets neutral frame and does not consume outer Post");
-        Check(((RaidSearchEvidence)Member(invalidFrame, "Evidence")).Context == IntPtr.Zero, "Neutral frame has no native context");
-        Check(Object.ReferenceEquals(Member(Pop(runtime), "PreEvent"), invalidOuter), "Outer frame remains after invalid nested command");
-        var missingPost = Pre(); Push(runtime, missingPost); Set(runtime, "lastTick", 11); var next = Pre(target: 44); Push(runtime, next);
-        Check(Depth(runtime) == 1 && Object.ReferenceEquals(Member(Pop(runtime), "PreEvent"), next), "Non-skipped missing Post invalidated at next tick");
-        var skipped = Pre(); Push(runtime, skipped); skipped.SkipOriginalFunction = true;
-        Check(Peek(runtime) == null && Pop(runtime) == null && Depth(runtime) == 0, "All skipped frames remain unproven, never guessed");
-        var nestedOuter = Pre(); Push(runtime, nestedOuter); var nestedInner = Pre(target: 808); Push(runtime, nestedInner);
-        var first = (RaidSearchEvidence)Member(Peek(runtime), "Evidence"); Pop(runtime);
-        var second = (RaidSearchEvidence)Member(Peek(runtime), "Evidence"); Pop(runtime);
-        Check(first.Sequence != second.Sequence && first.BuildingId == 808 && second.BuildingId == 119, "Normal nested calls retain distinct sequences and targets");
+        var runtime = Create(out _); Start(runtime); Complete(runtime);
+        var key = GroupKey(1, 0);
+        Set(runtime, "fallbackGroup", key);
+        Set(runtime, "fallbackBuildingId", 119);
+        Set(runtime, "fallbackBuildingGlobalId", 6450u);
+
+        void Capture(object group, MeleeAttackPointObservation observation) =>
+            Call(runtime, "CaptureFallbackOutcome", group, observation);
+
+        Capture(GroupKey(1, 0, 8), Observation(tribeGlobal: 8));
+        Capture(GroupKey(2, 0), Observation(tribe: 20));
+        Capture(GroupKey(1, 1), Observation(tribe: 11));
+        Capture(key, Observation(buildingGlobal: 6451));
+        Capture(key, Observation(building: 120));
+        Capture(key, Observation(command: TribeAICommand.ForceAttackBuilding));
+        Check((int)Get(runtime, "fallbackObservationCount") == 0 &&
+            (MeleeAttackPointResult)Get(runtime, "fallbackResult") == MeleeAttackPointResult.Unknown,
+            "Different orders or reused group and building identities cannot confirm this fallback");
+
+        Capture(key, Observation());
+        Check((int)Get(runtime, "fallbackObservationCount") == 1 &&
+            (MeleeAttackPointResult)Get(runtime, "fallbackResult") == MeleeAttackPointResult.NoAttackPoint,
+            "Exactly one matched negative result may advance the retry");
+        Capture(key, Observation(result: MeleeAttackPointResult.AttackPoint));
+        Check((int)Get(runtime, "fallbackObservationCount") == 2 &&
+            (MeleeAttackPointResult)Get(runtime, "fallbackResult") == MeleeAttackPointResult.Unknown,
+            "More than one effective matching invocation makes the fallback unproven");
+        runtime.SetEnabled(false);
+        Check((int)Get(runtime, "fallbackObservationCount") == 0 &&
+            (MeleeAttackPointResult)Get(runtime, "fallbackResult") == MeleeAttackPointResult.Unknown,
+            "Disable invalidates fallback evidence");
     }
-    private static void TestExpiredFrames()
-    {
-        var runtime = Create(out var lines); Start(runtime); Complete(runtime);
-        Set(runtime, "lastTick", 10);
-        var skipped = Pre(tribe: 2); Push(runtime, skipped); skipped.SkipOriginalFunction = true;
-        Set(runtime, "lastTick", 11); Push(runtime, Pre(tribe: 3));
-        Check(lines.Count == 0 && Depth(runtime) == 1, "Regularly skipped old call is silently discarded");
-        Pop(runtime);
-        var missing = Pre(tribe: 4, target: 55); Push(runtime, missing);
-        var nestedSkipped = Pre(tribe: 5); Push(runtime, nestedSkipped); nestedSkipped.SkipOriginalFunction = true;
-        Set(runtime, "lastTick", 12); Push(runtime, Pre(tribe: 6));
-        Check(lines.Count == 1 && lines[0].Contains("tribe=4/7") && lines[0].Contains("target=55/6450") &&
-            lines[0].Contains("tick=11") && lines[0].Contains("discardedPreCalls=1") &&
-            !lines[0].Contains("tribe=6/7"), "Mixed stale frames report only the actual incomplete old invocation identity");
-        Check(Depth(runtime) == 1, "New frame survives stale mixed stack cleanup");
-    }
+
     private static void TestExpiry()
     {
         var runtime = Create(out _); Start(runtime); Complete(runtime); var key = GroupKey(1, 0);
@@ -163,21 +142,26 @@ internal static class HardeningTests
     }
     private static void TestWaitingCallbacks()
     {
-        foreach (bool search in new[] { true, false })
+        var runtime = Create(out var lines); Start(runtime); Complete(runtime);
+        runtime.OnAttackPointObserved(Observation(session: 99, tribe: -1));
+        Check((int)Get(runtime, "attackCommandCount") == 0 && lines.Count == 0,
+            "A late observation from another mission cannot alter raid state");
+        object gate = Get(runtime, "attackCaptureLock"); Exception error = null;
+        var thread = new Thread(() => {
+            try { runtime.OnAttackPointObserved(Observation(tribe: -1)); }
+            catch (Exception ex) { error = ex; }
+        });
+        Monitor.Enter(gate);
+        try
         {
-            var runtime = Create(out var lines); Start(runtime); Complete(runtime);
-            object gate = Get(runtime, "attackCaptureLock"); Exception error = null;
-            var thread = new Thread(() => { try { if (search) runtime.OnSearchObserved(0, 0, IntPtr.Zero); else runtime.OnTribeOrder(null); } catch (Exception ex) { error = ex; } });
-            Monitor.Enter(gate);
-            try
-            {
-                thread.Start();
-                Check(SpinWait.SpinUntil(() => (thread.ThreadState & ThreadState.WaitSleepJoin) != 0, 2000), "Callback waits at runtime lock");
-                runtime.SetEnabled(false);
-            }
-            finally { Monitor.Exit(gate); }
-            Check(thread.Join(2000) && error == null && lines.Count == 0, "Disabled waiting callback neither evaluates native data nor logs stale warning");
-            Check(((IDictionary)Get(runtime, "pendingAttackCandidates")).Count == 0, "Disabled callback cannot recreate a command frame");
+            thread.Start();
+            Check(SpinWait.SpinUntil(() => (thread.ThreadState & ThreadState.WaitSleepJoin) != 0, 2000), "Callback waits at runtime lock");
+            runtime.SetEnabled(false);
         }
+        finally { Monitor.Exit(gate); }
+        Check(thread.Join(2000) && error == null && lines.Count == 0,
+            "Disabled waiting callback neither evaluates native data nor logs stale warning");
+        Check(((IDictionary)Get(runtime, "pendingRaidRetries")).Count == 0,
+            "Disabled callback cannot recreate a retry");
     }
 }

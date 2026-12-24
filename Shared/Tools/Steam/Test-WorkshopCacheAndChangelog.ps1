@@ -238,9 +238,9 @@ elseif (Test-Path -LiteralPath $preparation) {
     $versions=Get-UploadedModVersions $previous
     $expectedSections=0
     foreach($active in @($provenance.Mods|Where-Object {$_.State -ceq 'Active'})) {
-        $path=Join-Path $config.SerpsMods.Folder ('Payload/BepInEx/plugins/SerpsMods_Serp/'+$active.RelativePath+'/info.json')
-        $manifest=[IO.File]::ReadAllText($path)|ConvertFrom-Json
         $old=if($versions.ContainsKey($active.Guid)){$versions[$active.Guid]}else{''}
+        $payload=Get-PayloadChangelogBody $config.SerpsMods.Folder $active $old
+        $manifest=[IO.File]::ReadAllText($payload.Path)|ConvertFrom-Json
         foreach($entry in @($manifest.SerpChangelog|Where-Object {(-not $old -or [version]$_.Version -gt [version]$old) -and [version]$_.Version -le [version]$active.Version})) {
             $expectedSections++
             foreach($line in $entry.Changes){Check ($note.Text.Contains('- '+$line)) "Original changelog line absent: $line"}

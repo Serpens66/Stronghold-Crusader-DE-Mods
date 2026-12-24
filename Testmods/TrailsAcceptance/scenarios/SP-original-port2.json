@@ -1,0 +1,10 @@
+{
+  "enabled": true,
+  "series": "SP-original-port2",
+  "role": "sp",
+  "quitWhenDone": true,
+  "steps": [
+    {"id": "0-WaitMainMenu", "do": "WaitMainMenu", "timeoutMs": 80000, "stopOnFail": true, "allowErrors": true},
+    {"id": "1-Trail.Existing", "do": "Trail.Existing", "timeoutMs": 35000, "stopOnFail": true, "args": ["APIShared ExtendedData Portabilitaetstest", "2"]}
+  ]
+}

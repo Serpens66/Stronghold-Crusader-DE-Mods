@@ -9,6 +9,8 @@
     <RootNamespace>BugfixesAndQoL</RootNamespace>
     <TargetFrameworkVersion>v4.8.1</TargetFrameworkVersion>
     <LangVersion>latest</LangVersion>
+    <!-- Shared StartupPatchWindow (linked through HookInstallPhase) boxes pointers for RedBird warm-up calls. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <OutputPath>bin\</OutputPath>
     <DebugSymbols>true</DebugSymbols>
     <DebugType>portable</DebugType>
@@ -96,6 +98,7 @@
     <Compile Include="..\..\src\AI\Fixes\AIKeepRangeDecision.cs" />
     <Compile Include="..\..\src\AI\Fixes\AIKeepRangeNativeContract.cs" />
     <Compile Include="..\..\src\Core\Native\HookInstallPhase.cs"><Link>HookInstallPhase.cs</Link></Compile>
+    <Compile Include="..\..\..\Shared\Runtime\Native\StartupPatchWindow.cs" />
     <Compile Include="..\..\..\Shared\Runtime\Diagnostics\DebugLogHelper.cs" />
     <Compile Include="..\..\..\Shared\Runtime\Native\NativePatternResolver.cs" />
     <Compile Include="..\..\..\Shared\Runtime\Native\NativePatchGuard.cs" />
