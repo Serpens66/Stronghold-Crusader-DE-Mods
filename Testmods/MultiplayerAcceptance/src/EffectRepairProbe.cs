@@ -4,6 +4,7 @@ using APIShared.Modifiers;
 using APIShared.Simulation;
 using SHCDESE.API;
 using SHCDESE.Interop;
+using SHCDESE.Interop.Enums;
 using SHCDESE.API.LowLevel;
 
 namespace InGameTestFramework
@@ -17,6 +18,9 @@ namespace InGameTestFramework
         private static EffectSession initial, repaired;
         private static EffectSubject subject;
         private static int baseline, repairedAt, removedAt, id;
+        private static int shooter, arrow, archerMax;
+        private static uint serial;
+        private static HitDecision hit;
 
         internal static void Install(bool client)
         {
@@ -25,6 +29,8 @@ namespace InGameTestFramework
             {
                 try
                 {
+                    if (!DamageModifiers.TryEnable(out var error)) throw new InvalidOperationException(error);
+                    DamageModifiers.Applied += result => hit = result;
                     if (!GameEffects.Catalog.TryRegisterEffect(Key)) throw new InvalidOperationException("Duplicate effect");
                     if (!SimulationTickEvents.TryRegister(FrameworkPlugin.Guid, "check-effect-repair",
                         tick => Tick(tick, client), out string reason, 900)) failure = reason;
@@ -73,13 +79,70 @@ namespace InGameTestFramework
                     throw new InvalidOperationException("Unexpected HP or generation at tick " + tick);
                 if (current == initial)
                 {
+                    if (tick == 580)
+                    {
+                        var tiles = GameTileManagerAPI.Instance;
+                        int center = tiles.GetCurrentMapSize() / 2;
+                        for (int y = center + 24; y >= center && shooter == 0; y--)
+                            for (int x = center + 24; x >= center && shooter == 0; x--)
+                            {
+                                if (!tiles.IsTileInsideMapBounds(x, y)) continue;
+                                int tile = tiles.GetTileId(x, y);
+                                if (tiles.IsTileWalkableAndUnoccupied(tile))
+                                    shooter = checked((int)GameUnitManagerAPI.Instance.CreateUnitLocal(2, 2, x, y,
+                                        tiles.GetTileHeight(tile), eChimps.CHIMP_TYPE_ARCHER));
+                            }
+                        if (shooter <= 0) throw new InvalidOperationException("No archer.");
+                    }
+                    if (tick == 599)
+                    {
+                        if (!GameEffects.TryGet(EffectDomain.Unit, shooter, out var source) || source.Owner == subject.Owner ||
+                            !GameUnitManagerAPI.Instance.TryGetUnitById(shooter, out var u) || u == null ||
+                            !handle.TryApply("launch", EffectCatalog.Outgoing, new EffectTarget(source), 2))
+                            throw new InvalidOperationException("Shooter not ready.");
+                        archerMax = (int)u->r_MaxHealth;
+                        u->r_CurrentHealth = 1;
+                        if (!handle.TryApply("fraction", EffectCatalog.MaximumHealth, new EffectTarget(source), 0.5m))
+                            throw new InvalidOperationException("Missing fractional HP test.");
+                        var manager = GameProjectileManagerAPI.Instance;
+                        arrow = checked((int)manager.CreateProjectile(shooter, source.Owner, u->r_CurrentWorldPositionX,
+                            u->r_CurrentWorldPositionY, u->r_HeightElevation, u->r_CurrentWorldPositionX + 1024,
+                            u->r_CurrentWorldPositionY, u->r_HeightElevation, ProjectileType.ArcherArrow, 0));
+                        if (!manager.TryGetProjectileById(arrow, out var p) || p == null || p->r_GlobalId == 0 ||
+                            !handle.TryRemove("launch")) throw new InvalidOperationException("Invalid launch.");
+                        serial = p->r_GlobalId;
+                    }
                     if (tick > 1800) throw new InvalidOperationException("Automatic repair missing.");
                     return;
                 }
                 if (repaired == null)
                 {
                     repaired = current; repairedAt = tick;
+                    if (!GameUnitManagerAPI.Instance.TryGetUnitById(shooter, out var savedArcher) || savedArcher == null ||
+                        savedArcher->r_CurrentHealth != 1 || savedArcher->r_MaxHealth != archerMax / 2 || !handle.TryRemove("fraction"))
+                        throw new InvalidOperationException("Archer lost the fractional HP state.");
+                    var manager = GameProjectileManagerAPI.Instance;
+                    if (!manager.IsValid(arrow) || !manager.TryGetProjectileById(arrow, out var p) || p == null ||
+                        p->r_GlobalId != serial || p->r_ProjectileType != ProjectileType.ArcherArrow)
+                        throw new InvalidOperationException("Projectile missing after repair at " + tick);
+                    // The native contact check needs an arrow at body height.
+                    p->r_SourceElevation = unit->r_HeightElevation;
+                    hit = null;
+                    var before = unit->r_CurrentHealth;
+                    GameUnitManagerAPI.Instance.DamageUnitRanged(id, arrow, 20);
+                    if (hit == null || hit.Attack.Source?.Id != shooter || hit.Target.Id != id || hit.Original <= 0 ||
+                        hit.HealthLost != 2 * hit.Original || before - unit->r_CurrentHealth != hit.HealthLost)
+                        throw new InvalidOperationException("Launch factor lost after repair, loss=" + hit?.HealthLost);
+                    AcceptLog.Info("EFFECT_ARROW serial=" + serial + " original=" + hit.Original + " lost=" + hit.HealthLost);
+                    manager.DeleteProjectileSafe(arrow);
                     AcceptLog.Info("EFFECT_REPAIR tick=" + tick + " hp=" + unit->r_MaxHealth);
+                }
+                if (tick == repairedAt + 3)
+                {
+                    if (!GameUnitManagerAPI.Instance.TryGetUnitById(shooter, out var restoredArcher) || restoredArcher == null ||
+                        restoredArcher->r_CurrentHealth != 1 || restoredArcher->r_MaxHealth != archerMax)
+                        throw new InvalidOperationException("Restoring the original maximum rounded 1 HP upwards.");
+                    AcceptLog.Info("EFFECT_FRACTION tick=" + tick + " restored=1/" + archerMax);
                 }
                 if (repaired != current) throw new InvalidOperationException("Repeated repair.");
                 if (removedAt == 0)

@@ -34,7 +34,13 @@ namespace EffectAcceptance
                 image = context.ModuleHandle;
                 if (scenario == "trap" && !APIShared.Simulation.SimulationTickEvents.TryRegister(Guid, "occupied-pit",
                     tick => checkOccupant?.Invoke(), out failure, 900)) return;
-                if (scenario == "absent" || scenario == "baseline") return;
+                if ((scenario == "control" || scenario == "endurance") && !InstallTimer()) return;
+                if (scenario == "absent" || scenario == "baseline" || scenario == "control") return;
+                if (scenario == "camp-only")
+                {
+                    if (!GameEffects.Catalog.TryRegisterEffect(A)) failure = "HP-only provider failed.";
+                    return;
+                }
                 if (scenario == "return")
                     GameEffects.Ready += session => session.SuspendedRestored += entry =>
                     {
@@ -62,7 +68,7 @@ namespace EffectAcceptance
 
         private static readonly HashSet<string> Scenarios = new HashSet<string>(StringComparer.Ordinal)
         {
-            Scenario,"editor","absent","return","area","blaze","tower","extreme","trap","cara","baseline","perf"
+            Scenario,"editor","absent","return","area","blaze","flight","endurance","control","atomic","camp-only","providers","gate","tower","extreme","trap","cara","baseline","perf"
         };
 
         private static bool TryReadRequest(string request, out System.Guid runId, out string scenario)
@@ -102,8 +108,19 @@ namespace EffectAcceptance
                 case "area":
                     steps.Add(new AutomationStep("area", timeout, run => Area(run, log), true));
                     break;
+                case "camp-only":
+                    steps.Add(new AutomationStep("camp-only", timeout, run => CampFire(run, log, true), true));
+                    break;
                 case "blaze":
                     steps.Add(new AutomationStep("blaze", timeout, run => Blaze(run, log), true));
+                    steps.Add(new AutomationStep("camp", timeout, run => CampFire(run, log), true));
+                    steps.Add(new AutomationStep("parade", timeout, run => CampFire(run, log, parade: true), true));
+                    break;
+                case "providers":
+                    steps.Add(new AutomationStep("providers", TimeSpan.FromSeconds(150), run => Providers(run, log), true));
+                    break;
+                case "gate":
+                    steps.Add(new AutomationStep("gate", timeout, run => CaptureGate(run, log), true));
                     break;
                 case "tower":
                     steps.Add(new AutomationStep("tower", TimeSpan.FromSeconds(145), run => Tower(run, log), true));
@@ -117,6 +134,21 @@ namespace EffectAcceptance
                     break;
                 case "cara":
                     steps.Add(new AutomationStep("variants", timeout, run => Cara(run, log), true));
+                    break;
+                case "control":
+                case "endurance":
+                    steps.Add(new AutomationStep("tick-cost", TimeSpan.FromSeconds(240),
+                        run => Endurance(run, log, scenario == "control"), true));
+                    break;
+                case "flight":
+                    steps.Add(new AutomationStep("aim", timeout, run => Save(run, runId, true), true));
+                    steps.Add(new AutomationStep("landing", TimeSpan.FromSeconds(110), run => Reload(run, log)));
+                    break;
+                case "atomic":
+                    steps.Add(new AutomationStep("save-atomic", timeout, run => Save(run, runId, fraction: true), true));
+                    steps.Add(new AutomationStep("reject-oversize", timeout, run => Overflow(run, log), true));
+                    steps.Add(new AutomationStep("reload-atomic", TimeSpan.FromSeconds(100), Reload));
+                    steps.Add(new AutomationStep("reload-older-state", TimeSpan.FromSeconds(100), Reload));
                     break;
                 case Scenario:
                     steps.Add(new AutomationStep("save-active-effect", timeout, run => Save(run, runId), true));

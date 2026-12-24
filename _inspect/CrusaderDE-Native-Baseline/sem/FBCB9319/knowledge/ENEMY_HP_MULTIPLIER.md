@@ -259,3 +259,13 @@ The killing pit check reads the victim's current tile at 0xC70DA and the
 building slot from the tile grid at 0xC70E2. R8 remains the unit byte
 offset throughout the HP debit. R9 becomes a building pointer by 0xC7146.
 The pit is marked used at 0xC724B independently of the remaining body HP.
+
+## Campfire and parade ground fire 2026-12-24 [Vanilla facts]
+
+For this DLL, the special fire path uses 490 at 0xC628B. After the
+one-point debit at 0xC65D8, 0xC65E6 compares the remaining health
+against that threshold. Signed greater or equal branches to 0xC662C.
+The fall-through writes a literal 500 at 0xC65EF and performs the fire
+cleanup. This is independent of the building's current maximum. With
+a modded maximum of 250, the live campfire therefore reached 500/250.
+The 490/500 ratio describes the vanilla threshold for this path only.

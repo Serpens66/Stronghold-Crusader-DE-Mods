@@ -26,7 +26,13 @@ calls are bound to the exact game hash in Combat.cs.
 | editor | Applies and removes a maximum HP factor before leaving the editor without saving the map. |
 | trap | Walks units across two real pits. Verifies trap consumption with and without protection. Separately invokes the native collapse calculation on a walkable occupied footprint. |
 | area | Fires real projectiles at a well. Compares protected and unprotected area contacts. |
-| blaze | Sets a hovel on fire and checks accumulated HP loss against receipts. |
+| blaze | Checks a hovel, then the campfire and a stone barracks missile parade ground. Exercises protection, the 490/500 reset boundary and half maximum. |
+| camp-only | Scaled campfire reset and expiry without registering damage callbacks. |
+| atomic | Overwrites only the fresh test save with seven 1 MiB contributions plus metadata. Requires refusal and byte-for-byte preservation, then loads the previous save twice. The deliberate capture failure produces an expected error log. Checks 1 HP through a halved maximum and expiry. |
+| flight | Saves a targeted arrow in the air after its launch buff expires. Watches for a natural hit after reload. |
+| gate | Places a stone gate near the enemy keep. A maceman occupies the roof. Only the builder's category applies. Places an adjacent drawbridge using the fixture bypass and compares protected and unprotected direct attacks. |
+| providers | Uses two independent BepInEx assemblies, verifies group stacking, 60% HP and native bar fields over 100 cycles. |
+| control, endurance | Samples 512 tick intervals for each of five series. Control omits registrations. Endurance uses 0, 1, 3, 5 and 50 HP factors. The window between simulation callbacks at 499 and 501 includes event dispatch and HP reconciliation. It excludes the rest of the tick. |
 | extreme | Invokes both native volley signatures against adjacent recipients and checks independent factors. |
 | tower | Uses test_pathfinding.map with the human at start 2 and the opponent at start 0. Deploys a tower with four engineers at the existing wall. |
 | cara | Also include Sultan's Barracks 0.1.0 in the isolated layout. Calls its recruitment mark function, then tests Mamluk and Shield Bearer against an unmarked carrier and an enemy archer. Requires its original configuration. |
@@ -41,11 +47,23 @@ preceding run's evidence directory to
 Rebuilding the test package may clear this file. Never use a player save.
 Remove only the temporary provider.sav after the sequence.
 
+## Independent providers
+
+Use Build-Providers.ps1 with -First Alpha and again with -First Beta. Pass
+-GameDir pointing to the game root and -Compiler pointing to Roslyn csc.exe.
+Each invocation returns a fresh layout directory for EffectAcceptance.providers.
+The two compilations of Provider.cs have distinct plugin and assembly IDs.
+The second plugin depends on the first. Verify both PROVIDER_READY lines in
+order and the PROVIDERS summary. The test removes the two contributions using
+the public session handles. Dispose of the two test layouts after restoration.
+
 ## Multiplayer
 
 Use MP-effects-host from MultiplayerAcceptance with its paired client and
 the isolated layout. The host writes 52 and the client writes 53 into the
 provider state. Both HP values must stay doubled through automatic repair.
 The client must receive 52, both peers remove the effect, and both must
-continue at the original maximum without another repair. Check both peer
+continue at the original maximum without another repair. Check EFFECT_ARROW for
+the same serial and doubled damage after repair. EFFECT_FRACTION must show the
+original maximum and 1 HP after the archer effect expires. Check both peer
 summaries and restoration on both computers.

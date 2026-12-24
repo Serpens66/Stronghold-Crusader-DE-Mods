@@ -343,24 +343,40 @@ namespace EffectAcceptance
             finally { DamageModifiers.Applied -= collect; }
         }
 
-        private static unsafe void Arrow(EffectSession session, int attacker, int victim, int expected = 0)
+        private static unsafe int LaunchArrow(EffectSession session, int attacker, int distance, int victim = 0)
         {
             Require(GameEffects.TryGet(EffectDomain.Unit, attacker, out var shooter), "No shooter.");
             Require(GameUnitManagerAPI.Instance.TryGetUnitById(attacker, out var u) && u != null, "Invalid shooter slot.");
             var handle = session.For(A);
             Require(handle.TryApply("launch", EffectCatalog.Outgoing, new EffectTarget(shooter), 2), "Launch factor missing.");
             var manager = GameProjectileManagerAPI.Instance;
+            int x = u->r_CurrentWorldPositionX + distance, y = u->r_CurrentWorldPositionY, z = u->r_HeightElevation;
+            if (victim != 0)
+            {
+                Require(GameUnitManagerAPI.Instance.TryGetUnitById(victim, out var v) && v != null, "Missing arrow target.");
+                x = v->r_CurrentWorldPositionX; y = v->r_CurrentWorldPositionY; z = v->r_HeightElevation;
+            }
             int slot = checked((int)manager.CreateProjectile(attacker, shooter.Owner, u->r_CurrentWorldPositionX,
-                u->r_CurrentWorldPositionY, u->r_HeightElevation, u->r_CurrentWorldPositionX + 64,
-                u->r_CurrentWorldPositionY, u->r_HeightElevation, ProjectileType.ArcherArrow, 0));
+                u->r_CurrentWorldPositionY, u->r_HeightElevation, x, y, z, ProjectileType.ArcherArrow, victim));
             Require(slot >= 25 && manager.IsValid(slot), "No identifiable projectile.");
+            Require(handle.TryRemove("launch"), "Remove launch factor");
+            return slot;
+        }
+
+        private static void Arrow(EffectSession session, int attacker, int victim, int expected = 0)
+        {
+            HitArrow(LaunchArrow(session, attacker, 64), attacker, victim, expected);
+        }
+
+        private static void HitArrow(int slot, int attacker, int victim, int expected)
+        {
+            var manager = GameProjectileManagerAPI.Instance;
             try
             {
-                Require(handle.TryRemove("launch"), "Remove launch factor");
                 last = null;
                 GameUnitManagerAPI.Instance.DamageUnitRanged(victim, slot, expected == 0 ? 20 : 0);
                 Require(last != null && last.Attack.Kind == HitKind.Projectile && last.Attack.Source?.Id == attacker &&
-                    last.Target.Id == victim && last.HealthLost == (expected == 0 ? last.Original : expected) * 2, "Arrow lost its launch factor or victim identity, loss=" + last?.HealthLost + " original=" + last?.Original);
+                    last.Target.Id == victim && last.Original > 0 && last.HealthLost == (expected == 0 ? last.Original : expected) * 2, "Arrow lost its launch factor or victim identity, loss=" + last?.HealthLost + " original=" + last?.Original);
             }
             finally { manager.DeleteProjectileSafe(slot); }
         }

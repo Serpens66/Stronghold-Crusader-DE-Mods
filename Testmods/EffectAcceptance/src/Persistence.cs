@@ -20,11 +20,72 @@ namespace EffectAcceptance
         private static int original;
         private static EffectSubject saved;
         private static EffectHandle previous;
-        private static IEnumerable<AutomationWait> Save(AutomationRun run, System.Guid id)
+        private static int arrow, archer;
+        private static uint serial;
+        private static int originalArcher;
+        private static bool lowHealth;
+
+        private static unsafe void CheckArcher(int maximum)
+        {
+            Require(GameUnitManagerAPI.Instance.TryGetUnitById(archer, out var u) && u != null &&
+                u->r_CurrentHealth == 1 && u->r_MaxHealth == maximum, "Lost the saved 1 HP fraction.");
+        }
+
+        private static unsafe void InjureArcher()
+        {
+            Require(GameEffects.TryGet(EffectDomain.Unit, archer, out var owner), "Untracked archer.");
+            Require(GameUnitManagerAPI.Instance.TryGetUnitById(archer, out var u) && u != null, "Missing archer.");
+            originalArcher = (int)u->r_MaxHealth;
+            u->r_CurrentHealth = 1;
+            Require(previous.TryApply("fraction", EffectCatalog.MaximumHealth, new EffectTarget(owner), 0.5m),
+                "No health fraction.");
+        }
+
+        private static unsafe uint ArrowSerial()
+        {
+            var manager = GameProjectileManagerAPI.Instance;
+            Require(manager.TryGetProjectileById(arrow, out var p) && p != null && p->r_GlobalId != 0 &&
+                p->r_ProjectileType == ProjectileType.ArcherArrow && manager.IsValid(arrow), "Arrow not in flight.");
+            return p->r_GlobalId;
+        }
+
+        private static unsafe bool TraceFlight(ManualLogSource log)
+        {
+            var manager = GameProjectileManagerAPI.Instance;
+            if (manager.IsValid(arrow) && manager.TryGetProjectileById(arrow, out var p) && p != null &&
+                p->r_GlobalId == serial && GameUnitManagerAPI.Instance.TryGetUnitById(saved.Id, out var v) && v != null)
+                log.LogInfo($"Trajectory {p->r_SourceWorldTileX},{p->r_SourceWorldTileY},{p->r_SourceElevation} to {p->r_TargetWorldTileX},{p->r_TargetWorldTileY},{p->r_TargetElevation} vs {v->r_CurrentWorldPositionX},{v->r_CurrentWorldPositionY},{v->r_HeightElevation}");
+            return true;
+        }
+
+        private static unsafe bool CheckSavedArrow()
+        {
+            Require(ArrowSerial() == serial, "Saved arrow slot reused.");
+            Require(GameUnitManagerAPI.Instance.TryGetUnitById(saved.Id, out var u) && u != null, "Missing victim.");
+            Require(GameProjectileManagerAPI.Instance.TryGetProjectileById(arrow, out var p) && p != null, "Missing arrow.");
+            var health = u->r_CurrentHealth;
+            try
+            {
+                // Native 192B2C rejects contact above the victim. Bring the saved arrow to impact height.
+                p->r_SourceElevation = u->r_HeightElevation;
+                HitArrow(arrow, archer, saved.Id, 0);
+                Require(health - u->r_CurrentHealth == last.HealthLost, "Shot did not reach the body.");
+                return true;
+            }
+            finally { u->r_CurrentHealth = health; }
+        }
+        private static IEnumerable<AutomationWait> Save(AutomationRun run, System.Guid id, bool aimed = false, bool fraction = false)
         {
             Require(string.IsNullOrEmpty(failure), failure);
             var mission = run.CurrentMission;
             int player = PlayerPerspectiveAPI.GetControlledPlayerId();
+            archer = run.InSimulation(mission, () =>
+            {
+                for (int p = 1; p <= GamePlayerManagerAPI.MAX_PLAYERS; p++)
+                    if (p != player && GamePlayerManagerAPI.Instance.IsPlayerIdValid(p) && GamePlayerManagerAPI.Instance.IsAIPlayer(p))
+                        return Spawn(p, aimed ? -15 : 26, eChimps.CHIMP_TYPE_ARCHER);
+                throw new InvalidOperationException("Missing AI.");
+            });
             int fixture = run.InSimulation(mission, () => Spawn(player, -30, eChimps.CHIMP_TYPE_SWORDSMAN));
             yield return run.WaitForTicks(mission, 4);
             run.InSimulation(mission, () =>
@@ -33,6 +94,8 @@ namespace EffectAcceptance
                 Require(GameEffects.TryGet(EffectDomain.Unit, swordsman, out saved), "Missing swordsman " + swordsman + " for player " + player);
                 original = Maximum(swordsman, saved);
                 previous = GameEffects.Current.For(A);
+                lowHealth = fraction;
+                if (fraction) InjureArcher();
                 Require(previous.TryApply("save", EffectCatalog.MaximumHealth, new EffectTarget(saved), 2,
                     state: new byte[] { 52 }), "Failed to apply before save.");
                 return true;
@@ -40,6 +103,12 @@ namespace EffectAcceptance
             yield return run.WaitForTicks(mission, 3);
             yield return AutomationWait.Until("safe save", () => Director.instance.SafeToSave());
             Require(run.InSimulation(mission, () => Maximum(saved.Id, saved)) == original * 2, "Wrong maximum before save.");
+            serial = run.InSimulation(mission, () =>
+            {
+                if (fraction) CheckArcher(originalArcher / 2);
+                arrow = LaunchArrow(GameEffects.Current, archer, 1024, aimed ? saved.Id : 0);
+                return ArrowSerial();
+            });
             WriteSave(id);
         }
 
@@ -52,6 +121,35 @@ namespace EffectAcceptance
             GameMap.instance.getRotationCentre(ref x, ref y);
             Require(EngineInterface.SaveSaveGame(path, screen.x, screen.y, x, y, false, false, false), "Save failed.");
         }
+        // Only overwrite the fresh, runner-owned save created in the preceding step.
+        private static IEnumerable<AutomationWait> Overflow(AutomationRun run, ManualLogSource log)
+        {
+            var mission = run.CurrentMission;
+            byte[] originalFile = File.ReadAllBytes(path);
+            Require(originalFile.Length > 0, "Empty control save.");
+            run.InSimulation(mission, () =>
+            {
+                var chunk = new byte[1024 * 1024];
+                for (int i = 0; i < 7; i++)
+                    Require(previous.TryApply("large" + i, EffectCatalog.Outgoing, new EffectTarget(saved), 1,
+                        state: chunk), "Unable to exceed archive capacity.");
+                return true;
+            });
+            yield return AutomationWait.Until("safe repeat save", () => Director.instance.SafeToSave());
+            var screen = CameraControls2D.instance.getScreenXYForSaveCentring(1, 1);
+            int x = -1, y = -1;
+            GameMap.instance.getRotationCentre(ref x, ref y);
+            bool accepted = EngineInterface.SaveSaveGame(path, screen.x, screen.y, x, y, false, false, false);
+            run.InSimulation(mission, () =>
+            {
+                for (int i = 0; i < 7; i++) Require(previous.TryRemove("large" + i), "Oversize cleanup failed.");
+                return true;
+            });
+            bool unchanged = File.Exists(path) && System.Linq.Enumerable.SequenceEqual(originalFile, File.ReadAllBytes(path));
+            log.LogInfo($"Oversize save accepted={accepted} unchanged={unchanged} bytes={originalFile.Length}");
+            Require(!accepted && unchanged, "Oversize save replaced the last good file or reported success.");
+        }
+
         private static EffectInstance restored;
         private static int notifications;
 
@@ -103,7 +201,9 @@ namespace EffectAcceptance
             Require(run.InSimulation(mission, () => Maximum(subject.Id, subject) == 25000 && notifications == 1), "Baseline drift.");
         }
 
-        private static IEnumerable<AutomationWait> Reload(AutomationRun run)
+        private static IEnumerable<AutomationWait> Reload(AutomationRun run) => Reload(run, null);
+
+        private static IEnumerable<AutomationWait> Reload(AutomationRun run, ManualLogSource flightLog)
         {
             var view = MainViewModel.Instance;
             view.HUDIngameMenu.restartSkirmishMapInfo = null;
@@ -122,6 +222,11 @@ namespace EffectAcceptance
             yield return run.WaitForTicks(mission, 5);
             run.InSimulation(mission, () =>
             {
+                if (lowHealth)
+                {
+                    CheckArcher(originalArcher / 2);
+                    Require(GameEffects.Current.For(A).TryRemove("fraction"), "Missing saved fraction.");
+                }
                 Require(!previous.TryRemove("save"), "Old session handle accepted.");
                 var handle = GameEffects.Current.For(A);
                 Require(Maximum(saved.Id, saved) == original * 2 && handle.GetState("save")?[0] == 52 &&
@@ -130,6 +235,43 @@ namespace EffectAcceptance
             });
             yield return run.WaitForTicks(mission, 3);
             Require(run.InSimulation(mission, () => Maximum(saved.Id, saved)) == original, "Restored baseline changed.");
+            if (lowHealth) run.InSimulation(mission, () => { CheckArcher(originalArcher); return true; });
+            if (flightLog == null)
+            {
+                run.InSimulation(mission, CheckSavedArrow);
+                yield break;
+            }
+            HitDecision landing = null;
+            Action<HitDecision> collect = hit =>
+            {
+                if (hit.Attack.Kind == HitKind.Projectile)
+                    flightLog.LogInfo($"Arrow victim={hit.Target.Id} source={hit.Attack.Source?.Id} loss={hit.HealthLost}");
+                if (hit.Target.GlobalId == saved.GlobalId && hit.Attack.Source?.Id == archer &&
+                    hit.Attack.Kind == HitKind.Projectile) landing = hit;
+            };
+            run.InSimulation(mission, () =>
+            {
+                Require(ArrowSerial() == serial, "Aimed arrow lost before landing.");
+                DamageModifiers.Applied += collect;
+                return true;
+            });
+            try
+            {
+                for (int i = 0; i < 40; i++)
+                {
+                    if (run.InSimulation(mission, () => landing != null)) break;
+                    run.InSimulation(mission, () => TraceFlight(flightLog));
+                    yield return run.WaitForTicks(mission, 3);
+                }
+            }
+            finally { DamageModifiers.Applied -= collect; }
+            run.InSimulation(mission, () =>
+            {
+                flightLog.LogInfo($"Natural landing original={landing?.Original} loss={landing?.HealthLost} slot={arrow}");
+                Require(landing != null && landing.Original > 0 && landing.HealthLost == landing.Original * 2,
+                    "No natural double-damage impact.");
+                return true;
+            });
         }
     }
 }

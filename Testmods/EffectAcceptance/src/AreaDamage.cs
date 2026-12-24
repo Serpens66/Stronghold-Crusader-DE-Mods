@@ -171,6 +171,125 @@ namespace EffectAcceptance
             }
         }
 
+        private static unsafe int LightCamp(EffectSubject camp, bool protect)
+        {
+            var api = GameBuildingManagerAPI.Instance;
+            Require(api.TryGetBuildingById(camp.Id, out var b) && b != null && b->r_GlobalId == camp.GlobalId &&
+                b->r_MaxHealth == 500 && b->r_CurrentHealth == 500, "Unexpected camp HP " + BodyHp(camp.Id, camp.GlobalId));
+            // C628B loads the reset boundary. C65D8 subtracts one before the comparison.
+            b->r_CurrentHealth = 490;
+            if (protect) Require(GameEffects.Current.For(A).TryApply("camp", EffectCatalog.Incoming,
+                new EffectTarget(camp), 0), "No camp protection.");
+            api.SetOnFireTicks(camp.Id, 1);
+            return b->r_CurrentHealth;
+        }
+
+        private static IEnumerable<AutomationWait> CampFire(AutomationRun run, ManualLogSource log, bool hpOnly = false, bool parade = false)
+        {
+            var mission = run.CurrentMission;
+            int player = PlayerPerspectiveAPI.GetControlledPlayerId();
+            if (parade)
+            {
+                run.InSimulation(mission, () =>
+                {
+                    var api = GameBuildingManagerAPI.Instance;
+                    int center = GameTileManagerAPI.Instance.GetCurrentMapSize() / 2;
+                    var mapper = eMappers.MAPPER_BARRACKS_STONE;
+                    api.CreatePrefab(player, center, center, mapper, BuildingScales.GetScale(mapper), 0, true, true);
+                    var barracks = new List<int>();
+                    api.GetAllBuildings(barracks, buildingType: eStructs.STRUCT_BARRACKS_STONE);
+                    log.LogInfo("Barracks count " + barracks.Count);
+                    return true;
+                });
+                yield return run.WaitForTicks(mission, 12);
+            }
+            var camp = run.InSimulation(mission, () =>
+            {
+                var ids = new List<int>();
+                GameBuildingManagerAPI.Instance.GetAllBuildings(ids, buildingType: parade ? eStructs.STRUCT_PARADEGROUND_MISS : eStructs.STRUCT_CAMPGROUND);
+                foreach (int candidate in ids)
+                    if (GameEffects.TryGet(EffectDomain.Building, candidate, out var subject) && subject.Owner == player)
+                        return subject;
+                throw new InvalidOperationException("No local camp among " + ids.Count);
+            });
+            foreach (bool protect in hpOnly ? Array.Empty<bool>() : new[] { true, false })
+            {
+                int hits = 0, loss = 0;
+                Action<HitDecision> observe = hit =>
+                {
+                    if (hit.Target.Domain != EffectDomain.Building || hit.Target.GlobalId != camp.GlobalId ||
+                        hit.Attack.Kind != HitKind.Fire) return;
+                    hits++; loss += hit.HealthLost ?? 0;
+                };
+                run.InSimulation(mission, () =>
+                {
+                    DamageModifiers.Applied += observe;
+                    return LightCamp(camp, protect);
+                });
+                yield return run.WaitForTicks(mission, 26);
+                run.InSimulation(mission, () =>
+                {
+                    DamageModifiers.Applied -= observe;
+                    var api = GameBuildingManagerAPI.Instance;
+                    int ticks = api.GetOnFireTicks(camp.Id);
+                    int hp = BodyHp(camp.Id, camp.GlobalId);
+                    log.LogInfo($"Camp fire protect={protect} hits={hits} loss={loss} hp={hp} ticks={ticks}");
+                    Require(hits > 0 && (protect ? loss == 0 && hp == 490 && ticks > 1 : loss == 1 && hp == 500 && ticks == 0),
+                        "Camp fire reset mismatch.");
+                    if (protect)
+                    {
+                        Require(GameEffects.Current.For(A).TryRemove("camp"), "Camp guard stuck.");
+                        api.SetOnFireTicks(camp.Id, 0);
+                        ResetCamp(camp);
+                    }
+                    return true;
+                });
+            }
+            run.InSimulation(mission, () => GameEffects.Current.For(A).TryApply("half", EffectCatalog.MaximumHealth,
+                new EffectTarget(camp), 0.5m));
+            yield return run.WaitForTicks(mission, 5);
+            run.InSimulation(mission, () =>
+            {
+                Require(CampMaximum(camp) == 250 && BodyHp(camp.Id, camp.GlobalId) == 250, "Camp not scaled.");
+                GameBuildingManagerAPI.Instance.SetOnFireTicks(camp.Id, 1);
+                return true;
+            });
+            yield return run.WaitForTicks(mission, 26);
+            run.InSimulation(mission, () =>
+            {
+                int hp = BodyHp(camp.Id, camp.GlobalId), max = CampMaximum(camp);
+                log.LogInfo($"Reduced camp HP {hp}/{max}");
+                Require(hp >= 245 && hp < max && max == 250, "Wrong scaled fire decrement.");
+                return true;
+            });
+            yield return run.WaitForTicks(mission, 120);
+            run.InSimulation(mission, () =>
+            {
+                Require(BodyHp(camp.Id, camp.GlobalId) == 250 && CampMaximum(camp) == 250 &&
+                    GameBuildingManagerAPI.Instance.GetOnFireTicks(camp.Id) == 0, "Scaled campfire failed to reset.");
+                log.LogInfo($"Camp reset 250/250 hpOnly={hpOnly}");
+                Require(GameEffects.Current.For(A).TryRemove("half"), "Camp expiry failed.");
+                return true;
+            });
+            yield return run.WaitForTicks(mission, 4);
+            Require(run.InSimulation(mission, () => BodyHp(camp.Id, camp.GlobalId) == 500 && CampMaximum(camp) == 500),
+                "Original camp HP did not recover.");
+        }
+
+        private static unsafe int CampMaximum(EffectSubject camp)
+        {
+            Require(GameBuildingManagerAPI.Instance.TryGetBuildingById(camp.Id, out var b) && b != null &&
+                b->r_GlobalId == camp.GlobalId, "Lost camp.");
+            return b->r_MaxHealth;
+        }
+
+        private static unsafe void ResetCamp(EffectSubject camp)
+        {
+            Require(GameBuildingManagerAPI.Instance.TryGetBuildingById(camp.Id, out var b) && b != null &&
+                b->r_GlobalId == camp.GlobalId, "Lost camp.");
+            b->r_CurrentHealth = 500;
+        }
+
         private static unsafe int BodyHp(int id, uint global)
         {
             Require(GameBuildingManagerAPI.Instance.TryGetBuildingById(id, out var b) && b != null && b->r_GlobalId == global, "Lost fire target.");
